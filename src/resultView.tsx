@@ -810,13 +810,19 @@ function ResultDisplayCard({
         : display.body
   const titleRepeatedByBody = display.kind === 'code'
   const showMarkdown = !showRaw && shouldRenderMarkdownDisplay(bodyText, display.kind, markdownConfig)
+  const normalizedRawText = normalizeDisplayFragment(rawText)
+  const rawTextAlreadyVisible = normalizedRawText === normalizedTitle ||
+    normalizedRawText === normalizeDisplayFragment(bodyText) ||
+    (mode === 'list' && normalizedRawText === normalizeDisplayFragment(listSummary))
   const canExpand =
     mode !== 'raw' &&
     Boolean(rawText) &&
+    !rawTextAlreadyVisible &&
     (display.duplicateBody ||
       display.fields.length > 0 ||
       rawText.length > 180 ||
       rawText.split(/\r\n|\r|\n/).length > 5)
+  const compactContent = !hasMedia && display.kind === 'plain' && rawText.length <= 180 && rawText.split(/\r\n|\r|\n/).length <= 3 && !showFields && !showMarkdown
   const cardClass = [
     'media-result-card',
     `kind-${display.kind}`,
@@ -827,6 +833,7 @@ function ResultDisplayCard({
     display.quality.score < 75 ? 'low-quality' : '',
     readerConfig?.fontScale ? `reader-font-${readerConfig.fontScale}` : '',
     readerConfig?.lineHeight ? `reader-line-${readerConfig.lineHeight}` : '',
+    compactContent ? 'compact-content' : '',
   ].filter(Boolean).join(' ')
 
   const card = (

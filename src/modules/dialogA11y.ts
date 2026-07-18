@@ -54,7 +54,8 @@ export function useDialogA11y({
 
     window.setTimeout(() => {
       if (!document.contains(root)) return
-      const target = focusableElements(root)[0] ?? root
+      const focusables = focusableElements(root)
+      const target = focusables.find((element) => element.hasAttribute('data-dialog-autofocus')) ?? focusables[0] ?? root
       target.focus({ preventScroll: true })
     }, 0)
 

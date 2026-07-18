@@ -517,6 +517,22 @@
   background: color-mix(in srgb, var(--apple-sidebar), transparent 18%);
 }
 
+.quote-group-main {
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+}
+
+.quote-group-row.active .quote-group-main {
+  color: var(--semantic-action-on-soft);
+}
+
 .quote-editor-panel {
   overflow: hidden;
 }
@@ -912,14 +928,13 @@
   background: var(--apple-surface-solid);
 }
 
-.material-library-dialog-body > .bulk-area {
+.material-library-dialog-body > .material-add-disclosure > .bulk-area {
   max-height: min(420px, 46dvh);
   min-height: 0;
   display: grid;
   gap: 10px;
   padding: 12px;
   overflow: auto;
-  border-bottom: 1px solid var(--apple-separator);
   background: color-mix(in srgb, var(--apple-surface), transparent 28%);
   scrollbar-gutter: stable;
 }
@@ -932,7 +947,7 @@
 
 .material-library-dialog-body > .list-tools {
   display: grid;
-  grid-template-columns: minmax(180px, 1.25fr) repeat(auto-fit, minmax(112px, 1fr));
+  grid-template-columns: minmax(180px, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
@@ -941,6 +956,81 @@
   background: var(--apple-toolbar);
   -webkit-backdrop-filter: blur(20px) saturate(1.55);
   backdrop-filter: blur(20px) saturate(1.55);
+}
+
+.material-add-disclosure {
+  flex: 0 0 auto;
+  min-width: 0;
+  border-bottom: 1px solid var(--apple-separator);
+  background: color-mix(in srgb, var(--apple-surface), transparent 28%);
+}
+
+.material-add-disclosure > summary {
+  min-height: var(--apple-touch-height);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  color: var(--apple-text);
+  cursor: pointer;
+  list-style: none;
+}
+
+.material-add-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.material-add-disclosure > summary::after {
+  content: '展开';
+  margin-left: auto;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.material-add-disclosure[open] > summary {
+  border-bottom: 1px solid var(--apple-separator);
+}
+
+.material-add-disclosure[open] > summary::after {
+  content: '收起';
+}
+
+.material-add-disclosure > summary small {
+  color: var(--apple-text-secondary);
+}
+
+.material-tools-anchor,
+.material-row-menu-anchor {
+  display: inline-flex;
+}
+
+.material-tools-anchor .native-popover {
+  width: min(760px, calc(100vw - 40px));
+}
+
+.material-tools-disclosure-panel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px;
+}
+
+.material-tools-disclosure-panel > :is(button, select, .native-select-field) {
+  min-width: 0;
+}
+
+.material-row-menu-anchor .native-popover {
+  min-width: 168px;
+}
+
+.material-row-menu {
+  display: grid;
+  gap: 4px;
+}
+
+.material-row-menu > button {
+  width: 100%;
+  justify-content: flex-start;
 }
 
 .material-library-dialog-body > .list-tools .search-box,
@@ -1229,4 +1319,11 @@
 
 .button-row.stretch .native-button {
   flex: 1 1 0;
+}
+.deferred-dialog-loading {
+  min-height: 180px;
+}
+
+.deferred-dialog-loading .workspace-module-loading {
+  width: 100%;
 }

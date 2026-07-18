@@ -139,6 +139,16 @@
   --workspace-nav-soft: var(--semantic-module-imports-soft);
 }
 
+.module-nav-backgrounds {
+  --workspace-nav-color: var(--semantic-module-backgrounds);
+  --workspace-nav-soft: var(--semantic-module-backgrounds-soft);
+}
+
+.module-nav-bazi {
+  --workspace-nav-color: var(--semantic-module-bazi);
+  --workspace-nav-soft: var(--semantic-module-bazi-soft);
+}
+
 .module-nav-row.active .workspace-identity-icon {
   color: var(--workspace-nav-color);
   background: color-mix(in srgb, var(--workspace-nav-color), transparent 84%);
@@ -176,6 +186,7 @@
   color: var(--apple-text-secondary);
 }
 
+.workspace-page-header-copy > h1,
 .workspace-page-header-copy > strong,
 .workspace-page-header-title {
   min-width: 0;

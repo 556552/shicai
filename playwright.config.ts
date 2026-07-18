@@ -8,6 +8,7 @@ process.env.E2E_PORT = String(port)
 const serverTimeout = Number(process.env.E2E_SERVER_TIMEOUT ?? 45_000)
 const workers = Math.max(1, Math.floor(Number(process.env.E2E_WORKERS ?? 1)) || 1)
 const useViteDevServer = process.env.E2E_DEV_SERVER === '1'
+const extendedDevices = process.env.E2E_EXTENDED_DEVICES === '1'
 
 function readPort(value: string | undefined, fallback: number) {
   const port = Number(value ?? fallback)
@@ -49,6 +50,12 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     { name: 'webkit-mobile', use: { ...devices['iPhone 13'] } },
+    ...(extendedDevices ? [
+      { name: 'webkit-mobile-small', use: { ...devices['iPhone SE (3rd gen)'] } },
+      { name: 'webkit-mobile-landscape', use: { ...devices['iPhone SE (3rd gen) landscape'] } },
+      { name: 'webkit-tablet', use: { ...devices['iPad Pro 11'] } },
+      { name: 'webkit-tablet-landscape', use: { ...devices['iPad Pro 11 landscape'] } },
+    ] : []),
   ],
   // 中文注释：项目名不进入文件名，既保留既有基线，也保证页面基线可跨 CI 路径复用。
   snapshotPathTemplate: '{testDir}/{testFilePath}-snapshots/{arg}-{platform}{ext}',

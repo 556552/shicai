@@ -28,7 +28,7 @@ export {
   rememberMaterialDetail,
   validateMaterialImages,
 } from './appSupport'
-export { MaterialGroupPanel, MaterialLibraryDialog, MaterialToolsPanel } from './materialPanels'
+export { MaterialGroupPanel, MaterialLibraryDialog, MaterialRowActions, MaterialToolsPanel } from './materialPanels'
 export type { MaterialGroupPanelProps, MaterialLibraryDialogProps, MaterialToolsPanelProps } from './materialPanels'
 export type {
   ComplexMaterialDraft,

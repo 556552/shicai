@@ -20,14 +20,6 @@ import {
   NativeTextField
 } from '../ui/native'
 
-export function BrandTitle() {
-  return (
-    <h1 className="brand-title">
-      <span>蓍蔡</span>
-      <small>shī cài</small>
-    </h1>
-  )
-}
 export function SmartSeparatorPreviewDialog({
   preview,
   onApply,

@@ -8,10 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   Command as CommandIcon,
-  Copy,
   Download,
-  Eye,
-  EyeOff,
   FileText,
   ImagePlus,
   Layers,
@@ -21,7 +18,6 @@ import {
   MoreHorizontal,
   PanelRight,
   Pencil,
-  Pin,
   Play,
   Plus,
   Quote,
@@ -30,8 +26,6 @@ import {
   Search,
   Settings,
   Shuffle,
-  Sparkles,
-  Star,
   Sun,
   Trash2,
   Upload,
@@ -106,8 +100,6 @@ import {
   LoadMoreButton,
   LocalImagePreview,
   MediaResultGrid,
-  ResultDisplayModeToggle,
-  ResultDensityToggle,
   TextResultPreview,
 } from './resultView'
 import { createImageViewerState } from './imageViewerNavigation'
@@ -119,15 +111,15 @@ import {
   InspectorPane,
   NativeButton,
   NativeEmptyState,
-  NativeMenu,
   NativePopover,
-  NativeSearchField,
   NativeSelectField,
   NativeTextArea,
   NativeTextField,
   Workspace
 } from './ui/native'
 import { useDialogA11y } from './modules/dialogA11y'
+import { DeferredDialogLoading } from './modules/deferredDialogLoading'
+import type { MaterialDetailMode } from './modules/materialDetailDialog'
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
 import { SystemStatusNotice, TechnicalNoticeContent } from './modules/systemStatusNotice'
 import { ResultActions } from './modules/resultActions'
@@ -153,8 +145,6 @@ import {
   BackgroundsInspector,
   buildAppCommandPaletteItems,
   COMPACT_RESULT_PAGE_SIZE,
-  ConfirmDialog,
-  CommandPalette,
   DEFAULT_DB_CONFIG,
   DEFAULT_DOCUMENT_IMPORT_POLICY,
   DEFAULT_TEMPLATE,
@@ -167,8 +157,6 @@ import {
   HistoryInspector,
   IMPORT_CLEANUP_SCOPES,
   IMPORT_FILE_ACCEPT,
-  ImportReportDialog,
-  ImportPreviewDialog,
   ImportsInspector,
   MAX_COMPLEX_BATCH_BYTES,
   MAX_COMPLEX_MATERIAL_ITEMS,
@@ -176,15 +164,11 @@ import {
   MAX_GENERATION_COUNT,
   MobileWorkspaceNavigation,
   MaterialsInspector,
-  MaterialDetailDialog,
   MEDIA_RESULT_PAGE_SIZE,
   MEMORY_NOTICE_KEY,
   MEMORY_REVIEW_PAGE_SIZE,
   MemoryInspector,
-  MemoryStudyDialog,
-  MemoryTimelineDialog,
   SAMPLE_TEXT,
-  SmartSeparatorPreviewDialog,
   WorkspaceNavigation,
   WorkspaceIcon,
   WorkspaceModuleLoading,
@@ -247,6 +231,7 @@ import {
   materialSourceLabel,
   materialSourceSearchText,
   materialTags,
+  MaterialRowActions,
   MaterialToolsPanel,
   materialTypeLabel,
   materialsTextForGroup,
@@ -274,7 +259,6 @@ import {
   parseTemplatesRulesJson,
   parseMaterialLines,
   previewImagesFromAssets,
-  quoteTags,
   randomId,
   readSmartSeparatorSettings,
   readStoredBoolean,
@@ -403,7 +387,6 @@ import type {
   LastSave,
   MaterialCategory,
   MaterialDetail,
-  MaterialDetailMode,
   MaterialDetailViewer,
   MaterialGroup,
   MaterialQueryPayload,
@@ -446,8 +429,20 @@ const DocumentImportDialog = lazy(() =>
   import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
 )
 
-const loadFullscreenPresentation = () => import('./modules/FullscreenDynamicBackground')
-const FullscreenDynamicBackground = lazy(async () => ({ default: (await loadFullscreenPresentation()).FullscreenDynamicBackground }))
+const loadSharedDialogs = () => import('./modules/dialogs')
+const ConfirmDialog = lazy(async () => ({ default: (await loadSharedDialogs()).ConfirmDialog }))
+const ImportPreviewDialog = lazy(async () => ({ default: (await loadSharedDialogs()).ImportPreviewDialog }))
+const SmartSeparatorPreviewDialog = lazy(async () => ({ default: (await loadSharedDialogs()).SmartSeparatorPreviewDialog }))
+const CommandPaletteDialog = lazy(async () => ({ default: (await import('./modules/commandPaletteDialog')).CommandPaletteDialog }))
+const ImportReportDialog = lazy(async () => ({ default: (await import('./modules/importReportDialog')).ImportReportDialog }))
+const MaterialDetailDialog = lazy(async () => ({ default: (await import('./modules/materialDetailDialog')).MaterialDetailDialog }))
+const QuoteManagerDialog = lazy(async () => ({ default: (await import('./modules/quoteManagerDialog')).QuoteManagerDialog }))
+const loadMemoryDialogs = () => import('./modules/memoryDialogs')
+const MemoryStudyDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryStudyDialog }))
+const MemoryTimelineDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryTimelineDialog }))
+
+const loadFullscreenPresentation = () => import('./modules/resultFullscreenDialog')
+const ResultFullscreenDialog = lazy(async () => ({ default: (await loadFullscreenPresentation()).ResultFullscreenDialog }))
 
 const HistoryPanel = lazy(async () => {
   const module = await preloadWorkspaceModule('history') as typeof import('./modules/historyPanel')
@@ -489,7 +484,8 @@ const SystemSettingsDialog = lazy(async () => {
   return { default: module.SystemSettingsDialog }
 })
 
-function SystemSettingsLoadingDialog() {
+function SystemSettingsLoadingDialog({ onReady }: { onReady: () => void }) {
+  useEffect(() => () => { window.setTimeout(onReady, 0) }, [onReady])
   return (
     <DialogPortal>
       <section className="system-settings-overlay" role="dialog" aria-modal="true" aria-label="正在打开系统设置" aria-busy="true">
@@ -634,7 +630,6 @@ function App() {
   const [randomStatsLoading, setRandomStatsLoading] = useState(false)
   const [randomSimulationRows, setRandomSimulationRows] = useState<RandomSimulationRow[]>([])
   const [randomSimulationRunning, setRandomSimulationRunning] = useState(false)
-  const dialogA11yRefreshKey = useDelayedRefreshKey(documentImportOpen)
   const [lastGeneratedItemIds, setLastGeneratedItemIds] = useState<Set<number>>(() => new Set())
   const [lastGeneratedUniqueKeys, setLastGeneratedUniqueKeys] = useState<Set<string>>(() => new Set())
   const {
@@ -735,6 +730,30 @@ function App() {
   const [memoryReviewVisibleLimit, setMemoryReviewVisibleLimit] = useState(MEMORY_REVIEW_PAGE_SIZE)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [dialogContentKey, refreshDialogContentKey] = useReducer((key: number) => key + 1, 0)
+  const dialogStateKey = [
+    activeMemoryReview ? `memory:${activeMemoryReview.id}` : '',
+    commandPaletteOpen ? 'command' : '',
+    complexEditorItem ? `editor:${complexEditorItem.id}` : '',
+    confirmAction ? `confirm:${confirmAction.title}` : '',
+    documentImportOpen ? 'document-import' : '',
+    imageViewer ? `image:${imageViewer.index}` : '',
+    importPreview ? `import-preview:${importPreview.fileName}` : '',
+    importReportSession ? `import-report:${importReportSession.id}` : '',
+    backgroundDetailAsset ? `background:${backgroundDetailAsset.id}` : '',
+    backgroundLibraryOpen ? 'background-library' : '',
+    isResultFullscreen ? 'fullscreen-result' : '',
+    materialDetailViewer ? `material:${materialDetailViewer.item.id}` : '',
+    materialLibraryDialogOpen ? 'material-library' : '',
+    mysqlSettingsOpen ? 'settings' : '',
+    memoryTimeline.length ? `memory-timeline:${memoryTimeline.length}` : '',
+    pendingBatchDeleteIds.length ? `batch-delete:${pendingBatchDeleteIds.length}` : '',
+    pendingClearGroup ? `clear:${pendingClearGroup.id}` : '',
+    pendingDeleteGroup ? `delete:${pendingDeleteGroup.id}` : '',
+    quoteManagerOpen ? 'quote-manager' : '',
+    smartSeparatorPreview ? `separator:${smartSeparatorPreview.result.blockCount}` : '',
+  ].filter(Boolean).join('|')
+  const dialogA11yRefreshKey = useDelayedRefreshKey(dialogStateKey)
   const bulkTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   const complexTextAreaRef = useRef<HTMLTextAreaElement | null>(null)
   const complexImageInputRef = useRef<HTMLInputElement | null>(null)
@@ -1185,51 +1204,8 @@ function App() {
   ])
 
   useDialogA11y({
-    active: Boolean(
-      activeMemoryReview ||
-        commandPaletteOpen ||
-        complexEditorItem ||
-        confirmAction ||
-        documentImportOpen ||
-        imageViewer ||
-        importPreview ||
-        importReportSession ||
-        backgroundDetailAsset ||
-        backgroundLibraryOpen ||
-        isResultFullscreen ||
-        materialDetailViewer ||
-        materialLibraryDialogOpen ||
-        mysqlSettingsOpen ||
-        memoryTimeline.length ||
-        pendingBatchDeleteIds.length ||
-        pendingClearGroup ||
-        pendingDeleteGroup ||
-        quoteManagerOpen ||
-        smartSeparatorPreview,
-    ),
-    activeKey: [
-      activeMemoryReview?.id ?? '',
-      commandPaletteOpen,
-      complexEditorItem?.id ?? '',
-      confirmAction?.title ?? '',
-      documentImportOpen,
-      dialogA11yRefreshKey,
-      imageViewer?.index ?? '',
-      importPreview?.fileName ?? '',
-      importReportSession?.id ?? '',
-      backgroundDetailAsset?.id ?? '',
-      backgroundLibraryOpen,
-      isResultFullscreen,
-      materialDetailViewer?.item.id ?? '',
-      materialLibraryDialogOpen,
-      mysqlSettingsOpen,
-      memoryTimeline.length,
-      pendingBatchDeleteIds.length,
-      pendingClearGroup?.id ?? '',
-      pendingDeleteGroup?.id ?? '',
-      quoteManagerOpen,
-      smartSeparatorPreview?.result.blockCount ?? '',
-    ].join('|'),
+    active: Boolean(dialogStateKey),
+    activeKey: `${dialogStateKey}|${dialogA11yRefreshKey}|${dialogContentKey}`,
     onEscape: closeTopDialog,
     resolveRestoreFocusTarget: resolveDialogRestoreFocusTarget,
   })
@@ -6207,6 +6183,7 @@ function App() {
       className={`ambient-workbench workspace-module-${activeWorkspaceModule} mobile-view-${mobileView} ${data ? 'app-ready' : 'app-loading'} ${busy ? 'app-busy' : ''}`}
       aria-busy={!data || busy}
       data-app-focus-root
+      data-active-workspace={activeWorkspaceModule}
       tabIndex={-1}
     >
       <AppToolbar>
@@ -6432,7 +6409,13 @@ function App() {
                   description={`${materialTotalCount} 条素材 · ${materialLoadedCount} 已载入`}
                   onClose={closeMaterialLibraryDialog}
                 >
-          <div className="bulk-area">
+          <details className="material-add-disclosure" open={!currentItems.length}>
+            <summary>
+              <Plus size={17} />
+              <span>添加素材</span>
+              <small>按行、图文或文档导入</small>
+            </summary>
+            <div className="bulk-area">
             <div className="material-input-tabs" role="tablist" aria-label="素材添加方式">
               <NativeButton
                 className={materialInputMode === 'lines' ? 'active' : ''}
@@ -6766,7 +6749,8 @@ function App() {
                 </div>
               </div>
             )}
-          </div>
+            </div>
+          </details>
 
           {currentItems.length ? <MaterialToolsPanel
             groups={data?.groups ?? []}
@@ -6959,38 +6943,13 @@ function App() {
                         </NativeButton>
                       </>
                     ) : (
-                      <>
-	                        <NativeButton
-	                          className="native-icon-action compact"
-	                          title={isComplexMaterial(item) ? '编辑并预览复杂素材' : '编辑'}
-                          onClick={
-                            () => beginMaterialEdit(item)}
-	                        >
-	                          <Pencil size={15} />
-	                        </NativeButton>
-	                        <NativeButton
-	                          className={item.favorite ? 'native-icon-action compact active' : 'native-icon-action compact'}
-	                          title={item.favorite ? '取消收藏' : '收藏'}
-	                          onClick={() => void updateMaterialMeta(item, { favorite: !item.favorite })}
-	                        >
-	                          <Star size={15} fill={item.favorite ? 'currentColor' : 'none'} />
-	                        </NativeButton>
-	                        <NativeButton
-	                          className={item.pinned ? 'native-icon-action compact active' : 'native-icon-action compact'}
-	                          title={item.pinned ? '取消置顶' : '置顶'}
-	                          onClick={() => void updateMaterialMeta(item, { pinned: !item.pinned })}
-	                        >
-	                          <Pin size={15} fill={item.pinned ? 'currentColor' : 'none'} />
-	                        </NativeButton>
-	                        <NativeButton
-                          className="native-icon-action compact danger"
-                          title="删除"
-                          onClick={
-                            () => requestDeleteItem(item)}
-                        >
-                          <Trash2 size={15} />
-                        </NativeButton>
-                      </>
+                        <MaterialRowActions
+                          item={item}
+                          onEdit={() => beginMaterialEdit(item)}
+                          onFavorite={() => void updateMaterialMeta(item, { favorite: !item.favorite })}
+                          onPin={() => void updateMaterialMeta(item, { pinned: !item.pinned })}
+                          onDelete={() => requestDeleteItem(item)}
+                        />
                     )}
                   </div>
                 </div>
@@ -7037,6 +6996,7 @@ function App() {
               <WorkspacePageOverview
                 module="generator"
                 eyebrow="生成工作台"
+                heading="随机生成"
                 title={useMixedGroups ? '混合素材库' : (
                     <NativeSelectField
                       className="generator-library-select"
@@ -7636,15 +7596,17 @@ function App() {
         </InspectorPane>
       </Workspace>
 
-      <CommandPalette
-        commands={commandPaletteItems}
-        open={commandPaletteOpen}
-        onClose={() => setCommandPaletteOpen(false)}
-        onSearch={openGlobalSearchCommand}
-      />
+      <Suspense fallback={<DeferredDialogLoading label="工具" onReady={refreshDialogContentKey} />}>
+        {commandPaletteOpen ? (
+          <CommandPaletteDialog
+            commands={commandPaletteItems}
+            onClose={() => setCommandPaletteOpen(false)}
+            onSearch={openGlobalSearchCommand}
+          />
+        ) : null}
 
       {mysqlSettingsOpen ? (
-        <Suspense fallback={<SystemSettingsLoadingDialog />}>
+        <Suspense fallback={<SystemSettingsLoadingDialog onReady={refreshDialogContentKey} />}>
           <SystemSettingsDialog
           busy={busy}
           statusOk={statusOk}
@@ -7723,159 +7685,54 @@ function App() {
       ) : null}
 
       {isResultFullscreen ? (
-        <DialogPortal>
-        <section
-          className={`${fullscreenBackgroundClassName} ${fullscreenControlsVisible || fullscreenMoreOpen ? 'controls-visible' : 'controls-hidden'}`}
-          style={fullscreenBackgroundStyle}
-          role="dialog"
-          aria-modal="true"
-          aria-label="结果预览"
-          onPointerMove={revealFullscreenControls}
-          onTouchEnd={revealFullscreenControls}
-          onKeyDownCapture={(event) => {
-            if (event.key === 'Tab') revealFullscreenControls()
-          }}
-        >
-          <Suspense fallback={null}>
-            <FullscreenDynamicBackground
-              asset={fullscreenBackground}
-              motionEnabled={fullscreenBackgroundMotionActive}
-              profile={fullscreenBackgroundRenderProfile}
-              quality={fullscreenBackgroundQuality}
-            />
-          </Suspense>
-          <div className="result-fullscreen-panel">
-            <header className="result-fullscreen-header">
-              <div>
-                <span className="eyebrow">结果预览</span>
-                <strong>{resultCount} 条</strong>
-              </div>
-              <div className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏">
-                <NativeButton className="native-action-button" type="button" title="复制结果" onClick={() => copyResult()} disabled={!resultText}>
-                  <Copy size={17} /><span>复制</span>
-                </NativeButton>
-                <span
-                  className="result-fullscreen-more-anchor"
-                  onBlur={(event) => {
-                    if (!event.currentTarget.contains(event.relatedTarget)) setFullscreenMoreOpen(false)
-                  }}
-                >
-                  <NativePopover
-                    open={fullscreenMoreOpen}
-                    placement="bottom-end"
-                    aria-label="更多结果操作"
-                    anchor={(
-                      <NativeButton className="native-icon-action" type="button" title="更多结果操作" aria-label="更多结果操作" aria-expanded={fullscreenMoreOpen} onClick={() => setFullscreenMoreOpen((open) => !open)}>
-                        <MoreHorizontal size={19} />
-                      </NativeButton>
-                    )}
-                  >
-                    <div className="result-fullscreen-menu">
-                      <NativeButton onClick={() => { setFullscreenMoreOpen(false); exportResult() }} disabled={!resultText}>
-                        <Download size={17} /><span>导出</span>
-                      </NativeButton>
-                      <section>
-                        <small>展示方式</small>
-                        <ResultDisplayModeToggle mode={resultDisplayMode} onChange={updateResultDisplayMode} />
-                        <ResultDensityToggle density={resultDensity} onChange={updateResultDensity} />
-                        {resultMediaAssets.length ? (
-                          <NativeButton aria-pressed={fullscreenMediaDetailsVisible} onClick={() => setFullscreenMediaDetailsVisible((visible) => !visible)}>
-                            {fullscreenMediaDetailsVisible ? <EyeOff size={17} /> : <Eye size={17} />}<span>图片信息</span>
-                          </NativeButton>
-                        ) : null}
-                      </section>
-                      <section>
-                        <small>外观</small>
-                        <NativeButton onClick={() => pickFullscreenBackground(true)} disabled={!statusOk || backgroundAssetsLoading}>
-                          <RefreshCw size={17} /><span>换背景</span>
-                        </NativeButton>
-                        <NativeButton onClick={() => { setFullscreenMoreOpen(false); openBackgroundLibrary() }}>
-                          <ImagePlus size={17} /><span>背景库</span>
-                        </NativeButton>
-                        <NativeButton aria-pressed={fullscreenBackgroundMotionActive} onClick={() => updateFullscreenBackgroundMotion(!fullscreenBackgroundMotionEnabled)} disabled={fullscreenBackgroundViewportFallback}>
-                          <Sparkles size={17} /><span>动态背景</span>
-                        </NativeButton>
-                      </section>
-                      {import.meta.env.DEV || displayDiagnosticsVisible ? (
-                        <section>
-                          <small>高级</small>
-                          <NativeButton aria-pressed={displayDiagnosticsVisible} onClick={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}>
-                            <Settings size={17} /><span>展示诊断</span>
-                          </NativeButton>
-                        </section>
-                      ) : null}
-                    </div>
-                  </NativePopover>
-                </span>
-                <NativeButton
-                  className="native-icon-action"
-                  type="button"
-                  title="关闭全屏预览"
-                  aria-label="关闭全屏预览"
-                  onClick={() => {
-                    setBackgroundLibraryOpen(false)
-                    setIsResultFullscreen(false)
-                  }}
-                >
-                  <X size={20} />
-                </NativeButton>
-              </div>
-            </header>
-
-            <div className="result-fullscreen-body">
-              <div className="result-fullscreen-stream">
-                {hasStructuredResult && resultMediaPayload ? (
-                  <div className="result-fullscreen-media">
-                    <MediaResultGrid
-                      payload={resultMediaPayload}
-                      assets={resultMediaAssets}
-                      visibleLimit={resultMediaVisibleLimit}
-                      density={resultDensity}
-                      displayMode={resultDisplayMode}
-                      displayConfig={activeResultDisplayConfig}
-                      displayConfigs={groupDisplayConfigs}
-                      expandedKeys={expandedResultKeys}
-                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
-                      showMediaDetails={fullscreenMediaDetailsVisible}
-                      onFeedback={reportDisplayProblem}
-                      onCopyDisplay={copyDisplayItem}
-                      onToggleExpanded={toggleResultExpanded}
-                      fullscreen
-                      onOpenImage={openImageViewer}
-                    />
-                    <LoadMoreButton
-                      hiddenCount={hiddenResultCount}
-                      pageSize={resultPageSize}
-                      onLoad={loadMoreResults}
-                    />
-                  </div>
-                ) : (
-                  <>
-                    <TextResultPreview
-                      items={fallbackResultItems}
-                      visibleLimit={resultMediaVisibleLimit}
-                      density={resultDensity}
-                      displayMode={resultDisplayMode}
-                      displayConfig={activeResultDisplayConfig}
-                      expandedKeys={expandedResultKeys}
-                      showDiagnostics={effectiveDisplayDiagnosticsVisible}
-                      onFeedback={reportDisplayProblem}
-                      onCopyDisplay={copyDisplayItem}
-                      onToggleExpanded={toggleResultExpanded}
-                      fullscreen
-                    />
-                    <LoadMoreButton
-                      hiddenCount={hiddenResultCount}
-                      pageSize={resultPageSize}
-                      onLoad={loadMoreResults}
-                    />
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-        </DialogPortal>
+        <Suspense fallback={<DeferredDialogLoading label="全屏结果" onReady={refreshDialogContentKey} />}>
+          <ResultFullscreenDialog
+            activeDisplayConfig={activeResultDisplayConfig}
+            background={fullscreenBackground}
+            backgroundClassName={fullscreenBackgroundClassName}
+            backgroundLoading={backgroundAssetsLoading}
+            backgroundMotionActive={fullscreenBackgroundMotionActive}
+            backgroundProfile={fullscreenBackgroundRenderProfile}
+            backgroundQuality={fullscreenBackgroundQuality}
+            backgroundStyle={fullscreenBackgroundStyle}
+            backgroundViewportFallback={fullscreenBackgroundViewportFallback}
+            controlsVisible={fullscreenControlsVisible}
+            density={resultDensity}
+            diagnosticsVisible={effectiveDisplayDiagnosticsVisible}
+            displayMode={resultDisplayMode}
+            expandedKeys={expandedResultKeys}
+            fallbackItems={fallbackResultItems}
+            groupDisplayConfigs={groupDisplayConfigs}
+            hasStructuredResult={hasStructuredResult}
+            hiddenResultCount={hiddenResultCount}
+            mediaAssets={resultMediaAssets}
+            mediaDetailsVisible={fullscreenMediaDetailsVisible}
+            mediaPayload={resultMediaPayload}
+            moreOpen={fullscreenMoreOpen}
+            resultCount={resultCount}
+            resultPageSize={resultPageSize}
+            resultText={resultText}
+            statusOk={statusOk}
+            visibleLimit={resultMediaVisibleLimit}
+            onClose={() => { setBackgroundLibraryOpen(false); setIsResultFullscreen(false) }}
+            onCopy={() => copyResult()}
+            onCopyDisplay={copyDisplayItem}
+            onDensityChange={updateResultDensity}
+            onDiagnosticsToggle={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+            onDisplayModeChange={updateResultDisplayMode}
+            onExport={exportResult}
+            onFeedback={reportDisplayProblem}
+            onLoadMore={loadMoreResults}
+            onMediaDetailsToggle={() => setFullscreenMediaDetailsVisible((visible) => !visible)}
+            onMoreOpenChange={setFullscreenMoreOpen}
+            onOpenBackgroundLibrary={openBackgroundLibrary}
+            onOpenImage={openImageViewer}
+            onPickBackground={() => pickFullscreenBackground(true)}
+            onRevealControls={revealFullscreenControls}
+            onToggleExpanded={toggleResultExpanded}
+            onToggleMotion={() => updateFullscreenBackgroundMotion(!fullscreenBackgroundMotionEnabled)}
+          />
+        </Suspense>
       ) : null}
 
       {backgroundLibraryOpen ? (
@@ -7933,64 +7790,64 @@ function App() {
 
       {importReportSession ? (
         <ImportReportDialog
-          busy={busy}
-          session={importReportSession}
-          filter={importReportFilter}
-          search={importReportSearch}
-          items={importReportItems}
-          visibleItems={visibleImportReportItems}
-          counts={importReportCounts}
-          ocrQualityText={importReportOcrQuality.ocrItems ? documentOcrQualitySummaryText(importReportOcrQuality) : ''}
-          virtualEnabled={importReportVirtual.enabled}
-          virtualBefore={importReportVirtual.before}
-          virtualAfter={importReportVirtual.after}
-          virtualContainerRef={importReportVirtual.containerRef}
-          onSearchChange={setImportReportSearch}
-          onFilterChange={setImportReportFilter}
-          onClose={
-            () => setImportReportSession(null)}
-          onRetryFailed={retryFailedImportSession}
-          onRetryItem={retryImportItem}
-          onExportJson={
-            (session) => exportImportSessionReport(session, 'json')}
-          onExportCsv={
-            (session, items) => exportImportSessionReport(session, 'csv', items)}
+            busy={busy}
+            session={importReportSession}
+            filter={importReportFilter}
+            search={importReportSearch}
+            items={importReportItems}
+            visibleItems={visibleImportReportItems}
+            counts={importReportCounts}
+            ocrQualityText={importReportOcrQuality.ocrItems ? documentOcrQualitySummaryText(importReportOcrQuality) : ''}
+            virtualEnabled={importReportVirtual.enabled}
+            virtualBefore={importReportVirtual.before}
+            virtualAfter={importReportVirtual.after}
+            virtualContainerRef={importReportVirtual.containerRef}
+            onSearchChange={setImportReportSearch}
+            onFilterChange={setImportReportFilter}
+            onClose={
+              () => setImportReportSession(null)}
+            onRetryFailed={retryFailedImportSession}
+            onRetryItem={retryImportItem}
+            onExportJson={
+              (session) => exportImportSessionReport(session, 'json')}
+            onExportCsv={
+              (session, items) => exportImportSessionReport(session, 'csv', items)}
         />
       ) : null}
 
       {materialDetailViewer ? (
         <MaterialDetailDialog
-          viewer={materialDetailViewer}
-          payload={materialDetailPayload}
-          dialogRef={materialDetailDialogRef}
-          mode={materialDetailMode}
-          versions={materialDetailVersions}
-          selectedVersionId={selectedMaterialVersionId}
-          versionsLoading={materialDetailVersionsLoading}
-          versionsErrorMessage={materialDetailVersionsError}
-          restoringVersionId={restoringMaterialVersionId}
-          displayDiagnosticsVisible={displayDiagnosticsVisible}
-          showDiagnostics={effectiveDisplayDiagnosticsVisible}
-          displayConfig={activeResultDisplayConfig}
-          displayConfigs={groupDisplayConfigs}
-          expandedKeys={materialDetailExpandedKeys}
-          onDialogKeyDown={handleMaterialDetailKeyDown}
-          onClose={closeMaterialDetailViewer}
-          onEdit={editMaterialFromDetail}
-          onUpdateMeta={(patch) => updateMaterialMeta(materialDetailViewer.item, patch)}
-          onRetry={retryMaterialDetailViewer}
-          onModeChange={changeMaterialDetailMode}
-          onReloadVersions={
-            () => loadMaterialDetailVersions(materialDetailViewer.item.id)}
-          onSelectVersion={
-            (versionId) => dispatchMaterialDetailVersion({ type: 'select', versionId })}
-          onRestoreVersion={restoreMaterialVersion}
-          restoreVersionDisabledReason={materialVersionRestoreDisabledReason}
-          onToggleDiagnostics={
-            () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
-          onCopyDisplay={copyDisplayItem}
-          onToggleExpanded={toggleMaterialDetailExpanded}
-          onOpenImage={openImageViewer}
+            viewer={materialDetailViewer}
+            payload={materialDetailPayload}
+            dialogRef={materialDetailDialogRef}
+            mode={materialDetailMode}
+            versions={materialDetailVersions}
+            selectedVersionId={selectedMaterialVersionId}
+            versionsLoading={materialDetailVersionsLoading}
+            versionsErrorMessage={materialDetailVersionsError}
+            restoringVersionId={restoringMaterialVersionId}
+            displayDiagnosticsVisible={displayDiagnosticsVisible}
+            showDiagnostics={effectiveDisplayDiagnosticsVisible}
+            displayConfig={activeResultDisplayConfig}
+            displayConfigs={groupDisplayConfigs}
+            expandedKeys={materialDetailExpandedKeys}
+            onDialogKeyDown={handleMaterialDetailKeyDown}
+            onClose={closeMaterialDetailViewer}
+            onEdit={editMaterialFromDetail}
+            onUpdateMeta={(patch) => updateMaterialMeta(materialDetailViewer.item, patch)}
+            onRetry={retryMaterialDetailViewer}
+            onModeChange={changeMaterialDetailMode}
+            onReloadVersions={
+              () => loadMaterialDetailVersions(materialDetailViewer.item.id)}
+            onSelectVersion={
+              (versionId) => dispatchMaterialDetailVersion({ type: 'select', versionId })}
+            onRestoreVersion={restoreMaterialVersion}
+            restoreVersionDisabledReason={materialVersionRestoreDisabledReason}
+            onToggleDiagnostics={
+              () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+            onCopyDisplay={copyDisplayItem}
+            onToggleExpanded={toggleMaterialDetailExpanded}
+            onOpenImage={openImageViewer}
         />
       ) : null}
 
@@ -8316,431 +8173,68 @@ function App() {
       ) : null}
 
       {quoteManagerOpen ? (
-        <DialogPortal>
-        <section
-          className="quote-manager-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="随机语录管理"
-          aria-busy={busy}
-          data-dialog-busy={busy ? 'true' : undefined}
-        >
-          <div className="quote-manager">
-            <header className="quote-manager-header">
-              <div>
-                <span className="eyebrow">语录库</span>
-                <strong>随机语录管理</strong>
-              </div>
-              <NativeButton
-                className="native-icon-action"
-                title="关闭"
-                onClick={
-                  () => setQuoteManagerOpen(false)}
-              >
-                <X size={20} />
-              </NativeButton>
-            </header>
-
-            <div className="quote-manager-body">
-              <aside className="quote-group-panel">
-                <div className="group-create">
-                  <NativeTextField
-                    value={newQuoteGroupName}
-                    onChange={
-                      (event) => setNewQuoteGroupName(event.target.value)}
-                    onKeyDown={
-                      (event) => {
-                      if (event.key === 'Enter') createQuoteGroup()
-                    }}
-                    placeholder="新语录库"
-                  />
-                  <NativeButton
-                    className="native-icon-action primary"
-                    title="新增语录库"
-                    onClick={createQuoteGroup}
-                    disabled={busy || !newQuoteGroupName.trim()}
-                  >
-                    <Plus size={18} />
-                  </NativeButton>
-                </div>
-
-                <div className="quote-group-list">
-                  {data?.quoteGroups.map(
-                    (group) => (
-                    <div
-                      className={group.id === selectedQuoteGroupId ? 'quote-group-row active' : 'quote-group-row'}
-                      key={group.id}
-                      role="button"
-                      tabIndex={0}
-                      aria-pressed={group.id === selectedQuoteGroupId}
-                      onClick={
-                        () => {
-                        setSelectedQuoteGroupId(group.id)
-                        setCurrentQuoteId(null)
-                      }}
-                      onKeyDown={
-                        (event) => {
-                        if (event.target !== event.currentTarget) return
-                        if (event.key !== 'Enter' && event.key !== ' ') return
-                        event.preventDefault()
-                        setSelectedQuoteGroupId(group.id)
-                        setCurrentQuoteId(null)
-                      }}
-                    >
-                      <div className="quote-group-main">
-                        {renamingQuoteGroupId === group.id ? (
-                          <NativeTextField
-                            value={renameQuoteGroupValue}
-                            onChange={
-                              (event) => setRenameQuoteGroupValue(event.target.value)}
-                            onKeyDown={
-                              (event) => {
-                              if (event.key === 'Enter') renameQuoteGroup()
-                            }}
-                            autoFocus
-                          />
-                        ) : (
-                          <>
-                            <strong>{group.name}</strong>
-                            <span>{group.itemCount} 条</span>
-                          </>
-                        )}
-                      </div>
-                      <div className="row-actions">
-                        {renamingQuoteGroupId === group.id ? (
-                          <>
-                            <NativeButton
-                              className="native-icon-action compact primary"
-                              title="保存"
-                              onClick={
-                                (event) => {
-                                event.stopPropagation()
-                                renameQuoteGroup()
-                              }}
-                            >
-                              <Check size={15} />
-                            </NativeButton>
-                            <NativeButton
-                              className="native-icon-action compact"
-                              title="取消"
-                              onClick={
-                                (event) => {
-                                event.stopPropagation()
-                                setRenamingQuoteGroupId(null)
-                              }}
-                            >
-                              <X size={15} />
-                            </NativeButton>
-                          </>
-                        ) : (
-                          <>
-                            <NativeButton
-                              className="native-icon-action compact"
-                              title="重命名"
-                              onClick={
-                                (event) => {
-                                event.stopPropagation()
-                                setRenamingQuoteGroupId(group.id)
-                                setRenameQuoteGroupValue(group.name)
-                              }}
-                            >
-                              <Pencil size={15} />
-                            </NativeButton>
-                            <NativeButton
-                              className="native-icon-action compact danger"
-                              title="删除语录库"
-                              onClick={
-                                (event) => {
-                                event.stopPropagation()
-                                requestDeleteQuoteGroup(group)
-                              }}
-                              disabled={busy || (data?.quoteGroups.length ?? 0) <= 1}
-                            >
-                              <Trash2 size={15} />
-                            </NativeButton>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </aside>
-
-              <section className="quote-editor-panel">
-                <div className="quote-editor-head">
-                  <div>
-                    <span className="eyebrow">当前语录库</span>
-                    <strong>{selectedQuoteGroup?.name ?? '未选择'}</strong>
-                  </div>
-                  <div className="stat-strip">
-                    <span>{quoteItemsForGroup.length}{selectedQuoteGroup && quoteItemsForGroup.length < selectedQuoteGroup.itemCount ? `/${selectedQuoteGroup.itemCount}` : ''} 条</span>
-                    <span>{enabledQuoteItems.length} 可用</span>
-                    <span>权重 {quoteWeightSummary.totalWeight.toFixed(1)}</span>
-                    <span>{quoteWeightSummary.pinnedCount} 固定</span>
-                  </div>
-                </div>
-
-                <NativeTextArea
-                  ref={quoteInputRef}
-                  className="quote-input"
-                  value={quoteInput}
-                  onChange={
-                    (event) => setQuoteInput(event.target.value)}
-                  placeholder="批量输入语录，一行一句"
-                  spellCheck={false}
-                />
-
-                <div className="toolbar split">
-                  <span className="helper-text">保存时自动跳过当前语录库内重复内容</span>
-                  <div className="button-row">
-                    <NativeButton
-                      className="native-action-button"
-                      onClick={importQuotes}
-                      disabled={busy || !selectedQuoteGroup}
-                    >
-                      <Upload size={17} />
-                      <span>导入</span>
-                    </NativeButton>
-                    <NativeButton
-                      className="native-action-button"
-                      onClick={exportQuoteGroup}
-                      disabled={busy || !quoteItemsForGroup.length}
-                    >
-                      <Download size={17} />
-                      <span>导出</span>
-                    </NativeButton>
-                    <NativeButton
-                      className="native-action-button primary"
-                      onClick={addQuotes}
-                      disabled={busy || !selectedQuoteGroup || !quoteInput.trim()}
-                    >
-                      <Save size={17} />
-                      <span>保存语录</span>
-                    </NativeButton>
-                  </div>
-                </div>
-
-                <div className="list-tools quote-list-tools">
-                  <NativeSearchField
-                    fieldClassName="search-box"
-                    value={quoteSearchTerm}
-                    onChange={
-                      (event) => setQuoteSearchTerm(event.target.value)}
-                    placeholder="搜索语录"
-                  />
-                  <NativeMenu
-                    className="filter-select"
-                    value={quoteStatusFilter}
-                    onChange={
-                      (event) => setQuoteStatusFilter(event.target.value as QuoteStatusFilter)}
-                    title="语录状态"
-                  >
-                    <option value="all">全部状态</option>
-                    <option value="enabled">仅启用</option>
-                    <option value="disabled">仅停用</option>
-                    <option value="pinned">仅固定</option>
-                  </NativeMenu>
-                  <NativeMenu
-                    className="filter-select"
-                    value={quoteTagFilter}
-                    onChange={
-                      (event) => setQuoteTagFilter(event.target.value)}
-                    title="语录标签"
-                  >
-                    <option value="">全部标签</option>
-                    {quoteTagOptions.map(
-                      (tag) => (
-                      <option value={tag} key={tag}>
-                        #{tag}
-                      </option>
-                    ))}
-                  </NativeMenu>
-                  <NativeMenu
-                    className="filter-select"
-                    value={quoteSortMode}
-                    onChange={
-                      (event) => setQuoteSortMode(event.target.value as QuoteSortMode)}
-                    title="语录排序"
-                  >
-                    <option value="updated_desc">最近更新</option>
-                    <option value="created_desc">最近添加</option>
-                    <option value="weight_desc">权重高到低</option>
-                    <option value="weight_asc">权重低到高</option>
-                    <option value="pinned_first">固定优先</option>
-                  </NativeMenu>
-                  <NativeButton
-                    className="native-action-button"
-                    onClick={
-                      () => refreshQuote(true)}
-                    disabled={!enabledQuoteItems.length}
-                  >
-                    <Shuffle size={17} />
-                    <span>随机</span>
-                  </NativeButton>
-                </div>
-
-                <div className="quote-item-list">
-                  {filteredQuoteItems.length ? (
-                    filteredQuoteItems.map(
-                      (quote) => (
-                      <article className={editingQuoteId === quote.id ? 'quote-item-row editing' : 'quote-item-row'} key={quote.id}>
-                        <label className="native-switch">
-                          <NativeTextField
-                            type="checkbox"
-                            checked={quote.enabled}
-                            onChange={
-                              (event) =>
-                              updateQuoteItem(quote, { enabled: event.target.checked })
-                            }
-                            disabled={busy}
-                          />
-                          <span />
-                        </label>
-
-                        <div className="quote-item-content">
-                          {editingQuoteId === quote.id ? (
-                            <div className="quote-edit-form">
-                              <NativeTextArea
-                                className="quote-edit-value"
-                                value={editingQuoteValue}
-                                onChange={
-                                  (event) => setEditingQuoteValue(event.target.value)}
-                                onKeyDown={
-                                  (event) => {
-                                  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                                    event.preventDefault()
-                                    saveEditingQuote(quote)
-                                  }
-                                }}
-                                aria-label="语录内容"
-                                rows={1}
-                                spellCheck={false}
-                                autoFocus
-                              />
-                              <NativeTextField
-                                fieldClassName="quote-edit-weight"
-                                leadingIcon={<span>权重</span>}
-                                type="number"
-                                min={0}
-                                step={0.1}
-                                value={editingQuoteWeight}
-                                onChange={
-                                  (event) =>
-                                  setEditingQuoteWeight(Number(event.target.value))
-                                }
-                                aria-label="语录权重"
-                              />
-                            </div>
-                          ) : (
-                            <>
-                              <strong>{quote.value}</strong>
-                              <span>
-                                权重 {quote.weight}
-                                {' · '}点击 {quote.clickCount ?? 0}
-                                {quote.pinned ? ' · 已固定' : ''}
-                                {quoteTags(quote).length
-                                  ? ` · ${quoteTags(quote).map(
-                                    (tag) => `#${tag}`).join(' ')}`
-                                  : ''}
-                              </span>
-                            </>
-                          )}
-                        </div>
-
-                        <div className="row-actions">
-                          {editingQuoteId === quote.id ? (
-                            <>
-                              <NativeButton
-                                className="native-icon-action compact primary"
-                                title="保存"
-                                onClick={
-                                  () => saveEditingQuote(quote)}
-                                disabled={busy || !editingQuoteValue.trim()}
-                              >
-                                <Check size={15} />
-                              </NativeButton>
-                              <NativeButton
-                                className="native-icon-action compact"
-                                title="取消"
-                                onClick={
-                                  () => setEditingQuoteId(null)}
-                                disabled={busy}
-                              >
-                                <X size={15} />
-                              </NativeButton>
-                            </>
-                          ) : (
-                            <>
-                              <NativeButton
-                                className={quote.pinned ? 'native-icon-action compact primary' : 'native-icon-action compact'}
-                                title={quote.pinned ? '取消固定' : '固定显示'}
-                                onClick={
-                                  () => updateQuoteItem(quote, { pinned: !quote.pinned })}
-                                disabled={busy}
-                              >
-                                <Pin size={15} />
-                              </NativeButton>
-                              <NativeButton
-                                className="native-icon-action compact"
-                                title="编辑"
-                                onClick={
-                                  () => startEditQuote(quote)}
-                                disabled={busy}
-                              >
-                                <Pencil size={15} />
-                              </NativeButton>
-                              <NativeButton
-                                className="native-icon-action compact danger"
-                                title="删除"
-                                onClick={
-                                  () => requestDeleteQuoteItem(quote)}
-                                disabled={busy}
-                              >
-                                <Trash2 size={15} />
-                              </NativeButton>
-                            </>
-                          )}
-                        </div>
-                      </article>
-                    ))
-                  ) : (
-                    <NativeEmptyState
-                      className="native-empty-state"
-                      icon={<Quote size={22} />}
-                      title="当前没有匹配语录"
-                      description={quoteItemsForGroup.length ? '可以重置搜索和筛选条件查看全部语录。' : '可以在上方输入语录内容后保存到当前语录库。'}
-                      action={quoteItemsForGroup.length ? (
-                        <NativeButton
-                          className="native-action-button"
-                          type="button"
-                          onClick={
-                            () => {
-                            setQuoteSearchTerm('')
-                            setQuoteStatusFilter('all')
-                            setQuoteTagFilter('')
-                          }}
-                        >
-                          <RefreshCw size={16} />
-                          <span>重置筛选</span>
-                        </NativeButton>
-                      ) : (
-                        <NativeButton className="native-action-button primary" type="button" onClick={
-                          () => quoteInputRef.current?.focus()}>
-                          <Plus size={16} />
-                          <span>添加语录</span>
-                        </NativeButton>
-                      )}
-                    />
-                  )}
-                </div>
-              </section>
-            </div>
-          </div>
-        </section>
-        </DialogPortal>
+        <QuoteManagerDialog
+          busy={busy}
+          editingQuoteId={editingQuoteId}
+          editingQuoteValue={editingQuoteValue}
+          editingQuoteWeight={editingQuoteWeight}
+          enabledQuoteCount={enabledQuoteItems.length}
+          filteredQuoteItems={filteredQuoteItems}
+          groups={data?.quoteGroups ?? []}
+          newGroupName={newQuoteGroupName}
+          quoteInput={quoteInput}
+          quoteInputRef={quoteInputRef}
+          quoteItemsForGroup={quoteItemsForGroup}
+          quoteSearchTerm={quoteSearchTerm}
+          quoteSortMode={quoteSortMode}
+          quoteStatusFilter={quoteStatusFilter}
+          quoteTagFilter={quoteTagFilter}
+          quoteTagOptions={quoteTagOptions}
+          quoteWeightSummary={quoteWeightSummary}
+          renameGroupId={renamingQuoteGroupId}
+          renameGroupValue={renameQuoteGroupValue}
+          selectedGroup={selectedQuoteGroup}
+          selectedGroupId={selectedQuoteGroupId}
+          onAddQuotes={addQuotes}
+          onCancelEditingQuote={() => setEditingQuoteId(null)}
+          onCancelRenameGroup={() => setRenamingQuoteGroupId(null)}
+          onClose={() => setQuoteManagerOpen(false)}
+          onCreateGroup={createQuoteGroup}
+          onEditingQuoteValueChange={setEditingQuoteValue}
+          onEditingQuoteWeightChange={setEditingQuoteWeight}
+          onExportGroup={exportQuoteGroup}
+          onImportQuotes={importQuotes}
+          onNewGroupNameChange={setNewQuoteGroupName}
+          onQuoteInputChange={setQuoteInput}
+          onRefreshQuote={() => refreshQuote(true)}
+          onRenameGroup={renameQuoteGroup}
+          onRenameGroupValueChange={setRenameQuoteGroupValue}
+          onRequestDeleteGroup={requestDeleteQuoteGroup}
+          onRequestDeleteQuote={requestDeleteQuoteItem}
+          onResetFilters={() => {
+            setQuoteSearchTerm('')
+            setQuoteStatusFilter('all')
+            setQuoteTagFilter('')
+          }}
+          onSaveEditingQuote={saveEditingQuote}
+          onSearchTermChange={setQuoteSearchTerm}
+          onSelectGroup={(groupId) => {
+            setSelectedQuoteGroupId(groupId)
+            setCurrentQuoteId(null)
+          }}
+          onSortModeChange={setQuoteSortMode}
+          onStartEditingQuote={startEditQuote}
+          onStartRenameGroup={(group) => {
+            setRenamingQuoteGroupId(group.id)
+            setRenameQuoteGroupValue(group.name)
+          }}
+          onStatusFilterChange={setQuoteStatusFilter}
+          onTagFilterChange={setQuoteTagFilter}
+          onUpdateQuote={updateQuoteItem}
+        />
       ) : null}
       {documentImportOpen ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<DeferredDialogLoading label="文档导入" onReady={refreshDialogContentKey} />}>
           <DocumentImportDialog
             disabled={!statusOk || busy}
             groups={data?.groups ?? []}
@@ -8757,72 +8251,72 @@ function App() {
 
       {importPreview ? (
         <ImportPreviewDialog
-          preview={importPreview}
-          busy={busy}
-          onCancel={
-            () => setImportPreview(null)}
-          onStrategyChange={
-            (strategy) =>
-            setImportPreview(
-              (current) => (current ? { ...current, strategy } : current))
-          }
-          onConfirm={confirmImportPreview}
+            preview={importPreview}
+            busy={busy}
+            onCancel={
+              () => setImportPreview(null)}
+            onStrategyChange={
+              (strategy) =>
+              setImportPreview(
+                (current) => (current ? { ...current, strategy } : current))
+            }
+            onConfirm={confirmImportPreview}
         />
       ) : null}
 
       {pendingDeleteGroup ? (
         <ConfirmDialog
-          eyebrow="删除素材库"
-          title={pendingDeleteGroup.name}
-          description="删除后，该素材库下的素材会一起删除；已有历史记录会保留，但不再关联这个素材库。"
-          confirmText="确认删除"
-          danger
-          busy={busy}
-          onCancel={
-            () => setPendingDeleteGroup(null)}
-          onConfirm={confirmDeleteGroup}
+            eyebrow="删除素材库"
+            title={pendingDeleteGroup.name}
+            description="删除后，该素材库下的素材会一起删除；已有历史记录会保留，但不再关联这个素材库。"
+            confirmText="确认删除"
+            danger
+            busy={busy}
+            onCancel={
+              () => setPendingDeleteGroup(null)}
+            onConfirm={confirmDeleteGroup}
         />
       ) : null}
 
       {pendingBatchDeleteIds.length ? (
         <ConfirmDialog
-          eyebrow="批量删除素材"
-          title={`已选 ${pendingBatchDeleteIds.length} 条素材`}
-          description="确认删除这些素材？删除后不会影响已有历史记录，但素材列表中将不再显示。"
-          confirmText="确认删除"
-          danger
-          busy={busy}
-          onCancel={
-            () => setPendingBatchDeleteIds([])}
-          onConfirm={confirmBatchDeleteItems}
+            eyebrow="批量删除素材"
+            title={`已选 ${pendingBatchDeleteIds.length} 条素材`}
+            description="确认删除这些素材？删除后不会影响已有历史记录，但素材列表中将不再显示。"
+            confirmText="确认删除"
+            danger
+            busy={busy}
+            onCancel={
+              () => setPendingBatchDeleteIds([])}
+            onConfirm={confirmBatchDeleteItems}
         />
       ) : null}
 
       {pendingClearGroup ? (
         <ConfirmDialog
-          eyebrow="清空素材库"
-          title={pendingClearGroup.name}
-          description="确认清空当前素材库下的全部素材？已有历史记录会保留。"
-          confirmText="确认清空"
-          danger
-          busy={busy}
-          onCancel={
-            () => setPendingClearGroup(null)}
-          onConfirm={confirmClearGroupItems}
+            eyebrow="清空素材库"
+            title={pendingClearGroup.name}
+            description="确认清空当前素材库下的全部素材？已有历史记录会保留。"
+            confirmText="确认清空"
+            danger
+            busy={busy}
+            onCancel={
+              () => setPendingClearGroup(null)}
+            onConfirm={confirmClearGroupItems}
         />
       ) : null}
 
       {confirmAction ? (
         <ConfirmDialog
-          eyebrow={confirmAction.eyebrow}
-          title={confirmAction.title}
-          description={confirmAction.description}
-          confirmText={confirmAction.confirmText}
-          danger={confirmAction.danger}
-          busy={busy}
-          onCancel={
-            cancelRequestedAction}
-          onConfirm={confirmRequestedAction}
+            eyebrow={confirmAction.eyebrow}
+            title={confirmAction.title}
+            description={confirmAction.description}
+            confirmText={confirmAction.confirmText}
+            danger={confirmAction.danger}
+            busy={busy}
+            onCancel={
+              cancelRequestedAction}
+            onConfirm={confirmRequestedAction}
         />
       ) : null}
 
@@ -8841,56 +8335,57 @@ function App() {
 
       {activeMemoryReview ? (
         <MemoryStudyDialog
-          review={activeMemoryReview}
-          detail={memoryReviewDetail}
-          busy={busy}
-          answerVisible={memoryAnswerVisible}
-          studyError={memoryStudyError}
-          noteDraft={memoryNoteDraft}
-          visibleLimit={memoryReviewVisibleLimit}
-          mediaPageSize={MEDIA_RESULT_PAGE_SIZE}
-          textPageSize={MEMORY_REVIEW_PAGE_SIZE}
-          fallbackItems={fallbackMemoryReviewItems}
-          density={resultDensity}
-          displayMode={resultDisplayMode}
-          displayConfig={activeResultDisplayConfig}
-          displayConfigs={groupDisplayConfigs}
-          expandedKeys={expandedResultKeys}
-          showDiagnostics={effectiveDisplayDiagnosticsVisible}
-          onClose={closeMemoryReview}
-          onNoteDraftChange={setMemoryNoteDraft}
-          onSaveNote={saveMemoryReviewNote}
-          onShowAnswer={
-            () => {
-            setMemoryAnswerVisible(true)
-            setMemoryStudyError('')
-            setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
-          }}
-          onLoadMorePayload={
-            () => setMemoryReviewVisibleLimit(
-            (limit) => limit + MEDIA_RESULT_PAGE_SIZE)}
-          onLoadMoreText={
-            () => setMemoryReviewVisibleLimit(
-            (limit) => limit + MEMORY_REVIEW_PAGE_SIZE)}
-          onRate={rateMemoryReview}
-          onFeedback={reportDisplayProblem}
-          onCopyDisplay={copyDisplayItem}
-          onToggleExpanded={toggleResultExpanded}
-          onOpenImage={openImageViewer}
+            review={activeMemoryReview}
+            detail={memoryReviewDetail}
+            busy={busy}
+            answerVisible={memoryAnswerVisible}
+            studyError={memoryStudyError}
+            noteDraft={memoryNoteDraft}
+            visibleLimit={memoryReviewVisibleLimit}
+            mediaPageSize={MEDIA_RESULT_PAGE_SIZE}
+            textPageSize={MEMORY_REVIEW_PAGE_SIZE}
+            fallbackItems={fallbackMemoryReviewItems}
+            density={resultDensity}
+            displayMode={resultDisplayMode}
+            displayConfig={activeResultDisplayConfig}
+            displayConfigs={groupDisplayConfigs}
+            expandedKeys={expandedResultKeys}
+            showDiagnostics={effectiveDisplayDiagnosticsVisible}
+            onClose={closeMemoryReview}
+            onNoteDraftChange={setMemoryNoteDraft}
+            onSaveNote={saveMemoryReviewNote}
+            onShowAnswer={
+              () => {
+              setMemoryAnswerVisible(true)
+              setMemoryStudyError('')
+              setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
+            }}
+            onLoadMorePayload={
+              () => setMemoryReviewVisibleLimit(
+              (limit) => limit + MEDIA_RESULT_PAGE_SIZE)}
+            onLoadMoreText={
+              () => setMemoryReviewVisibleLimit(
+              (limit) => limit + MEMORY_REVIEW_PAGE_SIZE)}
+            onRate={rateMemoryReview}
+            onFeedback={reportDisplayProblem}
+            onCopyDisplay={copyDisplayItem}
+            onToggleExpanded={toggleResultExpanded}
+            onOpenImage={openImageViewer}
         />
       ) : null}
 
       {memoryTimeline.length ? (
         <MemoryTimelineDialog
-          title={memoryTimelineTitle}
-          reviews={memoryTimeline}
-          onClose={
-            () => {
-            setMemoryTimeline([])
-            setMemoryTimelineTitle('')
-          }}
+            title={memoryTimelineTitle}
+            reviews={memoryTimeline}
+            onClose={
+              () => {
+              setMemoryTimeline([])
+              setMemoryTimelineTitle('')
+            }}
         />
       ) : null}
+      </Suspense>
     </AppShell>
   )
 }

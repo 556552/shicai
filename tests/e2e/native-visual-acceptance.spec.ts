@@ -566,7 +566,7 @@ test.describe('native visual acceptance', () => {
     expect(report.distinct).toBe(true)
     expect(report.action).toContain('#006dcc')
     expect(report.destructive).toContain('#c7001a')
-    expect(report.focus).toMatch(/0, 122, 255|#007aff/i)
+    expect(report.focus).toContain('#006dcc')
   })
 
   test('workspace modules meet page-level native visual budgets', async ({ page }) => {
@@ -858,7 +858,13 @@ test.describe('native visual acceptance', () => {
       const manager = root.querySelector<HTMLElement>('.quote-manager')
       const form = root.querySelector<HTMLElement>('.quote-edit-form')
       const list = root.querySelector<HTMLElement>('.quote-item-list')
-      if (!manager || !form || !list) return ['mobile quote dialog regions missing']
+      const tools = root.querySelector<HTMLElement>('.quote-list-tools')
+      const search = tools?.querySelector<HTMLElement>('.search-box')
+      const filters = tools ? [...tools.querySelectorAll<HTMLElement>('.filter-select')] : []
+      if (!manager || !form || !list || !tools || !search || filters.length < 3) return ['mobile quote dialog regions missing']
+      const toolsWidth = tools.getBoundingClientRect().width
+      if (search.getBoundingClientRect().width < toolsWidth * 0.85) issues.push('mobile quote search does not span the tool panel')
+      if (filters[2].getBoundingClientRect().width < toolsWidth * 0.85) issues.push('mobile quote sort does not span the tool panel')
       if (getComputedStyle(form).gridTemplateColumns.split(' ').length !== 1) issues.push('mobile quote edit form does not stack')
       if (manager.scrollWidth > manager.clientWidth + 2) issues.push('mobile quote manager overflows horizontally')
       if (list.scrollWidth > list.clientWidth + 2) issues.push('mobile quote list overflows horizontally')
@@ -989,12 +995,15 @@ test.describe('native visual acceptance', () => {
     const materialDialog = page.locator('.material-library-dialog-overlay')
     await expect(materialDialog).toBeVisible()
     await expect(materialDialog).toHaveAttribute('aria-modal', 'true')
+    await expect(materialDialog.locator('.bulk-area')).toBeHidden()
+    await expect(materialDialog.locator('.material-filter-field').first()).toBeHidden()
+    await materialDialog.getByText('添加素材', { exact: true }).click()
 
     const materialLayoutIssues = await page.evaluate(() => {
       const issues: string[] = []
       const dialog = document.querySelector<HTMLElement>('.material-library-dialog')
       const body = document.querySelector<HTMLElement>('.material-library-dialog-body')
-      const bulk = document.querySelector<HTMLElement>('.material-library-dialog-body > .bulk-area')
+      const bulk = document.querySelector<HTMLElement>('.material-library-dialog-body > .material-add-disclosure > .bulk-area')
       const tools = document.querySelector<HTMLElement>('.material-library-dialog-body > .list-tools')
       const list = document.querySelector<HTMLElement>('.material-library-dialog-body > .material-list')
       const row = document.querySelector<HTMLElement>('.material-library-dialog .material-row')
@@ -1024,6 +1033,7 @@ test.describe('native visual acceptance', () => {
     })
     expect(materialLayoutIssues).toEqual([])
 
+    await materialDialog.getByRole('button', { name: '筛选与库操作', exact: true }).click()
     await materialDialog.getByRole('button', { name: '全选' }).click()
     await expect(materialDialog.locator('.batch-tools')).toBeVisible()
     await materialDialog.locator('.batch-tools').getByRole('button', { name: /^删除$/ }).click()
@@ -1126,11 +1136,13 @@ test.describe('native visual acceptance', () => {
     await expect(page.locator('.workspace-module-materials')).toBeVisible()
     await page.locator('[data-material-group-id] .material-library-card-main').first().click()
     await expect(page.locator('.material-library-dialog-overlay')).toBeVisible()
+    await expect(page.locator('.material-filter-field').first()).toBeHidden()
+    await page.getByRole('button', { name: '筛选与库操作', exact: true }).click()
 
     const materialDialogReport = await page.evaluate(() => {
       const issues: string[] = []
       const tools = document.querySelector<HTMLElement>('.material-library-dialog-body > .list-tools')
-      const filters = [...document.querySelectorAll<HTMLElement>('.material-library-dialog-body > .list-tools .material-filter-field')]
+      const filters = [...document.querySelectorAll<HTMLElement>('.material-tools-disclosure-panel .material-filter-field')]
 
       if (!tools) issues.push('mobile material tools missing')
       if (tools && tools.scrollWidth > tools.clientWidth + 1) issues.push('mobile material tools overflow horizontally')
@@ -1170,5 +1182,25 @@ test.describe('native visual acceptance', () => {
     expect(report.undersizedTargets).toBe(0)
     await nav.getByRole('button', { name: '更多' }).click()
     await expect(page.getByRole('dialog', { name: '更多工作区' })).toBeVisible()
+  })
+
+  test('400 percent equivalent reflow keeps the core task inside 320 CSS pixels', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 })
+    await openApp(page)
+
+    const nav = page.locator('.mobile-nav')
+    await expect(nav).toBeVisible()
+    const report = await page.evaluate(() => ({
+      horizontalOverflow: document.documentElement.scrollWidth - window.innerWidth,
+      clippedPrimaryActions: [...document.querySelectorAll<HTMLElement>('.mobile-nav button')].filter((button) => {
+        const rect = button.getBoundingClientRect()
+        return rect.left < 0 || rect.right > window.innerWidth || rect.width < 44 || rect.height < 44
+      }).length,
+    }))
+
+    expect(report.horizontalOverflow).toBeLessThanOrEqual(1)
+    expect(report.clippedPrimaryActions).toBe(0)
+    await nav.getByRole('button', { name: '生成' }).click()
+    await expect(page.locator('.generator-workspace-page h1')).toHaveCount(1)
   })
 })

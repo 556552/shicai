@@ -29,7 +29,7 @@
   --semantic-action-pressed: #004f9e;
   --semantic-action-on-soft: #0057a8;
   --semantic-action-soft: rgba(0, 109, 204, 0.11);
-  --semantic-focus-ring: rgba(0, 122, 255, 0.34);
+  --semantic-focus-ring: #006dcc;
   --semantic-selected: #005eb8;
   --semantic-selected-bg: rgba(0, 122, 255, 0.12);
   --semantic-reading-accent: #5856d6;
@@ -177,7 +177,7 @@
     --semantic-action-pressed: #0071e3;
     --semantic-action-on-soft: #66aaff;
     --semantic-action-soft: rgba(10, 132, 255, 0.18);
-    --semantic-focus-ring: rgba(64, 156, 255, 0.46);
+    --semantic-focus-ring: #64a8ff;
     --semantic-selected: #64a8ff;
     --semantic-selected-bg: rgba(10, 132, 255, 0.2);
     --semantic-reading-accent: #bf5af2;
@@ -245,7 +245,7 @@
   --semantic-action-pressed: #0071e3;
   --semantic-action-on-soft: #66aaff;
   --semantic-action-soft: rgba(10, 132, 255, 0.18);
-  --semantic-focus-ring: rgba(64, 156, 255, 0.46);
+  --semantic-focus-ring: #64a8ff;
   --semantic-selected: #64a8ff;
   --semantic-selected-bg: rgba(10, 132, 255, 0.2);
   --semantic-reading-accent: #bf5af2;

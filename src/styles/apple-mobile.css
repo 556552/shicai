@@ -1024,6 +1024,26 @@
     white-space: normal;
   }
 
+  .generator-summary {
+    flex-wrap: nowrap;
+    gap: 0;
+    padding: 2px 0;
+  }
+
+  .generator-summary > span {
+    flex: 0 1 auto;
+    justify-content: flex-start;
+  }
+
+  .generator-summary > span:nth-child(n + 3) {
+    display: none;
+  }
+
+  .generator-summary > span > small,
+  .generator-summary > span > strong {
+    white-space: nowrap;
+  }
+
   .module-page-summary,
   .history-summary-strip,
   .system-settings-summary {
@@ -1250,12 +1270,12 @@
     min-height: var(--apple-touch-height);
   }
 
-  .material-library-dialog-body > .bulk-area {
+  .material-library-dialog-body > .material-add-disclosure > .bulk-area {
     max-height: min(380px, 42dvh);
   }
 
   .material-library-dialog-body > .list-tools {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) auto;
     overflow: visible;
   }
 
@@ -1263,8 +1283,12 @@
     grid-column: 1 / -1;
   }
 
-  .material-library-dialog-body > .list-tools .material-filter-field:nth-of-type(n + 3) {
-    display: inline-flex;
+  .material-tools-anchor .native-popover {
+    width: min(680px, calc(100vw - 24px));
+  }
+
+  .material-tools-disclosure-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .background-workspace-page .module-page-header {
@@ -1398,6 +1422,27 @@
 
   .command-palette-dialog {
     max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
+  .quote-list-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .quote-list-tools .search-box,
+  .quote-list-tools .filter-select:nth-of-type(3),
+  .quote-list-tools .native-action-button {
+    width: 100%;
+    grid-column: 1 / -1;
+  }
+
+  .quote-list-tools .filter-select {
+    width: 100%;
+    max-width: none;
+  }
+
+  .quote-list-tools .filter-select:nth-of-type(3) {
+    width: auto;
+    justify-self: stretch;
   }
 
   .command-palette-list {
@@ -1671,16 +1716,12 @@
     white-space: normal;
   }
 
-  .material-library-dialog-body > .bulk-area {
+  .material-library-dialog-body > .material-add-disclosure > .bulk-area {
     max-height: min(360px, 46dvh);
   }
 
   .material-library-dialog-body > .list-tools {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .material-library-dialog-body > .list-tools .material-filter-field {
-    display: inline-flex;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .material-library-dialog-body {

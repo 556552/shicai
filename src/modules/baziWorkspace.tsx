@@ -347,7 +347,7 @@ export function BaziWorkspace() {
       <WorkspacePageOverview
         module="bazi"
         eyebrow="历法工具"
-        title={<h1 className="bazi-page-title">生辰候选排盘</h1>}
+        title="生辰候选排盘"
         description="不知道具体时辰时，按真实时间边界保留所有可能命盘。"
         actions={result ? (
           <div className="bazi-header-actions">

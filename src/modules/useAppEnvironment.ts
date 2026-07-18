@@ -103,14 +103,14 @@ export function useInspectorKeyboardControls({
   }, [fullscreenControlsTimerRef])
 }
 
-export function useDelayedRefreshKey(active: boolean, delay = 80) {
+export function useDelayedRefreshKey(activeKey: boolean | number | string, delay = 80) {
   const [key, setKey] = useState(0)
 
   useEffect(() => {
-    if (!active) return
+    if (!activeKey) return
     const timer = window.setTimeout(() => setKey((value) => value + 1), delay)
     return () => window.clearTimeout(timer)
-  }, [active, delay])
+  }, [activeKey, delay])
 
   return key
 }

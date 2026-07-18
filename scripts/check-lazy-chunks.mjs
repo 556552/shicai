@@ -14,7 +14,13 @@ const assetNames = readdirSync(assetDirectory)
 const memoryChunk = assetNames.find((name) => /^memoryWorkspace-[\w-]+\.js$/.test(name))
 const backgroundsChunk = assetNames.find((name) => /^backgroundsWorkspacePage-[\w-]+\.js$/.test(name))
 const settingsChunk = assetNames.find((name) => /^systemSettingsDialog-[\w-]+\.js$/.test(name))
-const dynamicBackgroundChunk = assetNames.find((name) => /^FullscreenDynamicBackground-[\w-]+\.js$/.test(name))
+const dynamicBackgroundChunk = assetNames.find((name) => /^(?:FullscreenDynamicBackground|resultFullscreenDialog)-[\w-]+\.js$/.test(name))
+const commandPaletteChunk = assetNames.find((name) => /^commandPaletteDialog-[\w-]+\.js$/.test(name))
+const quoteManagerChunk = assetNames.find((name) => /^quoteManagerDialog-[\w-]+\.js$/.test(name))
+const sharedDialogsChunk = assetNames.find((name) => /^dialogs-[\w-]+\.js$/.test(name))
+const importReportChunk = assetNames.find((name) => /^importReportDialog-[\w-]+\.js$/.test(name))
+const materialDetailChunk = assetNames.find((name) => /^materialDetailDialog-[\w-]+\.js$/.test(name))
+const memoryDialogsChunk = assetNames.find((name) => /^memoryDialogs-[\w-]+\.js$/.test(name))
 const spreadsheetChunk = assetNames.find((name) => /^browser-[\w-]+\.js$/.test(name))
 const baziChunk = assetNames.find((name) => /^baziWorkspace-[\w-]+\.js$/.test(name))
 const documentImportCss = assetNames.find((name) => /^DocumentImportDialog-[\w-]+\.css$/.test(name))
@@ -25,6 +31,11 @@ if (!memoryChunk) throw new Error('记忆工作区必须生成独立按需分包
 if (!backgroundsChunk) throw new Error('背景工作区必须生成独立按需分包。')
 if (!settingsChunk) throw new Error('系统设置必须生成独立按需分包。')
 if (!dynamicBackgroundChunk) throw new Error('全屏动态背景必须生成独立按需分包。')
+if (!commandPaletteChunk) throw new Error('命令面板必须生成独立按需分包。')
+if (!quoteManagerChunk) throw new Error('语录管理必须生成独立按需分包。')
+if (!sharedDialogsChunk || !importReportChunk || !materialDetailChunk || !memoryDialogsChunk) {
+  throw new Error('低频确认、导入、详情与记忆弹层必须保持按需分包。')
+}
 if (!spreadsheetChunk) throw new Error('电子表格解析器必须生成独立按需分包。')
 if (!baziChunk) throw new Error('生辰排盘工作区必须生成独立按需分包。')
 if (!documentImportCss) throw new Error('文档导入样式必须生成独立按需分包。')
@@ -76,5 +87,21 @@ if (entrySource.includes('模板、自动化与数据治理') || entrySource.inc
   throw new Error('系统设置与治理工具不应进入首屏 JavaScript。')
 }
 if (entrySource.includes('背景库摘要')) throw new Error('背景工作区页面不应进入首屏 JavaScript。')
+if (entrySource.includes('随机语录管理') || entrySource.includes('输入命令、素材库或搜索词')) {
+  throw new Error('低频语录管理或命令面板视图不应进入首屏 JavaScript。')
+}
+
+for (const [name, maximum] of [
+  [commandPaletteChunk, 8_000],
+  [quoteManagerChunk, 18_000],
+  [sharedDialogsChunk, 15_000],
+  [importReportChunk, 12_000],
+  [materialDetailChunk, 20_000],
+  [memoryDialogsChunk, 15_000],
+]) {
+  if (readFileSync(join(assetDirectory, name)).byteLength > maximum) {
+    throw new Error(`${name} 超过低频功能分包预算 ${maximum} bytes。`)
+  }
+}
 
 console.log('Lazy feature chunk check passed.')

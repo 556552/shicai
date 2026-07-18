@@ -1,7 +1,8 @@
-import { Archive, Check, Copy, FolderPlus, GitMerge, Layers, Plus, Replace, SlidersHorizontal, Trash2, X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Archive, Check, Copy, FolderPlus, GitMerge, Layers, MoreHorizontal, Pencil, Pin, Plus, Replace, SlidersHorizontal, Star, Trash2, X } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import type {
   MaterialGroup,
+  MaterialItem,
   MaterialSortMode,
   MaterialStatusFilter,
   MaterialTypeFilter,
@@ -12,6 +13,7 @@ import {
   LibrarySidebar,
   NativeButton,
   NativeMenu,
+  NativePopover,
   NativeSearchField,
   NativeSelectField,
   NativeTextField,
@@ -121,6 +123,50 @@ export function MaterialLibraryDialog({
   )
 }
 
+export function MaterialRowActions({
+  item,
+  onDelete,
+  onEdit,
+  onFavorite,
+  onPin,
+}: {
+  item: MaterialItem
+  onDelete: () => void
+  onEdit: () => void
+  onFavorite: () => void
+  onPin: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const run = (action: () => void) => {
+    setOpen(false)
+    action()
+  }
+
+  return (
+    <span className="material-row-menu-anchor" onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+    }}>
+      <NativePopover
+        open={open}
+        placement="bottom-end"
+        aria-label="素材操作"
+        anchor={(
+          <NativeButton className="native-icon-action compact" type="button" title="更多素材操作" aria-label="更多素材操作" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+            <MoreHorizontal size={16} />
+          </NativeButton>
+        )}
+      >
+        <div className="material-row-menu">
+          <NativeButton type="button" onClick={() => run(onEdit)}><Pencil size={15} /><span>编辑</span></NativeButton>
+          <NativeButton type="button" onClick={() => run(onFavorite)}><Star size={15} fill={item.favorite ? 'currentColor' : 'none'} /><span>{item.favorite ? '取消收藏' : '收藏'}</span></NativeButton>
+          <NativeButton type="button" onClick={() => run(onPin)}><Pin size={15} fill={item.pinned ? 'currentColor' : 'none'} /><span>{item.pinned ? '取消置顶' : '置顶'}</span></NativeButton>
+          <NativeButton className="danger-text" type="button" onClick={() => run(onDelete)}><Trash2 size={15} /><span>删除</span></NativeButton>
+        </div>
+      </NativePopover>
+    </span>
+  )
+}
+
 export type MaterialToolsPanelProps = {
   groups: MaterialGroup[]
   selectedGroupId: number | null
@@ -226,6 +272,11 @@ export function MaterialToolsPanel({
   onRequestBatchDeleteItems,
   onClearSelectedItems,
 }: MaterialToolsPanelProps) {
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const runTool = (action: () => void | Promise<void>) => {
+    setToolsOpen(false)
+    void action()
+  }
   const tagFilterOptions: NativeSelectOption<string>[] = [
     { value: '', label: '全部标签' },
     ...materialTagOptions.map((tag) => ({ value: tag, label: `#${tag}` })),
@@ -234,6 +285,7 @@ export function MaterialToolsPanel({
     { value: '', label: '全部来源' },
     ...materialSourceOptions.map((source) => ({ value: source, label: source })),
   ]
+  const activeFilterCount = [materialStatusFilter !== 'all', materialTypeFilter !== 'all', materialWeightFilter !== 'all', Boolean(materialTagFilter), Boolean(materialSourceFilter), materialSortMode !== 'updated_desc'].filter(Boolean).length
 
   return (
     <>
@@ -245,6 +297,21 @@ export function MaterialToolsPanel({
             (event) => onSearchTermChange(event.target.value)}
           placeholder="搜索素材"
         />
+        <span className="material-tools-anchor" onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setToolsOpen(false)
+        }}>
+          <NativePopover
+            open={toolsOpen}
+            placement="bottom-end"
+            aria-label="筛选与素材库操作"
+            anchor={(
+              <NativeButton className="native-action-button" type="button" aria-expanded={toolsOpen} onClick={() => setToolsOpen((value) => !value)}>
+                <SlidersHorizontal size={16} />
+                <span>筛选与库操作{activeFilterCount ? ` · ${activeFilterCount}` : ''}</span>
+              </NativeButton>
+            )}
+          >
+            <div className="material-tools-disclosure-panel">
         <NativeSelectField
           className="material-filter-field"
           label="状态"
@@ -301,7 +368,7 @@ export function MaterialToolsPanel({
         />
         <NativeButton
           className="native-action-button"
-          onClick={onSelectAllFiltered}
+          onClick={() => runTool(onSelectAllFiltered)}
           disabled={!filteredItemCount}
         >
           <Check size={17} />
@@ -309,7 +376,7 @@ export function MaterialToolsPanel({
         </NativeButton>
         <NativeButton
           className="native-action-button"
-          onClick={onCopyGroup}
+          onClick={() => runTool(onCopyGroup)}
           disabled={!selectedGroupId || !statusOk || busy}
         >
           <Copy size={17} />
@@ -333,7 +400,7 @@ export function MaterialToolsPanel({
         </NativeMenu>
         <NativeButton
           className="native-action-button"
-          onClick={onMergeGroup}
+          onClick={() => runTool(onMergeGroup)}
           disabled={!selectedGroupId || mergeTargetGroupId === null || busy}
         >
           <GitMerge size={17} />
@@ -341,7 +408,7 @@ export function MaterialToolsPanel({
         </NativeButton>
         <NativeButton
           className="native-action-button danger-text"
-          onClick={onArchiveGroup}
+          onClick={() => runTool(onArchiveGroup)}
           disabled={!selectedGroupId || !statusOk || busy}
         >
           <Archive size={17} />
@@ -350,11 +417,14 @@ export function MaterialToolsPanel({
         <NativeButton
           className="native-icon-action danger"
           title={selectedCount ? `删除已选 ${selectedCount} 条素材` : '清空当前素材库'}
-          onClick={onRequestClearGroupItems}
+          onClick={() => runTool(onRequestClearGroupItems)}
           disabled={!statusOk || busy || currentItemCount === 0}
         >
           <Trash2 size={18} />
         </NativeButton>
+            </div>
+          </NativePopover>
+        </span>
       </div>
 
       {selectedCount ? (

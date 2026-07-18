@@ -148,6 +148,7 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
         height: window.innerHeight,
         navigationType: navigation?.type ?? 'navigate',
         release: options.release?.trim() || null,
+        workspace: document.querySelector<HTMLElement>('[data-active-workspace]')?.dataset.activeWorkspace ?? null,
         width: window.innerWidth,
       },
       capturedAt: new Date().toISOString(),

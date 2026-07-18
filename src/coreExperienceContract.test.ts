@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import appSource from './App.tsx?raw'
+import commandPaletteDialogSource from './modules/commandPaletteDialog.tsx?raw'
 import generatorInspectorSource from './modules/generatorInspector.tsx?raw'
 import importsWorkspaceSource from './modules/importsWorkspacePage.tsx?raw'
 import materialWorkspaceSource from './modules/materialLibraryWorkspace.tsx?raw'
+import materialPanelsSource from './modules/materialPanels.tsx?raw'
 import moduleInspectorsSource from './modules/moduleInspectors.tsx?raw'
 import randomPanelsSource from './modules/randomPanels.tsx?raw'
+import quoteManagerDialogSource from './modules/quoteManagerDialog.tsx?raw'
 import systemSettingsSource from './modules/systemSettingsDialog.tsx?raw'
 import workspaceShellSource from './modules/workspaceShell.tsx?raw'
+import resultViewSource from './resultView.tsx?raw'
 import {
   DEFAULT_WORKSPACE_MODULE_ORDER,
   normalizeWorkspaceModuleOrder,
@@ -51,6 +55,23 @@ describe('core experience contract', () => {
     expect(systemSettingsSource).toContain('data-settings-level={settingsLevel}')
     expect(systemSettingsSource).toContain("settingsLevel === 'basic'")
     expect(systemSettingsSource).toContain("settingsLevel === 'advanced'")
+  })
+
+  it('keeps low-frequency management views outside the startup component', () => {
+    expect(appSource).toContain("import('./modules/commandPaletteDialog')")
+    expect(appSource).toContain("import('./modules/quoteManagerDialog')")
+    expect(appSource).not.toContain('className="quote-manager-overlay"')
+    expect(commandPaletteDialogSource).toContain('export function CommandPaletteDialog')
+    expect(quoteManagerDialogSource).toContain('export function QuoteManagerDialog')
+  })
+
+  it('keeps material governance and result actions progressively disclosed', () => {
+    expect(appSource).toContain('className="material-add-disclosure"')
+    expect(materialPanelsSource).toContain('筛选与库操作')
+    expect(materialPanelsSource).toContain('export function MaterialRowActions')
+    expect(appSource).toContain('<MaterialRowActions')
+    expect(resultViewSource).toContain("compactContent ? 'compact-content' : ''")
+    expect(resultViewSource).toContain('!rawTextAlreadyVisible')
   })
 
   it('keeps first-run actions singular, actionable, and truthful', () => {

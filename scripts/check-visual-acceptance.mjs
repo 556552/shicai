@@ -43,6 +43,9 @@ const sources = {
   typography: file('src/styles/apple-typography.css'),
   motion: file('src/styles/apple-motion.css'),
   accessibility: file('src/styles/apple-accessibility.css'),
+  bazi: file('src/styles/apple-bazi.css'),
+  documentImportStyles: file('src/styles/apple-document-import.css'),
+  identity: file('src/styles/apple-identity.css'),
 }
 
 const css = [
@@ -69,6 +72,16 @@ function check(name, condition, detail = '') {
 function includesAll(source, tokens) {
   return tokens.every((token) => source.includes(token))
 }
+
+function occurrenceCount(source, pattern) {
+  return source.match(pattern)?.length ?? 0
+}
+
+// Ratchet existing cascade debt: new work must use semantic tokens and cannot grow these ceilings.
+const componentCss = [css.replace(sources.tokens, ''), sources.bazi, sources.documentImportStyles, sources.identity].join('\n')
+check('CSS !important 债务不增长', occurrenceCount(componentCss, /!important/g) <= 41)
+check('CSS 毛玻璃债务不增长', occurrenceCount(componentCss, /(?:^|\s)(?:-webkit-)?backdrop-filter\s*:/gm) <= 98)
+check('CSS 直接颜色债务不增长', occurrenceCount(componentCss, /#[0-9a-fA-F]{3,8}\b|rgba?\(/g) <= 215)
 
 function blocksFor(selector) {
   const blocks = []
@@ -240,11 +253,12 @@ check(
   '待处理行必须保持自然高度，长素材内容交给外层列表滚动',
 )
 check(
-  '素材库弹窗工具栏不裁剪',
+  '素材库高级工具按需显现',
   blocksFor('.material-library-dialog-body > .list-tools').some(
-    (block) => /repeat\(auto-fit,\s*minmax\(112px,\s*1fr\)\)/.test(block) && /overflow:\s*visible/.test(block),
-  ) && !/\.material-library-dialog-body\s*>\s*\.list-tools\s+\.material-filter-field[^{]*\{[^}]*display:\s*none/.test(sources.mobile),
-  '筛选工具栏必须自动换行，不能隐藏中等宽度下的控件',
+    (block) => /grid-template-columns:\s*minmax\(180px,\s*1fr\)\s+auto/.test(block) && /overflow:\s*visible/.test(block),
+  ) && includesAll(sources.materialPanels, ['material-tools-anchor', 'NativePopover', 'activeFilterCount', '筛选与库操作'])
+    && includesAll(sources.nativeVisualTest, ["locator('.material-filter-field').first()).toBeHidden()", '400 percent equivalent reflow']),
+  '默认仅显示搜索和筛选入口，高级筛选必须在可访问弹层中完整呈现',
 )
 check(
   '语录管理左右布局',

@@ -72,6 +72,8 @@ describe('visual system contract', () => {
     expect(contrastRatio(hexToken(darkBlock, 'semantic-text-secondary'), hexToken(darkBlock, 'semantic-surface'))).toBeGreaterThanOrEqual(4.5)
     expect(contrastRatio(hexToken(darkBlock, 'semantic-text-tertiary'), hexToken(darkBlock, 'semantic-surface'))).toBeGreaterThanOrEqual(4.5)
     expect(contrastRatio(hexToken(darkBlock, 'semantic-text-inverse'), hexToken(darkBlock, 'semantic-action-primary'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(hexToken(lightBlock, 'semantic-focus-ring'), hexToken(lightBlock, 'semantic-canvas'))).toBeGreaterThanOrEqual(3)
+    expect(contrastRatio(hexToken(darkBlock, 'semantic-focus-ring'), hexToken(darkBlock, 'semantic-canvas'))).toBeGreaterThanOrEqual(3)
   })
 
   it('uses one icon geometry and one page hierarchy across the four core pages', () => {
@@ -82,6 +84,8 @@ describe('visual system contract', () => {
     expect(identityStyles).toContain('.workspace-page-header')
     expect(identityStyles).toContain('.workspace-metric-strip')
     expect(identitySource).toContain('WorkspacePageOverview')
+    expect(identitySource).toContain('? <h1>{title}</h1>')
+    expect(identitySource).toContain(': <><h1>{heading ?? workspaceRegistration(module).label}</h1>')
 
     expect(appSource).toContain('module="generator"')
     expect(materialWorkspaceSource).toContain('module="materials"')

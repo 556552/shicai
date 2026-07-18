@@ -332,3 +332,43 @@ select:focus-visible,
     transition-duration: 1ms !important;
   }
 }
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --semantic-surface-sidebar: var(--semantic-surface-solid);
+    --semantic-surface-toolbar: var(--semantic-surface-solid);
+    --semantic-functional-glass: var(--semantic-surface-solid);
+  }
+
+  *,
+  *::before,
+  *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --semantic-border: currentColor;
+    --semantic-border-strong: currentColor;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    border-color: currentColor;
+  }
+}
+
+@media (forced-colors: active) {
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  [tabindex]:focus-visible {
+    outline-color: Highlight;
+  }
+}

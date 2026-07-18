@@ -37,6 +37,7 @@ export type WorkspacePageHeaderProps = {
   className?: string
   description: ReactNode
   eyebrow: ReactNode
+  heading?: ReactNode
   module: WorkspaceModule
   title: ReactNode
 }
@@ -46,6 +47,7 @@ export function WorkspacePageHeader({
   className = '',
   description,
   eyebrow,
+  heading,
   module,
   title,
 }: WorkspacePageHeaderProps) {
@@ -60,8 +62,8 @@ export function WorkspacePageHeader({
         <div className="workspace-page-header-copy">
           <span className="eyebrow">{eyebrow}</span>
           {typeof title === 'string' || typeof title === 'number'
-            ? <strong>{title}</strong>
-            : <div className="workspace-page-header-title">{title}</div>}
+            ? <h1>{title}</h1>
+            : <><h1>{heading ?? workspaceRegistration(module).label}</h1><div className="workspace-page-header-title">{title}</div></>}
           <small>{description}</small>
         </div>
       </div>
@@ -79,11 +81,14 @@ export type WorkspaceMetric = {
 export type WorkspaceMetricStripProps = {
   ariaLabel: string
   className?: string
+  hidden?: boolean
   items: WorkspaceMetric[]
 }
 
-export function WorkspaceMetricStrip({ ariaLabel, className = '', items }: WorkspaceMetricStripProps) {
+export function WorkspaceMetricStrip({ ariaLabel, className = '', hidden = false, items }: WorkspaceMetricStripProps) {
   const classNames = ['module-page-summary', 'workspace-metric-strip', className].filter(Boolean).join(' ')
+
+  if (hidden || !items.length) return null
 
   return (
     <div className={classNames} aria-label={ariaLabel}>

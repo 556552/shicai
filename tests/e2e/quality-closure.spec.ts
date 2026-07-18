@@ -146,7 +146,7 @@ test('a completely empty library offers a working creation path', async ({ page 
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
 
-  const navigation = testInfo.project.name === 'webkit-mobile'
+  const navigation = testInfo.project.name.startsWith('webkit-mobile')
     ? page.locator('.mobile-nav')
     : page.locator('.workspace-module-nav')
   await navigation.getByRole('button', { name: /素材/ }).click()
@@ -167,7 +167,10 @@ test('empty generation state keeps the recovery action visually primary', async 
   await mockApp(page, data)
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
-  await page.locator('[data-workspace-module="generator"]').click()
+  const generatorNavigation = await page.locator('.mobile-nav').isVisible()
+    ? page.locator('.mobile-nav')
+    : page.locator('.workspace-module-nav')
+  await generatorNavigation.getByRole('button', { name: /生成/ }).click()
   await expect(page.locator('.generator-workspace-page')).toBeVisible()
 
   const generationAction = page.locator('.generator-workspace-page').getByRole('button', { name: '生成', exact: true })
@@ -194,7 +197,7 @@ const pages = [
 ] as const
 
 test.beforeEach(async ({ page }, testInfo) => {
-  if (testInfo.project.name !== 'webkit-mobile') await page.setViewportSize({ width: 1440, height: 1000 })
+  if (testInfo.project.name === 'chromium' || testInfo.project.name === 'webkit') await page.setViewportSize({ width: 1440, height: 1000 })
   await page.addInitScript(() => {
     const metrics: unknown[] = []
     Object.defineProperty(window, '__qualityPerformanceMetrics', { value: metrics })
@@ -208,14 +211,16 @@ test.beforeEach(async ({ page }, testInfo) => {
 
 for (const pageCase of pages) {
   test(`${pageCase.id} page meets accessibility and visual baseline`, async ({ page }, testInfo) => {
-    const navigation = testInfo.project.name === 'webkit-mobile'
+    const navigation = testInfo.project.name.startsWith('webkit-mobile')
       ? page.locator('.mobile-nav')
       : page.locator('.workspace-module-nav')
-    const navigationName = testInfo.project.name === 'webkit-mobile' && pageCase.id === 'materials'
+    const navigationName = testInfo.project.name.startsWith('webkit-mobile') && pageCase.id === 'materials'
       ? /素材/
       : pageCase.nav
     await navigation.getByRole('button', { name: navigationName }).click()
     await expect(page.locator(pageCase.selector)).toBeVisible()
+    await expect(page.locator(pageCase.selector).locator('h1')).toHaveCount(1)
+    if (pageCase.id === 'generator') await expect(page.locator(pageCase.selector).locator('h1')).toHaveText('随机生成')
 
     if (pageCase.id === 'materials') {
       await expect(page.getByRole('button', { name: '核心素材 1' })).toBeVisible()
@@ -235,7 +240,7 @@ for (const pageCase of pages) {
       await expect(page.locator('.material-category-create')).toHaveCount(0)
       await expect(page.getByRole('button', { name: '新建大类', exact: true })).toBeFocused()
       await expect(page.locator('.material-library-card-actions')).toHaveCount(0)
-      if (testInfo.project.name === 'webkit-mobile') {
+      if (testInfo.project.name.startsWith('webkit-mobile')) {
         const categorySidebarHeight = await page.locator('.material-category-sidebar').evaluate((element) => element.getBoundingClientRect().height)
         expect(categorySidebarHeight).toBeLessThan(240)
       }
@@ -252,7 +257,7 @@ for (const pageCase of pages) {
     }
 
     const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
       .analyze()
     expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([])
 
@@ -265,6 +270,58 @@ for (const pageCase of pages) {
     }
   })
 }
+
+test('secondary workspaces keep one page heading and WCAG 2.2 AA semantics', async ({ page }, testInfo) => {
+  const cases = [
+    { id: 'bazi', selector: '.bazi-page' },
+    { id: 'imports', selector: '.import-workspace-page' },
+    { id: 'backgrounds', selector: '.background-workspace-page' },
+  ] as const
+
+  for (const pageCase of cases) {
+    if (testInfo.project.name.startsWith('webkit-mobile')) {
+      await page.locator('.mobile-nav').getByRole('button', { name: '更多' }).click()
+      await page.locator(`[data-mobile-more-module="${pageCase.id}"]`).click()
+    } else if (pageCase.id === 'backgrounds') {
+      await page.locator('[data-workspace-module="materials"]').click()
+      await page.locator('.material-library-page').getByRole('button', { name: /背景库/ }).click()
+    } else {
+      await page.locator(`[data-workspace-module="${pageCase.id}"]`).click()
+    }
+
+    const workspace = page.locator(pageCase.selector)
+    await expect(workspace).toBeVisible()
+    await expect(workspace.locator('h1')).toHaveCount(1)
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+    expect(results.violations, `${pageCase.id}: ${JSON.stringify(results.violations, null, 2)}`).toEqual([])
+  }
+})
+
+test('deferred command and quote tools remain keyboard accessible', async ({ page }, testInfo) => {
+  await page.keyboard.press('Control+k')
+  const commandDialog = page.getByRole('dialog', { name: '命令面板' })
+  await expect(commandDialog).toBeVisible()
+  await expect(commandDialog.getByRole('searchbox', { name: '搜索命令' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(commandDialog).toBeHidden()
+
+  await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
+  await page.locator('.topbar-more-anchor').getByRole('button', { name: '语录管理', exact: true }).click()
+  const quoteDialog = page.getByRole('dialog', { name: '随机语录管理' })
+  await expect(quoteDialog).toBeVisible()
+  const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+  expect(accessibility.violations, JSON.stringify(accessibility.violations, null, 2)).toEqual([])
+
+  if (testInfo.project.name.startsWith('webkit-mobile')) {
+    const overflow = await quoteDialog.evaluate((root) => {
+      const panel = root.querySelector<HTMLElement>('.quote-manager')
+      return !panel || panel.scrollWidth > panel.clientWidth + 2 || document.documentElement.scrollWidth > window.innerWidth + 1
+    })
+    expect(overflow).toBe(false)
+  }
+  await quoteDialog.getByTitle('关闭').click()
+  await expect(quoteDialog).toBeHidden()
+})
 
 test('quick theme action always changes the resolved system appearance', async ({ page }) => {
   const data = appData()
@@ -286,7 +343,7 @@ test('quick theme action always changes the resolved system appearance', async (
 })
 
 test('memory onboarding creates a clear path into generation', async ({ page }, testInfo) => {
-  const navigation = testInfo.project.name === 'webkit-mobile'
+  const navigation = testInfo.project.name.startsWith('webkit-mobile')
     ? page.locator('.mobile-nav')
     : page.locator('.workspace-module-nav')
   await navigation.getByRole('button', { name: /记忆/ }).click()
@@ -298,7 +355,7 @@ test('memory onboarding creates a clear path into generation', async ({ page }, 
 })
 
 test('history onboarding creates a clear path into generation', async ({ page }, testInfo) => {
-  const navigation = testInfo.project.name === 'webkit-mobile'
+  const navigation = testInfo.project.name.startsWith('webkit-mobile')
     ? page.locator('.mobile-nav')
     : page.locator('.workspace-module-nav')
   await navigation.getByRole('button', { name: /历史/ }).click()
@@ -308,7 +365,7 @@ test('history onboarding creates a clear path into generation', async ({ page },
 })
 
 test('imports onboarding presents one clear primary action', async ({ page }, testInfo) => {
-  if (testInfo.project.name === 'webkit-mobile') {
+  if (testInfo.project.name.startsWith('webkit-mobile')) {
     await page.locator('.mobile-nav').getByRole('button', { name: '更多', exact: true }).click()
     await page.getByRole('dialog', { name: '更多工作区' }).getByRole('button', { name: /导入任务/ }).click()
   } else {
@@ -321,10 +378,10 @@ test('imports onboarding presents one clear primary action', async ({ page }, te
 })
 
 test('system settings reports the active database driver truthfully', async ({ page }, testInfo) => {
-  const settingsButton = testInfo.project.name === 'webkit-mobile'
+  const settingsButton = testInfo.project.name.startsWith('webkit-mobile')
     ? page.locator('.topbar-more-anchor').getByRole('button', { name: '设置', exact: true })
     : page.locator('.sidebar-system-button')
-  if (testInfo.project.name === 'webkit-mobile') await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
+  if (testInfo.project.name.startsWith('webkit-mobile')) await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
   await settingsButton.click()
   const dialog = page.getByRole('dialog', { name: '系统设置', exact: true })
   await expect(dialog).toBeVisible()

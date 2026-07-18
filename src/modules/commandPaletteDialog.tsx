@@ -1,0 +1,155 @@
+import { ArrowRight, Command } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeSearchField } from '../ui/native'
+import type { CommandPaletteItem } from './commandPalette'
+
+const COMMAND_RESULT_LIMIT = 14
+
+export type CommandPaletteDialogProps = {
+  commands: CommandPaletteItem[]
+  onClose: () => void
+  onSearch: (query: string) => void
+}
+
+function commandMatches(command: CommandPaletteItem, query: string) {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!terms.length) return true
+  const haystack = [
+    command.title,
+    command.section,
+    command.description,
+    command.shortcut,
+    ...(command.keywords ?? []),
+  ].filter(Boolean).join(' ').toLowerCase()
+  return terms.every((term) => haystack.includes(term))
+}
+
+/** Loaded only when invoked so keyboard command infrastructure stays light at startup. */
+export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPaletteDialogProps) {
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const [query, setQuery] = useState('')
+  const [activeIndex, setActiveIndex] = useState(0)
+  const trimmedQuery = query.trim()
+
+  const visibleCommands = useMemo(() => {
+    const filtered = commands.filter((command) => commandMatches(command, query)).slice(0, COMMAND_RESULT_LIMIT)
+    if (!trimmedQuery) return filtered
+    const searchCommand: CommandPaletteItem = {
+      id: `global-search:${trimmedQuery}`,
+      title: `全局搜索：${trimmedQuery}`,
+      section: '搜索',
+      description: '搜索素材、语录、历史、导入任务和标签',
+      keywords: ['search', 'find', '全局', '搜索'],
+      shortcut: 'Enter',
+      icon: <Command size={17} />,
+      action: () => onSearch(trimmedQuery),
+    }
+    return [searchCommand, ...filtered].slice(0, COMMAND_RESULT_LIMIT)
+  }, [commands, onSearch, query, trimmedQuery])
+
+  useEffect(() => {
+    inputRef.current?.focus({ preventScroll: true })
+  }, [])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setActiveIndex(0), 0)
+    return () => window.clearTimeout(timer)
+  }, [query])
+
+  function runCommand(command: CommandPaletteItem) {
+    if (command.disabled) return
+    onClose()
+    void command.action()
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      onClose()
+      return
+    }
+    if (!visibleCommands.length) return
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setActiveIndex((index) => Math.min(visibleCommands.length - 1, index + 1))
+      return
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setActiveIndex((index) => Math.max(0, index - 1))
+      return
+    }
+    if (event.key === 'Home') {
+      event.preventDefault()
+      setActiveIndex(0)
+      return
+    }
+    if (event.key === 'End') {
+      event.preventDefault()
+      setActiveIndex(visibleCommands.length - 1)
+      return
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      runCommand(visibleCommands[activeIndex] ?? visibleCommands[0])
+    }
+  }
+
+  return (
+    <DialogPortal>
+      <NativeDialog
+        className="command-palette-dialog"
+        label="命令面板"
+        overlayClassName="command-palette-overlay"
+        title="命令面板"
+        eyebrow="Command"
+        onClose={onClose}
+      >
+        <div className="command-palette-search">
+          <NativeSearchField
+            aria-label="搜索命令"
+            data-dialog-autofocus
+            placeholder="输入命令、素材库或搜索词"
+            ref={inputRef}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={handleKeyDown}
+          />
+        </div>
+
+        {visibleCommands.length ? (
+          <div className="command-palette-list" role="listbox" aria-label="可执行命令">
+            {visibleCommands.map((command, index) => (
+              <NativeButton
+                aria-disabled={command.disabled || undefined}
+                aria-selected={index === activeIndex}
+                className={index === activeIndex ? 'command-palette-row active' : 'command-palette-row'}
+                disabled={command.disabled}
+                key={command.id}
+                onClick={() => runCommand(command)}
+                onMouseEnter={() => setActiveIndex(index)}
+                role="option"
+                title={command.disabled ? command.disabledReason : command.title}
+                type="button"
+              >
+                <span className="command-palette-icon">{command.icon ?? <Command size={17} />}</span>
+                <span className="command-palette-copy">
+                  <span><strong>{command.title}</strong><em>{command.section}</em></span>
+                  <small>{command.disabled ? command.disabledReason : command.description}</small>
+                </span>
+                {command.shortcut ? <kbd>{command.shortcut}</kbd> : <ArrowRight size={15} />}
+              </NativeButton>
+            ))}
+          </div>
+        ) : (
+          <NativeEmptyState
+            className="command-palette-empty"
+            icon={<Command size={22} />}
+            title="没有匹配命令"
+            description="换一个关键词或直接输入搜索词。"
+          />
+        )}
+      </NativeDialog>
+    </DialogPortal>
+  )
+}

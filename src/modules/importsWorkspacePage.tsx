@@ -30,7 +30,7 @@ export function ImportsWorkspacePage({
             <span>导入文档</span>
           </NativeButton>
         )}
-        summary={{ ariaLabel: '导入任务摘要', items: [
+        summary={{ ariaLabel: '导入任务摘要', hidden: firstRun, items: [
           { label: '活动任务', value: tasks.runningCount, tone: tasks.runningCount ? 'info' : 'neutral' },
           { label: '最近任务', value: tasks.recentCount },
           { label: filtered ? '筛选结果' : '当前展示', value: tasks.sessions.length },
