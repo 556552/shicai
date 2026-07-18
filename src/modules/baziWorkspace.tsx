@@ -131,7 +131,16 @@ function formatInterval(start: string, end: string, includeOffset = false) {
 function candidateTimeLabel(candidate: BaziCandidate) {
   if (candidate.intervals.length > 1) return `${candidate.intervals.length} 个真实时刻`
   const interval = candidate.intervals[0]
-  return interval ? formatInterval(interval.localStart, interval.localEnd) : '时间待确认'
+  if (!interval) return '时间待确认'
+  const from = parseLocalDateTime(interval.localStart)
+  const to = parseLocalDateTime(interval.localEnd)
+  if (from && to && from.date !== to.date) {
+    const showSeconds = from.second !== '00' || to.second !== '00'
+    const fromTime = `${from.hour}:${from.minute}${showSeconds ? `:${from.second}` : ''}`
+    const toTime = `${to.hour}:${to.minute}${showSeconds ? `:${to.second}` : ''}`
+    return `${fromTime}–次日 ${toTime}`
+  }
+  return formatInterval(interval.localStart, interval.localEnd)
 }
 
 function inputPrecisionLabel(result: CalendarEngineResult) {
