@@ -22,6 +22,7 @@ export type {
 } from './tagCenterTypes'
 export * from './memory'
 export * from './quotes'
+export * from './QuoteSpotlight'
 export * from './ops'
 export * from './globalSearchTypes'
 export * from './automationTypes'

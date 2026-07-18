@@ -356,13 +356,17 @@ test.describe('native visual acceptance', () => {
       const icon = document.querySelector<HTMLElement>('.topbar-context .workspace-identity-icon')
       const copy = document.querySelector<HTMLElement>('.topbar-context-copy')
       const actions = document.querySelector<HTMLElement>('.topbar-actions')
+      const quote = document.querySelector<HTMLElement>('.quote-widget')
       const issues: string[] = []
-      if (!icon || !copy || !actions) return ['mobile topbar regions missing']
+      if (!icon || !copy || !actions || !quote) return ['mobile topbar regions missing']
       const iconRect = icon.getBoundingClientRect()
       const copyRect = copy.getBoundingClientRect()
       const actionRect = actions.getBoundingClientRect()
+      const quoteRect = quote.getBoundingClientRect()
       if (copyRect.left < iconRect.right - 1) issues.push('workspace title overlaps its identity icon')
       if (copyRect.right > actionRect.left + 1) issues.push('workspace title overlaps global actions')
+      if (quoteRect.top < Math.max(iconRect.bottom, actionRect.bottom) - 1) issues.push('quote display overlaps the primary topbar row')
+      if (quote.scrollWidth > quote.clientWidth + 1) issues.push('quote display overflows horizontally')
       if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('long workspace title creates horizontal overflow')
       return issues
     })
@@ -472,6 +476,7 @@ test.describe('native visual acceptance', () => {
       const workspace = style('.workspace')
       const topbar = style('.topbar')
       const topbarActionsMaterial = style('.topbar-actions')
+      const quoteWidgetMaterial = style('.quote-widget')
       const button = style('.native-button')
       const body = getComputedStyle(document.body)
       const panes = ['.group-panel', '.material-panel']
@@ -480,6 +485,7 @@ test.describe('native visual acceptance', () => {
       if (!workspace || workspace.display !== 'grid') issues.push('workspace is not grid')
       if (!topbar || topbar.display !== 'flex') issues.push('topbar is not flex')
       if (!topbarActionsMaterial?.backdropFilter.includes('blur') || !topbarActionsMaterial.backdropFilter.includes('saturate')) issues.push('topbar functional layer missing blur/saturate')
+      if (!quoteWidgetMaterial?.backdropFilter.includes('blur') || !quoteWidgetMaterial.backdropFilter.includes('saturate')) issues.push('quote display material missing blur/saturate')
       if (!body.fontFamily.includes('Apple') && !body.fontFamily.includes('PingFang')) issues.push(`unexpected font: ${body.fontFamily}`)
       if (button && Number.parseFloat(button.minHeight) < 34) issues.push(`native button too small: ${button.minHeight}`)
       if (document.querySelector('.group-panel .group-list')) issues.push('legacy material group list is visible in sidebar')
@@ -491,7 +497,16 @@ test.describe('native visual acceptance', () => {
       if (inspector && getComputedStyle(inspector).display !== 'none') issues.push('inspector is visible before user request')
       const topbarActions = document.querySelectorAll('[data-topbar-primary-action]')
       if (topbarActions.length > 4) issues.push(`too many default topbar actions: ${topbarActions.length}`)
-      if (document.querySelector('.quote-widget')) issues.push('quote widget still occupies the topbar')
+      const quoteWidget = document.querySelector<HTMLElement>('.quote-widget')
+      const topbarContext = document.querySelector<HTMLElement>('.topbar-context')
+      const actionGroup = document.querySelector<HTMLElement>('.topbar-actions')
+      if (!quoteWidget || !topbarContext || !actionGroup) {
+        issues.push('persistent quote display is missing')
+      } else {
+        const quoteRect = quoteWidget.getBoundingClientRect()
+        if (quoteRect.left < topbarContext.getBoundingClientRect().right - 1) issues.push('quote display overlaps workspace context')
+        if (quoteRect.right > actionGroup.getBoundingClientRect().left + 1) issues.push('quote display overlaps global actions')
+      }
       for (const selector of flatSurfaces) {
         const surface = style(selector)
         if (surface && surface.backgroundImage !== 'none') issues.push(`${selector} has a decorative gradient`)

@@ -138,8 +138,14 @@ body,
   border-color: var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
+  contain: layout paint;
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
   backdrop-filter: blur(20px) saturate(1.6);
+}
+
+.quote-widget > svg,
+.quote-widget > .native-icon-action {
+  flex: 0 0 auto;
 }
 
 .quote-widget-body {
@@ -195,7 +201,7 @@ body,
   white-space: nowrap;
 }
 
-.quote-widget select {
+.quote-widget-group {
   width: 132px;
   flex: 0 0 132px;
 }
@@ -392,43 +398,10 @@ body,
   padding: 8px;
 }
 
-.topbar-quote-preview {
-  width: 100%;
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 10px;
-  border: 0;
-  border-radius: var(--apple-radius-control);
-  color: var(--apple-text-secondary);
-  background: var(--apple-surface-secondary);
-  font: inherit;
-  text-align: left;
-}
-
-.topbar-quote-preview > svg {
-  flex: 0 0 auto;
-  color: var(--apple-brand);
-}
-
-.topbar-quote-preview > span {
-  min-width: 0;
-  display: grid;
-  gap: 3px;
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.topbar-quote-preview small {
-  color: var(--apple-text-tertiary);
-  font-size: 10px;
-}
-
 .topbar-more-menu {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
-  margin-top: 6px;
 }
 
 .topbar-more-menu > button {

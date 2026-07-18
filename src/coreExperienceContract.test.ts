@@ -8,6 +8,7 @@ import materialPanelsSource from './modules/materialPanels.tsx?raw'
 import moduleInspectorsSource from './modules/moduleInspectors.tsx?raw'
 import randomPanelsSource from './modules/randomPanels.tsx?raw'
 import quoteManagerDialogSource from './modules/quoteManagerDialog.tsx?raw'
+import quoteSpotlightSource from './modules/QuoteSpotlight.tsx?raw'
 import systemSettingsSource from './modules/systemSettingsDialog.tsx?raw'
 import workspaceShellSource from './modules/workspaceShell.tsx?raw'
 import resultViewSource from './resultView.tsx?raw'
@@ -60,9 +61,12 @@ describe('core experience contract', () => {
   it('keeps low-frequency management views outside the startup component', () => {
     expect(appSource).toContain("import('./modules/commandPaletteDialog')")
     expect(appSource).toContain("import('./modules/quoteManagerDialog')")
+    expect(appSource).toContain('<QuoteSpotlight')
     expect(appSource).not.toContain('className="quote-manager-overlay"')
     expect(commandPaletteDialogSource).toContain('export function CommandPaletteDialog')
     expect(quoteManagerDialogSource).toContain('export function QuoteManagerDialog')
+    expect(quoteSpotlightSource).toContain('data-quote-action="refresh"')
+    expect(quoteSpotlightSource).toContain('data-quote-action="manage"')
   })
 
   it('keeps material governance and result actions progressively disclosed', () => {

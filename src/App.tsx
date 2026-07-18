@@ -20,7 +20,6 @@ import {
   Pencil,
   Play,
   Plus,
-  Quote,
   RefreshCw,
   Save,
   Search,
@@ -169,6 +168,7 @@ import {
   MEMORY_REVIEW_PAGE_SIZE,
   MemoryInspector,
   SAMPLE_TEXT,
+  QuoteSpotlight,
   WorkspaceNavigation,
   WorkspaceIcon,
   WorkspaceModuleLoading,
@@ -6204,6 +6204,23 @@ function App() {
             statusOk={statusOk}
           />
         </div>
+        <QuoteSpotlight
+          busy={busy}
+          currentQuote={currentQuote}
+          enabledQuoteCount={enabledQuoteItems.length}
+          groups={data?.quoteGroups ?? []}
+          selectedGroupId={selectedQuoteGroupId}
+          selectedGroupName={selectedQuoteGroup?.name ?? ''}
+          statusOk={statusOk}
+          onCopy={copyCurrentQuote}
+          onManage={() => setQuoteManagerOpen(true)}
+          onRecordClick={recordCurrentQuoteClick}
+          onRefresh={() => refreshQuote(true)}
+          onSelectGroup={(groupId) => {
+            setSelectedQuoteGroupId(groupId)
+            setCurrentQuoteId(null)
+          }}
+        />
         <div className="topbar-actions" role="toolbar" aria-label="全局操作">
           <NativeButton className="native-icon-action" data-topbar-primary-action title="全局搜索" aria-label="全局搜索" onClick={() => openGlobalSearchCommand()}>
             <Search size={18} />
@@ -6246,12 +6263,6 @@ function App() {
                 </NativeButton>
               )}
             >
-              {currentQuote ? (
-                <NativeButton className="topbar-quote-preview" type="button" onClick={() => void recordCurrentQuoteClick()}>
-                  <Quote size={16} />
-                  <span><small>{selectedQuoteGroup?.name ?? '语录'}</small>{currentQuote.value}</span>
-                </NativeButton>
-              ) : null}
               <div className="topbar-more-menu">
                 <NativeButton onClick={() => { setTopbarMoreOpen(false); openSystemSettingsCommand() }} disabled={busy}>
                   <Settings size={17} /><span>设置</span>
