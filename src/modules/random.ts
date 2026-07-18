@@ -35,10 +35,10 @@ export type {
   RandomStatsPanelProps,
 } from './randomPanels'
 export type {
-  GenerationPreset,
   GenerationRuleSnapshot,
   RandomSimulationRow,
   RandomStatsMutationResult,
   RandomStatsRow,
   ResultSource,
 } from './appSupport'
+export type { GenerationPreset } from './generationSource'

@@ -57,6 +57,7 @@ const TAG_CENTER_SOURCES = new Set(['all', 'material', 'quote', 'mixed', 'unused
 const AUTO_TAG_SOURCES = new Set(['all', 'material', 'quote'])
 const AUTO_TAG_MATCH_MODES = new Set(['contains', 'starts_with', 'ends_with', 'equals', 'tagless'])
 const DB_DRIVERS = new Set(['sqlite', 'mysql'])
+const GENERATION_SOURCE_KINDS = new Set(['group', 'category', 'custom'])
 
 function validateGroupIdPayload(payload) {
   const source = plainObject(payload)
@@ -93,6 +94,26 @@ function validateRandomRulePayload(payload) {
   }
 }
 
+function validateGenerationSourceScope(value) {
+  if (value === undefined || value === null) return null
+  const source = objectOrEmpty(value, '生成范围')
+  const kind = allowedValue(source.kind, GENERATION_SOURCE_KINDS, '生成范围类型', 'group')
+  if (kind === 'group') {
+    return {
+      kind,
+      categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID'),
+      groupId: positiveInteger(source.groupId, '素材库 ID'),
+    }
+  }
+  if (kind === 'category') {
+    return { kind, categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID') }
+  }
+  return {
+    kind,
+    groupIds: [...new Set(positiveIntegerArray(source.groupIds ?? [], '自定义素材库列表', 200))],
+  }
+}
+
 function validateGenerateRandomSelection(payload) {
   const source = plainObject(payload)
   const previous = objectOrEmpty(source.previous, '历史随机状态')
@@ -102,6 +123,7 @@ function validateGenerateRandomSelection(payload) {
       ? null
       : positiveInteger(source.groupId, '素材库 ID'),
     groupIds: stringArray(source.groupIds, '素材库列表', 200).map((item) => positiveInteger(item, '素材库 ID')).filter(Boolean),
+    source: validateGenerationSourceScope(source.source),
     recentHistoryLimit: source.recentHistoryLimit === undefined
       ? undefined
       : boundedInteger(source.recentHistoryLimit, '近期排除数量', 0, 50, 0),
@@ -540,6 +562,7 @@ function validateSavePreset(payload) {
     outputTemplate: optionalText(source.outputTemplate, '输出模板', 5000) ?? '',
     includeIndex: booleanValue(source.includeIndex, '包含序号', false),
     groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+    sourceScope: validateGenerationSourceScope(source.sourceScope),
   }
 }
 

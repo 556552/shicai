@@ -54,6 +54,7 @@ import type {
   MemoryRating as MemoryRatingBase,
   MemoryReview as MemoryReviewBase,
 } from './memoryTypes'
+import type { GenerationPreset, GenerationSourceScope } from './generationSource'
 
 export type ImportCapacityResult = ImportCapacityResultBase
 export type ImportCleanupScope = ImportCleanupScopeBase
@@ -93,6 +94,7 @@ export type ConnectionStatus = {
 
 export type AppSettings = {
   defaultGroupId: number | null
+  generationSourceScope?: GenerationSourceScope | null
   defaultAllowRepeat: boolean
   defaultOutputFormat: ExtendedOutputFormat
   autoDeduplicate: boolean
@@ -343,6 +345,7 @@ export type GenerationRuleSnapshot = {
   activeMixedGroupIds: number[]
   groupId: number | null
   sourceLabel: string | null
+  sourceScope?: GenerationSourceScope | null
 }
 
 export type ServerOpsStatus = {
@@ -641,18 +644,6 @@ export type MediaConsistencyReport = {
   orphanFiles?: Array<{ filePath: string; fileSize: number; modifiedAt?: string }>
   sizeMismatches?: Array<{ filePath: string; fileSize: number; diskSize?: number; referenceCount?: number }>
   checkedAt?: string
-}
-
-export type GenerationPreset = {
-  id: number
-  name: string
-  countRequested: number
-  allowRepeat: boolean
-  outputFormat: ExtendedOutputFormat
-  outputTemplate: string
-  includeIndex: boolean
-  createdAt: string
-  updatedAt: string
 }
 
 export type AppData = {

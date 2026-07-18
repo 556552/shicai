@@ -45,6 +45,7 @@ import type {
   RecycleEntry,
   SaveGenerationHistoryResult,
 } from './appSupport'
+import type { GenerationSourceScope } from './generationSource'
 import type { QuoteSpotlightMode, QuoteSpotlightPreference } from './quoteSpotlightPreferences'
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 import type { GlobalSearchResponse } from './globalSearchTypes'
@@ -427,6 +428,7 @@ export function useGenerationBackend() {
       outputTemplate: string
       includeIndex: boolean
       groupId: number | null
+      sourceScope?: GenerationSourceScope | null
     }) => callBackend<MutationResult>('save_preset', payload),
   }), [])
 }
@@ -518,6 +520,7 @@ export function useRandomSelectionBackend() {
     generateServerRandomSelection: (payload: {
       groupId: number | null
       groupIds?: number[]
+      source?: GenerationSourceScope | null
       rule: RandomSelectionRule
       previous: RandomPreviousState
       recentHistoryLimit?: number

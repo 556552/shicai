@@ -1527,8 +1527,9 @@
   justify-self: center;
   width: min(var(--fullscreen-stage-width), 100%);
   padding: 4px 0 18px;
-  overflow: auto;
-  scrollbar-gutter: stable;
+  overflow-x: clip;
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
   scrollbar-color: rgba(255, 255, 255, 0.34) transparent;
 }
 
@@ -1542,6 +1543,24 @@
 .result-fullscreen .media-result-grid.fullscreen,
 .result-fullscreen .text-result-preview.fullscreen .text-result-list {
   padding: 0;
+}
+
+/* Virtualized results are grouped into measured rows; CSS columns would invalidate the row offsets. */
+.result-fullscreen .media-result-grid.fullscreen.mode-card.virtualized,
+.result-fullscreen .text-result-preview.fullscreen.mode-card.virtualized .text-result-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-width: auto;
+  column-gap: 0;
+}
+
+.result-fullscreen .result-virtual-row {
+  min-width: 0;
+  display: grid;
+  align-items: start;
+  column-gap: var(--result-virtual-row-gap, 0);
+  padding-bottom: var(--result-virtual-row-gap, 0);
+  grid-column: 1 / -1;
 }
 
 /* Fullscreen density needs visible layout differences, not only small typography changes. */
@@ -1567,6 +1586,32 @@
 .result-fullscreen .text-result-preview.fullscreen.presentation .text-result-list {
   grid-template-columns: repeat(auto-fit, minmax(min(720px, 100%), 1fr));
   gap: 22px;
+}
+
+/* Keep every inter-row gap inside the measured row so virtual offsets remain exact. */
+.result-fullscreen .media-result-grid.fullscreen.mode-card.virtualized,
+.result-fullscreen .text-result-preview.fullscreen.mode-card.virtualized .text-result-list {
+  gap: 0;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.mode-card.virtualized.compact,
+.result-fullscreen .text-result-preview.fullscreen.mode-card.virtualized.compact .text-result-list {
+  --result-virtual-row-gap: 8px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.mode-card.virtualized.standard,
+.result-fullscreen .text-result-preview.fullscreen.mode-card.virtualized.standard .text-result-list {
+  --result-virtual-row-gap: 14px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.mode-card.virtualized.comfortable,
+.result-fullscreen .text-result-preview.fullscreen.mode-card.virtualized.comfortable .text-result-list {
+  --result-virtual-row-gap: 18px;
+}
+
+.result-fullscreen .media-result-grid.fullscreen.mode-card.virtualized.presentation,
+.result-fullscreen .text-result-preview.fullscreen.mode-card.virtualized.presentation .text-result-list {
+  --result-virtual-row-gap: 22px;
 }
 
 .result-fullscreen .media-result-grid.fullscreen.mode-reader,

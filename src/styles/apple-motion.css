@@ -88,7 +88,6 @@ select,
   .material-editor-dialog,
   .quote-manager,
   .memory-study-panel,
-  .result-fullscreen-panel,
   .native-sheet {
     animation: apple-sheet-enter var(--apple-motion-standard) var(--apple-spring) both;
   }

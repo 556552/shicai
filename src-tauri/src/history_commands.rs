@@ -165,6 +165,7 @@ pub(crate) fn save_preset(
     output_template: String,
     include_index: bool,
     group_id: Option<u64>,
+    source_scope: Option<serde_json::Value>,
 ) -> AppResult<MutationResult> {
     let name = non_empty_name(&name, "预设名称")?;
     let count_requested = count_requested.clamp(1, MAX_GENERATION_COUNT);
@@ -173,15 +174,16 @@ pub(crate) fn save_preset(
     conn.exec_drop(
         r#"
         INSERT INTO generation_presets
-            (name, count_requested, allow_repeat, output_format, output_template, include_index)
+            (name, count_requested, allow_repeat, output_format, output_template, include_index, source_scope_json)
         VALUES
-            (:name, :count_requested, :allow_repeat, :output_format, :output_template, :include_index)
+            (:name, :count_requested, :allow_repeat, :output_format, :output_template, :include_index, :source_scope_json)
         ON DUPLICATE KEY UPDATE
             count_requested = VALUES(count_requested),
             allow_repeat = VALUES(allow_repeat),
             output_format = VALUES(output_format),
             output_template = VALUES(output_template),
-            include_index = VALUES(include_index)
+            include_index = VALUES(include_index),
+            source_scope_json = VALUES(source_scope_json)
         "#,
         params! {
             "name" => &name,
@@ -190,6 +192,7 @@ pub(crate) fn save_preset(
             "output_format" => output_format,
             "output_template" => output_template,
             "include_index" => if include_index { 1 } else { 0 },
+            "source_scope_json" => source_scope.map(|value| value.to_string()),
         },
     )
     .map_err(|err| format!("无法保存规则预设：{err}"))?;

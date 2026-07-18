@@ -1,0 +1,278 @@
+.generator-source-picker {
+  width: min(520px, 100%);
+}
+
+.generator-source-trigger {
+  width: 100%;
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text);
+  background: var(--apple-input);
+  text-align: left;
+}
+
+.generator-source-trigger:hover:not(:disabled) {
+  border-color: var(--apple-separator-strong);
+  background: var(--apple-control-hover);
+}
+
+.generator-source-trigger:focus-visible {
+  border-color: var(--semantic-action-primary);
+  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
+  outline: 0;
+}
+
+.generator-source-trigger > span,
+.generator-source-dialog header > span,
+.generator-source-dialog footer > span,
+.generator-source-dialog nav button > span,
+.generator-source-group > span,
+.generator-category-scope > span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.generator-source-trigger small,
+.generator-source-dialog small {
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.generator-source-trigger strong {
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.generator-source-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2400;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--apple-overlay);
+}
+
+.generator-source-dialog {
+  width: min(780px, 100%);
+  max-height: min(720px, calc(100dvh - 48px));
+  min-height: 520px;
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-overlay);
+  color: var(--apple-text);
+  background: color-mix(in srgb, var(--apple-surface) 94%, transparent);
+  box-shadow: var(--apple-shadow-strong);
+}
+
+.generator-source-dialog > header,
+.generator-source-dialog > footer {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.generator-source-dialog > header {
+  border-bottom: 1px solid var(--apple-separator);
+}
+
+.generator-source-dialog > header strong {
+  font-size: 18px;
+}
+
+.generator-source-dialog > footer {
+  border-top: 1px solid var(--apple-separator);
+  background: var(--apple-surface-secondary);
+}
+
+.generator-source-mode {
+  padding: 12px 16px 6px;
+}
+
+.generator-source-mode .native-segmented,
+.generator-source-mode .native-segmented button {
+  width: 100%;
+}
+
+.generator-source-search {
+  min-height: 42px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 8px 16px 12px;
+  padding: 0 11px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text-secondary);
+  background: var(--apple-input);
+}
+
+.generator-source-search:focus-within {
+  border-color: var(--semantic-action-primary);
+  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
+}
+
+.generator-source-search input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: 0;
+}
+
+.generator-source-browser {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  border-top: 1px solid var(--apple-separator);
+}
+
+.generator-source-browser nav,
+.generator-source-groups {
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 10px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.generator-source-browser nav {
+  border-right: 1px solid var(--apple-separator);
+  background: var(--apple-surface-secondary);
+}
+
+.generator-source-browser nav button,
+.generator-source-group,
+.generator-category-scope {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text);
+  background: transparent;
+  text-align: left;
+}
+
+.generator-source-browser nav button:hover,
+.generator-source-group:hover:not(:disabled),
+.generator-category-scope:hover:not(:disabled) {
+  background: var(--apple-control-hover);
+}
+
+.generator-source-browser nav button.active,
+.generator-source-group.selected,
+.generator-category-scope.selected {
+  color: var(--semantic-action-primary);
+  border-color: color-mix(in srgb, var(--semantic-action-primary) 28%, transparent);
+  background: color-mix(in srgb, var(--semantic-action-primary) 11%, transparent);
+}
+
+.generator-source-group:disabled,
+.generator-category-scope:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.generator-source-empty {
+  min-height: 180px;
+  display: grid;
+  place-content: center;
+  gap: 5px;
+  padding: 20px;
+  color: var(--apple-text-secondary);
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .generator-source-picker,
+  .generator-source-trigger {
+    width: 100%;
+    max-width: none;
+  }
+
+  .generator-source-backdrop {
+    place-items: end stretch;
+    padding: max(10px, env(safe-area-inset-top)) 0 0;
+    background: var(--apple-overlay);
+  }
+
+  .generator-source-dialog {
+    width: 100%;
+    min-height: min(680px, calc(100dvh - max(10px, env(safe-area-inset-top))));
+    max-height: calc(100dvh - max(10px, env(safe-area-inset-top)));
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: var(--apple-radius-overlay) var(--apple-radius-overlay) 0 0;
+  }
+
+  .generator-source-mode {
+    padding: 10px 12px 4px;
+  }
+
+  .generator-source-mode .native-segmented-option {
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+
+  .generator-source-search {
+    margin: 8px 12px 10px;
+  }
+
+  .generator-source-browser {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .generator-source-browser nav {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(150px, 58vw);
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--apple-separator);
+    scrollbar-gutter: auto;
+  }
+
+  .generator-source-browser nav button {
+    min-height: 48px;
+  }
+
+  .generator-source-groups {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .generator-source-dialog > footer {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .generator-source-dialog > footer > span {
+    max-width: 48%;
+  }
+}

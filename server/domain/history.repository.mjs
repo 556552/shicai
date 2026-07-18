@@ -105,19 +105,21 @@ export function createHistoryRepository(ctx) {
         MAX_GENERATION_COUNT,
         Math.max(1, Number(payload.countRequested) || 1),
       )
+      const sourceScopeJson = payload.sourceScope ? JSON.stringify(payload.sourceScope) : null
       return withConfiguredConn(async (conn) => {
         await conn.execute(
           `
           INSERT INTO generation_presets
-            (name, count_requested, allow_repeat, output_format, output_template, include_index)
+            (name, count_requested, allow_repeat, output_format, output_template, include_index, source_scope_json)
           VALUES
-            (?, ?, ?, ?, ?, ?)
+            (?, ?, ?, ?, ?, ?, ?)
           ON DUPLICATE KEY UPDATE
             count_requested = VALUES(count_requested),
             allow_repeat = VALUES(allow_repeat),
             output_format = VALUES(output_format),
             output_template = VALUES(output_template),
-            include_index = VALUES(include_index)
+            include_index = VALUES(include_index),
+            source_scope_json = VALUES(source_scope_json)
           `,
           [
             name,
@@ -126,6 +128,7 @@ export function createHistoryRepository(ctx) {
             payload.outputFormat || 'lines',
             payload.outputTemplate || '',
             payload.includeIndex ? 1 : 0,
+            sourceScopeJson,
           ],
         )
         return {

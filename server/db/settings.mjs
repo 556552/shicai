@@ -2,6 +2,7 @@ import { safeNumber } from '../utils/numbers.mjs'
 
 export const DEFAULT_SETTINGS = {
   defaultGroupId: null,
+  generationSourceScope: null,
   defaultAllowRepeat: true,
   defaultOutputFormat: 'lines',
   autoDeduplicate: true,
@@ -34,6 +35,29 @@ const MEMORY_PAUSE_STATES = new Set(['learning', 'review', 'relearning', 'leech'
 const MEMORY_ALGORITHM_MODES = new Set(['light', 'standard', 'intensive'])
 const QUOTE_SPOTLIGHT_MODES = new Set(['daily', 'random', 'fixed'])
 const QUOTE_SPOTLIGHT_VISIBILITIES = new Set(['auto', 'compact', 'hidden'])
+
+export function normalizeGenerationSourceScope(value) {
+  let source = value
+  if (typeof source === 'string') {
+    try { source = JSON.parse(source) } catch { source = null }
+  }
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return null
+  if (source.kind === 'group') {
+    const groupId = positiveSettingsId(source.groupId)
+    if (!groupId) return null
+    return { kind: 'group', categoryId: positiveSettingsId(source.categoryId), groupId }
+  }
+  if (source.kind === 'category') {
+    return { kind: 'category', categoryId: positiveSettingsId(source.categoryId) }
+  }
+  if (source.kind === 'custom') {
+    const groupIds = Array.isArray(source.groupIds)
+      ? [...new Set(source.groupIds.map(positiveSettingsId).filter(Boolean))].slice(0, 200)
+      : []
+    return { kind: 'custom', groupIds }
+  }
+  return null
+}
 
 export function normalizeQuoteSpotlightPreference(value = {}) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
@@ -142,6 +166,7 @@ export async function loadSettings(conn) {
 
   const defaultGroupId = values.get('default_group_id')
   settings.defaultGroupId = defaultGroupId ? Number(defaultGroupId) : null
+  settings.generationSourceScope = normalizeGenerationSourceScope(values.get('generation_source_scope'))
   settings.defaultAllowRepeat =
     values.get('default_allow_repeat') === undefined
       ? settings.defaultAllowRepeat
@@ -221,6 +246,7 @@ export async function saveSettingsToDb(conn, settings) {
   const quoteSpotlight = normalizeQuoteSpotlightPreference(settings)
   const pairs = [
     ['default_group_id', settings.defaultGroupId?.toString() ?? ''],
+    ['generation_source_scope', JSON.stringify(normalizeGenerationSourceScope(settings.generationSourceScope))],
     ['default_allow_repeat', Boolean(settings.defaultAllowRepeat).toString()],
     ['default_output_format', settings.defaultOutputFormat ?? 'lines'],
     ['auto_deduplicate', Boolean(settings.autoDeduplicate).toString()],

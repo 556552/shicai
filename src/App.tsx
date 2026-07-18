@@ -18,7 +18,6 @@ import {
   MoreHorizontal,
   PanelRight,
   Pencil,
-  Play,
   Plus,
   Quote,
   RefreshCw,
@@ -111,7 +110,6 @@ import {
   NativeButton,
   NativeEmptyState,
   NativePopover,
-  NativeSelectField,
   NativeTextArea,
   NativeTextField,
   Workspace
@@ -174,7 +172,6 @@ import {
   WorkspaceNavigation,
   WorkspaceIcon,
   WorkspaceModuleLoading,
-  WorkspacePageOverview,
   WorkspaceSystemButton,
   preloadWorkspaceModule,
   workspaceRegistration,
@@ -378,6 +375,7 @@ import type {
   GenerationHistory,
   GenerationPreset,
   GenerationRuleSnapshot,
+  GenerationSourceScope,
   HistoryQueryPayload,
   HistoryResultDetail,
   HistorySortMode,
@@ -425,6 +423,7 @@ import type {
   OpenImportKind,
   WorkspaceModule,
 } from './modules'
+import { generationSourceGroupIds, generationSourceName, normalizeGenerationSourceScope } from './modules/generationSource'
 
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
 const DocumentImportDialog = lazy(() =>
@@ -455,9 +454,14 @@ const ImportsWorkspacePage = lazy(async () => {
   return { default: module.ImportsWorkspacePage }
 })
 
+const loadGeneratorWorkspace = () => preloadWorkspaceModule('generator') as Promise<typeof import('./modules/generatorInspector')>
 const GeneratorInspector = lazy(async () => {
-  const module = await preloadWorkspaceModule('generator') as typeof import('./modules/generatorInspector')
+  const module = await loadGeneratorWorkspace()
   return { default: module.GeneratorInspector }
+})
+const GeneratorWorkspaceOverview = lazy(async () => {
+  const module = await loadGeneratorWorkspace()
+  return { default: module.GeneratorWorkspaceOverview }
 })
 
 const MaterialLibraryWorkspace = lazy(async () => {
@@ -604,6 +608,7 @@ function App() {
   const [outputFormat, setOutputFormat] = useState<ExtendedOutputFormat>('lines')
   const [outputTemplate, setOutputTemplate] = useState(DEFAULT_TEMPLATE)
   const [useMixedGroups, setUseMixedGroups] = useState(false)
+  const [generationSourceScope, setGenerationSourceScope] = useState<GenerationSourceScope | null>(null)
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
   const {
     groupQuotas,
@@ -954,6 +959,12 @@ function App() {
     setResultDisplayMode(next.settings.resultDisplayMode ?? 'auto')
     setResultDensity(next.settings.resultDensity ?? 'standard')
     setSelectedGroupId(next.activeGroupId)
+    setGenerationSourceScope((current) => normalizeGenerationSourceScope(
+      current ?? next.settings.generationSourceScope,
+      next.groups,
+      next.categories ?? [],
+      next.activeGroupId,
+    ))
     setSelectedItemIds(new Set())
     setMoveTargetGroupId(null)
     setMergeTargetGroupId(null)
@@ -992,6 +1003,13 @@ function App() {
     setMaterialReloadKey((value) => value + 1)
     setHistoryReloadKey((value) => value + 1)
   }, [setGroupQuotas, setResultDensity, setResultDisplayMode])
+  useEffect(() => {
+    if (!generationSourceScope) return
+    setUseMixedGroups(generationSourceScope.kind !== 'group')
+    if (generationSourceScope.kind === 'custom') {
+      setSelectedMixedGroupIds(new Set(generationSourceScope.groupIds))
+    }
+  }, [generationSourceScope])
   const loadDataForGroup = useCallback(async (groupId: number | null) => {
     try {
       const next = await appBackend.loadAppData(groupId)
@@ -1612,11 +1630,11 @@ function App() {
     }
   }, [randomTagFilter, randomTypeFilter])
   const activeMixedGroupIds = useMemo(() => {
-    if (!data) return []
-    return data.groups
-      .filter((group) => selectedMixedGroupIds.has(group.id) && normalizedWeight(groupRatios[group.id] ?? 1) > 0)
-      .map((group) => group.id)
-  }, [data, groupRatios, selectedMixedGroupIds])
+    return generationSourceGroupIds(generationSourceScope, data?.groups ?? [], groupRatios, selectedMixedGroupIds)
+  }, [data, generationSourceScope, groupRatios, selectedMixedGroupIds])
+  const generationWeightMode: RandomWeightMode = generationSourceScope?.kind === 'custom'
+    ? 'groupRatio'
+    : randomWeightMode
   const randomQuotaRules = useMemo<RandomQuotaRule[]>(() => {
     const groupRules = useMixedGroups
       ? positiveQuotaEntries(groupQuotas)
@@ -1641,8 +1659,8 @@ function App() {
   const randomRuleForInspection = useMemo<RandomSelectionRule>(() => ({
     count: Math.max(1, Math.floor(Number.isFinite(generationCount) ? generationCount : 1)),
     allowRepeat,
-    weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
-    groupRatios: useMixedGroups ? groupRatios : undefined,
+    weightMode: generationWeightMode,
+    groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
     filters: randomBaseFilters,
     excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0,
     excludeScope: randomExcludeScope,
@@ -1657,6 +1675,8 @@ function App() {
     randomFairnessRule,
     randomWeightMode,
     recentHistoryExcludeCount,
+    generationSourceScope?.kind,
+    generationWeightMode,
     useMixedGroups,
   ])
   const randomPoolRisk = useMemo<PoolRiskState>(() => {
@@ -1671,7 +1691,11 @@ function App() {
     if (useMixedGroups) {
       const activeGroups = (data?.groups ?? []).filter((group) => activeMixedGroupIds.includes(group.id))
       const availableCount = activeGroups.reduce((sum, group) => sum + (group.enabledCount ?? 0), 0)
-      if (!activeGroups.length) errors.push('请至少选择一个混合素材库')
+      if (!activeGroups.length) errors.push(
+        generationSourceScope?.kind === 'category'
+          ? '当前大类没有可用素材库'
+          : '请至少选择一个自定义素材库',
+      )
       if (randomQuotaRules.some((rule) => rule.scope !== 'group')) warnings.push('标签/类型配额会在服务端素材池中校验')
       if (!allowRepeat && requestedCount > availableCount && !randomQuotaRules.length) warnings.push('不重复数量可能超过混合素材库可用池')
       return { availableCount, uniqueCount: availableCount, warnings, errors }
@@ -1719,6 +1743,7 @@ function App() {
     randomQuotaTotal,
     randomRuleForInspection,
     recentHistoryExcludeCount,
+    generationSourceScope?.kind,
     useMixedGroups,
   ])
 
@@ -1728,8 +1753,8 @@ function App() {
         {
           count: 1,
           allowRepeat: false,
-          weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
-          groupRatios: useMixedGroups ? groupRatios : undefined,
+          weightMode: generationWeightMode,
+          groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
           filters: randomBaseFilters,
           excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0,
           excludeScope: randomExcludeScope,
@@ -1752,31 +1777,25 @@ function App() {
       randomFairnessRule,
       randomWeightMode,
       recentHistoryExcludeCount,
+      generationSourceScope?.kind,
+      generationWeightMode,
       useMixedGroups,
     ],
   )
   const materialTotalCount = data?.materialPage?.total ?? selectedGroup?.itemCount ?? currentItems.length
   const materialLibraryGroups = useMemo(() => data?.groups ?? [], [data?.groups])
   const libraryMaterialTotalCount = materialLibraryGroups.reduce((total, group) => total + group.itemCount, 0)
-  const generationMaterialOptions = useMemo(() => {
-    const options = materialLibraryGroups.map((group) => ({
-      value: String(group.id),
-      label: group.name,
-    }))
-    return selectedGroupId === null
-      ? [{ value: '', label: options.length ? '选择素材库' : '暂无素材库' }, ...options]
-      : options.length
-        ? options
-        : [{ value: '', label: '暂无素材库' }]
-  }, [materialLibraryGroups, selectedGroupId])
   const backgroundAssetTotalCount = backgroundSummary.total || backgroundPage?.total || backgroundAssets.length
   const enabledBackgroundAssetCount = backgroundSummary.enabledCount
   const backgroundAssetWeightTotal = backgroundSummary.totalWeight
   const materialLoadedCount = data?.materialPage ? currentItems.length : filteredItems.length
   const selectedGroupEnabledCount = selectedGroup?.enabledCount ?? enabledItems.length
   const canGenerateFromCurrentGroup = selectedGroupEnabledCount > 0
+  const generationSourceLabel = generationSourceName(
+    generationSourceScope, materialLibraryGroups, data?.categories ?? [], activeMixedGroupIds.length,
+  )
   const randomCandidateSummary = useMixedGroups
-    ? `混合素材库 ${activeMixedGroupIds.length} 个`
+    ? `${generationSourceLabel} · ${activeMixedGroupIds.reduce((total, groupId) => total + (data?.groups.find((group) => group.id === groupId)?.enabledCount ?? 0), 0)} 条可用素材`
     : data?.materialPage
       ? `可用素材 ${selectedGroupEnabledCount} 条，已载入 ${materialLoadedCount} 条`
       : `可用素材 ${enabledItems.length} 条，去重后 ${availableUniqueValueCount} 条`
@@ -1914,7 +1933,7 @@ function App() {
       setRandomWeightMode,
       setRecentHistoryExcludeCount,
       setSelectedMixedGroupIds,
-      setUseMixedGroups,
+      setUseMixedGroups: updateGenerationMixedMode,
     },
     runAction,
     selectedGroup,
@@ -3053,10 +3072,39 @@ function App() {
       applyData(next)
     })
   }
-  async function selectGenerationGroup(groupValue: string) {
-    const groupId = Number(groupValue)
-    if (!Number.isFinite(groupId) || groupId <= 0) return
-    await selectGroup(groupId)
+  async function changeGenerationSource(nextScope: GenerationSourceScope) {
+    const { commitGenerationSource } = await loadGeneratorWorkspace()
+    await commitGenerationSource(nextScope, {
+      groups: materialLibraryGroups, categories: data?.categories ?? [], selectedGroupId, selectGroup,
+      onInvalid: () => setNotice('当前没有可用的生成范围'),
+      update: (scope) => {
+        setGenerationSourceScope(scope)
+        setUseMixedGroups(scope.kind !== 'group')
+        if (scope.kind === 'custom') setSelectedMixedGroupIds(new Set(scope.groupIds))
+      },
+      persist: (scope) => void persistSettings({
+        generationSourceScope: scope,
+        ...(scope.kind === 'group' ? { defaultGroupId: scope.groupId } : {}),
+      }),
+    })
+  }
+
+  async function updateGenerationMixedMode(enabled: boolean) {
+    const { generationMixedScope } = await loadGeneratorWorkspace()
+    const scope = generationMixedScope(enabled, generationSourceScope, activeMixedGroupIds, selectedGroup)
+    if (!scope) {
+      setNotice('请先选择一个素材库')
+      return
+    }
+    void changeGenerationSource(scope)
+  }
+
+  async function updateCustomGenerationGroup(groupId: number, selected: boolean) {
+    const { toggleGenerationSourceGroup } = await loadGeneratorWorkspace()
+    const scope = toggleGenerationSourceGroup(generationSourceScope, selectedMixedGroupIds, groupId, selected)
+    setSelectedMixedGroupIds(new Set(scope.groupIds))
+    setGenerationSourceScope(scope)
+    void persistSettings({ generationSourceScope: scope })
   }
   async function openImportTargetGroup(session: ImportTaskSession) {
     const groupId = session.targetGroupId
@@ -4438,7 +4486,8 @@ function App() {
       randomExcludeScope,
       activeMixedGroupIds,
       groupId: historyGroupId,
-      sourceLabel: useMixedGroups ? '混合素材库' : null,
+      sourceLabel: useMixedGroups ? generationSourceLabel : null,
+      sourceScope: generationSourceScope,
     }
   }
 
@@ -4510,8 +4559,8 @@ function App() {
       count,
       allowRepeat,
       seed: seed || undefined,
-      weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
-      groupRatios: useMixedGroups ? groupRatios : undefined,
+      weightMode: generationWeightMode,
+      groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
       filters: mergedFilters,
       excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0 || (!allowRepeat && previousSize > 0),
       excludeScope: randomExcludeScope,
@@ -4524,6 +4573,9 @@ function App() {
       randomResult = await randomSelectionBackend.generateServerRandomSelection({
         groupId: historyGroupId,
         groupIds: useMixedGroups ? activeMixedGroupIds : undefined,
+        source: generationSourceScope?.kind === 'custom'
+          ? { kind: 'custom', groupIds: activeMixedGroupIds }
+          : generationSourceScope,
         rule: { ...randomRule, engine: 'server' },
         previous,
         recentHistoryLimit: recentHistoryExcludeCount > 0 ? recentHistoryExcludeCount : undefined,
@@ -4658,7 +4710,7 @@ function App() {
       const seed = randomSeed.trim()
       if (useMixedGroups) {
         if (activeMixedGroupIds.length === 0) {
-          setNotice('请至少设置一个素材库比例')
+          setNotice(generationSourceScope?.kind === 'category' ? '当前大类没有可用素材' : '请至少选择一个素材库')
           return
         }
       }
@@ -4676,7 +4728,7 @@ function App() {
         return
       }
       const rows = resultDraftRowsFromSelections(drawn.selections)
-      const sourceName = useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'
+      const sourceName = generationSourceLabel
       const autoName = generatedResultName(sourceName, rows.length)
       const ruleSnapshot = randomRuleSnapshot(count, historyGroupId, seed)
       setGenerationProgress({ current: 3, detail: `正在排版 ${rows.length} 条结果`, label: '正在构建结果', total: 4 })
@@ -4696,7 +4748,7 @@ function App() {
           setGenerationProgress({ current: 4, detail: `${rows.length} 条结果`, label: '正在保存历史记录', total: 4 })
           const saved = await generationBackend.saveGenerationHistory({
             groupId: historyGroupId,
-            sourceLabel: useMixedGroups ? '混合素材库' : null,
+            sourceLabel: useMixedGroups ? generationSourceLabel : null,
             resultName: autoName,
             countRequested: count,
             allowRepeat,
@@ -4825,7 +4877,7 @@ function App() {
     await runAction(async () => {
       const saved = await generationBackend.saveGenerationHistory({
         groupId: historyGroupId,
-        sourceLabel: useMixedGroups ? '混合素材库' : null,
+        sourceLabel: useMixedGroups ? generationSourceLabel : null,
         resultName: name,
         resultSet: true,
         favorite: true,
@@ -4993,8 +5045,8 @@ function App() {
         count: 1,
         allowRepeat,
         seed: seed || undefined,
-        weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
-        groupRatios: useMixedGroups ? groupRatios : undefined,
+        weightMode: generationWeightMode,
+        groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
         excludePrevious: excludePreviousResult,
         excludeScope: randomExcludeScope,
         fairness: randomFairnessRule,
@@ -5144,10 +5196,18 @@ function App() {
     setOutputFormat(preset.outputFormat)
     setOutputTemplate(preset.outputTemplate || DEFAULT_TEMPLATE)
     setIncludeIndex(preset.includeIndex)
+    const presetScope = normalizeGenerationSourceScope(
+      preset.sourceScope,
+      materialLibraryGroups,
+      data?.categories ?? [],
+      selectedGroupId,
+    )
+    if (presetScope) void changeGenerationSource(presetScope)
     persistSettings({
       defaultAllowRepeat: preset.allowRepeat,
       defaultOutputFormat: preset.outputFormat,
       includeIndex: preset.includeIndex,
+      generationSourceScope: presetScope ?? generationSourceScope,
     })
     setNotice(`已应用规则预设：${preset.name}`)
   }
@@ -5166,6 +5226,7 @@ function App() {
         outputTemplate,
         includeIndex,
         groupId: selectedGroupId,
+        sourceScope: generationSourceScope,
       })
       applyData(result.data)
       const nextPreset = result.data.presets.find((preset) => preset.name === name)
@@ -5237,6 +5298,17 @@ function App() {
     const snapshot = entry.ruleSnapshot
     const groupId = snapshot?.groupId ?? entry.groupId
     const knownGroupIds = new Set(data?.groups.map((group) => group.id) ?? [])
+    const legacySourceScope: GenerationSourceScope | null = snapshot?.useMixedGroups
+      ? { kind: 'custom', groupIds: snapshot.activeMixedGroupIds ?? [] }
+      : groupId
+        ? { kind: 'group', categoryId: data?.groups.find((group) => group.id === groupId)?.categoryId ?? null, groupId }
+        : null
+    const restoredSourceScope = normalizeGenerationSourceScope(
+      snapshot?.sourceScope ?? legacySourceScope,
+      data?.groups ?? [],
+      data?.categories ?? [],
+      groupId ?? selectedGroupId,
+    )
     if (groupId && data?.groups.some((group) => group.id === groupId)) {
       if (groupId !== selectedGroupId && !(await selectGroup(groupId))) return
       else void persistSettings({ defaultGroupId: groupId })
@@ -5246,7 +5318,11 @@ function App() {
     setOutputFormat(snapshot?.outputFormat ?? entry.outputFormat)
     setIncludeIndex(snapshot?.includeIndex ?? entry.includeIndex)
     setOutputTemplate(snapshot?.outputTemplate ?? outputTemplate)
-    setUseMixedGroups(snapshot?.useMixedGroups ?? Boolean(entry.sourceLabel))
+    if (restoredSourceScope) {
+      setGenerationSourceScope(restoredSourceScope)
+      setUseMixedGroups(restoredSourceScope.kind !== 'group')
+      void persistSettings({ generationSourceScope: restoredSourceScope })
+    }
     setRandomSeed(snapshot?.randomSeed ?? '')
     setRandomWeightMode(snapshot?.randomWeightMode ?? 'item')
     setRandomFairnessMode(snapshot?.randomFairnessMode ?? snapshot?.randomFairnessConfig?.mode ?? 'off')
@@ -5258,7 +5334,9 @@ function App() {
     setExcludePreviousResult(snapshot?.excludePreviousResult ?? false)
     setRandomExcludeScope(snapshot?.randomExcludeScope ?? 'itemId')
     if (snapshot?.groupRatios) setGroupRatios(snapshot.groupRatios)
-    if (snapshot?.activeMixedGroupIds?.length) {
+    if (restoredSourceScope?.kind === 'custom') {
+      setSelectedMixedGroupIds(new Set(restoredSourceScope.groupIds))
+    } else if (snapshot?.activeMixedGroupIds?.length) {
       setSelectedMixedGroupIds(
         new Set(snapshot.activeMixedGroupIds.filter((id) => knownGroupIds.has(id))),
       )
@@ -7005,52 +7083,29 @@ function App() {
 
           {activeWorkspaceModule === 'generator' ? (
             <section className="workspace-module-page generator-workspace-page">
-              <WorkspacePageOverview
-                module="generator"
-                eyebrow="生成工作台"
-                heading="随机生成"
-                title={useMixedGroups ? '混合素材库' : (
-                    <NativeSelectField
-                      className="generator-library-select"
-                      label="素材库"
-                      value={selectedGroupId?.toString() ?? ''}
-                      options={generationMaterialOptions}
-                      onChange={
-                        (value) => void selectGenerationGroup(value)}
-                      disabled={!statusOk || busy || !materialLibraryGroups.length}
-                      title="选择生成素材库"
-                    />
-                )}
-                description={randomCandidateSummary}
-                actions={(
-                  <NativeButton
-                    className="generate-button"
-                    data-testid="generation-submit"
-                    onClick={generate}
-                    disabled={
-	                      !statusOk ||
-	                      busy ||
-	                      randomPoolRisk.errors.length > 0 ||
-	                      (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
-                    }
-                  >
-                    <Play size={20} fill="currentColor" />
-                    <span>生成</span>
-                  </NativeButton>
-                )}
-                summary={{ ariaLabel: '生成摘要', className: 'generator-summary', items: [
-                    { label: '可用素材', value: `${randomPoolRisk.availableCount} 条`, tone: randomPoolRisk.errors.length ? 'danger' : 'success' },
-                    randomPoolRisk.availableCount > 0
-                      ? {
-                          label: '生成数量',
-                          value: `${generationCount} 条${allowRepeat && generationCount > randomPoolRisk.availableCount ? ' · 含重复' : ''}`,
-                          tone: allowRepeat && generationCount > randomPoolRisk.availableCount ? 'warning' : 'neutral',
-                        }
-                      : { label: '下一步', value: '添加素材', tone: 'info' },
-                    ...(randomPoolRisk.availableCount > 0 ? [{ label: '排版', value: displayModeLabel(resultDisplayMode) }] : []),
-                    ...(resultSource ? [{ label: '最近结果', value: '历史回放' }] : []),
-                  ] }}
-              />
+              <Suspense fallback={null}>
+                <GeneratorWorkspaceOverview
+                  allowRepeat={allowRepeat}
+                  availableCount={randomPoolRisk.availableCount}
+                  busy={busy}
+                  categories={data?.categories ?? []}
+                  description={randomCandidateSummary}
+                  disabled={
+                    !statusOk ||
+                    busy ||
+                    randomPoolRisk.errors.length > 0 ||
+                    (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
+                  }
+                  displayLabel={displayModeLabel(resultDisplayMode)}
+                  generationCount={generationCount}
+                  groups={materialLibraryGroups}
+                  hasRecentResult={Boolean(resultSource)}
+                  scope={generationSourceScope}
+                  statusOk={statusOk}
+                  onGenerate={generate}
+                  onScopeChange={changeGenerationSource}
+                />
+              </Suspense>
               {generationProgress ? (
                 <section className="generation-progress" role="status" aria-live="polite">
                   <span>
@@ -7419,7 +7474,7 @@ function App() {
               rule={{
                 randomSeed,
                 randomWeightMode,
-                useMixedGroups,
+                useMixedGroups: generationSourceScope?.kind === 'custom',
                 tagOptions: materialTagOptions,
                 randomTagFilter,
                 randomTypeFilter,
@@ -7464,17 +7519,12 @@ function App() {
               } : undefined}
               mixedGroups={{
                 groups: data?.groups ?? [],
-                useMixedGroups,
+                useMixedGroups: generationSourceScope?.kind === 'custom',
                 selectedMixedGroupIds,
                 groupRatios,
                 groupQuotas,
-                onUseMixedGroupsChange: setUseMixedGroups,
-                onMixedGroupSelectionChange: (groupId, selected) => setSelectedMixedGroupIds((current) => {
-                  const next = new Set(current)
-                  if (selected) next.add(groupId)
-                  else next.delete(groupId)
-                  return next
-                }),
+                onUseMixedGroupsChange: updateGenerationMixedMode,
+                onMixedGroupSelectionChange: updateCustomGenerationGroup,
                 onGroupRatioChange: (groupId, ratio) => setGroupRatios((current) => ({ ...current, [groupId]: ratio })),
                 onGroupQuotaChange: (groupId, count) => setGroupQuotas((current) => ({ ...current, [groupId]: count })),
               }}
@@ -7496,7 +7546,7 @@ function App() {
               fairness={{
                 rows: randomStatsRows,
                 simulationRows: randomSimulationRows,
-                weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
+                weightMode: generationWeightMode,
                 groupRatios,
                 pityAfterMisses: randomPityAfterMisses,
               }}

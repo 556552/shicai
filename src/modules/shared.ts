@@ -39,3 +39,4 @@ export type {
   RightTab,
   UploadProgress,
 } from './appSupport'
+export type { GenerationSourceScope } from './generationSource'

@@ -109,6 +109,67 @@ test('local SQLite supports the core create, write and generate flow', async ({ 
   await expect(generated.json()).resolves.toMatchObject({ values: ['SQLite 本地素材'] })
 })
 
+test('generation scopes resolve whole categories and persist in settings and presets', async ({ request }) => {
+  const verified = await request.post('/api/verify_access', { data: { password: 'e2e-test' } })
+  const { token } = await verified.json()
+  const headers = { 'x-access-token': token }
+  const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const call = async (command: string, data: Record<string, unknown>) => {
+    const response = await request.post(`/api/${command}`, { headers, data })
+    expect(response.ok(), `${command}: ${await response.text()}`).toBe(true)
+    return response.json()
+  }
+
+  const categoryResult = await call('create_material_category', { name: `生成大类 ${unique}` })
+  expect(categoryResult.data.status.ok, categoryResult.data.status.message).toBe(true)
+  const createdCategory = categoryResult.data.categories.at(-1)
+  expect(createdCategory?.name).toBe(`生成大类 ${unique}`)
+  const categoryId = Number(createdCategory?.id)
+  expect(categoryId).toBeGreaterThan(0)
+  const first = await call('create_group', { name: `生成范围甲 ${unique}`, categoryId })
+  const firstGroupId = Number(first.data.activeGroupId)
+  const second = await call('create_group', { name: `生成范围乙 ${unique}`, categoryId })
+  const secondGroupId = Number(second.data.activeGroupId)
+  await call('add_items', {
+    groupId: firstGroupId,
+    rawText: `大类素材甲 ${unique}`,
+    autoDeduplicate: true,
+    requestId: `category-first-${unique}`,
+  })
+  await call('add_items', {
+    groupId: secondGroupId,
+    rawText: `大类素材乙 ${unique}`,
+    autoDeduplicate: true,
+    requestId: `category-second-${unique}`,
+  })
+
+  const sourceScope = { kind: 'category', categoryId }
+  const generated = await call('generate_random_selection', {
+    groupId: null,
+    groupIds: [],
+    source: sourceScope,
+    rule: { count: 2, allowRepeat: false, seed: `category-${unique}`, filters: { tags: [], itemTypes: [], groupIds: [] } },
+    previous: { selectedItemIds: [], selectedUniqueKeys: [] },
+  })
+  expect(new Set(generated.values)).toEqual(new Set([`大类素材甲 ${unique}`, `大类素材乙 ${unique}`]))
+
+  const beforeSettings = await call('load_app_data', { groupId: secondGroupId })
+  await call('save_app_settings', { settings: { ...beforeSettings.settings, generationSourceScope: sourceScope } })
+  await call('save_preset', {
+    name: `整类生成 ${unique}`,
+    countRequested: 2,
+    allowRepeat: false,
+    outputFormat: 'lines',
+    outputTemplate: '',
+    includeIndex: false,
+    groupId: secondGroupId,
+    sourceScope,
+  })
+  const restored = await call('load_app_data', { groupId: secondGroupId })
+  expect(restored.settings.generationSourceScope).toEqual(sourceScope)
+  expect(restored.presets.find((preset: { name: string }) => preset.name === `整类生成 ${unique}`)?.sourceScope).toEqual(sourceScope)
+})
+
 test('quote spotlight supports paged libraries, stable picks and synced preferences', async ({ request }) => {
   const verified = await request.post('/api/verify_access', { data: { password: 'e2e-test' } })
   const { token } = await verified.json()
