@@ -112,7 +112,7 @@ Caddyfile 必须受版本控制。不要在服务器上留下仅本机存在的�
 bash scripts/cloud-full-backup.sh
 ```
 
-默认备份目录是 `/opt/random-token-studio/backups`，默认保留 14 天。脚本会同时生成 `.sha256` 校验文件，并在备份包内写入 `manifest.txt`。完整备份成功后，脚本会清理超过 `RECYCLE_BIN_RETENTION_DAYS` 的回收站数据和不再被引用的素材媒体文件；该值默认跟随 `RETENTION_DAYS`。应用内 JSON/ZIP 备份会保留素材标签、语录标签、历史收藏和历史规则快照。恢复前建议先停写，确认服务器完整备份包中包含：
+默认备份目录是 `/opt/random-token-studio/backups`，默认保留 14 天内最近 14 份。脚本会同时生成 `.sha256` 校验文件，并在备份包内写入 `manifest.txt`。新备份完成校验和可选异地上传后，脚本才会按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份，再清理超过 `RECYCLE_BIN_RETENTION_DAYS` 的回收站数据和不再被引用的素材媒体文件；该值默认跟随 `RETENTION_DAYS`。应用内 JSON/ZIP 备份会保留素材标签、语录标签、历史收藏和历史规则快照。恢复前建议先停写，确认服务器完整备份包中包含：
 
 - `random_token_studio.sql.gz`
 - `server-data.tgz`
@@ -166,7 +166,7 @@ npm run deploy:cloud
 - `CLOUD_USER`：SSH 用户，默认 `root`。
 - `CLOUD_SSH_KEY`：SSH key 路径，必须显式设置。
 - `REMOTE_ROOT`：服务器项目根目录，默认 `/opt/random-token-studio`。
-- `SKIP_BACKUP=1`：跳过发布前完整备份，仅用于明确知道不需要备份的场景。
+- `BACKUP_BEFORE_DEPLOY=1`：显式启用发布前完整备份；默认 `0`，日常发布只使用定时备份。
 - `CLEANUP_DOCKER_IMAGES=0`：跳过发布成功后的 Docker 镜像清理。
 - `ROLLBACK_IMAGE_KEEP`：发布成功后保留的 `app_app:rollback-*` 镜像数量，默认 `2`。
 - `DEPLOY_BUILD_MODE`：默认 `local`，必须在本机构建发布镜像并上传到服务器。
@@ -175,7 +175,7 @@ npm run deploy:cloud
 - `DOCKER_BUILDKIT`：远端兜底构建开关，默认 `0`，避免缺少 buildx 时 Compose v2 的 BuildKit 构建异常变慢。
 - `NPM_REGISTRY`：Docker 构建时传给 `npm ci` 的 registry，可在网络较慢时设置为内网或镜像源。
 
-部署流程固定为：上传干净源码到 staging、优先复制生产 `.env`、在本机按 `linux/amd64` 构建带 release SHA 和备案 `VITE_*` 的镜像、上传镜像并在服务器 `docker load`、生成完整备份、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy，最后清理 dangling images 并只保留最近的 rollback 镜像。脚本会优先使用 `docker compose` v2，缺失时才回退到 `docker-compose` v1。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
+部署流程固定为：上传干净源码到 staging、优先复制生产 `.env`、在本机按 `linux/amd64` 构建带 release SHA 和备案 `VITE_*` 的镜像、上传镜像并在服务器 `docker load`、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy，最后清理项目停止容器、dangling images、无用构建缓存并只保留最近的 rollback 镜像。完整备份默认只由定时任务生成；新备份校验成功后按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份。脚本会优先使用 `docker compose` v2，缺失时才回退到 `docker-compose` v1。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
 
 ### 镜像构建与清理方案
 

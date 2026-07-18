@@ -300,7 +300,7 @@ npm run deploy:cloud
 | --- | --- | --- |
 | REMOTE_ROOT | /opt/random-token-studio | 项目根目录确实不同且已验证相关脚本兼容时 |
 | HEALTH_RETRIES | 30 | 启动明显变慢时适度增加；每次间隔 2 秒 |
-| SKIP_BACKUP | 0 | 仅在明确审批后才设为 1 |
+| BACKUP_BEFORE_DEPLOY | 0 | 日常发布保持为 0；仅在明确需要额外恢复点时设为 1 |
 | CLEANUP_DOCKER_IMAGES | 1 | 共享 Docker 主机上不希望清理 dangling 镜像时设为 0 |
 | ROLLBACK_IMAGE_KEEP | 2 | 保留 rollback 镜像数，必须为非负整数 |
 | DEPLOY_BUILD_MODE | local | 默认本机构建镜像并上传；只有兜底排障才设为 `remote` |
@@ -311,7 +311,7 @@ npm run deploy:cloud
 | BUILD_MEMORY | 空 | 远端兜底 legacy builder 的 Docker 构建内存上限，例如 `1g`；设置时必须保持 `DOCKER_BUILDKIT=0` |
 | NODE_BUILD_MAX_OLD_SPACE_SIZE | 空 | Node 构建堆上限，单位 MiB，例如 `768`；只影响镜像构建阶段 |
 
-脚本顺序为：上传干净源码到 staging、沿用服务器 .env、在本机按 `linux/amd64` 构建带 release SHA 和生产 `VITE_*` 的 app 镜像、上传到服务器 `docker load`、完整备份、保存代码快照、切换代码、重启 app 并最多检查约 60 秒、校验并重启 Caddy、输出状态和清理镜像。
+脚本顺序为：上传干净源码到 staging、沿用服务器 .env、在本机按 `linux/amd64` 构建带 release SHA 和生产 `VITE_*` 的 app 镜像、上传到服务器 `docker load`、保存代码快照、切换代码、重启 app 并最多检查约 60 秒、校验并重启 Caddy、输出状态和清理 Docker 残留。完整备份默认只由定时任务生成。
 
 后续发布时，脚本会优先保留服务器已有 .env，因此本地 .env 的修改不会自动覆盖生产机密。生产配置变更要先在服务器上受控编辑 .env、验证 Compose 配置，再重启受影响服务。
 
@@ -593,6 +593,7 @@ install -d -m 0750 "$HOST_BACKUP_DIR"
   cd "$APP_DIR"
   APP_DIR="$APP_DIR" BACKUP_DIR="$HOST_BACKUP_DIR" DB_NAME="$APP_DB_NAME" \
     RETENTION_DAYS=14 \
+    BACKUP_KEEP_COUNT=14 \
     RECYCLE_BIN_RETENTION_DAYS=14 \
     BACKUP_CRON_SCHEDULE='17 3 * * *' \
     RESTORE_DRILL_CRON_SCHEDULE='47 4 * * 0' \
