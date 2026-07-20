@@ -289,7 +289,9 @@ test('fullscreen keeps large result streams virtualized', async ({ page }) => {
   await openFullscreenResults(page)
 
   const grid = page.locator('.result-fullscreen .media-result-grid')
+  const stream = page.locator('.result-fullscreen-stream')
   await expect(grid).toHaveClass(/virtualized/)
+  await expect(grid.locator('.result-virtual-row').first()).toBeVisible()
   const renderedCards = grid.locator('.media-result-card')
   await expect(renderedCards.first()).toBeVisible()
   expect(await renderedCards.count()).toBeLessThan(60)
@@ -297,11 +299,24 @@ test('fullscreen keeps large result streams virtualized', async ({ page }) => {
   await expect(grid.locator('.media-result-card-meta > span').first()).toHaveText('1')
   const readingText = grid.locator('.media-result-card:not(.kind-code) .display-summary').first()
   await expect(readingText).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  const initialGeometry = await stream.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return { left: rect.left, width: rect.width }
+  })
   await page.locator('.result-fullscreen-stream').evaluate((element) => {
     element.scrollTop = element.scrollHeight
   })
   await expect.poll(async () => Number(await grid.locator('.media-result-card-meta > span').first().textContent())).toBeGreaterThan(10)
   expect(await renderedCards.count()).toBeLessThan(60)
+  const settledGeometry = await stream.evaluate(async (element) => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    const rect = element.getBoundingClientRect()
+    return { left: rect.left, width: rect.width, clientWidth: element.clientWidth, scrollWidth: element.scrollWidth }
+  })
+  const geometryMessage = JSON.stringify({ initialGeometry, settledGeometry })
+  expect(Math.abs(settledGeometry.left - initialGeometry.left), geometryMessage).toBeLessThanOrEqual(1)
+  expect(Math.abs(settledGeometry.width - initialGeometry.width), geometryMessage).toBeLessThanOrEqual(1)
+  expect(settledGeometry.scrollWidth).toBeLessThanOrEqual(settledGeometry.clientWidth + 1)
 })
 
 test('cancelling during history save keeps results and stops downstream requests', async ({ page }) => {

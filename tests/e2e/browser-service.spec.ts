@@ -109,6 +109,125 @@ test('local SQLite supports the core create, write and generate flow', async ({ 
   await expect(generated.json()).resolves.toMatchObject({ values: ['SQLite 本地素材'] })
 })
 
+test('generation scopes resolve whole categories and persist in settings and presets', async ({ request }) => {
+  const verified = await request.post('/api/verify_access', { data: { password: 'e2e-test' } })
+  const { token } = await verified.json()
+  const headers = { 'x-access-token': token }
+  const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const call = async (command: string, data: Record<string, unknown>) => {
+    const response = await request.post(`/api/${command}`, { headers, data })
+    expect(response.ok(), `${command}: ${await response.text()}`).toBe(true)
+    return response.json()
+  }
+
+  const categoryResult = await call('create_material_category', { name: `生成大类 ${unique}` })
+  expect(categoryResult.data.status.ok, categoryResult.data.status.message).toBe(true)
+  const createdCategory = categoryResult.data.categories.at(-1)
+  expect(createdCategory?.name).toBe(`生成大类 ${unique}`)
+  const categoryId = Number(createdCategory?.id)
+  expect(categoryId).toBeGreaterThan(0)
+  const first = await call('create_group', { name: `生成范围甲 ${unique}`, categoryId })
+  const firstGroupId = Number(first.data.activeGroupId)
+  const second = await call('create_group', { name: `生成范围乙 ${unique}`, categoryId })
+  const secondGroupId = Number(second.data.activeGroupId)
+  await call('add_items', {
+    groupId: firstGroupId,
+    rawText: `大类素材甲 ${unique}`,
+    autoDeduplicate: true,
+    requestId: `category-first-${unique}`,
+  })
+  await call('add_items', {
+    groupId: secondGroupId,
+    rawText: `大类素材乙 ${unique}`,
+    autoDeduplicate: true,
+    requestId: `category-second-${unique}`,
+  })
+
+  const sourceScope = { kind: 'category', categoryId }
+  const generated = await call('generate_random_selection', {
+    groupId: null,
+    groupIds: [],
+    source: sourceScope,
+    rule: { count: 2, allowRepeat: false, seed: `category-${unique}`, filters: { tags: [], itemTypes: [], groupIds: [] } },
+    previous: { selectedItemIds: [], selectedUniqueKeys: [] },
+  })
+  expect(new Set(generated.values)).toEqual(new Set([`大类素材甲 ${unique}`, `大类素材乙 ${unique}`]))
+
+  const beforeSettings = await call('load_app_data', { groupId: secondGroupId })
+  await call('save_app_settings', { settings: { ...beforeSettings.settings, generationSourceScope: sourceScope } })
+  await call('save_preset', {
+    name: `整类生成 ${unique}`,
+    countRequested: 2,
+    allowRepeat: false,
+    outputFormat: 'lines',
+    outputTemplate: '',
+    includeIndex: false,
+    groupId: secondGroupId,
+    sourceScope,
+  })
+  const restored = await call('load_app_data', { groupId: secondGroupId })
+  expect(restored.settings.generationSourceScope).toEqual(sourceScope)
+  expect(restored.presets.find((preset: { name: string }) => preset.name === `整类生成 ${unique}`)?.sourceScope).toEqual(sourceScope)
+})
+
+test('quote spotlight supports paged libraries, stable picks and synced preferences', async ({ request }) => {
+  const verified = await request.post('/api/verify_access', { data: { password: 'e2e-test' } })
+  const { token } = await verified.json()
+  const headers = { 'x-access-token': token }
+  const call = async (command: string, data: Record<string, unknown>) => {
+    const response = await request.post(`/api/${command}`, { headers, data })
+    expect(response.ok(), `${command}: ${await response.text()}`).toBe(true)
+    return response.json()
+  }
+
+  const created = await call('create_quote_group', { name: `分页语录 ${Date.now()}` })
+  const groupId = Number(created.data.quoteGroups.at(-1)?.id)
+  expect(groupId).toBeGreaterThan(0)
+  await call('add_quotes', {
+    groupId,
+    rawText: '第一条 #分页\n第二条 #分页\n第三条 #其他',
+    autoDeduplicate: true,
+    requestId: `quote-e2e-${groupId}`,
+  })
+
+  const page = await call('load_quote_page', {
+    groupId,
+    searchTerm: '第二条',
+    statusFilter: 'all',
+    tagFilter: '',
+    sortMode: 'updated_desc',
+    limit: 1,
+    offset: 0,
+  })
+  expect(page).toMatchObject({ total: 1, groupTotal: 3, enabledCount: 3, hasMore: false })
+  expect(page.items[0].value).toContain('第二条')
+  expect(page.tags).toEqual(expect.arrayContaining(['分页', '其他']))
+  const exported = await call('export_quote_group', { groupId })
+  expect(exported).toMatchObject({ total: 3 })
+  expect(exported.content.split('\n')).toHaveLength(3)
+
+  const pickPayload = { groupId, mode: 'daily', dayKey: '2026-07-18', recentIds: [], fixedQuoteId: null }
+  const firstPick = await call('pick_quote_spotlight', pickPayload)
+  const secondPick = await call('pick_quote_spotlight', pickPayload)
+  expect(secondPick.id).toBe(firstPick.id)
+  const click = await call('record_quote_click', { id: firstPick.id })
+  expect(click).toMatchObject({ id: firstPick.id, clickCount: 1 })
+
+  const updatedAt = '2026-07-18T09:30:00.000Z'
+  await call('save_quote_spotlight_preference', {
+    preference: { mode: 'fixed', visibility: 'compact', selectedGroupId: groupId, fixedQuoteId: firstPick.id, updatedAt },
+  })
+  const appDataResponse = await request.post('/api/load_app_data', { headers, data: {} })
+  const appData = await appDataResponse.json()
+  expect(appData.settings).toMatchObject({
+    quoteSpotlightMode: 'fixed',
+    quoteSpotlightVisibility: 'compact',
+    quoteSpotlightGroupId: groupId,
+    quoteSpotlightFixedQuoteId: firstPick.id,
+    quoteSpotlightUpdatedAt: updatedAt,
+  })
+})
+
 test('document import queue persists text and ordered multi-image material end to end', async ({ request }) => {
   const verified = await request.post('/api/verify_access', { data: { password: 'e2e-test' } })
   const { token } = await verified.json()

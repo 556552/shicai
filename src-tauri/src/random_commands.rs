@@ -4,10 +4,59 @@ use crate::{
     RandomPreviousPayload, RandomRulePayload, RandomSelectionResponse, RandomStatsRow,
 };
 use mysql::{params, prelude::Queryable, PooledConn};
+use serde::Deserialize;
 use std::collections::HashSet;
 use tauri::AppHandle;
 
 const RANDOM_STATS_BATCH_SIZE: usize = 1_000;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum GenerationSourcePayload {
+    Group { group_id: u64 },
+    Category {
+        #[serde(default)]
+        category_id: Option<u64>,
+    },
+    Custom {
+        #[serde(default)]
+        group_ids: Vec<u64>,
+    },
+}
+
+pub(crate) fn resolve_generation_source(
+    conn: &mut PooledConn,
+    source: Option<GenerationSourcePayload>,
+    group_id: Option<u64>,
+    group_ids: Option<Vec<u64>>,
+) -> AppResult<(Option<u64>, Vec<u64>, bool)> {
+    let legacy_group_ids = unique_ids(group_ids.unwrap_or_default());
+    match source {
+        Some(GenerationSourcePayload::Group { group_id }) => Ok((Some(group_id), Vec::new(), false)),
+        Some(GenerationSourcePayload::Category { category_id }) => {
+            let rows = conn
+                .exec_map(
+                    r#"
+                    SELECT id
+                    FROM material_groups
+                    WHERE deleted_at IS NULL
+                        AND archived = 0
+                        AND ((category_id = :category_id) OR (category_id IS NULL AND :category_id IS NULL))
+                    ORDER BY sort_order ASC, id ASC
+                    "#,
+                    params! { "category_id" => category_id },
+                    |id: u64| id,
+                )
+                .map_err(|err| format!("无法读取生成大类：{err}"))?;
+            Ok((None, unique_ids(rows), true))
+        }
+        Some(GenerationSourcePayload::Custom { group_ids }) => Ok((None, unique_ids(group_ids), true)),
+        None => {
+            let has_multiple_groups = !legacy_group_ids.is_empty();
+            Ok((group_id, legacy_group_ids, has_multiple_groups))
+        }
+    }
+}
 
 fn random_stats_group_ids(
     group_id: Option<u64>,
@@ -120,11 +169,20 @@ pub(crate) fn generate_random_selection(
     app: AppHandle,
     group_id: Option<u64>,
     group_ids: Option<Vec<u64>>,
+    source: Option<GenerationSourcePayload>,
     rule: Option<RandomRulePayload>,
     previous: Option<RandomPreviousPayload>,
     recent_history_limit: Option<u64>,
 ) -> AppResult<RandomSelectionResponse> {
-    generate_random_selection_data(app, group_id, group_ids, rule, previous, recent_history_limit)
+    generate_random_selection_data(
+        app,
+        group_id,
+        group_ids,
+        source,
+        rule,
+        previous,
+        recent_history_limit,
+    )
 }
 
 #[tauri::command]

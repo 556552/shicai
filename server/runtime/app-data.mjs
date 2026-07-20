@@ -409,6 +409,7 @@ async function loadPresets(conn) {
       allow_repeat,
       output_format,
       COALESCE(output_template, '') AS output_template,
+      source_scope_json,
       include_index,
       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
@@ -423,6 +424,7 @@ async function loadPresets(conn) {
     allowRepeat: Number(row.allow_repeat) !== 0,
     outputFormat: row.output_format,
     outputTemplate: row.output_template,
+    sourceScope: row.source_scope_json ? parseJsonObject(row.source_scope_json) : null,
     includeIndex: Number(row.include_index) !== 0,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

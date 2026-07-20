@@ -175,7 +175,7 @@ test('empty generation state keeps the recovery action visually primary', async 
 
   const generationAction = page.locator('.generator-workspace-page').getByRole('button', { name: '生成', exact: true })
   await expect(generationAction).toBeDisabled()
-  await expect(page.getByLabel('生成摘要')).toContainText('下一步添加素材')
+  await expect(page.getByLabel('生成摘要')).toContainText('下一步选择可用范围')
   await expect(page.getByLabel('生成摘要')).not.toContainText('生成数量')
   const colors = await generationAction.evaluate((button) => {
     const root = getComputedStyle(document.documentElement)
@@ -207,6 +207,44 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.workspace')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+})
+
+test('generation source picker supports whole categories across desktop and mobile', async ({ page }, testInfo) => {
+  const data = appData()
+  await page.unroute('**/api/*')
+  await mockApp(page, data)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+  const navigation = testInfo.project.name.startsWith('webkit-mobile')
+    ? page.locator('.mobile-nav')
+    : page.locator('.workspace-module-nav')
+  await navigation.getByRole('button', { name: /生成/ }).click()
+
+  const sourceTrigger = page.locator('.generator-source-trigger')
+  await expect(sourceTrigger).toContainText('核心素材 › 质量基线素材库')
+  await sourceTrigger.click()
+  const dialog = page.getByRole('dialog', { name: '选择生成范围' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: '整个大类', exact: true }).click()
+  await expect(dialog.getByText('使用整个大类', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: /使用此范围/ }).click()
+  await expect(sourceTrigger).toContainText('核心素材 · 全部素材库')
+  await expect(sourceTrigger).toBeFocused()
+  expect((data.settings as typeof data.settings & { generationSourceScope?: unknown }).generationSourceScope).toEqual({
+    kind: 'category',
+    categoryId: 1,
+  })
+
+  if (testInfo.project.name.startsWith('webkit-mobile')) {
+    await sourceTrigger.click()
+    const bounds = await dialog.evaluate((element) => {
+      const rect = element.getBoundingClientRect()
+      return { bottom: rect.bottom, left: rect.left, right: rect.right, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight }
+    })
+    expect(Math.abs(bounds.bottom - bounds.viewportHeight)).toBeLessThanOrEqual(1)
+    expect(bounds.left).toBeGreaterThanOrEqual(0)
+    expect(bounds.right).toBeLessThanOrEqual(bounds.viewportWidth)
+  }
 })
 
 for (const pageCase of pages) {

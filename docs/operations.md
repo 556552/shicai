@@ -220,6 +220,7 @@ docker image prune -f
 - `25 background_asset_soft_delete`：补齐已升级背景库的软删除字段和索引，保证备份与回收站查询可用。
 - `26 mutation_request_idempotency`：记录浏览器离线写入请求号和内容摘要，安全识别响应丢失后的重复提交。
 - `27 material_library_categories`：为素材库增加可选大类、稳定排序字段和批量归类索引；删除大类只解除归类关系，不删除素材库或素材。
+- `28 generation_source_scope`：为规则预设增加可迁移的生成范围快照，支持单素材库、整个大类与自定义组合在升级后继续恢复。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/runtime/schema.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。迁移记录写入必须保持幂等，`npm run check:backend-parity` 会校验浏览器服务与 Tauri 后端的迁移版本一致。
 

@@ -480,6 +480,10 @@ const browserOnly = new Set([
   'run_media_consistency_check',
   'undo_operation',
   'bookmark_save',
+  'export_quote_group',
+  'load_quote_page',
+  'pick_quote_spotlight',
+  'save_quote_spotlight_preference',
 ])
 // Infrastructure status carries the ephemeral sidecar credential and must never enter the shared domain protocol.
 const tauriOnly = new Set(['import_text_file', 'export_text_file', 'local_service_status'])

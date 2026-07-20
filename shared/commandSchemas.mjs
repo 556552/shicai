@@ -43,6 +43,10 @@ const HISTORY_SORT_MODES = new Set(['newest', 'oldest', 'count_desc', 'length_de
 const BACKGROUND_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled'])
 const BACKGROUND_MOTION_FILTERS = new Set(['all', 'still', 'slow', 'soft'])
 const BACKGROUND_SORT_MODES = new Set(['updated_desc', 'created_desc', 'weight_desc', 'weight_asc', 'title_asc'])
+const QUOTE_SORT_MODES = new Set(['updated_desc', 'created_desc', 'weight_desc', 'weight_asc', 'pinned_first'])
+const QUOTE_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled', 'pinned'])
+const QUOTE_SPOTLIGHT_MODES = new Set(['daily', 'random', 'fixed'])
+const QUOTE_SPOTLIGHT_VISIBILITIES = new Set(['auto', 'compact', 'hidden'])
 const OUTPUT_FORMATS = new Set(['lines', 'comma', 'space', 'tab', 'table', 'template'])
 const MEMORY_REVIEW_STATUSES = new Set(['pending', 'reviewed', 'skipped', 'postponed'])
 const MEMORY_RATINGS = new Set(['again', 'hard', 'good', 'easy'])
@@ -53,6 +57,7 @@ const TAG_CENTER_SOURCES = new Set(['all', 'material', 'quote', 'mixed', 'unused
 const AUTO_TAG_SOURCES = new Set(['all', 'material', 'quote'])
 const AUTO_TAG_MATCH_MODES = new Set(['contains', 'starts_with', 'ends_with', 'equals', 'tagless'])
 const DB_DRIVERS = new Set(['sqlite', 'mysql'])
+const GENERATION_SOURCE_KINDS = new Set(['group', 'category', 'custom'])
 
 function validateGroupIdPayload(payload) {
   const source = plainObject(payload)
@@ -89,6 +94,26 @@ function validateRandomRulePayload(payload) {
   }
 }
 
+function validateGenerationSourceScope(value) {
+  if (value === undefined || value === null) return null
+  const source = objectOrEmpty(value, '生成范围')
+  const kind = allowedValue(source.kind, GENERATION_SOURCE_KINDS, '生成范围类型', 'group')
+  if (kind === 'group') {
+    return {
+      kind,
+      categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID'),
+      groupId: positiveInteger(source.groupId, '素材库 ID'),
+    }
+  }
+  if (kind === 'category') {
+    return { kind, categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID') }
+  }
+  return {
+    kind,
+    groupIds: [...new Set(positiveIntegerArray(source.groupIds ?? [], '自定义素材库列表', 200))],
+  }
+}
+
 function validateGenerateRandomSelection(payload) {
   const source = plainObject(payload)
   const previous = objectOrEmpty(source.previous, '历史随机状态')
@@ -98,6 +123,7 @@ function validateGenerateRandomSelection(payload) {
       ? null
       : positiveInteger(source.groupId, '素材库 ID'),
     groupIds: stringArray(source.groupIds, '素材库列表', 200).map((item) => positiveInteger(item, '素材库 ID')).filter(Boolean),
+    source: validateGenerationSourceScope(source.source),
     recentHistoryLimit: source.recentHistoryLimit === undefined
       ? undefined
       : boundedInteger(source.recentHistoryLimit, '近期排除数量', 0, 50, 0),
@@ -465,6 +491,46 @@ function validateUpdateQuote(payload) {
   }
 }
 
+function validateQuotePage(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    groupId: positiveInteger(source.groupId, '语录库 ID'),
+    searchTerm: limitedSearchText(source.searchTerm),
+    statusFilter: allowedValue(source.statusFilter, QUOTE_STATUS_FILTERS, '语录状态', 'all'),
+    tagFilter: optionalString(source.tagFilter, '语录标签', MAX_TAG_NAME_LENGTH) ?? '',
+    sortMode: allowedValue(source.sortMode, QUOTE_SORT_MODES, '语录排序', 'updated_desc'),
+    ...validateLimitOffset(source, { defaultLimit: 120, maxLimit: 2_000 }),
+  }
+}
+
+function validatePickQuoteSpotlight(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    groupId: positiveInteger(source.groupId, '语录库 ID'),
+    mode: allowedValue(source.mode, QUOTE_SPOTLIGHT_MODES, '语录展示方式', 'daily'),
+    dayKey: optionalString(source.dayKey, '语录日期', 10) ?? '',
+    recentIds: positiveIntegerArray(source.recentIds ?? [], '最近语录列表', 20, 0),
+    fixedQuoteId: nullablePositiveInteger(source.fixedQuoteId, '固定语录 ID'),
+  }
+}
+
+function validateQuoteSpotlightPreference(payload) {
+  const source = plainObject(payload)
+  const preference = objectOrEmpty(source.preference, '语录展示偏好')
+  return {
+    ...source,
+    preference: {
+      mode: allowedValue(preference.mode, QUOTE_SPOTLIGHT_MODES, '语录展示方式', 'daily'),
+      visibility: allowedValue(preference.visibility, QUOTE_SPOTLIGHT_VISIBILITIES, '语录显示密度', 'auto'),
+      selectedGroupId: nullablePositiveInteger(preference.selectedGroupId, '语录库 ID'),
+      fixedQuoteId: nullablePositiveInteger(preference.fixedQuoteId, '固定语录 ID'),
+      updatedAt: optionalString(preference.updatedAt, '偏好更新时间', 40) ?? '',
+    },
+  }
+}
+
 function validateSaveGenerationHistory(payload) {
   const source = plainObject(payload)
   return {
@@ -496,6 +562,7 @@ function validateSavePreset(payload) {
     outputTemplate: optionalText(source.outputTemplate, '输出模板', 5000) ?? '',
     includeIndex: booleanValue(source.includeIndex, '包含序号', false),
     groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+    sourceScope: validateGenerationSourceScope(source.sourceScope),
   }
 }
 
@@ -1036,6 +1103,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   enqueue_import_session: validateImportSessionPriority,
   export_diagnostic_bundle: emptyPayload,
   export_memory_reviews: emptyPayload,
+  export_quote_group: (payload) => validateIdPayload(payload, 'groupId', '语录库 ID'),
   export_text_file: validateExportTextFile,
   generate_random_selection: validateGenerateRandomSelection,
   get_import_item_asset: validateImportItemAsset,
@@ -1060,6 +1128,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   load_items_for_groups: validateGroupIdsPayload,
   load_memory_timeline: (payload) => validateIdPayload(payload, 'historyId', '历史 ID'),
   load_material_page: validateMaterialPage,
+  load_quote_page: validateQuotePage,
   load_material_versions: validateMaterialVersions,
   load_open_capabilities: emptyPayload,
   load_operation_journal: validateOperationJournal,
@@ -1073,6 +1142,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   move_items_to_new_group: validateMoveItemsToNewGroup,
   pause_import_session: validateImportSessionId,
   pick_background_asset: validatePickBackgroundAsset,
+  pick_quote_spotlight: validatePickQuoteSpotlight,
   rate_memory_review: validateRateMemoryReview,
   record_quote_click: (payload) => validateIdPayload(payload, 'id', '语录 ID'),
   record_display_observation: validateDisplayObservation,
@@ -1096,6 +1166,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   save_group_display_config: validateSaveGroupDisplayConfig,
   save_open_capabilities: validateOpenSettingsPayload,
   save_preset: validateSavePreset,
+  save_quote_spotlight_preference: validateQuoteSpotlightPreference,
   stage_import_item_asset: validateStageImportItemAsset,
   test_connection: validateDbConfigPayload,
   test_open_webhook: validateOpenSettingsPayload,

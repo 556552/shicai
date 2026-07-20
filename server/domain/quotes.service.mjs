@@ -4,6 +4,22 @@ export function createQuotesService(ctx) {
   const repository = createQuotesRepository(ctx)
 
   return {
+    async export_quote_group(payload, req) {
+      return repository.export_quote_group(payload, req)
+    },
+
+    async load_quote_page(payload, req) {
+      return repository.load_quote_page(payload, req)
+    },
+
+    async pick_quote_spotlight(payload, req) {
+      return repository.pick_quote_spotlight(payload, req)
+    },
+
+    async save_quote_spotlight_preference(payload, req) {
+      return repository.save_quote_spotlight_preference(payload, req)
+    },
+
     async create_quote_group(payload, req) {
       return repository.create_quote_group(payload, req)
     },

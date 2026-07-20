@@ -103,6 +103,7 @@ impl Default for DbConfig {
 #[serde(default)]
 pub(crate) struct AppSettings {
     default_group_id: Option<u64>,
+    generation_source_scope: Option<serde_json::Value>,
     default_allow_repeat: bool,
     default_output_format: String,
     auto_deduplicate: bool,
@@ -127,6 +128,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             default_group_id: None,
+            generation_source_scope: None,
             default_allow_repeat: true,
             default_output_format: "lines".to_string(),
             auto_deduplicate: true,
@@ -482,6 +484,8 @@ struct GenerationPreset {
     #[serde(default)]
     output_template: String,
     include_index: bool,
+    #[serde(default)]
+    source_scope: Option<serde_json::Value>,
     created_at: String,
     updated_at: String,
 }
@@ -3546,6 +3550,7 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
             allow_repeat TINYINT(1) NOT NULL,
             output_format VARCHAR(40) NOT NULL,
             output_template TEXT NOT NULL,
+            source_scope_json TEXT NULL,
             include_index TINYINT(1) NOT NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -3561,7 +3566,6 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         Err(mysql::Error::MySqlError(err)) if err.code == 1060 => {}
         Err(err) => return Err(format!("无法更新规则预设模板字段：{err}")),
     }
-
     create_config_template_schema(conn)?;
 
     conn.query_drop(
@@ -3851,6 +3855,8 @@ const MUTATION_REQUEST_IDEMPOTENCY_SCHEMA_VERSION: u64 = 26;
 const MUTATION_REQUEST_IDEMPOTENCY_SCHEMA_NAME: &str = "mutation_request_idempotency";
 const MATERIAL_LIBRARY_CATEGORY_SCHEMA_VERSION: u64 = 27;
 const MATERIAL_LIBRARY_CATEGORY_SCHEMA_NAME: &str = "material_library_categories";
+const GENERATION_SOURCE_SCOPE_SCHEMA_VERSION: u64 = 28;
+const GENERATION_SOURCE_SCOPE_SCHEMA_NAME: &str = "generation_source_scope";
 
 fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
     conn.query_drop(
@@ -4679,6 +4685,14 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             MATERIAL_LIBRARY_CATEGORY_SCHEMA_NAME,
         )?;
     }
+    if !schema_migration_exists(conn, GENERATION_SOURCE_SCOPE_SCHEMA_VERSION)? {
+        add_column_if_missing(conn, "generation_presets", "source_scope_json TEXT NULL")?;
+        record_schema_migration(
+            conn,
+            GENERATION_SOURCE_SCOPE_SCHEMA_VERSION,
+            GENERATION_SOURCE_SCOPE_SCHEMA_NAME,
+        )?;
+    }
     Ok(())
 }
 
@@ -5064,6 +5078,9 @@ fn load_settings(conn: &mut PooledConn) -> AppResult<AppSettings> {
     settings.default_group_id = values
         .remove("default_group_id")
         .and_then(|value| value.parse::<u64>().ok());
+    settings.generation_source_scope = values
+        .remove("generation_source_scope")
+        .and_then(|value| serde_json::from_str::<serde_json::Value>(&value).ok());
     settings.default_allow_repeat = values
         .remove("default_allow_repeat")
         .map(|value| value == "true")
@@ -5142,6 +5159,14 @@ fn save_settings_to_db(conn: &mut PooledConn, settings: &AppSettings) -> AppResu
                 .default_group_id
                 .map(|value| value.to_string())
                 .unwrap_or_default(),
+        ),
+        (
+            "generation_source_scope",
+            settings
+                .generation_source_scope
+                .as_ref()
+                .and_then(|value| serde_json::to_string(value).ok())
+                .unwrap_or_else(|| "null".to_string()),
         ),
         (
             "default_allow_repeat",
@@ -6452,6 +6477,7 @@ pub(crate) fn generate_random_selection_data(
     app: AppHandle,
     group_id: Option<u64>,
     group_ids: Option<Vec<u64>>,
+    source: Option<random_commands::GenerationSourcePayload>,
     rule: Option<RandomRulePayload>,
     previous: Option<RandomPreviousPayload>,
     recent_history_limit: Option<u64>,
@@ -6459,15 +6485,20 @@ pub(crate) fn generate_random_selection_data(
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
     run_schema_migrations(&mut conn)?;
-    let requested_group_ids = group_ids.unwrap_or_default();
+    let (requested_group_id, requested_group_ids, source_is_multi) =
+        random_commands::resolve_generation_source(&mut conn, source, group_id, group_ids)?;
     let rule = rule.unwrap_or_default();
     let candidate_limit = random_candidate_limit(&rule);
     let mut resolved_group_id = None;
-    let items = if requested_group_ids.iter().any(|id| *id > 0) {
-        load_random_items_for_group_ids(&mut conn, requested_group_ids.clone(), candidate_limit, rule.seed.as_deref())?
+    let items = if source_is_multi {
+        if requested_group_ids.is_empty() {
+            Vec::new()
+        } else {
+            load_random_items_for_group_ids(&mut conn, requested_group_ids.clone(), candidate_limit, rule.seed.as_deref())?
+        }
     } else {
         let settings = load_settings(&mut conn)?;
-        let active_group_id = group_id.or(settings.default_group_id);
+        let active_group_id = requested_group_id.filter(|id| *id > 0).or(settings.default_group_id);
         resolved_group_id = active_group_id;
         load_random_items(&mut conn, active_group_id, candidate_limit, rule.seed.as_deref())?
     };
@@ -7438,6 +7469,7 @@ fn load_presets(conn: &mut PooledConn) -> AppResult<Vec<GenerationPreset>> {
             allow_repeat,
             output_format,
             COALESCE(output_template, '') AS output_template,
+            source_scope_json,
             include_index,
             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
@@ -7451,16 +7483,18 @@ fn load_presets(conn: &mut PooledConn) -> AppResult<Vec<GenerationPreset>> {
             allow_repeat,
             output_format,
             output_template,
+            source_scope_json,
             include_index,
             created_at,
             updated_at,
-        ): (u64, String, u64, u8, String, String, u8, String, String)| GenerationPreset {
+        ): (u64, String, u64, u8, String, String, Option<String>, u8, String, String)| GenerationPreset {
             id,
             name,
             count_requested,
             allow_repeat: allow_repeat != 0,
             output_format,
             output_template,
+            source_scope: source_scope_json.and_then(|value| serde_json::from_str(&value).ok()),
             include_index: include_index != 0,
             created_at,
             updated_at,
@@ -9063,15 +9097,16 @@ pub(crate) fn restore_backup_data(
             conn.exec_drop(
                 r#"
                 INSERT INTO generation_presets
-                    (name, count_requested, allow_repeat, output_format, output_template, include_index)
+                    (name, count_requested, allow_repeat, output_format, output_template, include_index, source_scope_json)
                 VALUES
-                    (:name, :count_requested, :allow_repeat, :output_format, :output_template, :include_index)
+                    (:name, :count_requested, :allow_repeat, :output_format, :output_template, :include_index, :source_scope_json)
                 ON DUPLICATE KEY UPDATE
                     count_requested = VALUES(count_requested),
                     allow_repeat = VALUES(allow_repeat),
                     output_format = VALUES(output_format),
                     output_template = VALUES(output_template),
-                    include_index = VALUES(include_index)
+                    include_index = VALUES(include_index),
+                    source_scope_json = VALUES(source_scope_json)
                 "#,
                 params! {
                     "name" => name,
@@ -9080,6 +9115,7 @@ pub(crate) fn restore_backup_data(
                     "output_format" => preset.output_format,
                     "output_template" => preset.output_template,
                     "include_index" => if preset.include_index { 1 } else { 0 },
+                    "source_scope_json" => preset.source_scope.map(|value| value.to_string()),
                 },
             )
             .map_err(|err| format!("无法恢复规则预设：{err}"))?;

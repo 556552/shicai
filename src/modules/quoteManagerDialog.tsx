@@ -1,16 +1,29 @@
 import { Check, Download, Pencil, Pin, Plus, Quote, RefreshCw, Save, Shuffle, Trash2, Upload, X } from 'lucide-react'
-import type { RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeSearchField, NativeTextArea, NativeTextField } from '../ui/native'
-import { quoteTags, type QuoteGroup, type QuoteItem, type QuoteSortMode, type QuoteStatusFilter } from './appSupport'
+import '../styles/apple-quote-manager-enhancements.css'
+import {
+  normalizedWeight,
+  quoteTags,
+  timeValue,
+  uniqueTags,
+  type QuoteGroup,
+  type QuoteItem,
+  type QuotePage,
+  type QuotePageQuery,
+  type QuoteSortMode,
+  type QuoteStatusFilter,
+} from './appSupport'
+
+const QUOTE_MANAGER_PAGE_SIZE = 120
 
 export type QuoteManagerDialogProps = {
   busy: boolean
   editingQuoteId: number | null
   editingQuoteValue: string
   editingQuoteWeight: number
-  enabledQuoteCount: number
-  filteredQuoteItems: QuoteItem[]
   groups: QuoteGroup[]
+  loadQuotePage: (query: QuotePageQuery) => Promise<QuotePage>
   newGroupName: string
   quoteInput: string
   quoteInputRef: RefObject<HTMLTextAreaElement | null>
@@ -19,8 +32,6 @@ export type QuoteManagerDialogProps = {
   quoteSortMode: QuoteSortMode
   quoteStatusFilter: QuoteStatusFilter
   quoteTagFilter: string
-  quoteTagOptions: string[]
-  quoteWeightSummary: { pinnedCount: number; totalWeight: number }
   renameGroupId: number | null
   renameGroupValue: string
   selectedGroup: QuoteGroup | null
@@ -53,15 +64,131 @@ export type QuoteManagerDialogProps = {
   onUpdateQuote: (quote: QuoteItem, partial: Partial<QuoteItem>) => void | Promise<void>
 }
 
+type QuoteManagerPageOptions = Pick<QuoteManagerDialogProps,
+  'loadQuotePage' | 'quoteItemsForGroup' | 'quoteSearchTerm' | 'quoteSortMode' | 'quoteStatusFilter' | 'quoteTagFilter' | 'selectedGroupId'
+>
+
+function validQuotePage(page: QuotePage) {
+  return Array.isArray(page?.items) && Number.isFinite(page.total)
+}
+
+/** 管理器打开后才读取、筛选和汇总大库，避免增加首屏计算与传输。 */
+function useQuoteManagerPage(options: QuoteManagerPageOptions) {
+  const {
+    loadQuotePage,
+    quoteItemsForGroup,
+    quoteSearchTerm,
+    quoteSortMode,
+    quoteStatusFilter,
+    quoteTagFilter,
+    selectedGroupId,
+  } = options
+  const [pageState, setPageState] = useState<{ key: string; page: QuotePage } | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [fallbackPage, setFallbackPage] = useState({ key: '', limit: QUOTE_MANAGER_PAGE_SIZE })
+  const requestVersionRef = useRef(0)
+  const query = useMemo<QuotePageQuery | null>(() => selectedGroupId ? {
+    groupId: selectedGroupId,
+    searchTerm: quoteSearchTerm,
+    statusFilter: quoteStatusFilter,
+    tagFilter: quoteTagFilter,
+    sortMode: quoteSortMode,
+  } : null, [quoteSearchTerm, quoteSortMode, quoteStatusFilter, quoteTagFilter, selectedGroupId])
+  const queryKey = query ? JSON.stringify(query) : ''
+  const localItems = useMemo(() => {
+    const keyword = quoteSearchTerm.trim().toLowerCase()
+    return quoteItemsForGroup
+      .filter((item) => {
+        if (quoteStatusFilter === 'enabled' && !item.enabled) return false
+        if (quoteStatusFilter === 'disabled' && item.enabled) return false
+        if (quoteStatusFilter === 'pinned' && !item.pinned) return false
+        const tags = quoteTags(item)
+        if (quoteTagFilter && !tags.includes(quoteTagFilter)) return false
+        return !keyword || item.value.toLowerCase().includes(keyword) || tags.some((tag) => tag.includes(keyword.replace(/^#/, '')))
+      })
+      .sort((left, right) => {
+        if (quoteSortMode === 'created_desc') return timeValue(right.createdAt) - timeValue(left.createdAt)
+        if (quoteSortMode === 'weight_desc') return normalizedWeight(right.weight) - normalizedWeight(left.weight)
+        if (quoteSortMode === 'weight_asc') return normalizedWeight(left.weight) - normalizedWeight(right.weight)
+        if (quoteSortMode === 'pinned_first') return Number(right.pinned) - Number(left.pinned)
+        return timeValue(right.updatedAt) - timeValue(left.updatedAt)
+      })
+  }, [quoteItemsForGroup, quoteSearchTerm, quoteSortMode, quoteStatusFilter, quoteTagFilter])
+  const localSummary = useMemo(() => {
+    const enabled = quoteItemsForGroup.filter((item) => item.enabled)
+    return {
+      enabledCount: enabled.length,
+      pinnedCount: quoteItemsForGroup.filter((item) => item.pinned).length,
+      tags: uniqueTags(quoteItemsForGroup.flatMap(quoteTags)),
+      totalWeight: enabled.reduce((sum, item) => sum + normalizedWeight(item.weight), 0),
+    }
+  }, [quoteItemsForGroup])
+
+  useEffect(() => {
+    if (!query) return
+    const version = ++requestVersionRef.current
+    const timer = window.setTimeout(() => {
+      setLoading(true)
+      void loadQuotePage({ ...query, limit: QUOTE_MANAGER_PAGE_SIZE, offset: 0 })
+        .then((page) => {
+          if (!validQuotePage(page)) throw new Error('语录分页响应无效')
+          if (requestVersionRef.current === version) setPageState({ key: queryKey, page })
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (requestVersionRef.current === version) setLoading(false)
+        })
+    }, quoteSearchTerm.trim() ? 180 : 0)
+    return () => window.clearTimeout(timer)
+  }, [loadQuotePage, query, queryKey, quoteItemsForGroup, quoteSearchTerm])
+
+  const page = pageState?.key === queryKey ? pageState.page : null
+  const loadMore = useCallback(() => {
+    if (!page?.hasMore || !query) {
+      setFallbackPage((current) => ({
+        key: queryKey,
+        limit: (current.key === queryKey ? current.limit : QUOTE_MANAGER_PAGE_SIZE) + QUOTE_MANAGER_PAGE_SIZE,
+      }))
+      return
+    }
+    const version = ++requestVersionRef.current
+    setLoading(true)
+    void loadQuotePage({ ...query, limit: QUOTE_MANAGER_PAGE_SIZE, offset: page.items.length })
+      .then((nextPage) => {
+        if (!validQuotePage(nextPage)) throw new Error('语录分页响应无效')
+        if (requestVersionRef.current !== version) return
+        const items = [...page.items, ...nextPage.items]
+        setPageState({
+          key: queryKey,
+          page: { ...page, items, limit: items.length, total: nextPage.total, hasMore: items.length < nextPage.total },
+        })
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (requestVersionRef.current === version) setLoading(false)
+      })
+  }, [loadQuotePage, page, query, queryKey])
+
+  const fallbackLimit = fallbackPage.key === queryKey ? fallbackPage.limit : QUOTE_MANAGER_PAGE_SIZE
+  return {
+    enabledCount: page?.enabledCount ?? localSummary.enabledCount,
+    filteredItems: page?.items ?? localItems.slice(0, fallbackLimit),
+    filteredTotal: page?.total ?? localItems.length,
+    loadMore,
+    loading,
+    tags: page?.tags ?? localSummary.tags,
+    weightSummary: page ? { pinnedCount: page.pinnedCount, totalWeight: page.totalWeight } : localSummary,
+  }
+}
+
 /** Low-frequency manager view; data ownership remains in App so extraction does not duplicate domain state. */
 export function QuoteManagerDialog({
   busy,
   editingQuoteId,
   editingQuoteValue,
   editingQuoteWeight,
-  enabledQuoteCount,
-  filteredQuoteItems,
   groups,
+  loadQuotePage,
   newGroupName,
   quoteInput,
   quoteInputRef,
@@ -70,8 +197,6 @@ export function QuoteManagerDialog({
   quoteSortMode,
   quoteStatusFilter,
   quoteTagFilter,
-  quoteTagOptions,
-  quoteWeightSummary,
   renameGroupId,
   renameGroupValue,
   selectedGroup,
@@ -103,6 +228,26 @@ export function QuoteManagerDialog({
   onTagFilterChange,
   onUpdateQuote,
 }: QuoteManagerDialogProps) {
+  const [addOpen, setAddOpen] = useState(() => !quoteItemsForGroup.length)
+  const managerPage = useQuoteManagerPage({
+    loadQuotePage,
+    quoteItemsForGroup,
+    quoteSearchTerm,
+    quoteSortMode,
+    quoteStatusFilter,
+    quoteTagFilter,
+    selectedGroupId,
+  })
+  const {
+    enabledCount: enabledQuoteCount,
+    filteredItems: filteredQuoteItems,
+    filteredTotal: filteredQuoteTotal,
+    loadMore: onLoadMore,
+    loading,
+    tags: quoteTagOptions,
+    weightSummary: quoteWeightSummary,
+  } = managerPage
+
   return (
     <DialogPortal>
       <section
@@ -110,7 +255,7 @@ export function QuoteManagerDialog({
         role="dialog"
         aria-modal="true"
         aria-label="随机语录管理"
-        aria-busy={busy}
+        aria-busy={busy || loading}
         data-dialog-busy={busy ? 'true' : undefined}
       >
         <div className="quote-manager">
@@ -201,36 +346,41 @@ export function QuoteManagerDialog({
               <div className="quote-editor-head">
                 <div><span className="eyebrow">当前语录库</span><strong>{selectedGroup?.name ?? '未选择'}</strong></div>
                 <div className="stat-strip">
-                  <span>{quoteItemsForGroup.length}{selectedGroup && quoteItemsForGroup.length < selectedGroup.itemCount ? `/${selectedGroup.itemCount}` : ''} 条</span>
+                  <span>{selectedGroup?.itemCount ?? quoteItemsForGroup.length} 条</span>
                   <span>{enabledQuoteCount} 可用</span>
                   <span>权重 {quoteWeightSummary.totalWeight.toFixed(1)}</span>
-                  <span>{quoteWeightSummary.pinnedCount} 固定</span>
+                  <span>{quoteWeightSummary.pinnedCount} 置顶</span>
                 </div>
               </div>
 
-              <NativeTextArea
-                ref={quoteInputRef}
-                className="quote-input"
-                value={quoteInput}
-                onChange={(event) => onQuoteInputChange(event.target.value)}
-                placeholder="批量输入语录，一行一句"
-                spellCheck={false}
-              />
+              <details className="quote-add-disclosure" open={addOpen} onToggle={(event) => setAddOpen(event.currentTarget.open)}>
+                <summary><Plus size={17} /><span>添加或导入语录</span><small>支持一行一句的批量输入</small></summary>
+                <div className="quote-add-content">
+                  <NativeTextArea
+                    ref={quoteInputRef}
+                    className="quote-input"
+                    value={quoteInput}
+                    onChange={(event) => onQuoteInputChange(event.target.value)}
+                    placeholder="批量输入语录，一行一句"
+                    spellCheck={false}
+                  />
 
-              <div className="toolbar split">
-                <span className="helper-text">保存时自动跳过当前语录库内重复内容</span>
-                <div className="button-row">
-                  <NativeButton className="native-action-button" onClick={() => void onImportQuotes()} disabled={busy || !selectedGroup}>
-                    <Upload size={17} /><span>导入</span>
-                  </NativeButton>
-                  <NativeButton className="native-action-button" onClick={() => void onExportGroup()} disabled={busy || !quoteItemsForGroup.length}>
-                    <Download size={17} /><span>导出</span>
-                  </NativeButton>
-                  <NativeButton className="native-action-button primary" onClick={() => void onAddQuotes()} disabled={busy || !selectedGroup || !quoteInput.trim()}>
-                    <Save size={17} /><span>保存语录</span>
-                  </NativeButton>
+                  <div className="toolbar split">
+                    <span className="helper-text">保存时自动跳过当前语录库内重复内容</span>
+                    <div className="button-row">
+                      <NativeButton className="native-action-button" onClick={() => void onImportQuotes()} disabled={busy || !selectedGroup}>
+                        <Upload size={17} /><span>导入</span>
+                      </NativeButton>
+                      <NativeButton className="native-action-button" onClick={() => void onExportGroup()} disabled={busy || !selectedGroup?.itemCount}>
+                        <Download size={17} /><span>导出</span>
+                      </NativeButton>
+                      <NativeButton className="native-action-button primary" onClick={() => void onAddQuotes()} disabled={busy || !selectedGroup || !quoteInput.trim()}>
+                        <Save size={17} /><span>保存语录</span>
+                      </NativeButton>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              </details>
 
               <div className="list-tools quote-list-tools">
                 <NativeSearchField
@@ -245,7 +395,7 @@ export function QuoteManagerDialog({
                   onChange={(event) => onStatusFilterChange(event.target.value as QuoteStatusFilter)}
                   title="语录状态"
                 >
-                  <option value="all">全部状态</option><option value="enabled">仅启用</option><option value="disabled">仅停用</option><option value="pinned">仅固定</option>
+                  <option value="all">全部状态</option><option value="enabled">仅启用</option><option value="disabled">仅停用</option><option value="pinned">仅置顶</option>
                 </NativeMenu>
                 <NativeMenu
                   className="filter-select"
@@ -314,7 +464,7 @@ export function QuoteManagerDialog({
                       ) : (
                         <>
                           <strong>{quote.value}</strong>
-                          <span>权重 {quote.weight}{' · '}点击 {quote.clickCount ?? 0}{quote.pinned ? ' · 已固定' : ''}{quoteTags(quote).length ? ` · ${quoteTags(quote).map((tag) => `#${tag}`).join(' ')}` : ''}</span>
+                          <span>权重 {quote.weight}{' · '}点击 {quote.clickCount ?? 0}{quote.pinned ? ' · 已置顶' : ''}{quoteTags(quote).length ? ` · ${quoteTags(quote).map((tag) => `#${tag}`).join(' ')}` : ''}</span>
                         </>
                       )}
                     </div>
@@ -327,14 +477,21 @@ export function QuoteManagerDialog({
                         </>
                       ) : (
                         <>
-                          <NativeButton className={quote.pinned ? 'native-icon-action compact primary' : 'native-icon-action compact'} title={quote.pinned ? '取消固定' : '固定显示'} onClick={() => void onUpdateQuote(quote, { pinned: !quote.pinned })} disabled={busy}><Pin size={15} /></NativeButton>
+                          <NativeButton className={quote.pinned ? 'native-icon-action compact primary' : 'native-icon-action compact'} title={quote.pinned ? '取消置顶' : '置顶标记'} onClick={() => void onUpdateQuote(quote, { pinned: !quote.pinned })} disabled={busy}><Pin size={15} /></NativeButton>
                           <NativeButton className="native-icon-action compact" title="编辑" onClick={() => onStartEditingQuote(quote)} disabled={busy}><Pencil size={15} /></NativeButton>
                           <NativeButton className="native-icon-action compact danger" title="删除" onClick={() => onRequestDeleteQuote(quote)} disabled={busy}><Trash2 size={15} /></NativeButton>
                         </>
                       )}
                     </div>
                   </article>
-                )) : (
+                )) : loading ? (
+                  <NativeEmptyState
+                    className="native-empty-state"
+                    icon={<RefreshCw size={22} />}
+                    title="正在载入语录"
+                    description="大型语录库会按需读取，首屏保持轻量。"
+                  />
+                ) : (
                   <NativeEmptyState
                     className="native-empty-state"
                     icon={<Quote size={22} />}
@@ -343,10 +500,25 @@ export function QuoteManagerDialog({
                     action={quoteItemsForGroup.length ? (
                       <NativeButton className="native-action-button" type="button" onClick={onResetFilters}><RefreshCw size={16} /><span>重置筛选</span></NativeButton>
                     ) : (
-                      <NativeButton className="native-action-button primary" type="button" onClick={() => quoteInputRef.current?.focus()}><Plus size={16} /><span>添加语录</span></NativeButton>
+                      <NativeButton
+                        className="native-action-button primary"
+                        type="button"
+                        onClick={() => {
+                          setAddOpen(true)
+                          window.setTimeout(() => quoteInputRef.current?.focus(), 0)
+                        }}
+                      ><Plus size={16} /><span>添加语录</span></NativeButton>
                     )}
                   />
                 )}
+                {filteredQuoteItems.length < filteredQuoteTotal ? (
+                  <div className="quote-list-more">
+                    <NativeButton className="native-action-button" type="button" onClick={onLoadMore} disabled={loading}>
+                      {loading ? <RefreshCw size={16} /> : <Plus size={16} />}<span>{loading ? '正在载入' : '继续显示更多'}</span>
+                    </NativeButton>
+                    <small>已显示 {filteredQuoteItems.length} / {filteredQuoteTotal}</small>
+                  </div>
+                ) : null}
               </div>
             </section>
           </div>

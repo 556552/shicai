@@ -1,10 +1,57 @@
 import { mutationRequestAlreadyApplied, normalizeClientRequestId } from '../runtime/idempotency.mjs'
 
+const QUOTE_ORDER_BY = {
+  created_desc: 'q.created_at DESC, q.id DESC',
+  pinned_first: 'q.pinned DESC, q.updated_at DESC, q.id DESC',
+  updated_desc: 'q.updated_at DESC, q.id DESC',
+  weight_asc: 'q.weight ASC, q.updated_at DESC, q.id DESC',
+  weight_desc: 'q.weight DESC, q.updated_at DESC, q.id DESC',
+}
+
+function quoteRow(row) {
+  let tags = []
+  try {
+    const parsed = JSON.parse(row.tags_json ?? '[]')
+    if (Array.isArray(parsed)) tags = parsed.map((tag) => `${tag}`.trim()).filter(Boolean)
+  } catch {
+    tags = []
+  }
+  return {
+    id: Number(row.id),
+    groupId: Number(row.group_id),
+    value: row.value,
+    tags,
+    enabled: Number(row.enabled) !== 0,
+    weight: Number(row.weight ?? 1),
+    pinned: Number(row.pinned ?? 0) !== 0,
+    clickCount: Number(row.click_count ?? 0),
+    lastClickedAt: row.last_clicked_at ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+function stableFraction(value) {
+  let hash = 2166136261
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0) / 4294967296
+}
+
+const quoteSelect = `
+  q.id, q.group_id, q.value, q.tags_json, q.enabled, q.weight, q.pinned, q.click_count,
+  DATE_FORMAT(q.last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at,
+  DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+  DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at`
+
 export function createQuotesRepository(ctx) {
   const {
     actorLabel,
     appData,
     extractTags,
+    historyLikePattern,
     loadQuoteSnapshots,
     nonEmptyName,
     normalizeTags,
@@ -12,6 +59,7 @@ export function createQuotesRepository(ctx) {
     parseLines,
     quoteGroupExists,
     quoteGroupId,
+    saveQuoteSpotlightPreference,
     sha256,
     softDeleteRows,
     syncItemTags,
@@ -30,6 +78,157 @@ export function createQuotesRepository(ctx) {
   }
 
   const quoteCommands = {
+    async export_quote_group(payload) {
+      const groupId = Number(payload.groupId)
+      return withConfiguredConn(async (conn) => {
+        if (!(await quoteGroupExists(conn, groupId))) throw new Error('语录库不存在')
+        const [rows] = await conn.query(
+          `SELECT q.value FROM quote_items q
+           WHERE q.group_id = ? AND q.deleted_at IS NULL
+           ORDER BY q.created_at ASC, q.id ASC`,
+          [groupId],
+        )
+        return { content: rows.map((row) => row.value).join('\n'), total: rows.length }
+      })
+    },
+
+    async load_quote_page(payload) {
+      const groupId = Number(payload.groupId)
+      const conditions = ['q.deleted_at IS NULL', 'g.deleted_at IS NULL', 'q.group_id = ?']
+      const params = [groupId]
+      if (payload.statusFilter === 'enabled') conditions.push('q.enabled = 1')
+      if (payload.statusFilter === 'disabled') conditions.push('q.enabled = 0')
+      if (payload.statusFilter === 'pinned') conditions.push('q.pinned = 1')
+      if (payload.tagFilter) {
+        conditions.push(`EXISTS (
+          SELECT 1 FROM item_tags it
+          INNER JOIN tags t ON t.id = it.tag_id
+          WHERE it.target_type = 'quote' AND it.item_id = q.id AND t.name = ?
+        )`)
+        params.push(payload.tagFilter)
+      }
+      if (payload.searchTerm) {
+        conditions.push(`(LOWER(q.value) LIKE ? ESCAPE '\\\\' OR EXISTS (
+          SELECT 1 FROM item_tags it
+          INNER JOIN tags t ON t.id = it.tag_id
+          WHERE it.target_type = 'quote' AND it.item_id = q.id AND LOWER(t.name) LIKE ? ESCAPE '\\\\'
+        ))`)
+        params.push(historyLikePattern(payload.searchTerm), historyLikePattern(payload.searchTerm.replace(/^#/, '')))
+      }
+      const where = `WHERE ${conditions.join(' AND ')}`
+      const limit = Number(payload.limit)
+      const offset = Number(payload.offset)
+      return withConfiguredConn(async (conn) => {
+        if (!(await quoteGroupExists(conn, groupId))) throw new Error('语录库不存在')
+        const [countRows] = await conn.query(
+          `SELECT COUNT(*) AS count FROM quote_items q INNER JOIN quote_groups g ON g.id = q.group_id ${where}`,
+          params,
+        )
+        const total = Number(countRows[0]?.count ?? 0)
+        const [rows] = await conn.query(
+          `SELECT ${quoteSelect}
+           FROM quote_items q
+           INNER JOIN quote_groups g ON g.id = q.group_id
+           ${where}
+           ORDER BY ${QUOTE_ORDER_BY[payload.sortMode] ?? QUOTE_ORDER_BY.updated_desc}
+           LIMIT ${limit} OFFSET ${offset}`,
+          params,
+        )
+        let summary = { groupTotal: 0, enabledCount: 0, totalWeight: 0, pinnedCount: 0, tags: [] }
+        if (offset === 0) {
+          const [summaryRows] = await conn.query(
+            `SELECT COUNT(*) AS group_total,
+                    COALESCE(SUM(CASE WHEN q.enabled = 1 THEN 1 ELSE 0 END), 0) AS enabled_count,
+                    COALESCE(SUM(CASE WHEN q.enabled = 1 THEN q.weight ELSE 0 END), 0) AS total_weight,
+                    COALESCE(SUM(CASE WHEN q.pinned = 1 THEN 1 ELSE 0 END), 0) AS pinned_count
+             FROM quote_items q WHERE q.group_id = ? AND q.deleted_at IS NULL`,
+            [groupId],
+          )
+          const [tagRows] = await conn.query(
+            `SELECT DISTINCT t.name FROM item_tags it
+             INNER JOIN tags t ON t.id = it.tag_id
+             INNER JOIN quote_items q ON q.id = it.item_id AND q.deleted_at IS NULL
+             WHERE it.target_type = 'quote' AND q.group_id = ?
+             ORDER BY t.name ASC`,
+            [groupId],
+          )
+          summary = {
+            groupTotal: Number(summaryRows[0]?.group_total ?? 0),
+            enabledCount: Number(summaryRows[0]?.enabled_count ?? 0),
+            totalWeight: Number(summaryRows[0]?.total_weight ?? 0),
+            pinnedCount: Number(summaryRows[0]?.pinned_count ?? 0),
+            tags: tagRows.map((row) => `${row.name}`),
+          }
+        }
+        return {
+          items: rows.map(quoteRow),
+          total,
+          limit,
+          offset,
+          hasMore: offset + rows.length < total,
+          ...summary,
+        }
+      })
+    },
+
+    async pick_quote_spotlight(payload) {
+      const groupId = Number(payload.groupId)
+      return withConfiguredConn(async (conn) => {
+        if (!(await quoteGroupExists(conn, groupId))) throw new Error('语录库不存在')
+        if (payload.mode === 'fixed' && payload.fixedQuoteId) {
+          const [fixedRows] = await conn.query(
+            `SELECT ${quoteSelect} FROM quote_items q
+             INNER JOIN quote_groups g ON g.id = q.group_id
+             WHERE q.id = ? AND q.group_id = ? AND q.enabled = 1 AND q.weight > 0
+               AND q.deleted_at IS NULL AND g.deleted_at IS NULL LIMIT 1`,
+            [payload.fixedQuoteId, groupId],
+          )
+          if (fixedRows[0]) return quoteRow(fixedRows[0])
+        }
+        const recentIds = payload.mode === 'random' ? payload.recentIds : []
+        const exclusions = recentIds.length ? ` AND q.id NOT IN (${recentIds.map(() => '?').join(',')})` : ''
+        const params = [groupId, ...recentIds]
+        let [totalRows] = await conn.query(
+          `SELECT COALESCE(SUM(q.weight), 0) AS total_weight
+           FROM quote_items q
+           WHERE q.group_id = ? AND q.enabled = 1 AND q.weight > 0 AND q.deleted_at IS NULL${exclusions}`,
+          params,
+        )
+        if (Number(totalRows[0]?.total_weight ?? 0) <= 0 && recentIds.length) {
+          params.splice(1)
+          ;[totalRows] = await conn.query(
+            `SELECT COALESCE(SUM(q.weight), 0) AS total_weight
+             FROM quote_items q
+             WHERE q.group_id = ? AND q.enabled = 1 AND q.weight > 0 AND q.deleted_at IS NULL`,
+            params,
+          )
+        }
+        const totalWeight = Number(totalRows[0]?.total_weight ?? 0)
+        if (totalWeight <= 0) return null
+        const threshold = (payload.mode === 'daily'
+          ? stableFraction(`${payload.dayKey}:${groupId}`)
+          : Math.random()) * totalWeight
+        const activeExclusions = params.length > 1 ? exclusions : ''
+        const [rows] = await conn.query(
+          `SELECT ranked.* FROM (
+             SELECT ${quoteSelect}, SUM(q.weight) OVER (ORDER BY q.id ASC) AS cumulative_weight
+             FROM quote_items q
+             INNER JOIN quote_groups g ON g.id = q.group_id
+             WHERE q.group_id = ? AND q.enabled = 1 AND q.weight > 0
+               AND q.deleted_at IS NULL AND g.deleted_at IS NULL${activeExclusions}
+           ) ranked
+           WHERE ranked.cumulative_weight > ?
+           ORDER BY ranked.id ASC LIMIT 1`,
+          [...params, threshold],
+        )
+        return rows[0] ? quoteRow(rows[0]) : null
+      })
+    },
+
+    async save_quote_spotlight_preference(payload) {
+      return withConfiguredConn((conn) => saveQuoteSpotlightPreference(conn, payload.preference))
+    },
+
     async create_quote_group(payload) {
       const name = nonEmptyName(payload.name, '语录库名称')
       return withConfiguredConn(async (conn) => {

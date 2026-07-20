@@ -1,0 +1,143 @@
+.quote-detail-content {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+
+.quote-detail-header,
+.quote-detail-header > span,
+.quote-detail-actions,
+.quote-detail-mode-row {
+  display: flex;
+  align-items: center;
+}
+
+.quote-detail-header,
+.quote-detail-mode-row {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quote-detail-header > span {
+  min-width: 0;
+  gap: 8px;
+  color: var(--apple-accent);
+}
+
+.quote-detail-header strong {
+  overflow: hidden;
+  color: var(--apple-text);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quote-detail-content blockquote {
+  max-height: min(260px, 38dvh);
+  margin: 0;
+  overflow: auto;
+  color: var(--apple-text);
+  font-size: 18px;
+  font-weight: 560;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.quote-detail-tags,
+.quote-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.quote-detail-tags span {
+  padding: 3px 8px;
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-accent);
+  background: var(--apple-action-soft);
+  font-size: 11px;
+}
+
+.quote-detail-actions > button {
+  flex: 1 1 100px;
+}
+
+.quote-detail-settings {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
+}
+
+.quote-detail-settings > label,
+.quote-detail-mode-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.quote-detail-settings :is(.native-menu, .native-segmented) {
+  width: 100%;
+  min-width: 0;
+}
+
+.quote-detail-manage {
+  width: 100%;
+}
+
+.quote-detail-empty {
+  min-height: 150px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 7px;
+  color: var(--apple-text-secondary);
+  text-align: center;
+}
+
+.quote-detail-empty strong {
+  color: var(--apple-text);
+}
+
+@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+  .quote-detail-overlay {
+    z-index: 1600;
+    padding: 12px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .quote-detail-sheet {
+    max-height: min(760px, calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  }
+
+  .quote-detail-sheet > .native-sheet-body {
+    padding: 0;
+  }
+
+  .quote-detail-sheet .quote-detail-header {
+    display: none;
+  }
+
+  .quote-detail-content blockquote {
+    max-height: none;
+    font-size: 19px;
+  }
+}
+
+@media (max-width: 480px) {
+  .quote-detail-actions > button {
+    flex-basis: calc(50% - 4px);
+  }
+
+  .quote-detail-settings > label,
+  .quote-detail-mode-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}

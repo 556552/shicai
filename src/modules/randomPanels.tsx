@@ -8,11 +8,11 @@ import {
   RANDOM_EXCLUDE_SCOPES,
   RANDOM_FAIRNESS_MODES,
   RANDOM_WEIGHT_MODES,
-  type GenerationPreset,
   type MaterialGroup,
   type RandomSimulationRow,
   type RandomStatsRow,
 } from './appSupport'
+import type { GenerationPreset } from './generationSource'
 import {
   NativeButton,
   NativeMenu,

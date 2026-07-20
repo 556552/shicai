@@ -45,8 +45,30 @@ import {
   uniqueValues,
   updateDisplayFieldSourceDetail,
 } from './appSupport'
+import { normalizeGenerationSourceScope } from './generationSource'
 
 describe('app support random helpers', () => {
+  it('normalizes generation scopes against the current material catalog', () => {
+    const groups = [
+      { id: 11, name: '甲库', categoryId: 3 },
+      { id: 12, name: '乙库', categoryId: null },
+    ] as never
+    const categories = [{ id: 3, name: '核心' }] as never
+
+    expect(normalizeGenerationSourceScope({ kind: 'group', groupId: 11 }, groups, categories, 12)).toEqual({
+      kind: 'group', categoryId: 3, groupId: 11,
+    })
+    expect(normalizeGenerationSourceScope({ kind: 'category', categoryId: 3 }, groups, categories)).toEqual({
+      kind: 'category', categoryId: 3,
+    })
+    expect(normalizeGenerationSourceScope({ kind: 'custom', groupIds: [12, 999, 11, 12] }, groups, categories)).toEqual({
+      kind: 'custom', groupIds: [12, 11],
+    })
+    expect(normalizeGenerationSourceScope({ kind: 'category', categoryId: 999 }, groups, categories, 12)).toEqual({
+      kind: 'group', categoryId: null, groupId: 12,
+    })
+  })
+
   it('normalizes material weights into a bounded finite range', () => {
     expect(normalizedWeight(1.23456)).toBe(1.235)
     expect(normalizedWeight(Number.POSITIVE_INFINITY)).toBe(0)

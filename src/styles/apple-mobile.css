@@ -155,27 +155,21 @@
   }
 
   .topbar .quote-widget {
-    grid-column: 1 / 2;
+    grid-column: 1 / -1;
+    grid-row: 2;
     width: 100%;
     flex-basis: auto;
     min-width: 0;
-    max-width: 100%;
+    max-width: none;
     min-height: var(--apple-touch-height);
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 5px;
-    padding: 4px 6px;
-    overflow-x: auto;
-    scroll-padding-inline: 6px;
-    scroll-snap-type: x proximity;
-    scrollbar-width: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, var(--apple-touch-height));
+    gap: 4px;
+    padding: 4px;
+    overflow: visible;
   }
 
   .topbar .quote-widget > svg {
-    display: none;
-  }
-
-  .topbar .quote-widget::-webkit-scrollbar {
     display: none;
   }
 
@@ -261,47 +255,26 @@
   }
 
   .quote-widget-body {
-    width: auto;
-    min-width: min(112px, 40vw);
-    flex: 1 0 min(112px, 40vw);
-    order: 1;
-    scroll-snap-align: start;
-  }
-
-  .topbar .quote-widget [title='随机刷新语录'] {
-    position: sticky;
-    right: 0;
-    z-index: 1;
-    order: 2;
-    background: var(--apple-control);
-    box-shadow: -6px 0 10px var(--apple-toolbar);
-  }
-
-  .topbar .quote-widget [title='每日一句'] {
-    order: 3;
-  }
-
-  .topbar .quote-widget [title='复制当前语录'] {
-    order: 4;
-  }
-
-  .quote-widget select {
-    width: 94px;
-    height: 38px;
+    width: 100%;
     min-width: 0;
-    max-width: 35vw;
-    flex: 0 0 94px;
-    order: 5;
-    padding: 0 8px;
+    padding-inline: 8px;
   }
 
-  .topbar .quote-widget [title='管理语录库'] {
-    order: 6;
+  .quote-widget-detail-anchor,
+  .quote-widget-popover-anchor {
+    min-width: 0;
+    width: 100%;
   }
 
-  .topbar .quote-widget > .native-icon-action,
-  .topbar .quote-widget > .native-menu {
-    scroll-snap-align: end;
+  .quote-widget-popover-anchor .native-popover {
+    display: none;
+  }
+
+  .quote-widget-body strong {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
   .result-source {
@@ -1766,6 +1739,17 @@
   .document-import-inspector .document-distribution-panel .native-button,
   .document-import-inspector .pdf-slice-actions .native-button {
     grid-column: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar .quote-widget {
+    grid-template-columns: minmax(0, 1fr) var(--apple-touch-height);
+  }
+
+  .quote-widget-copy,
+  .quote-widget-more {
+    display: none;
   }
 }
 

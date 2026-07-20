@@ -713,6 +713,7 @@ export async function createSchema(conn) {
       output_format VARCHAR(40) NOT NULL,
       include_index TINYINT(1) NOT NULL,
       output_template TEXT NOT NULL,
+      source_scope_json TEXT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
@@ -725,7 +726,6 @@ export async function createSchema(conn) {
     .catch((error) => {
       if (error?.code !== 'ER_DUP_FIELDNAME') throw error
     })
-
   await createConfigTemplateSchema(conn)
 
   await conn.query(`
@@ -1453,6 +1453,13 @@ async function addMaterialCategorySchema(conn) {
   }
 }
 
+// 中文注释：生成范围属于可迁移设置，旧库必须补齐预设快照字段。
+async function addGenerationSourceScopeSchema(conn) {
+  await conn.query('ALTER TABLE generation_presets ADD COLUMN source_scope_json TEXT NULL').catch((error) => {
+    if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+  })
+}
+
 export const SCHEMA_MIGRATIONS = [
   {
     version: 1,
@@ -1588,6 +1595,11 @@ export const SCHEMA_MIGRATIONS = [
     version: 27,
     name: 'material_library_categories',
     up: addMaterialCategorySchema,
+  },
+  {
+    version: 28,
+    name: 'generation_source_scope',
+    up: addGenerationSourceScopeSchema,
   },
 ]
 

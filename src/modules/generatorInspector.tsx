@@ -1,12 +1,18 @@
-import { Copy, Download, Maximize2, Settings } from 'lucide-react'
+import { Check, ChevronRight, Copy, Download, Layers, Maximize2, Play, Search, Settings, X } from 'lucide-react'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import '../styles/apple-generator-source.css'
 import type { ResultDisplayMode } from '../displayEngine'
 import type { ResultDensity } from '../resultTypes'
 import { ResultDisplayModeToggle, ResultDensityToggle } from '../resultView'
-import { NativeButton, NativeInspectorSection } from '../ui/native'
+import { DialogPortal, NativeButton, NativeInspectorSection, NativeSegmentedControl, NativeTextField } from '../ui/native'
 import {
   DisplayConfigInspectorPanel,
   type DisplayConfigInspectorPanelProps,
 } from './moduleInspectors'
+import type { MaterialCategory, MaterialGroup } from './appSupport'
+import type { GenerationSourceScope } from './generationSource'
+import { useDialogA11y } from './dialogA11y'
+import { WorkspacePageOverview } from './workspaceIdentity'
 import {
   GenerationBasicsPanel,
   GenerationOptionsPanel,
@@ -28,6 +34,336 @@ import {
   type RandomSimulationPanelProps,
   type RandomStatsPanelProps,
 } from './randomPanels'
+export { commitGenerationSource, generationMixedScope, toggleGenerationSourceGroup } from './generationSourceActions'
+
+type CategoryKey = `category:${number}` | 'unclassified'
+
+export type GeneratorWorkspaceOverviewProps = {
+  allowRepeat: boolean
+  availableCount: number
+  busy: boolean
+  categories: MaterialCategory[]
+  description: string
+  disabled: boolean
+  displayLabel: string
+  generationCount: number
+  groups: MaterialGroup[]
+  hasRecentResult: boolean
+  scope: GenerationSourceScope | null
+  statusOk: boolean
+  onGenerate: () => void
+  onScopeChange: (scope: GenerationSourceScope) => void | Promise<void>
+}
+
+/** Presents one coherent source model for a library, a whole category, or a custom mix. */
+export function GeneratorWorkspaceOverview({
+  allowRepeat,
+  availableCount,
+  busy,
+  categories,
+  description,
+  disabled,
+  displayLabel,
+  generationCount,
+  groups,
+  hasRecentResult,
+  scope,
+  statusOk,
+  onGenerate,
+  onScopeChange,
+}: GeneratorWorkspaceOverviewProps) {
+  return (
+    <WorkspacePageOverview
+      module="generator"
+      eyebrow="生成工作台"
+      heading="随机生成"
+      title={(
+        <GeneratorSourcePicker
+          categories={categories}
+          disabled={!statusOk || busy || !groups.length}
+          groups={groups}
+          scope={scope}
+          onChange={onScopeChange}
+        />
+      )}
+      description={description}
+      actions={(
+        <NativeButton
+          className="generate-button"
+          data-testid="generation-submit"
+          onClick={onGenerate}
+          disabled={disabled}
+        >
+          <Play size={20} fill="currentColor" />
+          <span>生成</span>
+        </NativeButton>
+      )}
+      summary={{ ariaLabel: '生成摘要', className: 'generator-summary', items: [
+        { label: '可用素材', value: `${availableCount} 条`, tone: availableCount ? 'success' : 'danger' },
+        availableCount > 0
+          ? {
+              label: '生成数量',
+              value: `${generationCount} 条${allowRepeat && generationCount > availableCount ? ' · 含重复' : ''}`,
+              tone: allowRepeat && generationCount > availableCount ? 'warning' : 'neutral',
+            }
+          : { label: '下一步', value: '选择可用范围', tone: 'info' },
+        ...(availableCount > 0 ? [{ label: '排版', value: displayLabel }] : []),
+        ...(hasRecentResult ? [{ label: '最近结果', value: '历史回放' }] : []),
+      ] }}
+    />
+  )
+}
+
+function GeneratorSourcePicker({
+  categories,
+  disabled,
+  groups,
+  scope,
+  onChange,
+}: {
+  categories: MaterialCategory[]
+  disabled: boolean
+  groups: MaterialGroup[]
+  scope: GenerationSourceScope | null
+  onChange: (scope: GenerationSourceScope) => void | Promise<void>
+}) {
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [draft, setDraft] = useState<GenerationSourceScope | null>(scope)
+  const [categoryKey, setCategoryKey] = useState<CategoryKey>(() => categoryKeyForScope(scope, groups))
+  const normalizedQuery = query.trim().toLocaleLowerCase()
+  const categoryNames = useMemo(() => new Map(categories.map((category) => [category.id, category.name])), [categories])
+  const visibleGroups = groups.filter((group) => {
+    if (normalizedQuery) {
+      const categoryName = group.categoryId == null ? '未分类' : categoryNames.get(group.categoryId) ?? ''
+      return `${group.name} ${categoryName}`.toLocaleLowerCase().includes(normalizedQuery)
+    }
+    return groupMatchesCategory(group, categoryKey)
+  })
+  const draftGroupIds = draft?.kind === 'custom' ? new Set(draft.groupIds) : new Set<number>()
+  const draftCategoryId = draft?.kind === 'category'
+    ? draft.categoryId
+    : categoryIdFromKey(categoryKey)
+  const categoryGroups = groups.filter((group) => (group.categoryId ?? null) === draftCategoryId)
+  const categoryAvailableCount = categoryGroups.reduce((total, group) => total + (group.enabledCount ?? 0), 0)
+  const canApply = draft?.kind === 'group'
+    ? groups.some((group) => group.id === draft.groupId && (group.enabledCount ?? 0) > 0)
+    : draft?.kind === 'category'
+      ? categoryAvailableCount > 0
+      : draft?.kind === 'custom'
+        ? groups.some((group) => draftGroupIds.has(group.id) && (group.enabledCount ?? 0) > 0)
+        : false
+
+  const close = useCallback(() => {
+    setOpen(false)
+    window.setTimeout(() => triggerRef.current?.focus(), 0)
+  }, [])
+  useDialogA11y({
+    active: open,
+    activeKey: `generator-source:${draft?.kind ?? 'group'}:${categoryKey}`,
+    onEscape: close,
+    rootSelectors: ['.generator-source-backdrop'],
+  })
+  const openPicker = () => {
+    setDraft(scope ?? fallbackScope(groups))
+    setCategoryKey(categoryKeyForScope(scope, groups))
+    setQuery('')
+    setOpen(true)
+  }
+  const changeKind = (kind: GenerationSourceScope['kind']) => {
+    if (kind === 'category') {
+      setDraft({ kind, categoryId: categoryIdFromKey(categoryKey) })
+      return
+    }
+    if (kind === 'custom') {
+      const currentIds = draft?.kind === 'custom'
+        ? draft.groupIds
+        : draft?.kind === 'group'
+          ? [draft.groupId]
+          : categoryGroups.map((group) => group.id)
+      setDraft({ kind, groupIds: currentIds })
+      return
+    }
+    const currentGroup = draft?.kind === 'group'
+      ? groups.find((group) => group.id === draft.groupId)
+      : visibleGroups[0] ?? groups[0]
+    if (currentGroup) setDraft({ kind, categoryId: currentGroup.categoryId ?? null, groupId: currentGroup.id })
+  }
+  const selectCategory = (nextKey: CategoryKey) => {
+    setCategoryKey(nextKey)
+    if (draft?.kind === 'category') setDraft({ kind: 'category', categoryId: categoryIdFromKey(nextKey) })
+  }
+  const toggleCustomGroup = (groupId: number) => {
+    const next = new Set(draftGroupIds)
+    if (next.has(groupId)) next.delete(groupId)
+    else next.add(groupId)
+    setDraft({ kind: 'custom', groupIds: [...next] })
+  }
+  const apply = async () => {
+    if (!draft || !canApply) return
+    await onChange(draft)
+    close()
+  }
+
+  return (
+    <div className="generator-source-picker">
+      <NativeButton
+        className="generator-source-trigger"
+        type="button"
+        ref={triggerRef}
+        disabled={disabled}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={openPicker}
+      >
+        <Layers size={17} />
+        <span><small>生成范围</small><strong>{generationScopeLabel(scope, groups, categories)}</strong></span>
+        <ChevronRight size={16} />
+      </NativeButton>
+      {open ? (
+        <DialogPortal>
+          <div className="generator-source-backdrop" onMouseDown={(event) => {
+            if (event.target === event.currentTarget) close()
+          }}>
+            <section
+              className="generator-source-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-label="选择生成范围"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') close()
+              }}
+            >
+              <header>
+                <span><small>随机生成</small><strong>选择生成范围</strong></span>
+                <NativeButton className="native-icon-action" type="button" aria-label="关闭生成范围" title="关闭" onClick={close}><X size={18} /></NativeButton>
+              </header>
+              <div className="generator-source-mode">
+                <NativeSegmentedControl
+                  label="生成范围类型"
+                  value={draft?.kind ?? 'group'}
+                  onChange={changeKind}
+                  options={[
+                    { value: 'group', label: '单个素材库' },
+                    { value: 'category', label: '整个大类' },
+                    { value: 'custom', label: '自定义组合' },
+                  ]}
+                />
+              </div>
+              <label className="generator-source-search">
+                <Search size={16} />
+                <NativeTextField
+                  autoFocus
+                  data-dialog-autofocus
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="搜索大类或素材库"
+                  aria-label="搜索大类或素材库"
+                />
+              </label>
+              <div className="generator-source-browser">
+                <nav aria-label="素材库大类">
+                  {categories.map((category) => {
+                    const key = `category:${category.id}` as CategoryKey
+                    return (
+                      <NativeButton className={categoryKey === key ? 'active' : ''} type="button" key={key} onClick={() => selectCategory(key)}>
+                        <span><strong>{category.name}</strong><small>{category.groupCount} 个库 · {category.itemCount} 条</small></span>
+                        <ChevronRight size={15} />
+                      </NativeButton>
+                    )
+                  })}
+                  <NativeButton className={categoryKey === 'unclassified' ? 'active' : ''} type="button" onClick={() => selectCategory('unclassified')}>
+                    <span><strong>未分类</strong><small>{groups.filter((group) => group.categoryId == null).length} 个素材库</small></span>
+                    <ChevronRight size={15} />
+                  </NativeButton>
+                </nav>
+                <div className="generator-source-groups" role={draft?.kind === 'custom' ? 'group' : 'radiogroup'} aria-label="素材库">
+                  {draft?.kind === 'category' && !normalizedQuery ? (
+                    <NativeButton className={categoryAvailableCount ? 'generator-category-scope selected' : 'generator-category-scope disabled'} type="button" disabled={!categoryAvailableCount} onClick={() => setDraft({ kind: 'category', categoryId: categoryIdFromKey(categoryKey) })}>
+                      <span><strong>使用整个大类</strong><small>{categoryGroups.length} 个素材库 · {categoryAvailableCount} 条可用素材</small></span>
+                      {categoryAvailableCount ? <Check size={18} /> : null}
+                    </NativeButton>
+                  ) : null}
+                  {visibleGroups.map((group) => {
+                    const selected = draft?.kind === 'group'
+                      ? draft.groupId === group.id
+                      : draft?.kind === 'custom' && draftGroupIds.has(group.id)
+                    return (
+                      <NativeButton
+                        className={selected ? 'generator-source-group selected' : 'generator-source-group'}
+                        type="button"
+                        key={group.id}
+                        role={draft?.kind === 'custom' ? 'checkbox' : 'radio'}
+                        aria-checked={selected}
+                        disabled={draft?.kind === 'category' || !(group.enabledCount ?? 0)}
+                        onClick={() => {
+                          if (draft?.kind === 'custom') toggleCustomGroup(group.id)
+                          else setDraft({ kind: 'group', categoryId: group.categoryId ?? null, groupId: group.id })
+                        }}
+                      >
+                        <span><strong>{group.name}</strong><small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材</small></span>
+                        {selected ? <Check size={17} /> : null}
+                      </NativeButton>
+                    )
+                  })}
+                  {!visibleGroups.length && draft?.kind !== 'category' ? (
+                    <div className="generator-source-empty"><strong>没有匹配的素材库</strong><small>可以切换大类或清除搜索条件。</small></div>
+                  ) : null}
+                </div>
+              </div>
+              <footer>
+                <span><small>当前选择</small><strong>{generationScopeLabel(draft, groups, categories)}</strong></span>
+                <NativeButton className="native-action-button primary" type="button" disabled={!canApply} onClick={apply}>
+                  <Check size={17} /><span>{canApply ? '使用此范围' : '暂无可用素材'}</span>
+                </NativeButton>
+              </footer>
+            </section>
+          </div>
+        </DialogPortal>
+      ) : null}
+    </div>
+  )
+}
+
+function fallbackScope(groups: MaterialGroup[]): GenerationSourceScope | null {
+  const group = groups[0]
+  return group ? { kind: 'group', categoryId: group.categoryId ?? null, groupId: group.id } : null
+}
+
+function categoryKeyForScope(scope: GenerationSourceScope | null, groups: MaterialGroup[]): CategoryKey {
+  const categoryId = scope?.kind === 'group'
+    ? groups.find((group) => group.id === scope.groupId)?.categoryId ?? null
+    : scope?.kind === 'category'
+      ? scope.categoryId
+      : scope?.kind === 'custom'
+        ? groups.find((group) => scope.groupIds.includes(group.id))?.categoryId ?? null
+        : groups[0]?.categoryId ?? null
+  return categoryId == null ? 'unclassified' : `category:${categoryId}`
+}
+
+function categoryIdFromKey(key: CategoryKey) {
+  return key === 'unclassified' ? null : Number(key.slice('category:'.length))
+}
+
+function groupMatchesCategory(group: MaterialGroup, key: CategoryKey) {
+  return (group.categoryId ?? null) === categoryIdFromKey(key)
+}
+
+function generationScopeLabel(
+  scope: GenerationSourceScope | null,
+  groups: MaterialGroup[],
+  categories: MaterialCategory[],
+) {
+  if (!scope) return groups.length ? '选择生成范围' : '暂无素材库'
+  if (scope.kind === 'custom') return `自定义组合 · ${scope.groupIds.filter((id) => groups.some((group) => group.id === id)).length} 个素材库`
+  const categoryName = scope.categoryId == null
+    ? '未分类'
+    : categories.find((category) => category.id === scope.categoryId)?.name ?? '未知大类'
+  if (scope.kind === 'category') return `${categoryName} · 全部素材库`
+  const groupName = groups.find((group) => group.id === scope.groupId)?.name ?? '素材库已失效'
+  return `${categoryName} › ${groupName}`
+}
 
 type ResultSummary = {
   count: number

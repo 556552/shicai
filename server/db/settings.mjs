@@ -2,6 +2,7 @@ import { safeNumber } from '../utils/numbers.mjs'
 
 export const DEFAULT_SETTINGS = {
   defaultGroupId: null,
+  generationSourceScope: null,
   defaultAllowRepeat: true,
   defaultOutputFormat: 'lines',
   autoDeduplicate: true,
@@ -20,6 +21,11 @@ export const DEFAULT_SETTINGS = {
   memoryPlanTags: [],
   memoryPausedStates: [],
   memoryPausedGroupIds: [],
+  quoteSpotlightMode: 'daily',
+  quoteSpotlightVisibility: 'auto',
+  quoteSpotlightGroupId: null,
+  quoteSpotlightFixedQuoteId: null,
+  quoteSpotlightUpdatedAt: null,
 }
 
 export const RESULT_DISPLAY_MODES = new Set(['auto', 'card', 'list', 'table', 'raw'])
@@ -27,6 +33,48 @@ export const RESULT_DENSITIES = new Set(['comfortable', 'standard', 'compact', '
 export const THEME_MODES = new Set(['system', 'light', 'dark'])
 const MEMORY_PAUSE_STATES = new Set(['learning', 'review', 'relearning', 'leech'])
 const MEMORY_ALGORITHM_MODES = new Set(['light', 'standard', 'intensive'])
+const QUOTE_SPOTLIGHT_MODES = new Set(['daily', 'random', 'fixed'])
+const QUOTE_SPOTLIGHT_VISIBILITIES = new Set(['auto', 'compact', 'hidden'])
+
+export function normalizeGenerationSourceScope(value) {
+  let source = value
+  if (typeof source === 'string') {
+    try { source = JSON.parse(source) } catch { source = null }
+  }
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return null
+  if (source.kind === 'group') {
+    const groupId = positiveSettingsId(source.groupId)
+    if (!groupId) return null
+    return { kind: 'group', categoryId: positiveSettingsId(source.categoryId), groupId }
+  }
+  if (source.kind === 'category') {
+    return { kind: 'category', categoryId: positiveSettingsId(source.categoryId) }
+  }
+  if (source.kind === 'custom') {
+    const groupIds = Array.isArray(source.groupIds)
+      ? [...new Set(source.groupIds.map(positiveSettingsId).filter(Boolean))].slice(0, 200)
+      : []
+    return { kind: 'custom', groupIds }
+  }
+  return null
+}
+
+export function normalizeQuoteSpotlightPreference(value = {}) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  const mode = `${source.mode ?? source.quoteSpotlightMode ?? ''}`.trim()
+  const visibility = `${source.visibility ?? source.quoteSpotlightVisibility ?? ''}`.trim()
+  const updatedAt = `${source.updatedAt ?? source.quoteSpotlightUpdatedAt ?? ''}`.trim()
+  const normalizedUpdatedAt = updatedAt && Number.isFinite(Date.parse(updatedAt))
+    ? new Date(updatedAt).toISOString()
+    : null
+  return {
+    mode: QUOTE_SPOTLIGHT_MODES.has(mode) ? mode : DEFAULT_SETTINGS.quoteSpotlightMode,
+    visibility: QUOTE_SPOTLIGHT_VISIBILITIES.has(visibility) ? visibility : DEFAULT_SETTINGS.quoteSpotlightVisibility,
+    selectedGroupId: positiveSettingsId(source.selectedGroupId ?? source.quoteSpotlightGroupId),
+    fixedQuoteId: positiveSettingsId(source.fixedQuoteId ?? source.quoteSpotlightFixedQuoteId),
+    updatedAt: normalizedUpdatedAt,
+  }
+}
 
 export function normalizeNotifyTime(value) {
   const text = `${value ?? ''}`.trim()
@@ -106,6 +154,11 @@ function finiteSettingsNumber(value, fallback) {
   }
 }
 
+function positiveSettingsId(value) {
+  const id = Math.floor(Number(value))
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}
+
 export async function loadSettings(conn) {
   const [rows] = await conn.query('SELECT setting_key, setting_value FROM app_settings')
   const values = new Map(rows.map((row) => [row.setting_key, row.setting_value]))
@@ -113,6 +166,7 @@ export async function loadSettings(conn) {
 
   const defaultGroupId = values.get('default_group_id')
   settings.defaultGroupId = defaultGroupId ? Number(defaultGroupId) : null
+  settings.generationSourceScope = normalizeGenerationSourceScope(values.get('generation_source_scope'))
   settings.defaultAllowRepeat =
     values.get('default_allow_repeat') === undefined
       ? settings.defaultAllowRepeat
@@ -167,6 +221,18 @@ export async function loadSettings(conn) {
   settings.memoryPausedGroupIds = normalizeMemoryPlanGroupIds(
     values.get('memory_paused_group_ids') ?? settings.memoryPausedGroupIds,
   )
+  const quoteSpotlight = normalizeQuoteSpotlightPreference({
+    quoteSpotlightMode: values.get('quote_spotlight_mode'),
+    quoteSpotlightVisibility: values.get('quote_spotlight_visibility'),
+    quoteSpotlightGroupId: values.get('quote_spotlight_group_id'),
+    quoteSpotlightFixedQuoteId: values.get('quote_spotlight_fixed_quote_id'),
+    quoteSpotlightUpdatedAt: values.get('quote_spotlight_updated_at'),
+  })
+  settings.quoteSpotlightMode = quoteSpotlight.mode
+  settings.quoteSpotlightVisibility = quoteSpotlight.visibility
+  settings.quoteSpotlightGroupId = quoteSpotlight.selectedGroupId
+  settings.quoteSpotlightFixedQuoteId = quoteSpotlight.fixedQuoteId
+  settings.quoteSpotlightUpdatedAt = quoteSpotlight.updatedAt
 
   if (settings.defaultGroupId === null) {
     const [groupRows] = await conn.query('SELECT id FROM material_groups WHERE deleted_at IS NULL ORDER BY id LIMIT 1')
@@ -177,8 +243,10 @@ export async function loadSettings(conn) {
 }
 
 export async function saveSettingsToDb(conn, settings) {
+  const quoteSpotlight = normalizeQuoteSpotlightPreference(settings)
   const pairs = [
     ['default_group_id', settings.defaultGroupId?.toString() ?? ''],
+    ['generation_source_scope', JSON.stringify(normalizeGenerationSourceScope(settings.generationSourceScope))],
     ['default_allow_repeat', Boolean(settings.defaultAllowRepeat).toString()],
     ['default_output_format', settings.defaultOutputFormat ?? 'lines'],
     ['auto_deduplicate', Boolean(settings.autoDeduplicate).toString()],
@@ -200,6 +268,11 @@ export async function saveSettingsToDb(conn, settings) {
     ['memory_plan_tags', JSON.stringify(normalizeMemoryPlanTags(settings.memoryPlanTags))],
     ['memory_paused_states', JSON.stringify(normalizeMemoryPausedStates(settings.memoryPausedStates))],
     ['memory_paused_group_ids', JSON.stringify(normalizeMemoryPlanGroupIds(settings.memoryPausedGroupIds))],
+    ['quote_spotlight_mode', quoteSpotlight.mode],
+    ['quote_spotlight_visibility', quoteSpotlight.visibility],
+    ['quote_spotlight_group_id', quoteSpotlight.selectedGroupId?.toString() ?? ''],
+    ['quote_spotlight_fixed_quote_id', quoteSpotlight.fixedQuoteId?.toString() ?? ''],
+    ['quote_spotlight_updated_at', quoteSpotlight.updatedAt ?? ''],
   ]
 
   for (const [key, value] of pairs) {
@@ -212,4 +285,25 @@ export async function saveSettingsToDb(conn, settings) {
       [key, value],
     )
   }
+}
+
+/** 高频偏好只更新自己的键，避免覆盖其他设备刚保存的应用设置。 */
+export async function saveQuoteSpotlightPreference(conn, value) {
+  const preference = normalizeQuoteSpotlightPreference(value)
+  const pairs = [
+    ['quote_spotlight_mode', preference.mode],
+    ['quote_spotlight_visibility', preference.visibility],
+    ['quote_spotlight_group_id', preference.selectedGroupId?.toString() ?? ''],
+    ['quote_spotlight_fixed_quote_id', preference.fixedQuoteId?.toString() ?? ''],
+    ['quote_spotlight_updated_at', preference.updatedAt ?? ''],
+  ]
+  for (const [key, value] of pairs) {
+    await conn.execute(
+      `INSERT INTO app_settings (setting_key, setting_value)
+       VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+      [key, value],
+    )
+  }
+  return preference
 }

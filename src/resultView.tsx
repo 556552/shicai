@@ -15,6 +15,7 @@ import {
   type WheelEvent as ReactWheelEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -151,11 +152,12 @@ export function LoadMoreButton({
       lastAutoLoadKeyRef.current = autoLoadKey
       onLoad()
     }
+    const scrollRoot = node.closest('.result-fullscreen-stream, .media-result-box, .text-result-preview')
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) loadNextPage()
       },
-      { root: null, rootMargin: '360px 0px', threshold: 0 },
+      { root: scrollRoot, rootMargin: '360px 0px', threshold: 0 },
     )
 
     observer.observe(node)
@@ -298,6 +300,8 @@ export function MediaResultGrid({
     entryModels.map((model) => model.display),
     payload.sequence.length,
   )
+  const [setColumnContainer, virtualColumns] = useResultGridColumns(fullscreen, resolvedMode, density)
+  const virtualRowCount = Math.ceil(entryModels.length / virtualColumns)
   const [
     setVirtualContainer,
     virtualStart,
@@ -307,51 +311,68 @@ export function MediaResultGrid({
     virtualEnabled,
     measureVirtualItem,
   ] = useVirtualResultWindow(
-    entryModels.length,
+    virtualRowCount,
     virtualRowHeight(resolvedMode, density),
     entryModels.length > VIRTUAL_RESULT_THRESHOLD,
-    `${displayInputKey}:${resolvedMode}:${density}`,
+    `${displayInputKey}:${resolvedMode}:${density}:${virtualColumns}`,
   )
-  const visibleModels = entryModels.slice(virtualStart, virtualEnd)
+  const setResultContainer = useCallback((element: HTMLDivElement | null) => {
+    setColumnContainer(element)
+    setVirtualContainer(element)
+  }, [setColumnContainer, setVirtualContainer])
+  const visibleModels = entryModels.slice(virtualStart * virtualColumns, virtualEnd * virtualColumns)
+  const virtualRows = virtualEnabled ? chunkResultRows(visibleModels, virtualColumns) : []
+  const renderModel = (model: typeof entryModels[number]) => {
+    const cardKey = `media-${model.index}`
+    const isExpanded = expandedKeys.has(cardKey)
+    const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, model.display)
+
+    return (
+      <ResultDisplayCard
+        key={`${model.index}-${model.itemId}-${model.assetSlots.map(
+          (asset) => asset?.id ?? 'missing').join('-')}`}
+        display={model.display}
+        mode={itemMode}
+        isExpanded={isExpanded}
+        readerConfig={displayConfig?.reader}
+        markdownConfig={normalizeDisplayConfig(model.displayInput.config).markdown}
+        safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
+        showDiagnostics={showDiagnostics}
+        onFeedback={
+          () => onFeedback?.(model.display)}
+        onCopyDisplay={
+          () => onCopyDisplay?.(model.display)}
+        assetSlots={model.assetSlots}
+        imageIndexes={model.imageIndexes}
+        resultImages={resultImages}
+        onToggleExpanded={
+          () => onToggleExpanded?.(cardKey, model.display)}
+        onOpenImage={onOpenImage}
+      />
+    )
+  }
 
   return (
     <div
       className={`media-result-grid ${fullscreen ? 'fullscreen' : ''} ${showMediaDetails ? '' : 'media-details-hidden'} ${density} mode-${resolvedMode} ${virtualEnabled ? 'virtualized' : ''}`}
-      ref={setVirtualContainer}
+      ref={setResultContainer}
     >
       {virtualBefore ? <div className="result-virtual-spacer" style={{ height: virtualBefore }} /> : null}
-      {visibleModels.map(
-        (model) => {
-        const cardKey = `media-${model.index}`
-        const isExpanded = expandedKeys.has(cardKey)
-        const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, model.display)
-
-        return (
-          <ResultDisplayCard
-            key={`${model.index}-${model.itemId}-${model.assetSlots.map(
-              (asset) => asset?.id ?? 'missing').join('-')}`}
-            display={model.display}
-            mode={itemMode}
-            isExpanded={isExpanded}
-            readerConfig={displayConfig?.reader}
-            markdownConfig={normalizeDisplayConfig(model.displayInput.config).markdown}
-            safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
-            showDiagnostics={showDiagnostics}
-            onFeedback={
-              () => onFeedback?.(model.display)}
-            onCopyDisplay={
-              () => onCopyDisplay?.(model.display)}
-            assetSlots={model.assetSlots}
-            imageIndexes={model.imageIndexes}
-            resultImages={resultImages}
-            onToggleExpanded={
-              () => onToggleExpanded?.(cardKey, model.display)}
-            onOpenImage={onOpenImage}
-            measureRef={virtualEnabled ?
-              (element) => measureVirtualItem(model.index, element) : undefined}
-          />
-        )
-      })}
+      {virtualEnabled
+        ? virtualRows.map((row, rowOffset) => {
+            const rowIndex = virtualStart + rowOffset
+            return (
+              <div
+                className="result-virtual-row"
+                key={`media-row-${rowIndex}`}
+                ref={(element) => measureVirtualItem(rowIndex, element)}
+                style={{ gridTemplateColumns: `repeat(${virtualColumns}, minmax(0, 1fr))` }}
+              >
+                {row.map(renderModel)}
+              </div>
+            )
+          })
+        : entryModels.map(renderModel)}
       {virtualAfter ? <div className="result-virtual-spacer" style={{ height: virtualAfter }} /> : null}
     </div>
   )
@@ -399,6 +420,8 @@ export function TextResultPreview({
   const displayInputKey = useMemo(() => displayInputsCacheKey(displayInputs), [displayInputs])
   const markdownConfig = useMemo(() => normalizeDisplayConfig(displayConfig).markdown, [displayConfig])
   const resolvedMode = resolveResultDisplayMode(displayMode, displayItems, items.length)
+  const [setColumnContainer, virtualColumns] = useResultGridColumns(fullscreen, resolvedMode, density)
+  const virtualRowCount = Math.ceil(displayItems.length / virtualColumns)
   const [
     setVirtualContainer,
     virtualStart,
@@ -408,47 +431,64 @@ export function TextResultPreview({
     virtualEnabled,
     measureVirtualItem,
   ] = useVirtualResultWindow(
-    displayItems.length,
+    virtualRowCount,
     virtualRowHeight(resolvedMode, density),
     displayItems.length > VIRTUAL_RESULT_THRESHOLD,
-    `${displayInputKey}:${resolvedMode}:${density}`,
+    `${displayInputKey}:${resolvedMode}:${density}:${virtualColumns}`,
   )
-  const visibleDisplayItems = displayItems.slice(virtualStart, virtualEnd)
+  const setResultContainer = useCallback((element: HTMLDivElement | null) => {
+    setColumnContainer(element)
+    setVirtualContainer(element)
+  }, [setColumnContainer, setVirtualContainer])
+  const visibleDisplayItems = displayItems.slice(virtualStart * virtualColumns, virtualEnd * virtualColumns)
+  const virtualRows = virtualEnabled ? chunkResultRows(visibleDisplayItems, virtualColumns) : []
+  const renderDisplay = (display: DisplayItem) => {
+    const cardKey = `text-${display.index}`
+    const isExpanded = expandedKeys.has(cardKey)
+    const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, display)
+    return (
+      <ResultDisplayCard
+        display={display}
+        mode={itemMode}
+        isExpanded={isExpanded}
+        readerConfig={displayConfig?.reader}
+        markdownConfig={markdownConfig}
+        safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
+        showDiagnostics={showDiagnostics}
+        onFeedback={
+          () => onFeedback?.(display)}
+        onCopyDisplay={
+          () => onCopyDisplay?.(display)}
+        key={`${display.index}-${display.rawText}`}
+        onToggleExpanded={
+          () => onToggleExpanded?.(cardKey, display)}
+      />
+    )
+  }
 
   return (
     <div
       className={`text-result-preview ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode} ${virtualEnabled ? 'virtualized' : ''}`}
-      ref={setVirtualContainer}
+      ref={setResultContainer}
     >
       {displayItems.length ? (
         <div className="text-result-list">
           {virtualBefore ? <div className="result-virtual-spacer" style={{ height: virtualBefore }} /> : null}
-          {visibleDisplayItems.map(
-            (display) => {
-            const cardKey = `text-${display.index}`
-            const isExpanded = expandedKeys.has(cardKey)
-            const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, display)
-            return (
-              <ResultDisplayCard
-                display={display}
-                mode={itemMode}
-                isExpanded={isExpanded}
-                readerConfig={displayConfig?.reader}
-                markdownConfig={markdownConfig}
-                safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
-                showDiagnostics={showDiagnostics}
-                onFeedback={
-                  () => onFeedback?.(display)}
-                onCopyDisplay={
-                  () => onCopyDisplay?.(display)}
-                key={`${display.index}-${display.rawText}`}
-                onToggleExpanded={
-                  () => onToggleExpanded?.(cardKey, display)}
-                measureRef={virtualEnabled ?
-                  (element) => measureVirtualItem(display.index, element) : undefined}
-              />
-            )
-          })}
+          {virtualEnabled
+            ? virtualRows.map((row, rowOffset) => {
+                const rowIndex = virtualStart + rowOffset
+                return (
+                  <div
+                    className="result-virtual-row"
+                    key={`text-row-${rowIndex}`}
+                    ref={(element) => measureVirtualItem(rowIndex, element)}
+                    style={{ gridTemplateColumns: `repeat(${virtualColumns}, minmax(0, 1fr))` }}
+                  >
+                    {row.map(renderDisplay)}
+                  </div>
+                )
+              })
+            : displayItems.map(renderDisplay)}
           {virtualAfter ? <div className="result-virtual-spacer" style={{ height: virtualAfter }} /> : null}
         </div>
       ) : (
@@ -578,6 +618,10 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
   const measuredHeights = measurementState.key === resetKey ? measurementState.values : emptyVirtualHeights
   const measuredHeightsRef = useRef({ key: resetKey, values: measuredHeights })
   const observers = useRef(new Map<number, ResizeObserver>())
+  const scrollStateRef = useRef<{ element: HTMLElement | null; firstVisible: number }>({
+    element: null,
+    firstVisible: 0,
+  })
   const setVirtualContainer = useCallback((element: HTMLDivElement | null) => {
     setContainerElement(element)
   }, [])
@@ -607,6 +651,10 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
         : emptyVirtualHeights
       const currentHeight = currentMeasurements.get(index)
       if (nextHeight > 0 && Math.abs((currentHeight ?? 0) - nextHeight) > 1) {
+        const previousHeight = currentHeight ?? estimatedRowHeight
+        if (index < scrollStateRef.current.firstVisible && scrollStateRef.current.element) {
+          scrollStateRef.current.element.scrollTop += nextHeight - previousHeight
+        }
         const nextMeasurements = new Map(currentMeasurements)
         nextMeasurements.set(index, nextHeight)
         measuredHeightsRef.current = { key: resetKey, values: nextMeasurements }
@@ -622,7 +670,7 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
     } else {
       window.requestAnimationFrame(updateHeight)
     }
-  }, [enabled, resetKey])
+  }, [enabled, estimatedRowHeight, resetKey])
 
   useEffect(() => () => {
     observers.current.forEach((observer) => observer.disconnect())
@@ -652,6 +700,7 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
         before: offsets[start] ?? 0,
         after: Math.max(0, (offsets[total] ?? 0) - (offsets[end] ?? 0)),
       }
+      scrollStateRef.current = { element: scroller, firstVisible }
       setRange((current) => {
         if (
           current.key === nextRange.key &&
@@ -677,6 +726,9 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
       if (frame) window.cancelAnimationFrame(frame)
       scroller.removeEventListener('scroll', scheduleUpdate)
       window.removeEventListener('resize', scheduleUpdate)
+      if (scrollStateRef.current.element === scroller) {
+        scrollStateRef.current = { element: null, firstVisible: 0 }
+      }
     }
   }, [containerElement, enabled, offsets, resetKey, total])
 
@@ -693,6 +745,58 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
     enabled,
     measureVirtualItem,
   ] as const
+}
+
+function useResultGridColumns(
+  fullscreen: boolean,
+  mode: Exclude<ResultDisplayMode, 'auto'>,
+  density: ResultDensity,
+) {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null)
+  const [columns, setColumns] = useState(() => resultGridColumnCount(
+    fullscreen,
+    mode,
+    density,
+    initialResultGridWidth(fullscreen),
+  ))
+
+  useLayoutEffect(() => {
+    if (!container) return
+    const update = () => {
+      const next = resultGridColumnCount(fullscreen, mode, density, container.clientWidth)
+      setColumns((current) => current === next ? current : next)
+    }
+    update()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(update)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [container, density, fullscreen, mode])
+
+  return [setContainer, columns] as const
+}
+
+function initialResultGridWidth(fullscreen: boolean) {
+  if (!fullscreen || typeof window === 'undefined') return 0
+  return Math.min(1480, Math.max(0, window.innerWidth - 96))
+}
+
+function resultGridColumnCount(
+  fullscreen: boolean,
+  mode: Exclude<ResultDisplayMode, 'auto'>,
+  density: ResultDensity,
+  width: number,
+) {
+  if (!fullscreen || mode !== 'card' || width <= 0) return 1
+  const minWidth = density === 'compact' ? 320 : density === 'presentation' ? 720 : density === 'comfortable' ? 520 : 440
+  const gap = density === 'compact' ? 8 : density === 'presentation' ? 22 : density === 'comfortable' ? 18 : 14
+  return Math.max(1, Math.min(4, Math.floor((width + gap) / (minWidth + gap))))
+}
+
+function chunkResultRows<T>(items: T[], columns: number) {
+  const rows: T[][] = []
+  for (let index = 0; index < items.length; index += columns) rows.push(items.slice(index, index + columns))
+  return rows
 }
 
 function initialVirtualRange(total: number, estimatedRowHeight: number, enabled: boolean) {

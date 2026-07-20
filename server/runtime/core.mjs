@@ -7,6 +7,7 @@ import {
   loadSettings,
   normalizeDesiredRetention,
   normalizeMemoryAlgorithmMode,
+  saveQuoteSpotlightPreference,
   saveSettingsToDb,
 } from '../db/settings.mjs'
 import { generateRandomSelection } from '../random-engine.mjs'
@@ -1415,15 +1416,16 @@ async function restoreBackupData(conn, backup, options = {}) {
       await conn.execute(
         `
         INSERT INTO generation_presets
-          (name, count_requested, allow_repeat, output_format, output_template, include_index)
+          (name, count_requested, allow_repeat, output_format, output_template, include_index, source_scope_json)
         VALUES
-          (?, ?, ?, ?, ?, ?)
+          (?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE
           count_requested = VALUES(count_requested),
           allow_repeat = VALUES(allow_repeat),
           output_format = VALUES(output_format),
           output_template = VALUES(output_template),
-          include_index = VALUES(include_index)
+          include_index = VALUES(include_index),
+          source_scope_json = VALUES(source_scope_json)
         `,
         [
           name,
@@ -1432,6 +1434,7 @@ async function restoreBackupData(conn, backup, options = {}) {
           preset.outputFormat || 'lines',
           preset.outputTemplate || '',
           preset.includeIndex ? 1 : 0,
+          preset.sourceScope ? JSON.stringify(preset.sourceScope) : null,
         ],
       )
     }
@@ -1847,6 +1850,7 @@ export function createServerCommandContext() {
   runMediaConsistencyCheck,
   saveBackgroundAsset,
   saveMaterialAsset,
+  saveQuoteSpotlightPreference,
   saveSettingsToDb,
   sha256,
   softDeleteRows,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import appSource from './App.tsx?raw'
+import generatorSource from './modules/generatorInspector.tsx?raw'
 import historySource from './modules/historyPanel.tsx?raw'
 import identitySource from './modules/workspaceIdentity.tsx?raw'
 import materialWorkspaceSource from './modules/materialLibraryWorkspace.tsx?raw'
@@ -87,11 +88,12 @@ describe('visual system contract', () => {
     expect(identitySource).toContain('? <h1>{title}</h1>')
     expect(identitySource).toContain(': <><h1>{heading ?? workspaceRegistration(module).label}</h1>')
 
-    expect(appSource).toContain('module="generator"')
+    expect(appSource).toContain('<GeneratorWorkspaceOverview')
+    expect(generatorSource).toContain('module="generator"')
     expect(materialWorkspaceSource).toContain('module="materials"')
     expect(historySource).toContain('module="history"')
     expect(memoryWorkspaceSource).toContain('module="memory"')
-    expect(appSource.match(/<WorkspacePageOverview/g)).toHaveLength(1)
+    expect(generatorSource.match(/<WorkspacePageOverview/g)).toHaveLength(1)
     expect(materialWorkspaceSource).toContain('<WorkspacePageOverview')
     expect(historySource).toContain('<WorkspacePageOverview')
     expect(memoryWorkspaceSource).toContain('<WorkspacePageOverview')

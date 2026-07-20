@@ -17,17 +17,18 @@ export function createRandomRepository(ctx) {
     async generate_random_selection(payload = {}) {
       if (!payload || typeof payload !== 'object') payload = {}
       const rule = normalizeRandomRulePayload(payload.rule)
-      const requestedGroupIds = Array.isArray(payload.groupIds)
-        ? [...new Set(payload.groupIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
-        : []
-      const requestedGroupId = Number(payload.groupId)
 
       return withConfiguredConn(async (conn) => {
+        const requestedSource = await resolveRequestedSource(conn, payload)
+        const requestedGroupIds = requestedSource.groupIds
+        const requestedGroupId = requestedSource.groupId
         const candidateLimit = randomCandidateLimit(rule)
         let items
         let resolvedGroupId = null
-        if (requestedGroupIds.length) {
-          items = await loadItemsForGroups(conn, requestedGroupIds, { limit: candidateLimit, randomCandidate: true, seed: rule.seed })
+        if (requestedSource.multi) {
+          items = requestedGroupIds.length
+            ? await loadItemsForGroups(conn, requestedGroupIds, { limit: candidateLimit, randomCandidate: true, seed: rule.seed })
+            : []
         } else {
           const settings = await loadSettings(conn)
           const groupId = Number.isFinite(requestedGroupId) && requestedGroupId > 0
@@ -63,6 +64,42 @@ export function createRandomRepository(ctx) {
   return {
     ...randomCommands,
   }
+}
+
+async function resolveRequestedSource(conn, payload) {
+  const source = payload.source && typeof payload.source === 'object' ? payload.source : null
+  if (source?.kind === 'category') {
+    const categoryId = Number(source.categoryId)
+    const normalizedCategoryId = Number.isFinite(categoryId) && categoryId > 0 ? categoryId : null
+    const [rows] = await conn.query(
+      `SELECT id
+       FROM material_groups
+       WHERE deleted_at IS NULL
+         AND archived = 0
+         AND ((category_id = ?) OR (category_id IS NULL AND ? IS NULL))
+       ORDER BY sort_order ASC, id ASC`,
+      [normalizedCategoryId, normalizedCategoryId],
+    )
+    return { groupId: null, groupIds: rows.map((row) => Number(row.id)), multi: true }
+  }
+  if (source?.kind === 'custom') {
+    return { groupId: null, groupIds: normalizedGroupIds(source.groupIds), multi: true }
+  }
+  if (source?.kind === 'group') {
+    return { groupId: Number(source.groupId), groupIds: [], multi: false }
+  }
+  const legacyGroupIds = normalizedGroupIds(payload.groupIds)
+  return {
+    groupId: Number(payload.groupId),
+    groupIds: legacyGroupIds,
+    multi: legacyGroupIds.length > 0,
+  }
+}
+
+function normalizedGroupIds(value) {
+  return Array.isArray(value)
+    ? [...new Set(value.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+    : []
 }
 
 function randomCandidateLimit(rule) {

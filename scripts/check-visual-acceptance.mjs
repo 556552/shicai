@@ -23,6 +23,7 @@ const sources = {
   dialogA11y: file('src/modules/dialogA11y.ts'),
   documentImport: file('src/DocumentImportDialog.tsx'),
   historyPanel: file('src/modules/historyPanel.tsx'),
+  generatorInspector: file('src/modules/generatorInspector.tsx'),
   materialLibraryWorkspace: file('src/modules/materialLibraryWorkspace.tsx'),
   memoryWorkspace: file('src/modules/memoryWorkspace.tsx'),
   backgroundsWorkspacePage: file('src/modules/backgroundsWorkspacePage.tsx'),
@@ -136,6 +137,7 @@ const workspacePages = [
 ]
 const workspacePageSources = [
   sources.app,
+  sources.generatorInspector,
   sources.historyPanel,
   sources.materialLibraryWorkspace,
   sources.backgroundsWorkspacePage,
@@ -323,7 +325,7 @@ check(
   '禁用主操作语义',
   blocksFor('.generate-button:disabled').some(
     (block) => /opacity:\s*1/.test(block) && /background:\s*var\(--apple-control\)/.test(block),
-  ) && includesAll(sources.app, ['label: \'下一步\'', "value: '添加素材'"]),
+  ) && includesAll(sources.generatorInspector, ['label: \'下一步\'', "value: '选择可用范围'"]),
   '不可执行的生成按钮必须回归中性，无素材摘要必须给出恢复动作',
 )
 check(
