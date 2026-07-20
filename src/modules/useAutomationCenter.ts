@@ -10,6 +10,7 @@ import {
   type AutomationTaskKind,
   type AutomationTaskPatch,
 } from './automationTypes'
+import { LIBRARY_NOT_READY } from './readinessCopy'
 import { errorMessage } from './appSupport'
 
 const AUTOMATION_STORAGE_KEY = 'random-token-studio-automation-center'
@@ -99,7 +100,7 @@ export function useAutomationCenter(
     const task = stateRef.current.tasks[kind]
     if (!task || runningRef.current.has(kind)) return false
     if (!statusOkRef.current) {
-      const message = '数据库未连接，自动化任务未执行'
+      const message = `${LIBRARY_NOT_READY}，自动化任务未执行`
       patchTask(kind, {
         lastRunAt: new Date().toISOString(),
         lastStatus: 'error',

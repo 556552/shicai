@@ -1,6 +1,7 @@
 import { Command, Copy, Layers, Moon, Quote, RefreshCw, Settings, Shuffle, Sparkles, Upload } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { WorkspaceIcon } from './workspaceIdentity'
+import { LIBRARY_NOT_READY } from './readinessCopy'
 import {
   DEFAULT_WORKSPACE_MODULE_ORDER,
   WORKSPACE_MODULE_REGISTRY,
@@ -132,7 +133,7 @@ function normalizeCommandModuleOrder(order?: CommandWorkspaceModule[]) {
 }
 
 export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItemsOptions): CommandPaletteItem[] {
-  const blockedReason = !options.statusOk ? '数据库未连接' : options.busy ? '正在执行其他操作' : ''
+  const blockedReason = !options.statusOk ? LIBRARY_NOT_READY : options.busy ? '正在执行其他操作' : ''
   const workspaceMeta = workspaceCommandMeta(options)
   const shortcutModules = normalizeCommandModuleOrder(options.moduleOrder)
     .filter((module) => workspaceModuleAllowed(module, options.permissions))

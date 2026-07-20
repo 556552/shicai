@@ -128,6 +128,9 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
+    // 安全边界（仅 bookmark_save）：仅当请求携带作用域为 bookmark_save 的有效访问令牌时，
+    // 才把请求 Origin 反射为允许的 CORS 来源。这是书签跨源保存的有意取舍——
+    // 第三方站点只有在用户已认证且令牌暴露给该源时才能读取响应；其余命令一律走同源校验。
     const bookmarkToken = isBookmarkSave ? requestHeaderAccessToken(req) : ''
     const bookmarkOriginAllowed =
       req.method === 'POST' &&

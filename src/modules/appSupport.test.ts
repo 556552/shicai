@@ -5,6 +5,7 @@ import {
   displayConfigStringList,
   displayFieldSourceDetail,
   editableDisplayConfig,
+  errorMessage,
   formatFieldMappings,
   formatFileSize,
   formatQuoteSaveNotice,
@@ -199,5 +200,22 @@ describe('app support random helpers', () => {
 
     expect(mergeImportReportSessionFromList(fullSession, [])).toBe(fullSession)
     expect(mergeImportReportSessionFromList(fullSession, [listPreview])?.items).toHaveLength(3)
+  })
+})
+
+describe('errorMessage', () => {
+  it('maps connection failures to driver-neutral library language without leaking MySQL/credentials', () => {
+    const mapped = errorMessage(new Error('connect ECONNREFUSED 127.0.0.1:3306'))
+    expect(mapped).toBe('素材库暂时无法连接，请稍后重试或在系统设置检查连接')
+    expect(mapped).not.toMatch(/MySQL|数据库|地址|账号|密码/)
+  })
+
+  it('keeps the access-session expiry message', () => {
+    expect(errorMessage(new Error('登录已过期'))).toBe('登录已过期，请重新输入访问密码')
+  })
+
+  it('passes through unknown messages and falls back for empty input', () => {
+    expect(errorMessage(new Error('自定义失败原因'))).toBe('自定义失败原因')
+    expect(errorMessage(null)).toBe('操作失败')
   })
 })

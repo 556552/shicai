@@ -93,7 +93,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
         <span className="eyebrow">统计报表</span>
         <strong>增长、命中与复习表现</strong>
         <small>
-          {report ? `最近 ${report.rangeDays} 天，生成于 ${formatDateTime(report.generatedAt)}` : '按当前 MySQL 数据实时聚合。'}
+          {report ? `最近 ${report.rangeDays} 天，生成于 ${formatDateTime(report.generatedAt)}` : '按当前素材库数据实时聚合。'}
         </small>
       </div>
 
@@ -118,7 +118,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
       {!statusOk ? (
         <div className="analytics-empty-state">
           <Database size={18} />
-          <span>数据库连接后可查看统计报表。</span>
+          <span>素材库就绪后可查看统计报表。</span>
         </div>
       ) : error ? (
         <div className="analytics-empty-state warning">

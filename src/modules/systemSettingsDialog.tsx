@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Database, FileText, Monitor, Moon, QrCode, RefreshCw, RotateCcw, Settings, Sun, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import qrcode from 'qrcode-generator'
+import DOMPurify from 'dompurify'
 import type {
   DataDiagnostics,
   DbConfig,
@@ -44,7 +45,13 @@ function mobileAccessQrSvg(value: string) {
     const qr = qrcode(0, 'M')
     qr.addData(value)
     qr.make()
-    return qr.createSvgTag({ scalable: true, margin: 2, cellSize: 4 })
+    const svg = qr.createSvgTag({ scalable: true, margin: 2, cellSize: 4 })
+    // 二维码取自本机地址，仍按展示层同一策略消毒，纵深防御一致。
+    return DOMPurify.sanitize(svg, {
+      USE_PROFILES: { svg: true, svgFilters: true },
+      FORBID_TAGS: ['script', 'foreignObject'],
+      FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'style'],
+    })
   } catch {
     return ''
   }

@@ -6,16 +6,24 @@ import type { RandomSelection } from '../randomEngine'
 import type { MaterialAsset, MediaHistoryPayload, ResultDensity, ResultPayloadMeta } from '../resultTypes'
 import {
   MEDIA_RESULT_PAGE_SIZE,
+  SAMPLE_TEXT,
   dateStamp,
   formatFileSize,
+  readSmartSeparatorSettings,
+  type ComplexMaterialDraft,
   type GenerationRuleSnapshot,
   type HistoryQueryPayload,
+  type MaterialInputMode,
   type MaterialItem,
   type MaterialDetail,
   type MaterialQueryPayload,
   type MaterialVersionEntry,
   type MaterialVersionSnapshot,
+  type QuoteSortMode,
+  type QuoteStatusFilter,
   type ResultSource,
+  type SmartSeparatorPreviewState,
+  type SmartSeparatorSettings,
   resultPayloadFromSelections,
 } from './appSupport'
 import type { BackgroundQueryPayload } from './backgrounds'
@@ -105,6 +113,50 @@ export type AdvancedRandomState = {
   recentHistoryExcludeCount: number
 }
 
+export type QuoteWorkspaceState = {
+  quoteManagerOpen: boolean
+  selectedQuoteGroupId: number | null
+  newQuoteGroupName: string
+  renamingQuoteGroupId: number | null
+  renameQuoteGroupValue: string
+  quoteInput: string
+  quoteSearchTerm: string
+  quoteStatusFilter: QuoteStatusFilter
+  quoteTagFilter: string
+  quoteSortMode: QuoteSortMode
+  currentQuoteId: number | null
+  editingQuoteId: number | null
+  editingQuoteValue: string
+  editingQuoteWeight: number
+}
+
+export type ComplexEditorState = {
+  complexEditorItem: MaterialItem | null
+  complexEditorAssets: MaterialAsset[]
+  complexEditorNewImages: File[]
+  complexEditorTitle: string
+  complexEditorText: string
+  complexEditorEnabled: boolean
+  complexEditorWeight: number
+  complexEditorLoading: boolean
+  isDraggingEditorImages: boolean
+}
+
+export type MaterialComposerState = {
+  materialInputMode: MaterialInputMode
+  bulkInput: string
+  complexTitle: string
+  complexText: string
+  smartSeparatorSettings: SmartSeparatorSettings
+  complexSeparator: string
+  smartSeparatorPreview: SmartSeparatorPreviewState | null
+  complexImages: File[]
+  complexDrafts: ComplexMaterialDraft[]
+  documentImportOpen: boolean
+  expandedComplexDraftIds: Set<string>
+  isDraggingImages: boolean
+}
+
 export type ResultDraftState = {
   resultRows: ResultDraftRow[]
   resultEditMode: boolean
@@ -155,6 +207,53 @@ export const DEFAULT_ADVANCED_RANDOM_STATE: AdvancedRandomState = {
   randomTagQuotaText: '',
   randomTypeQuotaText: '',
   recentHistoryExcludeCount: 0,
+}
+
+export const DEFAULT_QUOTE_WORKSPACE_STATE: QuoteWorkspaceState = {
+  quoteManagerOpen: false,
+  selectedQuoteGroupId: null,
+  newQuoteGroupName: '',
+  renamingQuoteGroupId: null,
+  renameQuoteGroupValue: '',
+  quoteInput: '',
+  quoteSearchTerm: '',
+  quoteStatusFilter: 'all',
+  quoteTagFilter: '',
+  quoteSortMode: 'updated_desc',
+  currentQuoteId: null,
+  editingQuoteId: null,
+  editingQuoteValue: '',
+  editingQuoteWeight: 1,
+}
+
+export const DEFAULT_COMPLEX_EDITOR_STATE: ComplexEditorState = {
+  complexEditorItem: null,
+  complexEditorAssets: [],
+  complexEditorNewImages: [],
+  complexEditorTitle: '',
+  complexEditorText: '',
+  complexEditorEnabled: true,
+  complexEditorWeight: 1,
+  complexEditorLoading: false,
+  isDraggingEditorImages: false,
+}
+
+export function createDefaultMaterialComposerState(): MaterialComposerState {
+  const smartSeparatorSettings = readSmartSeparatorSettings()
+  return {
+    materialInputMode: 'lines',
+    bulkInput: SAMPLE_TEXT,
+    complexTitle: '',
+    complexText: '',
+    smartSeparatorSettings,
+    complexSeparator: smartSeparatorSettings.separator,
+    smartSeparatorPreview: null,
+    complexImages: [],
+    complexDrafts: [],
+    documentImportOpen: false,
+    expandedComplexDraftIds: new Set<string>(),
+    isDraggingImages: false,
+  }
 }
 
 export const DEFAULT_RESULT_DRAFT_STATE: ResultDraftState = {
@@ -247,6 +346,145 @@ export function useAdvancedRandomState() {
   }
 }
 
+export function useQuoteWorkspaceState() {
+  const [quoteWorkspaceState, dispatchQuoteWorkspaceState] = useReducer(
+    objectStateReducer<QuoteWorkspaceState>,
+    DEFAULT_QUOTE_WORKSPACE_STATE,
+  )
+  const setQuoteManagerOpen = useCallback((value: StateUpdate<QuoteWorkspaceState['quoteManagerOpen']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'quoteManagerOpen', value), [])
+  const setSelectedQuoteGroupId = useCallback((value: StateUpdate<QuoteWorkspaceState['selectedQuoteGroupId']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'selectedQuoteGroupId', value), [])
+  const setNewQuoteGroupName = useCallback((value: StateUpdate<QuoteWorkspaceState['newQuoteGroupName']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'newQuoteGroupName', value), [])
+  const setRenamingQuoteGroupId = useCallback((value: StateUpdate<QuoteWorkspaceState['renamingQuoteGroupId']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'renamingQuoteGroupId', value), [])
+  const setRenameQuoteGroupValue = useCallback((value: StateUpdate<QuoteWorkspaceState['renameQuoteGroupValue']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'renameQuoteGroupValue', value), [])
+  const setQuoteInput = useCallback((value: StateUpdate<QuoteWorkspaceState['quoteInput']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'quoteInput', value), [])
+  const setQuoteSearchTerm = useCallback((value: StateUpdate<QuoteWorkspaceState['quoteSearchTerm']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'quoteSearchTerm', value), [])
+  const setQuoteStatusFilter = useCallback((value: StateUpdate<QuoteWorkspaceState['quoteStatusFilter']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'quoteStatusFilter', value), [])
+  const setQuoteTagFilter = useCallback((value: StateUpdate<QuoteWorkspaceState['quoteTagFilter']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'quoteTagFilter', value), [])
+  const setQuoteSortMode = useCallback((value: StateUpdate<QuoteWorkspaceState['quoteSortMode']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'quoteSortMode', value), [])
+  const setCurrentQuoteId = useCallback((value: StateUpdate<QuoteWorkspaceState['currentQuoteId']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'currentQuoteId', value), [])
+  const setEditingQuoteId = useCallback((value: StateUpdate<QuoteWorkspaceState['editingQuoteId']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'editingQuoteId', value), [])
+  const setEditingQuoteValue = useCallback((value: StateUpdate<QuoteWorkspaceState['editingQuoteValue']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'editingQuoteValue', value), [])
+  const setEditingQuoteWeight = useCallback((value: StateUpdate<QuoteWorkspaceState['editingQuoteWeight']>) =>
+    updateObjectState(dispatchQuoteWorkspaceState, 'editingQuoteWeight', value), [])
+  return {
+    quoteWorkspaceState,
+    ...quoteWorkspaceState,
+    setQuoteManagerOpen,
+    setSelectedQuoteGroupId,
+    setNewQuoteGroupName,
+    setRenamingQuoteGroupId,
+    setRenameQuoteGroupValue,
+    setQuoteInput,
+    setQuoteSearchTerm,
+    setQuoteStatusFilter,
+    setQuoteTagFilter,
+    setQuoteSortMode,
+    setCurrentQuoteId,
+    setEditingQuoteId,
+    setEditingQuoteValue,
+    setEditingQuoteWeight,
+  }
+}
+
+export function useComplexEditorState() {
+  const [complexEditorState, dispatchComplexEditorState] = useReducer(
+    objectStateReducer<ComplexEditorState>,
+    DEFAULT_COMPLEX_EDITOR_STATE,
+  )
+  const setComplexEditorItem = useCallback((value: StateUpdate<ComplexEditorState['complexEditorItem']>) =>
+    updateObjectState(dispatchComplexEditorState, 'complexEditorItem', value), [])
+  const setComplexEditorAssets = useCallback((value: StateUpdate<ComplexEditorState['complexEditorAssets']>) =>
+    updateObjectState(dispatchComplexEditorState, 'complexEditorAssets', value), [])
+  const setComplexEditorNewImages = useCallback((value: StateUpdate<ComplexEditorState['complexEditorNewImages']>) =>
+    updateObjectState(dispatchComplexEditorState, 'complexEditorNewImages', value), [])
+  const setComplexEditorTitle = useCallback((value: StateUpdate<ComplexEditorState['complexEditorTitle']>) =>
+    updateObjectState(dispatchComplexEditorState, 'complexEditorTitle', value), [])
+  const setComplexEditorText = useCallback((value: StateUpdate<ComplexEditorState['complexEditorText']>) =>
+    updateObjectState(dispatchComplexEditorState, 'complexEditorText', value), [])
+  const setComplexEditorEnabled = useCallback((value: StateUpdate<ComplexEditorState['complexEditorEnabled']>) =>
+    updateObjectState(dispatchComplexEditorState, 'complexEditorEnabled', value), [])
+  const setComplexEditorWeight = useCallback((value: StateUpdate<ComplexEditorState['complexEditorWeight']>) =>
+    updateObjectState(dispatchComplexEditorState, 'complexEditorWeight', value), [])
+  const setComplexEditorLoading = useCallback((value: StateUpdate<ComplexEditorState['complexEditorLoading']>) =>
+    updateObjectState(dispatchComplexEditorState, 'complexEditorLoading', value), [])
+  const setIsDraggingEditorImages = useCallback((value: StateUpdate<ComplexEditorState['isDraggingEditorImages']>) =>
+    updateObjectState(dispatchComplexEditorState, 'isDraggingEditorImages', value), [])
+  return {
+    complexEditorState,
+    ...complexEditorState,
+    setComplexEditorItem,
+    setComplexEditorAssets,
+    setComplexEditorNewImages,
+    setComplexEditorTitle,
+    setComplexEditorText,
+    setComplexEditorEnabled,
+    setComplexEditorWeight,
+    setComplexEditorLoading,
+    setIsDraggingEditorImages,
+  }
+}
+
+export function useMaterialComposerState() {
+  const [materialComposerState, dispatchMaterialComposerState] = useReducer(
+    objectStateReducer<MaterialComposerState>,
+    null,
+    createDefaultMaterialComposerState,
+  )
+  const setMaterialInputMode = useCallback((value: StateUpdate<MaterialComposerState['materialInputMode']>) =>
+    updateObjectState(dispatchMaterialComposerState, 'materialInputMode', value), [])
+  const setBulkInput = useCallback((value: StateUpdate<MaterialComposerState['bulkInput']>) =>
+    updateObjectState(dispatchMaterialComposerState, 'bulkInput', value), [])
+  const setComplexTitle = useCallback((value: StateUpdate<MaterialComposerState['complexTitle']>) =>
+    updateObjectState(dispatchMaterialComposerState, 'complexTitle', value), [])
+  const setComplexText = useCallback((value: StateUpdate<MaterialComposerState['complexText']>) =>
+    updateObjectState(dispatchMaterialComposerState, 'complexText', value), [])
+  const setSmartSeparatorSettings = useCallback((value: StateUpdate<MaterialComposerState['smartSeparatorSettings']>) =>
+    updateObjectState(dispatchMaterialComposerState, 'smartSeparatorSettings', value), [])
+  const setComplexSeparator = useCallback((value: StateUpdate<MaterialComposerState['complexSeparator']>) =>
+    updateObjectState(dispatchMaterialComposerState, 'complexSeparator', value), [])
+  const setSmartSeparatorPreview = useCallback((value: StateUpdate<MaterialComposerState['smartSeparatorPreview']>) =>
+    updateObjectState(dispatchMaterialComposerState, 'smartSeparatorPreview', value), [])
+  const setComplexImages = useCallback((value: StateUpdate<MaterialComposerState['complexImages']>) =>
+    updateObjectState(dispatchMaterialComposerState, 'complexImages', value), [])
+  const setComplexDrafts = useCallback((value: StateUpdate<MaterialComposerState['complexDrafts']>) =>
+    updateObjectState(dispatchMaterialComposerState, 'complexDrafts', value), [])
+  const setDocumentImportOpen = useCallback((value: StateUpdate<MaterialComposerState['documentImportOpen']>) =>
+    updateObjectState(dispatchMaterialComposerState, 'documentImportOpen', value), [])
+  const setExpandedComplexDraftIds = useCallback((value: StateUpdate<MaterialComposerState['expandedComplexDraftIds']>) =>
+    updateObjectState(dispatchMaterialComposerState, 'expandedComplexDraftIds', value), [])
+  const setIsDraggingImages = useCallback((value: StateUpdate<MaterialComposerState['isDraggingImages']>) =>
+    updateObjectState(dispatchMaterialComposerState, 'isDraggingImages', value), [])
+  return {
+    materialComposerState,
+    ...materialComposerState,
+    setMaterialInputMode,
+    setBulkInput,
+    setComplexTitle,
+    setComplexText,
+    setSmartSeparatorSettings,
+    setComplexSeparator,
+    setSmartSeparatorPreview,
+    setComplexImages,
+    setComplexDrafts,
+    setDocumentImportOpen,
+    setExpandedComplexDraftIds,
+    setIsDraggingImages,
+  }
+}
+
 export function useResultDraftState() {
   const [resultDraftState, dispatchResultDraftState] = useReducer(
     objectStateReducer<ResultDraftState>,
@@ -297,6 +535,65 @@ export function useResultDraftState() {
     setResultSource,
     setResultDensity,
     setResultDisplayMode,
+  }
+}
+
+export type MaterialBatchState = {
+  selectedItemIds: Set<number>
+  moveTargetGroupId: number | null
+  mergeTargetGroupId: number | null
+  batchTagValue: string
+  batchReplaceFind: string
+  batchReplaceValue: string
+  batchWeightValue: string
+  moveNewGroupName: string
+}
+
+function createDefaultMaterialBatchState(): MaterialBatchState {
+  return {
+    selectedItemIds: new Set(),
+    moveTargetGroupId: null,
+    mergeTargetGroupId: null,
+    batchTagValue: '',
+    batchReplaceFind: '',
+    batchReplaceValue: '',
+    batchWeightValue: '1',
+    moveNewGroupName: '',
+  }
+}
+
+export function useMaterialBatchState() {
+  const [materialBatchState, dispatchMaterialBatchState] = useReducer(
+    objectStateReducer<MaterialBatchState>,
+    undefined,
+    createDefaultMaterialBatchState,
+  )
+  const setSelectedItemIds = useCallback((value: StateUpdate<MaterialBatchState['selectedItemIds']>) =>
+    updateObjectState(dispatchMaterialBatchState, 'selectedItemIds', value), [])
+  const setMoveTargetGroupId = useCallback((value: StateUpdate<MaterialBatchState['moveTargetGroupId']>) =>
+    updateObjectState(dispatchMaterialBatchState, 'moveTargetGroupId', value), [])
+  const setMergeTargetGroupId = useCallback((value: StateUpdate<MaterialBatchState['mergeTargetGroupId']>) =>
+    updateObjectState(dispatchMaterialBatchState, 'mergeTargetGroupId', value), [])
+  const setBatchTagValue = useCallback((value: StateUpdate<MaterialBatchState['batchTagValue']>) =>
+    updateObjectState(dispatchMaterialBatchState, 'batchTagValue', value), [])
+  const setBatchReplaceFind = useCallback((value: StateUpdate<MaterialBatchState['batchReplaceFind']>) =>
+    updateObjectState(dispatchMaterialBatchState, 'batchReplaceFind', value), [])
+  const setBatchReplaceValue = useCallback((value: StateUpdate<MaterialBatchState['batchReplaceValue']>) =>
+    updateObjectState(dispatchMaterialBatchState, 'batchReplaceValue', value), [])
+  const setBatchWeightValue = useCallback((value: StateUpdate<MaterialBatchState['batchWeightValue']>) =>
+    updateObjectState(dispatchMaterialBatchState, 'batchWeightValue', value), [])
+  const setMoveNewGroupName = useCallback((value: StateUpdate<MaterialBatchState['moveNewGroupName']>) =>
+    updateObjectState(dispatchMaterialBatchState, 'moveNewGroupName', value), [])
+  return {
+    ...materialBatchState,
+    setSelectedItemIds,
+    setMoveTargetGroupId,
+    setMergeTargetGroupId,
+    setBatchTagValue,
+    setBatchReplaceFind,
+    setBatchReplaceValue,
+    setBatchWeightValue,
+    setMoveNewGroupName,
   }
 }
 

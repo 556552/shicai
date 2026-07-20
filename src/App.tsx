@@ -118,6 +118,9 @@ import {
   Workspace
 } from './ui/native'
 import { useDialogA11y } from './modules/dialogA11y'
+import { LIBRARY_NOT_READY_NOTICE, LIBRARY_READY } from './modules/readinessCopy'
+import { useLibraryBootstrap } from './modules/useLibraryBootstrap'
+import { SystemSettingsLoadingDialog } from './modules/systemSettingsLoadingDialog'
 import { DeferredDialogLoading } from './modules/deferredDialogLoading'
 import type { MaterialDetailMode } from './modules/materialDetailDialog'
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
@@ -134,7 +137,6 @@ import {
 } from './displayEngine'
 import {
   type ImageViewerState,
-  type MaterialAsset,
   type PreviewImage,
   type ResultDensity,
   type ResultPayloadMeta,
@@ -260,7 +262,6 @@ import {
   parseMaterialLines,
   previewImagesFromAssets,
   randomId,
-  readSmartSeparatorSettings,
   readStoredBoolean,
   readStoredNumberSet,
   rememberMaterialDetail,
@@ -342,6 +343,10 @@ import {
   positiveQuotaEntries,
   resultDraftRowsFromSelections,
   useAdvancedRandomState,
+  useComplexEditorState,
+  useMaterialBatchState,
+  useMaterialComposerState,
+  useQuoteWorkspaceState,
   useResultDraftState,
   validateBrowserBackupRestoreFiles,
   type RandomQuotaRule,
@@ -368,7 +373,6 @@ import type {
   BackgroundAssetPatch,
   BackgroundAssetSummary,
   BackgroundQueryPayload,
-  ComplexMaterialDraft,
   ComplexSaveDraft,
   ConfirmAction,
   DataDiagnostics,
@@ -390,7 +394,6 @@ import type {
   MaterialDetailViewer,
   MaterialGroup,
   MaterialQueryPayload,
-  MaterialInputMode,
   MaterialItem,
   MaterialItemMetaPatch,
   MaterialSortMode,
@@ -410,10 +413,7 @@ import type {
   RandomSimulationRow,
   RandomStatsRow,
   RecycleEntry,
-  QuoteSortMode,
-  QuoteStatusFilter,
   ServerOpsStatus,
-  SmartSeparatorPreviewState,
   SmartSeparatorSettings,
   AutoTagRuleDraft,
   TagCenterQuery,
@@ -484,22 +484,6 @@ const SystemSettingsDialog = lazy(async () => {
   return { default: module.SystemSettingsDialog }
 })
 
-function SystemSettingsLoadingDialog({ onReady }: { onReady: () => void }) {
-  useEffect(() => () => { window.setTimeout(onReady, 0) }, [onReady])
-  return (
-    <DialogPortal>
-      <section className="system-settings-overlay" role="dialog" aria-modal="true" aria-label="正在打开系统设置" aria-busy="true">
-        <div className="system-settings-drawer">
-          <section className="workspace-module-loading" role="status" aria-live="polite">
-            <Settings size={24} />
-            <span><strong>正在打开设置</strong><small>管理工具仅在需要时加载。</small></span>
-          </section>
-        </div>
-      </section>
-    </DialogPortal>
-  )
-}
-
 function App() {
   const [data, setData] = useState<AppData | null>(null)
   const [dbConfig, setDbConfig] = useState<DbConfig>(DEFAULT_DB_CONFIG)
@@ -518,41 +502,82 @@ function App() {
   const [pendingClearGroup, setPendingClearGroup] = useState<MaterialGroup | null>(null)
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
   const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
-  const [quoteManagerOpen, setQuoteManagerOpen] = useState(false)
-  const [selectedQuoteGroupId, setSelectedQuoteGroupId] = useState<number | null>(null)
-  const [newQuoteGroupName, setNewQuoteGroupName] = useState('')
-  const [renamingQuoteGroupId, setRenamingQuoteGroupId] = useState<number | null>(null)
-  const [renameQuoteGroupValue, setRenameQuoteGroupValue] = useState('')
-  const [quoteInput, setQuoteInput] = useState('')
-  const [quoteSearchTerm, setQuoteSearchTerm] = useState('')
-  const [quoteStatusFilter, setQuoteStatusFilter] = useState<QuoteStatusFilter>('all')
-  const [quoteTagFilter, setQuoteTagFilter] = useState('')
-  const [quoteSortMode, setQuoteSortMode] = useState<QuoteSortMode>('updated_desc')
-  const [currentQuoteId, setCurrentQuoteId] = useState<number | null>(null)
-  const [editingQuoteId, setEditingQuoteId] = useState<number | null>(null)
-  const [editingQuoteValue, setEditingQuoteValue] = useState('')
-  const [editingQuoteWeight, setEditingQuoteWeight] = useState(1)
-  const [materialInputMode, setMaterialInputMode] = useState<MaterialInputMode>('lines')
-  const [bulkInput, setBulkInput] = useState(SAMPLE_TEXT)
-  const [complexTitle, setComplexTitle] = useState('')
-  const [complexText, setComplexText] = useState('')
-  const [smartSeparatorSettings, setSmartSeparatorSettings] = useState<SmartSeparatorSettings>(() => readSmartSeparatorSettings())
-  const [complexSeparator, setComplexSeparator] = useState(() => smartSeparatorSettings.separator)
-  const [smartSeparatorPreview, setSmartSeparatorPreview] = useState<SmartSeparatorPreviewState | null>(null)
-  const [complexImages, setComplexImages] = useState<File[]>([])
-  const [complexDrafts, setComplexDrafts] = useState<ComplexMaterialDraft[]>([])
-  const [documentImportOpen, setDocumentImportOpen] = useState(false)
-  const [expandedComplexDraftIds, setExpandedComplexDraftIds] = useState<Set<string>>(() => new Set())
-  const [isDraggingImages, setIsDraggingImages] = useState(false)
-  const [complexEditorItem, setComplexEditorItem] = useState<MaterialItem | null>(null)
-  const [complexEditorAssets, setComplexEditorAssets] = useState<MaterialAsset[]>([])
-  const [complexEditorNewImages, setComplexEditorNewImages] = useState<File[]>([])
-  const [complexEditorTitle, setComplexEditorTitle] = useState('')
-  const [complexEditorText, setComplexEditorText] = useState('')
-  const [complexEditorEnabled, setComplexEditorEnabled] = useState(true)
-  const [complexEditorWeight, setComplexEditorWeight] = useState(1)
-  const [complexEditorLoading, setComplexEditorLoading] = useState(false)
-  const [isDraggingEditorImages, setIsDraggingEditorImages] = useState(false)
+  const {
+    quoteManagerOpen,
+    setQuoteManagerOpen,
+    selectedQuoteGroupId,
+    setSelectedQuoteGroupId,
+    newQuoteGroupName,
+    setNewQuoteGroupName,
+    renamingQuoteGroupId,
+    setRenamingQuoteGroupId,
+    renameQuoteGroupValue,
+    setRenameQuoteGroupValue,
+    quoteInput,
+    setQuoteInput,
+    quoteSearchTerm,
+    setQuoteSearchTerm,
+    quoteStatusFilter,
+    setQuoteStatusFilter,
+    quoteTagFilter,
+    setQuoteTagFilter,
+    quoteSortMode,
+    setQuoteSortMode,
+    currentQuoteId,
+    setCurrentQuoteId,
+    editingQuoteId,
+    setEditingQuoteId,
+    editingQuoteValue,
+    setEditingQuoteValue,
+    editingQuoteWeight,
+    setEditingQuoteWeight,
+  } = useQuoteWorkspaceState()
+  const {
+    materialInputMode,
+    setMaterialInputMode,
+    bulkInput,
+    setBulkInput,
+    complexTitle,
+    setComplexTitle,
+    complexText,
+    setComplexText,
+    smartSeparatorSettings,
+    setSmartSeparatorSettings,
+    complexSeparator,
+    setComplexSeparator,
+    smartSeparatorPreview,
+    setSmartSeparatorPreview,
+    complexImages,
+    setComplexImages,
+    complexDrafts,
+    setComplexDrafts,
+    documentImportOpen,
+    setDocumentImportOpen,
+    expandedComplexDraftIds,
+    setExpandedComplexDraftIds,
+    isDraggingImages,
+    setIsDraggingImages,
+  } = useMaterialComposerState()
+  const {
+    complexEditorItem,
+    setComplexEditorItem,
+    complexEditorAssets,
+    setComplexEditorAssets,
+    complexEditorNewImages,
+    setComplexEditorNewImages,
+    complexEditorTitle,
+    setComplexEditorTitle,
+    complexEditorText,
+    setComplexEditorText,
+    complexEditorEnabled,
+    setComplexEditorEnabled,
+    complexEditorWeight,
+    setComplexEditorWeight,
+    complexEditorLoading,
+    setComplexEditorLoading,
+    isDraggingEditorImages,
+    setIsDraggingEditorImages,
+  } = useComplexEditorState()
   const [materialDetailViewer, setMaterialDetailViewer] = useState<MaterialDetailViewer | null>(null)
   const [materialDetailExpandedKeys, setMaterialDetailExpandedKeys] = useState<Set<string>>(() => new Set())
   const [materialDetailVersionState, dispatchMaterialDetailVersion] = useReducer(
@@ -578,14 +603,24 @@ function App() {
   const [editingItemId, setEditingItemId] = useState<number | null>(null)
   const [editingValue, setEditingValue] = useState('')
   const [editingWeight, setEditingWeight] = useState(1)
-  const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(() => new Set())
-  const [moveTargetGroupId, setMoveTargetGroupId] = useState<number | null>(null)
-  const [mergeTargetGroupId, setMergeTargetGroupId] = useState<number | null>(null)
-  const [batchTagValue, setBatchTagValue] = useState('')
-  const [batchReplaceFind, setBatchReplaceFind] = useState('')
-  const [batchReplaceValue, setBatchReplaceValue] = useState('')
-  const [batchWeightValue, setBatchWeightValue] = useState('1')
-  const [moveNewGroupName, setMoveNewGroupName] = useState('')
+  const {
+    selectedItemIds,
+    setSelectedItemIds,
+    moveTargetGroupId,
+    setMoveTargetGroupId,
+    mergeTargetGroupId,
+    setMergeTargetGroupId,
+    batchTagValue,
+    setBatchTagValue,
+    batchReplaceFind,
+    setBatchReplaceFind,
+    batchReplaceValue,
+    setBatchReplaceValue,
+    batchWeightValue,
+    setBatchWeightValue,
+    moveNewGroupName,
+    setMoveNewGroupName,
+  } = useMaterialBatchState()
   const [lastSave, setLastSave] = useState<LastSave | null>(null)
   const [generationCount, setGenerationCount] = useState(100)
   const [generationProgress, setGenerationProgress] = useState<{
@@ -889,10 +924,10 @@ function App() {
       ? 'inspector'
       : documentImportTriggerRef.current?.closest('.workspace-module-page') ? 'main' : null
     setDocumentImportOpen(true)
-  }, [])
+  }, [setDocumentImportOpen])
   const closeDocumentImport = useCallback(() => {
     setDocumentImportOpen(false)
-  }, [])
+  }, [setDocumentImportOpen])
   const openBackgroundLibrary = useCallback(async (event?: ReactMouseEvent<HTMLElement>) => {
     backgroundLibraryTriggerRef.current = event?.currentTarget ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     try {
@@ -987,7 +1022,7 @@ function App() {
     loadedHistoryQueryKeyRef.current = defaultHistoryQueryKey(next.activeGroupId)
     setMaterialReloadKey((value) => value + 1)
     setHistoryReloadKey((value) => value + 1)
-  }, [setGroupQuotas, setResultDensity, setResultDisplayMode])
+  }, [setGroupQuotas, setResultDensity, setResultDisplayMode, setSelectedQuoteGroupId, setMergeTargetGroupId, setMoveNewGroupName, setMoveTargetGroupId, setSelectedItemIds, setBulkInput])
   const loadDataForGroup = useCallback(async (groupId: number | null) => {
     try {
       const next = await appBackend.loadAppData(groupId)
@@ -1041,13 +1076,13 @@ function App() {
       cancelled = true
     }
   }, [accessBackend, browserMode])
-  useEffect(() => {
-    if (accessState !== 'unlocked') return
-    const timer = window.setTimeout(() => {
-      loadDataForGroup(null)
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [accessState, loadDataForGroup])
+  const loadInitialData = useCallback(() => appBackend.loadAppData(null), [appBackend])
+  const { libraryBootstrapError, bootstrapLibrary } = useLibraryBootstrap({
+    accessUnlocked: accessState === 'unlocked',
+    hasData: Boolean(data),
+    load: loadInitialData,
+    applyData,
+  })
   useEffect(() => {
     const timer = window.setTimeout(() => setMaterialSearchQuery(searchTerm), 250)
     return () => window.clearTimeout(timer)
@@ -1067,7 +1102,7 @@ function App() {
     setExpandedComplexDraftIds(new Set())
     setIsDraggingImages(false)
     setComplexEditorItem(null)
-  }, [selectedGroupId])
+  }, [selectedGroupId, setComplexEditorItem, setComplexDrafts, setComplexImages, setComplexText, setComplexTitle, setExpandedComplexDraftIds, setIsDraggingImages])
   const closeMaterialLibraryDialog = useCallback(() => {
     if (busy) return
     setMaterialLibraryDialogOpen(false)
@@ -1084,7 +1119,7 @@ function App() {
     setComplexDrafts([])
     setExpandedComplexDraftIds(new Set())
     setIsDraggingImages(false)
-  }, [busy])
+  }, [busy, setBatchTagValue, setComplexDrafts, setComplexImages, setComplexText, setComplexTitle, setExpandedComplexDraftIds, setIsDraggingImages, setMaterialInputMode, setMoveTargetGroupId, setSelectedItemIds])
   const closeTopDialog = useCallback((root: HTMLElement) => {
     if (root.querySelector('.command-palette-dialog')) {
       setCommandPaletteOpen(false)
@@ -1201,6 +1236,20 @@ function App() {
     pendingBatchDeleteIds.length,
     pendingClearGroup,
     pendingDeleteGroup,
+    setComplexEditorAssets,
+    setComplexEditorEnabled,
+    setComplexEditorItem,
+    setComplexEditorLoading,
+    setComplexEditorNewImages,
+    setComplexEditorText,
+    setComplexEditorTitle,
+    setComplexEditorWeight,
+    setEditingQuoteId,
+    setEditingQuoteValue,
+    setEditingQuoteWeight,
+    setIsDraggingEditorImages,
+    setQuoteManagerOpen,
+    setSmartSeparatorPreview,
   ])
 
   useDialogA11y({
@@ -1845,7 +1894,7 @@ function App() {
     const nextQuoteId = (pinnedQuote ?? weightedPick(enabledQuoteItems)).id
     const timer = window.setTimeout(() => setCurrentQuoteId(nextQuoteId), 0)
     return () => window.clearTimeout(timer)
-  }, [currentQuoteId, enabledQuoteItems])
+  }, [currentQuoteId, enabledQuoteItems, setCurrentQuoteId])
 
   const statusOk = data?.status.ok ?? false
   const statusMessage = data?.status.message ?? '正在读取配置'
@@ -2188,7 +2237,7 @@ function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [data?.activeGroupId, data?.materialPage, materialBackend, materialQueryPayload, materialReloadKey, selectedGroupId, statusOk])
+  }, [data?.activeGroupId, data?.materialPage, materialBackend, materialQueryPayload, materialReloadKey, selectedGroupId, statusOk, setSelectedItemIds])
   useEffect(() => {
     if (!statusOk || activeWorkspaceModule !== 'history') return
     const queryKey = historyQueryKey(historyQueryPayload)
@@ -2619,7 +2668,7 @@ function App() {
     await runAction(async () => {
       const next = await appBackend.initializeDatabase(dbConfig)
       applyData(next)
-      setNotice('MySQL 已准备好')
+      setNotice(LIBRARY_READY)
     })
   }
   async function testDb() {
@@ -2809,7 +2858,7 @@ function App() {
 
   async function exportOpenCapability(format: OpenExportFormat) {
     if (!data) {
-      setNotice('请先初始化数据库')
+      setNotice(LIBRARY_NOT_READY_NOTICE)
       return
     }
     await runAction(async () => {
@@ -4912,7 +4961,7 @@ function App() {
   }
   async function loadRandomStats() {
     if (!statusOk) {
-      setNotice('请先连接数据库')
+      setNotice(LIBRARY_NOT_READY_NOTICE)
       return
     }
     setRandomStatsLoading(true)
@@ -4966,7 +5015,7 @@ function App() {
   }
   async function loadRandomSimulationItems() {
     if (useMixedGroups) {
-      if (!statusOk) throw new Error('请先连接数据库')
+      if (!statusOk) throw new Error(LIBRARY_NOT_READY_NOTICE)
       if (!activeMixedGroupIds.length) throw new Error('请至少设置一个素材库比例')
       return materialBackend.loadItemsForGroups(activeMixedGroupIds)
     }
@@ -5501,7 +5550,7 @@ function App() {
   // 中文注释：自动化任务只编排已有动作，避免生成、备份、导入和治理逻辑出现第二套实现。
   async function runAutomationTask(task: AutomationTaskConfig) {
     if (busy) return '当前正在执行其他操作，本轮自动化已跳过'
-    if (!statusOk) throw new Error('数据库未连接')
+    if (!statusOk) throw new Error(LIBRARY_NOT_READY_NOTICE)
 
     if (task.kind === 'generate') {
       await generate()
@@ -6276,7 +6325,7 @@ function App() {
         </div>
       </AppToolbar>
 
-      {!data ? <AppInitialLoading errorMessage={notice || undefined} onRetry={() => void refreshData()} /> : null}
+      {!data ? <AppInitialLoading errorMessage={libraryBootstrapError ?? undefined} onRetry={bootstrapLibrary} /> : null}
 
       {!isOnline ? (
         <div className="connection-banner offline" role="alert" aria-live="polite">

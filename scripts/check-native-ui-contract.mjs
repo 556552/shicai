@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, join, relative } from 'node:path'
+import ts from 'typescript'
 
 const ROOT = process.cwd()
 const SRC_ROOT = join(ROOT, 'src')
@@ -208,7 +209,156 @@ for (const absolute of listFiles(SRC_ROOT)) {
   }
 }
 
+function scanStylesheetWiring() {
+  // Enforce the documented contract by construction: every apple-*.css is EITHER aggregated by
+  // apple-system.css OR a whitelisted lazy split — never both (double load), never orphaned.
+  const lazySplitStylesheets = new Set()
+  for (const importSet of ALLOWED_CSS_IMPORTS.values()) {
+    for (const importPath of importSet) {
+      const base = importPath.split('/').pop() ?? ''
+      if (/^apple-[a-z0-9-]+\.css$/.test(base) && base !== 'apple-system.css') {
+        lazySplitStylesheets.add(base)
+      }
+    }
+  }
+
+  const aggregatorSource = readFileSync(join(ROOT, 'src/styles/apple-system.css'), 'utf8')
+  const aggregated = new Set(
+    [...aggregatorSource.matchAll(/@import\s+['"]\.\/(apple-[a-z0-9-]+\.css)['"]/g)].map((match) => match[1]),
+  )
+
+  const onDisk = readdirSync(join(ROOT, 'src/styles'))
+    .filter((name) => /^apple-[a-z0-9-]+\.css$/.test(name) && name !== 'apple-system.css')
+
+  for (const name of onDisk) {
+    const inAggregator = aggregated.has(name)
+    const isLazySplit = lazySplitStylesheets.has(name)
+    if (inAggregator && isLazySplit) {
+      addViolation('stylesheet-wiring', `src/styles/${name}`, 1, 'lazy-split stylesheet must not also be aggregated by apple-system.css (double load)')
+    }
+    if (!inAggregator && !isLazySplit) {
+      addViolation('stylesheet-wiring', `src/styles/${name}`, 1, 'orphan stylesheet: not aggregated by apple-system.css and not a whitelisted lazy split')
+    }
+  }
+
+  for (const name of lazySplitStylesheets) {
+    if (!onDisk.includes(name)) {
+      addViolation('stylesheet-wiring', `src/styles/${name}`, 1, 'whitelisted lazy split missing on disk (stale ALLOWED_CSS_IMPORTS)')
+    }
+  }
+}
+
+function readRegisteredDialogSelectors() {
+  const source = readFileSync(join(ROOT, 'src/modules/dialogA11y.ts'), 'utf8')
+  const start = source.indexOf('DEFAULT_DIALOG_ROOT_SELECTORS')
+  const open = source.indexOf('[', start)
+  const close = source.indexOf(']', open)
+  const body = start >= 0 && open >= 0 && close >= 0 ? source.slice(open + 1, close) : ''
+  return new Set([...body.matchAll(/'\.([a-z0-9-]+)'/g)].map((match) => match[1]))
+}
+
+// Modals whose root class is supplied by the caller (not a literal in the modal's own file).
+// The mapped class must itself be registered; verified at the call site before adding an entry.
+const EXTERNALIZED_DIALOG_ROOTS = new Map([
+  // ResultFullscreenDialog gets backgroundClassName="result-fullscreen ..." from src/App.tsx:2349 -> :7706.
+  ['src/modules/resultFullscreenDialog.tsx', 'result-fullscreen'],
+])
+
+function isAriaModalTrue(attribute, sourceFile) {
+  if (!ts.isJsxAttribute(attribute) || attribute.name.getText(sourceFile) !== 'aria-modal') return false
+  const init = attribute.initializer
+  if (!init) return false
+  if (ts.isStringLiteral(init)) return init.text === 'true'
+  if (ts.isJsxExpression(init) && init.expression) return init.expression.kind === ts.SyntaxKind.TrueKeyword
+  return false
+}
+
+function collectJsxTagClassTokens(openingElement) {
+  const tokens = new Set()
+  const visit = (node) => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      for (const token of node.text.split(/\s+/)) if (token) tokens.add(token)
+    }
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(openingElement, visit)
+  return tokens
+}
+
+function scanDialogA11yCoverage() {
+  // useDialogA11y() locates a modal root ONLY via DEFAULT_DIALOG_ROOT_SELECTORS. A modal (aria-modal="true")
+  // whose overlay carries no registered class silently loses focus trap / inert / Escape. Enforce coverage by
+  // construction so it can never regress unnoticed; the registered set is read straight from dialogA11y.ts.
+  const registered = readRegisteredDialogSelectors()
+  const seen = new Set(EXTERNALIZED_DIALOG_ROOTS.values())
+  for (const externalClass of EXTERNALIZED_DIALOG_ROOTS.values()) {
+    if (!registered.has(externalClass)) {
+      addViolation('dialog-a11y-coverage', 'src/modules/dialogA11y.ts', 1, `externalized dialog root .${externalClass} is not registered in DEFAULT_DIALOG_ROOT_SELECTORS`)
+    }
+  }
+  for (const absolute of listFiles(SRC_ROOT)) {
+    const file = relativePath(absolute)
+    if (extname(file) !== '.tsx') continue
+    const source = readFileSync(absolute, 'utf8')
+    if (!source.includes('aria-modal')) continue
+    const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    const externalized = EXTERNALIZED_DIALOG_ROOTS.has(file)
+    const visit = (node) => {
+      if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+          node.attributes.properties.some((attribute) => isAriaModalTrue(attribute, sourceFile))) {
+        if (!externalized) {
+          const matched = [...collectJsxTagClassTokens(node)].filter((token) => registered.has(token))
+          if (matched.length === 0) {
+            addViolation('dialog-a11y-coverage', file, lineNumberAt(source, node.getStart(sourceFile)), 'modal (aria-modal="true") has no overlay class registered in DEFAULT_DIALOG_ROOT_SELECTORS; focus trap will not apply')
+          }
+          for (const token of matched) seen.add(token)
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(sourceFile)
+  }
+  for (const selector of registered) {
+    if (!seen.has(selector)) {
+      addViolation('dialog-a11y-coverage', 'src/modules/dialogA11y.ts', 1, `registered dialog selector .${selector} matches no modal; remove the stale entry or restore its dialog`)
+    }
+  }
+}
+
+function scanDanglingCssVars() {
+  // Every var(--x) in the design system must resolve to either a definition in some apple-*.css OR a
+  // custom property injected at runtime from TS/TSX (React style-object keys / setProperty — e.g. the
+  // --fullscreen-*, --background-*, --ambient-* families the background pipeline writes onto elements).
+  // Anything else is a typo like var(--apple-text-primary) (should be --apple-text) that would ship as
+  // a silently-broken color/spacing fallback. The runtime allowlist is DERIVED from the injection
+  // sites so it stays correct without a hand-maintained list.
+  const styleSources = listFiles(join(SRC_ROOT, 'styles'))
+    .filter((absolute) => extname(absolute) === '.css' && /\/apple-[a-z0-9-]+\.css$/.test(relativePath(absolute)))
+    .map((absolute) => ({ file: relativePath(absolute), source: readFileSync(absolute, 'utf8') }))
+  const defined = new Set()
+  for (const { source } of styleSources) {
+    for (const match of source.matchAll(/(--[a-z0-9-]+)\s*:/g)) defined.add(match[1])
+  }
+  const injected = new Set()
+  for (const absolute of listFiles(SRC_ROOT)) {
+    if (!SCANNED_EXTENSIONS.has(extname(absolute))) continue
+    const source = readFileSync(absolute, 'utf8')
+    for (const match of source.matchAll(/['"`](--[a-z0-9-]+)['"`]\s*:/g)) injected.add(match[1])
+    for (const match of source.matchAll(/setProperty\(\s*['"`](--[a-z0-9-]+)/g)) injected.add(match[1])
+  }
+  for (const { file, source } of styleSources) {
+    for (const match of source.matchAll(/var\(\s*(--[a-z0-9-]+)/g)) {
+      const name = match[1]
+      if (defined.has(name) || injected.has(name)) continue
+      addViolation('css-var-dangling', file, lineNumberAt(source, match.index), `var(${name}) references an undefined custom property; define it in apple-tokens.css, inject it at runtime, or fix the typo`)
+    }
+  }
+}
+
 scanAppleSystemImports()
+scanStylesheetWiring()
+scanDialogA11yCoverage()
+scanDanglingCssVars()
 scanPrimitiveInventory()
 
 if (violations.length) {

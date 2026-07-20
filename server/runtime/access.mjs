@@ -239,6 +239,7 @@ function verifyAccessToken(token, req) {
   if (typeof session === 'object') {
     session.lastSeenAt = now
     if (req) {
+      // 有意记录“最近一次”来源而非创建态：IP/UA 若与登录时不同，有助于在会话列表中发现令牌被异地盗用。
       session.ip = accessClientKey(req)
       session.userAgent = requestUserAgent(req)
     }

@@ -65,7 +65,8 @@ export const ACCESS_TOKEN_TTL_MS = readNumberEnv('ACCESS_TOKEN_TTL_MS', 7 * 24 *
 export const ACCESS_SESSION_HISTORY_LIMIT = readNumberEnv('ACCESS_SESSION_HISTORY_LIMIT', 80, { integer: true, min: 1, max: 500 })
 export const ACCESS_FAILURE_HISTORY_LIMIT = readNumberEnv('ACCESS_FAILURE_HISTORY_LIMIT', 120, { integer: true, min: 1, max: 1000 })
 export const ACCESS_PASSWORD_ALGORITHM = 'pbkdf2-sha256'
-export const ACCESS_PASSWORD_ITERATIONS = 120000
+// PBKDF2-SHA256 迭代次数对齐 OWASP 现行下限；配置内保存 iterations，历史摘要仍按各自迭代次数校验。
+export const ACCESS_PASSWORD_ITERATIONS = 600000
 export const ACCESS_READ_ONLY_DEFAULT = /^(1|true|yes)$/i.test(process.env.ACCESS_READ_ONLY ?? '')
 export const ACCESS_COOKIE_SECURE_MODE = `${process.env.ACCESS_COOKIE_SECURE ?? 'auto'}`.trim().toLowerCase()
 const DEFAULT_CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"

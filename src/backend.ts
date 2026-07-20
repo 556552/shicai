@@ -107,7 +107,7 @@ function friendlyErrorMessage(message: string, status?: number, id?: string) {
     return `请求超时，请检查网络或稍后重试${suffix}`
   }
   if (/ECONNREFUSED|connect|ENOTFOUND|ETIMEDOUT|Access denied|ER_ACCESS_DENIED_ERROR/i.test(message)) {
-    return `数据库连接失败，请检查本地数据文件或 MySQL 服务器配置${suffix}`
+    return `素材库暂时无法连接，请稍后重试或在系统设置检查连接${suffix}`
   }
   if (/请求内容过大|too large|payload/i.test(message)) {
     return `文件或备份过大，请分批处理或先清理图片后重试${suffix}`

@@ -2,6 +2,15 @@ import { mkdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 
+const warnedUnsupportedSqlite = new Set()
+function warnUnsupportedSqlite(statement, reason) {
+  const normalized = `${statement ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 160)
+  const key = `${reason}::${normalized}`
+  if (warnedUnsupportedSqlite.has(key)) return
+  warnedUnsupportedSqlite.add(key)
+  console.warn(`[sqlite] ${reason}（SQLite 已跳过，可能与 MySQL 行为分叉）：${normalized}`)
+}
+
 function sqliteError(error) {
   const message = `${error?.message ?? error}`
   if (/duplicate column name/i.test(message)) error.code = 'ER_DUP_FIELDNAME'
@@ -185,9 +194,17 @@ export class SqliteConnection {
     if (/^SELECT\s+DATABASE\(\)/i.test(raw)) return [[{ database_name: this.databasePath }], []]
     if (/^SELECT\s+GET_LOCK/i.test(raw)) return [[{ acquired: 1 }], []]
     if (/^SELECT\s+RELEASE_LOCK/i.test(raw)) return [[{ released: 1 }], []]
-    if (/^UPDATE\s+\w+\s+\w+\s+INNER\s+JOIN/i.test(raw) && !/\bWHERE\b/i.test(raw)) return [{ affectedRows: 0 }, []]
+    if (/^UPDATE\s+\w+\s+\w+\s+INNER\s+JOIN/i.test(raw) && !/\bWHERE\b/i.test(raw)) {
+      warnUnsupportedSqlite(raw, '无 WHERE 的 UPDATE ... INNER JOIN 未翻译')
+      return [{ affectedRows: 0 }, []]
+    }
     const sql = translateMysqlSql(raw)
-    if (!sql) return [{ affectedRows: 0 }, []]
+    if (!sql) {
+      if (/^(?:INSERT|UPDATE|DELETE|REPLACE|SELECT|WITH)\b/i.test(raw)) {
+        warnUnsupportedSqlite(raw, '数据语句翻译结果为空')
+      }
+      return [{ affectedRows: 0 }, []]
+    }
     try {
       const statement = this.database.prepare(sql)
       const values = Array.isArray(queryParams) ? queryParams.map((value) => value === undefined ? null : value) : []

@@ -2567,7 +2567,7 @@ export function errorMessage(error: unknown) {
   const message = typeof error === 'string' ? error : error instanceof Error ? error.message : ''
   if (/登录已过期|请先输入手机访问密码/.test(message)) return '登录已过期，请重新输入访问密码'
   if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|Access denied|ER_ACCESS_DENIED_ERROR|connect/i.test(message)) {
-    return '数据库连接失败，请检查 MySQL 地址、账号、密码和服务器网络'
+    return '素材库暂时无法连接，请稍后重试或在系统设置检查连接'
   }
   if (/请求内容过大|too large|payload/i.test(message)) {
     return '文件或备份过大，请分批处理或先清理图片后重试'

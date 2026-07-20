@@ -7,7 +7,8 @@
 - 以后不能再靠“看起来像苹果”，必须让代码层面“不符合 Apple native 设计系统就无法通过构建”。
 - 所有颜色、圆角、高度、阴影、字体、材质、动效 token 只允许从 `src/styles/apple-tokens.css` 定义。
 - `src/App.css` 只允许作为历史迁移档案存在，不能被入口、业务页面或 `src/styles/apple-system.css` 引入。
-- 业务界面样式唯一入口是 `src/styles/apple-system.css`，该文件只能汇总 `src/styles/apple-*.css`。
+- 业务界面核心样式的聚合入口是 `src/styles/apple-system.css`，该文件只能汇总 `src/styles/apple-*.css`，且首个 import 必须是 `apple-tokens.css`。
+- 例外（懒加载分片）：低频且体积较大的工作区模块（八字、背景库、全屏动态背景、文档导入）可以就近 import 各自的 `apple-*.css` 分片，以保持按需分包收益。每个分片必须同时满足：命名为 `apple-*.css`；只被其指定的懒加载入口引用（登记在 `check:ui-system` 的 `ALLOWED_CSS_IMPORTS` 白名单）；不得再被 `apple-system.css` 汇总（避免重复加载与重复层叠）；不得进入首屏样式；不得成为无人引用的孤儿样式表。以上均由 `check:ui-system` 自动强制——文档与门禁不允许分叉。
 - 新增 UI 样式必须进入 `src/styles/apple-*.css`，不得新增非 `apple-*` 的系统 UI 样式文件。
 
 ## Native Primitives 白名单
