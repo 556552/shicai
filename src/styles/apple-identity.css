@@ -170,9 +170,9 @@
 
 .workspace-page-identity {
   min-width: 0;
-  display: flex !important;
+  display: flex;
   align-items: center;
-  gap: 12px !important;
+  gap: 12px;
 }
 
 .workspace-page-header-copy {
@@ -332,7 +332,7 @@
 .material-library-card-title-line em {
   flex: 0 0 auto;
   padding: 2px 6px;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   color: var(--semantic-action-on-soft);
   background: var(--apple-action-soft);
   font-size: 12px;

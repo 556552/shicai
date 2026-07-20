@@ -31,7 +31,7 @@
   --semantic-action-soft: rgba(0, 109, 204, 0.11);
   --semantic-focus-ring: #006dcc;
   --semantic-selected: #005eb8;
-  --semantic-selected-bg: rgba(0, 122, 255, 0.12);
+  --semantic-selected-bg: rgba(0, 109, 204, 0.12);
   --semantic-reading-accent: #5856d6;
   --semantic-destructive: #c7001a;
   --semantic-status-info: #005ec4;
@@ -111,6 +111,7 @@
   --apple-radius-overlay: 18px;
   --apple-shadow: none;
   --apple-shadow-strong: var(--semantic-shadow-floating);
+  --apple-focus-ring: 0 0 0 3.5px color-mix(in srgb, var(--semantic-focus-ring) 55%, transparent);
   --apple-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --apple-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --apple-type-adjustment: 0rem;
@@ -140,6 +141,41 @@
   --apple-motion-standard: 240ms;
   --apple-motion-slow: 360ms;
   --apple-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Spacing scale - 4pt base on an 8pt rhythm. Single source for page padding, panel gaps and insets. */
+  --apple-space-px: 1px;
+  --apple-space-1: 4px;
+  --apple-space-2: 8px;
+  --apple-space-3: 12px;
+  --apple-space-4: 16px;
+  --apple-space-5: 20px;
+  --apple-space-6: 24px;
+  --apple-space-7: 28px;
+  --apple-space-8: 32px;
+  --apple-space-10: 40px;
+  --apple-space-12: 48px;
+  --apple-space-16: 64px;
+  /* Z-index ladder — mirrors the live stacking order. The content-dialog band (1150–1210) stays as
+     literals in apple-dialogs / apple-shell because those overlays can stack together and need a
+     fine-grained sub-order; every other layer references these named tokens. */
+  --apple-z-nav: 820;
+  --apple-z-scrim: 900;
+  --apple-z-fullscreen: 1000;
+  --apple-z-sheet: 1300;
+  --apple-z-popover: 1500;
+  --apple-z-settings: 1650;
+  --apple-z-confirm: 1700;
+  --apple-z-viewer: 1800;
+  --apple-z-command: 1900;
+  --apple-z-toast: 2000;
+  /* Material ladder — canonical vibrancy recipes. Chrome selectors keep literal blur+saturate per governance; these tokens are the single reference those literals track. */
+  --apple-material-thin: blur(18px) saturate(1.5);
+  --apple-material-regular: blur(22px) saturate(1.6);
+  --apple-material-thick: blur(26px) saturate(1.7);
+  /* Scrollbar — one system tint across every overflow surface. */
+  --apple-scrollbar: rgba(118, 118, 128, 0.36);
+  --apple-scrollbar-hover: rgba(118, 118, 128, 0.55);
+  /* Fully-rounded pill for capsule controls and status chips. */
+  --apple-radius-pill: 999px;
 }
 
 :root[data-theme="light"] {

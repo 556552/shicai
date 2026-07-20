@@ -90,7 +90,7 @@
   margin: 0;
   color: var(--apple-text);
   font-size: 16px;
-  font-weight: 720;
+  font-weight: var(--apple-weight-bold);
 }
 
 .bazi-section-heading > small,
@@ -120,7 +120,7 @@
 .bazi-input-card .native-select-field label > span {
   color: var(--apple-text-secondary);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .bazi-zone-field {
@@ -167,7 +167,7 @@
   color: var(--apple-text-secondary);
   cursor: pointer;
   font-size: 13px;
-  font-weight: 640;
+  font-weight: var(--apple-weight-semibold);
   list-style: none;
 }
 
@@ -184,7 +184,7 @@
   margin-left: auto;
   color: var(--apple-text-tertiary);
   font-size: 11px;
-  font-weight: 560;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .bazi-advanced summary::-webkit-details-marker,
@@ -347,7 +347,7 @@
   border-radius: 50%;
   color: var(--semantic-module-bazi);
   background: var(--semantic-module-bazi-soft);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .bazi-warning-list {
@@ -405,13 +405,13 @@
 
 .bazi-timeline button span {
   font-size: 13px;
-  font-weight: 720;
+  font-weight: var(--apple-weight-bold);
 }
 
 .bazi-timeline button small,
 .bazi-timeline button i {
   overflow: hidden;
-  font-size: 10px;
+  font-size: 11px;
   font-style: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -419,13 +419,13 @@
 
 .bazi-timeline button i {
   color: var(--semantic-module-bazi);
-  font-weight: 650;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .bazi-candidate-detail {
   overflow: hidden;
   border: 1px solid var(--apple-separator);
-  border-radius: 14px;
+  border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
 }
 
@@ -450,7 +450,7 @@
   margin: 0;
   color: var(--apple-text-secondary);
   font-size: 11px;
-  font-weight: 680;
+  font-weight: var(--apple-weight-bold);
   letter-spacing: .04em;
 }
 
@@ -476,7 +476,7 @@
 .bazi-interval-list > small {
   color: var(--apple-text-tertiary);
   font-size: 11px;
-  font-weight: 680;
+  font-weight: var(--apple-weight-bold);
   letter-spacing: .03em;
 }
 
@@ -522,7 +522,7 @@
   color: var(--apple-text);
   font-family: "Songti SC", "STSong", serif;
   font-size: 22px;
-  font-weight: 650;
+  font-weight: var(--apple-weight-semibold);
   line-height: 1.05;
 }
 
@@ -563,8 +563,8 @@
 
 .bazi-interval-list p small {
   color: var(--semantic-module-bazi);
-  font-size: 10px;
-  font-weight: 650;
+  font-size: 11px;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .bazi-interval-list i {
@@ -603,7 +603,7 @@
 .bazi-trace-grid code {
   overflow-wrap: anywhere;
   color: var(--apple-text);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .bazi-boundary-list {

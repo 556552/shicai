@@ -128,7 +128,7 @@
   display: inline-flex;
   align-items: center;
   padding: 4px 9px;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   font-size: 12px;
@@ -472,7 +472,7 @@
 .pdf-source-pane-current strong {
   min-width: 0;
   overflow: hidden;
-  color: var(--apple-text-primary);
+  color: var(--apple-text);
   font-size: 12px;
   font-weight: 700;
   text-overflow: ellipsis;
@@ -561,7 +561,7 @@
   display: block;
   overflow: hidden;
   padding: 1px 4px;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   font-size: 11px;
@@ -735,7 +735,7 @@
   min-width: 18px;
   color: #ffffff;
   background: rgba(23, 33, 43, 0.7);
-  font-size: 10px;
+  font-size: 11px;
   font-style: normal;
   text-align: center;
 }
@@ -745,7 +745,7 @@
   right: 3px;
   bottom: 3px;
   padding: 1px 4px;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
 }
 
 .pdf-gallery-session-thumb-remove.native-icon-action {
@@ -758,7 +758,7 @@
   min-width: 18px;
   min-height: 18px;
   padding: 0;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: color-mix(in srgb, var(--apple-accent), white 82%);
   box-shadow: 0 2px 6px rgba(29, 29, 31, 0.18);
 }
@@ -817,7 +817,7 @@
 }
 
 .pdf-fullscreen-dialog .pdf-range-row label span {
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -937,7 +937,7 @@
 .pdf-fullscreen-dialog .pdf-page-strip .pdf-page-thumb-index {
   min-height: 13px;
   padding-block: 0;
-  font-size: 9px;
+  font-size: 11px;
   line-height: 12px;
 }
 
@@ -948,7 +948,7 @@
 
 .pdf-fullscreen-dialog .pdf-source-pane-current,
 .pdf-fullscreen-dialog .pdf-source-pane-current strong {
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .pdf-fullscreen-dialog .pdf-source-pane-actions .native-action-button {
@@ -1032,7 +1032,7 @@
 }
 
 .pdf-fullscreen-dialog .document-pdf-workbench > .pdf-slice-actions label span {
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -1157,7 +1157,7 @@
   overflow: hidden;
   pointer-events: none;
   border: 1px solid rgba(10, 132, 255, 0.36);
-  border-radius: 8px;
+  border-radius: var(--apple-radius-control);
   background: var(--apple-surface-solid);
 }
 

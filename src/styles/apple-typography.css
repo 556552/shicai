@@ -108,7 +108,12 @@ h6 {
   .native-dialog-header strong,
   .native-sheet-header strong,
   .panel-heading strong,
-  .result-header strong
+  .result-header strong,
+  .eyebrow,
+  .module-inspector-shell-header small,
+  .topbar-context-copy small,
+  .bazi-candidate-detail > header h3,
+  .bazi-interval-list > small
 ) {
   letter-spacing: 0;
 }

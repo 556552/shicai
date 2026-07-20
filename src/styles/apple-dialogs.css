@@ -35,7 +35,7 @@
 }
 
 .confirm-overlay {
-  z-index: 1700;
+  z-index: var(--apple-z-confirm);
 }
 
 .material-editor-overlay {
@@ -58,7 +58,7 @@
   --image-viewer-top-safe: clamp(136px, 17dvh, 184px);
   --image-viewer-bottom-safe: clamp(96px, 13dvh, 124px);
   --image-viewer-inline-safe: clamp(18px, 6vw, 68px);
-  z-index: 1800;
+  z-index: var(--apple-z-viewer);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -640,7 +640,7 @@
 
 .quote-edit-weight .native-field-icon {
   font-size: 11px;
-  font-weight: 650;
+  font-weight: var(--apple-weight-semibold);
   white-space: nowrap;
 }
 
@@ -789,7 +789,7 @@
   border-radius: 5px;
   color: #ffffff;
   background: rgba(0, 0, 0, 0.62);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.2;
 }
 
@@ -1132,7 +1132,7 @@
 .material-library-dialog .image-drop-copy strong {
   overflow: hidden;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--apple-weight-semibold);
   line-height: 1.22;
   text-overflow: ellipsis;
   white-space: nowrap;

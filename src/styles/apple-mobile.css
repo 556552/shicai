@@ -1315,7 +1315,7 @@
     right: max(8px, env(safe-area-inset-right));
     bottom: max(8px, env(safe-area-inset-bottom));
     left: max(8px, env(safe-area-inset-left));
-    z-index: 900;
+    z-index: var(--apple-z-scrim);
     min-height: calc(var(--apple-touch-height) + 12px);
     display: flex;
     gap: 2px;

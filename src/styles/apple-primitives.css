@@ -11,7 +11,7 @@
   color: var(--apple-text);
   background: var(--apple-control);
   font: inherit;
-  font-weight: 650;
+  font-weight: var(--apple-weight-semibold);
   -webkit-tap-highlight-color: transparent;
   transition:
     background 150ms var(--apple-ease),
@@ -99,7 +99,7 @@
 .native-field-shell:focus-within,
 .native-search-field:focus-within {
   border-color: var(--semantic-action-primary);
-  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
+  box-shadow: var(--apple-focus-ring);
 }
 
 .native-field-shell .native-input,
@@ -184,7 +184,7 @@
   height: 20px;
   position: relative;
   flex: 0 0 auto;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-control-active);
   transition: background 150ms var(--apple-ease);
 }
@@ -221,7 +221,7 @@
 
 .native-popover {
   position: absolute;
-  z-index: 1500;
+  z-index: var(--apple-z-popover);
   min-width: 220px;
   max-width: min(360px, calc(100vw - 32px));
   padding: 8px;
@@ -381,7 +381,7 @@
   color: var(--apple-text-secondary);
   background: transparent;
   font: inherit;
-  font-weight: 650;
+  font-weight: var(--apple-weight-semibold);
   -webkit-tap-highlight-color: transparent;
   transition:
     background 150ms var(--apple-ease),
@@ -422,7 +422,7 @@
   color: var(--apple-text-secondary);
   background: var(--apple-surface-secondary);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .native-select-field label::after {
@@ -576,7 +576,7 @@
 .native-sheet-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1300;
+  z-index: var(--apple-z-sheet);
   display: flex;
   justify-content: center;
   padding: 20px;

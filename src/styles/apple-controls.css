@@ -60,7 +60,7 @@ select:focus,
 .image-drop-zone:focus-visible,
 .material-display-button:focus-visible {
   border-color: var(--semantic-action-primary);
-  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
+  box-shadow: var(--apple-focus-ring);
   outline: none;
 }
 
@@ -109,7 +109,7 @@ select:focus,
 .native-action-button {
   min-width: 92px;
   padding: 0 13px;
-  font-weight: 650;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .native-action-button.inline {
@@ -272,7 +272,7 @@ select:focus,
 .native-switch span {
   width: 34px;
   height: 20px;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-control-active);
   transition: background 150ms var(--apple-ease);
 }

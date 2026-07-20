@@ -256,7 +256,7 @@ select:focus-visible,
   place-items: center;
   border-radius: 50%;
   background: var(--apple-control);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .document-import-stages li[data-state='active'] {

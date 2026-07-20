@@ -298,7 +298,7 @@
 .media-result-card:focus-within,
 .text-result-card:focus-within {
   border-color: color-mix(in srgb, var(--semantic-action-primary), transparent 58%);
-  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
+  box-shadow: var(--apple-focus-ring);
 }
 
 .media-result-card-head strong,
@@ -446,13 +446,13 @@
 .pdf-page-strip button.active,
 .image-viewer-thumb.active {
   border-color: var(--apple-accent);
-  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
+  box-shadow: var(--apple-focus-ring);
 }
 
 .result-fullscreen {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: var(--apple-z-fullscreen);
   display: flex;
   padding: 14px;
   background: var(--apple-overlay);
@@ -847,7 +847,7 @@
   height: 12px;
   border: 2px solid currentColor;
   border-right-color: transparent;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   opacity: 0.72;
   animation: load-more-sentinel-spin 0.8s linear infinite;
 }

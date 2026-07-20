@@ -52,7 +52,7 @@
   gap: 6px;
   padding: 3px;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
+  border-radius: var(--apple-radius-control);
   background: rgba(255, 255, 255, 0.07);
   box-shadow: none;
   -webkit-backdrop-filter: blur(18px) saturate(1.45);
@@ -300,7 +300,7 @@
   overflow: hidden;
   color: var(--apple-text);
   font-size: 14px;
-  font-weight: 740;
+  font-weight: var(--apple-weight-bold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -309,7 +309,7 @@
   width: max-content;
   min-width: 0;
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   font-size: 11px;
 }
 
@@ -444,7 +444,7 @@
 .result-fullscreen {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: var(--apple-z-fullscreen);
   display: flex;
   overflow: hidden;
   padding: 14px;
@@ -675,7 +675,7 @@
   align-self: center;
   display: block;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: var(--apple-radius-control);
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.44);
 }
 
@@ -809,12 +809,12 @@
   min-height: 26px;
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   padding: 4px 9px;
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .background-library-toolbar {
@@ -845,7 +845,7 @@
   gap: 8px;
   padding: 9px 12px;
   border: 1px dashed var(--apple-separator-strong);
-  border-radius: 8px;
+  border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
   background: var(--apple-surface-secondary);
   font-size: 13px;
@@ -918,7 +918,7 @@
   box-sizing: border-box;
   padding: 8px;
   border: 1px solid color-mix(in srgb, var(--apple-separator), transparent 22%);
-  border-radius: 8px;
+  border-radius: var(--apple-radius-control);
   background: var(--apple-control);
 }
 
@@ -947,7 +947,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   padding: 5px 10px;
   color: #ffffff;
   background: rgba(18, 18, 20, 0.58);
@@ -955,8 +955,8 @@
   pointer-events: none;
   transform: translate(-50%, -44%);
   transition:
-    opacity 160ms var(--apple-ease),
-    transform 160ms var(--apple-ease);
+    opacity var(--apple-motion-fast) var(--apple-ease),
+    transform var(--apple-motion-fast) var(--apple-ease);
   -webkit-backdrop-filter: blur(18px) saturate(1.35);
   backdrop-filter: blur(18px) saturate(1.35);
   font-size: 12px;
@@ -980,7 +980,7 @@
   min-height: 24px;
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   padding: 4px 8px;
   color: #ffffff;
   background: rgba(16, 16, 18, 0.58);
@@ -1044,8 +1044,8 @@
 
 .background-library-title-field input {
   height: 32px;
-  border-radius: 8px;
-  font-weight: 650;
+  border-radius: var(--apple-radius-control);
+  font-weight: var(--apple-weight-semibold);
 }
 
 .background-library-palette {
@@ -1057,7 +1057,7 @@
   width: 22px;
   height: 14px;
   border: 1px solid rgba(255, 255, 255, 0.48);
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 
@@ -1078,7 +1078,7 @@
 .background-library-controls select {
   width: 100%;
   height: 34px;
-  border-radius: 8px;
+  border-radius: var(--apple-radius-control);
 }
 
 .background-library-controls input[type='checkbox'] {
@@ -1219,14 +1219,14 @@
   gap: 10px;
   padding: 9px 10px;
   border: 1px solid var(--apple-separator);
-  border-radius: 8px;
+  border-radius: var(--apple-radius-control);
   background: color-mix(in srgb, var(--apple-surface-secondary), transparent 18%);
 }
 
 .background-detail-meta dt {
   color: var(--apple-text-secondary);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .background-detail-meta dd {
@@ -1446,9 +1446,9 @@
 
 .result-fullscreen .result-fullscreen-header .eyebrow {
   color: rgba(245, 245, 247, 0.48);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
 }
 
 .result-fullscreen .result-fullscreen-header strong {
@@ -1883,8 +1883,8 @@
 
 .result-fullscreen-menu small {
   color: rgba(245, 245, 247, 0.58);
-  font-size: 10px;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  letter-spacing: 0;
 }
 
 .result-fullscreen-menu > button,

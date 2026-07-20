@@ -69,7 +69,7 @@
 
 .system-status-notice.notice {
   position: fixed;
-  z-index: 2000;
+  z-index: var(--apple-z-toast);
   top: calc(12px + env(safe-area-inset-top));
   left: 50%;
   width: max-content;
@@ -314,7 +314,7 @@
   bottom: 8px;
   left: 0;
   width: 3px;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: transparent;
   transition: background 150ms var(--apple-ease);
 }
@@ -347,7 +347,7 @@
 .import-report-item:focus-within,
 .import-task-item:focus-within {
   border-color: var(--semantic-action-primary);
-  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
+  box-shadow: var(--apple-focus-ring);
   outline: none;
 }
 
@@ -399,7 +399,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   font-size: 12px;
 }
 
@@ -451,7 +451,7 @@
 
 .group-main:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
+  box-shadow: var(--apple-focus-ring);
 }
 
 .list-tools,
@@ -580,7 +580,7 @@
 .generation-display-settings > span {
   color: var(--apple-text);
   font-size: 13px;
-  font-weight: 760;
+  font-weight: var(--apple-weight-bold);
 }
 
 .generation-settings-level small {
@@ -901,7 +901,7 @@
   bottom: 14px;
   left: 7px;
   width: 3px;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-control-active);
 }
 
@@ -997,7 +997,7 @@
   overflow: hidden;
   height: 6px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-control);
 }
 
@@ -1006,7 +1006,7 @@
 }
 
 .import-task-item progress::-webkit-progress-value {
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-accent);
 }
 
@@ -1088,11 +1088,11 @@
 .memory-review-metrics span,
 .memory-review-metrics strong {
   padding: 4px 7px;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .memory-review-metrics span:first-child {
@@ -1166,14 +1166,14 @@
 .memory-bar-row div {
   height: 10px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-control);
 }
 
 .memory-bar-row i {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-blue);
 }
 

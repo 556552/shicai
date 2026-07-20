@@ -3,7 +3,7 @@ html {
 }
 
 * {
-  scrollbar-color: rgba(118, 118, 128, 0.36) transparent;
+  scrollbar-color: var(--apple-scrollbar) transparent;
   scrollbar-width: thin;
 }
 
@@ -18,13 +18,13 @@ html {
 
 *::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
-  border-radius: 999px;
-  background: rgba(118, 118, 128, 0.34);
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-scrollbar);
   background-clip: padding-box;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(118, 118, 128, 0.52);
+  background: var(--apple-scrollbar-hover);
   background-clip: padding-box;
 }
 
