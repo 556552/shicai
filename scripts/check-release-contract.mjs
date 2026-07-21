@@ -15,6 +15,7 @@ const [
   desktopBootstrap,
   desktopFeedback,
   desktopMenu,
+  experienceChecklist,
   appShell,
   indexSource,
   brandTitle,
@@ -32,6 +33,7 @@ const [
   read('src-tauri/src/bootstrap.rs'),
   read('src-tauri/src/desktop_feedback.rs'),
   read('src-tauri/src/desktop_menu.rs'),
+  read('docs/apple-release-experience-checklist.md'),
   read('src/ui/AppShell.tsx'),
   read('index.html'),
   read('src/modules/BrandTitle.tsx'),
@@ -48,6 +50,9 @@ assert.match(workflow, /create-release-manifest/)
 assert.match(workflow, /attest-build-provenance@[a-f0-9]{40}/)
 assert.match(workflow, /npm sbom --sbom-format cyclonedx/)
 assert.match(workflow, /cargo metadata --locked/)
+assert.match(workflow, /npm run test:quality/)
+assert.match(workflow, /npm run test:devices/)
+assert.match(workflow, /--project=chromium --project=webkit/)
 assert.match(dockerfile, /org\.opencontainers\.image\.revision/)
 assert.match(dockerfile, /ENV APP_RELEASE_SHA=\$\{APP_RELEASE_SHA\}/)
 assert.match(compose, /APP_RELEASE_SHA/)
@@ -72,10 +77,14 @@ assert.match(desktopFeedback, /NSHapticFeedbackManager/)
 assert.match(desktopFeedback, /shicai:\/\/haptic/)
 assert.match(desktopMenu, /SubmenuBuilder/)
 assert.match(desktopMenu, /app-command-palette/)
+assert.match(experienceChecklist, /VoiceOver/)
+assert.match(experienceChecklist, /120fps/)
+assert.match(experienceChecklist, /未附真实设备证据/)
 assert.match(appShell, /data-tauri-drag-region/)
 assert.match(indexSource, /brand-mark\.svg/)
 assert.match(brandTitle, /brand-title-mark/)
 assert.match(packageSource, /"check:version"/)
+assert.match(packageSource, /"check:brand"/)
 assert.match(packageSource, /"check:desktop"/)
 assert.match(packageSource, /"check:calendar-release"/)
 

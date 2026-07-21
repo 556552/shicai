@@ -1,4 +1,4 @@
-export type PerformanceMetricName = 'CLS' | 'FCP' | 'INP' | 'LCP' | 'LONG_TASK' | 'TTFB'
+export type PerformanceMetricName = 'CLS' | 'FCP' | 'FRAME_DROP' | 'INP' | 'LCP' | 'LONG_TASK' | 'TTFB'
 export type PerformanceMetricRating = 'good' | 'needs-improvement' | 'poor'
 
 export type PerformanceMetric = {
@@ -28,6 +28,7 @@ type InteractionEntry = PerformanceEntry & {
 const THRESHOLDS: Record<PerformanceMetricName, readonly [number, number]> = {
   CLS: [0.1, 0.25],
   FCP: [1800, 3000],
+  FRAME_DROP: [0.05, 0.15],
   INP: [200, 500],
   LCP: [2500, 4000],
   LONG_TASK: [200, 600],
@@ -53,6 +54,14 @@ export function shouldSamplePerformance(sampleRate: number, random = Math.random
   return sampleRate > 0 && (sampleRate >= 1 || random() < sampleRate)
 }
 
+export function frameDropRatio(intervals: readonly number[]) {
+  const valid = intervals.filter((interval) => Number.isFinite(interval) && interval > 2 && interval < 100)
+  if (!valid.length) return 0
+  const sorted = [...valid].sort((left, right) => left - right)
+  const cadence = sorted[Math.floor(sorted.length / 2)] ?? 16.67
+  return valid.filter((interval) => interval > cadence * 1.5).length / valid.length
+}
+
 export function startPerformanceMonitoring(options: PerformanceMonitoringOptions = {}) {
   if (monitoringStarted) return () => undefined
   const sampleRate = normalizePerformanceSampleRate(options.sampleRate)
@@ -67,11 +76,12 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
     : `${Date.now()}-${Math.random()}`
 
   const report = (name: PerformanceMetricName, value: number) => {
-    const rounded = name === 'CLS' ? Math.round(value * 1000) / 1000 : Math.round(value)
+    const scoreMetric = name === 'CLS' || name === 'FRAME_DROP'
+    const rounded = scoreMetric ? Math.round(value * 1000) / 1000 : Math.round(value)
     const metric: PerformanceMetric = {
       name,
       rating: ratePerformanceMetric(name, rounded),
-      unit: name === 'CLS' ? 'score' : 'millisecond',
+      unit: scoreMetric ? 'score' : 'millisecond',
       value: rounded,
     }
     latest.set(name, metric)
@@ -136,6 +146,29 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
     report('LONG_TASK', longTaskDuration)
   })
 
+  // Measure jank against the device's own refresh cadence, so 60Hz and 120Hz screens share one stable score.
+  const frameIntervals: number[] = []
+  let previousFrame = 0
+  let frameHandle = 0
+  const measureFrame = (timestamp: number) => {
+    if (document.visibilityState !== 'visible') {
+      previousFrame = 0
+      frameHandle = window.requestAnimationFrame(measureFrame)
+      return
+    }
+    if (previousFrame) {
+      const interval = timestamp - previousFrame
+      if (interval > 2 && interval < 100) frameIntervals.push(interval)
+    }
+    previousFrame = timestamp
+    if (frameIntervals.length < 120) {
+      frameHandle = window.requestAnimationFrame(measureFrame)
+      return
+    }
+    report('FRAME_DROP', frameDropRatio(frameIntervals))
+  }
+  frameHandle = window.requestAnimationFrame(measureFrame)
+
   const flush = (reason: 'hidden' | 'pagehide' | 'settled') => {
     const metrics = [...latest.values()]
     if (!options.endpoint || !metrics.length) return
@@ -181,6 +214,7 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
 
   return () => {
     observers.forEach((observer) => observer.disconnect())
+    window.cancelAnimationFrame(frameHandle)
     window.clearTimeout(settledTimer)
     document.removeEventListener('visibilitychange', handleVisibilityChange)
     window.removeEventListener('pagehide', handlePageHide)

@@ -13,6 +13,7 @@ import { httpError } from '../utils/errors.mjs'
 const DEFINITIONS = Object.freeze({
   CLS: { unit: 'score', good: 0.1, poor: 0.25, maximum: 10 },
   FCP: { unit: 'millisecond', good: 1800, poor: 3000, maximum: 600000 },
+  FRAME_DROP: { unit: 'score', good: 0.05, poor: 0.15, maximum: 1 },
   INP: { unit: 'millisecond', good: 200, poor: 500, maximum: 600000 },
   LCP: { unit: 'millisecond', good: 2500, poor: 4000, maximum: 600000 },
   LONG_TASK: { unit: 'millisecond', good: 200, poor: 600, maximum: 600000 },
@@ -62,7 +63,7 @@ export function normalizePerformancePayload(payload, receivedAt = new Date()) {
     const value = finiteNumber(metric?.value, { maximum: definition?.maximum })
     if (!definition || value === null || names.has(name)) throw httpError('性能指标内容无效', 400)
     names.add(name)
-    const rounded = name === 'CLS' ? Math.round(value * 1000) / 1000 : Math.round(value)
+    const rounded = name === 'CLS' || name === 'FRAME_DROP' ? Math.round(value * 1000) / 1000 : Math.round(value)
     return { name, rating: ratePerformanceMetric(name, rounded), unit: definition.unit, value: rounded }
   })
   const sessionId = compactText(payload.sessionId, 120, '')
@@ -177,7 +178,7 @@ export function summarizePerformanceEntries(entries, {
     .map(([name, summary]) => ({
       code: `web_vital_${name.toLowerCase()}`,
       level: summary.rating === 'poor' ? 'warning' : 'info',
-      message: `${name} P75 ${summary.p75}${summary.unit === 'score' ? '' : ' ms'}，差评比例 ${Math.round(summary.poorRate * 100)}%`,
+      message: `${name} P75 ${name === 'FRAME_DROP' ? `${Math.round(summary.p75 * 100)}%` : `${summary.p75}${summary.unit === 'score' ? '' : ' ms'}`}，差评比例 ${Math.round(summary.poorRate * 100)}%`,
       metric: name,
     }))
   return {

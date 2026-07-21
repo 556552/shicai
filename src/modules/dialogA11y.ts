@@ -55,6 +55,7 @@ export function useDialogA11y({
 
     window.setTimeout(() => {
       if (!document.contains(root)) return
+      if (document.querySelector('.native-context-menu')) return
       const focusables = focusableElements(root)
       const target = focusables.find((element) => element.hasAttribute('data-dialog-autofocus')) ?? focusables[0] ?? root
       target.focus({ preventScroll: true })
@@ -62,6 +63,8 @@ export function useDialogA11y({
 
     const handleDialogKeyDown = (event: KeyboardEvent) => {
       if (!document.contains(root)) return
+      // A nested menu is a temporary focus scope and handles Escape/Tab itself.
+      if (event.target instanceof Element && event.target.closest('.native-context-menu')) return
 
       if (event.key === 'Escape' && !event.isComposing) {
         if (root.dataset.dialogBusy === 'true') return

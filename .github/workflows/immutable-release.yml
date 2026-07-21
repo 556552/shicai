@@ -47,6 +47,23 @@ jobs:
       - run: npx tsc -b --noEmit --pretty false
       - run: cargo check --locked
         working-directory: src-tauri
+      - name: Install browser engines for release experience gates
+        run: npx playwright install chromium webkit
+      - name: Build and verify release experience
+        run: |
+          npm run build
+          npm run test:quality
+          npm run test:devices
+          DISPLAY_SCREENSHOT=1 E2E_SERVER_TIMEOUT=90000 npx playwright test --project=chromium --project=webkit tests/e2e/display-visual-quality.spec.ts tests/e2e/native-visual-acceptance.spec.ts
+      - name: Upload release experience evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: release-experience-${{ github.sha }}
+          path: |
+            test-results
+            playwright-report
+          if-no-files-found: ignore
       - name: Build, sign and notarize
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
         with:

@@ -97,9 +97,12 @@ function canUndoOperation(entry: OperationJournalEntry) {
 }
 
 function performanceMetricLabel(name: string, metric?: NonNullable<ServerOpsStatus['performance']>['metrics'][string]) {
-  if (!metric || metric.p75 === null) return `${name} —`
-  const value = metric.unit === 'score' ? metric.p75.toFixed(3) : `${Math.round(metric.p75)} ms`
-  return `${name} ${value}`
+  const label = name === 'FRAME_DROP' ? '掉帧' : name
+  if (!metric || metric.p75 === null) return `${label} —`
+  const value = name === 'FRAME_DROP'
+    ? `${Math.round(metric.p75 * 100)}%`
+    : metric.unit === 'score' ? metric.p75.toFixed(3) : `${Math.round(metric.p75)} ms`
+  return `${label} ${value}`
 }
 
 function recycleKey(entry: RecycleEntry) {
@@ -651,7 +654,7 @@ export function OpsGovernancePanel({
               <div>
                 <span>真实性能</span>
                 <strong>{performance?.sampleCount ? `${performance.sampleCount} 次采样` : performance?.enabled ? '等待数据' : '未启用'}</strong>
-                <em>{performance?.sampleCount ? ['LCP', 'INP', 'CLS'].map((name) => performanceMetricLabel(name, performance.metrics[name])).join(' · ') : performance?.message ?? '未读取'}</em>
+                <em>{performance?.sampleCount ? ['LCP', 'INP', 'CLS', 'FRAME_DROP'].map((name) => performanceMetricLabel(name, performance.metrics[name])).join(' · ') : performance?.message ?? '未读取'}</em>
               </div>
             </div>
 
@@ -1079,12 +1082,12 @@ export function OpsGovernancePanel({
                 <span>最近 {performance.retentionDays} 天 · {performance.sessionCount} 个匿名会话 · 最新 {performance.latestAt?.slice(0, 16) ?? '未知'}</span>
                 {performance.releases.slice(0, 3).map((release) => (
                   <span key={release.release}>
-                    {release.release} · {release.sampleCount} 次 · {['LCP', 'INP', 'CLS'].map((name) => performanceMetricLabel(name, release.metrics[name])).join(' · ')}
+                    {release.release} · {release.sampleCount} 次 · {['LCP', 'INP', 'CLS', 'FRAME_DROP'].map((name) => performanceMetricLabel(name, release.metrics[name])).join(' · ')}
                   </span>
                 ))}
                 {performance.days.slice(-5).map((day) => (
                   <span key={day.day}>
-                    {day.day} · {day.sampleCount} 次 · {['LCP', 'INP', 'CLS'].map((name) => performanceMetricLabel(name, day.metrics[name])).join(' · ')}
+                    {day.day} · {day.sampleCount} 次 · {['LCP', 'INP', 'CLS', 'FRAME_DROP'].map((name) => performanceMetricLabel(name, day.metrics[name])).join(' · ')}
                   </span>
                 ))}
               </div>

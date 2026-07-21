@@ -44,6 +44,18 @@ test('rejects malformed, duplicate and stale measurements', () => {
   assert.throws(() => normalizePerformancePayload(payload({ capturedAt: '2026-06-01T00:00:00.000Z' }), receivedAt))
 })
 
+test('accepts refresh-rate-independent frame drop telemetry', () => {
+  const normalized = normalizePerformancePayload(payload({
+    metrics: [{ name: 'FRAME_DROP', value: 0.08 }],
+  }), receivedAt)
+  assert.deepEqual(normalized.metrics[0], {
+    name: 'FRAME_DROP',
+    rating: 'needs-improvement',
+    unit: 'score',
+    value: 0.08,
+  })
+})
+
 test('summarizes p75, release and daily trends and creates threshold alerts', () => {
   const entries = Array.from({ length: 20 }, (_, index) => normalizePerformancePayload(payload({
     capturedAt: index < 10 ? '2026-07-16T12:00:00.000Z' : '2026-07-17T11:59:00.000Z',

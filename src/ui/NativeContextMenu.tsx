@@ -31,11 +31,24 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
     })
   }, [open, x, y])
 
+  useLayoutEffect(() => {
+    if (!open) return
+    if (!rootRef.current?.contains(document.activeElement)) {
+      restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    }
+    menuItems(rootRef.current)[0]?.focus({ preventScroll: true })
+  }, [open, position.x, position.y])
+
   useEffect(() => {
     if (!open) return
-    restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const frame = window.requestAnimationFrame(() => menuItems(rootRef.current)[0]?.focus())
     const close = () => onCloseRef.current()
+    const closeAndRestoreFocus = () => {
+      const restoreFocus = restoreFocusRef.current
+      close()
+      window.requestAnimationFrame(() => {
+        if (restoreFocus?.isConnected) restoreFocus.focus({ preventScroll: true })
+      })
+    }
     const onPointerDown = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) close()
     }
@@ -44,11 +57,10 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
       const current = items.indexOf(document.activeElement as HTMLButtonElement)
       if (event.key === 'Escape') {
         event.preventDefault()
-        const restoreFocus = restoreFocusRef.current
-        close()
-        window.requestAnimationFrame(() => {
-          if (restoreFocus?.isConnected) restoreFocus.focus({ preventScroll: true })
-        })
+        closeAndRestoreFocus()
+      } else if (event.key === 'Tab') {
+        event.preventDefault()
+        closeAndRestoreFocus()
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
         const offset = event.key === 'ArrowDown' ? 1 : -1
@@ -62,14 +74,11 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
     document.addEventListener('keydown', onKeyDown)
     window.addEventListener('blur', close)
     window.addEventListener('resize', close)
-    window.addEventListener('scroll', close, true)
     return () => {
-      window.cancelAnimationFrame(frame)
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('blur', close)
       window.removeEventListener('resize', close)
-      window.removeEventListener('scroll', close, true)
     }
   }, [open])
 

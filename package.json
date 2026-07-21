@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run check:version && npm run check:commands && npm run check:structure && npm run check:backend-parity && npm run check:ui-system && npm run check:visual-acceptance && tsc -b && vite build && npm run check:document-import-artifact && npm run check:lazy-chunks && npm run check:performance",
+    "build": "npm run check:version && npm run check:commands && npm run check:structure && npm run check:backend-parity && npm run check:brand && npm run check:ui-system && npm run check:visual-acceptance && tsc -b && vite build && npm run check:document-import-artifact && npm run check:lazy-chunks && npm run check:performance",
     "lint": "eslint --cache --cache-location node_modules/.cache/eslint src tests server shared scripts *.config.ts",
     "test": "vitest run src && node --test server/runtime/*.test.mjs",
     "test:display": "vitest run src/displayEngine.test.ts src/displayRegression.test.ts src/CodeBlock.test.tsx src/MarkdownDisplay.test.tsx",
@@ -29,6 +29,7 @@
     "test:visual:update": "npm run build && DISPLAY_SCREENSHOT=1 playwright test --project=chromium tests/e2e/display-visual-quality.spec.ts --update-snapshots",
     "check:structure": "node scripts/check-structure-governance.mjs",
     "check:backend-parity": "node scripts/check-backend-parity.mjs",
+    "check:brand": "node scripts/check-brand-assets.mjs",
     "check:ui-system": "node scripts/check-native-ui-contract.mjs",
     "check:visual-acceptance": "node scripts/check-visual-acceptance.mjs",
     "check:performance": "node scripts/check-performance-budget.mjs",

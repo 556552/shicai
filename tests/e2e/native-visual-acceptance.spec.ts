@@ -842,7 +842,7 @@ test.describe('native visual acceptance', () => {
     const quoteRow = dialog.locator('.quote-item-row').first()
     await quoteRow.focus()
     await page.keyboard.press('Shift+F10')
-    const quoteMenu = page.getByRole('menu', { name: /语录.*操作/ })
+    const quoteMenu = page.locator('.native-context-menu')
     await expect(quoteMenu.getByRole('menuitem', { name: '编辑语录' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(quoteRow).toBeFocused()
