@@ -36,7 +36,7 @@ async function extractBrowserCommands() {
   const entries = await readdir(domainDir, { withFileTypes: true })
   const commands = []
   for (const entry of entries) {
-    if (!entry.isFile() || !/^[a-z]+\.mjs$/.test(entry.name)) continue
+    if (!entry.isFile() || !/^[a-z]+\.repository\.mjs$/.test(entry.name)) continue
     const source = readFileSync(path.join(domainDir, entry.name), 'utf8')
     commands.push(...[...source.matchAll(/\n\s*async\s+([a-z0-9_]+)\s*\(/g)].map((match) => match[1]))
   }

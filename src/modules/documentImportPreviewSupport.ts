@@ -1,0 +1,382 @@
+import { useEffect, useRef, useState } from 'react'
+import type { DocumentSplitOptions, SmartSeparatorResult } from '../documentImport'
+import type { DocumentImportPreset } from '../documentImportPresets'
+
+export type DocumentTargetGroup = {
+  id: number
+  name: string
+}
+
+export type PreviewItemKind = 'text' | 'image' | 'gallery'
+
+export type DocumentPreviewItem = {
+  id: string
+  order: number
+  kind: PreviewItemKind
+  title: string
+  text: string
+  images: File[]
+  selected: boolean
+  sourceLabel: string
+  pageNumber?: number
+  targetGroupId?: number
+  previewUrl?: string
+  previewUrls?: string[]
+  sourceMeta?: Record<string, unknown>
+}
+
+export type ImportReport = {
+  id: string
+  fileName: string
+  fileSize: number
+  targetGroup: string
+  totalCount: number
+  savedCount: number
+  queuedCount?: number
+  failedCount: number
+  cancelled: boolean
+  failedMessage?: string
+  createdAt: string
+}
+
+export type PreviewFilter = 'all' | 'selected' | 'unselected' | 'text' | 'image' | 'duplicate' | 'warning'
+
+const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
+const VIRTUAL_PREVIEW_THRESHOLD = 350
+const VIRTUAL_PREVIEW_ROW_HEIGHT = 74
+const VIRTUAL_PREVIEW_OVERSCAN = 8
+
+export function yieldToBrowser() {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+}
+
+export function clampPage(value: number, pageCount: number) {
+  return Math.min(pageCount, Math.max(1, Math.round(value || 1)))
+}
+
+export function normalizePageRange(start: number, end: number, pageCount: number) {
+  const from = clampPage(Math.min(start, end), pageCount)
+  const to = clampPage(Math.max(start, end), pageCount)
+  return { from, to }
+}
+
+export function pageNumberRange(fromPage: number, toPage: number) {
+  const from = Math.min(fromPage, toPage)
+  const to = Math.max(fromPage, toPage)
+  return Array.from({ length: Math.max(0, to - from + 1) }, (_, index) => from + index)
+}
+
+export function clampNumber(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value))
+}
+
+export function formatTextStats(text: string) {
+  const normalized = text.replace(/\r\n|\r/g, '\n').trim()
+  const lineCount = normalized ? normalized.split('\n').length : 0
+  return `${lineCount} 行 / ${normalized.length} 字符`
+}
+
+export function smartConfidenceLabel(confidence: 'high' | 'medium' | 'low') {
+  if (confidence === 'high') return '高'
+  if (confidence === 'medium') return '中'
+  return '低'
+}
+
+export function smartImportStatus(blockCount: number, result: SmartSeparatorResult) {
+  return `已智能分隔为 ${blockCount} 块，置信度 ${smartConfidenceLabel(result.confidence)}${result.warning ? `；${result.warning}` : ''}`
+}
+
+export function smartSplitSignature(text: string, options: DocumentSplitOptions) {
+  if (options.mode !== 'smart') return ''
+  return JSON.stringify([
+    text.length,
+    text.slice(0, 80),
+    text.slice(-80),
+    options.separator,
+    options.minChars,
+    options.maxChars,
+    options.smartMode ?? '',
+    options.sourceType ?? '',
+  ])
+}
+
+export function estimateImportItems(items: DocumentPreviewItem[]) {
+  const imageBytes = items.reduce(
+    (sum, item) => sum + item.images.reduce((total, file) => total + file.size, 0),
+    0,
+  )
+  const imageCount = items.reduce((sum, item) => sum + item.images.length, 0)
+  const imageItemCount = items.filter((item) => item.images.length).length
+  const textCount = items.length - imageItemCount
+  const estimatedRequestBytes = Math.round(imageBytes * 1.35)
+  const estimatedBatches = Math.max(1, Math.ceil(estimatedRequestBytes / (48 * 1024 * 1024)))
+  return { imageBytes, imageCount, imageItemCount, textCount, estimatedRequestBytes, estimatedBatches }
+}
+
+export function duplicatePreviewKeys(items: DocumentPreviewItem[]) {
+  const counts = new Map<string, number>()
+  for (const item of items) {
+    const key = previewDuplicateKey(item)
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return new Set([...counts.entries()].filter(([, count]) => count > 1).map(([key]) => key))
+}
+
+export function previewDuplicateKey(item: DocumentPreviewItem) {
+  if (item.text.trim()) return `text:${item.text.replace(/\s+/g, ' ').trim().toLowerCase()}`
+  if (item.images.length) return `image:${item.images.map(
+    (file) => `${file.type}:${file.size}`).join('|')}`
+  return ''
+}
+
+export function matchesPreviewFilter(
+  item: DocumentPreviewItem,
+  filter: PreviewFilter,
+  keyword: string,
+  duplicateKeys: Set<string>,
+) {
+  const normalizedKeyword = keyword.trim().toLowerCase()
+  if (normalizedKeyword) {
+    const haystack = `${item.title}\n${item.text}\n${item.sourceLabel}`.toLowerCase()
+    if (!haystack.includes(normalizedKeyword)) return false
+  }
+  if (filter === 'selected') return item.selected
+  if (filter === 'unselected') return !item.selected
+  if (filter === 'text') return item.kind === 'text'
+  if (filter === 'image') return item.images.length > 0
+  if (filter === 'duplicate') return duplicateKeys.has(previewDuplicateKey(item))
+  if (filter === 'warning') {
+    return item.images.some((file) => file.size > 2 * 1024 * 1024) || item.text.length > 4000
+  }
+  return true
+}
+
+export function useVirtualPreviewWindow(total: number) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [range, setRange] = useState({ start: 0, end: total, before: 0, after: 0 })
+  const enabled = total > VIRTUAL_PREVIEW_THRESHOLD
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || !enabled) {
+      setRange({ start: 0, end: total, before: 0, after: 0 })
+      return
+    }
+    const update = () => {
+      const start = Math.max(0, Math.floor(container.scrollTop / VIRTUAL_PREVIEW_ROW_HEIGHT) - VIRTUAL_PREVIEW_OVERSCAN)
+      const visible = Math.ceil(container.clientHeight / VIRTUAL_PREVIEW_ROW_HEIGHT) + VIRTUAL_PREVIEW_OVERSCAN * 2
+      const end = Math.min(total, start + visible)
+      setRange({
+        start,
+        end,
+        before: start * VIRTUAL_PREVIEW_ROW_HEIGHT,
+        after: Math.max(0, (total - end) * VIRTUAL_PREVIEW_ROW_HEIGHT),
+      })
+    }
+    update()
+    container.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    return () => {
+      container.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [enabled, total])
+
+  return { enabled, containerRef, ...range }
+}
+
+export function renderImportTitle(template: string, sourceFileName: string, pageNumber: number, type: string, index: number) {
+  const baseName = sourceFileName.replace(/\.[^.]+$/, '') || '导入文档'
+  const value = (template.trim() || '{文件名}-第{页码}页-{类型}{序号}')
+    .replaceAll('{文件名}', baseName)
+    .replaceAll('{页码}', String(pageNumber))
+    .replaceAll('{类型}', type)
+    .replaceAll('{序号}', String(index))
+    .replaceAll('{index}', String(index))
+  return value.slice(0, 180)
+}
+
+export function nextOrderPreviewNumber(currentLength: number) {
+  return currentLength + 1
+}
+
+export function isSmallScreen() {
+  return typeof window !== 'undefined' && window.matchMedia('(max-width: 780px)').matches
+}
+
+export function imageItemStats(item: DocumentPreviewItem) {
+  const textStats = item.text.trim() ? ` · ${formatTextStats(item.text)}` : ''
+  return `${item.images.length} 张图片${textStats}`
+}
+
+export function isSupportedImageImport(fileName: string, mimeType: string) {
+  return isImageMimeType(mimeType) || /\.(?:png|jpe?g|webp)$/i.test(fileName)
+}
+
+export function isPdfImportFile(file: Pick<File, 'name' | 'type'>) {
+  return /\.pdf$/i.test(file.name) || file.type === 'application/pdf'
+}
+
+export function normalizedImageMimeType(fileName: string, mimeType: string) {
+  if (isImageMimeType(mimeType)) return mimeType
+  if (/\.png$/i.test(fileName)) return 'image/png'
+  if (/\.webp$/i.test(fileName)) return 'image/webp'
+  return 'image/jpeg'
+}
+
+function isImageMimeType(value: string) {
+  return value === 'image/png' || value === 'image/jpeg' || value === 'image/webp'
+}
+
+export function resolveTargetGroupId(
+  value: number | '',
+  selectedGroupId: number | null,
+  groups: DocumentTargetGroup[],
+) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  return selectedGroupId ?? groups[0]?.id ?? null
+}
+
+export function selectNumberValue(value: string): number | '' {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : ''
+}
+
+export function numberOrEmpty(value: number | '') {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+export function safeBaseName(fileName: string) {
+  return safeFileName((fileName || 'document').replace(/\.[^.]+$/, ''))
+}
+
+export function safeFileName(value: string) {
+  return value
+    .trim()
+    .replace(/[^\w\u4e00-\u9fa5-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80) || 'slice'
+}
+
+export function withImageExtension(fileName: string, mimeType: string) {
+  const extension = mimeType === 'image/png' ? '.png' : mimeType === 'image/jpeg' ? '.jpg' : '.webp'
+  return `${fileName.replace(/\.[^.]+$/, '')}${extension}`
+}
+
+export function sourceTags(item: DocumentPreviewItem) {
+  const tags = item.kind === 'text' ? ['来源_文档'] : item.pageNumber ? ['来源_pdf'] : ['来源_图片']
+  if (item.images.length > 1) tags.push('多图素材')
+  if (item.pageNumber) tags.push(`第${item.pageNumber}页`)
+  return tags
+}
+
+export function itemImageSources(item: DocumentPreviewItem): Record<string, unknown>[] {
+  const sourceMeta = item.sourceMeta ?? {}
+  const sources = Array.isArray(sourceMeta.sources)
+    ? sourceMeta.sources.filter((source): source is Record<string, unknown> => Boolean(source) && typeof source === 'object')
+    : []
+  if (sources.length) {
+    return item.images.map((_, index) => ({
+      ...sources[Math.min(index, sources.length - 1)],
+      imageIndex: index,
+    }))
+  }
+  return item.images.map((_, index) => ({
+    ...sourceMeta,
+    sourceLabel: item.sourceLabel,
+    pageNumber: item.pageNumber ?? null,
+    imageIndex: index,
+  }))
+}
+
+export function itemPreviewUrls(item: DocumentPreviewItem) {
+  if (item.previewUrls?.length) return item.previewUrls
+  return item.previewUrl ? [item.previewUrl] : []
+}
+
+export function gallerySourceMeta(sources: Record<string, unknown>[], sourceLabel: string) {
+  const normalizedSources: Record<string, unknown>[] = sources.map((source, index) => ({
+    ...source,
+    imageIndex: index,
+  }))
+  const fileNames = uniqueSourceLabels(normalizedSources.map((source) => `${source['fileName'] ?? ''}`).filter(Boolean))
+  return {
+    sourceType: 'pdf-gallery',
+    sourceLabel,
+    fileNames,
+    imageCount: normalizedSources.length,
+    sources: normalizedSources,
+  }
+}
+
+export function uniqueSourceLabels(values: string[]) {
+  return [...new Set(values.map((value) => value.trim()).filter(Boolean))]
+}
+
+export function summarizeSelectedTargets(
+  items: DocumentPreviewItem[],
+  groupNames: Map<number, string>,
+  fallbackGroupId: number | null,
+) {
+  const counts = new Map<string, number>()
+  items.forEach((item) => {
+    const targetGroupId = item.targetGroupId ?? fallbackGroupId
+    const targetName = targetGroupId ? groupNames.get(targetGroupId) ?? `素材库 ${targetGroupId}` : '未指定素材库'
+    counts.set(targetName, (counts.get(targetName) ?? 0) + 1)
+  })
+  const parts = [...counts.entries()]
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, 2)
+    .map(([name, count]) => `${name} ${count} 块`)
+  return counts.size > 2 ? `${parts.join('，')}，另 ${counts.size - 2} 个素材库` : parts.join('，')
+}
+
+export function withSourceTags(title: string, tags: string[]) {
+  const suffix = tags.map((tag) => `#${tag}`).join(' ')
+  return suffix ? `${title} ${suffix}`.trim() : title
+}
+
+export function selectedPresetName(presets: DocumentImportPreset[], presetId: string) {
+  return presets.find((preset) => preset.id === presetId)?.name ?? ''
+}
+
+function writeLocalStorageItem(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch { // 辅助偏好存储失败不应阻断当前导入流程。
+  }
+}
+
+export function writeImportReport(report: ImportReport) {
+  try {
+    const current = JSON.parse(window.localStorage.getItem(IMPORT_REPORTS_KEY) ?? '[]')
+    const reports = Array.isArray(current) ? current : []
+    writeLocalStorageItem(IMPORT_REPORTS_KEY, JSON.stringify([report, ...reports].slice(0, 80)))
+  } catch {
+    writeLocalStorageItem(IMPORT_REPORTS_KEY, JSON.stringify([report]))
+  }
+}
+
+export function downloadJson(value: unknown, fileName: string) {
+  const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = withImageExtension(fileName, 'application/json').replace(/\.webp$/, '.json')
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
+export function padNumber(value: number) {
+  return String(value).padStart(3, '0')
+}
+
+export function randomId() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID()
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
+
+export function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error)
+}

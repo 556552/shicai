@@ -35,8 +35,13 @@ const fileBudgets = [
 const physicalFileBudgets = [
   {
     file: 'src/App.tsx',
-    maxLines: 8450,
+    maxLines: 8300,
     guidance: 'App 物理体积已接近上限，新增工作区流程应拆到领域 hook 或 modules 组件。',
+  },
+  {
+    file: 'src/resultView.tsx',
+    maxLines: 1300,
+    guidance: '结果视图只保留共享编排，新增格式渲染器应拆到独立按需模块。',
   },
   {
     file: 'src/DocumentImportDialog.tsx',
@@ -85,7 +90,7 @@ const callExpressionBudgets = [
     label: 'App 直接 callBackend',
     max: 96,
     callExpression: 'callBackend',
-    guidance: '新增后端调用应优先进入领域 service 或 hook。',
+    guidance: '新增后端调用应优先进入领域 repository 或 hook。',
   },
 ]
 

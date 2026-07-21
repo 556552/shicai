@@ -70,6 +70,17 @@ describe('cloud deployment contract', () => {
     expect(dockerfile).toContain('ARG VITE_OFFLINE_EDIT_QUEUE_LIMIT=')
   })
 
+  it('runs the application as an unprivileged, constrained container', () => {
+    expect(dockerfile).toContain('USER node')
+    expect(dockerfile).not.toContain('gosu')
+    expect(composeFile).toContain('user: "${APP_UID:-1000}:${APP_GID:-1000}"')
+    expect(composeFile).toContain('read_only: true')
+    expect(composeFile).toContain('no-new-privileges:true')
+    expect(composeFile).toContain('BOOKMARK_TOKEN_TTL_MS: ${BOOKMARK_TOKEN_TTL_MS:-86400000}')
+    expect(composeFile).toContain('MOBILE_ACCESS_PASSWORD: ${MOBILE_ACCESS_PASSWORD:?请设置 MOBILE_ACCESS_PASSWORD}')
+    expect(caddyfile).toContain('Strict-Transport-Security "{$HSTS_HEADER:max-age=31536000}"')
+  })
+
   it('keeps privacy-safe performance reporting opt-in and release-aware', () => {
     expect(composeFile).toContain('VITE_PERFORMANCE_REPORT_URL: ${VITE_PERFORMANCE_REPORT_URL:-}')
     expect(composeFile).toContain('VITE_PERFORMANCE_SAMPLE_RATE: ${VITE_PERFORMANCE_SAMPLE_RATE:-0.1}')

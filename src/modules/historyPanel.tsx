@@ -1,5 +1,5 @@
-import { Copy, Download, Maximize2, Pin, RefreshCw, Settings, Sparkles, Trash2 } from 'lucide-react'
-import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
+import { Copy, Download, Maximize2, MoreHorizontal, Pin, RefreshCw, Settings, Sparkles, Trash2 } from 'lucide-react'
+import { useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import {
   historyFavorite,
   type GenerationHistory,
@@ -13,6 +13,7 @@ import {
   NativeSearchField,
   NativeTextField
 } from '../ui/native'
+import { NativeContextMenu } from '../ui/NativeContextMenu'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
 export type HistoryPanelVirtualWindow = {
@@ -93,9 +94,33 @@ export function HistoryPanel({
   } = virtualWindow
   const hasActiveFilter = Boolean(searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current')
   const isFirstRun = !hasActiveFilter && (totalCount ?? histories.length) === 0
+  const [contextMenu, setContextMenu] = useState<{ entry: GenerationHistory; x: number; y: number } | null>(null)
+
+  function openContextMenu(entry: GenerationHistory, x: number, y: number, trigger: HTMLElement) {
+    trigger.focus({ preventScroll: true })
+    setContextMenu({ entry, x, y })
+  }
+
+  function openContextMenuFromPointer(event: ReactMouseEvent<HTMLElement>, entry: GenerationHistory) {
+    event.preventDefault()
+    openContextMenu(entry, event.clientX, event.clientY, event.currentTarget)
+  }
+
+  function runContextAction(action: (entry: GenerationHistory) => void | Promise<void>) {
+    if (!contextMenu) return
+    const entry = contextMenu.entry
+    setContextMenu(null)
+    void action(entry)
+  }
 
   function openHistoryFromKeyboard(event: ReactKeyboardEvent<HTMLElement>, entry: GenerationHistory) {
     if (event.target !== event.currentTarget) return
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault()
+      const bounds = event.currentTarget.getBoundingClientRect()
+      openContextMenu(entry, bounds.left + Math.min(bounds.width, 240), bounds.top + 44, event.currentTarget)
+      return
+    }
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
     void onOpenHistory(entry)
@@ -229,7 +254,9 @@ export function HistoryPanel({
               <article
                 className={isFavorite ? 'history-row ambient-history-row favorite' : 'history-row ambient-history-row'}
                 key={entry.id}
+                data-history-id={entry.id}
                 tabIndex={0}
+                onContextMenu={(event) => openContextMenuFromPointer(event, entry)}
                 onKeyDown={
                   (event) => openHistoryFromKeyboard(event, entry)}
               >
@@ -237,7 +264,7 @@ export function HistoryPanel({
                   <div className="history-row-heading">
                     <WorkspaceIcon module="history" size="compact" />
                     <div>
-                      <strong>{entry.resultName || entry.sourceLabel || entry.groupName || '未知来源'}</strong>
+                      <strong>{entry.resultName || entry.sourceLabel || entry.groupName || '未命名来源'}</strong>
                       <span>
                         {entry.resultSet ? '结果集 · ' : ''}
                         {entry.createdAt} · {entry.countRequested} 条 · {entry.allowRepeat ? '可重复' : '不重复'}
@@ -256,25 +283,15 @@ export function HistoryPanel({
                     >
                       <Pin size={17} />
                     </NativeButton>
-                    <NativeButton className="native-icon-action" title="应用这次历史的生成规则" onClick={
-                      () => void onApplyRule(entry)}>
-                      <Settings size={17} />
-                    </NativeButton>
                     <NativeButton className="native-icon-action" title="查看完整结果" onClick={
                       () => void onOpenHistory(entry)}>
                       <Maximize2 size={17} />
                     </NativeButton>
-                    <NativeButton className="native-icon-action" title="复制" onClick={
-                      () => void onCopyHistory(entry)}>
-                      <Copy size={17} />
-                    </NativeButton>
-                    <NativeButton className="native-icon-action" title="导出" onClick={
-                      () => void onExportHistory(entry)}>
-                      <Download size={17} />
-                    </NativeButton>
-                    <NativeButton className="native-icon-action danger" title="删除" onClick={
-                      () => void onDeleteHistory(entry)}>
-                      <Trash2 size={17} />
+                    <NativeButton className="native-icon-action" title="更多历史操作" onClick={(event) => {
+                      const bounds = event.currentTarget.getBoundingClientRect()
+                      openContextMenu(entry, bounds.right - 8, bounds.bottom + 4, event.currentTarget)
+                    }}>
+                      <MoreHorizontal size={17} />
                     </NativeButton>
                   </div>
                 </div>
@@ -314,6 +331,20 @@ export function HistoryPanel({
           </div>
         </>
       )}
+      <NativeContextMenu
+        label={`${contextMenu?.entry.resultName || contextMenu?.entry.sourceLabel || contextMenu?.entry.groupName || '历史记录'} 操作`}
+        open={Boolean(contextMenu)}
+        x={contextMenu?.x ?? 0}
+        y={contextMenu?.y ?? 0}
+        onClose={() => setContextMenu(null)}
+      >
+        <NativeButton role="menuitem" onClick={() => runContextAction(onOpenHistory)}><Maximize2 size={16} /><span>查看完整结果</span></NativeButton>
+        <NativeButton role="menuitem" onClick={() => runContextAction(onApplyRule)}><Settings size={16} /><span>应用生成规则</span></NativeButton>
+        <NativeButton role="menuitem" onClick={() => runContextAction(onToggleFavorite)}><Pin size={16} /><span>{contextMenu && historyFavorite(contextMenu.entry, favoriteHistoryIds) ? '取消收藏' : '收藏'}</span></NativeButton>
+        <NativeButton role="menuitem" onClick={() => runContextAction(onCopyHistory)}><Copy size={16} /><span>复制结果</span></NativeButton>
+        <NativeButton role="menuitem" onClick={() => runContextAction(onExportHistory)}><Download size={16} /><span>导出结果</span></NativeButton>
+        <NativeButton className="danger" role="menuitem" onClick={() => runContextAction(onDeleteHistory)}><Trash2 size={16} /><span>删除记录</span></NativeButton>
+      </NativeContextMenu>
     </div>
   )
 }

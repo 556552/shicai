@@ -225,7 +225,15 @@ test('generation source picker supports whole categories across desktop and mobi
   await sourceTrigger.click()
   const dialog = page.getByRole('dialog', { name: '选择生成范围' })
   await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: '整个大类', exact: true }).click()
+  await expect.poll(async () => dialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
+  await page.keyboard.press('Shift+Tab')
+  await expect.poll(async () => dialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(sourceTrigger).toBeFocused()
+  await sourceTrigger.click()
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('radio', { name: '整个大类', exact: true }).click()
   await expect(dialog.getByText('使用整个大类', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: /使用此范围/ }).click()
   await expect(sourceTrigger).toContainText('核心素材 · 全部素材库')
@@ -245,6 +253,24 @@ test('generation source picker supports whole categories across desktop and mobi
     expect(bounds.left).toBeGreaterThanOrEqual(0)
     expect(bounds.right).toBeLessThanOrEqual(bounds.viewportWidth)
   }
+})
+
+test('material cards expose a keyboard-accessible context menu', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.startsWith('webkit-mobile'), 'desktop context menu behavior')
+  await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
+  const card = page.locator('[data-material-group-id]').first()
+  const trigger = card.locator('.material-library-card-main')
+  await trigger.focus()
+  await card.click({ button: 'right' })
+
+  const menu = page.getByRole('menu', { name: '质量基线素材库 操作' })
+  await expect(menu).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: '打开素材库' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: '重命名' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(trigger).toBeFocused()
 })
 
 for (const pageCase of pages) {

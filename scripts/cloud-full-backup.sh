@@ -39,15 +39,30 @@ sha256_file() {
   fi
 }
 
+align_server_data_file() {
+  local file_path="$1"
+  local directory_owner
+  local file_owner
+  directory_owner="$(stat -c '%u:%g' server-data 2>/dev/null || stat -f '%u:%g' server-data)"
+  file_owner="$(stat -c '%u:%g' "${file_path}" 2>/dev/null || stat -f '%u:%g' "${file_path}")"
+  chmod 600 "${file_path}"
+  if [[ "${file_owner}" != "${directory_owner}" ]]; then
+    chown "${directory_owner}" "${file_path}"
+  fi
+}
+
 write_remote_backup_status() {
   local ok="$1"
   local message="$2"
   local successful_at="${3:-}"
+  local status_temp
   mkdir -p server-data
+  status_temp="$(mktemp server-data/.remote-backup-status.XXXXXX)"
   REMOTE_STATUS_OK="${ok}" \
   REMOTE_STATUS_MESSAGE="${message}" \
   REMOTE_STATUS_SUCCESSFUL_AT="${successful_at}" \
   REMOTE_STATUS_DESTINATION="${BACKUP_REMOTE_DEST}" \
+  REMOTE_STATUS_PATH="${status_temp}" \
   node --input-type=module <<'NODE'
 import { writeFileSync } from 'node:fs'
 
@@ -61,8 +76,10 @@ const payload = {
   checkedAt: new Date().toISOString(),
   message: process.env.REMOTE_STATUS_MESSAGE || '',
 }
-writeFileSync('server-data/remote-backup-status.json', `${JSON.stringify(payload, null, 2)}\n`)
+writeFileSync(process.env.REMOTE_STATUS_PATH, `${JSON.stringify(payload, null, 2)}\n`)
 NODE
+  align_server_data_file "${status_temp}"
+  mv -f "${status_temp}" server-data/remote-backup-status.json
 }
 
 mysql_batch() {
@@ -249,7 +266,8 @@ purge_recycle_bin
 cleanup_old_backups
 
 mkdir -p server-data
-cat > server-data/backup-status.json <<EOF
+backup_status_temp="$(mktemp server-data/.backup-status.XXXXXX)"
+cat > "${backup_status_temp}" <<EOF
 {
   "kind": "full",
   "successfulAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
@@ -260,5 +278,7 @@ cat > server-data/backup-status.json <<EOF
   "serverDataBytes": $(file_size "${WORK_DIR}/server-data.tgz")
 }
 EOF
+align_server_data_file "${backup_status_temp}"
+mv -f "${backup_status_temp}" server-data/backup-status.json
 echo "完整备份已生成：${ARCHIVE_PATH}"
 echo "校验文件已生成：${ARCHIVE_PATH}.sha256"

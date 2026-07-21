@@ -2,8 +2,8 @@
 export function BrandTitle() {
   return (
     <h1 className="brand-title">
-      <span>蓍蔡</span>
-      <small>shī cài</small>
+      <img className="brand-title-mark" src={`${import.meta.env.BASE_URL}brand-mark.svg`} alt="" aria-hidden="true" />
+      <span><strong>蓍蔡</strong><small>shī cài</small></span>
     </h1>
   )
 }

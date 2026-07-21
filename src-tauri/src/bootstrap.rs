@@ -1,6 +1,9 @@
 pub(crate) fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
+    let builder = tauri::Builder::default().plugin(tauri_plugin_shell::init());
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
+
+    builder
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -9,6 +12,10 @@ pub(crate) fn run() {
                         .build(),
                 )?;
             }
+            #[cfg(desktop)]
+            crate::desktop_menu::install(app)?;
+            #[cfg(desktop)]
+            crate::desktop_feedback::install(app);
             crate::desktop_service::start(app)?;
             crate::import_commands::start_import_queue(app.handle().clone());
             Ok(())

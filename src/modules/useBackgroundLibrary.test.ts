@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest'
+import type { BackgroundAsset, BackgroundQueryPayload } from './backgrounds'
+import { BACKGROUND_ASSET_PAGE_SIZE } from './appStateHelpers'
+import {
+  createLatestRequestGate,
+  createFullscreenBackgroundSeed,
+  mergeBackgroundAssetList,
+  mergeBackgroundAssetPage,
+  patchBackgroundQuery,
+  releaseFailedBackgroundSeed,
+} from './useBackgroundLibrary'
+
+function backgroundAsset(id: number, title = `背景 ${id}`): BackgroundAsset {
+  return {
+    id,
+    title,
+    fileName: `${id}.png`,
+    mimeType: 'image/png',
+    fileSize: 10,
+    contentHash: `hash-${id}`,
+    palette: null,
+    tags: [],
+    weight: 1,
+    enabled: true,
+    motionPreset: 'soft',
+    url: `/media/${id}.png`,
+    thumbnailUrl: `/media/${id}-thumbnail.png`,
+    createdAt: null,
+    updatedAt: null,
+  }
+}
+
+describe('background library state helpers', () => {
+  it('prepends new assets and updates existing assets without changing their order', () => {
+    const first = backgroundAsset(1)
+    const second = backgroundAsset(2)
+
+    expect(mergeBackgroundAssetList([first], second)).toEqual([second, first])
+    expect(mergeBackgroundAssetList([first, second], backgroundAsset(2, '已更新'))).toEqual([
+      first,
+      backgroundAsset(2, '已更新'),
+    ])
+  })
+
+  it('appends a page without duplicating assets already loaded', () => {
+    const current = [backgroundAsset(1), backgroundAsset(2)]
+    const nextPage = [backgroundAsset(2, '服务端新版本'), backgroundAsset(3)]
+
+    expect(mergeBackgroundAssetPage(current, nextPage, true)).toEqual([
+      backgroundAsset(1),
+      backgroundAsset(2),
+      backgroundAsset(3),
+    ])
+    expect(mergeBackgroundAssetPage(current, nextPage)).toBe(nextPage)
+  })
+
+  it('resets pagination whenever filters change', () => {
+    const current: BackgroundQueryPayload = {
+      searchTerm: '',
+      statusFilter: 'all',
+      motionFilter: 'all',
+      sortMode: 'updated_desc',
+      limit: 20,
+      offset: 80,
+    }
+
+    expect(patchBackgroundQuery(current, { searchTerm: '山水', offset: 240 })).toMatchObject({
+      searchTerm: '山水',
+      limit: BACKGROUND_ASSET_PAGE_SIZE,
+      offset: 0,
+    })
+  })
+
+  it('keeps the fullscreen selection seed stable for the same result context', () => {
+    expect(createFullscreenBackgroundSeed('result:abc:text', 12, 30))
+      .toBe('fullscreen-background:result:abc:text:12:30')
+    expect(createFullscreenBackgroundSeed('result:abc:text', undefined, 30))
+      .toBe('fullscreen-background:result:abc:text::30')
+  })
+
+  it('only lets the latest request update results or clear loading state', () => {
+    const gate = createLatestRequestGate()
+    const firstRequest = gate.begin()
+    const secondRequest = gate.begin()
+    let loading = true
+
+    expect(gate.isCurrent(firstRequest)).toBe(false)
+    if (gate.isCurrent(firstRequest)) loading = false
+    expect(loading).toBe(true)
+    expect(gate.isCurrent(secondRequest)).toBe(true)
+    if (gate.isCurrent(secondRequest)) loading = false
+    expect(loading).toBe(false)
+
+    gate.invalidate()
+    expect(gate.isCurrent(secondRequest)).toBe(false)
+  })
+
+  it('releases a failed automatic-pick seed without unlocking newer requests', () => {
+    expect(releaseFailedBackgroundSeed('result-a', 'result-a', 'failed')).toBe('')
+    expect(releaseFailedBackgroundSeed('result-b', 'result-a', 'failed')).toBe('result-b')
+    expect(releaseFailedBackgroundSeed('result-a', 'result-a', 'stale')).toBe('result-a')
+    expect(releaseFailedBackgroundSeed('result-a', 'result-a', 'applied')).toBe('result-a')
+  })
+})

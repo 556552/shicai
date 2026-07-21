@@ -34,7 +34,7 @@ export function AppShell({ children, className, ...props }: AppShellProps) {
 
 export function AppToolbar({ children, className, ...props }: AppToolbarProps) {
   return (
-    <header className={nativeClassNames('topbar app-toolbar', className)} {...props}>
+    <header className={nativeClassNames('topbar app-toolbar', className)} data-tauri-drag-region {...props}>
       {children}
     </header>
   )

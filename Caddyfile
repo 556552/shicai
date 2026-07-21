@@ -6,7 +6,7 @@
 		Referrer-Policy no-referrer
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		# 仅 HTTPS 生效；浏览器按 RFC 6797 忽略 HTTP 上收到的 HSTS。
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		Strict-Transport-Security "{$HSTS_HEADER:max-age=31536000}"
 	}
 	reverse_proxy app:4174
 }

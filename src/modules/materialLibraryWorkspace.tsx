@@ -12,6 +12,7 @@ import {
   NativeMenu,
   NativeTextField,
 } from '../ui/native'
+import { NativeContextMenu } from '../ui/NativeContextMenu'
 import type { MaterialCategory, MaterialGroup } from './appSupport'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
@@ -71,6 +72,7 @@ export function MaterialLibraryWorkspace({
   const [renameCategoryValue, setRenameCategoryValue] = useState('')
   const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null)
   const [renameGroupValue, setRenameGroupValue] = useState('')
+  const [contextMenu, setContextMenu] = useState<{ group: MaterialGroup; x: number; y: number } | null>(null)
   const createGroupTriggerRef = useRef<HTMLButtonElement | null>(null)
   const createCategoryTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [pagination, setPagination] = useState({ key: `all:${pageSize}`, count: pageSize })
@@ -404,7 +406,21 @@ export function MaterialLibraryWorkspace({
               const selected = validSelectedGroupIds.has(group.id)
               const categoryName = group.categoryId == null ? '未分类' : categoryNames.get(group.categoryId) ?? '未分类'
               return (
-                <article className={['material-library-card', active ? 'active' : '', selected ? 'selected' : ''].filter(Boolean).join(' ')} data-material-group-id={group.id} key={group.id}>
+                <article
+                  className={['material-library-card', active ? 'active' : '', selected ? 'selected' : ''].filter(Boolean).join(' ')}
+                  data-material-group-id={group.id}
+                  key={group.id}
+                  onContextMenu={(event) => {
+                    event.preventDefault()
+                    setContextMenu({ group, x: event.clientX, y: event.clientY })
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+                    event.preventDefault()
+                    const rect = event.currentTarget.getBoundingClientRect()
+                    setContextMenu({ group, x: rect.left + 24, y: rect.top + 24 })
+                  }}
+                >
                   {renamingGroupId === group.id ? (
                     <div className="material-library-card-main editing">
                       <WorkspaceIcon module="materials" size="card" />
@@ -478,7 +494,7 @@ export function MaterialLibraryWorkspace({
               <NativeEmptyState
                 className="native-empty-state"
                 icon={<WorkspaceIcon module="materials" size="empty" />}
-                title={groups.length ? '当前大类暂无素材库' : '暂无素材库'}
+                title={groups.length ? '当前大类还没有素材库' : '还没有素材库'}
                 description={groups.length ? '可以进入整理模式，把已有素材库归入这个大类。' : '先创建一个素材库，再导入文本、图片或文档素材。'}
                 action={groups.length ? null : (
                   <div className="empty-guide-actions">
@@ -495,6 +511,31 @@ export function MaterialLibraryWorkspace({
               />
             )}
           </div>
+          <NativeContextMenu
+            label={contextMenu ? `${contextMenu.group.name} 操作` : '素材库操作'}
+            open={contextMenu !== null}
+            x={contextMenu?.x ?? 0}
+            y={contextMenu?.y ?? 0}
+            onClose={() => setContextMenu(null)}
+          >
+            <NativeButton role="menuitem" type="button" disabled={!statusOk || busy} onClick={() => {
+              const group = contextMenu?.group
+              setContextMenu(null)
+              if (group) void onOpenGroup(group.id)
+            }}>打开素材库</NativeButton>
+            <NativeButton role="menuitem" type="button" disabled={busy} onClick={() => {
+              const group = contextMenu?.group
+              setContextMenu(null)
+              if (!group) return
+              setRenamingGroupId(group.id)
+              setRenameGroupValue(group.name)
+            }}>重命名</NativeButton>
+            <NativeButton className="danger" role="menuitem" type="button" disabled={busy} onClick={() => {
+              const group = contextMenu?.group
+              setContextMenu(null)
+              if (group) onDeleteGroup(group)
+            }}>删除素材库</NativeButton>
+          </NativeContextMenu>
           {showOnboarding && onboardingGroup ? (
             <section className="material-library-onboarding" aria-labelledby="material-library-onboarding-title">
               <span>

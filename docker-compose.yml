@@ -22,6 +22,7 @@ services:
 
   db-init:
     image: ${APP_IMAGE:-app_app}
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
     restart: "no"
     depends_on:
       db:
@@ -37,10 +38,18 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请设置 MYSQL_ROOT_PASSWORD}
     volumes:
       - ./server-data:/app/server-data
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
     command: ["node", "server/db/provision-docker-database.mjs"]
 
   app:
     image: ${APP_IMAGE:-app_app}
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
     build:
       context: .
       args:
@@ -66,7 +75,7 @@ services:
     environment:
       NODE_ENV: production
       MOBILE_PORT: 4174
-      MOBILE_ACCESS_PASSWORD: ${MOBILE_ACCESS_PASSWORD:-}
+      MOBILE_ACCESS_PASSWORD: ${MOBILE_ACCESS_PASSWORD:?请设置 MOBILE_ACCESS_PASSWORD}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       DB_DRIVER: mysql
       DB_HOST: ${DB_HOST:-db}
@@ -106,7 +115,10 @@ services:
       ACCESS_ALLOWED_IPS: ${ACCESS_ALLOWED_IPS:-}
       ACCESS_FAILURE_WINDOW_MS: ${ACCESS_FAILURE_WINDOW_MS:-600000}
       ACCESS_MAX_FAILURES: ${ACCESS_MAX_FAILURES:-8}
+      ACCESS_PASSWORD_MAX_CONCURRENT: ${ACCESS_PASSWORD_MAX_CONCURRENT:-4}
+      ACCESS_PASSWORD_MAX_INFLIGHT_PER_IP: ${ACCESS_PASSWORD_MAX_INFLIGHT_PER_IP:-1}
       ACCESS_TOKEN_TTL_MS: ${ACCESS_TOKEN_TTL_MS:-604800000}
+      BOOKMARK_TOKEN_TTL_MS: ${BOOKMARK_TOKEN_TTL_MS:-86400000}
       ACCESS_SESSION_HISTORY_LIMIT: ${ACCESS_SESSION_HISTORY_LIMIT:-80}
       ACCESS_FAILURE_HISTORY_LIMIT: ${ACCESS_FAILURE_HISTORY_LIMIT:-120}
       ACCESS_READ_ONLY: ${ACCESS_READ_ONLY:-}
@@ -134,6 +146,13 @@ services:
     volumes:
       - ./server-data:/app/server-data
       - ../backups:/app/backups:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
     expose:
       - "4174"
     healthcheck:
@@ -154,6 +173,7 @@ services:
         condition: service_healthy
     environment:
       SITE_ADDRESS: "${SITE_ADDRESS:-:80}"
+      HSTS_HEADER: "${HSTS_HEADER:-max-age=31536000}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

@@ -25,6 +25,7 @@ import {
 import {
   PUBLIC_COMMANDS,
   accessTokenAllowsCommand,
+  accessTokenHasScope,
   accessReadOnly,
   assertCommandWritable,
   consumeGeneratedAccessPassword,
@@ -135,6 +136,7 @@ const server = http.createServer(async (req, res) => {
     const bookmarkOriginAllowed =
       req.method === 'POST' &&
       Boolean(bookmarkToken) &&
+      accessTokenHasScope(bookmarkToken, 'bookmarklet', req) &&
       accessTokenAllowsCommand(bookmarkToken, 'bookmark_save', req)
     if (bookmarkOriginAllowed && req.headers.origin) {
       res.corsOrigin = req.headers.origin

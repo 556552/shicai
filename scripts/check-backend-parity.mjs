@@ -1,4 +1,10 @@
 import { readFile, readdir } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { validateSchemaMigrationImplementations } from '../server/db/migrations.mjs'
+import { SCHEMA_MIGRATIONS } from '../server/runtime/schema.mjs'
+
+// 中文注释：这里读取未经打包器改写的源码，确保已发布迁移实现没有被原地修改。
+validateSchemaMigrationImplementations(SCHEMA_MIGRATIONS)
 
 const serverSource = await readFile(new URL('../server/lan-server.mjs', import.meta.url), 'utf8')
 const mediaAssetsSource = await readFile(new URL('../server/media/assets.mjs', import.meta.url), 'utf8')
@@ -46,10 +52,7 @@ const serverDomainFiles = [
   'server/domain/backup.mjs',
   'server/domain/analytics.mjs',
 ]
-const serverDomainLayerFiles = serverDomainFiles.flatMap((file) => [
-  file.replace(/\.mjs$/, '.service.mjs'),
-  file.replace(/\.mjs$/, '.repository.mjs'),
-])
+const serverDomainLayerFiles = serverDomainFiles.map((file) => file.replace(/\.mjs$/, '.repository.mjs'))
 const serverDomainSources = await Promise.all(serverDomainFiles.map(async (file) => ({
   file,
   source: await readFile(new URL(`../${file}`, import.meta.url), 'utf8'),
@@ -61,6 +64,7 @@ const serverDomainLayerSources = await Promise.all(serverDomainLayerFiles.map(as
 const { createServerCommandContext } = await import('../server/runtime/core.mjs')
 const serverCommandContext = createServerCommandContext()
 const tauriSource = await readFile(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8')
+const tauriSchemaMigrationSource = await readFile(new URL('../src-tauri/src/schema_migrations.rs', import.meta.url), 'utf8')
 const tauriBootstrapSource = await readFile(new URL('../src-tauri/src/bootstrap.rs', import.meta.url), 'utf8')
 const tauriCommandModuleSources = await Promise.all([
   '../src-tauri/src/app_commands.rs',
@@ -97,6 +101,22 @@ const serverRandomSource = await readFile(new URL('../server/random-engine.mjs',
 const operationsDoc = await readFile(new URL('../docs/operations.md', import.meta.url), 'utf8')
 const packageJson = JSON.parse(packageSource)
 const tauriConfig = JSON.parse(tauriConfigSource)
+
+const tauriMigrationImplementationStart = tauriSource.indexOf('fn create_schema(')
+const tauriMigrationImplementationEnd = tauriSource.indexOf('\nfn ensure_database(', tauriMigrationImplementationStart)
+if (tauriMigrationImplementationStart < 0 || tauriMigrationImplementationEnd < 0) {
+  throw new Error('无法定位 Tauri 数据库迁移实现')
+}
+const tauriMigrationImplementationSource = [
+  tauriSchemaMigrationSource,
+  tauriSource.slice(tauriMigrationImplementationStart, tauriMigrationImplementationEnd),
+].map((source) => source.replace(/\r\n?/g, '\n')).join('\n/* migration-implementation */\n')
+const tauriMigrationImplementationHash = createHash('sha256')
+  .update(tauriMigrationImplementationSource)
+  .digest('hex')
+if (tauriMigrationImplementationHash !== 'd4e3fb6e140ea185cabddf9780e588fc86eddd6f74c774e24fc1e2276a250817') {
+  throw new Error('Tauri 已发布迁移实现发生变化；请追加新版本，不要原地修改历史迁移')
+}
 
 async function readSourceFiles(dirUrl, prefix = 'src') {
   const entries = await readdir(dirUrl, { withFileTypes: true })
@@ -211,6 +231,7 @@ for (const path of [
   'src/randomEngine.ts',
   'src/displayEngine.ts',
   'src-tauri/src/lib.rs',
+  'src-tauri/src/schema_migrations.rs',
   'src-tauri/src/bootstrap.rs',
   'src-tauri/src/app_commands.rs',
   'src-tauri/src/material_commands.rs',
@@ -283,13 +304,9 @@ for (const { file, source } of serverDomainSources) {
   const domainBase = file.slice('server/domain/'.length).replace(/\.mjs$/, '')
   const factorySuffix = factoryName.match(/^create([A-Za-z]+)Commands$/)?.[1]
   if (!factorySuffix) throw new Error(`无法识别浏览器服务 command factory：${factoryName}`)
-  const serviceFile = `server/domain/${domainBase}.service.mjs`
   const repositoryFile = `server/domain/${domainBase}.repository.mjs`
-  const serviceFactory = `create${factorySuffix}Service`
   const repositoryFactory = `create${factorySuffix}Repository`
-  const serviceSource = serverDomainLayerSourceByFile.get(serviceFile)
   const repositorySource = serverDomainLayerSourceByFile.get(repositoryFile)
-  if (!serviceSource) throw new Error(`缺少浏览器服务 domain service：${serviceFile}`)
   if (!repositorySource) throw new Error(`缺少浏览器服务 domain repository：${repositoryFile}`)
   const repositoryContextMatch = repositorySource.match(/const\s*\{([\s\S]*?)\}\s*=\s*ctx/)
   if (repositoryContextMatch) {
@@ -306,24 +323,19 @@ for (const { file, source } of serverDomainSources) {
     }
   }
   serverCommandDomainNames.push(factoryName)
-  assertIncludes(source, `export function ${factoryName}(ctx)`, `${file} command factory`)
+  const repositoryExport = `export { ${repositoryFactory} as ${factoryName} } from './${domainBase}.repository.mjs'`
+  if (source.trim() !== repositoryExport) {
+    throw new Error(`${file} 必须只保留 repository command factory 的直接导出`)
+  }
   assertIncludes(serverSource, `import { ${factoryName} } from './domain/${file.slice('server/domain/'.length)}'`, 'server/lan-server.mjs command factory import')
-  assertIncludes(source, `import { ${serviceFactory} } from './${domainBase}.service.mjs'`, `${file} service import`)
-  assertIncludes(source, `const service = ${serviceFactory}(ctx)`, `${file} service wiring`)
-  assertIncludes(serviceSource, `import { ${repositoryFactory} } from './${domainBase}.repository.mjs'`, `${serviceFile} repository import`)
-  assertIncludes(serviceSource, `const repository = ${repositoryFactory}(ctx)`, `${serviceFile} repository wiring`)
   assertIncludes(repositorySource, `export function ${repositoryFactory}(ctx)`, `${repositoryFile} repository factory`)
   if (/\bwithConfiguredConn\b|\bconn\.(?:execute|query|beginTransaction|commit|rollback)\b/.test(source)) {
     console.error(`command 文件不能包含数据库或事务调用：${file}`)
     process.exit(1)
   }
-  const domainCommands = [...source.matchAll(/\n\s{4}async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
-  if (!domainCommands.length) throw new Error(`浏览器服务 command domain 为空：${file}`)
-  const serviceCommands = [...serviceSource.matchAll(/\n\s{4}async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
   const repositoryCommands = [...repositorySource.matchAll(/\n\s{4}async\s+([a-z_]+)\s*\(/g)].map((entry) => entry[1])
-  assertSameList(`${file} commands/service`, domainCommands.sort(), serviceCommands.sort())
-  assertSameList(`${file} service/repository`, serviceCommands.sort(), repositoryCommands.sort())
-  serverCommandNames.push(...domainCommands)
+  if (!repositoryCommands.length) throw new Error(`浏览器服务 command domain 为空：${file}`)
+  serverCommandNames.push(...repositoryCommands)
 }
 assertNoDuplicates('浏览器服务 commands', serverCommandNames)
 const serverCommands = new Set(serverCommandNames)
@@ -683,16 +695,22 @@ assertSameList(
   objectKeys(serverRandomSource, /const meta = \{([\s\S]*?)\n\s{2}\}/, 'server meta'),
 )
 
-const serverMigrations = [...browserRuntimeSource.matchAll(/version:\s*(\d+),\s*\n\s*name:\s*'([^']+)'/g)]
-  .map((match) => ({ version: Number(match[1]), name: match[2] }))
+const serverMigrations = [...browserRuntimeSource.matchAll(/version:\s*(\d+),\s*\n\s*name:\s*'([^']+)',\s*\n\s*fingerprint:\s*'([^']+)'/g)]
+  .map((match) => ({ version: Number(match[1]), name: match[2], fingerprint: match[3] }))
   .sort((left, right) => left.version - right.version)
-const tauriMigrations = [...tauriSource.matchAll(/const ([A-Z_]+)_SCHEMA_VERSION: u64 = (\d+);\s*\nconst \1_SCHEMA_NAME: &str = "([^"]+)";/g)]
+const tauriMigrationVersions = [...tauriSchemaMigrationSource.matchAll(/\b(?:pub\(crate\)\s+)?const ([A-Z_]+)_SCHEMA_VERSION: u64 = (\d+);\s*\n\s*(?:pub\(crate\)\s+)?const \1_SCHEMA_NAME: &str = "([^"]+)";/g)]
   .map((match) => ({ version: Number(match[2]), name: match[3] }))
   .sort((left, right) => left.version - right.version)
+const tauriMigrationFingerprints = [...tauriSchemaMigrationSource.matchAll(/\([A-Z_]+_SCHEMA_VERSION,\s*[A-Z_]+_SCHEMA_NAME,\s*"([^"]+)"\)/g)]
+  .map((match) => match[1])
+const tauriMigrations = tauriMigrationVersions.map((migration, index) => ({
+  ...migration,
+  fingerprint: tauriMigrationFingerprints[index] ?? '',
+}))
 assertSameList(
   '数据库迁移版本',
-  serverMigrations.map((migration) => `${migration.version}:${migration.name}`),
-  tauriMigrations.map((migration) => `${migration.version}:${migration.name}`),
+  serverMigrations.map((migration) => `${migration.version}:${migration.name}:${migration.fingerprint}`),
+  tauriMigrations.map((migration) => `${migration.version}:${migration.name}:${migration.fingerprint}`),
 )
 for (const migration of serverMigrations) {
   const expected = `\`${migration.version} ${migration.name}\``

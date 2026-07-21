@@ -21,6 +21,7 @@ const sharedDialogsChunk = assetNames.find((name) => /^dialogs-[\w-]+\.js$/.test
 const importReportChunk = assetNames.find((name) => /^importReportDialog-[\w-]+\.js$/.test(name))
 const materialDetailChunk = assetNames.find((name) => /^materialDetailDialog-[\w-]+\.js$/.test(name))
 const memoryDialogsChunk = assetNames.find((name) => /^memoryDialogs-[\w-]+\.js$/.test(name))
+const resultViewChunk = assetNames.find((name) => /^resultView-[\w-]+\.js$/.test(name))
 const spreadsheetChunk = assetNames.find((name) => /^browser-[\w-]+\.js$/.test(name))
 const baziChunk = assetNames.find((name) => /^baziWorkspace-[\w-]+\.js$/.test(name))
 const documentImportCss = assetNames.find((name) => /^DocumentImportDialog-[\w-]+\.css$/.test(name))
@@ -36,6 +37,7 @@ if (!quoteManagerChunk) throw new Error('语录管理必须生成独立按需分
 if (!sharedDialogsChunk || !importReportChunk || !materialDetailChunk || !memoryDialogsChunk) {
   throw new Error('低频确认、导入、详情与记忆弹层必须保持按需分包。')
 }
+if (!resultViewChunk) throw new Error('结果排版引擎必须生成独立按需分包。')
 if (!spreadsheetChunk) throw new Error('电子表格解析器必须生成独立按需分包。')
 if (!baziChunk) throw new Error('生辰排盘工作区必须生成独立按需分包。')
 if (!documentImportCss) throw new Error('文档导入样式必须生成独立按需分包。')
@@ -45,6 +47,7 @@ if (!entryScript) throw new Error('无法定位首屏 JavaScript 产物。')
 if (indexHtml.includes(documentImportCss)) throw new Error('首屏不应预加载文档导入样式。')
 if (indexHtml.includes(presentationCss)) throw new Error('首屏不应预加载全屏与背景库样式。')
 if (indexHtml.includes(spreadsheetChunk)) throw new Error('首屏不应预加载电子表格解析器。')
+if (indexHtml.includes(resultViewChunk)) throw new Error('首屏不应预加载结果排版引擎。')
 if (readFileSync(join(assetDirectory, documentImportCss)).byteLength > 40_000) {
   throw new Error('文档导入样式分包超过 40KB。')
 }
@@ -71,6 +74,9 @@ if (Buffer.byteLength(dynamicBackgroundSource) > 40_000) {
 if (readFileSync(join(assetDirectory, spreadsheetChunk)).byteLength > 50_000) {
   throw new Error('电子表格解析器分包超过 50KB。')
 }
+if (readFileSync(join(assetDirectory, resultViewChunk)).byteLength > 60_000) {
+  throw new Error('结果排版引擎分包超过 60KB。')
+}
 if (entrySource.includes('uniform sampler2D u_flow')) {
   throw new Error('全屏动态背景着色器不应进入首屏 JavaScript。')
 }
@@ -87,6 +93,7 @@ if (entrySource.includes('模板、自动化与数据治理') || entrySource.inc
   throw new Error('系统设置与治理工具不应进入首屏 JavaScript。')
 }
 if (entrySource.includes('背景库摘要')) throw new Error('背景工作区页面不应进入首屏 JavaScript。')
+if (entrySource.includes('展示失败，已切换原文')) throw new Error('结果排版引擎不应进入首屏 JavaScript。')
 if (entrySource.includes('随机语录管理') || entrySource.includes('输入命令、素材库或搜索词')) {
   throw new Error('低频语录管理或命令面板视图不应进入首屏 JavaScript。')
 }

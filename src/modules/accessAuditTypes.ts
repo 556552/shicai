@@ -4,6 +4,10 @@ export type AccessSessionEntry = {
   writable?: boolean
   ip: string
   userAgent: string
+  createdIp?: string
+  createdUserAgent?: string
+  lastIp?: string
+  lastUserAgent?: string
   createdAt: string
   lastSeenAt: string
   expiresAt: string

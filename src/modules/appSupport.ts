@@ -7,11 +7,6 @@ import {
   type SmartSeparatorResult,
 } from '../documentImport'
 import {
-  documentOcrQualitySummaryText,
-  summarizeDocumentOcrQuality,
-  type DocumentOcrItemLike,
-} from '../documentOcr'
-import {
   type ImportPreviewRow,
   type ImportPreviewState,
 } from '../importPreview'
@@ -25,8 +20,6 @@ import type {
   RandomWeightMode,
 } from '../randomEngine'
 import {
-  normalizeDisplayConfig,
-  type DisplayFieldMapping,
   type MaterialGroupDisplayConfig,
   type ResultDisplayMode,
 } from '../displayEngine'
@@ -55,6 +48,56 @@ import type {
   MemoryReview as MemoryReviewBase,
 } from './memoryTypes'
 import type { GenerationPreset, GenerationSourceScope } from './generationSource'
+import { MAX_COMPLEX_IMAGE_BATCH_ITEMS } from './importTaskSupport'
+import type { DisplayConfigFeedback } from './displayConfigSupport'
+
+export type {
+  DisplayConfigFeedback,
+  DisplayConfigIssue,
+  DisplayConfigSuggestion,
+  DisplayConfigSuggestionAction,
+} from './displayConfigSupport'
+export {
+  displayConfigStringList,
+  displayFieldRole,
+  displayFieldSourceDetail,
+  editableDisplayConfig,
+  formatFieldMappings,
+  normalizeEditableFieldMappings,
+  parseFieldMappings,
+  repeatedValues,
+  splitDisplayConfigList,
+  templatePlaceholders,
+  uniqueValues,
+  updateDisplayFieldSourceDetail,
+  validateDisplayConfigDraft,
+} from './displayConfigSupport'
+
+export {
+  IMPORT_PENDING_ITEM_STATUSES,
+  IMPORT_PRIORITY_OPTIONS,
+  MAX_COMPLEX_IMAGE_BATCH_ITEMS,
+  csvCell,
+  importItemOcrLabel,
+  importItemPageNumber,
+  importItemStatusCounts,
+  importItemStatusLabel,
+  importPriorityLabel,
+  importReportFilterMatches,
+  importReportSearchMatches,
+  importSessionOcrQuality,
+  importSessionReportCsv,
+  importSessionReportPayload,
+  importSessionWithFallbackItems,
+  importTaskSearchMatches,
+  importTaskStatusLabel,
+  materialSourceDetails,
+  materialSourceLabel,
+  materialSourceSearchText,
+  mergeImportReportSessionFromList,
+  normalizedImportPriority,
+  upsertImportSession,
+} from './importTaskSupport'
 
 export type ImportCapacityResult = ImportCapacityResultBase
 export type ImportCleanupScope = ImportCleanupScopeBase
@@ -998,24 +1041,17 @@ export const MAX_GENERATION_COUNT = 10000
 const MAX_RANDOM_WEIGHT = 1_000_000
 export const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 export const MAX_IMAGES_PER_MATERIAL = 2000
-export const MAX_COMPLEX_IMAGE_BATCH_ITEMS = 120
 export const MAX_COMPLEX_BATCH_BYTES = 48 * 1024 * 1024
 export const MEDIA_RESULT_PAGE_SIZE = 40
 export const COMPACT_RESULT_PAGE_SIZE = 80
 export const MATERIAL_DETAIL_CACHE_LIMIT = 80
 export const DEFAULT_TEMPLATE = '{序号}. {内容}'
 export const MEMORY_REVIEW_PAGE_SIZE = 80
-export const IMPORT_PRIORITY_OPTIONS = [
-  { value: 0, label: '普通' },
-  { value: 10, label: '高' },
-  { value: 50, label: '紧急' },
-]
 export const IMPORT_CLEANUP_SCOPES: Record<ImportCleanupScope, { label: string; statuses: ImportSessionStatus[] }> = {
   finished: { label: '已结束', statuses: ['completed', 'cancelled', 'rolled_back'] },
   failed: { label: '失败任务', statuses: ['failed'] },
   all: { label: '全部非活动', statuses: ['completed', 'cancelled', 'failed', 'rolled_back'] },
 }
-export const IMPORT_PENDING_ITEM_STATUSES = new Set<ImportItemStatus>(['draft', 'rendered', 'compressed', 'uploaded'])
 export const MEMORY_NOTICE_KEY = 'random-token-studio-memory-notice-date'
 export const HISTORY_FAVORITES_KEY = 'random-token-studio-history-favorites'
 export const DISPLAY_DIAGNOSTICS_KEY = 'random-token-studio-display-diagnostics'
@@ -1210,283 +1246,6 @@ export function taggedWords(...parts: unknown[]) {
 export function normalizeTagInput(value: string) {
   const tag = safeText(value).trim().replace(/^#+/, '').toLowerCase()
   return /^[A-Za-z0-9_\-\u4e00-\u9fa5]{1,32}$/.test(tag) ? tag : ''
-}
-
-export function splitDisplayConfigList(value: string) {
-  return safeText(value)
-    .split(/[\n,，、;；|]/)
-    .map((item) => item.trim())
-    .filter(Boolean)
-}
-
-export type DisplayConfigIssue = {
-  level: 'warning' | 'error'
-  message: string
-}
-
-export type DisplayConfigSuggestionAction =
-  | 'set_table_mode'
-  | 'set_field_mapping'
-  | 'enable_reader'
-  | 'enable_raw_fallback'
-  | 'enable_diagnostics'
-
-export type DisplayConfigSuggestion = {
-  code: string
-  level: 'info' | 'warning'
-  title: string
-  message: string
-  action?: DisplayConfigSuggestionAction
-}
-
-export type DisplayConfigFeedback = {
-  observationWindowDays: number
-  totalCount: number
-  feedbackCount: number
-  expandCount: number
-  copyCount: number
-  lowQualityCount: number
-  averageScore: number
-  topPreferredMode: string | null
-  topKind: string | null
-  topRiskFlags: Array<{ flag: string; count: number }>
-  suggestions: DisplayConfigSuggestion[]
-}
-
-export function validateDisplayConfigDraft(config: MaterialGroupDisplayConfig): DisplayConfigIssue[] {
-  const source = config && typeof config === 'object' ? config : {} as MaterialGroupDisplayConfig
-  const issues: DisplayConfigIssue[] = []
-  const mappings = normalizeEditableFieldMappings(source.fieldMappings)
-  const fieldLabels = displayConfigStringList(source.fieldLabels, 40)
-  const labels = [...fieldLabels, ...mappings.map((mapping) => mapping.label)].filter(Boolean)
-  const duplicateIndexes = repeatedValues(mappings.map((mapping) => String(mapping.index)))
-  const duplicateLabels = repeatedValues(labels)
-  const templates = [source.templates?.title, source.templates?.summary, source.templates?.copy].map(safeText).filter(Boolean)
-  const placeholders = templates.flatMap(templatePlaceholders)
-  const knownPlaceholders = new Set(['index', 'title', 'rawText', 'kind', '序号', '标题', '原文', '类型', ...labels])
-  const fieldSource = source.fieldSource && typeof source.fieldSource === 'object' ? source.fieldSource : {}
-
-  if (source.defaultMode === 'raw' && (mappings.length || templates.length || fieldLabels.length)) {
-    issues.push({ level: 'warning', message: '默认原文模式会弱化字段映射和模板效果，只有复制模板仍会生效。' })
-  }
-  if (source.defaultMode === 'table' && !mappings.length && !fieldLabels.length) {
-    issues.push({ level: 'warning', message: '表格模式建议配置字段标签或字段映射，否则只能按自动分列兜底。' })
-  }
-  if (duplicateIndexes.length) {
-    issues.push({ level: 'warning', message: `字段映射存在重复列：${duplicateIndexes.join('、')}。` })
-  }
-  if (duplicateLabels.length) {
-    issues.push({ level: 'warning', message: `字段标签重复：${duplicateLabels.join('、')}。` })
-  }
-  const unknownPlaceholders = uniqueValues(placeholders.filter((name) => !knownPlaceholders.has(name)))
-  if (unknownPlaceholders.length) {
-    issues.push({ level: 'warning', message: `模板占位符未匹配字段：${unknownPlaceholders.join('、')}。` })
-  }
-  if (source.algorithmVariant === 'next' && source.featureFlags?.safeRenderer === false) {
-    issues.push({ level: 'warning', message: '灰度算法建议保持安全渲染兜底开启，便于单条异常时回退原文。' })
-  }
-  if (source.markdown?.renderMermaid !== false && source.featureFlags?.safeRenderer === false) {
-    issues.push({ level: 'warning', message: 'Mermaid 流程图建议保持安全渲染兜底开启，便于失败时回退原文。' })
-  }
-  if (fieldSource.type === 'regex' && !safeText(fieldSource.pattern).trim()) {
-    issues.push({ level: 'warning', message: '正则字段来源需要填写捕获表达式，否则会退回自动识别。' })
-  }
-  if (fieldSource.type === 'separator' && fieldSource.separator === 'custom' && !safeText(fieldSource.customSeparator).trim()) {
-    issues.push({ level: 'warning', message: '自定义分隔符为空时会退回自动分隔。' })
-  }
-  if (source.forceRawWhenLowConfidence === false && source.defaultMode !== 'raw') {
-    issues.push({ level: 'warning', message: '低置信度原文兜底关闭后，复杂内容可能需要手动查看原文。' })
-  }
-  return issues
-}
-
-export function templatePlaceholders(template: string) {
-  const names: string[] = []
-  const pattern = /\{\{\s*([^{}\s]+)\s*\}\}/g
-  let match = pattern.exec(safeText(template))
-  while (match) {
-    names.push(match[1])
-    match = pattern.exec(template)
-  }
-  return names
-}
-
-export function repeatedValues(values: string[]) {
-  const counts = new Map<string, number>()
-  const sourceValues = Array.isArray(values) ? values : []
-  sourceValues.map((value) => safeText(value).trim()).filter(Boolean).forEach((value) => {
-    counts.set(value, (counts.get(value) ?? 0) + 1)
-  })
-  return [...counts.entries()].filter(([, count]) => count > 1).map(([value]) => value)
-}
-
-export function uniqueValues(values: string[]) {
-  const sourceValues = Array.isArray(values) ? values : []
-  return [...new Set(sourceValues.map(safeText).filter(Boolean))]
-}
-
-export function parseFieldMappings(value: string): DisplayFieldMapping[] {
-  const mappings: DisplayFieldMapping[] = []
-  for (const entry of safeText(value).split(/[\n,，、;；|]/)) {
-    const parts = entry.trim().split(/[:：=]/).map((part) => part.trim()).filter(Boolean)
-    if (parts.length < 2) continue
-    const index = Number(parts[0])
-    if (!Number.isInteger(index)) continue
-    const visible = parts[3] === 'hide' ? false : undefined
-    const maxLines = Number(parts[4])
-    mappings.push({
-      index,
-      label: parts[1],
-      role: displayFieldRole(parts[2]),
-      sourceKey: parts[3] && parts[3] !== 'hide' ? parts[3] : undefined,
-      visible,
-      maxLines: Number.isInteger(maxLines) && maxLines > 0 ? maxLines : undefined,
-    })
-    if (mappings.length >= 24) break
-  }
-  return mappings
-}
-
-export function formatFieldMappings(value: MaterialGroupDisplayConfig['fieldMappings']) {
-  const mappings = Array.isArray(value) ? value : []
-  return mappings.map((mapping) => {
-    const source = mapping && typeof mapping === 'object' ? mapping : {} as DisplayFieldMapping
-    return [
-      source.index,
-      source.label,
-      source.role,
-      source.visible === false ? 'hide' : source.sourceKey,
-      source.maxLines,
-    ].filter((item) => item !== undefined && item !== '').join(':')
-  }).join('，')
-}
-
-export function displayFieldRole(value: string | undefined): DisplayFieldMapping['role'] {
-  return value === 'id' ||
-    value === 'title' ||
-    value === 'module' ||
-    value === 'action' ||
-    value === 'object' ||
-    value === 'result' ||
-    value === 'note'
-    ? value
-    : undefined
-}
-
-export function displayFieldSourceDetail(config: MaterialGroupDisplayConfig) {
-  const sourceConfig = config && typeof config === 'object' ? config : {} as MaterialGroupDisplayConfig
-  const source = sourceConfig.fieldSource && typeof sourceConfig.fieldSource === 'object' ? sourceConfig.fieldSource : {}
-  return source.type === 'regex' ? safeText(source.pattern) : safeText(source.customSeparator)
-}
-
-export function updateDisplayFieldSourceDetail(config: MaterialGroupDisplayConfig, value: string): MaterialGroupDisplayConfig {
-  const editable = editableDisplayConfig(config)
-  const type = editable.fieldSource?.type ?? 'auto'
-  const detail = safeText(value)
-  return {
-    ...editable,
-    fieldSource: {
-      ...editable.fieldSource,
-      pattern: type === 'regex' ? detail : editable.fieldSource?.pattern ?? '',
-      customSeparator: type === 'regex' ? editable.fieldSource?.customSeparator ?? '' : detail,
-    },
-  }
-}
-
-export function editableDisplayConfig(config: MaterialGroupDisplayConfig | null | undefined): MaterialGroupDisplayConfig {
-  const source = config && typeof config === 'object' ? config : undefined
-  const base = normalizeDisplayConfig({
-    version: source?.version,
-    presetId: source?.presetId,
-    defaultMode: source?.defaultMode,
-    preferReaderForLongText: source?.preferReaderForLongText,
-    forceRawWhenLowConfidence: source?.forceRawWhenLowConfidence,
-    actionWords: [],
-    resultWords: [],
-    fieldLabels: [],
-    fieldMappings: [],
-    fieldSource: source?.fieldSource,
-    templates: source?.templates,
-    reader: source?.reader,
-    markdown: source?.markdown,
-    featureFlags: source?.featureFlags,
-  })
-  return {
-    version: base.version,
-    presetId: base.presetId,
-    defaultMode: base.defaultMode,
-    preferReaderForLongText: base.preferReaderForLongText,
-    forceRawWhenLowConfidence: base.forceRawWhenLowConfidence,
-    actionWords: displayConfigStringList(source?.actionWords, 80),
-    resultWords: displayConfigStringList(source?.resultWords, 80),
-    fieldLabels: displayConfigStringList(source?.fieldLabels, 12),
-    fieldMappings: normalizeEditableFieldMappings(source?.fieldMappings),
-    fieldSource: base.fieldSource,
-    templates: {
-      title: safeText(source?.templates?.title),
-      summary: safeText(source?.templates?.summary),
-      copy: safeText(source?.templates?.copy),
-    },
-    reader: {
-      fontScale: base.reader.fontScale,
-      lineHeight: base.reader.lineHeight,
-      highlightKeywords: displayConfigStringList(source?.reader?.highlightKeywords, 24),
-      showOutline: Boolean(source?.reader?.showOutline),
-    },
-    markdown: {
-      enabled: source?.markdown?.enabled !== false,
-      autoDetect: source?.markdown?.autoDetect !== false,
-      renderMermaid: source?.markdown?.renderMermaid !== false,
-      maxRenderChars: base.markdown.maxRenderChars,
-      highlightCode: source?.markdown?.highlightCode !== false,
-      showLineNumbers: source?.markdown?.showLineNumbers !== false,
-      showCodeHeader: source?.markdown?.showCodeHeader !== false,
-      maxHighlightChars: base.markdown.maxHighlightChars,
-    },
-    featureFlags: {
-      diagnostics: Boolean(source?.featureFlags?.diagnostics),
-      visualScoring: source?.featureFlags?.visualScoring !== false,
-      worker: source?.featureFlags?.worker !== false,
-      safeRenderer: source?.featureFlags?.safeRenderer !== false,
-    },
-    algorithmVariant: source?.algorithmVariant === 'next' ? 'next' : 'stable',
-  }
-}
-
-export function displayConfigStringList(value: unknown, limit: number) {
-  if (!Array.isArray(value)) return []
-  const safeLimit = Math.max(0, Math.floor(safeNumber(limit) ?? 0))
-  return value
-    .map((item) => safeText(item).trim())
-    .filter(Boolean)
-    .slice(0, safeLimit)
-}
-
-export function normalizeEditableFieldMappings(value: unknown): DisplayFieldMapping[] {
-  if (!Array.isArray(value)) return []
-  const mappings: DisplayFieldMapping[] = []
-  for (const mapping of value) {
-    const source = mapping && typeof mapping === 'object' ? mapping as DisplayFieldMapping : null
-    if (!source) continue
-    const index = safeNumber(source.index)
-    const label = safeText(source.label).trim()
-    if (typeof index !== 'number') continue
-    if (!Number.isInteger(index) || index < 0 || !label) continue
-    const maxLines = safeNumber(source.maxLines)
-    const normalized: DisplayFieldMapping = {
-      index,
-      label,
-      role: source.role,
-      sourceKey: safeText(source.sourceKey).trim() || undefined,
-      visible: source.visible !== false,
-    }
-    if (typeof maxLines === 'number' && Number.isInteger(maxLines) && maxLines > 0) {
-      normalized.maxLines = maxLines
-    }
-    mappings.push(normalized)
-    if (mappings.length >= 24) break
-  }
-  return mappings
 }
 
 export function materialTags(item: Pick<MaterialItem, 'title' | 'value' | 'tags'>) {
@@ -1700,14 +1459,6 @@ function safeText(value: unknown) {
     return String(value)
   }
   return ''
-}
-
-function safeJsonStringify(value: unknown) {
-  try {
-    return JSON.stringify(value ?? {}) ?? '{}'
-  } catch {
-    return '{}'
-  }
 }
 
 export function materialRandomCandidates(items: MaterialItem[]): RandomCandidate<MaterialItem>[] {
@@ -2158,320 +1909,6 @@ export async function enrichImportItemsWithWorker<T extends Record<string, unkno
   } catch {
     return items
   }
-}
-
-export function importSessionReportPayload(session: ImportTaskSession, items = session.items) {
-  return {
-    id: session.id,
-    sessionKey: session.sessionKey,
-    status: session.status,
-    sourceFileName: session.sourceFileName,
-    sourceFileSize: session.sourceFileSize,
-    sourceFileHash: session.sourceFileHash,
-    targetGroupId: session.targetGroupId,
-    targetGroupName: session.targetGroupName,
-    priority: session.priority,
-    retryCount: session.retryCount,
-    lockedBy: session.lockedBy,
-    lockedAt: session.lockedAt,
-    heartbeatAt: session.heartbeatAt,
-    nextRetryAt: session.nextRetryAt,
-    totalCount: session.totalCount,
-    preparedCount: session.preparedCount,
-    uploadedCount: session.uploadedCount,
-    savedCount: session.savedCount,
-    skippedCount: session.skippedCount,
-    failedCount: session.failedCount,
-    estimatedBytes: session.estimatedBytes,
-    errorMessage: session.errorMessage,
-    checkpoint: session.checkpoint,
-    config: session.config,
-    targetPolicy: session.targetPolicy,
-    startedAt: session.startedAt,
-    completedAt: session.completedAt,
-    createdAt: session.createdAt,
-    updatedAt: session.updatedAt,
-    items: items.map((item) => ({
-      id: item.id,
-      clientItemId: item.clientItemId,
-      status: item.status,
-      itemType: item.itemType,
-      title: item.title,
-      targetGroupId: item.targetGroupId,
-      materialItemId: item.materialItemId,
-      retryCount: item.retryCount,
-      errorMessage: item.errorMessage,
-      sourceMeta: item.sourceMeta,
-      textPreview: item.textPreview.slice(0, 500),
-      stagingFilePath: item.stagingFilePath,
-      updatedAt: item.updatedAt,
-    })),
-  }
-}
-
-export function importSessionReportCsv(session: ImportTaskSession, items: ImportTaskItem[]) {
-  const rows = [
-    [
-      'sessionId',
-      'sessionKey',
-      'sourceFileName',
-      'clientItemId',
-      'status',
-      'itemType',
-      'title',
-      'targetGroupId',
-      'materialItemId',
-      'retryCount',
-      'errorMessage',
-      'pageNumber',
-      'updatedAt',
-      'textPreview',
-    ],
-    ...items.map((item) => [
-      session.id,
-      session.sessionKey,
-      session.sourceFileName,
-      item.clientItemId,
-      importItemStatusLabel(item.status),
-      item.itemType,
-      item.title,
-      item.targetGroupId ?? '',
-      item.materialItemId ?? '',
-      item.retryCount,
-      item.errorMessage,
-      importItemPageNumber(item.sourceMeta),
-      item.updatedAt,
-      item.textPreview.slice(0, 500),
-    ]),
-  ]
-  return rows.map((row) => row.map(csvCell).join(',')).join('\n')
-}
-
-export function csvCell(value: unknown) {
-  const text = spreadsheetSafeCell(`${value ?? ''}`.replace(/\r\n|\r|\n/g, ' '))
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-}
-
-function spreadsheetSafeCell(value: string) {
-  return /^[\t ]*[=+\-@]/.test(value) ? `'${value}` : value
-}
-
-export function importTaskStatusLabel(status: ImportSessionStatus) {
-  const labels: Record<ImportSessionStatus, string> = {
-    pending: '等待中',
-    preparing: '准备中',
-    queued: '排队中',
-    running: '进行中',
-    paused: '已暂停',
-    cancelled: '已取消',
-    failed: '失败',
-    completed: '已完成',
-    rolled_back: '已撤回',
-  }
-  return labels[status] ?? status
-}
-
-export function importItemStatusLabel(status: ImportItemStatus) {
-  const labels: Record<ImportItemStatus, string> = {
-    draft: '待准备',
-    rendered: '已渲染',
-    compressed: '已压缩',
-    uploaded: '已暂存',
-    saved: '已保存',
-    skipped: '已跳过',
-    failed: '失败',
-    rolled_back: '已撤回',
-  }
-  return labels[status] ?? status
-}
-
-export function importReportFilterMatches(item: ImportTaskItem, filter: ImportReportFilter) {
-  if (filter === 'all') return true
-  if (filter === 'pending') return IMPORT_PENDING_ITEM_STATUSES.has(item.status)
-  return item.status === filter
-}
-
-export function importTaskSearchMatches(session: ImportTaskSession, term: string) {
-  const keyword = normalizeSearchTerm(term)
-  if (!keyword) return true
-  const source = [
-    session.id,
-    session.sessionKey,
-    session.status,
-    session.sourceType,
-    session.sourceFileName,
-    session.sourceFileHash,
-    session.targetGroupId,
-    session.targetGroupName,
-    session.errorMessage,
-    JSON.stringify(session.config ?? {}),
-    JSON.stringify(session.targetPolicy ?? {}),
-    ...session.items.slice(0, 80).flatMap(importTaskItemSearchParts),
-  ].join(' ')
-  return source.toLowerCase().includes(keyword)
-}
-
-export function importReportSearchMatches(item: ImportTaskItem, term: string) {
-  const keyword = normalizeSearchTerm(term)
-  if (!keyword) return true
-  return importTaskItemSearchParts(item).join(' ').toLowerCase().includes(keyword)
-}
-
-export function materialSourceSearchText(item: MaterialItem) {
-  return [
-    item.importSessionId,
-    materialSourceLabel(item),
-    JSON.stringify(item.sourceMeta ?? {}),
-  ].filter((value) => value !== undefined && value !== null).join(' ')
-}
-
-export function materialSourceLabel(item: Pick<MaterialItem, 'sourceMeta' | 'importSessionId'>) {
-  const meta = item.sourceMeta && typeof item.sourceMeta === 'object' && !Array.isArray(item.sourceMeta)
-    ? item.sourceMeta
-    : {}
-  const sourceLabel = safeText(meta.sourceLabel).trim()
-  if (sourceLabel) return sourceLabel
-  const sourceFileName = safeText(meta.sourceFileName).trim()
-  if (sourceFileName) return sourceFileName
-  const fileName = safeText(meta.fileName).trim()
-  if (fileName) return fileName
-  if (item.importSessionId) return `导入任务 #${item.importSessionId}`
-  return '手动添加'
-}
-
-export function materialSourceDetails(item: Pick<MaterialItem, 'sourceMeta' | 'importSessionId'>) {
-  const meta = item.sourceMeta && typeof item.sourceMeta === 'object' && !Array.isArray(item.sourceMeta)
-    ? item.sourceMeta
-    : {}
-  const entries = Object.entries(meta)
-    .filter(([, value]) => value !== undefined && value !== null && `${value}`.trim())
-    .map(([key, value]) => ({ key, value: typeof value === 'object' ? JSON.stringify(value) : `${value}` }))
-  if (item.importSessionId) entries.unshift({ key: 'importSessionId', value: `${item.importSessionId}` })
-  return entries
-}
-
-export function importItemStatusCounts(items: ImportTaskItem[]) {
-  const counts: Record<ImportItemStatus | 'pending', number> = {
-    draft: 0,
-    rendered: 0,
-    compressed: 0,
-    uploaded: 0,
-    saved: 0,
-    skipped: 0,
-    failed: 0,
-    rolled_back: 0,
-    pending: 0,
-  }
-  for (const item of items) {
-    counts[item.status] += 1
-    if (IMPORT_PENDING_ITEM_STATUSES.has(item.status)) counts.pending += 1
-  }
-  return counts
-}
-
-export function importSessionWithFallbackItems(
-  session: ImportTaskSession,
-  fallback?: ImportTaskSession | null,
-) {
-  const maybeItems = (session as ImportTaskSession & { items?: ImportTaskItem[] }).items
-  const fallbackItems = fallback?.id === session.id ? fallback.items : []
-  const shouldKeepFallback = Boolean(session.itemsPartial && fallbackItems.length > (maybeItems?.length ?? 0))
-  return {
-    ...session,
-    items: shouldKeepFallback ? fallbackItems : Array.isArray(maybeItems) ? maybeItems : fallbackItems,
-    itemsPartial: shouldKeepFallback ? false : session.itemsPartial,
-  }
-}
-
-export function mergeImportReportSessionFromList(
-  current: ImportTaskSession | null,
-  sessions: ImportTaskSession[],
-) {
-  if (!current) return null
-  const listed = sessions.find((session) => session.id === current.id)
-  return listed ? importSessionWithFallbackItems(listed, current) : current
-}
-
-export function upsertImportSession(current: ImportTaskSession[], session: ImportTaskSession) {
-  const existing = current.find((item) => item.id === session.id)
-  const updated = importSessionWithFallbackItems(session, existing)
-  return [updated, ...current.filter((item) => item.id !== session.id)].slice(0, 30)
-}
-
-export function normalizedImportPriority(priority: number) {
-  const value = Number.isFinite(priority) ? priority : 0
-  return IMPORT_PRIORITY_OPTIONS.reduce((closest, option) =>
-    Math.abs(option.value - value) < Math.abs(closest.value - value) ? option : closest,
-  ).value
-}
-
-export function importPriorityLabel(priority: number) {
-  const normalized = normalizedImportPriority(priority)
-  return IMPORT_PRIORITY_OPTIONS.find((option) => option.value === normalized)?.label ?? '普通'
-}
-
-export function importItemPageNumber(sourceMeta: Record<string, unknown> | null) {
-  const value = sourceMeta?.pageNumber
-  if (typeof value === 'number' || typeof value === 'string') return value
-  return ''
-}
-
-export function importItemOcrLabel(sourceMeta: Record<string, unknown> | null) {
-  const item = importItemOcrLike(sourceMeta)
-  if (!item.ocrStatus) return ''
-  return documentOcrQualitySummaryText(summarizeDocumentOcrQuality([item]))
-}
-
-export function importSessionOcrQuality(items: ImportTaskItem[]) {
-  const sourceItems = Array.isArray(items) ? items : []
-  return summarizeDocumentOcrQuality(sourceItems.map((item) => importItemOcrLike(item?.sourceMeta ?? null)))
-}
-
-function importItemOcrLike(sourceMeta: Record<string, unknown> | null): DocumentOcrItemLike {
-  const ocr = sourceMeta?.ocr
-  if (!ocr || typeof ocr !== 'object') return {}
-  const value = ocr as Record<string, unknown>
-  const imageCount = Math.min(
-    MAX_COMPLEX_IMAGE_BATCH_ITEMS,
-    Math.max(0, Math.floor(safeNumber(value.imageCount) ?? 0)),
-  )
-  return {
-    text: typeof sourceMeta?.text === 'string' ? sourceMeta.text : '',
-    images: imageCount ? Array.from({ length: imageCount }) : [],
-    pageNumber: typeof value.pageNumber === 'number' ? value.pageNumber : undefined,
-    ocrStatus: typeof value.status === 'string' ? value.status : undefined,
-    ocrConfidence: typeof value.confidence === 'number' ? value.confidence : undefined,
-    ocrConfidenceSource: value.confidenceSource === 'engine' || value.confidenceSource === 'estimated' || value.confidenceSource === 'unknown'
-      ? value.confidenceSource
-      : 'unknown',
-    ocrEngine: typeof value.engine === 'string' ? value.engine : undefined,
-    ocrMessage: typeof value.message === 'string' ? value.message : undefined,
-  }
-}
-
-function normalizeSearchTerm(term: string) {
-  return safeText(term).trim().toLowerCase()
-}
-
-function importTaskItemSearchParts(item: ImportTaskItem) {
-  const source = item && typeof item === 'object' ? item : {} as ImportTaskItem
-  return [
-    source.id,
-    source.sessionId,
-    source.clientItemId,
-    source.status,
-    source.itemType,
-    source.title,
-    source.textPreview,
-    Array.isArray(source.tags) ? source.tags.join(' ') : '',
-    source.targetGroupId,
-    source.materialItemId,
-    source.stagingFilePath,
-    source.errorMessage,
-    source.retryCount,
-    source.sortOrder,
-    safeJsonStringify(source.sourceMeta),
-  ].filter((value) => value !== undefined && value !== null)
 }
 
 export function parseMaterialLines(rawText: string) {

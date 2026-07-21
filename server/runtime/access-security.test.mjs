@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { execFile } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import test from 'node:test'
+import {
+  accessTokenAllowsCommand,
+  accessTokenHasScope,
+  initializeAccessConfig,
+  issueAccessToken,
+  loadAccessAudit,
+  verifyAccessPassword,
+  verifyAccessToken,
+} from './access.mjs'
+
+const execFileAsync = promisify(execFile)
+
+function request(ip, userAgent, token = '') {
+  return {
+    headers: {
+      'user-agent': userAgent,
+      ...(token ? { 'x-access-token': token } : {}),
+    },
+    socket: { remoteAddress: ip },
+  }
+}
+
+test('access sessions retain their creation source and latest source independently', async () => {
+  const previousDesktopMode = process.env.LOCAL_DESKTOP
+  const previousDesktopPassword = process.env.DESKTOP_ACCESS_PASSWORD
+  process.env.LOCAL_DESKTOP = '1'
+  process.env.DESKTOP_ACCESS_PASSWORD = 'a'.repeat(64)
+  try {
+    await initializeAccessConfig({ allowGeneratedPassword: false })
+  } finally {
+    if (previousDesktopMode === undefined) delete process.env.LOCAL_DESKTOP
+    else process.env.LOCAL_DESKTOP = previousDesktopMode
+    if (previousDesktopPassword === undefined) delete process.env.DESKTOP_ACCESS_PASSWORD
+    else process.env.DESKTOP_ACCESS_PASSWORD = previousDesktopPassword
+  }
+
+  const token = issueAccessToken(request('10.0.0.1', 'Browser A'), {
+    allowedCommands: ['bookmark_save'],
+    scope: 'bookmarklet',
+    ttlMs: 60_000,
+  })
+  const latestRequest = request('10.0.0.2', 'Browser B', token)
+
+  assert.equal(verifyAccessToken(token, latestRequest), true)
+  assert.equal(accessTokenAllowsCommand(token, 'bookmark_save', latestRequest), true)
+  assert.equal(accessTokenAllowsCommand(token, 'save_app_settings', latestRequest), false)
+  assert.equal(accessTokenHasScope(token, 'bookmarklet', latestRequest), true)
+  const ordinaryToken = issueAccessToken(latestRequest)
+  assert.equal(accessTokenHasScope(ordinaryToken, 'bookmarklet', latestRequest), false)
+
+  const current = loadAccessAudit(latestRequest).sessions.find((session) => session.current)
+  assert.equal(current?.createdIp, '10.0.0.1')
+  assert.equal(current?.createdUserAgent, 'Browser A')
+  assert.equal(current?.lastIp, '10.0.0.2')
+  assert.equal(current?.lastUserAgent, 'Browser B')
+  assert.equal(Date.parse(current.expiresAt) - Date.parse(current.createdAt), 60_000)
+
+  const replacement = issueAccessToken(latestRequest, {
+    allowedCommands: ['bookmark_save'],
+    scope: 'bookmarklet',
+    replaceScope: true,
+  })
+  assert.equal(verifyAccessToken(token, latestRequest), false)
+  assert.equal(verifyAccessToken(replacement, latestRequest), true)
+
+  const firstVerification = verifyAccessPassword('incorrect-password', latestRequest)
+  await assert.rejects(
+    verifyAccessPassword('another-incorrect-password', latestRequest),
+    (error) => error?.statusCode === 429,
+  )
+  assert.equal(await firstVerification, false)
+})
+
+test('successful login upgrades a legacy password digest without changing the password', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'random-token-studio-access-'))
+  const password = 'legacy-password-for-upgrade'
+  const salt = '0123456789abcdef0123456789abcdef'
+  const passwordHash = createHash('sha256').update(`${salt}:${password}`).digest('hex')
+  const accessPath = path.join(directory, 'access.json')
+  await writeFile(accessPath, JSON.stringify({
+    required: true,
+    source: 'file',
+    readOnly: false,
+    salt,
+    passwordHash,
+  }))
+
+  try {
+    const moduleUrl = new URL('./access.mjs', import.meta.url).href
+    const script = `
+      process.env.APP_DATA_DIR = ${JSON.stringify(directory)}
+      const access = await import(${JSON.stringify(moduleUrl)})
+      await access.initializeAccessConfig({ allowGeneratedPassword: false })
+      const verification = access.verifyAccessPassword(${JSON.stringify(password)})
+      await access.saveAccessMode({ readOnly: true })
+      if (!await verification) process.exit(2)
+    `
+    await execFileAsync(process.execPath, ['--input-type=module', '-e', script])
+
+    const upgraded = JSON.parse(await readFile(accessPath, 'utf8'))
+    assert.equal(upgraded.algorithm, 'pbkdf2-sha256')
+    assert.equal(upgraded.iterations, 600000)
+    assert.equal(upgraded.readOnly, true)
+    assert.notEqual(upgraded.salt, salt)
+    assert.notEqual(upgraded.passwordHash, passwordHash)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})

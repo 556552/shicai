@@ -31,11 +31,17 @@ mod operation_journal;
 mod db_helpers;
 mod background_commands;
 mod analytics_commands;
+#[cfg(desktop)]
+mod desktop_menu;
+#[cfg(desktop)]
+mod desktop_feedback;
 mod desktop_service;
+mod schema_migrations;
 
 pub(crate) use db_helpers::{begin_transaction, commit_transaction, id_list, rollback_transaction, soft_delete_rows, unique_ids};
 pub(crate) use operation_journal::{deleted_after_json, write_data_version, write_operation_journal};
 pub(crate) use random_commands::sync_random_item_stats;
+use schema_migrations::*;
 
 pub(crate) type AppResult<T> = Result<T, String>;
 const MAX_GENERATION_COUNT: u64 = 10_000;
@@ -3763,29 +3769,6 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
         "#,
     )
     .map_err(|err| format!("无法迁移记忆计划：{err}"))?;
-    conn.query_drop(
-        r#"
-        UPDATE memory_reviews r
-        INNER JOIN memory_reviews keep ON keep.plan_id = r.plan_id
-            AND keep.status IN ('pending', 'postponed')
-            AND r.status IN ('pending', 'postponed')
-            AND (
-                COALESCE(keep.postponed_until, keep.due_at) < COALESCE(r.postponed_until, r.due_at)
-                OR (
-                    COALESCE(keep.postponed_until, keep.due_at) = COALESCE(r.postponed_until, r.due_at)
-                    AND keep.stage < r.stage
-                )
-                OR (
-                    COALESCE(keep.postponed_until, keep.due_at) = COALESCE(r.postponed_until, r.due_at)
-                    AND keep.stage = r.stage
-                    AND keep.id < r.id
-                )
-            )
-        SET r.status = 'superseded', r.postponed_until = NULL
-        "#,
-    )
-    .map_err(|err| format!("无法收敛旧记忆节点：{err}"))?;
-
     conn.exec_drop(
         "INSERT IGNORE INTO material_groups (name) VALUES (:name)",
         params! { "name" => "默认素材库" },
@@ -3799,94 +3782,6 @@ fn create_schema(conn: &mut PooledConn) -> AppResult<()> {
     .map_err(|err| format!("无法创建默认语录库：{err}"))?;
 
     Ok(())
-}
-
-const BASELINE_SCHEMA_VERSION: u64 = 1;
-const BASELINE_SCHEMA_NAME: &str = "baseline_schema";
-const BACKUP_METADATA_SCHEMA_VERSION: u64 = 2;
-const BACKUP_METADATA_SCHEMA_NAME: &str = "backup_metadata_fields";
-const FORMAL_TAG_SCHEMA_VERSION: u64 = 3;
-const FORMAL_TAG_SCHEMA_NAME: &str = "formal_tag_index";
-const DISPLAY_CONFIG_SCHEMA_VERSION: u64 = 4;
-const DISPLAY_CONFIG_SCHEMA_NAME: &str = "material_group_display_config";
-const COMPLEX_REQUEST_SCHEMA_VERSION: u64 = 5;
-const COMPLEX_REQUEST_SCHEMA_NAME: &str = "complex_material_request_keys";
-const DISPLAY_OBSERVATION_SCHEMA_VERSION: u64 = 6;
-const DISPLAY_OBSERVATION_SCHEMA_NAME: &str = "display_observations";
-const IMPORT_TASK_SCHEMA_VERSION: u64 = 7;
-const IMPORT_TASK_SCHEMA_NAME: &str = "import_task_schema";
-const IMPORT_STAGING_SCHEMA_VERSION: u64 = 8;
-const IMPORT_STAGING_SCHEMA_NAME: &str = "import_staging_assets";
-const IMPORT_QUEUE_SCHEMA_VERSION: u64 = 9;
-const IMPORT_QUEUE_SCHEMA_NAME: &str = "import_queue_controls";
-const DATA_GOVERNANCE_SCHEMA_VERSION: u64 = 10;
-const DATA_GOVERNANCE_SCHEMA_NAME: &str = "data_governance";
-const SCALE_PERFORMANCE_SCHEMA_VERSION: u64 = 11;
-const SCALE_PERFORMANCE_SCHEMA_NAME: &str = "scale_performance_indexes";
-const RANDOM_ITEM_STATS_SCHEMA_VERSION: u64 = 12;
-const RANDOM_ITEM_STATS_SCHEMA_NAME: &str = "random_item_stats";
-const THUMBNAIL_CACHE_SCHEMA_VERSION: u64 = 13;
-const THUMBNAIL_CACHE_SCHEMA_NAME: &str = "thumbnail_cache_assets";
-const BACKGROUND_ASSET_SCHEMA_VERSION: u64 = 14;
-const BACKGROUND_ASSET_SCHEMA_NAME: &str = "background_asset_library";
-const MATERIAL_SOURCE_META_SCHEMA_VERSION: u64 = 15;
-const MATERIAL_SOURCE_META_SCHEMA_NAME: &str = "material_source_meta_columns";
-const LONG_MATERIAL_TEXT_SCHEMA_VERSION: u64 = 16;
-const LONG_MATERIAL_TEXT_SCHEMA_NAME: &str = "long_material_text_content";
-const QUOTE_CLICK_STATS_SCHEMA_VERSION: u64 = 17;
-const QUOTE_CLICK_STATS_SCHEMA_NAME: &str = "quote_click_stats";
-const ACTIVE_GROUP_NAME_SCHEMA_VERSION: u64 = 18;
-const ACTIVE_GROUP_NAME_SCHEMA_NAME: &str = "active_group_name_indexes";
-const MATERIAL_LIBRARY_MANAGEMENT_SCHEMA_VERSION: u64 = 19;
-const MATERIAL_LIBRARY_MANAGEMENT_SCHEMA_NAME: &str = "material_library_management";
-const TAG_MANAGEMENT_SCHEMA_VERSION: u64 = 20;
-const TAG_MANAGEMENT_SCHEMA_NAME: &str = "tag_management";
-const MEMORY_REVIEW_MANAGEMENT_SCHEMA_VERSION: u64 = 21;
-const MEMORY_REVIEW_MANAGEMENT_SCHEMA_NAME: &str = "memory_review_management";
-const CONFIG_TEMPLATE_CENTER_SCHEMA_VERSION: u64 = 22;
-const CONFIG_TEMPLATE_CENTER_SCHEMA_NAME: &str = "config_template_center";
-const SEARCH_FULLTEXT_SCHEMA_VERSION: u64 = 23;
-const SEARCH_FULLTEXT_SCHEMA_NAME: &str = "search_fulltext_indexes";
-const ANALYTICS_REPORTING_SCHEMA_VERSION: u64 = 24;
-const ANALYTICS_REPORTING_SCHEMA_NAME: &str = "analytics_reporting_indexes";
-const BACKGROUND_ASSET_SOFT_DELETE_SCHEMA_VERSION: u64 = 25;
-const BACKGROUND_ASSET_SOFT_DELETE_SCHEMA_NAME: &str = "background_asset_soft_delete";
-const MUTATION_REQUEST_IDEMPOTENCY_SCHEMA_VERSION: u64 = 26;
-const MUTATION_REQUEST_IDEMPOTENCY_SCHEMA_NAME: &str = "mutation_request_idempotency";
-const MATERIAL_LIBRARY_CATEGORY_SCHEMA_VERSION: u64 = 27;
-const MATERIAL_LIBRARY_CATEGORY_SCHEMA_NAME: &str = "material_library_categories";
-const GENERATION_SOURCE_SCOPE_SCHEMA_VERSION: u64 = 28;
-const GENERATION_SOURCE_SCOPE_SCHEMA_NAME: &str = "generation_source_scope";
-
-fn ensure_schema_migrations_table(conn: &mut PooledConn) -> AppResult<()> {
-    conn.query_drop(
-        r#"
-        CREATE TABLE IF NOT EXISTS schema_migrations (
-            version INT UNSIGNED NOT NULL,
-            name VARCHAR(120) NOT NULL,
-            applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (version)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-        "#,
-    )
-    .map_err(|err| format!("无法创建数据库迁移记录表：{err}"))
-}
-
-fn schema_migration_exists(conn: &mut PooledConn, version: u64) -> AppResult<bool> {
-    conn.exec_first::<u64, _, _>(
-        "SELECT version FROM schema_migrations WHERE version = :version",
-        params! { "version" => version },
-    )
-    .map(|row| row.is_some())
-    .map_err(|err| format!("无法读取数据库迁移记录：{err}"))
-}
-
-fn record_schema_migration(conn: &mut PooledConn, version: u64, name: &str) -> AppResult<()> {
-    conn.exec_drop(
-        "INSERT INTO schema_migrations (version, name) VALUES (:version, :name) ON DUPLICATE KEY UPDATE name = VALUES(name)",
-        params! { "version" => version, "name" => name },
-    )
-    .map_err(|err| format!("无法写入数据库迁移记录：{err}"))
 }
 
 fn add_backup_metadata_schema(conn: &mut PooledConn) -> AppResult<()> {
@@ -4068,6 +3963,31 @@ fn add_tag_management_schema(conn: &mut PooledConn) -> AppResult<()> {
 // 中文注释：复习备注字段单独迁移，保持旧桌面数据库可平滑升级。
 fn add_memory_review_management_schema(conn: &mut PooledConn) -> AppResult<()> {
     add_column_if_missing(conn, "memory_plans", "note TEXT NULL")
+}
+
+// 中文注释：窗口排序和双层派生表确保新库与历史修复采用同一套确定性保留规则。
+fn repair_duplicate_memory_reviews(conn: &mut PooledConn) -> AppResult<()> {
+    conn.query_drop(
+        r#"
+        UPDATE memory_reviews
+        SET status = 'superseded', postponed_until = NULL
+        WHERE id IN (
+            SELECT id
+            FROM (
+                SELECT
+                    id,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY plan_id
+                        ORDER BY COALESCE(postponed_until, due_at), stage, id
+                    ) AS row_number
+                FROM memory_reviews
+                WHERE status IN ('pending', 'postponed')
+            ) ranked
+            WHERE row_number > 1
+        )
+        "#,
+    )
+    .map_err(|err| format!("无法收敛旧记忆节点：{err}"))
 }
 
 fn add_import_queue_schema(conn: &mut PooledConn) -> AppResult<()> {
@@ -4483,13 +4403,15 @@ fn add_material_library_category_schema(conn: &mut PooledConn) -> AppResult<()> 
     )
 }
 
-fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
+fn run_schema_migrations_unlocked(conn: &mut PooledConn) -> AppResult<()> {
     ensure_schema_migrations_table(conn)?;
-    if !schema_migration_exists(conn, BASELINE_SCHEMA_VERSION)? {
+    // 历史记录先校验再执行任何业务迁移，避免旧程序或被修改的迁移继续推进数据库。
+    let applied_versions = validate_recorded_schema_migrations(conn)?;
+    if !applied_versions.contains(&BASELINE_SCHEMA_VERSION) {
         create_schema(conn)?;
         record_schema_migration(conn, BASELINE_SCHEMA_VERSION, BASELINE_SCHEMA_NAME)?;
     }
-    if !schema_migration_exists(conn, BACKUP_METADATA_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&BACKUP_METADATA_SCHEMA_VERSION) {
         add_backup_metadata_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4497,11 +4419,11 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             BACKUP_METADATA_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, FORMAL_TAG_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&FORMAL_TAG_SCHEMA_VERSION) {
         add_formal_tag_schema(conn)?;
         record_schema_migration(conn, FORMAL_TAG_SCHEMA_VERSION, FORMAL_TAG_SCHEMA_NAME)?;
     }
-    if !schema_migration_exists(conn, DISPLAY_CONFIG_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&DISPLAY_CONFIG_SCHEMA_VERSION) {
         add_display_config_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4509,7 +4431,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             DISPLAY_CONFIG_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, COMPLEX_REQUEST_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&COMPLEX_REQUEST_SCHEMA_VERSION) {
         add_complex_request_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4517,7 +4439,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             COMPLEX_REQUEST_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, DISPLAY_OBSERVATION_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&DISPLAY_OBSERVATION_SCHEMA_VERSION) {
         add_display_observation_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4525,11 +4447,11 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             DISPLAY_OBSERVATION_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, IMPORT_TASK_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&IMPORT_TASK_SCHEMA_VERSION) {
         add_import_task_schema(conn)?;
         record_schema_migration(conn, IMPORT_TASK_SCHEMA_VERSION, IMPORT_TASK_SCHEMA_NAME)?;
     }
-    if !schema_migration_exists(conn, IMPORT_STAGING_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&IMPORT_STAGING_SCHEMA_VERSION) {
         add_import_staging_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4537,7 +4459,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             IMPORT_STAGING_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, IMPORT_QUEUE_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&IMPORT_QUEUE_SCHEMA_VERSION) {
         add_import_queue_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4545,7 +4467,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             IMPORT_QUEUE_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, DATA_GOVERNANCE_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&DATA_GOVERNANCE_SCHEMA_VERSION) {
         add_data_governance_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4553,7 +4475,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             DATA_GOVERNANCE_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, SCALE_PERFORMANCE_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&SCALE_PERFORMANCE_SCHEMA_VERSION) {
         add_scale_performance_indexes(conn)?;
         record_schema_migration(
             conn,
@@ -4561,7 +4483,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             SCALE_PERFORMANCE_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, RANDOM_ITEM_STATS_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&RANDOM_ITEM_STATS_SCHEMA_VERSION) {
         create_random_stats_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4569,7 +4491,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             RANDOM_ITEM_STATS_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, THUMBNAIL_CACHE_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&THUMBNAIL_CACHE_SCHEMA_VERSION) {
         add_thumbnail_cache_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4577,7 +4499,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             THUMBNAIL_CACHE_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, BACKGROUND_ASSET_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&BACKGROUND_ASSET_SCHEMA_VERSION) {
         create_background_asset_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4585,7 +4507,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             BACKGROUND_ASSET_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, MATERIAL_SOURCE_META_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&MATERIAL_SOURCE_META_SCHEMA_VERSION) {
         add_material_source_meta_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4593,7 +4515,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             MATERIAL_SOURCE_META_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, LONG_MATERIAL_TEXT_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&LONG_MATERIAL_TEXT_SCHEMA_VERSION) {
         add_long_material_text_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4601,7 +4523,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             LONG_MATERIAL_TEXT_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, QUOTE_CLICK_STATS_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&QUOTE_CLICK_STATS_SCHEMA_VERSION) {
         add_quote_click_stats_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4609,7 +4531,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             QUOTE_CLICK_STATS_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, ACTIVE_GROUP_NAME_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&ACTIVE_GROUP_NAME_SCHEMA_VERSION) {
         add_active_group_name_indexes(conn)?;
         record_schema_migration(
             conn,
@@ -4617,7 +4539,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             ACTIVE_GROUP_NAME_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, MATERIAL_LIBRARY_MANAGEMENT_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&MATERIAL_LIBRARY_MANAGEMENT_SCHEMA_VERSION) {
         add_material_library_management_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4625,11 +4547,11 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             MATERIAL_LIBRARY_MANAGEMENT_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, TAG_MANAGEMENT_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&TAG_MANAGEMENT_SCHEMA_VERSION) {
         add_tag_management_schema(conn)?;
         record_schema_migration(conn, TAG_MANAGEMENT_SCHEMA_VERSION, TAG_MANAGEMENT_SCHEMA_NAME)?;
     }
-    if !schema_migration_exists(conn, MEMORY_REVIEW_MANAGEMENT_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&MEMORY_REVIEW_MANAGEMENT_SCHEMA_VERSION) {
         add_memory_review_management_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4637,7 +4559,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             MEMORY_REVIEW_MANAGEMENT_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, CONFIG_TEMPLATE_CENTER_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&CONFIG_TEMPLATE_CENTER_SCHEMA_VERSION) {
         add_config_template_center_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4645,7 +4567,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             CONFIG_TEMPLATE_CENTER_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, SEARCH_FULLTEXT_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&SEARCH_FULLTEXT_SCHEMA_VERSION) {
         add_search_fulltext_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4653,7 +4575,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             SEARCH_FULLTEXT_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, ANALYTICS_REPORTING_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&ANALYTICS_REPORTING_SCHEMA_VERSION) {
         add_analytics_reporting_indexes(conn)?;
         record_schema_migration(
             conn,
@@ -4661,7 +4583,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             ANALYTICS_REPORTING_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, BACKGROUND_ASSET_SOFT_DELETE_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&BACKGROUND_ASSET_SOFT_DELETE_SCHEMA_VERSION) {
         add_background_asset_soft_delete_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4669,7 +4591,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             BACKGROUND_ASSET_SOFT_DELETE_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, MUTATION_REQUEST_IDEMPOTENCY_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&MUTATION_REQUEST_IDEMPOTENCY_SCHEMA_VERSION) {
         create_mutation_request_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4677,7 +4599,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             MUTATION_REQUEST_IDEMPOTENCY_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, MATERIAL_LIBRARY_CATEGORY_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&MATERIAL_LIBRARY_CATEGORY_SCHEMA_VERSION) {
         add_material_library_category_schema(conn)?;
         record_schema_migration(
             conn,
@@ -4685,7 +4607,7 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             MATERIAL_LIBRARY_CATEGORY_SCHEMA_NAME,
         )?;
     }
-    if !schema_migration_exists(conn, GENERATION_SOURCE_SCOPE_SCHEMA_VERSION)? {
+    if !applied_versions.contains(&GENERATION_SOURCE_SCOPE_SCHEMA_VERSION) {
         add_column_if_missing(conn, "generation_presets", "source_scope_json TEXT NULL")?;
         record_schema_migration(
             conn,
@@ -4693,7 +4615,52 @@ fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
             GENERATION_SOURCE_SCOPE_SCHEMA_NAME,
         )?;
     }
+    if !applied_versions.contains(&REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_VERSION) {
+        repair_duplicate_memory_reviews(conn)?;
+        record_schema_migration(
+            conn,
+            REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_VERSION,
+            REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_NAME,
+        )?;
+    }
     Ok(())
+}
+
+fn run_schema_migrations(conn: &mut PooledConn) -> AppResult<()> {
+    let database_name = conn
+        .query_first::<String, _>("SELECT DATABASE()")
+        .map_err(|err| format!("无法读取迁移锁数据库名：{err}"))?
+        .unwrap_or_else(|| "default".to_string());
+    let safe_database_name: String = database_name
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '_' | '-') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let lock_name: String = format!("random-token-studio:{safe_database_name}:schema")
+        .chars()
+        .take(64)
+        .collect();
+    let acquired = conn
+        .exec_first::<u8, _, _>(
+            "SELECT GET_LOCK(:lock_name, 30)",
+            params! { "lock_name" => &lock_name },
+        )
+        .map_err(|err| format!("无法获取数据库迁移锁：{err}"))?;
+    if acquired != Some(1) {
+        return Err("数据库迁移锁获取超时，请稍后重试".to_string());
+    }
+
+    let result = run_schema_migrations_unlocked(conn);
+    let _: Result<Option<u8>, _> = conn.exec_first(
+        "SELECT RELEASE_LOCK(:lock_name)",
+        params! { "lock_name" => &lock_name },
+    );
+    result
 }
 
 fn ensure_database(config: &DbConfig) -> AppResult<()> {
@@ -9459,7 +9426,10 @@ pub(crate) fn restore_backup_data(
                 return Err(format!("无法提交恢复事务：{err}"));
             }
             clear_background_summary_cache();
-            remove_material_files(app, &old_file_paths);
+            // 数据已经提交，清理只处理不再被任何表引用的旧文件，失败不得把成功恢复误报为失败。
+            if let Err(err) = remove_unreferenced_material_files(conn, app, &old_file_paths) {
+                eprintln!("恢复完成，但旧素材文件清理失败：{err}");
+            }
             Ok(default_group_id)
         }
         Err(err) => {

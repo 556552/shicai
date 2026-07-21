@@ -26,7 +26,7 @@ export function NativeDialog({
   ...props
 }: NativeDialogProps) {
   return (
-    <section className={nativeClassNames('native-dialog-overlay', overlayClassName)} role="dialog" aria-modal="true" aria-label={label}>
+    <section className={nativeClassNames('native-dialog-overlay', overlayClassName)} data-dialog-root role="dialog" aria-modal="true" aria-label={label}>
       <div className={nativeClassNames('native-dialog', className)} {...props}>
         {title || eyebrow || description || onClose ? (
           <header className="native-dialog-header">

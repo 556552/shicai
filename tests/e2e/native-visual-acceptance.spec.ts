@@ -176,12 +176,28 @@ async function mockApp(page: Page, data = appData()) {
     items: [],
   }]
   const backgroundPage = {
-    items: [],
-    total: 0,
+    items: [{
+      id: 1,
+      title: '安静纸色',
+      fileName: 'quiet-paper.webp',
+      mimeType: 'image/webp',
+      fileSize: 512,
+      contentHash: 'native-background-1',
+      palette: null,
+      tags: [],
+      weight: 1,
+      enabled: true,
+      motionPreset: 'still',
+      url: '/background-assets/1',
+      thumbnailUrl: '/background-assets/1/thumbnail',
+      createdAt,
+      updatedAt: createdAt,
+    }],
+    total: 1,
     limit: 60,
     offset: 0,
     hasMore: false,
-    summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 },
+    summary: { total: 1, enabledCount: 1, disabledCount: 0, totalWeight: 1 },
   }
 
   await page.route('**/api/*', (route) => {
@@ -678,6 +694,15 @@ test.describe('native visual acceptance', () => {
       return issues
     })
     expect(historyIssues).toEqual([])
+    const historyRow = page.locator('[data-history-id]').first()
+    await historyRow.focus()
+    await page.keyboard.press('Shift+F10')
+    const historyMenu = page.getByRole('menu', { name: '默认素材库 操作' })
+    await expect(historyMenu.getByRole('menuitem', { name: '查看完整结果' })).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(historyMenu.getByRole('menuitem', { name: '应用生成规则' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(historyRow).toBeFocused()
 
     await workspaceModuleButton(page, 'memory').click()
     await expect(page.locator('.memory-review-row').first()).toBeVisible()
@@ -814,7 +839,15 @@ test.describe('native visual acceptance', () => {
     await expect(dialog).toBeVisible()
     await expect(dialog).toHaveAttribute('aria-modal', 'true')
 
-    await dialog.getByTitle('编辑').first().click()
+    const quoteRow = dialog.locator('.quote-item-row').first()
+    await quoteRow.focus()
+    await page.keyboard.press('Shift+F10')
+    const quoteMenu = page.getByRole('menu', { name: /语录.*操作/ })
+    await expect(quoteMenu.getByRole('menuitem', { name: '编辑语录' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(quoteRow).toBeFocused()
+    await quoteRow.getByTitle('更多语录操作').click()
+    await quoteMenu.getByRole('menuitem', { name: '编辑语录' }).click()
     const editingRow = dialog.locator('.quote-item-row.editing')
     await expect(editingRow).toBeVisible()
 
@@ -845,7 +878,8 @@ test.describe('native visual acceptance', () => {
     await expect(dialog.locator('.quote-item-row.editing')).toHaveCount(0)
     await expect(dialog).toBeVisible()
 
-    await dialog.locator('.quote-item-row').first().getByTitle('删除', { exact: true }).click()
+    await dialog.locator('.quote-item-row').first().getByTitle('更多语录操作').click()
+    await quoteMenu.getByRole('menuitem', { name: '删除语录' }).click()
     const confirm = page.locator('.confirm-overlay').filter({ hasText: '删除语录' })
     await expect(confirm).toBeVisible()
     const confirmLayerIssue = await page.evaluate(() => {
@@ -867,7 +901,8 @@ test.describe('native visual acceptance', () => {
     await expect(dialog.locator('.quote-item-row')).toBeVisible()
 
     await page.setViewportSize({ width: 390, height: 844 })
-    await dialog.getByTitle('编辑').first().click()
+    await dialog.locator('.quote-item-row').first().getByTitle('更多语录操作').click()
+    await quoteMenu.getByRole('menuitem', { name: '编辑语录' }).click()
     const mobileIssues = await dialog.evaluate((root) => {
       const issues: string[] = []
       const manager = root.querySelector<HTMLElement>('.quote-manager')
@@ -998,6 +1033,15 @@ test.describe('native visual acceptance', () => {
       return issues
     })
     expect(backgroundScrollIssues).toEqual([])
+    const backgroundCard = backgroundDialog.locator('[data-background-asset-id]').first()
+    await backgroundCard.focus()
+    await page.keyboard.press('Shift+F10')
+    const backgroundMenu = page.getByRole('menu', { name: '安静纸色 操作' })
+    await expect(backgroundMenu.getByRole('menuitem', { name: '查看详情' })).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(backgroundMenu.getByRole('menuitem', { name: '设为当前背景' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(backgroundCard).toBeFocused()
     await page.keyboard.press('Tab')
     await expect.poll(async () => backgroundDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
     await page.keyboard.press('Escape')

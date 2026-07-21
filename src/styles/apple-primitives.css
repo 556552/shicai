@@ -66,6 +66,21 @@
   line-height: 0;
 }
 
+.native-button-spinner {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--apple-radius-pill);
+  opacity: 0.72;
+  animation: native-button-spin 700ms linear infinite;
+}
+
+@keyframes native-button-spin {
+  to { transform: rotate(360deg); }
+}
+
 .native-button-label,
 .native-segmented-option span,
 .native-sidebar-row-main span {
@@ -217,6 +232,27 @@
 .native-popover-anchor {
   position: relative;
   display: inline-flex;
+}
+
+.native-context-menu {
+  position: fixed;
+  z-index: var(--apple-z-popover);
+  left: var(--native-context-x);
+  top: var(--native-context-y);
+  min-width: 180px;
+  max-width: min(320px, calc(100vw - 16px));
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+  box-shadow: var(--apple-shadow-strong);
+}
+
+.native-context-menu > .native-button {
+  width: 100%;
+  justify-content: flex-start;
 }
 
 .native-popover {

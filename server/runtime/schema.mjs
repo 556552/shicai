@@ -3,6 +3,30 @@ import { parseJsonStringArray } from '../utils/json.mjs'
 
 export const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 
+// 中文注释：窗口排序在 MySQL 8 与 SQLite 中语义一致，并通过双层派生表兼容 MySQL 的同表更新限制。
+const REPAIR_DUPLICATE_MEMORY_REVIEWS_SQL = `
+  UPDATE memory_reviews
+  SET status = 'superseded', postponed_until = NULL
+  WHERE id IN (
+    SELECT id
+    FROM (
+      SELECT
+        id,
+        ROW_NUMBER() OVER (
+          PARTITION BY plan_id
+          ORDER BY COALESCE(postponed_until, due_at), stage, id
+        ) AS row_number
+      FROM memory_reviews
+      WHERE status IN ('pending', 'postponed')
+    ) ranked
+    WHERE row_number > 1
+  )
+`
+
+async function repairDuplicateMemoryReviews(conn) {
+  await conn.query(REPAIR_DUPLICATE_MEMORY_REVIEWS_SQL)
+}
+
 async function createMutationRequestSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS mutation_requests (
@@ -901,27 +925,6 @@ export async function createSchema(conn) {
     )
     WHERE p.due_at IS NULL
   `)
-
-  await conn.query(`
-    UPDATE memory_reviews r
-    INNER JOIN memory_reviews keep ON keep.plan_id = r.plan_id
-      AND keep.status IN ('pending', 'postponed')
-      AND r.status IN ('pending', 'postponed')
-      AND (
-        COALESCE(keep.postponed_until, keep.due_at) < COALESCE(r.postponed_until, r.due_at)
-        OR (
-          COALESCE(keep.postponed_until, keep.due_at) = COALESCE(r.postponed_until, r.due_at)
-          AND keep.stage < r.stage
-        )
-        OR (
-          COALESCE(keep.postponed_until, keep.due_at) = COALESCE(r.postponed_until, r.due_at)
-          AND keep.stage = r.stage
-          AND keep.id < r.id
-        )
-      )
-    SET r.status = 'superseded', r.postponed_until = NULL
-  `)
-
   await conn.execute('INSERT IGNORE INTO material_groups (name) VALUES (?)', ['默认素材库'])
   await conn.execute('INSERT IGNORE INTO quote_groups (name) VALUES (?)', ['默认语录库'])
 }
@@ -1453,6 +1456,7 @@ async function addMaterialCategorySchema(conn) {
   }
 }
 
+// 中文注释：v1-v28 已发布，禁止改写其名称、指纹或实现；历史修正必须追加新版本。
 // 中文注释：生成范围属于可迁移设置，旧库必须补齐预设快照字段。
 async function addGenerationSourceScopeSchema(conn) {
   await conn.query('ALTER TABLE generation_presets ADD COLUMN source_scope_json TEXT NULL').catch((error) => {
@@ -1460,148 +1464,249 @@ async function addGenerationSourceScopeSchema(conn) {
   })
 }
 
-export const SCHEMA_MIGRATIONS = [
+// 每个已发布版本独立冻结依赖；追加新迁移不得改变旧版本的依赖集合与实现哈希。
+const EMPTY_MIGRATION_DEPENDENCIES = Object.freeze([])
+const BASELINE_MIGRATION_DEPENDENCIES = Object.freeze([
+  MEMORY_ALGORITHM_VERSION,
+  createRandomStatsSchema,
+  createMutationRequestSchema,
+  createConfigTemplateSchema,
+  createFormalTagSchema,
+])
+const IMPORT_SCHEMA_MIGRATION_DEPENDENCIES = Object.freeze([
+  createSchema,
+  ...BASELINE_MIGRATION_DEPENDENCIES,
+])
+const TAG_REBUILD_MIGRATION_DEPENDENCIES = Object.freeze([
+  rebuildTagIndex,
+  syncMaterialGroupTagsForMigration,
+  syncQuoteGroupTagsForMigration,
+  syncItemTagsForMigration,
+  normalizeTagsForMigration,
+  extractTagsForMigration,
+  tagIdForMigration,
+  parseJsonStringArray,
+])
+const SCHEMA_MIGRATION_IMPLEMENTATION_DEPENDENCIES = Object.freeze({
+  1: BASELINE_MIGRATION_DEPENDENCIES,
+  3: Object.freeze([createFormalTagSchema]),
+  7: IMPORT_SCHEMA_MIGRATION_DEPENDENCIES,
+  8: IMPORT_SCHEMA_MIGRATION_DEPENDENCIES,
+  10: TAG_REBUILD_MIGRATION_DEPENDENCIES,
+  14: Object.freeze([addBackgroundAssetSoftDeleteSchema]),
+  22: Object.freeze([createConfigTemplateSchema]),
+  29: Object.freeze([REPAIR_DUPLICATE_MEMORY_REVIEWS_SQL]),
+})
+
+export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
     name: 'baseline_schema',
+    fingerprint: 'schema-v01-20260721-r1',
+    implementationHash: '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
     up: createSchema,
   },
   {
     version: 2,
     name: 'backup_metadata_fields',
+    fingerprint: 'schema-v02-20260721-r1',
+    implementationHash: 'f6fa8114e02c9e3756842424aad6b06cbe8893e9d77b2e3b997b1b7b2f344723',
     up: addBackupMetadataSchema,
   },
   {
     version: 3,
     name: 'formal_tag_index',
+    fingerprint: 'schema-v03-20260721-r1',
+    implementationHash: '00ff15f2a24ef883ee7596b4332cb108628d6d5b9a02d315bece233a0737eb33',
     up: addFormalTagSchema,
   },
   {
     version: 4,
     name: 'material_group_display_config',
+    fingerprint: 'schema-v04-20260721-r1',
+    implementationHash: 'a7fe7bbb49dfced14e7b90a1bb6963212de7b6c220d6849993a2c67b343c978a',
     up: addDisplayConfigSchema,
   },
   {
     version: 5,
     name: 'complex_material_request_keys',
+    fingerprint: 'schema-v05-20260721-r1',
+    implementationHash: 'd65505580199eb8aef182bfdd203aa55cb323f0065fe18971c02c0bc5949d910',
     up: addComplexRequestSchema,
   },
   {
     version: 6,
     name: 'display_observations',
+    fingerprint: 'schema-v06-20260721-r1',
+    implementationHash: '496ff003f87ccbcc4249b8d7ba69048828a397928ab403d13d8c7a67581bad54',
     up: addDisplayObservationSchema,
   },
   {
     version: 7,
     name: 'import_task_schema',
+    fingerprint: 'schema-v07-20260721-r1',
+    implementationHash: '56abd449461077b00b98c3868000410422a9ec6f2adbe10e87136407e4601a11',
     up: addImportTaskSchema,
   },
   {
     version: 8,
     name: 'import_staging_assets',
+    fingerprint: 'schema-v08-20260721-r1',
+    implementationHash: '663f6bd38f5d0a1c22fa0f2365ca3d0d0f2012d7fdfb5c3457a5859749be5c59',
     up: addImportStagingSchema,
   },
   {
     version: 9,
     name: 'import_queue_controls',
+    fingerprint: 'schema-v09-20260721-r1',
+    implementationHash: 'dd05c2c49be1b01750a48b85f2cd62c880f92bdaacae74e1d83dfec6e0f4c7b5',
     up: addImportQueueSchema,
   },
   {
     version: 10,
     name: 'data_governance',
+    fingerprint: 'schema-v10-20260721-r1',
+    implementationHash: 'c50f4eb3da4a21001025077ef1817f9c65ea2123ad89e1313cb4e1ed148f6d24',
     up: addDataGovernanceSchema,
   },
   {
     version: 11,
     name: 'scale_performance_indexes',
+    fingerprint: 'schema-v11-20260721-r1',
+    implementationHash: 'af15967f911c9c35a7ff8eb39e5213c1716ad9839b0e5c20a30f67fea2f224a7',
     up: addScalePerformanceIndexes,
   },
   {
     version: 12,
     name: 'random_item_stats',
+    fingerprint: 'schema-v12-20260721-r1',
+    implementationHash: '979cb5947fbbc3b0620b70e6d2c80e41f51a17a4be7b4698244f60b17522c5e0',
     up: createRandomStatsSchema,
   },
   {
     version: 13,
     name: 'thumbnail_cache_assets',
+    fingerprint: 'schema-v13-20260721-r1',
+    implementationHash: '64618c1ae2c9fd6d6caf8a468b657e906aeab112ce13a714f7355453e2caf431',
     up: addThumbnailCacheSchema,
   },
   {
     version: 14,
     name: 'background_asset_library',
+    fingerprint: 'schema-v14-20260721-r1',
+    implementationHash: '161cbb4bedf2a7ed0f503527a76fc2ea0e517fbb3c3681a89609f84ac6a21fc7',
     up: createBackgroundAssetSchema,
   },
   {
     version: 15,
     name: 'material_source_meta_columns',
+    fingerprint: 'schema-v15-20260721-r1',
+    implementationHash: '2a9694473d62e373f221feea3574bcb3446fd7019bcd8f2144ee8c0d01105f49',
     up: addMaterialSourceMetaSchema,
   },
   {
     version: 16,
     name: 'long_material_text_content',
+    fingerprint: 'schema-v16-20260721-r1',
+    implementationHash: 'e6c0353be402d051d721a264bd32cf42ee140ecaa590b4e138d534f6f0dded01',
     up: addLongMaterialTextSchema,
   },
   {
     version: 17,
     name: 'quote_click_stats',
+    fingerprint: 'schema-v17-20260721-r1',
+    implementationHash: '42379bed1fce4a4bb4fc14f34a442ee724756d90d2e503e8d4339533d5d6bc16',
     up: addQuoteClickStatsSchema,
   },
   {
     version: 18,
     name: 'active_group_name_indexes',
+    fingerprint: 'schema-v18-20260721-r1',
+    implementationHash: 'abf6084d8719e56f5e865ae482ad69f08318380b90922bbe011d8af3e6d0b460',
     up: addActiveGroupNameIndexes,
   },
   {
     version: 19,
     name: 'material_library_management',
+    fingerprint: 'schema-v19-20260721-r1',
+    implementationHash: '363d39f37551bc7b9650faf2c03d80d71c208f6d6c96778a039288bc638f9b65',
     up: addMaterialLibraryManagementSchema,
   },
   {
     version: 20,
     name: 'tag_management',
+    fingerprint: 'schema-v20-20260721-r1',
+    implementationHash: '3da3f8765cfad43591a2c25d30e264ac86352c785a0a95762ee944984d3177ff',
     up: addTagManagementSchema,
   },
   {
     version: 21,
     name: 'memory_review_management',
+    fingerprint: 'schema-v21-20260721-r1',
+    implementationHash: 'b64d4a633d384126d0aad71567ed6195fe2a40f182ecb1fb74010bdfb96e4a37',
     up: addMemoryReviewManagementSchema,
   },
   {
     version: 22,
     name: 'config_template_center',
+    fingerprint: 'schema-v22-20260721-r1',
+    implementationHash: '4d166fbc053d199c0e4251b5d873c43904630158c4b8189ad982223e62f8a922',
     up: addConfigTemplateCenterSchema,
   },
   {
     version: 23,
     name: 'search_fulltext_indexes',
+    fingerprint: 'schema-v23-20260721-r1',
+    implementationHash: 'd2542972db0081f1ff63109fdba5d3449c5a159e423b0236f6341a6fe91ce18c',
     up: addSearchFulltextSchema,
   },
   {
     version: 24,
     name: 'analytics_reporting_indexes',
+    fingerprint: 'schema-v24-20260721-r1',
+    implementationHash: '3ded3c0365fc3cf6d45b432008401fca0e0c8a352aabf0a9f1e0775221afc62d',
     up: addAnalyticsReportingIndexes,
   },
   {
     version: 25,
     name: 'background_asset_soft_delete',
+    fingerprint: 'schema-v25-20260721-r1',
+    implementationHash: '3b669a7534bf32fc17f70ea5c1eb5f4e2b270033e9fd5f5706de4ff88847775e',
     up: addBackgroundAssetSoftDeleteSchema,
   },
   {
     version: 26,
     name: 'mutation_request_idempotency',
+    fingerprint: 'schema-v26-20260721-r1',
+    implementationHash: '314d95d6997f480dd089be1859a3c62cd25f27175c62cb24a47cd4cf45232e8e',
     up: createMutationRequestSchema,
   },
   {
     version: 27,
     name: 'material_library_categories',
+    fingerprint: 'schema-v27-20260721-r1',
+    implementationHash: 'b31417475b245702fa2dfb7368df516fd61d6a5c6e684d1d4cd9cefa4cc644b3',
     up: addMaterialCategorySchema,
   },
   {
     version: 28,
     name: 'generation_source_scope',
+    fingerprint: 'schema-v28-20260721-r1',
+    implementationHash: 'eb3d0389e048c80ddd12153b356c14ad4c98d25e238a4a6edd277762e5cb3d58',
     up: addGenerationSourceScopeSchema,
   },
-]
+  {
+    version: 29,
+    name: 'repair_duplicate_memory_reviews',
+    fingerprint: 'schema-v29-20260721-r1',
+    implementationHash: '6d9adfd9cece46955e1c5c7616107341b92aa665ea8796668ff89c70543e32bd',
+    up: repairDuplicateMemoryReviews,
+  },
+].map((migration) => Object.freeze({
+  ...migration,
+  implementationDependencies: SCHEMA_MIGRATION_IMPLEMENTATION_DEPENDENCIES[migration.version]
+    ?? EMPTY_MIGRATION_DEPENDENCIES,
+})))
 
 export async function ensureDatabase(config) {
   return ensureDbSchema(config, SCHEMA_MIGRATIONS)

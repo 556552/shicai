@@ -6,6 +6,12 @@ import App from './App.tsx'
 import { NativeButton } from './ui/native'
 
 const CURRENT_RUNTIME_CACHE = `random-token-studio-${import.meta.env.VITE_APP_BUILD_ID}`
+const isDesktopRuntime = '__TAURI_INTERNALS__' in window
+
+if (isDesktopRuntime) {
+  document.documentElement.dataset.runtime = 'desktop'
+  if (/Macintosh|Mac OS X/i.test(navigator.userAgent)) document.documentElement.dataset.desktopPlatform = 'macos'
+}
 
 function reportRuntimeError(label: string, error: unknown) {
   console.error(`[runtime] ${label}`, error)
@@ -90,7 +96,7 @@ createRoot(rootElement).render(
 )
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
-  if ('__TAURI_INTERNALS__' in window) {
+  if (isDesktopRuntime) {
     navigator.serviceWorker
       .getRegistrations()
       .then((registrations) => {

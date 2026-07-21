@@ -4,6 +4,8 @@ import { nativeClassNames } from './nativeClassNames'
 export type NativeButtonVariant = 'plain' | 'primary' | 'secondary' | 'danger'
 
 export type NativeButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  busy?: boolean
+  busyLabel?: string
   leadingIcon?: ReactNode
   trailingIcon?: ReactNode
   variant?: NativeButtonVariant
@@ -15,7 +17,10 @@ function shouldUseNativeButtonBase(className: string | undefined) {
 
 export const NativeButton = forwardRef<HTMLButtonElement, NativeButtonProps>(function NativeButton({
   children,
+  busy = false,
+  busyLabel = '正在处理',
   className,
+  disabled,
   leadingIcon,
   trailingIcon,
   type = 'button',
@@ -27,12 +32,13 @@ export const NativeButton = forwardRef<HTMLButtonElement, NativeButtonProps>(fun
     : className
 
   return (
-    <button className={rootClassName} ref={ref} type={type} {...props}>
-      {leadingIcon ? <span className="native-button-icon">{leadingIcon}</span> : null}
-      {leadingIcon || trailingIcon ? (
+    <button aria-busy={busy || undefined} className={rootClassName} data-loading={busy || undefined} disabled={disabled || busy} ref={ref} type={type} {...props}>
+      {busy ? <span className="native-button-spinner" aria-hidden="true" /> : leadingIcon ? <span className="native-button-icon">{leadingIcon}</span> : null}
+      {busy || leadingIcon || trailingIcon ? (
         children ? <span className="native-button-label">{children}</span> : null
       ) : children}
       {trailingIcon ? <span className="native-button-icon">{trailingIcon}</span> : null}
+      {busy ? <span className="visually-hidden">{busyLabel}</span> : null}
     </button>
   )
 })

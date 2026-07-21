@@ -91,23 +91,45 @@ body,
   flex: 0 0 auto;
 }
 
+html[data-desktop-platform='macos'] .app-toolbar {
+  /* Keep the unified toolbar clear of macOS traffic lights. */
+  padding-left: 92px;
+}
+
+.app-toolbar :is(button, a, input, select, textarea, [role='button']) {
+  -webkit-app-region: no-drag;
+}
+
 .brand-title {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
   margin: 0 0 7px;
   color: var(--apple-text);
   font-family: var(--apple-font);
   line-height: 1.1;
 }
 
-.brand-title span {
+.brand-title-mark {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: var(--apple-radius-control);
+  box-shadow: 0 5px 16px rgb(78 35 28 / 14%);
+}
+
+.brand-title > span {
+  display: grid;
+  gap: 2px;
+}
+
+.brand-title strong {
   font-size: 21px;
   font-weight: 760;
   text-shadow: none;
 }
 
-.brand-title span::after {
+.brand-title > span::after {
   display: none;
 }
 

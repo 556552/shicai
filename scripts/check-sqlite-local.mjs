@@ -4,7 +4,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { DEFAULT_DB_CONFIG, defaultDbConfig, validateDbConfig } from '../server/db/config.mjs'
 import { createSqliteConnection } from '../server/db/sqlite.mjs'
-import { ensureDatabase } from '../server/runtime/schema.mjs'
+import { validateSchemaMigrationImplementations } from '../server/db/migrations.mjs'
+import { createAccessRepository } from '../server/domain/access.repository.mjs'
+import { createMemoryRepository } from '../server/domain/memory.repository.mjs'
+import { historyLikePattern } from '../server/runtime/history-helpers.mjs'
+import { ensureDatabase, SCHEMA_MIGRATIONS } from '../server/runtime/schema.mjs'
+
+validateSchemaMigrationImplementations(SCHEMA_MIGRATIONS)
 
 const directory = await mkdtemp(path.join(os.tmpdir(), 'random-token-studio-sqlite-'))
 const databasePath = path.join(directory, 'local.sqlite3')
@@ -22,6 +28,81 @@ try {
     assert.equal(rows[0]?.name, 'SQLite 契约验证')
     const [escapedLike] = await connection.query("SELECT 'a_b' LIKE ? ESCAPE '\\\\' AS matched", ['a\\_b'])
     assert.equal(Number(escapedLike[0]?.matched), 1, 'SQLite 应兼容 MySQL 搜索转义符')
+    const [itemResult] = await connection.execute(
+      "INSERT INTO material_items (group_id, title, value) VALUES ((SELECT id FROM material_groups WHERE name = ?), ?, ?)",
+      ['SQLite 契约验证', 'a_b', 'SQLite 记忆契约素材'],
+    )
+    const [historyResult] = await connection.execute(
+      `INSERT INTO generation_history
+         (group_id, count_requested, allow_repeat, output_format, include_index, result, result_payload)
+       VALUES ((SELECT id FROM material_groups WHERE name = ?), 1, 0, 'line', 0, ?, ?)`,
+      ['SQLite 契约验证', 'SQLite 记忆契约结果', JSON.stringify({ sequence: [Number(itemResult.insertId)] })],
+    )
+    const [planResult] = await connection.execute(
+      `INSERT INTO memory_plans
+         (history_id, state, difficulty, stability_days, review_count, lapse_count)
+       VALUES (?, 'relearning', 8, 10, 8, 6)`,
+      [historyResult.insertId],
+    )
+    const [reviewResult] = await connection.execute(
+      `INSERT INTO memory_reviews
+         (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
+       VALUES (?, ?, 1, 60, '1 小时', CURRENT_TIMESTAMP)`,
+      [planResult.insertId, historyResult.insertId],
+    )
+    const withConfiguredConn = (callback) => callback(connection)
+    const memoryRepository = createMemoryRepository({
+      appData: async () => ({}),
+      withConfiguredConn,
+    })
+    await memoryRepository.update_memory_plan_note({ planId: planResult.insertId, note: 'SQLite 备注' })
+    const [[notedPlan]] = await connection.query('SELECT note FROM memory_plans WHERE id = ?', [planResult.insertId])
+    assert.equal(notedPlan?.note, 'SQLite 备注')
+
+    const postponeStartedAt = Date.now()
+    await memoryRepository.batch_handle_memory_leeches({ action: 'postpone' })
+    const [[postponedReview]] = await connection.query(
+      'SELECT status, postponed_until FROM memory_reviews WHERE id = ?',
+      [reviewResult.insertId],
+    )
+    assert.equal(postponedReview?.status, 'postponed')
+    const postponedAt = Date.parse(`${postponedReview?.postponed_until}`.replace(' ', 'T') + 'Z')
+    assert.ok(postponedAt >= postponeStartedAt + 23 * 60 * 60 * 1000)
+    assert.ok(postponedAt <= postponeStartedAt + 25 * 60 * 60 * 1000)
+
+    await memoryRepository.adjust_memory_weights({})
+    const [[adjustedPlan]] = await connection.query(
+      'SELECT difficulty, stability_days FROM memory_plans WHERE id = ?',
+      [planResult.insertId],
+    )
+    assert.ok(Math.abs(Number(adjustedPlan?.difficulty) - 8.72) < 0.001)
+    assert.ok(Math.abs(Number(adjustedPlan?.stability_days) - 8.5) < 0.001)
+    const [[boostedItem]] = await connection.query('SELECT weight FROM material_items WHERE id = ?', [itemResult.insertId])
+    assert.ok(Math.abs(Number(boostedItem?.weight) - 1.25) < 0.001)
+
+    await memoryRepository.batch_handle_memory_leeches({ action: 'reset' })
+    const [[resetPlan]] = await connection.query(
+      'SELECT state, difficulty, stability_days, lapse_count FROM memory_plans WHERE id = ?',
+      [planResult.insertId],
+    )
+    assert.equal(resetPlan?.state, 'review')
+    assert.equal(Number(resetPlan?.difficulty), 5.5)
+    assert.equal(Number(resetPlan?.stability_days), 8.5)
+    assert.equal(Number(resetPlan?.lapse_count), 0)
+
+    const accessRepository = createAccessRepository({ historyLikePattern, withConfiguredConn })
+    const searchResult = await accessRepository.global_search({ query: 'kind:material a_b', limit: 8 })
+    const materialGroup = searchResult.groups.find((group) => group.kind === 'material')
+    assert.equal(materialGroup?.items[0]?.targetId, Number(itemResult.insertId))
+
+    await assert.rejects(
+      connection.execute(
+        `UPDATE memory_plans p
+         INNER JOIN generation_history h ON h.id = p.history_id
+         SET p.note = '不应执行'`,
+      ),
+      (error) => error?.code === 'SQLITE_UNSUPPORTED_SQL',
+    )
     const [migrations] = await connection.query('SELECT COUNT(*) AS count FROM schema_migrations')
     assert.ok(Number(migrations[0]?.count) > 0)
   } finally {

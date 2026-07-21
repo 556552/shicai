@@ -264,7 +264,7 @@ else
 fi
 
 echo "切换正式目录"
-remote "set -e; ${REMOTE_COMPOSE} mkdir -p '${APP_DIR}'; rsync -a --delete --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'; if [ ! -f '${APP_DIR}/.env' ]; then cp '${STAGING_DIR}/.env' '${APP_DIR}/.env'; fi; cd '${APP_DIR}'; set -a; . ./.release.env; set +a; compose -p '${COMPOSE_PROJECT}' config >/dev/null"
+remote "set -e; ${REMOTE_COMPOSE} mkdir -p '${APP_DIR}'; rsync -a --delete --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'; if [ ! -f '${APP_DIR}/.env' ]; then cp '${STAGING_DIR}/.env' '${APP_DIR}/.env'; fi; cd '${APP_DIR}'; set -a; . ./.release.env; . ./.env; set +a; app_uid=\${APP_UID:-1000}; app_gid=\${APP_GID:-1000}; case \"\${app_uid}\" in ''|0*|*[!0-9]*) echo 'APP_UID 必须是正整数' >&2; exit 1;; esac; case \"\${app_gid}\" in ''|0*|*[!0-9]*) echo 'APP_GID 必须是正整数' >&2; exit 1;; esac; install -d -m 0750 server-data; chown -R \"\${app_uid}:\${app_gid}\" server-data; compose -p '${COMPOSE_PROJECT}' config >/dev/null"
 SWITCHED=1
 
 echo "重启 app 并健康检查"

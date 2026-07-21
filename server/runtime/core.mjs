@@ -1704,7 +1704,11 @@ async function restoreBackupData(conn, backup, options = {}) {
     await conn.commit()
     committed = true
     clearMediaRuntimeCaches()
-    await removeMaterialFiles(oldFilePaths)
+    // 仅删除恢复后不再被数据库引用的旧文件，避免共享素材路径被误删。
+    await removeUnreferencedMaterialFiles(conn, oldFilePaths).catch((error) => {
+      // 数据库恢复已经提交，清理失败只保留冗余文件，不能把成功恢复误报为失败。
+      console.warn(`[backup] 无法清理恢复前的未引用素材：${errorMessage(error)}`)
+    })
     return restoredSettings.defaultGroupId
   } catch (error) {
     if (!committed) {

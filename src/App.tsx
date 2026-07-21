@@ -18,7 +18,6 @@ import {
   MoreHorizontal,
   PanelRight,
   Pencil,
-  Play,
   Plus,
   Quote,
   RefreshCw,
@@ -35,6 +34,7 @@ import {
 } from 'lucide-react'
 import {
   type ClipboardEvent,
+  type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
   lazy,
   type MouseEvent as ReactMouseEvent,
@@ -80,7 +80,6 @@ import {
   formatResult,
   parseResultForFullscreen,
   type ExtendedOutputFormat,
-  weightedPick,
 } from './random'
 import {
   generateRandomSelection,
@@ -95,13 +94,6 @@ import {
   type RandomSelectionRule,
   type RandomWeightMode,
 } from './randomEngine'
-import {
-  ImagePreviewViewer,
-  LoadMoreButton,
-  LocalImagePreview,
-  MediaResultGrid,
-  TextResultPreview,
-} from './resultView'
 import { createImageViewerState } from './imageViewerNavigation'
 import {
   AppShell,
@@ -112,7 +104,6 @@ import {
   NativeButton,
   NativeEmptyState,
   NativePopover,
-  NativeSelectField,
   NativeTextArea,
   NativeTextField,
   Workspace
@@ -124,8 +115,11 @@ import { SystemSettingsLoadingDialog } from './modules/systemSettingsLoadingDial
 import { DeferredDialogLoading } from './modules/deferredDialogLoading'
 import type { MaterialDetailMode } from './modules/materialDetailDialog'
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
+import { useQuoteSpotlightController } from './modules/useQuoteSpotlightController'
+import { useBackgroundLibrary } from './modules/useBackgroundLibrary'
 import { SystemStatusNotice, TechnicalNoticeContent } from './modules/systemStatusNotice'
 import { ResultActions } from './modules/resultActions'
+import type { SensoryFeedbackKind } from './modules/sensoryFeedback'
 import {
   DISPLAY_PRESETS,
   displayCopyText,
@@ -170,11 +164,11 @@ import {
   MEMORY_NOTICE_KEY,
   MEMORY_REVIEW_PAGE_SIZE,
   MemoryInspector,
+  readQuoteSpotlightPreference,
   SAMPLE_TEXT,
   WorkspaceNavigation,
   WorkspaceIcon,
   WorkspaceModuleLoading,
-  WorkspacePageOverview,
   WorkspaceSystemButton,
   preloadWorkspaceModule,
   workspaceRegistration,
@@ -241,12 +235,6 @@ import {
   memorySourceName,
   BackgroundAssetDetailDialog,
   BackgroundLibraryPanel,
-  DEFAULT_BACKGROUND_ASSET_SUMMARY,
-  backgroundRenderProfileClassName,
-  backgroundRenderProfileStyle,
-  backgroundPaletteStyle,
-  createBackgroundRenderProfile,
-  resolveBackgroundRenderQuality,
   AmbientSurface,
   AppInitialLoading,
   moveArrayItem,
@@ -268,15 +256,12 @@ import {
   resultPayloadFromSelections,
   restorePreviewDescription,
   buildGroupAmbientVisual,
-  buildResultAmbientVisual,
-  resolveAmbientImagePalette,
   smartSeparatorNotice,
   timeValue,
   uniqueTags,
   upsertImportSession,
   useAccessBackend,
   useAppBackend,
-  useBackgroundBackend,
   useConfigTemplateBackend,
   useConfigTemplateCenter,
   useAutomationCenter,
@@ -296,11 +281,9 @@ import {
   useTagBackend,
   useButtonTitleAriaLabels,
   useDelayedRefreshKey,
+  useDesktopMenuCommands,
   useDialogAutofocus,
-  useFullscreenBackgroundRuntime,
   useInspectorKeyboardControls,
-  useLatestValueRef,
-  useCloseWhenInactive,
   useViewportWidth,
   validateDisplayConfigDraft,
   validateMaterialImages,
@@ -314,23 +297,19 @@ import { useExperiencePreferences } from './modules/useExperiencePreferences'
 import { HISTORY_VIRTUAL_ROW_HEIGHT, HISTORY_VIRTUAL_THRESHOLD, IMPORT_REPORT_OVERSCAN, IMPORT_REPORT_ROW_HEIGHT, IMPORT_REPORT_VIRTUAL_THRESHOLD, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
 import {
   mobileViewForWorkspace,
-  readFullscreenBackgroundMotionPreference,
   readLocalStorageItem,
   readStoredWorkspaceModule,
   useFocusAfterStateUpdate,
   useVirtualFixedWindow,
-  writeFullscreenBackgroundMotionPreference,
   writeLocalStorageItem,
   writeStoredWorkspaceModule,
   yieldToMainThread,
 } from './modules/appRuntime'
 import {
-  BACKGROUND_ASSET_PAGE_SIZE,
   DEFAULT_MATERIAL_DETAIL_VERSION_STATE,
   HISTORY_PAGE_SIZE,
   MATERIAL_LIBRARY_PAGE_SIZE,
   MATERIAL_PAGE_SIZE,
-  defaultBackgroundQuery,
   defaultHistoryQueryKey,
   defaultMaterialQueryKey,
   generatedResultName,
@@ -368,11 +347,6 @@ import type {
   AppData,
   AppSettings,
   BackupData,
-  BackgroundAsset,
-  BackgroundAssetPage,
-  BackgroundAssetPatch,
-  BackgroundAssetSummary,
-  BackgroundQueryPayload,
   ComplexSaveDraft,
   ConfirmAction,
   DataDiagnostics,
@@ -380,6 +354,7 @@ import type {
   GenerationHistory,
   GenerationPreset,
   GenerationRuleSnapshot,
+  GenerationSourceScope,
   HistoryQueryPayload,
   HistoryResultDetail,
   HistorySortMode,
@@ -423,11 +398,47 @@ import type {
   OpenImportKind,
   WorkspaceModule,
 } from './modules'
+import { generationSourceGroupIds, generationSourceName, normalizeGenerationSourceScope } from './modules/generationSource'
 
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
 const DocumentImportDialog = lazy(() =>
   import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
 )
+const QuoteSpotlight = lazy(() =>
+  import('./modules/QuoteSpotlight').then((module) => ({ default: module.QuoteSpotlight })),
+)
+const loadResultView = () => import('./resultView')
+const LazyImagePreviewViewer = lazy(() =>
+  import('./modules/resultViewImageViewer').then((module) => ({ default: module.ImagePreviewViewer })),
+)
+const LazyLoadMoreButton = lazy(async () => ({ default: (await loadResultView()).LoadMoreButton }))
+const LazyLocalImagePreview = lazy(async () => ({ default: (await loadResultView()).LocalImagePreview }))
+const LazyMediaResultGrid = lazy(async () => ({ default: (await loadResultView()).MediaResultGrid }))
+const LazyTextResultPreview = lazy(async () => ({ default: (await loadResultView()).TextResultPreview }))
+
+function ImagePreviewViewer(props: ComponentProps<(typeof import('./modules/resultViewImageViewer'))['ImagePreviewViewer']>) {
+  return <Suspense fallback={null}><LazyImagePreviewViewer {...props} /></Suspense>
+}
+
+function LoadMoreButton(props: ComponentProps<(typeof import('./resultView'))['LoadMoreButton']>) {
+  return <Suspense fallback={null}><LazyLoadMoreButton {...props} /></Suspense>
+}
+
+function LocalImagePreview(props: ComponentProps<(typeof import('./resultView'))['LocalImagePreview']>) {
+  return <Suspense fallback={null}><LazyLocalImagePreview {...props} /></Suspense>
+}
+
+function MediaResultGrid(props: ComponentProps<(typeof import('./resultView'))['MediaResultGrid']>) {
+  return <Suspense fallback={null}><LazyMediaResultGrid {...props} /></Suspense>
+}
+
+function TextResultPreview(props: ComponentProps<(typeof import('./resultView'))['TextResultPreview']>) {
+  return <Suspense fallback={null}><LazyTextResultPreview {...props} /></Suspense>
+}
+
+function performSensoryFeedback(kind: SensoryFeedbackKind) {
+  void import('./modules/sensoryFeedback').then((module) => module.performSensoryFeedback(kind))
+}
 
 const loadSharedDialogs = () => import('./modules/dialogs')
 const ConfirmDialog = lazy(async () => ({ default: (await loadSharedDialogs()).ConfirmDialog }))
@@ -454,9 +465,15 @@ const ImportsWorkspacePage = lazy(async () => {
   return { default: module.ImportsWorkspacePage }
 })
 
+const loadGeneratorWorkspace = () => preloadWorkspaceModule('generator') as Promise<typeof import('./modules/generatorInspector')>
+const loadGenerationSourceActions = () => import('./modules/generationSourceActions')
 const GeneratorInspector = lazy(async () => {
-  const module = await preloadWorkspaceModule('generator') as typeof import('./modules/generatorInspector')
+  const module = await loadGeneratorWorkspace()
   return { default: module.GeneratorInspector }
+})
+const GeneratorWorkspaceOverview = lazy(async () => {
+  const module = await loadGeneratorWorkspace()
+  return { default: module.GeneratorWorkspaceOverview }
 })
 
 const MaterialLibraryWorkspace = lazy(async () => {
@@ -502,6 +519,7 @@ function App() {
   const [pendingClearGroup, setPendingClearGroup] = useState<MaterialGroup | null>(null)
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
   const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
+  const [quoteSpotlightPreference, setQuoteSpotlightPreference] = useState(() => readQuoteSpotlightPreference())
   const {
     quoteManagerOpen,
     setQuoteManagerOpen,
@@ -531,7 +549,7 @@ function App() {
     setEditingQuoteValue,
     editingQuoteWeight,
     setEditingQuoteWeight,
-  } = useQuoteWorkspaceState()
+  } = useQuoteWorkspaceState(quoteSpotlightPreference.selectedGroupId)
   const {
     materialInputMode,
     setMaterialInputMode,
@@ -634,7 +652,8 @@ function App() {
   const [autoDeduplicate, setAutoDeduplicate] = useState(true)
   const [outputFormat, setOutputFormat] = useState<ExtendedOutputFormat>('lines')
   const [outputTemplate, setOutputTemplate] = useState(DEFAULT_TEMPLATE)
-  const [useMixedGroups, setUseMixedGroups] = useState(false)
+  const [generationSourceScope, setGenerationSourceScope] = useState<GenerationSourceScope | null>(null)
+  const useMixedGroups = generationSourceScope !== null && generationSourceScope.kind !== 'group'
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
   const {
     groupQuotas,
@@ -700,32 +719,41 @@ function App() {
   const [displayDiagnosticsVisible, setDisplayDiagnosticsVisible] = useState(() =>
     readStoredBoolean(DISPLAY_DIAGNOSTICS_KEY, false),
   )
-  const [backgroundAssets, setBackgroundAssets] = useState<BackgroundAsset[]>([])
-  const [backgroundPage, setBackgroundPage] = useState<Pick<BackgroundAssetPage, 'total' | 'limit' | 'offset' | 'hasMore'> | null>(null)
-  const [backgroundSummary, setBackgroundSummary] = useState<BackgroundAssetSummary>(DEFAULT_BACKGROUND_ASSET_SUMMARY)
-  const [backgroundQuery, setBackgroundQuery] = useState<BackgroundQueryPayload>(defaultBackgroundQuery)
-  const [backgroundAssetsLoading, setBackgroundAssetsLoading] = useState(false)
-  const [backgroundUploading, setBackgroundUploading] = useState(false)
-  const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false)
-  const [backgroundDetailAsset, setBackgroundDetailAsset] = useState<BackgroundAsset | null>(null)
-  const [fullscreenBackground, setFullscreenBackground] = useState<BackgroundAsset | null>(null)
-  const [fullscreenBackgroundMotionEnabled, setFullscreenBackgroundMotionEnabled] = useState(readFullscreenBackgroundMotionPreference)
-  const [fullscreenBackgroundRenderEnvironment, fullscreenBackgroundViewportFallback] = useFullscreenBackgroundRuntime()
-  const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
+  const activeWorkspaceModuleRef = useRef<WorkspaceModule>(readStoredWorkspaceModule())
+  const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
+  const [notice, setNotice] = useState('')
+  const background = useBackgroundLibrary({
+    activeWorkspaceModule,
+    groupName: data?.groups.find((group) => group.id === selectedGroupId)?.name,
+    isResultFullscreen,
+    onNotice: setNotice,
+    requestConfirm,
+    resultCount,
+    resultHistoryId: resultSource?.historyId ?? undefined,
+    resultMediaAssets,
+    resultMediaPayload,
+    resultSourceLabel: resultSource?.label,
+    resultText,
+    statusOk: data?.status.ok ?? false,
+  })
+  const backgroundLibraryTriggerRef = background.libraryTriggerRef
+  const setBackgroundDetailAsset = background.setDetailAsset
+  const setBackgroundLibraryOpen = background.setLibraryOpen
+  const backgroundAssetTotalCount = background.totalCount
+  const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
   const [fullscreenMediaDetailsVisible, setFullscreenMediaDetailsVisible] = useState(false)
   const [fullscreenMoreOpen, setFullscreenMoreOpen] = useState(false)
   const [fullscreenControlsVisible, setFullscreenControlsVisible] = useState(true)
   const [topbarMoreOpen, setTopbarMoreOpen] = useState(false)
   const viewportWidth = useViewportWidth()
   const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
+  const [systemSettingsInitialLevel, setSystemSettingsInitialLevel] = useState<'basic' | 'advanced'>('basic')
   const [commandPaletteOpen, setCommandPaletteOpen] = useReducer((open: boolean, next?: boolean) => next ?? !open, false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
   const [openApiToken, setOpenApiToken] = useState(() => savedAccessToken())
   const [openBookmarkToken, setOpenBookmarkToken] = useState('')
   const [openCapabilitySettings, setOpenCapabilitySettings] = useState<OpenCapabilitySettings>(defaultOpenCapabilitySettings)
-  const activeWorkspaceModuleRef = useRef<WorkspaceModule>(readStoredWorkspaceModule())
-  const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
   const [materialLibraryDialogOpen, setMaterialLibraryDialogOpen] = useState(false)
   const [historySearchTerm, setHistorySearchTerm] = useState('')
   const [historySearchQuery, setHistorySearchQuery] = useState('')
@@ -763,7 +791,6 @@ function App() {
   const [memoryStudyError, setMemoryStudyError] = useState('')
   const [memoryNoteDraft, setMemoryNoteDraft] = useState('')
   const [memoryReviewVisibleLimit, setMemoryReviewVisibleLimit] = useState(MEMORY_REVIEW_PAGE_SIZE)
-  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [dialogContentKey, refreshDialogContentKey] = useReducer((key: number) => key + 1, 0)
   const dialogStateKey = [
@@ -775,8 +802,8 @@ function App() {
     imageViewer ? `image:${imageViewer.index}` : '',
     importPreview ? `import-preview:${importPreview.fileName}` : '',
     importReportSession ? `import-report:${importReportSession.id}` : '',
-    backgroundDetailAsset ? `background:${backgroundDetailAsset.id}` : '',
-    backgroundLibraryOpen ? 'background-library' : '',
+    background.detailAsset ? `background:${background.detailAsset.id}` : '',
+    background.libraryOpen ? 'background-library' : '',
     isResultFullscreen ? 'fullscreen-result' : '',
     materialDetailViewer ? `material:${materialDetailViewer.item.id}` : '',
     materialLibraryDialogOpen ? 'material-library' : '',
@@ -816,7 +843,6 @@ function App() {
   ) => void>(applyHistoryDetail)
   const accessBackend = useAccessBackend()
   const appBackend = useAppBackend()
-  const backgroundBackend = useBackgroundBackend()
   const configTemplateBackend = useConfigTemplateBackend()
   const displayBackend = useDisplayBackend()
   const fileBackend = useFileBackend()
@@ -839,15 +865,11 @@ function App() {
   const currentImportSessionRef = useRef<ImportTaskSession | null>(null)
   const syncedCompletedImportRef = useRef<Set<string>>(new Set())
   const importSessionFailureRef = useRef({ count: 0, lastAt: 0 })
-  const pickedBackgroundSeedRef = useRef('')
-  const backgroundAssetsLengthRef = useLatestValueRef(backgroundAssets.length)
-  const backgroundUploadInFlightRef = useRef(false)
   const materialDetailCacheRef = useRef(new Map<string, MaterialDetail>())
   const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
   const materialDetailDialogRef = useRef<HTMLDivElement | null>(null)
   const documentImportTriggerRef = useRef<HTMLElement | null>(null)
   const documentImportTriggerRegionRef = useRef<'inspector' | 'main' | null>(null)
-  const backgroundLibraryTriggerRef = useRef<HTMLElement | null>(null)
   const materialLibraryTriggerRef = useRef<HTMLElement | null>(null)
   const inspectorTriggerRef = useRef<HTMLButtonElement | null>(null)
   const fullscreenControlsTimerRef = useRef<number | null>(null)
@@ -928,13 +950,6 @@ function App() {
   const closeDocumentImport = useCallback(() => {
     setDocumentImportOpen(false)
   }, [setDocumentImportOpen])
-  const openBackgroundLibrary = useCallback(async (event?: ReactMouseEvent<HTMLElement>) => {
-    backgroundLibraryTriggerRef.current = event?.currentTarget ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
-    try {
-      await preloadWorkspaceModule('backgrounds')
-      setBackgroundLibraryOpen(true)
-    } catch (error) { setNotice(`背景库载入失败：${errorMessage(error)}`) }
-  }, [])
   const resolveDialogRestoreFocusTarget = useCallback((root: HTMLElement) => {
     if (root.classList.contains('background-library-backdrop')) {
       const trigger = backgroundLibraryTriggerRef.current
@@ -957,7 +972,7 @@ function App() {
     return document.querySelector<HTMLElement>(
       '.workspace-module-page .native-action-button.primary:not(:disabled), .workspace-module-page .generate-button:not(:disabled), [data-workspace-page-title], [data-workspace-module], [data-app-focus-root]',
     )
-  }, [])
+  }, [backgroundLibraryTriggerRef])
   const applyData = useCallback((next: AppData) => {
     const groupChanged = bulkInputGroupRef.current !== next.activeGroupId
     const pagedMaterials = Boolean(next.materialPage)
@@ -985,6 +1000,12 @@ function App() {
     setResultDisplayMode(next.settings.resultDisplayMode ?? 'auto')
     setResultDensity(next.settings.resultDensity ?? 'standard')
     setSelectedGroupId(next.activeGroupId)
+    setGenerationSourceScope((current) => normalizeGenerationSourceScope(
+      current ?? next.settings.generationSourceScope,
+      next.groups,
+      next.categories ?? [],
+      next.activeGroupId,
+    ))
     setSelectedItemIds(new Set())
     setMoveTargetGroupId(null)
     setMergeTargetGroupId(null)
@@ -1247,6 +1268,8 @@ function App() {
     setEditingQuoteId,
     setEditingQuoteValue,
     setEditingQuoteWeight,
+    setBackgroundDetailAsset,
+    setBackgroundLibraryOpen,
     setIsDraggingEditorImages,
     setQuoteManagerOpen,
     setSmartSeparatorPreview,
@@ -1409,6 +1432,7 @@ function App() {
     let confirmed = false
     try {
       confirmed = (await action.onConfirm()) !== false
+      if (confirmed && action.danger) performSensoryFeedback('warning')
     } catch (error) {
       setNotice(errorMessage(error))
     } finally {
@@ -1656,12 +1680,16 @@ function App() {
       ...(itemTypes.length ? { itemTypes } : {}),
     }
   }, [randomTagFilter, randomTypeFilter])
+  const effectiveSelectedMixedGroupIds = useMemo(
+    () => generationSourceScope?.kind === 'custom' ? new Set(generationSourceScope.groupIds) : selectedMixedGroupIds,
+    [generationSourceScope, selectedMixedGroupIds],
+  )
   const activeMixedGroupIds = useMemo(() => {
-    if (!data) return []
-    return data.groups
-      .filter((group) => selectedMixedGroupIds.has(group.id) && normalizedWeight(groupRatios[group.id] ?? 1) > 0)
-      .map((group) => group.id)
-  }, [data, groupRatios, selectedMixedGroupIds])
+    return generationSourceGroupIds(generationSourceScope, data?.groups ?? [], groupRatios, effectiveSelectedMixedGroupIds)
+  }, [data, effectiveSelectedMixedGroupIds, generationSourceScope, groupRatios])
+  const generationWeightMode: RandomWeightMode = generationSourceScope?.kind === 'custom'
+    ? 'groupRatio'
+    : randomWeightMode
   const randomQuotaRules = useMemo<RandomQuotaRule[]>(() => {
     const groupRules = useMixedGroups
       ? positiveQuotaEntries(groupQuotas)
@@ -1686,8 +1714,8 @@ function App() {
   const randomRuleForInspection = useMemo<RandomSelectionRule>(() => ({
     count: Math.max(1, Math.floor(Number.isFinite(generationCount) ? generationCount : 1)),
     allowRepeat,
-    weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
-    groupRatios: useMixedGroups ? groupRatios : undefined,
+    weightMode: generationWeightMode,
+    groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
     filters: randomBaseFilters,
     excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0,
     excludeScope: randomExcludeScope,
@@ -1700,9 +1728,9 @@ function App() {
     randomBaseFilters,
     randomExcludeScope,
     randomFairnessRule,
-    randomWeightMode,
     recentHistoryExcludeCount,
-    useMixedGroups,
+    generationSourceScope?.kind,
+    generationWeightMode,
   ])
   const randomPoolRisk = useMemo<PoolRiskState>(() => {
     const warnings: string[] = []
@@ -1716,7 +1744,11 @@ function App() {
     if (useMixedGroups) {
       const activeGroups = (data?.groups ?? []).filter((group) => activeMixedGroupIds.includes(group.id))
       const availableCount = activeGroups.reduce((sum, group) => sum + (group.enabledCount ?? 0), 0)
-      if (!activeGroups.length) errors.push('请至少选择一个混合素材库')
+      if (!activeGroups.length) errors.push(
+        generationSourceScope?.kind === 'category'
+          ? '当前大类没有可用素材库'
+          : '请至少选择一个自定义素材库',
+      )
       if (randomQuotaRules.some((rule) => rule.scope !== 'group')) warnings.push('标签/类型配额会在服务端素材池中校验')
       if (!allowRepeat && requestedCount > availableCount && !randomQuotaRules.length) warnings.push('不重复数量可能超过混合素材库可用池')
       return { availableCount, uniqueCount: availableCount, warnings, errors }
@@ -1764,6 +1796,7 @@ function App() {
     randomQuotaTotal,
     randomRuleForInspection,
     recentHistoryExcludeCount,
+    generationSourceScope?.kind,
     useMixedGroups,
   ])
 
@@ -1773,8 +1806,8 @@ function App() {
         {
           count: 1,
           allowRepeat: false,
-          weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
-          groupRatios: useMixedGroups ? groupRatios : undefined,
+          weightMode: generationWeightMode,
+          groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
           filters: randomBaseFilters,
           excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0,
           excludeScope: randomExcludeScope,
@@ -1795,33 +1828,22 @@ function App() {
       randomBaseFilters,
       randomExcludeScope,
       randomFairnessRule,
-      randomWeightMode,
       recentHistoryExcludeCount,
-      useMixedGroups,
+      generationSourceScope?.kind,
+      generationWeightMode,
     ],
   )
   const materialTotalCount = data?.materialPage?.total ?? selectedGroup?.itemCount ?? currentItems.length
   const materialLibraryGroups = useMemo(() => data?.groups ?? [], [data?.groups])
   const libraryMaterialTotalCount = materialLibraryGroups.reduce((total, group) => total + group.itemCount, 0)
-  const generationMaterialOptions = useMemo(() => {
-    const options = materialLibraryGroups.map((group) => ({
-      value: String(group.id),
-      label: group.name,
-    }))
-    return selectedGroupId === null
-      ? [{ value: '', label: options.length ? '选择素材库' : '暂无素材库' }, ...options]
-      : options.length
-        ? options
-        : [{ value: '', label: '暂无素材库' }]
-  }, [materialLibraryGroups, selectedGroupId])
-  const backgroundAssetTotalCount = backgroundSummary.total || backgroundPage?.total || backgroundAssets.length
-  const enabledBackgroundAssetCount = backgroundSummary.enabledCount
-  const backgroundAssetWeightTotal = backgroundSummary.totalWeight
   const materialLoadedCount = data?.materialPage ? currentItems.length : filteredItems.length
   const selectedGroupEnabledCount = selectedGroup?.enabledCount ?? enabledItems.length
   const canGenerateFromCurrentGroup = selectedGroupEnabledCount > 0
+  const generationSourceLabel = generationSourceName(
+    generationSourceScope, materialLibraryGroups, data?.categories ?? [], activeMixedGroupIds.length,
+  )
   const randomCandidateSummary = useMixedGroups
-    ? `混合素材库 ${activeMixedGroupIds.length} 个`
+    ? `${generationSourceLabel} · ${activeMixedGroupIds.reduce((total, groupId) => total + (data?.groups.find((group) => group.id === groupId)?.enabledCount ?? 0), 0)} 条可用素材`
     : data?.materialPage
       ? `可用素材 ${selectedGroupEnabledCount} 条，已载入 ${materialLoadedCount} 条`
       : `可用素材 ${enabledItems.length} 条，去重后 ${availableUniqueValueCount} 条`
@@ -1834,19 +1856,33 @@ function App() {
   const {
     currentQuote,
     enabledQuoteItems,
-    filteredQuoteItems,
     quoteItemsForGroup,
-    quoteTagOptions,
-    quoteWeightSummary,
     selectedQuoteGroup,
   } = useQuoteWorkspaceData({
     data,
     currentQuoteId,
     selectedQuoteGroupId,
-    quoteSearchTerm,
-    quoteSortMode,
-    quoteStatusFilter,
-    quoteTagFilter,
+  })
+  const {
+    changeFixedQuote,
+    changeMode: changeQuoteSpotlightMode,
+    refresh: refreshQuote,
+    selectGroup: selectQuoteGroup,
+    updatePreference: updateQuoteSpotlightPreference,
+  } = useQuoteSpotlightController({
+    currentQuote,
+    currentQuoteId,
+    appSettings: data?.settings ?? null,
+    enabledQuoteItems,
+    onNotice: setNotice,
+    pickQuote: quoteBackend.pickSpotlightQuote,
+    preference: quoteSpotlightPreference,
+    savePreference: quoteBackend.saveSpotlightPreference,
+    selectedGroupId: selectedQuoteGroupId,
+    setAppData: setData,
+    setCurrentQuoteId,
+    setPreference: setQuoteSpotlightPreference,
+    setSelectedGroupId: setSelectedQuoteGroupId,
   })
 
   const fallbackResultItems = useMemo(
@@ -1882,20 +1918,6 @@ function App() {
       (left, right) => right.lapseCount - left.lapseCount || timeValue(left.effectiveDueAt) - timeValue(right.effectiveDueAt),
     )
   }, [data?.memory.dueReviews, data?.memory.upcomingReviews])
-  useEffect(() => {
-    if (!enabledQuoteItems.length) {
-      const timer = window.setTimeout(() => setCurrentQuoteId(null), 0)
-      return () => window.clearTimeout(timer)
-    }
-    if (currentQuoteId && enabledQuoteItems.some((item) => item.id === currentQuoteId)) {
-      return
-    }
-    const pinnedQuote = enabledQuoteItems.find((item) => item.pinned)
-    const nextQuoteId = (pinnedQuote ?? weightedPick(enabledQuoteItems)).id
-    const timer = window.setTimeout(() => setCurrentQuoteId(nextQuoteId), 0)
-    return () => window.clearTimeout(timer)
-  }, [currentQuoteId, enabledQuoteItems, setCurrentQuoteId])
-
   const statusOk = data?.status.ok ?? false
   const statusMessage = data?.status.message ?? '正在读取配置'
   useEffect(() => {
@@ -1959,7 +1981,7 @@ function App() {
       setRandomWeightMode,
       setRecentHistoryExcludeCount,
       setSelectedMixedGroupIds,
-      setUseMixedGroups,
+      setUseMixedGroups: updateGenerationMixedMode,
     },
     runAction,
     selectedGroup,
@@ -2354,68 +2376,8 @@ function App() {
     }),
     [materialTotalCount, selectedGroup, selectedGroupEnabledCount],
   )
-  const baseResultAmbientVisual = useMemo(
-    () => buildResultAmbientVisual({
-      groupName: selectedGroup?.name,
-      resultText,
-      resultCount,
-      payload: resultMediaPayload,
-      assets: resultMediaAssets,
-      sourceLabel: resultSource?.label,
-    }),
-    [
-      resultCount,
-      resultMediaAssets,
-      resultMediaPayload,
-      resultSource?.label,
-      resultText,
-      selectedGroup?.name,
-    ],
-  )
-  const activeResultAmbientVisual = baseResultAmbientVisual
+  const activeResultAmbientVisual = background.resultAmbientVisual
   const activeAmbientVisual = resultText ? activeResultAmbientVisual : groupAmbientVisual
-  const fullscreenBackgroundMotionActive =
-    isResultFullscreen && fullscreenBackgroundMotionEnabled && !fullscreenBackgroundViewportFallback && !backgroundLibraryOpen
-  const fullscreenBackgroundRenderProfile = useMemo(
-    () => createBackgroundRenderProfile(fullscreenBackground?.palette, fullscreenBackgroundRenderEnvironment),
-    [fullscreenBackground?.palette, fullscreenBackgroundRenderEnvironment],
-  )
-  const fullscreenBackgroundClassName = useMemo(
-    () => `result-fullscreen ${backgroundRenderProfileClassName(fullscreenBackgroundRenderProfile)}`,
-    [fullscreenBackgroundRenderProfile],
-  )
-  const fullscreenBackgroundStyle = useMemo(
-    () => ({
-      ...backgroundPaletteStyle(fullscreenBackground?.palette),
-      ...backgroundRenderProfileStyle(fullscreenBackgroundRenderProfile),
-    }),
-    [fullscreenBackground?.palette, fullscreenBackgroundRenderProfile],
-  )
-  const fullscreenBackgroundQuality = useMemo(
-    () => resolveBackgroundRenderQuality(fullscreenBackgroundRenderEnvironment, fullscreenBackgroundMotionActive),
-    [fullscreenBackgroundMotionActive, fullscreenBackgroundRenderEnvironment],
-  )
-  const fullscreenBackgroundSeed = useMemo(
-    () => [
-      'fullscreen-background',
-      activeResultAmbientVisual.key,
-      resultSource?.historyId ?? '',
-      resultCount,
-    ].join(':'),
-    [activeResultAmbientVisual.key, resultCount, resultSource?.historyId],
-  )
-  useEffect(() => {
-    if (statusOk) return
-    const timer = window.setTimeout(() => {
-      setBackgroundAssets([])
-      setBackgroundPage(null)
-      setBackgroundSummary(DEFAULT_BACKGROUND_ASSET_SUMMARY)
-      setFullscreenBackground(null)
-      pickedBackgroundSeedRef.current = ''
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [statusOk])
-  useCloseWhenInactive(isResultFullscreen || activeWorkspaceModule === 'backgrounds', backgroundLibraryOpen, setBackgroundLibraryOpen)
   function loadMoreResults() {
     setResultMediaVisibleLimit((current) =>
       Math.min(resultDisplayTotal, current + resultPageSize),
@@ -2429,169 +2391,6 @@ function App() {
     setFullscreenMoreOpen(false)
     revealFullscreenControls()
     setIsResultFullscreen(true)
-  }
-  const mergeBackgroundAsset = useCallback((asset: BackgroundAsset) => {
-    setBackgroundAssets((current) => {
-      const existing = current.find((item) => item.id === asset.id)
-      if (!existing) return [asset, ...current]
-      return current.map((item) => (item.id === asset.id ? asset : item))
-    })
-    setFullscreenBackground((current) => (current?.id === asset.id ? asset : current))
-    setBackgroundDetailAsset((current) => (current?.id === asset.id ? asset : current))
-  }, [])
-  const loadBackgroundAssets = useCallback(async (
-    quiet = false,
-    options: { append?: boolean; offset?: number; query?: BackgroundQueryPayload } = {},
-  ) => {
-    if (!statusOk) return
-    const query = options.query ?? backgroundQuery
-    const offset = options.offset ?? (options.append ? backgroundAssetsLengthRef.current : 0)
-    setBackgroundAssetsLoading(true)
-    try {
-      const page = await backgroundBackend.listBackgroundAssets({
-        ...query,
-        limit: BACKGROUND_ASSET_PAGE_SIZE,
-        offset,
-      })
-      setBackgroundAssets((current) => {
-        if (!options.append) return page.items
-        const existingIds = new Set(current.map((asset) => asset.id))
-        return [...current, ...page.items.filter((asset) => !existingIds.has(asset.id))]
-      })
-      setBackgroundPage({
-        total: page.total,
-        limit: page.limit,
-        offset: page.offset,
-        hasMore: page.hasMore,
-      })
-      setBackgroundSummary(page.summary ?? DEFAULT_BACKGROUND_ASSET_SUMMARY)
-      setFullscreenBackground((current) => {
-        if (!current) return current
-        return page.items.find((asset) => asset.id === current.id) ?? current
-      })
-      setBackgroundDetailAsset((current) => {
-        if (!current) return current
-        return page.items.find((asset) => asset.id === current.id) ?? current
-      })
-    } catch (error) {
-      if (!quiet) setNotice(errorMessage(error))
-    } finally {
-      setBackgroundAssetsLoading(false)
-    }
-  }, [backgroundAssetsLengthRef, backgroundBackend, backgroundQuery, statusOk])
-  function updateBackgroundQuery(patch: Partial<BackgroundQueryPayload>) {
-    setBackgroundQuery((current) => ({
-      ...current,
-      ...patch,
-      limit: BACKGROUND_ASSET_PAGE_SIZE,
-      offset: 0,
-    }))
-  }
-  function loadMoreBackgroundAssets() {
-    if (!backgroundPage?.hasMore || backgroundAssetsLoading) return
-    void loadBackgroundAssets(false, { append: true, offset: backgroundPage.offset + backgroundPage.limit })
-  }
-  const pickFullscreenBackground = useCallback(async (forceRandom = false) => {
-    if (!statusOk) return
-    try {
-      const asset = await backgroundBackend.pickBackgroundAsset(
-        forceRandom ? `${fullscreenBackgroundSeed}:${randomId()}` : fullscreenBackgroundSeed,
-        fullscreenBackground?.id ?? null,
-      )
-      setFullscreenBackground(asset)
-      if (asset) mergeBackgroundAsset(asset)
-    } catch (error) {
-      setNotice(errorMessage(error))
-      setFullscreenBackground(null)
-    }
-  }, [backgroundBackend, fullscreenBackground?.id, fullscreenBackgroundSeed, mergeBackgroundAsset, statusOk])
-  useEffect(() => {
-    if (!statusOk) return
-    if (activeWorkspaceModule !== 'backgrounds' && !backgroundLibraryOpen) return
-    const timer = window.setTimeout(() => {
-      void loadBackgroundAssets(true, { offset: 0, query: backgroundQuery })
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [activeWorkspaceModule, backgroundLibraryOpen, backgroundQuery, loadBackgroundAssets, statusOk])
-  useEffect(() => {
-    if (!isResultFullscreen || !statusOk || !resultText) return
-    if (fullscreenBackground) return
-    if (pickedBackgroundSeedRef.current === fullscreenBackgroundSeed) return
-    pickedBackgroundSeedRef.current = fullscreenBackgroundSeed
-    void pickFullscreenBackground()
-  }, [fullscreenBackground, fullscreenBackgroundSeed, isResultFullscreen, pickFullscreenBackground, resultText, statusOk])
-  async function uploadBackgroundFiles(files: File[]) {
-    const imageFiles = files.filter((file) => file.type.startsWith('image/'))
-    if (!imageFiles.length || backgroundUploadInFlightRef.current) return
-    // State updates are asynchronous; the ref closes the gap between duplicate
-    // native paste events before the disabled uploading state reaches the dialog.
-    backgroundUploadInFlightRef.current = true
-    setBackgroundUploading(true)
-    try {
-      const uploaded: BackgroundAsset[] = []
-      for (const file of imageFiles) {
-        const image = await optimizedImageUpload(file)
-        const paletteSource = image.thumbnailDataBase64 || image.dataBase64
-        const palette = await resolveAmbientImagePalette(paletteSource).catch(() => null)
-        const asset = await backgroundBackend.uploadBackgroundAsset({
-          title: file.name.replace(/\.[^.]+$/, ''),
-          image,
-          palette,
-          motionPreset: 'soft',
-        })
-        uploaded.push(asset)
-        mergeBackgroundAsset(asset)
-      }
-      if (!fullscreenBackground && uploaded[0]) setFullscreenBackground(uploaded[0])
-      await loadBackgroundAssets(true, { offset: 0 })
-      setNotice(`已导入背景图 ${uploaded.length} 张`)
-    } catch (error) {
-      setNotice(errorMessage(error))
-    } finally {
-      backgroundUploadInFlightRef.current = false
-      setBackgroundUploading(false)
-    }
-  }
-  async function updateBackgroundAsset(asset: BackgroundAsset, patch: BackgroundAssetPatch) {
-    try {
-      const updated = await backgroundBackend.updateBackgroundAsset(asset.id, patch)
-      mergeBackgroundAsset(updated)
-      void loadBackgroundAssets(true, { offset: 0 })
-    } catch (error) {
-      setNotice(errorMessage(error))
-    }
-  }
-  async function deleteBackgroundAsset(asset: BackgroundAsset) {
-    try {
-      const result = await backgroundBackend.deleteBackgroundAsset(asset.id)
-      setBackgroundAssets((current) => current.filter((item) => item.id !== asset.id))
-      setFullscreenBackground((current) => (current?.id === asset.id ? null : current))
-      setBackgroundDetailAsset((current) => (current?.id === asset.id ? null : current))
-      void loadBackgroundAssets(true, { offset: 0 })
-      setNotice(result.message)
-      return true
-    } catch (error) {
-      setNotice(errorMessage(error))
-      return false
-    }
-  }
-  function requestDeleteBackgroundAsset(asset: BackgroundAsset) {
-    requestConfirm({
-      eyebrow: '删除背景图',
-      title: asset.title || asset.fileName,
-      description: '确认删除这张背景图？如果它正在作为当前背景使用，会同时取消当前背景选择。',
-      confirmText: '确认删除',
-      danger: true,
-      onConfirm: () => deleteBackgroundAsset(asset),
-    })
-  }
-  async function refreshBackgroundAssetsAfterRestore() {
-    setBackgroundAssets([])
-    setBackgroundPage(null)
-    setBackgroundSummary(DEFAULT_BACKGROUND_ASSET_SUMMARY)
-    setFullscreenBackground(null)
-    setBackgroundDetailAsset(null)
-    await loadBackgroundAssets(true, { offset: 0, query: backgroundQuery })
   }
   function clearResultMedia() {
     setResultMediaPayload(null)
@@ -2657,12 +2456,12 @@ function App() {
   async function refreshData() {
     const workspaceModule = activeWorkspaceModuleRef.current
     const currentMobileView = mobileView
-    const backgroundLibraryWasOpen = backgroundLibraryOpen
+    const backgroundLibraryWasOpen = background.libraryOpen
     const loaded = await loadDataForGroup(selectedGroupId)
     if (!loaded) return
     updateActiveWorkspaceModule(workspaceModule)
     setMobileView(currentMobileView)
-    setBackgroundLibraryOpen(backgroundLibraryWasOpen)
+    background.setLibraryOpen(backgroundLibraryWasOpen)
   }
   async function initializeDb() {
     await runAction(async () => {
@@ -3051,10 +2850,6 @@ function App() {
     setDisplayDiagnosticsVisible(visible)
     writeStoredBoolean(DISPLAY_DIAGNOSTICS_KEY, visible)
   }
-  function updateFullscreenBackgroundMotion(enabled: boolean) {
-    setFullscreenBackgroundMotionEnabled(enabled)
-    writeFullscreenBackgroundMotionPreference(enabled)
-  }
   async function copyDisplayItem(display: DisplayItem) {
     await copyResult(displayCopyText(display, activeResultDisplayConfig))
     void recordDisplayObservation('copy', display)
@@ -3098,10 +2893,38 @@ function App() {
       applyData(next)
     })
   }
-  async function selectGenerationGroup(groupValue: string) {
-    const groupId = Number(groupValue)
-    if (!Number.isFinite(groupId) || groupId <= 0) return
-    await selectGroup(groupId)
+  async function changeGenerationSource(nextScope: GenerationSourceScope) {
+    const { commitGenerationSource } = await loadGenerationSourceActions()
+    await commitGenerationSource(nextScope, {
+      groups: materialLibraryGroups, categories: data?.categories ?? [], selectedGroupId, selectGroup,
+      onInvalid: () => setNotice('当前没有可用的生成范围'),
+      update: (scope) => {
+        setGenerationSourceScope(scope)
+        if (scope.kind === 'custom') setSelectedMixedGroupIds(new Set(scope.groupIds))
+      },
+      persist: (scope) => void persistSettings({
+        generationSourceScope: scope,
+        ...(scope.kind === 'group' ? { defaultGroupId: scope.groupId } : {}),
+      }),
+    })
+  }
+
+  async function updateGenerationMixedMode(enabled: boolean) {
+    const { generationMixedScope } = await loadGenerationSourceActions()
+    const scope = generationMixedScope(enabled, generationSourceScope, activeMixedGroupIds, selectedGroup)
+    if (!scope) {
+      setNotice('请先选择一个素材库')
+      return
+    }
+    void changeGenerationSource(scope)
+  }
+
+  async function updateCustomGenerationGroup(groupId: number, selected: boolean) {
+    const { toggleGenerationSourceGroup } = await loadGenerationSourceActions()
+    const scope = toggleGenerationSourceGroup(generationSourceScope, effectiveSelectedMixedGroupIds, groupId, selected)
+    setSelectedMixedGroupIds(new Set(scope.groupIds))
+    setGenerationSourceScope(scope)
+    void persistSettings({ generationSourceScope: scope })
   }
   async function openImportTargetGroup(session: ImportTaskSession) {
     const groupId = session.targetGroupId
@@ -4483,7 +4306,8 @@ function App() {
       randomExcludeScope,
       activeMixedGroupIds,
       groupId: historyGroupId,
-      sourceLabel: useMixedGroups ? '混合素材库' : null,
+      sourceLabel: useMixedGroups ? generationSourceLabel : null,
+      sourceScope: generationSourceScope,
     }
   }
 
@@ -4555,8 +4379,8 @@ function App() {
       count,
       allowRepeat,
       seed: seed || undefined,
-      weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
-      groupRatios: useMixedGroups ? groupRatios : undefined,
+      weightMode: generationWeightMode,
+      groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
       filters: mergedFilters,
       excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0 || (!allowRepeat && previousSize > 0),
       excludeScope: randomExcludeScope,
@@ -4569,6 +4393,9 @@ function App() {
       randomResult = await randomSelectionBackend.generateServerRandomSelection({
         groupId: historyGroupId,
         groupIds: useMixedGroups ? activeMixedGroupIds : undefined,
+        source: generationSourceScope?.kind === 'custom'
+          ? { kind: 'custom', groupIds: activeMixedGroupIds }
+          : generationSourceScope,
         rule: { ...randomRule, engine: 'server' },
         previous,
         recentHistoryLimit: recentHistoryExcludeCount > 0 ? recentHistoryExcludeCount : undefined,
@@ -4703,7 +4530,7 @@ function App() {
       const seed = randomSeed.trim()
       if (useMixedGroups) {
         if (activeMixedGroupIds.length === 0) {
-          setNotice('请至少设置一个素材库比例')
+          setNotice(generationSourceScope?.kind === 'category' ? '当前大类没有可用素材' : '请至少选择一个素材库')
           return
         }
       }
@@ -4721,7 +4548,7 @@ function App() {
         return
       }
       const rows = resultDraftRowsFromSelections(drawn.selections)
-      const sourceName = useMixedGroups ? '混合素材库' : selectedGroup?.name ?? '当前素材库'
+      const sourceName = generationSourceLabel
       const autoName = generatedResultName(sourceName, rows.length)
       const ruleSnapshot = randomRuleSnapshot(count, historyGroupId, seed)
       setGenerationProgress({ current: 3, detail: `正在排版 ${rows.length} 条结果`, label: '正在构建结果', total: 4 })
@@ -4735,13 +4562,14 @@ function App() {
       const text = formatResult(rows.map((row) => row.value), outputFormat, includeIndex, outputTemplate)
       const resultItemIds = rows.map((row) => Number(row.selection.item.id)).filter(Boolean)
       setNotice(`已生成 ${rows.length} 条`)
+      performSensoryFeedback('success')
 
       if (statusOk) {
         try {
           setGenerationProgress({ current: 4, detail: `${rows.length} 条结果`, label: '正在保存历史记录', total: 4 })
           const saved = await generationBackend.saveGenerationHistory({
             groupId: historyGroupId,
-            sourceLabel: useMixedGroups ? '混合素材库' : null,
+            sourceLabel: useMixedGroups ? generationSourceLabel : null,
             resultName: autoName,
             countRequested: count,
             allowRepeat,
@@ -4870,7 +4698,7 @@ function App() {
     await runAction(async () => {
       const saved = await generationBackend.saveGenerationHistory({
         groupId: historyGroupId,
-        sourceLabel: useMixedGroups ? '混合素材库' : null,
+        sourceLabel: useMixedGroups ? generationSourceLabel : null,
         resultName: name,
         resultSet: true,
         favorite: true,
@@ -5038,8 +4866,8 @@ function App() {
         count: 1,
         allowRepeat,
         seed: seed || undefined,
-        weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
-        groupRatios: useMixedGroups ? groupRatios : undefined,
+        weightMode: generationWeightMode,
+        groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
         excludePrevious: excludePreviousResult,
         excludeScope: randomExcludeScope,
         fairness: randomFairnessRule,
@@ -5189,10 +5017,18 @@ function App() {
     setOutputFormat(preset.outputFormat)
     setOutputTemplate(preset.outputTemplate || DEFAULT_TEMPLATE)
     setIncludeIndex(preset.includeIndex)
+    const presetScope = normalizeGenerationSourceScope(
+      preset.sourceScope,
+      materialLibraryGroups,
+      data?.categories ?? [],
+      selectedGroupId,
+    )
+    if (presetScope) void changeGenerationSource(presetScope)
     persistSettings({
       defaultAllowRepeat: preset.allowRepeat,
       defaultOutputFormat: preset.outputFormat,
       includeIndex: preset.includeIndex,
+      generationSourceScope: presetScope ?? generationSourceScope,
     })
     setNotice(`已应用规则预设：${preset.name}`)
   }
@@ -5211,6 +5047,7 @@ function App() {
         outputTemplate,
         includeIndex,
         groupId: selectedGroupId,
+        sourceScope: generationSourceScope,
       })
       applyData(result.data)
       const nextPreset = result.data.presets.find((preset) => preset.name === name)
@@ -5282,6 +5119,17 @@ function App() {
     const snapshot = entry.ruleSnapshot
     const groupId = snapshot?.groupId ?? entry.groupId
     const knownGroupIds = new Set(data?.groups.map((group) => group.id) ?? [])
+    const legacySourceScope: GenerationSourceScope | null = snapshot?.useMixedGroups
+      ? { kind: 'custom', groupIds: snapshot.activeMixedGroupIds ?? [] }
+      : groupId
+        ? { kind: 'group', categoryId: data?.groups.find((group) => group.id === groupId)?.categoryId ?? null, groupId }
+        : null
+    const restoredSourceScope = normalizeGenerationSourceScope(
+      snapshot?.sourceScope ?? legacySourceScope,
+      data?.groups ?? [],
+      data?.categories ?? [],
+      groupId ?? selectedGroupId,
+    )
     if (groupId && data?.groups.some((group) => group.id === groupId)) {
       if (groupId !== selectedGroupId && !(await selectGroup(groupId))) return
       else void persistSettings({ defaultGroupId: groupId })
@@ -5291,7 +5139,10 @@ function App() {
     setOutputFormat(snapshot?.outputFormat ?? entry.outputFormat)
     setIncludeIndex(snapshot?.includeIndex ?? entry.includeIndex)
     setOutputTemplate(snapshot?.outputTemplate ?? outputTemplate)
-    setUseMixedGroups(snapshot?.useMixedGroups ?? Boolean(entry.sourceLabel))
+    if (restoredSourceScope) {
+      setGenerationSourceScope(restoredSourceScope)
+      void persistSettings({ generationSourceScope: restoredSourceScope })
+    }
     setRandomSeed(snapshot?.randomSeed ?? '')
     setRandomWeightMode(snapshot?.randomWeightMode ?? 'item')
     setRandomFairnessMode(snapshot?.randomFairnessMode ?? snapshot?.randomFairnessConfig?.mode ?? 'off')
@@ -5303,7 +5154,9 @@ function App() {
     setExcludePreviousResult(snapshot?.excludePreviousResult ?? false)
     setRandomExcludeScope(snapshot?.randomExcludeScope ?? 'itemId')
     if (snapshot?.groupRatios) setGroupRatios(snapshot.groupRatios)
-    if (snapshot?.activeMixedGroupIds?.length) {
+    if (restoredSourceScope?.kind === 'custom') {
+      setSelectedMixedGroupIds(new Set(restoredSourceScope.groupIds))
+    } else if (snapshot?.activeMixedGroupIds?.length) {
       setSelectedMixedGroupIds(
         new Set(snapshot.activeMixedGroupIds.filter((id) => knownGroupIds.has(id))),
       )
@@ -5645,7 +5498,7 @@ function App() {
       requestConfirm({
         eyebrow: '恢复预览',
         title: '确认恢复备份',
-        description: restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary }),
+        description: restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
         confirmText: '确认覆盖恢复',
         danger: true,
         onConfirm: () => restoreParsedBackup(backup),
@@ -5666,7 +5519,7 @@ function App() {
       requestConfirm({
         eyebrow: '恢复预览',
         title: '确认恢复备份',
-        description: restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary }),
+        description: restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
         confirmText: '确认覆盖恢复',
         danger: true,
         onConfirm: () => restoreParsedBackup(backup),
@@ -5678,7 +5531,7 @@ function App() {
     await runAction(async () => {
       const result = await opsBackend.restoreBackup(backup)
       applyData(result.data)
-      await refreshBackgroundAssetsAfterRestore()
+      await background.refreshAfterRestore()
       setNotice(result.message)
     })
   }
@@ -5687,7 +5540,7 @@ function App() {
       if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
         const result = await restoreBackupZipFromBrowser<MutationResult>(imported.content)
         applyData(result.data)
-        await refreshBackgroundAssetsAfterRestore()
+        await background.refreshAfterRestore()
         setNotice(result.message)
         return
       }
@@ -5700,18 +5553,9 @@ function App() {
       }
       const result = await opsBackend.restoreBackup(backup)
       applyData(result.data)
-      await refreshBackgroundAssetsAfterRestore()
+      await background.refreshAfterRestore()
       setNotice(result.message)
     })
-  }
-  function refreshQuote(forceRandom = true) {
-    if (!enabledQuoteItems.length) {
-      setNotice('当前语录库没有可用语录')
-      return
-    }
-    const pinnedQuotes = forceRandom ? [] : enabledQuoteItems.filter((item) => item.pinned)
-    const pool = pinnedQuotes.length ? pinnedQuotes : enabledQuoteItems
-    setCurrentQuoteId(weightedPick(pool).id)
   }
   async function copyCurrentQuote() {
     if (!currentQuote?.value.trim()) return
@@ -5774,7 +5618,7 @@ function App() {
       setNewQuoteGroupName('')
       applyData(result.data)
       const nextGroup = result.data.quoteGroups.find((group) => group.name === name)
-      setSelectedQuoteGroupId(nextGroup?.id ?? result.data.quoteGroups[0]?.id ?? null)
+      selectQuoteGroup(nextGroup?.id ?? result.data.quoteGroups[0]?.id ?? null)
       setNotice(result.message)
     })
   }
@@ -5793,7 +5637,7 @@ function App() {
       const result = await quoteBackend.deleteQuoteGroup(group.id, selectedGroupId)
       if (selectedQuoteGroupId === group.id) {
         const fallback = result.data.quoteGroups.find((item) => item.id !== group.id)
-        setSelectedQuoteGroupId(fallback?.id ?? result.data.quoteGroups[0]?.id ?? null)
+        selectQuoteGroup(fallback?.id ?? result.data.quoteGroups[0]?.id ?? null)
       }
       applyData(result.data)
       setNotice(result.message)
@@ -5937,7 +5781,7 @@ function App() {
     void preloadWorkspaceModule(module)
     updateActiveWorkspaceModule(module)
     setMaterialLibraryDialogOpen(false)
-    setBackgroundLibraryOpen(false)
+    background.setLibraryOpen(false)
     setMobileView(mobileViewForWorkspace(module))
     rememberRecentOpen({
       id: `module:${module}`,
@@ -5950,7 +5794,7 @@ function App() {
 
   function openGlobalSearchCommand(query = '') {
     setMaterialLibraryDialogOpen(false)
-    setBackgroundLibraryOpen(false)
+    background.setLibraryOpen(false)
     setMobileView('groups')
     if (query.trim()) {
       const normalizedQuery = query.trim()
@@ -5967,6 +5811,13 @@ function App() {
   }
 
   function openSystemSettingsCommand() {
+    setSystemSettingsInitialLevel('basic')
+    setSystemTagSearchTerm('')
+    setMysqlSettingsOpen(true)
+  }
+
+  function openSystemDiagnosticsCommand() {
+    setSystemSettingsInitialLevel('advanced')
     setSystemTagSearchTerm('')
     setMysqlSettingsOpen(true)
   }
@@ -5993,7 +5844,7 @@ function App() {
     const query = globalSearchNavigationQuery(result)
     const syntax = globalSearch.result?.syntax
     setMaterialLibraryDialogOpen(false)
-    setBackgroundLibraryOpen(false)
+    background.setLibraryOpen(false)
     rememberRecentOpen({
       id: `global-search-result:${result.kind}:${result.targetId}:${result.groupId ?? 'none'}`,
       kind: result.kind === 'material' && result.groupId ? 'material_group' : 'global_search',
@@ -6033,7 +5884,8 @@ function App() {
     }
 
     if (result.kind === 'quote') {
-      if (result.groupId) setSelectedQuoteGroupId(result.groupId)
+      if (result.groupId) selectQuoteGroup(result.groupId)
+      updateQuoteSpotlightPreference({ mode: 'random' })
       setCurrentQuoteId(result.targetId)
       setQuoteSearchTerm(query)
       setQuoteStatusFilter('all')
@@ -6176,6 +6028,14 @@ function App() {
     onTogglePalette: () => setCommandPaletteOpen(),
   })
 
+  useDesktopMenuCommands({
+    onOpenCommandPalette: () => setCommandPaletteOpen(true),
+    onOpenDiagnostics: openSystemDiagnosticsCommand,
+    onOpenDocumentImport: openDocumentImportCommand,
+    onOpenSettings: openSystemSettingsCommand,
+    onToggleInspector: toggleInspector,
+  })
+
   if (browserMode && accessState !== 'unlocked') {
     return (
       <AppShell className="access-shell" aria-busy={busy || accessState === 'checking'}>
@@ -6253,6 +6113,28 @@ function App() {
             statusOk={statusOk}
           />
         </div>
+        {quoteSpotlightPreference.visibility !== 'hidden' ? (
+          <QuoteSpotlight
+            busy={busy}
+            currentQuote={currentQuote}
+            enabledQuoteCount={enabledQuoteItems.length}
+            fixedQuoteId={quoteSpotlightPreference.fixedQuoteId}
+            groups={data?.quoteGroups ?? []}
+            mode={quoteSpotlightPreference.mode}
+            selectedGroupId={selectedQuoteGroupId}
+            selectedGroupName={selectedQuoteGroup?.name ?? ''}
+            statusOk={statusOk}
+            visibility={quoteSpotlightPreference.visibility}
+            onCopy={copyCurrentQuote}
+            onFixedQuoteChange={changeFixedQuote}
+            onManage={() => setQuoteManagerOpen(true)}
+            onModeChange={changeQuoteSpotlightMode}
+            onNext={refreshQuote}
+            onOpenCurrentQuote={recordCurrentQuoteClick}
+            onSelectGroup={selectQuoteGroup}
+            onVisibilityChange={(visibility) => updateQuoteSpotlightPreference({ visibility })}
+          />
+        ) : null}
         <div className="topbar-actions" role="toolbar" aria-label="全局操作">
           <NativeButton className="native-icon-action" data-topbar-primary-action title="全局搜索" aria-label="全局搜索" onClick={() => openGlobalSearchCommand()}>
             <Search size={18} />
@@ -6264,7 +6146,7 @@ function App() {
             className="native-icon-action"
             data-topbar-primary-action
             ref={inspectorTriggerRef}
-            title="打开或关闭检查器（⌘⇧I）"
+            title="打开或关闭检查器（⌘⌥I）"
             aria-label={inspectorVisible ? '关闭检查器' : '打开检查器'}
             aria-expanded={inspectorVisible}
             aria-controls="workspace-inspector"
@@ -6295,12 +6177,6 @@ function App() {
                 </NativeButton>
               )}
             >
-              {currentQuote ? (
-                <NativeButton className="topbar-quote-preview" type="button" onClick={() => void recordCurrentQuoteClick()}>
-                  <Quote size={16} />
-                  <span><small>{selectedQuoteGroup?.name ?? '语录'}</small>{currentQuote.value}</span>
-                </NativeButton>
-              ) : null}
               <div className="topbar-more-menu">
                 <NativeButton onClick={() => { setTopbarMoreOpen(false); openSystemSettingsCommand() }} disabled={busy}>
                   <Settings size={17} /><span>设置</span>
@@ -6311,6 +6187,11 @@ function App() {
                 <NativeButton onClick={() => { setTopbarMoreOpen(false); setQuoteManagerOpen(true) }} disabled={!statusOk || busy}>
                   <BookOpen size={17} /><span>语录管理</span>
                 </NativeButton>
+                {quoteSpotlightPreference.visibility === 'hidden' ? (
+                  <NativeButton onClick={() => { setTopbarMoreOpen(false); updateQuoteSpotlightPreference({ visibility: 'auto' }) }}>
+                    <Quote size={17} /><span>显示顶栏语录</span>
+                  </NativeButton>
+                ) : null}
                 {browserMode ? (
                   <NativeButton onClick={() => { setTopbarMoreOpen(false); void installPwa() }}>
                     <Download size={17} /><span>安装</span>
@@ -7021,19 +6902,19 @@ function App() {
           {activeWorkspaceModule === 'backgrounds' ? (
             <Suspense fallback={<WorkspaceModuleLoading module="backgrounds" />}>
               <BackgroundsWorkspacePage
-                assets={backgroundAssets}
+                assets={background.assets}
                 busy={busy}
-                current={fullscreenBackground}
-                enabledCount={enabledBackgroundAssetCount}
-                loading={backgroundAssetsLoading}
+                current={background.fullscreenBackground}
+                enabledCount={background.enabledCount}
+                loading={background.loading}
                 statusOk={statusOk}
-                summary={backgroundSummary}
-                totalCount={backgroundAssetTotalCount}
-                weightTotal={backgroundAssetWeightTotal}
-                onLoad={() => void loadBackgroundAssets()}
-                onManage={openBackgroundLibrary}
+                summary={background.summary}
+                totalCount={background.totalCount}
+                weightTotal={background.weightTotal}
+                onLoad={() => void background.loadAssets()}
+                onManage={background.openLibrary}
                 onOpenMaterials={() => openWorkspaceModule('materials')}
-                onSelectDetail={setBackgroundDetailAsset}
+                onSelectDetail={background.setDetailAsset}
               />
             </Suspense>
           ) : null}
@@ -7042,52 +6923,29 @@ function App() {
 
           {activeWorkspaceModule === 'generator' ? (
             <section className="workspace-module-page generator-workspace-page">
-              <WorkspacePageOverview
-                module="generator"
-                eyebrow="生成工作台"
-                heading="随机生成"
-                title={useMixedGroups ? '混合素材库' : (
-                    <NativeSelectField
-                      className="generator-library-select"
-                      label="素材库"
-                      value={selectedGroupId?.toString() ?? ''}
-                      options={generationMaterialOptions}
-                      onChange={
-                        (value) => void selectGenerationGroup(value)}
-                      disabled={!statusOk || busy || !materialLibraryGroups.length}
-                      title="选择生成素材库"
-                    />
-                )}
-                description={randomCandidateSummary}
-                actions={(
-                  <NativeButton
-                    className="generate-button"
-                    data-testid="generation-submit"
-                    onClick={generate}
-                    disabled={
-	                      !statusOk ||
-	                      busy ||
-	                      randomPoolRisk.errors.length > 0 ||
-	                      (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
-                    }
-                  >
-                    <Play size={20} fill="currentColor" />
-                    <span>生成</span>
-                  </NativeButton>
-                )}
-                summary={{ ariaLabel: '生成摘要', className: 'generator-summary', items: [
-                    { label: '可用素材', value: `${randomPoolRisk.availableCount} 条`, tone: randomPoolRisk.errors.length ? 'danger' : 'success' },
-                    randomPoolRisk.availableCount > 0
-                      ? {
-                          label: '生成数量',
-                          value: `${generationCount} 条${allowRepeat && generationCount > randomPoolRisk.availableCount ? ' · 含重复' : ''}`,
-                          tone: allowRepeat && generationCount > randomPoolRisk.availableCount ? 'warning' : 'neutral',
-                        }
-                      : { label: '下一步', value: '添加素材', tone: 'info' },
-                    ...(randomPoolRisk.availableCount > 0 ? [{ label: '排版', value: displayModeLabel(resultDisplayMode) }] : []),
-                    ...(resultSource ? [{ label: '最近结果', value: '历史回放' }] : []),
-                  ] }}
-              />
+              <Suspense fallback={null}>
+                <GeneratorWorkspaceOverview
+                  allowRepeat={allowRepeat}
+                  availableCount={randomPoolRisk.availableCount}
+                  busy={busy}
+                  categories={data?.categories ?? []}
+                  description={randomCandidateSummary}
+                  disabled={
+                    !statusOk ||
+                    busy ||
+                    randomPoolRisk.errors.length > 0 ||
+                    (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
+                  }
+                  displayLabel={displayModeLabel(resultDisplayMode)}
+                  generationCount={generationCount}
+                  groups={materialLibraryGroups}
+                  hasRecentResult={Boolean(resultSource)}
+                  scope={generationSourceScope}
+                  statusOk={statusOk}
+                  onGenerate={generate}
+                  onScopeChange={changeGenerationSource}
+                />
+              </Suspense>
               {generationProgress ? (
                 <section className="generation-progress" role="status" aria-live="polite">
                   <span>
@@ -7456,7 +7314,7 @@ function App() {
               rule={{
                 randomSeed,
                 randomWeightMode,
-                useMixedGroups,
+                useMixedGroups: generationSourceScope?.kind === 'custom',
                 tagOptions: materialTagOptions,
                 randomTagFilter,
                 randomTypeFilter,
@@ -7501,17 +7359,12 @@ function App() {
               } : undefined}
               mixedGroups={{
                 groups: data?.groups ?? [],
-                useMixedGroups,
-                selectedMixedGroupIds,
+                useMixedGroups: generationSourceScope?.kind === 'custom',
+                selectedMixedGroupIds: effectiveSelectedMixedGroupIds,
                 groupRatios,
                 groupQuotas,
-                onUseMixedGroupsChange: setUseMixedGroups,
-                onMixedGroupSelectionChange: (groupId, selected) => setSelectedMixedGroupIds((current) => {
-                  const next = new Set(current)
-                  if (selected) next.add(groupId)
-                  else next.delete(groupId)
-                  return next
-                }),
+                onUseMixedGroupsChange: updateGenerationMixedMode,
+                onMixedGroupSelectionChange: updateCustomGenerationGroup,
                 onGroupRatioChange: (groupId, ratio) => setGroupRatios((current) => ({ ...current, [groupId]: ratio })),
                 onGroupQuotaChange: (groupId, count) => setGroupQuotas((current) => ({ ...current, [groupId]: count })),
               }}
@@ -7533,7 +7386,7 @@ function App() {
               fairness={{
                 rows: randomStatsRows,
                 simulationRows: randomSimulationRows,
-                weightMode: useMixedGroups ? 'groupRatio' : randomWeightMode,
+                weightMode: generationWeightMode,
                 groupRatios,
                 pityAfterMisses: randomPityAfterMisses,
               }}
@@ -7565,23 +7418,23 @@ function App() {
 
           {activeWorkspaceModule === 'backgrounds' ? (
             <BackgroundsInspector
-              backgroundAssetTotalCount={backgroundAssetTotalCount}
-              enabledBackgroundAssetCount={enabledBackgroundAssetCount}
-              backgroundAssetWeightTotal={backgroundAssetWeightTotal}
-              disabledBackgroundAssetCount={backgroundSummary.disabledCount}
-              currentBackgroundTitle={fullscreenBackground?.title || fullscreenBackground?.fileName || '未选择'}
+              backgroundAssetTotalCount={background.totalCount}
+              enabledBackgroundAssetCount={background.enabledCount}
+              backgroundAssetWeightTotal={background.weightTotal}
+              disabledBackgroundAssetCount={background.summary.disabledCount}
+              currentBackgroundTitle={background.fullscreenBackground?.title || background.fullscreenBackground?.fileName || '未选择'}
               statusOk={statusOk}
               busy={busy}
-              loading={backgroundAssetsLoading}
-              motionActive={fullscreenBackgroundMotionActive}
-              motionEnabled={fullscreenBackgroundMotionEnabled}
-              motionViewportFallback={fullscreenBackgroundViewportFallback}
-              onOpenLibrary={openBackgroundLibrary}
+              loading={background.loading}
+              motionActive={background.motionActive}
+              motionEnabled={background.motionEnabled}
+              motionViewportFallback={background.viewportFallback}
+              onOpenLibrary={background.openLibrary}
               onRefresh={
-                () => loadBackgroundAssets()}
+                () => background.loadAssets()}
               onPickRandom={
-                () => pickFullscreenBackground(true)}
-              onToggleMotion={updateFullscreenBackgroundMotion}
+                () => background.pick(true)}
+              onToggleMotion={background.updateMotion}
             />
           ) : null}
 
@@ -7679,7 +7532,7 @@ function App() {
           memoryDueCount={data?.memory.dueReviews.length ?? 0}
           themeMode={themeMode}
           workspaceModuleOrder={workspaceModuleOrder}
-          initialSettingsLevel={systemTagSearchTerm ? 'advanced' : 'basic'}
+          initialSettingsLevel={systemTagSearchTerm ? 'advanced' : systemSettingsInitialLevel}
           initialTagSearch={systemTagSearchTerm}
           onClose={closeMysqlSettingsDialog}
           onThemeModeChange={updateThemeMode}
@@ -7737,14 +7590,14 @@ function App() {
         <Suspense fallback={<DeferredDialogLoading label="全屏结果" onReady={refreshDialogContentKey} />}>
           <ResultFullscreenDialog
             activeDisplayConfig={activeResultDisplayConfig}
-            background={fullscreenBackground}
-            backgroundClassName={fullscreenBackgroundClassName}
-            backgroundLoading={backgroundAssetsLoading}
-            backgroundMotionActive={fullscreenBackgroundMotionActive}
-            backgroundProfile={fullscreenBackgroundRenderProfile}
-            backgroundQuality={fullscreenBackgroundQuality}
-            backgroundStyle={fullscreenBackgroundStyle}
-            backgroundViewportFallback={fullscreenBackgroundViewportFallback}
+            background={background.fullscreenBackground}
+            backgroundClassName={background.className}
+            backgroundLoading={background.loading}
+            backgroundMotionActive={background.motionActive}
+            backgroundProfile={background.renderProfile}
+            backgroundQuality={background.quality}
+            backgroundStyle={background.style}
+            backgroundViewportFallback={background.viewportFallback}
             controlsVisible={fullscreenControlsVisible}
             density={resultDensity}
             diagnosticsVisible={effectiveDisplayDiagnosticsVisible}
@@ -7763,7 +7616,7 @@ function App() {
             resultText={resultText}
             statusOk={statusOk}
             visibleLimit={resultMediaVisibleLimit}
-            onClose={() => { setBackgroundLibraryOpen(false); setIsResultFullscreen(false) }}
+            onClose={() => { background.setLibraryOpen(false); setIsResultFullscreen(false) }}
             onCopy={() => copyResult()}
             onCopyDisplay={copyDisplayItem}
             onDensityChange={updateResultDensity}
@@ -7774,54 +7627,54 @@ function App() {
             onLoadMore={loadMoreResults}
             onMediaDetailsToggle={() => setFullscreenMediaDetailsVisible((visible) => !visible)}
             onMoreOpenChange={setFullscreenMoreOpen}
-            onOpenBackgroundLibrary={openBackgroundLibrary}
+            onOpenBackgroundLibrary={background.openLibrary}
             onOpenImage={openImageViewer}
-            onPickBackground={() => pickFullscreenBackground(true)}
+            onPickBackground={() => background.pick(true)}
             onRevealControls={revealFullscreenControls}
             onToggleExpanded={toggleResultExpanded}
-            onToggleMotion={() => updateFullscreenBackgroundMotion(!fullscreenBackgroundMotionEnabled)}
+            onToggleMotion={() => background.updateMotion(!background.motionEnabled)}
           />
         </Suspense>
       ) : null}
 
-      {backgroundLibraryOpen ? (
+      {background.libraryOpen ? (
         <BackgroundLibraryPanel
-          assets={backgroundAssets}
-          page={backgroundPage}
-          summary={backgroundSummary}
-          query={backgroundQuery}
-          selectedId={fullscreenBackground?.id ?? null}
-          loading={backgroundAssetsLoading}
-          uploading={backgroundUploading}
+          assets={background.assets}
+          page={background.page}
+          summary={background.summary}
+          query={background.query}
+          selectedId={background.fullscreenBackground?.id ?? null}
+          loading={background.loading}
+          uploading={background.uploading}
           onClose={
-            () => setBackgroundLibraryOpen(false)}
+            () => background.setLibraryOpen(false)}
           onRefresh={
-            () => loadBackgroundAssets()}
-          onQueryChange={updateBackgroundQuery}
-          onLoadMore={loadMoreBackgroundAssets}
-          onUpload={uploadBackgroundFiles}
+            () => background.loadAssets()}
+          onQueryChange={background.updateQuery}
+          onLoadMore={background.loadMore}
+          onUpload={background.uploadFiles}
           onSelect={
             (asset) => {
-            setFullscreenBackground(asset)
-            setBackgroundLibraryOpen(false)
+            background.setFullscreenBackground(asset)
+            background.setLibraryOpen(false)
           }}
           onViewDetail={
-            (asset) => setBackgroundDetailAsset(asset)}
-          onUpdate={updateBackgroundAsset}
-          onDelete={requestDeleteBackgroundAsset}
+            (asset) => background.setDetailAsset(asset)}
+          onUpdate={background.updateAsset}
+          onDelete={background.requestDelete}
         />
       ) : null}
 
-      {backgroundDetailAsset ? (
+      {background.detailAsset ? (
         <BackgroundAssetDetailDialog
-          asset={backgroundDetailAsset}
-          selected={fullscreenBackground?.id === backgroundDetailAsset.id}
+          asset={background.detailAsset}
+          selected={background.fullscreenBackground?.id === background.detailAsset.id}
           onClose={
-            () => setBackgroundDetailAsset(null)}
+            () => background.setDetailAsset(null)}
           onSelect={
             (asset) => {
-            setFullscreenBackground(asset)
-            setBackgroundDetailAsset(asset)
+            background.setFullscreenBackground(asset)
+            background.setDetailAsset(asset)
           }}
         />
       ) : null}
@@ -8227,9 +8080,8 @@ function App() {
           editingQuoteId={editingQuoteId}
           editingQuoteValue={editingQuoteValue}
           editingQuoteWeight={editingQuoteWeight}
-          enabledQuoteCount={enabledQuoteItems.length}
-          filteredQuoteItems={filteredQuoteItems}
           groups={data?.quoteGroups ?? []}
+          loadQuotePage={quoteBackend.loadQuotePage}
           newGroupName={newQuoteGroupName}
           quoteInput={quoteInput}
           quoteInputRef={quoteInputRef}
@@ -8238,8 +8090,6 @@ function App() {
           quoteSortMode={quoteSortMode}
           quoteStatusFilter={quoteStatusFilter}
           quoteTagFilter={quoteTagFilter}
-          quoteTagOptions={quoteTagOptions}
-          quoteWeightSummary={quoteWeightSummary}
           renameGroupId={renamingQuoteGroupId}
           renameGroupValue={renameQuoteGroupValue}
           selectedGroup={selectedQuoteGroup}
@@ -8255,7 +8105,7 @@ function App() {
           onImportQuotes={importQuotes}
           onNewGroupNameChange={setNewQuoteGroupName}
           onQuoteInputChange={setQuoteInput}
-          onRefreshQuote={() => refreshQuote(true)}
+          onRefreshQuote={refreshQuote}
           onRenameGroup={renameQuoteGroup}
           onRenameGroupValueChange={setRenameQuoteGroupValue}
           onRequestDeleteGroup={requestDeleteQuoteGroup}
@@ -8267,10 +8117,7 @@ function App() {
           }}
           onSaveEditingQuote={saveEditingQuote}
           onSearchTermChange={setQuoteSearchTerm}
-          onSelectGroup={(groupId) => {
-            setSelectedQuoteGroupId(groupId)
-            setCurrentQuoteId(null)
-          }}
+          onSelectGroup={selectQuoteGroup}
           onSortModeChange={setQuoteSortMode}
           onStartEditingQuote={startEditQuote}
           onStartRenameGroup={(group) => {

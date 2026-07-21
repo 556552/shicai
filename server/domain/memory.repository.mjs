@@ -312,10 +312,13 @@ export function createMemoryRepository(ctx) {
       if (!Number.isFinite(planId) || planId <= 0) throw new Error('复习计划不存在')
       return withConfiguredConn(async (conn) => {
         const [result] = await conn.execute(
-          `UPDATE memory_plans p
-           INNER JOIN generation_history h ON h.id = p.history_id
-           SET p.note = ?
-           WHERE p.id = ? AND h.deleted_at IS NULL`,
+          `UPDATE memory_plans
+           SET note = ?
+           WHERE id = ?
+             AND EXISTS (
+               SELECT 1 FROM generation_history h
+               WHERE h.id = memory_plans.history_id AND h.deleted_at IS NULL
+             )`,
           [note, planId],
         )
         if (!result.affectedRows) {
@@ -341,18 +344,23 @@ export function createMemoryRepository(ctx) {
       if (!['postpone', 'reset'].includes(action)) throw new Error('难记项处理方式不正确')
       return withConfiguredConn(async (conn) => {
         if (action === 'postpone') {
+          const effectivePostponedUntil = postponedUntil
+            || new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ')
           const [result] = await conn.execute(
-            `UPDATE memory_reviews r
-             INNER JOIN memory_plans p ON p.id = r.plan_id
-             INNER JOIN generation_history h ON h.id = r.history_id
-             SET r.status = 'postponed',
-                 r.reviewed_at = NULL,
-                 r.postponed_until = COALESCE(?, DATE_ADD(NOW(), INTERVAL 1 DAY))
-             WHERE p.enabled = 1
-               AND h.deleted_at IS NULL
-               AND p.lapse_count >= 5
-               AND r.status IN ('pending', 'postponed')`,
-            [postponedUntil],
+            `UPDATE memory_reviews
+             SET status = 'postponed',
+                 reviewed_at = NULL,
+                 postponed_until = ?
+             WHERE status IN ('pending', 'postponed')
+               AND EXISTS (
+                 SELECT 1 FROM memory_plans p
+                 WHERE p.id = memory_reviews.plan_id AND p.enabled = 1 AND p.lapse_count >= 5
+               )
+               AND EXISTS (
+                 SELECT 1 FROM generation_history h
+                 WHERE h.id = memory_reviews.history_id AND h.deleted_at IS NULL
+               )`,
+            [effectivePostponedUntil],
           )
           return {
             message: result.affectedRows ? `已推迟 ${result.affectedRows} 个难记复习节点` : '没有需要推迟的难记项',
@@ -361,15 +369,17 @@ export function createMemoryRepository(ctx) {
         }
 
         const [result] = await conn.execute(
-          `UPDATE memory_plans p
-           INNER JOIN generation_history h ON h.id = p.history_id
-           SET p.lapse_count = 0,
-               p.state = 'review',
-               p.difficulty = LEAST(p.difficulty, 5.5),
-               p.stability_days = GREATEST(p.stability_days, 1)
-           WHERE p.enabled = 1
-             AND h.deleted_at IS NULL
-             AND p.lapse_count >= 5`,
+          `UPDATE memory_plans
+           SET lapse_count = 0,
+               state = 'review',
+               difficulty = LEAST(difficulty, 5.5),
+               stability_days = GREATEST(stability_days, 1)
+           WHERE enabled = 1
+             AND lapse_count >= 5
+             AND EXISTS (
+               SELECT 1 FROM generation_history h
+               WHERE h.id = memory_plans.history_id AND h.deleted_at IS NULL
+             )`,
         )
         return {
           message: result.affectedRows ? `已重置 ${result.affectedRows} 个难记项` : '没有需要重置的难记项',
@@ -381,31 +391,37 @@ export function createMemoryRepository(ctx) {
     async adjust_memory_weights(payload) {
       return withConfiguredConn(async (conn) => {
         const [result] = await conn.execute(`
-          UPDATE memory_plans p
-          INNER JOIN generation_history h ON h.id = p.history_id
-          SET p.difficulty = LEAST(
+          UPDATE memory_plans
+          SET difficulty = LEAST(
                 10,
                 GREATEST(
                   1,
                   4
-                    + LEAST(p.lapse_count, 12) * 0.55
-                    + IF(p.review_count = 0, 0, p.lapse_count / p.review_count) * 2
-                    - LEAST(GREATEST(p.review_count - p.lapse_count, 0), 20) * 0.04
+                    + LEAST(lapse_count, 12) * 0.55
+                    + CASE
+                      WHEN review_count = 0 THEN 0
+                      ELSE lapse_count * 1.0 / review_count
+                    END * 2
+                    - LEAST(GREATEST(review_count - lapse_count, 0), 20) * 0.04
                 )
               ),
-              p.stability_days = GREATEST(
+              stability_days = GREATEST(
                 0.15,
                 LEAST(
                   365,
-                  p.stability_days * CASE
-                    WHEN p.lapse_count >= 5 THEN 0.85
-                    WHEN p.lapse_count >= 3 THEN 0.92
-                    WHEN p.lapse_count = 0 AND p.review_count >= 3 THEN 1.08
+                  stability_days * CASE
+                    WHEN lapse_count >= 5 THEN 0.85
+                    WHEN lapse_count >= 3 THEN 0.92
+                    WHEN lapse_count = 0 AND review_count >= 3 THEN 1.08
                     ELSE 1
                   END
                 )
               )
-          WHERE p.enabled = 1 AND h.deleted_at IS NULL
+          WHERE enabled = 1
+            AND EXISTS (
+              SELECT 1 FROM generation_history h
+              WHERE h.id = memory_plans.history_id AND h.deleted_at IS NULL
+            )
         `)
         const [leechRows] = await conn.query(`
           SELECT h.result_payload

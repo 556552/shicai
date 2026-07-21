@@ -6,6 +6,10 @@ on:
       - 'src/display*.ts'
       - 'src/display*.tsx'
       - 'src/resultView.tsx'
+      - 'src/App.tsx'
+      - 'src/modules/generator*.tsx'
+      - 'src/modules/result*.tsx'
+      - 'src/ui/**'
       - 'src/styles/apple-*.css'
       - 'scripts/check-visual-acceptance.mjs'
       - 'tests/e2e/display-visual-quality.spec.ts'
@@ -20,6 +24,10 @@ on:
       - 'src/display*.ts'
       - 'src/display*.tsx'
       - 'src/resultView.tsx'
+      - 'src/App.tsx'
+      - 'src/modules/generator*.tsx'
+      - 'src/modules/result*.tsx'
+      - 'src/ui/**'
       - 'src/styles/apple-*.css'
       - 'scripts/check-visual-acceptance.mjs'
       - 'tests/e2e/display-visual-quality.spec.ts'
@@ -44,7 +52,7 @@ jobs:
       - run: npm run check:display
 
   visual-quality:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -52,8 +60,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: E2E_SERVER_TIMEOUT=90000 npm run test:visual
+      - run: npx playwright install chromium webkit
+      - run: npm run build
+      - run: DISPLAY_SCREENSHOT=1 E2E_SERVER_TIMEOUT=90000 npx playwright test --project=chromium --project=webkit tests/e2e/display-visual-quality.spec.ts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

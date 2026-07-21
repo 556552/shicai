@@ -23,6 +23,7 @@ const REQUIRED_PRIMITIVES = [
   'NativeSelectField',
   'NativeDialog',
   'NativeSheet',
+  'NativeContextMenu',
   'NativeList',
   'NativeTable',
   'NativeInspectorSection',
@@ -49,8 +50,22 @@ const VISUAL_ALGORITHM_FILES = new Set([
   'src/modules/AmbientShaderBackdrop.tsx',
   'src/modules/FullscreenDynamicBackground.tsx',
 ])
+const CORE_PRODUCT_COPY_FILES = new Set([
+  'src/modules/materialLibraryWorkspace.tsx',
+  'src/modules/generatorInspector.tsx',
+  'src/modules/historyPanel.tsx',
+  'src/modules/backgrounds.tsx',
+  'src/modules/importsWorkspacePage.tsx',
+  'src/resultView.tsx',
+])
+const STYLE_SYSTEM_BUDGET = {
+  maxPhysicalLines: 26_500,
+  maxRawColorsOutsideTokensAndEffects: 60,
+}
 
 const violations = []
+let appleStylePhysicalLines = 0
+let rawAppleStyleColors = 0
 
 function listFiles(dir) {
   return readdirSync(dir).flatMap((entry) => {
@@ -140,6 +155,16 @@ function scanBusinessVisualHardcoding(file, source) {
   }
 }
 
+function scanCoreProductCopy(file, source) {
+  if (!CORE_PRODUCT_COPY_FILES.has(file)) return
+  for (const pattern of ['暂无', '未知来源']) {
+    const index = source.indexOf(pattern)
+    if (index >= 0) {
+      addViolation('product-copy', file, lineNumberAt(source, index), `replace mechanical copy "${pattern}" with a contextual state and next step`)
+    }
+  }
+}
+
 function scanCssFileGovernance(file, source) {
   if (!file.startsWith('src/styles/') && CSS_EXTENSIONS.has(extname(file)) && !ALLOWED_NON_APPLE_CSS.has(file)) {
     addViolation('css-location', file, 1, 'new UI CSS must live in src/styles/apple-*.css')
@@ -152,6 +177,13 @@ function scanCssFileGovernance(file, source) {
     let match
     while ((match = localTokenPattern.exec(source))) {
       addViolation('token-source', file, lineNumberAt(source, match.index), 'apple tokens may only be defined in apple-tokens.css')
+    }
+  }
+  if (file.startsWith('src/styles/apple-')) {
+    const lines = source.split(/\r\n|\r|\n/)
+    appleStylePhysicalLines += lines[lines.length - 1] === '' ? lines.length - 1 : lines.length
+    if (file !== 'src/styles/apple-tokens.css' && file !== 'src/styles/apple-effects.css') {
+      rawAppleStyleColors += (source.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) ?? []).length
     }
   }
 }
@@ -204,12 +236,20 @@ for (const absolute of listFiles(SRC_ROOT)) {
     scanLegacyClassTokens(file, source)
     scanRawControls(file, source)
     scanBusinessVisualHardcoding(file, source)
+    scanCoreProductCopy(file, source)
     scanCssImports(file, source)
   }
 
   if (CSS_EXTENSIONS.has(extension)) {
     scanCssFileGovernance(file, source)
   }
+}
+
+if (appleStylePhysicalLines > STYLE_SYSTEM_BUDGET.maxPhysicalLines) {
+  addViolation('style-budget', 'src/styles/apple-system.css', 1, `apple styles use ${appleStylePhysicalLines} physical lines; maximum is ${STYLE_SYSTEM_BUDGET.maxPhysicalLines}`)
+}
+if (rawAppleStyleColors > STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokensAndEffects) {
+  addViolation('style-budget', 'src/styles/apple-tokens.css', 1, `raw colors outside tokens/effects total ${rawAppleStyleColors}; maximum is ${STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokensAndEffects}`)
 }
 
 function scanStylesheetWiring() {
@@ -253,11 +293,18 @@ function scanStylesheetWiring() {
 
 function readRegisteredDialogSelectors() {
   const source = readFileSync(join(ROOT, 'src/modules/dialogA11y.ts'), 'utf8')
-  const start = source.indexOf('DEFAULT_DIALOG_ROOT_SELECTORS')
-  const open = source.indexOf('[', start)
-  const close = source.indexOf(']', open)
-  const body = start >= 0 && open >= 0 && close >= 0 ? source.slice(open + 1, close) : ''
-  return new Set([...body.matchAll(/'\.([a-z0-9-]+)'/g)].map((match) => match[1]))
+  const sourceFile = ts.createSourceFile('src/modules/dialogA11y.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const selectors = []
+  const visit = (node) => {
+    if (ts.isVariableDeclaration(node) && node.name.getText(sourceFile) === 'DEFAULT_DIALOG_ROOT_SELECTORS' && ts.isArrayLiteralExpression(node.initializer)) {
+      for (const element of node.initializer.elements) {
+        if (ts.isStringLiteral(element) && element.text.startsWith('.')) selectors.push(element.text.slice(1))
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+  return new Set(selectors)
 }
 
 // Modals whose root class is supplied by the caller (not a literal in the modal's own file).
@@ -293,6 +340,8 @@ function scanDialogA11yCoverage() {
   // whose overlay carries no registered class silently loses focus trap / inert / Escape. Enforce coverage by
   // construction so it can never regress unnoticed; the registered set is read straight from dialogA11y.ts.
   const registered = readRegisteredDialogSelectors()
+  const dialogA11ySource = readFileSync(join(ROOT, 'src/modules/dialogA11y.ts'), 'utf8')
+  const dataDialogRootRegistered = dialogA11ySource.includes("'[data-dialog-root]'")
   const seen = new Set(EXTERNALIZED_DIALOG_ROOTS.values())
   for (const externalClass of EXTERNALIZED_DIALOG_ROOTS.values()) {
     if (!registered.has(externalClass)) {
@@ -310,8 +359,10 @@ function scanDialogA11yCoverage() {
       if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
           node.attributes.properties.some((attribute) => isAriaModalTrue(attribute, sourceFile))) {
         if (!externalized) {
+          const hasDataDialogRoot = node.attributes.properties.some((attribute) =>
+            ts.isJsxAttribute(attribute) && attribute.name.getText(sourceFile) === 'data-dialog-root')
           const matched = [...collectJsxTagClassTokens(node)].filter((token) => registered.has(token))
-          if (matched.length === 0) {
+          if ((!hasDataDialogRoot || !dataDialogRootRegistered) && matched.length === 0) {
             addViolation('dialog-a11y-coverage', file, lineNumberAt(source, node.getStart(sourceFile)), 'modal (aria-modal="true") has no overlay class registered in DEFAULT_DIALOG_ROOT_SELECTORS; focus trap will not apply')
           }
           for (const token of matched) seen.add(token)

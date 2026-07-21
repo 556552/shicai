@@ -2,7 +2,24 @@ import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 
 const read = (file) => readFile(new URL(`../${file}`, import.meta.url), 'utf8')
-const [workflow, dockerfile, compose, deploy, playwright, qualityTest, tauriConfig, packageSource] = await Promise.all([
+const [
+  workflow,
+  dockerfile,
+  compose,
+  deploy,
+  playwright,
+  qualityTest,
+  tauriConfig,
+  cargoSource,
+  cargoLock,
+  desktopBootstrap,
+  desktopFeedback,
+  desktopMenu,
+  appShell,
+  indexSource,
+  brandTitle,
+  packageSource,
+] = await Promise.all([
   read('.github/workflows/immutable-release.yml'),
   read('Dockerfile'),
   read('docker-compose.yml'),
@@ -10,6 +27,14 @@ const [workflow, dockerfile, compose, deploy, playwright, qualityTest, tauriConf
   read('playwright.config.ts'),
   read('tests/e2e/quality-closure.spec.ts'),
   read('src-tauri/tauri.conf.json'),
+  read('src-tauri/Cargo.toml'),
+  read('src-tauri/Cargo.lock'),
+  read('src-tauri/src/bootstrap.rs'),
+  read('src-tauri/src/desktop_feedback.rs'),
+  read('src-tauri/src/desktop_menu.rs'),
+  read('src/ui/AppShell.tsx'),
+  read('index.html'),
+  read('src/modules/BrandTitle.tsx'),
   read('package.json'),
 ])
 
@@ -36,6 +61,20 @@ assert.match(playwright, /name: 'webkit'/)
 assert.match(qualityTest, /AxeBuilder/)
 assert.match(tauriConfig, /"externalBin"/)
 assert.match(tauriConfig, /node-runtime/)
+assert.match(tauriConfig, /"titleBarStyle": "Overlay"/)
+assert.match(tauriConfig, /"trafficLightPosition"/)
+assert.match(cargoSource, /tauri-plugin-window-state/)
+assert.match(cargoSource, /objc2-app-kit/)
+assert.match(cargoLock, /name = "tauri-plugin-window-state"/)
+assert.match(desktopBootstrap, /tauri_plugin_window_state::Builder/)
+assert.match(desktopBootstrap, /desktop_feedback::install/)
+assert.match(desktopFeedback, /NSHapticFeedbackManager/)
+assert.match(desktopFeedback, /shicai:\/\/haptic/)
+assert.match(desktopMenu, /SubmenuBuilder/)
+assert.match(desktopMenu, /app-command-palette/)
+assert.match(appShell, /data-tauri-drag-region/)
+assert.match(indexSource, /brand-mark\.svg/)
+assert.match(brandTitle, /brand-title-mark/)
 assert.match(packageSource, /"check:version"/)
 assert.match(packageSource, /"check:desktop"/)
 assert.match(packageSource, /"check:calendar-release"/)

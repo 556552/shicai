@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { focusableElements } from './appSupport'
 
 export const DEFAULT_DIALOG_ROOT_SELECTORS = [
+  '[data-dialog-root]',
   '.confirm-overlay',
   '.document-import-overlay',
   '.import-report-overlay',

@@ -1,9 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { createHash } from 'node:crypto'
 import { createDatabaseConnection, createDatabasePool, createMysqlConnection } from './connection.mjs'
 import { DEFAULT_SETTINGS, loadSettings, saveSettingsToDb } from './settings.mjs'
 import { readDbConfig } from './config.mjs'
 
 const SCHEMA_MIGRATION_LOCK_TIMEOUT_SECONDS = 30
+const SCHEMA_MIGRATION_METADATA_MISMATCH = 'SCHEMA_MIGRATION_METADATA_MISMATCH'
 const connectionScope = new AsyncLocalStorage()
 let activePoolEntry = null
 
@@ -12,13 +14,28 @@ export async function ensureSchemaMigrationsTable(conn) {
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version INT UNSIGNED NOT NULL,
       name VARCHAR(120) NOT NULL,
+      fingerprint VARCHAR(120) NULL,
       applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (version)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
+
+  const [columnRows] = conn.driver === 'sqlite'
+    ? await conn.query('PRAGMA table_info(schema_migrations)')
+    : await conn.execute(`
+        SELECT COLUMN_NAME AS column_name
+        FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
+      `, ['schema_migrations'])
+  const columns = new Set(columnRows.map((row) => `${row.column_name ?? row.name ?? ''}`.toLowerCase()))
+  // 中文注释：旧部署没有指纹列，首次升级只补元数据，不重跑已经完成的业务迁移。
+  if (!columns.has('fingerprint')) {
+    await conn.query('ALTER TABLE schema_migrations ADD COLUMN fingerprint VARCHAR(120) NULL')
+  }
 }
 
 export async function runSchemaMigrations(conn, migrations = []) {
+  validateSchemaMigrationPlan(migrations)
   await withSchemaMigrationLock(conn, async () => {
     await runSchemaMigrationsUnlocked(conn, migrations)
   })
@@ -26,21 +43,122 @@ export async function runSchemaMigrations(conn, migrations = []) {
 
 async function runSchemaMigrationsUnlocked(conn, migrations = []) {
   await ensureSchemaMigrationsTable(conn)
-  const [rows] = await conn.query('SELECT version FROM schema_migrations')
-  const appliedVersions = new Set(rows.map((row) => Number(row.version)))
+  const [rows] = await conn.query('SELECT version, name, fingerprint FROM schema_migrations ORDER BY version')
+  const migrationByVersion = new Map(migrations.map((migration) => [migration.version, migration]))
+  const appliedVersions = new Set()
+
+  for (const row of rows) {
+    const version = Number(row.version)
+    const migration = migrationByVersion.get(version)
+    if (!migration) {
+      throw migrationMetadataMismatch(`数据库包含当前程序无法识别的迁移版本 ${version}`)
+    }
+    if (`${row.name}` !== migration.name) {
+      throw migrationMetadataMismatch(
+        `版本 ${version} 的名称不一致（数据库：${row.name}，程序：${migration.name}）`,
+      )
+    }
+    const appliedFingerprint = `${row.fingerprint ?? ''}`.trim()
+    if (appliedFingerprint && appliedFingerprint !== migration.fingerprint) {
+      throw migrationMetadataMismatch(
+        `版本 ${version} 的指纹不一致（数据库：${appliedFingerprint}，程序：${migration.fingerprint}）`,
+      )
+    }
+    if (!appliedFingerprint) {
+      await conn.execute(
+        "UPDATE schema_migrations SET fingerprint = ? WHERE version = ? AND COALESCE(fingerprint, '') = ''",
+        [migration.fingerprint, version],
+      )
+    }
+    appliedVersions.add(version)
+  }
 
   for (const migration of migrations) {
     if (appliedVersions.has(migration.version)) continue
     await migration.up(conn)
     await conn.execute(
-      'INSERT INTO schema_migrations (version, name) VALUES (?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name)',
-      [migration.version, migration.name],
+      'INSERT INTO schema_migrations (version, name, fingerprint) VALUES (?, ?, ?)',
+      [migration.version, migration.name, migration.fingerprint],
     )
   }
 }
 
+export function validateSchemaMigrationPlan(migrations = []) {
+  const fingerprints = new Set()
+  let previousVersion = 0
+  for (const migration of migrations) {
+    if (!Number.isSafeInteger(migration?.version) || migration.version <= 0) {
+      throw migrationMetadataMismatch('迁移版本必须是正整数')
+    }
+    if (migration.version <= previousVersion) {
+      throw migrationMetadataMismatch(`迁移版本必须严格递增，发现版本 ${migration.version}`)
+    }
+    if (typeof migration.name !== 'string' || !migration.name.trim() || migration.name.length > 120) {
+      throw migrationMetadataMismatch(`版本 ${migration.version} 缺少有效名称`)
+    }
+    if (
+      typeof migration.fingerprint !== 'string'
+      || !migration.fingerprint.trim()
+      || migration.fingerprint.length > 120
+    ) {
+      throw migrationMetadataMismatch(`版本 ${migration.version} 缺少有效指纹`)
+    }
+    if (typeof migration.up !== 'function') {
+      throw migrationMetadataMismatch(`版本 ${migration.version} 缺少 up 实现`)
+    }
+    if (
+      typeof migration.implementationHash !== 'string'
+      || !/^[a-f0-9]{64}$/.test(migration.implementationHash)
+    ) {
+      throw migrationMetadataMismatch(`版本 ${migration.version} 缺少有效实现哈希`)
+    }
+    if (fingerprints.has(migration.fingerprint)) {
+      throw migrationMetadataMismatch(`迁移指纹重复：${migration.fingerprint}`)
+    }
+    fingerprints.add(migration.fingerprint)
+    previousVersion = migration.version
+  }
+}
+
+// 中文注释：仅在原始 Node 源码门禁中调用；打包器会重写函数源码，业务运行时不可据此拒绝启动。
+export function validateSchemaMigrationImplementations(migrations = []) {
+  validateSchemaMigrationPlan(migrations)
+  for (const migration of migrations) {
+    const actualHash = migrationImplementationHash(migration.up, migration.implementationDependencies)
+    if (migration.implementationHash !== actualHash) {
+      throw migrationMetadataMismatch(`版本 ${migration.version} 的实现哈希不一致`)
+    }
+  }
+}
+
+export function migrationImplementationHash(up, dependencies = []) {
+  const dependencySources = Array.isArray(dependencies) ? dependencies : []
+  const source = [...dependencySources, up]
+    .map((dependency) => typeof dependency === 'function' ? dependency.toString() : `${dependency ?? ''}`)
+    // 中文注释：统一源码换行，避免 Windows CRLF 检出让已冻结迁移产生不同哈希。
+    .map((dependency) => dependency.replace(/\r\n?/g, '\n'))
+    .join('\n/* migration-dependency */\n')
+  return createHash('sha256').update(source).digest('hex')
+}
+
+function migrationMetadataMismatch(message) {
+  const error = new Error(`数据库迁移元数据不一致：${message}`)
+  error.code = SCHEMA_MIGRATION_METADATA_MISMATCH
+  return error
+}
+
 async function withSchemaMigrationLock(conn, task) {
-  if (conn.driver === 'sqlite') return task()
+  if (conn.driver === 'sqlite') {
+    await conn.beginTransaction()
+    try {
+      const result = await task()
+      await conn.commit()
+      return result
+    } catch (error) {
+      await conn.rollback().catch(() => undefined)
+      throw error
+    }
+  }
   const [databaseRows] = await conn.query('SELECT DATABASE() AS database_name')
   const databaseName = `${databaseRows[0]?.database_name ?? 'default'}`.replace(/[^A-Za-z0-9_-]/g, '_')
   const lockName = `random-token-studio:${databaseName}:schema`.slice(0, 64)

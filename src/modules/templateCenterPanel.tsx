@@ -208,7 +208,7 @@ export function TemplateCenterPanel({
         </div>
       ) : (
         <NativeEmptyState
-          title="暂无模板"
+          title="还没有模板"
           description={statusOk ? '保存当前配置后可在这里复用。' : '素材库就绪后可读取模板。'}
           icon={<Database size={22} />}
         />

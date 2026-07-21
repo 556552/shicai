@@ -42,6 +42,8 @@ npx playwright install chromium
 
 除公开接口外，浏览器请求需要携带 `x-access-token`。浏览器请求会携带或返回 `x-request-id`，错误提示中的请求 ID 可用于匹配 `server-data/logs/access.log` 和 `server-data/logs/error.log`。桌面端 Tauri 通过 command 调用后端，不走 HTTP token。
 
+收藏脚本会在当前网页上下文中运行，因此页面理论上可观察脚本携带的凭据。系统只向脚本签发默认 24 小时、仅允许 `bookmark_save` 的独立 token，不得把普通访问 token 粘贴到收藏脚本；重新签发会立即撤销此前的收藏脚本 token，敏感部署还可调低 `BOOKMARK_TOKEN_TTL_MS`。跨源 Origin 反射仅对携带该有效作用域 token 的 `bookmark_save` 生效，其余接口仍执行正常来源校验。
+
 ## 后端一致性检查
 
 浏览器服务和 Tauri 后端都有一套命令实现。新增、改名或删除命令后，需要执行：
@@ -50,7 +52,7 @@ npx playwright install chromium
 npm run check:backend-parity
 ```
 
-脚本会对比 `server/lan-server.mjs` 的 domain commands 注册表和 `src-tauri/src/lib.rs` 的 `generate_handler`，并校验：
+脚本会对比 `server/lan-server.mjs` 的 domain commands 注册表和 `src-tauri/src/lib.rs` 的 `generate_handler`，并校验各 domain 直接装配对应 repository，避免无业务逻辑的转发层，同时保证：
 
 - Browser command domain 必须全部合并进最终 `commands`，命令名不能重复。
 - 前端 `callBackend` 只能集中在 `src/modules/backendHooks.ts`，且必须使用静态字符串命令名。
@@ -70,7 +72,7 @@ npm run check:backend-parity
 npm run check:structure
 ```
 
-脚本会检查 `src/App.tsx`、`server/lan-server.mjs`、`src-tauri/src/lib.rs`、`src/modules/appSupport.ts` 和 `src/DocumentImportDialog.tsx` 的行数预算，并限制 `App.tsx` 内 `useState`、`useEffect` 和直接 `callBackend` 数量。触发失败时，应优先把新增代码放到现有 `src/modules`、`src/ui`、领域 hook/service 或后端 domain 模块；只有在同一变更已经抽离足够代码时，才调整预算。
+脚本会检查 `src/App.tsx`、`server/lan-server.mjs`、`src-tauri/src/lib.rs`、`src/modules/appSupport.ts` 和 `src/DocumentImportDialog.tsx` 的行数预算，并限制 `App.tsx` 内 `useState`、`useEffect` 和直接 `callBackend` 数量。触发失败时，应优先把新增代码放到现有 `src/modules`、`src/ui`、领域 hook 或后端 domain repository；只有在同一变更已经抽离足够代码时，才调整预算。
 
 ## 运行环境变量
 
@@ -79,10 +81,14 @@ npm run check:structure
 - `MOBILE_ACCESS_PASSWORD`：固定手机访问密码；不要使用示例占位值，服务启动时会拒绝已知占位密码。
 - `ACCESS_CONTROL_ALLOW_ORIGIN`：HTTP CORS 来源，默认 `same-origin`；可设置为具体来源、逗号分隔来源，或明确设置为 `*` 放开全部来源。
 - `ACCESS_ALLOWED_IPS`：可选访问 IP 白名单，逗号分隔；配置后非白名单 IP 会被拒绝。
-- `TRUST_PROXY_HEADERS`：是否信任 `X-Forwarded-*` 请求头，默认关闭；仅在可信反向代理会覆盖这些头时设置为 `1`。
+- `TRUST_PROXY_HEADERS`：是否信任 `X-Forwarded-*` 请求头，服务直启默认关闭；官方 Compose 中 app 不对外暴露且只接受 Caddy 转发，因此默认开启。仅在可信反向代理会覆盖这些头时设置为 `1`。
 - `ACCESS_COOKIE_SECURE`：访问 cookie 的 `Secure` 策略，默认 `auto`；HTTPS 或可信代理上报 `x-forwarded-proto=https` 时自动启用，也可设置为 `1` 强制启用。
 - `ACCESS_MAX_FAILURES` / `ACCESS_FAILURE_WINDOW_MS`：访问密码错误限流，默认 10 分钟内最多 8 次。
+- `ACCESS_PASSWORD_MAX_CONCURRENT` / `ACCESS_PASSWORD_MAX_INFLIGHT_PER_IP`：PBKDF2 校验的全局与单 IP 并发上限，默认分别为 4 和 1，避免并发登录耗尽服务线程池。
 - `ACCESS_TOKEN_TTL_MS`：浏览器访问 token 和 cookie 有效期，默认 7 天。
+- `BOOKMARK_TOKEN_TTL_MS`：收藏脚本专用 token 有效期，默认 24 小时且不能超过普通访问 token；该 token 只允许执行 `bookmark_save`。
+- `APP_UID` / `APP_GID`：Compose 内 app 与数据库初始化进程的 UID/GID，默认 `1000:1000`；宿主机 `server-data` 必须归其所有。
+- `HSTS_HEADER`：Caddy 的 HSTS 值，默认只约束当前域名。只有确认全部子域永久支持 HTTPS 后才追加 `includeSubDomains`。
 - `DB_POOL_CONNECTION_LIMIT`：浏览器服务的 MySQL 连接池上限，默认 10。
 - `MUTATION_REQUEST_TTL_DAYS`：离线写入幂等请求记录保留天数，默认 30 天。
 - `MAX_APP_QUOTE_ITEMS`：单次应用数据响应最多携带的语录数量，默认 20000；超大语录库可按部署容量调整。
@@ -113,6 +119,8 @@ bash scripts/cloud-full-backup.sh
 ```
 
 默认备份目录是 `/opt/random-token-studio/backups`。定时任务每天 `03:30` 只检查一次周期，距离最近成功备份满 `BACKUP_INTERVAL_DAYS`（默认 14 天）时才生成完整备份；跨月也保持准确的 14 天间隔。脚本默认保留 14 天内最近 14 份，会同时生成 `.sha256` 校验文件，并在备份包内写入 `manifest.txt`。新备份完成校验和可选异地上传后，脚本才会按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份，再清理超过 `RECYCLE_BIN_RETENTION_DAYS` 的回收站数据和不再被引用的素材媒体文件；该值默认跟随 `RETENTION_DAYS`。应用内 JSON/ZIP 备份会保留素材标签、语录标签、历史收藏和历史规则快照。恢复前建议先停写，确认服务器完整备份包中包含：
+
+宿主机备份脚本会原子替换 `server-data` 内的状态文件，并继承该目录的 UID/GID、使用 `0600` 权限，确保非 root 应用容器仍可持续读写状态。
 
 - `random_token_studio.sql.gz`
 - `server-data.tgz`
@@ -221,8 +229,9 @@ docker image prune -f
 - `26 mutation_request_idempotency`：记录浏览器离线写入请求号和内容摘要，安全识别响应丢失后的重复提交。
 - `27 material_library_categories`：为素材库增加可选大类、稳定排序字段和批量归类索引；删除大类只解除归类关系，不删除素材库或素材。
 - `28 generation_source_scope`：为规则预设增加可迁移的生成范围快照，支持单素材库、整个大类与自定义组合在升级后继续恢复。
+- `29 repair_duplicate_memory_reviews`：使用 MySQL 8 与 SQLite 通用的窗口排序规则收敛历史重复待复习节点，并修复曾被 SQLite 兼容层跳过的数据。
 
-后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里；应在 `server/runtime/schema.mjs` 和 `src-tauri/src/lib.rs` 同时追加新的迁移版本，并保持迁移可重复执行或在失败后可安全重试。迁移记录写入必须保持幂等，`npm run check:backend-parity` 会校验浏览器服务与 Tauri 后端的迁移版本一致。
+后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应在 `server/runtime/schema.mjs` 和 `src-tauri/src/lib.rs` 同时追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。两端都会校验已有记录的版本、名称与指纹，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会校验浏览器服务与 Tauri 后端的三项元数据一致。
 
 ## 部署后验证
 

@@ -22,6 +22,8 @@ export type IssueApiTokenResult = {
   message: string
   token: string
   bookmarkToken?: string
+  expiresAt?: string
+  bookmarkExpiresAt?: string
 }
 
 export type OpenWebhookTestResult = {

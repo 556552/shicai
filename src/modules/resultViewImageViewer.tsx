@@ -1,0 +1,404 @@
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  X,
+} from 'lucide-react'
+import {
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { imageViewerStepIndex, isImageViewerMaterialBoundary } from '../imageViewerNavigation'
+import { type ImageViewerState, type PreviewImage } from '../resultTypes'
+import { DialogPortal, NativeButton } from '../ui/native'
+
+const IMAGE_VIEWER_SWIPE_MIN_DISTANCE = 52
+const IMAGE_VIEWER_SWIPE_AXIS_RATIO = 1.2
+
+export type ImagePreviewViewerProps = {
+  viewer: ImageViewerState
+  onClose: () => void
+  onMove: (index: number) => void
+}
+
+export function ImagePreviewViewer({
+  viewer,
+  onClose,
+  onMove,
+}: ImagePreviewViewerProps) {
+  const image = viewer.images[viewer.index]
+  const [scale, setScale] = useState(1)
+  const [offset, setOffset] = useState({ x: 0, y: 0 })
+  // 预览时优先展示素材内容，详情工具栏按需展开。
+  const [toolbarVisible, setToolbarVisible] = useState(false)
+  const dragStartRef = useRef<{
+    x: number
+    y: number
+    offsetX: number
+    offsetY: number
+    pointerType: string
+  } | null>(null)
+  const previousResultImageIndex = imageResultJumpIndex(viewer.images, viewer.index, -1)
+  const nextResultImageIndex = imageResultJumpIndex(viewer.images, viewer.index, 1)
+  const thumbIndexes = useMemo(
+    () => previewThumbIndexes(viewer.images.length, viewer.index),
+    [viewer.images.length, viewer.index],
+  )
+  // 连续触发统一读取即时索引，避免同一渲染帧重复跳到同一张。
+  const currentIndexRef = useRef(viewer.index)
+  const moveTo = useCallback((nextIndex: number) => {
+    if (nextIndex < 0 || nextIndex >= viewer.images.length) return
+    currentIndexRef.current = nextIndex
+    onMove(nextIndex)
+  }, [onMove, viewer.images.length])
+  const moveBy = useCallback((direction: -1 | 1) => {
+    moveTo(imageViewerStepIndex(currentIndexRef.current, viewer.images.length, direction))
+  }, [moveTo, viewer.images.length])
+
+  useEffect(() => {
+    currentIndexRef.current = viewer.index
+  }, [viewer.index])
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      setScale(1)
+      setOffset({ x: 0, y: 0 })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [image?.src])
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        event.stopImmediatePropagation()
+        onClose()
+        return
+      }
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        const target = event.target instanceof HTMLElement ? event.target : null
+        if (event.altKey || event.ctrlKey || event.metaKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return
+        event.preventDefault()
+        event.stopPropagation()
+        event.stopImmediatePropagation()
+        moveBy(event.key === 'ArrowLeft' ? -1 : 1)
+        return
+      }
+      if (event.key === '[' && previousResultImageIndex >= 0) moveTo(previousResultImageIndex)
+      if (event.key === ']' && nextResultImageIndex >= 0) moveTo(nextResultImageIndex)
+      if (event.key === '0') {
+        setScale(1)
+        setOffset({ x: 0, y: 0 })
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown, { capture: true })
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
+  }, [
+    nextResultImageIndex,
+    moveBy,
+    moveTo,
+    onClose,
+    previousResultImageIndex,
+  ])
+
+  if (!image) return null
+
+  const updateScale = (nextScale: number) => {
+    const clamped = Math.min(5, Math.max(1, nextScale))
+    setScale(clamped)
+    if (clamped === 1) setOffset({ x: 0, y: 0 })
+  }
+
+  const handleWheel = (event: ReactWheelEvent) => {
+    if (!event.ctrlKey && !event.metaKey && !event.altKey) return
+    event.preventDefault()
+    updateScale(scale + (event.deltaY > 0 ? -0.2 : 0.2))
+  }
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLImageElement>) => {
+    if (scale <= 1 && event.pointerType !== 'touch') return
+    dragStartRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      offsetX: offset.x,
+      offsetY: offset.y,
+      pointerType: event.pointerType,
+    }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLImageElement>) => {
+    const start = dragStartRef.current
+    if (!start) return
+    const dx = event.clientX - start.x
+    const dy = event.clientY - start.y
+    if (scale <= 1) return
+    setOffset({ x: start.offsetX + dx, y: start.offsetY + dy })
+  }
+
+  const handlePointerUp = (event: ReactPointerEvent<HTMLImageElement>) => {
+    const start = dragStartRef.current
+    dragStartRef.current = null
+    if (!start || scale > 1 || start.pointerType !== 'touch') return
+    const dx = event.clientX - start.x
+    const dy = event.clientY - start.y
+    // 未放大时仅响应明确的横向滑动，避免手指轻微移动导致误翻页。
+    if (Math.abs(dx) < IMAGE_VIEWER_SWIPE_MIN_DISTANCE || Math.abs(dx) < Math.abs(dy) * IMAGE_VIEWER_SWIPE_AXIS_RATIO) return
+    moveBy(dx < 0 ? 1 : -1)
+  }
+
+  const handlePointerCancel = () => {
+    dragStartRef.current = null
+  }
+
+  return (
+    <DialogPortal>
+    <section
+      className={`image-viewer-overlay${toolbarVisible ? '' : ' toolbar-hidden'}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="图片预览"
+      onClick={
+        (event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      {toolbarVisible ? <div className="image-viewer-toolbar">
+        <div>
+          <span>
+            {viewer.index + 1} / {viewer.images.length}
+          </span>
+          <strong>{image.caption || image.fileName}</strong>
+          <em>
+            {image.fileName}
+            {image.fileSize ? ` · ${formatFileSize(image.fileSize)}` : ''}
+          </em>
+          {image.resultIndex !== undefined && image.imageIndex !== undefined && image.imageCount ? (
+            <span className="image-viewer-group-info">
+              第 {image.resultIndex + 1} 条结果 · 第 {image.imageIndex + 1}/{image.imageCount} 张图
+            </span>
+          ) : null}
+        </div>
+        <div className="button-row">
+          <NativeButton
+            className="image-viewer-group-button"
+            title="上一条素材"
+            onClick={
+              () => moveTo(previousResultImageIndex)}
+            disabled={previousResultImageIndex < 0}
+          >
+            <ChevronLeft size={16} />
+            <span>上一条素材</span>
+          </NativeButton>
+          <NativeButton
+            className="image-viewer-group-button"
+            title="下一条素材"
+            onClick={
+              () => moveTo(nextResultImageIndex)}
+            disabled={nextResultImageIndex < 0}
+          >
+            <span>下一条素材</span>
+            <ChevronRight size={16} />
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="缩小" onClick={
+            () => updateScale(scale - 0.25)}>
+            -
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="重置" onClick={
+            () => updateScale(1)}>
+            {Math.round(scale * 100)}%
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="放大" onClick={
+            () => updateScale(scale + 0.25)}>
+            +
+          </NativeButton>
+          <NativeButton
+            className="native-action-button image-viewer-group-button"
+            title="收起图片信息"
+            aria-label="隐藏工具栏"
+            aria-expanded="true"
+            onClick={() => setToolbarVisible(false)}
+          >
+            <ChevronUp size={20} />
+            <span>收起</span>
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="关闭" aria-label="关闭图片预览" onClick={onClose}>
+            <X size={20} />
+          </NativeButton>
+        </div>
+      </div> : null}
+      {!toolbarVisible ? (
+        <div className="image-viewer-collapsed-actions">
+          <NativeButton
+            className="native-action-button image-viewer-group-button"
+            title="显示图片信息"
+            aria-label="显示工具栏"
+            aria-expanded="false"
+            onClick={() => setToolbarVisible(true)}
+          >
+            <ChevronDown size={20} />
+            <span>图片信息</span>
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="关闭" aria-label="关闭图片预览" onClick={onClose}>
+            <X size={20} />
+          </NativeButton>
+        </div>
+      ) : null}
+      <NativeButton
+        className="image-viewer-nav previous"
+        title="上一张（键盘 ←）"
+        aria-label="上一张"
+        aria-keyshortcuts="ArrowLeft"
+        onClick={
+          () => moveBy(-1)}
+        disabled={viewer.index === 0}
+      >
+        <ChevronLeft aria-hidden="true" />
+      </NativeButton>
+      <div
+        className="image-viewer-stage"
+        onClick={
+          (event) => {
+          if (event.target === event.currentTarget) onClose()
+        }}
+        onWheel={handleWheel}
+      >
+        <img
+          src={image.src}
+          alt={image.fileName}
+          title="双击缩放；移动端可左右滑动换图"
+          decoding="async"
+          draggable={false}
+          style={{
+            transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
+            cursor: scale > 1 ? 'grab' : 'zoom-in',
+          }}
+          onClick={
+            (event) => {
+            event.stopPropagation()
+          }}
+          onDoubleClick={
+            (event) => {
+            event.stopPropagation()
+            updateScale(scale > 1 ? 1 : 2)
+          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerCancel}
+        />
+      </div>
+      {viewer.images.length > 1 ? (
+        <div className="image-viewer-strip">
+          {thumbIndexes.map(
+            (thumbIndex, itemIndex) =>
+            thumbIndex < 0 ? (
+              <span className="image-viewer-thumb-gap" key={`gap-${itemIndex}`}>...</span>
+            ) : (
+              <NativeButton
+                className={imageViewerThumbClass(viewer.images, thumbIndex, viewer.index, thumbIndexes[itemIndex - 1])}
+                type="button"
+                title={viewer.images[thumbIndex].caption || viewer.images[thumbIndex].fileName}
+                onClick={
+                  () => moveTo(thumbIndex)}
+                key={thumbIndex}
+              >
+                <img
+                  src={viewer.images[thumbIndex].thumbnailSrc ?? viewer.images[thumbIndex].src}
+                  alt={viewer.images[thumbIndex].fileName}
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span>{thumbIndex + 1}</span>
+              </NativeButton>
+            ),
+          )}
+        </div>
+      ) : null}
+      <NativeButton
+        className="image-viewer-nav next"
+        title="下一张（键盘 →）"
+        aria-label="下一张"
+        aria-keyshortcuts="ArrowRight"
+        onClick={
+          () => moveBy(1)}
+        disabled={viewer.index >= viewer.images.length - 1}
+      >
+        <ChevronRight aria-hidden="true" />
+      </NativeButton>
+    </section>
+    </DialogPortal>
+  )
+}
+
+function previewThumbIndexes(total: number, current: number) {
+  if (total <= 18) return Array.from({ length: total }, (_, index) => index)
+
+  const indexes = new Set([0, total - 1])
+  for (let index = current - 6; index <= current + 6; index += 1) {
+    if (index >= 0 && index < total) indexes.add(index)
+  }
+
+  const sorted = [...indexes].sort((left, right) => left - right)
+  const result: number[] = []
+  for (const index of sorted) {
+    const previous = result[result.length - 1]
+    if (previous !== undefined && index - previous === 2) {
+      result.push(previous + 1)
+    } else if (previous !== undefined && index - previous > 2) {
+      result.push(-1)
+    }
+    result.push(index)
+  }
+  return result
+}
+
+function imageResultJumpIndex(images: PreviewImage[], current: number, direction: -1 | 1) {
+  const currentResultIndex = images[current]?.resultIndex
+  if (currentResultIndex === undefined) return -1
+
+  let targetResultIndex: number | undefined
+  for (
+    let index = current + direction;
+    index >= 0 && index < images.length;
+    index += direction
+  ) {
+    const resultIndex = images[index].resultIndex
+    if (resultIndex !== undefined && resultIndex !== currentResultIndex) {
+      targetResultIndex = resultIndex
+      break
+    }
+  }
+  if (targetResultIndex === undefined) return -1
+  return images.findIndex((image) => image.resultIndex === targetResultIndex)
+}
+
+function imageViewerThumbClass(
+  images: PreviewImage[],
+  thumbIndex: number,
+  currentIndex: number,
+  previousThumbIndex: number | undefined,
+) {
+  return [
+    'image-viewer-thumb',
+    thumbIndex === currentIndex ? 'active' : '',
+    previousThumbIndex !== undefined
+      && previousThumbIndex >= 0
+      && isImageViewerMaterialBoundary(images, previousThumbIndex, thumbIndex)
+      ? 'material-start'
+      : '',
+  ].filter(Boolean).join(' ')
+}
+
+function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}

@@ -200,6 +200,7 @@ git archive --format=tar "$RELEASE_SHA" \
 cd "$APP_DIR"
 cp .env.example .env
 chmod 600 .env
+sudo install -d -m 0750 -o 1000 -g 1000 "$APP_DIR/server-data"
 ~~~
 
 至少填写以下两项。推荐使用独立的随机值，例如 openssl rand -hex 32，不要使用示例、项目名或可猜测密码。
@@ -207,9 +208,11 @@ chmod 600 .env
 ~~~dotenv
 MYSQL_ROOT_PASSWORD=<独立且高强度的数据库密码>
 MOBILE_ACCESS_PASSWORD=<独立且高强度的浏览器访问密码>
+APP_UID=1000
+APP_GID=1000
 ~~~
 
-MYSQL_ROOT_PASSWORD 是 Compose 强制要求的变量。MOBILE_ACCESS_PASSWORD 留空时服务会生成一个密码并写入持久化的 server-data/access.json；生产环境建议显式设置，以避免首次上线后从服务器读取生成密码。
+MYSQL_ROOT_PASSWORD 和 MOBILE_ACCESS_PASSWORD 都是 Compose 强制要求的变量；非交互容器不会生成一个无人能够安全取回的明文密码。交互式本地启动仍可生成一次性配对码。app 与数据库初始化容器始终以非 root 用户运行；若使用非默认 APP_UID/APP_GID，必须同步调整 server-data 的宿主机属主，自动发布脚本会在切换版本时校验并修正。
 
 不要将 .env 提交、复制到工单、粘贴到终端日志或发到聊天记录中。当前 .gitignore 不会自动保护根目录 .env，发布前必须额外确认 git status 中没有密钥文件。
 
@@ -224,17 +227,18 @@ MYSQL_ROOT_PASSWORD 是 Compose 强制要求的变量。MOBILE_ACCESS_PASSWORD �
 | 变量 | 位置和默认值 | 当前 Compose 是否注入 app | 说明 |
 | --- | --- | --- | --- |
 | MYSQL_ROOT_PASSWORD | .env，必填 | 是 | 同时初始化 db 并供 app 默认连接密码使用 |
-| MOBILE_ACCESS_PASSWORD | .env，默认空 | 是 | 建议生产环境显式设置 |
+| MOBILE_ACCESS_PASSWORD | .env，必填 | 是 | 非交互容器拒绝生成不可见凭据，必须设置独立强密码 |
 | DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_PASSWORD_FILE / DB_NAME | .env，默认 db / 3306 / random_token_studio_app / 空 / 自动密码文件 / random_token_studio | 是 | 初始化容器会为新旧数据卷补建应用账号且只授予当前业务库权限；DB_PASSWORD 留空时自动生成 0600 密码文件，业务容器不持有 root 凭据 |
 | ACCESS_CONTROL_ALLOW_ORIGIN | .env，默认 same-origin | 是 | CORS 来源；不要无理由设为 * |
-| TRUST_PROXY_HEADERS | .env，默认关闭 | 是 | 只有前置代理可信且会重写 X-Forwarded-* 时设为 1 |
+| TRUST_PROXY_HEADERS | .env，官方 Compose 默认 1；服务直启默认关闭 | 是 | Compose 中 app 只在内部网络接受 Caddy 转发；若额外暴露 app 端口必须关闭，避免伪造 X-Forwarded-* |
 | CONTENT_SECURITY_POLICY | .env，默认内置 CSP | 是 | 修改前需完整验证前端资源加载 |
 | OPS_DISK_MIN_FREE_BYTES / OPS_DISK_MAX_USED_PERCENT | .env，默认 1 GiB / 90 | 是 | 运维告警阈值，不会让公开健康检查直接失败 |
 | NODE_IMAGE / MYSQL_IMAGE / CADDY_IMAGE | .env，有默认镜像 | 构建或对应服务使用 | 只在镜像版本、私有仓库或加速策略经过测试后覆盖 |
 | NPM_REGISTRY | .env 或发布环境 | 构建参数 | 仅影响 Docker 构建内 npm ci |
-| SITE_ADDRESS | .env，默认 :80 | Caddy 服务 | :80 是 HTTP/IP 模式；真实域名会触发 Caddy 自动 HTTPS |
+| SITE_ADDRESS / HSTS_HEADER | .env，默认 :80 / max-age=31536000 | Caddy 服务 | 真实域名会触发自动 HTTPS；确认所有子域都支持 HTTPS 前不要设置 includeSubDomains |
 | BACKUP_DIR | 不要写入生产 .env | 是，但默认应为 /app/backups | 宿主机路径是 HOST_BACKUP_DIR；写成 /opt/.../backups 会使容器路径错误 |
-| ACCESS_TOKEN_TTL_MS、ACCESS_ALLOWED_IPS、ACCESS_COOKIE_SECURE、ACCESS_MAX_FAILURES、OPS_ALERT_WEBHOOK_URL、OPS_BACKUP_MAX_AGE_HOURS 等 | .env，有代码默认值 | 是 | Compose 已显式映射运行时支持的访问控制、容量限制、告警和 webhook 配置 |
+| ACCESS_TOKEN_TTL_MS、BOOKMARK_TOKEN_TTL_MS、ACCESS_ALLOWED_IPS、ACCESS_COOKIE_SECURE、ACCESS_MAX_FAILURES、OPS_ALERT_WEBHOOK_URL、OPS_BACKUP_MAX_AGE_HOURS 等 | .env，有代码默认值 | 是 | 收藏脚本 token 默认 24 小时且仅有单命令权限；Compose 已显式映射运行时支持的访问控制、容量限制、告警和 webhook 配置 |
+| APP_UID / APP_GID | .env，默认 1000 / 1000 | Compose 进程用户 | `server-data` 的宿主机属主必须与之相同；不要设为 0 |
 
 MOBILE_PORT 在 Compose 中固定为 4174，不能通过当前 .env 改写。更改对外端口应通过 Caddy / Compose 端口映射的受控变更完成。
 
@@ -765,6 +769,8 @@ http://<服务器IP或域名>/
 ~~~dotenv
 SITE_ADDRESS=example.com
 TRUST_PROXY_HEADERS=1
+# 仅在所有子域都永久启用 HTTPS 时使用：
+# HSTS_HEADER=max-age=31536000; includeSubDomains
 ~~~
 
 当前 app 只暴露在 Docker 网络内时，Caddy 可以作为可信的唯一反向代理；设置 TRUST_PROXY_HEADERS=1 后 app 能识别 Caddy 传递的原始 HTTPS 协议。

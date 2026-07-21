@@ -1,7 +1,7 @@
 import { appendFile, mkdir, readFile, rename, stat } from 'node:fs/promises'
-import { createHash, pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
 import { errorMessage } from '../utils/errors.mjs'
-import { ensurePrivateFileMode, writePrivateTextFile } from '../utils/private-files.mjs'
+import { ensurePrivateFileMode, writePrivateTextFileAtomic } from '../utils/private-files.mjs'
 import {
   ACCESS_ALLOWED_IPS,
   ACCESS_COOKIE_SECURE_MODE,
@@ -11,6 +11,8 @@ import {
   ACCESS_MAX_FAILURES,
   ACCESS_PASSWORD_ALGORITHM,
   ACCESS_PASSWORD_ITERATIONS,
+  ACCESS_PASSWORD_MAX_CONCURRENT,
+  ACCESS_PASSWORD_MAX_INFLIGHT_PER_IP,
   ACCESS_READ_ONLY_DEFAULT,
   ACCESS_SESSION_HISTORY_LIMIT,
   ACCESS_TOKEN_TTL_MS,
@@ -27,9 +29,12 @@ import {
 const sessionTokens = new Map()
 const accessFailures = new Map()
 const accessFailureRecords = []
+const accessPasswordVerifications = new Map()
 const WEAK_ACCESS_PASSWORD_PLACEHOLDERS = new Set(['change-this-mobile-access-password'])
 const ACCESS_PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 let accessConfig = null
+let activeAccessPasswordVerifications = 0
+let accessConfigWriteQueue = Promise.resolve()
 
 export const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access'])
 const READ_COMMANDS = new Set([
@@ -82,7 +87,13 @@ function legacyHashPassword(password, salt) {
 }
 
 function hashPassword(password, salt, iterations = ACCESS_PASSWORD_ITERATIONS) {
-  return pbkdf2Sync(`${password}`, salt, iterations, 32, 'sha256').toString('hex')
+  return new Promise((resolve, reject) => {
+    // 高迭代摘要交给 libuv 线程池，避免登录请求阻塞整个 HTTP 事件循环。
+    pbkdf2(`${password}`, salt, iterations, 32, 'sha256', (error, derivedKey) => {
+      if (error) reject(error)
+      else resolve(derivedKey.toString('hex'))
+    })
+  })
 }
 
 function timingSafeCompare(left, right) {
@@ -91,18 +102,22 @@ function timingSafeCompare(left, right) {
   return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer)
 }
 
-function verifyPasswordHash(password, config) {
-  const normalizedPassword = config.credentialFormat === 'pairing-code-v1'
+function normalizeAccessPassword(password, config) {
+  return config.credentialFormat === 'pairing-code-v1'
     ? `${password}`.replace(/[^A-Za-z0-9]/g, '').toUpperCase().match(/.{1,4}/g)?.join('-') ?? ''
     : `${password}`
+}
+
+async function verifyPasswordHash(password, config) {
+  const normalizedPassword = normalizeAccessPassword(password, config)
   if (config.algorithm === ACCESS_PASSWORD_ALGORITHM) {
     const iterations = Number(config.iterations) || ACCESS_PASSWORD_ITERATIONS
-    return timingSafeCompare(hashPassword(normalizedPassword, config.salt, iterations), config.passwordHash)
+    return timingSafeCompare(await hashPassword(normalizedPassword, config.salt, iterations), config.passwordHash)
   }
   return timingSafeCompare(legacyHashPassword(normalizedPassword, config.salt), config.passwordHash)
 }
 
-function createAccessConfig(password, source) {
+async function createAccessConfig(password, source) {
   const salt = randomBytes(16).toString('hex')
   return {
     required: true,
@@ -111,7 +126,7 @@ function createAccessConfig(password, source) {
     salt,
     algorithm: ACCESS_PASSWORD_ALGORITHM,
     iterations: ACCESS_PASSWORD_ITERATIONS,
-    passwordHash: hashPassword(password, salt),
+    passwordHash: await hashPassword(password, salt),
     ...(source === 'generated' ? { createdAt: new Date().toISOString(), credentialFormat: 'pairing-code-v1' } : {}),
   }
 }
@@ -175,7 +190,7 @@ async function readAccessConfig({ allowGeneratedPassword = false, resetGenerated
     }
     const stored = await readStoredAccessConfig({ warn: false })
     return {
-      ...createAccessConfig(envPassword, 'env'),
+      ...await createAccessConfig(envPassword, 'env'),
       readOnly: stored?.readOnly ?? ACCESS_READ_ONLY_DEFAULT,
     }
   }
@@ -188,8 +203,8 @@ async function readAccessConfig({ allowGeneratedPassword = false, resetGenerated
   }
 
   const password = generateAccessPairingCode()
-  const config = createAccessConfig(password, 'generated')
-  await writePrivateTextFile(accessPath, `${JSON.stringify(config, null, 2)}\n`)
+  const config = await createAccessConfig(password, 'generated')
+  await writePrivateTextFileAtomic(accessPath, `${JSON.stringify(config, null, 2)}\n`)
   return {
     ...config,
     generatedPassword: password,
@@ -203,15 +218,75 @@ export function generateAccessPairingCode() {
   return characters.match(/.{4}/g).join('-')
 }
 
-function verifyAccessPassword(password) {
+function acquireAccessPasswordVerification(req) {
+  const key = req ? accessClientKey(req) : 'local'
+  const activeForKey = accessPasswordVerifications.get(key) ?? 0
+  if (
+    activeForKey >= ACCESS_PASSWORD_MAX_INFLIGHT_PER_IP
+    || activeAccessPasswordVerifications >= ACCESS_PASSWORD_MAX_CONCURRENT
+  ) {
+    const error = new Error('访问密码正在校验，请稍后重试')
+    error.statusCode = 429
+    error.retryAfterSeconds = 1
+    throw error
+  }
+  accessPasswordVerifications.set(key, activeForKey + 1)
+  activeAccessPasswordVerifications += 1
+  return () => {
+    const remaining = (accessPasswordVerifications.get(key) ?? 1) - 1
+    if (remaining > 0) accessPasswordVerifications.set(key, remaining)
+    else accessPasswordVerifications.delete(key)
+    activeAccessPasswordVerifications = Math.max(0, activeAccessPasswordVerifications - 1)
+  }
+}
+
+async function verifyAccessPassword(password, req) {
   if (!accessConfig?.required) return true
-  return verifyPasswordHash(`${password ?? ''}`, accessConfig)
+  const release = acquireAccessPasswordVerification(req)
+  try {
+    const normalizedPassword = normalizeAccessPassword(`${password ?? ''}`, accessConfig)
+    if (!await verifyPasswordHash(normalizedPassword, accessConfig)) return false
+
+    if (
+      accessConfig.source !== 'env' &&
+      accessConfig.source !== 'desktop' &&
+      (accessConfig.algorithm !== ACCESS_PASSWORD_ALGORITHM || Number(accessConfig.iterations) < ACCESS_PASSWORD_ITERATIONS)
+    ) {
+      const salt = randomBytes(16).toString('hex')
+      const passwordHash = await hashPassword(normalizedPassword, salt)
+      accessConfig = {
+        ...accessConfig,
+        salt,
+        algorithm: ACCESS_PASSWORD_ALGORITHM,
+        iterations: ACCESS_PASSWORD_ITERATIONS,
+        passwordHash,
+        updatedAt: new Date().toISOString(),
+      }
+      // 摘要升级失败不应拒绝一次已经通过的登录；内存态已升级，下次启动仍会继续尝试。
+      await persistAccessConfig().catch((error) => {
+        console.warn(`[config] 无法升级访问密码摘要：${errorMessage(error)}`)
+      })
+    }
+    return true
+  } finally {
+    release()
+  }
 }
 
 function issueAccessToken(req, options = {}) {
   const token = randomBytes(32).toString('hex')
   const now = Date.now()
+  const ttlMs = Number.isFinite(Number(options.ttlMs))
+    ? Math.max(60 * 1000, Number(options.ttlMs))
+    : ACCESS_TOKEN_TTL_MS
+  const createdIp = req ? accessClientKey(req) : 'local'
+  const createdUserAgent = req ? requestUserAgent(req) : ''
   purgeAccessSessions(now)
+  if (options.replaceScope && options.scope) {
+    for (const [existingToken, session] of sessionTokens.entries()) {
+      if (typeof session === 'object' && session.scope === options.scope) sessionTokens.delete(existingToken)
+    }
+  }
   sessionTokens.set(token, {
     id: accessSessionId(token),
     writable: typeof options.writable === 'boolean' ? options.writable : !accessReadOnly(),
@@ -219,9 +294,11 @@ function issueAccessToken(req, options = {}) {
     scope: options.scope ? `${options.scope}`.slice(0, 40) : 'session',
     createdAt: now,
     lastSeenAt: now,
-    expiresAt: now + ACCESS_TOKEN_TTL_MS,
-    ip: req ? accessClientKey(req) : 'local',
-    userAgent: req ? requestUserAgent(req) : '',
+    expiresAt: now + ttlMs,
+    createdIp,
+    createdUserAgent,
+    lastIp: createdIp,
+    lastUserAgent: createdUserAgent,
   })
   trimAccessSessions()
   return token
@@ -239,9 +316,8 @@ function verifyAccessToken(token, req) {
   if (typeof session === 'object') {
     session.lastSeenAt = now
     if (req) {
-      // 有意记录“最近一次”来源而非创建态：IP/UA 若与登录时不同，有助于在会话列表中发现令牌被异地盗用。
-      session.ip = accessClientKey(req)
-      session.userAgent = requestUserAgent(req)
+      session.lastIp = accessClientKey(req)
+      session.lastUserAgent = requestUserAgent(req)
     }
   }
   return true
@@ -284,15 +360,20 @@ function summarizeAccessSessions(req, limit = 50) {
   return [...sessionTokens.values()]
     .map((session) => {
       const normalized = typeof session === 'number'
-        ? { id: '', writable: false, createdAt: session, lastSeenAt: session, expiresAt: session, ip: '', userAgent: '' }
+        ? { id: '', writable: false, createdAt: session, lastSeenAt: session, expiresAt: session, createdIp: '', createdUserAgent: '', lastIp: '', lastUserAgent: '' }
         : session
       return {
         id: normalized.id,
         current: normalized.id === currentSessionId,
         writable: Boolean(normalized.writable),
         scope: normalized.scope || 'session',
-        ip: normalized.ip || '',
-        userAgent: normalized.userAgent || '',
+        // ip/userAgent 保留为兼容字段，含义固定为最近一次访问来源。
+        ip: normalized.lastIp || normalized.ip || '',
+        userAgent: normalized.lastUserAgent || normalized.userAgent || '',
+        createdIp: normalized.createdIp || normalized.ip || '',
+        createdUserAgent: normalized.createdUserAgent || normalized.userAgent || '',
+        lastIp: normalized.lastIp || normalized.ip || '',
+        lastUserAgent: normalized.lastUserAgent || normalized.userAgent || '',
         createdAt: new Date(Number(normalized.createdAt)).toISOString(),
         lastSeenAt: new Date(Number(normalized.lastSeenAt)).toISOString(),
         expiresAt: new Date(Number(normalized.expiresAt)).toISOString(),
@@ -435,6 +516,12 @@ function accessTokenAllowsCommand(token, command, req) {
   return !Array.isArray(session.allowedCommands) || session.allowedCommands.includes(`${command ?? ''}`)
 }
 
+function accessTokenHasScope(token, scope, req) {
+  if (!token || !verifyAccessToken(token, req)) return false
+  const session = sessionTokens.get(token)
+  return typeof session === 'object' && session?.scope === `${scope ?? ''}`
+}
+
 function requestAccessCanWrite(req, token = '') {
   if (!accessReadOnly() || !accessConfig?.required) return true
   return accessTokenCanWrite(token || (req ? requestAccessToken(req) : ''), req)
@@ -461,10 +548,15 @@ function accessReadOnly() {
   return Boolean(accessConfig?.readOnly)
 }
 
-async function persistAccessConfig(config) {
-  const persisted = { ...(config ?? {}) }
-  delete persisted.generatedPassword
-  await writePrivateTextFile(accessPath, `${JSON.stringify(persisted, null, 2)}\n`)
+async function persistAccessConfig() {
+  const pendingWrite = accessConfigWriteQueue.then(async () => {
+    const persisted = { ...(accessConfig ?? {}) }
+    delete persisted.generatedPassword
+    await writePrivateTextFileAtomic(accessPath, `${JSON.stringify(persisted, null, 2)}\n`)
+  })
+  // 中文注释：写入失败只影响当前调用，队列必须恢复，后续配置仍可安全持久化。
+  accessConfigWriteQueue = pendingWrite.catch(() => undefined)
+  return pendingWrite
 }
 
 async function saveAccessMode(options = {}) {
@@ -476,7 +568,7 @@ async function saveAccessMode(options = {}) {
     source: accessConfig.source === 'env' ? 'env' : `${accessConfig.source ?? 'file'}`.slice(0, 40),
     updatedAt: new Date().toISOString(),
   }
-  await persistAccessConfig(accessConfig)
+  await persistAccessConfig()
   return {
     readOnly,
     message: readOnly ? '只读访问模式已开启' : '只读访问模式已关闭',
@@ -621,7 +713,7 @@ export async function initializeAccessConfig(options) {
       throw new Error('桌面本地服务缺少有效的临时访问密钥')
     }
     // loopback 并非进程隔离边界；每次桌面启动均使用只存在于内存中的独立密钥。
-    accessConfig = { ...createAccessConfig(desktopPassword, 'desktop'), readOnly: false }
+    accessConfig = { ...await createAccessConfig(desktopPassword, 'desktop'), readOnly: false }
     return getAccessConfig()
   }
   accessConfig = await readAccessConfig(options)
@@ -649,6 +741,7 @@ export {
   accessReadOnly,
   accessTokenCanWrite,
   accessTokenAllowsCommand,
+  accessTokenHasScope,
   appendJsonLog,
   assertCommandWritable,
   assertAccessNotLocked,

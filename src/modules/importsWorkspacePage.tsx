@@ -43,7 +43,7 @@ export function ImportsWorkspacePage({
         <NativeEmptyState
           className="native-empty-state"
           icon={<WorkspaceIcon module="imports" size="empty" />}
-          title="暂无导入任务"
+          title="还没有导入任务"
           description="导入 Markdown / PDF 或图片后，任务进度、报告和回滚入口会显示在这里。"
           action={(
             <NativeButton className="native-action-button primary" data-document-import-trigger type="button" onClick={onOpenDocumentImport} disabled={!statusOk || tasks.busy}>

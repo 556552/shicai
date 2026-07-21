@@ -1,6 +1,6 @@
-import type { CSSProperties, ChangeEvent, DragEvent, KeyboardEvent, RefObject } from 'react'
+import type { CSSProperties, ChangeEvent, DragEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, RefObject } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, Eye, ImagePlus, RefreshCw, Trash2, X } from 'lucide-react'
+import { CheckCircle2, Eye, ImagePlus, MoreHorizontal, RefreshCw, Trash2, X } from 'lucide-react'
 import { backendResourceUrl } from '../backend'
 import type { AmbientPalette } from './visualIdentity'
 import { DEFAULT_AMBIENT_VISUAL } from './visualIdentity'
@@ -12,6 +12,7 @@ import {
   NativeSearchField,
   NativeTextField
 } from '../ui/native'
+import { NativeContextMenu } from '../ui/NativeContextMenu'
 
 export type BackgroundMotionPreset = 'still' | 'slow' | 'soft'
 
@@ -385,6 +386,7 @@ export function BackgroundLibraryPanel({
   const [draftQuery, setDraftQuery] = useState(query.searchTerm)
   const [isDragging, setIsDragging] = useState(false)
   const [draftTitles, setDraftTitles] = useState<Record<number, string>>({})
+  const [contextMenu, setContextMenu] = useState<{ asset: BackgroundAsset; x: number; y: number } | null>(null)
   const {
     gridRef,
     enabled: gridWindowEnabled,
@@ -491,6 +493,23 @@ export function BackgroundLibraryPanel({
       setDraftTitles((current) => ({ ...current, [asset.id]: backgroundAssetDisplayTitle(asset) }))
       event.currentTarget.blur()
     }
+  }
+
+  const openContextMenu = (asset: BackgroundAsset, x: number, y: number, trigger: HTMLElement) => {
+    trigger.focus({ preventScroll: true })
+    setContextMenu({ asset, x, y })
+  }
+
+  const openContextMenuFromPointer = (event: ReactMouseEvent<HTMLElement>, asset: BackgroundAsset) => {
+    event.preventDefault()
+    openContextMenu(asset, event.clientX, event.clientY, event.currentTarget)
+  }
+
+  const runContextAction = (action: (asset: BackgroundAsset) => void) => {
+    if (!contextMenu) return
+    const asset = contextMenu.asset
+    setContextMenu(null)
+    action(asset)
   }
 
   return (
@@ -605,7 +624,17 @@ export function BackgroundLibraryPanel({
             <article
               className={asset.id === selectedId ? 'background-library-card selected' : 'background-library-card'}
               key={asset.id}
+              data-background-asset-id={asset.id}
               style={backgroundPaletteStyle(asset.palette)}
+              tabIndex={0}
+              onContextMenu={(event) => openContextMenuFromPointer(event, asset)}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return
+                if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+                event.preventDefault()
+                const bounds = event.currentTarget.getBoundingClientRect()
+                openContextMenu(asset, bounds.left + Math.min(bounds.width, 240), bounds.top + 44, event.currentTarget)
+              }}
             >
               <NativeButton
                 className="background-library-preview"
@@ -690,16 +719,18 @@ export function BackgroundLibraryPanel({
                 >
                   {asset.id === selectedId ? '使用中' : '设为当前'}
                 </NativeButton>
-                <NativeButton className="native-icon-action danger" type="button" title="删除" onClick={
-                  () => onDelete(asset)}>
-                  <Trash2 size={15} />
+                <NativeButton className="native-icon-action" type="button" title="更多背景操作" onClick={(event) => {
+                  const bounds = event.currentTarget.getBoundingClientRect()
+                  openContextMenu(asset, bounds.right - 8, bounds.bottom + 4, event.currentTarget)
+                }}>
+                  <MoreHorizontal size={15} />
                 </NativeButton>
               </div>
             </article>
           )) : (
             <div className="background-library-empty">
               <ImagePlus size={24} />
-              <strong>{loading ? '正在加载' : hasActiveFilter || summary.total ? '没有匹配背景' : '暂无全屏背景图'}</strong>
+              <strong>{loading ? '正在加载' : hasActiveFilter || summary.total ? '没有匹配背景' : '还没有全屏背景图'}</strong>
               <span>{hasActiveFilter || summary.total ? '可以调整搜索或筛选条件' : '导入背景图片后会自动取色并参与全屏背景随机'}</span>
             </div>
           )}
@@ -710,6 +741,20 @@ export function BackgroundLibraryPanel({
             </NativeButton>
           ) : null}
         </div>
+        <NativeContextMenu
+          label={`${contextMenu ? backgroundAssetDisplayTitle(contextMenu.asset) : '背景'} 操作`}
+          open={Boolean(contextMenu)}
+          x={contextMenu?.x ?? 0}
+          y={contextMenu?.y ?? 0}
+          onClose={() => setContextMenu(null)}
+        >
+          <NativeButton role="menuitem" onClick={() => runContextAction(onViewDetail)}><Eye size={16} /><span>查看详情</span></NativeButton>
+          <NativeButton role="menuitem" onClick={() => runContextAction(onSelect)}><CheckCircle2 size={16} /><span>设为当前背景</span></NativeButton>
+          <NativeButton role="menuitem" onClick={() => runContextAction((asset) => onUpdate(asset, { enabled: !asset.enabled }))}>
+            <RefreshCw size={16} /><span>{contextMenu?.asset.enabled ? '停用随机' : '启用随机'}</span>
+          </NativeButton>
+          <NativeButton className="danger" role="menuitem" onClick={() => runContextAction(onDelete)}><Trash2 size={16} /><span>删除背景</span></NativeButton>
+        </NativeContextMenu>
       </section>
     </div>
     </DialogPortal>

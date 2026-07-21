@@ -3,7 +3,8 @@ const CACHE_NAME = `random-token-studio-${BUILD_ID}`
 const SCOPE_URL = new URL(self.registration.scope)
 const scopePath = (path) => new URL(path, SCOPE_URL).pathname
 const CORE_ASSETS = [
-  'favicon.svg',
+  'brand-mark.svg',
+  'pwa-192.png',
   'manifest.webmanifest',
   'pwa-256.png',
   'pwa-512.png',

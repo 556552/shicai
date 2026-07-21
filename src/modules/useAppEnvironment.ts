@@ -9,6 +9,7 @@ import {
   listenToFullscreenBackgroundFallbackChange,
   shouldUseFullscreenBackgroundFallback,
 } from './appRuntime'
+import type { DesktopMenuHandlers } from './desktopMenuBridge'
 
 export function useViewportWidth(fallback = 1440) {
   const [width, setWidth] = useState(() => typeof window === 'undefined' ? fallback : window.innerWidth)
@@ -71,6 +72,48 @@ export function useButtonTitleAriaLabels() {
   }, [])
 }
 
+export function useDesktopMenuCommands({
+  onOpenCommandPalette,
+  onOpenDiagnostics,
+  onOpenDocumentImport,
+  onOpenSettings,
+  onToggleInspector,
+}: DesktopMenuHandlers) {
+  const handlersRef = useRef({
+    onOpenCommandPalette,
+    onOpenDiagnostics,
+    onOpenDocumentImport,
+    onOpenSettings,
+    onToggleInspector,
+  })
+  useEffect(() => {
+    handlersRef.current = {
+      onOpenCommandPalette,
+      onOpenDiagnostics,
+      onOpenDocumentImport,
+      onOpenSettings,
+      onToggleInspector,
+    }
+  }, [onOpenCommandPalette, onOpenDiagnostics, onOpenDocumentImport, onOpenSettings, onToggleInspector])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    void import('./desktopMenuBridge')
+      .then(({ listenForDesktopMenu }) => listenForDesktopMenu(() => handlersRef.current))
+      .then((release) => {
+        if (disposed) release()
+        else unlisten = release
+      })
+      .catch(() => undefined)
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
+  }, [])
+}
+
 export function useInspectorKeyboardControls({
   closeInspector,
   fullscreenControlsTimerRef,
@@ -86,7 +129,7 @@ export function useInspectorKeyboardControls({
 }) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'i') {
+      if (isInspectorKeyboardShortcut(event)) {
         event.preventDefault()
         if (inspectorVisible) closeInspector()
         else toggleInspector()
@@ -101,6 +144,10 @@ export function useInspectorKeyboardControls({
   useEffect(() => () => {
     if (fullscreenControlsTimerRef.current !== null) window.clearTimeout(fullscreenControlsTimerRef.current)
   }, [fullscreenControlsTimerRef])
+}
+
+export function isInspectorKeyboardShortcut(event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>) {
+  return (event.metaKey || event.ctrlKey) && event.altKey && !event.shiftKey && event.key.toLowerCase() === 'i'
 }
 
 export function useDelayedRefreshKey(activeKey: boolean | number | string, delay = 80) {

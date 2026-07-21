@@ -281,6 +281,25 @@ check(
 
 check('深色模式 token', sources.tokens.includes('@media (prefers-color-scheme: dark)'))
 check('深色模式组件补偿', sources.shell.includes('@media (prefers-color-scheme: dark)') || sources.effects.includes('@media (prefers-color-scheme: dark)'))
+check(
+  '系统辅助偏好完整',
+  includesAll(sources.accessibility, [
+    '@media (prefers-reduced-motion: reduce)',
+    '@media (prefers-reduced-transparency: reduce)',
+    '@media (prefers-contrast: more)',
+    '@media (forced-colors: active)',
+  ]),
+  '必须同时响应减少动态、减少透明度、增强对比度和系统强制色彩',
+)
+check(
+  '高倍缩放自动验收',
+  includesAll(sources.nativeVisualTest, [
+    '200 percent effective zoom',
+    '400 percent equivalent reflow',
+    'horizontalOverflow',
+    'undersizedTargets',
+  ]),
+)
 const flatSurfaceSources = ['shell', 'controls', 'primitives', 'panels', 'results', 'dialogs', 'mobile', 'motion', 'accessibility']
 check(
   '常规界面无亮面渐变',
@@ -396,9 +415,13 @@ check(
     'pull_request:',
     'push:',
     'npm run check:visual-acceptance',
-    'npm run test:visual',
-    'npx playwright install --with-deps chromium',
-  ]) && !sources.displayWorkflow.includes("if: github.event_name == 'workflow_dispatch'"),
+  ]) && (
+    sources.displayWorkflow.includes('npm run test:visual')
+    || includesAll(sources.displayWorkflow, ['npx playwright test', 'display-visual-quality.spec.ts'])
+  ) && (
+    sources.displayWorkflow.includes('npx playwright install --with-deps chromium')
+    || sources.displayWorkflow.includes('npx playwright install chromium webkit')
+  ) && !sources.displayWorkflow.includes("if: github.event_name == 'workflow_dispatch'"),
 )
 
 const requiredVisualPages = [

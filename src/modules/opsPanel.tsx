@@ -361,7 +361,18 @@ export function OpsGovernancePanel({
     return includesQuery([mediaIssueTypeLabel(issue.type), issue.label, issue.detail].join(' '), normalizedQuery)
   }), [issues, mediaFilter, normalizedQuery])
   const filteredAccessSessions = useMemo(() => (accessAudit?.sessions ?? []).filter((session) =>
-    includesQuery([session.id, session.ip, session.userAgent, session.createdAt, session.lastSeenAt, session.expiresAt].join(' '), normalizedQuery),
+    includesQuery([
+      session.id,
+      session.createdIp,
+      session.createdUserAgent,
+      session.lastIp,
+      session.lastUserAgent,
+      session.ip,
+      session.userAgent,
+      session.createdAt,
+      session.lastSeenAt,
+      session.expiresAt,
+    ].join(' '), normalizedQuery),
   ), [accessAudit, normalizedQuery])
   const filteredAccessFailures = useMemo(() => (accessAudit?.failures ?? []).filter((entry) =>
     includesQuery([entry.ip, entry.userAgent, entry.reason, entry.createdAt, entry.expiresAt, entry.count].join(' '), normalizedQuery),
@@ -959,9 +970,10 @@ export function OpsGovernancePanel({
                           {filteredAccessSessions.map((session) => (
                             <article className="governance-row" key={session.id}>
                               <div className="governance-row-main">
-                                <strong>{session.current ? '当前会话' : session.ip || '未知来源'}</strong>
-                                <small>{session.ip || '未知 IP'} · 最近 {session.lastSeenAt.slice(0, 16)} · 过期 {session.expiresAt.slice(0, 16)}</small>
-                                <small>{compactAuditText(session.userAgent || '未知浏览器')}</small>
+                                <strong>{session.current ? '当前会话' : session.lastIp || session.ip || '未知来源'}</strong>
+                                <small>创建 {session.createdIp || session.ip || '未知 IP'} · {session.createdAt.slice(0, 16)}</small>
+                                <small>最近 {session.lastIp || session.ip || '未知 IP'} · {session.lastSeenAt.slice(0, 16)} · 过期 {session.expiresAt.slice(0, 16)}</small>
+                                <small>{compactAuditText(session.lastUserAgent || session.userAgent || session.createdUserAgent || '未知浏览器')}</small>
                               </div>
                               {session.current ? (
                                 <span className="governance-row-state">当前</span>

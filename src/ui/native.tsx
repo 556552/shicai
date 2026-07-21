@@ -17,6 +17,7 @@ export { NativeInspectorSection, type NativeInspectorSectionProps } from './Nati
 export { NativeList, NativeListRow, type NativeListProps, type NativeListRowProps } from './NativeList'
 export { NativeMenu, type NativeMenuProps } from './NativeMenu'
 export { NativePopover, type NativePopoverProps } from './NativePopover'
+export type { NativeContextMenuProps } from './NativeContextMenu'
 export { NativeSearchField, type NativeSearchFieldProps } from './NativeSearchField'
 export {
   NativeSegmentedControl,

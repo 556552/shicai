@@ -1,9 +1,9 @@
 {
-  "entryJavaScriptBytes": 685000,
-  "entryJavaScriptGzipBytes": 211000,
+  "entryJavaScriptBytes": 675000,
+  "entryJavaScriptGzipBytes": 208000,
   "entryCssBytes": 213000,
   "entryCssGzipBytes": 34500,
-  "initialTotalBytes": 895000,
-  "initialTotalGzipBytes": 245000,
+  "initialTotalBytes": 888000,
+  "initialTotalGzipBytes": 242000,
   "initialRequestCount": 3
 }

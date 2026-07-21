@@ -1,6 +1,7 @@
-import { Check, Download, Pencil, Pin, Plus, Quote, RefreshCw, Save, Shuffle, Trash2, Upload, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { Check, Download, MoreHorizontal, Pencil, Pin, Plus, Quote, RefreshCw, Save, Shuffle, Trash2, Upload, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeSearchField, NativeTextArea, NativeTextField } from '../ui/native'
+import { NativeContextMenu } from '../ui/NativeContextMenu'
 import '../styles/apple-quote-manager-enhancements.css'
 import {
   normalizedWeight,
@@ -229,6 +230,7 @@ export function QuoteManagerDialog({
   onUpdateQuote,
 }: QuoteManagerDialogProps) {
   const [addOpen, setAddOpen] = useState(() => !quoteItemsForGroup.length)
+  const [contextMenu, setContextMenu] = useState<{ quote: QuoteItem; x: number; y: number } | null>(null)
   const managerPage = useQuoteManagerPage({
     loadQuotePage,
     quoteItemsForGroup,
@@ -247,6 +249,23 @@ export function QuoteManagerDialog({
     tags: quoteTagOptions,
     weightSummary: quoteWeightSummary,
   } = managerPage
+
+  const openContextMenu = (quote: QuoteItem, x: number, y: number, trigger: HTMLElement) => {
+    trigger.focus({ preventScroll: true })
+    setContextMenu({ quote, x, y })
+  }
+
+  const openContextMenuFromPointer = (event: ReactMouseEvent<HTMLElement>, quote: QuoteItem) => {
+    event.preventDefault()
+    openContextMenu(quote, event.clientX, event.clientY, event.currentTarget)
+  }
+
+  const runContextAction = (action: (quote: QuoteItem) => void | Promise<void>) => {
+    if (!contextMenu) return
+    const quote = contextMenu.quote
+    setContextMenu(null)
+    void action(quote)
+  }
 
   return (
     <DialogPortal>
@@ -421,7 +440,20 @@ export function QuoteManagerDialog({
 
               <div className="quote-item-list">
                 {filteredQuoteItems.length ? filteredQuoteItems.map((quote) => (
-                  <article className={editingQuoteId === quote.id ? 'quote-item-row editing' : 'quote-item-row'} key={quote.id}>
+                  <article
+                    className={editingQuoteId === quote.id ? 'quote-item-row editing' : 'quote-item-row'}
+                    key={quote.id}
+                    data-quote-id={quote.id}
+                    tabIndex={0}
+                    onContextMenu={(event) => openContextMenuFromPointer(event, quote)}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) return
+                      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+                      event.preventDefault()
+                      const bounds = event.currentTarget.getBoundingClientRect()
+                      openContextMenu(quote, bounds.left + Math.min(bounds.width, 240), bounds.top + 40, event.currentTarget)
+                    }}
+                  >
                     <label className="native-switch">
                       <NativeTextField
                         type="checkbox"
@@ -478,8 +510,10 @@ export function QuoteManagerDialog({
                       ) : (
                         <>
                           <NativeButton className={quote.pinned ? 'native-icon-action compact primary' : 'native-icon-action compact'} title={quote.pinned ? '取消置顶' : '置顶标记'} onClick={() => void onUpdateQuote(quote, { pinned: !quote.pinned })} disabled={busy}><Pin size={15} /></NativeButton>
-                          <NativeButton className="native-icon-action compact" title="编辑" onClick={() => onStartEditingQuote(quote)} disabled={busy}><Pencil size={15} /></NativeButton>
-                          <NativeButton className="native-icon-action compact danger" title="删除" onClick={() => onRequestDeleteQuote(quote)} disabled={busy}><Trash2 size={15} /></NativeButton>
+                          <NativeButton className="native-icon-action compact" title="更多语录操作" onClick={(event) => {
+                            const bounds = event.currentTarget.getBoundingClientRect()
+                            openContextMenu(quote, bounds.right - 8, bounds.bottom + 4, event.currentTarget)
+                          }} disabled={busy}><MoreHorizontal size={15} /></NativeButton>
                         </>
                       )}
                     </div>
@@ -523,6 +557,18 @@ export function QuoteManagerDialog({
             </section>
           </div>
         </div>
+        <NativeContextMenu
+          label={`${contextMenu?.quote.value.slice(0, 24) || '语录'} 操作`}
+          open={Boolean(contextMenu)}
+          x={contextMenu?.x ?? 0}
+          y={contextMenu?.y ?? 0}
+          onClose={() => setContextMenu(null)}
+        >
+          <NativeButton role="menuitem" onClick={() => runContextAction(onStartEditingQuote)}><Pencil size={16} /><span>编辑语录</span></NativeButton>
+          <NativeButton role="menuitem" onClick={() => runContextAction((quote) => onUpdateQuote(quote, { pinned: !quote.pinned }))}><Pin size={16} /><span>{contextMenu?.quote.pinned ? '取消置顶' : '置顶'}</span></NativeButton>
+          <NativeButton role="menuitem" onClick={() => runContextAction((quote) => onUpdateQuote(quote, { enabled: !quote.enabled }))}><RefreshCw size={16} /><span>{contextMenu?.quote.enabled ? '停用语录' : '启用语录'}</span></NativeButton>
+          <NativeButton className="danger" role="menuitem" onClick={() => runContextAction(onRequestDeleteQuote)}><Trash2 size={16} /><span>删除语录</span></NativeButton>
+        </NativeContextMenu>
       </section>
     </DialogPortal>
   )

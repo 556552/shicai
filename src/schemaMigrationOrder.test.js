@@ -2,13 +2,74 @@ import { describe, expect, it } from 'vitest'
 import { SCHEMA_MIGRATIONS } from '../server/runtime/schema.mjs'
 
 describe('schema migration order', () => {
-  it('keeps version order while deferring tag index rebuild until governance', () => {
+  it('keeps the published migration manifest and fingerprints frozen', () => {
     const versions = SCHEMA_MIGRATIONS.map((migration) => migration.version)
     expect(versions).toEqual([...versions].sort((left, right) => left - right))
-    expect(SCHEMA_MIGRATIONS.find((migration) => migration.name === 'formal_tag_index')?.version).toBe(3)
-    expect(SCHEMA_MIGRATIONS.find((migration) => migration.name === 'data_governance')?.version).toBe(10)
-    expect(SCHEMA_MIGRATIONS.find((migration) => migration.name === 'background_asset_soft_delete')?.version).toBe(25)
-    expect(SCHEMA_MIGRATIONS.find((migration) => migration.name === 'material_library_categories')?.version).toBe(27)
+    expect(SCHEMA_MIGRATIONS.map(({ version, name, fingerprint }) => ({ version, name, fingerprint }))).toEqual([
+      { version: 1, name: 'baseline_schema', fingerprint: 'schema-v01-20260721-r1' },
+      { version: 2, name: 'backup_metadata_fields', fingerprint: 'schema-v02-20260721-r1' },
+      { version: 3, name: 'formal_tag_index', fingerprint: 'schema-v03-20260721-r1' },
+      { version: 4, name: 'material_group_display_config', fingerprint: 'schema-v04-20260721-r1' },
+      { version: 5, name: 'complex_material_request_keys', fingerprint: 'schema-v05-20260721-r1' },
+      { version: 6, name: 'display_observations', fingerprint: 'schema-v06-20260721-r1' },
+      { version: 7, name: 'import_task_schema', fingerprint: 'schema-v07-20260721-r1' },
+      { version: 8, name: 'import_staging_assets', fingerprint: 'schema-v08-20260721-r1' },
+      { version: 9, name: 'import_queue_controls', fingerprint: 'schema-v09-20260721-r1' },
+      { version: 10, name: 'data_governance', fingerprint: 'schema-v10-20260721-r1' },
+      { version: 11, name: 'scale_performance_indexes', fingerprint: 'schema-v11-20260721-r1' },
+      { version: 12, name: 'random_item_stats', fingerprint: 'schema-v12-20260721-r1' },
+      { version: 13, name: 'thumbnail_cache_assets', fingerprint: 'schema-v13-20260721-r1' },
+      { version: 14, name: 'background_asset_library', fingerprint: 'schema-v14-20260721-r1' },
+      { version: 15, name: 'material_source_meta_columns', fingerprint: 'schema-v15-20260721-r1' },
+      { version: 16, name: 'long_material_text_content', fingerprint: 'schema-v16-20260721-r1' },
+      { version: 17, name: 'quote_click_stats', fingerprint: 'schema-v17-20260721-r1' },
+      { version: 18, name: 'active_group_name_indexes', fingerprint: 'schema-v18-20260721-r1' },
+      { version: 19, name: 'material_library_management', fingerprint: 'schema-v19-20260721-r1' },
+      { version: 20, name: 'tag_management', fingerprint: 'schema-v20-20260721-r1' },
+      { version: 21, name: 'memory_review_management', fingerprint: 'schema-v21-20260721-r1' },
+      { version: 22, name: 'config_template_center', fingerprint: 'schema-v22-20260721-r1' },
+      { version: 23, name: 'search_fulltext_indexes', fingerprint: 'schema-v23-20260721-r1' },
+      { version: 24, name: 'analytics_reporting_indexes', fingerprint: 'schema-v24-20260721-r1' },
+      { version: 25, name: 'background_asset_soft_delete', fingerprint: 'schema-v25-20260721-r1' },
+      { version: 26, name: 'mutation_request_idempotency', fingerprint: 'schema-v26-20260721-r1' },
+      { version: 27, name: 'material_library_categories', fingerprint: 'schema-v27-20260721-r1' },
+      { version: 28, name: 'generation_source_scope', fingerprint: 'schema-v28-20260721-r1' },
+      { version: 29, name: 'repair_duplicate_memory_reviews', fingerprint: 'schema-v29-20260721-r1' },
+    ])
+    expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
+      '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
+      'f6fa8114e02c9e3756842424aad6b06cbe8893e9d77b2e3b997b1b7b2f344723',
+      '00ff15f2a24ef883ee7596b4332cb108628d6d5b9a02d315bece233a0737eb33',
+      'a7fe7bbb49dfced14e7b90a1bb6963212de7b6c220d6849993a2c67b343c978a',
+      'd65505580199eb8aef182bfdd203aa55cb323f0065fe18971c02c0bc5949d910',
+      '496ff003f87ccbcc4249b8d7ba69048828a397928ab403d13d8c7a67581bad54',
+      '56abd449461077b00b98c3868000410422a9ec6f2adbe10e87136407e4601a11',
+      '663f6bd38f5d0a1c22fa0f2365ca3d0d0f2012d7fdfb5c3457a5859749be5c59',
+      'dd05c2c49be1b01750a48b85f2cd62c880f92bdaacae74e1d83dfec6e0f4c7b5',
+      'c50f4eb3da4a21001025077ef1817f9c65ea2123ad89e1313cb4e1ed148f6d24',
+      'af15967f911c9c35a7ff8eb39e5213c1716ad9839b0e5c20a30f67fea2f224a7',
+      '979cb5947fbbc3b0620b70e6d2c80e41f51a17a4be7b4698244f60b17522c5e0',
+      '64618c1ae2c9fd6d6caf8a468b657e906aeab112ce13a714f7355453e2caf431',
+      '161cbb4bedf2a7ed0f503527a76fc2ea0e517fbb3c3681a89609f84ac6a21fc7',
+      '2a9694473d62e373f221feea3574bcb3446fd7019bcd8f2144ee8c0d01105f49',
+      'e6c0353be402d051d721a264bd32cf42ee140ecaa590b4e138d534f6f0dded01',
+      '42379bed1fce4a4bb4fc14f34a442ee724756d90d2e503e8d4339533d5d6bc16',
+      'abf6084d8719e56f5e865ae482ad69f08318380b90922bbe011d8af3e6d0b460',
+      '363d39f37551bc7b9650faf2c03d80d71c208f6d6c96778a039288bc638f9b65',
+      '3da3f8765cfad43591a2c25d30e264ac86352c785a0a95762ee944984d3177ff',
+      'b64d4a633d384126d0aad71567ed6195fe2a40f182ecb1fb74010bdfb96e4a37',
+      '4d166fbc053d199c0e4251b5d873c43904630158c4b8189ad982223e62f8a922',
+      'd2542972db0081f1ff63109fdba5d3449c5a159e423b0236f6341a6fe91ce18c',
+      '3ded3c0365fc3cf6d45b432008401fca0e0c8a352aabf0a9f1e0775221afc62d',
+      '3b669a7534bf32fc17f70ea5c1eb5f4e2b270033e9fd5f5706de4ff88847775e',
+      '314d95d6997f480dd089be1859a3c62cd25f27175c62cb24a47cd4cf45232e8e',
+      'b31417475b245702fa2dfb7368df516fd61d6a5c6e684d1d4cd9cefa4cc644b3',
+      'eb3d0389e048c80ddd12153b356c14ad4c98d25e238a4a6edd277762e5cb3d58',
+      '6d9adfd9cece46955e1c5c7616107341b92aa665ea8796668ff89c70543e32bd',
+    ])
+    expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
+    expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)
+    expect(SCHEMA_MIGRATIONS.every((migration) => Object.isFrozen(migration.implementationDependencies))).toBe(true)
   })
 
   it('repairs soft-delete columns for existing background asset libraries', async () => {

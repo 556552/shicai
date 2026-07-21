@@ -21,6 +21,7 @@
 - `NativeSelectField`
 - `NativeDialog`
 - `NativeSheet`
+- `NativeContextMenu`
 - `NativeList`
 - `NativeTable`
 - `NativeInspectorSection`
@@ -57,6 +58,15 @@
 - hover 位移、sheet 进入、dialog pop、backdrop 进入必须支持 `prefers-reduced-motion`。
 - 页面 padding、panel gap、toolbar gap、list row height、inspector section spacing 必须来自现有 apple 样式模块，不允许业务局部硬编码。
 - 图标统一使用 `lucide-react` 或项目内合法图标；不得使用 Apple 商标、Apple 图标资产或专有素材。
+
+## macOS 原生集成
+
+- 桌面窗口使用统一标题栏、系统交通灯和 `data-tauri-drag-region`，不得重新绘制或仿制系统窗口控件。
+- 应用菜单使用 Tauri 原生菜单；编辑、窗口、服务、隐藏和退出使用系统预定义菜单项，自定义命令统一桥接到现有页面动作。
+- 窗口尺寸、位置和最大化状态由 `tauri-plugin-window-state` 统一持久化，业务组件不得另写第二套存储。
+- 触感只在生成完成、范围/档位切换和危险确认等关键时刻触发；macOS 使用公开的 `NSHapticFeedbackManager`，其他平台静默或短促降级并尊重减少动态效果。
+- 素材、结果等对象型内容必须提供右键入口；右键菜单须支持方向键、Home/End、Escape 和焦点恢复。
+- 禁止为了窗口毛玻璃启用 `macos-private-api`；原生质感不能以失去 App Store 上架资格为代价。
 
 ## 弹层与可访问性
 
@@ -104,7 +114,7 @@ Playwright 必须覆盖：
 - 页面级 Playwright 需要检查 DOM 数量，防止列表和卡片无限渲染造成卡顿。
 - 需要检查横向滚动溢出、过多 blur/backdrop-filter 层、卡片高度异常和移动端 viewport 溢出。
 - 大数据列表继续使用虚拟滚动或分页，不允许一次性渲染所有行。
-- `App.tsx` 新增状态、副作用或直接后端调用前，应先判断能否进入 `src/modules`、领域 hook 或 service，避免入口文件继续承接业务细节。
+- `App.tsx` 新增状态、副作用或直接后端调用前，应先判断能否进入 `src/modules`、领域 hook 或 repository，避免入口文件继续承接业务细节。
 
 ## PR / Commit 要求
 

@@ -346,10 +346,10 @@ export function useAdvancedRandomState() {
   }
 }
 
-export function useQuoteWorkspaceState() {
+export function useQuoteWorkspaceState(initialSelectedGroupId: number | null = null) {
   const [quoteWorkspaceState, dispatchQuoteWorkspaceState] = useReducer(
     objectStateReducer<QuoteWorkspaceState>,
-    DEFAULT_QUOTE_WORKSPACE_STATE,
+    { ...DEFAULT_QUOTE_WORKSPACE_STATE, selectedQuoteGroupId: initialSelectedGroupId },
   )
   const setQuoteManagerOpen = useCallback((value: StateUpdate<QuoteWorkspaceState['quoteManagerOpen']>) =>
     updateObjectState(dispatchQuoteWorkspaceState, 'quoteManagerOpen', value), [])

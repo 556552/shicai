@@ -12,6 +12,7 @@ import {
 import type { MaterialCategory, MaterialGroup } from './appSupport'
 import type { GenerationSourceScope } from './generationSource'
 import { useDialogA11y } from './dialogA11y'
+import { performSensoryFeedback } from './sensoryFeedback'
 import { WorkspacePageOverview } from './workspaceIdentity'
 import {
   GenerationBasicsPanel,
@@ -34,8 +35,6 @@ import {
   type RandomSimulationPanelProps,
   type RandomStatsPanelProps,
 } from './randomPanels'
-export { commitGenerationSource, generationMixedScope, toggleGenerationSourceGroup } from './generationSourceActions'
-
 type CategoryKey = `category:${number}` | 'unclassified'
 
 export type GeneratorWorkspaceOverviewProps = {
@@ -155,15 +154,12 @@ function GeneratorSourcePicker({
         ? groups.some((group) => draftGroupIds.has(group.id) && (group.enabledCount ?? 0) > 0)
         : false
 
-  const close = useCallback(() => {
-    setOpen(false)
-    window.setTimeout(() => triggerRef.current?.focus(), 0)
-  }, [])
+  const close = useCallback(() => setOpen(false), [])
   useDialogA11y({
     active: open,
     activeKey: `generator-source:${draft?.kind ?? 'group'}:${categoryKey}`,
     onEscape: close,
-    rootSelectors: ['.generator-source-backdrop'],
+    resolveRestoreFocusTarget: () => triggerRef.current,
   })
   const openPicker = () => {
     setDraft(scope ?? fallbackScope(groups))
@@ -203,6 +199,7 @@ function GeneratorSourcePicker({
   const apply = async () => {
     if (!draft || !canApply) return
     await onChange(draft)
+    performSensoryFeedback('selection')
     close()
   }
 
@@ -223,14 +220,17 @@ function GeneratorSourcePicker({
       </NativeButton>
       {open ? (
         <DialogPortal>
-          <div className="generator-source-backdrop" onMouseDown={(event) => {
+          <section
+            className="generator-source-backdrop"
+            data-dialog-root
+            role="dialog"
+            aria-modal="true"
+            aria-label="选择生成范围"
+            onMouseDown={(event) => {
             if (event.target === event.currentTarget) close()
           }}>
-            <section
+            <div
               className="generator-source-dialog"
-              role="dialog"
-              aria-modal="true"
-              aria-label="选择生成范围"
               onKeyDown={(event) => {
                 if (event.key === 'Escape') close()
               }}
@@ -315,11 +315,11 @@ function GeneratorSourcePicker({
               <footer>
                 <span><small>当前选择</small><strong>{generationScopeLabel(draft, groups, categories)}</strong></span>
                 <NativeButton className="native-action-button primary" type="button" disabled={!canApply} onClick={apply}>
-                  <Check size={17} /><span>{canApply ? '使用此范围' : '暂无可用素材'}</span>
+                  <Check size={17} /><span>{canApply ? '使用此范围' : '还没有可用素材'}</span>
                 </NativeButton>
               </footer>
-            </section>
-          </div>
+            </div>
+          </section>
         </DialogPortal>
       ) : null}
     </div>
@@ -355,7 +355,7 @@ function generationScopeLabel(
   groups: MaterialGroup[],
   categories: MaterialCategory[],
 ) {
-  if (!scope) return groups.length ? '选择生成范围' : '暂无素材库'
+  if (!scope) return groups.length ? '选择生成范围' : '还没有素材库'
   if (scope.kind === 'custom') return `自定义组合 · ${scope.groupIds.filter((id) => groups.some((group) => group.id === id)).length} 个素材库`
   const categoryName = scope.categoryId == null
     ? '未分类'

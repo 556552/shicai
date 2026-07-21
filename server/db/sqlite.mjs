@@ -11,11 +11,20 @@ function warnUnsupportedSqlite(statement, reason) {
   console.warn(`[sqlite] ${reason}（SQLite 已跳过，可能与 MySQL 行为分叉）：${normalized}`)
 }
 
+function handleUnsupportedSqlite(statement, reason) {
+  if (`${process.env.SQLITE_UNSUPPORTED_SQL ?? ''}`.trim().toLowerCase() === 'warn') {
+    warnUnsupportedSqlite(statement, reason)
+    return
+  }
+  const normalized = `${statement ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 160)
+  const error = new Error(`[sqlite] ${reason}：${normalized}`)
+  error.code = 'SQLITE_UNSUPPORTED_SQL'
+  error.sqliteSql = `${statement ?? ''}`
+  throw error
+}
+
 function sqliteError(error) {
   const message = `${error?.message ?? error}`
-  if (/duplicate column name/i.test(message)) error.code = 'ER_DUP_FIELDNAME'
-  if (/index .* already exists/i.test(message)) error.code = 'ER_DUP_KEYNAME'
-  if (/no such index/i.test(message)) error.code = 'ER_CANT_DROP_FIELD_OR_KEY'
   if (/unique constraint failed/i.test(message)) error.code = 'ER_DUP_ENTRY'
   return error
 }
@@ -129,7 +138,6 @@ export function translateMysqlSql(source) {
     .replace(/\s+COLLATE\s+utf8mb4_unicode_ci/gi, ' COLLATE NOCASE')
     // MySQL 用两个反斜杠表示单字符转义符，SQLite 字符串不会按该规则折叠。
     .replace(/\s+ESCAPE\s+'\\\\'/gi, " ESCAPE '\\'")
-    .replace(/MATCH\(([^)]+)\)\s+AGAINST\s*\(\?\s+IN\s+BOOLEAN\s+MODE\)/gi, "LOWER(COALESCE($1, '')) LIKE LOWER(?)")
   sql = intervalSql(sql)
   const limitedDelete = sql.match(/^DELETE\s+FROM\s+(\w+)\s+WHERE\s+([\s\S]+)\s+LIMIT\s+(\?|\d+)$/i)
   if (limitedDelete) {
@@ -194,16 +202,25 @@ export class SqliteConnection {
     if (/^SELECT\s+DATABASE\(\)/i.test(raw)) return [[{ database_name: this.databasePath }], []]
     if (/^SELECT\s+GET_LOCK/i.test(raw)) return [[{ acquired: 1 }], []]
     if (/^SELECT\s+RELEASE_LOCK/i.test(raw)) return [[{ released: 1 }], []]
-    if (/^UPDATE\s+\w+\s+\w+\s+INNER\s+JOIN/i.test(raw) && !/\bWHERE\b/i.test(raw)) {
-      warnUnsupportedSqlite(raw, '无 WHERE 的 UPDATE ... INNER JOIN 未翻译')
+    if (/^UPDATE\s+`?[\w$]+`?(?:\s+(?:AS\s+)?`?[\w$]+`?)?\s+(?:(?:INNER|LEFT|RIGHT|CROSS)\s+)?JOIN\b/i.test(raw)) {
+      handleUnsupportedSqlite(raw, 'UPDATE ... JOIN 未翻译')
       return [{ affectedRows: 0 }, []]
     }
     const sql = translateMysqlSql(raw)
     if (!sql) {
       if (/^(?:INSERT|UPDATE|DELETE|REPLACE|SELECT|WITH)\b/i.test(raw)) {
-        warnUnsupportedSqlite(raw, '数据语句翻译结果为空')
+        handleUnsupportedSqlite(raw, '数据语句翻译结果为空')
       }
       return [{ affectedRows: 0 }, []]
+    }
+    const addColumn = sql.match(/^ALTER\s+TABLE\s+`?(\w+)`?\s+ADD\s+COLUMN\s+`?(\w+)`?/i)
+    if (addColumn) {
+      // 迁移幂等性直接读取 SQLite 元数据，不依赖不同 SQLite 版本的英文错误文案。
+      const [, table, column] = addColumn
+      const columns = this.database.prepare(`PRAGMA table_info("${table}")`).all()
+      if (columns.some((entry) => `${entry.name}`.toLowerCase() === column.toLowerCase())) {
+        return [{ affectedRows: 0, changedRows: 0, insertId: 0 }, []]
+      }
     }
     try {
       const statement = this.database.prepare(sql)

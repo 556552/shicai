@@ -47,33 +47,15 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV MOBILE_PORT=4174
 
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/server ./server
-COPY --from=build /app/shared ./shared
-COPY --from=build /app/package*.json ./
-COPY --from=build /app/node_modules ./node_modules
-
-# 安装 gosu：入口脚本以 root 修正数据目录属主后再降权到非 root 的 node 用户运行。
-RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends gosu; \
-    rm -rf /var/lib/apt/lists/*; \
-    gosu nobody true
-
-# 入口脚本内联生成，避免额外 COPY 与 .dockerignore 依赖。
-RUN printf '%s\n' \
-    '#!/bin/sh' \
-    'set -e' \
-    '# server-data 通常为 bind mount：运行时以 root 修正属主，再降权到 node。' \
-    'mkdir -p /app/server-data' \
-    'chown -R node:node /app/server-data 2>/dev/null || true' \
-    'exec gosu node "$@"' \
-    > /usr/local/bin/docker-entrypoint.sh \
- && chmod +x /usr/local/bin/docker-entrypoint.sh
+COPY --chown=node:node --from=build /app/dist ./dist
+COPY --chown=node:node --from=build /app/server ./server
+COPY --chown=node:node --from=build /app/shared ./shared
+COPY --chown=node:node --from=build /app/package*.json ./
+COPY --chown=node:node --from=build /app/node_modules ./node_modules
 
 RUN mkdir -p /app/server-data && chown node:node /app/server-data
 
 EXPOSE 4174
 
-ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+USER node
 CMD ["node", "server/lan-server.mjs"]

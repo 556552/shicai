@@ -1,4 +1,4 @@
-import { ACCESS_TOKEN_TTL_MS } from '../runtime/config.mjs'
+import { ACCESS_TOKEN_TTL_MS, BOOKMARK_TOKEN_TTL_MS } from '../runtime/config.mjs'
 import {
   loadOpenCapabilitySettings,
   publicOpenCapabilitySettings,
@@ -61,7 +61,7 @@ export function createAccessRepository(ctx) {
       if (!ctx.accessConfig?.required) {
         return { token: issueAccessToken(req, { writable: true }), message: '无需访问密码' }
       }
-      if (!verifyAccessPassword(payload.password)) {
+      if (!await verifyAccessPassword(payload.password, req)) {
         recordAccessFailure(req, 'password')
         const error = new Error('访问密码不正确')
         error.statusCode = 401
@@ -93,12 +93,15 @@ export function createAccessRepository(ctx) {
         writable,
         scope: 'bookmarklet',
         allowedCommands: ['bookmark_save'],
+        ttlMs: BOOKMARK_TOKEN_TTL_MS,
+        replaceScope: true,
       })
       return {
         token,
         bookmarkToken,
         headerName: 'x-access-token',
         expiresAt: new Date(Date.now() + ACCESS_TOKEN_TTL_MS).toISOString(),
+        bookmarkExpiresAt: new Date(Date.now() + BOOKMARK_TOKEN_TTL_MS).toISOString(),
         message: 'API token 已签发',
       }
     },
@@ -466,7 +469,7 @@ async function loadMaterialSearchRows(conn, parsed, limit, withText, historyLike
         "COALESCE(mi.note, '')",
         'mg.name',
       ],
-      'title, value, tags_json, note',
+      conn.driver === 'sqlite' ? null : 'title, value, tags_json, note',
       parsed.terms,
       historyLikePattern,
     )
@@ -507,7 +510,7 @@ async function loadQuoteSearchRows(conn, parsed, limit, withText, historyLikePat
   const textCondition = withText
     ? globalSearchTextCondition(
       ['qi.value', "COALESCE(qi.tags_json, '')", 'qg.name'],
-      'value, tags_json',
+      conn.driver === 'sqlite' ? null : 'value, tags_json',
       parsed.terms,
       historyLikePattern,
     )
@@ -548,7 +551,7 @@ async function loadHistorySearchRows(conn, parsed, limit, withText, historyLikeP
         'h.result',
         "COALESCE(h.rule_snapshot, '')",
       ],
-      'result_name, source_label, result, rule_snapshot',
+      conn.driver === 'sqlite' ? null : 'result_name, source_label, result, rule_snapshot',
       parsed.terms,
       historyLikePattern,
     )

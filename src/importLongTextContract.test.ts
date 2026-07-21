@@ -5,8 +5,9 @@ import browserImportsRepository from '../server/domain/imports.repository.mjs?ra
 import browserSchema from '../server/runtime/schema.mjs?raw'
 import tauriImportCommands from '../src-tauri/src/import_commands.rs?raw'
 import tauriLib from '../src-tauri/src/lib.rs?raw'
+import tauriSchemaMigrations from '../src-tauri/src/schema_migrations.rs?raw'
 
-const tauri = `${tauriLib}\n${tauriImportCommands}`
+const tauri = `${tauriLib}\n${tauriImportCommands}\n${tauriSchemaMigrations}`
 
 describe('long import text contract', () => {
   it('keeps full complex material text separate from bounded list previews', () => {
