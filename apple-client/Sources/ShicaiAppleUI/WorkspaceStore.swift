@@ -1,0 +1,222 @@
+import Foundation
+
+@MainActor
+public final class WorkspaceStore: ObservableObject {
+    @Published public var selectedSection: WorkspaceSection? = .generator
+    @Published public private(set) var snapshot = WorkspaceSnapshot(.emptyObject)
+    @Published public private(set) var generationValues: [String] = []
+    @Published public private(set) var importSessions: [ImportSession] = []
+    @Published public private(set) var backgrounds: [BackgroundAsset] = []
+    @Published public private(set) var isBusy = false
+    @Published public private(set) var errorMessage = ""
+    @Published public private(set) var serviceDescription = "正在连接…"
+    @Published public var selectedGroupID: Int?
+    @Published public var generationCount = 1
+    @Published public var allowRepeat = false
+    @Published public var randomSeed = ""
+    @Published public var materialSearch = ""
+
+    public let client: BackendClient
+    private let desktopService: DesktopServiceController
+
+    public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = DesktopServiceController()) {
+        self.client = client
+        self.desktopService = desktopService
+    }
+
+    public var filteredMaterials: [MaterialItem] {
+        let query = materialSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return snapshot.materials }
+        return snapshot.materials.filter {
+            $0.title.localizedStandardContains(query)
+                || $0.value.localizedStandardContains(query)
+                || $0.tags.contains(where: { $0.localizedStandardContains(query) })
+        }
+    }
+
+    public func start() async {
+        guard !isBusy else { return }
+        await perform {
+            #if os(macOS)
+            try await self.desktopService.start(client: self.client)
+            #endif
+            try await self.reload()
+        }
+    }
+
+    public func connect(baseURL: String, password: String) async {
+        await perform {
+            guard let url = URL(string: baseURL), let scheme = url.scheme, ["http", "https"].contains(scheme) else {
+                throw BackendClientError.unconfigured
+            }
+            await self.client.configure(BackendEndpoint(baseURL: url))
+            if !password.isEmpty { try await self.client.authenticate(password: password) }
+            try await self.reload()
+        }
+    }
+
+    public func reload(groupID: Int? = nil) async throws {
+        let requestedGroupID = groupID ?? selectedGroupID
+        var payload: [String: JSONValue] = [:]
+        if let requestedGroupID { payload["groupId"] = .number(Double(requestedGroupID)) }
+        let value = try await client.call(.load_app_data, payload: .object(payload))
+        let snapshot = WorkspaceSnapshot(value)
+        self.snapshot = snapshot
+        selectedGroupID = snapshot.activeGroupID
+        serviceDescription = snapshot.statusMessage.isEmpty ? "已连接" : snapshot.statusMessage
+    }
+
+    public func selectGroup(_ id: Int?) async {
+        await perform { try await self.reload(groupID: id) }
+    }
+
+    public func generate() async {
+        await perform {
+            var payload: [String: JSONValue] = [
+                "rule": .object([
+                    "count": .number(Double(self.generationCount)),
+                    "allowRepeat": .bool(self.allowRepeat),
+                    "seed": .string(self.randomSeed),
+                    "filters": .object(["tags": .array([]), "itemTypes": .array([]), "groupIds": .array([])]),
+                    "fairness": .object([:]),
+                ]),
+                "previous": .object(["selectedItemIds": .array([]), "selectedUniqueKeys": .array([])]),
+                "recentHistoryLimit": .number(0),
+            ]
+            if let groupID = self.selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
+            let result = try await self.client.call(.generate_random_selection, payload: .object(payload))
+            self.generationValues = result["values"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        }
+    }
+
+    public func createGroup(name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        await mutate(.create_group, payload: .object(["name": .string(trimmed), "categoryId": .null]))
+    }
+
+    public func addMaterials(_ text: String) async {
+        guard let groupID = selectedGroupID else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        await mutate(.add_items, payload: .object([
+            "groupId": .number(Double(groupID)),
+            "rawText": .string(trimmed),
+            "autoDeduplicate": .bool(true),
+            "requestId": .string(UUID().uuidString.lowercased()),
+        ]))
+    }
+
+    public func updateMaterial(_ item: MaterialItem, value: String, enabled: Bool, weight: Double) async {
+        await mutate(.update_item, payload: .object([
+            "id": .number(Double(item.id)),
+            "value": .string(value),
+            "enabled": .bool(enabled),
+            "weight": .number(weight),
+        ]))
+    }
+
+    public func deleteMaterial(_ item: MaterialItem) async {
+        var payload: [String: JSONValue] = ["id": .number(Double(item.id))]
+        if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
+        await mutate(.delete_item, payload: .object(payload))
+    }
+
+    public func toggleFavorite(_ history: GenerationHistory) async {
+        var payload: [String: JSONValue] = [
+            "id": .number(Double(history.id)),
+            "favorite": .bool(!history.favorite),
+        ]
+        if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
+        await mutate(.toggle_history_favorite, payload: .object(payload))
+    }
+
+    public func rate(_ review: MemoryReview, rating: String) async {
+        var payload: [String: JSONValue] = [
+            "id": .number(Double(review.id)),
+            "rating": .string(rating),
+            "requestId": .string(UUID().uuidString.lowercased()),
+        ]
+        if let groupID = review.groupID { payload["groupId"] = .number(Double(groupID)) }
+        await mutate(.rate_memory_review, payload: .object(payload))
+    }
+
+    public func loadImports() async {
+        await perform {
+            let result = try await self.client.call(.list_import_sessions, payload: .object(["limit": .number(80), "searchTerm": .string("")]))
+            let values = result.arrayValue ?? result["items"]?.arrayValue ?? []
+            self.importSessions = values.map(ImportSession.init)
+        }
+    }
+
+    public func loadBackgrounds() async {
+        await perform {
+            let result = try await self.client.call(.list_background_assets, payload: .object([
+                "searchTerm": .string(""),
+                "statusFilter": .string("all"),
+                "motionFilter": .string("all"),
+                "sortMode": .string("updated_desc"),
+                "limit": .number(200),
+                "offset": .number(0),
+            ]))
+            self.backgrounds = (result["items"]?.arrayValue ?? []).map(BackgroundAsset.init)
+        }
+    }
+
+    public func importPlainText(_ text: String) async {
+        await addMaterials(text)
+    }
+
+    public func uploadBackground(data: Data, fileName: String, mimeType: String) async {
+        await perform {
+            _ = try await self.client.call(.upload_background_asset, payload: .object([
+                "image": .object([
+                    "fileName": .string(fileName),
+                    "mimeType": .string(mimeType),
+                    "dataBase64": .string(data.base64EncodedString()),
+                ]),
+                "enabled": .bool(true),
+                "weight": .number(1),
+                "motionPreset": .string("soft"),
+                "tags": .array([]),
+            ]))
+            await self.loadBackgrounds()
+        }
+    }
+
+    public func saveSetting(key: String, value: JSONValue) async {
+        var settings = snapshot.settings
+        settings[key] = value
+        await perform {
+            let data = try await self.client.call(.save_app_settings, payload: .object(["settings": .object(settings)]))
+            self.snapshot = WorkspaceSnapshot(data)
+            self.selectedGroupID = self.snapshot.activeGroupID
+        }
+    }
+
+    public func dismissError() { errorMessage = "" }
+
+    private func mutate(_ command: BackendCommand, payload: JSONValue) async {
+        await perform {
+            let result = try await self.client.call(command, payload: payload)
+            if let data = result["data"] {
+                self.snapshot = WorkspaceSnapshot(data)
+                self.selectedGroupID = self.snapshot.activeGroupID
+            } else {
+                try await self.reload()
+            }
+        }
+    }
+
+    private func perform(_ operation: @escaping @MainActor () async throws -> Void) async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            try await operation()
+            errorMessage = ""
+        } catch {
+            errorMessage = error.localizedDescription
+            if serviceDescription == "正在连接…" { serviceDescription = "连接失败" }
+        }
+    }
+}

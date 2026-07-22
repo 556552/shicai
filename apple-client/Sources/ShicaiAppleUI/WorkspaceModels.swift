@@ -1,0 +1,194 @@
+import Foundation
+
+public enum WorkspaceSection: String, CaseIterable, Identifiable, Sendable {
+    case generator
+    case materials
+    case history
+    case memory
+    case imports
+    case backgrounds
+    case bazi
+    case settings
+
+    public var id: Self { self }
+
+    public var title: String {
+        switch self {
+        case .generator: return "生成"
+        case .materials: return "素材"
+        case .history: return "历史"
+        case .memory: return "记忆"
+        case .imports: return "导入"
+        case .backgrounds: return "背景"
+        case .bazi: return "八字"
+        case .settings: return "设置"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .generator: return "wand.and.stars"
+        case .materials: return "square.stack.3d.up"
+        case .history: return "clock.arrow.circlepath"
+        case .memory: return "brain.head.profile"
+        case .imports: return "square.and.arrow.down"
+        case .backgrounds: return "photo.on.rectangle.angled"
+        case .bazi: return "calendar"
+        case .settings: return "gearshape"
+        }
+    }
+}
+
+public struct MaterialGroup: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let name: String
+    public let itemCount: Int
+    public let enabledCount: Int
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        name = source.string("name", default: "未命名素材库")
+        itemCount = source.int("itemCount")
+        enabledCount = source.int("enabledCount", default: itemCount)
+    }
+}
+
+public struct MaterialItem: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let groupID: Int
+    public let title: String
+    public let value: String
+    public let type: String
+    public let tags: [String]
+    public let enabled: Bool
+    public let favorite: Bool
+    public let pinned: Bool
+    public let weight: Double
+    public let updatedAt: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        groupID = source.int("groupId")
+        title = source.string("title")
+        self.value = source.string("value")
+        type = source.string("itemType", default: "text")
+        tags = source.array("tags").compactMap(\.stringValue)
+        enabled = source.bool("enabled", default: true)
+        favorite = source.bool("favorite")
+        pinned = source.bool("pinned")
+        weight = source.double("weight", default: 1)
+        updatedAt = source.string("updatedAt")
+    }
+}
+
+public struct GenerationHistory: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let groupName: String
+    public let sourceLabel: String
+    public let preview: String
+    public let count: Int
+    public let favorite: Bool
+    public let createdAt: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        groupName = source.string("groupName")
+        sourceLabel = source.string("sourceLabel")
+        preview = source.string("resultPreview")
+        count = source.int("countRequested")
+        favorite = source.bool("favorite")
+        createdAt = source.string("createdAt")
+    }
+}
+
+public struct MemoryReview: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let groupID: Int?
+    public let groupName: String
+    public let preview: String
+    public let intervalLabel: String
+    public let state: String
+    public let status: String
+    public let effectiveDueAt: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        groupID = source["groupId"]?.intValue
+        groupName = source.string("groupName", default: "全部素材库")
+        preview = source.string("resultPreview")
+        intervalLabel = source.string("intervalLabel")
+        state = source.string("memoryState", default: "learning")
+        status = source.string("status", default: "pending")
+        effectiveDueAt = source.string("effectiveDueAt")
+    }
+}
+
+public struct ImportSession: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let fileName: String
+    public let targetGroupName: String
+    public let status: String
+    public let totalCount: Int
+    public let savedCount: Int
+    public let failedCount: Int
+    public let updatedAt: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        fileName = source.string("sourceFileName", default: "未命名文件")
+        targetGroupName = source.string("targetGroupName")
+        status = source.string("status")
+        totalCount = source.int("totalCount")
+        savedCount = source.int("savedCount")
+        failedCount = source.int("failedCount")
+        updatedAt = source.string("updatedAt")
+    }
+}
+
+public struct BackgroundAsset: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let title: String
+    public let thumbnailPath: String
+    public let imagePath: String
+    public let enabled: Bool
+    public let motionPreset: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        title = source.string("title", default: source.string("fileName", default: "未命名背景"))
+        thumbnailPath = source.string("thumbnailUrl")
+        imagePath = source.string("url")
+        enabled = source.bool("enabled", default: true)
+        motionPreset = source.string("motionPreset", default: "soft")
+    }
+}
+
+public struct WorkspaceSnapshot: Sendable {
+    public var statusMessage = ""
+    public var settings: [String: JSONValue] = [:]
+    public var groups: [MaterialGroup] = []
+    public var activeGroupID: Int?
+    public var materials: [MaterialItem] = []
+    public var history: [GenerationHistory] = []
+    public var dueReviews: [MemoryReview] = []
+    public var upcomingReviews: [MemoryReview] = []
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        statusMessage = source.object("status").string("message")
+        settings = source.object("settings")
+        groups = source.array("groups").map(MaterialGroup.init)
+        activeGroupID = source["activeGroupId"]?.intValue
+        materials = source.array("items").map(MaterialItem.init)
+        history = source.array("history").map(GenerationHistory.init)
+        let memory = source.object("memory")
+        dueReviews = memory.array("dueReviews").map(MemoryReview.init)
+        upcomingReviews = memory.array("upcomingReviews").map(MemoryReview.init)
+    }
+}

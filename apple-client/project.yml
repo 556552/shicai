@@ -1,0 +1,93 @@
+name: ShicaiApple
+options:
+  bundleIdPrefix: com.lishihe
+  deploymentTarget:
+    macOS: "13.0"
+    iOS: "16.0"
+  generateEmptyDirectories: true
+packages:
+  ShicaiApplePackage:
+    path: .
+settings:
+  base:
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
+    SWIFT_VERSION: 5.0
+targets:
+  ShicaiMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/ShicaiMac
+    dependencies:
+      - package: ShicaiApplePackage
+        product: ShicaiAppleUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lishihe.random-token-studio
+        PRODUCT_NAME: 蓍蔡
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 蓍蔡
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: Copyright © 2026
+        CODE_SIGN_ENTITLEMENTS: Configuration/ShicaiMac.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    postCompileScripts:
+      - name: Bundle local data service
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          /usr/bin/env node "$SRCROOT/../scripts/prepare-apple-app-resources.mjs" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/local-service.mjs
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/node-runtime
+    scheme:
+      testTargets:
+        - ShicaiMacTests
+  ShicaiMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/ShicaiMobile
+    dependencies:
+      - package: ShicaiApplePackage
+        product: ShicaiAppleUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lishihe.random-token-studio.mobile
+        PRODUCT_NAME: 蓍蔡
+        TARGETED_DEVICE_FAMILY: 1,2
+        SUPPORTS_MACCATALYST: NO
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 蓍蔡
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: 蓍蔡需要连接您配置的素材数据服务。
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+    scheme:
+      testTargets:
+        - ShicaiMobileTests
+  ShicaiMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/ShicaiAppleUITests
+    dependencies:
+      - package: ShicaiApplePackage
+        product: ShicaiAppleUI
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  ShicaiMobileTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/ShicaiAppleUITests
+    dependencies:
+      - package: ShicaiApplePackage
+        product: ShicaiAppleUI
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES

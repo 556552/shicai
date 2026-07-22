@@ -1,0 +1,504 @@
+import SwiftUI
+import UniformTypeIdentifiers
+#if canImport(PDFKit)
+import PDFKit
+#endif
+
+public struct AppleWorkspaceView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+
+    public init() {}
+
+    public var body: some View {
+        NavigationSplitView {
+            List(WorkspaceSection.allCases, selection: $store.selectedSection) { section in
+                Label(section.title, systemImage: section.systemImage)
+                    .tag(section)
+            }
+            .navigationTitle("蓍蔡")
+            #if os(macOS)
+            .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
+            #endif
+        } detail: {
+            NavigationStack {
+                sectionView
+                    .navigationTitle(store.selectedSection?.title ?? "蓍蔡")
+                    .toolbar { workspaceToolbar }
+            }
+        }
+        .task { await store.start() }
+        .onChange(of: store.selectedSection) { section in
+            Task {
+                if section == .imports { await store.loadImports() }
+                if section == .backgrounds { await store.loadBackgrounds() }
+            }
+        }
+        .alert("操作未完成", isPresented: Binding(
+            get: { !store.errorMessage.isEmpty },
+            set: { if !$0 { store.dismissError() } }
+        )) {
+            Button("好", role: .cancel) { store.dismissError() }
+        } message: {
+            Text(store.errorMessage)
+        }
+    }
+
+    @ViewBuilder
+    private var sectionView: some View {
+        switch store.selectedSection ?? .generator {
+        case .generator: GeneratorView()
+        case .materials: MaterialsView()
+        case .history: HistoryView()
+        case .memory: MemoryView()
+        case .imports: ImportsView()
+        case .backgrounds: BackgroundsView()
+        case .bazi: BaziView()
+        case .settings: SettingsView()
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var workspaceToolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Picker("素材库", selection: Binding(
+                get: { store.selectedGroupID },
+                set: { value in Task { await store.selectGroup(value) } }
+            )) {
+                Text("全部素材库").tag(nil as Int?)
+                ForEach(store.snapshot.groups) { group in
+                    Text(group.name).tag(Optional(group.id))
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(maxWidth: 240)
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            if store.isBusy { ProgressView().controlSize(.small) }
+            Button {
+                Task { try? await store.reload() }
+            } label: {
+                Label("刷新", systemImage: "arrow.clockwise")
+            }
+            .help("刷新当前工作区")
+        }
+    }
+}
+
+private struct GeneratorView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                GroupBox("生成规则") {
+                    Form {
+                        Stepper("数量：\(store.generationCount)", value: $store.generationCount, in: 1...10_000)
+                        Toggle("允许重复", isOn: $store.allowRepeat)
+                        TextField("随机种子（可选）", text: $store.randomSeed)
+                        Button("生成", systemImage: "wand.and.stars") {
+                            Task { await store.generate() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(store.isBusy || store.snapshot.groups.isEmpty)
+                    }
+                    .formStyle(.grouped)
+                }
+
+                GroupBox("结果") {
+                    if store.generationValues.isEmpty {
+                        EmptyState(title: "尚未生成", systemImage: "sparkles", detail: "选择素材库并设置数量，然后开始生成。")
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(store.generationValues.enumerated()), id: \.offset) { index, value in
+                                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                    Text("\(index + 1)").foregroundStyle(.secondary).monospacedDigit()
+                                    Text(value).textSelection(.enabled)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.vertical, 8)
+                                if index < store.generationValues.count - 1 { Divider() }
+                            }
+                        }
+                        .padding(.horizontal, 4)
+                    }
+                }
+            }
+            .padding()
+            .frame(maxWidth: 900, alignment: .topLeading)
+        }
+    }
+}
+
+private struct MaterialsView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @State private var editorItem: MaterialItem?
+    @State private var showingAddItems = false
+    @State private var showingAddGroup = false
+
+    var body: some View {
+        Group {
+            if store.filteredMaterials.isEmpty {
+                EmptyState(title: "没有素材", systemImage: "square.stack.3d.up", detail: "添加文本素材或切换到其他素材库。")
+            } else {
+                List(store.filteredMaterials) { item in
+                    Button { editorItem = item } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                if item.pinned { Image(systemName: "pin.fill").foregroundStyle(.orange) }
+                                if item.favorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
+                                Text(item.title.isEmpty ? item.value : item.title).lineLimit(2)
+                                Spacer()
+                                Text(item.type).foregroundStyle(.secondary).font(.caption)
+                            }
+                            if !item.title.isEmpty { Text(item.value).foregroundStyle(.secondary).lineLimit(2) }
+                            if !item.tags.isEmpty {
+                                Text(item.tags.map { "#\($0)" }.joined(separator: "  "))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("编辑", systemImage: "pencil") { editorItem = item }
+                        Button("移到回收站", systemImage: "trash", role: .destructive) {
+                            Task { await store.deleteMaterial(item) }
+                        }
+                    }
+                }
+            }
+        }
+        .searchable(text: $store.materialSearch, prompt: "搜索素材")
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("新建素材库", systemImage: "folder.badge.plus") { showingAddGroup = true }
+                Button("添加素材", systemImage: "plus") { showingAddItems = true }
+                    .disabled(store.selectedGroupID == nil)
+            }
+        }
+        .sheet(item: $editorItem) { item in MaterialEditor(item: item) }
+        .sheet(isPresented: $showingAddItems) { AddMaterialsSheet() }
+        .sheet(isPresented: $showingAddGroup) { AddGroupSheet() }
+    }
+}
+
+private struct MaterialEditor: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let item: MaterialItem
+    @State private var value: String
+    @State private var enabled: Bool
+    @State private var weight: Double
+
+    init(item: MaterialItem) {
+        self.item = item
+        _value = State(initialValue: item.value)
+        _enabled = State(initialValue: item.enabled)
+        _weight = State(initialValue: item.weight)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextEditor(text: $value).frame(minHeight: 180)
+                Toggle("启用", isOn: $enabled)
+                HStack { Text("权重"); Slider(value: $weight, in: 0...100); Text(weight.formatted(.number.precision(.fractionLength(1)))).monospacedDigit() }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("编辑素材")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        Task { await store.updateMaterial(item, value: value, enabled: enabled, weight: weight); dismiss() }
+                    }.disabled(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .frame(minWidth: 440, minHeight: 360)
+    }
+}
+
+private struct AddMaterialsSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("每行保存为一条素材") { TextEditor(text: $text).frame(minHeight: 220) }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("添加素材")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("添加") { Task { await store.addMaterials(text); dismiss() } }
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .frame(minWidth: 480, minHeight: 380)
+    }
+}
+
+private struct AddGroupSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+
+    var body: some View {
+        NavigationStack {
+            Form { TextField("素材库名称", text: $name) }
+                .formStyle(.grouped)
+                .navigationTitle("新建素材库")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("创建") { Task { await store.createGroup(name: name); dismiss() } }
+                            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+        }
+        .frame(minWidth: 380, minHeight: 180)
+    }
+}
+
+private struct HistoryView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+
+    var body: some View {
+        if store.snapshot.history.isEmpty {
+            EmptyState(title: "没有生成历史", systemImage: "clock.arrow.circlepath", detail: "完成一次生成后，结果会显示在这里。")
+        } else {
+            List(store.snapshot.history) { history in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(history.groupName.isEmpty ? history.sourceLabel : history.groupName).font(.headline)
+                        Spacer()
+                        if history.favorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
+                    }
+                    Text(history.preview).lineLimit(3)
+                    HStack {
+                        Text("\(history.count) 项")
+                        Text(history.createdAt)
+                    }.font(.caption).foregroundStyle(.secondary)
+                }
+                .contextMenu {
+                    Button(history.favorite ? "取消收藏" : "收藏", systemImage: history.favorite ? "star.slash" : "star") {
+                        Task { await store.toggleFavorite(history) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct MemoryView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+
+    var body: some View {
+        if store.snapshot.dueReviews.isEmpty && store.snapshot.upcomingReviews.isEmpty {
+            EmptyState(title: "当前没有复习", systemImage: "brain.head.profile", detail: "启用记忆计划后，到期内容会显示在这里。")
+        } else {
+            List {
+                Section("待复习") {
+                    ForEach(store.snapshot.dueReviews) { review in MemoryReviewRow(review: review) }
+                }
+                Section("即将到期") {
+                    ForEach(store.snapshot.upcomingReviews) { review in MemoryReviewRow(review: review) }
+                }
+            }
+        }
+    }
+}
+
+private struct MemoryReviewRow: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    let review: MemoryReview
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack { Text(review.groupName).font(.headline); Spacer(); Text(review.intervalLabel).foregroundStyle(.secondary) }
+            Text(review.preview).lineLimit(3)
+            if review.status == "pending" {
+                HStack {
+                    Button("重来") { Task { await store.rate(review, rating: "again") } }
+                    Button("困难") { Task { await store.rate(review, rating: "hard") } }
+                    Button("记住") { Task { await store.rate(review, rating: "good") } }.buttonStyle(.borderedProminent)
+                    Button("轻松") { Task { await store.rate(review, rating: "easy") } }
+                }.buttonStyle(.bordered)
+            }
+        }.padding(.vertical, 4)
+    }
+}
+
+private struct ImportsView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @State private var showingImporter = false
+
+    var body: some View {
+        Group {
+            if store.importSessions.isEmpty {
+                EmptyState(title: "没有导入任务", systemImage: "square.and.arrow.down", detail: "选择文本、Markdown 或 PDF 文件导入当前素材库。")
+            } else {
+                List(store.importSessions) { session in
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack { Text(session.fileName).font(.headline); Spacer(); Text(session.status).foregroundStyle(.secondary) }
+                        ProgressView(value: Double(session.savedCount), total: Double(max(1, session.totalCount)))
+                        Text("已保存 \(session.savedCount) / \(session.totalCount)，失败 \(session.failedCount)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }.padding(.vertical, 4)
+                }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("导入文件", systemImage: "square.and.arrow.down") { showingImporter = true }
+                    .disabled(store.selectedGroupID == nil)
+            }
+        }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.plainText, .commaSeparatedText, .pdf], allowsMultipleSelection: false) { result in
+            Task {
+                guard case .success(let urls) = result, let url = urls.first else { return }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                if url.pathExtension.lowercased() == "pdf" {
+                    #if canImport(PDFKit)
+                    await store.importPlainText(PDFDocument(url: url)?.string ?? "")
+                    #endif
+                } else if let text = try? String(contentsOf: url, encoding: .utf8) {
+                    await store.importPlainText(text)
+                }
+            }
+        }
+    }
+}
+
+private struct BackgroundsView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @State private var showingImporter = false
+
+    private let columns = [GridItem(.adaptive(minimum: 180), spacing: 16)]
+
+    var body: some View {
+        Group {
+            if store.backgrounds.isEmpty {
+                EmptyState(title: "没有背景", systemImage: "photo.on.rectangle.angled", detail: "添加图片后，可在展示模式中随机或固定使用。")
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 16) {
+                        ForEach(store.backgrounds) { asset in
+                            GroupBox {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 10).fill(.quaternary).aspectRatio(16 / 10, contentMode: .fit)
+                                    Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
+                                }
+                                Text(asset.title).font(.headline).lineLimit(1)
+                                Text(asset.motionPreset).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }.padding()
+                }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("添加背景", systemImage: "photo.badge.plus") { showingImporter = true }
+            }
+        }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
+            Task {
+                guard case .success(let urls) = result, let url = urls.first else { return }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard let data = try? Data(contentsOf: url) else { return }
+                let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "image/jpeg"
+                await store.uploadBackground(data: data, fileName: url.lastPathComponent, mimeType: type)
+            }
+        }
+    }
+}
+
+private struct BaziView: View {
+    @State private var date = Date()
+    @State private var includesTime = true
+
+    private var calendar: Calendar { Calendar(identifier: .chinese) }
+
+    var body: some View {
+        Form {
+            Section("出生时间") {
+                DatePicker("日期", selection: $date, displayedComponents: includesTime ? [.date, .hourAndMinute] : [.date])
+                Toggle("包含时辰", isOn: $includesTime)
+            }
+            Section("历法信息") {
+                LabeledContent("农历年份", value: calendar.component(.year, from: date).formatted())
+                LabeledContent("农历月份", value: calendar.component(.month, from: date).formatted())
+                LabeledContent("农历日期", value: calendar.component(.day, from: date).formatted())
+                LabeledContent("时区", value: TimeZone.current.identifier)
+            }
+            Section {
+                Text("八字排盘以项目的权威历法验收数据为准；原生端在生成完整四柱前不会把系统农历字段伪装成命理结果。")
+                    .foregroundStyle(.secondary)
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+private struct SettingsView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @AppStorage("apple.serviceURL") private var serviceURL = ""
+    @State private var servicePassword = ""
+
+    private var memoryEnabled: Binding<Bool> {
+        Binding(
+            get: { store.snapshot.settings.bool("memoryEnabled") },
+            set: { value in Task { await store.saveSetting(key: "memoryEnabled", value: .bool(value)) } }
+        )
+    }
+
+    var body: some View {
+        Form {
+            Section("状态") {
+                LabeledContent("数据服务", value: store.serviceDescription)
+                LabeledContent("素材库", value: store.snapshot.groups.count.formatted())
+                LabeledContent("当前素材", value: store.snapshot.materials.count.formatted())
+            }
+            Section("生成与记忆") {
+                Toggle("启用记忆计划", isOn: memoryEnabled)
+                Toggle("默认允许重复", isOn: Binding(
+                    get: { store.snapshot.settings.bool("defaultAllowRepeat") },
+                    set: { value in Task { await store.saveSetting(key: "defaultAllowRepeat", value: .bool(value)) } }
+                ))
+            }
+            #if os(iOS)
+            Section("服务连接") {
+                TextField("https://example.com", text: $serviceURL).textContentType(.URL).autocorrectionDisabled()
+                SecureField("访问密码", text: $servicePassword)
+                Button("连接") { Task { await store.connect(baseURL: serviceURL, password: servicePassword) } }
+            }
+            #endif
+        }.formStyle(.grouped)
+    }
+}
+
+private struct EmptyState: View {
+    let title: String
+    let systemImage: String
+    let detail: String
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: systemImage).font(.system(size: 38)).foregroundStyle(.secondary)
+            Text(title).font(.title3).fontWeight(.semibold)
+            Text(detail).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}

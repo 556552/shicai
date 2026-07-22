@@ -1,0 +1,665 @@
+{
+  "version": 1,
+  "transport": {
+    "commandPathTemplate": "/api/{command}",
+    "authenticationHeader": "x-access-token",
+    "requestIdHeader": "x-request-id"
+  },
+  "commands": [
+    {
+      "name": "access_status",
+      "public": true,
+      "retryable": true
+    },
+    {
+      "name": "add_complex_items",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "add_items",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "add_quotes",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "adjust_memory_weights",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "apply_auto_tag_rules",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "apply_config_template",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "archive_group",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "assign_groups_to_category",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "backfill_memory_plans",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "batch_delete_items",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "batch_handle_memory_leeches",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "batch_replace_items",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "batch_update_item_weights",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "batch_update_items",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "bookmark_save",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "cancel_import_session",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "check_import_capacity",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "cleanup_import_session_staging",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "cleanup_import_sessions",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "cleanup_unused_tags",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "clear_group_items",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "clear_history",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "clear_random_stats",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "commit_import_session",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "copy_config_template",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "copy_group",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "create_backup",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "create_group",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "create_import_session",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "create_material_category",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "create_quote_group",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "delete_auto_tag_rule",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "delete_background_asset",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "delete_config_template",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "delete_group",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "delete_history",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "delete_item",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "delete_material_category",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "delete_preset",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "delete_quote",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "delete_quote_group",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "delete_tag",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "enqueue_import_session",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "export_diagnostic_bundle",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "export_memory_reviews",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "export_quote_group",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "export_text_file",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "generate_random_selection",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "get_import_item_asset",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "get_material_detail",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "global_search",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "import_text_file",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "initialize_database",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "issue_api_token",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "list_auto_tag_rules",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "list_background_assets",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "list_import_sessions",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "load_access_audit",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_analytics_report",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_app_data",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_config_templates",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_data_diagnostics",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_history",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_history_detail",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_history_page",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_history_result",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_import_session_detail",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_items_for_groups",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_material_page",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_material_versions",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_memory_timeline",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_open_capabilities",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_operation_journal",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_quote_page",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_random_stats",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_recycle_bin",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_tag_center",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_tag_suggestions",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "local_service_status",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "merge_groups",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "merge_tags",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "move_items",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "move_items_to_new_group",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "pause_import_session",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "pick_background_asset",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "pick_quote_spotlight",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "rate_memory_review",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "record_display_observation",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "record_quote_click",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "rename_group",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "rename_material_category",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "rename_quote_group",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "rename_tag",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "restore_backup",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "restore_material_version",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "restore_recycle_entry",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "retry_failed_import_items",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "retry_import_item",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "revoke_access_sessions",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "rollback_import_session",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "run_media_consistency_check",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_access_mode",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_app_settings",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_auto_tag_rule",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_config_template",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_generation_history",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_group_display_config",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_open_capabilities",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_preset",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_quote_spotlight_preference",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "stage_import_item_asset",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "test_connection",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "test_open_webhook",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "toggle_history_favorite",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "undo_last_memory_review",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "undo_operation",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "update_background_asset",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "update_complex_item",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "update_import_items",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "update_import_session",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "update_import_session_priority",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "update_item",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "update_item_meta",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "update_memory_plan_note",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "update_memory_review_status",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "update_quote",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "update_tag_meta",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "upload_background_asset",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "upsert_import_items",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "verify_access",
+      "public": true,
+      "retryable": false
+    }
+  ]
+}

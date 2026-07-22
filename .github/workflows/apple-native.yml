@@ -1,0 +1,42 @@
+name: Apple Native
+
+on:
+  pull_request:
+    paths:
+      - apple-client/**
+      - scripts/generate-apple-command-contract.mjs
+      - scripts/check-apple-native.mjs
+      - scripts/prepare-apple-app-resources.mjs
+      - shared/apple-command-contract.json
+      - src/contracts/generatedCommands.ts
+  push:
+    branches: [main]
+    paths:
+      - apple-client/**
+      - scripts/generate-apple-command-contract.mjs
+      - scripts/check-apple-native.mjs
+      - scripts/prepare-apple-app-resources.mjs
+      - shared/apple-command-contract.json
+      - src/contracts/generatedCommands.ts
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: brew install xcodegen
+      - run: node scripts/check-apple-native.mjs --require-xcode
+      - run: xcodegen generate
+        working-directory: apple-client
+      - name: Build macOS app
+        run: xcodebuild -project ShicaiApple.xcodeproj -scheme ShicaiMac -configuration Debug -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build
+        working-directory: apple-client
+      - name: Build iPhone and iPad app
+        run: xcodebuild -project ShicaiApple.xcodeproj -scheme ShicaiMobile -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        working-directory: apple-client
