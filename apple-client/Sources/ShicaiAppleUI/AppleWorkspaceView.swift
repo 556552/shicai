@@ -92,6 +92,7 @@ public struct AppleWorkspaceView: View {
 
 private struct GeneratorView: View {
     @EnvironmentObject private var store: WorkspaceStore
+    @State private var showingSavePreset = false
 
     var body: some View {
         ScrollView {
@@ -100,13 +101,30 @@ private struct GeneratorView: View {
                     Form {
                         Stepper("数量：\(store.generationCount)", value: $store.generationCount, in: 1...10_000)
                         Toggle("允许重复", isOn: $store.allowRepeat)
-                        TextField("随机种子（可选）", text: $store.randomSeed)
-                        Button("生成", systemImage: "wand.and.stars") {
-                            Task { await store.generate() }
+                        Picker("输出格式", selection: $store.generationOutputFormat) {
+                            Text("逐行").tag("lines")
+                            Text("逗号").tag("comma")
+                            Text("空格").tag("space")
+                            Text("制表符").tag("tab")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .disabled(store.isBusy || store.snapshot.groups.isEmpty)
+                        Toggle("包含序号", isOn: $store.generationIncludeIndex)
+                        TextField("随机种子（可选）", text: $store.randomSeed)
+                        HStack {
+                            Button("生成", systemImage: "wand.and.stars") {
+                                Task { await store.generate() }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .keyboardShortcut(.return, modifiers: .command)
+                            .disabled(store.isBusy || store.snapshot.groups.isEmpty)
+                            Menu("预设", systemImage: "slider.horizontal.3") {
+                                ForEach(store.snapshot.presets) { preset in
+                                    Button(preset.name) { store.applyPreset(preset) }
+                                    Button("删除 \(preset.name)", systemImage: "trash", role: .destructive) { Task { await store.deletePreset(preset) } }
+                                }
+                                if !store.snapshot.presets.isEmpty { Divider() }
+                                Button("保存当前规则…", systemImage: "plus") { showingSavePreset = true }
+                            }
+                        }
                     }
                     .formStyle(.grouped)
                 }
@@ -127,12 +145,38 @@ private struct GeneratorView: View {
                             }
                         }
                         .padding(.horizontal, 4)
+                        Divider()
+                        HStack {
+                            Spacer()
+                            ShareLink(item: store.formattedGenerationResult) { Label("共享", systemImage: "square.and.arrow.up") }
+                        }.padding(.top, 8)
                     }
                 }
             }
             .padding()
             .frame(maxWidth: 900, alignment: .topLeading)
         }
+        .sheet(isPresented: $showingSavePreset) { SavePresetSheet() }
+    }
+}
+
+private struct SavePresetSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+
+    var body: some View {
+        NavigationStack {
+            Form { TextField("预设名称", text: $name) }
+                .formStyle(.grouped).navigationTitle("保存生成预设")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") { Task { await store.savePreset(name: name); dismiss() } }
+                            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+        }.frame(minWidth: 380, minHeight: 180)
     }
 }
 

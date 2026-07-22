@@ -107,6 +107,25 @@ public struct GenerationHistory: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct GenerationPreset: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let name: String
+    public let countRequested: Int
+    public let allowRepeat: Bool
+    public let outputFormat: String
+    public let includeIndex: Bool
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        name = source.string("name", default: "未命名预设")
+        countRequested = source.int("countRequested", default: 1)
+        allowRepeat = source.bool("allowRepeat", default: true)
+        outputFormat = source.string("outputFormat", default: "lines")
+        includeIndex = source.bool("includeIndex")
+    }
+}
+
 public struct QuoteGroup: Identifiable, Hashable, Sendable {
     public let id: Int
     public let name: String
@@ -215,6 +234,7 @@ public struct WorkspaceSnapshot: Sendable {
     public var activeGroupID: Int?
     public var materials: [MaterialItem] = []
     public var history: [GenerationHistory] = []
+    public var presets: [GenerationPreset] = []
     public var quoteGroups: [QuoteGroup] = []
     public var quoteItems: [QuoteItem] = []
     public var dueReviews: [MemoryReview] = []
@@ -228,6 +248,7 @@ public struct WorkspaceSnapshot: Sendable {
         activeGroupID = source["activeGroupId"]?.intValue
         materials = source.array("items").map(MaterialItem.init)
         history = source.array("history").map(GenerationHistory.init)
+        presets = source.array("presets").map(GenerationPreset.init)
         quoteGroups = source.array("quoteGroups").map(QuoteGroup.init)
         quoteItems = source.array("quoteItems").map(QuoteItem.init)
         let memory = source.object("memory")

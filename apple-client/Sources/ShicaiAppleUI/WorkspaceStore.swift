@@ -16,6 +16,8 @@ public final class WorkspaceStore: ObservableObject {
     @Published public var generationCount = 1
     @Published public var allowRepeat = false
     @Published public var randomSeed = ""
+    @Published public var generationOutputFormat = "lines"
+    @Published public var generationIncludeIndex = false
     @Published public var materialSearch = ""
     @Published public var quoteSearch = ""
     @Published public var selectedQuoteGroupID: Int?
@@ -36,6 +38,20 @@ public final class WorkspaceStore: ObservableObject {
                 || $0.value.localizedStandardContains(query)
                 || $0.tags.contains(where: { $0.localizedStandardContains(query) })
         }
+    }
+
+    public var formattedGenerationResult: String {
+        let values = generationIncludeIndex
+            ? generationValues.enumerated().map { "\($0.offset + 1). \($0.element)" }
+            : generationValues
+        let separator: String
+        switch generationOutputFormat {
+        case "comma": separator = "，"
+        case "space": separator = " "
+        case "tab": separator = "\t"
+        default: separator = "\n"
+        }
+        return values.joined(separator: separator)
     }
 
     public func start() async {
@@ -105,11 +121,20 @@ public final class WorkspaceStore: ObservableObject {
                 "sourceLabel": .string(groupName),
                 "countRequested": .number(Double(self.generationCount)),
                 "allowRepeat": .bool(self.allowRepeat),
-                "outputFormat": .string("lines"),
-                "includeIndex": .bool(false),
-                "result": .string(self.generationValues.joined(separator: "\n")),
+                "outputFormat": .string(self.generationOutputFormat),
+                "includeIndex": .bool(self.generationIncludeIndex),
+                "result": .string(self.formattedGenerationResult),
                 "resultItemIds": .array(result["itemIds"]?.arrayValue ?? []),
                 "favorite": .bool(false),
+                "ruleSnapshot": .object([
+                    "countRequested": .number(Double(self.generationCount)),
+                    "allowRepeat": .bool(self.allowRepeat),
+                    "includeIndex": .bool(self.generationIncludeIndex),
+                    "outputFormat": .string(self.generationOutputFormat),
+                    "randomSeed": .string(self.randomSeed),
+                    "label": .string("Apple 原生生成"),
+                    "summary": .string("\(self.generationCount) 项"),
+                ]),
             ]
             if let groupID = self.selectedGroupID { historyPayload["groupId"] = .number(Double(groupID)) }
             let saved = try await self.client.call(.save_generation_history, payload: .object(historyPayload))
@@ -118,6 +143,35 @@ public final class WorkspaceStore: ObservableObject {
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
         }
+    }
+
+    public func applyPreset(_ preset: GenerationPreset) {
+        generationCount = preset.countRequested
+        allowRepeat = preset.allowRepeat
+        generationOutputFormat = preset.outputFormat
+        generationIncludeIndex = preset.includeIndex
+    }
+
+    public func savePreset(name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var payload: [String: JSONValue] = [
+            "name": .string(trimmed),
+            "countRequested": .number(Double(generationCount)),
+            "allowRepeat": .bool(allowRepeat),
+            "outputFormat": .string(generationOutputFormat),
+            "outputTemplate": .string(""),
+            "includeIndex": .bool(generationIncludeIndex),
+            "sourceScope": .null,
+        ]
+        if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
+        await mutate(.save_preset, payload: .object(payload))
+    }
+
+    public func deletePreset(_ preset: GenerationPreset) async {
+        var payload: [String: JSONValue] = ["id": .number(Double(preset.id))]
+        if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
+        await mutate(.delete_preset, payload: .object(payload))
     }
 
     public func createGroup(name: String) async {
