@@ -238,10 +238,20 @@ public struct ImportSession: Identifiable, Hashable, Sendable {
     public let fileName: String
     public let targetGroupName: String
     public let status: String
+    public let sourceType: String
+    public let sourceFileSize: Int
+    public let priority: Int
+    public let retryCount: Int
     public let totalCount: Int
+    public let preparedCount: Int
+    public let uploadedCount: Int
     public let savedCount: Int
+    public let skippedCount: Int
     public let failedCount: Int
+    public let errorMessage: String
+    public let createdAt: String
     public let updatedAt: String
+    public let items: [ImportItem]
 
     init(_ value: JSONValue) {
         let source = value.objectValue ?? [:]
@@ -249,9 +259,48 @@ public struct ImportSession: Identifiable, Hashable, Sendable {
         fileName = source.string("sourceFileName", default: "未命名文件")
         targetGroupName = source.string("targetGroupName")
         status = source.string("status")
+        sourceType = source.string("sourceType", default: "document")
+        sourceFileSize = source.int("sourceFileSize")
+        priority = source.int("priority")
+        retryCount = source.int("retryCount")
         totalCount = source.int("totalCount")
+        preparedCount = source.int("preparedCount")
+        uploadedCount = source.int("uploadedCount")
         savedCount = source.int("savedCount")
+        skippedCount = source.int("skippedCount")
         failedCount = source.int("failedCount")
+        errorMessage = source.string("errorMessage")
+        createdAt = source.string("createdAt")
+        updatedAt = source.string("updatedAt")
+        items = source.array("items").map(ImportItem.init)
+    }
+}
+
+public struct ImportItem: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let sessionID: Int
+    public let clientItemID: String
+    public let status: String
+    public let itemType: String
+    public let title: String
+    public let textPreview: String
+    public let materialItemID: Int?
+    public let errorMessage: String
+    public let retryCount: Int
+    public let updatedAt: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        sessionID = source.int("sessionId")
+        clientItemID = source.string("clientItemId")
+        status = source.string("status")
+        itemType = source.string("itemType", default: "text")
+        title = source.string("title")
+        textPreview = source.string("textPreview")
+        materialItemID = source["materialItemId"]?.intValue
+        errorMessage = source.string("errorMessage")
+        retryCount = source.int("retryCount")
         updatedAt = source.string("updatedAt")
     }
 }

@@ -100,6 +100,28 @@ public actor BackendClient {
         return data
     }
 
+    public func restoreBackupArchive(_ data: Data) async throws -> JSONValue {
+        guard let endpoint else { throw BackendClientError.unconfigured }
+        let requestID = UUID().uuidString.lowercased()
+        var request = URLRequest(url: endpoint.baseURL.appendingPathComponent("api/restore_backup_zip"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 180
+        request.setValue("application/zip", forHTTPHeaderField: "content-type")
+        request.setValue(requestID, forHTTPHeaderField: "x-request-id")
+        if let token = endpoint.accessToken, !token.isEmpty {
+            request.setValue(token, forHTTPHeaderField: "x-access-token")
+        }
+        let (responseData, response) = try await session.upload(for: request, from: data)
+        guard let http = response as? HTTPURLResponse else { throw BackendClientError.invalidResponse }
+        let decoded = try? decoder.decode(JSONValue.self, from: responseData)
+        guard (200..<300).contains(http.statusCode) else {
+            let message = decoded?["error"]?.stringValue ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
+            let responseID = http.value(forHTTPHeaderField: "x-request-id") ?? decoded?["requestId"]?.stringValue ?? requestID
+            throw BackendClientError.rejected(status: http.statusCode, message: message, requestID: responseID)
+        }
+        return decoded ?? .null
+    }
+
     private func request(_ command: BackendCommand, payload: JSONValue, endpoint: BackendEndpoint) async throws -> JSONValue {
         let requestID = UUID().uuidString.lowercased()
         var request = URLRequest(url: endpoint.baseURL.appendingPathComponent("api/\(command.rawValue)"))

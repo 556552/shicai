@@ -36,6 +36,12 @@ for (const command of ['rename_group', 'copy_group', 'archive_group', 'delete_gr
 for (const command of ['load_quote_page', 'rename_quote_group', 'delete_quote_group', 'export_quote_group', 'load_memory_timeline', 'update_memory_review_status', 'undo_last_memory_review', 'update_memory_plan_note', 'export_memory_reviews', 'backfill_memory_plans', 'adjust_memory_weights', 'batch_handle_memory_leeches']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 语录或记忆管理缺少后端能力：${command}`)
 }
+for (const command of ['check_import_capacity', 'load_import_session_detail', 'update_import_session_priority', 'retry_import_item', 'cleanup_import_session_staging', 'cleanup_import_sessions']) {
+  if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 导入任务管理缺少后端能力：${command}`)
+}
+for (const required of ['restoreBackupArchive', 'api/restore_backup_zip', 'prepareDiagnosticBundle', '.export_diagnostic_bundle']) {
+  if (!swiftSource.includes(required)) throw new Error(`Apple 备份恢复或诊断导出缺少：${required}`)
+}
 if (swiftSource.includes('standardOutput = Pipe()') || swiftSource.includes('standardError = Pipe()')) {
   throw new Error('Apple sidecar 不得把日志写入无人消费的 Pipe')
 }

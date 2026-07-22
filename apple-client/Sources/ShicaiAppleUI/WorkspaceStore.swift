@@ -8,11 +8,13 @@ public final class WorkspaceStore: ObservableObject {
     @Published public internal(set) var snapshot = WorkspaceSnapshot(.emptyObject)
     @Published public private(set) var generationValues: [String] = []
     @Published public internal(set) var importSessions: [ImportSession] = []
+    @Published public private(set) var importDetail: ImportSession?
     @Published public internal(set) var backgrounds: [BackgroundAsset] = []
     @Published public internal(set) var backgroundImageData: [Int: Data] = [:]
     @Published public private(set) var globalSearchGroups: [GlobalSearchGroup] = []
     @Published public private(set) var recycleEntries: [RecycleEntry] = []
     @Published public private(set) var diagnosticsReport = ""
+    @Published public private(set) var diagnosticBundle: ExportedTextFile?
     @Published public private(set) var backupArchiveData: Data?
     @Published public private(set) var materialVersions: [MaterialVersion] = []
     @Published public private(set) var memoryTimeline: [MemoryReview] = []
@@ -606,6 +608,12 @@ public final class WorkspaceStore: ObservableObject {
             return
         }
         await perform {
+            let capacity = try await self.client.call(.check_import_capacity, payload: .object([
+                "estimatedBytes": .number(Double(max(sourceData.count, text.utf8.count))),
+            ]))
+            if capacity["ok"]?.boolValue == false {
+                throw WorkspaceOperationError(capacity["warning"]?.stringValue ?? "服务端可用空间不足，无法开始导入")
+            }
             let sessionKey = "apple-\(UUID().uuidString.lowercased())"
             let digest = SHA256.hash(data: sourceData).map { String(format: "%02x", $0) }.joined()
             let session = try await self.client.call(.create_import_session, payload: .object([
@@ -680,6 +688,52 @@ public final class WorkspaceStore: ObservableObject {
         await runImportAction(.rollback_import_session, session: session)
     }
 
+    public func loadImportDetail(_ session: ImportSession) async {
+        importDetail = nil
+        await refreshImportDetail(sessionID: session.id)
+    }
+
+    public func updateImportPriority(_ session: ImportSession, priority: Int) async {
+        await perform {
+            _ = try await self.client.call(.update_import_session_priority, payload: .object([
+                "sessionId": .number(Double(session.id)),
+                "priority": .number(Double(priority)),
+            ]))
+            try await self.refreshImportState(sessionID: session.id)
+        }
+    }
+
+    public func retryImportItem(_ item: ImportItem, session: ImportSession) async {
+        await perform {
+            _ = try await self.client.call(.retry_import_item, payload: .object([
+                "sessionId": .number(Double(session.id)),
+                "itemId": .number(Double(item.id)),
+            ]))
+            try await self.refreshImportState(sessionID: session.id)
+            try await self.reload()
+        }
+    }
+
+    public func cleanupImportStaging(_ session: ImportSession) async {
+        await perform {
+            _ = try await self.client.call(.cleanup_import_session_staging, payload: .object([
+                "sessionId": .number(Double(session.id)),
+            ]))
+            try await self.refreshImportState(sessionID: session.id)
+        }
+    }
+
+    public func cleanupFinishedImports() async {
+        await perform {
+            _ = try await self.client.call(.cleanup_import_sessions, payload: .object([
+                "statuses": .array([.string("completed"), .string("rolled_back")]),
+                "includeStaging": .bool(true),
+            ]))
+            self.importDetail = nil
+            self.importSessions = try await self.fetchImports()
+        }
+    }
+
     public func uploadBackground(data: Data, fileName: String, mimeType: String) async {
         await perform {
             _ = try await self.client.call(.upload_background_asset, payload: .object([
@@ -728,6 +782,25 @@ public final class WorkspaceStore: ObservableObject {
     public func prepareBackupArchive() async {
         await perform {
             self.backupArchiveData = try await self.client.resourceData(path: "/api/download_backup_zip")
+        }
+    }
+
+    public func restoreBackupArchive(_ data: Data) async {
+        await perform {
+            let result = try await self.client.restoreBackupArchive(data)
+            guard let restored = result["data"] else { throw BackendClientError.invalidResponse }
+            self.snapshot = WorkspaceSnapshot(restored)
+            self.selectedGroupID = self.snapshot.activeGroupID
+            self.selectedQuoteGroupID = self.snapshot.quoteGroups.first?.id
+            self.importSessions = try await self.fetchImports()
+            try await self.refreshBackgrounds()
+        }
+    }
+
+    public func prepareDiagnosticBundle() async {
+        await perform {
+            let result = try await self.client.call(.export_diagnostic_bundle)
+            self.diagnosticBundle = ExportedTextFile(result, defaultFileName: "random-token-diagnostic.json")
         }
     }
 
@@ -824,9 +897,26 @@ public final class WorkspaceStore: ObservableObject {
     private func runImportAction(_ command: BackendCommand, session: ImportSession) async {
         await perform {
             _ = try await self.client.call(command, payload: .object(["sessionId": .number(Double(session.id))]))
-            self.importSessions = try await self.fetchImports()
+            try await self.refreshImportState(sessionID: session.id)
             try await self.reload()
         }
+    }
+
+    private func refreshImportDetail(sessionID: Int) async {
+        await perform {
+            let result = try await self.client.call(.load_import_session_detail, payload: .object([
+                "id": .number(Double(sessionID)),
+            ]))
+            self.importDetail = ImportSession(result)
+        }
+    }
+
+    private func refreshImportState(sessionID: Int) async throws {
+        importSessions = try await fetchImports()
+        let result = try await client.call(.load_import_session_detail, payload: .object([
+            "id": .number(Double(sessionID)),
+        ]))
+        importDetail = ImportSession(result)
     }
 
     private func refreshBackgrounds() async throws {
@@ -868,4 +958,12 @@ public final class WorkspaceStore: ObservableObject {
             if serviceDescription == "正在连接…" { serviceDescription = "连接失败" }
         }
     }
+}
+
+private struct WorkspaceOperationError: LocalizedError {
+    let message: String
+
+    init(_ message: String) { self.message = message }
+
+    var errorDescription: String? { message }
 }

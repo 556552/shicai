@@ -792,6 +792,8 @@ private struct MemoryReviewRow: View {
 private struct ImportsView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @State private var showingImporter = false
+    @State private var selectedSession: ImportSession?
+    @State private var confirmingCleanup = false
 
     var body: some View {
         Group {
@@ -799,19 +801,20 @@ private struct ImportsView: View {
                 EmptyState(title: "没有导入任务", systemImage: "square.and.arrow.down", detail: "选择文本、Markdown 或 PDF 文件导入当前素材库。")
             } else {
                 List(store.importSessions) { session in
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack { Text(session.fileName).font(.headline); Spacer(); Text(session.status).foregroundStyle(.secondary) }
-                        ProgressView(value: Double(session.savedCount), total: Double(max(1, session.totalCount)))
-                        Text("已保存 \(session.savedCount) / \(session.totalCount)，失败 \(session.failedCount)")
-                            .font(.caption).foregroundStyle(.secondary)
+                    Button {
+                        selectedSession = session
+                    } label: {
+                        ImportSessionRow(session: session)
                     }
-                    .padding(.vertical, 4)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("查看导入任务 \(session.fileName)")
                     .contextMenu {
+                        Button("查看详情", systemImage: "info.circle") { selectedSession = session }
                         if ["queued", "running"].contains(session.status) {
                             Button("暂停", systemImage: "pause") { Task { await store.pauseImport(session) } }
                             Button("取消", systemImage: "xmark", role: .destructive) { Task { await store.cancelImport(session) } }
                         }
-                        if session.status == "failed" {
+                        if ["failed", "paused", "cancelled"].contains(session.status), session.failedCount > 0 {
                             Button("重试失败项", systemImage: "arrow.clockwise") { Task { await store.retryImport(session) } }
                         }
                         if session.status == "completed" {
@@ -822,10 +825,21 @@ private struct ImportsView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("清理已结束任务", systemImage: "trash") { confirmingCleanup = true }
+                    .disabled(!store.importSessions.contains { ["completed", "rolled_back"].contains($0.status) })
                 Button("导入文件", systemImage: "square.and.arrow.down") { showingImporter = true }
                     .disabled(store.selectedGroupID == nil)
             }
+        }
+        .sheet(item: $selectedSession) { session in
+            ImportDetailView(session: session)
+        }
+        .confirmationDialog("清理已结束的导入任务？", isPresented: $confirmingCleanup, titleVisibility: .visible) {
+            Button("清理任务与暂存文件", role: .destructive) { Task { await store.cleanupFinishedImports() } }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("只会移除已完成或已回滚的任务记录及暂存文件，不会删除已经导入的素材。")
         }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.plainText, .commaSeparatedText, .pdf], allowsMultipleSelection: false) { result in
             Task {
@@ -843,6 +857,176 @@ private struct ImportsView: View {
                 }
             }
         }
+    }
+}
+
+private struct ImportSessionRow: View {
+    let session: ImportSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text(session.fileName).font(.headline).lineLimit(1)
+                Spacer()
+                Text(importStatusLabel(session.status))
+                    .font(.caption).foregroundStyle(session.status == "failed" ? Color.red : Color.secondary)
+            }
+            ProgressView(value: Double(session.savedCount + session.skippedCount), total: Double(max(1, session.totalCount)))
+            HStack {
+                Text("已保存 \(session.savedCount) / \(session.totalCount)，失败 \(session.failedCount)")
+                Spacer()
+                if session.priority != 0 { Text("优先级 \(session.priority)") }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+private struct ImportDetailView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let session: ImportSession
+    @State private var priority: Int
+
+    init(session: ImportSession) {
+        self.session = session
+        _priority = State(initialValue: session.priority)
+    }
+
+    private var current: ImportSession {
+        if let detail = store.importDetail, detail.id == session.id { return detail }
+        return session
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("任务") {
+                    LabeledContent("状态", value: importStatusLabel(current.status))
+                    LabeledContent("目标素材库", value: current.targetGroupName.isEmpty ? "—" : current.targetGroupName)
+                    LabeledContent("来源", value: current.sourceType.uppercased())
+                    LabeledContent("文件大小", value: ByteCountFormatter.string(fromByteCount: Int64(current.sourceFileSize), countStyle: .file))
+                    LabeledContent("更新时间", value: current.updatedAt)
+                    ProgressView(value: Double(current.savedCount + current.skippedCount), total: Double(max(1, current.totalCount)))
+                    Text("准备 \(current.preparedCount) · 上传 \(current.uploadedCount) · 保存 \(current.savedCount) · 跳过 \(current.skippedCount) · 失败 \(current.failedCount)")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !current.errorMessage.isEmpty {
+                        Label(current.errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red).textSelection(.enabled)
+                    }
+                }
+                if !["completed", "rolled_back"].contains(current.status) {
+                    Section("队列调度") {
+                        Stepper("优先级：\(priority)", value: $priority, in: -20...20)
+                        Text("数值越高越早执行；相同优先级按进入队列的时间排序。")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button("应用优先级") { Task { await store.updateImportPriority(current, priority: priority) } }
+                            .disabled(priority == current.priority || store.isBusy)
+                    }
+                }
+                Section("任务操作") {
+                    if ["pending", "preparing", "queued", "running"].contains(current.status) {
+                        Button("暂停任务", systemImage: "pause") { Task { await store.pauseImport(current) } }
+                        Button("取消任务", systemImage: "xmark", role: .destructive) { Task { await store.cancelImport(current) } }
+                    }
+                    if ["failed", "paused", "cancelled"].contains(current.status), current.failedCount > 0 {
+                        Button("重试全部失败项", systemImage: "arrow.clockwise") { Task { await store.retryImport(current) } }
+                    }
+                    if current.status == "completed" {
+                        Button("回滚已导入素材", systemImage: "arrow.uturn.backward", role: .destructive) { Task { await store.rollbackImport(current) } }
+                    }
+                    if ["completed", "rolled_back"].contains(current.status) {
+                        Button("清理暂存文件", systemImage: "trash") { Task { await store.cleanupImportStaging(current) } }
+                    }
+                }
+                Section("导入明细（\(current.items.count)）") {
+                    if store.importDetail == nil {
+                        ProgressView().frame(maxWidth: .infinity)
+                    } else if current.items.isEmpty {
+                        Text("没有导入明细").foregroundStyle(.secondary)
+                    } else {
+                        ForEach(current.items) { item in
+                            ImportItemRow(item: item, session: current)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(current.fileName)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("刷新", systemImage: "arrow.clockwise") { Task { await store.loadImportDetail(current) } }
+                }
+            }
+            .task(id: session.id) { await store.loadImportDetail(session) }
+            .onChange(of: store.importDetail?.priority) { newPriority in
+                if let newPriority { priority = newPriority }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 720, minHeight: 600)
+        #endif
+    }
+}
+
+private struct ImportItemRow: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    let item: ImportItem
+    let session: ImportSession
+
+    private var title: String {
+        if !item.title.isEmpty { return item.title }
+        if !item.textPreview.isEmpty { return item.textPreview }
+        return "导入项 #\(item.id)"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(title).font(.headline).lineLimit(1)
+                Spacer()
+                Text(importStatusLabel(item.status)).font(.caption).foregroundStyle(item.status == "failed" ? Color.red : Color.secondary)
+            }
+            if !item.textPreview.isEmpty, item.textPreview != item.title {
+                Text(item.textPreview).lineLimit(2).foregroundStyle(.secondary)
+            }
+            if !item.errorMessage.isEmpty {
+                Text(item.errorMessage).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+            }
+            HStack {
+                if let materialItemID = item.materialItemID { Text("素材 #\(materialItemID)") }
+                if item.retryCount > 0 { Text("已重试 \(item.retryCount) 次") }
+                Spacer()
+                if item.status == "failed", ["failed", "paused", "cancelled"].contains(session.status) {
+                    Button("重试此项") { Task { await store.retryImportItem(item, session: session) } }
+                        .buttonStyle(.borderless)
+                }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 3)
+    }
+}
+
+private func importStatusLabel(_ status: String) -> String {
+    switch status {
+    case "pending": return "等待准备"
+    case "preparing": return "正在准备"
+    case "queued": return "队列中"
+    case "running": return "正在导入"
+    case "paused": return "已暂停"
+    case "cancelled": return "已取消"
+    case "failed": return "失败"
+    case "completed": return "已完成"
+    case "rolled_back": return "已回滚"
+    case "draft": return "草稿"
+    case "rendered": return "已渲染"
+    case "compressed": return "已压缩"
+    case "uploaded": return "已上传"
+    case "saved": return "已保存"
+    case "skipped": return "已跳过"
+    default: return status
     }
 }
 
@@ -1026,6 +1210,10 @@ private struct SettingsView: View {
     @State private var showingGovernance = false
     @State private var exportingBackup = false
     @State private var backupDocument: BackupArchiveDocument?
+    @State private var showingBackupImporter = false
+    @State private var confirmingBackupRestore = false
+    @State private var pendingBackupData: Data?
+    @State private var pendingBackupName = ""
     @State private var desiredRetention = 0.9
 
     private var memoryEnabled: Binding<Bool> {
@@ -1083,6 +1271,9 @@ private struct SettingsView: View {
                         }
                     }
                 }
+                Button("恢复 ZIP 备份", systemImage: "externaldrive.badge.arrow.down") {
+                    showingBackupImporter = true
+                }
                 Button("诊断与回收站", systemImage: "stethoscope") {
                     showingGovernance = true
                     Task { await store.loadGovernance() }
@@ -1111,6 +1302,25 @@ private struct SettingsView: View {
             contentType: .zip,
             defaultFilename: "shicai-backup"
         ) { _ in backupDocument = nil }
+        .fileImporter(isPresented: $showingBackupImporter, allowedContentTypes: [.zip], allowsMultipleSelection: false) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url), !data.isEmpty else { return }
+            pendingBackupData = data
+            pendingBackupName = url.lastPathComponent
+            confirmingBackupRestore = true
+        }
+        .confirmationDialog("恢复“\(pendingBackupName)”？", isPresented: $confirmingBackupRestore, titleVisibility: .visible) {
+            Button("恢复并替换现有数据", role: .destructive) {
+                guard let data = pendingBackupData else { return }
+                pendingBackupData = nil
+                Task { await store.restoreBackupArchive(data) }
+            }
+            Button("取消", role: .cancel) { pendingBackupData = nil }
+        } message: {
+            Text("恢复会替换当前素材、语录、历史、记忆计划、背景和设置。操作会记录在服务端操作日志中，可按服务端策略撤销。")
+        }
     }
 }
 
@@ -1145,6 +1355,9 @@ private var appVersionDescription: String {
 private struct GovernanceView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dismiss) private var dismiss
+    @State private var diagnosticDocument: DiagnosticBundleDocument?
+    @State private var diagnosticFileName = "random-token-diagnostic"
+    @State private var exportingDiagnostic = false
 
     var body: some View {
         NavigationStack {
@@ -1170,12 +1383,45 @@ private struct GovernanceView: View {
             .navigationTitle("数据治理")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) { Button("刷新") { Task { await store.loadGovernance() } } }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("导出诊断包", systemImage: "square.and.arrow.up") {
+                        Task {
+                            await store.prepareDiagnosticBundle()
+                            if let bundle = store.diagnosticBundle {
+                                diagnosticDocument = DiagnosticBundleDocument(content: bundle.content)
+                                diagnosticFileName = URL(fileURLWithPath: bundle.fileName).deletingPathExtension().lastPathComponent
+                                exportingDiagnostic = true
+                            }
+                        }
+                    }
+                    Button("刷新") { Task { await store.loadGovernance() } }
+                }
             }
         }
+        .fileExporter(
+            isPresented: $exportingDiagnostic,
+            document: diagnosticDocument,
+            contentType: .json,
+            defaultFilename: diagnosticFileName
+        ) { _ in diagnosticDocument = nil }
         #if os(macOS)
         .frame(minWidth: 720, minHeight: 560)
         #endif
+    }
+}
+
+private struct DiagnosticBundleDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    let content: String
+
+    init(content: String) { self.content = content }
+
+    init(configuration: ReadConfiguration) throws {
+        content = String(data: configuration.file.regularFileContents ?? Data(), encoding: .utf8) ?? ""
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(content.utf8))
     }
 }
 

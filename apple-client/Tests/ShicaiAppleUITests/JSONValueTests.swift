@@ -56,6 +56,27 @@ final class JSONValueTests: XCTestCase {
         XCTAssertEqual(exported.content, "a,b")
     }
 
+    func testImportSessionDetailProjection() {
+        let session = ImportSession(.object([
+            "id": .number(18), "sourceFileName": .string("library.md"), "sourceType": .string("markdown"),
+            "status": .string("failed"), "priority": .number(6), "totalCount": .number(2),
+            "savedCount": .number(1), "failedCount": .number(1), "errorMessage": .string("一项失败"),
+            "items": .array([
+                .object([
+                    "id": .number(41), "sessionId": .number(18), "clientItemId": .string("line-2"),
+                    "status": .string("failed"), "itemType": .string("text"), "title": .string("第二项"),
+                    "textPreview": .string("第二项内容"), "errorMessage": .string("保存失败"), "retryCount": .number(2),
+                ]),
+            ]),
+        ]))
+        XCTAssertEqual(session.fileName, "library.md")
+        XCTAssertEqual(session.priority, 6)
+        XCTAssertEqual(session.items.count, 1)
+        XCTAssertEqual(session.items.first?.sessionID, 18)
+        XCTAssertEqual(session.items.first?.errorMessage, "保存失败")
+        XCTAssertEqual(session.items.first?.retryCount, 2)
+    }
+
     func testCalendarMatchesFixedPillarGoldenVectors() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-pillars", withExtension: "json"))
         let fixture = try JSONDecoder().decode(FixedPillarFixture.self, from: Data(contentsOf: url))
