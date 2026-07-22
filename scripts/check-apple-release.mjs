@@ -10,6 +10,7 @@ const projectSpec = await readFile(path.join(projectRoot, 'apple-client', 'proje
 const releaseScript = await readFile(path.join(projectRoot, 'scripts', 'build-apple-release.sh'), 'utf8')
 const runtimeConfig = JSON.parse(await readFile(path.join(projectRoot, 'apple-client', 'Configuration', 'node-runtime.json'), 'utf8'))
 const releaseWorkflow = await readFile(path.join(projectRoot, '.github', 'workflows', 'apple-native-release.yml'), 'utf8')
+const releaseManifestWriter = await readFile(path.join(projectRoot, 'scripts', 'write-apple-release-manifest.mjs'), 'utf8')
 
 if (!projectSpec.includes(`MARKETING_VERSION: ${packageJson.version}`)) {
   throw new Error('Apple 工程 MARKETING_VERSION 与 package.json 不一致')
@@ -21,7 +22,7 @@ for (const required of [
 ]) {
   if (!projectSpec.includes(required)) throw new Error(`Apple 工程缺少发布设置：${required}`)
 }
-for (const required of ['notarytool', 'stapler', 'codesign', 'xcodebuild', 'xcodegen', 'APPLE_REQUIRE_PIXEL_BASELINES=1']) {
+for (const required of ['notarytool', 'stapler', 'codesign', 'xcodebuild', 'xcodegen', 'APPLE_REQUIRE_PIXEL_BASELINES=1', 'verify-apple-archive.mjs', 'CURRENT_PROJECT_VERSION="$APPLE_BUILD_NUMBER"', 'IPA_VERIFY_ROOT', 'EXPORTED_MOBILE_APP/PrivacyInfo.xcprivacy']) {
   if (!releaseScript.includes(required)) throw new Error(`Apple 发布脚本缺少：${required}`)
 }
 for (const architecture of ['arm64', 'x64']) {
@@ -44,10 +45,18 @@ for (const secret of [
 ]) {
   if (!releaseWorkflow.includes(`secrets.${secret}`)) throw new Error(`Apple 原生发布工作流缺少 ${secret}`)
 }
-for (const required of ['environment: apple-production', 'npm run release:apple', 'attest-build-provenance@']) {
+for (const required of ['environment: apple-production', 'npm run release:apple', 'attest-build-provenance@', 'APPLE_BUILD_NUMBER: ${{ github.run_number }}']) {
   if (!releaseWorkflow.includes(required)) throw new Error(`Apple 原生发布工作流缺少：${required}`)
 }
 if (!releaseWorkflow.includes(`node-version: ${runtimeConfig.version}`)) throw new Error('Apple 原生发布 Node 版本与内嵌 runtime 不一致')
+for (const required of ['shicai-apple-release-v2', 'APPLE_BUILD_NUMBER', 'products:', 'deviceFamilies']) {
+  if (!releaseManifestWriter.includes(required)) throw new Error(`Apple 发布清单缺少：${required}`)
+}
+
+execFileSync(process.execPath, [path.join(projectRoot, 'scripts', 'verify-apple-archive.mjs'), '--self-test'], {
+  cwd: projectRoot,
+  stdio: 'inherit',
+})
 
 execFileSync(process.execPath, [path.join(projectRoot, 'scripts', 'check-apple-native.mjs'), ...(sourceOnly ? [] : ['--require-xcode'])], {
   cwd: projectRoot,

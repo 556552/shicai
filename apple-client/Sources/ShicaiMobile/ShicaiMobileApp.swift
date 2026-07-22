@@ -3,12 +3,18 @@ import SwiftUI
 
 @main
 struct ShicaiMobileApp: App {
-    @StateObject private var store = WorkspaceStore()
-
     var body: some Scene {
         WindowGroup {
-            AppleWorkspaceView()
-                .environmentObject(store)
+            ShicaiMobileWindow()
         }
+    }
+}
+
+private struct ShicaiMobileWindow: View {
+    @StateObject private var store = WorkspaceStore()
+
+    var body: some View {
+        AppleWorkspaceView()
+            .environmentObject(store)
     }
 }

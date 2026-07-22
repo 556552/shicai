@@ -17,9 +17,13 @@ public enum DesktopServiceError: LocalizedError {
 
 @MainActor
 public final class DesktopServiceController {
+    public static let shared = DesktopServiceController()
+
     #if os(macOS)
     private var process: Process?
     private var serviceLogHandle: FileHandle?
+    private var activeEndpoint: BackendEndpoint?
+    private var activePassword = ""
     #endif
 
     public init() {}
@@ -33,7 +37,10 @@ public final class DesktopServiceController {
 
     public func start(client: BackendClient) async throws {
         #if os(macOS)
-        if process?.isRunning == true { return }
+        if process?.isRunning == true, let activeEndpoint, !activePassword.isEmpty {
+            try await connect(client: client, endpoint: activeEndpoint, password: activePassword)
+            return
+        }
         let environment = ProcessInfo.processInfo.environment
         let resources = try resolveResources(environment: environment)
         let port = try await availablePort()
@@ -65,6 +72,16 @@ public final class DesktopServiceController {
         }
         self.process = process
         self.serviceLogHandle = serviceLogHandle
+        self.activeEndpoint = endpoint
+        self.activePassword = password
+        try await connect(client: client, endpoint: endpoint, password: password)
+        #else
+        throw DesktopServiceError.unsupported
+        #endif
+    }
+
+    #if os(macOS)
+    private func connect(client: BackendClient, endpoint: BackendEndpoint, password: String) async throws {
         await client.configure(endpoint)
         for attempt in 1...60 {
             do {
@@ -76,6 +93,8 @@ public final class DesktopServiceController {
                     self.process = nil
                     try? self.serviceLogHandle?.close()
                     self.serviceLogHandle = nil
+                    self.activeEndpoint = nil
+                    self.activePassword = ""
                     throw error
                 }
                 try await Task.sleep(nanoseconds: UInt64(min(500, 80 + attempt * 15)) * 1_000_000)
@@ -85,13 +104,11 @@ public final class DesktopServiceController {
         self.process = nil
         try? serviceLogHandle.close()
         self.serviceLogHandle = nil
+        self.activeEndpoint = nil
+        self.activePassword = ""
         throw DesktopServiceError.startupTimedOut
-        #else
-        throw DesktopServiceError.unsupported
-        #endif
     }
 
-    #if os(macOS)
     private func resolveResources(environment: [String: String]) throws -> (executable: URL, arguments: [String], service: URL) {
         let fileManager = FileManager.default
         let serviceCandidates = [

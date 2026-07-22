@@ -11,6 +11,7 @@ import PDFKit
 
 public struct AppleWorkspaceView: View {
     @EnvironmentObject private var store: WorkspaceStore
+    @SceneStorage("shicai.workspace.section") private var restoredSection = WorkspaceSection.generator.rawValue
     @State private var showingGlobalSearch = false
 
     public init() {}
@@ -43,7 +44,14 @@ public struct AppleWorkspaceView: View {
             }
         }
         .task { await store.start() }
+        .onAppear {
+            #if DEBUG
+            guard ProcessInfo.processInfo.environment["SHICAI_UI_TEST_FIXTURE"] != "1" else { return }
+            #endif
+            if let section = WorkspaceSection(rawValue: restoredSection) { store.selectedSection = section }
+        }
         .onChange(of: store.selectedSection) { section in
+            if let section { restoredSection = section.rawValue }
             Task {
                 if section == .imports { await store.loadImports() }
                 if section == .backgrounds { await store.loadBackgrounds() }
@@ -927,6 +935,10 @@ private struct SettingsView: View {
                     Task { await store.loadGovernance() }
                 }
             }
+            Section("关于与隐私") {
+                LabeledContent("版本", value: appVersionDescription)
+                NavigationLink("隐私与数据") { PrivacyDisclosureView() }
+            }
             #if os(iOS)
             Section("服务连接") {
                 TextField("https://example.com", text: $serviceURL).textContentType(.URL).autocorrectionDisabled()
@@ -947,6 +959,34 @@ private struct SettingsView: View {
             defaultFilename: "shicai-backup"
         ) { _ in backupDocument = nil }
     }
+}
+
+private struct PrivacyDisclosureView: View {
+    var body: some View {
+        List {
+            Section("数据位置") {
+                Text("macOS 默认把素材、语录和历史保存在本机应用支持目录；iPhone 与 iPad 只连接您配置的数据服务。")
+                Text("导入的文件和背景图片只会发送到当前数据服务，用于您主动执行的导入、备份和同步操作。")
+            }
+            Section("设备存储") {
+                LabeledContent("服务地址", value: "系统偏好设置")
+                LabeledContent("访问密码", value: "系统钥匙串")
+            }
+            Section("当前客户端") {
+                Label("不包含广告或跨应用跟踪", systemImage: "hand.raised")
+                Label("不包含第三方分析 SDK", systemImage: "chart.bar.xaxis")
+                Text("发行方若改变服务器数据流或加入遥测，必须同步更新应用内说明、PrivacyInfo.xcprivacy 和 App Store 隐私标签。")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("隐私与数据")
+    }
+}
+
+private var appVersionDescription: String {
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+    return "\(version) (\(build))"
 }
 
 private struct GovernanceView: View {

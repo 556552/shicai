@@ -3,13 +3,9 @@ import SwiftUI
 
 @main
 struct ShicaiMacApp: App {
-    @StateObject private var store = WorkspaceStore()
-
     var body: some Scene {
         WindowGroup {
-            AppleWorkspaceView()
-                .environmentObject(store)
-                .frame(minWidth: 980, minHeight: 640)
+            ShicaiMacWindow()
         }
         .defaultSize(width: 1280, height: 820)
         .commands {
@@ -28,9 +24,27 @@ struct ShicaiMacApp: App {
         }
 
         Settings {
-            AppleSettingsSceneView()
-                .environmentObject(store)
-                .frame(width: 720, height: 520)
+            ShicaiMacSettings()
         }
+    }
+}
+
+private struct ShicaiMacWindow: View {
+    @StateObject private var store = WorkspaceStore()
+
+    var body: some View {
+        AppleWorkspaceView()
+            .environmentObject(store)
+            .frame(minWidth: 980, minHeight: 640)
+    }
+}
+
+private struct ShicaiMacSettings: View {
+    @StateObject private var store = WorkspaceStore()
+
+    var body: some View {
+        AppleSettingsSceneView()
+            .environmentObject(store)
+            .frame(width: 720, height: 520)
     }
 }

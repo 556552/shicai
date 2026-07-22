@@ -26,14 +26,27 @@ for (const forbidden of ['WKWebView', 'WebView(', 'SFSafariViewController']) {
 for (const required of ['NavigationSplitView', 'fileImporter', 'BackendClient', 'DesktopServiceController']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 原生客户端缺少核心能力：${required}`)
 }
+for (const required of ['@SceneStorage', 'ShicaiMacWindow', 'ShicaiMobileWindow', 'PrivacyDisclosureView']) {
+  if (!swiftSource.includes(required)) throw new Error(`Apple 场景或隐私体验缺少：${required}`)
+}
 if (swiftSource.includes('standardOutput = Pipe()') || swiftSource.includes('standardError = Pipe()')) {
   throw new Error('Apple sidecar 不得把日志写入无人消费的 Pipe')
 }
 if (!swiftSource.includes('local-service.log')) throw new Error('Apple sidecar 缺少可轮转诊断日志')
 
 const projectSpec = await readFile(path.join(appleRoot, 'project.yml'), 'utf8')
-for (const required of ['ShicaiMac:', 'ShicaiMobile:', 'TARGETED_DEVICE_FAMILY: 1,2', 'INFOPLIST_KEY_UIApplicationSupportsMultipleScenes: YES', 'ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon']) {
+for (const required of ['ShicaiMac:', 'ShicaiMobile:', 'TARGETED_DEVICE_FAMILY: 1,2', 'UIApplicationSupportsMultipleScenes: true', 'NSAllowsLocalNetworking: true', 'ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon']) {
   if (!projectSpec.includes(required)) throw new Error(`Apple 工程配置缺少：${required}`)
+}
+for (const [name, requiredValues] of [
+  ['ShicaiMac-Info.plist', ['$(MARKETING_VERSION)', '$(CURRENT_PROJECT_VERSION)', 'LSMultipleInstancesProhibited']],
+  ['ShicaiMobile-Info.plist', ['$(MARKETING_VERSION)', '$(CURRENT_PROJECT_VERSION)', 'NSAllowsLocalNetworking', 'UIApplicationSupportsMultipleScenes']],
+]) {
+  const plist = await readFile(path.join(appleRoot, 'Configuration', name), 'utf8')
+  for (const required of requiredValues) {
+    if (!plist.includes(required)) throw new Error(`${name} 缺少：${required}`)
+  }
+  execFileSync('plutil', ['-lint', path.join(appleRoot, 'Configuration', name)], { stdio: 'ignore' })
 }
 const packageManifest = await readFile(path.join(appleRoot, 'Package.swift'), 'utf8')
 if (packageManifest.includes('unsafeFlags')) throw new Error('Apple Swift package 产品不得使用 unsafeFlags')

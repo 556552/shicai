@@ -10,6 +10,9 @@ EXPORT_ROOT="$BUILD_ROOT/export"
 DERIVED_DATA="$BUILD_ROOT/DerivedData"
 UNIVERSAL_NODE_RUNTIME="$BUILD_ROOT/node-runtime-universal"
 NOTARY_RESULT="$BUILD_ROOT/notarization.json"
+APPLE_BUILD_NUMBER="${APPLE_BUILD_NUMBER:-1}"
+
+[[ "$APPLE_BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "APPLE_BUILD_NUMBER 必须为正整数" >&2; exit 1; }
 
 cd "$PROJECT_ROOT"
 npm run check:apple-release
@@ -36,10 +39,12 @@ xcodebuild archive \
   -derivedDataPath "$DERIVED_DATA" \
   ARCHS="arm64 x86_64" \
   ONLY_ACTIVE_ARCH=NO \
+  CURRENT_PROJECT_VERSION="$APPLE_BUILD_NUMBER" \
   DEVELOPMENT_TEAM="$APPLE_DEVELOPMENT_TEAM" \
   CODE_SIGN_IDENTITY="$APPLE_MAC_SIGNING_IDENTITY"
 
 MAC_APP="$ARCHIVE_ROOT/ShicaiMac.xcarchive/Products/Applications/蓍蔡.app"
+APPLE_BUILD_NUMBER="$APPLE_BUILD_NUMBER" node "$PROJECT_ROOT/scripts/verify-apple-archive.mjs" macos "$ARCHIVE_ROOT/ShicaiMac.xcarchive"
 NODE_RUNTIME="$MAC_APP/Contents/Resources/node-runtime"
 lipo "$NODE_RUNTIME" -verify_arch arm64 x86_64
 codesign --force --timestamp --options runtime --entitlements Configuration/ShicaiNode.entitlements --sign "$APPLE_MAC_SIGNING_IDENTITY" "$NODE_RUNTIME"
@@ -63,12 +68,28 @@ xcodebuild archive \
   -destination 'generic/platform=iOS' \
   -archivePath "$ARCHIVE_ROOT/ShicaiMobile.xcarchive" \
   -derivedDataPath "$DERIVED_DATA" \
+  CURRENT_PROJECT_VERSION="$APPLE_BUILD_NUMBER" \
   DEVELOPMENT_TEAM="$APPLE_DEVELOPMENT_TEAM"
+
+MOBILE_APP="$ARCHIVE_ROOT/ShicaiMobile.xcarchive/Products/Applications/蓍蔡.app"
+APPLE_BUILD_NUMBER="$APPLE_BUILD_NUMBER" node "$PROJECT_ROOT/scripts/verify-apple-archive.mjs" ios "$ARCHIVE_ROOT/ShicaiMobile.xcarchive"
+codesign --verify --deep --strict --verbose=2 "$MOBILE_APP"
 
 xcodebuild -exportArchive \
   -archivePath "$ARCHIVE_ROOT/ShicaiMobile.xcarchive" \
   -exportPath "$EXPORT_ROOT/mobile" \
   -exportOptionsPlist "$APPLE_IOS_EXPORT_OPTIONS_PLIST"
 
-APPLE_NOTARY_RESULT_PATH="$NOTARY_RESULT" node "$PROJECT_ROOT/scripts/write-apple-release-manifest.mjs" "$EXPORT_ROOT"
+IPA_PATH="$(find "$EXPORT_ROOT/mobile" -maxdepth 1 -type f -name '*.ipa' -print -quit)"
+test -n "$IPA_PATH" || { echo "iOS 导出缺少 IPA" >&2; exit 1; }
+IPA_VERIFY_ROOT="$(mktemp -d "$BUILD_ROOT/ipa-verification.XXXXXX")"
+ditto -x -k "$IPA_PATH" "$IPA_VERIFY_ROOT"
+EXPORTED_MOBILE_APP="$(find "$IPA_VERIFY_ROOT/Payload" -maxdepth 1 -type d -name '*.app' -print -quit)"
+test -n "$EXPORTED_MOBILE_APP" || { echo "IPA 缺少 Payload App" >&2; exit 1; }
+codesign --verify --deep --strict --verbose=2 "$EXPORTED_MOBILE_APP"
+test -f "$EXPORTED_MOBILE_APP/Assets.car"
+plutil -lint "$EXPORTED_MOBILE_APP/PrivacyInfo.xcprivacy"
+test "$(plutil -extract CFBundleVersion raw -o - "$EXPORTED_MOBILE_APP/Info.plist")" = "$APPLE_BUILD_NUMBER"
+
+APPLE_BUILD_NUMBER="$APPLE_BUILD_NUMBER" APPLE_NOTARY_RESULT_PATH="$NOTARY_RESULT" node "$PROJECT_ROOT/scripts/write-apple-release-manifest.mjs" "$EXPORT_ROOT"
 echo "Apple 发布产物已生成：$EXPORT_ROOT"

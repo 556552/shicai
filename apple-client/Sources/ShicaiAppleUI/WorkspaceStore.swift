@@ -32,7 +32,7 @@ public final class WorkspaceStore: ObservableObject {
     private var loadingMoreMaterials = false
     private var loadingMoreHistory = false
 
-    public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = DesktopServiceController()) {
+    public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = .shared) {
         self.client = client
         self.desktopService = desktopService
     }

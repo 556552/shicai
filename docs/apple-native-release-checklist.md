@@ -7,6 +7,7 @@
 - [ ] `npm run check:backend-parity` 通过。
 - [ ] `npm run check:apple-native:release` 在匹配 SDK 的完整 Xcode 上通过。
 - [ ] macOS、iPhone、iPad scheme 的 Release build 与单元测试通过。
+- [ ] 本次 `CURRENT_PROJECT_VERSION` 为正整数且未在 App Store Connect 使用过，Archive 与发布清单中的版本/构建号一致。
 - [ ] `npm run check:apple-assets` 通过，所有 AppIcon 槽位像素正确，iOS/iPadOS 图标不含 alpha 通道。
 - [ ] Archive 中包含有效 `PrivacyInfo.xcprivacy`，声明与本次发行的真实数据流、SDK 和 App Store Connect 隐私标签一致。
 - [ ] macOS 与 iOS/iPadOS XCUITest 全部通过，测试结果包已归档。
@@ -38,6 +39,7 @@
 - [ ] iPhone/iPad Archive 使用正确 Team、Bundle ID、Provisioning Profile 和导出方式。
 - [ ] `release-manifest.json` 同时包含 macOS ZIP、IPA、字节数、SHA-256 与提交 SHA。
 - [ ] `release-manifest.json` 中的公证 ID 与状态来自本次 `notarytool` JSON，状态为 `Accepted`。
+- [ ] macOS 与 iOS Archive 验证器确认 Bundle ID、最低系统、AppIcon、隐私清单、dSYM、sidecar 和 iPad 多窗口元数据均存在。
 
 ## 真实设备矩阵
 

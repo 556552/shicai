@@ -11,6 +11,8 @@
 
 直接使用 Swift Package 时，可构建 `ShicaiMac` executable，并复用 `ShicaiAppleUI` library。macOS 调试默认从仓库的 `src-tauri/resources/local-service.mjs` 启动服务；归档构建会把独立 Node 运行时和服务 bundle 放入 App 资源目录。iPhone/iPad 在“设置”中连接部署好的 HTTPS 服务。
 
+macOS 与 iPad 的每个窗口创建独立 `WorkspaceStore`，导航状态通过 `SceneStorage` 按场景恢复；macOS 窗口只共享一个 `DesktopServiceController`，避免为同一数据库重复启动 sidecar。iOS 的嵌套 ATS、多窗口、启动和方向信息由 XcodeGen 生成正式 Info.plist，不依赖可能被 Xcode 忽略的自定义构建设置。
+
 ## 配置
 
 macOS 调试支持以下环境变量：
@@ -54,3 +56,5 @@ macOS 调试支持以下环境变量：
 五个文件型 Secret 必须保存原始文件的 Base64：两个 `.p12`、`.mobileprovision`、ExportOptions `.plist` 和 App Store Connect `.p8`。环境应启用 required reviewers，防止未经复核的签名发布。
 
 内嵌 Node 版本与两个官方压缩包 SHA-256 固定在 `Configuration/node-runtime.json`。发布阶段分别下载 arm64、x64 产物并用 `lipo` 合成通用 runtime；Node 只授予 V8 所需的 `com.apple.security.cs.allow-jit` Hardened Runtime 例外，不关闭 library validation 或可执行内存保护。任一校验和、架构、签名、公证状态或批准像素基线不满足，发布立即失败。`release-manifest.json` 的公证状态和提交 ID 直接来自 `notarytool --output-format json`，不使用硬编码成功值。
+
+CI 使用 GitHub Run Number 作为不可重复的 `CURRENT_PROJECT_VERSION`。归档和 IPA 会再次核对 Bundle ID、版本/构建号、最低系统、iPhone/iPad 设备族、多窗口与 ATS 信息、AppIcon、隐私清单、dSYM、sidecar 及签名；`release-manifest.json` v2 记录两个产品的版本元数据和每个最终产物的 SHA-256。

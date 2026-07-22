@@ -32,6 +32,7 @@ jobs:
       APPLE_NOTARY_PROFILE: shicai-${{ github.run_id }}-${{ github.run_attempt }}
       APPLE_TEST_MAC_BASELINE_KEY: macos-15
       APPLE_BUILD_DIR: ${{ github.workspace }}/build/apple-release
+      APPLE_BUILD_NUMBER: ${{ github.run_number }}
       APPLE_NODE_RUNTIME_CACHE: ${{ github.workspace }}/build/apple-node-runtime-cache
       CI_KEYCHAIN_PASSWORD: shicai-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
