@@ -39,6 +39,7 @@
 - [ ] Apple Notary Service 接受产物，ticket 已 staple 并验证。
 - [ ] iPhone/iPad Archive 使用正确 Team、Bundle ID、Provisioning Profile 和导出方式。
 - [ ] `release-manifest.json` 同时包含 macOS ZIP、IPA、字节数、SHA-256 与提交 SHA。
+- [ ] `release-manifest.json` v3 包含隔离测试证据归档和像素批准清单的 SHA-256、30 个 `.xcresult` 路径，以及 5 种布局 × 6 种外观/辅助功能 × 9 个核心页面的 270 张批准基线；证据包同时携带清单与 PNG，并与产品一起完成 provenance attestation。
 - [ ] `release-manifest.json` 中的公证 ID 与状态来自本次 `notarytool` JSON，状态为 `Accepted`。
 - [ ] macOS 与 iOS Archive 验证器确认 Bundle ID、最低系统、AppIcon、隐私清单、dSYM、sidecar 和 iPad 多窗口元数据均存在。
 

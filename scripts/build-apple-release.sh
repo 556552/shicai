@@ -18,6 +18,7 @@ cd "$PROJECT_ROOT"
 npm run check:apple-release
 npm run generate:apple-contract
 mkdir -p "$ARCHIVE_ROOT" "$EXPORT_ROOT" "$DERIVED_DATA"
+TEST_EVIDENCE_ROOT="$(mktemp -d "$BUILD_ROOT/apple-test-results.XXXXXX")"
 node scripts/prepare-apple-node-runtime.mjs "$UNIVERSAL_NODE_RUNTIME"
 export APPLE_NODE_RUNTIME_UNIVERSAL="$UNIVERSAL_NODE_RUNTIME"
 RELEASE_UI_VARIANTS="${APPLE_RELEASE_UI_VARIANTS:-standard,dark,high-contrast,reduced-transparency,reduced-motion,large-text}"
@@ -26,8 +27,8 @@ cd "$APPLE_ROOT"
 xcodegen generate
 
 cd "$PROJECT_ROOT"
-APPLE_UI_TEST_VARIANTS="$RELEASE_UI_VARIANTS" APPLE_REQUIRE_PIXEL_BASELINES=1 node scripts/run-apple-macos-tests.mjs
-APPLE_UI_TEST_VARIANTS="$RELEASE_UI_VARIANTS" APPLE_REQUIRE_PIXEL_BASELINES=1 node scripts/run-apple-simulator-tests.mjs
+APPLE_TEST_RESULT_DIR="$TEST_EVIDENCE_ROOT" APPLE_UI_TEST_VARIANTS="$RELEASE_UI_VARIANTS" APPLE_REQUIRE_PIXEL_BASELINES=1 node scripts/run-apple-macos-tests.mjs
+APPLE_TEST_RESULT_DIR="$TEST_EVIDENCE_ROOT" APPLE_UI_TEST_VARIANTS="$RELEASE_UI_VARIANTS" APPLE_REQUIRE_PIXEL_BASELINES=1 node scripts/run-apple-simulator-tests.mjs
 
 cd "$APPLE_ROOT"
 xcodebuild archive \
@@ -91,5 +92,22 @@ test -f "$EXPORTED_MOBILE_APP/Assets.car"
 plutil -lint "$EXPORTED_MOBILE_APP/PrivacyInfo.xcprivacy"
 test "$(plutil -extract CFBundleVersion raw -o - "$EXPORTED_MOBILE_APP/Info.plist")" = "$APPLE_BUILD_NUMBER"
 
-APPLE_BUILD_NUMBER="$APPLE_BUILD_NUMBER" APPLE_NOTARY_RESULT_PATH="$NOTARY_RESULT" node "$PROJECT_ROOT/scripts/write-apple-release-manifest.mjs" "$EXPORT_ROOT"
+TEST_EVIDENCE_ARCHIVE="$EXPORT_ROOT/AppleNativeTestEvidence.tar.gz"
+PIXEL_BASELINE_ROOT="$APPLE_ROOT/UITests/Baselines"
+PIXEL_APPROVAL_SOURCE="$PIXEL_BASELINE_ROOT/approval-manifest.json"
+PIXEL_APPROVAL_EXPORT="$EXPORT_ROOT/apple-pixel-approval-manifest.json"
+test -d "$TEST_EVIDENCE_ROOT"
+test -f "$PIXEL_APPROVAL_SOURCE"
+tar -czf "$TEST_EVIDENCE_ARCHIVE" \
+  -C "$(dirname "$TEST_EVIDENCE_ROOT")" "$(basename "$TEST_EVIDENCE_ROOT")" \
+  -C "$(dirname "$PIXEL_BASELINE_ROOT")" "$(basename "$PIXEL_BASELINE_ROOT")"
+cp "$PIXEL_APPROVAL_SOURCE" "$PIXEL_APPROVAL_EXPORT"
+
+APPLE_BUILD_NUMBER="$APPLE_BUILD_NUMBER" \
+APPLE_NOTARY_RESULT_PATH="$NOTARY_RESULT" \
+APPLE_TEST_EVIDENCE_ROOT="$TEST_EVIDENCE_ROOT" \
+APPLE_TEST_EVIDENCE_ARCHIVE="$TEST_EVIDENCE_ARCHIVE" \
+APPLE_PIXEL_BASELINE_ROOT="$PIXEL_BASELINE_ROOT" \
+APPLE_PIXEL_APPROVAL_MANIFEST="$PIXEL_APPROVAL_EXPORT" \
+node "$PROJECT_ROOT/scripts/write-apple-release-manifest.mjs" "$EXPORT_ROOT"
 echo "Apple 发布产物已生成：$EXPORT_ROOT"

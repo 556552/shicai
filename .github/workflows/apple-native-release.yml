@@ -81,7 +81,6 @@ jobs:
           path: |
             build/apple-release/export
             build/apple-release/notarization.json
-            build/apple-test-results
           if-no-files-found: error
           retention-days: 30
       - name: Attest Apple release provenance

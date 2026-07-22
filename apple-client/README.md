@@ -64,4 +64,4 @@ macOS 调试支持以下环境变量：
 
 内嵌 Node 版本与两个官方压缩包 SHA-256 固定在 `Configuration/node-runtime.json`。发布阶段分别下载 arm64、x64 产物并用 `lipo` 合成通用 runtime；Node 只授予 V8 所需的 `com.apple.security.cs.allow-jit` Hardened Runtime 例外，不关闭 library validation 或可执行内存保护。任一校验和、架构、签名、公证状态或批准像素基线不满足，发布立即失败。`release-manifest.json` 的公证状态和提交 ID 直接来自 `notarytool --output-format json`，不使用硬编码成功值。
 
-CI 使用 GitHub Run Number 作为不可重复的 `CURRENT_PROJECT_VERSION`。归档和 IPA 会再次核对 Bundle ID、版本/构建号、最低系统、iPhone/iPad 设备族、多窗口与 ATS 信息、AppIcon、隐私清单、dSYM、sidecar 及签名；`release-manifest.json` v2 记录两个产品的版本元数据和每个最终产物的 SHA-256。
+CI 使用 GitHub Run Number 作为不可重复的 `CURRENT_PROJECT_VERSION`。归档和 IPA 会再次核对 Bundle ID、版本/构建号、最低系统、iPhone/iPad 设备族、多窗口与 ATS 信息、AppIcon、隐私清单、dSYM、sidecar 及签名。每次发布使用隔离的测试目录；`release-manifest.json` v3 记录两个产品与最终产物的 SHA-256，并把包含全部 `.xcresult`、批准清单及基线 PNG 的 `AppleNativeTestEvidence.tar.gz`，以及来源提交、Xcode 版本和 5 种布局 × 6 种外观/辅助功能 × 9 个核心页面（270 张）的完整覆盖绑定到同一 provenance attestation。
