@@ -80,6 +80,26 @@ public actor BackendClient {
         }
     }
 
+    public func resourceData(path: String) async throws -> Data {
+        guard let endpoint else { throw BackendClientError.unconfigured }
+        let url: URL
+        if let absolute = URL(string: path), absolute.scheme != nil {
+            url = absolute
+        } else {
+            url = endpoint.baseURL.appendingPathComponent(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 30
+        if let token = endpoint.accessToken, !token.isEmpty {
+            request.setValue(token, forHTTPHeaderField: "x-access-token")
+        }
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw BackendClientError.invalidResponse
+        }
+        return data
+    }
+
     private func request(_ command: BackendCommand, payload: JSONValue, endpoint: BackendEndpoint) async throws -> JSONValue {
         let requestID = UUID().uuidString.lowercased()
         var request = URLRequest(url: endpoint.baseURL.appendingPathComponent("api/\(command.rawValue)"))

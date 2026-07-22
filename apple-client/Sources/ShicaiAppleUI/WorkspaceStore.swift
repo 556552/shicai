@@ -8,6 +8,7 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var generationValues: [String] = []
     @Published public internal(set) var importSessions: [ImportSession] = []
     @Published public internal(set) var backgrounds: [BackgroundAsset] = []
+    @Published public internal(set) var backgroundImageData: [Int: Data] = [:]
     @Published public private(set) var isBusy = false
     @Published public private(set) var errorMessage = ""
     @Published public internal(set) var serviceDescription = "正在连接…"
@@ -98,6 +99,24 @@ public final class WorkspaceStore: ObservableObject {
             if let groupID = self.selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
             let result = try await self.client.call(.generate_random_selection, payload: .object(payload))
             self.generationValues = result["values"]?.arrayValue?.compactMap(\.stringValue) ?? []
+            guard !self.generationValues.isEmpty else { return }
+            let groupName = self.snapshot.groups.first(where: { $0.id == self.selectedGroupID })?.name ?? "全部素材库"
+            var historyPayload: [String: JSONValue] = [
+                "sourceLabel": .string(groupName),
+                "countRequested": .number(Double(self.generationCount)),
+                "allowRepeat": .bool(self.allowRepeat),
+                "outputFormat": .string("lines"),
+                "includeIndex": .bool(false),
+                "result": .string(self.generationValues.joined(separator: "\n")),
+                "resultItemIds": .array(result["itemIds"]?.arrayValue ?? []),
+                "favorite": .bool(false),
+            ]
+            if let groupID = self.selectedGroupID { historyPayload["groupId"] = .number(Double(groupID)) }
+            let saved = try await self.client.call(.save_generation_history, payload: .object(historyPayload))
+            if let data = saved["data"] {
+                self.snapshot = WorkspaceSnapshot(data)
+                self.selectedGroupID = self.snapshot.activeGroupID
+            }
         }
     }
 
@@ -141,6 +160,17 @@ public final class WorkspaceStore: ObservableObject {
         ]
         if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
         await mutate(.toggle_history_favorite, payload: .object(payload))
+    }
+
+    public func deleteHistory(_ history: GenerationHistory) async {
+        var payload: [String: JSONValue] = ["id": .number(Double(history.id))]
+        if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
+        await mutate(.delete_history, payload: .object(payload))
+    }
+
+    public func historyResult(_ history: GenerationHistory) async throws -> String {
+        let result = try await client.call(.load_history_result, payload: .object(["id": .number(Double(history.id))]))
+        return result["text"]?.stringValue ?? result.stringValue ?? history.preview
     }
 
     public var filteredQuotes: [QuoteItem] {
@@ -227,15 +257,7 @@ public final class WorkspaceStore: ObservableObject {
 
     public func loadBackgrounds() async {
         await perform {
-            let result = try await self.client.call(.list_background_assets, payload: .object([
-                "searchTerm": .string(""),
-                "statusFilter": .string("all"),
-                "motionFilter": .string("all"),
-                "sortMode": .string("updated_desc"),
-                "limit": .number(200),
-                "offset": .number(0),
-            ]))
-            self.backgrounds = (result["items"]?.arrayValue ?? []).map(BackgroundAsset.init)
+            try await self.refreshBackgrounds()
         }
     }
 
@@ -336,7 +358,23 @@ public final class WorkspaceStore: ObservableObject {
                 "motionPreset": .string("soft"),
                 "tags": .array([]),
             ]))
-            await self.loadBackgrounds()
+            try await self.refreshBackgrounds()
+        }
+    }
+
+    public func toggleBackground(_ asset: BackgroundAsset) async {
+        await perform {
+            _ = try await self.client.call(.update_background_asset, payload: .object([
+                "id": .number(Double(asset.id)), "enabled": .bool(!asset.enabled),
+            ]))
+            try await self.refreshBackgrounds()
+        }
+    }
+
+    public func deleteBackground(_ asset: BackgroundAsset) async {
+        await perform {
+            _ = try await self.client.call(.delete_background_asset, payload: .object(["id": .number(Double(asset.id))]))
+            try await self.refreshBackgrounds()
         }
     }
 
@@ -375,6 +413,25 @@ public final class WorkspaceStore: ObservableObject {
             self.importSessions = try await self.fetchImports()
             try await self.reload()
         }
+    }
+
+    private func refreshBackgrounds() async throws {
+        let result = try await client.call(.list_background_assets, payload: .object([
+            "searchTerm": .string(""),
+            "statusFilter": .string("all"),
+            "motionFilter": .string("all"),
+            "sortMode": .string("updated_desc"),
+            "limit": .number(200),
+            "offset": .number(0),
+        ]))
+        let assets = (result["items"]?.arrayValue ?? []).map(BackgroundAsset.init)
+        backgrounds = assets
+        var images: [Int: Data] = [:]
+        for asset in assets.prefix(80) {
+            let path = asset.thumbnailPath.isEmpty ? asset.imagePath : asset.thumbnailPath
+            if !path.isEmpty, let data = try? await client.resourceData(path: path) { images[asset.id] = data }
+        }
+        backgroundImageData = images
     }
 
     private func perform(_ operation: @escaping @MainActor () async throws -> Void) async {

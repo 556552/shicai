@@ -1,5 +1,10 @@
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 #if canImport(PDFKit)
 import PDFKit
 #endif
@@ -270,13 +275,20 @@ private struct AddGroupSheet: View {
 
 private struct HistoryView: View {
     @EnvironmentObject private var store: WorkspaceStore
+    @State private var detail: HistoryDetailState?
 
     var body: some View {
         if store.snapshot.history.isEmpty {
             EmptyState(title: "没有生成历史", systemImage: "clock.arrow.circlepath", detail: "完成一次生成后，结果会显示在这里。")
         } else {
             List(store.snapshot.history) { history in
-                VStack(alignment: .leading, spacing: 6) {
+                Button {
+                    Task {
+                        let text = (try? await store.historyResult(history)) ?? history.preview
+                        detail = HistoryDetailState(history: history, text: text)
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(history.groupName.isEmpty ? history.sourceLabel : history.groupName).font(.headline)
                         Spacer()
@@ -287,15 +299,30 @@ private struct HistoryView: View {
                         Text("\(history.count) 项")
                         Text(history.createdAt)
                     }.font(.caption).foregroundStyle(.secondary)
-                }
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain)
                 .contextMenu {
                     Button(history.favorite ? "取消收藏" : "收藏", systemImage: history.favorite ? "star.slash" : "star") {
                         Task { await store.toggleFavorite(history) }
                     }
+                    Button("移到回收站", systemImage: "trash", role: .destructive) { Task { await store.deleteHistory(history) } }
                 }
             }
         }
+        .sheet(item: $detail) { state in
+            NavigationStack {
+                ScrollView { Text(state.text).frame(maxWidth: .infinity, alignment: .leading).padding().textSelection(.enabled) }
+                    .navigationTitle(state.history.groupName.isEmpty ? "生成结果" : state.history.groupName)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { ShareLink(item: state.text) } }
+            }.frame(minWidth: 520, minHeight: 420)
+        }
     }
+}
+
+private struct HistoryDetailState: Identifiable {
+    let history: GenerationHistory
+    let text: String
+    var id: Int { history.id }
 }
 
 private struct QuotesView: View {
@@ -542,10 +569,25 @@ private struct BackgroundsView: View {
                             GroupBox {
                                 ZStack {
                                     RoundedRectangle(cornerRadius: 10).fill(.quaternary).aspectRatio(16 / 10, contentMode: .fit)
-                                    Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
+                                    if let data = store.backgroundImageData[asset.id], let image = platformImage(data: data) {
+                                        image.resizable().scaledToFill().clipShape(RoundedRectangle(cornerRadius: 10))
+                                    } else {
+                                        Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
+                                    }
                                 }
                                 Text(asset.title).font(.headline).lineLimit(1)
-                                Text(asset.motionPreset).font(.caption).foregroundStyle(.secondary)
+                                HStack {
+                                    Text(asset.motionPreset).font(.caption).foregroundStyle(.secondary)
+                                    Spacer()
+                                    Image(systemName: asset.enabled ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(asset.enabled ? Color.green : Color.secondary)
+                                }
+                            }
+                            .contextMenu {
+                                Button(asset.enabled ? "停用" : "启用", systemImage: asset.enabled ? "pause.circle" : "play.circle") {
+                                    Task { await store.toggleBackground(asset) }
+                                }
+                                Button("移到回收站", systemImage: "trash", role: .destructive) { Task { await store.deleteBackground(asset) } }
                             }
                         }
                     }.padding()
@@ -568,6 +610,18 @@ private struct BackgroundsView: View {
             }
         }
     }
+}
+
+private func platformImage(data: Data) -> Image? {
+    #if os(macOS)
+    guard let image = NSImage(data: data) else { return nil }
+    return Image(nsImage: image)
+    #elseif os(iOS)
+    guard let image = UIImage(data: data) else { return nil }
+    return Image(uiImage: image)
+    #else
+    return nil
+    #endif
 }
 
 private struct BaziView: View {
