@@ -38,6 +38,35 @@ final class JSONValueTests: XCTestCase {
         XCTAssertTrue(version.canRestore)
     }
 
+    func testComplexMaterialDetailAndAssetProjection() {
+        let detail = MaterialDetail(.object([
+            "item": .object([
+                "id": .number(21), "groupId": .number(3), "itemType": .string("mixed"),
+                "title": .string("活动海报"), "value": .string("正文"), "assetCount": .number(2),
+            ]),
+            "assets": .array([
+                .object([
+                    "id": .number(31), "itemId": .number(21), "fileName": .string("cover.png"),
+                    "mimeType": .string("image/png"), "fileSize": .number(2048), "sortOrder": .number(0),
+                    "url": .string("/api/media/material/31/original"),
+                    "thumbnailUrl": .string("/api/media/material/31/thumbnail"),
+                ]),
+                .object([
+                    "id": .number(32), "itemId": .number(21), "fileName": .string("detail.webp"),
+                    "mimeType": .string("image/webp"), "fileSize": .number(1024), "sortOrder": .number(1),
+                ]),
+            ]),
+        ]))
+        XCTAssertEqual(detail.item.type, "mixed")
+        XCTAssertEqual(detail.item.assetCount, 2)
+        XCTAssertEqual(detail.assets.map(\.id), [31, 32])
+        XCTAssertEqual(detail.assets.first?.thumbnailPath, "/api/media/material/31/thumbnail")
+
+        let upload = MaterialImageUpload(fileName: "new.gif", mimeType: "image/gif", data: Data([1, 2, 3]))
+        XCTAssertEqual(upload.data.count, 3)
+        XCTAssertEqual(upload.mimeType, "image/gif")
+    }
+
     func testMemoryReviewAndTextExportProjection() {
         let review = MemoryReview(.object([
             "id": .number(4), "planId": .number(8), "historyId": .number(12),

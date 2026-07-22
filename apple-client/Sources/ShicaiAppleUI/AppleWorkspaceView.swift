@@ -487,17 +487,26 @@ private struct MaterialEditor: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dismiss) private var dismiss
     let item: MaterialItem
+    @State private var title: String
     @State private var value: String
     @State private var enabled: Bool
     @State private var weight: Double
     @State private var note: String
     @State private var favorite: Bool
     @State private var pinned: Bool
+    @State private var autoDeduplicate = true
+    @State private var keepAssetIDs: [Int] = []
+    @State private var newImages: [MaterialImageUpload] = []
+    @State private var showingImageImporter = false
+    @State private var selectedAsset: MaterialAsset?
+    @State private var imageImportError = ""
+    @State private var initializedAssets = false
     @State private var showingVersions = false
 
     init(item: MaterialItem) {
         self.item = item
-        _value = State(initialValue: item.value)
+        _title = State(initialValue: item.title)
+        _value = State(initialValue: ["image", "gallery"].contains(item.type) ? "" : item.value)
         _enabled = State(initialValue: item.enabled)
         _weight = State(initialValue: item.weight)
         _note = State(initialValue: item.note)
@@ -508,12 +517,57 @@ private struct MaterialEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("内容") { TextEditor(text: $value).frame(minHeight: 180) }
+                Section("内容") {
+                    TextField("标题（可选）", text: $title)
+                    TextEditor(text: $value).frame(minHeight: 150)
+                }
+                Section("图片") {
+                    if store.materialDetail?.item.id != item.id {
+                        ProgressView("正在读取素材详情…")
+                    } else {
+                        ForEach(existingAssets.filter { keepAssetIDs.contains($0.id) }) { asset in
+                            HStack(spacing: 12) {
+                                MaterialAssetThumbnail(asset: asset)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(asset.fileName).lineLimit(1)
+                                    Text(ByteCountFormatter.string(fromByteCount: Int64(asset.fileSize), countStyle: .file))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("预览", systemImage: "eye") { selectedAsset = asset }.labelStyle(.iconOnly)
+                                Button("移除", systemImage: "xmark.circle.fill", role: .destructive) {
+                                    keepAssetIDs.removeAll { $0 == asset.id }
+                                }.labelStyle(.iconOnly)
+                            }
+                        }
+                        ForEach(newImages) { image in
+                            HStack(spacing: 12) {
+                                MaterialUploadThumbnail(image: image)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(image.fileName).lineLimit(1)
+                                    Text(ByteCountFormatter.string(fromByteCount: Int64(image.data.count), countStyle: .file))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("移除", systemImage: "xmark.circle.fill", role: .destructive) {
+                                    newImages.removeAll { $0.id == image.id }
+                                }.labelStyle(.iconOnly)
+                            }
+                        }
+                        HStack {
+                            Button("添加图片", systemImage: "photo.badge.plus") { showingImageImporter = true }
+                            if keepAssetIDs.count < existingAssets.count {
+                                Button("撤销移除") { keepAssetIDs = existingAssets.map(\.id) }
+                            }
+                        }
+                    }
+                }
                 Section("状态") {
                     Toggle("启用", isOn: $enabled)
                     Toggle("收藏", isOn: $favorite)
                     Toggle("置顶", isOn: $pinned)
                     HStack { Text("权重"); Slider(value: $weight, in: 0...100); Text(weight.formatted(.number.precision(.fractionLength(1)))).monospacedDigit() }
+                    Toggle("防止与当前素材库重复", isOn: $autoDeduplicate)
                 }
                 Section("备注") { TextEditor(text: $note).frame(minHeight: 80) }
             }
@@ -525,40 +579,248 @@ private struct MaterialEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
                         Task {
-                            await store.updateMaterial(item, value: value, enabled: enabled, weight: weight, note: note, favorite: favorite, pinned: pinned)
-                            dismiss()
+                            await store.updateComplexMaterial(
+                                item, title: title, text: value, enabled: enabled, weight: weight,
+                                keepAssetIDs: keepAssetIDs, newImages: newImages, autoDeduplicate: autoDeduplicate,
+                                note: note, favorite: favorite, pinned: pinned
+                            )
+                            if store.errorMessage.isEmpty { dismiss() }
                         }
-                    }.disabled(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    .disabled(
+                        store.materialDetail?.item.id != item.id
+                            || (value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && keepAssetIDs.isEmpty && newImages.isEmpty)
+                    )
                 }
             }
         }
         .platformSheetFrame(minWidth: 440, minHeight: 360)
+        .task { await store.loadMaterialDetail(item) }
+        .onChange(of: store.materialDetail?.assets.map(\.id)) { ids in
+            guard !initializedAssets, let ids else { return }
+            keepAssetIDs = ids
+            initializedAssets = true
+        }
         .sheet(isPresented: $showingVersions) { MaterialVersionsSheet(item: item) }
+        .sheet(item: $selectedAsset) { asset in MaterialAssetPreview(asset: asset) }
+        .fileImporter(isPresented: $showingImageImporter, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+            Task {
+                guard case .success(let urls) = result else { return }
+                let imported = await readMaterialImages(urls)
+                let capacity = max(0, min(120 - newImages.count, 2_000 - keepAssetIDs.count - newImages.count))
+                newImages.append(contentsOf: imported.images.prefix(capacity))
+                imageImportError = materialImageCapacityMessage(imported, accepted: capacity)
+            }
+        }
+        .alert("部分图片未加入", isPresented: Binding(
+            get: { !imageImportError.isEmpty }, set: { if !$0 { imageImportError = "" } }
+        )) { Button("好", role: .cancel) { imageImportError = "" } } message: { Text(imageImportError) }
+    }
+
+    private var existingAssets: [MaterialAsset] {
+        guard store.materialDetail?.item.id == item.id else { return [] }
+        return store.materialDetail?.assets ?? []
     }
 }
 
 private struct AddMaterialsSheet: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dismiss) private var dismiss
+    @State private var mode = "batch"
+    @State private var title = ""
     @State private var text = ""
+    @State private var tags = ""
+    @State private var images: [MaterialImageUpload] = []
+    @State private var autoDeduplicate = true
+    @State private var showingImageImporter = false
+    @State private var imageImportError = ""
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("每行保存为一条素材") { TextEditor(text: $text).frame(minHeight: 220) }
+                Picker("添加方式", selection: $mode) {
+                    Text("批量文本").tag("batch")
+                    Text("图文素材").tag("complex")
+                }.pickerStyle(.segmented)
+                if mode == "batch" {
+                    Section("每行保存为一条素材") { TextEditor(text: $text).frame(minHeight: 220) }
+                } else {
+                    Section("内容") {
+                        TextField("标题（可选）", text: $title)
+                        TextEditor(text: $text).frame(minHeight: 130)
+                        TextField("标签（逗号分隔）", text: $tags)
+                    }
+                    Section("图片") {
+                        ForEach(images) { image in
+                            HStack(spacing: 12) {
+                                MaterialUploadThumbnail(image: image)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(image.fileName).lineLimit(1)
+                                    Text(ByteCountFormatter.string(fromByteCount: Int64(image.data.count), countStyle: .file))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("移除", systemImage: "xmark.circle.fill", role: .destructive) {
+                                    images.removeAll { $0.id == image.id }
+                                }.labelStyle(.iconOnly)
+                            }
+                        }
+                        Button("选择图片", systemImage: "photo.badge.plus") { showingImageImporter = true }
+                            .disabled(images.count >= 120)
+                    }
+                    Section { Toggle("自动跳过重复内容", isOn: $autoDeduplicate) }
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("添加素材")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("添加") { Task { await store.addMaterials(text); dismiss() } }
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("添加") {
+                        Task {
+                            if mode == "batch" {
+                                await store.addMaterials(text)
+                            } else {
+                                await store.addComplexMaterial(
+                                    title: title, text: text, tags: materialTags(tags),
+                                    images: images, autoDeduplicate: autoDeduplicate
+                                )
+                            }
+                            if store.errorMessage.isEmpty { dismiss() }
+                        }
+                    }
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (mode == "batch" || images.isEmpty))
                 }
             }
         }
         .platformSheetFrame(minWidth: 480, minHeight: 380)
+        .fileImporter(isPresented: $showingImageImporter, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+            Task {
+                guard case .success(let urls) = result else { return }
+                let imported = await readMaterialImages(urls)
+                let capacity = max(0, 120 - images.count)
+                images.append(contentsOf: imported.images.prefix(capacity))
+                imageImportError = materialImageCapacityMessage(imported, accepted: capacity)
+            }
+        }
+        .alert("部分图片未加入", isPresented: Binding(
+            get: { !imageImportError.isEmpty }, set: { if !$0 { imageImportError = "" } }
+        )) { Button("好", role: .cancel) { imageImportError = "" } } message: { Text(imageImportError) }
     }
+}
+
+private struct MaterialAssetThumbnail: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    let asset: MaterialAsset
+
+    var body: some View {
+        Group {
+            if let data = store.materialAssetData[asset.id], let image = platformImage(data: data) {
+                image.resizable().scaledToFill()
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .frame(width: 54, height: 54)
+        .background(Color.secondary.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .task(id: asset.id) { await store.loadMaterialAsset(asset) }
+    }
+}
+
+private struct MaterialUploadThumbnail: View {
+    let image: MaterialImageUpload
+
+    var body: some View {
+        Group {
+            if let preview = platformImage(data: image.data) { preview.resizable().scaledToFill() }
+            else { Image(systemName: "photo").foregroundStyle(.secondary) }
+        }
+        .frame(width: 54, height: 54)
+        .background(Color.secondary.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+private struct MaterialAssetPreview: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let asset: MaterialAsset
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                let data = store.materialAssetOriginalData[asset.id] ?? store.materialAssetData[asset.id]
+                if let data, let image = platformImage(data: data) {
+                    image.resizable().scaledToFit().padding()
+                } else {
+                    ProgressView("正在读取原图…")
+                }
+            }
+            .navigationTitle(asset.fileName)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
+        }
+        .task { await store.loadMaterialAsset(asset, original: true) }
+        .platformSheetFrame(minWidth: 720, minHeight: 600)
+    }
+}
+
+private struct MaterialImageImportResult: Sendable {
+    let images: [MaterialImageUpload]
+    let message: String
+}
+
+private func readMaterialImages(_ urls: [URL]) async -> MaterialImageImportResult {
+    await Task.detached(priority: .userInitiated) {
+        var images: [MaterialImageUpload] = []
+        var rejected: [String] = []
+        if urls.count > 120 { rejected.append("一次最多选择 120 张图片") }
+        for url in urls.prefix(120) {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let mimeType = materialImageMIME(url) else {
+                rejected.append("\(url.lastPathComponent)：只支持 JPEG、PNG、WebP 和 GIF")
+                continue
+            }
+            do {
+                let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                guard !data.isEmpty else { rejected.append("\(url.lastPathComponent)：文件为空"); continue }
+                guard data.count <= 10 * 1_024 * 1_024 else {
+                    rejected.append("\(url.lastPathComponent)：超过 10 MB")
+                    continue
+                }
+                images.append(MaterialImageUpload(fileName: url.lastPathComponent, mimeType: mimeType, data: data))
+            } catch {
+                rejected.append("\(url.lastPathComponent)：无法读取")
+            }
+        }
+        let message = rejected.prefix(8).joined(separator: "\n") + (rejected.count > 8 ? "\n其他 \(rejected.count - 8) 个文件也未加入" : "")
+        return MaterialImageImportResult(images: images, message: message)
+    }.value
+}
+
+private func materialImageMIME(_ url: URL) -> String? {
+    switch url.pathExtension.lowercased() {
+    case "jpg", "jpeg": return "image/jpeg"
+    case "png": return "image/png"
+    case "webp": return "image/webp"
+    case "gif": return "image/gif"
+    default: return nil
+    }
+}
+
+private func materialImageCapacityMessage(_ result: MaterialImageImportResult, accepted: Int) -> String {
+    var messages = result.message.isEmpty ? [] : [result.message]
+    if result.images.count > accepted {
+        messages.append("另有 \(result.images.count - accepted) 张超过单次 120 张或单条素材 2,000 张的上限")
+    }
+    return messages.joined(separator: "\n")
+}
+
+private func materialTags(_ value: String) -> [String] {
+    Array(Set(value.components(separatedBy: CharacterSet(charactersIn: ",，、;； \n\t"))
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "") }
+        .filter { !$0.isEmpty })).sorted()
 }
 
 private struct AddGroupSheet: View {

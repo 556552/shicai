@@ -90,6 +90,7 @@ public struct MaterialItem: Identifiable, Hashable, Sendable {
     public let pinned: Bool
     public let note: String
     public let weight: Double
+    public let assetCount: Int
     public let updatedAt: String
 
     init(_ value: JSONValue) {
@@ -105,7 +106,56 @@ public struct MaterialItem: Identifiable, Hashable, Sendable {
         pinned = source.bool("pinned")
         note = source.string("note")
         weight = source.double("weight", default: 1)
+        assetCount = source.int("assetCount")
         updatedAt = source.string("updatedAt")
+    }
+}
+
+public struct MaterialAsset: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let itemID: Int
+    public let fileName: String
+    public let mimeType: String
+    public let fileSize: Int
+    public let sortOrder: Int
+    public let imagePath: String
+    public let thumbnailPath: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        itemID = source.int("itemId")
+        fileName = source.string("fileName", default: "素材图片")
+        mimeType = source.string("mimeType")
+        fileSize = source.int("fileSize")
+        sortOrder = source.int("sortOrder")
+        imagePath = source.string("url")
+        thumbnailPath = source.string("thumbnailUrl")
+    }
+}
+
+public struct MaterialDetail: Sendable {
+    public let item: MaterialItem
+    public let assets: [MaterialAsset]
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        item = MaterialItem(source["item"] ?? .emptyObject)
+        assets = source.array("assets").map(MaterialAsset.init)
+    }
+}
+
+public struct MaterialImageUpload: Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public let fileName: String
+    public let mimeType: String
+    public let data: Data
+
+    public init(id: UUID = UUID(), fileName: String, mimeType: String, data: Data) {
+        self.id = id
+        self.fileName = fileName
+        self.mimeType = mimeType
+        self.data = data
     }
 }
 

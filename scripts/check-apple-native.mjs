@@ -30,8 +30,11 @@ for (const required of ['NavigationSplitView', 'fileImporter', 'BackendClient', 
 for (const required of ['@SceneStorage', 'ShicaiMacWindow', 'ShicaiMobileWindow', 'PrivacyDisclosureView']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 场景或隐私体验缺少：${required}`)
 }
-for (const command of ['rename_group', 'copy_group', 'archive_group', 'delete_group', 'batch_update_items', 'batch_replace_items', 'batch_update_item_weights', 'batch_delete_items', 'move_items', 'move_items_to_new_group', 'load_material_versions', 'restore_material_version', 'update_item_meta']) {
+for (const command of ['rename_group', 'copy_group', 'archive_group', 'delete_group', 'clear_group_items', 'merge_groups', 'save_group_display_config', 'add_complex_items', 'get_material_detail', 'update_complex_item', 'batch_update_items', 'batch_replace_items', 'batch_update_item_weights', 'batch_delete_items', 'move_items', 'move_items_to_new_group', 'load_material_versions', 'restore_material_version', 'update_item_meta']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 素材管理缺少后端能力：${command}`)
+}
+for (const required of ['MaterialAssetPreview', 'MaterialImageUpload', 'readMaterialImages', 'GroupDisplayConfigSheet', 'MergeGroupsSheet']) {
+  if (!swiftSource.includes(required)) throw new Error(`Apple 图文素材或素材库管理体验缺少：${required}`)
 }
 for (const command of ['load_quote_page', 'rename_quote_group', 'delete_quote_group', 'export_quote_group', 'load_memory_timeline', 'update_memory_review_status', 'undo_last_memory_review', 'update_memory_plan_note', 'export_memory_reviews', 'backfill_memory_plans', 'adjust_memory_weights', 'batch_handle_memory_leeches']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 语录或记忆管理缺少后端能力：${command}`)

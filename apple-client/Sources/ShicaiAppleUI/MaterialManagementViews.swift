@@ -6,6 +6,8 @@ struct GroupManagementSheet: View {
     let group: MaterialGroup
     @State private var name: String
     @State private var pendingAction: GroupAction?
+    @State private var showingMerge = false
+    @State private var showingDisplayConfig = false
 
     init(group: MaterialGroup) {
         self.group = group
@@ -30,7 +32,12 @@ struct GroupManagementSheet: View {
                     Button("复制素材库", systemImage: "doc.on.doc") {
                         Task { await store.copyGroup(group); dismiss() }
                     }
+                    Button("合并其他素材库到此处", systemImage: "arrow.triangle.merge") { showingMerge = true }
+                        .disabled(store.snapshot.groups.count < 2)
+                    Button("展示配置", systemImage: "rectangle.3.group") { showingDisplayConfig = true }
                     Button("归档素材库", systemImage: "archivebox") { pendingAction = .archive }
+                    Button("清空素材", systemImage: "rectangle.stack.badge.minus", role: .destructive) { pendingAction = .clear }
+                        .disabled(group.itemCount == 0)
                     Button("移到回收站", systemImage: "trash", role: .destructive) { pendingAction = .delete }
                 }
             }
@@ -47,6 +54,7 @@ struct GroupManagementSheet: View {
                     Task {
                         switch pendingAction {
                         case .archive: await store.archiveGroup(group)
+                        case .clear: await store.clearGroupItems(group)
                         case .delete: await store.deleteGroup(group)
                         }
                         dismiss()
@@ -57,19 +65,167 @@ struct GroupManagementSheet: View {
         } message: {
             Text(pendingAction?.message ?? "")
         }
+        .sheet(isPresented: $showingMerge) { MergeGroupsSheet(target: group) }
+        .sheet(isPresented: $showingDisplayConfig) { GroupDisplayConfigSheet(group: group) }
         .materialManagementFrame(minWidth: 460, minHeight: 430)
     }
 
     private enum GroupAction: String, Identifiable {
         case archive
+        case clear
         case delete
         var id: String { rawValue }
-        var title: String { self == .archive ? "归档素材库" : "移到回收站" }
-        var message: String {
-            self == .archive
-                ? "归档后不会出现在当前素材库列表中，已有素材会保留。"
-                : "素材库及其素材会进入回收站，可在数据治理中恢复。"
+        var title: String {
+            switch self {
+            case .archive: return "归档素材库"
+            case .clear: return "清空素材"
+            case .delete: return "移到回收站"
+            }
         }
+        var message: String {
+            switch self {
+            case .archive: return "归档后不会出现在当前素材库列表中，已有素材会保留。"
+            case .clear: return "当前素材库中的所有素材会移到回收站，素材库本身保留。"
+            case .delete: return "素材库及其素材会进入回收站，可在数据治理中恢复。"
+            }
+        }
+    }
+}
+
+private struct MergeGroupsSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let target: MaterialGroup
+    @State private var sourceIDs: Set<Int> = []
+    @State private var archiveSources = true
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("目标素材库", value: target.name)
+                }
+                Section("选择要合并的素材库") {
+                    ForEach(store.snapshot.groups.filter { $0.id != target.id }) { group in
+                        Toggle(isOn: Binding(
+                            get: { sourceIDs.contains(group.id) },
+                            set: { if $0 { sourceIDs.insert(group.id) } else { sourceIDs.remove(group.id) } }
+                        )) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(group.name)
+                                Text("\(group.itemCount) 条素材").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                Section {
+                    Toggle("合并后归档来源素材库", isOn: $archiveSources)
+                } footer: {
+                    Text("素材会移入“\(target.name)”；同名或相同内容不会自动删除。")
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("合并素材库")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("合并") {
+                        Task {
+                            await store.mergeGroups(into: target, sourceIDs: sourceIDs, archiveSources: archiveSources)
+                            dismiss()
+                        }
+                    }.disabled(sourceIDs.isEmpty)
+                }
+            }
+        }
+        .materialManagementFrame(minWidth: 560, minHeight: 460)
+    }
+}
+
+private struct GroupDisplayConfigSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let group: MaterialGroup
+    @State private var presetID: String
+    @State private var defaultMode: String
+    @State private var preferReader: Bool
+    @State private var rawFallback: Bool
+    @State private var fieldLabels: String
+    @State private var actionWords: String
+    @State private var resultWords: String
+
+    init(group: MaterialGroup) {
+        self.group = group
+        let config = group.displayConfig
+        _presetID = State(initialValue: config.string("presetId", default: "default"))
+        _defaultMode = State(initialValue: config.string("defaultMode", default: "auto"))
+        _preferReader = State(initialValue: config.bool("preferReaderForLongText", default: true))
+        _rawFallback = State(initialValue: config.bool("forceRawWhenLowConfidence", default: true))
+        _fieldLabels = State(initialValue: config.array("fieldLabels").compactMap(\.stringValue).joined(separator: "，"))
+        _actionWords = State(initialValue: config.array("actionWords").compactMap(\.stringValue).joined(separator: "，"))
+        _resultWords = State(initialValue: config.array("resultWords").compactMap(\.stringValue).joined(separator: "，"))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("展示策略") {
+                    Picker("展示预设", selection: $presetID) {
+                        Text("通用自动").tag("default")
+                        Text("考试题库").tag("exam")
+                        Text("业务流程").tag("workflow")
+                        Text("知识库").tag("knowledge")
+                        Text("语录短句").tag("quote")
+                        Text("长文档").tag("longform")
+                        Text("图文素材").tag("media")
+                        Text("表格字段").tag("table")
+                        Text("代码日志").tag("code")
+                    }
+                    Picker("默认模式", selection: $defaultMode) {
+                        Text("自动").tag("auto")
+                        Text("卡片").tag("card")
+                        Text("列表").tag("list")
+                        Text("表格").tag("table")
+                        Text("原文").tag("raw")
+                    }
+                    Toggle("长文本优先阅读模式", isOn: $preferReader)
+                    Toggle("低置信度自动显示原文", isOn: $rawFallback)
+                }
+                Section("字段识别") {
+                    TextField("字段标签（逗号分隔）", text: $fieldLabels)
+                    TextField("动作词（逗号分隔）", text: $actionWords)
+                    TextField("结果词（逗号分隔）", text: $resultWords)
+                }
+                Section {
+                    Text("配置会保存在素材库上，并随备份、复制和配置模板传递。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("\(group.name) · 展示")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        var config = group.displayConfig
+                        config["presetId"] = .string(presetID)
+                        config["defaultMode"] = .string(defaultMode)
+                        config["preferReaderForLongText"] = .bool(preferReader)
+                        config["forceRawWhenLowConfidence"] = .bool(rawFallback)
+                        config["fieldLabels"] = .array(words(fieldLabels).map { .string($0) })
+                        config["actionWords"] = .array(words(actionWords).map { .string($0) })
+                        config["resultWords"] = .array(words(resultWords).map { .string($0) })
+                        Task { await store.saveGroupDisplayConfig(group, config: config); dismiss() }
+                    }
+                }
+            }
+        }
+        .materialManagementFrame(minWidth: 620, minHeight: 560)
+    }
+
+    private func words(_ value: String) -> [String] {
+        value.components(separatedBy: CharacterSet(charactersIn: ",，、;；\n"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 }
 

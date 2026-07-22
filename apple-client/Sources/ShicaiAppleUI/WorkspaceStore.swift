@@ -25,6 +25,9 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var randomStats: [RandomStatsRow] = []
     @Published public private(set) var configTemplates: [ConfigTemplate] = []
     @Published public private(set) var activeImportTemplate: ConfigTemplate?
+    @Published public private(set) var materialDetail: MaterialDetail?
+    @Published public private(set) var materialAssetData: [Int: Data] = [:]
+    @Published public private(set) var materialAssetOriginalData: [Int: Data] = [:]
     @Published public private(set) var historyDetail: HistoryDetail?
     @Published public private(set) var historyAssetData: [Int: Data] = [:]
     @Published public private(set) var backupArchiveData: Data?
@@ -359,6 +362,26 @@ public final class WorkspaceStore: ObservableObject {
         await mutate(.delete_group, payload: .object(["id": .number(Double(group.id))]))
     }
 
+    public func clearGroupItems(_ group: MaterialGroup) async {
+        await mutate(.clear_group_items, payload: .object(["groupId": .number(Double(group.id))]))
+    }
+
+    public func mergeGroups(into target: MaterialGroup, sourceIDs: Set<Int>, archiveSources: Bool) async {
+        let ids = sourceIDs.filter { $0 != target.id }
+        guard !ids.isEmpty else { return }
+        await mutate(.merge_groups, payload: .object([
+            "sourceGroupIds": .array(ids.sorted().map { .number(Double($0)) }),
+            "targetGroupId": .number(Double(target.id)),
+            "archiveSources": .bool(archiveSources),
+        ]))
+    }
+
+    public func saveGroupDisplayConfig(_ group: MaterialGroup, config: [String: JSONValue]) async {
+        await mutate(.save_group_display_config, payload: .object([
+            "id": .number(Double(group.id)), "displayConfig": .object(config),
+        ]))
+    }
+
     public func addMaterials(_ text: String) async {
         guard let groupID = selectedGroupID else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -369,6 +392,91 @@ public final class WorkspaceStore: ObservableObject {
             "autoDeduplicate": .bool(true),
             "requestId": .string(UUID().uuidString.lowercased()),
         ]))
+    }
+
+    public func addComplexMaterial(
+        title: String,
+        text: String,
+        tags: [String],
+        images: [MaterialImageUpload],
+        autoDeduplicate: Bool
+    ) async {
+        guard let groupID = selectedGroupID else { return }
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedText.isEmpty || !images.isEmpty else { return }
+        await mutate(.add_complex_items, payload: .object([
+            "groupId": .number(Double(groupID)),
+            "entries": .array([.object([
+                "title": .string(title.trimmingCharacters(in: .whitespacesAndNewlines)),
+                "text": .string(trimmedText),
+                "tags": .array(tags.map { .string($0) }),
+                "images": .array(images.map(imageUploadPayload)),
+                "sourceMeta": .object(["source": .string("apple-native")]),
+            ])]),
+            "autoDeduplicate": .bool(autoDeduplicate),
+            "requestId": .string(UUID().uuidString.lowercased()),
+        ]))
+    }
+
+    public func loadMaterialDetail(_ item: MaterialItem) async {
+        materialDetail = nil
+        materialAssetData = [:]
+        materialAssetOriginalData = [:]
+        await perform {
+            let result = try await self.client.call(.get_material_detail, payload: .object([
+                "id": .number(Double(item.id)),
+            ]))
+            self.materialDetail = MaterialDetail(result)
+        }
+    }
+
+    public func loadMaterialAsset(_ asset: MaterialAsset, original: Bool = false) async {
+        if original, materialAssetOriginalData[asset.id] != nil { return }
+        if !original, materialAssetData[asset.id] != nil { return }
+        let path = original || asset.thumbnailPath.isEmpty ? asset.imagePath : asset.thumbnailPath
+        guard !path.isEmpty, let data = try? await client.resourceData(path: path) else { return }
+        if original { materialAssetOriginalData[asset.id] = data }
+        else { materialAssetData[asset.id] = data }
+    }
+
+    public func updateComplexMaterial(
+        _ item: MaterialItem,
+        title: String,
+        text: String,
+        enabled: Bool,
+        weight: Double,
+        keepAssetIDs: [Int],
+        newImages: [MaterialImageUpload],
+        autoDeduplicate: Bool,
+        note: String,
+        favorite: Bool,
+        pinned: Bool
+    ) async {
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedText.isEmpty || !keepAssetIDs.isEmpty || !newImages.isEmpty else { return }
+        await perform {
+            _ = try await self.client.call(.update_complex_item, payload: .object([
+                "id": .number(Double(item.id)),
+                "title": .string(title.trimmingCharacters(in: .whitespacesAndNewlines)),
+                "text": .string(trimmedText), "enabled": .bool(enabled), "weight": .number(weight),
+                "keepAssetIds": .array(keepAssetIDs.map { .number(Double($0)) }),
+                "newImages": .array(newImages.map(self.imageUploadPayload)),
+                "autoDeduplicate": .bool(autoDeduplicate),
+            ]))
+            let result = try await self.client.call(.update_item_meta, payload: .object([
+                "id": .number(Double(item.id)), "note": .string(note),
+                "favorite": .bool(favorite), "pinned": .bool(pinned),
+            ]))
+            if let data = result["data"] {
+                self.snapshot = WorkspaceSnapshot(data)
+                self.selectedGroupID = self.snapshot.activeGroupID
+            } else {
+                try await self.reload(groupID: item.groupID)
+            }
+            self.materialDetail = nil
+            self.materialAssetData = [:]
+            self.materialAssetOriginalData = [:]
+        }
     }
 
     public func updateMaterial(_ item: MaterialItem, value: String, enabled: Bool, weight: Double, note: String, favorite: Bool, pinned: Bool) async {
@@ -1383,6 +1491,13 @@ public final class WorkspaceStore: ObservableObject {
             "activeMixedGroupIds": .array(selectedMixedGroupIDs.sorted().map { .number(Double($0)) }),
             "groupId": selectedGroupID.map { .number(Double($0)) } ?? .null,
         ]
+    }
+
+    private func imageUploadPayload(_ image: MaterialImageUpload) -> JSONValue {
+        .object([
+            "fileName": .string(image.fileName), "mimeType": .string(image.mimeType),
+            "dataBase64": .string(image.data.base64EncodedString()),
+        ])
     }
 
     private func preparedImportSegments(_ text: String) -> [String] {
