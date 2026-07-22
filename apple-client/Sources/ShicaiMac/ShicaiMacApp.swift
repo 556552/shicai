@@ -13,6 +13,10 @@ struct ShicaiMacApp: App {
         }
         .defaultSize(width: 1280, height: 820)
         .commands {
+            CommandGroup(replacing: .undoRedo) {
+                Button("撤销上次操作") { Task { await store.undoLastOperation() } }
+                    .keyboardShortcut("z", modifiers: .command)
+            }
             CommandGroup(after: .newItem) {
                 Button("刷新工作区") { Task { try? await store.reload() } }
                     .keyboardShortcut("r", modifiers: .command)

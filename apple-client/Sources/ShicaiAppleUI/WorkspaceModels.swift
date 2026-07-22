@@ -3,6 +3,7 @@ import Foundation
 public enum WorkspaceSection: String, CaseIterable, Identifiable, Sendable {
     case generator
     case materials
+    case quotes
     case history
     case memory
     case imports
@@ -16,6 +17,7 @@ public enum WorkspaceSection: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .generator: return "生成"
         case .materials: return "素材"
+        case .quotes: return "语录"
         case .history: return "历史"
         case .memory: return "记忆"
         case .imports: return "导入"
@@ -29,6 +31,7 @@ public enum WorkspaceSection: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .generator: return "wand.and.stars"
         case .materials: return "square.stack.3d.up"
+        case .quotes: return "quote.bubble"
         case .history: return "clock.arrow.circlepath"
         case .memory: return "brain.head.profile"
         case .imports: return "square.and.arrow.down"
@@ -104,6 +107,42 @@ public struct GenerationHistory: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct QuoteGroup: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let name: String
+    public let itemCount: Int
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        name = source.string("name", default: "未命名语录库")
+        itemCount = source.int("itemCount")
+    }
+}
+
+public struct QuoteItem: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let groupID: Int
+    public let value: String
+    public let tags: [String]
+    public let enabled: Bool
+    public let pinned: Bool
+    public let weight: Double
+    public let clickCount: Int
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        groupID = source.int("groupId")
+        self.value = source.string("value")
+        tags = source.array("tags").compactMap(\.stringValue)
+        enabled = source.bool("enabled", default: true)
+        pinned = source.bool("pinned")
+        weight = source.double("weight", default: 1)
+        clickCount = source.int("clickCount")
+    }
+}
+
 public struct MemoryReview: Identifiable, Hashable, Sendable {
     public let id: Int
     public let groupID: Int?
@@ -176,6 +215,8 @@ public struct WorkspaceSnapshot: Sendable {
     public var activeGroupID: Int?
     public var materials: [MaterialItem] = []
     public var history: [GenerationHistory] = []
+    public var quoteGroups: [QuoteGroup] = []
+    public var quoteItems: [QuoteItem] = []
     public var dueReviews: [MemoryReview] = []
     public var upcomingReviews: [MemoryReview] = []
 
@@ -187,6 +228,8 @@ public struct WorkspaceSnapshot: Sendable {
         activeGroupID = source["activeGroupId"]?.intValue
         materials = source.array("items").map(MaterialItem.init)
         history = source.array("history").map(GenerationHistory.init)
+        quoteGroups = source.array("quoteGroups").map(QuoteGroup.init)
+        quoteItems = source.array("quoteItems").map(QuoteItem.init)
         let memory = source.object("memory")
         dueReviews = memory.array("dueReviews").map(MemoryReview.init)
         upcomingReviews = memory.array("upcomingReviews").map(MemoryReview.init)

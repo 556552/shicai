@@ -16,6 +16,8 @@ public final class WorkspaceStore: ObservableObject {
     @Published public var allowRepeat = false
     @Published public var randomSeed = ""
     @Published public var materialSearch = ""
+    @Published public var quoteSearch = ""
+    @Published public var selectedQuoteGroupID: Int?
 
     public let client: BackendClient
     private let desktopService: DesktopServiceController
@@ -64,6 +66,9 @@ public final class WorkspaceStore: ObservableObject {
         let snapshot = WorkspaceSnapshot(value)
         self.snapshot = snapshot
         selectedGroupID = snapshot.activeGroupID
+        if selectedQuoteGroupID == nil || !snapshot.quoteGroups.contains(where: { $0.id == selectedQuoteGroupID }) {
+            selectedQuoteGroupID = snapshot.quoteGroups.first?.id
+        }
         serviceDescription = snapshot.statusMessage.isEmpty ? "已连接" : snapshot.statusMessage
     }
 
@@ -130,6 +135,72 @@ public final class WorkspaceStore: ObservableObject {
         ]
         if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
         await mutate(.toggle_history_favorite, payload: .object(payload))
+    }
+
+    public var filteredQuotes: [QuoteItem] {
+        let query = quoteSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        return snapshot.quoteItems.filter { item in
+            (selectedQuoteGroupID == nil || item.groupID == selectedQuoteGroupID)
+                && (query.isEmpty || item.value.localizedStandardContains(query) || item.tags.contains(where: { $0.localizedStandardContains(query) }))
+        }
+    }
+
+    public func createQuoteGroup(name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var payload: [String: JSONValue] = ["name": .string(trimmed)]
+        if let groupID = selectedGroupID { payload["materialGroupId"] = .number(Double(groupID)) }
+        await mutate(.create_quote_group, payload: .object(payload))
+    }
+
+    public func addQuotes(_ text: String) async {
+        guard let quoteGroupID = selectedQuoteGroupID else { return }
+        var payload: [String: JSONValue] = [
+            "groupId": .number(Double(quoteGroupID)),
+            "rawText": .string(text),
+            "autoDeduplicate": .bool(true),
+            "requestId": .string(UUID().uuidString.lowercased()),
+        ]
+        if let groupID = selectedGroupID { payload["materialGroupId"] = .number(Double(groupID)) }
+        await mutate(.add_quotes, payload: .object(payload))
+    }
+
+    public func updateQuote(_ quote: QuoteItem, value: String, enabled: Bool, pinned: Bool, weight: Double) async {
+        var payload: [String: JSONValue] = [
+            "id": .number(Double(quote.id)),
+            "value": .string(value),
+            "enabled": .bool(enabled),
+            "pinned": .bool(pinned),
+            "weight": .number(weight),
+        ]
+        if let groupID = selectedGroupID { payload["materialGroupId"] = .number(Double(groupID)) }
+        await mutate(.update_quote, payload: .object(payload))
+    }
+
+    public func deleteQuote(_ quote: QuoteItem) async {
+        var payload: [String: JSONValue] = ["id": .number(Double(quote.id))]
+        if let groupID = selectedGroupID { payload["materialGroupId"] = .number(Double(groupID)) }
+        await mutate(.delete_quote, payload: .object(payload))
+    }
+
+    public func undoLastOperation() async {
+        await perform {
+            let journal = try await self.client.call(.load_operation_journal, payload: .object(["limit": .number(20)]))
+            let entries = journal.arrayValue ?? journal["items"]?.arrayValue ?? []
+            guard let operationID = entries.first(where: {
+                let source = $0.objectValue ?? [:]
+                return source.bool("reversible") && source.string("status", default: "active") == "active"
+            })?["id"]?.intValue else { return }
+            var payload: [String: JSONValue] = ["operationId": .number(Double(operationID))]
+            if let groupID = self.selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
+            let result = try await self.client.call(.undo_operation, payload: .object(payload))
+            if let data = result["data"] {
+                self.snapshot = WorkspaceSnapshot(data)
+                self.selectedGroupID = self.snapshot.activeGroupID
+            } else {
+                try await self.reload()
+            }
+        }
     }
 
     public func rate(_ review: MemoryReview, rating: String) async {

@@ -48,6 +48,7 @@ public struct AppleWorkspaceView: View {
         switch store.selectedSection ?? .generator {
         case .generator: GeneratorView()
         case .materials: MaterialsView()
+        case .quotes: QuotesView()
         case .history: HistoryView()
         case .memory: MemoryView()
         case .imports: ImportsView()
@@ -294,6 +295,137 @@ private struct HistoryView: View {
                 }
             }
         }
+    }
+}
+
+private struct QuotesView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @State private var showingAddQuotes = false
+    @State private var showingAddGroup = false
+    @State private var editorQuote: QuoteItem?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("语录库", selection: $store.selectedQuoteGroupID) {
+                ForEach(store.snapshot.quoteGroups) { group in
+                    Text("\(group.name)（\(group.itemCount)）").tag(Optional(group.id))
+                }
+            }
+            .pickerStyle(.menu)
+            .padding()
+            Divider()
+            if store.filteredQuotes.isEmpty {
+                EmptyState(title: "没有语录", systemImage: "quote.bubble", detail: "新建语录库，或向当前语录库添加内容。")
+            } else {
+                List(store.filteredQuotes) { quote in
+                    Button { editorQuote = quote } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                if quote.pinned { Image(systemName: "pin.fill").foregroundStyle(.orange) }
+                                Text(quote.value).lineLimit(3)
+                                Spacer()
+                            }
+                            Text("权重 \(quote.weight.formatted()) · 点击 \(quote.clickCount)")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("编辑", systemImage: "pencil") { editorQuote = quote }
+                        Button("移到回收站", systemImage: "trash", role: .destructive) { Task { await store.deleteQuote(quote) } }
+                    }
+                }
+            }
+        }
+        .searchable(text: $store.quoteSearch, prompt: "搜索语录")
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("新建语录库", systemImage: "folder.badge.plus") { showingAddGroup = true }
+                Button("添加语录", systemImage: "plus") { showingAddQuotes = true }
+                    .disabled(store.selectedQuoteGroupID == nil)
+            }
+        }
+        .sheet(item: $editorQuote) { quote in QuoteEditor(quote: quote) }
+        .sheet(isPresented: $showingAddQuotes) { AddQuotesSheet() }
+        .sheet(isPresented: $showingAddGroup) { AddQuoteGroupSheet() }
+    }
+}
+
+private struct QuoteEditor: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let quote: QuoteItem
+    @State private var value: String
+    @State private var enabled: Bool
+    @State private var pinned: Bool
+    @State private var weight: Double
+
+    init(quote: QuoteItem) {
+        self.quote = quote
+        _value = State(initialValue: quote.value)
+        _enabled = State(initialValue: quote.enabled)
+        _pinned = State(initialValue: quote.pinned)
+        _weight = State(initialValue: quote.weight)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextEditor(text: $value).frame(minHeight: 160)
+                Toggle("启用", isOn: $enabled)
+                Toggle("置顶", isOn: $pinned)
+                HStack { Text("权重"); Slider(value: $weight, in: 0...100); Text(weight.formatted(.number.precision(.fractionLength(1)))) }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("编辑语录")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { Task { await store.updateQuote(quote, value: value, enabled: enabled, pinned: pinned, weight: weight); dismiss() } }
+                        .disabled(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }.frame(minWidth: 440, minHeight: 340)
+    }
+}
+
+private struct AddQuotesSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    var body: some View {
+        NavigationStack {
+            Form { Section("每行保存为一条语录") { TextEditor(text: $text).frame(minHeight: 220) } }
+                .formStyle(.grouped).navigationTitle("添加语录")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("添加") { Task { await store.addQuotes(text); dismiss() } }
+                            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+        }.frame(minWidth: 480, minHeight: 380)
+    }
+}
+
+private struct AddQuoteGroupSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+
+    var body: some View {
+        NavigationStack {
+            Form { TextField("语录库名称", text: $name) }
+                .formStyle(.grouped).navigationTitle("新建语录库")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("创建") { Task { await store.createQuoteGroup(name: name); dismiss() } }
+                            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+        }.frame(minWidth: 380, minHeight: 180)
     }
 }
 
