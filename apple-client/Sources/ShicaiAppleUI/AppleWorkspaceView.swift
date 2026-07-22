@@ -280,6 +280,18 @@ private struct MaterialsView: View {
     @State private var editorItem: MaterialItem?
     @State private var showingAddItems = false
     @State private var showingAddGroup = false
+    @State private var managedGroup: MaterialGroup?
+    @State private var selectedItemIDs: Set<Int> = []
+    @State private var isSelecting = false
+    @State private var showingBatchMove = false
+    @State private var showingBatchNewGroup = false
+    @State private var showingBatchWeight = false
+    @State private var showingBatchReplace = false
+    @State private var confirmingBatchDelete = false
+
+    private var selectedGroup: MaterialGroup? {
+        store.snapshot.groups.first { $0.id == store.selectedGroupID }
+    }
 
     var body: some View {
         Group {
@@ -287,8 +299,21 @@ private struct MaterialsView: View {
                 EmptyState(title: "没有素材", systemImage: "square.stack.3d.up", detail: "添加文本素材或切换到其他素材库。")
             } else {
                 List(store.filteredMaterials) { item in
-                    Button { editorItem = item } label: {
-                        VStack(alignment: .leading, spacing: 5) {
+                    Button {
+                        if isSelecting {
+                            if selectedItemIDs.contains(item.id) { selectedItemIDs.remove(item.id) }
+                            else { selectedItemIDs.insert(item.id) }
+                        } else {
+                            editorItem = item
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            if isSelecting {
+                                Image(systemName: selectedItemIDs.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selectedItemIDs.contains(item.id) ? Color.accentColor : Color.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            VStack(alignment: .leading, spacing: 5) {
                             HStack {
                                 if item.pinned { Image(systemName: "pin.fill").foregroundStyle(.orange) }
                                 if item.favorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
@@ -302,14 +327,19 @@ private struct MaterialsView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
+                            }
                         }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(isSelecting ? "选择 \(item.title.isEmpty ? item.value : item.title)" : (item.title.isEmpty ? item.value : item.title))
+                    .accessibilityValue(isSelecting && selectedItemIDs.contains(item.id) ? "已选择" : "")
                     .contextMenu {
-                        Button("编辑", systemImage: "pencil") { editorItem = item }
-                        Button("移到回收站", systemImage: "trash", role: .destructive) {
-                            Task { await store.deleteMaterial(item) }
+                        if !isSelecting {
+                            Button("编辑", systemImage: "pencil") { editorItem = item }
+                            Button("移到回收站", systemImage: "trash", role: .destructive) {
+                                Task { await store.deleteMaterial(item) }
+                            }
                         }
                     }
                     .task { await store.loadMoreMaterialsIfNeeded(after: item) }
@@ -319,14 +349,48 @@ private struct MaterialsView: View {
         .searchable(text: $store.materialSearch, prompt: "搜索素材")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button("新建素材库", systemImage: "folder.badge.plus") { showingAddGroup = true }
-                Button("添加素材", systemImage: "plus") { showingAddItems = true }
-                    .disabled(store.selectedGroupID == nil)
+                if isSelecting {
+                    Button("完成") { isSelecting = false; selectedItemIDs.removeAll() }
+                    Menu("批量操作", systemImage: "checklist") {
+                        Button("启用", systemImage: "checkmark.circle") { Task { await store.batchSetMaterials(selectedItemIDs, enabled: true) } }
+                        Button("停用", systemImage: "pause.circle") { Task { await store.batchSetMaterials(selectedItemIDs, enabled: false) } }
+                        Button("设置权重…", systemImage: "dial.medium") { showingBatchWeight = true }
+                        Button("查找并替换…", systemImage: "text.magnifyingglass") { showingBatchReplace = true }
+                        Divider()
+                        Button("移动到素材库…", systemImage: "folder") { showingBatchMove = true }
+                        Button("移动到新素材库…", systemImage: "folder.badge.plus") { showingBatchNewGroup = true }
+                        Divider()
+                        Button("移到回收站", systemImage: "trash", role: .destructive) { confirmingBatchDelete = true }
+                    }.disabled(selectedItemIDs.isEmpty)
+                } else {
+                    Menu("素材库与选择", systemImage: "ellipsis.circle") {
+                        Button("选择素材", systemImage: "checkmark.circle") { isSelecting = true }
+                            .disabled(store.filteredMaterials.isEmpty)
+                        Divider()
+                        Button("新建素材库", systemImage: "folder.badge.plus") { showingAddGroup = true }
+                        Button("管理当前素材库", systemImage: "folder") { managedGroup = selectedGroup }
+                            .disabled(selectedGroup == nil)
+                    }
+                    Button("添加素材", systemImage: "plus") { showingAddItems = true }
+                        .disabled(store.selectedGroupID == nil)
+                }
             }
         }
         .sheet(item: $editorItem) { item in MaterialEditor(item: item) }
         .sheet(isPresented: $showingAddItems) { AddMaterialsSheet() }
         .sheet(isPresented: $showingAddGroup) { AddGroupSheet() }
+        .sheet(item: $managedGroup) { group in GroupManagementSheet(group: group) }
+        .sheet(isPresented: $showingBatchMove) { BatchMoveSheet(ids: selectedItemIDs) }
+        .sheet(isPresented: $showingBatchNewGroup) { BatchNewGroupSheet(ids: selectedItemIDs) }
+        .sheet(isPresented: $showingBatchWeight) { BatchWeightSheet(ids: selectedItemIDs) }
+        .sheet(isPresented: $showingBatchReplace) { BatchReplaceSheet(ids: selectedItemIDs) }
+        .confirmationDialog("将 \(selectedItemIDs.count) 条素材移到回收站？", isPresented: $confirmingBatchDelete, titleVisibility: .visible) {
+            Button("移到回收站", role: .destructive) { Task { await store.batchDeleteMaterials(selectedItemIDs); selectedItemIDs.removeAll() } }
+            Button("取消", role: .cancel) {}
+        }
+        .onChange(of: store.snapshot.materials.map(\.id)) { availableIDs in
+            selectedItemIDs.formIntersection(availableIDs)
+        }
     }
 }
 
@@ -337,33 +401,50 @@ private struct MaterialEditor: View {
     @State private var value: String
     @State private var enabled: Bool
     @State private var weight: Double
+    @State private var note: String
+    @State private var favorite: Bool
+    @State private var pinned: Bool
+    @State private var showingVersions = false
 
     init(item: MaterialItem) {
         self.item = item
         _value = State(initialValue: item.value)
         _enabled = State(initialValue: item.enabled)
         _weight = State(initialValue: item.weight)
+        _note = State(initialValue: item.note)
+        _favorite = State(initialValue: item.favorite)
+        _pinned = State(initialValue: item.pinned)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                TextEditor(text: $value).frame(minHeight: 180)
-                Toggle("启用", isOn: $enabled)
-                HStack { Text("权重"); Slider(value: $weight, in: 0...100); Text(weight.formatted(.number.precision(.fractionLength(1)))).monospacedDigit() }
+                Section("内容") { TextEditor(text: $value).frame(minHeight: 180) }
+                Section("状态") {
+                    Toggle("启用", isOn: $enabled)
+                    Toggle("收藏", isOn: $favorite)
+                    Toggle("置顶", isOn: $pinned)
+                    HStack { Text("权重"); Slider(value: $weight, in: 0...100); Text(weight.formatted(.number.precision(.fractionLength(1)))).monospacedDigit() }
+                }
+                Section("备注") { TextEditor(text: $note).frame(minHeight: 80) }
             }
             .formStyle(.grouped)
             .navigationTitle("编辑素材")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) { Button("版本", systemImage: "clock.arrow.circlepath") { showingVersions = true } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
-                        Task { await store.updateMaterial(item, value: value, enabled: enabled, weight: weight); dismiss() }
+                        Task {
+                            await store.updateMaterial(item, value: value, enabled: enabled, weight: weight, note: note, favorite: favorite, pinned: pinned)
+                            dismiss()
+                        }
                     }.disabled(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
         .platformSheetFrame(minWidth: 440, minHeight: 360)
+        .sheet(isPresented: $showingVersions) { MaterialVersionsSheet(item: item) }
     }
 }
 

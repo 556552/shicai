@@ -67,6 +67,7 @@ public struct MaterialItem: Identifiable, Hashable, Sendable {
     public let enabled: Bool
     public let favorite: Bool
     public let pinned: Bool
+    public let note: String
     public let weight: Double
     public let updatedAt: String
 
@@ -81,8 +82,30 @@ public struct MaterialItem: Identifiable, Hashable, Sendable {
         enabled = source.bool("enabled", default: true)
         favorite = source.bool("favorite")
         pinned = source.bool("pinned")
+        note = source.string("note")
         weight = source.double("weight", default: 1)
         updatedAt = source.string("updatedAt")
+    }
+}
+
+public struct MaterialVersion: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let action: String
+    public let actorLabel: String
+    public let createdAt: String
+    public let preview: String
+    public let canRestore: Bool
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        let before = source.object("before")
+        let after = source.object("after")
+        id = source.int("id")
+        action = source.string("action", default: "update")
+        actorLabel = source.string("actorLabel", default: "本机用户")
+        createdAt = source.string("createdAt")
+        preview = before.string("value", default: after.string("value", default: "无文本快照"))
+        canRestore = source["before"]?.objectValue != nil && before.string("deletedAt").isEmpty
     }
 }
 

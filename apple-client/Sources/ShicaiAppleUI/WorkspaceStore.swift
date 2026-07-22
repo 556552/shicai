@@ -14,6 +14,7 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var recycleEntries: [RecycleEntry] = []
     @Published public private(set) var diagnosticsReport = ""
     @Published public private(set) var backupArchiveData: Data?
+    @Published public private(set) var materialVersions: [MaterialVersion] = []
     @Published public private(set) var isBusy = false
     @Published public private(set) var errorMessage = ""
     @Published public internal(set) var serviceDescription = "正在连接…"
@@ -199,6 +200,30 @@ public final class WorkspaceStore: ObservableObject {
         await mutate(.create_group, payload: .object(["name": .string(trimmed), "categoryId": .null]))
     }
 
+    public func renameGroup(_ group: MaterialGroup, name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        await mutate(.rename_group, payload: .object([
+            "id": .number(Double(group.id)),
+            "name": .string(trimmed),
+        ]))
+    }
+
+    public func copyGroup(_ group: MaterialGroup) async {
+        await mutate(.copy_group, payload: .object(["id": .number(Double(group.id))]))
+    }
+
+    public func archiveGroup(_ group: MaterialGroup) async {
+        await mutate(.archive_group, payload: .object([
+            "id": .number(Double(group.id)),
+            "archived": .bool(true),
+        ]))
+    }
+
+    public func deleteGroup(_ group: MaterialGroup) async {
+        await mutate(.delete_group, payload: .object(["id": .number(Double(group.id))]))
+    }
+
     public func addMaterials(_ text: String) async {
         guard let groupID = selectedGroupID else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -211,12 +236,18 @@ public final class WorkspaceStore: ObservableObject {
         ]))
     }
 
-    public func updateMaterial(_ item: MaterialItem, value: String, enabled: Bool, weight: Double) async {
+    public func updateMaterial(_ item: MaterialItem, value: String, enabled: Bool, weight: Double, note: String, favorite: Bool, pinned: Bool) async {
         await mutate(.update_item, payload: .object([
             "id": .number(Double(item.id)),
             "value": .string(value),
             "enabled": .bool(enabled),
             "weight": .number(weight),
+        ]))
+        await mutate(.update_item_meta, payload: .object([
+            "id": .number(Double(item.id)),
+            "note": .string(note),
+            "favorite": .bool(favorite),
+            "pinned": .bool(pinned),
         ]))
     }
 
@@ -224,6 +255,59 @@ public final class WorkspaceStore: ObservableObject {
         var payload: [String: JSONValue] = ["id": .number(Double(item.id))]
         if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
         await mutate(.delete_item, payload: .object(payload))
+    }
+
+    public func batchSetMaterials(_ ids: Set<Int>, enabled: Bool) async {
+        await batchMutation(.batch_update_items, ids: ids, extra: ["enabled": .bool(enabled)])
+    }
+
+    public func batchReplaceMaterials(_ ids: Set<Int>, find: String, replacement: String) async {
+        let trimmed = find.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        await batchMutation(.batch_replace_items, ids: ids, extra: [
+            "findText": .string(trimmed),
+            "replaceText": .string(replacement),
+        ])
+    }
+
+    public func batchSetMaterialWeight(_ ids: Set<Int>, weight: Double) async {
+        await batchMutation(.batch_update_item_weights, ids: ids, extra: ["weight": .number(weight)])
+    }
+
+    public func batchDeleteMaterials(_ ids: Set<Int>) async {
+        await batchMutation(.batch_delete_items, ids: ids)
+    }
+
+    public func moveMaterials(_ ids: Set<Int>, to groupID: Int) async {
+        await batchMutation(.move_items, ids: ids, extra: ["targetGroupId": .number(Double(groupID))])
+    }
+
+    public func moveMaterialsToNewGroup(_ ids: Set<Int>, name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        await batchMutation(.move_items_to_new_group, ids: ids, extra: ["name": .string(trimmed)])
+    }
+
+    public func loadMaterialVersions(_ item: MaterialItem) async {
+        materialVersions = []
+        await perform {
+            let result = try await self.client.call(.load_material_versions, payload: .object([
+                "targetType": .string("material_item"),
+                "targetId": .number(Double(item.id)),
+                "limit": .number(30),
+            ]))
+            self.materialVersions = (result.arrayValue ?? []).map(MaterialVersion.init)
+        }
+    }
+
+    public func restoreMaterialVersion(_ version: MaterialVersion, item: MaterialItem) async {
+        var payload: [String: JSONValue] = [
+            "versionId": .number(Double(version.id)),
+            "targetId": .number(Double(item.id)),
+        ]
+        if let selectedGroupID { payload["groupId"] = .number(Double(selectedGroupID)) }
+        await mutate(.restore_material_version, payload: .object(payload))
+        await loadMaterialVersions(item)
     }
 
     public func loadMoreMaterialsIfNeeded(after item: MaterialItem) async {
@@ -588,6 +672,14 @@ public final class WorkspaceStore: ObservableObject {
                 try await self.reload()
             }
         }
+    }
+
+    private func batchMutation(_ command: BackendCommand, ids: Set<Int>, extra: [String: JSONValue] = [:]) async {
+        guard !ids.isEmpty else { return }
+        var payload = extra
+        payload["ids"] = .array(ids.sorted().map { .number(Double($0)) })
+        if let selectedGroupID { payload["groupId"] = .number(Double(selectedGroupID)) }
+        await mutate(command, payload: .object(payload))
     }
 
     private func fetchImports() async throws -> [ImportSession] {

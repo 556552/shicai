@@ -20,6 +20,7 @@ const verificationSwiftFiles = [
 ]
 if (!swiftFiles.length) throw new Error('Apple 原生客户端缺少 Swift 源码')
 const swiftSource = (await Promise.all(swiftFiles.map((file) => readFile(file, 'utf8')))).join('\n')
+const workspaceStoreSource = await readFile(path.join(appleRoot, 'Sources', 'ShicaiAppleUI', 'WorkspaceStore.swift'), 'utf8')
 for (const forbidden of ['WKWebView', 'WebView(', 'SFSafariViewController']) {
   if (swiftSource.includes(forbidden)) throw new Error(`Apple 原生客户端不得以内嵌网页替代原生界面：${forbidden}`)
 }
@@ -28,6 +29,9 @@ for (const required of ['NavigationSplitView', 'fileImporter', 'BackendClient', 
 }
 for (const required of ['@SceneStorage', 'ShicaiMacWindow', 'ShicaiMobileWindow', 'PrivacyDisclosureView']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 场景或隐私体验缺少：${required}`)
+}
+for (const command of ['rename_group', 'copy_group', 'archive_group', 'delete_group', 'batch_update_items', 'batch_replace_items', 'batch_update_item_weights', 'batch_delete_items', 'move_items', 'move_items_to_new_group', 'load_material_versions', 'restore_material_version', 'update_item_meta']) {
+  if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 素材管理缺少后端能力：${command}`)
 }
 if (swiftSource.includes('standardOutput = Pipe()') || swiftSource.includes('standardError = Pipe()')) {
   throw new Error('Apple sidecar 不得把日志写入无人消费的 Pipe')

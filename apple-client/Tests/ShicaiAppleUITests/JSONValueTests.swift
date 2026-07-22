@@ -19,6 +19,25 @@ final class JSONValueTests: XCTestCase {
         XCTAssertFalse(BackendCommand.save_app_settings.isRetryable)
     }
 
+    func testMaterialVersionAndMetadataProjection() {
+        let item = MaterialItem(.object([
+            "id": .number(7), "groupId": .number(3), "value": .string("当前内容"),
+            "note": .string("个人备注"), "favorite": .bool(true), "pinned": .bool(true),
+        ]))
+        XCTAssertEqual(item.note, "个人备注")
+        XCTAssertTrue(item.favorite)
+        XCTAssertTrue(item.pinned)
+
+        let version = MaterialVersion(.object([
+            "id": .number(11), "action": .string("update_item"), "actorLabel": .string("测试用户"),
+            "createdAt": .string("2026-07-22 21:00:00"),
+            "before": .object(["value": .string("旧内容")]),
+            "after": .object(["value": .string("当前内容")]),
+        ]))
+        XCTAssertEqual(version.preview, "旧内容")
+        XCTAssertTrue(version.canRestore)
+    }
+
     func testCalendarMatchesFixedPillarGoldenVectors() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-pillars", withExtension: "json"))
         let fixture = try JSONDecoder().decode(FixedPillarFixture.self, from: Data(contentsOf: url))

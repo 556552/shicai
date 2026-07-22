@@ -36,6 +36,14 @@ final class ShicaiAppleUITests: XCTestCase {
         XCTAssertTrue(app.buttons["全局搜索"].exists)
     }
 
+    func testMaterialManagementIsNativeAndReachable() {
+        launch(section: "materials")
+        let management = app.descendants(matching: .any)["素材库与选择"]
+        XCTAssertTrue(management.waitForExistence(timeout: 10))
+        management.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["选择素材"].waitForExistence(timeout: 3))
+    }
+
     func testSystemAccessibilityAudit() throws {
         if #available(macOS 14.0, iOS 17.0, *) {
             for section in sections {
