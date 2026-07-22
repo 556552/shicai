@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 @MainActor
 public final class WorkspaceStore: ObservableObject {
@@ -143,9 +144,7 @@ public final class WorkspaceStore: ObservableObject {
 
     public func loadImports() async {
         await perform {
-            let result = try await self.client.call(.list_import_sessions, payload: .object(["limit": .number(80), "searchTerm": .string("")]))
-            let values = result.arrayValue ?? result["items"]?.arrayValue ?? []
-            self.importSessions = values.map(ImportSession.init)
+            self.importSessions = try await self.fetchImports()
         }
     }
 
@@ -163,8 +162,88 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
-    public func importPlainText(_ text: String) async {
-        await addMaterials(text)
+    public func importDocument(text: String, sourceData: Data, fileName: String, sourceType: String) async {
+        guard let groupID = selectedGroupID else { return }
+        let lines = text.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !lines.isEmpty else {
+            errorMessage = "文件中没有可导入的文本"
+            return
+        }
+        await perform {
+            let sessionKey = "apple-\(UUID().uuidString.lowercased())"
+            let digest = SHA256.hash(data: sourceData).map { String(format: "%02x", $0) }.joined()
+            let session = try await self.client.call(.create_import_session, payload: .object([
+                "sessionKey": .string(sessionKey),
+                "targetGroupId": .number(Double(groupID)),
+                "status": .string("preparing"),
+                "sourceType": .string(sourceType),
+                "sourceFileName": .string(fileName),
+                "sourceFileSize": .number(Double(sourceData.count)),
+                "sourceFileHash": .string(digest),
+                "totalCount": .number(Double(lines.count)),
+                "estimatedBytes": .number(Double(text.utf8.count)),
+                "config": .object(["source": .string("apple-native"), "lineMode": .bool(true)]),
+                "targetPolicy": .object(["defaultGroupId": .number(Double(groupID))]),
+                "checkpoint": .object([:]),
+            ]))
+            guard let sessionID = session["id"]?.intValue else { throw BackendClientError.invalidResponse }
+            let items: [JSONValue] = lines.enumerated().map { index, line in
+                .object([
+                    "clientItemId": .string("line-\(index + 1)"),
+                    "targetGroupId": .number(Double(groupID)),
+                    "status": .string("draft"),
+                    "itemType": .string("text"),
+                    "title": .string(String(line.prefix(80))),
+                    "textPreview": .string(String(line.prefix(500))),
+                    "text": .string(line),
+                    "tags": .array([]),
+                    "sourceMeta": .object([
+                        "source": .string("apple-native"),
+                        "sourceFileName": .string(fileName),
+                        "lineNumber": .number(Double(index + 1)),
+                    ]),
+                    "originalSize": .number(Double(line.utf8.count)),
+                    "compressedSize": .number(Double(line.utf8.count)),
+                    "sortOrder": .number(Double(index)),
+                ])
+            }
+            for start in stride(from: 0, to: items.count, by: 40) {
+                let end = min(items.count, start + 40)
+                _ = try await self.client.call(.upsert_import_items, payload: .object([
+                    "sessionId": .number(Double(sessionID)),
+                    "items": .array(Array(items[start..<end])),
+                ]))
+            }
+            _ = try await self.client.call(.update_import_session, payload: .object([
+                "sessionId": .number(Double(sessionID)),
+                "status": .string("pending"),
+                "preparedCount": .number(Double(lines.count)),
+                "checkpoint": .object(["preparedCount": .number(Double(lines.count))]),
+            ]))
+            _ = try await self.client.call(.enqueue_import_session, payload: .object([
+                "sessionId": .number(Double(sessionID)),
+                "priority": .number(0),
+            ]))
+            self.importSessions = try await self.fetchImports()
+        }
+    }
+
+    public func pauseImport(_ session: ImportSession) async {
+        await runImportAction(.pause_import_session, session: session)
+    }
+
+    public func cancelImport(_ session: ImportSession) async {
+        await runImportAction(.cancel_import_session, session: session)
+    }
+
+    public func retryImport(_ session: ImportSession) async {
+        await runImportAction(.retry_failed_import_items, session: session)
+    }
+
+    public func rollbackImport(_ session: ImportSession) async {
+        await runImportAction(.rollback_import_session, session: session)
     }
 
     public func uploadBackground(data: Data, fileName: String, mimeType: String) async {
@@ -205,6 +284,19 @@ public final class WorkspaceStore: ObservableObject {
             } else {
                 try await self.reload()
             }
+        }
+    }
+
+    private func fetchImports() async throws -> [ImportSession] {
+        let result = try await client.call(.list_import_sessions, payload: .object(["limit": .number(80), "searchTerm": .string("")]))
+        return (result.arrayValue ?? result["items"]?.arrayValue ?? []).map(ImportSession.init)
+    }
+
+    private func runImportAction(_ command: BackendCommand, session: ImportSession) async {
+        await perform {
+            _ = try await self.client.call(command, payload: .object(["sessionId": .number(Double(session.id))]))
+            self.importSessions = try await self.fetchImports()
+            try await self.reload()
         }
     }
 

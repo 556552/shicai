@@ -351,7 +351,20 @@ private struct ImportsView: View {
                         ProgressView(value: Double(session.savedCount), total: Double(max(1, session.totalCount)))
                         Text("已保存 \(session.savedCount) / \(session.totalCount)，失败 \(session.failedCount)")
                             .font(.caption).foregroundStyle(.secondary)
-                    }.padding(.vertical, 4)
+                    }
+                    .padding(.vertical, 4)
+                    .contextMenu {
+                        if ["queued", "running"].contains(session.status) {
+                            Button("暂停", systemImage: "pause") { Task { await store.pauseImport(session) } }
+                            Button("取消", systemImage: "xmark", role: .destructive) { Task { await store.cancelImport(session) } }
+                        }
+                        if session.status == "failed" {
+                            Button("重试失败项", systemImage: "arrow.clockwise") { Task { await store.retryImport(session) } }
+                        }
+                        if session.status == "completed" {
+                            Button("回滚导入", systemImage: "arrow.uturn.backward", role: .destructive) { Task { await store.rollbackImport(session) } }
+                        }
+                    }
                 }
             }
         }
@@ -368,10 +381,12 @@ private struct ImportsView: View {
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 if url.pathExtension.lowercased() == "pdf" {
                     #if canImport(PDFKit)
-                    await store.importPlainText(PDFDocument(url: url)?.string ?? "")
+                    let data = (try? Data(contentsOf: url)) ?? Data()
+                    await store.importDocument(text: PDFDocument(data: data)?.string ?? "", sourceData: data, fileName: url.lastPathComponent, sourceType: "pdf")
                     #endif
-                } else if let text = try? String(contentsOf: url, encoding: .utf8) {
-                    await store.importPlainText(text)
+                } else if let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) {
+                    let sourceType = url.pathExtension.lowercased() == "md" ? "markdown" : "text"
+                    await store.importDocument(text: text, sourceData: data, fileName: url.lastPathComponent, sourceType: sourceType)
                 }
             }
         }
