@@ -25,6 +25,8 @@ const runtimeSwiftSource = (await Promise.all(swiftFiles
   .filter((file) => !file.includes(`${path.sep}Generated${path.sep}`))
   .map((file) => readFile(file, 'utf8')))).join('\n')
 const workspaceStoreSource = await readFile(path.join(appleRoot, 'Sources', 'ShicaiAppleUI', 'WorkspaceStore.swift'), 'utf8')
+const macAppSource = await readFile(path.join(appleRoot, 'Sources', 'ShicaiMac', 'ShicaiMacApp.swift'), 'utf8')
+const mobileAppSource = await readFile(path.join(appleRoot, 'Sources', 'ShicaiMobile', 'ShicaiMobileApp.swift'), 'utf8')
 await validateAppleCommandCoverage(runtimeSwiftSource)
 for (const forbidden of ['WKWebView', 'WebView(', 'SFSafariViewController']) {
   if (swiftSource.includes(forbidden)) throw new Error(`Apple 原生客户端不得以内嵌网页替代原生界面：${forbidden}`)
@@ -34,6 +36,12 @@ for (const required of ['NavigationSplitView', 'fileImporter', 'BackendClient', 
 }
 for (const required of ['@SceneStorage', 'ShicaiMacWindow', 'ShicaiMobileWindow', 'PrivacyDisclosureView']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 场景或隐私体验缺少：${required}`)
+}
+for (const required of ['@FocusedValue(\\.shicaiWorkspaceStore)', '.focusedValue(\\.shicaiWorkspaceStore, store)', 'ShicaiMacCommands']) {
+  if (!macAppSource.includes(required)) throw new Error(`macOS 活动窗口菜单路由缺少：${required}`)
+}
+if (/Task \{ (?:try\? )?await store\./.test(macAppSource)) {
+  throw new Error('macOS App 级菜单不得引用不存在的全局 store；必须通过 FocusedValue 路由到活动窗口')
 }
 for (const command of ['rename_group', 'copy_group', 'archive_group', 'delete_group', 'clear_group_items', 'merge_groups', 'save_group_display_config', 'add_complex_items', 'get_material_detail', 'update_complex_item', 'batch_update_items', 'batch_replace_items', 'batch_update_item_weights', 'batch_delete_items', 'move_items', 'move_items_to_new_group', 'load_material_versions', 'restore_material_version', 'update_item_meta']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 素材管理缺少后端能力：${command}`)
@@ -120,19 +128,28 @@ const simulatorRunner = await readFile(path.join(projectRoot, 'scripts', 'run-ap
 for (const family of ['iPhone', 'iPad']) {
   if (!simulatorRunner.includes(family)) throw new Error(`Apple 模拟器测试缺少 ${family}`)
 }
+for (const layout of ['iphone-portrait', 'iphone-landscape', 'ipad-regular-landscape', 'ipad-compact-landscape']) {
+  if (!simulatorRunner.includes(`'${layout}'`)) throw new Error(`Apple 模拟器视觉矩阵缺少 ${layout}`)
+}
+if (!mobileAppSource.includes('SHICAI_UI_TEST_LAYOUT') || !mobileAppSource.includes('horizontalSizeClass, .compact')) {
+  throw new Error('iPad 紧凑窗口视觉测试缺少公开 size class 适配')
+}
 const nativeTestSupport = await readFile(path.join(projectRoot, 'scripts', 'apple-native-test-support.mjs'), 'utf8')
 for (const variant of ['standard', 'dark', 'high-contrast', 'reduced-transparency', 'reduced-motion', 'large-text']) {
   if (!nativeTestSupport.includes(`'${variant}'`)) throw new Error(`Apple UI 测试矩阵缺少 ${variant}`)
 }
 const uiTestSource = (await Promise.all((await sourceFiles(path.join(appleRoot, 'UITests'), '.swift')).map((file) => readFile(file, 'utf8')))).join('\n')
 const unitTestSource = (await Promise.all((await sourceFiles(path.join(appleRoot, 'Tests'), '.swift')).map((file) => readFile(file, 'utf8')))).join('\n')
-for (const required of ['PixelBaseline.verify', 'SHICAI_REQUIRE_PIXEL_BASELINES', 'workspace.screen.']) {
+for (const required of ['withAuthenticationRefresh', 'status == 401', 'testExpiredSessionReauthenticatesOnceBeforeReplayingCommand', 'testExpiredSessionRefreshAlsoCoversAuthenticatedResources', 'testConcurrentExpiredRequestsReuseOneRefreshedSession']) {
+  if (!`${swiftSource}\n${unitTestSource}`.includes(required)) throw new Error(`Apple 认证过期恢复缺少：${required}`)
+}
+for (const required of ['PixelBaseline.verify', 'SHICAI_REQUIRE_PIXEL_BASELINES', 'SHICAI_PIXEL_BASELINE_LAYOUT', 'workspace.screen.']) {
   if (!`${swiftSource}\n${uiTestSource}`.includes(required)) throw new Error(`Apple UI 验收缺少：${required}`)
 }
 for (const required of ['comparedPixels', 'anchorDistance', 'testOnePixelAnchorShiftComparesOverlappingPixels']) {
   if (!uiTestSource.includes(required)) throw new Error(`Apple 像素锚点验收缺少：${required}`)
 }
-for (const required of ['XCTApplicationLaunchMetric', 'XCTMemoryMetric', 'withTaskGroup']) {
+for (const required of ['XCTApplicationLaunchMetric', 'XCTMemoryMetric', 'SHICAI_UI_INTERACTIVE_MAX_SECONDS', 'SHICAI_WORKSPACE_SNAPSHOT_MAX_SECONDS', 'testMacKeyboardShortcutOpensGlobalSearch', 'withTaskGroup']) {
   if (!`${swiftSource}\n${uiTestSource}\n${unitTestSource}`.includes(required)) throw new Error(`Apple 性能验收缺少：${required}`)
 }
 await validatePixelBaselineApprovals()

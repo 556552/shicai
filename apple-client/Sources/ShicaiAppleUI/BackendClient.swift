@@ -30,6 +30,7 @@ public enum BackendClientError: LocalizedError {
 
 public actor BackendClient {
     private var endpoint: BackendEndpoint?
+    private var accessPassword = ""
     private let session: URLSession
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
@@ -40,6 +41,7 @@ public actor BackendClient {
     }
 
     public func configure(_ endpoint: BackendEndpoint) {
+        if self.endpoint?.baseURL != endpoint.baseURL { accessPassword = "" }
         self.endpoint = endpoint
     }
 
@@ -53,17 +55,28 @@ public actor BackendClient {
         guard let token = value["token"]?.stringValue, !token.isEmpty else {
             throw BackendClientError.invalidResponse
         }
+        accessPassword = password
         self.endpoint = BackendEndpoint(baseURL: endpoint.baseURL, accessToken: token)
     }
 
     public func call(_ command: BackendCommand, payload: JSONValue = .emptyObject) async throws -> JSONValue {
-        guard let endpoint else { throw BackendClientError.unconfigured }
+        try await withAuthenticationRefresh { endpoint in
+            try await self.call(command, payload: payload, endpoint: endpoint)
+        }
+    }
+
+    private func call(_ command: BackendCommand, payload: JSONValue, endpoint: BackendEndpoint) async throws -> JSONValue {
         let attempts = command.isRetryable ? 3 : 1
         var latestError: Error?
         for attempt in 1...attempts {
             do {
                 return try await request(command, payload: payload, endpoint: endpoint)
             } catch {
+                if let clientError = error as? BackendClientError,
+                   case .rejected(let status, _, _) = clientError,
+                   status == 401 {
+                    throw clientError
+                }
                 latestError = error
                 if attempt < attempts {
                     try await Task.sleep(nanoseconds: UInt64(attempt) * 350_000_000)
@@ -85,7 +98,12 @@ public actor BackendClient {
     }
 
     public func resourceData(path: String) async throws -> Data {
-        guard let endpoint else { throw BackendClientError.unconfigured }
+        try await withAuthenticationRefresh { endpoint in
+            try await self.resourceData(path: path, endpoint: endpoint)
+        }
+    }
+
+    private func resourceData(path: String, endpoint: BackendEndpoint) async throws -> Data {
         let url: URL
         if let absolute = URL(string: path), absolute.scheme != nil {
             url = absolute
@@ -98,14 +116,23 @@ public actor BackendClient {
             request.setValue(token, forHTTPHeaderField: "x-access-token")
         }
         let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw BackendClientError.invalidResponse
+        guard let http = response as? HTTPURLResponse else { throw BackendClientError.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else {
+            let decoded = try? decoder.decode(JSONValue.self, from: data)
+            let message = decoded?["error"]?.stringValue ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
+            let requestID = http.value(forHTTPHeaderField: "x-request-id") ?? decoded?["requestId"]?.stringValue ?? ""
+            throw BackendClientError.rejected(status: http.statusCode, message: message, requestID: requestID)
         }
         return data
     }
 
     public func restoreBackupArchive(_ data: Data) async throws -> JSONValue {
-        guard let endpoint else { throw BackendClientError.unconfigured }
+        try await withAuthenticationRefresh { endpoint in
+            try await self.restoreBackupArchive(data, endpoint: endpoint)
+        }
+    }
+
+    private func restoreBackupArchive(_ data: Data, endpoint: BackendEndpoint) async throws -> JSONValue {
         let requestID = UUID().uuidString.lowercased()
         var request = URLRequest(url: endpoint.baseURL.appendingPathComponent("api/restore_backup_zip"))
         request.httpMethod = "POST"
@@ -124,6 +151,30 @@ public actor BackendClient {
             throw BackendClientError.rejected(status: http.statusCode, message: message, requestID: responseID)
         }
         return decoded ?? .null
+    }
+
+    /// A 401 is rejected before command execution, so one credential refresh and replay cannot duplicate a mutation.
+    private func withAuthenticationRefresh<Value>(
+        _ operation: (BackendEndpoint) async throws -> Value
+    ) async throws -> Value {
+        guard let endpoint else { throw BackendClientError.unconfigured }
+        do {
+            return try await operation(endpoint)
+        } catch {
+            guard let clientError = error as? BackendClientError,
+                  case .rejected(let status, _, _) = clientError,
+                  status == 401 else { throw error }
+            if let currentEndpoint = self.endpoint,
+               currentEndpoint.baseURL == endpoint.baseURL,
+               currentEndpoint.accessToken != endpoint.accessToken {
+                return try await operation(currentEndpoint)
+            }
+            guard !accessPassword.isEmpty else { throw error }
+            let password = accessPassword
+            try await authenticate(password: password)
+            guard let refreshedEndpoint = self.endpoint else { throw BackendClientError.unconfigured }
+            return try await operation(refreshedEndpoint)
+        }
     }
 
     private func request(_ command: BackendCommand, payload: JSONValue, endpoint: BackendEndpoint) async throws -> JSONValue {

@@ -95,11 +95,38 @@ final class ShicaiAppleUITests: XCTestCase {
         }
     }
 
+    func testApplicationBecomesInteractiveWithinBudget() {
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        launch(section: "generator")
+        let root = app.descendants(matching: .any)["workspace.root"]
+        XCTAssertTrue(root.waitForExistence(timeout: 8))
+        let elapsed = ProcessInfo.processInfo.systemUptime - startedAt
+        let budget = Double(ProcessInfo.processInfo.environment["SHICAI_UI_INTERACTIVE_MAX_SECONDS"] ?? "8") ?? 8
+        XCTAssertLessThan(elapsed, budget, "原生工作区达到可交互状态耗时 \(elapsed) 秒，预算为 \(budget) 秒")
+    }
+
+    func testMacKeyboardShortcutOpensGlobalSearch() throws {
+        #if os(macOS)
+        launch(section: "generator")
+        app.typeKey("k", modifierFlags: .command)
+        XCTAssertTrue(app.searchFields["搜索内容或输入筛选语法"].waitForExistence(timeout: 3))
+        app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: [])
+        #else
+        throw XCTSkip("⌘K 由 macOS 原生菜单与键盘环境验收")
+        #endif
+    }
+
     private func launch(section: String, presentationFixture: Bool = false) {
         if app.state != .notRunning { app.terminate() }
+        let layout = ProcessInfo.processInfo.environment["SHICAI_PIXEL_BASELINE_LAYOUT"] ?? "default"
+        #if os(iOS)
+        let usesLandscape = ["iphone-landscape", "ipad-regular-landscape", "ipad-compact-landscape"].contains(layout)
+        XCUIDevice.shared.orientation = usesLandscape ? .landscapeLeft : .portrait
+        #endif
         app = XCUIApplication()
         app.launchEnvironment["SHICAI_UI_TEST_FIXTURE"] = "1"
         app.launchEnvironment["SHICAI_UI_TEST_SECTION"] = section
+        app.launchEnvironment["SHICAI_UI_TEST_LAYOUT"] = layout
         if presentationFixture { app.launchEnvironment["SHICAI_UI_TEST_PRESENTATION"] = "1" }
         let variant = ProcessInfo.processInfo.environment["SHICAI_PIXEL_BASELINE_VARIANT"] ?? "standard"
         app.launchEnvironment["SHICAI_UI_TEST_VARIANT"] = variant

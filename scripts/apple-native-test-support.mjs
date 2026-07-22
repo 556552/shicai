@@ -23,7 +23,7 @@ const resultRoot = path.resolve(
 )
 let resultIndex = 0
 
-export function runXcodeTest({ scheme, destination, label, deviceKey, variant, onlyTesting }) {
+export function runXcodeTest({ scheme, destination, label, deviceKey, layout = 'default', variant, onlyTesting }) {
   mkdirSync(resultRoot, { recursive: true })
   const resultBundle = path.join(resultRoot, `${String(++resultIndex).padStart(2, '0')}-${slug(label)}.xcresult`)
   const argumentsList = [
@@ -43,6 +43,7 @@ export function runXcodeTest({ scheme, destination, label, deviceKey, variant, o
     env: {
       ...process.env,
       SHICAI_PIXEL_BASELINE_DEVICE: slug(deviceKey),
+      SHICAI_PIXEL_BASELINE_LAYOUT: slug(layout),
       SHICAI_PIXEL_BASELINE_VARIANT: variant,
       SHICAI_REQUIRE_PIXEL_BASELINES: process.env.APPLE_REQUIRE_PIXEL_BASELINES === '1' ? '1' : '0',
       SHICAI_RECORD_PIXEL_BASELINES: process.env.APPLE_RECORD_PIXEL_BASELINES === '1' ? '1' : '0',

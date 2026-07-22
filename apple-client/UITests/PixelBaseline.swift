@@ -16,6 +16,7 @@ enum PixelBaseline {
     ) {
         let key = [
             environment["SHICAI_PIXEL_BASELINE_DEVICE"] ?? defaultDevice,
+            environment["SHICAI_PIXEL_BASELINE_LAYOUT"] ?? "default",
             environment["SHICAI_PIXEL_BASELINE_VARIANT"] ?? "standard",
             screen,
         ].map(slug).joined(separator: "__")

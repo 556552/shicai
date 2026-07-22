@@ -25,6 +25,8 @@ macOS 调试支持以下环境变量：
 
 `Configuration/command-coverage.json` 逐项说明不能直接从 Apple App 调用的兼容命令如何由系统文件面板、ZIP HTTP 端点、原生 sidecar 控制器、分页接口或服务端队列替代，并绑定可检查的源码证据。`check:apple-native` 要求后端契约中的每个命令必须是原生直连或有且只有一条有效替代记录；新增命令、失效证据和已经转为直连的过期记录都会阻断发布。
 
+访问 token 过期时，`BackendClient` 会使用当前进程内的会话密码重新认证一次，再重放尚未进入服务端处理的 401 请求；普通命令、媒体/备份下载和 ZIP 恢复共用该边界，失败后仍返回带请求 ID 的原始错误。会话密码不会写入客户端日志，iOS 的持久凭据仍只存放在 Keychain。
+
 ## 原生资源与隐私
 
 `npm run generate:apple-assets` 从项目矢量品牌标识生成 macOS、iPhone、iPad 和 App Store Marketing 的完整 AppIcon 槽位。macOS 保留品牌圆角透明区域，iOS/iPadOS 使用不透明底板并交由系统应用图标蒙版裁切；`npm run check:apple-assets` 会检查每张 PNG 的物理像素与 iOS alpha 通道。
@@ -33,7 +35,9 @@ macOS 调试支持以下环境变量：
 
 ## 原生 UI 与像素验收
 
-`npm run test:apple-native:macos` 和 `npm run test:apple-native:simulators` 默认在标准、深色两种外观下覆盖九个核心页面。正式发布自动扩展为标准、深色、高对比度、减少透明度、减少动态效果和无障碍大字体六种变体；大字体使用 SwiftUI 公开 `dynamicTypeSize`，其他辅助外观通过测试进程启动首选项触发，不使用下划线私有 API。非标准变体只重跑视觉套件，避免重复单元、启动性能和系统无障碍审计。每张页面元素截图都作为 `baseline-candidate__*.png` 写入 `.xcresult`；测试结果默认位于 `build/apple-test-results`。
+`npm run test:apple-native:macos` 和 `npm run test:apple-native:simulators` 默认在标准、深色两种外观下覆盖九个核心页面。模拟器矩阵分别固定 iPhone 竖屏、iPhone 横屏、iPad 常规横屏和 iPad 紧凑横屏；紧凑布局只在 DEBUG 测试进程中通过 SwiftUI 公开 `horizontalSizeClass` 注入，生产构建始终使用系统真实窗口环境。正式发布自动扩展为标准、深色、高对比度、减少透明度、减少动态效果和无障碍大字体六种变体；大字体使用 SwiftUI 公开 `dynamicTypeSize`，其他辅助外观通过测试进程启动首选项触发，不使用下划线私有 API。每个设备首个常规布局运行完整单元、UI、启动性能和系统无障碍审计，其余布局/外观只重跑视觉套件。每张页面元素截图都作为 `baseline-candidate__*.png` 写入 `.xcresult`；测试结果默认位于 `build/apple-test-results`。
+
+自动化同时要求测试夹具工作区在 8 秒内可交互、10,000 条素材 `WorkspaceSnapshot` 在 1.5 秒内建立，并将 `XCTApplicationLaunchMetric`、`XCTClockMetric` 与 `XCTMemoryMetric` 写入 `.xcresult`。受控硬件如需收紧预算，可分别设置 `SHICAI_UI_INTERACTIVE_MAX_SECONDS` 与 `SHICAI_WORKSPACE_SNAPSHOT_MAX_SECONDS`；正式发布不得提高预算来掩盖回退。
 
 首次建立或有意更新基线时：
 

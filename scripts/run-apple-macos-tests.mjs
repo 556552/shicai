@@ -8,6 +8,7 @@ for (const [index, variant] of variants.entries()) {
     destination: 'platform=macOS',
     label: `macOS-${variant}`,
     deviceKey,
+    layout: 'window-1280x820',
     variant,
     onlyTesting: index === 0 ? undefined : 'ShicaiMacUITests/ShicaiAppleUITests/testCoreWorkspaceScreensProduceNativeEvidence',
   })

@@ -348,6 +348,11 @@ final class JSONValueTests: XCTestCase {
             "items": .array(materials),
             "materialPage": .object(["total": .number(10_000), "hasMore": .bool(false)]),
         ])
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        XCTAssertEqual(WorkspaceSnapshot(value).materials.count, 10_000)
+        let elapsed = ProcessInfo.processInfo.systemUptime - startedAt
+        let budget = Double(ProcessInfo.processInfo.environment["SHICAI_WORKSPACE_SNAPSHOT_MAX_SECONDS"] ?? "1.5") ?? 1.5
+        XCTAssertLessThan(elapsed, budget, "10,000 条素材快照耗时 \(elapsed) 秒，预算为 \(budget) 秒")
         measure(metrics: [XCTClockMetric(), XCTMemoryMetric()]) {
             XCTAssertEqual(WorkspaceSnapshot(value).materials.count, 10_000)
         }

@@ -17,7 +17,7 @@ const targets = [
 for (const { family, runtime, device, wasBooted } of targets) {
   try {
     if (!wasBooted) {
-      try { execFileSync('xcrun', ['simctl', 'boot', device.udid], { stdio: 'ignore' }) } catch {}
+      try { execFileSync('xcrun', ['simctl', 'boot', device.udid], { stdio: 'ignore' }) } catch { /* bootstatus reports the actionable failure */ }
     }
     execFileSync('xcrun', ['simctl', 'bootstatus', device.udid, '-b'], { stdio: 'inherit' })
     try {
@@ -29,20 +29,28 @@ for (const { family, runtime, device, wasBooted } of targets) {
       console.warn(`${family} 模拟器不支持状态栏固定，页面元素截图仍会排除系统状态栏。`)
     }
     const deviceKey = `${device.name}-${runtimeLabel(runtime)}`
-    for (const [index, variant] of variants.entries()) {
-      runXcodeTest({
-        scheme: 'ShicaiMobile',
-        destination: `platform=iOS Simulator,id=${device.udid}`,
-        label: `${family}-${slug(device.name)}-${variant}`,
-        deviceKey,
-        variant,
-        onlyTesting: index === 0 ? undefined : 'ShicaiMobileUITests/ShicaiAppleUITests/testCoreWorkspaceScreensProduceNativeEvidence',
-      })
+    const layouts = family === 'iPhone'
+      ? ['iphone-portrait', 'iphone-landscape']
+      : ['ipad-regular-landscape', 'ipad-compact-landscape']
+    for (const [layoutIndex, layout] of layouts.entries()) {
+      for (const [variantIndex, variant] of variants.entries()) {
+        runXcodeTest({
+          scheme: 'ShicaiMobile',
+          destination: `platform=iOS Simulator,id=${device.udid}`,
+          label: `${family}-${slug(device.name)}-${layout}-${variant}`,
+          deviceKey,
+          layout,
+          variant,
+          onlyTesting: layoutIndex === 0 && variantIndex === 0
+            ? undefined
+            : 'ShicaiMobileUITests/ShicaiAppleUITests/testCoreWorkspaceScreensProduceNativeEvidence',
+        })
+      }
     }
   } finally {
-    try { execFileSync('xcrun', ['simctl', 'status_bar', device.udid, 'clear'], { stdio: 'ignore' }) } catch {}
+    try { execFileSync('xcrun', ['simctl', 'status_bar', device.udid, 'clear'], { stdio: 'ignore' }) } catch { /* unsupported on older runtimes */ }
     if (!wasBooted) {
-      try { execFileSync('xcrun', ['simctl', 'shutdown', device.udid], { stdio: 'ignore' }) } catch {}
+      try { execFileSync('xcrun', ['simctl', 'shutdown', device.udid], { stdio: 'ignore' }) } catch { /* simulator is already stopped */ }
     }
   }
 }
