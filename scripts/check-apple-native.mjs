@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -124,8 +125,16 @@ const unitTestSource = (await Promise.all((await sourceFiles(path.join(appleRoot
 for (const required of ['PixelBaseline.verify', 'SHICAI_REQUIRE_PIXEL_BASELINES', 'workspace.screen.']) {
   if (!`${swiftSource}\n${uiTestSource}`.includes(required)) throw new Error(`Apple UI 验收缺少：${required}`)
 }
+for (const required of ['comparedPixels', 'anchorDistance', 'testOnePixelAnchorShiftComparesOverlappingPixels']) {
+  if (!uiTestSource.includes(required)) throw new Error(`Apple 像素锚点验收缺少：${required}`)
+}
 for (const required of ['XCTApplicationLaunchMetric', 'XCTMemoryMetric', 'withTaskGroup']) {
   if (!`${swiftSource}\n${uiTestSource}\n${unitTestSource}`.includes(required)) throw new Error(`Apple 性能验收缺少：${required}`)
+}
+await validatePixelBaselineApprovals()
+const pixelBaselineExporter = await readFile(path.join(projectRoot, 'scripts', 'export-apple-pixel-baselines.mjs'), 'utf8')
+for (const required of ['review-manifest.json', 'approval-manifest.json', '--reviewer', '--note']) {
+  if (!pixelBaselineExporter.includes(required)) throw new Error(`Apple 像素基线审核链缺少：${required}`)
 }
 const releaseScript = await readFile(path.join(projectRoot, 'scripts', 'build-apple-release.sh'), 'utf8')
 if (!releaseScript.includes('APPLE_REQUIRE_PIXEL_BASELINES=1')) throw new Error('Apple 正式发布没有强制批准像素基线')
@@ -179,4 +188,45 @@ async function sourceFiles(directory, extension) {
     else if (entry.isFile() && entry.name.endsWith(extension)) files.push(child)
   }
   return files.sort()
+}
+
+async function validatePixelBaselineApprovals() {
+  const baselineRoot = path.join(appleRoot, 'UITests', 'Baselines')
+  const entries = await readdir(baselineRoot, { withFileTypes: true })
+  const pngFiles = entries.filter((entry) => entry.isFile() && entry.name.endsWith('.png')).map((entry) => entry.name).sort()
+  const approvalManifestPath = path.join(baselineRoot, 'approval-manifest.json')
+  let manifest
+  try { manifest = JSON.parse(await readFile(approvalManifestPath, 'utf8')) } catch (error) {
+    if (error?.code !== 'ENOENT' || pngFiles.length) {
+      throw new Error('Apple 像素基线缺少有效 approval-manifest.json', { cause: error })
+    }
+    return
+  }
+  if (manifest?.schemaVersion !== 1 || !Array.isArray(manifest.approvals) || !manifest.approvals.length) {
+    throw new Error('Apple 像素基线批准清单格式无效')
+  }
+  const approvedFiles = []
+  const keys = new Set()
+  for (const approval of manifest.approvals) {
+    const expectedFile = `${approval?.key ?? ''}.png`
+    if (!/^[a-z0-9_.-]+$/.test(`${approval?.key ?? ''}`)
+      || approval.file !== expectedFile
+      || !/^[a-f0-9]{64}$/.test(`${approval.sha256 ?? ''}`)
+      || !/^[a-f0-9]{40}$/.test(`${approval.sourceCommit ?? ''}`)
+      || !`${approval.approvedAt ?? ''}`.trim()
+      || !`${approval.reviewer ?? ''}`.trim()
+      || !`${approval.note ?? ''}`.trim()
+      || !`${approval.sourceXcodeVersion ?? ''}`.trim()
+      || keys.has(approval.key)) {
+      throw new Error(`Apple 像素基线批准记录无效：${approval?.key ?? 'unknown'}`)
+    }
+    const content = await readFile(path.join(baselineRoot, approval.file))
+    const sha256 = createHash('sha256').update(content).digest('hex')
+    if (sha256 !== approval.sha256) throw new Error(`Apple 像素基线哈希与批准记录不一致：${approval.file}`)
+    keys.add(approval.key)
+    approvedFiles.push(approval.file)
+  }
+  if (approvedFiles.sort().join('\n') !== pngFiles.join('\n')) {
+    throw new Error('Apple 像素基线文件与批准清单不完全一致')
+  }
 }

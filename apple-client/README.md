@@ -36,11 +36,12 @@ macOS 调试支持以下环境变量：
 首次建立或有意更新基线时：
 
 1. 使用 `APPLE_RECORD_PIXEL_BASELINES=1` 运行两组原生测试。
-2. 在 Xcode 测试报告中逐张检查设备、系统版本、布局、文字与无障碍表现。
-3. 执行 `npm run approve:apple-pixel-baselines -- <测试结果目录>`，将明确批准的候选复制到 `UITests/Baselines`。
-4. 使用 `APPLE_REQUIRE_PIXEL_BASELINES=1` 重跑测试。
+2. 执行 `npm run review:apple-pixel-baselines -- <测试结果目录>`，生成包含清单、哈希和 `index.html` 的持久审核包。
+3. 在 Xcode 测试报告和审核包中逐张检查设备、系统版本、布局、文字与无障碍表现。
+4. 执行 `npm run approve:apple-pixel-baselines -- <审核包目录> --reviewer "<审核人>" --note "<设计/产品审核依据>"`。工具只接受当前 Git 提交生成且哈希未变化的审核包，并把审核记录写入 `UITests/Baselines/approval-manifest.json`。
+5. 使用 `APPLE_REQUIRE_PIXEL_BASELINES=1` 重跑测试。
 
-比较器直接检查 RGBA 物理像素，默认不允许颜色通道差异或变化像素；只允许在 ±1 px 内寻找最佳锚点。`SHICAI_PIXEL_CHANNEL_TOLERANCE`、`SHICAI_PIXEL_MAX_CHANGED_RATIO` 与 `SHICAI_PIXEL_MAX_ANCHOR_SHIFT` 只用于经审批的跨系统渲染策略，正式发布始终要求基线存在。
+比较器直接检查 RGBA 物理像素，默认不允许重叠区域出现颜色通道差异或变化像素；只允许在 ±1 px 内寻找最佳锚点，偏移后不把非重叠边缘误算为内容差异。`SHICAI_PIXEL_CHANNEL_TOLERANCE`、`SHICAI_PIXEL_MAX_CHANGED_RATIO` 与 `SHICAI_PIXEL_MAX_ANCHOR_SHIFT` 只用于经审批的跨系统渲染策略，正式发布始终要求基线存在。
 
 ## 正式发布
 

@@ -120,7 +120,7 @@ enum PixelBaseline {
         return rendered ? Raster(width: width, height: height, pixels: pixels) : nil
     }
 
-    private static func bestComparison(
+    static func bestComparison(
         baseline: Raster,
         actual: Raster,
         channelTolerance: UInt8,
@@ -137,7 +137,10 @@ enum PixelBaseline {
                     offsetY: offsetY,
                     channelTolerance: channelTolerance
                 )
-                if candidate.changedPixels < best.changedPixels { best = candidate }
+                if candidate.changedRatio < best.changedRatio
+                    || (candidate.changedRatio == best.changedRatio && candidate.anchorDistance < best.anchorDistance) {
+                    best = candidate
+                }
             }
         }
         return best
@@ -151,16 +154,14 @@ enum PixelBaseline {
         channelTolerance: UInt8
     ) -> Comparison {
         var changedPixels = 0
+        var comparedPixels = 0
         var maximumChannelDifference = 0
         for actualY in 0..<actual.height {
             let baselineY = actualY + offsetY
             for actualX in 0..<actual.width {
                 let baselineX = actualX + offsetX
-                guard baselineX >= 0, baselineX < baseline.width, baselineY >= 0, baselineY < baseline.height else {
-                    changedPixels += 1
-                    maximumChannelDifference = 255
-                    continue
-                }
+                guard baselineX >= 0, baselineX < baseline.width, baselineY >= 0, baselineY < baseline.height else { continue }
+                comparedPixels += 1
                 let actualIndex = (actualY * actual.width + actualX) * 4
                 let baselineIndex = (baselineY * baseline.width + baselineX) * 4
                 var changed = false
@@ -174,7 +175,7 @@ enum PixelBaseline {
         }
         return Comparison(
             changedPixels: changedPixels,
-            totalPixels: actual.width * actual.height,
+            totalPixels: comparedPixels,
             maximumChannelDifference: maximumChannelDifference,
             offsetX: offsetX,
             offsetY: offsetY
@@ -184,18 +185,19 @@ enum PixelBaseline {
 
 private final class PixelBaselineBundleMarker: NSObject {}
 
-private struct Raster {
+struct Raster {
     let width: Int
     let height: Int
     let pixels: [UInt8]
 }
 
-private struct Comparison {
+struct Comparison {
     let changedPixels: Int
     let totalPixels: Int
     let maximumChannelDifference: Int
     let offsetX: Int
     let offsetY: Int
 
-    var changedRatio: Double { Double(changedPixels) / Double(totalPixels) }
+    var changedRatio: Double { totalPixels > 0 ? Double(changedPixels) / Double(totalPixels) : 1 }
+    var anchorDistance: Int { abs(offsetX) + abs(offsetY) }
 }
