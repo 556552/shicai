@@ -60,6 +60,7 @@ public struct AppleWorkspaceView: View {
         .sheet(isPresented: $showingGlobalSearch) { GlobalSearchView() }
         .preferredColorScheme(preferredColorScheme)
         .accessibilityIdentifier("workspace.root")
+        .modifier(NativeTestAccessibilityEnvironment())
     }
 
     @ViewBuilder
@@ -108,6 +109,30 @@ public struct AppleWorkspaceView: View {
             }
             .help("刷新当前工作区")
         }
+    }
+}
+
+public struct AppleSettingsSceneView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+
+    public init() {}
+
+    private var preferredColorScheme: ColorScheme? {
+        switch store.snapshot.settings.string("theme", default: "system") {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
+
+    public var body: some View {
+        NavigationStack {
+            SettingsView()
+                .navigationTitle("设置")
+        }
+        .preferredColorScheme(preferredColorScheme)
+        .modifier(NativeTestAccessibilityEnvironment())
+        .task { await store.start() }
     }
 }
 
@@ -238,7 +263,7 @@ private struct SavePresetSheet: View {
                             .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
-        }.frame(minWidth: 380, minHeight: 180)
+        }.platformSheetFrame(minWidth: 380, minHeight: 180)
     }
 }
 
@@ -330,7 +355,7 @@ private struct MaterialEditor: View {
                 }
             }
         }
-        .frame(minWidth: 440, minHeight: 360)
+        .platformSheetFrame(minWidth: 440, minHeight: 360)
     }
 }
 
@@ -354,7 +379,7 @@ private struct AddMaterialsSheet: View {
                 }
             }
         }
-        .frame(minWidth: 480, minHeight: 380)
+        .platformSheetFrame(minWidth: 480, minHeight: 380)
     }
 }
 
@@ -376,7 +401,7 @@ private struct AddGroupSheet: View {
                     }
                 }
         }
-        .frame(minWidth: 380, minHeight: 180)
+        .platformSheetFrame(minWidth: 380, minHeight: 180)
     }
 }
 
@@ -422,7 +447,7 @@ private struct HistoryView: View {
                 ScrollView { Text(state.text).frame(maxWidth: .infinity, alignment: .leading).padding().textSelection(.enabled) }
                     .navigationTitle(state.history.groupName.isEmpty ? "生成结果" : state.history.groupName)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { ShareLink(item: state.text) } }
-            }.frame(minWidth: 520, minHeight: 420)
+            }.platformSheetFrame(minWidth: 520, minHeight: 420)
         }
     }
 }
@@ -520,7 +545,7 @@ private struct QuoteEditor: View {
                         .disabled(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-        }.frame(minWidth: 440, minHeight: 340)
+        }.platformSheetFrame(minWidth: 440, minHeight: 340)
     }
 }
 
@@ -540,7 +565,7 @@ private struct AddQuotesSheet: View {
                             .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
-        }.frame(minWidth: 480, minHeight: 380)
+        }.platformSheetFrame(minWidth: 480, minHeight: 380)
     }
 }
 
@@ -560,7 +585,7 @@ private struct AddQuoteGroupSheet: View {
                             .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
-        }.frame(minWidth: 380, minHeight: 180)
+        }.platformSheetFrame(minWidth: 380, minHeight: 180)
     }
 }
 
@@ -733,9 +758,9 @@ private func platformImage(data: Data) -> Image? {
 }
 
 private struct BaziView: View {
-    @State private var date = Date()
+    @State private var date = BaziView.initialDate
     @State private var includesTime = true
-    @State private var timeZoneIdentifier = TimeZone.current.identifier
+    @State private var timeZoneIdentifier = BaziView.initialTimeZoneIdentifier
     @State private var boundary: BaziDayBoundary = .ziStartNextDay
     @State private var candidates: [BaziFourPillars] = []
     @State private var errorMessage = ""
@@ -744,6 +769,7 @@ private struct BaziView: View {
         Form {
             Section("出生时间") {
                 DatePicker("日期", selection: $date, displayedComponents: includesTime ? [.date, .hourAndMinute] : [.date])
+                    .environment(\.timeZone, TimeZone(identifier: timeZoneIdentifier) ?? TimeZone.current)
                 Toggle("包含时辰", isOn: $includesTime)
                 TextField("IANA 时区", text: $timeZoneIdentifier)
                 Picker("换日口径", selection: $boundary) {
@@ -785,7 +811,14 @@ private struct BaziView: View {
     }
 
     private func calculate() {
-        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        guard let timeZone = TimeZone(identifier: timeZoneIdentifier) else {
+            candidates = []
+            errorMessage = "请输入有效的 IANA 时区"
+            return
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         guard let year = components.year, let month = components.month, let day = components.day else { return }
         let time = includesTime ? BaziCivilTime(
             hour: components.hour ?? 0,
@@ -804,6 +837,24 @@ private struct BaziView: View {
             candidates = []
             errorMessage = error.localizedDescription
         }
+    }
+
+    private static var initialTimeZoneIdentifier: String {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SHICAI_UI_TEST_FIXTURE"] == "1" { return "Asia/Shanghai" }
+        #endif
+        return TimeZone.current.identifier
+    }
+
+    private static var initialDate: Date {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SHICAI_UI_TEST_FIXTURE"] == "1" {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+            return calendar.date(from: DateComponents(year: 1991, month: 4, day: 12, hour: 9, minute: 41))!
+        }
+        #endif
+        return Date()
     }
 }
 
@@ -964,5 +1015,31 @@ private struct EmptyState: View {
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct NativeTestAccessibilityEnvironment: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SHICAI_UI_TEST_VARIANT"] == "large-text" {
+            content.dynamicTypeSize(.accessibility2)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func platformSheetFrame(minWidth: CGFloat, minHeight: CGFloat) -> some View {
+        #if os(macOS)
+        frame(minWidth: minWidth, minHeight: minHeight)
+        #else
+        self
+        #endif
     }
 }

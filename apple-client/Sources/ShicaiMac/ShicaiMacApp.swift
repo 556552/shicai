@@ -28,7 +28,7 @@ struct ShicaiMacApp: App {
         }
 
         Settings {
-            AppleWorkspaceView()
+            AppleSettingsSceneView()
                 .environmentObject(store)
                 .frame(width: 720, height: 520)
         }

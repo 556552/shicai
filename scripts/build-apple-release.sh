@@ -17,13 +17,14 @@ npm run generate:apple-contract
 mkdir -p "$ARCHIVE_ROOT" "$EXPORT_ROOT" "$DERIVED_DATA"
 node scripts/prepare-apple-node-runtime.mjs "$UNIVERSAL_NODE_RUNTIME"
 export APPLE_NODE_RUNTIME_UNIVERSAL="$UNIVERSAL_NODE_RUNTIME"
+RELEASE_UI_VARIANTS="${APPLE_RELEASE_UI_VARIANTS:-standard,dark,high-contrast,reduced-transparency,reduced-motion,large-text}"
 
 cd "$APPLE_ROOT"
 xcodegen generate
 
 cd "$PROJECT_ROOT"
-APPLE_REQUIRE_PIXEL_BASELINES=1 node scripts/run-apple-macos-tests.mjs
-APPLE_REQUIRE_PIXEL_BASELINES=1 node scripts/run-apple-simulator-tests.mjs
+APPLE_UI_TEST_VARIANTS="$RELEASE_UI_VARIANTS" APPLE_REQUIRE_PIXEL_BASELINES=1 node scripts/run-apple-macos-tests.mjs
+APPLE_UI_TEST_VARIANTS="$RELEASE_UI_VARIANTS" APPLE_REQUIRE_PIXEL_BASELINES=1 node scripts/run-apple-simulator-tests.mjs
 
 cd "$APPLE_ROOT"
 xcodebuild archive \

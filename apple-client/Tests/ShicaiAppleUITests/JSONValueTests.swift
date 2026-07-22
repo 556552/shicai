@@ -46,6 +46,28 @@ final class JSONValueTests: XCTestCase {
             )
         }
     }
+
+    func testLargeWorkspaceSnapshotPerformance() {
+        let materials: [JSONValue] = (0..<10_000).map { index in
+            .object([
+                "id": .number(Double(index + 1)),
+                "groupId": .number(1),
+                "itemType": .string("text"),
+                "title": .string("素材 \(index + 1)"),
+                "value": .string("用于原生大数据模型性能验证的确定性内容 \(index + 1)"),
+                "tags": .array([.string("performance")]),
+                "enabled": .bool(true),
+                "weight": .number(1),
+            ])
+        }
+        let value = JSONValue.object([
+            "items": .array(materials),
+            "materialPage": .object(["total": .number(10_000), "hasMore": .bool(false)]),
+        ])
+        measure(metrics: [XCTClockMetric(), XCTMemoryMetric()]) {
+            XCTAssertEqual(WorkspaceSnapshot(value).materials.count, 10_000)
+        }
+    }
 }
 
 private struct FixedPillarFixture: Decodable {

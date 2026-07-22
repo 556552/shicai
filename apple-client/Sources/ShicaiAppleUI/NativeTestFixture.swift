@@ -4,11 +4,13 @@ import Foundation
 extension WorkspaceStore {
     func installNativeTestFixture() {
         let createdAt = "2026-07-22 09:00:00"
+        let testVariant = ProcessInfo.processInfo.environment["SHICAI_UI_TEST_VARIANT"] ?? "standard"
         snapshot = WorkspaceSnapshot(.object([
             "status": .object(["ok": .bool(true), "message": .string("原生验收数据")]),
             "settings": .object([
                 "defaultAllowRepeat": .bool(false),
                 "memoryEnabled": .bool(true),
+                "theme": .string(testVariant == "dark" ? "dark" : "light"),
             ]),
             "groups": .array([
                 .object(["id": .number(1), "name": .string("默认素材库"), "itemCount": .number(3), "enabledCount": .number(3)]),

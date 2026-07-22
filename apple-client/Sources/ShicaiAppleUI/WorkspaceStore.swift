@@ -613,12 +613,21 @@ public final class WorkspaceStore: ObservableObject {
         ]))
         let assets = (result["items"]?.arrayValue ?? []).map(BackgroundAsset.init)
         backgrounds = assets
-        var images: [Int: Data] = [:]
-        for asset in assets.prefix(80) {
-            let path = asset.thumbnailPath.isEmpty ? asset.imagePath : asset.thumbnailPath
-            if !path.isEmpty, let data = try? await client.resourceData(path: path) { images[asset.id] = data }
+        backgroundImageData = await withTaskGroup(of: (Int, Data?).self, returning: [Int: Data].self) { group in
+            for asset in assets.prefix(80) {
+                let path = asset.thumbnailPath.isEmpty ? asset.imagePath : asset.thumbnailPath
+                guard !path.isEmpty else { continue }
+                group.addTask { [client] in
+                    guard !Task.isCancelled else { return (asset.id, nil) }
+                    return (asset.id, try? await client.resourceData(path: path))
+                }
+            }
+            var images: [Int: Data] = [:]
+            for await (id, data) in group {
+                if let data { images[id] = data }
+            }
+            return images
         }
-        backgroundImageData = images
     }
 
     private func perform(_ operation: @escaping @MainActor () async throws -> Void) async {

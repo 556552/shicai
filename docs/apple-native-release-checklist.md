@@ -8,13 +8,14 @@
 - [ ] `npm run check:apple-native:release` 在匹配 SDK 的完整 Xcode 上通过。
 - [ ] macOS、iPhone、iPad scheme 的 Release build 与单元测试通过。
 - [ ] macOS 与 iOS/iPadOS XCUITest 全部通过，测试结果包已归档。
-- [ ] `APPLE_REQUIRE_PIXEL_BASELINES=1` 下标准、深色两种外观的九个核心页面全部通过。
+- [ ] `APPLE_REQUIRE_PIXEL_BASELINES=1` 下标准、深色、高对比度、减少透明度、减少动态效果和无障碍大字体的九个核心页面全部通过。
 - [ ] 1900–2100 节气数据生成检查和四柱金标向量全部通过。
 
 ## 视觉与无障碍证据
 
 - [ ] macOS 标准、深色、提高对比度、减少透明度截图齐全。
 - [ ] iPhone 竖屏/横屏与 iPad 分栏/紧凑窗口截图齐全。
+- [ ] iPad 多窗口场景可同时打开、恢复且不会共享错误的导航状态。
 - [ ] Dynamic Type、VoiceOver、键盘完全访问与减少动态效果通过。
 - [ ] 原生截图对批准基线的物理像素锚点偏差不超过 1 px；差异必须逐项审批。
 - [ ] 截图、`.xcresult`、设备型号、系统版本和提交 SHA 可互相追溯。
@@ -22,6 +23,7 @@
 ## 性能与稳定性证据
 
 - [ ] 冷启动、首次可交互、生成、搜索、素材分页和大文件导入达到发布预算。
+- [ ] 10,000 条素材的 `WorkspaceSnapshot` 时钟与峰值内存指标已归档，背景缩略图并发加载无主线程阻塞。
 - [ ] Instruments 的 hangs、leaks、energy 与 memory 报告无 P0/P1。
 - [ ] 本地 sidecar 异常退出、磁盘不足、断网、认证过期与数据库迁移恢复路径通过。
 

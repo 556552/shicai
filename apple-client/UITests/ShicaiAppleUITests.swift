@@ -56,9 +56,27 @@ final class ShicaiAppleUITests: XCTestCase {
         app = XCUIApplication()
         app.launchEnvironment["SHICAI_UI_TEST_FIXTURE"] = "1"
         app.launchEnvironment["SHICAI_UI_TEST_SECTION"] = section
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-UIAnimationDragCoefficient", "100"]
-        if ProcessInfo.processInfo.environment["SHICAI_PIXEL_BASELINE_VARIANT"] == "dark" {
+        let variant = ProcessInfo.processInfo.environment["SHICAI_PIXEL_BASELINE_VARIANT"] ?? "standard"
+        app.launchEnvironment["SHICAI_UI_TEST_VARIANT"] = variant
+        app.launchArguments = [
+            "-ApplePersistenceIgnoreState", "YES",
+            "-UIAnimationDragCoefficient", "100",
+            "-apple.serviceURL", "https://native.example.com",
+        ]
+        if variant == "dark" {
             app.launchArguments += ["-AppleInterfaceStyle", "Dark"]
+        }
+        if variant == "high-contrast" {
+            app.launchArguments += ["-UIAccessibilityDarkerSystemColorsEnabled", "YES", "-AppleIncreaseContrast", "YES"]
+        }
+        if variant == "reduced-transparency" {
+            app.launchArguments += ["-UIAccessibilityReduceTransparencyEnabled", "YES", "-AppleReduceTransparency", "YES"]
+        }
+        if variant == "reduced-motion" {
+            app.launchArguments += ["-UIAccessibilityReduceMotionEnabled", "YES", "-AppleReduceMotion", "YES"]
+        }
+        if variant == "large-text" {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXL"]
         }
         app.launch()
     }

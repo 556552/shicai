@@ -27,16 +27,24 @@ for (const required of ['NavigationSplitView', 'fileImporter', 'BackendClient', 
 }
 
 const projectSpec = await readFile(path.join(appleRoot, 'project.yml'), 'utf8')
-for (const required of ['ShicaiMac:', 'ShicaiMobile:', 'TARGETED_DEVICE_FAMILY: 1,2']) {
+for (const required of ['ShicaiMac:', 'ShicaiMobile:', 'TARGETED_DEVICE_FAMILY: 1,2', 'INFOPLIST_KEY_UIApplicationSupportsMultipleScenes: YES']) {
   if (!projectSpec.includes(required)) throw new Error(`Apple 工程配置缺少：${required}`)
 }
 const simulatorRunner = await readFile(path.join(projectRoot, 'scripts', 'run-apple-simulator-tests.mjs'), 'utf8')
 for (const family of ['iPhone', 'iPad']) {
   if (!simulatorRunner.includes(family)) throw new Error(`Apple 模拟器测试缺少 ${family}`)
 }
+const nativeTestSupport = await readFile(path.join(projectRoot, 'scripts', 'apple-native-test-support.mjs'), 'utf8')
+for (const variant of ['standard', 'dark', 'high-contrast', 'reduced-transparency', 'reduced-motion', 'large-text']) {
+  if (!nativeTestSupport.includes(`'${variant}'`)) throw new Error(`Apple UI 测试矩阵缺少 ${variant}`)
+}
 const uiTestSource = (await Promise.all((await sourceFiles(path.join(appleRoot, 'UITests'), '.swift')).map((file) => readFile(file, 'utf8')))).join('\n')
+const unitTestSource = (await Promise.all((await sourceFiles(path.join(appleRoot, 'Tests'), '.swift')).map((file) => readFile(file, 'utf8')))).join('\n')
 for (const required of ['PixelBaseline.verify', 'SHICAI_REQUIRE_PIXEL_BASELINES', 'workspace.screen.']) {
   if (!`${swiftSource}\n${uiTestSource}`.includes(required)) throw new Error(`Apple UI 验收缺少：${required}`)
+}
+for (const required of ['XCTApplicationLaunchMetric', 'XCTMemoryMetric', 'withTaskGroup']) {
+  if (!`${swiftSource}\n${uiTestSource}\n${unitTestSource}`.includes(required)) throw new Error(`Apple 性能验收缺少：${required}`)
 }
 const releaseScript = await readFile(path.join(projectRoot, 'scripts', 'build-apple-release.sh'), 'utf8')
 if (!releaseScript.includes('APPLE_REQUIRE_PIXEL_BASELINES=1')) throw new Error('Apple 正式发布没有强制批准像素基线')

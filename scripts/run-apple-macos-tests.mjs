@@ -9,6 +9,6 @@ for (const [index, variant] of variants.entries()) {
     label: `macOS-${variant}`,
     deviceKey,
     variant,
-    onlyTesting: index === 0 ? undefined : 'ShicaiMacUITests',
+    onlyTesting: index === 0 ? undefined : 'ShicaiMacUITests/ShicaiAppleUITests/testCoreWorkspaceScreensProduceNativeEvidence',
   })
 }

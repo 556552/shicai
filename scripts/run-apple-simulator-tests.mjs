@@ -36,7 +36,7 @@ for (const { family, runtime, device, wasBooted } of targets) {
         label: `${family}-${slug(device.name)}-${variant}`,
         deviceKey,
         variant,
-        onlyTesting: index === 0 ? undefined : 'ShicaiMobileUITests',
+        onlyTesting: index === 0 ? undefined : 'ShicaiMobileUITests/ShicaiAppleUITests/testCoreWorkspaceScreensProduceNativeEvidence',
       })
     }
   } finally {

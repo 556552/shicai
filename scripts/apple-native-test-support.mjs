@@ -11,7 +11,9 @@ export const variants = `${process.env.APPLE_UI_TEST_VARIANTS ?? 'standard,dark'
   .filter((value, index, values) => value && values.indexOf(value) === index)
 
 for (const variant of variants) {
-  if (!['standard', 'dark'].includes(variant)) throw new Error(`不支持的 Apple UI 变体：${variant}`)
+  if (!['standard', 'dark', 'high-contrast', 'reduced-transparency', 'reduced-motion', 'large-text'].includes(variant)) {
+    throw new Error(`不支持的 Apple UI 变体：${variant}`)
+  }
 }
 
 const runIdentifier = process.env.APPLE_TEST_RUN_ID
