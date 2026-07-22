@@ -1,0 +1,42 @@
+# Apple 原生发布验收清单
+
+本清单只记录真实 App、真实设备和真实签名产物。未附证据的项目不得标记完成。
+
+## 构建与契约
+
+- [ ] `npm run check:backend-parity` 通过。
+- [ ] `npm run check:apple-native:release` 在匹配 SDK 的完整 Xcode 上通过。
+- [ ] macOS、iPhone、iPad scheme 的 Release build 与单元测试通过。
+- [ ] macOS 与 iOS/iPadOS XCUITest 全部通过，测试结果包已归档。
+- [ ] 1900–2100 节气数据生成检查和四柱金标向量全部通过。
+
+## 视觉与无障碍证据
+
+- [ ] macOS 标准、深色、提高对比度、减少透明度截图齐全。
+- [ ] iPhone 竖屏/横屏与 iPad 分栏/紧凑窗口截图齐全。
+- [ ] Dynamic Type、VoiceOver、键盘完全访问与减少动态效果通过。
+- [ ] 原生截图对批准基线的物理像素锚点偏差不超过 1 px；差异必须逐项审批。
+- [ ] 截图、`.xcresult`、设备型号、系统版本和提交 SHA 可互相追溯。
+
+## 性能与稳定性证据
+
+- [ ] 冷启动、首次可交互、生成、搜索、素材分页和大文件导入达到发布预算。
+- [ ] Instruments 的 hangs、leaks、energy 与 memory 报告无 P0/P1。
+- [ ] 本地 sidecar 异常退出、磁盘不足、断网、认证过期与数据库迁移恢复路径通过。
+
+## 签名与分发
+
+- [ ] macOS App 和内嵌 `node-runtime` 均使用 Hardened Runtime 正确签名。
+- [ ] `codesign --verify --deep --strict` 和 Gatekeeper `spctl` 通过。
+- [ ] Apple Notary Service 接受产物，ticket 已 staple 并验证。
+- [ ] iPhone/iPad Archive 使用正确 Team、Bundle ID、Provisioning Profile 和导出方式。
+- [ ] `release-manifest.json` 同时包含 macOS ZIP、IPA、字节数、SHA-256 与提交 SHA。
+
+## 真实设备矩阵
+
+- [ ] Apple Silicon macOS 当前主版本与 N-1。
+- [ ] Intel macOS（若仍在支持矩阵）。
+- [ ] 小屏 iPhone、主流 iPhone、最大尺寸 iPhone。
+- [ ] 11 英寸与 13 英寸 iPad，多任务和外接键盘。
+
+发布负责人：__________  复核人：__________  提交 SHA：__________  日期：__________
