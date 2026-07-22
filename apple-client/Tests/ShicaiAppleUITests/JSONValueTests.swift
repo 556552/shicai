@@ -282,6 +282,11 @@ final class JSONValueTests: XCTestCase {
         XCTAssertEqual(result.status, 204)
     }
 
+    func testApplePresentationModesMatchSharedSettingsValues() {
+        XCTAssertEqual(AppleResultDisplayMode.allCases.map(\.rawValue), ["auto", "card", "list", "table", "raw"])
+        XCTAssertEqual(AppleResultDensity.allCases.map(\.rawValue), ["comfortable", "standard", "compact", "presentation"])
+    }
+
     func testCalendarMatchesFixedPillarGoldenVectors() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-pillars", withExtension: "json"))
         let fixture = try JSONDecoder().decode(FixedPillarFixture.self, from: Data(contentsOf: url))

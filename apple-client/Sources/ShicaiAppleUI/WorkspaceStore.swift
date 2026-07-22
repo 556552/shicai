@@ -6,7 +6,9 @@ import CryptoKit
 public final class WorkspaceStore: ObservableObject {
     @Published public var selectedSection: WorkspaceSection? = .generator
     @Published public internal(set) var snapshot = WorkspaceSnapshot(.emptyObject)
-    @Published public private(set) var generationValues: [String] = []
+    @Published public internal(set) var generationValues: [String] = []
+    @Published public internal(set) var generationItems: [MaterialItem] = []
+    @Published public private(set) var generationAssetData: [Int: [Data]] = [:]
     @Published public internal(set) var importSessions: [ImportSession] = []
     @Published public private(set) var importDetail: ImportSession?
     @Published public internal(set) var backgrounds: [BackgroundAsset] = []
@@ -235,6 +237,15 @@ public final class WorkspaceStore: ObservableObject {
             }
             let result = try await self.client.call(.generate_random_selection, payload: .object(payload))
             self.generationValues = result["values"]?.arrayValue?.compactMap(\.stringValue) ?? []
+            self.generationItems = (result["selections"]?.arrayValue ?? []).map { selection in
+                MaterialItem(selection["item"] ?? .object([
+                    "id": selection["id"] ?? .number(0),
+                    "groupId": selection["groupId"] ?? .number(0),
+                    "value": selection["value"] ?? .string(""),
+                    "itemType": .string("text"),
+                ]))
+            }
+            self.generationAssetData = [:]
             self.lastGenerationItemIDs = result["itemIds"]?.arrayValue?.compactMap(\.intValue) ?? []
             self.lastGenerationUniqueKeys = result["selections"]?.arrayValue?.compactMap { $0["uniqueKey"]?.stringValue } ?? []
             guard !self.generationValues.isEmpty else { return }
@@ -969,6 +980,70 @@ public final class WorkspaceStore: ObservableObject {
     public func loadBackgrounds() async {
         await perform {
             try await self.refreshBackgrounds()
+        }
+    }
+
+    public func prepareGenerationPresentation() async {
+        var seen: Set<Int> = []
+        let mediaItems = generationItems.filter { item in
+            item.type != "text" && item.assetCount > 0 && seen.insert(item.id).inserted
+        }.prefix(80)
+        guard !mediaItems.isEmpty else {
+            generationAssetData = [:]
+            return
+        }
+        await perform {
+            self.generationAssetData = await withTaskGroup(of: (Int, [Data]).self, returning: [Int: [Data]].self) { group in
+                for item in mediaItems {
+                    group.addTask { [client] in
+                        guard let result = try? await client.call(.get_material_detail, payload: .object([
+                            "id": .number(Double(item.id)),
+                        ])) else { return (item.id, []) }
+                        let assets = MaterialDetail(result).assets.prefix(12)
+                        let data = await withTaskGroup(of: (Int, Data?).self, returning: [Data].self) { assetGroup in
+                            for asset in assets {
+                                let path = asset.thumbnailPath.isEmpty ? asset.imagePath : asset.thumbnailPath
+                                guard !path.isEmpty else { continue }
+                                assetGroup.addTask { (asset.sortOrder, try? await client.resourceData(path: path)) }
+                            }
+                            var loaded: [(Int, Data)] = []
+                            for await (order, value) in assetGroup {
+                                if let value { loaded.append((order, value)) }
+                            }
+                            return loaded.sorted { $0.0 < $1.0 }.map(\.1)
+                        }
+                        return (item.id, data)
+                    }
+                }
+                var loaded: [Int: [Data]] = [:]
+                for await (id, data) in group where !data.isEmpty { loaded[id] = data }
+                return loaded
+            }
+        }
+    }
+
+    public func recordDisplayObservation(eventType: String, preferredMode: String) async {
+        let firstItem = generationItems.first
+        let kind = Set(generationItems.map(\.type)).count > 1 ? "mixed" : (firstItem?.type ?? "text")
+        let itemKey = firstItem.map { "material:\($0.id)" } ?? "apple-result:\(generationValues.count)"
+        let qualityScore = generationValues.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ? 100 : 80
+        do {
+            _ = try await client.call(.record_display_observation, payload: .object([
+                "eventType": .string(eventType), "itemKey": .string(itemKey), "kind": .string(kind),
+                "preferredMode": .string(preferredMode), "layoutHint": .string("apple-native-presentation"),
+                "qualityScore": .number(Double(qualityScore)), "riskFlags": .array([]),
+                "rules": .array([.object([
+                    "id": .string("apple-native-layout"), "impact": .string("mode"),
+                    "reason": .string("根据结果数量、文本长度和媒体类型选择原生展示布局"),
+                ])]),
+                "diagnostics": .object([
+                    "client": .string("apple-native"), "itemCount": .number(Double(generationValues.count)),
+                    "mediaItemCount": .number(Double(generationItems.filter { $0.type != "text" }.count)),
+                ]),
+                "createdAt": .string(ISO8601DateFormatter().string(from: Date())),
+            ]))
+        } catch {
+            // 展示反馈不应阻断用户的展示或共享操作。
         }
     }
 

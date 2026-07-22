@@ -60,6 +60,14 @@ final class ShicaiAppleUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["导入"].waitForExistence(timeout: 10))
     }
 
+    func testNativeResultPresentationIsReachable() {
+        launch(section: "generator", presentationFixture: true)
+        let presentation = app.descendants(matching: .any)["展示"]
+        XCTAssertTrue(presentation.waitForExistence(timeout: 10))
+        presentation.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["result.presentation"].waitForExistence(timeout: 3))
+    }
+
     func testHistoryAndDataGovernanceAreReachable() {
         launch(section: "history")
         XCTAssertTrue(app.descendants(matching: .any)["历史筛选"].waitForExistence(timeout: 10))
@@ -86,11 +94,12 @@ final class ShicaiAppleUITests: XCTestCase {
         }
     }
 
-    private func launch(section: String) {
+    private func launch(section: String, presentationFixture: Bool = false) {
         if app.state != .notRunning { app.terminate() }
         app = XCUIApplication()
         app.launchEnvironment["SHICAI_UI_TEST_FIXTURE"] = "1"
         app.launchEnvironment["SHICAI_UI_TEST_SECTION"] = section
+        if presentationFixture { app.launchEnvironment["SHICAI_UI_TEST_PRESENTATION"] = "1" }
         let variant = ProcessInfo.processInfo.environment["SHICAI_PIXEL_BASELINE_VARIANT"] ?? "standard"
         app.launchEnvironment["SHICAI_UI_TEST_VARIANT"] = variant
         app.launchArguments = [

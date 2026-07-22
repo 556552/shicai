@@ -188,6 +188,7 @@ private struct GlobalSearchView: View {
 private struct GeneratorView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @State private var showingSavePreset = false
+    @State private var showingPresentation = false
 
     var body: some View {
         ScrollView {
@@ -320,6 +321,10 @@ private struct GeneratorView: View {
                         .padding(.horizontal, 4)
                         Divider()
                         HStack {
+                            Button("展示", systemImage: "rectangle.inset.filled.and.person.filled") {
+                                showingPresentation = true
+                            }
+                            .keyboardShortcut("p", modifiers: [.command, .shift])
                             Spacer()
                             ShareLink(item: store.formattedGenerationResult) { Label("共享", systemImage: "square.and.arrow.up") }
                         }.padding(.top, 8)
@@ -330,6 +335,7 @@ private struct GeneratorView: View {
             .frame(maxWidth: 900, alignment: .topLeading)
         }
         .sheet(isPresented: $showingSavePreset) { SavePresetSheet() }
+        .fullScreenCover(isPresented: $showingPresentation) { ResultPresentationView() }
         .onChange(of: store.useMixedGroups) { enabled in
             if enabled, store.selectedMixedGroupIDs.isEmpty, let selectedGroupID = store.selectedGroupID {
                 store.selectedMixedGroupIDs.insert(selectedGroupID)

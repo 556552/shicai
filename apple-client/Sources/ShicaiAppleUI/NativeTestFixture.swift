@@ -71,6 +71,10 @@ extension WorkspaceStore {
             "enabled": .bool(true), "weight": .number(1.5), "motionPreset": .string("soft"),
             "tags": .array([.string("自然"), .string("宁静")]),
         ]))]
+        if ProcessInfo.processInfo.environment["SHICAI_UI_TEST_PRESENTATION"] == "1" {
+            generationValues = snapshot.materials.map(\.value)
+            generationItems = snapshot.materials
+        }
         if let rawSection = ProcessInfo.processInfo.environment["SHICAI_UI_TEST_SECTION"],
            let section = WorkspaceSection(rawValue: rawSection) {
             selectedSection = section
