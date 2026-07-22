@@ -43,6 +43,10 @@ public actor BackendClient {
         self.endpoint = endpoint
     }
 
+    public func configuredBaseURL() -> URL? {
+        endpoint?.baseURL
+    }
+
     public func authenticate(password: String) async throws {
         guard let endpoint else { throw BackendClientError.unconfigured }
         let value = try await request(.verify_access, payload: .object(["password": .string(password)]), endpoint: endpoint)

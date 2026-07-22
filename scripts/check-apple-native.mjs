@@ -63,6 +63,12 @@ for (const command of ['load_analytics_report', 'load_random_stats', 'clear_rand
 for (const command of ['load_config_templates', 'save_config_template', 'copy_config_template', 'delete_config_template', 'apply_config_template']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 配置模板缺少后端能力：${command}`)
 }
+for (const command of ['load_open_capabilities', 'save_open_capabilities', 'issue_api_token', 'test_open_webhook']) {
+  if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 开放能力缺少后端能力：${command}`)
+}
+for (const required of ['OpenCapabilitiesView', 'OpenWebhookSettings', 'IssuedAPIToken', 'bookmarklet(token:', 'privacySensitive()']) {
+  if (!swiftSource.includes(required)) throw new Error(`Apple API 或 Webhook 安全体验缺少：${required}`)
+}
 for (const required of ['ConfigTemplateCenterSheet', 'selectedMixedGroupIDs', 'randomFairnessMode', 'recentHistoryExcludeCount', 'preparedImportSegments']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 高级生成或模板体验缺少：${required}`)
 }

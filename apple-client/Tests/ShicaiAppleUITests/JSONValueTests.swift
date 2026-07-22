@@ -245,6 +245,35 @@ final class JSONValueTests: XCTestCase {
         XCTAssertEqual(background.palette.string("dominant"), "#8ca9b8")
     }
 
+    func testOpenCapabilitiesProjection() {
+        let state = OpenCapabilitiesState(.object([
+            "settings": .object([
+                "webhook": .object([
+                    "enabled": .bool(true), "url": .string("https://example.com/webhook"),
+                    "secret": .string(""), "secretConfigured": .bool(true),
+                    "events": .array([.string("add_items"), .string("save_generation_history")]),
+                ]),
+            ]),
+        ]))
+        XCTAssertTrue(state.webhook.enabled)
+        XCTAssertTrue(state.webhook.secretConfigured)
+        XCTAssertEqual(state.webhook.events, ["add_items", "save_generation_history"])
+
+        let token = IssuedAPIToken(.object([
+            "token": .string("api-token"), "bookmarkToken": .string("bookmark-token"),
+            "headerName": .string("x-access-token"), "expiresAt": .string("2026-07-23T00:00:00Z"),
+        ]))
+        XCTAssertEqual(token.token, "api-token")
+        XCTAssertEqual(token.bookmarkToken, "bookmark-token")
+        XCTAssertEqual(token.headerName, "x-access-token")
+
+        let result = OpenWebhookTestResult(.object([
+            "ok": .bool(true), "status": .number(204), "message": .string("已发送"),
+        ]))
+        XCTAssertTrue(result.ok)
+        XCTAssertEqual(result.status, 204)
+    }
+
     func testCalendarMatchesFixedPillarGoldenVectors() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-pillars", withExtension: "json"))
         let fixture = try JSONDecoder().decode(FixedPillarFixture.self, from: Data(contentsOf: url))

@@ -478,6 +478,63 @@ public struct BackgroundAsset: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct OpenWebhookSettings: Hashable, Sendable {
+    public let enabled: Bool
+    public let url: String
+    public let secret: String
+    public let secretConfigured: Bool
+    public let events: [String]
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        enabled = source.bool("enabled")
+        url = source.string("url")
+        secret = source.string("secret")
+        secretConfigured = source.bool("secretConfigured")
+        let configuredEvents = source.array("events").compactMap(\.stringValue)
+        events = configuredEvents.isEmpty ? ["*"] : configuredEvents
+    }
+}
+
+public struct OpenCapabilitiesState: Hashable, Sendable {
+    public let webhook: OpenWebhookSettings
+
+    init(_ value: JSONValue) {
+        let source = value["settings"] ?? value
+        webhook = OpenWebhookSettings(source["webhook"] ?? .emptyObject)
+    }
+}
+
+public struct IssuedAPIToken: Hashable, Sendable {
+    public let token: String
+    public let bookmarkToken: String
+    public let headerName: String
+    public let expiresAt: String
+    public let bookmarkExpiresAt: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        token = source.string("token")
+        bookmarkToken = source.string("bookmarkToken")
+        headerName = source.string("headerName", default: "x-access-token")
+        expiresAt = source.string("expiresAt")
+        bookmarkExpiresAt = source.string("bookmarkExpiresAt")
+    }
+}
+
+public struct OpenWebhookTestResult: Hashable, Sendable {
+    public let ok: Bool
+    public let status: Int?
+    public let message: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        ok = source.bool("ok")
+        status = source["status"]?.intValue
+        message = source.string("message", default: ok ? "Webhook 回调已发送" : "Webhook 测试失败")
+    }
+}
+
 public struct GlobalSearchItem: Identifiable, Hashable, Sendable {
     public let id: String
     public let kind: String

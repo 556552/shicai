@@ -12,6 +12,10 @@ public final class WorkspaceStore: ObservableObject {
     @Published public internal(set) var backgrounds: [BackgroundAsset] = []
     @Published public internal(set) var backgroundImageData: [Int: Data] = [:]
     @Published public private(set) var backgroundSpotlight: BackgroundAsset?
+    @Published public private(set) var openCapabilities: OpenCapabilitiesState?
+    @Published public private(set) var issuedAPIToken: IssuedAPIToken?
+    @Published public private(set) var openWebhookTestResult: OpenWebhookTestResult?
+    @Published public private(set) var openCapabilitiesBaseURL = ""
     @Published public private(set) var globalSearchGroups: [GlobalSearchGroup] = []
     @Published public private(set) var recycleEntries: [RecycleEntry] = []
     @Published public private(set) var diagnosticsReport = ""
@@ -1178,6 +1182,75 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
+    public func loadOpenCapabilities() async {
+        openCapabilities = nil
+        openWebhookTestResult = nil
+        await perform {
+            let result = try await self.client.call(.load_open_capabilities)
+            let baseURL = await self.client.configuredBaseURL()
+            self.openCapabilities = OpenCapabilitiesState(result)
+            self.openCapabilitiesBaseURL = baseURL?.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) ?? ""
+        }
+    }
+
+    public func saveOpenCapabilities(
+        enabled: Bool,
+        url: String,
+        secret: String,
+        secretConfigured: Bool,
+        events: [String]
+    ) async {
+        await perform {
+            let result = try await self.client.call(.save_open_capabilities, payload: .object([
+                "settings": self.openCapabilitiesPayload(
+                    enabled: enabled,
+                    url: url,
+                    secret: secret,
+                    secretConfigured: secretConfigured,
+                    events: events
+                ),
+            ]))
+            self.openCapabilities = OpenCapabilitiesState(result)
+            self.openWebhookTestResult = nil
+        }
+    }
+
+    public func issueAPIToken() async {
+        issuedAPIToken = nil
+        await perform {
+            let result = try await self.client.call(.issue_api_token)
+            let token = IssuedAPIToken(result)
+            guard !token.token.isEmpty else { throw BackendClientError.invalidResponse }
+            self.issuedAPIToken = token
+        }
+    }
+
+    public func testOpenWebhook(
+        enabled: Bool,
+        url: String,
+        secret: String,
+        secretConfigured: Bool,
+        events: [String]
+    ) async {
+        openWebhookTestResult = nil
+        await perform {
+            let result = try await self.client.call(.test_open_webhook, payload: .object([
+                "settings": self.openCapabilitiesPayload(
+                    enabled: enabled,
+                    url: url,
+                    secret: secret,
+                    secretConfigured: secretConfigured,
+                    events: events
+                ),
+            ]))
+            self.openWebhookTestResult = OpenWebhookTestResult(result)
+        }
+    }
+
+    public func clearIssuedAPIToken() {
+        issuedAPIToken = nil
+    }
+
     public func saveSetting(key: String, value: JSONValue) async {
         var settings = snapshot.settings
         settings[key] = value
@@ -1618,6 +1691,27 @@ public final class WorkspaceStore: ObservableObject {
             "activeMixedGroupIds": .array(selectedMixedGroupIDs.sorted().map { .number(Double($0)) }),
             "groupId": selectedGroupID.map { .number(Double($0)) } ?? .null,
         ]
+    }
+
+    private func openCapabilitiesPayload(
+        enabled: Bool,
+        url: String,
+        secret: String,
+        secretConfigured: Bool,
+        events: [String]
+    ) -> JSONValue {
+        var seen: Set<String> = []
+        let normalizedEvents = events.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+        return .object([
+            "webhook": .object([
+                "enabled": .bool(enabled),
+                "url": .string(url.trimmingCharacters(in: .whitespacesAndNewlines)),
+                "secret": .string(secret.trimmingCharacters(in: .whitespacesAndNewlines)),
+                "secretConfigured": .bool(secretConfigured),
+                "events": .array((normalizedEvents.isEmpty ? ["*"] : normalizedEvents).map(JSONValue.string)),
+            ]),
+        ])
     }
 
     private func imageUploadPayload(_ image: MaterialImageUpload) -> JSONValue {

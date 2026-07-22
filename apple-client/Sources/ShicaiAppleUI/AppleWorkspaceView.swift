@@ -2131,6 +2131,7 @@ private struct SettingsView: View {
     @State private var pendingBackupName = ""
     @State private var showingAnalytics = false
     @State private var showingConfigTemplates = false
+    @State private var showingOpenCapabilities = false
     @State private var desiredRetention = 0.9
 
     private var memoryEnabled: Binding<Bool> {
@@ -2181,6 +2182,7 @@ private struct SettingsView: View {
             Section("数据与治理") {
                 Button("分析与公平性", systemImage: "chart.xyaxis.line") { showingAnalytics = true }
                 Button("配置模板", systemImage: "square.stack.3d.up") { showingConfigTemplates = true }
+                Button("开放能力", systemImage: "network") { showingOpenCapabilities = true }
                 Button("导出 ZIP 备份", systemImage: "externaldrive.badge.timemachine") {
                     Task {
                         await store.prepareBackupArchive()
@@ -2217,6 +2219,7 @@ private struct SettingsView: View {
         .sheet(isPresented: $showingGovernance) { GovernanceView() }
         .sheet(isPresented: $showingAnalytics) { AnalyticsDashboardSheet() }
         .sheet(isPresented: $showingConfigTemplates) { ConfigTemplateCenterSheet() }
+        .sheet(isPresented: $showingOpenCapabilities) { OpenCapabilitiesView() }
         .fileExporter(
             isPresented: $exportingBackup,
             document: backupDocument,
