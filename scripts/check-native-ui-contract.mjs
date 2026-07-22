@@ -38,6 +38,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   // Registered lazy workspaces may load only their matching design-system stylesheet.
   ['src/modules/baziWorkspace.tsx', new Set(["../styles/apple-bazi.css"])],
   ['src/modules/generatorInspector.tsx', new Set(["../styles/apple-generator-source.css"])],
+  ['src/modules/materialLibraryWorkspace.tsx', new Set(["../styles/apple-material-category-tree.css"])],
   ['src/modules/backgroundsWorkspacePage.tsx', new Set(["../styles/apple-effects.css"])],
   ['src/modules/FullscreenDynamicBackground.tsx', new Set(["../styles/apple-effects.css"])],
   ['src/modules/QuoteSpotlightDetail.tsx', new Set(["../styles/apple-quote-spotlight-detail.css"])],

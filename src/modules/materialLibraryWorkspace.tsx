@@ -1,5 +1,6 @@
 import { Check, ChevronDown, ChevronRight, ImagePlus, Layers, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { type MouseEvent, useMemo, useRef, useState } from 'react'
+import '../styles/apple-material-category-tree.css'
 import {
   categoryIdForNewGroup,
   materialCategoryDescendantIds,

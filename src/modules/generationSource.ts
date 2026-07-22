@@ -97,20 +97,13 @@ export function generationSourceName(
 }
 
 export function sourceCategoryDescendantIds(categories: SourceCategory[], categoryId: number) {
-  const children = new Map<number, number[]>()
-  for (const category of categories) {
-    if (category.parentId == null) continue
-    const siblings = children.get(category.parentId) ?? []
-    siblings.push(category.id)
-    children.set(category.parentId, siblings)
-  }
-  const ids = new Set<number>()
-  const stack = [categoryId]
-  while (stack.length) {
-    const id = stack.pop()
-    if (id === undefined || ids.has(id)) continue
-    ids.add(id)
-    stack.push(...(children.get(id) ?? []))
+  const ids = new Set([categoryId])
+  let previousSize = -1
+  while (previousSize !== ids.size) {
+    previousSize = ids.size
+    for (const category of categories) {
+      if (category.parentId != null && ids.has(category.parentId)) ids.add(category.id)
+    }
   }
   return ids
 }

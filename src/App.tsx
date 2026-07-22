@@ -2944,7 +2944,6 @@ function App() {
       setNotice(result.message)
     })
   }
-
   async function createMaterialCategory(name: string, parentId: number | null) {
     let createdCategoryId: number | null = null
     const succeeded = await runAction(async () => {
@@ -2957,7 +2956,6 @@ function App() {
     })
     return succeeded ? createdCategoryId : null
   }
-
   async function renameMaterialCategory(categoryId: number, name: string) {
     return runAction(async () => {
       const result = await materialBackend.renameMaterialCategory(categoryId, name)
@@ -2965,7 +2963,6 @@ function App() {
       setNotice(result.message)
     })
   }
-
   async function moveMaterialCategory(categoryId: number, parentId: number | null, beforeCategoryId: number | null = null) {
     return runAction(async () => {
       const result = await materialBackend.moveMaterialCategory(categoryId, parentId, beforeCategoryId)
@@ -2973,7 +2970,6 @@ function App() {
       setNotice(result.message)
     })
   }
-
   function requestDeleteMaterialCategory(category: MaterialCategory) {
     requestConfirm({
       eyebrow: '删除素材库大类',

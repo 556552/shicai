@@ -7,8 +7,9 @@ import {
 } from './commandSchemaUtils.mjs'
 
 function categoryIdPayload(payload) {
-  const source = plainObject(payload)
-  return { ...source, id: positiveInteger(source.id, '大类 ID') }
+  const source = { ...plainObject(payload) }
+  source.id = positiveInteger(source.id, '大类 ID')
+  return source
 }
 
 export function validateCreateMaterialCategory(payload) {
@@ -22,25 +23,22 @@ export function validateCreateMaterialCategory(payload) {
 
 export function validateRenameMaterialCategory(payload) {
   const source = categoryIdPayload(payload)
-  return { ...source, name: requiredString(source.name, '大类名称', 80) }
+  source.name = requiredString(source.name, '大类名称', 80)
+  return source
 }
 
 export function validateMoveMaterialCategory(payload) {
   const source = categoryIdPayload(payload)
-  return {
-    ...source,
-    parentId: nullablePositiveInteger(source.parentId, '父分类 ID'),
-    beforeCategoryId: nullablePositiveInteger(source.beforeCategoryId, '分类排序位置 ID'),
-  }
+  source.parentId = nullablePositiveInteger(source.parentId, '父分类 ID')
+  source.beforeCategoryId = nullablePositiveInteger(source.beforeCategoryId, '分类排序位置 ID')
+  return source
 }
 
 export function validateDeleteMaterialCategory(payload) {
   const source = categoryIdPayload(payload)
-  return {
-    ...source,
-    strategy: allowedValue(source.strategy, new Set(['promote', 'subtree']), '分类删除方式', 'promote'),
-    targetCategoryId: Object.hasOwn(source, 'targetCategoryId')
-      ? nullablePositiveInteger(source.targetCategoryId, '素材库转移分类 ID')
-      : undefined,
-  }
+  source.strategy = allowedValue(source.strategy, new Set(['promote', 'subtree']), '分类删除方式', 'promote')
+  source.targetCategoryId = Object.hasOwn(source, 'targetCategoryId')
+    ? nullablePositiveInteger(source.targetCategoryId, '素材库转移分类 ID')
+    : undefined
+  return source
 }
