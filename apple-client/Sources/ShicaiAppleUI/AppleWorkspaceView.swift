@@ -824,6 +824,8 @@ private struct SettingsView: View {
                 TextField("https://example.com", text: $serviceURL).textContentType(.URL).autocorrectionDisabled()
                 SecureField("访问密码", text: $servicePassword)
                 Button("连接") { Task { await store.connect(baseURL: serviceURL, password: servicePassword) } }
+                Text("公网地址必须使用 HTTPS；HTTP 仅允许 localhost、.local 与私有局域网地址。")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             #endif
         }.formStyle(.grouped)

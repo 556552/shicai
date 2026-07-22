@@ -63,6 +63,16 @@ public final class WorkspaceStore: ObservableObject {
             return
         }
         #endif
+        #if os(iOS)
+        let savedURL = UserDefaults.standard.string(forKey: "apple.serviceURL") ?? ""
+        if savedURL.isEmpty {
+            selectedSection = .settings
+            serviceDescription = "请配置数据服务"
+            return
+        }
+        await connect(baseURL: savedURL, password: SecureCredentialStore.loadPassword(), remember: false)
+        return
+        #endif
         await perform {
             #if os(macOS)
             try await self.desktopService.start(client: self.client)
@@ -71,14 +81,16 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
-    public func connect(baseURL: String, password: String) async {
+    public func connect(baseURL: String, password: String, remember: Bool = true) async {
         await perform {
-            guard let url = URL(string: baseURL), let scheme = url.scheme, ["http", "https"].contains(scheme) else {
-                throw BackendClientError.unconfigured
-            }
+            let url = try BackendEndpointPolicy.validatedURL(baseURL)
             await self.client.configure(BackendEndpoint(baseURL: url))
             if !password.isEmpty { try await self.client.authenticate(password: password) }
             try await self.reload()
+            if remember {
+                UserDefaults.standard.set(url.absoluteString, forKey: "apple.serviceURL")
+                try SecureCredentialStore.savePassword(password)
+            }
         }
     }
 
