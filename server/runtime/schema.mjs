@@ -1497,6 +1497,98 @@ async function upgradeMaterialRichContentDisplayConfig(conn) {
   }
 }
 
+// 中文注释：分类树只新增父级关系，现有分类全部保留为根节点；旧迁移保持冻结不做原地修改。
+async function addMaterialCategoryHierarchySchema(conn) {
+  if (conn.driver === 'sqlite') {
+    // SQLite 把表级 UNIQUE 生成为不可删除的自动索引，因此需无损重建分类表。
+    const [tableRows] = await conn.query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'material_categories'")
+    if (!tableRows.length) {
+      await conn.query(`
+        CREATE TABLE material_categories (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          parent_id INTEGER NULL,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (parent_id) REFERENCES material_categories(id) ON DELETE RESTRICT
+        )
+      `)
+      await conn.query('CREATE INDEX IF NOT EXISTS idx_material_categories_sort ON material_categories (sort_order, id)')
+      await conn.query('CREATE INDEX IF NOT EXISTS idx_material_categories_parent ON material_categories (parent_id, sort_order, id)')
+      return
+    }
+    await conn.query('PRAGMA defer_foreign_keys = ON')
+    await conn.query('PRAGMA legacy_alter_table = ON')
+    try {
+      await conn.query('ALTER TABLE material_categories RENAME TO material_categories_v30')
+      await conn.query(`
+        CREATE TABLE material_categories (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          parent_id INTEGER NULL,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (parent_id) REFERENCES material_categories(id) ON DELETE RESTRICT
+        )
+      `)
+      await conn.query(`
+        INSERT INTO material_categories (id, name, parent_id, sort_order, created_at, updated_at)
+        SELECT id, name, NULL, sort_order, created_at, updated_at FROM material_categories_v30
+      `)
+      // SQLite 会在重命名父表时同步改写素材库外键；恢复其目标后再删除旧表。
+      const [schemaVersionRows] = await conn.query('PRAGMA schema_version')
+      const schemaVersion = Number(schemaVersionRows[0]?.schema_version ?? 0)
+      await conn.query('PRAGMA writable_schema = ON')
+      await conn.query(`
+        UPDATE sqlite_schema
+        SET sql = REPLACE(sql, 'material_categories_v30', 'material_categories')
+        WHERE type = 'table' AND name <> 'material_categories_v30' AND sql LIKE '%material_categories_v30%'
+      `)
+      await conn.query('PRAGMA writable_schema = OFF')
+      await conn.query(`PRAGMA schema_version = ${schemaVersion + 1}`)
+      await conn.query('DROP TABLE material_categories_v30')
+      await conn.query('CREATE INDEX IF NOT EXISTS idx_material_categories_sort ON material_categories (sort_order, id)')
+      await conn.query('CREATE INDEX IF NOT EXISTS idx_material_categories_parent ON material_categories (parent_id, sort_order, id)')
+    } finally {
+      await conn.query('PRAGMA legacy_alter_table = OFF')
+    }
+    return
+  }
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_categories (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      name VARCHAR(120) NOT NULL,
+      parent_id BIGINT UNSIGNED NULL,
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_material_categories_sort (sort_order, id),
+      KEY idx_material_categories_parent (parent_id, sort_order, id),
+      CONSTRAINT fk_material_categories_parent FOREIGN KEY (parent_id) REFERENCES material_categories(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query('ALTER TABLE material_categories ADD COLUMN parent_id BIGINT UNSIGNED NULL').catch((error) => {
+    if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+  })
+  await conn.query('ALTER TABLE material_categories DROP INDEX uniq_material_category_name').catch((error) => {
+    if (!['ER_CANT_DROP_FIELD_OR_KEY', 'ER_KEY_DOES_NOT_EXITS'].includes(error?.code)) throw error
+  })
+  await conn.query('ALTER TABLE material_categories ADD KEY idx_material_categories_parent (parent_id, sort_order, id)').catch((error) => {
+    if (error?.code !== 'ER_DUP_KEYNAME') throw error
+  })
+  await conn.query(`
+    ALTER TABLE material_categories
+    ADD CONSTRAINT fk_material_categories_parent
+    FOREIGN KEY (parent_id) REFERENCES material_categories(id) ON DELETE RESTRICT
+  `).catch((error) => {
+    if (!['ER_FK_DUP_NAME', 'ER_DUP_KEYNAME'].includes(error?.code)) throw error
+  })
+}
+
 // 每个已发布版本独立冻结依赖；追加新迁移不得改变旧版本的依赖集合与实现哈希。
 const EMPTY_MIGRATION_DEPENDENCIES = Object.freeze([])
 const BASELINE_MIGRATION_DEPENDENCIES = Object.freeze([
@@ -1743,6 +1835,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v30-20260722-r1',
     implementationHash: '9b96b0db981bc805a6c026f06283faeb6614599a1724489f49487ec4b645af2b',
     up: upgradeMaterialRichContentDisplayConfig,
+  },
+  {
+    version: 31,
+    name: 'material_category_hierarchy',
+    fingerprint: 'schema-v31-20260722-r1',
+    implementationHash: '6e30ecf42723b7c2a3a3ad78534ab68eaa27b45e5da339ebc7803115fa63a6ca',
+    up: addMaterialCategoryHierarchySchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

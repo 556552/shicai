@@ -26,6 +26,23 @@ try {
     await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['SQLite 契约验证'])
     const [rows] = await connection.query('SELECT name FROM material_groups WHERE name = ?', ['SQLite 契约验证'])
     assert.equal(rows[0]?.name, 'SQLite 契约验证')
+    const [rootCategory] = await connection.execute(
+      'INSERT INTO material_categories (name, parent_id, sort_order) VALUES (?, NULL, 0)',
+      ['同名分类'],
+    )
+    const [childCategory] = await connection.execute(
+      'INSERT INTO material_categories (name, parent_id, sort_order) VALUES (?, ?, 0)',
+      ['同名分类', rootCategory.insertId],
+    )
+    await connection.execute(
+      'UPDATE material_groups SET category_id = ? WHERE name = ?',
+      [childCategory.insertId, 'SQLite 契约验证'],
+    )
+    const [[nestedGroup]] = await connection.query(
+      'SELECT c.parent_id FROM material_groups g INNER JOIN material_categories c ON c.id = g.category_id WHERE g.name = ?',
+      ['SQLite 契约验证'],
+    )
+    assert.equal(Number(nestedGroup?.parent_id), Number(rootCategory.insertId))
     const [escapedLike] = await connection.query("SELECT 'a_b' LIKE ? ESCAPE '\\\\' AS matched", ['a\\_b'])
     assert.equal(Number(escapedLike[0]?.matched), 1, 'SQLite 应兼容 MySQL 搜索转义符')
     const [itemResult] = await connection.execute(
@@ -103,6 +120,38 @@ try {
       ),
       (error) => error?.code === 'SQLITE_UNSUPPORTED_SQL',
     )
+    await connection.execute(
+      `INSERT INTO app_settings (setting_key, setting_value) VALUES ('generation_source_scope', ?)
+       ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+      [JSON.stringify({ kind: 'category', categoryId: Number(rootCategory.insertId) })],
+    )
+    const { createServerCommandContext } = await import('../server/runtime/core.mjs')
+    const backupContext = createServerCommandContext()
+    const backup = await backupContext.createBackupData(connection)
+    assert.equal(backup.version, 8)
+    assert.equal(backup.categories.find((category) => category.backupId === `category-${childCategory.insertId}`)?.parentBackupId, `category-${rootCategory.insertId}`)
+    assert.deepEqual(backup.settings.generationSourceScope, {
+      kind: 'category', categoryBackupId: `category-${rootCategory.insertId}`,
+    })
+    const cyclicBackup = structuredClone(backup)
+    const rootBackupCategory = cyclicBackup.categories.find((category) => category.backupId === `category-${rootCategory.insertId}`)
+    rootBackupCategory.parentBackupId = `category-${childCategory.insertId}`
+    await assert.rejects(
+      backupContext.restoreBackupData(connection, cyclicBackup),
+      /备份中的素材分类层级存在循环/,
+    )
+    await backupContext.restoreBackupData(connection, backup)
+    const [[restoredCategory]] = await connection.query(
+      'SELECT child.parent_id FROM material_categories child WHERE child.name = ? AND child.parent_id IS NOT NULL',
+      ['同名分类'],
+    )
+    assert.ok(Number(restoredCategory?.parent_id) > 0)
+    const [[restoredSettings]] = await connection.query(
+      "SELECT setting_value FROM app_settings WHERE setting_key = 'generation_source_scope'",
+    )
+    const restoredScope = JSON.parse(restoredSettings?.setting_value ?? 'null')
+    assert.equal(restoredScope?.kind, 'category')
+    assert.ok(Number(restoredScope?.categoryId) > 0)
     const [migrations] = await connection.query('SELECT COUNT(*) AS count FROM schema_migrations')
     assert.ok(Number(migrations[0]?.count) > 0)
   } finally {

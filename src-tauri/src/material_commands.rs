@@ -71,17 +71,18 @@ fn material_category_exists(conn: &mut PooledConn, id: u64) -> AppResult<bool> {
 fn material_category_name_exists(
     conn: &mut PooledConn,
     name: &str,
+    parent_id: Option<u64>,
     excluded_id: Option<u64>,
 ) -> AppResult<bool> {
     let count = if let Some(id) = excluded_id {
         conn.exec_first::<u64, _, _>(
-            "SELECT COUNT(*) FROM material_categories WHERE name = :name AND id <> :id",
-            params! { "name" => name, "id" => id },
+            "SELECT COUNT(*) FROM material_categories WHERE name = :name AND parent_id <=> :parent_id AND id <> :id",
+            params! { "name" => name, "parent_id" => parent_id, "id" => id },
         )
     } else {
         conn.exec_first::<u64, _, _>(
-            "SELECT COUNT(*) FROM material_categories WHERE name = :name",
-            params! { "name" => name },
+            "SELECT COUNT(*) FROM material_categories WHERE name = :name AND parent_id <=> :parent_id",
+            params! { "name" => name, "parent_id" => parent_id },
         )
     }
     .map_err(|err| format!("无法检查大类名称：{err}"))?
@@ -89,24 +90,92 @@ fn material_category_name_exists(
     Ok(count > 0)
 }
 
+fn material_category_rows(conn: &mut PooledConn) -> AppResult<Vec<(u64, Option<u64>, u64)>> {
+    conn.query("SELECT id, parent_id, sort_order FROM material_categories ORDER BY sort_order, id")
+        .map_err(|err| format!("无法读取分类树：{err}"))
+}
+
+fn assert_material_category_parent(
+    conn: &mut PooledConn,
+    category_id: Option<u64>,
+    parent_id: Option<u64>,
+) -> AppResult<()> {
+    let Some(parent_id) = parent_id else { return Ok(()) };
+    if !material_category_exists(conn, parent_id)? {
+        return Err("目标父分类不存在".to_string());
+    }
+    let parents = material_category_rows(conn)?
+        .into_iter()
+        .map(|(id, parent_id, _)| (id, parent_id))
+        .collect::<HashMap<_, _>>();
+    let mut current = Some(parent_id);
+    let mut seen = HashSet::new();
+    while let Some(id) = current {
+        if category_id == Some(id) {
+            return Err("分类不能移动到自己的子分类".to_string());
+        }
+        if !seen.insert(id) {
+            return Err("分类层级存在循环，请先修复分类结构".to_string());
+        }
+        current = parents.get(&id).copied().flatten();
+    }
+    Ok(())
+}
+
+fn reorder_material_category_siblings(
+    conn: &mut PooledConn,
+    parent_id: Option<u64>,
+    moving_id: u64,
+    before_category_id: Option<u64>,
+) -> AppResult<()> {
+    let mut ids = conn
+        .exec_map(
+            "SELECT id FROM material_categories WHERE parent_id <=> :parent_id AND id <> :moving_id ORDER BY sort_order, id",
+            params! { "parent_id" => parent_id, "moving_id" => moving_id },
+            |id: u64| id,
+        )
+        .map_err(|err| format!("无法读取同级分类顺序：{err}"))?;
+    let insert_index = before_category_id
+        .and_then(|id| ids.iter().position(|candidate| *candidate == id))
+        .unwrap_or(ids.len());
+    ids.insert(insert_index, moving_id);
+    write_material_category_order(conn, &ids)
+}
+
+fn write_material_category_order(conn: &mut PooledConn, ids: &[u64]) -> AppResult<()> {
+    for (sort_order, id) in ids.iter().copied().enumerate() {
+        conn.exec_drop(
+            "UPDATE material_categories SET sort_order = :sort_order WHERE id = :id",
+            params! { "sort_order" => sort_order as u64, "id" => id },
+        )
+        .map_err(|err| format!("无法更新分类顺序：{err}"))?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) fn create_material_category(
     app: AppHandle,
     name: String,
+    parent_id: Option<u64>,
 ) -> AppResult<MutationResult> {
     let name = non_empty_name(&name, "大类名称")?;
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
-    if material_category_name_exists(&mut conn, &name, None)? {
+    assert_material_category_parent(&mut conn, None, parent_id)?;
+    if material_category_name_exists(&mut conn, &name, parent_id, None)? {
         return Err("大类名称已存在".to_string());
     }
     let sort_order = conn
-        .query_first::<u64, _>("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM material_categories")
+        .exec_first::<u64, _, _>(
+            "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM material_categories WHERE parent_id <=> :parent_id",
+            params! { "parent_id" => parent_id },
+        )
         .map_err(|err| format!("无法计算大类顺序：{err}"))?
         .unwrap_or_default();
     conn.exec_drop(
-        "INSERT INTO material_categories (name, sort_order) VALUES (:name, :sort_order)",
-        params! { "name" => &name, "sort_order" => sort_order },
+        "INSERT INTO material_categories (name, parent_id, sort_order) VALUES (:name, :parent_id, :sort_order)",
+        params! { "name" => &name, "parent_id" => parent_id, "sort_order" => sort_order },
     )
     .map_err(|err| format!("无法创建大类：{err}"))?;
     Ok(MutationResult {
@@ -124,10 +193,16 @@ pub(crate) fn rename_material_category(
     let name = non_empty_name(&name, "大类名称")?;
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
-    if !material_category_exists(&mut conn, id)? {
+    let category = conn
+        .exec_first::<(String, Option<u64>), _, _>(
+            "SELECT name, parent_id FROM material_categories WHERE id = :id",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取大类：{err}"))?;
+    let Some((_, parent_id)) = category else {
         return Err("大类不存在".to_string());
-    }
-    if material_category_name_exists(&mut conn, &name, Some(id))? {
+    };
+    if material_category_name_exists(&mut conn, &name, parent_id, Some(id))? {
         return Err("大类名称已存在".to_string());
     }
     conn.exec_drop(
@@ -142,31 +217,213 @@ pub(crate) fn rename_material_category(
 }
 
 #[tauri::command]
-pub(crate) fn delete_material_category(app: AppHandle, id: u64) -> AppResult<MutationResult> {
+pub(crate) fn move_material_category(
+    app: AppHandle,
+    id: u64,
+    parent_id: Option<u64>,
+    before_category_id: Option<u64>,
+) -> AppResult<MutationResult> {
     let config = read_db_config(&app);
     let mut conn = mysql_conn(&config)?;
-    if !material_category_exists(&mut conn, id)? {
+    let category = conn
+        .exec_first::<(String, Option<u64>), _, _>(
+            "SELECT name, parent_id FROM material_categories WHERE id = :id",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取大类：{err}"))?;
+    let Some((name, previous_parent_id)) = category else {
         return Err("大类不存在".to_string());
+    };
+    assert_material_category_parent(&mut conn, Some(id), parent_id)?;
+    if material_category_name_exists(&mut conn, &name, parent_id, Some(id))? {
+        return Err("目标父分类下已有同名分类".to_string());
     }
+    if let Some(before_id) = before_category_id {
+        let valid = conn
+            .exec_first::<u64, _, _>(
+                "SELECT COUNT(*) FROM material_categories WHERE id = :id AND parent_id <=> :parent_id AND id <> :moving_id",
+                params! { "id" => before_id, "parent_id" => parent_id, "moving_id" => id },
+            )
+            .map_err(|err| format!("无法检查分类排序位置：{err}"))?
+            .unwrap_or_default()
+            > 0;
+        if !valid {
+            return Err("目标排序位置不存在".to_string());
+        }
+    }
+    begin_transaction(&mut conn, "无法开始移动分类事务")?;
+    let result: AppResult<()> = (|| {
+        conn.exec_drop(
+            "UPDATE material_categories SET parent_id = :parent_id WHERE id = :id",
+            params! { "parent_id" => parent_id, "id" => id },
+        )
+        .map_err(|err| format!("无法移动分类：{err}"))?;
+        reorder_material_category_siblings(&mut conn, parent_id, id, before_category_id)?;
+        if previous_parent_id != parent_id {
+            let sibling_ids = conn
+                .exec_map(
+                    "SELECT id FROM material_categories WHERE parent_id <=> :parent_id ORDER BY sort_order, id",
+                    params! { "parent_id" => previous_parent_id },
+                    |id: u64| id,
+                )
+                .map_err(|err| format!("无法读取原分类顺序：{err}"))?;
+            write_material_category_order(&mut conn, &sibling_ids)?;
+        }
+        Ok(())
+    })();
+    match result {
+        Ok(()) => {
+            commit_transaction(&mut conn, "无法提交移动分类事务")?;
+            Ok(MutationResult {
+                message: "分类位置已更新".to_string(),
+                data: app_data(&app, None),
+            })
+        }
+        Err(error) => {
+            rollback_transaction(&mut conn);
+            Err(error)
+        }
+    }
+}
+
+#[tauri::command]
+pub(crate) fn delete_material_category(
+    app: AppHandle,
+    id: u64,
+    strategy: Option<String>,
+    target_category_id: Option<u64>,
+) -> AppResult<MutationResult> {
+    let config = read_db_config(&app);
+    let mut conn = mysql_conn(&config)?;
+    let category = conn
+        .exec_first::<(String, Option<u64>), _, _>(
+            "SELECT name, parent_id FROM material_categories WHERE id = :id",
+            params! { "id" => id },
+        )
+        .map_err(|err| format!("无法读取大类：{err}"))?;
+    let Some((_, parent_id)) = category else {
+        return Err("大类不存在".to_string());
+    };
+    let strategy = if strategy.as_deref() == Some("subtree") { "subtree" } else { "promote" };
+    let target_category_id = target_category_id.or(parent_id);
+    if let Some(target_id) = target_category_id {
+        if !material_category_exists(&mut conn, target_id)? {
+            return Err("素材库转移目标不存在".to_string());
+        }
+    }
+    let rows = material_category_rows(&mut conn)?;
+    let mut subtree = vec![(id, 0_u64)];
+    let mut seen = HashSet::new();
+    let mut index = 0;
+    while index < subtree.len() {
+        let (current, depth) = subtree[index];
+        if !seen.insert(current) {
+            return Err("分类层级存在循环，请先修复分类结构".to_string());
+        }
+        subtree.extend(
+            rows.iter()
+                .filter_map(|(category_id, category_parent_id, _)| {
+                    (*category_parent_id == Some(current)).then_some((*category_id, depth + 1))
+                }),
+        );
+        index += 1;
+    }
+    if target_category_id.is_some_and(|target_id| seen.contains(&target_id)) {
+        return Err("不能把素材库转移到待删除的分类中".to_string());
+    }
+    if strategy == "promote" {
+        let conflict = conn
+            .exec_first::<String, _, _>(
+                r#"
+                SELECT child.name
+                FROM material_categories child
+                INNER JOIN material_categories sibling
+                    ON sibling.name = child.name
+                    AND sibling.parent_id <=> :parent_id
+                    AND sibling.id <> :id
+                WHERE child.parent_id = :id
+                LIMIT 1
+                "#,
+                params! { "parent_id" => parent_id, "id" => id },
+            )
+            .map_err(|err| format!("无法检查子分类重名：{err}"))?;
+        if let Some(name) = conflict {
+            return Err(format!("子分类“{name}”与父级现有分类重名，请先重命名或移动后再删除"));
+        }
+    }
+    let parent_sibling_ids = conn
+        .exec_map(
+            "SELECT id FROM material_categories WHERE parent_id <=> :parent_id ORDER BY sort_order, id",
+            params! { "parent_id" => parent_id },
+            |category_id: u64| category_id,
+        )
+        .map_err(|err| format!("无法读取父级分类顺序：{err}"))?;
+    let promoted_child_ids = if strategy == "promote" {
+        conn.exec_map(
+            "SELECT id FROM material_categories WHERE parent_id = :id ORDER BY sort_order, id",
+            params! { "id" => id },
+            |category_id: u64| category_id,
+        )
+        .map_err(|err| format!("无法读取待提升子分类顺序：{err}"))?
+    } else {
+        Vec::new()
+    };
+    let mut final_sibling_order = Vec::new();
+    for sibling_id in parent_sibling_ids {
+        if sibling_id == id {
+            final_sibling_order.extend(promoted_child_ids.iter().copied());
+        } else {
+            final_sibling_order.push(sibling_id);
+        }
+    }
+    let affected_ids = if strategy == "subtree" {
+        subtree.iter().map(|(category_id, _)| *category_id).collect::<Vec<_>>()
+    } else {
+        vec![id]
+    };
     begin_transaction(&mut conn, "无法开始删除大类事务")?;
     let result: AppResult<()> = (|| {
         conn.exec_drop(
-            "UPDATE material_groups SET category_id = NULL WHERE category_id = :id AND deleted_at IS NULL",
-            params! { "id" => id },
+            format!(
+                "UPDATE material_groups SET category_id = :target_category_id WHERE category_id IN ({}) AND deleted_at IS NULL",
+                id_list(&affected_ids),
+            ),
+            params! { "target_category_id" => target_category_id },
         )
-        .map_err(|err| format!("无法移出大类下的素材库：{err}"))?;
-        conn.exec_drop(
-            "DELETE FROM material_categories WHERE id = :id",
-            params! { "id" => id },
-        )
-        .map_err(|err| format!("无法删除大类：{err}"))?;
+        .map_err(|err| format!("无法转移分类下的素材库：{err}"))?;
+        if strategy == "subtree" {
+            subtree.sort_by_key(|(_, depth)| std::cmp::Reverse(*depth));
+            for (category_id, _) in &subtree {
+                conn.exec_drop(
+                    "DELETE FROM material_categories WHERE id = :id",
+                    params! { "id" => category_id },
+                )
+                .map_err(|err| format!("无法删除分类树：{err}"))?;
+            }
+        } else {
+            conn.exec_drop(
+                "UPDATE material_categories SET parent_id = :parent_id WHERE parent_id = :id",
+                params! { "parent_id" => parent_id, "id" => id },
+            )
+            .map_err(|err| format!("无法提升子分类：{err}"))?;
+            conn.exec_drop(
+                "DELETE FROM material_categories WHERE id = :id",
+                params! { "id" => id },
+            )
+            .map_err(|err| format!("无法删除大类：{err}"))?;
+        }
+        write_material_category_order(&mut conn, &final_sibling_order)?;
         Ok(())
     })();
     match result {
         Ok(()) => {
             commit_transaction(&mut conn, "无法提交删除大类事务")?;
             Ok(MutationResult {
-                message: "大类已删除，原素材库已移到未分类".to_string(),
+                message: if strategy == "subtree" {
+                    "分类树已删除，素材库已安全转移".to_string()
+                } else {
+                    "分类已删除，子分类和素材库已安全转移".to_string()
+                },
                 data: app_data(&app, None),
             })
         }

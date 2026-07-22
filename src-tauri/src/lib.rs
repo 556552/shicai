@@ -343,9 +343,14 @@ impl Default for MaterialGroupDisplayConfig {
 struct MaterialCategory {
     id: u64,
     name: String,
+    parent_id: Option<u64>,
     sort_order: u64,
+    direct_group_count: u64,
+    direct_item_count: u64,
     group_count: u64,
     item_count: u64,
+    child_count: u64,
+    depth: u64,
     created_at: String,
     updated_at: String,
 }
@@ -1270,6 +1275,8 @@ struct BackupMaterialCategory {
     #[serde(default)]
     backup_id: Option<String>,
     name: String,
+    #[serde(default)]
+    parent_backup_id: Option<String>,
     #[serde(default)]
     sort_order: u64,
 }
@@ -4652,6 +4659,14 @@ fn run_schema_migrations_unlocked(conn: &mut PooledConn) -> AppResult<()> {
             MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_NAME,
         )?;
     }
+    if !applied_versions.contains(&MATERIAL_CATEGORY_HIERARCHY_SCHEMA_VERSION) {
+        add_material_category_hierarchy_schema(conn)?;
+        record_schema_migration(
+            conn,
+            MATERIAL_CATEGORY_HIERARCHY_SCHEMA_VERSION,
+            MATERIAL_CATEGORY_HIERARCHY_SCHEMA_NAME,
+        )?;
+    }
     Ok(())
 }
 
@@ -5245,9 +5260,9 @@ fn save_settings_to_db(conn: &mut PooledConn, settings: &AppSettings) -> AppResu
 }
 
 fn load_material_categories(conn: &mut PooledConn) -> AppResult<Vec<MaterialCategory>> {
-    conn.query_map(
+    let mut categories = conn.query_map(
         r#"
-        SELECT c.id, c.name, c.sort_order,
+        SELECT c.id, c.name, c.parent_id, c.sort_order,
             COUNT(g.id) AS group_count,
             COALESCE(SUM(g.item_count), 0) AS item_count,
             DATE_FORMAT(c.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
@@ -5260,12 +5275,13 @@ fn load_material_categories(conn: &mut PooledConn) -> AppResult<Vec<MaterialCate
             WHERE g.deleted_at IS NULL AND g.archived = 0
             GROUP BY g.id, g.category_id
         ) g ON g.category_id = c.id
-        GROUP BY c.id, c.name, c.sort_order, c.created_at, c.updated_at
+        GROUP BY c.id, c.name, c.parent_id, c.sort_order, c.created_at, c.updated_at
         ORDER BY c.sort_order ASC, c.id ASC
         "#,
-        |(id, name, sort_order, group_count, item_count, created_at, updated_at): (
+        |(id, name, parent_id, sort_order, group_count, item_count, created_at, updated_at): (
             u64,
             String,
+            Option<u64>,
             u64,
             u64,
             u64,
@@ -5274,14 +5290,84 @@ fn load_material_categories(conn: &mut PooledConn) -> AppResult<Vec<MaterialCate
         )| MaterialCategory {
             id,
             name,
+            parent_id,
             sort_order,
+            direct_group_count: group_count,
+            direct_item_count: item_count,
             group_count,
             item_count,
+            child_count: 0,
+            depth: 0,
             created_at,
             updated_at,
         },
     )
-    .map_err(|err| format!("无法读取素材库大类：{err}"))
+    .map_err(|err| format!("无法读取素材库大类：{err}"))?;
+
+    let by_id = categories
+        .iter()
+        .enumerate()
+        .map(|(index, category)| (category.id, index))
+        .collect::<HashMap<_, _>>();
+    // 中文注释：异常父级或历史循环降级为根节点，确保所有客户端都能重新整理目录。
+    for index in 0..categories.len() {
+        let category_id = categories[index].id;
+        let mut current = categories[index].parent_id;
+        let mut seen = HashSet::from([category_id]);
+        while let Some(parent_id) = current {
+            let Some(parent_index) = by_id.get(&parent_id).copied() else {
+                categories[index].parent_id = None;
+                break;
+            };
+            if !seen.insert(parent_id) {
+                categories[index].parent_id = None;
+                break;
+            }
+            current = categories[parent_index].parent_id;
+        }
+    }
+
+    let mut children = HashMap::<Option<u64>, Vec<usize>>::new();
+    for (index, category) in categories.iter().enumerate() {
+        children.entry(category.parent_id).or_default().push(index);
+    }
+    for siblings in children.values_mut() {
+        siblings.sort_by_key(|index| (categories[*index].sort_order, categories[*index].id));
+    }
+    let mut ordered_indices = Vec::with_capacity(categories.len());
+    let mut stack = children
+        .get(&None)
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .rev()
+        .map(|index| (index, 0_u64))
+        .collect::<Vec<_>>();
+    while let Some((index, depth)) = stack.pop() {
+        categories[index].depth = depth;
+        categories[index].child_count = children
+            .get(&Some(categories[index].id))
+            .map(|values| values.len() as u64)
+            .unwrap_or_default();
+        ordered_indices.push(index);
+        if let Some(descendants) = children.get(&Some(categories[index].id)) {
+            for child_index in descendants.iter().rev() {
+                stack.push((*child_index, depth + 1));
+            }
+        }
+    }
+    for index in ordered_indices.iter().rev().copied() {
+        let Some(parent_id) = categories[index].parent_id else { continue };
+        let Some(parent_index) = by_id.get(&parent_id).copied() else { continue };
+        let group_count = categories[index].group_count;
+        let item_count = categories[index].item_count;
+        categories[parent_index].group_count += group_count;
+        categories[parent_index].item_count += item_count;
+    }
+    Ok(ordered_indices
+        .into_iter()
+        .map(|index| categories[index].clone())
+        .collect())
 }
 
 fn load_groups(conn: &mut PooledConn) -> AppResult<Vec<MaterialGroup>> {
@@ -8373,9 +8459,101 @@ fn unique_group_name(name: &str, used_names: &mut HashSet<String>) -> AppResult<
     }
 }
 
+// 中文注释：生成来源使用稳定 backupId，恢复后不会因数据库主键变化而指向其他素材库。
+fn backup_generation_source_scope(
+    scope: Option<serde_json::Value>,
+    category_ids: &HashMap<u64, String>,
+    group_ids: &HashMap<u64, String>,
+) -> Option<serde_json::Value> {
+    let scope = scope?;
+    match scope.get("kind")?.as_str()? {
+        "category" => match scope.get("categoryId").and_then(serde_json::Value::as_u64) {
+            Some(category_id) => category_ids.get(&category_id).map(|backup_id| serde_json::json!({
+                "kind": "category",
+                "categoryBackupId": backup_id,
+            })),
+            None => Some(serde_json::json!({ "kind": "category", "categoryBackupId": null })),
+        },
+        "group" => {
+            let group_id = scope.get("groupId")?.as_u64()?;
+            let group_backup_id = group_ids.get(&group_id)?;
+            let category_backup_id = scope
+                .get("categoryId")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|category_id| category_ids.get(&category_id));
+            Some(serde_json::json!({
+                "kind": "group",
+                "categoryBackupId": category_backup_id,
+                "groupBackupId": group_backup_id,
+            }))
+        }
+        "custom" => {
+            let backup_ids = scope
+                .get("groupIds")
+                .and_then(serde_json::Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(serde_json::Value::as_u64)
+                .filter_map(|group_id| group_ids.get(&group_id).cloned())
+                .collect::<Vec<_>>();
+            Some(serde_json::json!({ "kind": "custom", "groupBackupIds": backup_ids }))
+        }
+        _ => None,
+    }
+}
+
+fn restore_generation_source_scope(
+    scope: Option<serde_json::Value>,
+    category_ids: &HashMap<String, u64>,
+    group_ids: &HashMap<String, u64>,
+) -> Option<serde_json::Value> {
+    let scope = scope?;
+    let kind = scope.get("kind")?.as_str()?;
+    let category_key = scope
+        .get("categoryBackupId")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+        .or_else(|| scope.get("categoryId").and_then(serde_json::Value::as_u64).map(|id| format!("category-{id}")));
+    let category_id = category_key.as_deref().and_then(|key| category_ids.get(key).copied());
+    match kind {
+        "category" => {
+            let had_category_reference = scope.get("categoryBackupId").is_some_and(|value| !value.is_null())
+                || scope.get("categoryId").is_some_and(|value| !value.is_null());
+            (!had_category_reference || category_id.is_some())
+                .then(|| serde_json::json!({ "kind": "category", "categoryId": category_id }))
+        }
+        "group" => {
+            let group_key = scope
+                .get("groupBackupId")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+                .or_else(|| scope.get("groupId").and_then(serde_json::Value::as_u64).map(|id| format!("group-{id}")))?;
+            let group_id = group_ids.get(&group_key).copied()?;
+            Some(serde_json::json!({ "kind": "group", "categoryId": category_id, "groupId": group_id }))
+        }
+        "custom" => {
+            let values = scope
+                .get("groupBackupIds")
+                .or_else(|| scope.get("groupIds"))
+                .and_then(serde_json::Value::as_array)?;
+            let restored_ids = values
+                .iter()
+                .filter_map(|value| {
+                    value.as_str()
+                        .map(str::to_string)
+                        .or_else(|| value.as_u64().map(|id| format!("group-{id}")))
+                })
+                .filter_map(|key| group_ids.get(&key).copied())
+                .collect::<Vec<_>>();
+            Some(serde_json::json!({ "kind": "custom", "groupIds": restored_ids }))
+        }
+        _ => None,
+    }
+}
+
 #[allow(clippy::type_complexity)]
 pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppResult<BackupData> {
-    let settings = load_settings(conn)?;
+    let mut settings = load_settings(conn)?;
     let estimated_asset_bytes = conn
         .query_first::<u64, _>(
             r#"
@@ -8429,8 +8607,8 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
     let mut file_cache: HashMap<String, Option<String>> = HashMap::new();
     let mut asset_bytes = 0u64;
 
-    let categories: Vec<(u64, String, u64)> = conn
-        .query("SELECT id, name, sort_order FROM material_categories ORDER BY sort_order ASC, id ASC")
+    let categories: Vec<(u64, String, Option<u64>, u64)> = conn
+        .query("SELECT id, name, parent_id, sort_order FROM material_categories ORDER BY sort_order ASC, id ASC")
         .map_err(|err| format!("无法读取素材库大类：{err}"))?;
     let groups: Vec<(u64, String, Option<u64>, u64, Option<String>)> = conn
         .query("SELECT id, name, category_id, sort_order, display_config_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC")
@@ -8573,13 +8751,18 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
 
     let category_backup_id_by_id = categories
         .iter()
-        .map(|(id, _, _)| (*id, format!("category-{id}")))
+        .map(|(id, _, _, _)| (*id, format!("category-{id}")))
+        .collect::<HashMap<_, _>>();
+    let group_backup_id_by_id = groups
+        .iter()
+        .map(|(id, _, _, _, _)| (*id, format!("group-{id}")))
         .collect::<HashMap<_, _>>();
     let backup_categories = categories
         .iter()
-        .map(|(id, name, sort_order)| BackupMaterialCategory {
+        .map(|(id, name, parent_id, sort_order)| BackupMaterialCategory {
             backup_id: category_backup_id_by_id.get(id).cloned(),
             name: name.clone(),
+            parent_backup_id: parent_id.and_then(|value| category_backup_id_by_id.get(&value).cloned()),
             sort_order: *sort_order,
         })
         .collect();
@@ -8587,7 +8770,7 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
     let backup_groups = groups
         .iter()
         .map(|(id, name, category_id, sort_order, display_config_json)| BackupGroup {
-            backup_id: Some(format!("group-{id}")),
+            backup_id: group_backup_id_by_id.get(id).cloned(),
             name: name.clone(),
             category_backup_id: category_id.and_then(|value| category_backup_id_by_id.get(&value).cloned()),
             category_name: None,
@@ -8821,10 +9004,22 @@ pub(crate) fn create_backup_data(app: &AppHandle, conn: &mut PooledConn) -> AppR
             reviewed_at: row.get("reviewed_at")?,
         })
     }).collect();
-    let presets = load_presets(conn)?;
+    let mut presets = load_presets(conn)?;
+    settings.generation_source_scope = backup_generation_source_scope(
+        settings.generation_source_scope.take(),
+        &category_backup_id_by_id,
+        &group_backup_id_by_id,
+    );
+    for preset in &mut presets {
+        preset.source_scope = backup_generation_source_scope(
+            preset.source_scope.take(),
+            &category_backup_id_by_id,
+            &group_backup_id_by_id,
+        );
+    }
 
     Ok(BackupData {
-        version: 6,
+        version: 8,
         exported_at,
         asset_bytes,
         warnings,
@@ -8896,6 +9091,8 @@ pub(crate) fn restore_backup_data(
             .map_err(|err| format!("无法清空规则预设：{err}"))?;
         conn.query_drop("DELETE FROM material_groups")
             .map_err(|err| format!("无法清空素材库：{err}"))?;
+        conn.query_drop("UPDATE material_categories SET parent_id = NULL")
+            .map_err(|err| format!("无法解除旧分类层级：{err}"))?;
         conn.query_drop("DELETE FROM material_categories")
             .map_err(|err| format!("无法清空素材库大类：{err}"))?;
         conn.query_drop("DELETE FROM background_assets")
@@ -8906,25 +9103,61 @@ pub(crate) fn restore_backup_data(
             .map_err(|err| format!("无法清空语录库：{err}"))?;
 
         let mut used_names = HashSet::new();
-        let mut used_category_names = HashSet::new();
         let mut category_key_to_id: HashMap<String, u64> = HashMap::new();
         let mut group_name_to_id: HashMap<String, u64> = HashMap::new();
         let mut item_key_to_id: HashMap<String, u64> = HashMap::new();
         let mut history_key_to_id: HashMap<String, u64> = HashMap::new();
         let mut first_group_id = None;
+        let mut restored_categories = Vec::new();
         for category in backup_categories {
             let original_name = category.name.clone();
-            let category_name = unique_group_name(&original_name, &mut used_category_names)?;
+            let category_name = if original_name.trim().is_empty() {
+                "未命名分类".to_string()
+            } else {
+                original_name.trim().to_string()
+            };
             conn.exec_drop(
-                "INSERT INTO material_categories (name, sort_order) VALUES (:name, :sort_order)",
+                "INSERT INTO material_categories (name, parent_id, sort_order) VALUES (:name, NULL, :sort_order)",
                 params! { "name" => &category_name, "sort_order" => category.sort_order },
             )
             .map_err(|err| format!("无法恢复素材库大类：{err}"))?;
             let category_id = conn.last_insert_id();
-            category_key_to_id.insert(original_name, category_id);
-            category_key_to_id.insert(category_name, category_id);
+            category_key_to_id.entry(original_name).or_insert(category_id);
+            category_key_to_id.entry(category_name).or_insert(category_id);
             if let Some(backup_id) = category.backup_id.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
                 category_key_to_id.insert(backup_id.to_string(), category_id);
+            }
+            restored_categories.push((category, category_id));
+        }
+        let requested_category_parents = restored_categories
+            .iter()
+            .map(|(category, category_id)| {
+                let parent_id = category
+                    .parent_backup_id
+                    .as_deref()
+                    .and_then(|backup_id| category_key_to_id.get(backup_id.trim()))
+                    .copied();
+                (*category_id, parent_id)
+            })
+            .collect::<HashMap<_, _>>();
+        // 在写入外键前校验完整父链，损坏备份不能把分类树恢复成循环结构。
+        for category_id in requested_category_parents.keys() {
+            let mut seen = HashSet::new();
+            let mut current_id = Some(*category_id);
+            while let Some(id) = current_id {
+                if !seen.insert(id) {
+                    return Err("备份中的素材分类层级存在循环".to_string());
+                }
+                current_id = requested_category_parents.get(&id).copied().flatten();
+            }
+        }
+        for (category_id, parent_id) in requested_category_parents {
+            if let Some(parent_id) = parent_id {
+                conn.exec_drop(
+                    "UPDATE material_categories SET parent_id = :parent_id WHERE id = :id",
+                    params! { "parent_id" => parent_id, "id" => category_id },
+                )
+                .map_err(|err| format!("无法恢复分类层级：{err}"))?;
             }
         }
         let groups = if backup_groups.is_empty() {
@@ -9082,6 +9315,11 @@ pub(crate) fn restore_backup_data(
             .or(first_group_id);
         let mut settings = backup_settings;
         settings.default_group_id = default_group_id;
+        settings.generation_source_scope = restore_generation_source_scope(
+            settings.generation_source_scope.take(),
+            &category_key_to_id,
+            &group_name_to_id,
+        );
         save_settings_to_db(conn, &settings)?;
 
         for preset in presets {
@@ -9111,7 +9349,11 @@ pub(crate) fn restore_backup_data(
                     "output_format" => preset.output_format,
                     "output_template" => preset.output_template,
                     "include_index" => if preset.include_index { 1 } else { 0 },
-                    "source_scope_json" => preset.source_scope.map(|value| value.to_string()),
+                    "source_scope_json" => restore_generation_source_scope(
+                        preset.source_scope,
+                        &category_key_to_id,
+                        &group_name_to_id,
+                    ).map(|value| value.to_string()),
                 },
             )
             .map_err(|err| format!("无法恢复规则预设：{err}"))?;

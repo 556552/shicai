@@ -1929,6 +1929,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
   gap: 6px;
 }
 
+.material-category-create-fields {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: grid;
+  gap: 6px;
+}
+
 .material-category-create .native-text-field {
   min-width: 0;
 }
@@ -1945,9 +1952,45 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .material-category-row {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px;
+}
+
+.material-category-disclosure {
+  align-self: center;
+}
+
+.material-category-action-menu {
+  width: 68px;
+  min-width: 68px;
+}
+
+.material-category-scope-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-medium);
+  background: var(--apple-surface-secondary);
+}
+
+.material-category-scope-bar > span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.material-category-scope-bar small {
+  color: var(--apple-text-secondary);
+}
+
+.material-category-scope-bar strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .material-category-button {

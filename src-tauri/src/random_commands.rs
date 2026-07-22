@@ -34,20 +34,50 @@ pub(crate) fn resolve_generation_source(
     match source {
         Some(GenerationSourcePayload::Group { group_id }) => Ok((Some(group_id), Vec::new(), false)),
         Some(GenerationSourcePayload::Category { category_id }) => {
-            let rows = conn
-                .exec_map(
+            let rows = if let Some(category_id) = category_id {
+                let category_rows = conn
+                    .query::<(u64, Option<u64>), _>("SELECT id, parent_id FROM material_categories")
+                    .map_err(|err| format!("无法读取生成分类树：{err}"))?;
+                if !category_rows.iter().any(|(id, _)| *id == category_id) {
+                    return Ok((None, Vec::new(), true));
+                }
+                let mut descendants = vec![category_id];
+                let mut seen = HashSet::new();
+                let mut index = 0;
+                while index < descendants.len() {
+                    let current = descendants[index];
+                    if !seen.insert(current) {
+                        return Err("分类层级存在循环，无法安全生成".to_string());
+                    }
+                    descendants.extend(
+                        category_rows
+                            .iter()
+                            .filter_map(|(id, parent_id)| (*parent_id == Some(current)).then_some(*id)),
+                    );
+                    index += 1;
+                }
+                conn.query_map(
+                    format!(
+                        "SELECT id FROM material_groups WHERE deleted_at IS NULL AND archived = 0 AND category_id IN ({}) ORDER BY sort_order ASC, id ASC",
+                        id_list(&descendants),
+                    ),
+                    |id: u64| id,
+                )
+                .map_err(|err| format!("无法读取生成分类：{err}"))?
+            } else {
+                conn.query_map(
                     r#"
                     SELECT id
                     FROM material_groups
                     WHERE deleted_at IS NULL
                         AND archived = 0
-                        AND ((category_id = :category_id) OR (category_id IS NULL AND :category_id IS NULL))
+                        AND category_id IS NULL
                     ORDER BY sort_order ASC, id ASC
                     "#,
-                    params! { "category_id" => category_id },
                     |id: u64| id,
                 )
-                .map_err(|err| format!("无法读取生成大类：{err}"))?;
+                .map_err(|err| format!("无法读取未分类生成来源：{err}"))?
+            };
             Ok((None, unique_ids(rows), true))
         }
         Some(GenerationSourcePayload::Custom { group_ids }) => Ok((None, unique_ids(group_ids), true)),

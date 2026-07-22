@@ -378,6 +378,7 @@ async function loadMaterialCategories(conn) {
     SELECT
       c.id,
       c.name,
+      c.parent_id,
       c.sort_order,
       DATE_FORMAT(c.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(c.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
@@ -391,18 +392,86 @@ async function loadMaterialCategories(conn) {
       WHERE g.deleted_at IS NULL AND g.archived = 0
       GROUP BY g.id, g.category_id
     ) g ON g.category_id = c.id
-    GROUP BY c.id, c.name, c.sort_order, c.created_at, c.updated_at
+    GROUP BY c.id, c.name, c.parent_id, c.sort_order, c.created_at, c.updated_at
     ORDER BY c.sort_order ASC, c.id ASC
   `)
-  return rows.map((row) => ({
+  return projectMaterialCategoryHierarchy(rows.map((row) => ({
     id: Number(row.id),
     name: row.name,
+    parentId: row.parent_id === null ? null : Number(row.parent_id),
     sortOrder: Number(row.sort_order ?? 0),
-    groupCount: Number(row.group_count ?? 0),
-    itemCount: Number(row.item_count ?? 0),
+    directGroupCount: Number(row.group_count ?? 0),
+    directItemCount: Number(row.item_count ?? 0),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  })))
+}
+
+/** Builds one stable preorder projection and subtree totals without imposing a business depth limit. */
+function projectMaterialCategoryHierarchy(categories) {
+  const nodes = categories.map((category) => ({
+    ...category,
+    groupCount: category.directGroupCount,
+    itemCount: category.directItemCount,
+    childCount: 0,
+    depth: 0,
   }))
+  const byId = new Map(nodes.map((category) => [category.id, category]))
+
+  // 中文注释：异常父级或历史循环降级为根节点，保证目录仍可打开并可由用户重新整理。
+  for (const category of nodes) {
+    if (category.parentId === category.id || (category.parentId !== null && !byId.has(category.parentId))) {
+      category.parentId = null
+      continue
+    }
+    const seen = new Set([category.id])
+    let parentId = category.parentId
+    while (parentId !== null) {
+      if (seen.has(parentId)) {
+        category.parentId = null
+        break
+      }
+      seen.add(parentId)
+      parentId = byId.get(parentId)?.parentId ?? null
+    }
+  }
+
+  const children = new Map()
+  for (const category of nodes) {
+    const key = category.parentId ?? null
+    const siblings = children.get(key) ?? []
+    siblings.push(category)
+    children.set(key, siblings)
+  }
+  for (const siblings of children.values()) {
+    siblings.sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id)
+  }
+
+  const ordered = []
+  const orderedIds = new Set()
+  const stack = [...(children.get(null) ?? [])].reverse().map((category) => ({ category, depth: 0 }))
+  while (stack.length) {
+    const current = stack.pop()
+    current.category.depth = current.depth
+    current.category.childCount = children.get(current.category.id)?.length ?? 0
+    ordered.push(current.category)
+    orderedIds.add(current.category.id)
+    const descendants = children.get(current.category.id) ?? []
+    for (let index = descendants.length - 1; index >= 0; index -= 1) {
+      stack.push({ category: descendants[index], depth: current.depth + 1 })
+    }
+  }
+  for (const category of nodes) {
+    if (!orderedIds.has(category.id)) ordered.push(category)
+  }
+  for (let index = ordered.length - 1; index >= 0; index -= 1) {
+    const category = ordered[index]
+    const parent = category.parentId === null ? null : byId.get(category.parentId)
+    if (!parent) continue
+    parent.groupCount += category.groupCount
+    parent.itemCount += category.itemCount
+  }
+  return ordered
 }
 async function loadPresets(conn) {
   const [rows] = await conn.query(`
@@ -607,6 +676,7 @@ export {
   loadQuoteGroups,
   loadQuoteItems,
   normalizeGroupDisplayConfig,
+  projectMaterialCategoryHierarchy,
   quoteGroupExists,
   quoteGroupId,
 }

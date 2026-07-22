@@ -231,6 +231,7 @@ docker image prune -f
 - `28 generation_source_scope`：为规则预设增加可迁移的生成范围快照，支持单素材库、整个大类与自定义组合在升级后继续恢复。
 - `29 repair_duplicate_memory_reviews`：使用 MySQL 8 与 SQLite 通用的窗口排序规则收敛历史重复待复习节点，并修复曾被 SQLite 兼容层跳过的数据。
 - `30 material_rich_content_display`：将旧素材库的显示配置升级到富文本版本；保留素材原文不变，并把旧的 3 万字符默认值迁移到 50 万字符。
+- `31 material_category_hierarchy`：素材库大类升级为任意层级分类树；保留原分类为根节点，并允许不同父分类下使用同名子分类。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应在 `server/runtime/schema.mjs` 和 `src-tauri/src/lib.rs` 同时追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。两端都会校验已有记录的版本、名称与指纹，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会校验浏览器服务与 Tauri 后端的三项元数据一致。
 

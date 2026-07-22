@@ -365,12 +365,14 @@ export function useMaterialBackend() {
       callBackend<MutationResult>('clear_group_items', { groupId }),
     createGroup: (name: string, categoryId?: number | null) =>
       callBackend<MutationResult>('create_group', { name, categoryId: categoryId ?? null }),
-    createMaterialCategory: (name: string) =>
-      callBackend<MutationResult>('create_material_category', { name }),
+    createMaterialCategory: (name: string, parentId: number | null = null) =>
+      callBackend<MutationResult>('create_material_category', { name, parentId }),
     renameMaterialCategory: (id: number, name: string) =>
       callBackend<MutationResult>('rename_material_category', { id, name }),
-    deleteMaterialCategory: (id: number) =>
-      callBackend<MutationResult>('delete_material_category', { id }),
+    moveMaterialCategory: (id: number, parentId: number | null, beforeCategoryId: number | null = null) =>
+      callBackend<MutationResult>('move_material_category', { id, parentId, beforeCategoryId }),
+    deleteMaterialCategory: (id: number, strategy: 'promote' | 'subtree' = 'promote', targetCategoryId?: number | null) =>
+      callBackend<MutationResult>('delete_material_category', { id, strategy, ...(targetCategoryId === undefined ? {} : { targetCategoryId }) }),
     assignGroupsToCategory: (groupIds: number[], categoryId: number | null) =>
       callBackend<MutationResult>('assign_groups_to_category', { groupIds, categoryId }),
     copyGroup: (id: number, name?: string) =>

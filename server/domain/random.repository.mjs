@@ -71,15 +71,44 @@ async function resolveRequestedSource(conn, payload) {
   if (source?.kind === 'category') {
     const categoryId = Number(source.categoryId)
     const normalizedCategoryId = Number.isFinite(categoryId) && categoryId > 0 ? categoryId : null
-    const [rows] = await conn.query(
-      `SELECT id
-       FROM material_groups
-       WHERE deleted_at IS NULL
-         AND archived = 0
-         AND ((category_id = ?) OR (category_id IS NULL AND ? IS NULL))
-       ORDER BY sort_order ASC, id ASC`,
-      [normalizedCategoryId, normalizedCategoryId],
-    )
+    let rows
+    if (normalizedCategoryId === null) {
+      const [unclassifiedRows] = await conn.query(
+        `SELECT id FROM material_groups
+         WHERE deleted_at IS NULL AND archived = 0 AND category_id IS NULL
+         ORDER BY sort_order ASC, id ASC`,
+      )
+      rows = unclassifiedRows
+    } else {
+      const [categoryRows] = await conn.query('SELECT id, parent_id FROM material_categories')
+      const children = new Map()
+      for (const row of categoryRows) {
+        const parentId = row.parent_id === null ? null : Number(row.parent_id)
+        const siblings = children.get(parentId) ?? []
+        siblings.push(Number(row.id))
+        children.set(parentId, siblings)
+      }
+      const categoryIds = []
+      const stack = [normalizedCategoryId]
+      const seen = new Set()
+      while (stack.length) {
+        const id = stack.pop()
+        if (seen.has(id)) throw new Error('分类层级存在循环，无法安全生成')
+        seen.add(id)
+        categoryIds.push(id)
+        stack.push(...(children.get(id) ?? []))
+      }
+      const knownCategoryIds = new Set(categoryRows.map((row) => Number(row.id)))
+      if (!knownCategoryIds.has(normalizedCategoryId)) return { groupId: null, groupIds: [], multi: true }
+      const placeholders = categoryIds.map(() => '?').join(',')
+      const [categoryGroupRows] = await conn.query(
+        `SELECT id FROM material_groups
+         WHERE deleted_at IS NULL AND archived = 0 AND category_id IN (${placeholders})
+         ORDER BY sort_order ASC, id ASC`,
+        categoryIds,
+      )
+      rows = categoryGroupRows
+    }
     return { groupId: null, groupIds: rows.map((row) => Number(row.id)), multi: true }
   }
   if (source?.kind === 'custom') {

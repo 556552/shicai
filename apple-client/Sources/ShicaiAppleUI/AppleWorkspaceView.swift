@@ -214,16 +214,56 @@ private struct GeneratorView: View {
                         }
                         TextField("随机种子（可选）", text: $store.randomSeed)
                         DisclosureGroup("来源、筛选与公平性") {
-                            Toggle("混合多个素材库", isOn: $store.useMixedGroups)
-                            if store.useMixedGroups {
-                                ForEach(store.snapshot.groups) { group in
-                                    Toggle(group.name, isOn: Binding(
-                                        get: { store.selectedMixedGroupIDs.contains(group.id) },
-                                        set: { selected in
-                                            if selected { store.selectedMixedGroupIDs.insert(group.id) }
-                                            else { store.selectedMixedGroupIDs.remove(group.id) }
+                            Picker("生成来源", selection: $store.generationSourceKind) {
+                                Text("当前素材库").tag("group")
+                                Text("整个分类（含全部子分类）").tag("category")
+                                Text("自定义任意素材库").tag("custom")
+                            }
+                            if store.generationSourceKind == "category" {
+                                Picker("选择分类", selection: $store.selectedGenerationCategoryID) {
+                                    Text("未分类").tag(nil as Int?)
+                                    ForEach(store.snapshot.categories) { category in
+                                        Text(store.categoryPath(category.id)).tag(Optional(category.id))
+                                    }
+                                }
+                            }
+                            if store.generationSourceKind == "custom" {
+                                ForEach(store.snapshot.categories) { category in
+                                    let categoryGroupIDs = store.groupIDs(in: category.id)
+                                    let directGroupIDs = Set(store.snapshot.groups.filter { $0.categoryID == category.id }.map(\.id))
+                                    DisclosureGroup("\(store.categoryPath(category.id)) · \(categoryGroupIDs.count) 个") {
+                                        HStack {
+                                            Button("全选此分类") { store.selectCategoryGroups(category.id, selected: true) }
+                                            Button("清除此分类") { store.selectCategoryGroups(category.id, selected: false) }
                                         }
-                                    ))
+                                        ForEach(store.snapshot.groups.filter { directGroupIDs.contains($0.id) }) { group in
+                                            Toggle(group.name, isOn: Binding(
+                                                get: { store.selectedMixedGroupIDs.contains(group.id) },
+                                                set: { selected in
+                                                    if selected { store.selectedMixedGroupIDs.insert(group.id) }
+                                                    else { store.selectedMixedGroupIDs.remove(group.id) }
+                                                }
+                                            ))
+                                        }
+                                    }
+                                }
+                                let unclassifiedGroupIDs = store.groupIDs(in: nil)
+                                if !unclassifiedGroupIDs.isEmpty {
+                                    DisclosureGroup("未分类 · \(unclassifiedGroupIDs.count) 个") {
+                                        HStack {
+                                            Button("全选") { store.selectCategoryGroups(nil, selected: true) }
+                                            Button("清除") { store.selectCategoryGroups(nil, selected: false) }
+                                        }
+                                        ForEach(store.snapshot.groups.filter { unclassifiedGroupIDs.contains($0.id) }) { group in
+                                            Toggle(group.name, isOn: Binding(
+                                                get: { store.selectedMixedGroupIDs.contains(group.id) },
+                                                set: { selected in
+                                                    if selected { store.selectedMixedGroupIDs.insert(group.id) }
+                                                    else { store.selectedMixedGroupIDs.remove(group.id) }
+                                                }
+                                            ))
+                                        }
+                                    }
                                 }
                             }
                             Picker("权重方式", selection: $store.randomWeightMode) {
@@ -231,7 +271,7 @@ private struct GeneratorView: View {
                                 Text("等概率").tag("equal")
                                 Text("按素材库比例").tag("groupRatio")
                             }
-                            if store.randomWeightMode == "groupRatio", store.useMixedGroups {
+                            if store.randomWeightMode == "groupRatio", store.generationSourceKind == "custom" {
                                 ForEach(store.snapshot.groups.filter { store.selectedMixedGroupIDs.contains($0.id) }) { group in
                                     LabeledContent("\(group.name) 比例") {
                                         Text((store.randomGroupRatios[group.id] ?? 1).formatted(.number.precision(.fractionLength(1))))
@@ -289,7 +329,7 @@ private struct GeneratorView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .keyboardShortcut(.return, modifiers: .command)
-                            .disabled(store.isBusy || store.snapshot.groups.isEmpty || (store.useMixedGroups && store.selectedMixedGroupIDs.isEmpty))
+                            .disabled(store.isBusy || store.snapshot.groups.isEmpty || (store.generationSourceKind == "custom" && store.selectedMixedGroupIDs.isEmpty) || (store.generationSourceKind == "category" && store.groupIDs(in: store.selectedGenerationCategoryID).isEmpty))
                             Menu("预设", systemImage: "slider.horizontal.3") {
                                 ForEach(store.snapshot.presets) { preset in
                                     Button(preset.name) { store.applyPreset(preset) }
@@ -336,8 +376,8 @@ private struct GeneratorView: View {
         }
         .sheet(isPresented: $showingSavePreset) { SavePresetSheet() }
         .fullScreenCover(isPresented: $showingPresentation) { ResultPresentationView() }
-        .onChange(of: store.useMixedGroups) { enabled in
-            if enabled, store.selectedMixedGroupIDs.isEmpty, let selectedGroupID = store.selectedGroupID {
+        .onChange(of: store.generationSourceKind) { kind in
+            if kind == "custom", store.selectedMixedGroupIDs.isEmpty, let selectedGroupID = store.selectedGroupID {
                 store.selectedMixedGroupIDs.insert(selectedGroupID)
             }
         }
@@ -842,7 +882,7 @@ private struct AddGroupSheet: View {
                 Picker("分类", selection: $categoryID) {
                     Text("未分类").tag(nil as Int?)
                     ForEach(store.snapshot.categories) { category in
-                        Text(category.name).tag(Optional(category.id))
+                        Text(store.categoryPath(category.id)).tag(Optional(category.id))
                     }
                 }
             }

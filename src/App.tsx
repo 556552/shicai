@@ -1686,7 +1686,7 @@ function App() {
     [generationSourceScope, selectedMixedGroupIds],
   )
   const activeMixedGroupIds = useMemo(() => {
-    return generationSourceGroupIds(generationSourceScope, data?.groups ?? [], groupRatios, effectiveSelectedMixedGroupIds)
+    return generationSourceGroupIds(generationSourceScope, data?.groups ?? [], data?.categories ?? [], groupRatios, effectiveSelectedMixedGroupIds)
   }, [data, effectiveSelectedMixedGroupIds, generationSourceScope, groupRatios])
   const generationWeightMode: RandomWeightMode = generationSourceScope?.kind === 'custom'
     ? 'groupRatio'
@@ -2945,12 +2945,13 @@ function App() {
     })
   }
 
-  async function createMaterialCategory(name: string) {
+  async function createMaterialCategory(name: string, parentId: number | null) {
     let createdCategoryId: number | null = null
     const succeeded = await runAction(async () => {
-      const result = await materialBackend.createMaterialCategory(name)
-      const createdCategory = result.data.categories?.find((category) => category.name === name)
-      createdCategoryId = createdCategory?.id ?? null
+      const result = await materialBackend.createMaterialCategory(name, parentId)
+      createdCategoryId = result.createdCategoryId
+        ?? result.data.categories?.find((category) => category.name === name && category.parentId === parentId)?.id
+        ?? null
       applyData(result.data)
       setNotice(result.message)
     })
@@ -2965,16 +2966,24 @@ function App() {
     })
   }
 
+  async function moveMaterialCategory(categoryId: number, parentId: number | null, beforeCategoryId: number | null = null) {
+    return runAction(async () => {
+      const result = await materialBackend.moveMaterialCategory(categoryId, parentId, beforeCategoryId)
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
   function requestDeleteMaterialCategory(category: MaterialCategory) {
     requestConfirm({
       eyebrow: '删除素材库大类',
       title: category.name,
-      description: `删除后，里面的 ${category.groupCount} 个素材库会回到“未分类”，素材库和素材不会删除。`,
+      description: `删除后，${category.childCount ? `${category.childCount} 个直属子分类会提升一级，` : ''}${category.directGroupCount} 个直属素材库会转移到父分类或“未分类”；素材库和素材不会删除。`,
       confirmText: '删除大类',
       danger: true,
       onConfirm: async () => {
         await runAction(async () => {
-          const result = await materialBackend.deleteMaterialCategory(category.id)
+          const result = await materialBackend.deleteMaterialCategory(category.id, 'promote')
           applyData(result.data)
           setNotice(result.message)
         })
@@ -6327,6 +6336,7 @@ function App() {
                   onOpenBackgrounds={() => openWorkspaceModule('backgrounds')}
                   onOpenGroup={openMaterialLibrary}
                   onRenameCategory={renameMaterialCategory}
+                  onMoveCategory={moveMaterialCategory}
                   onRenameGroup={renameMaterialGroup}
                 />
               </Suspense>

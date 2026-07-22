@@ -427,6 +427,11 @@
       "retryable": false
     },
     {
+      "name": "move_material_category",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "pause_import_session",
       "public": false,
       "retryable": false

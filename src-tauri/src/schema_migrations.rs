@@ -1,5 +1,6 @@
 use super::{
-    add_column_if_missing, normalize_group_display_config, AppResult,
+    add_column_if_missing, add_constraint_if_missing, add_index_if_missing, drop_index_if_exists,
+    normalize_group_display_config, AppResult,
     MaterialGroupDisplayConfig, DISPLAY_CONFIG_VERSION,
 };
 use mysql::{params, prelude::Queryable, PooledConn};
@@ -65,6 +66,8 @@ pub(crate) const REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_VERSION: u64 = 29;
 pub(crate) const REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_NAME: &str = "repair_duplicate_memory_reviews";
 pub(crate) const MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_VERSION: u64 = 30;
 pub(crate) const MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_NAME: &str = "material_rich_content_display";
+pub(crate) const MATERIAL_CATEGORY_HIERARCHY_SCHEMA_VERSION: u64 = 31;
+pub(crate) const MATERIAL_CATEGORY_HIERARCHY_SCHEMA_NAME: &str = "material_category_hierarchy";
 pub(crate) const SCHEMA_MIGRATION_METADATA: &[(u64, &str, &str)] = &[
     (BASELINE_SCHEMA_VERSION, BASELINE_SCHEMA_NAME, "schema-v01-20260721-r1"),
     (BACKUP_METADATA_SCHEMA_VERSION, BACKUP_METADATA_SCHEMA_NAME, "schema-v02-20260721-r1"),
@@ -96,7 +99,24 @@ pub(crate) const SCHEMA_MIGRATION_METADATA: &[(u64, &str, &str)] = &[
     (GENERATION_SOURCE_SCOPE_SCHEMA_VERSION, GENERATION_SOURCE_SCOPE_SCHEMA_NAME, "schema-v28-20260721-r1"),
     (REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_VERSION, REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_NAME, "schema-v29-20260721-r1"),
     (MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_VERSION, MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_NAME, "schema-v30-20260722-r1"),
+    (MATERIAL_CATEGORY_HIERARCHY_SCHEMA_VERSION, MATERIAL_CATEGORY_HIERARCHY_SCHEMA_NAME, "schema-v31-20260722-r1"),
 ];
+
+// 中文注释：只新增父级关系，历史分类原样保留为根节点；同名限制收敛到同一父级内。
+pub(crate) fn add_material_category_hierarchy_schema(conn: &mut PooledConn) -> AppResult<()> {
+    add_column_if_missing(conn, "material_categories", "parent_id BIGINT UNSIGNED NULL")?;
+    drop_index_if_exists(conn, "material_categories", "uniq_material_category_name")?;
+    add_index_if_missing(
+        conn,
+        "material_categories",
+        "KEY idx_material_categories_parent (parent_id, sort_order, id)",
+    )?;
+    add_constraint_if_missing(
+        conn,
+        "material_categories",
+        "fk_material_categories_parent FOREIGN KEY (parent_id) REFERENCES material_categories(id) ON DELETE RESTRICT",
+    )
+}
 
 // 中文注释：MySQL 将 row_number 视为保留字，已发布迁移失败时以等价别名安全重试。
 pub(crate) fn repair_duplicate_memory_reviews_compatibility(conn: &mut PooledConn) -> AppResult<()> {

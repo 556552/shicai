@@ -194,9 +194,14 @@ export type MaterialGroup = {
 export type MaterialCategory = {
   id: number
   name: string
+  parentId: number | null
   sortOrder: number
+  directGroupCount: number
+  directItemCount: number
   groupCount: number
   itemCount: number
+  childCount: number
+  depth: number
   createdAt: string
   updatedAt: string
 }
@@ -730,6 +735,7 @@ export const DEFAULT_DOCUMENT_IMPORT_POLICY: DocumentImportPolicy = Object.freez
 
 export type MutationResult = {
   message: string
+  createdCategoryId?: number
   data: AppData
 }
 

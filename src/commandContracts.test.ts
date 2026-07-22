@@ -137,6 +137,15 @@ describe('command contracts', () => {
       categoryId: '',
     })).toMatchObject({ groupIds: [2, 3], categoryId: null })
     expect(() => validateCommandPayload('create_material_category', { name: '' })).toThrow(/大类名称/)
+    expect(validateCommandPayload('create_material_category', { name: '项目', parentId: '8' })).toMatchObject({
+      name: '项目', parentId: 8,
+    })
+    expect(validateCommandPayload('move_material_category', { id: 8, parentId: null, beforeCategoryId: 9 })).toMatchObject({
+      id: 8, parentId: null, beforeCategoryId: 9,
+    })
+    expect(validateCommandPayload('delete_material_category', { id: 8, strategy: 'subtree', targetCategoryId: null })).toMatchObject({
+      id: 8, strategy: 'subtree', targetCategoryId: null,
+    })
     expect(() => validateCommandPayload('batch_delete_items', { ids: [] })).toThrow(/素材列表/)
     expect(validateCommandPayload('add_items', {
       groupId: 2,

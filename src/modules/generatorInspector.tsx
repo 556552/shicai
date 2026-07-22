@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Copy, Download, Layers, Maximize2, Play, Search, Settings, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Copy, Download, Layers, Maximize2, Play, Search, Settings, X } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import '../styles/apple-generator-source.css'
 import type { ResultDisplayMode } from '../displayEngine'
@@ -10,7 +10,8 @@ import {
   type DisplayConfigInspectorPanelProps,
 } from './moduleInspectors'
 import type { MaterialCategory, MaterialGroup } from './appSupport'
-import type { GenerationSourceScope } from './generationSource'
+import { sourceCategoryDescendantIds, sourceCategoryPath, type GenerationSourceScope } from './generationSource'
+import { visibleMaterialCategoryRows } from '../materialLibraryCategories'
 import { useDialogA11y } from './dialogA11y'
 import { performSensoryFeedback } from './sensoryFeedback'
 import { WorkspacePageOverview } from './workspaceIdentity'
@@ -131,20 +132,32 @@ function GeneratorSourcePicker({
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState<GenerationSourceScope | null>(scope)
   const [categoryKey, setCategoryKey] = useState<CategoryKey>(() => categoryKeyForScope(scope, groups))
+  const [collapsedCategoryIds, setCollapsedCategoryIds] = useState<Set<number>>(() => new Set())
   const normalizedQuery = query.trim().toLocaleLowerCase()
-  const categoryNames = useMemo(() => new Map(categories.map((category) => [category.id, category.name])), [categories])
+  const categoryNames = useMemo(() => new Map(categories.map((category) => [category.id, sourceCategoryPath(categories, category.id)])), [categories])
+  const expandedCategoryIds = useMemo(
+    () => new Set(categories.filter((category) => !collapsedCategoryIds.has(category.id)).map((category) => category.id)),
+    [categories, collapsedCategoryIds],
+  )
+  const categoryRows = useMemo(
+    () => visibleMaterialCategoryRows(categories, expandedCategoryIds),
+    [categories, expandedCategoryIds],
+  )
   const visibleGroups = groups.filter((group) => {
     if (normalizedQuery) {
       const categoryName = group.categoryId == null ? '未分类' : categoryNames.get(group.categoryId) ?? ''
       return `${group.name} ${categoryName}`.toLocaleLowerCase().includes(normalizedQuery)
     }
-    return groupMatchesCategory(group, categoryKey)
+    return groupMatchesCategory(group, categoryKey, categories)
   })
   const draftGroupIds = draft?.kind === 'custom' ? new Set(draft.groupIds) : new Set<number>()
   const draftCategoryId = draft?.kind === 'category'
     ? draft.categoryId
     : categoryIdFromKey(categoryKey)
-  const categoryGroups = groups.filter((group) => (group.categoryId ?? null) === draftCategoryId)
+  const categoryIds = draftCategoryId === null ? null : sourceCategoryDescendantIds(categories, draftCategoryId)
+  const categoryGroups = groups.filter((group) => categoryIds === null
+    ? group.categoryId == null
+    : group.categoryId != null && categoryIds.has(group.categoryId))
   const categoryAvailableCount = categoryGroups.reduce((total, group) => total + (group.enabledCount ?? 0), 0)
   const canApply = draft?.kind === 'group'
     ? groups.some((group) => group.id === draft.groupId && (group.enabledCount ?? 0) > 0)
@@ -190,10 +203,32 @@ function GeneratorSourcePicker({
     setCategoryKey(nextKey)
     if (draft?.kind === 'category') setDraft({ kind: 'category', categoryId: categoryIdFromKey(nextKey) })
   }
+  const toggleCategory = (category: MaterialCategory) => {
+    const selectedCategoryId = categoryIdFromKey(categoryKey)
+    const willCollapse = !collapsedCategoryIds.has(category.id)
+    if (willCollapse && selectedCategoryId !== null && selectedCategoryId !== category.id) {
+      const descendants = sourceCategoryDescendantIds(categories, category.id)
+      if (descendants.has(selectedCategoryId)) selectCategory(`category:${category.id}`)
+    }
+    setCollapsedCategoryIds((current) => {
+      const next = new Set(current)
+      if (next.has(category.id)) next.delete(category.id)
+      else next.add(category.id)
+      return next
+    })
+  }
   const toggleCustomGroup = (groupId: number) => {
     const next = new Set(draftGroupIds)
     if (next.has(groupId)) next.delete(groupId)
     else next.add(groupId)
+    setDraft({ kind: 'custom', groupIds: [...next] })
+  }
+  const selectCategoryGroups = (selected: boolean) => {
+    const next = new Set(draftGroupIds)
+    for (const group of categoryGroups) {
+      if (selected) next.add(group.id)
+      else next.delete(group.id)
+    }
     setDraft({ kind: 'custom', groupIds: [...next] })
   }
   const apply = async () => {
@@ -264,13 +299,24 @@ function GeneratorSourcePicker({
               </label>
               <div className="generator-source-browser">
                 <nav aria-label="素材库大类">
-                  {categories.map((category) => {
+                  {categoryRows.map(({ category, depth, hasChildren }) => {
                     const key = `category:${category.id}` as CategoryKey
                     return (
-                      <NativeButton className={categoryKey === key ? 'active' : ''} type="button" key={key} onClick={() => selectCategory(key)}>
-                        <span><strong>{category.name}</strong><small>{category.groupCount} 个库 · {category.itemCount} 条</small></span>
-                        <ChevronRight size={15} />
-                      </NativeButton>
+                      <div className="generator-category-tree-row" style={{ paddingInlineStart: `${Math.min(depth, 12) * 12}px` }} key={key}>
+                        <NativeButton
+                          className="generator-category-disclosure"
+                          type="button"
+                          aria-label={hasChildren ? `${expandedCategoryIds.has(category.id) ? '折叠' : '展开'} ${category.name}` : `${category.name} 没有子分类`}
+                          disabled={!hasChildren}
+                          onClick={() => toggleCategory(category)}
+                        >
+                          {hasChildren ? (expandedCategoryIds.has(category.id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />) : null}
+                        </NativeButton>
+                        <NativeButton className={categoryKey === key ? 'active' : ''} type="button" onClick={() => selectCategory(key)}>
+                          <span><strong>{category.name}</strong><small>{category.groupCount} 个库 · {category.itemCount} 条</small></span>
+                          <ChevronRight size={15} />
+                        </NativeButton>
+                      </div>
                     )
                   })}
                   <NativeButton className={categoryKey === 'unclassified' ? 'active' : ''} type="button" onClick={() => selectCategory('unclassified')}>
@@ -284,6 +330,13 @@ function GeneratorSourcePicker({
                       <span><strong>使用整个大类</strong><small>{categoryGroups.length} 个素材库 · {categoryAvailableCount} 条可用素材</small></span>
                       {categoryAvailableCount ? <Check size={18} /> : null}
                     </NativeButton>
+                  ) : null}
+                  {draft?.kind === 'custom' && !normalizedQuery && categoryGroups.length ? (
+                    <div className="generator-custom-category-actions" role="group" aria-label="当前分类批量选择">
+                      <span><strong>当前分类子树</strong><small>{categoryGroups.filter((group) => draftGroupIds.has(group.id)).length} / {categoryGroups.length} 个素材库已选</small></span>
+                      <NativeButton className="native-action-button" type="button" onClick={() => selectCategoryGroups(true)}>全选</NativeButton>
+                      <NativeButton className="native-action-button" type="button" onClick={() => selectCategoryGroups(false)}>清空</NativeButton>
+                    </div>
                   ) : null}
                   {visibleGroups.map((group) => {
                     const selected = draft?.kind === 'group'
@@ -302,7 +355,7 @@ function GeneratorSourcePicker({
                           else setDraft({ kind: 'group', categoryId: group.categoryId ?? null, groupId: group.id })
                         }}
                       >
-                        <span><strong>{group.name}</strong><small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材</small></span>
+                        <span><strong>{group.name}</strong><small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材 · {materialGroupCategoryPath(group, categories)}</small></span>
                         {selected ? <Check size={17} /> : null}
                       </NativeButton>
                     )
@@ -346,8 +399,14 @@ function categoryIdFromKey(key: CategoryKey) {
   return key === 'unclassified' ? null : Number(key.slice('category:'.length))
 }
 
-function groupMatchesCategory(group: MaterialGroup, key: CategoryKey) {
-  return (group.categoryId ?? null) === categoryIdFromKey(key)
+function groupMatchesCategory(group: MaterialGroup, key: CategoryKey, categories: MaterialCategory[]) {
+  const categoryId = categoryIdFromKey(key)
+  if (categoryId === null) return group.categoryId == null
+  return group.categoryId != null && sourceCategoryDescendantIds(categories, categoryId).has(group.categoryId)
+}
+
+function materialGroupCategoryPath(group: MaterialGroup, categories: MaterialCategory[]) {
+  return group.categoryId == null ? '未分类' : sourceCategoryPath(categories, group.categoryId)
 }
 
 function generationScopeLabel(
@@ -359,7 +418,7 @@ function generationScopeLabel(
   if (scope.kind === 'custom') return `自定义组合 · ${scope.groupIds.filter((id) => groups.some((group) => group.id === id)).length} 个素材库`
   const categoryName = scope.categoryId == null
     ? '未分类'
-    : categories.find((category) => category.id === scope.categoryId)?.name ?? '未知大类'
+    : sourceCategoryPath(categories, scope.categoryId)
   if (scope.kind === 'category') return `${categoryName} · 全部素材库`
   const groupName = groups.find((group) => group.id === scope.groupId)?.name ?? '素材库已失效'
   return `${categoryName} › ${groupName}`

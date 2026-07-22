@@ -19,7 +19,7 @@ export type GenerationPreset = {
 }
 
 type SourceGroup = { id: number; categoryId?: number | null; enabledCount?: number }
-type SourceCategory = { id: number; name?: string }
+type SourceCategory = { id: number; name?: string; parentId?: number | null }
 
 /** Normalizes persisted and historical source scopes against the current workspace catalog. */
 export function normalizeGenerationSourceScope(
@@ -58,12 +58,20 @@ export function normalizeGenerationSourceScope(
 export function generationSourceGroupIds(
   scope: GenerationSourceScope | null,
   groups: SourceGroup[],
+  categories: SourceCategory[],
   groupRatios: Record<number, number>,
   legacyGroupIds: ReadonlySet<number>,
 ) {
   if (scope?.kind === 'category') {
+    const categoryIds = scope.categoryId === null
+      ? null
+      : sourceCategoryDescendantIds(categories, scope.categoryId)
     return groups
-      .filter((group) => (group.categoryId ?? null) === scope.categoryId && (group.enabledCount ?? 0) > 0)
+      .filter((group) => (
+        categoryIds === null
+          ? group.categoryId == null
+          : group.categoryId != null && categoryIds.has(group.categoryId)
+      ) && (group.enabledCount ?? 0) > 0)
       .map((group) => group.id)
   }
   const selectedIds = scope?.kind === 'custom' ? new Set(scope.groupIds) : legacyGroupIds
@@ -81,11 +89,43 @@ export function generationSourceName(
   if (scope?.kind === 'category') {
     const categoryName = scope.categoryId === null
       ? '未分类'
-      : categories.find((category) => category.id === scope.categoryId)?.name ?? '未知大类'
+      : sourceCategoryPath(categories, scope.categoryId)
     return `${categoryName} · 整个大类`
   }
   if (scope?.kind === 'custom') return `自定义组合 · ${activeGroupCount} 个素材库`
   return groups.find((group) => group.id === scope?.groupId)?.name ?? '当前素材库'
+}
+
+export function sourceCategoryDescendantIds(categories: SourceCategory[], categoryId: number) {
+  const children = new Map<number, number[]>()
+  for (const category of categories) {
+    if (category.parentId == null) continue
+    const siblings = children.get(category.parentId) ?? []
+    siblings.push(category.id)
+    children.set(category.parentId, siblings)
+  }
+  const ids = new Set<number>()
+  const stack = [categoryId]
+  while (stack.length) {
+    const id = stack.pop()
+    if (id === undefined || ids.has(id)) continue
+    ids.add(id)
+    stack.push(...(children.get(id) ?? []))
+  }
+  return ids
+}
+
+export function sourceCategoryPath(categories: SourceCategory[], categoryId: number) {
+  const byId = new Map(categories.map((category) => [category.id, category]))
+  const names: string[] = []
+  const visited = new Set<number>()
+  let current = byId.get(categoryId)
+  while (current && !visited.has(current.id)) {
+    visited.add(current.id)
+    names.unshift(current.name ?? '未命名分类')
+    current = current.parentId == null ? undefined : byId.get(current.parentId)
+  }
+  return names.join(' › ') || '未知大类'
 }
 
 function normalizedSourceRatio(value: unknown) {

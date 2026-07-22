@@ -88,12 +88,82 @@ export function createMaterialsRepository(ctx) {
     return rows.length > 0
   }
 
-  const assertUniqueMaterialCategoryName = async (conn, name, excludedId = null) => {
+  const assertUniqueMaterialCategoryName = async (conn, name, parentId = null, excludedId = null) => {
     const id = Number(excludedId)
+    const parent = Number(parentId)
+    const normalizedParentId = Number.isFinite(parent) && parent > 0 ? parent : null
+    const parentCondition = '((parent_id = ?) OR (parent_id IS NULL AND ? IS NULL))'
     const [rows] = Number.isFinite(id) && id > 0
-      ? await conn.execute('SELECT id FROM material_categories WHERE name = ? AND id <> ?', [name, id])
-      : await conn.execute('SELECT id FROM material_categories WHERE name = ?', [name])
+      ? await conn.execute(`SELECT id FROM material_categories WHERE name = ? AND ${parentCondition} AND id <> ?`, [name, normalizedParentId, normalizedParentId, id])
+      : await conn.execute(`SELECT id FROM material_categories WHERE name = ? AND ${parentCondition}`, [name, normalizedParentId, normalizedParentId])
     if (rows.length) throw new Error('大类名称已存在')
+  }
+
+  const materialCategoryRows = async (conn) => {
+    const [rows] = await conn.query('SELECT id, parent_id, sort_order FROM material_categories ORDER BY sort_order ASC, id ASC')
+    return rows.map((row) => ({
+      id: Number(row.id),
+      parentId: row.parent_id === null ? null : Number(row.parent_id),
+      sortOrder: Number(row.sort_order ?? 0),
+    }))
+  }
+
+  const assertMaterialCategoryParent = async (conn, categoryId, parentId) => {
+    if (parentId === null) return
+    if (!(await materialCategoryExists(conn, parentId))) throw new Error('目标父分类不存在')
+    if (categoryId !== null && categoryId === parentId) throw new Error('分类不能移动到自身')
+    const rows = await materialCategoryRows(conn)
+    const parents = new Map(rows.map((row) => [row.id, row.parentId]))
+    const seen = new Set()
+    let current = parentId
+    while (current !== null) {
+      if (current === categoryId) throw new Error('分类不能移动到自己的子分类')
+      if (seen.has(current)) throw new Error('分类层级存在循环，请先修复分类结构')
+      seen.add(current)
+      current = parents.get(current) ?? null
+    }
+  }
+
+  const categorySubtreeIds = async (conn, categoryId) => {
+    const rows = await materialCategoryRows(conn)
+    const children = new Map()
+    for (const row of rows) {
+      const siblings = children.get(row.parentId) ?? []
+      siblings.push(row.id)
+      children.set(row.parentId, siblings)
+    }
+    const ids = []
+    const stack = [{ id: categoryId, depth: 0 }]
+    const seen = new Set()
+    while (stack.length) {
+      const current = stack.pop()
+      if (seen.has(current.id)) throw new Error('分类层级存在循环，请先修复分类结构')
+      seen.add(current.id)
+      ids.push(current)
+      for (const childId of children.get(current.id) ?? []) stack.push({ id: childId, depth: current.depth + 1 })
+    }
+    return ids
+  }
+
+  const reorderMaterialCategorySiblings = async (conn, parentId, movingId, beforeCategoryId = null) => {
+    const [rows] = await conn.execute(
+      `SELECT id FROM material_categories
+       WHERE ((parent_id = ?) OR (parent_id IS NULL AND ? IS NULL)) AND id <> ?
+       ORDER BY sort_order ASC, id ASC`,
+      [parentId, parentId, movingId],
+    )
+    const ids = rows.map((row) => Number(row.id))
+    const beforeIndex = beforeCategoryId === null ? -1 : ids.indexOf(beforeCategoryId)
+    ids.splice(beforeIndex >= 0 ? beforeIndex : ids.length, 0, movingId)
+    for (const [sortOrder, id] of ids.entries()) {
+      await conn.execute('UPDATE material_categories SET sort_order = ? WHERE id = ?', [sortOrder, id])
+    }
+  }
+
+  const writeMaterialCategoryOrder = async (conn, ids) => {
+    for (const [sortOrder, id] of ids.entries()) {
+      await conn.execute('UPDATE material_categories SET sort_order = ? WHERE id = ?', [sortOrder, id])
+    }
   }
 
   const selectedMaterialIds = async (conn, ids, groupId) => {
@@ -322,24 +392,32 @@ export function createMaterialsRepository(ctx) {
   const materialGroupCommands = {
     async create_material_category(payload, req) {
       const name = nonEmptyName(payload.name, '大类名称')
+      const parentId = payload.parentId === null || payload.parentId === undefined ? null : Number(payload.parentId)
       return withConfiguredConn(async (conn) => {
-        await assertUniqueMaterialCategoryName(conn, name)
+        await assertMaterialCategoryParent(conn, null, parentId)
+        await assertUniqueMaterialCategoryName(conn, name, parentId)
         const actor = actorLabel(req, payload)
-        const [sortRows] = await conn.query('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_sort_order FROM material_categories')
-        const [result] = await conn.execute(
-          'INSERT INTO material_categories (name, sort_order) VALUES (?, ?)',
-          [name, Number(sortRows[0]?.next_sort_order ?? 0)],
+        const [sortRows] = await conn.execute(
+          `SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_sort_order
+           FROM material_categories WHERE ((parent_id = ?) OR (parent_id IS NULL AND ? IS NULL))`,
+          [parentId, parentId],
         )
+        const [result] = await conn.execute(
+          'INSERT INTO material_categories (name, parent_id, sort_order) VALUES (?, ?, ?)',
+          [name, parentId, Number(sortRows[0]?.next_sort_order ?? 0)],
+        )
+        const categoryId = Number(result.insertId)
         await writeOperationJournal(conn, {
           action: 'create_material_category',
           targetType: 'material_category',
           actorLabel: actor,
           reversible: false,
           summary: `创建素材库大类：${name}`,
-          after: { categoryId: Number(result.insertId), name },
+          after: { categoryId, name, parentId },
         })
         return {
           message: `已创建大类：${name}`,
+          createdCategoryId: categoryId,
           data: await appData(),
         }
       })
@@ -349,9 +427,10 @@ export function createMaterialsRepository(ctx) {
       const id = Number(payload.id)
       const name = nonEmptyName(payload.name, '大类名称')
       return withConfiguredConn(async (conn) => {
-        const [rows] = await conn.execute('SELECT id, name FROM material_categories WHERE id = ?', [id])
+        const [rows] = await conn.execute('SELECT id, name, parent_id FROM material_categories WHERE id = ?', [id])
         if (!rows.length) throw new Error('大类不存在')
-        await assertUniqueMaterialCategoryName(conn, name, id)
+        const parentId = rows[0].parent_id === null ? null : Number(rows[0].parent_id)
+        await assertUniqueMaterialCategoryName(conn, name, parentId, id)
         await conn.execute('UPDATE material_categories SET name = ? WHERE id = ?', [name, id])
         await writeOperationJournal(conn, {
           action: 'rename_material_category',
@@ -369,19 +448,117 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
+    async move_material_category(payload, req) {
+      const id = Number(payload.id)
+      const parentId = payload.parentId === null || payload.parentId === undefined ? null : Number(payload.parentId)
+      const beforeCategoryId = payload.beforeCategoryId === null || payload.beforeCategoryId === undefined
+        ? null
+        : Number(payload.beforeCategoryId)
+      return withConfiguredConn(async (conn) => {
+        const [rows] = await conn.execute('SELECT id, name, parent_id, sort_order FROM material_categories WHERE id = ?', [id])
+        if (!rows.length) throw new Error('大类不存在')
+        await assertMaterialCategoryParent(conn, id, parentId)
+        await assertUniqueMaterialCategoryName(conn, rows[0].name, parentId, id)
+        if (beforeCategoryId !== null) {
+          const [beforeRows] = await conn.execute(
+            `SELECT id FROM material_categories
+             WHERE id = ? AND ((parent_id = ?) OR (parent_id IS NULL AND ? IS NULL))`,
+            [beforeCategoryId, parentId, parentId],
+          )
+          if (!beforeRows.length || beforeCategoryId === id) throw new Error('目标排序位置不存在')
+        }
+        const previousParentId = rows[0].parent_id === null ? null : Number(rows[0].parent_id)
+        await conn.beginTransaction()
+        try {
+          await conn.execute('UPDATE material_categories SET parent_id = ? WHERE id = ?', [parentId, id])
+          await reorderMaterialCategorySiblings(conn, parentId, id, beforeCategoryId)
+          if (previousParentId !== parentId) {
+            const [remainingRows] = await conn.execute(
+              `SELECT id FROM material_categories WHERE ((parent_id = ?) OR (parent_id IS NULL AND ? IS NULL)) ORDER BY sort_order ASC, id ASC`,
+              [previousParentId, previousParentId],
+            )
+            for (const [sortOrder, row] of remainingRows.entries()) {
+              await conn.execute('UPDATE material_categories SET sort_order = ? WHERE id = ?', [sortOrder, row.id])
+            }
+          }
+          await writeOperationJournal(conn, {
+            action: 'move_material_category',
+            targetType: 'material_category',
+            actorLabel: actorLabel(req, payload),
+            reversible: false,
+            summary: `移动素材库分类：${rows[0].name}`,
+            before: { categoryId: id, parentId: previousParentId, sortOrder: Number(rows[0].sort_order ?? 0) },
+            after: { categoryId: id, parentId, beforeCategoryId },
+          })
+          await conn.commit()
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+        return { message: '分类位置已更新', data: await appData() }
+      })
+    },
+
     async delete_material_category(payload, req) {
       const id = Number(payload.id)
+      const strategy = payload.strategy === 'subtree' ? 'subtree' : 'promote'
+      const hasRequestedTarget = payload.targetCategoryId !== undefined
+      const requestedTargetId = payload.targetCategoryId === null ? null : Number(payload.targetCategoryId)
       return withConfiguredConn(async (conn) => {
-        const [rows] = await conn.execute('SELECT id, name FROM material_categories WHERE id = ?', [id])
+        const [rows] = await conn.execute('SELECT id, name, parent_id FROM material_categories WHERE id = ?', [id])
         if (!rows.length) throw new Error('大类不存在')
+        const parentId = rows[0].parent_id === null ? null : Number(rows[0].parent_id)
+        const targetCategoryId = hasRequestedTarget ? requestedTargetId : parentId
+        if (targetCategoryId !== null && !(await materialCategoryExists(conn, targetCategoryId))) throw new Error('素材库转移目标不存在')
+        const subtree = await categorySubtreeIds(conn, id)
+        const subtreeIds = subtree.map((entry) => entry.id)
+        if (targetCategoryId !== null && subtreeIds.includes(targetCategoryId)) throw new Error('不能把素材库转移到待删除的分类中')
+        if (strategy === 'promote') {
+          const [conflicts] = await conn.execute(
+            `SELECT child.name
+             FROM material_categories child
+             INNER JOIN material_categories sibling
+               ON sibling.name = child.name
+              AND ((sibling.parent_id = ?) OR (sibling.parent_id IS NULL AND ? IS NULL))
+              AND sibling.id <> ?
+             WHERE child.parent_id = ?
+             LIMIT 1`,
+            [parentId, parentId, id, id],
+          )
+          if (conflicts.length) throw new Error(`子分类“${conflicts[0].name}”与父级现有分类重名，请先重命名或移动后再删除`)
+        }
+        const [parentSiblingRows] = await conn.execute(
+          `SELECT id FROM material_categories
+           WHERE ((parent_id = ?) OR (parent_id IS NULL AND ? IS NULL))
+           ORDER BY sort_order ASC, id ASC`,
+          [parentId, parentId],
+        )
+        const [directChildRows] = strategy === 'promote'
+          ? await conn.execute('SELECT id FROM material_categories WHERE parent_id = ? ORDER BY sort_order ASC, id ASC', [id])
+          : [[]]
+        const finalSiblingOrder = parentSiblingRows.flatMap((row) => (
+          Number(row.id) === id
+            ? (strategy === 'promote' ? directChildRows.map((child) => Number(child.id)) : [])
+            : [Number(row.id)]
+        ))
         const actor = actorLabel(req, payload)
         await conn.beginTransaction()
         try {
-          const [result] = await conn.execute(
-            'UPDATE material_groups SET category_id = NULL WHERE category_id = ? AND deleted_at IS NULL',
-            [id],
+          const affectedCategoryIds = strategy === 'subtree' ? subtreeIds : [id]
+          const placeholders = affectedCategoryIds.map(() => '?').join(',')
+          const [result] = await conn.query(
+            `UPDATE material_groups SET category_id = ? WHERE category_id IN (${placeholders}) AND deleted_at IS NULL`,
+            [targetCategoryId, ...affectedCategoryIds],
           )
-          await conn.execute('DELETE FROM material_categories WHERE id = ?', [id])
+          if (strategy === 'promote') {
+            await conn.execute('UPDATE material_categories SET parent_id = ? WHERE parent_id = ?', [parentId, id])
+            await conn.execute('DELETE FROM material_categories WHERE id = ?', [id])
+          } else {
+            for (const category of [...subtree].sort((left, right) => right.depth - left.depth)) {
+              await conn.execute('DELETE FROM material_categories WHERE id = ?', [category.id])
+            }
+          }
+          await writeMaterialCategoryOrder(conn, finalSiblingOrder)
           await writeOperationJournal(conn, {
             action: 'delete_material_category',
             targetType: 'material_category',
@@ -389,7 +566,7 @@ export function createMaterialsRepository(ctx) {
             reversible: false,
             summary: `删除素材库大类：${rows[0].name}`,
             before: { categoryId: id, name: rows[0].name },
-            after: { unclassifiedGroupCount: Number(result.affectedRows ?? 0) },
+            after: { strategy, targetCategoryId, movedGroupCount: Number(result.affectedRows ?? 0), deletedCategoryCount: affectedCategoryIds.length },
           })
           await conn.commit()
         } catch (error) {
@@ -397,7 +574,7 @@ export function createMaterialsRepository(ctx) {
           throw error
         }
         return {
-          message: '大类已删除，原素材库已移到未分类',
+          message: strategy === 'subtree' ? '分类树已删除，素材库已安全转移' : '分类已删除，子分类和素材库已安全转移',
           data: await appData(),
         }
       })

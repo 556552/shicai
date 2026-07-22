@@ -64,17 +64,27 @@ public struct MaterialGroup: Identifiable, Hashable, Sendable {
 public struct MaterialCategory: Identifiable, Hashable, Sendable {
     public let id: Int
     public let name: String
+    public let parentID: Int?
     public let sortOrder: Int
+    public let directGroupCount: Int
+    public let directItemCount: Int
     public let groupCount: Int
     public let itemCount: Int
+    public let childCount: Int
+    public let depth: Int
 
     init(_ value: JSONValue) {
         let source = value.objectValue ?? [:]
         id = source.int("id")
         name = source.string("name", default: "未命名分类")
+        parentID = source["parentId"]?.intValue
         sortOrder = source.int("sortOrder")
+        directGroupCount = source.int("directGroupCount", default: source.int("groupCount"))
+        directItemCount = source.int("directItemCount", default: source.int("itemCount"))
         groupCount = source.int("groupCount")
         itemCount = source.int("itemCount")
+        childCount = source.int("childCount")
+        depth = source.int("depth")
     }
 }
 
@@ -253,6 +263,7 @@ public struct GenerationPreset: Identifiable, Hashable, Sendable {
     public let outputFormat: String
     public let outputTemplate: String
     public let includeIndex: Bool
+    public let sourceScope: JSONValue?
 
     init(_ value: JSONValue) {
         let source = value.objectValue ?? [:]
@@ -263,6 +274,7 @@ public struct GenerationPreset: Identifiable, Hashable, Sendable {
         outputFormat = source.string("outputFormat", default: "lines")
         outputTemplate = source.string("outputTemplate", default: "{序号}. {内容}")
         includeIndex = source.bool("includeIndex")
+        sourceScope = source["sourceScope"]
     }
 }
 

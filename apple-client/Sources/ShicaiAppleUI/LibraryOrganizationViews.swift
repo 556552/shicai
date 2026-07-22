@@ -5,6 +5,7 @@ struct LibraryOrganizerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editingCategory: MaterialCategory?
     @State private var showingNewCategory = false
+    @State private var newCategoryParentID: Int?
     @State private var deletingCategory: MaterialCategory?
 
     var body: some View {
@@ -17,17 +18,27 @@ struct LibraryOrganizerSheet: View {
                         ForEach(store.snapshot.categories) { category in
                             Button { editingCategory = category } label: {
                                 HStack {
+                                    Image(systemName: category.childCount > 0 ? "folder.fill" : "folder")
+                                        .foregroundStyle(category.childCount > 0 ? Color.accentColor : Color.secondary)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(category.name).font(.headline)
-                                        Text("\(category.groupCount) 个素材库 · \(category.itemCount) 条素材")
+                                        Text("\(category.groupCount) 个素材库 · \(category.itemCount) 条素材 · 层级 \(category.depth + 1)")
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                                }.contentShape(Rectangle())
+                                }
+                                .padding(.leading, CGFloat(min(category.depth, 12) * 14))
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
+                                Button("新建子分类", systemImage: "folder.badge.plus") {
+                                    newCategoryParentID = category.id
+                                    showingNewCategory = true
+                                }
+                                Button("上移", systemImage: "arrow.up") { Task { await store.moveMaterialCategory(category, direction: -1) } }
+                                Button("下移", systemImage: "arrow.down") { Task { await store.moveMaterialCategory(category, direction: 1) } }
                                 Button("重命名", systemImage: "pencil") { editingCategory = category }
                                 Button("删除分类", systemImage: "trash", role: .destructive) { deletingCategory = category }
                             }
@@ -45,7 +56,7 @@ struct LibraryOrganizerSheet: View {
                             Menu(categoryName(for: group.categoryID)) {
                                 Button("未分类") { Task { await store.assignGroup(group, to: nil) } }
                                 ForEach(store.snapshot.categories) { category in
-                                    Button(category.name) { Task { await store.assignGroup(group, to: category.id) } }
+                                    Button(store.categoryPath(category.id)) { Task { await store.assignGroup(group, to: category.id) } }
                                 }
                             }
                         }.padding(.vertical, 3)
@@ -56,11 +67,14 @@ struct LibraryOrganizerSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
-                    Button("新建分类", systemImage: "folder.badge.plus") { showingNewCategory = true }
+                    Button("新建分类", systemImage: "folder.badge.plus") {
+                        newCategoryParentID = nil
+                        showingNewCategory = true
+                    }
                 }
             }
         }
-        .sheet(isPresented: $showingNewCategory) { CategoryEditorSheet(category: nil) }
+        .sheet(isPresented: $showingNewCategory) { CategoryEditorSheet(category: nil, initialParentID: newCategoryParentID) }
         .sheet(item: $editingCategory) { category in CategoryEditorSheet(category: category) }
         .confirmationDialog("删除“\(deletingCategory?.name ?? "此分类")”？", isPresented: Binding(
             get: { deletingCategory != nil }, set: { if !$0 { deletingCategory = nil } }
@@ -73,14 +87,14 @@ struct LibraryOrganizerSheet: View {
             }
             Button("取消", role: .cancel) { deletingCategory = nil }
         } message: {
-            Text("分类中的素材库会移到“未分类”，素材和素材库本身不会被删除。")
+            Text("直属子分类会提升一级，直属素材库会移到父分类或“未分类”；素材和素材库本身不会被删除。")
         }
         .libraryOrganizationFrame(minWidth: 680, minHeight: 560)
     }
 
     private func categoryName(for id: Int?) -> String {
         guard let id else { return "未分类" }
-        return store.snapshot.categories.first(where: { $0.id == id })?.name ?? "未分类"
+        return store.categoryPath(id)
     }
 }
 
@@ -89,15 +103,30 @@ private struct CategoryEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     let category: MaterialCategory?
     @State private var name: String
+    @State private var parentID: Int?
 
-    init(category: MaterialCategory?) {
+    init(category: MaterialCategory?, initialParentID: Int? = nil) {
         self.category = category
         _name = State(initialValue: category?.name ?? "")
+        _parentID = State(initialValue: category?.parentID ?? initialParentID)
+    }
+
+    private var invalidParentIDs: Set<Int> {
+        guard let category else { return [] }
+        return store.categoryDescendantIDs(category.id)
     }
 
     var body: some View {
         NavigationStack {
-            Form { TextField("分类名称", text: $name) }
+            Form {
+                TextField("分类名称", text: $name)
+                Picker("父分类", selection: $parentID) {
+                    Text("根分类").tag(nil as Int?)
+                    ForEach(store.snapshot.categories.filter { !invalidParentIDs.contains($0.id) }) { candidate in
+                        Text(store.categoryPath(candidate.id)).tag(Optional(candidate.id))
+                    }
+                }
+            }
                 .formStyle(.grouped)
                 .navigationTitle(category == nil ? "新建分类" : "重命名分类")
                 .toolbar {
@@ -105,12 +134,20 @@ private struct CategoryEditorSheet: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("保存") {
                             Task {
-                                if let category { await store.renameMaterialCategory(category, name: name) }
-                                else { await store.createMaterialCategory(name: name) }
+                                if let category {
+                                    if name.trimmingCharacters(in: .whitespacesAndNewlines) != category.name {
+                                        await store.renameMaterialCategory(category, name: name)
+                                    }
+                                    if parentID != category.parentID {
+                                        await store.moveMaterialCategory(category, parentID: parentID)
+                                    }
+                                } else {
+                                    await store.createMaterialCategory(name: name, parentID: parentID)
+                                }
                                 dismiss()
                             }
                         }
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name == category?.name)
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (name == category?.name && parentID == category?.parentID))
                     }
                 }
         }.libraryOrganizationFrame(minWidth: 400, minHeight: 200)

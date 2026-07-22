@@ -74,6 +74,7 @@ pub(crate) fn run() {
             crate::material_commands::create_group,
             crate::material_commands::create_material_category,
             crate::material_commands::rename_material_category,
+            crate::material_commands::move_material_category,
             crate::material_commands::delete_material_category,
             crate::material_commands::assign_groups_to_category,
             crate::material_commands::copy_group,

@@ -151,9 +151,14 @@ final class JSONValueTests: XCTestCase {
     func testLibraryCategoryAndTagProjection() {
         let category = MaterialCategory(.object([
             "id": .number(5), "name": .string("工作"), "sortOrder": .number(1),
-            "groupCount": .number(3), "itemCount": .number(80),
+            "parentId": .number(2), "directGroupCount": .number(1), "directItemCount": .number(20),
+            "groupCount": .number(3), "itemCount": .number(80), "childCount": .number(2), "depth": .number(1),
         ]))
         XCTAssertEqual(category.name, "工作")
+        XCTAssertEqual(category.parentID, 2)
+        XCTAssertEqual(category.directGroupCount, 1)
+        XCTAssertEqual(category.childCount, 2)
+        XCTAssertEqual(category.depth, 1)
         XCTAssertEqual(category.itemCount, 80)
 
         let tag = TagCenterEntry(.object([

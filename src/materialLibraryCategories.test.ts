@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   categoryIdForNewGroup,
+  materialCategoryPath,
   materialGroupsForCategory,
   toggleMaterialGroupSelection,
+  visibleMaterialCategoryRows,
 } from './materialLibraryCategories'
-import type { MaterialGroup } from './modules/appSupport'
+import type { MaterialCategory, MaterialGroup } from './modules/appSupport'
 
 function group(id: number, categoryId: number | null): MaterialGroup {
   return { id, categoryId, name: `素材库 ${id}`, displayConfig: {} as never, createdAt: '', updatedAt: '', itemCount: 0 }
@@ -30,5 +32,21 @@ describe('material library categories', () => {
     expect(categoryIdForNewGroup(10)).toBe(10)
     expect(categoryIdForNewGroup('all')).toBeNull()
     expect(categoryIdForNewGroup('unclassified')).toBeNull()
+  })
+
+  it('projects arbitrary-depth categories and includes every descendant library', () => {
+    const categories = [
+      { id: 10, name: '工作', parentId: null, sortOrder: 0 },
+      { id: 20, name: '项目', parentId: 10, sortOrder: 0 },
+      { id: 30, name: '交付', parentId: 20, sortOrder: 0 },
+    ] as MaterialCategory[]
+    const nestedGroups = [...groups, group(4, 30)]
+
+    expect(materialGroupsForCategory(nestedGroups, 10, categories).map((entry) => entry.id)).toEqual([2, 3, 4])
+    expect(materialGroupsForCategory(nestedGroups, 10, categories, false).map((entry) => entry.id)).toEqual([2])
+    expect(materialCategoryPath(categories, 30)).toBe('工作 › 项目 › 交付')
+    expect(visibleMaterialCategoryRows(categories, new Set([10, 20])).map((row) => [row.category.id, row.depth])).toEqual([
+      [10, 0], [20, 1], [30, 2],
+    ])
   })
 })

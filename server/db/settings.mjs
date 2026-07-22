@@ -52,7 +52,7 @@ export function normalizeGenerationSourceScope(value) {
   }
   if (source.kind === 'custom') {
     const groupIds = Array.isArray(source.groupIds)
-      ? [...new Set(source.groupIds.map(positiveSettingsId).filter(Boolean))].slice(0, 200)
+      ? [...new Set(source.groupIds.map(positiveSettingsId).filter(Boolean))].slice(0, 5000)
       : []
     return { kind: 'custom', groupIds }
   }

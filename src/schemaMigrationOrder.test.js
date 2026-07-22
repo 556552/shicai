@@ -36,6 +36,7 @@ describe('schema migration order', () => {
       { version: 28, name: 'generation_source_scope', fingerprint: 'schema-v28-20260721-r1' },
       { version: 29, name: 'repair_duplicate_memory_reviews', fingerprint: 'schema-v29-20260721-r1' },
       { version: 30, name: 'material_rich_content_display', fingerprint: 'schema-v30-20260722-r1' },
+      { version: 31, name: 'material_category_hierarchy', fingerprint: 'schema-v31-20260722-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -68,6 +69,7 @@ describe('schema migration order', () => {
       'eb3d0389e048c80ddd12153b356c14ad4c98d25e238a4a6edd277762e5cb3d58',
       '6d9adfd9cece46955e1c5c7616107341b92aa665ea8796668ff89c70543e32bd',
       '9b96b0db981bc805a6c026f06283faeb6614599a1724489f49487ec4b645af2b',
+      '6e30ecf42723b7c2a3a3ad78534ab68eaa27b45e5da339ebc7803115fa63a6ca',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

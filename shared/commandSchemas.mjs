@@ -32,6 +32,12 @@ import {
   stringArray,
   validateLimitOffset,
 } from './commandSchemaUtils.mjs'
+import {
+  validateCreateMaterialCategory,
+  validateDeleteMaterialCategory,
+  validateMoveMaterialCategory,
+  validateRenameMaterialCategory,
+} from './materialCategoryCommandSchemas.mjs'
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
 const IMPORT_ITEM_STATUSES = new Set(['draft', 'rendered', 'compressed', 'uploaded', 'saved', 'skipped', 'failed', 'rolled_back'])
@@ -88,7 +94,7 @@ function validateRandomRulePayload(payload) {
       ...filters,
       tags: stringArray(filters.tags, '标签过滤', 100),
       itemTypes: stringArray(filters.itemTypes, '类型过滤', 20),
-      groupIds: stringArray(filters.groupIds, '素材库过滤', 200).map((item) => positiveInteger(item, '素材库 ID')).filter(Boolean),
+      groupIds: stringArray(filters.groupIds, '素材库过滤', 5000).map((item) => positiveInteger(item, '素材库 ID')).filter(Boolean),
     },
     fairness,
   }
@@ -110,7 +116,7 @@ function validateGenerationSourceScope(value) {
   }
   return {
     kind,
-    groupIds: [...new Set(positiveIntegerArray(source.groupIds ?? [], '自定义素材库列表', 200))],
+    groupIds: [...new Set(positiveIntegerArray(source.groupIds ?? [], '自定义素材库列表', 5000))],
   }
 }
 
@@ -122,7 +128,7 @@ function validateGenerateRandomSelection(payload) {
     groupId: source.groupId === undefined || source.groupId === null
       ? null
       : positiveInteger(source.groupId, '素材库 ID'),
-    groupIds: stringArray(source.groupIds, '素材库列表', 200).map((item) => positiveInteger(item, '素材库 ID')).filter(Boolean),
+    groupIds: stringArray(source.groupIds, '素材库列表', 5000).map((item) => positiveInteger(item, '素材库 ID')).filter(Boolean),
     source: validateGenerationSourceScope(source.source),
     recentHistoryLimit: source.recentHistoryLimit === undefined
       ? undefined
@@ -279,22 +285,6 @@ function validateCreateGroup(payload) {
     ...source,
     name: requiredString(source.name, '素材库名称', 80),
     categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID'),
-  }
-}
-
-function validateCreateMaterialCategory(payload) {
-  const source = plainObject(payload)
-  return {
-    ...source,
-    name: requiredString(source.name, '大类名称', 80),
-  }
-}
-
-function validateRenameMaterialCategory(payload) {
-  const source = validateIdPayload(payload, 'id', '大类 ID')
-  return {
-    ...source,
-    name: requiredString(source.name, '大类名称', 80),
   }
 }
 
@@ -1093,7 +1083,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   delete_auto_tag_rule: validateAutoTagRuleMutation,
   delete_config_template: (payload) => validateIdPayload(payload, 'id', '模板 ID'),
   delete_group: (payload) => validateIdPayload(payload, 'id', '素材库 ID'),
-  delete_material_category: (payload) => validateIdPayload(payload, 'id', '大类 ID'),
+  delete_material_category: validateDeleteMaterialCategory,
   delete_history: validateHistoryMutation,
   delete_item: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
   delete_preset: validatePresetMutation,
@@ -1140,6 +1130,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   merge_tags: validateMergeTags,
   move_items: validateMoveItems,
   move_items_to_new_group: validateMoveItemsToNewGroup,
+  move_material_category: validateMoveMaterialCategory,
   pause_import_session: validateImportSessionId,
   pick_background_asset: validatePickBackgroundAsset,
   pick_quote_spotlight: validatePickQuoteSpotlight,

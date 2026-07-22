@@ -86,6 +86,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case merge_tags
     case move_items
     case move_items_to_new_group
+    case move_material_category
     case pause_import_session
     case pick_background_asset
     case pick_quote_spotlight

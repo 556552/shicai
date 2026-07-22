@@ -157,6 +157,7 @@ import {
   loadHistorySnapshots,
   normalizeHistoryQuery,
 } from './history-helpers.mjs'
+import { backupGenerationSourceScope, restoreGenerationSourceScope } from './generation-source-backup.mjs'
 import {
   extractTags,
   importSourceTags,
@@ -806,7 +807,7 @@ async function collectBackupData(conn, options = {}) {
   if (estimatedAssetBytes > MAX_BACKUP_ASSET_BYTES) {
     throw new Error(`图片数据超过 ${formatBytes(MAX_BACKUP_ASSET_BYTES)}，请分批导出素材或先清理不需要的图片`)
   }
-  const [categoryRows] = await conn.query('SELECT id, name, sort_order FROM material_categories ORDER BY sort_order ASC, id ASC')
+  const [categoryRows] = await conn.query('SELECT id, name, parent_id, sort_order FROM material_categories ORDER BY sort_order ASC, id ASC')
   const [groupRows] = await conn.query('SELECT id, name, category_id, sort_order, display_config_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC')
   const [itemRows] = await conn.query(
     `SELECT i.id, i.group_id, i.item_type, i.title, i.value, i.tags_json, i.enabled, i.weight, i.content_hash,
@@ -928,13 +929,19 @@ async function collectBackupData(conn, options = {}) {
   const categories = categoryRows.map((category) => ({
     backupId: categoryBackupIdById.get(Number(category.id)),
     name: category.name,
+    parentBackupId: category.parent_id === null
+      ? null
+      : categoryBackupIdById.get(Number(category.parent_id)) ?? null,
     sortOrder: Number(category.sort_order ?? 0),
   }))
+  const groupBackupIdById = new Map(
+    groupRows.map((group) => [Number(group.id), `group-${group.id}`]),
+  )
   const groupsById = new Map(
     groupRows.map((group) => [
       Number(group.id),
       {
-        backupId: `group-${group.id}`,
+        backupId: groupBackupIdById.get(Number(group.id)),
         name: group.name,
         categoryBackupId: group.category_id === null
           ? null
@@ -1214,18 +1221,35 @@ async function collectBackupData(conn, options = {}) {
     }))
     .filter((log) => log.planBackupId && log.historyBackupId)
 
+  const backupSettings = {
+    ...settings,
+    generationSourceScope: backupGenerationSourceScope(
+      settings.generationSourceScope,
+      categoryBackupIdById,
+      groupBackupIdById,
+    ),
+  }
+  const backupPresets = presets.map((preset) => ({
+    ...preset,
+    sourceScope: backupGenerationSourceScope(
+      preset.sourceScope,
+      categoryBackupIdById,
+      groupBackupIdById,
+    ),
+  }))
+
   return {
-    version: assetMode === 'path' ? 7 : 6,
+    version: assetMode === 'path' ? 9 : 8,
     exportedAt: new Date().toISOString(),
     assetBytes,
     warnings,
     defaultGroupName,
-    settings,
+    settings: backupSettings,
     categories,
     groups: [...groupsById.values()],
     quoteGroups,
     backgroundAssets,
-    presets,
+    presets: backupPresets,
     history,
     memoryPlans,
     memoryReviews,
@@ -1294,29 +1318,52 @@ async function restoreBackupData(conn, backup, options = {}) {
     await conn.query('DELETE FROM material_items')
     await conn.query('DELETE FROM generation_presets')
     await conn.query('DELETE FROM material_groups')
+    await conn.query('UPDATE material_categories SET parent_id = NULL')
     await conn.query('DELETE FROM material_categories')
     await conn.query('DELETE FROM background_assets')
     await conn.query('DELETE FROM quote_items')
     await conn.query('DELETE FROM quote_groups')
 
     const usedNames = new Set()
-    const usedCategoryNames = new Set()
     const categoryKeyToId = new Map()
     const groupNameToId = new Map()
     const itemKeyToId = new Map()
     const historyKeyToId = new Map()
     const groups = backup.groups.length ? backup.groups : [{ name: '默认素材库', items: [] }]
 
-    for (const category of Array.isArray(backup.categories) ? backup.categories : []) {
-      const categoryName = uniqueGroupName(category.name, usedCategoryNames)
+    const categories = Array.isArray(backup.categories) ? backup.categories : []
+    const restoredCategories = []
+    for (const category of categories) {
+      const categoryName = `${category.name ?? ''}`.trim() || '未命名分类'
       const [result] = await conn.execute(
-        'INSERT INTO material_categories (name, sort_order) VALUES (?, ?)',
+        'INSERT INTO material_categories (name, parent_id, sort_order) VALUES (?, NULL, ?)',
         [categoryName, Math.max(0, Math.floor(Number(category.sortOrder ?? 0)))],
       )
       const categoryId = Number(result.insertId)
-      categoryKeyToId.set(categoryName, categoryId)
-      categoryKeyToId.set(`${category.name ?? ''}`.trim(), categoryId)
+      if (!categoryKeyToId.has(categoryName)) categoryKeyToId.set(categoryName, categoryId)
       if (category.backupId) categoryKeyToId.set(`${category.backupId}`.trim(), categoryId)
+      restoredCategories.push({ category, categoryId })
+    }
+    const requestedCategoryParents = new Map(restoredCategories.map(({ category, categoryId }) => [
+      categoryId,
+      category.parentBackupId
+        ? (categoryKeyToId.get(`${category.parentBackupId}`.trim()) ?? null)
+        : null,
+    ]))
+    // 在写入外键前校验完整父链，损坏备份不能把分类树恢复成循环结构。
+    for (const categoryId of requestedCategoryParents.keys()) {
+      const seen = new Set()
+      let currentId = categoryId
+      while (currentId !== null) {
+        if (seen.has(currentId)) throw new Error('备份中的素材分类层级存在循环')
+        seen.add(currentId)
+        currentId = requestedCategoryParents.get(currentId) ?? null
+      }
+    }
+    for (const [categoryId, parentId] of requestedCategoryParents) {
+      if (parentId !== null) {
+        await conn.execute('UPDATE material_categories SET parent_id = ? WHERE id = ?', [parentId, categoryId])
+      }
     }
 
     for (const group of groups) {
@@ -1402,6 +1449,11 @@ async function restoreBackupData(conn, backup, options = {}) {
       ...DEFAULT_SETTINGS,
       ...backup.settings,
       defaultGroupId: groupNameToId.get(backup.defaultGroupName) ?? firstGroupId,
+      generationSourceScope: restoreGenerationSourceScope(
+        backup.settings?.generationSourceScope,
+        categoryKeyToId,
+        groupNameToId,
+      ),
     }
     await saveSettingsToDb(conn, restoredSettings)
 
@@ -1434,7 +1486,9 @@ async function restoreBackupData(conn, backup, options = {}) {
           preset.outputFormat || 'lines',
           preset.outputTemplate || '',
           preset.includeIndex ? 1 : 0,
-          preset.sourceScope ? JSON.stringify(preset.sourceScope) : null,
+          preset.sourceScope
+            ? JSON.stringify(restoreGenerationSourceScope(preset.sourceScope, categoryKeyToId, groupNameToId))
+            : null,
         ],
       )
     }

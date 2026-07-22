@@ -54,6 +54,8 @@ public final class WorkspaceStore: ObservableObject {
     @Published public var generationOutputFormat = "lines"
     @Published public var generationOutputTemplate = "{序号}. {内容}"
     @Published public var generationIncludeIndex = false
+    @Published public var generationSourceKind = "group"
+    @Published public var selectedGenerationCategoryID: Int?
     @Published public var useMixedGroups = false
     @Published public var selectedMixedGroupIDs: Set<Int> = []
     @Published public var randomWeightMode = "item"
@@ -86,6 +88,7 @@ public final class WorkspaceStore: ObservableObject {
     private var lastGenerationItemIDs: [Int] = []
     private var lastGenerationUniqueKeys: [String] = []
     private var recentQuoteSpotlightIDs: [Int] = []
+    private var didInitializeGenerationSource = false
     private let activeImportTemplateDefaultsKey = "apple.activeImportTemplateID"
 
     public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = .shared) {
@@ -128,6 +131,43 @@ public final class WorkspaceStore: ObservableObject {
         return values.joined(separator: separator)
     }
 
+    public func categoryDescendantIDs(_ categoryID: Int) -> Set<Int> {
+        var result: Set<Int> = []
+        var pending = [categoryID]
+        while let current = pending.popLast() {
+            guard result.insert(current).inserted else { continue }
+            pending.append(contentsOf: snapshot.categories.filter { $0.parentID == current }.map(\.id))
+        }
+        return result
+    }
+
+    public func categoryPath(_ categoryID: Int?) -> String {
+        guard let categoryID else { return "未分类" }
+        let byID = Dictionary(uniqueKeysWithValues: snapshot.categories.map { ($0.id, $0) })
+        var names: [String] = []
+        var current = byID[categoryID]
+        var visited: Set<Int> = []
+        while let category = current, visited.insert(category.id).inserted {
+            names.insert(category.name, at: 0)
+            current = category.parentID.flatMap { byID[$0] }
+        }
+        return names.isEmpty ? "未分类" : names.joined(separator: " › ")
+    }
+
+    public func groupIDs(in categoryID: Int?) -> Set<Int> {
+        if let categoryID {
+            let categoryIDs = categoryDescendantIDs(categoryID)
+            return Set(snapshot.groups.filter { $0.categoryID.map(categoryIDs.contains) == true }.map(\.id))
+        }
+        return Set(snapshot.groups.filter { $0.categoryID == nil }.map(\.id))
+    }
+
+    public func selectCategoryGroups(_ categoryID: Int?, selected: Bool) {
+        let ids = groupIDs(in: categoryID)
+        if selected { selectedMixedGroupIDs.formUnion(ids) }
+        else { selectedMixedGroupIDs.subtract(ids) }
+    }
+
     public func start() async {
         guard !isBusy else { return }
         #if DEBUG
@@ -159,6 +199,7 @@ public final class WorkspaceStore: ObservableObject {
             let url = try BackendEndpointPolicy.validatedURL(baseURL)
             await self.client.configure(BackendEndpoint(baseURL: url))
             if !password.isEmpty { try await self.client.authenticate(password: password) }
+            self.didInitializeGenerationSource = false
             try await self.reload()
             if remember {
                 UserDefaults.standard.set(url.absoluteString, forKey: "apple.serviceURL")
@@ -175,6 +216,10 @@ public final class WorkspaceStore: ObservableObject {
         let snapshot = WorkspaceSnapshot(value)
         self.snapshot = snapshot
         selectedGroupID = snapshot.activeGroupID
+        if !didInitializeGenerationSource {
+            applyGenerationSourceScope(snapshot.settings["generationSourceScope"])
+            didInitializeGenerationSource = true
+        }
         if selectedQuoteGroupID == nil || !snapshot.quoteGroups.contains(where: { $0.id == selectedQuoteGroupID }) {
             selectedQuoteGroupID = snapshot.quoteGroups.first?.id
         }
@@ -187,9 +232,13 @@ public final class WorkspaceStore: ObservableObject {
 
     public func generate() async {
         await perform {
-            let activeGroupIDs = self.useMixedGroups
-                ? self.selectedMixedGroupIDs.sorted()
-                : self.selectedGroupID.map { [$0] } ?? []
+            let activeGroupIDs: [Int]
+            switch self.generationSourceKind {
+            case "category": activeGroupIDs = self.groupIDs(in: self.selectedGenerationCategoryID).sorted()
+            case "custom": activeGroupIDs = self.selectedMixedGroupIDs.sorted()
+            default: activeGroupIDs = self.selectedGroupID.map { [$0] } ?? []
+            }
+            self.useMixedGroups = self.generationSourceKind == "custom"
             let tags = self.randomTagFilter.components(separatedBy: CharacterSet(charactersIn: ",，;； \n\t"))
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "") }
                 .filter { !$0.isEmpty }
@@ -230,12 +279,17 @@ public final class WorkspaceStore: ObservableObject {
                 ]),
                 "recentHistoryLimit": .number(Double(self.recentHistoryExcludeCount)),
             ]
-            if self.useMixedGroups {
+            if self.generationSourceKind == "custom" {
                 payload["source"] = .object([
                     "kind": .string("custom"), "groupIds": .array(activeGroupIDs.map { .number(Double($0)) }),
                 ])
+            } else if self.generationSourceKind == "category" {
+                payload["source"] = .object([
+                    "kind": .string("category"),
+                    "categoryId": self.selectedGenerationCategoryID.map { .number(Double($0)) } ?? .null,
+                ])
             } else if let groupID = self.selectedGroupID {
-                payload["groupId"] = .number(Double(groupID))
+                payload["source"] = .object(["kind": .string("group"), "groupId": .number(Double(groupID))])
             }
             let result = try await self.client.call(.generate_random_selection, payload: .object(payload))
             self.generationValues = result["values"]?.arrayValue?.compactMap(\.stringValue) ?? []
@@ -251,9 +305,12 @@ public final class WorkspaceStore: ObservableObject {
             self.lastGenerationItemIDs = result["itemIds"]?.arrayValue?.compactMap(\.intValue) ?? []
             self.lastGenerationUniqueKeys = result["selections"]?.arrayValue?.compactMap { $0["uniqueKey"]?.stringValue } ?? []
             guard !self.generationValues.isEmpty else { return }
-            let groupName = self.useMixedGroups
-                ? activeGroupIDs.compactMap { id in self.snapshot.groups.first(where: { $0.id == id })?.name }.joined(separator: " + ")
-                : self.snapshot.groups.first(where: { $0.id == self.selectedGroupID })?.name ?? "全部素材库"
+            let groupName: String
+            switch self.generationSourceKind {
+            case "category": groupName = "\(self.categoryPath(self.selectedGenerationCategoryID)) · 整个分类"
+            case "custom": groupName = "自定义组合 · \(activeGroupIDs.count) 个素材库"
+            default: groupName = self.snapshot.groups.first(where: { $0.id == self.selectedGroupID })?.name ?? "全部素材库"
+            }
             var historyPayload: [String: JSONValue] = [
                 "sourceLabel": .string(groupName),
                 "countRequested": .number(Double(self.generationCount)),
@@ -270,7 +327,7 @@ public final class WorkspaceStore: ObservableObject {
                     "includeIndex": .bool(self.generationIncludeIndex),
                     "outputFormat": .string(self.generationOutputFormat),
                     "outputTemplate": .string(self.generationOutputTemplate),
-                    "useMixedGroups": .bool(self.useMixedGroups),
+                    "useMixedGroups": .bool(self.generationSourceKind == "custom"),
                     "activeMixedGroupIds": .array(activeGroupIDs.map { .number(Double($0)) }),
                     "groupRatios": rule["groupRatios"] ?? .object([:]),
                     "randomSeed": .string(self.randomSeed),
@@ -286,7 +343,7 @@ public final class WorkspaceStore: ObservableObject {
                     "summary": .string("\(self.generationCount) 项"),
                 ]),
             ]
-            if !self.useMixedGroups, let groupID = self.selectedGroupID { historyPayload["groupId"] = .number(Double(groupID)) }
+            if self.generationSourceKind == "group", let groupID = self.selectedGroupID { historyPayload["groupId"] = .number(Double(groupID)) }
             let saved = try await self.client.call(.save_generation_history, payload: .object(historyPayload))
             if let data = saved["data"] {
                 self.snapshot = WorkspaceSnapshot(data)
@@ -301,6 +358,7 @@ public final class WorkspaceStore: ObservableObject {
         generationOutputFormat = preset.outputFormat
         generationOutputTemplate = preset.outputTemplate
         generationIncludeIndex = preset.includeIndex
+        applyGenerationSourceScope(preset.sourceScope)
     }
 
     public func savePreset(name: String) async {
@@ -313,7 +371,7 @@ public final class WorkspaceStore: ObservableObject {
             "outputFormat": .string(generationOutputFormat),
             "outputTemplate": .string(generationOutputTemplate),
             "includeIndex": .bool(generationIncludeIndex),
-            "sourceScope": .null,
+            "sourceScope": generationSourceScopePayload(),
         ]
         if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
         await mutate(.save_preset, payload: .object(payload))
@@ -334,10 +392,55 @@ public final class WorkspaceStore: ObservableObject {
         ]))
     }
 
-    public func createMaterialCategory(name: String) async {
+    private func generationSourceScopePayload() -> JSONValue {
+        switch generationSourceKind {
+        case "category": return .object([
+            "kind": .string("category"),
+            "categoryId": selectedGenerationCategoryID.map { .number(Double($0)) } ?? .null,
+        ])
+        case "custom": return .object([
+            "kind": .string("custom"),
+            "groupIds": .array(selectedMixedGroupIDs.sorted().map { .number(Double($0)) }),
+        ])
+        default:
+            guard let selectedGroupID else { return .null }
+            let categoryID = snapshot.groups.first(where: { $0.id == selectedGroupID })?.categoryID
+            return .object([
+                "kind": .string("group"),
+                "categoryId": categoryID.map { .number(Double($0)) } ?? .null,
+                "groupId": .number(Double(selectedGroupID)),
+            ])
+        }
+    }
+
+    private func applyGenerationSourceScope(_ value: JSONValue?) {
+        guard let source = value?.objectValue, let kind = source["kind"]?.stringValue else { return }
+        switch kind {
+        case "category":
+            let categoryID = source["categoryId"]?.intValue
+            guard categoryID == nil || snapshot.categories.contains(where: { $0.id == categoryID }) else { return }
+            selectedGenerationCategoryID = categoryID
+            generationSourceKind = "category"
+        case "custom":
+            let knownGroupIDs = Set(snapshot.groups.map(\.id))
+            selectedMixedGroupIDs = Set(source["groupIds"]?.arrayValue?.compactMap(\.intValue).filter(knownGroupIDs.contains) ?? [])
+            generationSourceKind = "custom"
+        case "group":
+            guard let groupID = source["groupId"]?.intValue,
+                  snapshot.groups.contains(where: { $0.id == groupID }) else { return }
+            selectedGroupID = groupID
+            generationSourceKind = "group"
+        default: return
+        }
+    }
+
+    public func createMaterialCategory(name: String, parentID: Int? = nil) async {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        await mutatePreservingSelectedGroup(.create_material_category, payload: .object(["name": .string(trimmed)]))
+        await mutatePreservingSelectedGroup(.create_material_category, payload: .object([
+            "name": .string(trimmed),
+            "parentId": parentID.map { .number(Double($0)) } ?? .null,
+        ]))
     }
 
     public func renameMaterialCategory(_ category: MaterialCategory, name: String) async {
@@ -349,7 +452,28 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func deleteMaterialCategory(_ category: MaterialCategory) async {
-        await mutatePreservingSelectedGroup(.delete_material_category, payload: .object(["id": .number(Double(category.id))]))
+        await mutatePreservingSelectedGroup(.delete_material_category, payload: .object([
+            "id": .number(Double(category.id)), "strategy": .string("promote"),
+        ]))
+    }
+
+    public func moveMaterialCategory(_ category: MaterialCategory, parentID: Int?, beforeCategoryID: Int? = nil) async {
+        await mutatePreservingSelectedGroup(.move_material_category, payload: .object([
+            "id": .number(Double(category.id)),
+            "parentId": parentID.map { .number(Double($0)) } ?? .null,
+            "beforeCategoryId": beforeCategoryID.map { .number(Double($0)) } ?? .null,
+        ]))
+    }
+
+    public func moveMaterialCategory(_ category: MaterialCategory, direction: Int) async {
+        let siblings = snapshot.categories
+            .filter { $0.parentID == category.parentID }
+            .sorted { ($0.sortOrder, $0.id) < ($1.sortOrder, $1.id) }
+        guard let index = siblings.firstIndex(of: category) else { return }
+        let target = index + direction
+        guard siblings.indices.contains(target) else { return }
+        let beforeID = direction < 0 ? siblings[target].id : (siblings.indices.contains(index + 2) ? siblings[index + 2].id : nil)
+        await moveMaterialCategory(category, parentID: category.parentID, beforeCategoryID: beforeID)
     }
 
     public func assignGroup(_ group: MaterialGroup, to categoryID: Int?) async {
