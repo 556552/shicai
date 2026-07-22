@@ -262,6 +262,24 @@ public struct GlobalSearchGroup: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct RecycleEntry: Identifiable, Hashable, Sendable {
+    public let targetType: String
+    public let targetID: Int
+    public let label: String
+    public let summary: String
+    public let deletedAt: String
+    public var id: String { "\(targetType):\(targetID)" }
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        targetType = source.string("targetType")
+        targetID = source.int("targetId")
+        label = source.string("label", default: "已删除项目")
+        summary = source.string("summary")
+        deletedAt = source.string("deletedAt")
+    }
+}
+
 public struct WorkspaceSnapshot: Sendable {
     public var statusMessage = ""
     public var settings: [String: JSONValue] = [:]

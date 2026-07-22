@@ -10,6 +10,9 @@ public final class WorkspaceStore: ObservableObject {
     @Published public internal(set) var backgrounds: [BackgroundAsset] = []
     @Published public internal(set) var backgroundImageData: [Int: Data] = [:]
     @Published public private(set) var globalSearchGroups: [GlobalSearchGroup] = []
+    @Published public private(set) var recycleEntries: [RecycleEntry] = []
+    @Published public private(set) var diagnosticsReport = ""
+    @Published public private(set) var backupArchiveData: Data?
     @Published public private(set) var isBusy = false
     @Published public private(set) var errorMessage = ""
     @Published public internal(set) var serviceDescription = "正在连接…"
@@ -502,6 +505,39 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func dismissError() { errorMessage = "" }
+
+    public func prepareBackupArchive() async {
+        await perform {
+            self.backupArchiveData = try await self.client.resourceData(path: "/api/download_backup_zip")
+        }
+    }
+
+    public func loadGovernance() async {
+        await perform {
+            let diagnostics = try await self.client.call(.load_data_diagnostics, payload: .object(["duplicateLimit": .number(40)]))
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            self.diagnosticsReport = String(data: try encoder.encode(diagnostics), encoding: .utf8) ?? ""
+            let recycle = try await self.client.call(.load_recycle_bin, payload: .object(["limit": .number(160)]))
+            self.recycleEntries = (recycle.arrayValue ?? recycle["items"]?.arrayValue ?? []).map(RecycleEntry.init)
+        }
+    }
+
+    public func restoreRecycleEntry(_ entry: RecycleEntry) async {
+        await perform {
+            var payload: [String: JSONValue] = [
+                "targetType": .string(entry.targetType), "targetId": .number(Double(entry.targetID)),
+            ]
+            if let groupID = self.selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
+            let result = try await self.client.call(.restore_recycle_entry, payload: .object(payload))
+            if let data = result["data"] {
+                self.snapshot = WorkspaceSnapshot(data)
+                self.selectedGroupID = self.snapshot.activeGroupID
+            }
+            let recycle = try await self.client.call(.load_recycle_bin, payload: .object(["limit": .number(160)]))
+            self.recycleEntries = (recycle.arrayValue ?? recycle["items"]?.arrayValue ?? []).map(RecycleEntry.init)
+        }
+    }
 
     public func globalSearch(_ query: String) async {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)

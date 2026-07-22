@@ -15,6 +15,14 @@ public struct AppleWorkspaceView: View {
 
     public init() {}
 
+    private var preferredColorScheme: ColorScheme? {
+        switch store.snapshot.settings.string("theme", default: "system") {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
+
     public var body: some View {
         NavigationSplitView {
             List(WorkspaceSection.allCases, selection: $store.selectedSection) { section in
@@ -48,6 +56,7 @@ public struct AppleWorkspaceView: View {
             Text(store.errorMessage)
         }
         .sheet(isPresented: $showingGlobalSearch) { GlobalSearchView() }
+        .preferredColorScheme(preferredColorScheme)
     }
 
     @ViewBuilder
@@ -799,6 +808,10 @@ private struct SettingsView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @AppStorage("apple.serviceURL") private var serviceURL = ""
     @State private var servicePassword = ""
+    @State private var showingGovernance = false
+    @State private var exportingBackup = false
+    @State private var backupDocument: BackupArchiveDocument?
+    @State private var desiredRetention = 0.9
 
     private var memoryEnabled: Binding<Bool> {
         Binding(
@@ -820,6 +833,45 @@ private struct SettingsView: View {
                     get: { store.snapshot.settings.bool("defaultAllowRepeat") },
                     set: { value in Task { await store.saveSetting(key: "defaultAllowRepeat", value: .bool(value)) } }
                 ))
+                Toggle("生成历史自动加入记忆", isOn: Binding(
+                    get: { store.snapshot.settings.bool("memoryAutoAddHistory") },
+                    set: { value in Task { await store.saveSetting(key: "memoryAutoAddHistory", value: .bool(value)) } }
+                ))
+                Stepper("每日最多复习：\(store.snapshot.settings.int("memoryMaxDailyReviews", default: 50))", value: Binding(
+                    get: { store.snapshot.settings.int("memoryMaxDailyReviews", default: 50) },
+                    set: { value in Task { await store.saveSetting(key: "memoryMaxDailyReviews", value: .number(Double(value))) } }
+                ), in: 1...500)
+                LabeledContent("目标记忆率") {
+                    Text(desiredRetention, format: .percent.precision(.fractionLength(0)))
+                    Slider(value: $desiredRetention, in: 0.7...0.99, step: 0.01) { editing in
+                        if !editing { Task { await store.saveSetting(key: "memoryDesiredRetention", value: .number(desiredRetention)) } }
+                    }.frame(maxWidth: 240)
+                }
+            }
+            Section("外观") {
+                Picker("主题", selection: Binding(
+                    get: { store.snapshot.settings.string("theme", default: "system") },
+                    set: { value in Task { await store.saveSetting(key: "theme", value: .string(value)) } }
+                )) {
+                    Text("跟随系统").tag("system")
+                    Text("浅色").tag("light")
+                    Text("深色").tag("dark")
+                }
+            }
+            Section("数据与治理") {
+                Button("导出 ZIP 备份", systemImage: "externaldrive.badge.timemachine") {
+                    Task {
+                        await store.prepareBackupArchive()
+                        if let data = store.backupArchiveData {
+                            backupDocument = BackupArchiveDocument(data: data)
+                            exportingBackup = true
+                        }
+                    }
+                }
+                Button("诊断与回收站", systemImage: "stethoscope") {
+                    showingGovernance = true
+                    Task { await store.loadGovernance() }
+                }
             }
             #if os(iOS)
             Section("服务连接") {
@@ -830,7 +882,68 @@ private struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             #endif
-        }.formStyle(.grouped)
+        }
+        .formStyle(.grouped)
+        .onAppear { desiredRetention = store.snapshot.settings.double("memoryDesiredRetention", default: 0.9) }
+        .sheet(isPresented: $showingGovernance) { GovernanceView() }
+        .fileExporter(
+            isPresented: $exportingBackup,
+            document: backupDocument,
+            contentType: .zip,
+            defaultFilename: "shicai-backup"
+        ) { _ in backupDocument = nil }
+    }
+}
+
+private struct GovernanceView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("回收站") {
+                    if store.recycleEntries.isEmpty {
+                        Text("回收站为空").foregroundStyle(.secondary)
+                    } else {
+                        ForEach(store.recycleEntries) { entry in
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack { Text(entry.label).font(.headline); Spacer(); Button("恢复") { Task { await store.restoreRecycleEntry(entry) } } }
+                                if !entry.summary.isEmpty { Text(entry.summary).lineLimit(2).foregroundStyle(.secondary) }
+                                Text(entry.deletedAt).font(.caption).foregroundStyle(.secondary)
+                            }.padding(.vertical, 3)
+                        }
+                    }
+                }
+                Section("诊断报告") {
+                    if store.diagnosticsReport.isEmpty { ProgressView() }
+                    else { Text(store.diagnosticsReport).font(.system(.caption, design: .monospaced)).textSelection(.enabled) }
+                }
+            }
+            .navigationTitle("数据治理")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) { Button("刷新") { Task { await store.loadGovernance() } } }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 720, minHeight: 560)
+        #endif
+    }
+}
+
+private struct BackupArchiveDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.zip] }
+    let data: Data
+
+    init(data: Data) { self.data = data }
+
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
     }
 }
 
