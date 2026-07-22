@@ -42,3 +42,6 @@ jobs:
       - name: Build iPhone and iPad app
         run: xcodebuild -project ShicaiApple.xcodeproj -scheme ShicaiMobile -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
         working-directory: apple-client
+      - name: Run macOS native UI evidence suite
+        run: xcodebuild -project ShicaiApple.xcodeproj -scheme ShicaiMac -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO test
+        working-directory: apple-client

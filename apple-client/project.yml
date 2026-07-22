@@ -45,6 +45,7 @@ targets:
     scheme:
       testTargets:
         - ShicaiMacTests
+        - ShicaiMacUITests
   ShicaiMobile:
     type: application
     platform: iOS
@@ -69,6 +70,7 @@ targets:
     scheme:
       testTargets:
         - ShicaiMobileTests
+        - ShicaiMobileUITests
   ShicaiMacTests:
     type: bundle.unit-test
     platform: macOS
@@ -88,6 +90,26 @@ targets:
     dependencies:
       - package: ShicaiApplePackage
         product: ShicaiAppleUI
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  ShicaiMacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: ShicaiMac
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  ShicaiMobileUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: ShicaiMobile
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

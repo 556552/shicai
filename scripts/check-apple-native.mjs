@@ -11,6 +11,11 @@ execFileSync(process.execPath, [path.join(projectRoot, 'scripts/generate-apple-c
 execFileSync(process.execPath, [path.join(projectRoot, 'scripts/generate-apple-calendar-facts.mjs'), '--check'], { stdio: 'inherit' })
 
 const swiftFiles = await sourceFiles(path.join(appleRoot, 'Sources'), '.swift')
+const verificationSwiftFiles = [
+  ...swiftFiles,
+  ...await sourceFiles(path.join(appleRoot, 'Tests'), '.swift'),
+  ...await sourceFiles(path.join(appleRoot, 'UITests'), '.swift'),
+]
 if (!swiftFiles.length) throw new Error('Apple 原生客户端缺少 Swift 源码')
 const swiftSource = (await Promise.all(swiftFiles.map((file) => readFile(file, 'utf8')))).join('\n')
 for (const forbidden of ['WKWebView', 'WebView(', 'SFSafariViewController']) {
@@ -35,7 +40,7 @@ const hasFullXcode = (() => {
 
 if (!hasFullXcode) {
   if (requireXcode) throw new Error('Apple 发布检查需要安装并选择完整 Xcode')
-  for (const file of swiftFiles) {
+  for (const file of verificationSwiftFiles) {
     execFileSync('swiftc', ['-frontend', '-parse', '-parse-stdlib', file], { stdio: 'inherit' })
   }
   console.warn('Apple 原生源码语法检查通过；完整类型编译需在匹配 SDK 的 Xcode 环境执行。')

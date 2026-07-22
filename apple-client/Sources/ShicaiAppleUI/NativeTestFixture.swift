@@ -1,0 +1,72 @@
+import Foundation
+
+#if DEBUG
+extension WorkspaceStore {
+    func installNativeTestFixture() {
+        let createdAt = "2026-07-22 09:00:00"
+        snapshot = WorkspaceSnapshot(.object([
+            "status": .object(["ok": .bool(true), "message": .string("原生验收数据")]),
+            "settings": .object([
+                "defaultAllowRepeat": .bool(false),
+                "memoryEnabled": .bool(true),
+            ]),
+            "groups": .array([
+                .object(["id": .number(1), "name": .string("默认素材库"), "itemCount": .number(3), "enabledCount": .number(3)]),
+                .object(["id": .number(2), "name": .string("核心方法"), "itemCount": .number(1), "enabledCount": .number(1)]),
+            ]),
+            "activeGroupId": .number(1),
+            "items": .array([
+                fixtureMaterial(id: 1, value: "先确认问题边界，再选择最小但完整的实现路径。", createdAt: createdAt),
+                fixtureMaterial(id: 2, value: "界面层使用系统控件，业务规则保持单一事实来源。", createdAt: createdAt),
+                fixtureMaterial(id: 3, value: "所有发布结论必须附带可复现的证据。", createdAt: createdAt),
+            ]),
+            "history": .array([
+                .object([
+                    "id": .number(1), "groupId": .number(1), "groupName": .string("默认素材库"),
+                    "sourceLabel": .string("默认素材库"), "countRequested": .number(3), "favorite": .bool(true),
+                    "resultPreview": .string("先确认问题边界\n界面层使用系统控件\n所有发布结论必须附带证据"),
+                    "createdAt": .string(createdAt),
+                ]),
+            ]),
+            "quoteGroups": .array([
+                .object(["id": .number(1), "name": .string("产品原则"), "itemCount": .number(2)]),
+            ]),
+            "quoteItems": .array([
+                .object(["id": .number(1), "groupId": .number(1), "value": .string("复杂性应当由系统承担，而不是交给使用者。"), "enabled": .bool(true), "pinned": .bool(true), "weight": .number(1), "clickCount": .number(8), "tags": .array([])]),
+                .object(["id": .number(2), "groupId": .number(1), "value": .string("像素精度最终服务于清晰、可达和可信。"), "enabled": .bool(true), "pinned": .bool(false), "weight": .number(1), "clickCount": .number(3), "tags": .array([])]),
+            ]),
+            "memory": .object([
+                "dueReviews": .array([
+                    .object([
+                        "id": .number(1), "planId": .number(1), "historyId": .number(1), "groupId": .number(1),
+                        "groupName": .string("默认素材库"), "resultPreview": .string("主动回忆：发布结论需要哪些证据？"),
+                        "intervalLabel": .string("10 分钟"), "memoryState": .string("learning"), "status": .string("pending"),
+                        "effectiveDueAt": .string(createdAt),
+                    ]),
+                ]),
+                "upcomingReviews": .array([]),
+            ]),
+        ]))
+        selectedGroupID = 1
+        selectedQuoteGroupID = 1
+        serviceDescription = "原生验收数据"
+        importSessions = [ImportSession(.object([
+            "id": .number(1), "sourceFileName": .string("apple-native.md"), "targetGroupName": .string("默认素材库"),
+            "status": .string("completed"), "totalCount": .number(3), "savedCount": .number(3), "failedCount": .number(0),
+            "updatedAt": .string(createdAt),
+        ]))]
+        backgrounds = [BackgroundAsset(.object([
+            "id": .number(1), "title": .string("晨雾"), "enabled": .bool(true), "motionPreset": .string("soft"),
+        ]))]
+    }
+}
+
+private func fixtureMaterial(id: Int, value: String, createdAt: String) -> JSONValue {
+    .object([
+        "id": .number(Double(id)), "groupId": .number(1), "itemType": .string("text"),
+        "title": .string("验收素材 \(id)"), "value": .string(value), "tags": .array([.string("native")]),
+        "enabled": .bool(true), "favorite": .bool(id == 1), "pinned": .bool(false), "weight": .number(1),
+        "updatedAt": .string(createdAt),
+    ])
+}
+#endif

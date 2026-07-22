@@ -4,13 +4,13 @@ import CryptoKit
 @MainActor
 public final class WorkspaceStore: ObservableObject {
     @Published public var selectedSection: WorkspaceSection? = .generator
-    @Published public private(set) var snapshot = WorkspaceSnapshot(.emptyObject)
+    @Published public internal(set) var snapshot = WorkspaceSnapshot(.emptyObject)
     @Published public private(set) var generationValues: [String] = []
-    @Published public private(set) var importSessions: [ImportSession] = []
-    @Published public private(set) var backgrounds: [BackgroundAsset] = []
+    @Published public internal(set) var importSessions: [ImportSession] = []
+    @Published public internal(set) var backgrounds: [BackgroundAsset] = []
     @Published public private(set) var isBusy = false
     @Published public private(set) var errorMessage = ""
-    @Published public private(set) var serviceDescription = "正在连接…"
+    @Published public internal(set) var serviceDescription = "正在连接…"
     @Published public var selectedGroupID: Int?
     @Published public var generationCount = 1
     @Published public var allowRepeat = false
@@ -39,6 +39,12 @@ public final class WorkspaceStore: ObservableObject {
 
     public func start() async {
         guard !isBusy else { return }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SHICAI_UI_TEST_FIXTURE"] == "1" {
+            installNativeTestFixture()
+            return
+        }
+        #endif
         await perform {
             #if os(macOS)
             try await self.desktopService.start(client: self.client)
