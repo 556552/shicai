@@ -55,6 +55,11 @@ final class ShicaiAppleUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["记忆工具"].waitForExistence(timeout: 10))
     }
 
+    func testImportMediaWorkflowIsReachable() {
+        launch(section: "imports")
+        XCTAssertTrue(app.descendants(matching: .any)["导入"].waitForExistence(timeout: 10))
+    }
+
     func testHistoryAndDataGovernanceAreReachable() {
         launch(section: "history")
         XCTAssertTrue(app.descendants(matching: .any)["历史筛选"].waitForExistence(timeout: 10))

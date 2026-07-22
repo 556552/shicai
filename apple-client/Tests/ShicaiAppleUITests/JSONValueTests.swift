@@ -104,6 +104,14 @@ final class JSONValueTests: XCTestCase {
         XCTAssertEqual(session.items.first?.sessionID, 18)
         XCTAssertEqual(session.items.first?.errorMessage, "保存失败")
         XCTAssertEqual(session.items.first?.retryCount, 2)
+
+        let staged = ImportStagedAsset(.object([
+            "fileName": .string("page-1.png"), "mimeType": .string("image/png"),
+            "fileSize": .number(3), "assetIndex": .number(2),
+            "dataUrl": .string("data:image/png;base64,AQID"),
+        ]))
+        XCTAssertEqual(staged.id, "2:page-1.png")
+        XCTAssertEqual(staged.data, Data([1, 2, 3]))
     }
 
     func testHistoryAndGovernanceProjection() {

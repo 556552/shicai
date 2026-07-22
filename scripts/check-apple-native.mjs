@@ -45,8 +45,11 @@ for (const command of ['list_background_assets', 'upload_background_asset', 'upd
 for (const required of ['QuoteSpotlightSettingsSheet', 'QuoteSpotlightDetailSheet', 'BackgroundEditorSheet', 'BackgroundUploadSheet', 'BackgroundPreviewSheet']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 语录聚焦或背景管理体验缺少：${required}`)
 }
-for (const command of ['check_import_capacity', 'load_import_session_detail', 'update_import_session_priority', 'retry_import_item', 'cleanup_import_session_staging', 'cleanup_import_sessions']) {
+for (const command of ['check_import_capacity', 'load_import_session_detail', 'update_import_session_priority', 'retry_import_item', 'stage_import_item_asset', 'get_import_item_asset', 'cleanup_import_session_staging', 'cleanup_import_sessions']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 导入任务管理缺少后端能力：${command}`)
+}
+for (const required of ['ImageImportReviewSheet', 'ImportStagedAssetPreview', 'combinesAsGallery', 'apple-native-images']) {
+  if (!swiftSource.includes(required)) throw new Error(`Apple 图片导入流水线缺少：${required}`)
 }
 for (const required of ['restoreBackupArchive', 'api/restore_backup_zip', 'prepareDiagnosticBundle', '.export_diagnostic_bundle']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 备份恢复或诊断导出缺少：${required}`)

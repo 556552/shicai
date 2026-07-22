@@ -817,7 +817,7 @@ private func materialImageCapacityMessage(_ result: MaterialImageImportResult, a
     return messages.joined(separator: "\n")
 }
 
-private func materialTags(_ value: String) -> [String] {
+func materialTags(_ value: String) -> [String] {
     Array(Set(value.components(separatedBy: CharacterSet(charactersIn: ",，、;； \n\t"))
         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "") }
         .filter { !$0.isEmpty })).sorted()
@@ -1468,6 +1468,10 @@ private struct MemoryReviewRow: View {
 private struct ImportsView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @State private var showingImporter = false
+    @State private var showingImageImporter = false
+    @State private var showingImageReview = false
+    @State private var pendingImages: [MaterialImageUpload] = []
+    @State private var imageImportMessage = ""
     @State private var selectedSession: ImportSession?
     @State private var confirmingCleanup = false
 
@@ -1504,8 +1508,11 @@ private struct ImportsView: View {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button("清理已结束任务", systemImage: "trash") { confirmingCleanup = true }
                     .disabled(!store.importSessions.contains { ["completed", "rolled_back"].contains($0.status) })
-                Button("导入文件", systemImage: "square.and.arrow.down") { showingImporter = true }
-                    .disabled(store.selectedGroupID == nil)
+                Menu("导入", systemImage: "square.and.arrow.down") {
+                    Button("文本、Markdown 或 PDF", systemImage: "doc.text") { showingImporter = true }
+                    Button("图片或图集", systemImage: "photo.on.rectangle.angled") { showingImageImporter = true }
+                }
+                .disabled(store.selectedGroupID == nil)
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -1525,6 +1532,9 @@ private struct ImportsView: View {
         }
         .sheet(item: $selectedSession) { session in
             ImportDetailView(session: session)
+        }
+        .sheet(isPresented: $showingImageReview, onDismiss: { pendingImages = []; imageImportMessage = "" }) {
+            ImageImportReviewSheet(images: pendingImages, validationMessage: imageImportMessage)
         }
         .confirmationDialog("清理已结束的导入任务？", isPresented: $confirmingCleanup, titleVisibility: .visible) {
             Button("清理任务与暂存文件", role: .destructive) { Task { await store.cleanupFinishedImports() } }
@@ -1547,6 +1557,23 @@ private struct ImportsView: View {
                     await store.importDocument(text: text, sourceData: data, fileName: url.lastPathComponent, sourceType: sourceType)
                 }
             }
+        }
+        .fileImporter(isPresented: $showingImageImporter, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+            Task {
+                guard case .success(let urls) = result else { return }
+                let imported = await readMaterialImages(urls)
+                pendingImages = imported.images
+                imageImportMessage = imported.message
+                showingImageReview = !pendingImages.isEmpty
+            }
+        }
+        .alert("无法导入图片", isPresented: Binding(
+            get: { !imageImportMessage.isEmpty && pendingImages.isEmpty },
+            set: { if !$0 { imageImportMessage = "" } }
+        )) {
+            Button("好", role: .cancel) { imageImportMessage = "" }
+        } message: {
+            Text(imageImportMessage)
         }
     }
 }
@@ -1665,6 +1692,8 @@ private struct ImportItemRow: View {
     @EnvironmentObject private var store: WorkspaceStore
     let item: ImportItem
     let session: ImportSession
+    @State private var previewAssets: [ImportStagedAsset] = []
+    @State private var showingAssetPreview = false
 
     private var title: String {
         if !item.title.isEmpty { return item.title }
@@ -1689,6 +1718,15 @@ private struct ImportItemRow: View {
                 if let materialItemID = item.materialItemID { Text("素材 #\(materialItemID)") }
                 if item.retryCount > 0 { Text("已重试 \(item.retryCount) 次") }
                 Spacer()
+                if item.itemType != "text", !["saved", "rolled_back"].contains(item.status) {
+                    Button("预览图片") {
+                        Task {
+                            let assets = await store.loadImportItemAssets(item, session: session)
+                            if !assets.isEmpty { previewAssets = assets; showingAssetPreview = true }
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                }
                 if item.status == "failed", ["failed", "paused", "cancelled"].contains(session.status) {
                     Button("重试此项") { Task { await store.retryImportItem(item, session: session) } }
                         .buttonStyle(.borderless)
@@ -1697,6 +1735,9 @@ private struct ImportItemRow: View {
             .font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 3)
+        .sheet(isPresented: $showingAssetPreview, onDismiss: { previewAssets = [] }) {
+            ImportStagedAssetPreview(title: title, assets: previewAssets)
+        }
     }
 }
 
@@ -2005,7 +2046,7 @@ private func backgroundMotionLabel(_ value: String) -> String {
     }
 }
 
-private func platformImage(data: Data) -> Image? {
+func platformImage(data: Data) -> Image? {
     #if os(macOS)
     guard let image = NSImage(data: data) else { return nil }
     return Image(nsImage: image)

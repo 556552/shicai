@@ -1048,6 +1048,114 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
+    public func importImages(
+        _ images: [MaterialImageUpload],
+        title: String,
+        tags: [String],
+        combinesAsGallery: Bool
+    ) async {
+        guard let groupID = selectedGroupID, !images.isEmpty else { return }
+        await perform {
+            let totalBytes = images.reduce(0) { $0 + $1.data.count }
+            let capacity = try await self.client.call(.check_import_capacity, payload: .object([
+                "estimatedBytes": .number(Double(totalBytes)),
+            ]))
+            if capacity["ok"]?.boolValue == false {
+                throw WorkspaceOperationError(capacity["warning"]?.stringValue ?? "服务端可用空间不足，无法开始导入")
+            }
+            let sessionKey = "apple-images-\(UUID().uuidString.lowercased())"
+            var hasher = SHA256()
+            for image in images { hasher.update(data: image.data) }
+            let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+            let itemCount = combinesAsGallery ? 1 : images.count
+            let displayTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let sourceFileName = combinesAsGallery
+                ? (displayTitle.isEmpty ? "\(images.count) 张图片" : displayTitle)
+                : "\(images.count) 张图片"
+            let session = try await self.client.call(.create_import_session, payload: .object([
+                "sessionKey": .string(sessionKey), "targetGroupId": .number(Double(groupID)),
+                "status": .string("preparing"), "sourceType": .string("image-batch"),
+                "sourceFileName": .string(sourceFileName), "sourceFileSize": .number(Double(totalBytes)),
+                "sourceFileHash": .string(digest), "totalCount": .number(Double(itemCount)),
+                "estimatedBytes": .number(Double(totalBytes)),
+                "config": .object(["version": .number(1), "source": .string("apple-native-images")]),
+                "targetPolicy": .object(["mode": .string("single"), "fallbackGroupId": .number(Double(groupID))]),
+                "checkpoint": .object(["stagedCount": .number(0)]),
+            ]))
+            guard let sessionID = session["id"]?.intValue else { throw BackendClientError.invalidResponse }
+            let items: [JSONValue]
+            if combinesAsGallery {
+                items = [.object([
+                    "clientItemId": .string("gallery-1"), "targetGroupId": .number(Double(groupID)),
+                    "status": .string("compressed"), "itemType": .string(images.count == 1 ? "image" : "gallery"),
+                    "title": .string(displayTitle.isEmpty ? URL(fileURLWithPath: images[0].fileName).deletingPathExtension().lastPathComponent : displayTitle),
+                    "textPreview": .string(""), "text": .string(""), "tags": .array(tags.map(JSONValue.string)),
+                    "sourceMeta": .object(["source": .string("apple-native-images"), "imageCount": .number(Double(images.count))]),
+                    "originalSize": .number(Double(totalBytes)), "compressedSize": .number(Double(totalBytes)), "sortOrder": .number(0),
+                ])]
+            } else {
+                items = images.enumerated().map { index, image in
+                    let fileTitle = URL(fileURLWithPath: image.fileName).deletingPathExtension().lastPathComponent
+                    return .object([
+                        "clientItemId": .string("image-\(index + 1)"), "targetGroupId": .number(Double(groupID)),
+                        "status": .string("compressed"), "itemType": .string("image"),
+                        "title": .string(displayTitle.isEmpty ? fileTitle : "\(displayTitle) \(index + 1)"),
+                        "textPreview": .string(""), "text": .string(""), "tags": .array(tags.map(JSONValue.string)),
+                        "sourceMeta": .object([
+                            "source": .string("apple-native-images"), "sourceFileName": .string(image.fileName),
+                            "imageCount": .number(1),
+                        ]),
+                        "originalSize": .number(Double(image.data.count)), "compressedSize": .number(Double(image.data.count)),
+                        "sortOrder": .number(Double(index)),
+                    ])
+                }
+            }
+            do {
+                for start in stride(from: 0, to: items.count, by: 40) {
+                    let end = min(items.count, start + 40)
+                    _ = try await self.client.call(.upsert_import_items, payload: .object([
+                        "sessionId": .number(Double(sessionID)), "items": .array(Array(items[start..<end])),
+                    ]))
+                }
+                for (index, image) in images.enumerated() {
+                    let clientItemID = combinesAsGallery ? "gallery-1" : "image-\(index + 1)"
+                    _ = try await self.client.call(.stage_import_item_asset, payload: .object([
+                        "sessionId": .number(Double(sessionID)), "clientItemId": .string(clientItemID),
+                        "assetIndex": .number(Double(combinesAsGallery ? index : 0)),
+                        "fileName": .string(image.fileName), "mimeType": .string(image.mimeType),
+                        "dataBase64": .string(image.data.base64EncodedString()),
+                    ]))
+                }
+                _ = try await self.client.call(.update_import_session, payload: .object([
+                    "sessionId": .number(Double(sessionID)), "status": .string("preparing"),
+                    "preparedCount": .number(Double(itemCount)), "uploadedCount": .number(Double(itemCount)),
+                    "checkpoint": .object(["stagedCount": .number(Double(itemCount)), "uploadedImages": .number(Double(images.count))]),
+                ]))
+                _ = try await self.client.call(.enqueue_import_session, payload: .object([
+                    "sessionId": .number(Double(sessionID)), "priority": .number(0),
+                ]))
+            } catch {
+                _ = try? await self.client.call(.update_import_session, payload: .object([
+                    "sessionId": .number(Double(sessionID)), "status": .string("failed"),
+                    "errorMessage": .string(error.localizedDescription),
+                ]))
+                throw error
+            }
+            self.importSessions = try await self.fetchImports()
+        }
+    }
+
+    public func loadImportItemAssets(_ item: ImportItem, session: ImportSession) async -> [ImportStagedAsset] {
+        var assets: [ImportStagedAsset] = []
+        await perform {
+            let result = try await self.client.call(.get_import_item_asset, payload: .object([
+                "sessionId": .number(Double(session.id)), "clientItemId": .string(item.clientItemID),
+            ]))
+            assets = (result["assets"]?.arrayValue ?? []).map(ImportStagedAsset.init).filter { !$0.data.isEmpty }
+        }
+        return assets
+    }
+
     public func pauseImport(_ session: ImportSession) async {
         await runImportAction(.pause_import_session, session: session)
     }

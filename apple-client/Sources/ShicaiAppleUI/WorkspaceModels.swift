@@ -445,6 +445,26 @@ public struct ImportItem: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct ImportStagedAsset: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let fileName: String
+    public let mimeType: String
+    public let fileSize: Int
+    public let assetIndex: Int
+    public let data: Data
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        fileName = source.string("fileName", default: "导入图片")
+        mimeType = source.string("mimeType")
+        fileSize = source.int("fileSize")
+        assetIndex = source.int("assetIndex")
+        let encoded = source.string("dataUrl").split(separator: ",", maxSplits: 1).last.map(String.init) ?? ""
+        data = Data(base64Encoded: encoded) ?? Data()
+        id = "\(assetIndex):\(fileName)"
+    }
+}
+
 public struct BackgroundAsset: Identifiable, Hashable, Sendable {
     public let id: Int
     public let title: String
