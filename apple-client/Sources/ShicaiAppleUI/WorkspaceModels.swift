@@ -598,6 +598,200 @@ public struct AutoTagRule: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct AnalyticsReport: Sendable {
+    public let generatedAt: String
+    public let rangeDays: Int
+    public let materialGrowth: [AnalyticsDailyGrowth]
+    public let importSummary: AnalyticsImportSummary
+    public let randomHits: [AnalyticsRandomHit]
+    public let tagUsage: [AnalyticsTagUsage]
+    public let memoryTrend: [AnalyticsMemoryTrend]
+    public let memoryOverall: AnalyticsMemoryTrend
+    public let quoteClicks: [AnalyticsQuoteClick]
+    public let historyTrend: [AnalyticsHistoryTrend]
+    public let libraryPerformance: [AnalyticsLibraryPerformance]
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        generatedAt = source.string("generatedAt")
+        rangeDays = source.int("rangeDays", default: 90)
+        materialGrowth = source.array("materialGrowth").map(AnalyticsDailyGrowth.init)
+        let imports = source.object("importSuccess")
+        importSummary = AnalyticsImportSummary(imports["totals"] ?? .emptyObject)
+        let memory = source.object("memoryAccuracy")
+        memoryTrend = memory.array("trend").map(AnalyticsMemoryTrend.init)
+        memoryOverall = AnalyticsMemoryTrend(memory["overall"] ?? .emptyObject)
+        randomHits = source.array("randomHits").map(AnalyticsRandomHit.init)
+        tagUsage = source.array("tagUsage").map(AnalyticsTagUsage.init)
+        quoteClicks = source.array("quoteClicks").map(AnalyticsQuoteClick.init)
+        historyTrend = source.object("historyFrequency").array("trend").map(AnalyticsHistoryTrend.init)
+        libraryPerformance = source.array("libraryPerformance").map(AnalyticsLibraryPerformance.init)
+    }
+}
+
+public struct AnalyticsDailyGrowth: Identifiable, Hashable, Sendable {
+    public let date: String
+    public let count: Int
+    public let total: Int
+    public var id: String { date }
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        date = source.string("date")
+        count = source.int("count")
+        total = source.int("total")
+    }
+}
+
+public struct AnalyticsImportSummary: Sendable {
+    public let sessions: Int
+    public let savedCount: Int
+    public let skippedCount: Int
+    public let failedCount: Int
+    public let successRate: Double
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        sessions = source.int("sessions")
+        savedCount = source.int("savedCount")
+        skippedCount = source.int("skippedCount")
+        failedCount = source.int("failedCount")
+        successRate = source.double("successRate") / 100
+    }
+}
+
+public struct AnalyticsRandomHit: Identifiable, Hashable, Sendable {
+    public let itemID: Int
+    public let groupName: String
+    public let title: String
+    public let valuePreview: String
+    public let hitCount: Int
+    public let missRounds: Int
+    public var id: Int { itemID }
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        itemID = source.int("itemId")
+        groupName = source.string("groupName")
+        title = source.string("title")
+        valuePreview = source.string("valuePreview")
+        hitCount = source.int("hitCount")
+        missRounds = source.int("missRounds")
+    }
+}
+
+public struct AnalyticsTagUsage: Identifiable, Hashable, Sendable {
+    public let name: String
+    public let materialCount: Int
+    public let quoteCount: Int
+    public let totalCount: Int
+    public var id: String { name }
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        name = source.string("name")
+        materialCount = source.int("materialCount")
+        quoteCount = source.int("quoteCount")
+        totalCount = source.int("totalCount", default: materialCount + quoteCount)
+    }
+}
+
+public struct AnalyticsMemoryTrend: Identifiable, Hashable, Sendable {
+    public let date: String
+    public let total: Int
+    public let correct: Int
+    public let again: Int
+    public let accuracy: Double
+    public var id: String { date.isEmpty ? "overall" : date }
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        date = source.string("date")
+        total = source.int("total")
+        correct = source.int("correct")
+        again = source.int("again")
+        accuracy = source.double("accuracy") / 100
+    }
+}
+
+public struct AnalyticsQuoteClick: Identifiable, Hashable, Sendable {
+    public let quoteID: Int
+    public let groupName: String
+    public let valuePreview: String
+    public let clickCount: Int
+    public var id: Int { quoteID }
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        quoteID = source.int("quoteId")
+        groupName = source.string("groupName")
+        valuePreview = source.string("valuePreview")
+        clickCount = source.int("clickCount")
+    }
+}
+
+public struct AnalyticsHistoryTrend: Identifiable, Hashable, Sendable {
+    public let date: String
+    public let count: Int
+    public let totalRequested: Int
+    public var id: String { date }
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        date = source.string("date")
+        count = source.int("count")
+        totalRequested = source.int("totalRequested")
+    }
+}
+
+public struct AnalyticsLibraryPerformance: Identifiable, Hashable, Sendable {
+    public let groupID: Int
+    public let name: String
+    public let itemCount: Int
+    public let enabledCount: Int
+    public let mediaCount: Int
+    public let averageTextLength: Double
+    public let performanceScore: Double
+    public var id: Int { groupID }
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        groupID = source.int("groupId")
+        name = source.string("name")
+        itemCount = source.int("itemCount")
+        enabledCount = source.int("enabledCount")
+        mediaCount = source.int("mediaCount")
+        averageTextLength = source.double("avgTextLength")
+        performanceScore = source.double("performanceScore")
+    }
+}
+
+public struct RandomStatsRow: Identifiable, Hashable, Sendable {
+    public let itemID: Int
+    public let groupID: Int
+    public let title: String
+    public let value: String
+    public let enabled: Bool
+    public let weight: Double
+    public let hitCount: Int
+    public let missRounds: Int
+    public let lastHitAt: String
+    public var id: Int { itemID }
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        itemID = source.int("itemId")
+        groupID = source.int("groupId")
+        title = source.string("title")
+        self.value = source.string("value")
+        enabled = source.bool("enabled", default: true)
+        weight = source.double("weight", default: 1)
+        hitCount = source.int("hitCount")
+        missRounds = source.int("missRounds")
+        lastHitAt = source.string("lastHitAt")
+    }
+}
+
 public struct WorkspaceSnapshot: Sendable {
     public var statusMessage = ""
     public var settings: [String: JSONValue] = [:]

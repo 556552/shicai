@@ -21,6 +21,8 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var tagEntries: [TagCenterEntry] = []
     @Published public private(set) var tagTotal = 0
     @Published public private(set) var autoTagRules: [AutoTagRule] = []
+    @Published public private(set) var analyticsReport: AnalyticsReport?
+    @Published public private(set) var randomStats: [RandomStatsRow] = []
     @Published public private(set) var historyDetail: HistoryDetail?
     @Published public private(set) var historyAssetData: [Int: Data] = [:]
     @Published public private(set) var backupArchiveData: Data?
@@ -1022,6 +1024,39 @@ public final class WorkspaceStore: ObservableObject {
         await performTagMutation(.apply_auto_tag_rules, payload: .object([
             "groupId": selectedGroupID.map { .number(Double($0)) } ?? .null,
         ]))
+    }
+
+    public func loadAnalytics(days: Int) async {
+        analyticsReport = nil
+        await perform {
+            let result = try await self.client.call(.load_analytics_report, payload: .object([
+                "days": .number(Double(days)),
+            ]))
+            self.analyticsReport = AnalyticsReport(result)
+        }
+    }
+
+    public func loadRandomStats(currentGroupOnly: Bool) async {
+        await perform {
+            var payload: [String: JSONValue] = [:]
+            if currentGroupOnly, let selectedGroupID = self.selectedGroupID {
+                payload["groupId"] = .number(Double(selectedGroupID))
+            }
+            let result = try await self.client.call(.load_random_stats, payload: .object(payload))
+            self.randomStats = (result.arrayValue ?? []).map(RandomStatsRow.init)
+        }
+    }
+
+    public func clearRandomStats(currentGroupOnly: Bool) async {
+        await perform {
+            var payload: [String: JSONValue] = [:]
+            if currentGroupOnly, let selectedGroupID = self.selectedGroupID {
+                payload["groupId"] = .number(Double(selectedGroupID))
+            }
+            _ = try await self.client.call(.clear_random_stats, payload: .object(payload))
+            let result = try await self.client.call(.load_random_stats, payload: .object(payload))
+            self.randomStats = (result.arrayValue ?? []).map(RandomStatsRow.init)
+        }
     }
 
     public func restoreRecycleEntry(_ entry: RecycleEntry) async {

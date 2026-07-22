@@ -48,6 +48,12 @@ for (const command of ['load_history_detail', 'clear_history', 'load_access_audi
 for (const command of ['create_material_category', 'rename_material_category', 'delete_material_category', 'assign_groups_to_category', 'load_tag_center', 'rename_tag', 'merge_tags', 'delete_tag', 'update_tag_meta', 'cleanup_unused_tags', 'list_auto_tag_rules', 'save_auto_tag_rule', 'delete_auto_tag_rule', 'apply_auto_tag_rules']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 分类、标签或自动规则缺少后端能力：${command}`)
 }
+for (const command of ['load_analytics_report', 'load_random_stats', 'clear_random_stats']) {
+  if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 分析或公平性统计缺少后端能力：${command}`)
+}
+for (const required of ['import Charts', 'AnalyticsDashboardSheet', 'RandomFairnessView']) {
+  if (!swiftSource.includes(required)) throw new Error(`Apple 原生分析视图缺少：${required}`)
+}
 if (swiftSource.includes('standardOutput = Pipe()') || swiftSource.includes('standardError = Pipe()')) {
   throw new Error('Apple sidecar 不得把日志写入无人消费的 Pipe')
 }

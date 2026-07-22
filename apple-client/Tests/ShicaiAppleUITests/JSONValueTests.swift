@@ -136,6 +136,32 @@ final class JSONValueTests: XCTestCase {
         XCTAssertTrue(rule.enabled)
     }
 
+    func testAnalyticsAndFairnessProjection() {
+        let report = AnalyticsReport(.object([
+            "generatedAt": .string("2026-07-22T12:00:00Z"), "rangeDays": .number(30),
+            "materialGrowth": .array([.object(["date": .string("2026-07-22"), "count": .number(4), "total": .number(104)])]),
+            "importSuccess": .object(["totals": .object(["sessions": .number(3), "savedCount": .number(18), "failedCount": .number(2), "successRate": .number(90)])]),
+            "memoryAccuracy": .object([
+                "overall": .object(["total": .number(20), "correct": .number(16), "again": .number(4), "accuracy": .number(80)]),
+                "trend": .array([]),
+            ]),
+            "randomHits": .array([]), "tagUsage": .array([]), "quoteClicks": .array([]),
+            "historyFrequency": .object(["trend": .array([])]), "libraryPerformance": .array([]),
+        ]))
+        XCTAssertEqual(report.materialGrowth.first?.total, 104)
+        XCTAssertEqual(report.importSummary.successRate, 0.9, accuracy: 0.001)
+        XCTAssertEqual(report.memoryOverall.accuracy, 0.8, accuracy: 0.001)
+
+        let row = RandomStatsRow(.object([
+            "itemId": .number(8), "groupId": .number(2), "value": .string("候选内容"),
+            "enabled": .bool(true), "weight": .number(1.5), "hitCount": .number(7), "missRounds": .number(3),
+            "lastHitAt": .string("2026-07-22 20:00:00"),
+        ]))
+        XCTAssertEqual(row.hitCount, 7)
+        XCTAssertEqual(row.missRounds, 3)
+        XCTAssertEqual(row.weight, 1.5, accuracy: 0.001)
+    }
+
     func testCalendarMatchesFixedPillarGoldenVectors() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-pillars", withExtension: "json"))
         let fixture = try JSONDecoder().decode(FixedPillarFixture.self, from: Data(contentsOf: url))

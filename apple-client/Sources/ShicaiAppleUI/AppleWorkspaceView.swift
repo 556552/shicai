@@ -1331,6 +1331,7 @@ private struct SettingsView: View {
     @State private var confirmingBackupRestore = false
     @State private var pendingBackupData: Data?
     @State private var pendingBackupName = ""
+    @State private var showingAnalytics = false
     @State private var desiredRetention = 0.9
 
     private var memoryEnabled: Binding<Bool> {
@@ -1379,6 +1380,7 @@ private struct SettingsView: View {
                 }
             }
             Section("数据与治理") {
+                Button("分析与公平性", systemImage: "chart.xyaxis.line") { showingAnalytics = true }
                 Button("导出 ZIP 备份", systemImage: "externaldrive.badge.timemachine") {
                     Task {
                         await store.prepareBackupArchive()
@@ -1413,6 +1415,7 @@ private struct SettingsView: View {
         .formStyle(.grouped)
         .onAppear { desiredRetention = store.snapshot.settings.double("memoryDesiredRetention", default: 0.9) }
         .sheet(isPresented: $showingGovernance) { GovernanceView() }
+        .sheet(isPresented: $showingAnalytics) { AnalyticsDashboardSheet() }
         .fileExporter(
             isPresented: $exportingBackup,
             document: backupDocument,
