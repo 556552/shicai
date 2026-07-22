@@ -46,6 +46,7 @@ public struct MaterialGroup: Identifiable, Hashable, Sendable {
     public let id: Int
     public let name: String
     public let categoryID: Int?
+    public let displayConfig: [String: JSONValue]
     public let itemCount: Int
     public let enabledCount: Int
 
@@ -54,6 +55,7 @@ public struct MaterialGroup: Identifiable, Hashable, Sendable {
         id = source.int("id")
         name = source.string("name", default: "未命名素材库")
         categoryID = source["categoryId"]?.intValue
+        displayConfig = source.object("displayConfig")
         itemCount = source.int("itemCount")
         enabledCount = source.int("enabledCount", default: itemCount)
     }
@@ -199,6 +201,7 @@ public struct GenerationPreset: Identifiable, Hashable, Sendable {
     public let countRequested: Int
     public let allowRepeat: Bool
     public let outputFormat: String
+    public let outputTemplate: String
     public let includeIndex: Bool
 
     init(_ value: JSONValue) {
@@ -208,7 +211,29 @@ public struct GenerationPreset: Identifiable, Hashable, Sendable {
         countRequested = source.int("countRequested", default: 1)
         allowRepeat = source.bool("allowRepeat", default: true)
         outputFormat = source.string("outputFormat", default: "lines")
+        outputTemplate = source.string("outputTemplate", default: "{序号}. {内容}")
         includeIndex = source.bool("includeIndex")
+    }
+}
+
+public struct ConfigTemplate: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let templateType: String
+    public let name: String
+    public let description: String
+    public let config: [String: JSONValue]
+    public let sourceGroupID: Int?
+    public let updatedAt: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        templateType = source.string("templateType", default: "random")
+        name = source.string("name", default: "未命名模板")
+        description = source.string("description")
+        config = source.object("config")
+        sourceGroupID = source["sourceGroupId"]?.intValue
+        updatedAt = source.string("updatedAt")
     }
 }
 

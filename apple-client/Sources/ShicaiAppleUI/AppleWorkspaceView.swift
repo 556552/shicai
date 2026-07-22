@@ -201,16 +201,94 @@ private struct GeneratorView: View {
                             Text("逗号").tag("comma")
                             Text("空格").tag("space")
                             Text("制表符").tag("tab")
+                            Text("Markdown 表格").tag("table")
+                            Text("自定义模板").tag("template")
                         }
-                        Toggle("包含序号", isOn: $store.generationIncludeIndex)
+                        if store.generationOutputFormat == "template" {
+                            TextField("输出模板", text: $store.generationOutputTemplate)
+                            Text("可使用 {序号} 和 {内容}").font(.caption).foregroundStyle(.secondary)
+                        }
+                        if !["table", "template"].contains(store.generationOutputFormat) {
+                            Toggle("包含序号", isOn: $store.generationIncludeIndex)
+                        }
                         TextField("随机种子（可选）", text: $store.randomSeed)
+                        DisclosureGroup("来源、筛选与公平性") {
+                            Toggle("混合多个素材库", isOn: $store.useMixedGroups)
+                            if store.useMixedGroups {
+                                ForEach(store.snapshot.groups) { group in
+                                    Toggle(group.name, isOn: Binding(
+                                        get: { store.selectedMixedGroupIDs.contains(group.id) },
+                                        set: { selected in
+                                            if selected { store.selectedMixedGroupIDs.insert(group.id) }
+                                            else { store.selectedMixedGroupIDs.remove(group.id) }
+                                        }
+                                    ))
+                                }
+                            }
+                            Picker("权重方式", selection: $store.randomWeightMode) {
+                                Text("按素材权重").tag("item")
+                                Text("等概率").tag("equal")
+                                Text("按素材库比例").tag("groupRatio")
+                            }
+                            if store.randomWeightMode == "groupRatio", store.useMixedGroups {
+                                ForEach(store.snapshot.groups.filter { store.selectedMixedGroupIDs.contains($0.id) }) { group in
+                                    LabeledContent("\(group.name) 比例") {
+                                        Text((store.randomGroupRatios[group.id] ?? 1).formatted(.number.precision(.fractionLength(1))))
+                                        Slider(value: Binding(
+                                            get: { store.randomGroupRatios[group.id] ?? 1 },
+                                            set: { store.randomGroupRatios[group.id] = $0 }
+                                        ), in: 0.1...100, step: 0.1).frame(maxWidth: 220)
+                                    }
+                                }
+                            }
+                            TextField("标签筛选（逗号分隔）", text: $store.randomTagFilter)
+                            Picker("素材类型", selection: $store.randomTypeFilter) {
+                                Text("全部类型").tag("")
+                                Text("文本").tag("text")
+                                Text("图片").tag("image")
+                                Text("图集").tag("gallery")
+                                Text("混合").tag("mixed")
+                            }
+                            Picker("公平策略", selection: $store.randomFairnessMode) {
+                                Text("纯随机").tag("off")
+                                Text("冷却").tag("cooldown")
+                                Text("近期降权").tag("decay")
+                                Text("长期保底").tag("pity")
+                                Text("均衡").tag("balanced")
+                            }
+                            if store.randomFairnessMode != "off" {
+                                Stepper("冷却轮次：\(store.randomCooldownRounds)", value: $store.randomCooldownRounds, in: 0...200)
+                                LabeledContent("近期惩罚") {
+                                    Text(store.randomRecentPenalty, format: .percent.precision(.fractionLength(0)))
+                                    Slider(value: $store.randomRecentPenalty, in: 0...0.95, step: 0.05).frame(maxWidth: 220)
+                                }
+                                Stepper("保底轮次：\(store.randomPityAfterMisses)", value: $store.randomPityAfterMisses, in: 1...10_000)
+                                LabeledContent("久未命中加成") {
+                                    Text(store.randomLongMissedBoost.formatted(.number.precision(.fractionLength(1))))
+                                    Slider(value: $store.randomLongMissedBoost, in: 0...10, step: 0.1).frame(maxWidth: 220)
+                                }
+                                LabeledContent("最大加成") {
+                                    Text(store.randomMaxBoost.formatted(.number.precision(.fractionLength(1))))
+                                    Slider(value: $store.randomMaxBoost, in: 1...100, step: 0.5).frame(maxWidth: 220)
+                                }
+                            }
+                            Toggle("排除上次结果", isOn: $store.excludePreviousResult)
+                            if store.excludePreviousResult {
+                                Picker("排除依据", selection: $store.randomExcludeScope) {
+                                    Text("按素材").tag("itemId")
+                                    Text("按内容").tag("uniqueKey")
+                                    Text("素材或内容").tag("both")
+                                }
+                            }
+                            Stepper("排除最近历史：\(store.recentHistoryExcludeCount) 轮", value: $store.recentHistoryExcludeCount, in: 0...50)
+                        }
                         HStack {
                             Button("生成", systemImage: "wand.and.stars") {
                                 Task { await store.generate() }
                             }
                             .buttonStyle(.borderedProminent)
                             .keyboardShortcut(.return, modifiers: .command)
-                            .disabled(store.isBusy || store.snapshot.groups.isEmpty)
+                            .disabled(store.isBusy || store.snapshot.groups.isEmpty || (store.useMixedGroups && store.selectedMixedGroupIDs.isEmpty))
                             Menu("预设", systemImage: "slider.horizontal.3") {
                                 ForEach(store.snapshot.presets) { preset in
                                     Button(preset.name) { store.applyPreset(preset) }
@@ -252,6 +330,11 @@ private struct GeneratorView: View {
             .frame(maxWidth: 900, alignment: .topLeading)
         }
         .sheet(isPresented: $showingSavePreset) { SavePresetSheet() }
+        .onChange(of: store.useMixedGroups) { enabled in
+            if enabled, store.selectedMixedGroupIDs.isEmpty, let selectedGroupID = store.selectedGroupID {
+                store.selectedMixedGroupIDs.insert(selectedGroupID)
+            }
+        }
     }
 }
 
@@ -949,6 +1032,21 @@ private struct ImportsView: View {
                     .disabled(store.selectedGroupID == nil)
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let template = store.activeImportTemplate {
+                VStack(spacing: 0) {
+                    HStack {
+                        Label("导入模板：\(template.name)", systemImage: "doc.badge.gearshape")
+                        Spacer()
+                        Button("停用") { store.clearActiveImportTemplate() }.buttonStyle(.borderless)
+                    }
+                    .font(.callout)
+                    .padding(.horizontal).padding(.vertical, 9)
+                    .background(.bar)
+                    Divider()
+                }
+            }
+        }
         .sheet(item: $selectedSession) { session in
             ImportDetailView(session: session)
         }
@@ -1332,6 +1430,7 @@ private struct SettingsView: View {
     @State private var pendingBackupData: Data?
     @State private var pendingBackupName = ""
     @State private var showingAnalytics = false
+    @State private var showingConfigTemplates = false
     @State private var desiredRetention = 0.9
 
     private var memoryEnabled: Binding<Bool> {
@@ -1381,6 +1480,7 @@ private struct SettingsView: View {
             }
             Section("数据与治理") {
                 Button("分析与公平性", systemImage: "chart.xyaxis.line") { showingAnalytics = true }
+                Button("配置模板", systemImage: "square.stack.3d.up") { showingConfigTemplates = true }
                 Button("导出 ZIP 备份", systemImage: "externaldrive.badge.timemachine") {
                     Task {
                         await store.prepareBackupArchive()
@@ -1416,6 +1516,7 @@ private struct SettingsView: View {
         .onAppear { desiredRetention = store.snapshot.settings.double("memoryDesiredRetention", default: 0.9) }
         .sheet(isPresented: $showingGovernance) { GovernanceView() }
         .sheet(isPresented: $showingAnalytics) { AnalyticsDashboardSheet() }
+        .sheet(isPresented: $showingConfigTemplates) { ConfigTemplateCenterSheet() }
         .fileExporter(
             isPresented: $exportingBackup,
             document: backupDocument,

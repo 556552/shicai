@@ -23,6 +23,8 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var autoTagRules: [AutoTagRule] = []
     @Published public private(set) var analyticsReport: AnalyticsReport?
     @Published public private(set) var randomStats: [RandomStatsRow] = []
+    @Published public private(set) var configTemplates: [ConfigTemplate] = []
+    @Published public private(set) var activeImportTemplate: ConfigTemplate?
     @Published public private(set) var historyDetail: HistoryDetail?
     @Published public private(set) var historyAssetData: [Int: Data] = [:]
     @Published public private(set) var backupArchiveData: Data?
@@ -36,7 +38,23 @@ public final class WorkspaceStore: ObservableObject {
     @Published public var allowRepeat = false
     @Published public var randomSeed = ""
     @Published public var generationOutputFormat = "lines"
+    @Published public var generationOutputTemplate = "{序号}. {内容}"
     @Published public var generationIncludeIndex = false
+    @Published public var useMixedGroups = false
+    @Published public var selectedMixedGroupIDs: Set<Int> = []
+    @Published public var randomWeightMode = "item"
+    @Published public var randomGroupRatios: [Int: Double] = [:]
+    @Published public var randomTagFilter = ""
+    @Published public var randomTypeFilter = ""
+    @Published public var randomFairnessMode = "off"
+    @Published public var randomCooldownRounds = 1
+    @Published public var randomRecentPenalty = 0.5
+    @Published public var randomPityAfterMisses = 8
+    @Published public var randomLongMissedBoost = 0.2
+    @Published public var randomMaxBoost = 3.0
+    @Published public var excludePreviousResult = false
+    @Published public var randomExcludeScope = "itemId"
+    @Published public var recentHistoryExcludeCount = 0
     @Published public var materialSearch = ""
     @Published public var historySearch = ""
     @Published public var historyFavoriteOnly = false
@@ -51,6 +69,9 @@ public final class WorkspaceStore: ObservableObject {
     private var loadingMoreMaterials = false
     private var loadingMoreHistory = false
     private var loadingMoreQuotes = false
+    private var lastGenerationItemIDs: [Int] = []
+    private var lastGenerationUniqueKeys: [String] = []
+    private let activeImportTemplateDefaultsKey = "apple.activeImportTemplateID"
 
     public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = .shared) {
         self.client = client
@@ -68,6 +89,17 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public var formattedGenerationResult: String {
+        if generationOutputFormat == "table" {
+            let rows = generationValues.enumerated().map { "| \($0.offset + 1) | \($0.element.replacingOccurrences(of: "|", with: "\\|")) |" }
+            return (["| 序号 | 内容 |", "| ---: | --- |"] + rows).joined(separator: "\n")
+        }
+        if generationOutputFormat == "template" {
+            return generationValues.enumerated().map { index, value in
+                generationOutputTemplate
+                    .replacingOccurrences(of: "{序号}", with: "\(index + 1)")
+                    .replacingOccurrences(of: "{内容}", with: value)
+            }.joined(separator: "\n")
+        }
         let values = generationIncludeIndex
             ? generationValues.enumerated().map { "\($0.offset + 1). \($0.element)" }
             : generationValues
@@ -140,22 +172,64 @@ public final class WorkspaceStore: ObservableObject {
 
     public func generate() async {
         await perform {
-            var payload: [String: JSONValue] = [
-                "rule": .object([
+            let activeGroupIDs = self.useMixedGroups
+                ? self.selectedMixedGroupIDs.sorted()
+                : self.selectedGroupID.map { [$0] } ?? []
+            let tags = self.randomTagFilter.components(separatedBy: CharacterSet(charactersIn: ",，;； \n\t"))
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "") }
+                .filter { !$0.isEmpty }
+            var rule: [String: JSONValue] = [
                     "count": .number(Double(self.generationCount)),
                     "allowRepeat": .bool(self.allowRepeat),
                     "seed": .string(self.randomSeed),
-                    "filters": .object(["tags": .array([]), "itemTypes": .array([]), "groupIds": .array([])]),
-                    "fairness": .object([:]),
-                ]),
-                "previous": .object(["selectedItemIds": .array([]), "selectedUniqueKeys": .array([])]),
-                "recentHistoryLimit": .number(0),
+                    "weightMode": .string(self.randomWeightMode),
+                    "filters": .object([
+                        "tags": .array(tags.map { .string($0) }),
+                        "itemTypes": self.randomTypeFilter.isEmpty ? .array([]) : .array([.string(self.randomTypeFilter)]),
+                        "groupIds": .array(activeGroupIDs.map { .number(Double($0)) }),
+                        "tagMatch": .string("all"),
+                    ]),
+                    // 服务端会把最近历史并入 previous；启用近期排除时必须同时开启排除开关。
+                    "excludePrevious": .bool(self.excludePreviousResult || self.recentHistoryExcludeCount > 0),
+                    "excludeScope": .string(self.randomExcludeScope),
+                    "fairness": .object([
+                        "enabled": .bool(self.randomFairnessMode != "off"),
+                        "mode": .string(self.randomFairnessMode),
+                        "cooldownRounds": .number(Double(self.randomCooldownRounds)),
+                        "recentPenalty": .number(self.randomRecentPenalty),
+                        "pityAfterMisses": .number(Double(self.randomPityAfterMisses)),
+                        "longMissedBoost": .number(self.randomLongMissedBoost),
+                        "maxBoost": .number(self.randomMaxBoost),
+                    ]),
             ]
-            if let groupID = self.selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
+            if self.randomWeightMode == "groupRatio" {
+                rule["groupRatios"] = .object(Dictionary(uniqueKeysWithValues: activeGroupIDs.map {
+                    (String($0), .number(self.randomGroupRatios[$0] ?? 1))
+                }))
+            }
+            var payload: [String: JSONValue] = [
+                "rule": .object(rule),
+                "previous": .object([
+                    "selectedItemIds": self.excludePreviousResult ? .array(self.lastGenerationItemIDs.map { .number(Double($0)) }) : .array([]),
+                    "selectedUniqueKeys": self.excludePreviousResult ? .array(self.lastGenerationUniqueKeys.map { .string($0) }) : .array([]),
+                ]),
+                "recentHistoryLimit": .number(Double(self.recentHistoryExcludeCount)),
+            ]
+            if self.useMixedGroups {
+                payload["source"] = .object([
+                    "kind": .string("custom"), "groupIds": .array(activeGroupIDs.map { .number(Double($0)) }),
+                ])
+            } else if let groupID = self.selectedGroupID {
+                payload["groupId"] = .number(Double(groupID))
+            }
             let result = try await self.client.call(.generate_random_selection, payload: .object(payload))
             self.generationValues = result["values"]?.arrayValue?.compactMap(\.stringValue) ?? []
+            self.lastGenerationItemIDs = result["itemIds"]?.arrayValue?.compactMap(\.intValue) ?? []
+            self.lastGenerationUniqueKeys = result["selections"]?.arrayValue?.compactMap { $0["uniqueKey"]?.stringValue } ?? []
             guard !self.generationValues.isEmpty else { return }
-            let groupName = self.snapshot.groups.first(where: { $0.id == self.selectedGroupID })?.name ?? "全部素材库"
+            let groupName = self.useMixedGroups
+                ? activeGroupIDs.compactMap { id in self.snapshot.groups.first(where: { $0.id == id })?.name }.joined(separator: " + ")
+                : self.snapshot.groups.first(where: { $0.id == self.selectedGroupID })?.name ?? "全部素材库"
             var historyPayload: [String: JSONValue] = [
                 "sourceLabel": .string(groupName),
                 "countRequested": .number(Double(self.generationCount)),
@@ -165,17 +239,30 @@ public final class WorkspaceStore: ObservableObject {
                 "result": .string(self.formattedGenerationResult),
                 "resultItemIds": .array(result["itemIds"]?.arrayValue ?? []),
                 "favorite": .bool(false),
+                "resultMeta": result["meta"] ?? .object([:]),
                 "ruleSnapshot": .object([
                     "countRequested": .number(Double(self.generationCount)),
                     "allowRepeat": .bool(self.allowRepeat),
                     "includeIndex": .bool(self.generationIncludeIndex),
                     "outputFormat": .string(self.generationOutputFormat),
+                    "outputTemplate": .string(self.generationOutputTemplate),
+                    "useMixedGroups": .bool(self.useMixedGroups),
+                    "activeMixedGroupIds": .array(activeGroupIDs.map { .number(Double($0)) }),
+                    "groupRatios": rule["groupRatios"] ?? .object([:]),
                     "randomSeed": .string(self.randomSeed),
+                    "randomWeightMode": .string(self.randomWeightMode),
+                    "randomFairnessMode": .string(self.randomFairnessMode),
+                    "randomFairnessConfig": rule["fairness"] ?? .object([:]),
+                    "randomTagFilter": .string(self.randomTagFilter),
+                    "randomTypeFilter": .string(self.randomTypeFilter),
+                    "recentHistoryExcludeCount": .number(Double(self.recentHistoryExcludeCount)),
+                    "excludePreviousResult": .bool(self.excludePreviousResult),
+                    "randomExcludeScope": .string(self.randomExcludeScope),
                     "label": .string("Apple 原生生成"),
                     "summary": .string("\(self.generationCount) 项"),
                 ]),
             ]
-            if let groupID = self.selectedGroupID { historyPayload["groupId"] = .number(Double(groupID)) }
+            if !self.useMixedGroups, let groupID = self.selectedGroupID { historyPayload["groupId"] = .number(Double(groupID)) }
             let saved = try await self.client.call(.save_generation_history, payload: .object(historyPayload))
             if let data = saved["data"] {
                 self.snapshot = WorkspaceSnapshot(data)
@@ -188,6 +275,7 @@ public final class WorkspaceStore: ObservableObject {
         generationCount = preset.countRequested
         allowRepeat = preset.allowRepeat
         generationOutputFormat = preset.outputFormat
+        generationOutputTemplate = preset.outputTemplate
         generationIncludeIndex = preset.includeIndex
     }
 
@@ -199,7 +287,7 @@ public final class WorkspaceStore: ObservableObject {
             "countRequested": .number(Double(generationCount)),
             "allowRepeat": .bool(allowRepeat),
             "outputFormat": .string(generationOutputFormat),
-            "outputTemplate": .string(""),
+            "outputTemplate": .string(generationOutputTemplate),
             "includeIndex": .bool(generationIncludeIndex),
             "sourceScope": .null,
         ]
@@ -672,6 +760,9 @@ public final class WorkspaceStore: ObservableObject {
     public func loadImports() async {
         await perform {
             self.importSessions = try await self.fetchImports()
+            if let result = try? await self.client.call(.load_config_templates) {
+                self.installConfigTemplates(result)
+            }
         }
     }
 
@@ -683,9 +774,7 @@ public final class WorkspaceStore: ObservableObject {
 
     public func importDocument(text: String, sourceData: Data, fileName: String, sourceType: String) async {
         guard let groupID = selectedGroupID else { return }
-        let lines = text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        let lines = preparedImportSegments(text)
         guard !lines.isEmpty else {
             errorMessage = "文件中没有可导入的文本"
             return
@@ -699,6 +788,9 @@ public final class WorkspaceStore: ObservableObject {
             }
             let sessionKey = "apple-\(UUID().uuidString.lowercased())"
             let digest = SHA256.hash(data: sourceData).map { String(format: "%02x", $0) }.joined()
+            var importConfig = self.activeImportTemplate?.config ?? [:]
+            importConfig["source"] = .string("apple-native")
+            importConfig["templateId"] = self.activeImportTemplate.map { .number(Double($0.id)) } ?? .null
             let session = try await self.client.call(.create_import_session, payload: .object([
                 "sessionKey": .string(sessionKey),
                 "targetGroupId": .number(Double(groupID)),
@@ -709,7 +801,7 @@ public final class WorkspaceStore: ObservableObject {
                 "sourceFileHash": .string(digest),
                 "totalCount": .number(Double(lines.count)),
                 "estimatedBytes": .number(Double(text.utf8.count)),
-                "config": .object(["source": .string("apple-native"), "lineMode": .bool(true)]),
+                "config": .object(importConfig),
                 "targetPolicy": .object(["defaultGroupId": .number(Double(groupID))]),
                 "checkpoint": .object([:]),
             ]))
@@ -728,6 +820,7 @@ public final class WorkspaceStore: ObservableObject {
                         "source": .string("apple-native"),
                         "sourceFileName": .string(fileName),
                         "lineNumber": .number(Double(index + 1)),
+                        "templateName": self.activeImportTemplate.map { .string($0.name) } ?? .null,
                     ]),
                     "originalSize": .number(Double(line.utf8.count)),
                     "compressedSize": .number(Double(line.utf8.count)),
@@ -1059,6 +1152,111 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
+    public func loadConfigTemplates() async {
+        await perform {
+            let result = try await self.client.call(.load_config_templates)
+            self.installConfigTemplates(result)
+        }
+    }
+
+    public func saveCurrentConfigTemplate(
+        type: String,
+        name: String,
+        description: String,
+        configuration: [String: JSONValue]? = nil
+    ) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        await perform {
+            let config: JSONValue
+            let sourceGroupID: JSONValue
+            switch type {
+            case "display":
+                guard let group = self.snapshot.groups.first(where: { $0.id == self.selectedGroupID }) else {
+                    throw WorkspaceOperationError("请先选择要保存展示配置的素材库")
+                }
+                config = .object(group.displayConfig)
+                sourceGroupID = .number(Double(group.id))
+            case "import":
+                config = .object(configuration ?? [
+                    "splitOptions": .object([
+                        "mode": .string("auto"), "separator": .string("---"), "minChars": .number(0),
+                        "maxChars": .number(2_000), "smartMode": .string("balanced"), "sourceType": .string("text"),
+                    ]),
+                    "renderScale": .number(1.55), "imageOutputFormat": .string("image/webp"),
+                    "imageQuality": .number(0.9), "autoSliceHeight": .number(720),
+                    "skipBlankSlices": .bool(true), "trimBlankMargins": .bool(true),
+                    "titleTemplate": .string("{文件名}-第{页码}页-{类型}{序号}"), "version": .number(1),
+                    "selectedTargetGroupId": self.selectedGroupID.map { .number(Double($0)) } ?? .null,
+                ])
+                sourceGroupID = self.selectedGroupID.map { .number(Double($0)) } ?? .null
+            default:
+                config = .object(self.currentRandomTemplateConfig())
+                sourceGroupID = self.selectedGroupID.map { .number(Double($0)) } ?? .null
+            }
+            let result = try await self.client.call(.save_config_template, payload: .object([
+                "templateType": .string(type), "name": .string(trimmed),
+                "description": description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .null : .string(description),
+                "config": config, "sourceGroupId": sourceGroupID,
+            ]))
+            self.configTemplates = (result["templates"]?.arrayValue ?? []).map(ConfigTemplate.init)
+        }
+    }
+
+    public func clearActiveImportTemplate() {
+        activeImportTemplate = nil
+        UserDefaults.standard.removeObject(forKey: activeImportTemplateDefaultsKey)
+    }
+
+    public func copyConfigTemplate(_ template: ConfigTemplate) async {
+        await perform {
+            let result = try await self.client.call(.copy_config_template, payload: .object(["id": .number(Double(template.id))]))
+            self.configTemplates = (result["templates"]?.arrayValue ?? []).map(ConfigTemplate.init)
+        }
+    }
+
+    public func deleteConfigTemplate(_ template: ConfigTemplate) async {
+        await perform {
+            let result = try await self.client.call(.delete_config_template, payload: .object(["id": .number(Double(template.id))]))
+            self.configTemplates = (result["templates"]?.arrayValue ?? []).map(ConfigTemplate.init)
+            if self.activeImportTemplate?.id == template.id { self.clearActiveImportTemplate() }
+        }
+    }
+
+    public func applyConfigTemplate(_ template: ConfigTemplate, targetGroupID: Int?) async {
+        await perform {
+            let result = try await self.client.call(.apply_config_template, payload: .object([
+                "id": .number(Double(template.id)),
+                "targetGroupId": targetGroupID.map { .number(Double($0)) } ?? .null,
+                "groupId": self.selectedGroupID.map { .number(Double($0)) } ?? .null,
+            ]))
+            if let data = result["data"] {
+                self.snapshot = WorkspaceSnapshot(data)
+                self.selectedGroupID = self.snapshot.activeGroupID
+            }
+            switch template.templateType {
+            case "random":
+                self.applyRandomTemplateConfig(template.config)
+                if !self.useMixedGroups,
+                   let configuredID = template.config["groupId"]?.intValue,
+                   self.snapshot.groups.contains(where: { $0.id == configuredID }) {
+                    try await self.reload(groupID: configuredID)
+                }
+                self.selectedSection = .generator
+            case "import":
+                self.activeImportTemplate = template
+                UserDefaults.standard.set(template.id, forKey: self.activeImportTemplateDefaultsKey)
+                if let configuredID = template.config["selectedTargetGroupId"]?.intValue,
+                   self.snapshot.groups.contains(where: { $0.id == configuredID }) {
+                    try await self.reload(groupID: configuredID)
+                }
+                self.selectedSection = .imports
+            default:
+                if let targetGroupID { try await self.reload(groupID: targetGroupID) }
+            }
+        }
+    }
+
     public func restoreRecycleEntry(_ entry: RecycleEntry) async {
         await perform {
             var payload: [String: JSONValue] = [
@@ -1163,6 +1361,116 @@ public final class WorkspaceStore: ObservableObject {
         ]
         if let selectedGroupID { payload["selectedGroupId"] = .number(Double(selectedGroupID)) }
         return .object(payload)
+    }
+
+    private func currentRandomTemplateConfig() -> [String: JSONValue] {
+        let ratios = Dictionary(uniqueKeysWithValues: randomGroupRatios.map { (String($0.key), JSONValue.number($0.value)) })
+        return [
+            "version": .number(1), "countRequested": .number(Double(generationCount)),
+            "allowRepeat": .bool(allowRepeat), "includeIndex": .bool(generationIncludeIndex),
+            "outputFormat": .string(generationOutputFormat), "outputTemplate": .string(generationOutputTemplate),
+            "useMixedGroups": .bool(useMixedGroups), "groupRatios": .object(ratios),
+            "randomSeed": .string(randomSeed), "randomWeightMode": .string(randomWeightMode),
+            "randomFairnessMode": .string(randomFairnessMode),
+            "randomFairnessConfig": .object([
+                "mode": .string(randomFairnessMode), "cooldownRounds": .number(Double(randomCooldownRounds)),
+                "recentPenalty": .number(randomRecentPenalty), "pityAfterMisses": .number(Double(randomPityAfterMisses)),
+                "longMissedBoost": .number(randomLongMissedBoost), "maxBoost": .number(randomMaxBoost),
+            ]),
+            "randomTagFilter": .string(randomTagFilter), "randomTypeFilter": .string(randomTypeFilter),
+            "recentHistoryExcludeCount": .number(Double(recentHistoryExcludeCount)),
+            "excludePreviousResult": .bool(excludePreviousResult), "randomExcludeScope": .string(randomExcludeScope),
+            "activeMixedGroupIds": .array(selectedMixedGroupIDs.sorted().map { .number(Double($0)) }),
+            "groupId": selectedGroupID.map { .number(Double($0)) } ?? .null,
+        ]
+    }
+
+    private func preparedImportSegments(_ text: String) -> [String] {
+        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let split = activeImportTemplate?.config.object("splitOptions") ?? [:]
+        let mode = split.string("mode", default: "auto")
+        let raw: [String]
+        switch mode {
+        case "blank":
+            raw = normalized.components(separatedBy: "\n\n")
+        case "separator":
+            let separator = split.string("separator", default: "---")
+            raw = separator.isEmpty ? normalized.components(separatedBy: .newlines) : normalized.components(separatedBy: separator)
+        case "page":
+            raw = normalized.components(separatedBy: "\u{000C}")
+        case "heading":
+            var sections: [String] = []
+            var current: [String] = []
+            for line in normalized.components(separatedBy: .newlines) {
+                if line.trimmingCharacters(in: .whitespaces).hasPrefix("#"), !current.isEmpty {
+                    sections.append(current.joined(separator: "\n"))
+                    current = []
+                }
+                current.append(line)
+            }
+            if !current.isEmpty { sections.append(current.joined(separator: "\n")) }
+            raw = sections
+        case "fixed":
+            let maximum = max(1, split.int("maxChars", default: 2_000))
+            var chunks: [String] = []
+            var start = normalized.startIndex
+            while start < normalized.endIndex {
+                let end = normalized.index(start, offsetBy: maximum, limitedBy: normalized.endIndex) ?? normalized.endIndex
+                chunks.append(String(normalized[start..<end]))
+                start = end
+            }
+            raw = chunks
+        default:
+            raw = normalized.components(separatedBy: .newlines)
+        }
+        let minimum = max(0, split.int("minChars"))
+        return raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0.count >= minimum }
+    }
+
+    private func applyRandomTemplateConfig(_ config: [String: JSONValue]) {
+        generationCount = min(10_000, max(1, config.int("countRequested", default: generationCount)))
+        allowRepeat = config.bool("allowRepeat", default: allowRepeat)
+        generationIncludeIndex = config.bool("includeIndex", default: generationIncludeIndex)
+        let outputFormat = config.string("outputFormat", default: generationOutputFormat)
+        if ["lines", "comma", "space", "tab", "table", "template"].contains(outputFormat) { generationOutputFormat = outputFormat }
+        generationOutputTemplate = config.string("outputTemplate", default: generationOutputTemplate)
+        useMixedGroups = config.bool("useMixedGroups", default: useMixedGroups)
+        randomSeed = config.string("randomSeed")
+        let weightMode = config.string("randomWeightMode", default: randomWeightMode)
+        if ["item", "equal", "groupRatio"].contains(weightMode) { randomWeightMode = weightMode }
+        let fairness = config.object("randomFairnessConfig")
+        let fairnessMode = config.string("randomFairnessMode", default: fairness.string("mode", default: randomFairnessMode))
+        if ["off", "cooldown", "decay", "pity", "balanced"].contains(fairnessMode) { randomFairnessMode = fairnessMode }
+        randomCooldownRounds = min(200, max(0, fairness.int("cooldownRounds", default: randomCooldownRounds)))
+        randomRecentPenalty = min(0.95, max(0, fairness.double("recentPenalty", default: randomRecentPenalty)))
+        randomPityAfterMisses = min(10_000, max(1, fairness.int("pityAfterMisses", default: randomPityAfterMisses)))
+        randomLongMissedBoost = min(10, max(0, fairness.double("longMissedBoost", default: randomLongMissedBoost)))
+        randomMaxBoost = min(100, max(1, fairness.double("maxBoost", default: randomMaxBoost)))
+        randomTagFilter = config.string("randomTagFilter")
+        let typeFilter = config.string("randomTypeFilter")
+        randomTypeFilter = ["text", "image", "gallery", "mixed"].contains(typeFilter) ? typeFilter : ""
+        recentHistoryExcludeCount = min(50, max(0, config.int("recentHistoryExcludeCount")))
+        excludePreviousResult = config.bool("excludePreviousResult")
+        let excludeScope = config.string("randomExcludeScope", default: randomExcludeScope)
+        if ["itemId", "uniqueKey", "both"].contains(excludeScope) { randomExcludeScope = excludeScope }
+        let knownIDs = Set(snapshot.groups.map(\.id))
+        let configuredGroupIDs = config.array("activeMixedGroupIds").compactMap(\.intValue).filter(knownIDs.contains)
+        let ratioGroupIDs = config.object("groupRatios").keys.compactMap(Int.init).filter(knownIDs.contains)
+        selectedMixedGroupIDs = Set(configuredGroupIDs.isEmpty ? ratioGroupIDs : configuredGroupIDs)
+        randomGroupRatios = Dictionary(uniqueKeysWithValues: config.object("groupRatios").compactMap { key, value in
+            guard let id = Int(key), knownIDs.contains(id), let ratio = value.doubleValue, ratio > 0 else { return nil }
+            return (id, ratio)
+        })
+    }
+
+    private func installConfigTemplates(_ value: JSONValue) {
+        configTemplates = (value.arrayValue ?? value["templates"]?.arrayValue ?? []).map(ConfigTemplate.init)
+        let activeID = UserDefaults.standard.integer(forKey: activeImportTemplateDefaultsKey)
+        activeImportTemplate = configTemplates.first { $0.id == activeID && $0.templateType == "import" }
+        if activeID != 0, activeImportTemplate == nil {
+            UserDefaults.standard.removeObject(forKey: activeImportTemplateDefaultsKey)
+        }
     }
 
     private func refreshTagCenter() async throws {

@@ -51,6 +51,12 @@ for (const command of ['create_material_category', 'rename_material_category', '
 for (const command of ['load_analytics_report', 'load_random_stats', 'clear_random_stats']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 分析或公平性统计缺少后端能力：${command}`)
 }
+for (const command of ['load_config_templates', 'save_config_template', 'copy_config_template', 'delete_config_template', 'apply_config_template']) {
+  if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 配置模板缺少后端能力：${command}`)
+}
+for (const required of ['ConfigTemplateCenterSheet', 'selectedMixedGroupIDs', 'randomFairnessMode', 'recentHistoryExcludeCount', 'preparedImportSegments']) {
+  if (!swiftSource.includes(required)) throw new Error(`Apple 高级生成或模板体验缺少：${required}`)
+}
 for (const required of ['import Charts', 'AnalyticsDashboardSheet', 'RandomFairnessView']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 原生分析视图缺少：${required}`)
 }

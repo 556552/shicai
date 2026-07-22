@@ -162,6 +162,35 @@ final class JSONValueTests: XCTestCase {
         XCTAssertEqual(row.weight, 1.5, accuracy: 0.001)
     }
 
+    func testAdvancedGenerationAndConfigTemplateProjection() {
+        let group = MaterialGroup(.object([
+            "id": .number(4), "name": .string("活动素材"), "categoryId": .number(2),
+            "displayConfig": .object(["defaultMode": .string("cards")]),
+            "itemCount": .number(30), "enabledCount": .number(28),
+        ]))
+        XCTAssertEqual(group.categoryID, 2)
+        XCTAssertEqual(group.displayConfig.string("defaultMode"), "cards")
+
+        let preset = GenerationPreset(.object([
+            "id": .number(6), "name": .string("会议抽取"), "countRequested": .number(5),
+            "outputFormat": .string("template"), "outputTemplate": .string("第{序号}项：{内容}"),
+        ]))
+        XCTAssertEqual(preset.outputTemplate, "第{序号}项：{内容}")
+
+        let template = ConfigTemplate(.object([
+            "id": .number(9), "templateType": .string("random"), "name": .string("均衡混合"),
+            "description": .string("用于跨库公平抽取"), "sourceGroupId": .number(4),
+            "config": .object([
+                "countRequested": .number(12), "randomFairnessMode": .string("balanced"),
+                "activeMixedGroupIds": .array([.number(4), .number(7)]),
+            ]),
+        ]))
+        XCTAssertEqual(template.templateType, "random")
+        XCTAssertEqual(template.sourceGroupID, 4)
+        XCTAssertEqual(template.config.int("countRequested"), 12)
+        XCTAssertEqual(template.config.array("activeMixedGroupIds").compactMap(\.intValue), [4, 7])
+    }
+
     func testCalendarMatchesFixedPillarGoldenVectors() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-pillars", withExtension: "json"))
         let fixture = try JSONDecoder().decode(FixedPillarFixture.self, from: Data(contentsOf: url))
