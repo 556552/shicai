@@ -5,6 +5,18 @@
   gap: 6px;
 }
 
+.material-category-parent-field {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.material-category-parent-field > small {
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  line-height: 1.2;
+}
+
 .material-category-row {
   grid-template-columns: 24px minmax(0, 1fr) auto;
 }

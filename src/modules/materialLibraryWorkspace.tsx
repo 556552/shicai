@@ -17,13 +17,20 @@ import {
   NativeTextField,
 } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
-import type { MaterialCategory, MaterialGroup } from './appSupport'
+import type { DbConfig, MaterialCategory, MaterialGroup } from './appSupport'
+import {
+  readMaterialCategoryParentPreference,
+  removeMaterialCategoryParentPreference,
+  resolveMaterialCategoryParentPreference,
+  writeMaterialCategoryParentPreference,
+} from './materialCategoryCreationPreference'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
 export type MaterialLibraryWorkspaceProps = {
   backgroundAssetTotalCount: number
   busy: boolean
   categories: MaterialCategory[]
+  dbConfig: DbConfig
   groups: MaterialGroup[]
   libraryMaterialTotalCount: number
   pageSize: number
@@ -48,6 +55,7 @@ export function MaterialLibraryWorkspace({
   backgroundAssetTotalCount,
   busy,
   categories,
+  dbConfig,
   groups,
   libraryMaterialTotalCount,
   pageSize,
@@ -82,8 +90,10 @@ export function MaterialLibraryWorkspace({
   const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null)
   const [renameGroupValue, setRenameGroupValue] = useState('')
   const [contextMenu, setContextMenu] = useState<{ group: MaterialGroup; x: number; y: number } | null>(null)
+  const newCategoryNameRef = useRef<HTMLInputElement | null>(null)
   const createGroupTriggerRef = useRef<HTMLButtonElement | null>(null)
   const createCategoryTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const rememberedCategoryParent = readMaterialCategoryParentPreference(dbConfig)
   const [pagination, setPagination] = useState({ key: `all:${pageSize}`, count: pageSize })
   const effectiveCategoryFilter = typeof categoryFilter === 'number' && !categories.some((category) => category.id === categoryFilter)
     ? 'all'
@@ -98,6 +108,11 @@ export function MaterialLibraryWorkspace({
     () => new Map(categories.map((category) => [category.id, materialCategoryPath(categories, category.id)])),
     [categories],
   )
+  const rememberedCategoryParentId = resolveMaterialCategoryParentPreference(rememberedCategoryParent, categories)
+  const effectiveNewCategoryParentId = newCategoryParentId !== null
+    && categories.some((category) => category.id === newCategoryParentId)
+    ? newCategoryParentId
+    : null
   const expandedCategoryIds = useMemo(
     () => new Set(categories.filter((category) => !collapsedCategoryIds.has(category.id)).map((category) => category.id)),
     [categories, collapsedCategoryIds],
@@ -129,7 +144,6 @@ export function MaterialLibraryWorkspace({
   function closeCategoryCreation() {
     setCreatingCategory(false)
     setNewCategoryName('')
-    setNewCategoryParentId(null)
     window.requestAnimationFrame(() => createCategoryTriggerRef.current?.focus())
   }
 
@@ -161,14 +175,39 @@ export function MaterialLibraryWorkspace({
   async function createCategory() {
     const name = newCategoryName.trim()
     if (!name) return
-    const categoryId = await onCreateCategory(name, newCategoryParentId)
+    const parentId = effectiveNewCategoryParentId
+    const categoryId = await onCreateCategory(name, parentId)
     if (categoryId === null) return
-    closeCategoryCreation()
+    writeMaterialCategoryParentPreference(dbConfig, parentId, categories)
+    setNewCategoryName('')
+    setNewCategoryParentId(parentId)
+    const expandedAncestors = new Set<number>()
+    let ancestorId = parentId
+    while (ancestorId !== null && !expandedAncestors.has(ancestorId)) {
+      expandedAncestors.add(ancestorId)
+      ancestorId = categories.find((category) => category.id === ancestorId)?.parentId ?? null
+    }
+    setCollapsedCategoryIds((current) => {
+      const next = new Set(current)
+      expandedAncestors.forEach((id) => next.delete(id))
+      return next
+    })
     showCategory(categoryId)
+    window.requestAnimationFrame(() => newCategoryNameRef.current?.focus())
   }
 
-  function startCategoryCreation(parentId: number | null) {
-    setNewCategoryParentId(parentId)
+  function startCategoryCreation(parentId?: number | null) {
+    const selectedCategory = typeof effectiveCategoryFilter === 'number'
+      ? categories.find((category) => category.id === effectiveCategoryFilter)
+      : null
+    let defaultParentId = rememberedCategoryParentId
+    if (rememberedCategoryParent && defaultParentId === undefined) {
+      removeMaterialCategoryParentPreference(dbConfig)
+    } else if (rememberedCategoryParent && defaultParentId !== rememberedCategoryParent.parentId) {
+      writeMaterialCategoryParentPreference(dbConfig, defaultParentId ?? null, categories)
+    }
+    if (defaultParentId === undefined) defaultParentId = selectedCategory?.parentId ?? null
+    setNewCategoryParentId(parentId === undefined ? defaultParentId : parentId)
     setCreatingCategory(true)
   }
 
@@ -337,7 +376,7 @@ export function MaterialLibraryWorkspace({
                 aria-expanded={creatingCategory}
                 onClick={() => {
                   if (creatingCategory) closeCategoryCreation()
-                  else startCategoryCreation(null)
+                  else startCategoryCreation()
                 }}
                 disabled={!statusOk || busy}
               >
@@ -349,6 +388,7 @@ export function MaterialLibraryWorkspace({
             <div className="material-category-create">
               <span className="material-category-create-fields">
                 <NativeTextField
+                  ref={newCategoryNameRef}
                   value={newCategoryName}
                   onChange={(event) => setNewCategoryName(event.target.value)}
                   onKeyDown={(event) => {
@@ -360,18 +400,21 @@ export function MaterialLibraryWorkspace({
                   disabled={!statusOk || busy}
                   autoFocus
                 />
-                <NativeMenu
-                  value={newCategoryParentId ?? 'root'}
-                  onChange={(event) => setNewCategoryParentId(event.target.value === 'root' ? null : Number(event.target.value))}
-                  aria-label="新分类父级"
-                  title="选择父分类"
-                  disabled={!statusOk || busy}
-                >
-                  <option value="root">根分类</option>
-                  {categories.map((category) => (
-                    <option value={category.id} key={category.id}>{materialCategoryPath(categories, category.id)}</option>
-                  ))}
-                </NativeMenu>
+                <label className="material-category-parent-field">
+                  <small>{rememberedCategoryParent && rememberedCategoryParentId === effectiveNewCategoryParentId ? '上次目录' : '保存目录'}</small>
+                  <NativeMenu
+                    value={effectiveNewCategoryParentId ?? 'root'}
+                    onChange={(event) => setNewCategoryParentId(event.target.value === 'root' ? null : Number(event.target.value))}
+                    aria-label="新分类保存目录"
+                    title={`保存到：${effectiveNewCategoryParentId === null ? '根分类' : categoryPaths.get(effectiveNewCategoryParentId) ?? '根分类'}`}
+                    disabled={!statusOk || busy}
+                  >
+                    <option value="root">根分类</option>
+                    {categories.map((category) => (
+                      <option value={category.id} key={category.id}>{materialCategoryPath(categories, category.id)}</option>
+                    ))}
+                  </NativeMenu>
+                </label>
               </span>
               <NativeButton
                 className="native-icon-action primary compact"

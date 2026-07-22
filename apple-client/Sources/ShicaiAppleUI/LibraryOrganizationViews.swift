@@ -68,7 +68,10 @@ struct LibraryOrganizerSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button("新建分类", systemImage: "folder.badge.plus") {
-                        newCategoryParentID = nil
+                        newCategoryParentID = MaterialCategoryCreationPreference.rememberedParentID(
+                            scope: preferenceScope,
+                            categories: store.snapshot.categories
+                        )
                         showingNewCategory = true
                     }
                 }
@@ -96,6 +99,13 @@ struct LibraryOrganizerSheet: View {
         guard let id else { return "未分类" }
         return store.categoryPath(id)
     }
+
+    private var preferenceScope: String {
+        MaterialCategoryCreationPreference.dataSourceScope(
+            serviceURL: UserDefaults.standard.string(forKey: "apple.serviceURL") ?? "",
+            database: store.snapshot.database
+        )
+    }
 }
 
 private struct CategoryEditorSheet: View {
@@ -104,6 +114,7 @@ private struct CategoryEditorSheet: View {
     let category: MaterialCategory?
     @State private var name: String
     @State private var parentID: Int?
+    @FocusState private var nameFocused: Bool
 
     init(category: MaterialCategory?, initialParentID: Int? = nil) {
         self.category = category
@@ -119,20 +130,30 @@ private struct CategoryEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("分类名称", text: $name)
-                Picker("父分类", selection: $parentID) {
-                    Text("根分类").tag(nil as Int?)
-                    ForEach(store.snapshot.categories.filter { !invalidParentIDs.contains($0.id) }) { candidate in
-                        Text(store.categoryPath(candidate.id)).tag(Optional(candidate.id))
+                Section("分类") {
+                    TextField("分类名称", text: $name)
+                        .focused($nameFocused)
+                }
+                Section("保存目录") {
+                    Picker("父分类", selection: $parentID) {
+                        Text("根分类").tag(nil as Int?)
+                        ForEach(store.snapshot.categories.filter { !invalidParentIDs.contains($0.id) }) { candidate in
+                            Text(store.categoryPath(candidate.id)).tag(Optional(candidate.id))
+                        }
+                    }
+                    if category == nil {
+                        Text("保存成功后保留这个目录，可继续输入下一个同级分类。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
                 .formStyle(.grouped)
                 .navigationTitle(category == nil ? "新建分类" : "重命名分类")
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button(category == nil ? "完成" : "取消") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("保存") {
+                        Button(category == nil ? "保存并继续" : "保存") {
                             Task {
                                 if let category {
                                     if name.trimmingCharacters(in: .whitespacesAndNewlines) != category.name {
@@ -141,16 +162,32 @@ private struct CategoryEditorSheet: View {
                                     if parentID != category.parentID {
                                         await store.moveMaterialCategory(category, parentID: parentID)
                                     }
+                                    dismiss()
                                 } else {
-                                    await store.createMaterialCategory(name: name, parentID: parentID)
+                                    guard await store.createMaterialCategory(name: name, parentID: parentID) else { return }
+                                    MaterialCategoryCreationPreference.save(
+                                        parentID: parentID,
+                                        scope: preferenceScope,
+                                        categories: store.snapshot.categories
+                                    )
+                                    name = ""
+                                    nameFocused = true
                                 }
-                                dismiss()
                             }
                         }
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (name == category?.name && parentID == category?.parentID))
+                        .disabled(store.isBusy || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (name == category?.name && parentID == category?.parentID))
                     }
                 }
-        }.libraryOrganizationFrame(minWidth: 400, minHeight: 200)
+        }
+        .onAppear { nameFocused = true }
+        .libraryOrganizationFrame(minWidth: 400, minHeight: 260)
+    }
+
+    private var preferenceScope: String {
+        MaterialCategoryCreationPreference.dataSourceScope(
+            serviceURL: UserDefaults.standard.string(forKey: "apple.serviceURL") ?? "",
+            database: store.snapshot.database
+        )
     }
 }
 

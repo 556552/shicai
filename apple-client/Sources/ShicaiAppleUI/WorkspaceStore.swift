@@ -434,13 +434,15 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
-    public func createMaterialCategory(name: String, parentID: Int? = nil) async {
+    @discardableResult
+    public func createMaterialCategory(name: String, parentID: Int? = nil) async -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
         await mutatePreservingSelectedGroup(.create_material_category, payload: .object([
             "name": .string(trimmed),
             "parentId": parentID.map { .number(Double($0)) } ?? .null,
         ]))
+        return errorMessage.isEmpty
     }
 
     public func renameMaterialCategory(_ category: MaterialCategory, name: String) async {

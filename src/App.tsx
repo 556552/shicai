@@ -3219,7 +3219,7 @@ function App() {
     })
   }
   function handleComplexTextPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    void pasteRichTextAtSelection(event, { currentValue: complexText, imagePrefix: 'pasted-image', targetRef: complexTextAreaRef, update: setComplexText, onNotice: setNotice })
+    void pasteRichTextAtSelection(event, { currentValue: complexText, imagePrefix: 'pasted-image', targetRef: complexTextAreaRef, update: setComplexText, onImages: addComplexImages, onNotice: setNotice })
   }
   function closeComplexMaterialEditor() {
     setComplexEditorItem(null)
@@ -3442,7 +3442,7 @@ function App() {
     setNotice(`已粘贴 ${files.length} 张图片`)
   }
   function handleComplexEditorTextPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    void pasteRichTextAtSelection(event, { currentValue: complexEditorText, imagePrefix: 'pasted-edit-image', targetRef: complexEditorTextAreaRef, update: setComplexEditorText, onNotice: setNotice })
+    void pasteRichTextAtSelection(event, { currentValue: complexEditorText, imagePrefix: 'pasted-edit-image', targetRef: complexEditorTextAreaRef, update: setComplexEditorText, onImages: addComplexEditorImages, onNotice: setNotice })
   }
   async function saveComplexMaterialEditor() {
     if (!complexEditorItem) return
@@ -6317,6 +6317,7 @@ function App() {
                   backgroundAssetTotalCount={backgroundAssetTotalCount}
                   busy={busy}
                   categories={data?.categories ?? []}
+                  dbConfig={data?.dbConfig ?? dbConfig}
                   groups={materialLibraryGroups}
                   libraryMaterialTotalCount={libraryMaterialTotalCount}
                   pageSize={MATERIAL_LIBRARY_PAGE_SIZE}
