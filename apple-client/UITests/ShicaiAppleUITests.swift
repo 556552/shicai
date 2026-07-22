@@ -42,6 +42,8 @@ final class ShicaiAppleUITests: XCTestCase {
         XCTAssertTrue(management.waitForExistence(timeout: 10))
         management.tap()
         XCTAssertTrue(app.descendants(matching: .any)["选择素材"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["素材库分类"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["标签与自动规则"].exists)
     }
 
     func testQuoteAndMemoryManagementAreReachable() {

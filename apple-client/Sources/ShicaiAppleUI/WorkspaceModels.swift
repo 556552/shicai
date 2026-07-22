@@ -45,6 +45,7 @@ public enum WorkspaceSection: String, CaseIterable, Identifiable, Sendable {
 public struct MaterialGroup: Identifiable, Hashable, Sendable {
     public let id: Int
     public let name: String
+    public let categoryID: Int?
     public let itemCount: Int
     public let enabledCount: Int
 
@@ -52,8 +53,26 @@ public struct MaterialGroup: Identifiable, Hashable, Sendable {
         let source = value.objectValue ?? [:]
         id = source.int("id")
         name = source.string("name", default: "未命名素材库")
+        categoryID = source["categoryId"]?.intValue
         itemCount = source.int("itemCount")
         enabledCount = source.int("enabledCount", default: itemCount)
+    }
+}
+
+public struct MaterialCategory: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let name: String
+    public let sortOrder: Int
+    public let groupCount: Int
+    public let itemCount: Int
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        name = source.string("name", default: "未命名分类")
+        sortOrder = source.int("sortOrder")
+        groupCount = source.int("groupCount")
+        itemCount = source.int("itemCount")
     }
 }
 
@@ -531,9 +550,58 @@ public struct MediaConsistencyReport: Sendable {
     }
 }
 
+public struct TagCenterEntry: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let name: String
+    public let color: String
+    public let groupName: String
+    public let materialCount: Int
+    public let quoteCount: Int
+    public let materialGroupCount: Int
+    public let quoteGroupCount: Int
+    public let totalCount: Int
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        name = source.string("name")
+        color = source.string("color")
+        groupName = source.string("groupName")
+        materialCount = source.int("materialCount")
+        quoteCount = source.int("quoteCount")
+        materialGroupCount = source.int("materialGroupCount")
+        quoteGroupCount = source.int("quoteGroupCount")
+        totalCount = source.int("totalCount", default: materialCount + quoteCount)
+    }
+}
+
+public struct AutoTagRule: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let name: String
+    public let sourceType: String
+    public let matchMode: String
+    public let pattern: String
+    public let targetTags: [String]
+    public let enabled: Bool
+    public let priority: Int
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        name = source.string("name", default: "未命名规则")
+        sourceType = source.string("sourceType", default: "all")
+        matchMode = source.string("matchMode", default: "contains")
+        pattern = source.string("pattern")
+        targetTags = source.array("targetTags").compactMap(\.stringValue)
+        enabled = source.bool("enabled", default: true)
+        priority = source.int("priority", default: 100)
+    }
+}
+
 public struct WorkspaceSnapshot: Sendable {
     public var statusMessage = ""
     public var settings: [String: JSONValue] = [:]
+    public var categories: [MaterialCategory] = []
     public var groups: [MaterialGroup] = []
     public var activeGroupID: Int?
     public var materials: [MaterialItem] = []
@@ -554,6 +622,7 @@ public struct WorkspaceSnapshot: Sendable {
         let source = value.objectValue ?? [:]
         statusMessage = source.object("status").string("message")
         settings = source.object("settings")
+        categories = source.array("categories").map(MaterialCategory.init)
         groups = source.array("groups").map(MaterialGroup.init)
         activeGroupID = source["activeGroupId"]?.intValue
         materials = source.array("items").map(MaterialItem.init)

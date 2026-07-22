@@ -45,6 +45,9 @@ for (const required of ['restoreBackupArchive', 'api/restore_backup_zip', 'prepa
 for (const command of ['load_history_detail', 'clear_history', 'load_access_audit', 'revoke_access_sessions', 'save_access_mode', 'run_media_consistency_check', 'load_operation_journal', 'undo_operation']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 历史或数据治理缺少后端能力：${command}`)
 }
+for (const command of ['create_material_category', 'rename_material_category', 'delete_material_category', 'assign_groups_to_category', 'load_tag_center', 'rename_tag', 'merge_tags', 'delete_tag', 'update_tag_meta', 'cleanup_unused_tags', 'list_auto_tag_rules', 'save_auto_tag_rule', 'delete_auto_tag_rule', 'apply_auto_tag_rules']) {
+  if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 分类、标签或自动规则缺少后端能力：${command}`)
+}
 if (swiftSource.includes('standardOutput = Pipe()') || swiftSource.includes('standardError = Pipe()')) {
   throw new Error('Apple sidecar 不得把日志写入无人消费的 Pipe')
 }

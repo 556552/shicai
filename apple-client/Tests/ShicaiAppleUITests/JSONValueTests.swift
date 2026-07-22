@@ -111,6 +111,31 @@ final class JSONValueTests: XCTestCase {
         XCTAssertEqual(audit.lockedSourceCount, 1)
     }
 
+    func testLibraryCategoryAndTagProjection() {
+        let category = MaterialCategory(.object([
+            "id": .number(5), "name": .string("工作"), "sortOrder": .number(1),
+            "groupCount": .number(3), "itemCount": .number(80),
+        ]))
+        XCTAssertEqual(category.name, "工作")
+        XCTAssertEqual(category.itemCount, 80)
+
+        let tag = TagCenterEntry(.object([
+            "id": .number(9), "name": .string("重点"), "color": .string("#ff3b30"),
+            "groupName": .string("状态"), "materialCount": .number(12), "quoteCount": .number(4),
+            "materialGroupCount": .number(2), "quoteGroupCount": .number(1), "totalCount": .number(16),
+        ]))
+        XCTAssertEqual(tag.totalCount, 16)
+        XCTAssertEqual(tag.groupName, "状态")
+
+        let rule = AutoTagRule(.object([
+            "id": .number(3), "name": .string("紧急事项"), "sourceType": .string("all"),
+            "matchMode": .string("contains"), "pattern": .string("紧急"),
+            "targetTags": .array([.string("重点"), .string("待办")]), "enabled": .bool(true), "priority": .number(20),
+        ]))
+        XCTAssertEqual(rule.targetTags, ["重点", "待办"])
+        XCTAssertTrue(rule.enabled)
+    }
+
     func testCalendarMatchesFixedPillarGoldenVectors() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-pillars", withExtension: "json"))
         let fixture = try JSONDecoder().decode(FixedPillarFixture.self, from: Data(contentsOf: url))

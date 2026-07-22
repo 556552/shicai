@@ -288,6 +288,8 @@ private struct MaterialsView: View {
     @State private var showingBatchWeight = false
     @State private var showingBatchReplace = false
     @State private var confirmingBatchDelete = false
+    @State private var showingLibraryOrganizer = false
+    @State private var showingTagCenter = false
 
     private var selectedGroup: MaterialGroup? {
         store.snapshot.groups.first { $0.id == store.selectedGroupID }
@@ -370,6 +372,8 @@ private struct MaterialsView: View {
                         Button("新建素材库", systemImage: "folder.badge.plus") { showingAddGroup = true }
                         Button("管理当前素材库", systemImage: "folder") { managedGroup = selectedGroup }
                             .disabled(selectedGroup == nil)
+                        Button("素材库分类", systemImage: "folder.badge.gearshape") { showingLibraryOrganizer = true }
+                        Button("标签与自动规则", systemImage: "tag") { showingTagCenter = true }
                     }
                     Button("添加素材", systemImage: "plus") { showingAddItems = true }
                         .disabled(store.selectedGroupID == nil)
@@ -384,6 +388,8 @@ private struct MaterialsView: View {
         .sheet(isPresented: $showingBatchNewGroup) { BatchNewGroupSheet(ids: selectedItemIDs) }
         .sheet(isPresented: $showingBatchWeight) { BatchWeightSheet(ids: selectedItemIDs) }
         .sheet(isPresented: $showingBatchReplace) { BatchReplaceSheet(ids: selectedItemIDs) }
+        .sheet(isPresented: $showingLibraryOrganizer) { LibraryOrganizerSheet() }
+        .sheet(isPresented: $showingTagCenter) { TagCenterSheet() }
         .confirmationDialog("将 \(selectedItemIDs.count) 条素材移到回收站？", isPresented: $confirmingBatchDelete, titleVisibility: .visible) {
             Button("移到回收站", role: .destructive) { Task { await store.batchDeleteMaterials(selectedItemIDs); selectedItemIDs.removeAll() } }
             Button("取消", role: .cancel) {}
@@ -476,16 +482,25 @@ private struct AddGroupSheet: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var categoryID: Int?
 
     var body: some View {
         NavigationStack {
-            Form { TextField("素材库名称", text: $name) }
+            Form {
+                TextField("素材库名称", text: $name)
+                Picker("分类", selection: $categoryID) {
+                    Text("未分类").tag(nil as Int?)
+                    ForEach(store.snapshot.categories) { category in
+                        Text(category.name).tag(Optional(category.id))
+                    }
+                }
+            }
                 .formStyle(.grouped)
                 .navigationTitle("新建素材库")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("创建") { Task { await store.createGroup(name: name); dismiss() } }
+                        Button("创建") { Task { await store.createGroup(name: name, categoryID: categoryID); dismiss() } }
                             .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }

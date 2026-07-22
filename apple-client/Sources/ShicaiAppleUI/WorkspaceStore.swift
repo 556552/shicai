@@ -18,6 +18,9 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var operationJournal: [OperationJournalEntry] = []
     @Published public private(set) var accessAudit: AccessAuditState?
     @Published public private(set) var mediaConsistency: MediaConsistencyReport?
+    @Published public private(set) var tagEntries: [TagCenterEntry] = []
+    @Published public private(set) var tagTotal = 0
+    @Published public private(set) var autoTagRules: [AutoTagRule] = []
     @Published public private(set) var historyDetail: HistoryDetail?
     @Published public private(set) var historyAssetData: [Int: Data] = [:]
     @Published public private(set) var backupArchiveData: Data?
@@ -36,6 +39,8 @@ public final class WorkspaceStore: ObservableObject {
     @Published public var historySearch = ""
     @Published public var historyFavoriteOnly = false
     @Published public var historySortMode = "newest"
+    @Published public var tagSearch = ""
+    @Published public var tagSource = "all"
     @Published public var quoteSearch = ""
     @Published public var selectedQuoteGroupID: Int?
 
@@ -206,10 +211,38 @@ public final class WorkspaceStore: ObservableObject {
         await mutate(.delete_preset, payload: .object(payload))
     }
 
-    public func createGroup(name: String) async {
+    public func createGroup(name: String, categoryID: Int? = nil) async {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        await mutate(.create_group, payload: .object(["name": .string(trimmed), "categoryId": .null]))
+        await mutate(.create_group, payload: .object([
+            "name": .string(trimmed),
+            "categoryId": categoryID.map { .number(Double($0)) } ?? .null,
+        ]))
+    }
+
+    public func createMaterialCategory(name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        await mutatePreservingSelectedGroup(.create_material_category, payload: .object(["name": .string(trimmed)]))
+    }
+
+    public func renameMaterialCategory(_ category: MaterialCategory, name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        await mutatePreservingSelectedGroup(.rename_material_category, payload: .object([
+            "id": .number(Double(category.id)), "name": .string(trimmed),
+        ]))
+    }
+
+    public func deleteMaterialCategory(_ category: MaterialCategory) async {
+        await mutatePreservingSelectedGroup(.delete_material_category, payload: .object(["id": .number(Double(category.id))]))
+    }
+
+    public func assignGroup(_ group: MaterialGroup, to categoryID: Int?) async {
+        await mutatePreservingSelectedGroup(.assign_groups_to_category, payload: .object([
+            "groupIds": .array([.number(Double(group.id))]),
+            "categoryId": categoryID.map { .number(Double($0)) } ?? .null,
+        ]))
     }
 
     public func renameGroup(_ group: MaterialGroup, name: String) async {
@@ -915,6 +948,82 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
+    public func loadTagCenter() async {
+        await perform {
+            try await self.refreshTagCenter()
+            let rules = try await self.client.call(.list_auto_tag_rules)
+            self.autoTagRules = (rules.arrayValue ?? []).map(AutoTagRule.init)
+        }
+    }
+
+    public func saveTag(_ tag: TagCenterEntry, name: String, color: String, groupName: String) async {
+        let nextName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !nextName.isEmpty else { return }
+        await perform {
+            var currentName = tag.name
+            if nextName != tag.name {
+                _ = try await self.client.call(.rename_tag, payload: .object([
+                    "name": .string(tag.name), "newName": .string(nextName),
+                    "groupId": self.selectedGroupID.map { .number(Double($0)) } ?? .null,
+                ]))
+                currentName = nextName
+            }
+            let latest = try await self.client.call(.update_tag_meta, payload: .object([
+                "name": .string(currentName), "color": color.isEmpty ? .null : .string(color),
+                "groupName": groupName.isEmpty ? .null : .string(groupName),
+                "groupId": self.selectedGroupID.map { .number(Double($0)) } ?? .null,
+            ]))
+            self.applyMutationSnapshot(latest)
+            try await self.refreshTagCenter()
+        }
+    }
+
+    public func mergeTag(_ tag: TagCenterEntry, into targetName: String) async {
+        let target = targetName.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")
+        guard !target.isEmpty else { return }
+        await performTagMutation(.merge_tags, payload: .object([
+            "sourceName": .string(tag.name), "targetName": .string(target),
+            "groupId": selectedGroupID.map { .number(Double($0)) } ?? .null,
+        ]))
+    }
+
+    public func deleteTag(_ tag: TagCenterEntry) async {
+        await performTagMutation(.delete_tag, payload: .object([
+            "name": .string(tag.name),
+            "groupId": selectedGroupID.map { .number(Double($0)) } ?? .null,
+        ]))
+    }
+
+    public func cleanupUnusedTags() async {
+        await performTagMutation(.cleanup_unused_tags, payload: .object([
+            "groupId": selectedGroupID.map { .number(Double($0)) } ?? .null,
+        ]))
+    }
+
+    public func saveAutoTagRule(id: Int?, name: String, sourceType: String, matchMode: String, pattern: String, targetTags: [String], enabled: Bool, priority: Int) async {
+        let payload: [String: JSONValue] = [
+            "id": id.map { .number(Double($0)) } ?? .null,
+            "name": .string(name), "sourceType": .string(sourceType), "matchMode": .string(matchMode),
+            "pattern": .string(pattern), "targetTags": .array(targetTags.map { .string($0) }),
+            "enabled": .bool(enabled), "priority": .number(Double(priority)),
+            "groupId": selectedGroupID.map { .number(Double($0)) } ?? .null,
+        ]
+        await performTagMutation(.save_auto_tag_rule, payload: .object(payload))
+    }
+
+    public func deleteAutoTagRule(_ rule: AutoTagRule) async {
+        await performTagMutation(.delete_auto_tag_rule, payload: .object([
+            "id": .number(Double(rule.id)),
+            "groupId": selectedGroupID.map { .number(Double($0)) } ?? .null,
+        ]))
+    }
+
+    public func applyAutoTagRules() async {
+        await performTagMutation(.apply_auto_tag_rules, payload: .object([
+            "groupId": selectedGroupID.map { .number(Double($0)) } ?? .null,
+        ]))
+    }
+
     public func restoreRecycleEntry(_ entry: RecycleEntry) async {
         await perform {
             var payload: [String: JSONValue] = [
@@ -980,6 +1089,23 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
+    private func mutatePreservingSelectedGroup(_ command: BackendCommand, payload: JSONValue) async {
+        let previousGroupID = selectedGroupID
+        await perform {
+            let result = try await self.client.call(command, payload: payload)
+            guard let data = result["data"] else {
+                try await self.reload(groupID: previousGroupID)
+                return
+            }
+            self.snapshot = WorkspaceSnapshot(data)
+            if let previousGroupID, self.snapshot.groups.contains(where: { $0.id == previousGroupID }) {
+                try await self.reload(groupID: previousGroupID)
+            } else {
+                self.selectedGroupID = self.snapshot.activeGroupID
+            }
+        }
+    }
+
     private func batchMutation(_ command: BackendCommand, ids: Set<Int>, extra: [String: JSONValue] = [:]) async {
         guard !ids.isEmpty else { return }
         var payload = extra
@@ -1002,6 +1128,33 @@ public final class WorkspaceStore: ObservableObject {
         ]
         if let selectedGroupID { payload["selectedGroupId"] = .number(Double(selectedGroupID)) }
         return .object(payload)
+    }
+
+    private func refreshTagCenter() async throws {
+        let result = try await client.call(.load_tag_center, payload: .object([
+            "limit": .number(500), "searchTerm": .string(tagSearch), "source": .string(tagSource),
+        ]))
+        tagEntries = (result["tags"]?.arrayValue ?? []).map(TagCenterEntry.init)
+        tagTotal = result["total"]?.intValue ?? tagEntries.count
+    }
+
+    private func performTagMutation(_ command: BackendCommand, payload: JSONValue) async {
+        await perform {
+            let result = try await self.client.call(command, payload: payload)
+            self.applyMutationSnapshot(result)
+            try await self.refreshTagCenter()
+            let rules = try await self.client.call(.list_auto_tag_rules)
+            self.autoTagRules = (rules.arrayValue ?? []).map(AutoTagRule.init)
+        }
+    }
+
+    private func applyMutationSnapshot(_ result: JSONValue?) {
+        guard let data = result?["data"] else { return }
+        snapshot = WorkspaceSnapshot(data)
+        selectedGroupID = snapshot.activeGroupID
+        if selectedQuoteGroupID == nil || !snapshot.quoteGroups.contains(where: { $0.id == selectedQuoteGroupID }) {
+            selectedQuoteGroupID = snapshot.quoteGroups.first?.id
+        }
     }
 
     private func refreshGovernanceCollections() async throws {
