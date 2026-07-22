@@ -1013,8 +1013,10 @@ private struct QuotesView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @State private var showingAddQuotes = false
     @State private var showingAddGroup = false
+    @State private var showingSpotlightSettings = false
     @State private var editorQuote: QuoteItem?
     @State private var managedGroup: QuoteGroup?
+    @State private var spotlightDetail: QuoteItem?
 
     private var selectedQuoteGroup: QuoteGroup? {
         store.snapshot.quoteGroups.first { $0.id == store.selectedQuoteGroupID }
@@ -1022,6 +1024,13 @@ private struct QuotesView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if store.snapshot.settings.string("quoteSpotlightVisibility", default: "auto") != "hidden" {
+                QuoteSpotlightCard(
+                    showSettings: { showingSpotlightSettings = true },
+                    showDetail: { spotlightDetail = $0 }
+                )
+                Divider()
+            }
             Picker("语录库", selection: Binding(
                 get: { store.selectedQuoteGroupID },
                 set: { store.selectQuoteGroup($0) }
@@ -1064,6 +1073,7 @@ private struct QuotesView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                Button("语录聚焦", systemImage: "quote.bubble") { showingSpotlightSettings = true }
                 Button("新建语录库", systemImage: "folder.badge.plus") { showingAddGroup = true }
                 Button("管理语录库", systemImage: "folder") { managedGroup = selectedQuoteGroup }
                     .disabled(selectedQuoteGroup == nil)
@@ -1074,8 +1084,212 @@ private struct QuotesView: View {
         .sheet(item: $editorQuote) { quote in QuoteEditor(quote: quote) }
         .sheet(isPresented: $showingAddQuotes) { AddQuotesSheet() }
         .sheet(isPresented: $showingAddGroup) { AddQuoteGroupSheet() }
+        .sheet(isPresented: $showingSpotlightSettings) { QuoteSpotlightSettingsSheet() }
         .sheet(item: $managedGroup) { group in QuoteGroupManagementSheet(group: group) }
-        .task(id: store.selectedQuoteGroupID) { await store.loadQuotes(reset: true) }
+        .sheet(item: $spotlightDetail) { quote in QuoteSpotlightDetailSheet(quote: quote) }
+        .task(id: store.selectedQuoteGroupID) {
+            await store.loadQuotes(reset: true)
+            await store.loadQuoteSpotlight()
+        }
+    }
+}
+
+private struct QuoteSpotlightCard: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    let showSettings: () -> Void
+    let showDetail: (QuoteItem) -> Void
+
+    private var visibility: String {
+        store.snapshot.settings.string("quoteSpotlightVisibility", default: "auto")
+    }
+
+    private var modeLabel: String {
+        switch store.snapshot.settings.string("quoteSpotlightMode", default: "daily") {
+        case "random": return "随机聚焦"
+        case "fixed": return "固定语录"
+        default: return "每日语录"
+        }
+    }
+
+    var body: some View {
+        GroupBox {
+            if let quote = store.quoteSpotlight {
+                VStack(alignment: .leading, spacing: 10) {
+                    Button {
+                        showDetail(quote)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "quote.opening")
+                                Text(modeLabel)
+                                if let group = store.snapshot.quoteGroups.first(where: { $0.id == quote.groupID }) {
+                                    Text("· \(group.name)").foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .font(.caption.weight(.semibold))
+                            Text(quote.value)
+                                .font(visibility == "compact" ? .body : .title3)
+                                .fontWeight(visibility == "compact" ? .regular : .medium)
+                                .lineLimit(visibility == "compact" ? 1 : 3)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    HStack {
+                        Button("换一条", systemImage: "arrow.triangle.2.circlepath") {
+                            Task { await store.loadQuoteSpotlight() }
+                        }
+                        .disabled(store.snapshot.settings.string("quoteSpotlightMode", default: "daily") != "random")
+                        ShareLink(item: quote.value) { Label("共享", systemImage: "square.and.arrow.up") }
+                        Spacer()
+                        Button("设置", systemImage: "slider.horizontal.3", action: showSettings)
+                    }
+                    .labelStyle(.titleAndIcon)
+                    .controlSize(.small)
+                }
+            } else {
+                HStack {
+                    Label("当前语录库没有可用的聚焦内容", systemImage: "quote.bubble")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("设置", action: showSettings)
+                }
+            }
+        }
+        .padding()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("quotes.spotlight")
+    }
+}
+
+private struct QuoteSpotlightSettingsSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var mode = "daily"
+    @State private var visibility = "auto"
+    @State private var groupID: Int?
+    @State private var fixedQuoteID: Int?
+    @State private var initialized = false
+
+    private var canSave: Bool {
+        visibility == "hidden" || (groupID != nil && (mode != "fixed" || fixedQuoteID != nil))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("展示方式") {
+                    Picker("更新规则", selection: $mode) {
+                        Text("每日固定").tag("daily")
+                        Text("每次随机").tag("random")
+                        Text("固定一条").tag("fixed")
+                    }
+                    Picker("显示密度", selection: $visibility) {
+                        Text("标准").tag("auto")
+                        Text("紧凑").tag("compact")
+                        Text("隐藏").tag("hidden")
+                    }
+                }
+                Section("内容来源") {
+                    Picker("语录库", selection: $groupID) {
+                        Text("请选择").tag(nil as Int?)
+                        ForEach(store.snapshot.quoteGroups) { group in
+                            Text(group.name).tag(Optional(group.id))
+                        }
+                    }
+                    if mode == "fixed" {
+                        if store.quoteSpotlightCandidates.isEmpty {
+                            Text("该语录库没有已启用的语录。").foregroundStyle(.secondary)
+                        } else {
+                            Picker("固定语录", selection: $fixedQuoteID) {
+                                Text("请选择").tag(nil as Int?)
+                                ForEach(store.quoteSpotlightCandidates) { quote in
+                                    Text(quote.value).lineLimit(1).tag(Optional(quote.id))
+                                }
+                            }
+                        }
+                    }
+                }
+                Section {
+                    Text("“每日固定”在同一天内保持一致；“每次随机”会尽量避开最近展示过的内容。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("语录聚焦")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("存储") {
+                        Task {
+                            await store.saveQuoteSpotlightPreference(
+                                mode: mode,
+                                visibility: visibility,
+                                groupID: groupID,
+                                fixedQuoteID: mode == "fixed" ? fixedQuoteID : nil
+                            )
+                            if store.errorMessage.isEmpty { dismiss() }
+                        }
+                    }
+                    .disabled(!canSave)
+                }
+            }
+            .task {
+                guard !initialized else { return }
+                mode = store.snapshot.settings.string("quoteSpotlightMode", default: "daily")
+                visibility = store.snapshot.settings.string("quoteSpotlightVisibility", default: "auto")
+                groupID = store.snapshot.settings["quoteSpotlightGroupId"]?.intValue
+                    ?? store.selectedQuoteGroupID
+                    ?? store.snapshot.quoteGroups.first?.id
+                fixedQuoteID = store.snapshot.settings["quoteSpotlightFixedQuoteId"]?.intValue
+                initialized = true
+                await store.loadQuoteSpotlightCandidates(groupID: groupID)
+                if let fixedQuoteID, !store.quoteSpotlightCandidates.contains(where: { $0.id == fixedQuoteID }) {
+                    self.fixedQuoteID = nil
+                }
+            }
+            .onChange(of: groupID) { value in
+                guard initialized else { return }
+                fixedQuoteID = nil
+                Task { await store.loadQuoteSpotlightCandidates(groupID: value) }
+            }
+        }
+        .platformSheetFrame(minWidth: 480, minHeight: 420)
+    }
+}
+
+private struct QuoteSpotlightDetailSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let quote: QuoteItem
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Image(systemName: "quote.opening").font(.largeTitle).foregroundStyle(.secondary)
+                    Text(quote.value).font(.title2).textSelection(.enabled)
+                    if !quote.tags.isEmpty {
+                        Text(quote.tags.map { "#\($0)" }.joined(separator: "  "))
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    Divider()
+                    LabeledContent("所属语录库", value: store.snapshot.quoteGroups.first(where: { $0.id == quote.groupID })?.name ?? "未知")
+                    LabeledContent("点击次数", value: quote.clickCount.formatted())
+                }
+                .frame(maxWidth: 680, alignment: .leading)
+                .padding(28)
+            }
+            .navigationTitle("语录详情")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { ShareLink(item: quote.value) }
+            }
+            .task(id: quote.id) { await store.recordQuoteClick(quote) }
+        }
+        .platformSheetFrame(minWidth: 560, minHeight: 420)
     }
 }
 
@@ -1510,6 +1724,10 @@ private func importStatusLabel(_ status: String) -> String {
 private struct BackgroundsView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @State private var showingImporter = false
+    @State private var editorAsset: BackgroundAsset?
+    @State private var pendingUpload: MaterialImageUpload?
+    @State private var previewAsset: BackgroundAsset?
+    @State private var imageImportError = ""
 
     private let columns = [GridItem(.adaptive(minimum: 180), spacing: 16)]
 
@@ -1521,24 +1739,37 @@ private struct BackgroundsView: View {
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: 16) {
                         ForEach(store.backgrounds) { asset in
-                            GroupBox {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 10).fill(.quaternary).aspectRatio(16 / 10, contentMode: .fit)
-                                    if let data = store.backgroundImageData[asset.id], let image = platformImage(data: data) {
-                                        image.resizable().scaledToFill().clipShape(RoundedRectangle(cornerRadius: 10))
-                                    } else {
-                                        Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
+                            Button { editorAsset = asset } label: {
+                                GroupBox {
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 10).fill(.quaternary).aspectRatio(16 / 10, contentMode: .fit)
+                                        if let data = store.backgroundImageData[asset.id], let image = platformImage(data: data) {
+                                            image.resizable().scaledToFill().clipShape(RoundedRectangle(cornerRadius: 10))
+                                        } else {
+                                            Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Text(asset.title).font(.headline).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                                    HStack {
+                                        Text(backgroundMotionLabel(asset.motionPreset))
+                                        Text("权重 \(asset.weight.formatted(.number.precision(.fractionLength(1))))")
+                                        Spacer()
+                                        Image(systemName: asset.enabled ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(asset.enabled ? Color.green : Color.secondary)
+                                    }
+                                    .font(.caption).foregroundStyle(.secondary)
+                                    if !asset.tags.isEmpty {
+                                        Text(asset.tags.prefix(3).map { "#\($0)" }.joined(separator: "  "))
+                                            .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
                                     }
                                 }
-                                Text(asset.title).font(.headline).lineLimit(1)
-                                HStack {
-                                    Text(asset.motionPreset).font(.caption).foregroundStyle(.secondary)
-                                    Spacer()
-                                    Image(systemName: asset.enabled ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(asset.enabled ? Color.green : Color.secondary)
-                                }
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(asset.title)，\(asset.enabled ? "已启用" : "已停用")")
                             .contextMenu {
+                                Button("编辑", systemImage: "pencil") { editorAsset = asset }
+                                Button("预览", systemImage: "eye") { previewAsset = asset }
                                 Button(asset.enabled ? "停用" : "启用", systemImage: asset.enabled ? "pause.circle" : "play.circle") {
                                     Task { await store.toggleBackground(asset) }
                                 }
@@ -1550,20 +1781,227 @@ private struct BackgroundsView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("随机背景", systemImage: "shuffle") {
+                    Task {
+                        await store.pickBackground(previousID: store.backgroundSpotlight?.id)
+                        previewAsset = store.backgroundSpotlight
+                    }
+                }
+                .disabled(!store.backgrounds.contains(where: \.enabled))
                 Button("添加背景", systemImage: "photo.badge.plus") { showingImporter = true }
             }
         }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
             Task {
-                guard case .success(let urls) = result, let url = urls.first else { return }
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                guard let data = try? Data(contentsOf: url) else { return }
-                let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "image/jpeg"
-                await store.uploadBackground(data: data, fileName: url.lastPathComponent, mimeType: type)
+                guard case .success(let urls) = result else { return }
+                let imported = await readMaterialImages(urls)
+                pendingUpload = imported.images.first
+                imageImportError = imported.message
             }
         }
+        .sheet(item: $editorAsset) { asset in BackgroundEditorSheet(asset: asset) }
+        .sheet(item: $pendingUpload) { image in BackgroundUploadSheet(image: image) }
+        .sheet(item: $previewAsset) { asset in BackgroundPreviewSheet(asset: asset) }
+        .alert("无法加入背景", isPresented: Binding(
+            get: { !imageImportError.isEmpty },
+            set: { if !$0 { imageImportError = "" } }
+        )) {
+            Button("好", role: .cancel) { imageImportError = "" }
+        } message: {
+            Text(imageImportError)
+        }
+    }
+}
+
+private struct BackgroundEditorSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let asset: BackgroundAsset
+    @State private var title: String
+    @State private var enabled: Bool
+    @State private var weight: Double
+    @State private var motionPreset: String
+    @State private var tags: String
+
+    init(asset: BackgroundAsset) {
+        self.asset = asset
+        _title = State(initialValue: asset.title)
+        _enabled = State(initialValue: asset.enabled)
+        _weight = State(initialValue: asset.weight)
+        _motionPreset = State(initialValue: asset.motionPreset)
+        _tags = State(initialValue: asset.tags.joined(separator: " "))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                BackgroundImagePreview(data: store.backgroundImageData[asset.id])
+                Section("基本信息") {
+                    TextField("标题", text: $title)
+                    Toggle("启用", isOn: $enabled)
+                    HStack {
+                        Text("选中权重")
+                        Slider(value: $weight, in: 0.1...100)
+                        Text(weight.formatted(.number.precision(.fractionLength(1)))).monospacedDigit()
+                    }
+                    Picker("展示动效", selection: $motionPreset) {
+                        Text("静止").tag("still")
+                        Text("慢速").tag("slow")
+                        Text("柔和").tag("soft")
+                    }
+                    TextField("标签（空格或逗号分隔）", text: $tags)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("编辑背景")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("存储") {
+                        Task {
+                            await store.updateBackground(
+                                asset,
+                                title: title,
+                                enabled: enabled,
+                                weight: weight,
+                                motionPreset: motionPreset,
+                                tags: materialTags(tags)
+                            )
+                            if store.errorMessage.isEmpty { dismiss() }
+                        }
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .platformSheetFrame(minWidth: 520, minHeight: 560)
+    }
+}
+
+private struct BackgroundUploadSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let image: MaterialImageUpload
+    @State private var title: String
+    @State private var weight = 1.0
+    @State private var motionPreset = "soft"
+    @State private var tags = ""
+
+    init(image: MaterialImageUpload) {
+        self.image = image
+        _title = State(initialValue: URL(fileURLWithPath: image.fileName).deletingPathExtension().lastPathComponent)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                BackgroundImagePreview(data: image.data)
+                Section("基本信息") {
+                    TextField("标题", text: $title)
+                    LabeledContent("文件", value: image.fileName)
+                    LabeledContent("大小", value: ByteCountFormatter.string(fromByteCount: Int64(image.data.count), countStyle: .file))
+                    HStack {
+                        Text("选中权重")
+                        Slider(value: $weight, in: 0.1...100)
+                        Text(weight.formatted(.number.precision(.fractionLength(1)))).monospacedDigit()
+                    }
+                    Picker("展示动效", selection: $motionPreset) {
+                        Text("静止").tag("still")
+                        Text("慢速").tag("slow")
+                        Text("柔和").tag("soft")
+                    }
+                    TextField("标签（空格或逗号分隔）", text: $tags)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("添加背景")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("添加") {
+                        Task {
+                            await store.uploadBackground(
+                                data: image.data,
+                                fileName: image.fileName,
+                                mimeType: image.mimeType,
+                                title: title,
+                                weight: weight,
+                                motionPreset: motionPreset,
+                                tags: materialTags(tags)
+                            )
+                            if store.errorMessage.isEmpty { dismiss() }
+                        }
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .platformSheetFrame(minWidth: 520, minHeight: 590)
+    }
+}
+
+private struct BackgroundPreviewSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let asset: BackgroundAsset
+    @State private var originalData: Data?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ZStack {
+                    Rectangle().fill(.black)
+                    if let data = originalData ?? store.backgroundImageData[asset.id], let image = platformImage(data: data) {
+                        image.resizable().scaledToFit()
+                    } else {
+                        ProgressView("载入原图…").tint(.white).foregroundStyle(.white)
+                    }
+                }
+                HStack(spacing: 16) {
+                    Label(backgroundMotionLabel(asset.motionPreset), systemImage: "sparkles")
+                    Label("权重 \(asset.weight.formatted(.number.precision(.fractionLength(1))))", systemImage: "scalemass")
+                    if asset.fileSize > 0 {
+                        Label(ByteCountFormatter.string(fromByteCount: Int64(asset.fileSize), countStyle: .file), systemImage: "doc")
+                    }
+                    Spacer()
+                    Text(asset.tags.map { "#\($0)" }.joined(separator: "  ")).lineLimit(1)
+                }
+                .font(.caption).foregroundStyle(.secondary).padding()
+            }
+            .navigationTitle(asset.title)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
+            .task(id: asset.id) {
+                let path = asset.imagePath.isEmpty ? asset.thumbnailPath : asset.imagePath
+                originalData = try? await store.client.resourceData(path: path)
+            }
+        }
+        .platformSheetFrame(minWidth: 760, minHeight: 620)
+    }
+}
+
+private struct BackgroundImagePreview: View {
+    let data: Data?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 12).fill(.quaternary)
+            if let data, let image = platformImage(data: data) {
+                image.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 12))
+            } else {
+                Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
+            }
+        }
+        .frame(minHeight: 220, maxHeight: 280)
+        .accessibilityLabel("背景图像预览")
+    }
+}
+
+private func backgroundMotionLabel(_ value: String) -> String {
+    switch value {
+    case "still": return "静止"
+    case "slow": return "慢速"
+    default: return "柔和"
     }
 }
 

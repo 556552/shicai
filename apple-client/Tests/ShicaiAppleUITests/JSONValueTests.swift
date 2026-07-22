@@ -220,6 +220,31 @@ final class JSONValueTests: XCTestCase {
         XCTAssertEqual(template.config.array("activeMixedGroupIds").compactMap(\.intValue), [4, 7])
     }
 
+    func testQuoteSpotlightAndBackgroundProjection() {
+        let quote = QuoteItem(.object([
+            "id": .number(12), "groupId": .number(4), "value": .string("原生体验从细节开始。"),
+            "tags": .array([.string("产品"), .string("设计")]), "enabled": .bool(true),
+            "weight": .number(2.5), "clickCount": .number(9), "lastClickedAt": .string("2026-07-22 22:00:00"),
+        ]))
+        XCTAssertEqual(quote.groupID, 4)
+        XCTAssertEqual(quote.tags, ["产品", "设计"])
+        XCTAssertEqual(quote.lastClickedAt, "2026-07-22 22:00:00")
+
+        let background = BackgroundAsset(.object([
+            "id": .number(8), "title": .string("湖光"), "fileName": .string("lake.webp"),
+            "mimeType": .string("image/webp"), "fileSize": .number(4096),
+            "thumbnailUrl": .string("/media/background/8/thumbnail"), "url": .string("/media/background/8/original"),
+            "enabled": .bool(true), "weight": .number(3), "motionPreset": .string("slow"),
+            "tags": .array([.string("自然")]), "palette": .object(["dominant": .string("#8ca9b8")]),
+            "updatedAt": .string("2026-07-22 22:10:00"),
+        ]))
+        XCTAssertEqual(background.fileName, "lake.webp")
+        XCTAssertEqual(background.fileSize, 4096)
+        XCTAssertEqual(background.weight, 3, accuracy: 0.001)
+        XCTAssertEqual(background.tags, ["自然"])
+        XCTAssertEqual(background.palette.string("dominant"), "#8ca9b8")
+    }
+
     func testCalendarMatchesFixedPillarGoldenVectors() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-pillars", withExtension: "json"))
         let fixture = try JSONDecoder().decode(FixedPillarFixture.self, from: Data(contentsOf: url))

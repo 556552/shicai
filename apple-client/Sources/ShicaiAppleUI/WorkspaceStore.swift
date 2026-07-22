@@ -11,6 +11,7 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var importDetail: ImportSession?
     @Published public internal(set) var backgrounds: [BackgroundAsset] = []
     @Published public internal(set) var backgroundImageData: [Int: Data] = [:]
+    @Published public private(set) var backgroundSpotlight: BackgroundAsset?
     @Published public private(set) var globalSearchGroups: [GlobalSearchGroup] = []
     @Published public private(set) var recycleEntries: [RecycleEntry] = []
     @Published public private(set) var diagnosticsReport = ""
@@ -21,6 +22,8 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var tagEntries: [TagCenterEntry] = []
     @Published public private(set) var tagTotal = 0
     @Published public private(set) var autoTagRules: [AutoTagRule] = []
+    @Published public internal(set) var quoteSpotlight: QuoteItem?
+    @Published public private(set) var quoteSpotlightCandidates: [QuoteItem] = []
     @Published public private(set) var analyticsReport: AnalyticsReport?
     @Published public private(set) var randomStats: [RandomStatsRow] = []
     @Published public private(set) var configTemplates: [ConfigTemplate] = []
@@ -74,6 +77,7 @@ public final class WorkspaceStore: ObservableObject {
     private var loadingMoreQuotes = false
     private var lastGenerationItemIDs: [Int] = []
     private var lastGenerationUniqueKeys: [String] = []
+    private var recentQuoteSpotlightIDs: [Int] = []
     private let activeImportTemplateDefaultsKey = "apple.activeImportTemplateID"
 
     public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = .shared) {
@@ -677,6 +681,90 @@ public final class WorkspaceStore: ObservableObject {
         selectedQuoteGroupID = id
     }
 
+    public func loadQuoteSpotlight() async {
+        guard snapshot.settings.string("quoteSpotlightVisibility", default: "auto") != "hidden" else {
+            quoteSpotlight = nil
+            return
+        }
+        let configuredGroupID = snapshot.settings["quoteSpotlightGroupId"]?.intValue
+        let groupID = [configuredGroupID, selectedQuoteGroupID, snapshot.quoteGroups.first?.id]
+            .compactMap { $0 }
+            .first { id in snapshot.quoteGroups.contains(where: { $0.id == id }) }
+        guard let groupID else {
+            quoteSpotlight = nil
+            return
+        }
+        await perform {
+            let mode = self.snapshot.settings.string("quoteSpotlightMode", default: "daily")
+            let result = try await self.client.call(.pick_quote_spotlight, payload: .object([
+                "groupId": .number(Double(groupID)), "mode": .string(mode),
+                "dayKey": .string(Self.currentDayKey),
+                "recentIds": .array(self.recentQuoteSpotlightIDs.map { .number(Double($0)) }),
+                "fixedQuoteId": self.snapshot.settings["quoteSpotlightFixedQuoteId"] ?? .null,
+            ]))
+            guard result.objectValue != nil, result["id"]?.intValue != nil else {
+                self.quoteSpotlight = nil
+                return
+            }
+            let quote = QuoteItem(result)
+            self.quoteSpotlight = quote
+            if mode == "random" {
+                self.recentQuoteSpotlightIDs.removeAll { $0 == quote.id }
+                self.recentQuoteSpotlightIDs.append(quote.id)
+                self.recentQuoteSpotlightIDs = Array(self.recentQuoteSpotlightIDs.suffix(20))
+            }
+        }
+    }
+
+    public func loadQuoteSpotlightCandidates(groupID: Int?) async {
+        guard let groupID else {
+            quoteSpotlightCandidates = []
+            return
+        }
+        await perform {
+            let page = try await self.client.call(.load_quote_page, payload: .object([
+                "groupId": .number(Double(groupID)), "searchTerm": .string(""),
+                "statusFilter": .string("enabled"), "tagFilter": .string(""),
+                "sortMode": .string("pinned_first"), "limit": .number(2_000), "offset": .number(0),
+            ]))
+            self.quoteSpotlightCandidates = (page["items"]?.arrayValue ?? []).map(QuoteItem.init)
+        }
+    }
+
+    public func saveQuoteSpotlightPreference(
+        mode: String,
+        visibility: String,
+        groupID: Int?,
+        fixedQuoteID: Int?
+    ) async {
+        await perform {
+            let result = try await self.client.call(.save_quote_spotlight_preference, payload: .object([
+                "preference": .object([
+                    "mode": .string(mode), "visibility": .string(visibility),
+                    "selectedGroupId": groupID.map { .number(Double($0)) } ?? .null,
+                    "fixedQuoteId": fixedQuoteID.map { .number(Double($0)) } ?? .null,
+                    "updatedAt": .string(ISO8601DateFormatter().string(from: Date())),
+                ]),
+            ]))
+            let preference = result["preference"] ?? result
+            self.snapshot.settings["quoteSpotlightMode"] = preference["mode"] ?? .string(mode)
+            self.snapshot.settings["quoteSpotlightVisibility"] = preference["visibility"] ?? .string(visibility)
+            self.snapshot.settings["quoteSpotlightGroupId"] = preference["selectedGroupId"] ?? .null
+            self.snapshot.settings["quoteSpotlightFixedQuoteId"] = preference["fixedQuoteId"] ?? .null
+            self.snapshot.settings["quoteSpotlightUpdatedAt"] = preference["updatedAt"] ?? .null
+        }
+        recentQuoteSpotlightIDs = []
+        await loadQuoteSpotlight()
+    }
+
+    public func recordQuoteClick(_ quote: QuoteItem) async {
+        await perform {
+            _ = try await self.client.call(.record_quote_click, payload: .object([
+                "id": .number(Double(quote.id)),
+            ]))
+        }
+    }
+
     public func renameQuoteGroup(_ group: QuoteGroup, name: String) async {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -1018,7 +1106,15 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
-    public func uploadBackground(data: Data, fileName: String, mimeType: String) async {
+    public func uploadBackground(
+        data: Data,
+        fileName: String,
+        mimeType: String,
+        title: String,
+        weight: Double,
+        motionPreset: String,
+        tags: [String]
+    ) async {
         await perform {
             _ = try await self.client.call(.upload_background_asset, payload: .object([
                 "image": .object([
@@ -1026,12 +1122,43 @@ public final class WorkspaceStore: ObservableObject {
                     "mimeType": .string(mimeType),
                     "dataBase64": .string(data.base64EncodedString()),
                 ]),
+                "title": .string(title.trimmingCharacters(in: .whitespacesAndNewlines)),
                 "enabled": .bool(true),
-                "weight": .number(1),
-                "motionPreset": .string("soft"),
-                "tags": .array([]),
+                "weight": .number(weight),
+                "motionPreset": .string(motionPreset),
+                "tags": .array(tags.map(JSONValue.string)),
             ]))
             try await self.refreshBackgrounds()
+        }
+    }
+
+    public func updateBackground(
+        _ asset: BackgroundAsset,
+        title: String,
+        enabled: Bool,
+        weight: Double,
+        motionPreset: String,
+        tags: [String]
+    ) async {
+        await perform {
+            _ = try await self.client.call(.update_background_asset, payload: .object([
+                "id": .number(Double(asset.id)),
+                "title": .string(title.trimmingCharacters(in: .whitespacesAndNewlines)),
+                "enabled": .bool(enabled),
+                "weight": .number(weight),
+                "motionPreset": .string(motionPreset),
+                "tags": .array(tags.map(JSONValue.string)),
+            ]))
+            try await self.refreshBackgrounds()
+        }
+    }
+
+    public func pickBackground(previousID: Int?) async {
+        await perform {
+            let result = try await self.client.call(.pick_background_asset, payload: .object([
+                "previousId": previousID.map { .number(Double($0)) } ?? .null,
+            ]))
+            self.backgroundSpotlight = result.objectValue == nil ? nil : BackgroundAsset(result)
         }
     }
 
@@ -1673,6 +1800,15 @@ public final class WorkspaceStore: ObservableObject {
             }
             return images
         }
+    }
+
+    private static var currentDayKey: String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: Date())
     }
 
     private func perform(_ operation: @escaping @MainActor () async throws -> Void) async {

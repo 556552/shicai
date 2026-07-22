@@ -36,8 +36,14 @@ for (const command of ['rename_group', 'copy_group', 'archive_group', 'delete_gr
 for (const required of ['MaterialAssetPreview', 'MaterialImageUpload', 'readMaterialImages', 'GroupDisplayConfigSheet', 'MergeGroupsSheet']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 图文素材或素材库管理体验缺少：${required}`)
 }
-for (const command of ['load_quote_page', 'rename_quote_group', 'delete_quote_group', 'export_quote_group', 'load_memory_timeline', 'update_memory_review_status', 'undo_last_memory_review', 'update_memory_plan_note', 'export_memory_reviews', 'backfill_memory_plans', 'adjust_memory_weights', 'batch_handle_memory_leeches']) {
+for (const command of ['load_quote_page', 'rename_quote_group', 'delete_quote_group', 'export_quote_group', 'pick_quote_spotlight', 'save_quote_spotlight_preference', 'record_quote_click', 'load_memory_timeline', 'update_memory_review_status', 'undo_last_memory_review', 'update_memory_plan_note', 'export_memory_reviews', 'backfill_memory_plans', 'adjust_memory_weights', 'batch_handle_memory_leeches']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 语录或记忆管理缺少后端能力：${command}`)
+}
+for (const command of ['list_background_assets', 'upload_background_asset', 'update_background_asset', 'delete_background_asset', 'pick_background_asset']) {
+  if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 背景资源管理缺少后端能力：${command}`)
+}
+for (const required of ['QuoteSpotlightSettingsSheet', 'QuoteSpotlightDetailSheet', 'BackgroundEditorSheet', 'BackgroundUploadSheet', 'BackgroundPreviewSheet']) {
+  if (!swiftSource.includes(required)) throw new Error(`Apple 语录聚焦或背景管理体验缺少：${required}`)
 }
 for (const command of ['check_import_capacity', 'load_import_session_detail', 'update_import_session_priority', 'retry_import_item', 'cleanup_import_session_staging', 'cleanup_import_sessions']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 导入任务管理缺少后端能力：${command}`)

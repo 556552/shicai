@@ -309,6 +309,7 @@ public struct QuoteItem: Identifiable, Hashable, Sendable {
     public let pinned: Bool
     public let weight: Double
     public let clickCount: Int
+    public let lastClickedAt: String
 
     init(_ value: JSONValue) {
         let source = value.objectValue ?? [:]
@@ -320,6 +321,7 @@ public struct QuoteItem: Identifiable, Hashable, Sendable {
         pinned = source.bool("pinned")
         weight = source.double("weight", default: 1)
         clickCount = source.int("clickCount")
+        lastClickedAt = source.string("lastClickedAt")
     }
 }
 
@@ -446,19 +448,33 @@ public struct ImportItem: Identifiable, Hashable, Sendable {
 public struct BackgroundAsset: Identifiable, Hashable, Sendable {
     public let id: Int
     public let title: String
+    public let fileName: String
+    public let mimeType: String
+    public let fileSize: Int
     public let thumbnailPath: String
     public let imagePath: String
     public let enabled: Bool
+    public let weight: Double
     public let motionPreset: String
+    public let tags: [String]
+    public let palette: [String: JSONValue]
+    public let updatedAt: String
 
     init(_ value: JSONValue) {
         let source = value.objectValue ?? [:]
         id = source.int("id")
         title = source.string("title", default: source.string("fileName", default: "未命名背景"))
+        fileName = source.string("fileName")
+        mimeType = source.string("mimeType")
+        fileSize = source.int("fileSize")
         thumbnailPath = source.string("thumbnailUrl")
         imagePath = source.string("url")
         enabled = source.bool("enabled", default: true)
+        weight = source.double("weight", default: 1)
         motionPreset = source.string("motionPreset", default: "soft")
+        tags = source.array("tags").compactMap(\.stringValue)
+        palette = source.object("palette")
+        updatedAt = source.string("updatedAt")
     }
 }
 

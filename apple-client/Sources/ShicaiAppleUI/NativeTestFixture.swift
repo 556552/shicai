@@ -10,6 +10,9 @@ extension WorkspaceStore {
             "settings": .object([
                 "defaultAllowRepeat": .bool(false),
                 "memoryEnabled": .bool(true),
+                "quoteSpotlightMode": .string("daily"),
+                "quoteSpotlightVisibility": .string("auto"),
+                "quoteSpotlightGroupId": .number(1),
                 "theme": .string(testVariant == "dark" ? "dark" : "light"),
             ]),
             "groups": .array([
@@ -51,6 +54,11 @@ extension WorkspaceStore {
         ]))
         selectedGroupID = 1
         selectedQuoteGroupID = 1
+        quoteSpotlight = QuoteItem(.object([
+            "id": .number(1), "groupId": .number(1),
+            "value": .string("复杂性应当由系统承担，而不是交给使用者。"),
+            "enabled": .bool(true), "pinned": .bool(true), "weight": .number(1), "clickCount": .number(8),
+        ]))
         serviceDescription = "原生验收数据"
         importSessions = [ImportSession(.object([
             "id": .number(1), "sourceFileName": .string("apple-native.md"), "targetGroupName": .string("默认素材库"),
@@ -58,7 +66,10 @@ extension WorkspaceStore {
             "updatedAt": .string(createdAt),
         ]))]
         backgrounds = [BackgroundAsset(.object([
-            "id": .number(1), "title": .string("晨雾"), "enabled": .bool(true), "motionPreset": .string("soft"),
+            "id": .number(1), "title": .string("晨雾"), "fileName": .string("morning-mist.jpg"),
+            "mimeType": .string("image/jpeg"), "fileSize": .number(1_048_576),
+            "enabled": .bool(true), "weight": .number(1.5), "motionPreset": .string("soft"),
+            "tags": .array([.string("自然"), .string("宁静")]),
         ]))]
         if let rawSection = ProcessInfo.processInfo.environment["SHICAI_UI_TEST_SECTION"],
            let section = WorkspaceSection(rawValue: rawSection) {
