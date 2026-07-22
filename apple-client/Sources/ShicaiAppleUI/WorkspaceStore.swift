@@ -27,6 +27,7 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var accessAudit: AccessAuditState?
     @Published public private(set) var mediaConsistency: MediaConsistencyReport?
     @Published public private(set) var tagEntries: [TagCenterEntry] = []
+    @Published public private(set) var tagSuggestions: [TagCenterEntry] = []
     @Published public private(set) var tagTotal = 0
     @Published public private(set) var autoTagRules: [AutoTagRule] = []
     @Published public internal(set) var quoteSpotlight: QuoteItem?
@@ -1588,6 +1589,21 @@ public final class WorkspaceStore: ObservableObject {
             try await self.refreshTagCenter()
             let rules = try await self.client.call(.list_auto_tag_rules)
             self.autoTagRules = (rules.arrayValue ?? []).map(AutoTagRule.init)
+        }
+    }
+
+    public func loadTagSuggestions(_ searchTerm: String) async {
+        do {
+            let result = try await self.client.call(.load_tag_suggestions, payload: .object([
+                "searchTerm": .string(searchTerm.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")),
+                "limit": .number(40),
+            ]))
+            guard !Task.isCancelled else { return }
+            self.tagSuggestions = (result.arrayValue ?? []).map(TagCenterEntry.init)
+        } catch is CancellationError {
+            return
+        } catch {
+            tagSuggestions = []
         }
     }
 

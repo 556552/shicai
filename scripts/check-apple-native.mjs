@@ -60,6 +60,7 @@ for (const command of ['load_history_detail', 'clear_history', 'load_access_audi
 for (const command of ['create_material_category', 'rename_material_category', 'delete_material_category', 'assign_groups_to_category', 'load_tag_center', 'rename_tag', 'merge_tags', 'delete_tag', 'update_tag_meta', 'cleanup_unused_tags', 'list_auto_tag_rules', 'save_auto_tag_rule', 'delete_auto_tag_rule', 'apply_auto_tag_rules']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 分类、标签或自动规则缺少后端能力：${command}`)
 }
+if (!workspaceStoreSource.includes('.load_tag_suggestions')) throw new Error('Apple 标签管理缺少服务端建议能力')
 for (const command of ['load_analytics_report', 'load_random_stats', 'clear_random_stats']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 分析或公平性统计缺少后端能力：${command}`)
 }

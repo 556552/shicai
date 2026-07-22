@@ -328,8 +328,24 @@ private struct TagMergeSheet: View {
             Form {
                 LabeledContent("源标签", value: "#\(tag.name)")
                 TextField("目标标签名称", text: $targetName)
+                if !store.tagSuggestions.filter({ $0.name != tag.name }).isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            ForEach(store.tagSuggestions.filter { $0.name != tag.name }.prefix(12)) { suggestion in
+                                Button("#\(suggestion.name)") { targetName = suggestion.name }
+                                    .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+                    .accessibilityLabel("目标标签建议")
+                }
                 Text("目标标签不存在时会自动创建；源标签的内容和自动规则目标都会迁移。")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            .task(id: targetName) {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled else { return }
+                await store.loadTagSuggestions(targetName)
             }
             .formStyle(.grouped).navigationTitle("合并标签")
             .toolbar {
