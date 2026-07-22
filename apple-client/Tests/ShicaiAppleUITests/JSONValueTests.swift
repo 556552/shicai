@@ -287,6 +287,22 @@ final class JSONValueTests: XCTestCase {
         XCTAssertEqual(AppleResultDensity.allCases.map(\.rawValue), ["comfortable", "standard", "compact", "presentation"])
     }
 
+    func testDatabaseConfigurationProjectionDoesNotRequirePassword() {
+        let config = DatabaseConfiguration(.object([
+            "driver": .string("mysql"), "path": .string(""), "host": .string("db.example.com"),
+            "port": .number(3307), "user": .string("shicai"), "password": .string(""),
+            "database": .string("materials"),
+        ]))
+        XCTAssertEqual(config.driver, "mysql")
+        XCTAssertEqual(config.host, "db.example.com")
+        XCTAssertEqual(config.port, 3307)
+        XCTAssertEqual(config.database, "materials")
+
+        let result = DatabaseConnectionResult(.object(["ok": .bool(true), "message": .string("MySQL 连接正常")]))
+        XCTAssertTrue(result.ok)
+        XCTAssertEqual(result.message, "MySQL 连接正常")
+    }
+
     func testCalendarMatchesFixedPillarGoldenVectors() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-pillars", withExtension: "json"))
         let fixture = try JSONDecoder().decode(FixedPillarFixture.self, from: Data(contentsOf: url))

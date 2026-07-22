@@ -74,6 +74,7 @@ final class ShicaiAppleUITests: XCTestCase {
         launch(section: "settings")
         XCTAssertTrue(app.descendants(matching: .any)["分析与公平性"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["配置模板"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["数据库连接"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["开放能力"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["恢复 ZIP 备份"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["诊断与回收站"].exists)

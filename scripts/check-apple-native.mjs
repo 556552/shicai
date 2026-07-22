@@ -73,6 +73,12 @@ for (const command of ['load_config_templates', 'save_config_template', 'copy_co
 for (const command of ['load_open_capabilities', 'save_open_capabilities', 'issue_api_token', 'test_open_webhook']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 开放能力缺少后端能力：${command}`)
 }
+for (const command of ['test_connection', 'initialize_database']) {
+  if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 数据库连接缺少后端能力：${command}`)
+}
+for (const required of ['DatabaseSettingsView', 'DatabaseConfiguration', 'SecureField', '切换连接不会删除原数据库']) {
+  if (!swiftSource.includes(required)) throw new Error(`Apple 数据库配置安全体验缺少：${required}`)
+}
 for (const required of ['OpenCapabilitiesView', 'OpenWebhookSettings', 'IssuedAPIToken', 'bookmarklet(token:', 'privacySensitive()']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple API 或 Webhook 安全体验缺少：${required}`)
 }

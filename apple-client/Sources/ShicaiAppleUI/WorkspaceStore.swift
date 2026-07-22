@@ -18,6 +18,7 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var issuedAPIToken: IssuedAPIToken?
     @Published public private(set) var openWebhookTestResult: OpenWebhookTestResult?
     @Published public private(set) var openCapabilitiesBaseURL = ""
+    @Published public private(set) var databaseConnectionResult: DatabaseConnectionResult?
     @Published public private(set) var globalSearchGroups: [GlobalSearchGroup] = []
     @Published public private(set) var recycleEntries: [RecycleEntry] = []
     @Published public private(set) var diagnosticsReport = ""
@@ -1434,6 +1435,54 @@ public final class WorkspaceStore: ObservableObject {
         issuedAPIToken = nil
     }
 
+    public func testDatabaseConnection(
+        driver: String,
+        path: String,
+        host: String,
+        port: Int,
+        user: String,
+        password: String,
+        database: String
+    ) async {
+        databaseConnectionResult = nil
+        await perform {
+            let result = try await self.client.call(.test_connection, payload: .object([
+                "config": self.databasePayload(
+                    driver: driver, path: path, host: host, port: port,
+                    user: user, password: password, database: database
+                ),
+            ]))
+            self.databaseConnectionResult = DatabaseConnectionResult(result)
+        }
+    }
+
+    public func initializeDatabase(
+        driver: String,
+        path: String,
+        host: String,
+        port: Int,
+        user: String,
+        password: String,
+        database: String
+    ) async {
+        databaseConnectionResult = nil
+        await perform {
+            let result = try await self.client.call(.initialize_database, payload: .object([
+                "config": self.databasePayload(
+                    driver: driver, path: path, host: host, port: port,
+                    user: user, password: password, database: database
+                ),
+            ]))
+            self.snapshot = WorkspaceSnapshot(result)
+            self.selectedGroupID = self.snapshot.activeGroupID
+            self.selectedQuoteGroupID = self.snapshot.quoteGroups.first?.id
+            self.serviceDescription = self.snapshot.statusMessage.isEmpty ? "已连接" : self.snapshot.statusMessage
+            self.databaseConnectionResult = DatabaseConnectionResult(.object([
+                "ok": .bool(true), "message": .string("数据库已保存并初始化"),
+            ]))
+        }
+    }
+
     public func saveSetting(key: String, value: JSONValue) async {
         var settings = snapshot.settings
         settings[key] = value
@@ -1894,6 +1943,26 @@ public final class WorkspaceStore: ObservableObject {
                 "secretConfigured": .bool(secretConfigured),
                 "events": .array((normalizedEvents.isEmpty ? ["*"] : normalizedEvents).map(JSONValue.string)),
             ]),
+        ])
+    }
+
+    private func databasePayload(
+        driver: String,
+        path: String,
+        host: String,
+        port: Int,
+        user: String,
+        password: String,
+        database: String
+    ) -> JSONValue {
+        .object([
+            "driver": .string(driver == "mysql" ? "mysql" : "sqlite"),
+            "path": .string(path.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "host": .string(host.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "port": .number(Double(driver == "mysql" ? port : 0)),
+            "user": .string(user.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "password": .string(password),
+            "database": .string(database.trimmingCharacters(in: .whitespacesAndNewlines)),
         ])
     }
 

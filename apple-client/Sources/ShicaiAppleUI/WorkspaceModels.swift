@@ -555,6 +555,36 @@ public struct OpenWebhookTestResult: Hashable, Sendable {
     }
 }
 
+public struct DatabaseConfiguration: Hashable, Sendable {
+    public let driver: String
+    public let path: String
+    public let host: String
+    public let port: Int
+    public let user: String
+    public let database: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        driver = source.string("driver", default: "sqlite")
+        path = source.string("path", default: "server-data/random-token-studio.sqlite3")
+        host = source.string("host")
+        port = source.int("port", default: driver == "mysql" ? 3306 : 0)
+        user = source.string("user")
+        database = source.string("database", default: "random_token_studio")
+    }
+}
+
+public struct DatabaseConnectionResult: Hashable, Sendable {
+    public let ok: Bool
+    public let message: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        ok = source.bool("ok")
+        message = source.string("message", default: ok ? "连接正常" : "连接失败")
+    }
+}
+
 public struct GlobalSearchItem: Identifiable, Hashable, Sendable {
     public let id: String
     public let kind: String
@@ -962,6 +992,7 @@ public struct RandomStatsRow: Identifiable, Hashable, Sendable {
 
 public struct WorkspaceSnapshot: Sendable {
     public var statusMessage = ""
+    public var database = DatabaseConfiguration(.emptyObject)
     public var settings: [String: JSONValue] = [:]
     public var categories: [MaterialCategory] = []
     public var groups: [MaterialGroup] = []
@@ -983,6 +1014,7 @@ public struct WorkspaceSnapshot: Sendable {
     init(_ value: JSONValue) {
         let source = value.objectValue ?? [:]
         statusMessage = source.object("status").string("message")
+        database = DatabaseConfiguration(source["dbConfig"] ?? .emptyObject)
         settings = source.object("settings")
         categories = source.array("categories").map(MaterialCategory.init)
         groups = source.array("groups").map(MaterialGroup.init)

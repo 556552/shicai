@@ -7,6 +7,10 @@ extension WorkspaceStore {
         let testVariant = ProcessInfo.processInfo.environment["SHICAI_UI_TEST_VARIANT"] ?? "standard"
         snapshot = WorkspaceSnapshot(.object([
             "status": .object(["ok": .bool(true), "message": .string("原生验收数据")]),
+            "dbConfig": .object([
+                "driver": .string("sqlite"), "path": .string("server-data/random-token-studio.sqlite3"),
+                "host": .string(""), "port": .number(0), "user": .string(""), "database": .string("random_token_studio"),
+            ]),
             "settings": .object([
                 "defaultAllowRepeat": .bool(false),
                 "memoryEnabled": .bool(true),

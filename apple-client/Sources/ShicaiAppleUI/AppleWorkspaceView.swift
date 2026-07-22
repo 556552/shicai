@@ -2179,6 +2179,7 @@ private struct SettingsView: View {
     @State private var showingAnalytics = false
     @State private var showingConfigTemplates = false
     @State private var showingOpenCapabilities = false
+    @State private var showingDatabaseSettings = false
     @State private var desiredRetention = 0.9
 
     private var memoryEnabled: Binding<Bool> {
@@ -2192,6 +2193,7 @@ private struct SettingsView: View {
         Form {
             Section("状态") {
                 LabeledContent("数据服务", value: store.serviceDescription)
+                LabeledContent("数据库", value: store.snapshot.database.driver == "mysql" ? "MySQL" : "SQLite")
                 LabeledContent("素材库", value: store.snapshot.groups.count.formatted())
                 LabeledContent("当前素材", value: store.snapshot.materials.count.formatted())
             }
@@ -2229,6 +2231,7 @@ private struct SettingsView: View {
             Section("数据与治理") {
                 Button("分析与公平性", systemImage: "chart.xyaxis.line") { showingAnalytics = true }
                 Button("配置模板", systemImage: "square.stack.3d.up") { showingConfigTemplates = true }
+                Button("数据库连接", systemImage: "cylinder.split.1x2") { showingDatabaseSettings = true }
                 Button("开放能力", systemImage: "network") { showingOpenCapabilities = true }
                 Button("导出 ZIP 备份", systemImage: "externaldrive.badge.timemachine") {
                     Task {
@@ -2266,6 +2269,7 @@ private struct SettingsView: View {
         .sheet(isPresented: $showingGovernance) { GovernanceView() }
         .sheet(isPresented: $showingAnalytics) { AnalyticsDashboardSheet() }
         .sheet(isPresented: $showingConfigTemplates) { ConfigTemplateCenterSheet() }
+        .sheet(isPresented: $showingDatabaseSettings) { DatabaseSettingsView() }
         .sheet(isPresented: $showingOpenCapabilities) { OpenCapabilitiesView() }
         .fileExporter(
             isPresented: $exportingBackup,
