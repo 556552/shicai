@@ -42,6 +42,9 @@ for (const command of ['check_import_capacity', 'load_import_session_detail', 'u
 for (const required of ['restoreBackupArchive', 'api/restore_backup_zip', 'prepareDiagnosticBundle', '.export_diagnostic_bundle']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 备份恢复或诊断导出缺少：${required}`)
 }
+for (const command of ['load_history_detail', 'clear_history', 'load_access_audit', 'revoke_access_sessions', 'save_access_mode', 'run_media_consistency_check', 'load_operation_journal', 'undo_operation']) {
+  if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 历史或数据治理缺少后端能力：${command}`)
+}
 if (swiftSource.includes('standardOutput = Pipe()') || swiftSource.includes('standardError = Pipe()')) {
   throw new Error('Apple sidecar 不得把日志写入无人消费的 Pipe')
 }

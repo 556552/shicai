@@ -77,6 +77,40 @@ final class JSONValueTests: XCTestCase {
         XCTAssertEqual(session.items.first?.retryCount, 2)
     }
 
+    func testHistoryAndGovernanceProjection() {
+        let history = GenerationHistory(.object([
+            "id": .number(12), "resultName": .string("周会抽取"), "resultPreview": .string("甲\n乙"),
+            "countRequested": .number(2), "allowRepeat": .bool(false), "outputFormat": .string("lines"),
+            "includeIndex": .bool(true), "hasMedia": .bool(true), "resultLength": .number(3),
+        ]))
+        XCTAssertEqual(history.resultName, "周会抽取")
+        XCTAssertTrue(history.hasMedia)
+        XCTAssertFalse(history.allowRepeat)
+
+        let detail = HistoryDetail(.object([
+            "text": .string("甲\n乙"),
+            "assets": .array([.object([
+                "id": .number(9), "itemId": .number(3), "fileName": .string("card.png"),
+                "url": .string("/media/history/9"), "thumbnailUrl": .string("/media/history/9?variant=thumbnail"),
+            ])]),
+        ]))
+        XCTAssertEqual(detail.assets.first?.itemID, 3)
+        XCTAssertEqual(detail.assets.first?.fileName, "card.png")
+
+        let audit = AccessAuditState(.object([
+            "access": .object(["required": .bool(true), "readOnly": .bool(true), "writable": .bool(true)]),
+            "sessions": .array([.object([
+                "id": .string("current"), "current": .bool(true), "lastIp": .string("127.0.0.1"),
+                "lastUserAgent": .string("ShicaiMac"),
+            ])]),
+            "failures": .array([]), "lockedSources": .array([.object(["key": .string("ip:blocked")])]),
+        ]))
+        XCTAssertTrue(audit.required)
+        XCTAssertTrue(audit.readOnly)
+        XCTAssertEqual(audit.sessions.first?.ip, "127.0.0.1")
+        XCTAssertEqual(audit.lockedSourceCount, 1)
+    }
+
     func testCalendarMatchesFixedPillarGoldenVectors() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-pillars", withExtension: "json"))
         let fixture = try JSONDecoder().decode(FixedPillarFixture.self, from: Data(contentsOf: url))

@@ -113,9 +113,15 @@ public struct GenerationHistory: Identifiable, Hashable, Sendable {
     public let id: Int
     public let groupName: String
     public let sourceLabel: String
+    public let resultName: String
     public let preview: String
     public let count: Int
+    public let allowRepeat: Bool
+    public let outputFormat: String
+    public let includeIndex: Bool
     public let favorite: Bool
+    public let hasMedia: Bool
+    public let resultLength: Int
     public let createdAt: String
 
     init(_ value: JSONValue) {
@@ -123,10 +129,48 @@ public struct GenerationHistory: Identifiable, Hashable, Sendable {
         id = source.int("id")
         groupName = source.string("groupName")
         sourceLabel = source.string("sourceLabel")
+        resultName = source.string("resultName")
         preview = source.string("resultPreview")
         count = source.int("countRequested")
+        allowRepeat = source.bool("allowRepeat")
+        outputFormat = source.string("outputFormat", default: "lines")
+        includeIndex = source.bool("includeIndex")
         favorite = source.bool("favorite")
+        hasMedia = source.bool("hasMedia")
+        resultLength = source.int("resultLength", default: preview.count)
         createdAt = source.string("createdAt")
+    }
+}
+
+public struct HistoryDetail: Sendable {
+    public let text: String
+    public let assets: [HistoryAsset]
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        text = source.string("text")
+        assets = source.array("assets").map(HistoryAsset.init)
+    }
+}
+
+public struct HistoryAsset: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let itemID: Int
+    public let fileName: String
+    public let mimeType: String
+    public let fileSize: Int
+    public let imagePath: String
+    public let thumbnailPath: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        itemID = source.int("itemId")
+        fileName = source.string("fileName", default: "历史图片")
+        mimeType = source.string("mimeType")
+        fileSize = source.int("fileSize")
+        imagePath = source.string("url")
+        thumbnailPath = source.string("thumbnailUrl")
     }
 }
 
@@ -374,6 +418,116 @@ public struct RecycleEntry: Identifiable, Hashable, Sendable {
         label = source.string("label", default: "已删除项目")
         summary = source.string("summary")
         deletedAt = source.string("deletedAt")
+    }
+}
+
+public struct OperationJournalEntry: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let action: String
+    public let targetType: String
+    public let actorLabel: String
+    public let reversible: Bool
+    public let status: String
+    public let summary: String
+    public let createdAt: String
+    public let undoneAt: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.int("id")
+        action = source.string("action")
+        targetType = source.string("targetType")
+        actorLabel = source.string("actorLabel", default: "未知操作方")
+        reversible = source.bool("reversible")
+        status = source.string("status")
+        summary = source.string("summary", default: action)
+        createdAt = source.string("createdAt")
+        undoneAt = source.string("undoneAt")
+    }
+}
+
+public struct AccessAuditState: Sendable {
+    public let required: Bool
+    public let readOnly: Bool
+    public let writable: Bool
+    public let source: String
+    public let generatedAt: String
+    public let sessions: [AccessSession]
+    public let failures: [AccessFailure]
+    public let lockedSourceCount: Int
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        let access = source.object("access")
+        required = access.bool("required")
+        readOnly = access.bool("readOnly")
+        writable = access.bool("writable", default: true)
+        self.source = access.string("source")
+        generatedAt = source.string("generatedAt")
+        sessions = source.array("sessions").map(AccessSession.init)
+        failures = source.array("failures").map(AccessFailure.init)
+        lockedSourceCount = source.array("lockedSources").count
+    }
+}
+
+public struct AccessSession: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let current: Bool
+    public let writable: Bool
+    public let ip: String
+    public let userAgent: String
+    public let lastSeenAt: String
+    public let expiresAt: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.string("id")
+        current = source.bool("current")
+        writable = source.bool("writable", default: true)
+        ip = source.string("lastIp", default: source.string("ip"))
+        userAgent = source.string("lastUserAgent", default: source.string("userAgent"))
+        lastSeenAt = source.string("lastSeenAt")
+        expiresAt = source.string("expiresAt")
+    }
+}
+
+public struct AccessFailure: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let ip: String
+    public let reason: String
+    public let count: Int
+    public let locked: Bool
+    public let createdAt: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.string("id", default: "\(source.string("ip")):\(source.string("createdAt"))")
+        ip = source.string("ip")
+        reason = source.string("reason")
+        count = source.int("count")
+        locked = source.bool("locked")
+        createdAt = source.string("createdAt")
+    }
+}
+
+public struct MediaConsistencyReport: Sendable {
+    public let status: String
+    public let referencedFileCount: Int
+    public let checkedFileCount: Int
+    public let missingCount: Int
+    public let orphanCount: Int
+    public let sizeMismatchCount: Int
+    public let checkedAt: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        status = source.string("status")
+        referencedFileCount = source.int("referencedFileCount")
+        checkedFileCount = source.int("checkedFileCount")
+        missingCount = source.int("missingCount")
+        orphanCount = source.int("orphanCount")
+        sizeMismatchCount = source.int("sizeMismatchCount")
+        checkedAt = source.string("checkedAt")
     }
 }
 

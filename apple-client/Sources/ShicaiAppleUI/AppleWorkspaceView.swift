@@ -496,55 +496,157 @@ private struct AddGroupSheet: View {
 
 private struct HistoryView: View {
     @EnvironmentObject private var store: WorkspaceStore
-    @State private var detail: HistoryDetailState?
+    @State private var detailHistory: GenerationHistory?
+    @State private var confirmingClear = false
 
     var body: some View {
-        if store.snapshot.history.isEmpty {
-            EmptyState(title: "没有生成历史", systemImage: "clock.arrow.circlepath", detail: "完成一次生成后，结果会显示在这里。")
-        } else {
-            List(store.snapshot.history) { history in
-                Button {
-                    Task {
-                        let text = (try? await store.historyResult(history)) ?? history.preview
-                        detail = HistoryDetailState(history: history, text: text)
+        Group {
+            if store.snapshot.history.isEmpty {
+                EmptyState(title: "没有生成历史", systemImage: "clock.arrow.circlepath", detail: "完成一次生成后，结果会显示在这里。")
+            } else {
+                List(store.snapshot.history) { history in
+                    Button {
+                        detailHistory = history
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(history.resultName.isEmpty ? (history.groupName.isEmpty ? history.sourceLabel : history.groupName) : history.resultName)
+                                    .font(.headline)
+                                Spacer()
+                                if history.hasMedia { Image(systemName: "photo.on.rectangle") }
+                                if history.favorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
+                            }
+                            Text(history.preview).lineLimit(3)
+                            HStack {
+                                Text("\(history.count) 项")
+                                Text(history.createdAt)
+                                Spacer()
+                                Text(history.outputFormat)
+                            }.font(.caption).foregroundStyle(.secondary)
+                        }.contentShape(Rectangle())
                     }
-                } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(history.groupName.isEmpty ? history.sourceLabel : history.groupName).font(.headline)
-                        Spacer()
-                        if history.favorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("查看完整结果", systemImage: "info.circle") { detailHistory = history }
+                        Button(history.favorite ? "取消收藏" : "收藏", systemImage: history.favorite ? "star.slash" : "star") {
+                            Task { await store.toggleFavorite(history) }
+                        }
+                        Button("移到回收站", systemImage: "trash", role: .destructive) { Task { await store.deleteHistory(history) } }
                     }
-                    Text(history.preview).lineLimit(3)
-                    HStack {
-                        Text("\(history.count) 项")
-                        Text(history.createdAt)
-                    }.font(.caption).foregroundStyle(.secondary)
-                    }.contentShape(Rectangle())
-                }.buttonStyle(.plain)
-                .contextMenu {
-                    Button(history.favorite ? "取消收藏" : "收藏", systemImage: history.favorite ? "star.slash" : "star") {
-                        Task { await store.toggleFavorite(history) }
-                    }
-                    Button("移到回收站", systemImage: "trash", role: .destructive) { Task { await store.deleteHistory(history) } }
+                    .task { await store.loadMoreHistoryIfNeeded(after: history) }
                 }
-                .task { await store.loadMoreHistoryIfNeeded(after: history) }
             }
         }
-        .sheet(item: $detail) { state in
-            NavigationStack {
-                ScrollView { Text(state.text).frame(maxWidth: .infinity, alignment: .leading).padding().textSelection(.enabled) }
-                    .navigationTitle(state.history.groupName.isEmpty ? "生成结果" : state.history.groupName)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { ShareLink(item: state.text) } }
-            }.platformSheetFrame(minWidth: 520, minHeight: 420)
+        .searchable(text: $store.historySearch, prompt: "搜索结果、名称或格式")
+        .onSubmit(of: .search) { Task { await store.loadHistory() } }
+        .onChange(of: store.historySearch) { query in
+            if query.isEmpty { Task { await store.loadHistory() } }
         }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Menu("历史筛选", systemImage: "line.3.horizontal.decrease.circle") {
+                    Toggle("只看收藏", isOn: $store.historyFavoriteOnly)
+                    Picker("排序", selection: $store.historySortMode) {
+                        Text("最新优先").tag("newest")
+                        Text("最早优先").tag("oldest")
+                        Text("数量最多").tag("count_desc")
+                        Text("内容最长").tag("length_desc")
+                    }
+                    Divider()
+                    Button("应用筛选") { Task { await store.loadHistory() } }
+                }
+                Button("清空当前结果", systemImage: "trash", role: .destructive) { confirmingClear = true }
+                    .disabled(store.snapshot.historyTotal == 0)
+            }
+        }
+        .sheet(item: $detailHistory) { history in
+            HistoryDetailSheet(history: history)
+        }
+        .confirmationDialog("清空当前筛选范围内的历史？", isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button("移到回收站", role: .destructive) { Task { await store.clearHistory() } }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("将移动 \(store.snapshot.historyTotal) 条历史到回收站，并保留可撤销的操作记录。")
+        }
+        .task(id: "\(store.selectedGroupID ?? 0):\(store.historyFavoriteOnly):\(store.historySortMode)") { await store.loadHistory() }
     }
 }
 
-private struct HistoryDetailState: Identifiable {
+private struct HistoryDetailSheet: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
     let history: GenerationHistory
-    let text: String
-    var id: Int { history.id }
+    @State private var selectedAsset: HistoryAsset?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let detail = store.historyDetail {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            if !detail.assets.isEmpty {
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                                    ForEach(detail.assets) { asset in
+                                        Button { selectedAsset = asset } label: {
+                                            VStack(alignment: .leading, spacing: 6) {
+                                                ZStack {
+                                                    RoundedRectangle(cornerRadius: 10).fill(.quaternary).aspectRatio(4 / 3, contentMode: .fit)
+                                                    if let data = store.historyAssetData[asset.id], let image = platformImage(data: data) {
+                                                        image.resizable().scaledToFill().clipShape(RoundedRectangle(cornerRadius: 10))
+                                                    } else {
+                                                        Image(systemName: "photo").font(.title).foregroundStyle(.secondary)
+                                                    }
+                                                }
+                                                Text(asset.fileName).font(.caption).lineLimit(1)
+                                            }
+                                        }.buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            Text(detail.text.isEmpty ? history.preview : detail.text)
+                                .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                        }.padding()
+                    }
+                } else {
+                    ProgressView("载入完整历史…")
+                }
+            }
+            .navigationTitle(history.resultName.isEmpty ? (history.groupName.isEmpty ? "生成结果" : history.groupName) : history.resultName)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                if let text = store.historyDetail?.text, !text.isEmpty {
+                    ToolbarItem(placement: .confirmationAction) { ShareLink(item: text) }
+                }
+            }
+            .task(id: history.id) { await store.loadHistoryDetail(history) }
+            .sheet(item: $selectedAsset) { asset in HistoryAssetPreview(asset: asset) }
+        }.platformSheetFrame(minWidth: 620, minHeight: 520)
+    }
+}
+
+private struct HistoryAssetPreview: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let asset: HistoryAsset
+    @State private var data: Data?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let data, let image = platformImage(data: data) {
+                    image.resizable().scaledToFit().padding()
+                } else {
+                    ProgressView("载入原图…")
+                }
+            }
+            .navigationTitle(asset.fileName)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
+            .task(id: asset.id) {
+                let path = asset.imagePath.isEmpty ? asset.thumbnailPath : asset.imagePath
+                data = try? await store.client.resourceData(path: path)
+            }
+        }.platformSheetFrame(minWidth: 620, minHeight: 520)
+    }
 }
 
 private struct QuotesView: View {
@@ -1358,10 +1460,96 @@ private struct GovernanceView: View {
     @State private var diagnosticDocument: DiagnosticBundleDocument?
     @State private var diagnosticFileName = "random-token-diagnostic"
     @State private var exportingDiagnostic = false
+    @State private var confirmingRevokeOthers = false
+    @State private var pendingUndo: OperationJournalEntry?
 
     var body: some View {
         NavigationStack {
             List {
+                Section("访问控制") {
+                    if let audit = store.accessAudit {
+                        Toggle("只读访问模式", isOn: Binding(
+                            get: { audit.readOnly },
+                            set: { value in Task { await store.setReadOnlyAccess(value) } }
+                        ))
+                        .disabled(!audit.writable)
+                        LabeledContent("访问密码", value: audit.required ? "已启用" : "未启用")
+                        LabeledContent("活动会话", value: audit.sessions.count.formatted())
+                        if !audit.failures.isEmpty || audit.lockedSourceCount > 0 {
+                            Label("失败记录 \(audit.failures.count)，锁定来源 \(audit.lockedSourceCount)", systemImage: "exclamationmark.shield")
+                                .foregroundStyle(.orange)
+                        }
+                        if !audit.failures.isEmpty {
+                            DisclosureGroup("查看访问失败记录") {
+                                ForEach(audit.failures) { failure in
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack {
+                                            Text(failure.ip.isEmpty ? "未知来源" : failure.ip).font(.headline)
+                                            Spacer()
+                                            Text("\(failure.count) 次")
+                                            if failure.locked { Text("已锁定").foregroundStyle(.red) }
+                                        }
+                                        Text("\(failure.reason) · \(failure.createdAt)")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }.padding(.vertical, 2)
+                                }
+                            }
+                        }
+                        Button("登出其他会话", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                            confirmingRevokeOthers = true
+                        }
+                        .disabled(!audit.sessions.contains { !$0.current })
+                        ForEach(audit.sessions) { session in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(session.current ? "当前会话" : session.ip).font(.headline)
+                                    Spacer()
+                                    if session.current { Text("当前").foregroundStyle(.secondary) }
+                                    else { Button("登出", role: .destructive) { Task { await store.revokeAccessSession(session) } } }
+                                }
+                                Text(session.userAgent).lineLimit(2).foregroundStyle(.secondary)
+                                Text("最近活动 \(session.lastSeenAt) · 到期 \(session.expiresAt)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }.padding(.vertical, 3)
+                        }
+                    } else {
+                        ProgressView()
+                    }
+                }
+                Section("媒体一致性") {
+                    if let report = store.mediaConsistency {
+                        LabeledContent("已检查", value: report.checkedFileCount.formatted())
+                        LabeledContent("缺失文件", value: report.missingCount.formatted())
+                        LabeledContent("孤立文件", value: report.orphanCount.formatted())
+                        LabeledContent("大小不符", value: report.sizeMismatchCount.formatted())
+                        if !report.checkedAt.isEmpty { Text(report.checkedAt).font(.caption).foregroundStyle(.secondary) }
+                    } else {
+                        Text("尚未在本次会话执行媒体巡检").foregroundStyle(.secondary)
+                    }
+                    Button("运行媒体一致性巡检", systemImage: "externaldrive.badge.checkmark") {
+                        Task { await store.runMediaConsistencyCheck() }
+                    }
+                }
+                Section("可撤销操作") {
+                    if store.operationJournal.isEmpty {
+                        Text("没有操作记录").foregroundStyle(.secondary)
+                    } else {
+                        ForEach(store.operationJournal) { entry in
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text(entry.summary).font(.headline)
+                                    Spacer()
+                                    if entry.reversible && entry.status == "active" {
+                                        Button("撤销") { pendingUndo = entry }
+                                    } else {
+                                        Text(entry.status == "undone" ? "已撤销" : "不可撤销").foregroundStyle(.secondary)
+                                    }
+                                }
+                                Text("\(entry.actorLabel) · \(entry.createdAt)").font(.caption).foregroundStyle(.secondary)
+                            }.padding(.vertical, 3)
+                        }
+                    }
+                }
                 Section("回收站") {
                     if store.recycleEntries.isEmpty {
                         Text("回收站为空").foregroundStyle(.secondary)
@@ -1404,6 +1592,24 @@ private struct GovernanceView: View {
             contentType: .json,
             defaultFilename: diagnosticFileName
         ) { _ in diagnosticDocument = nil }
+        .confirmationDialog("登出所有其他会话？", isPresented: $confirmingRevokeOthers, titleVisibility: .visible) {
+            Button("登出其他会话", role: .destructive) { Task { await store.revokeOtherAccessSessions() } }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("其他设备需要重新验证访问密码，当前会话不会退出。")
+        }
+        .confirmationDialog("撤销“\(pendingUndo?.summary ?? "此操作")”？", isPresented: Binding(
+            get: { pendingUndo != nil }, set: { if !$0 { pendingUndo = nil } }
+        ), titleVisibility: .visible) {
+            Button("撤销操作", role: .destructive) {
+                guard let entry = pendingUndo else { return }
+                pendingUndo = nil
+                Task { await store.undoOperation(entry) }
+            }
+            Button("取消", role: .cancel) { pendingUndo = nil }
+        } message: {
+            Text("将按操作日志恢复之前的数据状态。")
+        }
         #if os(macOS)
         .frame(minWidth: 720, minHeight: 560)
         #endif

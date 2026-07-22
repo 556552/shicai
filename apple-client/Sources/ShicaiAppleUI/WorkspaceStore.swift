@@ -15,6 +15,11 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var recycleEntries: [RecycleEntry] = []
     @Published public private(set) var diagnosticsReport = ""
     @Published public private(set) var diagnosticBundle: ExportedTextFile?
+    @Published public private(set) var operationJournal: [OperationJournalEntry] = []
+    @Published public private(set) var accessAudit: AccessAuditState?
+    @Published public private(set) var mediaConsistency: MediaConsistencyReport?
+    @Published public private(set) var historyDetail: HistoryDetail?
+    @Published public private(set) var historyAssetData: [Int: Data] = [:]
     @Published public private(set) var backupArchiveData: Data?
     @Published public private(set) var materialVersions: [MaterialVersion] = []
     @Published public private(set) var memoryTimeline: [MemoryReview] = []
@@ -28,6 +33,9 @@ public final class WorkspaceStore: ObservableObject {
     @Published public var generationOutputFormat = "lines"
     @Published public var generationIncludeIndex = false
     @Published public var materialSearch = ""
+    @Published public var historySearch = ""
+    @Published public var historyFavoriteOnly = false
+    @Published public var historySortMode = "newest"
     @Published public var quoteSearch = ""
     @Published public var selectedQuoteGroupID: Int?
 
@@ -342,35 +350,75 @@ public final class WorkspaceStore: ObservableObject {
         ]
         if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
         await mutate(.toggle_history_favorite, payload: .object(payload))
+        await loadHistory()
     }
 
     public func deleteHistory(_ history: GenerationHistory) async {
         var payload: [String: JSONValue] = ["id": .number(Double(history.id))]
         if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
         await mutate(.delete_history, payload: .object(payload))
+        await loadHistory()
+    }
+
+    public func loadHistory(reset: Bool = true) async {
+        await perform {
+            let page = try await self.client.call(.load_history_page, payload: self.historyQuery(offset: reset ? 0 : self.snapshot.history.count))
+            let items = (page["items"]?.arrayValue ?? []).map(GenerationHistory.init)
+            if reset {
+                self.snapshot.history = items
+            } else {
+                let known = Set(self.snapshot.history.map(\.id))
+                self.snapshot.history.append(contentsOf: items.filter { !known.contains($0.id) })
+            }
+            self.snapshot.historyTotal = page["total"]?.intValue ?? items.count
+            self.snapshot.historyHasMore = page["hasMore"]?.boolValue ?? false
+        }
+    }
+
+    public func clearHistory() async {
+        await perform {
+            var payload = self.historyQuery(offset: 0).objectValue ?? [:]
+            payload.removeValue(forKey: "limit")
+            payload.removeValue(forKey: "offset")
+            let result = try await self.client.call(.clear_history, payload: .object(payload))
+            self.snapshot = WorkspaceSnapshot(result["data"] ?? result)
+            self.selectedGroupID = self.snapshot.activeGroupID
+            let page = try await self.client.call(.load_history_page, payload: self.historyQuery(offset: 0))
+            self.snapshot.history = (page["items"]?.arrayValue ?? []).map(GenerationHistory.init)
+            self.snapshot.historyTotal = page["total"]?.intValue ?? self.snapshot.history.count
+            self.snapshot.historyHasMore = page["hasMore"]?.boolValue ?? false
+        }
+    }
+
+    public func loadHistoryDetail(_ history: GenerationHistory) async {
+        historyDetail = nil
+        historyAssetData = [:]
+        await perform {
+            let result = try await self.client.call(.load_history_detail, payload: .object([
+                "id": .number(Double(history.id)),
+            ]))
+            let detail = HistoryDetail(result)
+            self.historyDetail = detail
+            self.historyAssetData = await withTaskGroup(of: (Int, Data?).self) { group in
+                for asset in detail.assets {
+                    let path = asset.thumbnailPath.isEmpty ? asset.imagePath : asset.thumbnailPath
+                    guard !path.isEmpty else { continue }
+                    group.addTask { (asset.id, try? await self.client.resourceData(path: path)) }
+                }
+                var values: [Int: Data] = [:]
+                for await (id, data) in group {
+                    if let data { values[id] = data }
+                }
+                return values
+            }
+        }
     }
 
     public func loadMoreHistoryIfNeeded(after history: GenerationHistory) async {
         guard snapshot.historyHasMore, snapshot.history.last?.id == history.id, !loadingMoreHistory else { return }
         loadingMoreHistory = true
         defer { loadingMoreHistory = false }
-        await perform {
-            var payload: [String: JSONValue] = [
-                "groupFilter": .string("current"), "searchTerm": .string(""), "date": .string(""),
-                "favoriteOnly": .bool(false), "sortMode": .string("newest"), "limit": .number(200),
-                "offset": .number(Double(self.snapshot.history.count)),
-            ]
-            if let groupID = self.selectedGroupID {
-                payload["groupId"] = .number(Double(groupID))
-                payload["selectedGroupId"] = .number(Double(groupID))
-            }
-            let page = try await self.client.call(.load_history_page, payload: .object(payload))
-            let next = (page["items"]?.arrayValue ?? []).map(GenerationHistory.init)
-            let known = Set(self.snapshot.history.map(\.id))
-            self.snapshot.history.append(contentsOf: next.filter { !known.contains($0.id) })
-            self.snapshot.historyTotal = page["total"]?.intValue ?? self.snapshot.historyTotal
-            self.snapshot.historyHasMore = page["hasMore"]?.boolValue ?? false
-        }
+        await loadHistory(reset: false)
     }
 
     public func historyResult(_ history: GenerationHistory) async throws -> String {
@@ -810,8 +858,60 @@ public final class WorkspaceStore: ObservableObject {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             self.diagnosticsReport = String(data: try encoder.encode(diagnostics), encoding: .utf8) ?? ""
+            if let media = diagnostics["media"], media.objectValue != nil {
+                self.mediaConsistency = MediaConsistencyReport(media)
+            }
             let recycle = try await self.client.call(.load_recycle_bin, payload: .object(["limit": .number(160)]))
             self.recycleEntries = (recycle.arrayValue ?? recycle["items"]?.arrayValue ?? []).map(RecycleEntry.init)
+            let journal = try await self.client.call(.load_operation_journal, payload: .object(["limit": .number(80)]))
+            self.operationJournal = (journal.arrayValue ?? journal["items"]?.arrayValue ?? []).map(OperationJournalEntry.init)
+            self.accessAudit = AccessAuditState(try await self.client.call(.load_access_audit, payload: .object([
+                "sessionLimit": .number(80), "failureLimit": .number(80), "lockedLimit": .number(80),
+            ])))
+        }
+    }
+
+    public func undoOperation(_ entry: OperationJournalEntry) async {
+        await perform {
+            var payload: [String: JSONValue] = ["operationId": .number(Double(entry.id))]
+            if let selectedGroupID = self.selectedGroupID { payload["groupId"] = .number(Double(selectedGroupID)) }
+            let result = try await self.client.call(.undo_operation, payload: .object(payload))
+            if let data = result["data"] {
+                self.snapshot = WorkspaceSnapshot(data)
+                self.selectedGroupID = self.snapshot.activeGroupID
+            }
+            try await self.refreshGovernanceCollections()
+        }
+    }
+
+    public func setReadOnlyAccess(_ readOnly: Bool) async {
+        await perform {
+            _ = try await self.client.call(.save_access_mode, payload: .object(["readOnly": .bool(readOnly)]))
+            self.accessAudit = AccessAuditState(try await self.client.call(.load_access_audit))
+        }
+    }
+
+    public func revokeAccessSession(_ session: AccessSession) async {
+        guard !session.current else { return }
+        await perform {
+            _ = try await self.client.call(.revoke_access_sessions, payload: .object([
+                "mode": .string("session"), "sessionId": .string(session.id),
+            ]))
+            self.accessAudit = AccessAuditState(try await self.client.call(.load_access_audit))
+        }
+    }
+
+    public func revokeOtherAccessSessions() async {
+        await perform {
+            _ = try await self.client.call(.revoke_access_sessions, payload: .object(["mode": .string("others")]))
+            self.accessAudit = AccessAuditState(try await self.client.call(.load_access_audit))
+        }
+    }
+
+    public func runMediaConsistencyCheck() async {
+        await perform {
+            self.mediaConsistency = MediaConsistencyReport(try await self.client.call(.run_media_consistency_check))
+            try await self.refreshGovernanceCollections()
         }
     }
 
@@ -826,8 +926,7 @@ public final class WorkspaceStore: ObservableObject {
                 self.snapshot = WorkspaceSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
-            let recycle = try await self.client.call(.load_recycle_bin, payload: .object(["limit": .number(160)]))
-            self.recycleEntries = (recycle.arrayValue ?? recycle["items"]?.arrayValue ?? []).map(RecycleEntry.init)
+            try await self.refreshGovernanceCollections()
         }
     }
 
@@ -892,6 +991,24 @@ public final class WorkspaceStore: ObservableObject {
     private func fetchImports() async throws -> [ImportSession] {
         let result = try await client.call(.list_import_sessions, payload: .object(["limit": .number(80), "searchTerm": .string("")]))
         return (result.arrayValue ?? result["items"]?.arrayValue ?? []).map(ImportSession.init)
+    }
+
+    private func historyQuery(offset: Int) -> JSONValue {
+        var payload: [String: JSONValue] = [
+            "groupFilter": .string(selectedGroupID == nil ? "all" : "current"),
+            "searchTerm": .string(historySearch.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "date": .string(""), "favoriteOnly": .bool(historyFavoriteOnly),
+            "sortMode": .string(historySortMode), "limit": .number(200), "offset": .number(Double(offset)),
+        ]
+        if let selectedGroupID { payload["selectedGroupId"] = .number(Double(selectedGroupID)) }
+        return .object(payload)
+    }
+
+    private func refreshGovernanceCollections() async throws {
+        let recycle = try await client.call(.load_recycle_bin, payload: .object(["limit": .number(160)]))
+        recycleEntries = (recycle.arrayValue ?? recycle["items"]?.arrayValue ?? []).map(RecycleEntry.init)
+        let journal = try await client.call(.load_operation_journal, payload: .object(["limit": .number(80)]))
+        operationJournal = (journal.arrayValue ?? journal["items"]?.arrayValue ?? []).map(OperationJournalEntry.init)
     }
 
     private func runImportAction(_ command: BackendCommand, session: ImportSession) async {

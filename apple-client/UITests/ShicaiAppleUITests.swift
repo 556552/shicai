@@ -51,6 +51,14 @@ final class ShicaiAppleUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["记忆工具"].waitForExistence(timeout: 10))
     }
 
+    func testHistoryAndDataGovernanceAreReachable() {
+        launch(section: "history")
+        XCTAssertTrue(app.descendants(matching: .any)["历史筛选"].waitForExistence(timeout: 10))
+        launch(section: "settings")
+        XCTAssertTrue(app.descendants(matching: .any)["恢复 ZIP 备份"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["诊断与回收站"].exists)
+    }
+
     func testSystemAccessibilityAudit() throws {
         if #available(macOS 14.0, iOS 17.0, *) {
             for section in sections {
