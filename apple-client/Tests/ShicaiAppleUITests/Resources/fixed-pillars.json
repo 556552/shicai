@@ -1,0 +1,1631 @@
+{
+  "schemaVersion": "calendar-golden-v1",
+  "reference": "Independent lunar sexagenary APIs; 60-day cycle",
+  "referenceVersions": {
+    "lunar": "lunar-javascript@1.7.7",
+    "timezone": "moment-timezone@0.6.2/2026b"
+  },
+  "vectorCount": 60,
+  "vectors": [
+    {
+      "id": "fixed-cycle-01",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 甲子 庚午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-02",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 8
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 乙丑 壬午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-03",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 9
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 丙寅 甲午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-04",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 10
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 丁卯 丙午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-05",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 11
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 戊辰 戊午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-06",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 12
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 己巳 庚午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-07",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 13
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 庚午 壬午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-08",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 14
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 辛未 甲午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-09",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 15
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 壬申 丙午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-10",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 16
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 癸酉 戊午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-11",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 17
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 甲戌 庚午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-12",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 18
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 乙亥 壬午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-13",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 19
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 丙子 甲午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-14",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 20
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 丁丑 丙午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-15",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 21
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 戊寅 戊午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-16",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 22
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 己卯 庚午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-17",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 23
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 庚辰 壬午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-18",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 24
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 辛巳 甲午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-19",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 25
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 壬午 丙午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-20",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 26
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 癸未 戊午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-21",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 27
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 甲申 庚午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-22",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 28
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 乙酉 壬午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-23",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 29
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 丙戌 甲午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-24",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 30
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 丁亥 丙午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-25",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 1,
+          "day": 31
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 戊子 戊午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-26",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 己丑 庚午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-27",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 2
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 庚寅 壬午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-28",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 3
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 辛卯 甲午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-29",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "己卯 丁丑 壬辰 丙午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-30",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 癸巳 戊午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-31",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 6
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 甲午 庚午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-32",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 7
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 乙未 壬午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-33",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 8
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 丙申 甲午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-34",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 9
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 丁酉 丙午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-35",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 10
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 戊戌 戊午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-36",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 11
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 己亥 庚午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-37",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 12
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 庚子 壬午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-38",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 13
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 辛丑 甲午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-39",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 14
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 壬寅 丙午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-40",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 15
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 癸卯 戊午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-41",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 16
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 甲辰 庚午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-42",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 17
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 乙巳 壬午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-43",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 18
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 丙午 甲午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-44",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 19
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 丁未 丙午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-45",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 20
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 戊申 戊午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-46",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 21
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 己酉 庚午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-47",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 22
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 庚戌 壬午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-48",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 23
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 辛亥 甲午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-49",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 24
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 壬子 丙午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-50",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 25
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 癸丑 戊午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-51",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 26
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 甲寅 庚午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-52",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 27
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 乙卯 壬午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-53",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 28
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 丙辰 甲午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-54",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 2,
+          "day": 29
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 丁巳 丙午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-55",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 3,
+          "day": 1
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 戊午 戊午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-56",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 3,
+          "day": 2
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 己未 庚午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-57",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 3,
+          "day": 3
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 庚申 壬午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-58",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 3,
+          "day": 4
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 辛酉 甲午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-59",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 3,
+          "day": 5
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 戊寅 壬戌 丙午"
+        ]
+      }
+    },
+    {
+      "id": "fixed-cycle-60",
+      "input": {
+        "date": {
+          "year": 2000,
+          "month": 3,
+          "day": 6
+        },
+        "time": {
+          "kind": "observed",
+          "time": {
+            "hour": 12,
+            "minute": 0,
+            "second": 0
+          },
+          "resolution": "second"
+        },
+        "zoneId": "Asia/Shanghai"
+      },
+      "ruleId": "standard_bazi_v1",
+      "expected": {
+        "candidateCount": 1,
+        "pillars": [
+          "庚辰 己卯 癸亥 戊午"
+        ]
+      }
+    }
+  ]
+}

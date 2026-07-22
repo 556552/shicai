@@ -41,7 +41,7 @@
     "prepare:desktop-sidecar": "node scripts/prepare-desktop-sidecar.mjs",
     "generate:commands": "node scripts/generate-command-types.mjs",
     "check:commands": "node scripts/generate-command-types.mjs --check",
-    "generate:apple-contract": "node scripts/generate-apple-command-contract.mjs",
+    "generate:apple-contract": "node scripts/generate-apple-command-contract.mjs && node scripts/generate-apple-calendar-facts.mjs",
     "check:apple-native": "node scripts/check-apple-native.mjs",
     "check:apple-native:release": "node scripts/check-apple-native.mjs --require-xcode",
     "validate:ops": "bash scripts/validate-ops.sh",

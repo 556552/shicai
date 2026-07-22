@@ -15,6 +15,7 @@ let package = Package(
     targets: [
         .target(
             name: "ShicaiAppleUI",
+            resources: [.process("Resources")],
             swiftSettings: [.unsafeFlags(["-swift-version", "5"])]
         ),
         .executableTarget(
@@ -25,6 +26,7 @@ let package = Package(
         .testTarget(
             name: "ShicaiAppleUITests",
             dependencies: ["ShicaiAppleUI"],
+            resources: [.process("Resources")],
             swiftSettings: [.unsafeFlags(["-swift-version", "5"])]
         ),
     ]

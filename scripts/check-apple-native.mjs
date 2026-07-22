@@ -8,6 +8,7 @@ const appleRoot = path.join(projectRoot, 'apple-client')
 const requireXcode = process.argv.includes('--require-xcode')
 
 execFileSync(process.execPath, [path.join(projectRoot, 'scripts/generate-apple-command-contract.mjs'), '--check'], { stdio: 'inherit' })
+execFileSync(process.execPath, [path.join(projectRoot, 'scripts/generate-apple-calendar-facts.mjs'), '--check'], { stdio: 'inherit' })
 
 const swiftFiles = await sourceFiles(path.join(appleRoot, 'Sources'), '.swift')
 if (!swiftFiles.length) throw new Error('Apple 原生客户端缺少 Swift 源码')

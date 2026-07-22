@@ -426,26 +426,75 @@ private struct BackgroundsView: View {
 private struct BaziView: View {
     @State private var date = Date()
     @State private var includesTime = true
-
-    private var calendar: Calendar { Calendar(identifier: .chinese) }
+    @State private var timeZoneIdentifier = TimeZone.current.identifier
+    @State private var boundary: BaziDayBoundary = .ziStartNextDay
+    @State private var candidates: [BaziFourPillars] = []
+    @State private var errorMessage = ""
 
     var body: some View {
         Form {
             Section("出生时间") {
                 DatePicker("日期", selection: $date, displayedComponents: includesTime ? [.date, .hourAndMinute] : [.date])
                 Toggle("包含时辰", isOn: $includesTime)
+                TextField("IANA 时区", text: $timeZoneIdentifier)
+                Picker("换日口径", selection: $boundary) {
+                    ForEach(BaziDayBoundary.allCases) { rule in Text(rule.title).tag(rule) }
+                }
+                Button("排盘", systemImage: "calendar.badge.clock") { calculate() }
+                    .buttonStyle(.borderedProminent)
             }
-            Section("历法信息") {
-                LabeledContent("农历年份", value: calendar.component(.year, from: date).formatted())
-                LabeledContent("农历月份", value: calendar.component(.month, from: date).formatted())
-                LabeledContent("农历日期", value: calendar.component(.day, from: date).formatted())
-                LabeledContent("时区", value: TimeZone.current.identifier)
+            if !errorMessage.isEmpty {
+                Section { Text(errorMessage).foregroundStyle(.red) }
             }
-            Section {
-                Text("八字排盘以项目的权威历法验收数据为准；原生端在生成完整四柱前不会把系统农历字段伪装成命理结果。")
-                    .foregroundStyle(.secondary)
+            if candidates.isEmpty {
+                Section {
+                    Text("使用与 Web 端相同的 1900–2100 年冻结节气事实和四柱规则；时辰未知时会列出所有不重复候选。")
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Section(candidates.count == 1 ? "四柱" : "候选四柱（\(candidates.count)）") {
+                    ForEach(candidates) { candidate in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Grid(horizontalSpacing: 16, verticalSpacing: 5) {
+                                GridRow {
+                                    Text("年柱"); Text("月柱"); Text("日柱"); Text("时柱")
+                                }.font(.caption).foregroundStyle(.secondary)
+                                GridRow {
+                                    Text(candidate.year.text); Text(candidate.month.text)
+                                    Text(candidate.day.text); Text(candidate.hour.text)
+                                }.font(.title2).fontWeight(.semibold)
+                            }
+                            Text(candidate.id).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                        .padding(.vertical, 6)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("四柱 \(candidate.id)")
+                    }
+                }
             }
         }.formStyle(.grouped)
+    }
+
+    private func calculate() {
+        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        guard let year = components.year, let month = components.month, let day = components.day else { return }
+        let time = includesTime ? BaziCivilTime(
+            hour: components.hour ?? 0,
+            minute: components.minute ?? 0,
+            second: components.second ?? 0
+        ) : nil
+        do {
+            candidates = try BaziCalendarEngine.shared.calculate(
+                date: BaziCivilDate(year: year, month: month, day: day),
+                time: time,
+                timeZoneIdentifier: timeZoneIdentifier,
+                boundary: boundary
+            )
+            errorMessage = ""
+        } catch {
+            candidates = []
+            errorMessage = error.localizedDescription
+        }
     }
 }
 

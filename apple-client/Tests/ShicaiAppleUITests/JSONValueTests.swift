@@ -18,4 +18,40 @@ final class JSONValueTests: XCTestCase {
         XCTAssertTrue(BackendCommand.generate_random_selection.isRetryable)
         XCTAssertFalse(BackendCommand.save_app_settings.isRetryable)
     }
+
+    func testCalendarMatchesFixedPillarGoldenVectors() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-pillars", withExtension: "json"))
+        let fixture = try JSONDecoder().decode(FixedPillarFixture.self, from: Data(contentsOf: url))
+        let engine = BaziCalendarEngine()
+        XCTAssertEqual(fixture.vectorCount, fixture.vectors.count)
+        for vector in fixture.vectors {
+            let rule: BaziDayBoundary = vector.ruleId == "midnight_day_v1" ? .civilMidnight : .ziStartNextDay
+            let values = try engine.calculate(
+                date: vector.input.date,
+                time: vector.input.time.time,
+                timeZoneIdentifier: vector.input.zoneId,
+                boundary: rule
+            )
+            XCTAssertEqual(values.map(\.id).sorted(), vector.expected.pillars.sorted(), vector.id)
+        }
+    }
+}
+
+private struct FixedPillarFixture: Decodable {
+    let vectorCount: Int
+    let vectors: [FixedPillarVector]
+}
+
+private struct FixedPillarVector: Decodable {
+    struct Input: Decodable {
+        struct TimeInput: Decodable { let time: BaziCivilTime }
+        let date: BaziCivilDate
+        let time: TimeInput
+        let zoneId: String
+    }
+    struct Expected: Decodable { let pillars: [String] }
+    let id: String
+    let input: Input
+    let ruleId: String
+    let expected: Expected
 }

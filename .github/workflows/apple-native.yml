@@ -5,6 +5,7 @@ on:
     paths:
       - apple-client/**
       - scripts/generate-apple-command-contract.mjs
+      - scripts/generate-apple-calendar-facts.mjs
       - scripts/check-apple-native.mjs
       - scripts/prepare-apple-app-resources.mjs
       - shared/apple-command-contract.json
@@ -14,6 +15,7 @@ on:
     paths:
       - apple-client/**
       - scripts/generate-apple-command-contract.mjs
+      - scripts/generate-apple-calendar-facts.mjs
       - scripts/check-apple-native.mjs
       - scripts/prepare-apple-app-resources.mjs
       - shared/apple-command-contract.json
