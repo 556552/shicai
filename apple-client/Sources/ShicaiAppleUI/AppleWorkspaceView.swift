@@ -552,10 +552,18 @@ private struct QuotesView: View {
     @State private var showingAddQuotes = false
     @State private var showingAddGroup = false
     @State private var editorQuote: QuoteItem?
+    @State private var managedGroup: QuoteGroup?
+
+    private var selectedQuoteGroup: QuoteGroup? {
+        store.snapshot.quoteGroups.first { $0.id == store.selectedQuoteGroupID }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("语录库", selection: $store.selectedQuoteGroupID) {
+            Picker("语录库", selection: Binding(
+                get: { store.selectedQuoteGroupID },
+                set: { store.selectQuoteGroup($0) }
+            )) {
                 ForEach(store.snapshot.quoteGroups) { group in
                     Text("\(group.name)（\(group.itemCount)）").tag(Optional(group.id))
                 }
@@ -583,13 +591,20 @@ private struct QuotesView: View {
                         Button("编辑", systemImage: "pencil") { editorQuote = quote }
                         Button("移到回收站", systemImage: "trash", role: .destructive) { Task { await store.deleteQuote(quote) } }
                     }
+                    .task { await store.loadMoreQuotesIfNeeded(after: quote) }
                 }
             }
         }
         .searchable(text: $store.quoteSearch, prompt: "搜索语录")
+        .onSubmit(of: .search) { Task { await store.loadQuotes(reset: true) } }
+        .onChange(of: store.quoteSearch) { query in
+            if query.isEmpty { Task { await store.loadQuotes(reset: true) } }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button("新建语录库", systemImage: "folder.badge.plus") { showingAddGroup = true }
+                Button("管理语录库", systemImage: "folder") { managedGroup = selectedQuoteGroup }
+                    .disabled(selectedQuoteGroup == nil)
                 Button("添加语录", systemImage: "plus") { showingAddQuotes = true }
                     .disabled(store.selectedQuoteGroupID == nil)
             }
@@ -597,6 +612,8 @@ private struct QuotesView: View {
         .sheet(item: $editorQuote) { quote in QuoteEditor(quote: quote) }
         .sheet(isPresented: $showingAddQuotes) { AddQuotesSheet() }
         .sheet(isPresented: $showingAddGroup) { AddQuoteGroupSheet() }
+        .sheet(item: $managedGroup) { group in QuoteGroupManagementSheet(group: group) }
+        .task(id: store.selectedQuoteGroupID) { await store.loadQuotes(reset: true) }
     }
 }
 
@@ -680,19 +697,61 @@ private struct AddQuoteGroupSheet: View {
 
 private struct MemoryView: View {
     @EnvironmentObject private var store: WorkspaceStore
+    @State private var detailReview: MemoryReview?
+    @State private var exportDocument: MemoryCSVDocument?
+    @State private var exportFileName = "memory-reviews"
+    @State private var exporting = false
+    @State private var confirmingLeechReset = false
 
     var body: some View {
-        if store.snapshot.dueReviews.isEmpty && store.snapshot.upcomingReviews.isEmpty {
-            EmptyState(title: "当前没有复习", systemImage: "brain.head.profile", detail: "启用记忆计划后，到期内容会显示在这里。")
-        } else {
-            List {
-                Section("待复习") {
-                    ForEach(store.snapshot.dueReviews) { review in MemoryReviewRow(review: review) }
-                }
-                Section("即将到期") {
-                    ForEach(store.snapshot.upcomingReviews) { review in MemoryReviewRow(review: review) }
+        Group {
+            if store.snapshot.dueReviews.isEmpty && store.snapshot.upcomingReviews.isEmpty {
+                EmptyState(title: "当前没有复习", systemImage: "brain.head.profile", detail: "启用记忆计划后，到期内容会显示在这里。")
+            } else {
+                List {
+                    Section("待复习") {
+                        ForEach(store.snapshot.dueReviews) { review in
+                            MemoryReviewRow(review: review) { detailReview = review }
+                        }
+                    }
+                    Section("即将到期") {
+                        ForEach(store.snapshot.upcomingReviews) { review in
+                            MemoryReviewRow(review: review) { detailReview = review }
+                        }
+                    }
                 }
             }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu("记忆工具", systemImage: "ellipsis.circle") {
+                    Button("撤销上次反馈", systemImage: "arrow.uturn.backward") { Task { await store.undoLastMemoryReview() } }
+                    Button("导出复习记录", systemImage: "square.and.arrow.up") {
+                        Task {
+                            if let exported = await store.exportMemoryReviews() {
+                                exportDocument = MemoryCSVDocument(content: exported.content)
+                                exportFileName = exported.fileName
+                                exporting = true
+                            }
+                        }
+                    }
+                    Divider()
+                    Button("补建旧历史计划", systemImage: "clock.badge.checkmark") { Task { await store.backfillMemoryPlans() } }
+                    Button("按记忆表现调整权重", systemImage: "scale.3d") { Task { await store.adjustMemoryWeights() } }
+                    Button("推迟所有难记项", systemImage: "clock.badge.plus") { Task { await store.handleMemoryLeeches(action: "postpone") } }
+                    Button("重置所有难记项", systemImage: "arrow.counterclockwise", role: .destructive) { confirmingLeechReset = true }
+                }
+            }
+        }
+        .sheet(item: $detailReview) { review in MemoryReviewDetailSheet(review: review) }
+        .fileExporter(isPresented: $exporting, document: exportDocument, contentType: .commaSeparatedText, defaultFilename: exportFileName) { _ in
+            exportDocument = nil
+        }
+        .confirmationDialog("重置所有难记项？", isPresented: $confirmingLeechReset, titleVisibility: .visible) {
+            Button("重置", role: .destructive) { Task { await store.handleMemoryLeeches(action: "reset") } }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("难记项会回到初始学习阶段，已保存的历史内容不会删除。")
         }
     }
 }
@@ -700,6 +759,7 @@ private struct MemoryView: View {
 private struct MemoryReviewRow: View {
     @EnvironmentObject private var store: WorkspaceStore
     let review: MemoryReview
+    let showDetails: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -711,9 +771,21 @@ private struct MemoryReviewRow: View {
                     Button("困难") { Task { await store.rate(review, rating: "hard") } }
                     Button("记住") { Task { await store.rate(review, rating: "good") } }.buttonStyle(.borderedProminent)
                     Button("轻松") { Task { await store.rate(review, rating: "easy") } }
+                    Spacer()
+                    Button("详情", systemImage: "info.circle", action: showDetails)
                 }.buttonStyle(.bordered)
+            } else {
+                Button("查看详情", systemImage: "info.circle", action: showDetails)
             }
-        }.padding(.vertical, 4)
+        }
+        .padding(.vertical, 4)
+        .contextMenu {
+            Button("查看详情", systemImage: "info.circle", action: showDetails)
+            if review.status == "pending" {
+                Button("推迟两小时", systemImage: "clock.badge.plus") { Task { await store.updateMemoryStatus(review, status: "postponed") } }
+                Button("跳过本次", systemImage: "forward", role: .destructive) { Task { await store.updateMemoryStatus(review, status: "skipped") } }
+            }
+        }
     }
 }
 

@@ -44,6 +44,13 @@ final class ShicaiAppleUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["选择素材"].waitForExistence(timeout: 3))
     }
 
+    func testQuoteAndMemoryManagementAreReachable() {
+        launch(section: "quotes")
+        XCTAssertTrue(app.descendants(matching: .any)["管理语录库"].waitForExistence(timeout: 10))
+        launch(section: "memory")
+        XCTAssertTrue(app.descendants(matching: .any)["记忆工具"].waitForExistence(timeout: 10))
+    }
+
     func testSystemAccessibilityAudit() throws {
         if #available(macOS 14.0, iOS 17.0, *) {
             for section in sections {

@@ -15,6 +15,7 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var diagnosticsReport = ""
     @Published public private(set) var backupArchiveData: Data?
     @Published public private(set) var materialVersions: [MaterialVersion] = []
+    @Published public private(set) var memoryTimeline: [MemoryReview] = []
     @Published public private(set) var isBusy = false
     @Published public private(set) var errorMessage = ""
     @Published public internal(set) var serviceDescription = "正在连接…"
@@ -32,6 +33,7 @@ public final class WorkspaceStore: ObservableObject {
     private let desktopService: DesktopServiceController
     private var loadingMoreMaterials = false
     private var loadingMoreHistory = false
+    private var loadingMoreQuotes = false
 
     public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = .shared) {
         self.client = client
@@ -390,6 +392,70 @@ public final class WorkspaceStore: ObservableObject {
         await mutate(.create_quote_group, payload: .object(payload))
     }
 
+    public func selectQuoteGroup(_ id: Int?) {
+        selectedQuoteGroupID = id
+    }
+
+    public func renameQuoteGroup(_ group: QuoteGroup, name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var payload: [String: JSONValue] = [
+            "id": .number(Double(group.id)),
+            "name": .string(trimmed),
+        ]
+        if let selectedGroupID { payload["materialGroupId"] = .number(Double(selectedGroupID)) }
+        await mutate(.rename_quote_group, payload: .object(payload))
+    }
+
+    public func deleteQuoteGroup(_ group: QuoteGroup) async {
+        var payload: [String: JSONValue] = ["id": .number(Double(group.id))]
+        if let selectedGroupID { payload["materialGroupId"] = .number(Double(selectedGroupID)) }
+        await mutate(.delete_quote_group, payload: .object(payload))
+    }
+
+    public func exportQuoteGroup(_ group: QuoteGroup) async -> String? {
+        var content: String?
+        await perform {
+            let result = try await self.client.call(.export_quote_group, payload: .object(["groupId": .number(Double(group.id))]))
+            content = result["content"]?.stringValue ?? ""
+        }
+        return content
+    }
+
+    public func loadQuotes(reset: Bool) async {
+        guard let groupID = selectedQuoteGroupID else { return }
+        if !reset && (loadingMoreQuotes || !snapshot.quoteHasMore) { return }
+        loadingMoreQuotes = true
+        defer { loadingMoreQuotes = false }
+        await perform {
+            let offset = reset ? 0 : self.snapshot.quoteItems.count
+            let page = try await self.client.call(.load_quote_page, payload: .object([
+                "groupId": .number(Double(groupID)),
+                "searchTerm": .string(self.quoteSearch),
+                "statusFilter": .string("all"),
+                "tagFilter": .string(""),
+                "sortMode": .string("updated_desc"),
+                "limit": .number(200),
+                "offset": .number(Double(offset)),
+            ]))
+            guard self.selectedQuoteGroupID == groupID else { return }
+            let items = (page["items"]?.arrayValue ?? []).map(QuoteItem.init)
+            if reset {
+                self.snapshot.quoteItems = items
+            } else {
+                let known = Set(self.snapshot.quoteItems.map(\.id))
+                self.snapshot.quoteItems.append(contentsOf: items.filter { !known.contains($0.id) })
+            }
+            self.snapshot.quoteTotal = page["total"]?.intValue ?? self.snapshot.quoteItems.count
+            self.snapshot.quoteHasMore = page["hasMore"]?.boolValue ?? false
+        }
+    }
+
+    public func loadMoreQuotesIfNeeded(after quote: QuoteItem) async {
+        guard snapshot.quoteItems.last?.id == quote.id else { return }
+        await loadQuotes(reset: false)
+    }
+
     public func addQuotes(_ text: String) async {
         guard let quoteGroupID = selectedQuoteGroupID else { return }
         var payload: [String: JSONValue] = [
@@ -434,6 +500,9 @@ public final class WorkspaceStore: ObservableObject {
             if let data = result["data"] {
                 self.snapshot = WorkspaceSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
+                if self.selectedQuoteGroupID == nil || !self.snapshot.quoteGroups.contains(where: { $0.id == self.selectedQuoteGroupID }) {
+                    self.selectedQuoteGroupID = self.snapshot.quoteGroups.first?.id
+                }
             } else {
                 try await self.reload()
             }
@@ -448,6 +517,71 @@ public final class WorkspaceStore: ObservableObject {
         ]
         if let groupID = review.groupID { payload["groupId"] = .number(Double(groupID)) }
         await mutate(.rate_memory_review, payload: .object(payload))
+    }
+
+    public func updateMemoryStatus(_ review: MemoryReview, status: String) async {
+        var payload: [String: JSONValue] = [
+            "id": .number(Double(review.id)),
+            "status": .string(status),
+            "postponedUntil": .null,
+        ]
+        if let selectedGroupID { payload["groupId"] = .number(Double(selectedGroupID)) }
+        await mutate(.update_memory_review_status, payload: .object(payload))
+    }
+
+    public func undoLastMemoryReview() async {
+        var payload: [String: JSONValue] = [:]
+        if let selectedGroupID { payload["groupId"] = .number(Double(selectedGroupID)) }
+        await mutate(.undo_last_memory_review, payload: .object(payload))
+    }
+
+    public func saveMemoryNote(_ review: MemoryReview, note: String) async {
+        var payload: [String: JSONValue] = [
+            "planId": .number(Double(review.planID)),
+            "note": .string(note),
+        ]
+        if let selectedGroupID { payload["groupId"] = .number(Double(selectedGroupID)) }
+        await mutate(.update_memory_plan_note, payload: .object(payload))
+    }
+
+    public func loadMemoryTimeline(_ review: MemoryReview) async {
+        memoryTimeline = []
+        await perform {
+            let result = try await self.client.call(.load_memory_timeline, payload: .object([
+                "historyId": .number(Double(review.historyID)),
+            ]))
+            self.memoryTimeline = (result.arrayValue ?? []).map(MemoryReview.init)
+        }
+    }
+
+    public func exportMemoryReviews() async -> ExportedTextFile? {
+        var exported: ExportedTextFile?
+        await perform {
+            let result = try await self.client.call(.export_memory_reviews)
+            exported = ExportedTextFile(result, defaultFileName: "memory-reviews.csv")
+        }
+        return exported
+    }
+
+    public func backfillMemoryPlans() async {
+        var payload: [String: JSONValue] = [:]
+        if let selectedGroupID { payload["groupId"] = .number(Double(selectedGroupID)) }
+        await mutate(.backfill_memory_plans, payload: .object(payload))
+    }
+
+    public func adjustMemoryWeights() async {
+        var payload: [String: JSONValue] = [:]
+        if let selectedGroupID { payload["groupId"] = .number(Double(selectedGroupID)) }
+        await mutate(.adjust_memory_weights, payload: .object(payload))
+    }
+
+    public func handleMemoryLeeches(action: String) async {
+        var payload: [String: JSONValue] = [
+            "action": .string(action),
+            "postponedUntil": .null,
+        ]
+        if let selectedGroupID { payload["groupId"] = .number(Double(selectedGroupID)) }
+        await mutate(.batch_handle_memory_leeches, payload: .object(payload))
     }
 
     public func loadImports() async {

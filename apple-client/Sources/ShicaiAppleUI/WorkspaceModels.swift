@@ -187,6 +187,8 @@ public struct QuoteItem: Identifiable, Hashable, Sendable {
 
 public struct MemoryReview: Identifiable, Hashable, Sendable {
     public let id: Int
+    public let planID: Int
+    public let historyID: Int
     public let groupID: Int?
     public let groupName: String
     public let preview: String
@@ -194,10 +196,17 @@ public struct MemoryReview: Identifiable, Hashable, Sendable {
     public let state: String
     public let status: String
     public let effectiveDueAt: String
+    public let note: String
+    public let rating: String
+    public let reviewCount: Int
+    public let lapseCount: Int
+    public let retrievability: Double
 
     init(_ value: JSONValue) {
         let source = value.objectValue ?? [:]
         id = source.int("id")
+        planID = source.int("planId")
+        historyID = source.int("historyId")
         groupID = source["groupId"]?.intValue
         groupName = source.string("groupName", default: "全部素材库")
         preview = source.string("resultPreview")
@@ -205,6 +214,22 @@ public struct MemoryReview: Identifiable, Hashable, Sendable {
         state = source.string("memoryState", default: "learning")
         status = source.string("status", default: "pending")
         effectiveDueAt = source.string("effectiveDueAt")
+        note = source.string("note")
+        rating = source.string("rating")
+        reviewCount = source.int("reviewCount")
+        lapseCount = source.int("lapseCount")
+        retrievability = source.double("retrievability")
+    }
+}
+
+public struct ExportedTextFile: Sendable {
+    public let fileName: String
+    public let content: String
+
+    init(_ value: JSONValue, defaultFileName: String) {
+        let source = value.objectValue ?? [:]
+        fileName = source.string("fileName", default: defaultFileName)
+        content = source.string("content")
     }
 }
 
@@ -317,6 +342,8 @@ public struct WorkspaceSnapshot: Sendable {
     public var presets: [GenerationPreset] = []
     public var quoteGroups: [QuoteGroup] = []
     public var quoteItems: [QuoteItem] = []
+    public var quoteTotal = 0
+    public var quoteHasMore = false
     public var dueReviews: [MemoryReview] = []
     public var upcomingReviews: [MemoryReview] = []
 
@@ -337,6 +364,9 @@ public struct WorkspaceSnapshot: Sendable {
         presets = source.array("presets").map(GenerationPreset.init)
         quoteGroups = source.array("quoteGroups").map(QuoteGroup.init)
         quoteItems = source.array("quoteItems").map(QuoteItem.init)
+        let quotePage = source.object("quotePage")
+        quoteTotal = quotePage.int("total", default: quoteItems.count)
+        quoteHasMore = quotePage.bool("hasMore")
         let memory = source.object("memory")
         dueReviews = memory.array("dueReviews").map(MemoryReview.init)
         upcomingReviews = memory.array("upcomingReviews").map(MemoryReview.init)

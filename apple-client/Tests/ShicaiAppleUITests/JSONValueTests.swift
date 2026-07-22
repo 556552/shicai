@@ -38,6 +38,24 @@ final class JSONValueTests: XCTestCase {
         XCTAssertTrue(version.canRestore)
     }
 
+    func testMemoryReviewAndTextExportProjection() {
+        let review = MemoryReview(.object([
+            "id": .number(4), "planId": .number(8), "historyId": .number(12),
+            "resultPreview": .string("复习内容"), "note": .string("记忆备注"),
+            "reviewCount": .number(5), "lapseCount": .number(2), "retrievability": .number(0.86),
+        ]))
+        XCTAssertEqual(review.planID, 8)
+        XCTAssertEqual(review.historyID, 12)
+        XCTAssertEqual(review.note, "记忆备注")
+        XCTAssertEqual(review.retrievability, 0.86, accuracy: 0.001)
+
+        let exported = ExportedTextFile(.object([
+            "fileName": .string("reviews.csv"), "content": .string("a,b"),
+        ]), defaultFileName: "fallback.csv")
+        XCTAssertEqual(exported.fileName, "reviews.csv")
+        XCTAssertEqual(exported.content, "a,b")
+    }
+
     func testCalendarMatchesFixedPillarGoldenVectors() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "fixed-pillars", withExtension: "json"))
         let fixture = try JSONDecoder().decode(FixedPillarFixture.self, from: Data(contentsOf: url))

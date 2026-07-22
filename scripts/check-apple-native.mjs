@@ -33,6 +33,9 @@ for (const required of ['@SceneStorage', 'ShicaiMacWindow', 'ShicaiMobileWindow'
 for (const command of ['rename_group', 'copy_group', 'archive_group', 'delete_group', 'batch_update_items', 'batch_replace_items', 'batch_update_item_weights', 'batch_delete_items', 'move_items', 'move_items_to_new_group', 'load_material_versions', 'restore_material_version', 'update_item_meta']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 素材管理缺少后端能力：${command}`)
 }
+for (const command of ['load_quote_page', 'rename_quote_group', 'delete_quote_group', 'export_quote_group', 'load_memory_timeline', 'update_memory_review_status', 'undo_last_memory_review', 'update_memory_plan_note', 'export_memory_reviews', 'backfill_memory_plans', 'adjust_memory_weights', 'batch_handle_memory_leeches']) {
+  if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 语录或记忆管理缺少后端能力：${command}`)
+}
 if (swiftSource.includes('standardOutput = Pipe()') || swiftSource.includes('standardError = Pipe()')) {
   throw new Error('Apple sidecar 不得把日志写入无人消费的 Pipe')
 }
