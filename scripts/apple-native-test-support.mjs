@@ -1,0 +1,53 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+export const appleRoot = path.join(projectRoot, 'apple-client')
+export const variants = `${process.env.APPLE_UI_TEST_VARIANTS ?? 'standard,dark'}`
+  .split(',')
+  .map((value) => value.trim().toLowerCase())
+  .filter((value, index, values) => value && values.indexOf(value) === index)
+
+for (const variant of variants) {
+  if (!['standard', 'dark'].includes(variant)) throw new Error(`不支持的 Apple UI 变体：${variant}`)
+}
+
+const runIdentifier = process.env.APPLE_TEST_RUN_ID
+  ?? `${new Date().toISOString().replaceAll(/[:.]/g, '-')}-${process.pid}`
+const resultRoot = path.resolve(
+  process.env.APPLE_TEST_RESULT_DIR ?? path.join(projectRoot, 'build', 'apple-test-results', runIdentifier),
+)
+let resultIndex = 0
+
+export function runXcodeTest({ scheme, destination, label, deviceKey, variant, onlyTesting }) {
+  mkdirSync(resultRoot, { recursive: true })
+  const resultBundle = path.join(resultRoot, `${String(++resultIndex).padStart(2, '0')}-${slug(label)}.xcresult`)
+  const argumentsList = [
+    '-project', 'ShicaiApple.xcodeproj',
+    '-scheme', scheme,
+    '-configuration', 'Debug',
+    '-destination', destination,
+    '-resultBundlePath', resultBundle,
+    'CODE_SIGNING_ALLOWED=NO',
+  ]
+  if (onlyTesting) argumentsList.push(`-only-testing:${onlyTesting}`)
+  argumentsList.push('test')
+  console.log(`运行 Apple 原生测试：${label}`)
+  execFileSync('xcodebuild', argumentsList, {
+    cwd: appleRoot,
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      SHICAI_PIXEL_BASELINE_DEVICE: slug(deviceKey),
+      SHICAI_PIXEL_BASELINE_VARIANT: variant,
+      SHICAI_REQUIRE_PIXEL_BASELINES: process.env.APPLE_REQUIRE_PIXEL_BASELINES === '1' ? '1' : '0',
+      SHICAI_RECORD_PIXEL_BASELINES: process.env.APPLE_RECORD_PIXEL_BASELINES === '1' ? '1' : '0',
+    },
+  })
+}
+
+export function slug(value) {
+  return `${value}`.toLowerCase().replaceAll(/[^a-z0-9.-]+/g, '-').replaceAll(/^-|-$/g, '')
+}

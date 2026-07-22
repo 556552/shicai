@@ -28,6 +28,7 @@ public struct AppleWorkspaceView: View {
             List(WorkspaceSection.allCases, selection: $store.selectedSection) { section in
                 Label(section.title, systemImage: section.systemImage)
                     .tag(section)
+                    .accessibilityIdentifier("workspace.section.\(section.rawValue)")
             }
             .navigationTitle("蓍蔡")
             #if os(macOS)
@@ -36,6 +37,7 @@ public struct AppleWorkspaceView: View {
         } detail: {
             NavigationStack {
                 sectionView
+                    .accessibilityIdentifier("workspace.screen.\(store.selectedSection?.rawValue ?? WorkspaceSection.generator.rawValue)")
                     .navigationTitle(store.selectedSection?.title ?? "蓍蔡")
                     .toolbar { workspaceToolbar }
             }
@@ -57,6 +59,7 @@ public struct AppleWorkspaceView: View {
         }
         .sheet(isPresented: $showingGlobalSearch) { GlobalSearchView() }
         .preferredColorScheme(preferredColorScheme)
+        .accessibilityIdentifier("workspace.root")
     }
 
     @ViewBuilder

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { readFile, readdir } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -32,6 +33,32 @@ for (const required of ['ShicaiMac:', 'ShicaiMobile:', 'TARGETED_DEVICE_FAMILY: 
 const simulatorRunner = await readFile(path.join(projectRoot, 'scripts', 'run-apple-simulator-tests.mjs'), 'utf8')
 for (const family of ['iPhone', 'iPad']) {
   if (!simulatorRunner.includes(family)) throw new Error(`Apple 模拟器测试缺少 ${family}`)
+}
+const uiTestSource = (await Promise.all((await sourceFiles(path.join(appleRoot, 'UITests'), '.swift')).map((file) => readFile(file, 'utf8')))).join('\n')
+for (const required of ['PixelBaseline.verify', 'SHICAI_REQUIRE_PIXEL_BASELINES', 'workspace.screen.']) {
+  if (!`${swiftSource}\n${uiTestSource}`.includes(required)) throw new Error(`Apple UI 验收缺少：${required}`)
+}
+const releaseScript = await readFile(path.join(projectRoot, 'scripts', 'build-apple-release.sh'), 'utf8')
+if (!releaseScript.includes('APPLE_REQUIRE_PIXEL_BASELINES=1')) throw new Error('Apple 正式发布没有强制批准像素基线')
+
+let hasXcodeGen = true
+try { execFileSync('xcodegen', ['--version'], { stdio: 'ignore' }) } catch { hasXcodeGen = false }
+if (hasXcodeGen) {
+  const generatedRoot = await mkdtemp(path.join(os.tmpdir(), 'shicai-xcodegen-'))
+  try {
+    execFileSync('xcodegen', [
+      'generate', '--quiet',
+      '--spec', path.join(appleRoot, 'project.yml'),
+      '--project', generatedRoot,
+      '--project-root', appleRoot,
+    ], { stdio: 'inherit' })
+  } finally {
+    await rm(generatedRoot, { recursive: true, force: true })
+  }
+} else if (requireXcode) {
+  throw new Error('Apple 发布检查需要安装 XcodeGen')
+} else {
+  console.warn('未安装 XcodeGen，跳过 .xcodeproj 生成验证。')
 }
 
 const hasFullXcode = (() => {

@@ -8,6 +8,7 @@
 - [ ] `npm run check:apple-native:release` 在匹配 SDK 的完整 Xcode 上通过。
 - [ ] macOS、iPhone、iPad scheme 的 Release build 与单元测试通过。
 - [ ] macOS 与 iOS/iPadOS XCUITest 全部通过，测试结果包已归档。
+- [ ] `APPLE_REQUIRE_PIXEL_BASELINES=1` 下标准、深色两种外观的九个核心页面全部通过。
 - [ ] 1900–2100 节气数据生成检查和四柱金标向量全部通过。
 
 ## 视觉与无障碍证据

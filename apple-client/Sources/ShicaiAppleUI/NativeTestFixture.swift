@@ -58,6 +58,10 @@ extension WorkspaceStore {
         backgrounds = [BackgroundAsset(.object([
             "id": .number(1), "title": .string("晨雾"), "enabled": .bool(true), "motionPreset": .string("soft"),
         ]))]
+        if let rawSection = ProcessInfo.processInfo.environment["SHICAI_UI_TEST_SECTION"],
+           let section = WorkspaceSection(rawValue: rawSection) {
+            selectedSection = section
+        }
     }
 }
 

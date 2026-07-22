@@ -8,6 +8,8 @@ on:
       - scripts/generate-apple-calendar-facts.mjs
       - scripts/check-apple-native.mjs
       - scripts/prepare-apple-app-resources.mjs
+      - scripts/*apple*.mjs
+      - scripts/build-apple-release.sh
       - shared/apple-command-contract.json
       - src/contracts/generatedCommands.ts
   push:
@@ -18,6 +20,8 @@ on:
       - scripts/generate-apple-calendar-facts.mjs
       - scripts/check-apple-native.mjs
       - scripts/prepare-apple-app-resources.mjs
+      - scripts/*apple*.mjs
+      - scripts/build-apple-release.sh
       - shared/apple-command-contract.json
       - src/contracts/generatedCommands.ts
 
@@ -43,7 +47,19 @@ jobs:
         run: xcodebuild -project ShicaiApple.xcodeproj -scheme ShicaiMobile -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
         working-directory: apple-client
       - name: Run macOS native UI evidence suite
-        run: xcodebuild -project ShicaiApple.xcodeproj -scheme ShicaiMac -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO test
-        working-directory: apple-client
+        run: node scripts/run-apple-macos-tests.mjs
+        env:
+          APPLE_TEST_MAC_BASELINE_KEY: macos-15
+          APPLE_REQUIRE_PIXEL_BASELINES: ${{ vars.APPLE_REQUIRE_PIXEL_BASELINES }}
       - name: Run iPhone and iPad native test suites
         run: node scripts/run-apple-simulator-tests.mjs
+        env:
+          APPLE_REQUIRE_PIXEL_BASELINES: ${{ vars.APPLE_REQUIRE_PIXEL_BASELINES }}
+      - name: Upload native test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-native-xcresults-${{ github.sha }}
+          path: build/apple-test-results
+          if-no-files-found: warn
+          retention-days: 30

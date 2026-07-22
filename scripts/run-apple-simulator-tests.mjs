@@ -1,25 +1,78 @@
 import { execFileSync } from 'node:child_process'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { runXcodeTest, slug, variants } from './apple-native-test-support.mjs'
 
-const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const appleRoot = path.join(projectRoot, 'apple-client')
 const devices = JSON.parse(execFileSync('xcrun', ['simctl', 'list', 'devices', 'available', '-j'], { encoding: 'utf8' })).devices
-const available = Object.values(devices).flat().filter((device) => device.isAvailable)
+const runtimes = Object.entries(devices)
+  .filter(([runtime]) => runtime.includes('SimRuntime.iOS-'))
+  .sort(([left], [right]) => compareRuntime(right, left))
+const configuredPatterns = {
+  iPhone: process.env.APPLE_TEST_IPHONE_PATTERN,
+  iPad: process.env.APPLE_TEST_IPAD_PATTERN,
+}
 const targets = [
-  ['iPhone', available.find((device) => device.name.includes('iPhone'))],
-  ['iPad', available.find((device) => device.name.includes('iPad'))],
+  selectDevice('iPhone'),
+  selectDevice('iPad'),
 ]
 
-for (const [family, device] of targets) {
-  if (!device?.udid) throw new Error(`当前 Xcode 没有可用的 ${family} 模拟器`)
-  console.log(`运行 ${family} 原生测试：${device.name} (${device.udid})`)
-  execFileSync('xcodebuild', [
-    '-project', 'ShicaiApple.xcodeproj',
-    '-scheme', 'ShicaiMobile',
-    '-configuration', 'Debug',
-    '-destination', `platform=iOS Simulator,id=${device.udid}`,
-    'CODE_SIGNING_ALLOWED=NO',
-    'test',
-  ], { cwd: appleRoot, stdio: 'inherit' })
+for (const { family, runtime, device, wasBooted } of targets) {
+  try {
+    if (!wasBooted) {
+      try { execFileSync('xcrun', ['simctl', 'boot', device.udid], { stdio: 'ignore' }) } catch {}
+    }
+    execFileSync('xcrun', ['simctl', 'bootstatus', device.udid, '-b'], { stdio: 'inherit' })
+    try {
+      execFileSync('xcrun', [
+        'simctl', 'status_bar', device.udid, 'override',
+        '--time', '09:41', '--batteryState', 'charged', '--batteryLevel', '100',
+      ], { stdio: 'ignore' })
+    } catch {
+      console.warn(`${family} 模拟器不支持状态栏固定，页面元素截图仍会排除系统状态栏。`)
+    }
+    const deviceKey = `${device.name}-${runtimeLabel(runtime)}`
+    for (const [index, variant] of variants.entries()) {
+      runXcodeTest({
+        scheme: 'ShicaiMobile',
+        destination: `platform=iOS Simulator,id=${device.udid}`,
+        label: `${family}-${slug(device.name)}-${variant}`,
+        deviceKey,
+        variant,
+        onlyTesting: index === 0 ? undefined : 'ShicaiMobileUITests',
+      })
+    }
+  } finally {
+    try { execFileSync('xcrun', ['simctl', 'status_bar', device.udid, 'clear'], { stdio: 'ignore' }) } catch {}
+    if (!wasBooted) {
+      try { execFileSync('xcrun', ['simctl', 'shutdown', device.udid], { stdio: 'ignore' }) } catch {}
+    }
+  }
+}
+
+function selectDevice(family) {
+  const pattern = configuredPatterns[family]?.toLowerCase()
+  for (const [runtime, runtimeDevices] of runtimes) {
+    const available = runtimeDevices.filter((device) => device.isAvailable && device.name.includes(family))
+    const device = pattern
+      ? available.find((candidate) => candidate.name.toLowerCase().includes(pattern))
+      : available[0]
+    if (device) return { family, runtime, device, wasBooted: device.state === 'Booted' }
+  }
+  throw new Error(`当前 Xcode 没有符合条件的 ${family} 模拟器${pattern ? `（${pattern}）` : ''}`)
+}
+
+function compareRuntime(left, right) {
+  const leftParts = runtimeVersion(left)
+  const rightParts = runtimeVersion(right)
+  for (let index = 0; index < Math.max(leftParts.length, rightParts.length); index += 1) {
+    const difference = (leftParts[index] ?? 0) - (rightParts[index] ?? 0)
+    if (difference) return difference
+  }
+  return 0
+}
+
+function runtimeVersion(runtime) {
+  return runtime.split('SimRuntime.iOS-')[1]?.split('-').map(Number) ?? []
+}
+
+function runtimeLabel(runtime) {
+  return `ios-${runtimeVersion(runtime).join('.')}`
 }

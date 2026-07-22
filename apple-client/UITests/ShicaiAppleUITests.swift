@@ -2,58 +2,64 @@ import XCTest
 
 final class ShicaiAppleUITests: XCTestCase {
     private var app: XCUIApplication!
+    private let sections = [
+        ("generator", "生成"),
+        ("materials", "素材"),
+        ("quotes", "语录"),
+        ("history", "历史"),
+        ("memory", "记忆"),
+        ("imports", "导入"),
+        ("backgrounds", "背景"),
+        ("bazi", "八字"),
+        ("settings", "设置"),
+    ]
 
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchEnvironment["SHICAI_UI_TEST_FIXTURE"] = "1"
-        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES", "-UIAnimationDragCoefficient", "100"]
-        app.launch()
     }
 
     func testCoreWorkspaceScreensProduceNativeEvidence() throws {
-        XCTAssertTrue(app.staticTexts["蓍蔡"].waitForExistence(timeout: 10))
-        attachScreenshot(name: "01-generator")
-
-        #if os(macOS)
-        for (index, title) in ["素材", "语录", "历史", "记忆", "导入", "背景", "八字", "设置"].enumerated() {
-            let destination = app.staticTexts[title].firstMatch
-            XCTAssertTrue(destination.waitForExistence(timeout: 3), title)
-            destination.click()
-            attachScreenshot(name: String(format: "%02d-%@", index + 2, title))
+        for (index, section) in sections.enumerated() {
+            launch(section: section.0)
+            let screen = app.descendants(matching: .any)["workspace.screen.\(section.0)"]
+            XCTAssertTrue(screen.waitForExistence(timeout: 10), section.1)
+            let name = String(format: "%02d-%@", index + 1, section.0)
+            PixelBaseline.verify(screen.screenshot(), named: name, in: self)
         }
-        #else
-        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5))
-        attachScreenshot(name: "02-mobile-adaptive")
-        #endif
     }
 
     func testPrimaryControlsExposeAccessibleNames() {
-        #if os(macOS)
+        launch(section: "generator")
         XCTAssertTrue(app.buttons["刷新"].exists)
-        XCTAssertTrue(app.staticTexts["生成"].exists)
-        #else
-        XCTAssertTrue(app.navigationBars.firstMatch.exists)
-        #endif
+        XCTAssertTrue(app.buttons["生成"].exists)
+        XCTAssertTrue(app.buttons["全局搜索"].exists)
     }
 
     func testSystemAccessibilityAudit() throws {
         if #available(macOS 14.0, iOS 17.0, *) {
-            try app.performAccessibilityAudit()
+            for section in sections {
+                launch(section: section.0)
+                try app.performAccessibilityAudit()
+            }
         }
     }
 
     func testApplicationLaunchPerformance() throws {
-        app.terminate()
         measure(metrics: [XCTApplicationLaunchMetric()]) {
-            app.launch()
+            launch(section: "generator")
         }
     }
 
-    private func attachScreenshot(name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
+    private func launch(section: String) {
+        if app.state != .notRunning { app.terminate() }
+        app = XCUIApplication()
+        app.launchEnvironment["SHICAI_UI_TEST_FIXTURE"] = "1"
+        app.launchEnvironment["SHICAI_UI_TEST_SECTION"] = section
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-UIAnimationDragCoefficient", "100"]
+        if ProcessInfo.processInfo.environment["SHICAI_PIXEL_BASELINE_VARIANT"] == "dark" {
+            app.launchArguments += ["-AppleInterfaceStyle", "Dark"]
+        }
+        app.launch()
     }
 }

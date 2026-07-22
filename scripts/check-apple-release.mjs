@@ -19,7 +19,7 @@ for (const required of [
 ]) {
   if (!projectSpec.includes(required)) throw new Error(`Apple 工程缺少发布设置：${required}`)
 }
-for (const required of ['notarytool', 'stapler', 'codesign', 'xcodebuild', 'xcodegen']) {
+for (const required of ['notarytool', 'stapler', 'codesign', 'xcodebuild', 'xcodegen', 'APPLE_REQUIRE_PIXEL_BASELINES=1']) {
   if (!releaseScript.includes(required)) throw new Error(`Apple 发布脚本缺少：${required}`)
 }
 

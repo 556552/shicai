@@ -17,6 +17,11 @@ mkdir -p "$ARCHIVE_ROOT" "$EXPORT_ROOT" "$DERIVED_DATA"
 cd "$APPLE_ROOT"
 xcodegen generate
 
+cd "$PROJECT_ROOT"
+APPLE_REQUIRE_PIXEL_BASELINES=1 node scripts/run-apple-macos-tests.mjs
+APPLE_REQUIRE_PIXEL_BASELINES=1 node scripts/run-apple-simulator-tests.mjs
+
+cd "$APPLE_ROOT"
 xcodebuild archive \
   -project ShicaiApple.xcodeproj \
   -scheme ShicaiMac \
