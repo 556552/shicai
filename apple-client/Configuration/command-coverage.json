@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "replacements": [
+    {
+      "command": "access_status",
+      "classification": "superseded",
+      "reason": "Apple 客户端在连接时直接验证访问密码并取得会话 token，访问模式与会话治理由原生设置页的审计接口承担，不额外执行一次状态探测。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/BackendClient.swift", "contains": "request(.verify_access" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "client.call(.load_access_audit" }
+      ]
+    },
+    {
+      "command": "bookmark_save",
+      "classification": "http-equivalent",
+      "reason": "该能力的消费者是用户安装到浏览器的书签脚本；原生开放能力页签发最小权限 token，并生成直接调用同一 HTTP 命令的脚本。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/OpenCapabilitiesView.swift", "contains": "/api/bookmark_save" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/OpenCapabilitiesView.swift", "contains": "bookmarklet(token:" }
+      ]
+    },
+    {
+      "command": "commit_import_session",
+      "classification": "server-internal",
+      "reason": "提交导入是带 worker 身份的队列内部事务；Apple 客户端只创建、暂存并入队，避免绕过恢复、租约与幂等控制。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "client.call(.enqueue_import_session" },
+        { "file": "server/runtime/import-queue.mjs", "contains": "commands.commit_import_session" }
+      ]
+    },
+    {
+      "command": "create_backup",
+      "classification": "http-equivalent",
+      "reason": "原生客户端导出包含媒体资产的完整 ZIP，而不是只返回数据库 JSON 的兼容命令。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "/api/download_backup_zip" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "contentType: .zip" }
+      ]
+    },
+    {
+      "command": "export_text_file",
+      "classification": "native-system",
+      "reason": "Tauri 文件保存命令由 SwiftUI 系统文件导出器替代，以获得 macOS、iPhone 与 iPad 的沙盒和安全作用域行为。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": ".fileExporter(" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/QuoteManagementViews.swift", "contains": ".fileExporter(" }
+      ]
+    },
+    {
+      "command": "import_text_file",
+      "classification": "native-system",
+      "reason": "Tauri 文件选择命令由 SwiftUI 系统文件导入器替代，并保留安全作用域资源访问。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": ".fileImporter(" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "startAccessingSecurityScopedResource()" }
+      ]
+    },
+    {
+      "command": "load_history",
+      "classification": "superseded",
+      "reason": "Apple 历史页统一使用可筛选、可分页的 load_history_page，避免旧接口一次性载入全部记录。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "client.call(.load_history_page" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "historyQuery(offset:" }
+      ]
+    },
+    {
+      "command": "load_items_for_groups",
+      "classification": "superseded",
+      "reason": "素材浏览使用服务端分页，混合素材库生成把 groupIds 直接交给随机引擎，避免在设备端无界加载多个素材库。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "client.call(.load_material_page" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "client.call(.generate_random_selection" }
+      ]
+    },
+    {
+      "command": "local_service_status",
+      "classification": "desktop-runtime",
+      "reason": "该命令属于 Tauri sidecar 桥接；macOS 原生客户端直接管理共享 DesktopServiceController，并通过 HTTP 健康检查确认服务。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/DesktopServiceController.swift", "contains": "try await client.health()" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "desktopService.start(client:" }
+      ]
+    },
+    {
+      "command": "restore_backup",
+      "classification": "http-equivalent",
+      "reason": "原生客户端恢复包含媒体资产的完整 ZIP，并由服务端记录可撤销操作日志，不使用只接收数据库 JSON 的兼容命令。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/BackendClient.swift", "contains": "api/restore_backup_zip" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "恢复会替换当前素材、语录、历史、记忆计划、背景和设置" }
+      ]
+    },
+    {
+      "command": "update_import_items",
+      "classification": "superseded",
+      "reason": "客户端准备阶段使用幂等 upsert_import_items，运行阶段的状态与素材映射由后台队列持有；原生客户端不直接伪造 worker 结果。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "client.call(.upsert_import_items" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "client.call(.update_import_session" }
+      ]
+    }
+  ]
+}

@@ -23,6 +23,8 @@ macOS 调试支持以下环境变量：
 
 命令注册表由 `scripts/generate-apple-command-contract.mjs` 从现有后端契约生成，禁止手工维护两份命令列表。
 
+`Configuration/command-coverage.json` 逐项说明不能直接从 Apple App 调用的兼容命令如何由系统文件面板、ZIP HTTP 端点、原生 sidecar 控制器、分页接口或服务端队列替代，并绑定可检查的源码证据。`check:apple-native` 要求后端契约中的每个命令必须是原生直连或有且只有一条有效替代记录；新增命令、失效证据和已经转为直连的过期记录都会阻断发布。
+
 ## 原生资源与隐私
 
 `npm run generate:apple-assets` 从项目矢量品牌标识生成 macOS、iPhone、iPad 和 App Store Marketing 的完整 AppIcon 槽位。macOS 保留品牌圆角透明区域，iOS/iPadOS 使用不透明底板并交由系统应用图标蒙版裁切；`npm run check:apple-assets` 会检查每张 PNG 的物理像素与 iOS alpha 通道。

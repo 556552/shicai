@@ -21,7 +21,11 @@ const verificationSwiftFiles = [
 ]
 if (!swiftFiles.length) throw new Error('Apple 原生客户端缺少 Swift 源码')
 const swiftSource = (await Promise.all(swiftFiles.map((file) => readFile(file, 'utf8')))).join('\n')
+const runtimeSwiftSource = (await Promise.all(swiftFiles
+  .filter((file) => !file.includes(`${path.sep}Generated${path.sep}`))
+  .map((file) => readFile(file, 'utf8')))).join('\n')
 const workspaceStoreSource = await readFile(path.join(appleRoot, 'Sources', 'ShicaiAppleUI', 'WorkspaceStore.swift'), 'utf8')
+await validateAppleCommandCoverage(runtimeSwiftSource)
 for (const forbidden of ['WKWebView', 'WebView(', 'SFSafariViewController']) {
   if (swiftSource.includes(forbidden)) throw new Error(`Apple 原生客户端不得以内嵌网页替代原生界面：${forbidden}`)
 }
@@ -229,4 +233,51 @@ async function validatePixelBaselineApprovals() {
   if (approvedFiles.sort().join('\n') !== pngFiles.join('\n')) {
     throw new Error('Apple 像素基线文件与批准清单不完全一致')
   }
+}
+
+async function validateAppleCommandCoverage(runtimeSource) {
+  const contract = JSON.parse(await readFile(path.join(projectRoot, 'shared', 'apple-command-contract.json'), 'utf8'))
+  const coverage = JSON.parse(await readFile(path.join(appleRoot, 'Configuration', 'command-coverage.json'), 'utf8'))
+  if (coverage?.version !== 1 || !Array.isArray(coverage.replacements)) {
+    throw new Error('Apple 命令覆盖清单格式无效')
+  }
+  const commandNames = contract.commands.map((command) => command.name)
+  const knownCommands = new Set(commandNames)
+  const directCommands = new Set(commandNames.filter((command) => new RegExp(`\\.${command}\\b`).test(runtimeSource)))
+  const replacements = new Map()
+  const classifications = new Set(['desktop-runtime', 'http-equivalent', 'native-system', 'server-internal', 'superseded'])
+
+  for (const replacement of coverage.replacements) {
+    if (!knownCommands.has(replacement?.command)
+      || replacements.has(replacement.command)
+      || !classifications.has(replacement.classification)
+      || !`${replacement.reason ?? ''}`.trim()
+      || !Array.isArray(replacement.evidence)
+      || !replacement.evidence.length) {
+      throw new Error(`Apple 命令替代记录无效：${replacement?.command ?? 'unknown'}`)
+    }
+    for (const evidence of replacement.evidence) {
+      if (!`${evidence?.file ?? ''}`.trim()
+        || path.isAbsolute(evidence.file)
+        || evidence.file.split(/[\\/]/).includes('..')
+        || !`${evidence.contains ?? ''}`.trim()) {
+        throw new Error(`Apple 命令替代证据无效：${replacement.command}`)
+      }
+      const source = await readFile(path.join(projectRoot, evidence.file), 'utf8')
+      if (!source.includes(evidence.contains)) {
+        throw new Error(`Apple 命令替代证据已失效：${replacement.command} -> ${evidence.file}`)
+      }
+    }
+    replacements.set(replacement.command, replacement)
+  }
+
+  for (const command of commandNames) {
+    if (directCommands.has(command) && replacements.has(command)) {
+      throw new Error(`Apple 命令已原生直连，应删除过期替代记录：${command}`)
+    }
+    if (!directCommands.has(command) && !replacements.has(command)) {
+      throw new Error(`Apple 命令缺少原生实现或可验证替代方案：${command}`)
+    }
+  }
+  console.log(`Apple 命令覆盖通过：${directCommands.size} 个原生直连，${replacements.size} 个受审替代，共 ${commandNames.length} 个。`)
 }
