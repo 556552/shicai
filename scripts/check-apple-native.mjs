@@ -10,6 +10,7 @@ const requireXcode = process.argv.includes('--require-xcode')
 
 execFileSync(process.execPath, [path.join(projectRoot, 'scripts/generate-apple-command-contract.mjs'), '--check'], { stdio: 'inherit' })
 execFileSync(process.execPath, [path.join(projectRoot, 'scripts/generate-apple-calendar-facts.mjs'), '--check'], { stdio: 'inherit' })
+execFileSync(process.execPath, [path.join(projectRoot, 'scripts/generate-apple-assets.mjs'), '--check'], { stdio: 'inherit' })
 
 const swiftFiles = await sourceFiles(path.join(appleRoot, 'Sources'), '.swift')
 const verificationSwiftFiles = [
@@ -31,7 +32,7 @@ if (swiftSource.includes('standardOutput = Pipe()') || swiftSource.includes('sta
 if (!swiftSource.includes('local-service.log')) throw new Error('Apple sidecar 缺少可轮转诊断日志')
 
 const projectSpec = await readFile(path.join(appleRoot, 'project.yml'), 'utf8')
-for (const required of ['ShicaiMac:', 'ShicaiMobile:', 'TARGETED_DEVICE_FAMILY: 1,2', 'INFOPLIST_KEY_UIApplicationSupportsMultipleScenes: YES']) {
+for (const required of ['ShicaiMac:', 'ShicaiMobile:', 'TARGETED_DEVICE_FAMILY: 1,2', 'INFOPLIST_KEY_UIApplicationSupportsMultipleScenes: YES', 'ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon']) {
   if (!projectSpec.includes(required)) throw new Error(`Apple 工程配置缺少：${required}`)
 }
 const packageManifest = await readFile(path.join(appleRoot, 'Package.swift'), 'utf8')

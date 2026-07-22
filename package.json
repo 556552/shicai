@@ -42,6 +42,8 @@
     "generate:commands": "node scripts/generate-command-types.mjs",
     "check:commands": "node scripts/generate-command-types.mjs --check",
     "generate:apple-contract": "node scripts/generate-apple-command-contract.mjs && node scripts/generate-apple-calendar-facts.mjs",
+    "generate:apple-assets": "node scripts/generate-apple-assets.mjs",
+    "check:apple-assets": "node scripts/generate-apple-assets.mjs --check",
     "check:apple-native": "node scripts/check-apple-native.mjs",
     "check:apple-native:release": "node scripts/check-apple-native.mjs --require-xcode",
     "check:apple-release": "node scripts/check-apple-release.mjs",

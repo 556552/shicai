@@ -21,6 +21,12 @@ macOS 调试支持以下环境变量：
 
 命令注册表由 `scripts/generate-apple-command-contract.mjs` 从现有后端契约生成，禁止手工维护两份命令列表。
 
+## 原生资源与隐私
+
+`npm run generate:apple-assets` 从项目矢量品牌标识生成 macOS、iPhone、iPad 和 App Store Marketing 的完整 AppIcon 槽位。macOS 保留品牌圆角透明区域，iOS/iPadOS 使用不透明底板并交由系统应用图标蒙版裁切；`npm run check:apple-assets` 会检查每张 PNG 的物理像素与 iOS alpha 通道。
+
+`Resources/PrivacyInfo.xcprivacy` 随两个 target 一起打包，当前只声明应用偏好设置所需的 `UserDefaults` 必需理由，不声明跟踪或开发者收集的数据。若发行方引入遥测、分析 SDK，或由发行方控制的服务收集用户数据，必须在送审前按实际数据流更新隐私清单与 App Store Connect 隐私标签。
+
 ## 原生 UI 与像素验收
 
 `npm run test:apple-native:macos` 和 `npm run test:apple-native:simulators` 默认在标准、深色两种外观下覆盖九个核心页面。正式发布自动扩展为标准、深色、高对比度、减少透明度、减少动态效果和无障碍大字体六种变体；大字体使用 SwiftUI 公开 `dynamicTypeSize`，其他辅助外观通过测试进程启动首选项触发，不使用下划线私有 API。非标准变体只重跑视觉套件，避免重复单元、启动性能和系统无障碍审计。每张页面元素截图都作为 `baseline-candidate__*.png` 写入 `.xcresult`；测试结果默认位于 `build/apple-test-results`。

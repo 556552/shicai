@@ -7,6 +7,8 @@
 - [ ] `npm run check:backend-parity` 通过。
 - [ ] `npm run check:apple-native:release` 在匹配 SDK 的完整 Xcode 上通过。
 - [ ] macOS、iPhone、iPad scheme 的 Release build 与单元测试通过。
+- [ ] `npm run check:apple-assets` 通过，所有 AppIcon 槽位像素正确，iOS/iPadOS 图标不含 alpha 通道。
+- [ ] Archive 中包含有效 `PrivacyInfo.xcprivacy`，声明与本次发行的真实数据流、SDK 和 App Store Connect 隐私标签一致。
 - [ ] macOS 与 iOS/iPadOS XCUITest 全部通过，测试结果包已归档。
 - [ ] `APPLE_REQUIRE_PIXEL_BASELINES=1` 下标准、深色、高对比度、减少透明度、减少动态效果和无障碍大字体的九个核心页面全部通过。
 - [ ] 1900–2100 节气数据生成检查和四柱金标向量全部通过。
