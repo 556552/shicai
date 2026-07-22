@@ -23,8 +23,15 @@ const REPAIR_DUPLICATE_MEMORY_REVIEWS_SQL = `
   )
 `
 
+const REPAIR_DUPLICATE_MEMORY_REVIEWS_COMPATIBILITY_SQL = REPAIR_DUPLICATE_MEMORY_REVIEWS_SQL
+  .replaceAll('row_number', 'review_rank')
+
 async function repairDuplicateMemoryReviews(conn) {
   await conn.query(REPAIR_DUPLICATE_MEMORY_REVIEWS_SQL)
+}
+
+async function repairDuplicateMemoryReviewsCompatibility(conn) {
+  await conn.query(REPAIR_DUPLICATE_MEMORY_REVIEWS_COMPATIBILITY_SQL)
 }
 
 async function createMutationRequestSchema(conn) {
@@ -1456,12 +1463,38 @@ async function addMaterialCategorySchema(conn) {
   }
 }
 
-// 中文注释：v1-v28 已发布，禁止改写其名称、指纹或实现；历史修正必须追加新版本。
+// 中文注释：v1-v29 已发布，禁止改写其名称、指纹或实现；历史修正必须追加新版本。
 // 中文注释：生成范围属于可迁移设置，旧库必须补齐预设快照字段。
 async function addGenerationSourceScopeSchema(conn) {
   await conn.query('ALTER TABLE generation_presets ADD COLUMN source_scope_json TEXT NULL').catch((error) => {
     if (error?.code !== 'ER_DUP_FIELDNAME') throw error
   })
+}
+
+// 中文注释：只升级素材库显示配置；素材正文保持原样，由新版渲染器兼容历史 Markdown/公式。
+async function upgradeMaterialRichContentDisplayConfig(conn) {
+  const [rows] = await conn.query('SELECT id, display_config_json FROM material_groups')
+  for (const row of rows) {
+    let source = {}
+    try {
+      const parsed = JSON.parse(row.display_config_json || '{}')
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) source = parsed
+    } catch {
+      source = {}
+    }
+    if (Number(source.version ?? 0) >= 5) continue
+    const markdown = source.markdown && typeof source.markdown === 'object' && !Array.isArray(source.markdown)
+      ? source.markdown
+      : {}
+    const configuredLimit = Number(markdown.maxRenderChars)
+    const maxRenderChars = !Number.isFinite(configuredLimit) || configuredLimit === 30_000
+      ? 500_000
+      : Math.max(1_000, Math.min(2_000_000, Math.floor(configuredLimit)))
+    await conn.execute('UPDATE material_groups SET display_config_json = ? WHERE id = ?', [
+      JSON.stringify({ ...source, version: 5, markdown: { ...markdown, maxRenderChars } }),
+      row.id,
+    ])
+  }
 }
 
 // 每个已发布版本独立冻结依赖；追加新迁移不得改变旧版本的依赖集合与实现哈希。
@@ -1701,6 +1734,15 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v29-20260721-r1',
     implementationHash: '6d9adfd9cece46955e1c5c7616107341b92aa665ea8796668ff89c70543e32bd',
     up: repairDuplicateMemoryReviews,
+    compatibilityHash: '24e4827e54d4b02508d14a12c0a84383b88136346a22e940828f2b7ca973e14b',
+    compatibilityUp: repairDuplicateMemoryReviewsCompatibility,
+  },
+  {
+    version: 30,
+    name: 'material_rich_content_display',
+    fingerprint: 'schema-v30-20260722-r1',
+    implementationHash: '9b96b0db981bc805a6c026f06283faeb6614599a1724489f49487ec4b645af2b',
+    up: upgradeMaterialRichContentDisplayConfig,
   },
 ].map((migration) => Object.freeze({
   ...migration,

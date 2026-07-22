@@ -75,7 +75,13 @@ async function runSchemaMigrationsUnlocked(conn, migrations = []) {
 
   for (const migration of migrations) {
     if (appliedVersions.has(migration.version)) continue
-    await migration.up(conn)
+    try {
+      await migration.up(conn)
+    } catch (error) {
+      if (typeof migration.compatibilityUp !== 'function') throw error
+      // 已发布迁移保持原实现；仅在旧数据库方言拒绝原 SQL 时执行等价兼容路径。
+      await migration.compatibilityUp(conn)
+    }
     await conn.execute(
       'INSERT INTO schema_migrations (version, name, fingerprint) VALUES (?, ?, ?)',
       [migration.version, migration.name, migration.fingerprint],
@@ -112,6 +118,13 @@ export function validateSchemaMigrationPlan(migrations = []) {
     ) {
       throw migrationMetadataMismatch(`版本 ${migration.version} 缺少有效实现哈希`)
     }
+    if (migration.compatibilityUp !== undefined && (
+      typeof migration.compatibilityUp !== 'function'
+      || typeof migration.compatibilityHash !== 'string'
+      || !/^[a-f0-9]{64}$/.test(migration.compatibilityHash)
+    )) {
+      throw migrationMetadataMismatch(`版本 ${migration.version} 缺少有效兼容实现哈希`)
+    }
     if (fingerprints.has(migration.fingerprint)) {
       throw migrationMetadataMismatch(`迁移指纹重复：${migration.fingerprint}`)
     }
@@ -127,6 +140,12 @@ export function validateSchemaMigrationImplementations(migrations = []) {
     const actualHash = migrationImplementationHash(migration.up, migration.implementationDependencies)
     if (migration.implementationHash !== actualHash) {
       throw migrationMetadataMismatch(`版本 ${migration.version} 的实现哈希不一致`)
+    }
+    if (typeof migration.compatibilityUp === 'function') {
+      const compatibilityHash = migrationImplementationHash(migration.compatibilityUp)
+      if (migration.compatibilityHash !== compatibilityHash) {
+        throw migrationMetadataMismatch(`版本 ${migration.version} 的兼容实现哈希不一致`)
+      }
     }
   }
 }

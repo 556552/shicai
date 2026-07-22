@@ -35,6 +35,7 @@ describe('schema migration order', () => {
       { version: 27, name: 'material_library_categories', fingerprint: 'schema-v27-20260721-r1' },
       { version: 28, name: 'generation_source_scope', fingerprint: 'schema-v28-20260721-r1' },
       { version: 29, name: 'repair_duplicate_memory_reviews', fingerprint: 'schema-v29-20260721-r1' },
+      { version: 30, name: 'material_rich_content_display', fingerprint: 'schema-v30-20260722-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -66,10 +67,13 @@ describe('schema migration order', () => {
       'b31417475b245702fa2dfb7368df516fd61d6a5c6e684d1d4cd9cefa4cc644b3',
       'eb3d0389e048c80ddd12153b356c14ad4c98d25e238a4a6edd277762e5cb3d58',
       '6d9adfd9cece46955e1c5c7616107341b92aa665ea8796668ff89c70543e32bd',
+      '9b96b0db981bc805a6c026f06283faeb6614599a1724489f49487ec4b645af2b',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every((migration) => Object.isFrozen(migration.implementationDependencies))).toBe(true)
+    expect(SCHEMA_MIGRATIONS.find(({ version }) => version === 29)?.compatibilityHash)
+      .toBe('24e4827e54d4b02508d14a12c0a84383b88136346a22e940828f2b7ca973e14b')
   })
 
   it('repairs soft-delete columns for existing background asset libraries', async () => {
@@ -93,5 +97,28 @@ describe('schema migration order', () => {
     expect(queries).toContain('ALTER TABLE material_groups ADD COLUMN category_id BIGINT UNSIGNED NULL')
     expect(queries).toContain('ALTER TABLE material_groups ADD COLUMN sort_order INT NOT NULL DEFAULT 0')
     expect(queries).toContain('ALTER TABLE material_groups ADD KEY idx_material_groups_category (category_id, sort_order, id)')
+  })
+
+  it('upgrades legacy display configs without rewriting stored material values', async () => {
+    const migration = SCHEMA_MIGRATIONS.find((item) => item.name === 'material_rich_content_display')
+    const updates = []
+    await migration.up({
+      query: async () => [[
+        { id: 1, display_config_json: null },
+        { id: 2, display_config_json: JSON.stringify({ version: 4, presetId: 'exam', markdown: { enabled: false, maxRenderChars: 30000 } }) },
+        { id: 3, display_config_json: JSON.stringify({ version: 4, markdown: { maxRenderChars: 12345 } }) },
+        { id: 4, display_config_json: JSON.stringify({ version: 5, markdown: { maxRenderChars: 30000 } }) },
+      ]],
+      execute: async (sql, params) => updates.push({ sql, params }),
+    })
+
+    expect(updates).toHaveLength(3)
+    expect(updates.every(({ sql }) => sql.startsWith('UPDATE material_groups '))).toBe(true)
+    const defaults = JSON.parse(updates[0].params[0])
+    const legacyDefault = JSON.parse(updates[1].params[0])
+    const customLimit = JSON.parse(updates[2].params[0])
+    expect(defaults).toMatchObject({ version: 5, markdown: { maxRenderChars: 500000 } })
+    expect(legacyDefault).toMatchObject({ version: 5, presetId: 'exam', markdown: { enabled: false, maxRenderChars: 500000 } })
+    expect(customLimit).toMatchObject({ version: 5, markdown: { maxRenderChars: 12345 } })
   })
 })

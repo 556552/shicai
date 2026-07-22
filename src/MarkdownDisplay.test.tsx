@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { MarkdownDisplay } from './MarkdownDisplay'
+import { buildDisplayItem, normalizeDisplayConfig } from './displayEngine'
 
 describe('MarkdownDisplay', () => {
   it('routes fenced code blocks to CodeBlock and preserves punctuation languages', () => {
@@ -102,5 +103,22 @@ describe('MarkdownDisplay', () => {
     expect(html).toContain('15625')
     expect(html).toContain('21120')
     expect(html).toContain('boxed')
+  })
+
+  it('renders an existing database value through the legacy v4 display config', () => {
+    const source = '历史素材\n\n\\[2021年=\\frac{15625}{1.25^2}=10000\\]\n\n答案：**B**'
+    const config = { version: 4, markdown: { maxRenderChars: 30000 } }
+    const display = buildDisplayItem({ id: 'database:1', index: 0, text: source, itemType: 'text', config })
+    const normalized = normalizeDisplayConfig(config)
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: display.body,
+      config: normalized.markdown,
+    }))
+
+    expect(display.rawText).toBe(source)
+    expect(normalized.markdown.maxRenderChars).toBe(500000)
+    expect(html).toContain('class="katex-display"')
+    expect(html).toContain('<mfrac>')
+    expect(html).toContain('<strong>B</strong>')
   })
 })

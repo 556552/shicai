@@ -1,4 +1,7 @@
-use super::{add_column_if_missing, AppResult};
+use super::{
+    add_column_if_missing, normalize_group_display_config, AppResult,
+    MaterialGroupDisplayConfig, DISPLAY_CONFIG_VERSION,
+};
 use mysql::{params, prelude::Queryable, PooledConn};
 use std::collections::HashSet;
 
@@ -60,6 +63,8 @@ pub(crate) const GENERATION_SOURCE_SCOPE_SCHEMA_VERSION: u64 = 28;
 pub(crate) const GENERATION_SOURCE_SCOPE_SCHEMA_NAME: &str = "generation_source_scope";
 pub(crate) const REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_VERSION: u64 = 29;
 pub(crate) const REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_NAME: &str = "repair_duplicate_memory_reviews";
+pub(crate) const MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_VERSION: u64 = 30;
+pub(crate) const MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_NAME: &str = "material_rich_content_display";
 pub(crate) const SCHEMA_MIGRATION_METADATA: &[(u64, &str, &str)] = &[
     (BASELINE_SCHEMA_VERSION, BASELINE_SCHEMA_NAME, "schema-v01-20260721-r1"),
     (BACKUP_METADATA_SCHEMA_VERSION, BACKUP_METADATA_SCHEMA_NAME, "schema-v02-20260721-r1"),
@@ -90,7 +95,64 @@ pub(crate) const SCHEMA_MIGRATION_METADATA: &[(u64, &str, &str)] = &[
     (MATERIAL_LIBRARY_CATEGORY_SCHEMA_VERSION, MATERIAL_LIBRARY_CATEGORY_SCHEMA_NAME, "schema-v27-20260721-r1"),
     (GENERATION_SOURCE_SCOPE_SCHEMA_VERSION, GENERATION_SOURCE_SCOPE_SCHEMA_NAME, "schema-v28-20260721-r1"),
     (REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_VERSION, REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_NAME, "schema-v29-20260721-r1"),
+    (MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_VERSION, MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_NAME, "schema-v30-20260722-r1"),
 ];
+
+// 中文注释：MySQL 将 row_number 视为保留字，已发布迁移失败时以等价别名安全重试。
+pub(crate) fn repair_duplicate_memory_reviews_compatibility(conn: &mut PooledConn) -> AppResult<()> {
+    conn.query_drop(
+        r#"
+        UPDATE memory_reviews
+        SET status = 'superseded', postponed_until = NULL
+        WHERE id IN (
+            SELECT id
+            FROM (
+                SELECT
+                    id,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY plan_id
+                        ORDER BY COALESCE(postponed_until, due_at), stage, id
+                    ) AS review_rank
+                FROM memory_reviews
+                WHERE status IN ('pending', 'postponed')
+            ) ranked
+            WHERE review_rank > 1
+        )
+        "#,
+    )
+    .map_err(|err| format!("无法通过兼容路径收敛旧记忆节点：{err}"))
+}
+
+// 中文注释：历史素材正文不做推断性改写，只将旧素材库切换到新版富文本显示配置。
+pub(crate) fn upgrade_material_rich_content_display_config(conn: &mut PooledConn) -> AppResult<()> {
+    let rows = conn
+        .query::<(u64, Option<String>), _>("SELECT id, display_config_json FROM material_groups")
+        .map_err(|err| format!("无法读取历史素材库显示配置：{err}"))?;
+    for (id, raw_config) in rows {
+        let legacy_version = raw_config
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .and_then(|value| value.get("version").and_then(serde_json::Value::as_u64))
+            .unwrap_or_default();
+        if legacy_version >= DISPLAY_CONFIG_VERSION {
+            continue;
+        }
+        let mut config = raw_config
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<MaterialGroupDisplayConfig>(raw).ok())
+            .unwrap_or_default();
+        config.version = legacy_version;
+        let normalized = normalize_group_display_config(config);
+        let display_config_json = serde_json::to_string(&normalized)
+            .map_err(|err| format!("无法序列化历史素材库显示配置：{err}"))?;
+        conn.exec_drop(
+            "UPDATE material_groups SET display_config_json = :display_config_json WHERE id = :id",
+            params! { "display_config_json" => display_config_json, "id" => id },
+        )
+        .map_err(|err| format!("无法升级历史素材库显示配置：{err}"))?;
+    }
+    Ok(())
+}
 
 fn schema_migration_metadata(version: u64) -> AppResult<(&'static str, &'static str)> {
     SCHEMA_MIGRATION_METADATA

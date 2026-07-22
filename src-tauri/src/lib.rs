@@ -73,8 +73,8 @@ const IMPORT_LIBRARY_QUOTA_ENV: &str = "IMPORT_LIBRARY_QUOTA_BYTES";
 const IMPORT_STAGING_TTL_SECS: u64 = 7 * 24 * 60 * 60;
 const IMPORT_QUEUE_STALE_SECS: u64 = 30 * 60;
 const IMPORT_QUEUE_BATCH_LIMIT: u64 = 80;
-const DISPLAY_CONFIG_VERSION: u64 = 4;
-const DEFAULT_MARKDOWN_RENDER_CHARS: u64 = 30_000;
+const DISPLAY_CONFIG_VERSION: u64 = 5;
+const DEFAULT_MARKDOWN_RENDER_CHARS: u64 = 500_000;
 const DESKTOP_ACTOR_LABEL: &str = "tauri:desktop";
 static BACKGROUND_SUMMARY_CACHE: OnceLock<Mutex<Option<BackgroundAssetSummary>>> = OnceLock::new();
 
@@ -1658,6 +1658,7 @@ fn import_text_preview(text: &str) -> String {
 }
 
 fn normalize_group_display_config(config: MaterialGroupDisplayConfig) -> MaterialGroupDisplayConfig {
+    let migrate_legacy_markdown_default = config.version < DISPLAY_CONFIG_VERSION;
     MaterialGroupDisplayConfig {
         version: DISPLAY_CONFIG_VERSION,
         preset_id: normalize_display_preset_id(&config.preset_id),
@@ -1671,7 +1672,7 @@ fn normalize_group_display_config(config: MaterialGroupDisplayConfig) -> Materia
         field_source: normalize_field_source(config.field_source),
         templates: normalize_display_templates(config.templates),
         reader: normalize_reader_config(config.reader),
-        markdown: normalize_markdown_config(config.markdown),
+        markdown: normalize_markdown_config(config.markdown, migrate_legacy_markdown_default),
         feature_flags: config.feature_flags,
         algorithm_variant: if config.algorithm_variant == "next" {
             "next".to_string()
@@ -1683,7 +1684,17 @@ fn normalize_group_display_config(config: MaterialGroupDisplayConfig) -> Materia
 
 fn parse_group_display_config(value: Option<String>) -> MaterialGroupDisplayConfig {
     value
-        .and_then(|raw| serde_json::from_str::<MaterialGroupDisplayConfig>(&raw).ok())
+        .and_then(|raw| {
+            let legacy_version = serde_json::from_str::<serde_json::Value>(&raw)
+                .ok()
+                .and_then(|value| value.get("version").and_then(serde_json::Value::as_u64))
+                .unwrap_or_default();
+            let mut config = serde_json::from_str::<MaterialGroupDisplayConfig>(&raw).ok()?;
+            if legacy_version < DISPLAY_CONFIG_VERSION {
+                config.version = legacy_version;
+            }
+            Some(config)
+        })
         .map(normalize_group_display_config)
         .unwrap_or_default()
 }
@@ -1791,12 +1802,20 @@ fn normalize_reader_config(reader: DisplayReaderConfig) -> DisplayReaderConfig {
     }
 }
 
-fn normalize_markdown_config(markdown: DisplayMarkdownConfig) -> DisplayMarkdownConfig {
+fn normalize_markdown_config(
+    markdown: DisplayMarkdownConfig,
+    migrate_legacy_default: bool,
+) -> DisplayMarkdownConfig {
+    let max_render_chars = if migrate_legacy_default && markdown.max_render_chars == 30_000 {
+        DEFAULT_MARKDOWN_RENDER_CHARS
+    } else {
+        markdown.max_render_chars
+    };
     DisplayMarkdownConfig {
         enabled: markdown.enabled,
         auto_detect: markdown.auto_detect,
         render_mermaid: markdown.render_mermaid,
-        max_render_chars: markdown.max_render_chars.clamp(1_000, 100_000),
+        max_render_chars: max_render_chars.clamp(1_000, 2_000_000),
     }
 }
 
@@ -4616,11 +4635,21 @@ fn run_schema_migrations_unlocked(conn: &mut PooledConn) -> AppResult<()> {
         )?;
     }
     if !applied_versions.contains(&REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_VERSION) {
-        repair_duplicate_memory_reviews(conn)?;
+        if repair_duplicate_memory_reviews(conn).is_err() {
+            repair_duplicate_memory_reviews_compatibility(conn)?;
+        }
         record_schema_migration(
             conn,
             REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_VERSION,
             REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_NAME,
+        )?;
+    }
+    if !applied_versions.contains(&MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_VERSION) {
+        upgrade_material_rich_content_display_config(conn)?;
+        record_schema_migration(
+            conn,
+            MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_VERSION,
+            MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_NAME,
         )?;
     }
     Ok(())

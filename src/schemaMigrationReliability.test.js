@@ -7,7 +7,13 @@ import { SCHEMA_MIGRATIONS } from '../server/runtime/schema.mjs'
 const connections = []
 
 function withImplementationHash(migration) {
-  return { ...migration, implementationHash: migrationImplementationHash(migration.up) }
+  return {
+    ...migration,
+    implementationHash: migrationImplementationHash(migration.up),
+    ...(migration.compatibilityUp
+      ? { compatibilityHash: migrationImplementationHash(migration.compatibilityUp) }
+      : {}),
+  }
 }
 
 function createConnection() {
@@ -47,6 +53,8 @@ describe('schema migration reliability', () => {
       )
     `)
     await connection.query('CREATE TABLE generation_presets (id INTEGER NOT NULL PRIMARY KEY, name TEXT NOT NULL)')
+    await connection.query('CREATE TABLE material_groups (id INTEGER NOT NULL PRIMARY KEY, display_config_json TEXT NULL)')
+    await connection.query('INSERT INTO material_groups (id, display_config_json) VALUES (1, NULL)')
     await connection.query(`
       CREATE TABLE memory_reviews (
         id INTEGER NOT NULL PRIMARY KEY,
@@ -77,6 +85,7 @@ describe('schema migration reliability', () => {
     const [presetColumns] = await connection.query('PRAGMA table_info(generation_presets)')
     const [reviews] = await connection.query('SELECT id, status FROM memory_reviews ORDER BY id')
     const [metadata] = await connection.query('SELECT version, fingerprint FROM schema_migrations ORDER BY version')
+    const [[group]] = await connection.query('SELECT display_config_json FROM material_groups WHERE id = 1')
     expect(presetColumns.some((column) => column.name === 'source_scope_json')).toBe(true)
     expect(reviews).toEqual([
       { id: 1, status: 'superseded' },
@@ -86,6 +95,23 @@ describe('schema migration reliability', () => {
     ])
     expect(metadata).toHaveLength(SCHEMA_MIGRATIONS.length)
     expect(metadata.every((row) => `${row.fingerprint ?? ''}`.length > 0)).toBe(true)
+    expect(JSON.parse(group.display_config_json)).toMatchObject({ version: 5, markdown: { maxRenderChars: 500000 } })
+  })
+
+  it('uses a hashed compatibility path when a published migration is rejected by the database dialect', async () => {
+    const connection = createConnection()
+    const migration = withImplementationHash({
+      version: 1,
+      name: 'compatible_migration',
+      fingerprint: 'compatible-migration-r1',
+      up: async () => { throw new Error('dialect rejected SQL') },
+      compatibilityUp: async (conn) => conn.query('CREATE TABLE compatibility_result (id INTEGER PRIMARY KEY)'),
+    })
+
+    await runSchemaMigrations(connection, [migration])
+
+    const [tables] = await connection.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'compatibility_result'")
+    expect(tables).toEqual([{ name: 'compatibility_result' }])
   })
 
   it('rejects changed metadata after a migration has been recorded', async () => {

@@ -114,7 +114,7 @@ const tauriMigrationImplementationSource = [
 const tauriMigrationImplementationHash = createHash('sha256')
   .update(tauriMigrationImplementationSource)
   .digest('hex')
-if (tauriMigrationImplementationHash !== 'd4e3fb6e140ea185cabddf9780e588fc86eddd6f74c774e24fc1e2276a250817') {
+if (tauriMigrationImplementationHash !== '9de5cbf30f4526b8bd6b15cb06e4d93142691427e83dcd7906d61193970d7eac') {
   throw new Error('Tauri 已发布迁移实现发生变化；请追加新版本，不要原地修改历史迁移')
 }
 
