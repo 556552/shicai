@@ -267,6 +267,7 @@ private struct MaterialsView: View {
                             Task { await store.deleteMaterial(item) }
                         }
                     }
+                    .task { await store.loadMoreMaterialsIfNeeded(after: item) }
                 }
             }
         }
@@ -401,6 +402,7 @@ private struct HistoryView: View {
                     }
                     Button("移到回收站", systemImage: "trash", role: .destructive) { Task { await store.deleteHistory(history) } }
                 }
+                .task { await store.loadMoreHistoryIfNeeded(after: history) }
             }
         }
         .sheet(item: $detail) { state in

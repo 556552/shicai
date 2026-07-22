@@ -268,7 +268,11 @@ public struct WorkspaceSnapshot: Sendable {
     public var groups: [MaterialGroup] = []
     public var activeGroupID: Int?
     public var materials: [MaterialItem] = []
+    public var materialTotal = 0
+    public var materialHasMore = false
     public var history: [GenerationHistory] = []
+    public var historyTotal = 0
+    public var historyHasMore = false
     public var presets: [GenerationPreset] = []
     public var quoteGroups: [QuoteGroup] = []
     public var quoteItems: [QuoteItem] = []
@@ -282,7 +286,13 @@ public struct WorkspaceSnapshot: Sendable {
         groups = source.array("groups").map(MaterialGroup.init)
         activeGroupID = source["activeGroupId"]?.intValue
         materials = source.array("items").map(MaterialItem.init)
+        let materialPage = source.object("materialPage")
+        materialTotal = materialPage.int("total", default: materials.count)
+        materialHasMore = materialPage.bool("hasMore")
         history = source.array("history").map(GenerationHistory.init)
+        let historyPage = source.object("historyPage")
+        historyTotal = historyPage.int("total", default: history.count)
+        historyHasMore = historyPage.bool("hasMore")
         presets = source.array("presets").map(GenerationPreset.init)
         quoteGroups = source.array("quoteGroups").map(QuoteGroup.init)
         quoteItems = source.array("quoteItems").map(QuoteItem.init)

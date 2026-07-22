@@ -25,6 +25,8 @@ public final class WorkspaceStore: ObservableObject {
 
     public let client: BackendClient
     private let desktopService: DesktopServiceController
+    private var loadingMoreMaterials = false
+    private var loadingMoreHistory = false
 
     public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = DesktopServiceController()) {
         self.client = client
@@ -220,6 +222,27 @@ public final class WorkspaceStore: ObservableObject {
         await mutate(.delete_item, payload: .object(payload))
     }
 
+    public func loadMoreMaterialsIfNeeded(after item: MaterialItem) async {
+        guard materialSearch.isEmpty, snapshot.materialHasMore, snapshot.materials.last?.id == item.id, !loadingMoreMaterials else { return }
+        loadingMoreMaterials = true
+        defer { loadingMoreMaterials = false }
+        await perform {
+            var payload: [String: JSONValue] = [
+                "searchTerm": .string(""), "statusFilter": .string("all"), "typeFilter": .string("all"),
+                "weightFilter": .string("all"), "tagFilter": .string(""), "sourceFilter": .string(""),
+                "sortMode": .string("updated_desc"), "limit": .number(200),
+                "offset": .number(Double(self.snapshot.materials.count)),
+            ]
+            if let groupID = self.selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
+            let page = try await self.client.call(.load_material_page, payload: .object(payload))
+            let next = (page["items"]?.arrayValue ?? []).map(MaterialItem.init)
+            let known = Set(self.snapshot.materials.map(\.id))
+            self.snapshot.materials.append(contentsOf: next.filter { !known.contains($0.id) })
+            self.snapshot.materialTotal = page["total"]?.intValue ?? self.snapshot.materialTotal
+            self.snapshot.materialHasMore = page["hasMore"]?.boolValue ?? false
+        }
+    }
+
     public func toggleFavorite(_ history: GenerationHistory) async {
         var payload: [String: JSONValue] = [
             "id": .number(Double(history.id)),
@@ -233,6 +256,29 @@ public final class WorkspaceStore: ObservableObject {
         var payload: [String: JSONValue] = ["id": .number(Double(history.id))]
         if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
         await mutate(.delete_history, payload: .object(payload))
+    }
+
+    public func loadMoreHistoryIfNeeded(after history: GenerationHistory) async {
+        guard snapshot.historyHasMore, snapshot.history.last?.id == history.id, !loadingMoreHistory else { return }
+        loadingMoreHistory = true
+        defer { loadingMoreHistory = false }
+        await perform {
+            var payload: [String: JSONValue] = [
+                "groupFilter": .string("current"), "searchTerm": .string(""), "date": .string(""),
+                "favoriteOnly": .bool(false), "sortMode": .string("newest"), "limit": .number(200),
+                "offset": .number(Double(self.snapshot.history.count)),
+            ]
+            if let groupID = self.selectedGroupID {
+                payload["groupId"] = .number(Double(groupID))
+                payload["selectedGroupId"] = .number(Double(groupID))
+            }
+            let page = try await self.client.call(.load_history_page, payload: .object(payload))
+            let next = (page["items"]?.arrayValue ?? []).map(GenerationHistory.init)
+            let known = Set(self.snapshot.history.map(\.id))
+            self.snapshot.history.append(contentsOf: next.filter { !known.contains($0.id) })
+            self.snapshot.historyTotal = page["total"]?.intValue ?? self.snapshot.historyTotal
+            self.snapshot.historyHasMore = page["hasMore"]?.boolValue ?? false
+        }
     }
 
     public func historyResult(_ history: GenerationHistory) async throws -> String {
