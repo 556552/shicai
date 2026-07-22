@@ -29,6 +29,10 @@ const projectSpec = await readFile(path.join(appleRoot, 'project.yml'), 'utf8')
 for (const required of ['ShicaiMac:', 'ShicaiMobile:', 'TARGETED_DEVICE_FAMILY: 1,2']) {
   if (!projectSpec.includes(required)) throw new Error(`Apple 工程配置缺少：${required}`)
 }
+const simulatorRunner = await readFile(path.join(projectRoot, 'scripts', 'run-apple-simulator-tests.mjs'), 'utf8')
+for (const family of ['iPhone', 'iPad']) {
+  if (!simulatorRunner.includes(family)) throw new Error(`Apple 模拟器测试缺少 ${family}`)
+}
 
 const hasFullXcode = (() => {
   try {

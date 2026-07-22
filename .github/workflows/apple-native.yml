@@ -45,3 +45,5 @@ jobs:
       - name: Run macOS native UI evidence suite
         run: xcodebuild -project ShicaiApple.xcodeproj -scheme ShicaiMac -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO test
         working-directory: apple-client
+      - name: Run iPhone and iPad native test suites
+        run: node scripts/run-apple-simulator-tests.mjs

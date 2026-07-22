@@ -37,6 +37,19 @@ final class ShicaiAppleUITests: XCTestCase {
         #endif
     }
 
+    func testSystemAccessibilityAudit() throws {
+        if #available(macOS 14.0, iOS 17.0, *) {
+            try app.performAccessibilityAudit()
+        }
+    }
+
+    func testApplicationLaunchPerformance() throws {
+        app.terminate()
+        measure(metrics: [XCTApplicationLaunchMetric()]) {
+            app.launch()
+        }
+    }
+
     private func attachScreenshot(name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name

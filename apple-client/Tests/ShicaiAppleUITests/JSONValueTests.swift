@@ -35,6 +35,17 @@ final class JSONValueTests: XCTestCase {
             XCTAssertEqual(values.map(\.id).sorted(), vector.expected.pillars.sorted(), vector.id)
         }
     }
+
+    func testCalendarCalculationPerformance() throws {
+        let engine = BaziCalendarEngine()
+        measure {
+            _ = try? engine.calculate(
+                date: BaziCivilDate(year: 2000, month: 1, day: 7),
+                time: nil,
+                timeZoneIdentifier: "Asia/Shanghai"
+            )
+        }
+    }
 }
 
 private struct FixedPillarFixture: Decodable {
