@@ -9,6 +9,7 @@ public final class WorkspaceStore: ObservableObject {
     @Published public internal(set) var importSessions: [ImportSession] = []
     @Published public internal(set) var backgrounds: [BackgroundAsset] = []
     @Published public internal(set) var backgroundImageData: [Int: Data] = [:]
+    @Published public private(set) var globalSearchGroups: [GlobalSearchGroup] = []
     @Published public private(set) var isBusy = false
     @Published public private(set) var errorMessage = ""
     @Published public internal(set) var serviceDescription = "正在连接…"
@@ -443,6 +444,44 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func dismissError() { errorMessage = "" }
+
+    public func globalSearch(_ query: String) async {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            globalSearchGroups = []
+            return
+        }
+        await perform {
+            let result = try await self.client.call(.global_search, payload: .object([
+                "query": .string(trimmed), "limit": .number(12),
+            ]))
+            self.globalSearchGroups = (result["groups"]?.arrayValue ?? []).map(GlobalSearchGroup.init)
+        }
+    }
+
+    public func openSearchResult(_ result: GlobalSearchItem) async {
+        switch result.kind {
+        case "material":
+            selectedSection = .materials
+            materialSearch = result.title
+            await selectGroup(result.groupID)
+        case "quote":
+            selectedSection = .quotes
+            selectedQuoteGroupID = result.groupID
+            quoteSearch = result.title
+        case "history":
+            selectedSection = .history
+            if let groupID = result.groupID { await selectGroup(groupID) }
+        case "import":
+            selectedSection = .imports
+            await loadImports()
+        case "tag":
+            selectedSection = .materials
+            materialSearch = result.title.replacingOccurrences(of: "#", with: "")
+        default:
+            break
+        }
+    }
 
     private func mutate(_ command: BackendCommand, payload: JSONValue) async {
         await perform {

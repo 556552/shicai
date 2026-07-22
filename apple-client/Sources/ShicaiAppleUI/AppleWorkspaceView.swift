@@ -11,6 +11,7 @@ import PDFKit
 
 public struct AppleWorkspaceView: View {
     @EnvironmentObject private var store: WorkspaceStore
+    @State private var showingGlobalSearch = false
 
     public init() {}
 
@@ -46,6 +47,7 @@ public struct AppleWorkspaceView: View {
         } message: {
             Text(store.errorMessage)
         }
+        .sheet(isPresented: $showingGlobalSearch) { GlobalSearchView() }
     }
 
     @ViewBuilder
@@ -81,12 +83,60 @@ public struct AppleWorkspaceView: View {
         ToolbarItemGroup(placement: .primaryAction) {
             if store.isBusy { ProgressView().controlSize(.small) }
             Button {
+                showingGlobalSearch = true
+            } label: {
+                Label("全局搜索", systemImage: "magnifyingglass")
+            }
+            .keyboardShortcut("k", modifiers: .command)
+            .help("全局搜索（⌘K）")
+            Button {
                 Task { try? await store.reload() }
             } label: {
                 Label("刷新", systemImage: "arrow.clockwise")
             }
             .help("刷新当前工作区")
         }
+    }
+}
+
+private struct GlobalSearchView: View {
+    @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if store.globalSearchGroups.flatMap(\.items).isEmpty {
+                    EmptyState(title: query.isEmpty ? "搜索整个工作区" : "没有匹配结果", systemImage: "magnifyingglass", detail: "支持素材、语录、历史、导入任务和标签。")
+                } else {
+                    List {
+                        ForEach(store.globalSearchGroups.filter { !$0.items.isEmpty }) { group in
+                            Section(group.label) {
+                                ForEach(group.items) { result in
+                                    Button {
+                                        Task { await store.openSearchResult(result); dismiss() }
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(result.title).font(.headline)
+                                            if !result.subtitle.isEmpty { Text(result.subtitle).font(.caption).foregroundStyle(.secondary) }
+                                            if !result.snippet.isEmpty { Text(result.snippet).lineLimit(2).foregroundStyle(.secondary) }
+                                        }.contentShape(Rectangle())
+                                    }.buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .searchable(text: $query, placement: .toolbar, prompt: "搜索内容或输入筛选语法")
+            .onSubmit(of: .search) { Task { await store.globalSearch(query) } }
+            .navigationTitle("全局搜索")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
+        }
+        #if os(macOS)
+        .frame(minWidth: 620, minHeight: 520)
+        #endif
     }
 }
 

@@ -227,6 +227,41 @@ public struct BackgroundAsset: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct GlobalSearchItem: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let kind: String
+    public let title: String
+    public let subtitle: String
+    public let snippet: String
+    public let targetID: Int
+    public let groupID: Int?
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        id = source.string("id", default: UUID().uuidString)
+        kind = source.string("kind")
+        title = source.string("title")
+        subtitle = source.string("subtitle")
+        snippet = source.string("snippet")
+        targetID = source.int("targetId")
+        groupID = source["groupId"]?.intValue
+    }
+}
+
+public struct GlobalSearchGroup: Identifiable, Hashable, Sendable {
+    public let kind: String
+    public let label: String
+    public let items: [GlobalSearchItem]
+    public var id: String { kind }
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        kind = source.string("kind")
+        label = source.string("label")
+        items = source.array("items").map(GlobalSearchItem.init)
+    }
+}
+
 public struct WorkspaceSnapshot: Sendable {
     public var statusMessage = ""
     public var settings: [String: JSONValue] = [:]
