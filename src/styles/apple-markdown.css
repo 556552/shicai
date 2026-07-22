@@ -1,0 +1,115 @@
+/* 公式样式跟随富文本渲染器按需加载，避免增加应用首屏样式体积。 */
+@import 'katex/dist/katex.min.css';
+
+.display-markdown h1 { font-size: 1.5em; }
+.display-markdown h2 { font-size: 1.32em; }
+.display-markdown h3 { font-size: 1.18em; }
+.display-markdown h4 { font-size: 1.08em; }
+.display-markdown h5,
+.display-markdown h6 {
+  color: var(--apple-text);
+  font-size: 1em;
+  line-height: 1.35;
+}
+
+.display-markdown li + li,
+.display-markdown li > ul,
+.display-markdown li > ol {
+  margin-top: 4px;
+}
+
+.display-markdown hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--apple-separator);
+}
+
+.display-markdown-table {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: var(--apple-radius-control);
+  scrollbar-gutter: stable;
+}
+
+.display-markdown img,
+.display-markdown audio,
+.display-markdown video {
+  max-width: 100%;
+}
+
+.display-markdown img,
+.display-markdown video {
+  height: auto;
+  border-radius: var(--apple-radius-control);
+}
+
+.display-markdown audio { width: min(100%, 560px); }
+
+.display-markdown details {
+  padding: 8px 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: color-mix(in srgb, var(--apple-control), transparent 28%);
+}
+
+.display-markdown summary {
+  color: var(--apple-text);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.display-markdown mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, #ffd60a 42%, transparent);
+  color: inherit;
+}
+
+.display-markdown kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--apple-separator-strong);
+  border-radius: 5px;
+  background: var(--apple-control);
+  font-family: var(--apple-mono);
+  box-shadow: inset 0 -1px 0 var(--apple-separator-strong);
+}
+
+.display-markdown input[type='checkbox'] {
+  margin: 0 6px 0 0;
+  accent-color: var(--apple-accent);
+}
+
+.display-markdown .footnotes {
+  padding-top: 10px;
+  border-top: 1px solid var(--apple-separator);
+  color: var(--apple-text-secondary);
+  font-size: 0.92em;
+}
+
+.display-markdown .katex-display {
+  max-width: 100%;
+  margin: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 2px;
+  text-align: center;
+  scrollbar-gutter: stable;
+}
+
+.display-markdown .katex {
+  max-width: 100%;
+  color: inherit;
+  font-size: 1.05em;
+}
+
+.display-markdown .katex-error {
+  color: var(--apple-destructive);
+  white-space: pre-wrap;
+}
+
+.material-detail-dialog .display-markdown,
+.result-fullscreen .display-markdown {
+  max-height: none;
+  overflow: visible;
+}

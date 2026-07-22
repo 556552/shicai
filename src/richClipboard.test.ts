@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import { htmlToMarkdown, richClipboardResult } from './richClipboard'
+
+describe('rich clipboard conversion', () => {
+  it('recovers TeX annotations instead of flattening rendered fractions', () => {
+    const result = htmlToMarkdown(`
+      <h2>第4题</h2>
+      <p>年均增长25%，两年就是连续乘两次1.25：</p>
+      <span class="katex-display"><span class="katex">
+        <span class="katex-mathml"><math display="block"><semantics>
+          <mrow><mfrac><mn>15625</mn><msup><mn>1.25</mn><mn>2</mn></msup></mfrac></mrow>
+          <annotation encoding="application/x-tex">2021年=\\frac{15625}{1.25^2}=10000</annotation>
+        </semantics></math></span>
+        <span class="katex-html">flattened duplicate</span>
+      </span></span>
+    `)
+
+    expect(result.mathCount).toBe(1)
+    expect(result.text).toContain('# 第4题')
+    expect(result.text).toContain('$$\n2021年=\\frac{15625}{1.25^2}=10000\n$$')
+    expect(result.text).not.toContain('flattened duplicate')
+  })
+
+  it('preserves headings, lists, tables, links and code from rich HTML', () => {
+    const result = htmlToMarkdown(`
+      <h1>报告</h1>
+      <ul><li><strong>重点</strong></li></ul>
+      <table><thead><tr><th>年份</th><th>数量</th></tr></thead><tbody><tr><td>2024</td><td>100</td></tr></tbody></table>
+      <pre><code class="language-js">const value = 1</code></pre>
+      <p><a href="https://example.com">来源</a></p>
+    `)
+
+    expect(result.text).toContain('# 报告')
+    expect(result.text).toContain('- **重点**')
+    expect(result.text).toContain('| 年份 | 数量 |')
+    expect(result.text).toContain('```js\nconst value = 1\n```')
+    expect(result.text).toContain('[来源](https://example.com)')
+  })
+
+  it('falls back to plain text when rich HTML is unavailable', () => {
+    const result = richClipboardResult({
+      getData: (type) => type === 'text/plain' ? '普通文本' : '',
+    })
+
+    expect(result).toEqual({ text: '普通文本', usedHtml: false, structured: false, mathCount: 0 })
+  })
+})

@@ -124,7 +124,7 @@ describe('display engine', () => {
     })
     const display = item('9 风险管理 登记风险 形成风险台账', { config })
 
-    expect(config.version).toBe(4)
+    expect(config.version).toBe(5)
     expect(config.presetId).toBe('workflow')
     expect(display.title).toBe('9 风险管理')
     expect(displayCopyText(display, config)).toBe('9 风险管理 - 登记风险 -> 形成风险台账')
@@ -150,6 +150,17 @@ describe('display engine', () => {
     expect(hasMermaidSignal(mermaid)).toBe(true)
     expect(isStandaloneMermaidSource(mermaid)).toBe(true)
     expect(hasMermaidSignal('graph paper summary')).toBe(false)
+  })
+
+  it('routes math-only content and rich Markdown through the shared renderer', () => {
+    expect(shouldRenderMarkdownDisplay('\\[x=\\frac{1}{2}\\]', 'plain')).toBe(true)
+    expect(shouldRenderMarkdownDisplay('答案是 **B**', 'plain')).toBe(true)
+    expect(shouldRenderMarkdownDisplay('<details><summary>说明</summary>内容</details>', 'plain')).toBe(true)
+  })
+
+  it('migrates only the legacy Markdown default to the long-form rendering budget', () => {
+    expect(normalizeDisplayConfig({ version: 4, markdown: { maxRenderChars: 30000 } }).markdown.maxRenderChars).toBe(500000)
+    expect(normalizeDisplayConfig({ version: 5, markdown: { maxRenderChars: 30000 } }).markdown.maxRenderChars).toBe(30000)
   })
 
   it('keeps markdown and Mermaid renderers out of the eager result view graph', () => {

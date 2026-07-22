@@ -119,6 +119,7 @@ import { useQuoteSpotlightController } from './modules/useQuoteSpotlightControll
 import { useBackgroundLibrary } from './modules/useBackgroundLibrary'
 import { SystemStatusNotice, TechnicalNoticeContent } from './modules/systemStatusNotice'
 import { ResultActions } from './modules/resultActions'
+import { clipboardImageFiles, pasteBulkMaterial, pasteRichTextAtSelection } from './modules/materialRichPaste'
 import type { SensoryFeedbackKind } from './modules/sensoryFeedback'
 import {
   DISPLAY_PRESETS,
@@ -196,7 +197,6 @@ import {
   formatTextStats,
   historyFavorite,
   historySourceName,
-  imageFileExtension,
   importClientItemId,
   importItemStatusCounts,
   importPriorityLabel,
@@ -818,6 +818,7 @@ function App() {
   const dialogA11yRefreshKey = useDelayedRefreshKey(dialogStateKey)
   const bulkTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   const complexTextAreaRef = useRef<HTMLTextAreaElement | null>(null)
+  const complexEditorTextAreaRef = useRef<HTMLTextAreaElement | null>(null)
   const complexImageInputRef = useRef<HTMLInputElement | null>(null)
   const complexEditorImageInputRef = useRef<HTMLInputElement | null>(null)
   const quoteInputRef = useRef<HTMLTextAreaElement | null>(null)
@@ -3192,33 +3193,28 @@ function App() {
       return next
     })
   }
-  function clipboardImageFiles(event: ClipboardEvent, prefix: string) {
-    const files: File[] = []
-    const seen = new Set<string>()
-    const appendFile = (file: File | null, index: number) => {
-      if (!file || !file.type.startsWith('image/')) return
-      const key = `${file.name}:${file.type}:${file.size}:${file.lastModified}`
-      if (seen.has(key)) return
-      seen.add(key)
-      const fileName = file.name || `${prefix}-${dateStamp()}-${index + 1}${imageFileExtension(file.type)}`
-      files.push(new File([file], fileName, { type: file.type, lastModified: Date.now() }))
-    }
-    const clipboardFiles = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
-    if (clipboardFiles.length) {
-      clipboardFiles.forEach(appendFile)
-    } else {
-      Array.from(event.clipboardData?.items ?? []).forEach((item, index) => {
-        if (item.kind === 'file' && item.type.startsWith('image/')) appendFile(item.getAsFile(), index)
-      })
-    }
-    return files
-  }
   function handleComplexPaste(event: ClipboardEvent) {
     const files = clipboardImageFiles(event, 'pasted-image')
     if (!files.length) return
     event.preventDefault()
     addComplexImages(files)
     setNotice(`已粘贴 ${files.length} 张图片`)
+  }
+  async function handleBulkMaterialPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    await pasteBulkMaterial(event, {
+      currentValue: bulkInput,
+      onImages: addComplexImages,
+      onRichText: (pasted) => {
+        setBulkInput('')
+        setComplexText((current) => [current.trim(), pasted].filter(Boolean).join('\n\n'))
+      },
+      onSwitchToComplex: () => setMaterialInputMode('complex'),
+      onNotice: setNotice,
+      onFocusComplex: () => window.requestAnimationFrame(() => focusAfterStateUpdate(complexTextAreaRef.current)),
+    })
+  }
+  function handleComplexTextPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    void pasteRichTextAtSelection(event, { currentValue: complexText, imagePrefix: 'pasted-image', targetRef: complexTextAreaRef, update: setComplexText, onNotice: setNotice })
   }
   function closeComplexMaterialEditor() {
     setComplexEditorItem(null)
@@ -3439,6 +3435,9 @@ function App() {
     event.preventDefault()
     addComplexEditorImages(files)
     setNotice(`已粘贴 ${files.length} 张图片`)
+  }
+  function handleComplexEditorTextPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    void pasteRichTextAtSelection(event, { currentValue: complexEditorText, imagePrefix: 'pasted-edit-image', targetRef: complexEditorTextAreaRef, update: setComplexEditorText, onNotice: setNotice })
   }
   async function saveComplexMaterialEditor() {
     if (!complexEditorItem) return
@@ -6372,6 +6371,7 @@ function App() {
                 <NativeTextArea
                   ref={bulkTextareaRef}
                   value={bulkInput}
+                  onPaste={(event) => { void handleBulkMaterialPaste(event) }}
                   onChange={
                     (event) => setBulkInput(event.target.value)}
                   aria-label="按行添加素材，每行一条"
@@ -6439,6 +6439,7 @@ function App() {
                     ref={complexTextAreaRef}
                     className="code-textarea"
                     value={complexText}
+                    onPaste={handleComplexTextPaste}
                     onChange={
                       (event) => setComplexText(event.target.value)}
                     onKeyDown={handleComplexTextKeyDown}
@@ -7795,8 +7796,10 @@ function App() {
                   </div>
                   <div className="code-input-shell">
                     <NativeTextArea
+                      ref={complexEditorTextAreaRef}
                       className="code-textarea"
                       value={complexEditorText}
+                      onPaste={handleComplexEditorTextPaste}
                       onChange={
                         (event) => setComplexEditorText(event.target.value)}
                       placeholder="整段文本会继续作为一条素材"

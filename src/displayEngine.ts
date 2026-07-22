@@ -1,9 +1,9 @@
 import type { MaterialItemType } from './resultTypes'
-import { hasMermaidSignal } from './markdownUtils'
+import { hasMathSignal, hasMermaidSignal } from './markdownUtils'
 
 export const DISPLAY_ALGORITHM_VERSION = 'display-v2.2'
-export const DISPLAY_CONFIG_VERSION = 4
-export const DEFAULT_MARKDOWN_RENDER_CHARS = 30000
+export const DISPLAY_CONFIG_VERSION = 5
+export const DEFAULT_MARKDOWN_RENDER_CHARS = 500000
 export const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS = 20000
 const DISPLAY_REGEX_MAX_PATTERN_CHARS = 240
 const DISPLAY_REGEX_MAX_INPUT_CHARS = 12000
@@ -756,6 +756,7 @@ export function shouldRenderMarkdownDisplay(
   if (!markdown.enabled || !normalized) return false
   if (normalized.length > markdown.maxRenderChars) return false
   if (markdown.renderMermaid && hasMermaidSignal(normalized)) return true
+  if (hasMathSignal(normalized)) return true
   if (!markdown.autoDetect) return false
   return hasMarkdownSignal(normalized) || (kind === 'code' && hasFencedCodeBlock(normalized))
 }
@@ -803,7 +804,7 @@ function normalizeDisplayConfigInternal(
   const fieldMappings = normalizeFieldMappings(source.fieldMappings ?? preset.fieldMappings)
   const fieldSource = normalizeFieldSource(source.fieldSource ?? preset.fieldSource)
   const reader = normalizeReaderConfig(source.reader ?? preset.reader)
-  const markdown = normalizeMarkdownConfig(source.markdown ?? preset.markdown)
+  const markdown = normalizeMarkdownConfig(source.markdown ?? preset.markdown, Number(source.version ?? 0) < DISPLAY_CONFIG_VERSION)
   const templates = normalizeTemplateConfig(source.templates ?? preset.templates)
   const featureFlags = normalizeFeatureFlags(source.featureFlags ?? preset.featureFlags)
   const defaultModeSource = source.defaultMode ?? preset.defaultMode
@@ -973,17 +974,21 @@ function normalizeReaderConfig(value: unknown): DisplayReaderConfig {
   }
 }
 
-export function normalizeMarkdownConfig(value: unknown): Required<DisplayMarkdownConfig> {
+export function normalizeMarkdownConfig(value: unknown, migrateLegacyDefault = false): Required<DisplayMarkdownConfig> {
   const source = value && typeof value === 'object' && !Array.isArray(value)
     ? value as Partial<DisplayMarkdownConfig>
     : {}
-  const maxRenderChars = Math.floor(safeNumber(source.maxRenderChars) ?? DEFAULT_MARKDOWN_RENDER_CHARS)
+  const configuredRenderChars = Math.floor(safeNumber(source.maxRenderChars) ?? DEFAULT_MARKDOWN_RENDER_CHARS)
+  // v4 的 30000 是系统旧默认值，升级时自动放宽，避免历史素材库继续截断长篇富文本。
+  const maxRenderChars = migrateLegacyDefault && configuredRenderChars === 30000
+    ? DEFAULT_MARKDOWN_RENDER_CHARS
+    : configuredRenderChars
   const maxHighlightChars = Math.floor(safeNumber(source.maxHighlightChars) ?? DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS)
   return {
     enabled: source.enabled !== false,
     autoDetect: source.autoDetect !== false,
     renderMermaid: source.renderMermaid !== false,
-    maxRenderChars: Math.max(1000, Math.min(100000, maxRenderChars)),
+    maxRenderChars: Math.max(1000, Math.min(2000000, maxRenderChars)),
     highlightCode: source.highlightCode !== false,
     showLineNumbers: source.showLineNumbers !== false,
     showCodeHeader: source.showCodeHeader !== false,
@@ -1752,8 +1757,11 @@ function hasMarkdownSignal(text: string) {
     /(^|\n)\s{0,3}#{1,6}\s+\S/.test(text) ||
     /(^|\n)\s{0,3}>\s+\S/.test(text) ||
     /(^|\n)\s{0,3}(?:[-*+]|\d+[.)])\s+\S/.test(text) ||
+    /(^|\n)\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*(?=\n|$)/.test(text) ||
     /(^|\n)\s*\|.+\|\s*\n\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?/.test(text) ||
-    /\[[^\]\n]{1,80}\]\((https?:\/\/|mailto:)[^)]+\)/i.test(text)
+    /!?\[[^\]\n]{0,160}\]\((?:https?:\/\/|mailto:|\/|\.\/|\.\.\/)[^)]+\)/i.test(text) ||
+    /(?:\*\*|__|~~)[^\n]+?(?:\*\*|__|~~)/.test(text) ||
+    /<(?:audio|details|img|mark|sub|summary|sup|table|video)\b/i.test(text)
 }
 
 function isTableLike(text: string, lines: string[], tabCount: number, longSpaceCount: number) {

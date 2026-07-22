@@ -26,4 +26,81 @@ describe('MarkdownDisplay', () => {
     expect(html).not.toContain('display-code-block')
     expect(html).toContain('flowchart TD')
   })
+
+  it('renders ChatGPT-style inline and display equations with accessible MathML', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '增长率为 \\(r_1=10\\%\\)。\n\n\\[2021年=\\frac{15625}{1.25^2}=10000\\]',
+    }))
+
+    expect(html).toContain('class="katex"')
+    expect(html).toContain('class="katex-display"')
+    expect(html).toContain('<math')
+    expect(html).toContain('mfrac')
+    expect(html).toContain('15625')
+  })
+
+  it('keeps safe rich HTML while removing executable content', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '<details open><summary>说明</summary><mark>重点</mark><script>alert(1)</script></details>',
+    }))
+
+    expect(html).toContain('<details open="">')
+    expect(html).toContain('<summary>说明</summary>')
+    expect(html).toContain('<mark>重点</mark>')
+    expect(html).not.toContain('<script')
+    expect(html).not.toContain('alert(1)')
+  })
+
+  it('wraps wide tables and hardens remote media defaults', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '| 年份 | 数值 |\n| --- | --- |\n| 2024 | 100 |\n\n![图](https://example.com/chart.png)',
+    }))
+
+    expect(html).toContain('class="display-markdown-table"')
+    expect(html).toContain('loading="lazy"')
+    expect(html).toContain('referrerPolicy="no-referrer"')
+    expect(html).toContain('https://example.com/chart.png')
+  })
+
+  it('preserves task lists and citation-style footnotes', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '- [x] 已完成\n- [ ] 待处理\n\n结论来源[^1]\n\n[^1]: 官方资料',
+    }))
+
+    expect(html).toContain('class="contains-task-list"')
+    expect(html).toContain('type="checkbox"')
+    expect(html).toContain('data-footnotes=""')
+    expect(html).toContain('href="#user-content-fn-1"')
+    expect(html).toContain('id="user-content-fn-1"')
+    expect(html).toContain('官方资料')
+  })
+
+  it('renders the interval base-period exercise without flattening fractions', () => {
+    const source = [
+      '## 第4题',
+      '',
+      '年均增长25%，两年就是连续乘两次1.25：',
+      '',
+      '$$',
+      '2021年=\\frac{15625}{1.25^2}=10000',
+      '$$',
+      '',
+      '---',
+      '',
+      '## 第7题',
+      '',
+      '$$',
+      '2022年=\\frac{21120}{1.1\\times1.2\\times1.25}=12800',
+      '$$',
+      '',
+      '答案：$\\boxed{B}$',
+    ].join('\n')
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, { source }))
+
+    expect(html.match(/class="katex-display"/g)).toHaveLength(2)
+    expect(html.match(/<mfrac>/g)).toHaveLength(2)
+    expect(html).toContain('15625')
+    expect(html).toContain('21120')
+    expect(html).toContain('boxed')
+  })
 })

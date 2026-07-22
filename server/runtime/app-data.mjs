@@ -11,8 +11,8 @@ import { loadTagStats } from './tags.mjs'
 import { EMPTY_MEMORY_DATA, loadMemoryData } from './memory-helpers.mjs'
 import { publicDocumentImportPolicy } from './import-policy.mjs'
 
-const DISPLAY_CONFIG_VERSION = 4
-const DEFAULT_MARKDOWN_RENDER_CHARS = 30000
+const DISPLAY_CONFIG_VERSION = 5
+const DEFAULT_MARKDOWN_RENDER_CHARS = 500000
 const DISPLAY_FEEDBACK_WINDOW_DAYS = 7
 const DISPLAY_LOW_QUALITY_SCORE = 75
 const DISPLAY_PRESET_IDS = new Set(['default', 'exam', 'workflow', 'knowledge', 'quote', 'longform', 'media', 'table', 'code'])
@@ -68,7 +68,7 @@ function normalizeGroupDisplayConfig(config = null) {
     fieldSource: normalizeFieldSource(source.fieldSource),
     templates: normalizeDisplayTemplates(source.templates),
     reader: normalizeReaderConfig(source.reader),
-    markdown: normalizeMarkdownConfig(source.markdown),
+    markdown: normalizeMarkdownConfig(source.markdown, Number(source.version ?? 0) < DISPLAY_CONFIG_VERSION),
     featureFlags: normalizeDisplayFeatureFlags(source.featureFlags),
     algorithmVariant: source.algorithmVariant === 'next' ? 'next' : 'stable',
   }
@@ -146,14 +146,18 @@ function normalizeReaderConfig(value) {
   }
 }
 
-function normalizeMarkdownConfig(value) {
+function normalizeMarkdownConfig(value, migrateLegacyDefault = false) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
-  const maxRenderChars = Math.floor(safeNumber(source.maxRenderChars) ?? DEFAULT_MARKDOWN_RENDER_CHARS)
+  const configuredRenderChars = Math.floor(safeNumber(source.maxRenderChars) ?? DEFAULT_MARKDOWN_RENDER_CHARS)
+  // v4 的旧默认值随显示配置升级，用户显式设置的其他上限保持不变。
+  const maxRenderChars = migrateLegacyDefault && configuredRenderChars === 30000
+    ? DEFAULT_MARKDOWN_RENDER_CHARS
+    : configuredRenderChars
   return {
     enabled: source.enabled !== false,
     autoDetect: source.autoDetect !== false,
     renderMermaid: source.renderMermaid !== false,
-    maxRenderChars: Math.max(1000, Math.min(100000, maxRenderChars)),
+    maxRenderChars: Math.max(1000, Math.min(2000000, maxRenderChars)),
   }
 }
 

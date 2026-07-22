@@ -1,9 +1,15 @@
 import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
+import rehypeKatex from 'rehype-katex'
+import rehypeRaw from 'rehype-raw'
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
+import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
+import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
-import { isStandaloneMermaidSource } from './markdownUtils'
+import { isStandaloneMermaidSource, normalizeMathDelimiters } from './markdownUtils'
 
 type MarkdownDisplayProps = {
   source: string
@@ -25,14 +31,37 @@ const MERMAID_RENDER_CONFIG = {
   gantt: { useMaxWidth: true },
 }
 
+const SANITIZED_GLOBAL_ATTRIBUTES = (defaultSchema.attributes?.['*'] ?? [])
+  .filter((attribute) => attribute !== 'id')
+const MARKDOWN_SANITIZE_SCHEMA = {
+  ...defaultSchema,
+  clobberPrefix: '',
+  tagNames: [...(defaultSchema.tagNames ?? []), 'audio', 'mark', 'source', 'u', 'video'],
+  attributes: {
+    ...defaultSchema.attributes,
+    '*': SANITIZED_GLOBAL_ATTRIBUTES,
+    a: [...(defaultSchema.attributes?.a ?? []), ['id', /^user-content-fnref-[\w-]+$/]],
+    audio: ['controls', 'preload', 'src'],
+    h2: [...(defaultSchema.attributes?.h2 ?? []), ['id', 'user-content-footnote-label']],
+    li: [...(defaultSchema.attributes?.li ?? []), ['id', /^user-content-fn-[\w-]+$/]],
+    video: ['controls', 'height', 'poster', 'preload', 'src', 'width'],
+    source: [...(defaultSchema.attributes?.source ?? []), 'src', 'type'],
+  },
+  protocols: {
+    ...defaultSchema.protocols,
+    poster: ['http', 'https', 'data', 'blob', 'asset'],
+    src: ['http', 'https', 'data', 'blob', 'asset'],
+  },
+}
+
 let mermaidRenderQueue = Promise.resolve()
 
 export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
   const markdownConfig = useMemo(() => normalizeMarkdownConfig(config), [config])
   const markdownSource = useMemo(
-    () => markdownConfig.renderMermaid && isStandaloneMermaidSource(source)
+    () => normalizeMathDelimiters(markdownConfig.renderMermaid && isStandaloneMermaidSource(source)
       ? `\`\`\`mermaid\n${source.trim()}\n\`\`\``
-      : source,
+      : source),
     [markdownConfig.renderMermaid, source],
   )
   const components = useMemo<Components>(() => ({
@@ -40,6 +69,22 @@ export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
       const safeHref = safeMarkdownUrl(href ?? '')
       if (!safeHref) return <span>{children}</span>
       return <a href={safeHref} target="_blank" rel="noreferrer">{children}</a>
+    },
+    img({ node, ...props }) {
+      void node
+      return <img {...props} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+    },
+    table({ node, children, ...props }) {
+      void node
+      return <div className="display-markdown-table"><table {...props}>{children}</table></div>
+    },
+    audio({ node, ...props }) {
+      void node
+      return <audio {...props} controls preload="metadata" />
+    },
+    video({ node, ...props }) {
+      void node
+      return <video {...props} controls preload="metadata" playsInline />
     },
     code({ className, children }) {
       const language = markdownCodeLanguage(className)
@@ -77,8 +122,12 @@ export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
     <div className="display-markdown">
       <ReactMarkdown
         components={components}
-        remarkPlugins={[remarkGfm]}
-        skipHtml
+        remarkPlugins={[remarkGfm, remarkBreaks, [remarkMath, { singleDollarTextMath: true }]]}
+        rehypePlugins={[
+          rehypeRaw,
+          [rehypeSanitize, MARKDOWN_SANITIZE_SCHEMA],
+          [rehypeKatex, { output: 'htmlAndMathml', strict: 'ignore', throwOnError: false, trust: false }],
+        ]}
         urlTransform={safeMarkdownUrl}
       >
         {markdownSource}
@@ -154,11 +203,14 @@ function MermaidDiagram({ source }: { source: string }) {
   )
 }
 
-function safeMarkdownUrl(value: string) {
+function safeMarkdownUrl(value: string, key = 'href', node?: { tagName?: string }) {
+  const mediaSource = key === 'src' && ['audio', 'img', 'source', 'video'].includes(node?.tagName ?? '')
+  if (mediaSource && /^(?:asset:|blob:|data:(?:audio|image|video)\/|https?:)/i.test(value)) return value
   const transformed = defaultUrlTransform(value)
   if (!transformed) return ''
   try {
-    const url = new URL(transformed, window.location.href)
+    const baseUrl = typeof window === 'undefined' ? 'http://localhost/' : window.location.href
+    const url = new URL(transformed, baseUrl)
     return url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'mailto:' ? String(transformed) : ''
   } catch {
     return ''

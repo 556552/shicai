@@ -644,13 +644,13 @@ export function DisplayConfigInspectorPanel({
           />
         </label>
         <label>
-          <span>Markdown 字符上限</span>
+          <span>富文本渲染字符上限</span>
           <NativeTextField
             type="number"
             min={1000}
-            max={100000}
-            step={1000}
-            value={config.markdown?.maxRenderChars ?? 30000}
+            max={2000000}
+            step={10000}
+            value={config.markdown?.maxRenderChars ?? 500000}
             onChange={
               (event) =>
               onUpdateConfig(

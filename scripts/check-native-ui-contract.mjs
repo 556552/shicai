@@ -43,6 +43,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/QuoteSpotlightDetail.tsx', new Set(["../styles/apple-quote-spotlight-detail.css"])],
   ['src/modules/quoteManagerDialog.tsx', new Set(["../styles/apple-quote-manager-enhancements.css"])],
   ['src/DocumentImportDialog.tsx', new Set(["./styles/apple-document-import.css"])],
+  ['src/MarkdownDisplay.tsx', new Set(["./styles/apple-markdown.css"])],
 ])
 const VISUAL_ALGORITHM_FILES = new Set([
   'src/modules/visualIdentity.ts',

@@ -20,3 +20,55 @@ export function hasMermaidSignal(text: string) {
 export function isStandaloneMermaidSource(text: string) {
   return STANDALONE_MERMAID_PATTERN.test(String(text ?? '').trimStart())
 }
+
+export function hasMathSignal(text: string) {
+  const source = String(text ?? '')
+  return /\$\$[\s\S]+?\$\$/.test(source) ||
+    /\\\[[\s\S]+?\\\]/.test(source) ||
+    /\\\([^\n]+?\\\)/.test(source) ||
+    /\\(?:begin|boxed|frac|int|lim|matrix|prod|sqrt|sum)\b/.test(source) ||
+    /(^|[^\\$])\$(?![\s$])(?:\\.|[^$\n])+?\$/.test(source)
+}
+
+export function normalizeMathDelimiters(text: string) {
+  const lines = String(text ?? '').split('\n')
+  let fence = ''
+  return lines.map((line) => {
+    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0]
+      if (!fence) fence = marker
+      else if (fence === marker) fence = ''
+      return line
+    }
+    if (fence) return line
+    const completeDisplayMath = /^\s*\\\[([\s\S]*)\\\]\s*$/.exec(line)
+    if (completeDisplayMath) return `$$\n${completeDisplayMath[1]}\n$$`
+    if (/^\s*\\\[\s*$/.test(line) || /^\s*\\\]\s*$/.test(line)) return '$$'
+    return normalizeInlineMathDelimiters(line)
+  }).join('\n')
+}
+
+function normalizeInlineMathDelimiters(line: string) {
+  let result = ''
+  let index = 0
+  let codeFenceLength = 0
+  while (index < line.length) {
+    if (line[index] === '`') {
+      const marker = /^`+/.exec(line.slice(index))?.[0] ?? '`'
+      codeFenceLength = codeFenceLength === marker.length ? 0 : codeFenceLength || marker.length
+      result += marker
+      index += marker.length
+      continue
+    }
+    const pair = line.slice(index, index + 2)
+    if (!codeFenceLength && (pair === '\\(' || pair === '\\)' || pair === '\\[' || pair === '\\]')) {
+      result += pair === '\\[' || pair === '\\]' ? '$$' : '$'
+      index += 2
+      continue
+    }
+    result += line[index]
+    index += 1
+  }
+  return result
+}
