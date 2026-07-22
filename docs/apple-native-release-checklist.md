@@ -28,10 +28,12 @@
 ## 签名与分发
 
 - [ ] macOS App 和内嵌 `node-runtime` 均使用 Hardened Runtime 正确签名。
+- [ ] `node-runtime` 通过 `lipo -verify_arch arm64 x86_64`，两个上游压缩包 SHA-256 与固定配置一致。
 - [ ] `codesign --verify --deep --strict` 和 Gatekeeper `spctl` 通过。
 - [ ] Apple Notary Service 接受产物，ticket 已 staple 并验证。
 - [ ] iPhone/iPad Archive 使用正确 Team、Bundle ID、Provisioning Profile 和导出方式。
 - [ ] `release-manifest.json` 同时包含 macOS ZIP、IPA、字节数、SHA-256 与提交 SHA。
+- [ ] `release-manifest.json` 中的公证 ID 与状态来自本次 `notarytool` JSON，状态为 `Accepted`。
 
 ## 真实设备矩阵
 

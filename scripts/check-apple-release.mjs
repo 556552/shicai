@@ -8,6 +8,8 @@ const sourceOnly = process.argv.includes('--source-only')
 const packageJson = JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8'))
 const projectSpec = await readFile(path.join(projectRoot, 'apple-client', 'project.yml'), 'utf8')
 const releaseScript = await readFile(path.join(projectRoot, 'scripts', 'build-apple-release.sh'), 'utf8')
+const runtimeConfig = JSON.parse(await readFile(path.join(projectRoot, 'apple-client', 'Configuration', 'node-runtime.json'), 'utf8'))
+const releaseWorkflow = await readFile(path.join(projectRoot, '.github', 'workflows', 'apple-native-release.yml'), 'utf8')
 
 if (!projectSpec.includes(`MARKETING_VERSION: ${packageJson.version}`)) {
   throw new Error('Apple 工程 MARKETING_VERSION 与 package.json 不一致')
@@ -22,6 +24,30 @@ for (const required of [
 for (const required of ['notarytool', 'stapler', 'codesign', 'xcodebuild', 'xcodegen', 'APPLE_REQUIRE_PIXEL_BASELINES=1']) {
   if (!releaseScript.includes(required)) throw new Error(`Apple 发布脚本缺少：${required}`)
 }
+for (const architecture of ['arm64', 'x64']) {
+  const artifact = runtimeConfig.artifacts?.[architecture]
+  if (!/^[a-f0-9]{64}$/.test(`${artifact?.sha256 ?? ''}`)) throw new Error(`Apple Node runtime 缺少有效的 ${architecture} SHA-256`)
+  if (artifact.file !== `node-v${runtimeConfig.version}-darwin-${architecture}.tar.xz`) {
+    throw new Error(`Apple Node runtime ${architecture} 文件名与固定版本不一致`)
+  }
+}
+for (const required of ['prepare-apple-node-runtime.mjs', 'lipo "$NODE_RUNTIME" -verify_arch arm64 x86_64', '--output-format json', '--entitlements Configuration/ShicaiMac.entitlements', '--entitlements Configuration/ShicaiNode.entitlements']) {
+  if (!releaseScript.includes(required)) throw new Error(`Apple 发布链缺少可验证步骤：${required}`)
+}
+for (const secret of [
+  'APPLE_DEVELOPMENT_TEAM',
+  'APPLE_MAC_CERTIFICATE_P12',
+  'APPLE_IOS_CERTIFICATE_P12',
+  'APPLE_IOS_PROVISIONING_PROFILE',
+  'APPLE_IOS_EXPORT_OPTIONS',
+  'APPLE_NOTARY_KEY_P8',
+]) {
+  if (!releaseWorkflow.includes(`secrets.${secret}`)) throw new Error(`Apple 原生发布工作流缺少 ${secret}`)
+}
+for (const required of ['environment: apple-production', 'npm run release:apple', 'attest-build-provenance@']) {
+  if (!releaseWorkflow.includes(required)) throw new Error(`Apple 原生发布工作流缺少：${required}`)
+}
+if (!releaseWorkflow.includes(`node-version: ${runtimeConfig.version}`)) throw new Error('Apple 原生发布 Node 版本与内嵌 runtime 不一致')
 
 execFileSync(process.execPath, [path.join(projectRoot, 'scripts', 'check-apple-native.mjs'), ...(sourceOnly ? [] : ['--require-xcode'])], {
   cwd: projectRoot,
