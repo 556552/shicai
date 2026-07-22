@@ -25,11 +25,18 @@ for (const forbidden of ['WKWebView', 'WebView(', 'SFSafariViewController']) {
 for (const required of ['NavigationSplitView', 'fileImporter', 'BackendClient', 'DesktopServiceController']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 原生客户端缺少核心能力：${required}`)
 }
+if (swiftSource.includes('standardOutput = Pipe()') || swiftSource.includes('standardError = Pipe()')) {
+  throw new Error('Apple sidecar 不得把日志写入无人消费的 Pipe')
+}
+if (!swiftSource.includes('local-service.log')) throw new Error('Apple sidecar 缺少可轮转诊断日志')
 
 const projectSpec = await readFile(path.join(appleRoot, 'project.yml'), 'utf8')
 for (const required of ['ShicaiMac:', 'ShicaiMobile:', 'TARGETED_DEVICE_FAMILY: 1,2', 'INFOPLIST_KEY_UIApplicationSupportsMultipleScenes: YES']) {
   if (!projectSpec.includes(required)) throw new Error(`Apple 工程配置缺少：${required}`)
 }
+const packageManifest = await readFile(path.join(appleRoot, 'Package.swift'), 'utf8')
+if (packageManifest.includes('unsafeFlags')) throw new Error('Apple Swift package 产品不得使用 unsafeFlags')
+if (!packageManifest.includes('swiftLanguageModes: [.v5]')) throw new Error('Apple Swift package 必须显式使用 Swift 5 语言模式')
 const simulatorRunner = await readFile(path.join(projectRoot, 'scripts', 'run-apple-simulator-tests.mjs'), 'utf8')
 for (const family of ['iPhone', 'iPad']) {
   if (!simulatorRunner.includes(family)) throw new Error(`Apple 模拟器测试缺少 ${family}`)

@@ -19,6 +19,7 @@ public enum DesktopServiceError: LocalizedError {
 public final class DesktopServiceController {
     #if os(macOS)
     private var process: Process?
+    private var serviceLogHandle: FileHandle?
     #endif
 
     public init() {}
@@ -26,6 +27,7 @@ public final class DesktopServiceController {
     deinit {
         #if os(macOS)
         process?.terminate()
+        try? serviceLogHandle?.close()
         #endif
     }
 
@@ -38,6 +40,8 @@ public final class DesktopServiceController {
         let password = randomPassword()
         let endpoint = BackendEndpoint(baseURL: URL(string: "http://127.0.0.1:\(port)")!)
         let directories = try applicationDirectories(environment: environment)
+        try? serviceLogHandle?.close()
+        let serviceLogHandle = try openServiceLog(in: directories.logs)
         let process = Process()
         process.executableURL = resources.executable
         process.arguments = resources.arguments + [resources.service.path]
@@ -51,10 +55,16 @@ public final class DesktopServiceController {
             "ACCESS_CONTROL_ALLOW_ORIGIN": "",
             "TAURI_PARENT_PID": String(ProcessInfo.processInfo.processIdentifier),
         ]) { _, value in value }
-        process.standardOutput = Pipe()
-        process.standardError = Pipe()
-        try process.run()
+        process.standardOutput = serviceLogHandle
+        process.standardError = serviceLogHandle
+        do {
+            try process.run()
+        } catch {
+            try? serviceLogHandle.close()
+            throw error
+        }
         self.process = process
+        self.serviceLogHandle = serviceLogHandle
         await client.configure(endpoint)
         for attempt in 1...60 {
             do {
@@ -62,12 +72,19 @@ public final class DesktopServiceController {
                 try await client.authenticate(password: password)
                 return
             } catch {
-                if process.isRunning == false { throw error }
+                if process.isRunning == false {
+                    self.process = nil
+                    try? self.serviceLogHandle?.close()
+                    self.serviceLogHandle = nil
+                    throw error
+                }
                 try await Task.sleep(nanoseconds: UInt64(min(500, 80 + attempt * 15)) * 1_000_000)
             }
         }
         process.terminate()
         self.process = nil
+        try? serviceLogHandle.close()
+        self.serviceLogHandle = nil
         throw DesktopServiceError.startupTimedOut
         #else
         throw DesktopServiceError.unsupported
@@ -95,7 +112,7 @@ public final class DesktopServiceController {
         return (URL(fileURLWithPath: "/usr/bin/env"), ["node"], service)
     }
 
-    private func applicationDirectories(environment: [String: String]) throws -> (data: URL, backups: URL) {
+    private func applicationDirectories(environment: [String: String]) throws -> (data: URL, backups: URL, logs: URL) {
         let fileManager = FileManager.default
         let root = environment["SHICAI_DATA_DIR"].map(URL.init(fileURLWithPath:))
             ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -103,9 +120,27 @@ public final class DesktopServiceController {
                 .appendingPathComponent("local-service", isDirectory: true)
         let data = root.appendingPathComponent("server-data", isDirectory: true)
         let backups = root.appendingPathComponent("backups", isDirectory: true)
+        let logs = root.appendingPathComponent("logs", isDirectory: true)
         try fileManager.createDirectory(at: data, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: backups, withIntermediateDirectories: true)
-        return (data, backups)
+        try fileManager.createDirectory(at: logs, withIntermediateDirectories: true)
+        return (data, backups, logs)
+    }
+
+    private func openServiceLog(in directory: URL) throws -> FileHandle {
+        let fileManager = FileManager.default
+        let log = directory.appendingPathComponent("local-service.log")
+        let previous = directory.appendingPathComponent("local-service.previous.log")
+        let attributes = try? fileManager.attributesOfItem(atPath: log.path)
+        let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        if size > 5 * 1_024 * 1_024 {
+            if fileManager.fileExists(atPath: previous.path) { try fileManager.removeItem(at: previous) }
+            try fileManager.moveItem(at: log, to: previous)
+        }
+        if !fileManager.fileExists(atPath: log.path) { _ = fileManager.createFile(atPath: log.path, contents: nil) }
+        let handle = try FileHandle(forWritingTo: log)
+        _ = try handle.seekToEnd()
+        return handle
     }
 
     private func randomPassword() -> String {

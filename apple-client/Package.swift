@@ -15,19 +15,17 @@ let package = Package(
     targets: [
         .target(
             name: "ShicaiAppleUI",
-            resources: [.process("Resources")],
-            swiftSettings: [.unsafeFlags(["-swift-version", "5"])]
+            resources: [.process("Resources")]
         ),
         .executableTarget(
             name: "ShicaiMac",
-            dependencies: ["ShicaiAppleUI"],
-            swiftSettings: [.unsafeFlags(["-swift-version", "5"])]
+            dependencies: ["ShicaiAppleUI"]
         ),
         .testTarget(
             name: "ShicaiAppleUITests",
             dependencies: ["ShicaiAppleUI"],
-            resources: [.process("Resources")],
-            swiftSettings: [.unsafeFlags(["-swift-version", "5"])]
+            resources: [.process("Resources")]
         ),
-    ]
+    ],
+    swiftLanguageModes: [.v5]
 )
