@@ -9,6 +9,7 @@ import test from 'node:test'
 import {
   accessTokenAllowsCommand,
   accessTokenHasScope,
+  desktopServiceProof,
   initializeAccessConfig,
   issueAccessToken,
   loadAccessAudit,
@@ -77,6 +78,25 @@ test('access sessions retain their creation source and latest source independent
     (error) => error?.statusCode === 429,
   )
   assert.equal(await firstVerification, false)
+})
+
+test('desktop health proves sidecar identity without exposing its temporary secret', () => {
+  const previousDesktopMode = process.env.LOCAL_DESKTOP
+  const previousDesktopPassword = process.env.DESKTOP_ACCESS_PASSWORD
+  process.env.LOCAL_DESKTOP = '1'
+  process.env.DESKTOP_ACCESS_PASSWORD = '01'.repeat(32)
+  try {
+    assert.equal(
+      desktopServiceProof('desktop-challenge-1'),
+      '0a94c8b27a85e8c48be4ad838e0f95b8bdca57337167f04eb0267cdc83f21770',
+    )
+    assert.equal(desktopServiceProof('short'), '')
+  } finally {
+    if (previousDesktopMode === undefined) delete process.env.LOCAL_DESKTOP
+    else process.env.LOCAL_DESKTOP = previousDesktopMode
+    if (previousDesktopPassword === undefined) delete process.env.DESKTOP_ACCESS_PASSWORD
+    else process.env.DESKTOP_ACCESS_PASSWORD = previousDesktopPassword
+  }
 })
 
 test('successful login upgrades a legacy password digest without changing the password', async () => {

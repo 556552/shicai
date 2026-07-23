@@ -68,8 +68,12 @@ export function CodeBlock({
   }, [copied])
 
   const copyCode = async () => {
-    await writeCodeBlockClipboardText(normalizedSource)
-    setCopied(true)
+    try {
+      await writeCodeBlockClipboardText(normalizedSource)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
   }
 
   return (

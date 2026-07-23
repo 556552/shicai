@@ -29,6 +29,7 @@ import {
   accessReadOnly,
   assertCommandWritable,
   consumeGeneratedAccessPassword,
+  desktopServiceProof,
   getAccessConfig,
   initializeAccessConfig,
   logAccess,
@@ -156,7 +157,11 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/health' && req.method === 'GET') {
-      sendJson(res, 200, await publicHealthStatus())
+      const proof = desktopServiceProof(url.searchParams.get('challenge'))
+      sendJson(res, 200, {
+        ...await publicHealthStatus(),
+        ...(proof ? { desktopProof: proof } : {}),
+      })
       return
     }
 

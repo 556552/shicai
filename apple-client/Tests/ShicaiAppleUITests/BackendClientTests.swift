@@ -102,6 +102,27 @@ final class BackendClientTests: XCTestCase {
         XCTAssertEqual(refreshedRequestCount, 2)
     }
 
+    func testAuthenticatedResourceRejectsCrossOriginURLBeforeSendingToken() async throws {
+        let lock = NSLock()
+        var resourceRequestCount = 0
+        BackendURLProtocol.handler = { request in
+            lock.lock()
+            defer { lock.unlock() }
+            resourceRequestCount += 1
+            return .json(200, [:])
+        }
+
+        let client = makeClient()
+        do {
+            _ = try await client.resourceData(path: "https://untrusted.example/resource.png")
+            XCTFail("跨来源资源地址不应发起请求")
+        } catch BackendClientError.untrustedResourceURL {
+            // Expected: access token must never be sent to an unrelated origin.
+        }
+
+        XCTAssertEqual(resourceRequestCount, 0)
+    }
+
     private func makeClient() -> BackendClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [BackendURLProtocol.self]

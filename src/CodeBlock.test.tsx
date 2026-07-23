@@ -56,4 +56,24 @@ describe('CodeBlock', () => {
 
     expect(writeText).toHaveBeenCalledWith('copy me')
   })
+
+  it('reports a rejected textarea fallback instead of claiming copy succeeded', async () => {
+    const textarea = {
+      focus: vi.fn(),
+      select: vi.fn(),
+      setAttribute: vi.fn(),
+      style: {},
+      value: '',
+    }
+    const removeChild = vi.fn()
+    vi.stubGlobal('navigator', {})
+    vi.stubGlobal('document', {
+      body: { appendChild: vi.fn(), removeChild },
+      createElement: vi.fn(() => textarea),
+      execCommand: vi.fn(() => false),
+    })
+
+    await expect(writeCodeBlockClipboardText('copy me')).rejects.toThrow('Clipboard copy was rejected')
+    expect(removeChild).toHaveBeenCalledWith(textarea)
+  })
 })

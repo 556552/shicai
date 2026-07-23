@@ -52,7 +52,7 @@ export async function writeCodeBlockClipboardText(text: string) {
   textarea.select()
 
   try {
-    document.execCommand('copy')
+    if (!document.execCommand('copy')) throw new Error('Clipboard copy was rejected')
   } finally {
     document.body.removeChild(textarea)
   }

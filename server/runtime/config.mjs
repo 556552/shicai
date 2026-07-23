@@ -99,7 +99,7 @@ export const APP_RELEASE_ID = `${process.env.APP_RELEASE_ID ?? ''}`.trim().slice
 export const OPEN_WEBHOOK_TIMEOUT_MS = readNumberEnv('OPEN_WEBHOOK_TIMEOUT_MS', 5000, { integer: true, min: 500, max: 60000 })
 export const OPEN_WEBHOOK_ALLOWED_HOSTS = (process.env.OPEN_WEBHOOK_ALLOWED_HOSTS ?? '')
   .split(',')
-  .map((value) => value.trim().toLowerCase())
+  .map((value) => value.trim().toLowerCase().replace(/^\[(.*)\]$/, '$1').replace(/\.$/, ''))
   .filter(Boolean)
 
 export const SECURITY_HEADERS = {

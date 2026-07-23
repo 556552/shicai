@@ -47,11 +47,11 @@ describe('server runtime security guards', () => {
   })
 
   it('does not follow webhook redirects around target validation', async () => {
-    const fetchMock = vi.fn(async () => new Response(null, {
+    const sendRequest = vi.fn(async () => ({
+      ok: false,
       status: 302,
-      headers: { location: 'http://127.0.0.1/internal' },
+      statusText: 'Found',
     }))
-    vi.stubGlobal('fetch', fetchMock)
 
     await expect(testOpenWebhook({
       webhook: {
@@ -60,9 +60,11 @@ describe('server runtime security guards', () => {
         secret: '',
         events: ['*'],
       },
+    }, {
+      resolveTarget: vi.fn(async () => [{ address: '8.8.8.8', family: 4 }]),
+      sendRequest,
     })).rejects.toThrow(/不允许重定向/)
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ redirect: 'manual' })
+    expect(sendRequest).toHaveBeenCalledTimes(1)
   })
 
   it('preserves configured webhook secrets when testing masked settings', () => {

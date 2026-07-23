@@ -53,7 +53,6 @@ const API_BASE = import.meta.env.VITE_API_BASE?.replace(/\/$/, '') ?? ''
 const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
 const TAURI_ASSET_PREFIX = 'tauri-asset:'
 const RETRYABLE_REQUEST_TIMEOUT_MS = 45_000
-const DESKTOP_SERVICE_STARTUP_ATTEMPTS = 60
 const NATIVE_TAURI_COMMANDS = new Set<BackendCommandName>(['export_text_file', 'import_text_file'])
 let accessToken = ''
 let desktopApiBase = ''
@@ -304,43 +303,21 @@ function runtimeApiBase() {
 
 async function resolveApiBase() {
   if (!isTauriRuntime()) return API_BASE
-  if (!desktopApiBasePromise) desktopApiBasePromise = resolveDesktopService()
+  if (!desktopApiBasePromise) desktopApiBasePromise = loadDesktopService()
   return desktopApiBasePromise
 }
 
-async function resolveDesktopService() {
-  const status = await invoke<{ accessPassword: string; baseUrl: string }>('local_service_status')
-  const baseUrl = `${status?.baseUrl ?? ''}`.replace(/\/$/, '')
-  const accessPassword = `${status?.accessPassword ?? ''}`
-  const parsed = new URL(baseUrl)
-  if (parsed.protocol !== 'http:' || parsed.hostname !== '127.0.0.1' || !parsed.port || !/^[a-f0-9]{64}$/i.test(accessPassword)) {
-    throw new Error('桌面本地服务返回了不安全的地址')
+async function loadDesktopService() {
+  try {
+    const { resolveDesktopService } = await import('./desktopService')
+    const service = await resolveDesktopService()
+    accessToken = service.accessToken
+    desktopApiBase = service.baseUrl
+    return service.baseUrl
+  } catch (error) {
+    desktopApiBasePromise = null
+    throw error
   }
-  for (let attempt = 1; attempt <= DESKTOP_SERVICE_STARTUP_ATTEMPTS; attempt += 1) {
-    try {
-      const response = await fetch(`${baseUrl}/api/health`, { cache: 'no-store' })
-      if (response.ok) {
-        const id = requestId()
-        const authentication = await fetch(`${baseUrl}/api/verify_access`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-request-id': id },
-          body: JSON.stringify({ password: accessPassword }),
-        })
-        const body = await authentication.json().catch(() => null)
-        if (!authentication.ok || typeof body?.token !== 'string' || !body.token) {
-          throw new Error(friendlyErrorMessage(body?.error ?? '桌面本地服务认证失败', authentication.status, id))
-        }
-        accessToken = body.token
-        desktopApiBase = baseUrl
-        return baseUrl
-      }
-    } catch {
-      // sidecar 首次创建 SQLite schema 时可能还未开始监听。
-    }
-    await sleep(Math.min(500, 80 + attempt * 15))
-  }
-  desktopApiBasePromise = null
-  throw new Error('桌面本地数据服务启动超时，请重启应用')
 }
 
 export async function pickTextFileFromBrowser(

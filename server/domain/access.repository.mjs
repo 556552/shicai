@@ -303,11 +303,18 @@ export function createAccessRepository(ctx) {
     async save_app_settings(payload) {
       const settings = { ...DEFAULT_SETTINGS, ...payload.settings }
       return withConfiguredConn(async (conn) => {
-        await saveSettingsToDb(conn, settings)
-        await conn.execute('UPDATE memory_plans SET desired_retention = ?, algorithm_version = ? WHERE enabled = 1', [
-          normalizeDesiredRetention(settings.memoryDesiredRetention),
-          `${MEMORY_ALGORITHM_VERSION}:${normalizeMemoryAlgorithmMode(settings.memoryAlgorithmMode)}`,
-        ])
+        await conn.beginTransaction()
+        try {
+          await saveSettingsToDb(conn, settings)
+          await conn.execute('UPDATE memory_plans SET desired_retention = ?, algorithm_version = ? WHERE enabled = 1', [
+            normalizeDesiredRetention(settings.memoryDesiredRetention),
+            `${MEMORY_ALGORITHM_VERSION}:${normalizeMemoryAlgorithmMode(settings.memoryAlgorithmMode)}`,
+          ])
+          await conn.commit()
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
         return appData(settings.defaultGroupId)
       })
     },

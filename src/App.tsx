@@ -291,6 +291,7 @@ import {
   writeStoredNumberSet,
 } from './modules'
 import { useBrowserConnectivity, useOfflineEditQueue } from './modules/useOfflineEditQueue'
+import { useLatestSaveQueue } from './modules/latestSaveQueue'
 import { liveRegionRole } from './modules/a11yStatus'
 import { useExperiencePreferences } from './modules/useExperiencePreferences'
 import { HISTORY_VIRTUAL_ROW_HEIGHT, HISTORY_VIRTUAL_THRESHOLD, IMPORT_REPORT_OVERSCAN, IMPORT_REPORT_ROW_HEIGHT, IMPORT_REPORT_VIRTUAL_THRESHOLD, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
@@ -826,6 +827,7 @@ function App() {
   const loadedMaterialQueryKeyRef = useRef('')
   const loadedHistoryQueryKeyRef = useRef('')
   const offlinePendingRef = useRef(0)
+  const dataLoadRequestRef = useRef(0)
   const saveCancelRequestedRef = useRef(false)
   const confirmActionResolveRef = useRef<((confirmed: boolean) => void) | null>(null)
   const confirmDialogKeyboardRef = useRef({
@@ -973,7 +975,10 @@ function App() {
       '.workspace-module-page .native-action-button.primary:not(:disabled), .workspace-module-page .generate-button:not(:disabled), [data-workspace-page-title], [data-workspace-module], [data-app-focus-root]',
     )
   }, [backgroundLibraryTriggerRef])
-  const applyData = useCallback((next: AppData) => {
+  const applyData = useCallback((next: AppData, loadRequestId?: number) => {
+    // 定时/联网刷新可能与切库或写操作交叠，只允许仍为最新的读取覆盖界面。
+    if (loadRequestId !== undefined && loadRequestId !== dataLoadRequestRef.current) return false
+    if (loadRequestId === undefined) dataLoadRequestRef.current += 1
     const groupChanged = bulkInputGroupRef.current !== next.activeGroupId
     const pagedMaterials = Boolean(next.materialPage)
     const shouldReloadBulkInput = bulkInputReloadGroupRef.current === next.activeGroupId
@@ -1043,14 +1048,16 @@ function App() {
     loadedHistoryQueryKeyRef.current = defaultHistoryQueryKey(next.activeGroupId)
     setMaterialReloadKey((value) => value + 1)
     setHistoryReloadKey((value) => value + 1)
+    return true
   }, [setGroupQuotas, setResultDensity, setResultDisplayMode, setSelectedQuoteGroupId, setMergeTargetGroupId, setMoveNewGroupName, setMoveTargetGroupId, setSelectedItemIds, setBulkInput])
+  const saveSettingsInOrder = useLatestSaveQueue(appBackend.saveAppSettings, applyData)
   const loadDataForGroup = useCallback(async (groupId: number | null) => {
+    const requestId = ++dataLoadRequestRef.current
     try {
       const next = await appBackend.loadAppData(groupId)
-      applyData(next)
-      return true
+      return applyData(next, requestId)
     } catch (error) {
-      setNotice(errorMessage(error))
+      if (requestId === dataLoadRequestRef.current) setNotice(errorMessage(error))
       return false
     }
   }, [appBackend, applyData])
@@ -1350,7 +1357,7 @@ function App() {
   useEffect(() => {
     if (accessState !== 'unlocked' || !data?.status.ok) return
     const timer = window.setInterval(() => {
-      loadDataForGroup(selectedGroupId)
+      void loadDataForGroup(selectedGroupId)
     }, 60_000)
     return () => window.clearInterval(timer)
   }, [accessState, data?.status.ok, loadDataForGroup, selectedGroupId])
@@ -2138,9 +2145,9 @@ function App() {
       setNotice(`导入报告完整明细加载失败，当前仅显示预览数据：${errorMessage(error)}`)
     }
   }
-  async function cleanupImportSessions() {
+  function cleanupImportSessions() {
     const config = IMPORT_CLEANUP_SCOPES[importCleanupScope]
-    requestConfirm({
+    void requestConfirm({
       eyebrow: '清理导入任务',
       title: config.label,
       description: '会隐藏匹配的导入任务记录，并清理对应暂存文件；已导入素材不会被删除。',
@@ -2451,7 +2458,7 @@ function App() {
       historyId: entry.id,
       label: `${entry.resultSet ? '结果集' : '历史记录'}：${entry.resultName || historySourceName(entry)} · ${entry.createdAt}`,
     })
-    if (fullscreen) openResultFullscreen()
+    if (fullscreen) void openResultFullscreen()
   }
   async function refreshData() {
     const workspaceModule = activeWorkspaceModuleRef.current
@@ -2614,8 +2621,7 @@ function App() {
       setNotice('请先签发 API token')
       return
     }
-    copyTextWithTemporaryTextarea(value)
-    setNotice('已复制到剪贴板')
+    setNotice(copyTextWithTemporaryTextarea(value) ? '已复制到剪贴板' : '剪贴板拒绝了复制请求')
   }
 
   async function issueOpenApiToken() {
@@ -2824,8 +2830,7 @@ function App() {
       ...partial,
     }
     try {
-      const next = await appBackend.saveAppSettings(nextSettings)
-      applyData(next)
+      await saveSettingsInOrder(nextSettings)
     } catch (error) {
       setNotice(errorMessage(error))
     }
@@ -2889,13 +2894,12 @@ function App() {
         includeIndex,
         defaultGroupId: groupId,
       }
-      const next = await appBackend.saveAppSettings(settings)
-      applyData(next)
+      await saveSettingsInOrder(settings)
     })
   }
   async function changeGenerationSource(nextScope: GenerationSourceScope) {
     const { commitGenerationSource } = await loadGenerationSourceActions()
-    await commitGenerationSource(nextScope, {
+    return commitGenerationSource(nextScope, {
       groups: materialLibraryGroups, categories: data?.categories ?? [], selectedGroupId, selectGroup,
       onInvalid: () => setNotice('当前没有可用的生成范围'),
       update: (scope) => {
@@ -2908,7 +2912,6 @@ function App() {
       }),
     })
   }
-
   async function updateGenerationMixedMode(enabled: boolean) {
     const { generationMixedScope } = await loadGenerationSourceActions()
     const scope = generationMixedScope(enabled, generationSourceScope, activeMixedGroupIds, selectedGroup)
@@ -2918,7 +2921,6 @@ function App() {
     }
     void changeGenerationSource(scope)
   }
-
   async function updateCustomGenerationGroup(groupId: number, selected: boolean) {
     const { toggleGenerationSourceGroup } = await loadGenerationSourceActions()
     const scope = toggleGenerationSourceGroup(generationSourceScope, effectiveSelectedMixedGroupIds, groupId, selected)
@@ -2970,7 +2972,7 @@ function App() {
     })
   }
   function requestDeleteMaterialCategory(category: MaterialCategory) {
-    requestConfirm({
+    void requestConfirm({
       eyebrow: '删除素材库大类',
       title: category.name,
       description: `删除后，${category.childCount ? `${category.childCount} 个直属子分类会提升一级，` : ''}${category.directGroupCount} 个直属素材库会转移到父分类或“未分类”；素材库和素材不会删除。`,
@@ -3080,7 +3082,7 @@ function App() {
 
   function requestArchiveGroup(group = selectedGroup) {
     if (!group) return
-    requestConfirm({
+    void requestConfirm({
       eyebrow: '归档素材库',
       title: group.name,
       description: '归档后素材库会从当前列表隐藏，素材和历史记录不会被删除。',
@@ -3102,7 +3104,7 @@ function App() {
   function requestMergeSelectedGroup() {
     if (!selectedGroup || mergeTargetGroupId === null) return
     const target = materialLibraryGroups.find((group) => group.id === mergeTargetGroupId)
-    requestConfirm({
+    void requestConfirm({
       eyebrow: '合并素材库',
       title: `${selectedGroup.name} -> ${target?.name ?? mergeTargetGroupId}`,
       description: '合并会把当前素材库的素材移动到目标素材库，并归档当前素材库。',
@@ -4140,7 +4142,7 @@ function App() {
     })
   }
   function requestDeleteItem(item: MaterialItem) {
-    requestConfirm({
+    void requestConfirm({
       eyebrow: '删除素材',
       title: item.title || item.value.split(/\r\n|\r|\n/)[0] || materialTypeLabel(item),
       description: '确认删除这条素材？已有历史记录会保留，但素材列表中将不再显示。',
@@ -4750,8 +4752,7 @@ function App() {
       await navigator.clipboard.writeText(text)
       setNotice('已复制')
     } catch {
-      copyTextWithTemporaryTextarea(text)
-      setNotice('已复制')
+      setNotice(copyTextWithTemporaryTextarea(text) ? '已复制' : '剪贴板拒绝了复制请求')
     }
   }
   async function exportResult(text = resultText) {
@@ -4828,7 +4829,7 @@ function App() {
       setNotice('请先选择素材库')
       return
     }
-    requestConfirm({
+    void requestConfirm({
       eyebrow: '清空随机统计',
       title: scope === 'current' ? selectedGroup?.name ?? '当前素材库' : '全部素材库',
       description: '确认清空命中次数和未中轮数？素材、历史记录和当前结果不会被删除。',
@@ -4957,7 +4958,7 @@ function App() {
     })
   }
   function requestDeleteHistory(entry: GenerationHistory) {
-    requestConfirm({
+    void requestConfirm({
       eyebrow: '删除历史记录',
       title: `${historySourceName(entry)} · ${entry.createdAt}`,
       description: `确认删除这条生成历史？本次历史共 ${entry.countRequested} 条，删除后不会影响素材库。`,
@@ -4990,7 +4991,7 @@ function App() {
       historySearchTerm.trim() ? `搜索“${historySearchTerm.trim()}”` : '',
       historyFavoriteOnly ? '仅收藏' : '',
     ].filter(Boolean)
-    requestConfirm({
+    void requestConfirm({
       eyebrow: '清空历史记录',
       title: `${historyClearScopeLabel()} · ${selectedHistory.length} 条`,
       description: `确认清空当前筛选历史？${extraFilters.length ? `筛选：${extraFilters.join(' / ')}。` : ''}素材库和语录不会删除，但匹配的历史结果和历史图片快照会被移除。`,
@@ -5027,7 +5028,7 @@ function App() {
       selectedGroupId,
     )
     if (presetScope) void changeGenerationSource(presetScope)
-    persistSettings({
+    void persistSettings({
       defaultAllowRepeat: preset.allowRepeat,
       defaultOutputFormat: preset.outputFormat,
       includeIndex: preset.includeIndex,
@@ -5076,7 +5077,7 @@ function App() {
       setNotice('请先选择规则预设')
       return
     }
-    requestConfirm({
+    void requestConfirm({
       eyebrow: '删除规则预设',
       title: selectedPreset.name,
       description: '确认删除这个规则预设？不会影响素材、历史或当前生成结果。',
@@ -5481,7 +5482,7 @@ function App() {
       )
       if (!imported) return
       if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
-        requestConfirm({
+        void requestConfirm({
           eyebrow: '恢复预览',
           title: '确认恢复完整备份',
           description: `${imported.fileName} 是完整 ZIP 备份，将覆盖当前素材库、素材、历史、语录、记忆、媒体文件和设置。`,
@@ -5498,7 +5499,7 @@ function App() {
         setNotice('备份文件格式不正确')
         return
       }
-      requestConfirm({
+      void requestConfirm({
         eyebrow: '恢复预览',
         title: '确认恢复备份',
         description: (await import('./modules/backupPreview')).restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
@@ -5519,7 +5520,7 @@ function App() {
         throw new Error('备份文件格式不正确')
       }
 
-      requestConfirm({
+      void requestConfirm({
         eyebrow: '恢复预览',
         title: '确认恢复备份',
         description: (await import('./modules/backupPreview')).restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
@@ -5647,7 +5648,7 @@ function App() {
     })
   }
   function requestDeleteQuoteGroup(group: QuoteGroup) {
-    requestConfirm({
+    void requestConfirm({
       eyebrow: '删除语录库',
       title: group.name,
       description: `确认删除这个语录库？其中 ${group.itemCount} 条语录会一起删除，此操作不可撤销。`,
@@ -5748,7 +5749,7 @@ function App() {
     })
   }
   function requestDeleteQuoteItem(quote: QuoteItem) {
-    requestConfirm({
+    void requestConfirm({
       eyebrow: '删除语录',
       title: quote.value.split(/\r\n|\r|\n/)[0] || '语录',
       description: '确认删除这条语录？删除后不会影响素材库或历史记录。',
@@ -6069,7 +6070,7 @@ function App() {
                   (event) => setAccessPassword(event.target.value)}
                 onKeyDown={
                   (event) => {
-                  if (event.key === 'Enter') verifyAccess()
+                  if (event.key === 'Enter') void verifyAccess()
                 }}
                 aria-label="配对码或访问密码"
                 autoComplete="current-password"
@@ -6393,7 +6394,7 @@ function App() {
                       onChange={
                         (event) => {
                         setAutoDeduplicate(event.target.checked)
-                        persistSettings({ autoDeduplicate: event.target.checked })
+                        void persistSettings({ autoDeduplicate: event.target.checked })
                       }}
                     />
                     <span>自动去重</span>
@@ -6670,7 +6671,7 @@ function App() {
                       onChange={
                         (event) => {
                         setAutoDeduplicate(event.target.checked)
-                        persistSettings({ autoDeduplicate: event.target.checked })
+                        void persistSettings({ autoDeduplicate: event.target.checked })
                       }}
                     />
                     <span>自动去重</span>
@@ -6808,7 +6809,7 @@ function App() {
                         (event) => setEditingValue(event.target.value)}
                       onKeyDown={
                         (event) => {
-                        if (event.key === 'Enter') saveItem(item.id, item.enabled)
+                        if (event.key === 'Enter') void saveItem(item.id, item.enabled)
                         if (event.key === 'Escape') setEditingItemId(null)
                       }}
                       autoFocus
@@ -7302,7 +7303,7 @@ function App() {
                 onGenerationCountChange: setGenerationCount,
                 onOutputFormatChange: (value) => {
                   setOutputFormat(value)
-                  persistSettings({ defaultOutputFormat: value })
+                  void persistSettings({ defaultOutputFormat: value })
                 },
                 onOutputTemplateChange: setOutputTemplate,
               }}
@@ -7311,11 +7312,11 @@ function App() {
                 includeIndex,
                 onAllowRepeatChange: (value) => {
                   setAllowRepeat(value)
-                  persistSettings({ defaultAllowRepeat: value })
+                  void persistSettings({ defaultAllowRepeat: value })
                 },
                 onIncludeIndexChange: (value) => {
                   setIncludeIndex(value)
-                  persistSettings({ includeIndex: value })
+                  void persistSettings({ includeIndex: value })
                 },
               }}
               rule={{
@@ -7916,7 +7917,7 @@ function App() {
                           title="移除图片"
                           onClick={
                             () =>
-                            requestConfirm({
+                            void requestConfirm({
                               eyebrow: '移除素材图片',
                               title: asset.fileName,
                               description: '确认从这条复杂素材中移除这张图片？需要点击保存后才会真正生效。',

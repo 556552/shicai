@@ -1,5 +1,5 @@
 import { appendFile, mkdir, readFile, rename, stat } from 'node:fs/promises'
-import { createHash, pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
 import { errorMessage } from '../utils/errors.mjs'
 import { ensurePrivateFileMode, writePrivateTextFileAtomic } from '../utils/private-files.mjs'
 import {
@@ -616,6 +616,19 @@ function requestId(req) {
   return id && /^[A-Za-z0-9._:-]{8,80}$/.test(id) ? id : randomBytes(8).toString('hex')
 }
 
+function desktopServiceProof(challenge) {
+  const value = `${challenge ?? ''}`
+  const secret = `${process.env.DESKTOP_ACCESS_PASSWORD ?? ''}`
+  if (
+    !/^(1|true|yes)$/i.test(process.env.LOCAL_DESKTOP ?? '')
+    || !/^[A-Za-z0-9._:-]{8,80}$/.test(value)
+    || !/^[a-f0-9]{64}$/i.test(secret)
+  ) {
+    return ''
+  }
+  return createHmac('sha256', Buffer.from(secret, 'hex')).update(value).digest('hex')
+}
+
 async function appendJsonLog(filePath, entry, { required = false } = {}) {
   try {
     await mkdir(logsDir, { recursive: true })
@@ -747,6 +760,7 @@ export {
   assertAccessNotLocked,
   clearAccessFailures,
   commandAllowedInReadOnly,
+  desktopServiceProof,
   issueAccessToken,
   loadAccessAudit,
   logAccess,

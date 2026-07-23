@@ -9469,20 +9469,6 @@ pub(crate) fn restore_backup_data(
 
 
 
-pub(crate) fn save_app_settings_data(app: AppHandle, settings: AppSettings) -> AppResult<AppData> {
-    let config = read_db_config(&app);
-    let mut conn = mysql_conn(&config)?;
-    save_settings_to_db(&mut conn, &settings)?;
-    conn.exec_drop(
-        "UPDATE memory_plans SET desired_retention = :retention, algorithm_version = :algorithm_version WHERE enabled = 1",
-        params! {
-            "retention" => normalize_desired_retention(settings.memory_desired_retention),
-            "algorithm_version" => memory_algorithm_version(&settings.memory_algorithm_mode),
-        },
-    )
-    .map_err(|err| format!("无法更新目标记忆率：{err}"))?;
-    Ok(app_data(&app, settings.default_group_id))
-}
 
 
 

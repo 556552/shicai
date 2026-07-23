@@ -2012,7 +2012,7 @@ export function copyTextWithTemporaryTextarea(text: string) {
   textarea.select()
 
   try {
-    document.execCommand('copy')
+    return document.execCommand('copy')
   } finally {
     document.body.removeChild(textarea)
   }

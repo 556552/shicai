@@ -16,12 +16,14 @@ public struct BackendEndpoint: Equatable, Sendable {
 public enum BackendClientError: LocalizedError {
     case unconfigured
     case invalidResponse
+    case untrustedResourceURL
     case rejected(status: Int, message: String, requestID: String)
 
     public var errorDescription: String? {
         switch self {
         case .unconfigured: return "尚未配置数据服务"
         case .invalidResponse: return "数据服务返回了无法识别的响应"
+        case .untrustedResourceURL: return "资源地址不属于当前数据服务"
         case .rejected(_, let message, let requestID):
             return requestID.isEmpty ? message : "\(message)（请求 ID：\(requestID)）"
         }
@@ -91,7 +93,7 @@ public actor BackendClient {
         var request = URLRequest(url: endpoint.baseURL.appendingPathComponent("api/health"))
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 3
-        let (_, response) = try await session.data(for: request)
+        let (_, response) = try await session.data(for: request, delegate: SameOriginRedirectDelegate(endpoint.baseURL))
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw BackendClientError.invalidResponse
         }
@@ -106,6 +108,9 @@ public actor BackendClient {
     private func resourceData(path: String, endpoint: BackendEndpoint) async throws -> Data {
         let url: URL
         if let absolute = URL(string: path), absolute.scheme != nil {
+            guard sameOrigin(absolute, endpoint.baseURL) else {
+                throw BackendClientError.untrustedResourceURL
+            }
             url = absolute
         } else {
             url = endpoint.baseURL.appendingPathComponent(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
@@ -115,7 +120,7 @@ public actor BackendClient {
         if let token = endpoint.accessToken, !token.isEmpty {
             request.setValue(token, forHTTPHeaderField: "x-access-token")
         }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request, delegate: SameOriginRedirectDelegate(endpoint.baseURL))
         guard let http = response as? HTTPURLResponse else { throw BackendClientError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
             let decoded = try? decoder.decode(JSONValue.self, from: data)
@@ -142,7 +147,11 @@ public actor BackendClient {
         if let token = endpoint.accessToken, !token.isEmpty {
             request.setValue(token, forHTTPHeaderField: "x-access-token")
         }
-        let (responseData, response) = try await session.upload(for: request, from: data)
+        let (responseData, response) = try await session.upload(
+            for: request,
+            from: data,
+            delegate: SameOriginRedirectDelegate(endpoint.baseURL)
+        )
         guard let http = response as? HTTPURLResponse else { throw BackendClientError.invalidResponse }
         let decoded = try? decoder.decode(JSONValue.self, from: responseData)
         guard (200..<300).contains(http.statusCode) else {
@@ -188,7 +197,7 @@ public actor BackendClient {
             request.setValue(token, forHTTPHeaderField: "x-access-token")
         }
         request.httpBody = try encoder.encode(payload)
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request, delegate: SameOriginRedirectDelegate(endpoint.baseURL))
         guard let http = response as? HTTPURLResponse else { throw BackendClientError.invalidResponse }
         let decoded = try? decoder.decode(JSONValue.self, from: data)
         guard (200..<300).contains(http.statusCode) else {
@@ -197,5 +206,37 @@ public actor BackendClient {
             throw BackendClientError.rejected(status: http.statusCode, message: message, requestID: responseID)
         }
         return decoded ?? .null
+    }
+}
+
+private func sameOrigin(_ candidate: URL, _ expected: URL) -> Bool {
+    func effectivePort(_ url: URL) -> Int? {
+        if let port = url.port { return port }
+        if url.scheme?.lowercased() == "https" { return 443 }
+        if url.scheme?.lowercased() == "http" { return 80 }
+        return nil
+    }
+    return candidate.scheme?.lowercased() == expected.scheme?.lowercased()
+        && candidate.host?.lowercased() == expected.host?.lowercased()
+        && effectivePort(candidate) == effectivePort(expected)
+        && candidate.user == nil
+        && candidate.password == nil
+}
+
+private final class SameOriginRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    private let origin: URL
+
+    init(_ origin: URL) {
+        self.origin = origin
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(request.url.map { sameOrigin($0, origin) } == true ? request : nil)
     }
 }

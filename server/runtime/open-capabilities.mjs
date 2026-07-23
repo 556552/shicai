@@ -1,6 +1,8 @@
 import { createHmac } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import { readFile } from 'node:fs/promises'
+import { request as requestHttp } from 'node:http'
+import { request as requestHttps } from 'node:https'
 import { isIP } from 'node:net'
 import { ensurePrivateFileMode, writePrivateTextFile } from '../utils/private-files.mjs'
 import {
@@ -10,6 +12,10 @@ import {
 } from './config.mjs'
 
 const DEFAULT_WEBHOOK_EVENTS = ['*']
+
+function normalizedWebhookHostname(hostname) {
+  return `${hostname ?? ''}`.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '').toLowerCase()
+}
 
 export function normalizeOpenCapabilitySettings(value = {}) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
@@ -47,7 +53,7 @@ function normalizeWebhookUrl(value) {
   }
   if (
     OPEN_WEBHOOK_ALLOWED_HOSTS.length &&
-    !OPEN_WEBHOOK_ALLOWED_HOSTS.includes(parsed.hostname.toLowerCase())
+    !OPEN_WEBHOOK_ALLOWED_HOSTS.includes(normalizedWebhookHostname(parsed.hostname))
   ) {
     throw new Error('Webhook 主机不在允许列表')
   }
@@ -58,8 +64,8 @@ function normalizeWebhookUrl(value) {
   return parsed.toString()
 }
 
-function webhookHostIsPrivate(hostname) {
-  const host = `${hostname ?? ''}`.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '').toLowerCase()
+export function webhookHostIsPrivate(hostname) {
+  const host = normalizedWebhookHostname(hostname)
   if (!host || host === 'localhost' || host.endsWith('.localhost')) return true
   const version = isIP(host)
   if (version === 4) return ipv4IsPrivate(host)
@@ -103,28 +109,86 @@ function ipv4IsPrivate(value) {
     (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 0 && parts[2] === 0) ||
+    (a === 192 && b === 0 && parts[2] === 2) ||
+    (a === 192 && b === 88 && parts[2] === 99) ||
     (a === 192 && b === 168) ||
     (a === 198 && (b === 18 || b === 19)) ||
+    (a === 198 && b === 51 && parts[2] === 100) ||
+    (a === 203 && b === 0 && parts[2] === 113) ||
     a >= 224
   )
 }
 
 async function assertWebhookTargetAllowed(url) {
-  if (OPEN_WEBHOOK_ALLOWED_HOSTS.length) return
+  if (OPEN_WEBHOOK_ALLOWED_HOSTS.length) return null
   const parsed = new URL(url)
-  if (webhookHostIsPrivate(parsed.hostname)) {
+  const hostname = normalizedWebhookHostname(parsed.hostname)
+  if (webhookHostIsPrivate(hostname)) {
     throw new Error('Webhook 地址默认不允许指向本机或内网主机，请配置 OPEN_WEBHOOK_ALLOWED_HOSTS 后再使用')
   }
-  if (isIP(parsed.hostname)) return
+  const literalFamily = isIP(hostname)
+  if (literalFamily) return [{ address: hostname, family: literalFamily }]
   let addresses
   try {
-    addresses = await lookup(parsed.hostname, { all: true, verbatim: true })
+    addresses = await lookup(hostname, { all: true, verbatim: true })
   } catch {
     throw new Error('Webhook 主机无法解析')
   }
+  if (!addresses.length) throw new Error('Webhook 主机无法解析')
   if (addresses.some((entry) => webhookHostIsPrivate(entry.address))) {
     throw new Error('Webhook 主机解析到本机或内网地址，请配置 OPEN_WEBHOOK_ALLOWED_HOSTS 后再使用')
   }
+  return addresses
+}
+
+export function createPinnedLookup(addresses) {
+  const pinned = addresses.map((entry) => ({
+    address: entry.address,
+    family: Number(entry.family),
+  }))
+  return (_hostname, options, callback) => {
+    const family = typeof options === 'object' ? Number(options.family ?? 0) : Number(options ?? 0)
+    const candidates = family ? pinned.filter((entry) => entry.family === family) : pinned
+    if (!candidates.length) {
+      callback(new Error('Webhook 主机没有可用的已校验地址'))
+      return
+    }
+    if (typeof options === 'object' && options.all) {
+      callback(null, candidates)
+      return
+    }
+    callback(null, candidates[0].address, candidates[0].family)
+  }
+}
+
+function sendWebhookRequest(url, headers, body, signal, addresses) {
+  const parsed = new URL(url)
+  const transport = parsed.protocol === 'https:' ? requestHttps : requestHttp
+  return new Promise((resolve, reject) => {
+    const request = transport(parsed, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        'content-length': Buffer.byteLength(body),
+      },
+      signal,
+      // 将连接固定到刚刚通过校验的 DNS 结果，避免校验后重新解析到内网地址。
+      ...(addresses ? { lookup: createPinnedLookup(addresses) } : {}),
+    }, (response) => {
+      response.once('error', reject)
+      response.once('end', () => {
+        resolve({
+          ok: response.statusCode >= 200 && response.statusCode < 300,
+          status: response.statusCode ?? 0,
+          statusText: response.statusMessage ?? '',
+        })
+      })
+      response.resume()
+    })
+    request.once('error', reject)
+    request.end(body)
+  })
 }
 
 export async function loadOpenCapabilitySettings() {
@@ -192,25 +256,33 @@ function webhookHeaders(settings, event, body) {
   return headers
 }
 
-async function postOpenWebhook(settings, event, payload) {
+async function postOpenWebhook(settings, event, payload, options = {}) {
   if (!settings.webhook.url) throw new Error('请先填写 Webhook 地址')
-  await assertWebhookTargetAllowed(settings.webhook.url)
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), OPEN_WEBHOOK_TIMEOUT_MS)
-  const body = JSON.stringify({
-    event,
-    sentAt: new Date().toISOString(),
-    payload,
-  })
   try {
-    const response = await fetch(settings.webhook.url, {
-      method: 'POST',
-      headers: webhookHeaders(settings, event, body),
-      body,
-      signal: controller.signal,
-      // 重定向目标不会继承上面的主机与 DNS 校验，Webhook 必须直接填写最终地址。
-      redirect: 'manual',
+    const addresses = await Promise.race([
+      (options.resolveTarget ?? assertWebhookTargetAllowed)(settings.webhook.url),
+      new Promise((_, reject) => {
+        controller.signal.addEventListener('abort', () => {
+          const error = new Error('Webhook 请求超时')
+          error.name = 'AbortError'
+          reject(error)
+        }, { once: true })
+      }),
+    ])
+    const body = JSON.stringify({
+      event,
+      sentAt: new Date().toISOString(),
+      payload,
     })
+    const response = await (options.sendRequest ?? sendWebhookRequest)(
+      settings.webhook.url,
+      webhookHeaders(settings, event, body),
+      body,
+      controller.signal,
+      addresses,
+    )
     if (response.status >= 300 && response.status < 400) {
       throw new Error('Webhook 地址不允许重定向，请填写最终地址')
     }
@@ -236,10 +308,10 @@ export async function notifyOpenWebhook(command, payload) {
   return postOpenWebhook(settings, command, payload)
 }
 
-export async function testOpenWebhook(settings) {
+export async function testOpenWebhook(settings, options) {
   const normalized = normalizeOpenCapabilitySettings(settings)
   if (!normalized.webhook.url) throw new Error('请先填写 Webhook 地址')
   return postOpenWebhook(normalized, 'test', {
     message: 'random-token-studio webhook test',
-  })
+  }, options)
 }

@@ -52,7 +52,7 @@ export type GeneratorWorkspaceOverviewProps = {
   scope: GenerationSourceScope | null
   statusOk: boolean
   onGenerate: () => void
-  onScopeChange: (scope: GenerationSourceScope) => void | Promise<void>
+  onScopeChange: (scope: GenerationSourceScope) => boolean | void | Promise<boolean | void>
 }
 
 /** Presents one coherent source model for a library, a whole category, or a custom mix. */
@@ -125,7 +125,7 @@ function GeneratorSourcePicker({
   disabled: boolean
   groups: MaterialGroup[]
   scope: GenerationSourceScope | null
-  onChange: (scope: GenerationSourceScope) => void | Promise<void>
+  onChange: (scope: GenerationSourceScope) => boolean | void | Promise<boolean | void>
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
@@ -233,7 +233,7 @@ function GeneratorSourcePicker({
   }
   const apply = async () => {
     if (!draft || !canApply) return
-    await onChange(draft)
+    if (await onChange(draft) === false) return
     performSensoryFeedback('selection')
     close()
   }
