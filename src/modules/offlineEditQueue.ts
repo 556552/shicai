@@ -59,7 +59,7 @@ export class OfflineEditQueueCapacityError extends Error {
 export function readOfflineEditQueue(storage = browserQueueStorage()): OfflineEditQueueEntry[] {
   if (!storage) return []
   try {
-    const parsed = JSON.parse(storage.getItem(OFFLINE_EDIT_QUEUE_KEY) || '[]')
+    const parsed: unknown = JSON.parse(storage.getItem(OFFLINE_EDIT_QUEUE_KEY) || '[]')
     return Array.isArray(parsed)
       ? parsed.map(normalizeOfflineEditEntry).filter((entry): entry is OfflineEditQueueEntry => Boolean(entry))
       : []
@@ -104,7 +104,7 @@ export function removeOfflineEditQueueEntry(id: string) {
 export function updateOfflineEditQueueEntry(id: string, patch: OfflineEditQueuePatch) {
   const now = new Date().toISOString()
   const queue = readOfflineEditQueue().map((entry) =>
-    entry.id === id ? { ...entry, ...patch, updatedAt: now } as OfflineEditQueueEntry : entry,
+    entry.id === id ? { ...entry, ...patch, updatedAt: now } : entry,
   )
   writeOfflineEditQueue(queue)
   return queue
@@ -126,7 +126,11 @@ export function countOfflineEditLines(entry: Pick<OfflineEditQueueEntry, 'rawTex
 }
 
 export function isOfflineQueueableError(error: unknown) {
-  const message = error instanceof Error ? error.message : `${error ?? ''}`
+  const message = error instanceof Error
+    ? error.message
+    : typeof error === 'string' || typeof error === 'number' || typeof error === 'boolean'
+      ? String(error)
+      : ''
   return /无法连接服务器|请求超时|Failed to fetch|NetworkError|Load failed|offline|断开/i.test(message)
 }
 

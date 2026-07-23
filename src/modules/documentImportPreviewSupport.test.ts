@@ -7,6 +7,7 @@ import {
 } from './documentImportCropGeometry'
 import {
   duplicatePreviewKeys,
+  gallerySourceMeta,
   matchesPreviewFilter,
   normalizePageRange,
   renderImportTitle,
@@ -74,6 +75,13 @@ describe('document import preview support', () => {
     expect(renderImportTitle('{文件名}-{页码}-{类型}-{序号}', '资料.pdf', 2, '切片', 3)).toBe('资料-2-切片-3')
     expect(resolveTargetGroupId('', 7, [{ id: 9, name: '备选' }])).toBe(7)
     expect(resolveTargetGroupId('', null, [{ id: 9, name: '备选' }])).toBe(9)
+  })
+
+  it('ignores structured source labels instead of rendering object placeholders', () => {
+    expect(gallerySourceMeta([
+      { fileName: '第一张.png' },
+      { fileName: { nested: '第二张.png' } },
+    ], '图片组').fileNames).toEqual(['第一张.png'])
   })
 })
 

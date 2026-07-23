@@ -52,7 +52,7 @@ export async function batchAnalyzeImageRectsWithWorker(
       worker.onerror = (event) => {
         window.clearTimeout(timer)
         worker.terminate()
-        reject(event.error ?? new Error(event.message))
+        reject(event.error instanceof Error ? event.error : new Error(event.message || '图片批量采样失败'))
       }
       worker.postMessage({
         type: 'batchAnalyzeImageRects',
@@ -113,7 +113,7 @@ export async function batchSliceImageWithWorker(
       worker.onerror = (event) => {
         window.clearTimeout(timer)
         worker.terminate()
-        reject(event.error ?? new Error(event.message))
+        reject(event.error instanceof Error ? event.error : new Error(event.message || '图片批量切片失败'))
       }
       worker.postMessage({
         type: 'batchSliceImage',

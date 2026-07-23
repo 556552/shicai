@@ -197,12 +197,9 @@ function safeGet(value: unknown, key: string) {
 }
 
 function safeText(value: unknown) {
-  if (value === null || value === undefined) return ''
-  try {
-    return String(value)
-  } catch {
-    return ''
-  }
+  if (typeof value === 'object' || typeof value === 'function') return ''
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string -- 结构化对象已在上方排除。
+  return value == null ? '' : String(value)
 }
 
 function safePositiveNumber(value: unknown) {

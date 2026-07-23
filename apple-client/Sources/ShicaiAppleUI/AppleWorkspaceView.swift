@@ -816,6 +816,8 @@ private struct MaterialImageImportResult: Sendable {
     let message: String
 }
 
+private let materialImageMaximumBytes = 10 * 1_024 * 1_024
+
 private func readMaterialImages(_ urls: [URL]) async -> MaterialImageImportResult {
     await Task.detached(priority: .userInitiated) {
         var images: [MaterialImageUpload] = []
@@ -828,10 +830,16 @@ private func readMaterialImages(_ urls: [URL]) async -> MaterialImageImportResul
                 rejected.append("\(url.lastPathComponent)：只支持 JPEG、PNG、WebP 和 GIF")
                 continue
             }
+            if let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+               let fileSize = values.fileSize,
+               fileSize > materialImageMaximumBytes {
+                rejected.append("\(url.lastPathComponent)：超过 10 MB")
+                continue
+            }
             do {
                 let data = try Data(contentsOf: url, options: .mappedIfSafe)
                 guard !data.isEmpty else { rejected.append("\(url.lastPathComponent)：文件为空"); continue }
-                guard data.count <= 10 * 1_024 * 1_024 else {
+                guard data.count <= materialImageMaximumBytes else {
                     rejected.append("\(url.lastPathComponent)：超过 10 MB")
                     continue
                 }
@@ -1518,6 +1526,7 @@ private struct ImportsView: View {
     @State private var showingImageReview = false
     @State private var pendingImages: [MaterialImageUpload] = []
     @State private var imageImportMessage = ""
+    @State private var documentImportMessage = ""
     @State private var selectedSession: ImportSession?
     @State private var confirmingCleanup = false
 
@@ -1593,14 +1602,23 @@ private struct ImportsView: View {
                 guard case .success(let urls) = result, let url = urls.first else { return }
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), !data.isEmpty else {
+                    documentImportMessage = "\(url.lastPathComponent)：文件为空或无法读取"
+                    return
+                }
                 if url.pathExtension.lowercased() == "pdf" {
                     #if canImport(PDFKit)
-                    let data = (try? Data(contentsOf: url)) ?? Data()
-                    await store.importDocument(text: PDFDocument(data: data)?.string ?? "", sourceData: data, fileName: url.lastPathComponent, sourceType: "pdf")
+                    guard let text = PDFDocument(data: data)?.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                        documentImportMessage = "\(url.lastPathComponent)：没有可提取的文本"
+                        return
+                    }
+                    await store.importDocument(text: text, sourceData: data, fileName: url.lastPathComponent, sourceType: "pdf")
                     #endif
-                } else if let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) {
+                } else if let text = String(data: data, encoding: .utf8) {
                     let sourceType = url.pathExtension.lowercased() == "md" ? "markdown" : "text"
                     await store.importDocument(text: text, sourceData: data, fileName: url.lastPathComponent, sourceType: sourceType)
+                } else {
+                    documentImportMessage = "\(url.lastPathComponent)：文本编码不是 UTF-8"
                 }
             }
         }
@@ -1620,6 +1638,14 @@ private struct ImportsView: View {
             Button("好", role: .cancel) { imageImportMessage = "" }
         } message: {
             Text(imageImportMessage)
+        }
+        .alert("无法导入文档", isPresented: Binding(
+            get: { !documentImportMessage.isEmpty },
+            set: { if !$0 { documentImportMessage = "" } }
+        )) {
+            Button("好", role: .cancel) { documentImportMessage = "" }
+        } message: {
+            Text(documentImportMessage)
         }
     }
 }
@@ -2216,6 +2242,7 @@ private struct SettingsView: View {
     @State private var confirmingBackupRestore = false
     @State private var pendingBackupData: Data?
     @State private var pendingBackupName = ""
+    @State private var backupImportError = ""
     @State private var showingAnalytics = false
     @State private var showingConfigTemplates = false
     @State private var showingOpenCapabilities = false
@@ -2321,7 +2348,10 @@ private struct SettingsView: View {
             guard case .success(let urls) = result, let url = urls.first else { return }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url), !data.isEmpty else { return }
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), !data.isEmpty else {
+                backupImportError = "\(url.lastPathComponent)：备份为空或无法读取"
+                return
+            }
             pendingBackupData = data
             pendingBackupName = url.lastPathComponent
             confirmingBackupRestore = true
@@ -2335,6 +2365,14 @@ private struct SettingsView: View {
             Button("取消", role: .cancel) { pendingBackupData = nil }
         } message: {
             Text("恢复会替换当前素材、语录、历史、记忆计划、背景和设置。操作会记录在服务端操作日志中，可按服务端策略撤销。")
+        }
+        .alert("无法读取备份", isPresented: Binding(
+            get: { !backupImportError.isEmpty },
+            set: { if !$0 { backupImportError = "" } }
+        )) {
+            Button("好", role: .cancel) { backupImportError = "" }
+        } message: {
+            Text(backupImportError)
         }
     }
 }

@@ -265,7 +265,9 @@ function normalizedApiBase(value: string) {
 }
 
 function stringValue(value: unknown) {
-  return typeof value === 'string' ? value : value == null ? '' : String(value)
+  if (typeof value === 'object' || typeof value === 'function') return ''
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string -- 结构化对象已在上方排除。
+  return value == null ? '' : String(value)
 }
 
 function materialPreview(value: string) {

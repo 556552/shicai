@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createBackupZip,
   restoreBackupZip,
@@ -7,10 +7,15 @@ import {
 import {
   normalizeOpenCapabilitySettings,
   resolveOpenCapabilitySettingsWithCurrent,
+  testOpenWebhook,
 } from '../server/runtime/open-capabilities.mjs'
 import { evaluateDiskHealth, publicHealthStatus } from '../server/runtime/ops.mjs'
 
 describe('server runtime security guards', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   it('rejects webhook URLs outside HTTP and HTTPS', () => {
     expect(() => normalizeOpenCapabilitySettings({
       webhook: { enabled: true, url: 'file:///etc/passwd' },
@@ -30,6 +35,34 @@ describe('server runtime security guards', () => {
     expect(() => normalizeOpenCapabilitySettings({
       webhook: { enabled: true, url: 'http://[::ffff:127.0.0.1]/hook' },
     })).toThrow(/本机或内网/)
+    expect(() => normalizeOpenCapabilitySettings({
+      webhook: { enabled: true, url: 'http://[fe90::1]/hook' },
+    })).toThrow(/本机或内网/)
+    expect(() => normalizeOpenCapabilitySettings({
+      webhook: { enabled: true, url: 'http://[fec0::1]/hook' },
+    })).toThrow(/本机或内网/)
+    expect(() => normalizeOpenCapabilitySettings({
+      webhook: { enabled: true, url: 'http://localhost./hook' },
+    })).toThrow(/本机或内网/)
+  })
+
+  it('does not follow webhook redirects around target validation', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, {
+      status: 302,
+      headers: { location: 'http://127.0.0.1/internal' },
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(testOpenWebhook({
+      webhook: {
+        enabled: true,
+        url: 'http://8.8.8.8/hook',
+        secret: '',
+        events: ['*'],
+      },
+    })).rejects.toThrow(/不允许重定向/)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ redirect: 'manual' })
   })
 
   it('preserves configured webhook secrets when testing masked settings', () => {

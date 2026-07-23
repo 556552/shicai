@@ -18,21 +18,28 @@ export type RestorePreviewContext = {
 }
 
 export function backupPreviewCounts(backup: BackupData): BackupPreviewCounts {
-  const groups = Array.isArray(backup.groups) ? backup.groups : []
-  const quoteGroups = Array.isArray(backup.quoteGroups) ? backup.quoteGroups : []
-  const history = Array.isArray(backup.history) ? backup.history : []
+  const groups = Array.isArray(backup?.groups)
+    ? backup.groups.filter((group) => Boolean(group) && typeof group === 'object')
+    : []
+  const quoteGroups = Array.isArray(backup?.quoteGroups)
+    ? backup.quoteGroups.filter((group) => Boolean(group) && typeof group === 'object')
+    : []
+  const history = Array.isArray(backup?.history) ? backup.history : []
   return {
     materialGroups: groups.length,
-    materialItems: groups.reduce((total, group) => total + (Array.isArray(group.items) ? group.items.length : 0), 0),
+    materialItems: groups.reduce((total, group) =>
+      total + (Array.isArray(group.items) ? group.items.filter((item) => Boolean(item) && typeof item === 'object').length : 0), 0),
     materialAssets: groups.reduce((total, group) =>
       total + (Array.isArray(group.items)
-        ? group.items.reduce((itemTotal, item) => itemTotal + (Array.isArray(item.assets) ? item.assets.length : 0), 0)
+        ? group.items.reduce((itemTotal, item) =>
+          itemTotal + (item && typeof item === 'object' && Array.isArray(item.assets) ? item.assets.length : 0), 0)
         : 0), 0),
     quoteGroups: quoteGroups.length,
-    quoteItems: quoteGroups.reduce((total, group) => total + (Array.isArray(group.items) ? group.items.length : 0), 0),
+    quoteItems: quoteGroups.reduce((total, group) =>
+      total + (Array.isArray(group.items) ? group.items.filter((item) => Boolean(item) && typeof item === 'object').length : 0), 0),
     history: history.length,
-    backgroundAssets: Array.isArray(backup.backgroundAssets) ? backup.backgroundAssets.length : 0,
-    memoryPlans: Array.isArray(backup.memoryPlans) ? backup.memoryPlans.length : 0,
+    backgroundAssets: Array.isArray(backup?.backgroundAssets) ? backup.backgroundAssets.length : 0,
+    memoryPlans: Array.isArray(backup?.memoryPlans) ? backup.memoryPlans.length : 0,
   }
 }
 
@@ -59,7 +66,7 @@ export function restorePreviewDescription(
 ) {
   const incoming = backupPreviewCounts(backup)
   const current = currentBackupPreviewCounts(context.data, context.backgroundSummary)
-  const warnings = backup.warnings?.length ? `；备份警告 ${backup.warnings.length} 条` : ''
+  const warnings = Array.isArray(backup?.warnings) && backup.warnings.length ? `；备份警告 ${backup.warnings.length} 条` : ''
   return [
     `${fileName} 将覆盖当前数据${warnings}。`,
     `素材库 ${current.materialGroups} -> ${incoming.materialGroups}，素材 ${current.materialItems} -> ${incoming.materialItems}，图片 ${current.materialAssets} -> ${incoming.materialAssets}。`,

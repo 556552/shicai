@@ -14,6 +14,7 @@ import {
   APP_RELEASE_SHA,
   BACKUP_REMOTE_DEST,
   OPS_ALERT_MIN_INTERVAL_MS,
+  OPS_ALERT_TIMEOUT_MS,
   OPS_ALERT_WEBHOOK_URL,
   OPS_BACKUP_MAX_AGE_HOURS,
   OPS_DISK_MAX_USED_PERCENT,
@@ -937,15 +938,25 @@ async function notifyOpsAlerts(status) {
     return
   }
 
-  const response = await fetch(OPS_ALERT_WEBHOOK_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      service: status.service,
-      time: status.time,
-      alerts: status.alerts,
-    }),
-  }).catch(() => undefined)
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), OPS_ALERT_TIMEOUT_MS)
+  let response
+  try {
+    response = await fetch(OPS_ALERT_WEBHOOK_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        service: status.service,
+        time: status.time,
+        alerts: status.alerts,
+      }),
+      signal: controller.signal,
+    })
+  } catch {
+    response = undefined
+  } finally {
+    clearTimeout(timeoutId)
+  }
   await mkdir(dataDir, { recursive: true })
   await appendJsonLog(path.join(logsDir, 'ops-alert-history.log'), {
     time: new Date().toISOString(),

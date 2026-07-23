@@ -9,7 +9,7 @@ import remarkMath from 'remark-math'
 import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
-import { isStandaloneMermaidSource, normalizeMathDelimiters, normalizeNestedMarkdownFences } from './markdownUtils'
+import { isStandaloneMermaidSource, normalizeMathDelimiters } from './markdownUtils'
 
 type MarkdownDisplayProps = {
   source: string
@@ -171,7 +171,7 @@ function MermaidDiagram({ source }: { source: string }) {
       }
     }
 
-    renderDiagram()
+    void renderDiagram()
     return () => {
       cancelled = true
     }
@@ -204,6 +204,25 @@ function MermaidDiagram({ source }: { source: string }) {
       )}
     </figure>
   )
+}
+
+function normalizeNestedMarkdownFences(text: string) {
+  return String(text ?? '').replace(
+    /(^|\n)[ \t]{0,3}(`{3,}|~{3,})[ \t]*(?:text|plain|plaintext|markdown|md)[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]{0,3}\2[ \t]*(?=\r?(?:\n|$))/gi,
+    (block, prefix: string, _outerFence: string, body: string) => {
+      const lines = body.split(/\r?\n/)
+      const opening = /^[ \t]{0,3}(`{3,}|~{3,})[^\n]*$/.exec(lines[0] ?? '')
+      if (!opening || lines.length < 2) return block
+      const closing = new RegExp(`^[ \\t]{0,3}${escapeRegExp(opening[1])}[ \\t]*$`)
+      if (!closing.test(lines[lines.length - 1] ?? '')) return block
+      // 常见 AI 输出会用 text 围栏再次包住真正的 Markdown 代码块，展示前只移除冗余外层。
+      return `${prefix}${body}`
+    },
+  )
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 function safeMarkdownUrl(value: string, key = 'href', node?: { tagName?: string }) {

@@ -254,7 +254,6 @@ import {
   readStoredNumberSet,
   rememberMaterialDetail,
   resultPayloadFromSelections,
-  restorePreviewDescription,
   buildGroupAmbientVisual,
   smartSeparatorNotice,
   timeValue,
@@ -4415,7 +4414,7 @@ function App() {
 
     const canUseLoadedClientCandidates = !useMixedGroups && enabledItems.length > 0 && !data?.materialPage?.hasMore
     if (statusOk && !canUseLoadedClientCandidates) {
-      throw randomError ?? new Error('服务端随机生成失败')
+      throw randomError instanceof Error ? randomError : new Error(typeof randomError === 'string' && randomError ? randomError : '服务端随机生成失败')
     }
     return generateRandomSelection(
       { ...randomRule, engine: 'client' },
@@ -5502,7 +5501,7 @@ function App() {
       requestConfirm({
         eyebrow: '恢复预览',
         title: '确认恢复备份',
-        description: restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
+        description: (await import('./modules/backupPreview')).restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
         confirmText: '确认覆盖恢复',
         danger: true,
         onConfirm: () => restoreParsedBackup(backup),
@@ -5523,7 +5522,7 @@ function App() {
       requestConfirm({
         eyebrow: '恢复预览',
         title: '确认恢复备份',
-        description: restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
+        description: (await import('./modules/backupPreview')).restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
         confirmText: '确认覆盖恢复',
         danger: true,
         onConfirm: () => restoreParsedBackup(backup),

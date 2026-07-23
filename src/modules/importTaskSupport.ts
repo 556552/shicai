@@ -24,28 +24,6 @@ type MaterialSourceItem = {
   importSessionId?: number | null
 }
 
-const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
-  category: '分类',
-  cropRect: '裁剪范围',
-  fileName: '文件名',
-  imageCount: '图片数量',
-  importSessionId: '导入任务 ID',
-  ocr: '文字识别',
-  pageNumber: '页码',
-  pageSize: '页面尺寸',
-  savedAt: '保存时间',
-  sliceMode: '切分方式',
-  source: '来源类型',
-  sourceFileName: '文件名',
-  sourceId: '来源 ID',
-  sourceLabel: '来源',
-  sourceType: '来源类型',
-  sources: '图片来源',
-  targetGroupId: '目标素材库 ID',
-  title: '标题',
-  url: '链接',
-}
-
 export function importSessionReportPayload(session: ImportTaskSession, items = session.items) {
   return {
     id: session.id,
@@ -239,10 +217,6 @@ export function materialSourceDetails(item: MaterialSourceItem) {
     entries.unshift({ key: 'importSessionId', value: `${item.importSessionId}` })
   }
   return entries
-}
-
-export function materialSourceDetailLabel(key: string) {
-  return MATERIAL_SOURCE_DETAIL_LABELS[key] ?? key
 }
 
 export function importItemStatusCounts(items: ImportTaskItem[]) {

@@ -59,15 +59,21 @@ function normalizeWebhookUrl(value) {
 }
 
 function webhookHostIsPrivate(hostname) {
-  const host = `${hostname ?? ''}`.replace(/^\[(.*)\]$/, '$1').toLowerCase()
+  const host = `${hostname ?? ''}`.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '').toLowerCase()
   if (!host || host === 'localhost' || host.endsWith('.localhost')) return true
   const version = isIP(host)
   if (version === 4) return ipv4IsPrivate(host)
   if (version === 6) {
     if (host === '::' || host === '::1') return true
-    if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80')) return true
     const mappedIpv4 = ipv4FromMappedIpv6(host)
     if (mappedIpv4) return ipv4IsPrivate(mappedIpv4)
+    const firstGroup = Number.parseInt(host.split(':', 1)[0] || '0', 16)
+    return (
+      (firstGroup & 0xfe00) === 0xfc00 ||
+      (firstGroup & 0xffc0) === 0xfe80 ||
+      (firstGroup & 0xffc0) === 0xfec0 ||
+      (firstGroup & 0xff00) === 0xff00
+    )
   }
   return false
 }
@@ -202,7 +208,12 @@ async function postOpenWebhook(settings, event, payload) {
       headers: webhookHeaders(settings, event, body),
       body,
       signal: controller.signal,
+      // 重定向目标不会继承上面的主机与 DNS 校验，Webhook 必须直接填写最终地址。
+      redirect: 'manual',
     })
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error('Webhook 地址不允许重定向，请填写最终地址')
+    }
     return {
       ok: response.ok,
       status: response.status,

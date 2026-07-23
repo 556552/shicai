@@ -33,6 +33,11 @@ async function expectOverlayOnTop(page: Page, selector: string) {
   expect(receivesPointerEvents).toBe(true)
 }
 
+async function openFixtureLibrary(page: Page) {
+  await page.locator('.material-library-card-main').filter({ hasText: '详情样例库' }).click()
+  await expect(page.locator('.material-library-dialog')).toBeVisible()
+}
+
 function appData() {
   const items = [
     {
@@ -259,8 +264,7 @@ async function mockApp(page: Page, options: { failFirstDetail?: boolean } = {}) 
 test('material detail closes from keyboard and overlay, then jumps to edit', async ({ page }) => {
   await mockApp(page)
   await page.goto('/')
-  await page.getByRole('button', { name: /打开当前库/ }).click()
-  await expect(page.locator('.material-library-dialog')).toBeVisible()
+  await openFixtureLibrary(page)
 
   const textMaterial = page.locator('.material-display-button').first()
   await expect(textMaterial).toBeVisible()
@@ -287,8 +291,9 @@ test('material detail closes from keyboard and overlay, then jumps to edit', asy
   await expect(previousImage).toHaveAttribute('aria-keyshortcuts', 'ArrowLeft')
   await expect(nextImage).toHaveAttribute('aria-keyshortcuts', 'ArrowRight')
   const nextImageBox = await nextImage.boundingBox()
-  expect(nextImageBox?.width).toBeGreaterThanOrEqual(60)
-  expect(nextImageBox?.height).toBeGreaterThanOrEqual(92)
+  const compactNavigation = (page.viewportSize()?.width ?? 0) <= 720
+  expect(nextImageBox?.width).toBeGreaterThanOrEqual(compactNavigation ? 44 : 60)
+  expect(nextImageBox?.height).toBeGreaterThanOrEqual(compactNavigation ? 44 : 92)
   await page.keyboard.press('ArrowRight')
   await expect(imageViewer.locator('.image-viewer-stage > img')).toHaveAttribute('alt', 'detail-2.png')
   await page.keyboard.press('ArrowLeft')
@@ -304,8 +309,7 @@ test('material detail closes from keyboard and overlay, then jumps to edit', asy
 test('material detail retries failed asset loading and reopens from cache', async ({ page }) => {
   const api = await mockApp(page, { failFirstDetail: true })
   await page.goto('/')
-  await page.getByRole('button', { name: /打开当前库/ }).click()
-  await expect(page.locator('.material-library-dialog')).toBeVisible()
+  await openFixtureLibrary(page)
 
   const mixedMaterial = page.locator('.material-display-button').nth(1)
   await expect(mixedMaterial).toBeVisible()
@@ -336,14 +340,14 @@ test('material detail retries failed asset loading and reopens from cache', asyn
 test('material detail renders nested Mermaid without header overlap on desktop and mobile', async ({ page }) => {
   await mockApp(page)
   await page.goto('/')
-  await page.getByRole('button', { name: /打开当前库/ }).click()
+  await openFixtureLibrary(page)
   await page.locator('.material-display-button').nth(2).click()
 
   const dialog = page.locator('.material-detail-dialog')
   const sourcePanel = dialog.getByRole('region', { name: '素材来源详情' })
   await expect(sourcePanel).toBeVisible()
-  await expect(sourcePanel.locator('dt')).toContainText(['导入任务 ID', '文件名', '页码'])
-  await expect(sourcePanel.locator('dt')).not.toContainText('sourceFileName')
+  await expect(sourcePanel.locator('th')).toContainText(['导入任务 ID', '文件名', '页码'])
+  await expect(sourcePanel.getByRole('rowheader', { name: 'sourceFileName', exact: true })).toHaveCount(0)
   await expect(dialog.locator('.display-mermaid.rendered')).toBeVisible()
   await expect(dialog.locator('.display-code-language', { hasText: /^text$/ })).toHaveCount(0)
   await expect(dialog.getByRole('heading', { name: '后续内容' })).toBeVisible()

@@ -29,7 +29,7 @@ import { WorkspaceIcon } from './workspaceIdentity'
 import { workspaceModuleLabel, type WorkspaceModule } from './workspaceRegistry'
 import { THEME_OPTIONS, type UserThemeMode } from './userExperience'
 
-type DbConfigProfile = {
+export type DbConfigProfile = {
   id: string
   name: string
   config: DbConfig
@@ -64,14 +64,43 @@ function dbConfigProfileConfig(config: DbConfig): DbConfig {
   }
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- 纯数据归一化需要独立回归测试。
+export function normalizeDbConfigProfiles(value: unknown): DbConfigProfile[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .map((profile): DbConfigProfile | null => {
+      if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return null
+      const source = profile as Record<string, unknown>
+      const rawConfig = source.config
+      if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) return null
+      const configSource = rawConfig as Record<string, unknown>
+      const driver = configSource.driver === 'mysql' ? 'mysql' : configSource.driver === 'sqlite' ? 'sqlite' : null
+      if (!driver) return null
+      const config: DbConfig = {
+        driver,
+        path: dbProfileText(configSource.path),
+        host: dbProfileText(configSource.host),
+        port: driver === 'mysql' ? Math.min(65535, Math.max(1, Math.trunc(Number(configSource.port) || 3306))) : 0,
+        user: dbProfileText(configSource.user),
+        password: '',
+        database: dbProfileText(configSource.database) || 'random_token_studio',
+      }
+      const now = new Date().toISOString()
+      return {
+        id: dbProfileText(source.id).trim().slice(0, 300) || dbConfigProfileId(config),
+        name: dbProfileText(source.name).trim().slice(0, 80) || dbConfigProfileName(config),
+        config,
+        createdAt: dbProfileText(source.createdAt) || now,
+        updatedAt: dbProfileText(source.updatedAt) || now,
+      }
+    })
+    .filter((profile): profile is DbConfigProfile => profile !== null)
+    .slice(0, 20)
+}
+
 function loadDbConfigProfiles(): DbConfigProfile[] {
   try {
-    const value = JSON.parse(window.localStorage.getItem(DB_CONFIG_PROFILES_KEY) || '[]')
-    return Array.isArray(value)
-      ? value
-        .filter((profile) => profile?.id && profile?.config)
-        .map((profile) => ({ ...profile, config: dbConfigProfileConfig(profile.config) }))
-      : []
+    return normalizeDbConfigProfiles(JSON.parse(window.localStorage.getItem(DB_CONFIG_PROFILES_KEY) || '[]') as unknown)
   } catch {
     return []
   }
@@ -96,6 +125,12 @@ function dbConfigProfileId(config: DbConfig) {
 function dbConfigProfileName(config: DbConfig) {
   if (config.driver === 'sqlite') return `本地 · ${config.path || 'SQLite'}`
   return `${config.user || 'user'}@${config.host || 'host'}:${config.port || 3306}/${config.database || 'database'}`
+}
+
+function dbProfileText(value: unknown) {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? String(value)
+    : ''
 }
 
 const THEME_SEGMENTED_OPTIONS = THEME_OPTIONS.map((option) => ({

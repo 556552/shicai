@@ -91,7 +91,6 @@ export {
   importSessionWithFallbackItems,
   importTaskSearchMatches,
   importTaskStatusLabel,
-  materialSourceDetailLabel,
   materialSourceDetails,
   materialSourceLabel,
   materialSourceSearchText,
@@ -932,6 +931,7 @@ export type BackupData = {
   categories?: Array<{
     backupId?: string
     name: string
+    parentBackupId?: string | null
     sortOrder?: number
   }>
   groups: Array<{
@@ -940,6 +940,7 @@ export type BackupData = {
     categoryBackupId?: string | null
     categoryName?: string | null
     sortOrder?: number
+    displayConfig?: MaterialGroupDisplayConfig
     items: Array<{
       backupId?: string
       itemType?: string
@@ -1099,7 +1100,7 @@ function writeLocalStorageItem(key: string, value: string) {
 export function readStoredNumberSet(key: string) {
   if (typeof window === 'undefined') return new Set<number>()
   try {
-    const values = JSON.parse(readLocalStorageItem(key) ?? '[]')
+    const values: unknown = JSON.parse(readLocalStorageItem(key) ?? '[]')
     if (!Array.isArray(values)) return new Set<number>()
     return new Set(values.map(Number).filter((value) => Number.isFinite(value)))
   } catch {
@@ -1125,8 +1126,10 @@ export function writeStoredBoolean(key: string, value: boolean) {
 export function readSmartSeparatorSettings(): SmartSeparatorSettings {
   if (typeof window === 'undefined') return normalizeSmartSeparatorSettings({})
   try {
-    const raw = JSON.parse(readLocalStorageItem(SMART_SEPARATOR_SETTINGS_KEY) ?? '{}')
-    return normalizeSmartSeparatorSettings(raw && typeof raw === 'object' ? raw : {})
+    const raw: unknown = JSON.parse(readLocalStorageItem(SMART_SEPARATOR_SETTINGS_KEY) ?? '{}')
+    return normalizeSmartSeparatorSettings(raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? raw as Partial<SmartSeparatorSettings>
+      : {})
   } catch {
     return normalizeSmartSeparatorSettings({})
   }
@@ -1146,8 +1149,10 @@ export function createSmartSeparatorPreview(sourceText: string, settings: SmartS
   }
 }
 
-export function normalizeSmartSeparatorSettings(source: Partial<SmartSeparatorSettings>): SmartSeparatorSettings {
-  const safeSource = source && typeof source === 'object' ? source : {}
+export function normalizeSmartSeparatorSettings(source: unknown): SmartSeparatorSettings {
+  const safeSource = source && typeof source === 'object' && !Array.isArray(source)
+    ? source as Partial<SmartSeparatorSettings>
+    : {}
   const maxChars = clampIntegerValue(
     safeNumber(safeSource.maxChars) ?? DEFAULT_SMART_SEPARATOR_OPTIONS.maxChars,
     80,
@@ -1205,7 +1210,7 @@ export function clampIntegerValue(value: number, min: number, max: number, fallb
 export function appendStoredDisplayFeedback(payload: Record<string, unknown>) {
   if (typeof window === 'undefined') return
   try {
-    const current = JSON.parse(readLocalStorageItem(DISPLAY_FEEDBACK_KEY) ?? '[]')
+    const current: unknown = JSON.parse(readLocalStorageItem(DISPLAY_FEEDBACK_KEY) ?? '[]')
     const values = Array.isArray(current) ? current : []
     values.unshift(payload)
     writeLocalStorageItem(DISPLAY_FEEDBACK_KEY, JSON.stringify(values.slice(0, 200)))
@@ -1573,7 +1578,10 @@ export function imageFileExtension(mimeType: string) {
 export function fileToDataUrl(file: File) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = () => resolve(`${reader.result ?? ''}`)
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result)
+      else reject(new Error(`无法读取图片：${file.name}`))
+    }
     reader.onerror = () => reject(new Error(`无法读取图片：${file.name}`))
     reader.readAsDataURL(file)
   })
@@ -1582,7 +1590,10 @@ export function fileToDataUrl(file: File) {
 export function blobToDataUrl(blob: Blob) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = () => resolve(`${reader.result ?? ''}`)
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result)
+      else reject(new Error('无法读取优化后的图片'))
+    }
     reader.onerror = () => reject(new Error('无法读取优化后的图片'))
     reader.readAsDataURL(blob)
   })
@@ -1681,7 +1692,7 @@ export async function optimizeImageWithWorker(file: File) {
       worker.onerror = (event) => {
         window.clearTimeout(timer)
         worker.terminate()
-        reject(event.error ?? new Error(event.message))
+        reject(event.error instanceof Error ? event.error : new Error(event.message || '图片压缩失败'))
       }
       worker.postMessage({
         type: 'optimizeImage',
@@ -1898,7 +1909,7 @@ export async function enrichImportItemsWithWorker<T extends Record<string, unkno
       worker.onerror = (event) => {
         window.clearTimeout(timer)
         worker.terminate()
-        reject(event.error ?? new Error(event.message))
+        reject(event.error instanceof Error ? event.error : new Error(event.message || '导入分析失败'))
       }
       worker.postMessage({
         type: 'analyzeDrafts',

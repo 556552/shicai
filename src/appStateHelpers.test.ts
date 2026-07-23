@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { hydrateResultDraftMedia, type ResultDraftRow } from './modules/appStateHelpers'
+import { hydrateResultDraftMedia, normalizedFilterText, type ResultDraftRow } from './modules/appStateHelpers'
 
 function mediaRow() {
   return {
@@ -33,6 +33,12 @@ function mediaRow() {
 }
 
 describe('result draft media hydration', () => {
+  it('ignores structured and symbol filter values', () => {
+    expect(normalizedFilterText('#标签')).toBe('标签')
+    expect(normalizedFilterText({ tag: '异常' })).toBe('')
+    expect(normalizedFilterText(Symbol('异常'))).toBe('')
+  })
+
   it('does not start media requests after generation is cancelled', async () => {
     const controller = new AbortController()
     const loadMaterialDetail = vi.fn()

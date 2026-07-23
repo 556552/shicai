@@ -99,27 +99,33 @@ export function useGlobalSearch(
 }
 
 function readStringList(key: string) {
-  const value = readStorageJson(key)
+  return normalizeRecentSearches(readStorageJson(key))
+}
+
+export function normalizeRecentSearches(value: unknown) {
   if (!Array.isArray(value)) return []
-  return value.map((item) => `${item ?? ''}`.trim()).filter(Boolean).slice(0, MAX_RECENT_SEARCHES)
+  return value.map(storageText).map((item) => item.trim()).filter(Boolean).slice(0, MAX_RECENT_SEARCHES)
 }
 
 function readSavedSearches() {
-  const value = readStorageJson(SAVED_GLOBAL_SEARCHES_KEY)
+  return normalizeSavedSearches(readStorageJson(SAVED_GLOBAL_SEARCHES_KEY))
+}
+
+export function normalizeSavedSearches(value: unknown) {
   if (!Array.isArray(value)) return []
   return value.map(normalizeSavedSearch).filter(Boolean).slice(0, MAX_SAVED_SEARCHES) as SavedGlobalSearch[]
 }
 
 function normalizeSavedSearch(value: unknown): SavedGlobalSearch | null {
-  if (!value || typeof value !== 'object') return null
-  const item = value as Partial<SavedGlobalSearch>
-  const query = `${item.query ?? ''}`.trim()
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const item = value as Record<string, unknown>
+  const query = storageText(item.query).trim()
   if (!query) return null
   return {
-    id: `${item.id ?? searchStorageId()}`,
-    name: `${item.name ?? query}`.trim().slice(0, 48) || query,
+    id: storageText(item.id).trim() || searchStorageId(),
+    name: storageText(item.name).trim().slice(0, 48) || query,
     query,
-    createdAt: `${item.createdAt ?? new Date().toISOString()}`,
+    createdAt: storageText(item.createdAt).trim() || new Date().toISOString(),
   }
 }
 
@@ -135,10 +141,10 @@ function existingSavedSearchId(items: SavedGlobalSearch[], query: string) {
   return items.find((item) => item.query === query)?.id ?? null
 }
 
-function readStorageJson(key: string) {
+function readStorageJson(key: string): unknown {
   if (typeof window === 'undefined') return null
   try {
-    return JSON.parse(window.localStorage.getItem(key) || 'null')
+    return JSON.parse(window.localStorage.getItem(key) || 'null') as unknown
   } catch {
     return null
   }
@@ -156,4 +162,10 @@ function writeStorageJson(key: string, value: unknown) {
 function searchStorageId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function storageText(value: unknown) {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? String(value)
+    : ''
 }

@@ -2,14 +2,36 @@ import { History, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, Star, X } f
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
 import { useState } from 'react'
 import type { MaterialDetailViewer, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
-import { materialSourceDetailLabel, materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
+import { materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
 import { MediaResultGrid } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
-import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeTextArea } from '../ui/native'
+import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeTable, NativeTextArea } from '../ui/native'
 import { DialogPortal } from '../ui/DialogPortal'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 export type MaterialDetailMode = 'preview' | 'versions'
+
+const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
+  category: '分类',
+  cropRect: '裁剪范围',
+  fileName: '文件名',
+  imageCount: '图片数量',
+  importSessionId: '导入任务 ID',
+  ocr: '文字识别',
+  pageNumber: '页码',
+  pageSize: '页面尺寸',
+  savedAt: '保存时间',
+  sliceMode: '切分方式',
+  source: '来源类型',
+  sourceFileName: '文件名',
+  sourceId: '来源 ID',
+  sourceLabel: '来源',
+  sourceType: '来源类型',
+  sources: '图片来源',
+  targetGroupId: '目标素材库 ID',
+  title: '标题',
+  url: '链接',
+}
 
 export type MaterialDetailDialogProps = {
   viewer: MaterialDetailViewer
@@ -40,6 +62,11 @@ export type MaterialDetailDialogProps = {
   onCopyDisplay: MediaResultGridProps['onCopyDisplay']
   onToggleExpanded: MediaResultGridProps['onToggleExpanded']
   onOpenImage: MediaResultGridProps['onOpenImage']
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- 纯标签映射需要独立回归测试。
+export function materialSourceDetailLabel(key: string) {
+  return MATERIAL_SOURCE_DETAIL_LABELS[key] ?? key
 }
 
 export function MaterialDetailDialog({
@@ -106,7 +133,7 @@ export function MaterialDetailDialog({
         tabIndex={-1}
         onKeyDown={onDialogKeyDown}
       >
-        <header className="material-detail-header">
+        <header className="material-detail-header native-dialog-header">
           <div>
             <span className="eyebrow">{materialTypeLabel(viewer.item)}</span>
             <strong>
@@ -193,7 +220,7 @@ export function MaterialDetailDialog({
               restoreVersionDisabledReason={restoreVersionDisabledReason}
             />
           ) : (
-            <div className="material-detail-preview-stack">
+            <div className="material-detail-preview-stack native-dialog-body native-inspector-section-body">
               <MaterialMetaPanel
                 viewer={viewer}
                 noteDraft={noteDraft}
@@ -243,8 +270,8 @@ function MaterialMetaPanel({
   const noteChanged = noteDraft !== (viewer.item.note ?? '')
 
   return (
-    <section className="material-source-panel" aria-label="素材来源详情">
-      <div className="material-source-panel-head">
+    <section className="material-source-panel native-inspector-section" aria-label="素材来源详情">
+      <div className="material-source-panel-head native-inspector-section-header">
         <div>
           <strong>来源详情</strong>
           <small>{materialSourceLabel(viewer.item)}</small>
@@ -261,14 +288,16 @@ function MaterialMetaPanel({
         placeholder="素材备注"
       />
       {details.length ? (
-        <dl className="material-source-details">
-          {details.map((entry) => (
-            <div key={`${entry.key}:${entry.value}`}>
-              <dt>{materialSourceDetailLabel(entry.key)}</dt>
-              <dd>{entry.value}</dd>
-            </div>
-          ))}
-        </dl>
+        <NativeTable className="material-source-details">
+          <tbody>
+            {details.map((entry) => (
+              <tr key={`${entry.key}:${entry.value}`}>
+                <th scope="row">{materialSourceDetailLabel(entry.key)}</th>
+                <td>{entry.value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </NativeTable>
       ) : (
         <small className="material-source-empty">暂无导入来源元数据</small>
       )}

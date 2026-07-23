@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { materialSourceDetailLabel, materialSourceDetails } from './importTaskSupport'
+import { materialSourceDetails } from './importTaskSupport'
+import { materialSourceDetailLabel } from './materialDetailDialog'
 
 describe('material source details', () => {
   it('does not duplicate the import session id already present in source metadata', () => {

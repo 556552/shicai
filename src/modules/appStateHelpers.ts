@@ -689,7 +689,10 @@ export function defaultBackgroundQuery(): BackgroundQueryPayload {
 }
 
 export function normalizedFilterText(value: unknown) {
-  return `${value ?? ''}`.trim().replace(/^#+/, '').toLowerCase()
+  const text = typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? String(value)
+    : ''
+  return text.trim().replace(/^#+/, '').toLowerCase()
 }
 
 export function parseQuotaText(text: string, scope: 'tag' | 'type'): RandomQuotaRule[] {

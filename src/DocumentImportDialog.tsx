@@ -109,6 +109,7 @@ import {
   smartConfidenceLabel,
   smartImportStatus,
   smartSplitSignature,
+  sourceMetadataText,
   sourceTags,
   summarizeSelectedTargets,
   uniqueSourceLabels,
@@ -1206,7 +1207,9 @@ export function DocumentImportDialog({
       const nextPreviewUrls = itemPreviewUrls(item)
       const [previewUrl] = nextPreviewUrls.splice(imageIndex, 1)
       if (previewUrl) nextPreviewUrls.splice(targetIndex, 0, previewUrl)
-      const nextSourceLabel = uniqueSourceLabels(nextSources.map((source) => `${source['fileName'] ?? source['sourceLabel'] ?? ''}`)).join(' / ') || item.sourceLabel
+      const nextSourceLabel = uniqueSourceLabels(nextSources.map((source) =>
+        sourceMetadataText(source['fileName']) || sourceMetadataText(source['sourceLabel']),
+      )).join(' / ') || item.sourceLabel
       return {
         ...item,
         images: nextImages,
@@ -1251,7 +1254,9 @@ export function DocumentImportDialog({
         revokePreviewItems([item])
         return []
       }
-      const nextSourceLabel = uniqueSourceLabels(nextSources.map((source) => `${source['fileName'] ?? source['sourceLabel'] ?? ''}`)).join(' / ') || item.sourceLabel
+      const nextSourceLabel = uniqueSourceLabels(nextSources.map((source) =>
+        sourceMetadataText(source['fileName']) || sourceMetadataText(source['sourceLabel']),
+      )).join(' / ') || item.sourceLabel
       return [{
         ...item,
         kind: nextImages.length > 1 ? 'gallery' : 'image',
@@ -3233,7 +3238,7 @@ async function cropImageFileWithWorker(
       worker.onerror = (event) => {
         window.clearTimeout(timer)
         worker.terminate()
-        reject(event.error ?? new Error(event.message))
+        reject(event.error instanceof Error ? event.error : new Error(event.message || '图片裁剪失败'))
       }
       worker.postMessage({
         type: 'cropImage',
@@ -3297,7 +3302,7 @@ async function analyzeImageRectWithWorker(file: File, rect: CropRect, trim: bool
       worker.onerror = (event) => {
         window.clearTimeout(timer)
         worker.terminate()
-        reject(event.error ?? new Error(event.message))
+        reject(event.error instanceof Error ? event.error : new Error(event.message || '图片采样失败'))
       }
       worker.postMessage({
         type: 'analyzeImageRect',

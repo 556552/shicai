@@ -47,7 +47,7 @@ curl -fsS http://<服务器IP或域名>/api/health
 
 登录后的浏览器页面在 MySQL 页也可以查看服务器运维状态，包括最近备份时间、最近备份文件、恢复预检查记录、图片存储占用和日志位置。
 
-如需主动告警，可配置 `OPS_ALERT_WEBHOOK_URL`。服务健康检查发现异常时会按 `OPS_ALERT_MIN_INTERVAL_MS` 做频控后发送 JSON 告警。
+如需主动告警，可配置 `OPS_ALERT_WEBHOOK_URL`。服务健康检查发现异常时会按 `OPS_ALERT_MIN_INTERVAL_MS` 做频控后发送 JSON 告警，请求超时可通过 `OPS_ALERT_TIMEOUT_MS` 配置（默认 5 秒）。
 
 ## 日志
 

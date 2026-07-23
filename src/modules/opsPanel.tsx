@@ -242,10 +242,17 @@ function mediaIssueTypeLabel(type: MediaIssue['type']) {
 
 function loadBackupPolicy() {
   try {
-    const saved = JSON.parse(window.localStorage.getItem(BACKUP_POLICY_STORAGE_KEY) || 'null')
+    const saved = JSON.parse(window.localStorage.getItem(BACKUP_POLICY_STORAGE_KEY) || 'null') as unknown
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return DEFAULT_BACKUP_POLICY
+    const source = saved as Record<string, unknown>
     return {
-      ...DEFAULT_BACKUP_POLICY,
-      ...(saved && typeof saved === 'object' ? saved : {}),
+      enabled: typeof source.enabled === 'boolean' ? source.enabled : DEFAULT_BACKUP_POLICY.enabled,
+      frequencyHours: clampPolicyNumber(Number(source.frequencyHours), DEFAULT_BACKUP_POLICY.frequencyHours, 1, 720),
+      retentionCopies: clampPolicyNumber(Number(source.retentionCopies), DEFAULT_BACKUP_POLICY.retentionCopies, 1, 90),
+      includeMedia: typeof source.includeMedia === 'boolean' ? source.includeMedia : DEFAULT_BACKUP_POLICY.includeMedia,
+      verifyBeforeRestore: typeof source.verifyBeforeRestore === 'boolean'
+        ? source.verifyBeforeRestore
+        : DEFAULT_BACKUP_POLICY.verifyBeforeRestore,
     }
   } catch {
     return DEFAULT_BACKUP_POLICY

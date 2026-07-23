@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   OfflineEditQueueCapacityError,
   appendOfflineEditQueue,
+  isOfflineQueueableError,
   readOfflineEditQueue,
 } from './modules/offlineEditQueue'
 
@@ -36,5 +37,11 @@ describe('offline edit queue', () => {
 
     const result = appendOfflineEditQueue(payload, 'request-0001', { maxEntries: 1, storage })
     expect(result.queue).toHaveLength(1)
+  })
+
+  it('handles non-error runtime values without throwing', () => {
+    expect(isOfflineQueueableError('NetworkError')).toBe(true)
+    expect(isOfflineQueueableError(Symbol('offline'))).toBe(false)
+    expect(isOfflineQueueableError({ message: 'offline' })).toBe(false)
   })
 })

@@ -300,7 +300,7 @@ export function gallerySourceMeta(sources: Record<string, unknown>[], sourceLabe
     ...source,
     imageIndex: index,
   }))
-  const fileNames = uniqueSourceLabels(normalizedSources.map((source) => `${source['fileName'] ?? ''}`).filter(Boolean))
+  const fileNames = uniqueSourceLabels(normalizedSources.map((source) => sourceMetadataText(source['fileName'])).filter(Boolean))
   return {
     sourceType: 'pdf-gallery',
     sourceLabel,
@@ -312,6 +312,12 @@ export function gallerySourceMeta(sources: Record<string, unknown>[], sourceLabe
 
 export function uniqueSourceLabels(values: string[]) {
   return [...new Set(values.map((value) => value.trim()).filter(Boolean))]
+}
+
+export function sourceMetadataText(value: unknown) {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? String(value)
+    : ''
 }
 
 export function summarizeSelectedTargets(
@@ -350,7 +356,7 @@ function writeLocalStorageItem(key: string, value: string) {
 
 export function writeImportReport(report: ImportReport) {
   try {
-    const current = JSON.parse(window.localStorage.getItem(IMPORT_REPORTS_KEY) ?? '[]')
+    const current: unknown = JSON.parse(window.localStorage.getItem(IMPORT_REPORTS_KEY) ?? '[]')
     const reports = Array.isArray(current) ? current : []
     writeLocalStorageItem(IMPORT_REPORTS_KEY, JSON.stringify([report, ...reports].slice(0, 80)))
   } catch {

@@ -445,7 +445,7 @@ function openFilesFromBrowser<T>(
       if (settled) return
       settled = true
       cleanup()
-      reject(error)
+      reject(error instanceof Error ? error : new Error(typeof error === 'string' ? error : '无法读取所选文件'))
     }
 
     const scheduleCancelCheck = () => {
