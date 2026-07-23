@@ -134,6 +134,46 @@ test('empty material library keeps first-use controls focused', async ({ page })
   await expect(dialog.getByRole('button', { name: '保存素材', exact: true })).toBeEnabled()
 })
 
+test('complex material paste keeps async rich text and mixed images', async ({ page }) => {
+  const consoleErrors: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(message.text())
+  })
+  const navigation = await page.locator('.mobile-nav').isVisible()
+    ? page.locator('.mobile-nav')
+    : page.locator('.workspace-module-nav')
+  await navigation.getByRole('button', { name: /素材/ }).click()
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  const dialog = page.getByRole('dialog', { name: '素材库内容' })
+  await dialog.getByText('添加素材', { exact: true }).click()
+  await dialog.getByRole('button', { name: '复杂素材', exact: true }).click()
+  const textarea = dialog.getByPlaceholder('输入任意格式、多行文本；这里的内容可以作为一条完整素材')
+
+  await textarea.evaluate((element) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', '## 答案：C\n\n- 竖线\n- 横线')
+    clipboardData.setData('text/html', '<h2>答案：<strong>C</strong></h2><ul><li>竖线</li><li>横线</li></ul>')
+    element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
+  })
+  await expect(textarea).toHaveValue('## 答案：**C**\n\n- 竖线\n- 横线')
+
+  await textarea.fill('')
+  await textarea.evaluate((element) => {
+    const bytes = Uint8Array.from(
+      atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
+      (value) => value.charCodeAt(0),
+    )
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', '混合粘贴 C')
+    clipboardData.setData('text/html', '<h2>混合粘贴 <strong>C</strong></h2>')
+    clipboardData.items.add(new File([bytes], 'clipboard.png', { type: 'image/png', lastModified: 1 }))
+    element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
+  })
+  await expect(textarea).toHaveValue('## 混合粘贴 **C**')
+  await expect(dialog.locator('.selected-image-list')).toContainText('clipboard.png')
+  expect(consoleErrors).toEqual([])
+})
+
 test('a completely empty library offers a working creation path', async ({ page }, testInfo) => {
   const data = appData()
   data.groups = []
