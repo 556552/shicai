@@ -213,7 +213,9 @@ export function materialSourceDetails(item: MaterialSourceItem) {
     const text = value && typeof value === 'object' ? safeJsonStringify(value) : safeText(value)
     return text.trim() ? [{ key, value: text }] : []
   })
-  if (item.importSessionId) entries.unshift({ key: 'importSessionId', value: `${item.importSessionId}` })
+  if (item.importSessionId && !entries.some((entry) => entry.key === 'importSessionId')) {
+    entries.unshift({ key: 'importSessionId', value: `${item.importSessionId}` })
+  }
   return entries
 }
 

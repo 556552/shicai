@@ -1,0 +1,171 @@
+import type { ClipboardEvent } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { pasteBulkMaterial, pasteRichTextAtSelection } from './materialRichPaste'
+
+type FakePaste = {
+  event: ClipboardEvent<HTMLTextAreaElement>
+  prevented: () => boolean
+  stopped: () => boolean
+}
+
+function textarea(value: string, start = value.length, end = start) {
+  return {
+    value,
+    selectionStart: start,
+    selectionEnd: end,
+    focus: vi.fn(),
+    setSelectionRange: vi.fn(),
+  } as unknown as HTMLTextAreaElement
+}
+
+function pasteEvent(
+  target: HTMLTextAreaElement,
+  { html = '', text = '', files = [] }: { html?: string; text?: string; files?: File[] },
+): FakePaste {
+  let currentTarget: HTMLTextAreaElement | null = target
+  let prevented = false
+  let stopped = false
+  const event = {
+    get currentTarget() { return currentTarget },
+    clipboardData: {
+      files,
+      items: [],
+      getData: (type: string) => type === 'text/html' ? html : type === 'text/plain' ? text : '',
+    },
+    preventDefault: () => {
+      prevented = true
+      // 模拟 React 完成同步事件派发后清空 currentTarget。
+      currentTarget = null
+    },
+    stopPropagation: () => { stopped = true },
+  } as unknown as ClipboardEvent<HTMLTextAreaElement>
+  return { event, prevented: () => prevented, stopped: () => stopped }
+}
+
+function installAnimationFrame() {
+  vi.stubGlobal('window', {
+    requestAnimationFrame: (callback: FrameRequestCallback) => {
+      callback(0)
+      return 1
+    },
+  })
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('material rich paste', () => {
+  it('keeps the textarea reference across asynchronous rich-text conversion', async () => {
+    installAnimationFrame()
+    const target = textarea('前后', 1, 1)
+    const paste = pasteEvent(target, {
+      html: '<h2>答案</h2><p><strong>C</strong></p>',
+      text: '答案\nC',
+    })
+    const update = vi.fn()
+
+    await pasteRichTextAtSelection(paste.event, {
+      currentValue: '前后',
+      imagePrefix: 'test-image',
+      targetRef: { current: target },
+      update,
+      onImages: vi.fn(),
+      onNotice: vi.fn(),
+    })
+
+    expect(update).toHaveBeenCalledWith('前## 答案\n\n**C**后')
+    expect(paste.prevented()).toBe(true)
+    expect(paste.stopped()).toBe(true)
+  })
+
+  it('preserves text and images from one mixed clipboard operation', async () => {
+    installAnimationFrame()
+    const target = textarea('答案：')
+    const image = new File(['image'], 'question.png', { type: 'image/png' })
+    const paste = pasteEvent(target, {
+      html: '<p><strong>C</strong></p>',
+      text: 'C',
+      files: [image],
+    })
+    const update = vi.fn()
+    const onImages = vi.fn()
+
+    await pasteRichTextAtSelection(paste.event, {
+      currentValue: '答案：',
+      imagePrefix: 'test-image',
+      targetRef: { current: target },
+      update,
+      onImages,
+      onNotice: vi.fn(),
+    })
+
+    expect(update).toHaveBeenCalledWith('答案：**C**')
+    expect(onImages).toHaveBeenCalledTimes(1)
+    expect(onImages.mock.calls[0][0]).toHaveLength(1)
+  })
+
+  it('adds an image-only paste without mutating the text', async () => {
+    installAnimationFrame()
+    const target = textarea('保留文本')
+    const paste = pasteEvent(target, {
+      files: [new File(['image'], 'question.webp', { type: 'image/webp' })],
+    })
+    const update = vi.fn()
+    const onImages = vi.fn()
+
+    await pasteRichTextAtSelection(paste.event, {
+      currentValue: '保留文本',
+      imagePrefix: 'test-image',
+      targetRef: { current: target },
+      update,
+      onImages,
+      onNotice: vi.fn(),
+    })
+
+    expect(update).not.toHaveBeenCalled()
+    expect(onImages).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a plain-text-only paste to the browser', async () => {
+    installAnimationFrame()
+    const target = textarea('')
+    const paste = pasteEvent(target, { text: '普通文本' })
+    const update = vi.fn()
+
+    await expect(pasteRichTextAtSelection(paste.event, {
+      currentValue: '',
+      imagePrefix: 'test-image',
+      targetRef: { current: target },
+      update,
+      onImages: vi.fn(),
+      onNotice: vi.fn(),
+    })).resolves.toBe(false)
+
+    expect(paste.prevented()).toBe(false)
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('keeps text when a mixed clipboard is pasted into bulk input', async () => {
+    const target = textarea('已有', 2, 2)
+    const paste = pasteEvent(target, {
+      html: '<p>新增 <strong>C</strong></p>',
+      text: '新增 C',
+      files: [new File(['image'], 'question.png', { type: 'image/png' })],
+    })
+    const onRichText = vi.fn()
+    const onImages = vi.fn()
+
+    await pasteBulkMaterial(paste.event, {
+      currentValue: '已有',
+      onImages,
+      onRichText,
+      onSwitchToComplex: vi.fn(),
+      onNotice: vi.fn(),
+      onFocusComplex: vi.fn(),
+    })
+
+    expect(onRichText).toHaveBeenCalledWith('已有新增 **C**')
+    expect(onImages).toHaveBeenCalledTimes(1)
+    expect(paste.prevented()).toBe(true)
+    expect(paste.stopped()).toBe(true)
+  })
+})

@@ -19,6 +19,7 @@ type RichTextPasteOptions = {
   imagePrefix: string
   targetRef: TextAreaRef
   update: (value: string) => void
+  onImages: (files: File[]) => void
   onNotice: (message: string) => void
 }
 
@@ -45,30 +46,39 @@ export async function pasteBulkMaterial(
   event: ClipboardEvent<HTMLTextAreaElement>,
   options: BulkMaterialPasteOptions,
 ) {
+  // React 会在事件回调返回后清空 currentTarget；异步转换前必须保留真实文本框引用。
+  const textarea = event.currentTarget
   const files = clipboardImageFiles(event, 'pasted-image')
-  if (files.length) {
+  const html = event.clipboardData.getData('text/html')
+  const plainText = event.clipboardData.getData('text/plain')
+  const preservePlainDocument = !html && pastedDocumentNeedsSingleMaterial(plainText)
+  const hasText = Boolean(html || plainText)
+  if (files.length && !hasText) {
     event.preventDefault()
+    event.stopPropagation()
     options.onImages(files)
     options.onSwitchToComplex()
     options.onNotice(`已粘贴 ${files.length} 张图片并切换为复杂素材`)
     return true
   }
-  const html = event.clipboardData.getData('text/html')
-  const plainText = event.clipboardData.getData('text/plain')
-  const preservePlainDocument = !html && pastedDocumentNeedsSingleMaterial(plainText)
-  if (!html && !preservePlainDocument) return false
+  if (!files.length && !html && !preservePlainDocument) return false
   event.preventDefault()
   event.stopPropagation()
-  const rich = await convertPastedRichText(html, plainText)
+  if (files.length) options.onImages(files)
+  const rich = html
+    ? await convertPastedRichText(html, plainText)
+    : { text: plainText, usedHtml: false, structured: false, mathCount: 0 }
   const pastedText = rich.usedHtml ? rich.text : plainText
-  const pasted = replaceTextareaSelection(options.currentValue, event.currentTarget, pastedText).value.trim()
+  const pasted = replaceTextareaSelection(options.currentValue, textarea, pastedText).value.trim()
   options.onRichText(pasted)
   options.onSwitchToComplex()
-  options.onNotice(rich.mathCount
-    ? `已保留 ${rich.mathCount} 处公式并切换为单条复杂素材`
-    : preservePlainDocument
-      ? '检测到多段公式/结构化内容，已作为单条复杂素材保留；若公式已被复制成零散文字，请从 ChatGPT 重新复制富文本'
-      : '已识别多段富文本并切换为单条复杂素材')
+  options.onNotice(files.length
+    ? `已同时粘贴 ${files.length} 张图片和文本，并切换为复杂素材`
+    : rich.mathCount
+      ? `已保留 ${rich.mathCount} 处公式并切换为单条复杂素材`
+      : preservePlainDocument
+        ? '检测到多段公式/结构化内容，已作为单条复杂素材保留；若公式已被复制成零散文字，请从 ChatGPT 重新复制富文本'
+        : '已识别多段富文本并切换为单条复杂素材')
   options.onFocusComplex()
   return true
 }
@@ -77,22 +87,34 @@ export async function pasteRichTextAtSelection(
   event: ClipboardEvent<HTMLTextAreaElement>,
   options: RichTextPasteOptions,
 ) {
-  if (clipboardImageFiles(event, options.imagePrefix).length) return false
+  // 事件对象可以继续存在，但 currentTarget 只保证在同步事件派发期间有效。
+  const textarea = event.currentTarget
+  const files = clipboardImageFiles(event, options.imagePrefix)
   const html = event.clipboardData.getData('text/html')
-  if (!html) return false
   const plainText = event.clipboardData.getData('text/plain')
+  if (!files.length && !html) return false
   event.preventDefault()
   event.stopPropagation()
-  const rich = await convertPastedRichText(html, plainText)
-  const insertion = replaceTextareaSelection(options.currentValue, event.currentTarget, rich.text || plainText)
-  options.update(insertion.value)
+  if (files.length) options.onImages(files)
+  const rich = html
+    ? await convertPastedRichText(html, plainText)
+    : { text: plainText, usedHtml: false, structured: false, mathCount: 0 }
+  const pastedText = rich.text || plainText
+  const insertion = pastedText
+    ? replaceTextareaSelection(options.currentValue, textarea, pastedText)
+    : null
+  if (insertion) options.update(insertion.value)
   window.requestAnimationFrame(() => {
     options.targetRef.current?.focus()
-    options.targetRef.current?.setSelectionRange(insertion.cursor, insertion.cursor)
+    if (insertion) options.targetRef.current?.setSelectionRange(insertion.cursor, insertion.cursor)
   })
-  options.onNotice(rich.mathCount
-    ? `已从富文本保留 ${rich.mathCount} 处公式和原始结构`
-    : '已按 Markdown 保留粘贴内容的标题、列表、表格、链接和代码结构')
+  options.onNotice(files.length && pastedText
+    ? `已同时粘贴 ${files.length} 张图片和文本内容`
+    : files.length
+      ? `已粘贴 ${files.length} 张图片`
+      : rich.mathCount
+        ? `已从富文本保留 ${rich.mathCount} 处公式和原始结构`
+        : '已按 Markdown 保留粘贴内容的标题、列表、表格、链接和代码结构')
   return true
 }
 
