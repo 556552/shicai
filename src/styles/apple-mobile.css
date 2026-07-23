@@ -1506,6 +1506,11 @@
     gap: 7px;
   }
 
+  .material-detail-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
   .material-detail-header .button-row {
     width: 100%;
     justify-content: flex-start;

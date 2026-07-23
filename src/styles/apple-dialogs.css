@@ -203,7 +203,22 @@
 }
 
 .material-detail-header > div:first-child {
+  flex: 1 1 320px;
   min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.material-detail-header > div:first-child > strong {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.material-detail-header {
+  flex: 0 0 auto;
 }
 
 .material-detail-header .button-row {
@@ -443,6 +458,68 @@
 .memory-study-body {
   min-height: 0;
   overflow: auto;
+}
+
+.material-detail-body {
+  flex: 1 1 auto;
+}
+
+.material-detail-preview-stack {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+
+.material-source-panel {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
+}
+
+.material-source-panel-head {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.material-source-panel-head > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.material-source-panel-head small,
+.material-source-empty {
+  color: var(--apple-text-secondary);
+}
+
+.material-source-details {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.material-source-details > div {
+  min-width: 0;
+}
+
+.material-source-details dt {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.material-source-details dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
 }
 
 .memory-recall-prompt,

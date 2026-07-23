@@ -21,6 +21,21 @@ export function isStandaloneMermaidSource(text: string) {
   return STANDALONE_MERMAID_PATTERN.test(String(text ?? '').trimStart())
 }
 
+export function normalizeNestedMarkdownFences(text: string) {
+  return String(text ?? '').replace(
+    /(^|\n)[ \t]{0,3}(`{3,}|~{3,})[ \t]*(?:text|plain|plaintext|markdown|md)[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]{0,3}\2[ \t]*(?=\r?(?:\n|$))/gi,
+    (block, prefix: string, _outerFence: string, body: string) => {
+      const lines = body.split(/\r?\n/)
+      const opening = /^[ \t]{0,3}(`{3,}|~{3,})[^\n]*$/.exec(lines[0] ?? '')
+      if (!opening || lines.length < 2) return block
+      const closing = new RegExp(`^[ \\t]{0,3}${escapeRegExp(opening[1])}[ \\t]*$`)
+      if (!closing.test(lines[lines.length - 1] ?? '')) return block
+      // 常见 AI 输出会用 text 围栏再次包住真正的 Markdown 代码块，展示前只移除冗余外层。
+      return `${prefix}${body}`
+    },
+  )
+}
+
 export function hasMathSignal(text: string) {
   const source = String(text ?? '')
   return /\$\$[\s\S]+?\$\$/.test(source) ||
@@ -71,4 +86,8 @@ function normalizeInlineMathDelimiters(line: string) {
     index += 1
   }
   return result
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

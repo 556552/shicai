@@ -9,7 +9,7 @@ import remarkMath from 'remark-math'
 import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
-import { isStandaloneMermaidSource, normalizeMathDelimiters } from './markdownUtils'
+import { isStandaloneMermaidSource, normalizeMathDelimiters, normalizeNestedMarkdownFences } from './markdownUtils'
 
 type MarkdownDisplayProps = {
   source: string
@@ -59,9 +59,12 @@ let mermaidRenderQueue = Promise.resolve()
 export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
   const markdownConfig = useMemo(() => normalizeMarkdownConfig(config), [config])
   const markdownSource = useMemo(
-    () => normalizeMathDelimiters(markdownConfig.renderMermaid && isStandaloneMermaidSource(source)
-      ? `\`\`\`mermaid\n${source.trim()}\n\`\`\``
-      : source),
+    () => {
+      const normalizedSource = normalizeNestedMarkdownFences(source)
+      return normalizeMathDelimiters(markdownConfig.renderMermaid && isStandaloneMermaidSource(normalizedSource)
+        ? `\`\`\`mermaid\n${normalizedSource.trim()}\n\`\`\``
+        : normalizedSource)
+    },
     [markdownConfig.renderMermaid, source],
   )
   const components = useMemo<Components>(() => ({

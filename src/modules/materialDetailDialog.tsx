@@ -2,7 +2,7 @@ import { History, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, Star, X } f
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
 import { useState } from 'react'
 import type { MaterialDetailViewer, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
-import { materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
+import { materialSourceDetailLabel, materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
 import { MediaResultGrid } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
 import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeTextArea } from '../ui/native'
@@ -264,7 +264,7 @@ function MaterialMetaPanel({
         <dl className="material-source-details">
           {details.map((entry) => (
             <div key={`${entry.key}:${entry.value}`}>
-              <dt>{entry.key}</dt>
+              <dt>{materialSourceDetailLabel(entry.key)}</dt>
               <dd>{entry.value}</dd>
             </div>
           ))}

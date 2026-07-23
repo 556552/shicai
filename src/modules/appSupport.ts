@@ -91,6 +91,7 @@ export {
   importSessionWithFallbackItems,
   importTaskSearchMatches,
   importTaskStatusLabel,
+  materialSourceDetailLabel,
   materialSourceDetails,
   materialSourceLabel,
   materialSourceSearchText,

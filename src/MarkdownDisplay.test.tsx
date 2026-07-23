@@ -28,6 +28,33 @@ describe('MarkdownDisplay', () => {
     expect(html).toContain('flowchart TD')
   })
 
+  it('unwraps redundant text fences around Mermaid blocks', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '说明\n\n````text\n```mermaid\nflowchart TD\n  A --> B\n```\n````',
+      config: { renderMermaid: true, highlightCode: false },
+    }))
+
+    expect(html).toContain('<p>说明</p>')
+    expect(html).toContain('display-mermaid')
+    expect(html).not.toContain('display-code-language">text')
+  })
+
+  it('unwraps alternate Markdown wrappers but preserves ordinary text code', () => {
+    const nested = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '~~~markdown\r\n```ts\r\nconst value = 1\r\n```\r\n~~~',
+      config: { highlightCode: false },
+    }))
+    const ordinary = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '```text\n普通文本\n```',
+      config: { highlightCode: false },
+    }))
+
+    expect(nested).toContain('display-code-language">ts')
+    expect(nested).not.toContain('display-code-language">markdown')
+    expect(ordinary).toContain('display-code-language">text')
+    expect(ordinary).toContain('普通文本')
+  })
+
   it('renders ChatGPT-style inline and display equations with accessible MathML', () => {
     const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
       source: '增长率为 \\(r_1=10\\%\\)。\n\n\\[2021年=\\frac{15625}{1.25^2}=10000\\]',

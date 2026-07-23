@@ -3,6 +3,19 @@ import { expect, test, type Page } from '@playwright/test'
 const FIXTURE_DATE = '2026-06-25 00:00:00'
 const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII='
+const NESTED_MERMAID = [
+  '流程说明',
+  '',
+  '````text',
+  '```mermaid',
+  'flowchart TD',
+  '  A["开始"] --> B["完成"]',
+  '```',
+  '````',
+  '',
+  '## 后续内容',
+  '流程图之后的正文仍应正常显示。',
+].join('\n')
 
 async function expectOverlayOnTop(page: Page, selector: string) {
   const overlay = page.locator(selector)
@@ -47,6 +60,22 @@ function appData() {
       weight: 1,
       contentHash: 'mixed-detail',
       assetCount: 2,
+      createdAt: FIXTURE_DATE,
+      updatedAt: FIXTURE_DATE,
+    },
+    {
+      id: 3,
+      groupId: 1,
+      itemType: 'text',
+      title: '用于验证很长标题不会挤压详情正文的素材标题'.repeat(8),
+      value: NESTED_MERMAID,
+      tags: ['Markdown'],
+      enabled: true,
+      weight: 1,
+      contentHash: 'markdown-detail',
+      assetCount: 0,
+      importSessionId: 7,
+      sourceMeta: { sourceFileName: '文本导入.md', pageNumber: 1 },
       createdAt: FIXTURE_DATE,
       updatedAt: FIXTURE_DATE,
     },
@@ -302,4 +331,54 @@ test('material detail retries failed asset loading and reopens from cache', asyn
   }))
   expect(mobileOverflow.dialog).toBeLessThanOrEqual(2)
   expect(mobileOverflow.body).toBeLessThanOrEqual(2)
+})
+
+test('material detail renders nested Mermaid without header overlap on desktop and mobile', async ({ page }) => {
+  await mockApp(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: /打开当前库/ }).click()
+  await page.locator('.material-display-button').nth(2).click()
+
+  const dialog = page.locator('.material-detail-dialog')
+  const sourcePanel = dialog.getByRole('region', { name: '素材来源详情' })
+  await expect(sourcePanel).toBeVisible()
+  await expect(sourcePanel.locator('dt')).toContainText(['导入任务 ID', '文件名', '页码'])
+  await expect(sourcePanel.locator('dt')).not.toContainText('sourceFileName')
+  await expect(dialog.locator('.display-mermaid.rendered')).toBeVisible()
+  await expect(dialog.locator('.display-code-language', { hasText: /^text$/ })).toHaveCount(0)
+  await expect(dialog.getByRole('heading', { name: '后续内容' })).toBeVisible()
+
+  const desktopLayout = await dialog.evaluate((element) => {
+    const header = element.querySelector('.material-detail-header') as HTMLElement
+    const body = element.querySelector('.material-detail-body') as HTMLElement
+    const title = header.querySelector('strong') as HTMLElement
+    const headerRect = header.getBoundingClientRect()
+    const bodyRect = body.getBoundingClientRect()
+    const titleRect = title.getBoundingClientRect()
+    const titleLineHeight = Number.parseFloat(getComputedStyle(title).lineHeight)
+    return {
+      bodyStartsAfterHeader: bodyRect.top >= headerRect.bottom - 1,
+      titleFitsTwoLines: titleRect.height <= titleLineHeight * 2 + 1,
+    }
+  })
+  expect(desktopLayout.bodyStartsAfterHeader).toBe(true)
+  expect(desktopLayout.titleFitsTwoLines).toBe(true)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mobileLayout = await dialog.evaluate((element) => {
+    const header = element.querySelector('.material-detail-header') as HTMLElement
+    const body = element.querySelector('.material-detail-body') as HTMLElement
+    const headerRect = header.getBoundingClientRect()
+    const bodyRect = body.getBoundingClientRect()
+    return {
+      bodyStartsAfterHeader: bodyRect.top >= headerRect.bottom - 1,
+      bodyOverflow: body.scrollWidth - body.clientWidth,
+      dialogOverflow: element.scrollWidth - element.clientWidth,
+      headerDirection: getComputedStyle(header).flexDirection,
+    }
+  })
+  expect(mobileLayout.bodyStartsAfterHeader).toBe(true)
+  expect(mobileLayout.bodyOverflow).toBeLessThanOrEqual(2)
+  expect(mobileLayout.dialogOverflow).toBeLessThanOrEqual(2)
+  expect(mobileLayout.headerDirection).toBe('column')
 })
