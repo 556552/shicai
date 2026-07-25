@@ -542,43 +542,27 @@ function resolveMermaidTheme(): MermaidTheme {
 }
 
 function mermaidThemeVariables(theme: MermaidTheme) {
-  const fallback = theme === 'dark'
-    ? {
-        surface: '#262628',
-        secondary: '#303033',
-        text: '#f5f5f7',
-        muted: '#d1d1d6',
-        border: '#636366',
-        accent: '#0a84ff',
-      }
-    : {
-        surface: '#ffffff',
-        secondary: '#eeeef2',
-        text: '#1d1d1f',
-        muted: '#515154',
-        border: '#c7c7cc',
-        accent: '#007aff',
-      }
-  const token = (name: string, defaultValue: string) => {
+  const token = (name: string, defaultValue = '') => {
     if (typeof document === 'undefined') return defaultValue
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || defaultValue
   }
 
   return {
-    background: token('--apple-surface', fallback.surface),
+    darkMode: theme === 'dark',
+    background: token('--apple-surface'),
     fontFamily: token('--apple-font', '-apple-system, BlinkMacSystemFont, sans-serif'),
-    lineColor: token('--apple-text-tertiary', fallback.muted),
-    mainBkg: token('--apple-surface-secondary', fallback.secondary),
-    nodeBorder: token('--apple-separator-strong', fallback.border),
-    primaryBorderColor: token('--apple-separator-strong', fallback.border),
-    primaryColor: token('--apple-surface-secondary', fallback.secondary),
-    primaryTextColor: token('--apple-text', fallback.text),
-    secondaryBorderColor: token('--apple-accent', fallback.accent),
-    secondaryColor: token('--apple-action-soft', fallback.secondary),
-    secondaryTextColor: token('--apple-text', fallback.text),
-    tertiaryBorderColor: token('--apple-separator', fallback.border),
-    tertiaryColor: token('--apple-bg-elevated', fallback.surface),
-    tertiaryTextColor: token('--apple-text-secondary', fallback.muted),
+    lineColor: token('--apple-text-tertiary'),
+    mainBkg: token('--apple-surface-secondary'),
+    nodeBorder: token('--apple-separator-strong'),
+    primaryBorderColor: token('--apple-separator-strong'),
+    primaryColor: token('--apple-surface-secondary'),
+    primaryTextColor: token('--apple-text'),
+    secondaryBorderColor: token('--apple-accent'),
+    secondaryColor: token('--apple-action-soft'),
+    secondaryTextColor: token('--apple-text'),
+    tertiaryBorderColor: token('--apple-separator'),
+    tertiaryColor: token('--apple-bg-elevated'),
+    tertiaryTextColor: token('--apple-text-secondary'),
   }
 }
 
