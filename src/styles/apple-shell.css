@@ -165,7 +165,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   backdrop-filter: blur(22px) saturate(1.45);
 }
 
-.quote-widget > svg,
+.quote-widget-icon,
 .quote-widget > .native-icon-action {
   flex: 0 0 auto;
 }
@@ -174,6 +174,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   width: 100%;
   min-width: 0;
   flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
 }
 
 .quote-widget-detail-anchor,
@@ -205,15 +209,35 @@ html[data-desktop-platform='macos'] .app-toolbar {
   cursor: pointer;
   font: inherit;
   text-align: left;
+  transition:
+    background var(--apple-motion-fast) var(--apple-ease),
+    transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .quote-click-target:disabled {
   cursor: default;
 }
 
+.quote-click-target:hover:not(:disabled) {
+  background: var(--apple-control-hover);
+}
+
+.quote-click-target:active:not(:disabled) {
+  background: var(--apple-control-active);
+  transform: scale(0.995);
+}
+
 .quote-click-target:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
+  box-shadow: var(--apple-focus-ring);
+}
+
+.quote-widget-icon {
+  color: var(--apple-accent);
+}
+
+.quote-widget-content {
+  min-width: 0;
 }
 
 .quote-widget-body span,
@@ -258,9 +282,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .quote-widget-compact .quote-widget-meta,
-.quote-widget-compact > svg,
+.quote-widget-compact .quote-widget-icon,
 .quote-widget-compact .quote-widget-copy {
   display: none;
+}
+
+.quote-widget-compact .quote-widget-body {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
 }
 
 .quote-widget-compact {
@@ -300,7 +329,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   background: transparent;
 }
 
-.quote-widget > svg,
+.quote-widget-icon,
 .image-drop-zone > svg,
 .display-card-tools button,
 .result-expand-button,

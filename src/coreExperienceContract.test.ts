@@ -65,6 +65,7 @@ describe('core experience contract', () => {
     expect(appSource).not.toContain('className="quote-manager-overlay"')
     expect(commandPaletteDialogSource).toContain('export function CommandPaletteDialog')
     expect(quoteManagerDialogSource).toContain('export function QuoteManagerDialog')
+    expect(quoteSpotlightSource).toContain('data-quote-action="detail"')
     expect(quoteSpotlightSource).toContain('data-quote-action="refresh"')
     expect(quoteSpotlightSource).toContain('data-quote-action="manage"')
   })

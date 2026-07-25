@@ -169,8 +169,13 @@
     overflow: visible;
   }
 
-  .topbar .quote-widget > svg {
+  .topbar .quote-widget-icon {
     display: none;
+  }
+
+  .topbar .quote-widget-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
   }
 
   .topbar-actions {

@@ -102,7 +102,6 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
       data-empty={currentQuote ? undefined : 'true'}
       data-mode={mode}
     >
-      <Quote size={18} aria-hidden="true" />
       <span
         className="quote-widget-detail-anchor"
         ref={detailRootRef}
@@ -117,14 +116,22 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
             <NativeButton
               type="button"
               className="quote-widget-body quote-click-target"
+              data-quote-action="detail"
               title={currentQuote ? '查看完整语录' : '打开语录详情'}
+              aria-haspopup="dialog"
               aria-expanded={detailOpen}
-              onClick={() => void openDetails()}
+              onClick={() => {
+                if (detailOpen) setDetailOpen(false)
+                else void openDetails()
+              }}
             >
-              <span className="quote-widget-meta">
-                <small>{groupLabel}</small><em>{quoteSpotlightModeLabel(mode)}</em>
+              <Quote className="quote-widget-icon" size={18} aria-hidden="true" />
+              <span className="quote-widget-content">
+                <span className="quote-widget-meta">
+                  <small>{groupLabel}</small><em>{quoteSpotlightModeLabel(mode)}</em>
+                </span>
+                <strong>{currentQuote?.value ?? '让这里出现一句话'}</strong>
               </span>
-              <strong>{currentQuote?.value ?? '让这里出现一句话'}</strong>
             </NativeButton>
           )}
         >
@@ -156,8 +163,12 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
         data-quote-action="manage"
         title="语录选项"
         aria-label="语录选项"
+        aria-haspopup="dialog"
         aria-expanded={detailOpen}
-        onClick={() => void openDetails()}
+        onClick={() => {
+          if (detailOpen) setDetailOpen(false)
+          else void openDetails()
+        }}
       >
         <MoreHorizontal size={18} />
       </NativeButton>

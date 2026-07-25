@@ -295,6 +295,45 @@ async function openApp(page: Page, data = appData()) {
 }
 
 test.describe('native visual acceptance', () => {
+  test('topbar quote restores its complete click and keyboard workflow', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openApp(page)
+
+    const quote = page.getByRole('region', { name: '顶栏语录' })
+    const detailTrigger = quote.locator('[data-quote-action="detail"]')
+    await expect(detailTrigger).toBeVisible()
+    await expect(detailTrigger.locator('.quote-widget-icon')).toBeVisible()
+
+    await detailTrigger.click()
+    const detail = quote.getByRole('dialog', { name: '语录详情' })
+    await expect(detail).toBeVisible()
+    await expect(detail.getByText('先模仿系统，再抽象成产品自己的语言。', { exact: true })).toBeVisible()
+    await detail.getByRole('button', { name: '关闭语录详情' }).click()
+    await expect(detail).toBeHidden()
+
+    await quote.getByRole('button', { name: '语录选项' }).click()
+    await expect(detail).toBeVisible()
+    await detail.getByRole('button', { name: '关闭语录详情' }).click()
+
+    await quote.getByRole('button', { name: '复制当前语录' }).click()
+    await expect(quote.getByRole('button', { name: '已复制当前语录' })).toBeVisible()
+    await quote.getByRole('button', { name: '下一条语录' }).click()
+    await expect(quote).toHaveAttribute('data-mode', 'random')
+
+    await detailTrigger.focus()
+    await detailTrigger.press('Enter')
+    await expect(detail).toBeVisible()
+    await detail.getByRole('button', { name: '管理语录库' }).click()
+    const manager = page.getByRole('dialog', { name: '随机语录管理' })
+    await expect(manager).toBeVisible()
+    await manager.getByRole('button', { name: '关闭' }).click()
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(detailTrigger.locator('.quote-widget-icon')).toBeHidden()
+    await detailTrigger.click()
+    await expect(page.locator('.quote-detail-sheet')).toBeVisible()
+  })
+
   test('long initial loading failures keep their recovery action reachable', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 })
     const failure = `载入失败：${'网络网关返回了无法识别的诊断信息，'.repeat(24)}https://example.invalid/${'unbroken-path-'.repeat(18)}`
