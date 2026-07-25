@@ -1879,7 +1879,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
+  grid-template-columns: minmax(220px, var(--material-category-sidebar-width, 260px)) minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -1893,11 +1893,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .material-category-sidebar {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
   overflow: hidden;
-  padding: 8px 16px 8px 0;
+  padding: 8px 12px 8px 0;
   border-right: 1px solid var(--apple-separator);
 }
 
@@ -1937,17 +1938,18 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 0;
   display: grid;
   align-content: start;
-  gap: 5px;
+  gap: 6px;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
-.material-category-row {
+.material-category-scope-list {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px;
+  gap: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--apple-separator);
 }
 
 .material-category-button {
@@ -1955,7 +1957,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: var(--apple-control-height);
   justify-content: space-between;
   gap: 8px;
-  padding: 7px 9px;
+  padding: 3px 8px;
   border: 1px solid transparent;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
@@ -1970,14 +1972,21 @@ html[data-desktop-platform='macos'] .app-toolbar {
   white-space: nowrap;
 }
 
-.material-category-button:hover,
-.material-category-button.active {
+.material-category-button:hover {
   border-color: transparent;
-  background: var(--apple-selection-soft);
+  background: var(--apple-control);
 }
 
 .material-category-button.active {
   color: var(--apple-selected);
+  font-weight: var(--apple-weight-semibold);
+  background: var(--apple-selection-soft);
+}
+
+.material-category-section-label {
+  padding: 1px 7px 0;
+  color: var(--apple-text-tertiary);
+  font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -2139,18 +2148,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .material-library-card.selected .material-library-selection-indicator {
   border-color: var(--semantic-module-materials);
   background: var(--semantic-module-materials);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .material-category-actions {
-    opacity: 0;
-    transition: opacity var(--apple-motion-fast) var(--apple-ease);
-  }
-
-  .material-category-row:hover .material-category-actions,
-  .material-category-row:focus-within .material-category-actions {
-    opacity: 1;
-  }
 }
 
 .material-library-card-copy {

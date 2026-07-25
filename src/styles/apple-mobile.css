@@ -1185,22 +1185,20 @@
   }
 
   .material-category-list {
-    display: flex;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding-bottom: 2px;
-    scroll-snap-type: x proximity;
-    scrollbar-width: none;
+    max-height: 176px;
+    display: grid;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 0 2px 2px 0;
+    scrollbar-width: thin;
   }
 
-  .material-category-list::-webkit-scrollbar {
+  .material-category-scope-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .material-category-resizer {
     display: none;
-  }
-
-  .material-category-list > .material-category-button,
-  .material-category-row {
-    flex: 0 0 min(220px, 72vw);
-    scroll-snap-align: start;
   }
 
   .material-library-batch-bar strong {

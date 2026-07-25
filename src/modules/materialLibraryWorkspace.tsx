@@ -1,5 +1,14 @@
-import { Check, ChevronDown, ChevronRight, ImagePlus, Layers, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
-import { type MouseEvent, useMemo, useRef, useState } from 'react'
+import { Check, ImagePlus, Layers, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import '../styles/apple-category-outline.css'
 import '../styles/apple-material-category-tree.css'
 import {
   categoryIdForNewGroup,
@@ -11,6 +20,7 @@ import {
   type MaterialCategoryFilter,
 } from '../materialLibraryCategories'
 import {
+  CategoryOutline,
   NativeButton,
   NativeEmptyState,
   NativeMenu,
@@ -24,6 +34,13 @@ import {
   resolveMaterialCategoryParentPreference,
   writeMaterialCategoryParentPreference,
 } from './materialCategoryCreationPreference'
+import {
+  MATERIAL_CATEGORY_SIDEBAR_DEFAULT_WIDTH,
+  MATERIAL_CATEGORY_SIDEBAR_MAX_WIDTH,
+  MATERIAL_CATEGORY_SIDEBAR_MIN_WIDTH,
+  clampMaterialCategorySidebarWidth,
+} from './materialCategoryOutlinePreference'
+import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
 export type MaterialLibraryWorkspaceProps = {
@@ -81,7 +98,6 @@ export function MaterialLibraryWorkspace({
   const [creatingCategory, setCreatingCategory] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState<MaterialCategoryFilter>('all')
   const [includeDescendants, setIncludeDescendants] = useState(true)
-  const [collapsedCategoryIds, setCollapsedCategoryIds] = useState<Set<number>>(() => new Set())
   const [organizing, setOrganizing] = useState(false)
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<number>>(() => new Set())
   const [categoryAssignment, setCategoryAssignment] = useState('')
@@ -93,6 +109,9 @@ export function MaterialLibraryWorkspace({
   const newCategoryNameRef = useRef<HTMLInputElement | null>(null)
   const createGroupTriggerRef = useRef<HTMLButtonElement | null>(null)
   const createCategoryTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const sidebarResizeRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null)
+  const outlinePreference = useMaterialCategoryOutlinePreference(dbConfig, 'library', categories)
+  const sidebarWidth = outlinePreference.sidebarWidth
   const rememberedCategoryParent = readMaterialCategoryParentPreference(dbConfig)
   const [pagination, setPagination] = useState({ key: `all:${pageSize}`, count: pageSize })
   const effectiveCategoryFilter = typeof categoryFilter === 'number' && !categories.some((category) => category.id === categoryFilter)
@@ -113,13 +132,9 @@ export function MaterialLibraryWorkspace({
     && categories.some((category) => category.id === newCategoryParentId)
     ? newCategoryParentId
     : null
-  const expandedCategoryIds = useMemo(
-    () => new Set(categories.filter((category) => !collapsedCategoryIds.has(category.id)).map((category) => category.id)),
-    [categories, collapsedCategoryIds],
-  )
-  const categoryRows = useMemo(
-    () => visibleMaterialCategoryRows(categories, expandedCategoryIds),
-    [categories, expandedCategoryIds],
+  const allCategoryRows = useMemo(
+    () => visibleMaterialCategoryRows(categories, new Set(categories.map((category) => category.id))),
+    [categories],
   )
   const unclassifiedCount = useMemo(
     () => groups.filter((group) => group.categoryId == null).length,
@@ -181,17 +196,7 @@ export function MaterialLibraryWorkspace({
     writeMaterialCategoryParentPreference(dbConfig, parentId, categories)
     setNewCategoryName('')
     setNewCategoryParentId(parentId)
-    const expandedAncestors = new Set<number>()
-    let ancestorId = parentId
-    while (ancestorId !== null && !expandedAncestors.has(ancestorId)) {
-      expandedAncestors.add(ancestorId)
-      ancestorId = categories.find((category) => category.id === ancestorId)?.parentId ?? null
-    }
-    setCollapsedCategoryIds((current) => {
-      const next = new Set(current)
-      expandedAncestors.forEach((id) => next.delete(id))
-      return next
-    })
+    outlinePreference.revealCategory(parentId)
     showCategory(categoryId)
     window.requestAnimationFrame(() => newCategoryNameRef.current?.focus())
   }
@@ -212,17 +217,53 @@ export function MaterialLibraryWorkspace({
   }
 
   function toggleCategory(category: MaterialCategory) {
-    const willCollapse = !collapsedCategoryIds.has(category.id)
+    const willCollapse = !outlinePreference.collapsedCategoryIds.has(category.id)
     if (willCollapse && typeof effectiveCategoryFilter === 'number' && effectiveCategoryFilter !== category.id) {
       const descendants = materialCategoryDescendantIds(categories, category.id)
       if (descendants.has(effectiveCategoryFilter)) showCategory(category.id)
     }
-    setCollapsedCategoryIds((current) => {
-      const next = new Set(current)
-      if (next.has(category.id)) next.delete(category.id)
-      else next.add(category.id)
-      return next
-    })
+    outlinePreference.toggleCategory(category)
+  }
+
+  function previewSidebarWidth(value: number) {
+    outlinePreference.setSidebarWidth(clampMaterialCategorySidebarWidth(value))
+  }
+
+  function beginSidebarResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    sidebarResizeRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWidth: sidebarWidth,
+    }
+  }
+
+  function moveSidebarResize(event: ReactPointerEvent<HTMLDivElement>) {
+    const resize = sidebarResizeRef.current
+    if (!resize || resize.pointerId !== event.pointerId) return
+    const direction = document.documentElement.dir === 'rtl' ? -1 : 1
+    previewSidebarWidth(resize.startWidth + ((event.clientX - resize.startX) * direction))
+  }
+
+  function finishSidebarResize(event: ReactPointerEvent<HTMLDivElement>) {
+    const resize = sidebarResizeRef.current
+    if (!resize || resize.pointerId !== event.pointerId) return
+    sidebarResizeRef.current = null
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+  }
+
+  function resizeSidebarWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const direction = document.documentElement.dir === 'rtl' ? -1 : 1
+    const value = event.key === 'Home'
+      ? MATERIAL_CATEGORY_SIDEBAR_MIN_WIDTH
+      : event.key === 'End'
+        ? MATERIAL_CATEGORY_SIDEBAR_MAX_WIDTH
+        : sidebarWidth + (event.key === 'ArrowRight' ? 12 * direction : -12 * direction)
+    previewSidebarWidth(value)
   }
 
   async function moveCategoryBy(category: MaterialCategory, direction: -1 | 1) {
@@ -362,7 +403,10 @@ export function MaterialLibraryWorkspace({
         ] }}
       />
 
-      <div className="material-library-browser">
+      <div
+        className="material-library-browser"
+        style={{ '--material-category-sidebar-width': `${sidebarWidth}px` } as CSSProperties}
+      >
         <aside className="material-category-sidebar" aria-label="素材库大类">
           <div className="material-category-heading">
             <strong>大类</strong>
@@ -428,88 +472,117 @@ export function MaterialLibraryWorkspace({
             </div>
           ) : null}
           <div className="material-category-list">
-            <CategoryButton
-              active={effectiveCategoryFilter === 'all'}
-              count={groups.length}
-              label="全部素材库"
-              onClick={() => showCategory('all')}
+            <nav className="material-category-scope-list" aria-label="素材范围">
+              <CategoryButton
+                active={effectiveCategoryFilter === 'all'}
+                count={groups.length}
+                label="全部素材库"
+                onClick={() => showCategory('all')}
+              />
+              <CategoryButton
+                active={effectiveCategoryFilter === 'unclassified'}
+                count={unclassifiedCount}
+                label="未分类"
+                onClick={() => showCategory('unclassified')}
+              />
+            </nav>
+            {categories.length ? <small className="material-category-section-label">自定义分类</small> : null}
+            <CategoryOutline
+              ariaLabel="自定义素材分类"
+              className="material-category-outline"
+              mobileRootLabel="自定义分类"
+              selectedKey={typeof effectiveCategoryFilter === 'number' ? `category:${effectiveCategoryFilter}` : null}
+              nodes={allCategoryRows.map(({ category, depth, hasChildren }) => {
+                const invalidParentIds = materialCategoryDescendantIds(categories, category.id)
+                const renaming = renamingCategoryId === category.id
+                return {
+                  key: `category:${category.id}`,
+                  parentKey: category.parentId == null ? null : `category:${category.parentId}`,
+                  depth,
+                  expanded: !outlinePreference.collapsedCategoryIds.has(category.id),
+                  hasChildren,
+                  label: category.name,
+                  path: categoryPaths.get(category.id),
+                  meta: category.groupCount,
+                  content: renaming ? (
+                    <NativeTextField
+                      className="native-inline-input"
+                      value={renameCategoryValue}
+                      onChange={(event) => setRenameCategoryValue(event.target.value)}
+                      onKeyDown={(event) => {
+                        event.stopPropagation()
+                        if (event.key === 'Enter') void saveCategoryName()
+                        if (event.key === 'Escape') setRenamingCategoryId(null)
+                      }}
+                      aria-label={`重命名大类 ${category.name}`}
+                      autoFocus
+                    />
+                  ) : undefined,
+                  actions: organizing ? (
+                    <span className="material-category-actions">
+                      {renaming ? (
+                        <>
+                          <NativeButton className="native-icon-action compact" type="button" title="保存大类名称" onClick={saveCategoryName} disabled={busy}>
+                            <Check size={14} />
+                          </NativeButton>
+                          <NativeButton className="native-icon-action compact" type="button" title="取消" onClick={() => setRenamingCategoryId(null)} disabled={busy}>
+                            <X size={14} />
+                          </NativeButton>
+                        </>
+                      ) : (
+                        <NativeMenu
+                          className="material-category-action-menu"
+                          value=""
+                          onChange={(event) => void handleCategoryAction(category, event.target.value)}
+                          aria-label={`管理分类 ${category.name}`}
+                          title="分类操作"
+                          disabled={busy}
+                        >
+                          <option value="">•••</option>
+                          <option value="child">新建子分类</option>
+                          <option value="up">上移</option>
+                          <option value="down">下移</option>
+                          <option value="rename">重命名</option>
+                          <optgroup label="移动到父分类">
+                            <option value="parent:root" disabled={category.parentId == null}>根分类</option>
+                            {categories.filter((entry) => !invalidParentIds.has(entry.id)).map((entry) => (
+                              <option value={`parent:${entry.id}`} key={entry.id} disabled={category.parentId === entry.id}>{materialCategoryPath(categories, entry.id)}</option>
+                            ))}
+                          </optgroup>
+                          <option value="delete">删除分类</option>
+                        </NativeMenu>
+                      )}
+                    </span>
+                  ) : undefined,
+                }
+              })}
+              onSelect={(key) => showCategory(Number(key.slice('category:'.length)))}
+              onToggle={(key) => {
+                const category = categories.find((entry) => entry.id === Number(key.slice('category:'.length)))
+                if (category) toggleCategory(category)
+              }}
             />
-            <CategoryButton
-              active={effectiveCategoryFilter === 'unclassified'}
-              count={unclassifiedCount}
-              label="未分类"
-              onClick={() => showCategory('unclassified')}
-            />
-            {categoryRows.map(({ category, depth, hasChildren }) => {
-              const invalidParentIds = materialCategoryDescendantIds(categories, category.id)
-              return <div className="material-category-row material-category-tree-row" style={{ paddingInlineStart: `${Math.min(depth, 12) * 14}px` }} key={category.id}>
-                <NativeButton
-                  className="native-icon-action compact material-category-disclosure"
-                  type="button"
-                  title={hasChildren ? (expandedCategoryIds.has(category.id) ? '折叠子分类' : '展开子分类') : '没有子分类'}
-                  aria-label={hasChildren ? (expandedCategoryIds.has(category.id) ? `折叠 ${category.name}` : `展开 ${category.name}`) : `${category.name} 没有子分类`}
-                  onClick={() => toggleCategory(category)}
-                  disabled={!hasChildren}
-                >
-                  {hasChildren ? (expandedCategoryIds.has(category.id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />) : null}
-                </NativeButton>
-                {renamingCategoryId === category.id ? (
-                  <NativeTextField
-                    className="native-inline-input"
-                    value={renameCategoryValue}
-                    onChange={(event) => setRenameCategoryValue(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') void saveCategoryName()
-                      if (event.key === 'Escape') setRenamingCategoryId(null)
-                    }}
-                    aria-label={`重命名大类 ${category.name}`}
-                    autoFocus
-                  />
-                ) : (
-                  <CategoryButton
-                    active={effectiveCategoryFilter === category.id}
-                    count={category.groupCount}
-                    label={category.name}
-                    onClick={() => showCategory(category.id)}
-                  />
-                )}
-                {organizing ? <div className="material-category-actions">
-                  {renamingCategoryId === category.id ? (
-                    <>
-                      <NativeButton className="native-icon-action compact" type="button" title="保存大类名称" onClick={saveCategoryName} disabled={busy}>
-                        <Check size={14} />
-                      </NativeButton>
-                      <NativeButton className="native-icon-action compact" type="button" title="取消" onClick={() => setRenamingCategoryId(null)} disabled={busy}>
-                        <X size={14} />
-                      </NativeButton>
-                    </>
-                  ) : (
-                    <NativeMenu
-                      className="material-category-action-menu"
-                      value=""
-                      onChange={(event) => void handleCategoryAction(category, event.target.value)}
-                      aria-label={`管理分类 ${category.name}`}
-                      title="分类操作"
-                      disabled={busy}
-                    >
-                      <option value="">操作</option>
-                      <option value="child">新建子分类</option>
-                      <option value="up">上移</option>
-                      <option value="down">下移</option>
-                      <option value="rename">重命名</option>
-                      <optgroup label="移动到父分类">
-                        <option value="parent:root" disabled={category.parentId == null}>根分类</option>
-                        {categories.filter((entry) => !invalidParentIds.has(entry.id)).map((entry) => (
-                          <option value={`parent:${entry.id}`} key={entry.id} disabled={category.parentId === entry.id}>{materialCategoryPath(categories, entry.id)}</option>
-                        ))}
-                      </optgroup>
-                      <option value="delete">删除分类</option>
-                    </NativeMenu>
-                  )}
-                </div> : null}
-              </div>
-            })}
           </div>
+          <div
+            className="material-category-resizer"
+            role="separator"
+            aria-label="调整分类栏宽度"
+            aria-orientation="vertical"
+            aria-valuemin={MATERIAL_CATEGORY_SIDEBAR_MIN_WIDTH}
+            aria-valuemax={MATERIAL_CATEGORY_SIDEBAR_MAX_WIDTH}
+            aria-valuenow={sidebarWidth}
+            tabIndex={0}
+            title="拖动调整分类栏宽度，双击恢复默认宽度"
+            onDoubleClick={() => {
+              previewSidebarWidth(MATERIAL_CATEGORY_SIDEBAR_DEFAULT_WIDTH)
+              outlinePreference.setSidebarWidth(MATERIAL_CATEGORY_SIDEBAR_DEFAULT_WIDTH)
+            }}
+            onKeyDown={resizeSidebarWithKeyboard}
+            onPointerCancel={finishSidebarResize}
+            onPointerDown={beginSidebarResize}
+            onPointerMove={moveSidebarResize}
+            onPointerUp={finishSidebarResize}
+          />
         </aside>
 
         <div className={showOnboarding ? 'material-library-catalog onboarding-visible' : 'material-library-catalog'}>

@@ -7,6 +7,8 @@ export {
   MobileTabBar,
   Workspace,
 } from './AppShell'
+export { CategoryOutline, type CategoryOutlineProps } from './CategoryOutline'
+export type { CategoryOutlineNode } from './categoryOutlineModel'
 export { NativeButton, type NativeButtonProps, type NativeButtonVariant } from './NativeButton'
 export { NativeCheckbox, type NativeCheckboxProps } from './NativeCheckbox'
 export { DialogPortal, type DialogPortalProps } from './DialogPortal'

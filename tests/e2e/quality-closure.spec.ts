@@ -40,6 +40,7 @@ function appData() {
     categories: [{
       id: 1,
       name: '核心素材',
+      parentId: null as number | null,
       sortOrder: 0,
       groupCount: 1,
       itemCount: 1,
@@ -295,6 +296,93 @@ test('generation source picker supports whole categories across desktop and mobi
   }
 })
 
+test('arbitrary-depth category outlines remain navigable and selectable', async ({ page }, testInfo) => {
+  const data = appData()
+  data.categories = Array.from({ length: 12 }, (_, index) => ({
+    ...data.categories[0],
+    id: index + 1,
+    name: `层级 ${String(index + 1).padStart(2, '0')}`,
+    parentId: index ? index : null,
+    groupCount: index === 11 ? 1 : 0,
+    itemCount: index === 11 ? 1 : 0,
+  }))
+  data.groups[0].categoryId = 12
+  await page.unroute('**/api/*')
+  await mockApp(page, data)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+  const mobile = testInfo.project.name.startsWith('webkit-mobile')
+  const navigation = mobile ? page.locator('.mobile-nav') : page.locator('.workspace-module-nav')
+  await navigation.getByRole('button', { name: /素材/ }).click()
+
+  if (mobile) {
+    for (let level = 1; level < 12; level += 1) {
+      await page.getByRole('button', { name: `进入 层级 ${String(level).padStart(2, '0')} 子分类` }).click()
+    }
+    const deepest = page.locator('.material-category-outline .category-outline-mobile-select').filter({ hasText: '层级 12' })
+    await deepest.click()
+  } else {
+    const tree = page.getByRole('tree', { name: '自定义素材分类' })
+    await expect(tree.getByRole('treeitem')).toHaveCount(12)
+    await expect(tree.locator('button:disabled')).toHaveCount(0)
+    const first = tree.getByRole('treeitem').first()
+    await first.focus()
+    for (let level = 2; level <= 12; level += 1) {
+      await page.keyboard.press('ArrowRight')
+      await expect(tree.getByRole('treeitem', { name: new RegExp(`层级 ${String(level).padStart(2, '0')}`) })).toBeFocused()
+    }
+    const deepest = tree.getByRole('treeitem', { name: /层级 12/ })
+    await expect(deepest).toBeFocused()
+    await expect(deepest).toHaveAttribute('aria-level', '12')
+    await page.keyboard.press('Enter')
+    await expect(deepest).toHaveAttribute('aria-selected', 'true')
+    expect(await deepest.evaluate((element) => getComputedStyle(element).getPropertyValue('--category-outline-indent').trim())).toBe('96px')
+  }
+
+  await expect(page.locator('.material-category-scope-bar')).toContainText('层级 01 › 层级 02')
+  await expect(page.locator('.material-category-scope-bar')).toContainText('层级 12')
+
+  await navigation.getByRole('button', { name: /生成/ }).click()
+  const sourceTrigger = page.locator('.generator-source-trigger')
+  await sourceTrigger.click()
+  const dialog = page.getByRole('dialog', { name: '选择生成范围' })
+  await dialog.getByRole('radio', { name: '整个大类', exact: true }).click()
+  await dialog.getByRole('button', { name: /使用此范围/ }).click()
+  await expect(sourceTrigger).toContainText('层级 12 · 全部素材库')
+})
+
+test('material category outline remembers collapsed branches and sidebar width', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.startsWith('webkit-mobile'), 'desktop outline width behavior')
+  const data = appData()
+  data.categories.push({
+    ...data.categories[0],
+    id: 2,
+    name: '深层素材',
+    parentId: 1,
+  })
+  data.groups[0].categoryId = 2
+  await page.unroute('**/api/*')
+  await mockApp(page, data)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+  await page.locator('.workspace-module-nav').getByRole('button', { name: /素材/ }).click()
+
+  const tree = page.getByRole('tree', { name: '自定义素材分类' })
+  await expect(tree.getByRole('treeitem')).toHaveCount(2)
+  await tree.getByRole('button', { name: '折叠 核心素材' }).click()
+  await expect(tree.getByRole('treeitem')).toHaveCount(1)
+  const resizer = page.getByRole('separator', { name: '调整分类栏宽度' })
+  await resizer.focus()
+  await page.keyboard.press('End')
+  await expect(resizer).toHaveAttribute('aria-valuenow', '360')
+
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+  await page.locator('.workspace-module-nav').getByRole('button', { name: /素材/ }).click()
+  await expect(page.getByRole('tree', { name: '自定义素材分类' }).getByRole('treeitem')).toHaveCount(1)
+  await expect(page.getByRole('separator', { name: '调整分类栏宽度' })).toHaveAttribute('aria-valuenow', '360')
+})
+
 test('material cards expose a keyboard-accessible context menu', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name.startsWith('webkit-mobile'), 'desktop context menu behavior')
   await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
@@ -327,7 +415,10 @@ for (const pageCase of pages) {
     if (pageCase.id === 'generator') await expect(page.locator(pageCase.selector).locator('h1')).toHaveText('随机生成')
 
     if (pageCase.id === 'materials') {
-      await expect(page.getByRole('button', { name: '核心素材 1' })).toBeVisible()
+      const categoryEntry = testInfo.project.name.startsWith('webkit-mobile')
+        ? page.locator('.material-category-outline .category-outline-mobile-select').filter({ hasText: '核心素材' })
+        : page.getByRole('treeitem', { name: /核心素材 1/ })
+      await expect(categoryEntry).toBeVisible()
       await expect(page.locator('.material-library-card-actions').getByRole('button', { name: '打开', exact: true })).toHaveCount(0)
       await expect(page.locator('.material-library-create')).toHaveCount(0)
       await expect(page.locator('.material-category-create')).toHaveCount(0)

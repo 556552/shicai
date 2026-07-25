@@ -6308,7 +6308,6 @@ function App() {
             />
           )}
         />
-
         <ContentPane>
           {activeWorkspaceModule === 'materials' ? (
             <>
@@ -6937,6 +6936,7 @@ function App() {
                   availableCount={randomPoolRisk.availableCount}
                   busy={busy}
                   categories={data?.categories ?? []}
+                  dbConfig={data?.dbConfig ?? dbConfig}
                   description={randomCandidateSummary}
                   disabled={
                     !statusOk ||

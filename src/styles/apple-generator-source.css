@@ -31,7 +31,7 @@
 .generator-source-trigger > span,
 .generator-source-dialog header > span,
 .generator-source-dialog footer > span,
-.generator-source-dialog nav button > span,
+.generator-source-category-scope > span,
 .generator-source-group > span,
 .generator-category-scope > span {
   min-width: 0;
@@ -161,19 +161,8 @@
   background: var(--apple-surface-secondary);
 }
 
-.generator-category-tree-row {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  align-items: center;
-}
-
-.generator-source-browser nav .generator-category-disclosure {
-  width: 24px;
-  min-width: 24px;
-  min-height: 32px;
-  padding: 0;
-  justify-content: center;
+.generator-category-outline {
+  min-height: 0;
 }
 
 .generator-custom-category-actions {
@@ -197,7 +186,7 @@
   color: var(--apple-text-secondary);
 }
 
-.generator-source-browser nav button,
+.generator-source-category-scope,
 .generator-source-group,
 .generator-category-scope {
   width: 100%;
@@ -214,13 +203,13 @@
   text-align: left;
 }
 
-.generator-source-browser nav button:hover,
+.generator-source-category-scope:hover,
 .generator-source-group:hover:not(:disabled),
 .generator-category-scope:hover:not(:disabled) {
   background: var(--apple-control-hover);
 }
 
-.generator-source-browser nav button.active,
+.generator-source-category-scope.active,
 .generator-source-group.selected,
 .generator-category-scope.selected {
   color: var(--semantic-action-primary);
@@ -287,16 +276,15 @@
   }
 
   .generator-source-browser nav {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(150px, 58vw);
-    overflow-x: auto;
-    overflow-y: hidden;
+    max-height: min(250px, 38dvh);
+    overflow-x: hidden;
+    overflow-y: auto;
     border-right: 0;
     border-bottom: 1px solid var(--apple-separator);
     scrollbar-gutter: auto;
   }
 
-  .generator-source-browser nav button {
+  .generator-source-category-scope {
     min-height: 48px;
   }
 
