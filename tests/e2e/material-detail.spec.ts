@@ -6,12 +6,14 @@ const TINY_PNG =
 const NESTED_MERMAID = [
   '流程说明',
   '',
-  '````text',
+  '```text',
   '```mermaid',
   'flowchart TD',
-  '  A["开始"] --> B["完成"]',
+  '  A["用户发起更换"] --> B["读取当前数据"]',
+  '  B --> C["校验并写入历史"]',
+  '  C --> D["更新当前器材"]',
   '```',
-  '````',
+  '```',
   '',
   '## 后续内容',
   '流程图之后的正文仍应正常显示。',
@@ -351,6 +353,21 @@ test('material detail renders nested Mermaid without header overlap on desktop a
   await expect(dialog.locator('.display-mermaid.rendered')).toBeVisible()
   await expect(dialog.locator('.display-code-language', { hasText: /^text$/ })).toHaveCount(0)
   await expect(dialog.getByRole('heading', { name: '后续内容' })).toBeVisible()
+  const diagram = dialog.locator('.display-mermaid')
+  await expect(diagram.locator('.display-mermaid-svg')).toContainText('用户发起更换')
+  await expect(diagram.locator('.display-mermaid-svg')).toContainText('更新当前器材')
+  await expect(diagram.locator('foreignObject')).toHaveCount(0)
+  await expect(diagram.getByRole('toolbar', { name: '流程图浏览工具' })).toBeVisible()
+  const initialScale = Number.parseInt(await diagram.locator('.display-mermaid-scale').innerText(), 10)
+  await diagram.getByRole('button', { name: '放大流程图' }).click()
+  await expect.poll(async () => Number.parseInt(await diagram.locator('.display-mermaid-scale').innerText(), 10)).toBeGreaterThan(initialScale)
+  await diagram.getByRole('button', { name: '使流程图适应宽度' }).click()
+  await expect(diagram.getByRole('button', { name: '使流程图适应宽度' })).toHaveAttribute('aria-pressed', 'true')
+  await diagram.getByRole('button', { name: '查看 Mermaid 源码' }).click()
+  await expect(diagram.locator('.display-mermaid-source')).toBeVisible()
+  await expect(diagram.locator('.display-mermaid-source')).toContainText('flowchart TD')
+  await diagram.getByRole('button', { name: '显示流程图' }).click()
+  await expect(diagram.locator('.display-mermaid-viewport')).toBeVisible()
 
   const desktopLayout = await dialog.evaluate((element) => {
     const header = element.querySelector('.material-detail-header') as HTMLElement

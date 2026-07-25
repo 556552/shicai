@@ -1,4 +1,5 @@
-import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Code2, Minus, Network, Plus, Scan } from 'lucide-react'
+import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
@@ -10,6 +11,7 @@ import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
 import { isStandaloneMermaidSource, normalizeMathDelimiters } from './markdownUtils'
+import { NativeButton } from './ui/NativeButton'
 
 type MarkdownDisplayProps = {
   source: string
@@ -21,15 +23,28 @@ type MermaidState =
   | { key: string; status: 'rendered'; svg: string; error: string }
   | { key: string; status: 'failed'; svg: string; error: string }
 
-type MermaidTheme = 'default' | 'dark'
+type MermaidTheme = 'light' | 'dark'
+type MermaidDimensions = { width: number; height: number }
 
 const MERMAID_RENDER_CONFIG = {
   startOnLoad: false,
   securityLevel: 'strict' as const,
-  flowchart: { htmlLabels: false, useMaxWidth: true },
-  sequence: { useMaxWidth: true },
-  gantt: { useMaxWidth: true },
+  // 统一使用可净化的 SVG 文本，避免为节点标签开放 foreignObject HTML。
+  htmlLabels: false,
+  flowchart: {
+    curve: 'basis' as const,
+    nodeSpacing: 32,
+    padding: 14,
+    rankSpacing: 44,
+    useMaxWidth: false,
+  },
+  sequence: { useMaxWidth: false },
+  gantt: { useMaxWidth: false },
 }
+const MERMAID_ZOOM_MIN = 0.35
+const MERMAID_ZOOM_MAX = 2
+const MERMAID_ZOOM_STEP = 0.15
+const MERMAID_VIEWPORT_PADDING = 48
 
 const SANITIZED_GLOBAL_ATTRIBUTES = (defaultSchema.attributes?.['*'] ?? [])
   .filter((attribute) => attribute !== 'id')
@@ -92,8 +107,9 @@ export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
     code({ className, children }) {
       const language = markdownCodeLanguage(className)
       const code = markdownCodeText(children)
-      if (markdownConfig.renderMermaid && language === 'mermaid') {
-        return <MermaidDiagram source={code} />
+      const mermaidSource = markdownConfig.renderMermaid ? mermaidSourceFromCodeBlock(language, code) : ''
+      if (mermaidSource) {
+        return <MermaidDiagram source={mermaidSource} />
       }
       return <code className={className}>{children}</code>
     },
@@ -103,8 +119,11 @@ export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
       if (isValidElement(child) && child.type === MermaidDiagram) return child
       const codeBlock = markdownPreCodeBlock(child)
       if (codeBlock) {
-        if (markdownConfig.renderMermaid && codeBlock.language === 'mermaid') {
-          return <MermaidDiagram source={codeBlock.code} />
+        const mermaidSource = markdownConfig.renderMermaid
+          ? mermaidSourceFromCodeBlock(codeBlock.language, codeBlock.code)
+          : ''
+        if (mermaidSource) {
+          return <MermaidDiagram source={mermaidSource} />
         }
         return (
           <CodeBlock
@@ -140,16 +159,33 @@ export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
 }
 
 function MermaidDiagram({ source }: { source: string }) {
-  const hostRef = useRef<HTMLDivElement | null>(null)
   const reactId = useId()
   const diagramId = useMemo(() => `display-mermaid-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`, [reactId])
   const theme = useMermaidTheme()
   const renderKey = useMemo(() => [diagramId, theme, source].join('\u0000'), [diagramId, source, theme])
+  return <MermaidDiagramReader key={renderKey} diagramId={diagramId} renderKey={renderKey} source={source} theme={theme} />
+}
+
+function MermaidDiagramReader({
+  diagramId,
+  renderKey,
+  source,
+  theme,
+}: {
+  diagramId: string
+  renderKey: string
+  source: string
+  theme: MermaidTheme
+}) {
+  const hostRef = useRef<HTMLDivElement | null>(null)
+  const viewportRef = useRef<HTMLDivElement | null>(null)
   const canRenderMermaid = typeof window !== 'undefined' && typeof document !== 'undefined'
-  const [state, setState] = useState<MermaidState>({ key: '', status: 'rendering', svg: '', error: '' })
-  const activeState: MermaidState = state.key === renderKey
-    ? state
-    : { key: renderKey, status: 'rendering', svg: '', error: '' }
+  const [state, setState] = useState<MermaidState>({ key: renderKey, status: 'rendering', svg: '', error: '' })
+  const [dimensions, setDimensions] = useState<MermaidDimensions | null>(null)
+  const [scale, setScale] = useState(1)
+  const [autoFit, setAutoFit] = useState(true)
+  const [showSource, setShowSource] = useState(false)
+  const activeState = state
 
   useEffect(() => {
     if (!canRenderMermaid) return
@@ -177,11 +213,130 @@ function MermaidDiagram({ source }: { source: string }) {
     }
   }, [canRenderMermaid, diagramId, renderKey, source, theme])
 
+  useEffect(() => {
+    if (activeState.status !== 'rendered' || !hostRef.current) return
+    const frame = window.requestAnimationFrame(() => {
+      const svg = hostRef.current?.querySelector('svg')
+      if (!svg) return
+      const measured = measureMermaidSvg(svg)
+      svg.setAttribute('aria-label', '流程图')
+      svg.setAttribute('focusable', 'false')
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
+      svg.setAttribute('role', 'img')
+      setDimensions(measured)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [activeState.status, activeState.svg, showSource])
+
+  useEffect(() => {
+    if (!autoFit || !dimensions || !viewportRef.current) return
+    const viewport = viewportRef.current
+    const fit = () => setScale(fitMermaidScale(viewport.clientWidth, dimensions.width))
+    const frame = window.requestAnimationFrame(fit)
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', fit)
+      return () => {
+        window.cancelAnimationFrame(frame)
+        window.removeEventListener('resize', fit)
+      }
+    }
+    const observer = new ResizeObserver(fit)
+    observer.observe(viewport)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
+  }, [autoFit, dimensions])
+
+  const updateScale = (offset: number) => {
+    setAutoFit(false)
+    setScale((current) => clampMermaidScale(current + offset))
+  }
+  const fitDiagram = () => {
+    setAutoFit(true)
+    if (dimensions && viewportRef.current) {
+      setScale(fitMermaidScale(viewportRef.current.clientWidth, dimensions.width))
+    }
+  }
+  const handleViewportKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === '+' || event.key === '=') {
+      event.preventDefault()
+      updateScale(MERMAID_ZOOM_STEP)
+    } else if (event.key === '-') {
+      event.preventDefault()
+      updateScale(-MERMAID_ZOOM_STEP)
+    } else if (event.key === '0') {
+      event.preventDefault()
+      fitDiagram()
+    }
+  }
+  const stageStyle = dimensions
+    ? {
+        width: `${Math.ceil(dimensions.width * scale)}px`,
+        height: `${Math.ceil(dimensions.height * scale)}px`,
+      } satisfies CSSProperties
+    : undefined
+  const header = (
+    <div className="display-mermaid-header">
+      <figcaption className="display-mermaid-caption">
+        <Network size={16} aria-hidden="true" />
+        <span>流程图</span>
+        {activeState.status === 'rendered' ? (
+          <span className="display-mermaid-scale">{Math.round(scale * 100)}%</span>
+        ) : null}
+      </figcaption>
+      {activeState.status === 'rendered' ? (
+        <div className="display-mermaid-toolbar" role="toolbar" aria-label="流程图浏览工具">
+          <NativeButton
+            className="native-icon-action compact display-mermaid-action"
+            aria-label={showSource ? '显示流程图' : '查看 Mermaid 源码'}
+            aria-pressed={showSource}
+            title={showSource ? '显示流程图' : '查看源码'}
+            onClick={() => setShowSource((current) => !current)}
+          >
+            <Code2 size={15} aria-hidden="true" />
+          </NativeButton>
+          <NativeButton
+            className="native-icon-action compact display-mermaid-action"
+            aria-label="缩小流程图"
+            title="缩小"
+            disabled={showSource || scale <= MERMAID_ZOOM_MIN}
+            onClick={() => updateScale(-MERMAID_ZOOM_STEP)}
+          >
+            <Minus size={15} aria-hidden="true" />
+          </NativeButton>
+          <NativeButton
+            className="native-icon-action compact display-mermaid-action"
+            aria-label="放大流程图"
+            title="放大"
+            disabled={showSource || scale >= MERMAID_ZOOM_MAX}
+            onClick={() => updateScale(MERMAID_ZOOM_STEP)}
+          >
+            <Plus size={15} aria-hidden="true" />
+          </NativeButton>
+          <NativeButton
+            className="native-icon-action compact display-mermaid-action"
+            aria-label="使流程图适应宽度"
+            aria-pressed={autoFit}
+            title="适应宽度（快捷键 0）"
+            disabled={showSource}
+            onClick={fitDiagram}
+          >
+            <Scan size={15} aria-hidden="true" />
+          </NativeButton>
+        </div>
+      ) : null}
+    </div>
+  )
+
   if (!canRenderMermaid) {
     return (
       <figure className="display-mermaid failed">
-        <figcaption>当前环境无法渲染 Mermaid</figcaption>
-        <pre><code className="language-mermaid">{source}</code></pre>
+        {header}
+        <div className="display-mermaid-error" role="status">
+          <p>当前环境无法渲染流程图，已保留 Mermaid 源码。</p>
+          <pre><code className="language-mermaid">{source}</code></pre>
+        </div>
       </figure>
     )
   }
@@ -189,40 +344,100 @@ function MermaidDiagram({ source }: { source: string }) {
   if (activeState.status === 'failed') {
     return (
       <figure className="display-mermaid failed">
-        <figcaption>{activeState.error}</figcaption>
-        <pre><code className="language-mermaid">{source}</code></pre>
+        {header}
+        <div className="display-mermaid-error" role="alert">
+          <p>{activeState.error}</p>
+          <pre><code className="language-mermaid">{source}</code></pre>
+        </div>
       </figure>
     )
   }
 
   return (
     <figure className={`display-mermaid ${activeState.status}`}>
+      {header}
       {activeState.status === 'rendering' ? (
-        <figcaption>流程图渲染中</figcaption>
+        <div className="display-mermaid-loading" role="status" aria-live="polite">
+          <span className="display-mermaid-spinner" aria-hidden="true" />
+          正在整理流程图…
+        </div>
       ) : (
-        <div ref={hostRef} dangerouslySetInnerHTML={{ __html: activeState.svg }} />
+        <>
+          <div
+            ref={viewportRef}
+            className="display-mermaid-viewport"
+            hidden={showSource}
+            tabIndex={0}
+            aria-label="流程图画布，可滚动浏览，使用加号、减号和数字 0 调整缩放"
+            onKeyDown={handleViewportKeyDown}
+          >
+            <div className="display-mermaid-scroll-content">
+              <div className="display-mermaid-stage" style={stageStyle}>
+                <div ref={hostRef} className="display-mermaid-svg" dangerouslySetInnerHTML={{ __html: activeState.svg }} />
+              </div>
+            </div>
+          </div>
+          <pre className="display-mermaid-source" hidden={!showSource}><code className="language-mermaid">{source}</code></pre>
+        </>
       )}
     </figure>
   )
 }
 
 function normalizeNestedMarkdownFences(text: string) {
-  return String(text ?? '').replace(
-    /(^|\n)[ \t]{0,3}(`{3,}|~{3,})[ \t]*(?:text|plain|plaintext|markdown|md)[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]{0,3}\2[ \t]*(?=\r?(?:\n|$))/gi,
-    (block, prefix: string, _outerFence: string, body: string) => {
-      const lines = body.split(/\r?\n/)
-      const opening = /^[ \t]{0,3}(`{3,}|~{3,})[^\n]*$/.exec(lines[0] ?? '')
-      if (!opening || lines.length < 2) return block
-      const closing = new RegExp(`^[ \\t]{0,3}${escapeRegExp(opening[1])}[ \\t]*$`)
-      if (!closing.test(lines[lines.length - 1] ?? '')) return block
-      // 常见 AI 输出会用 text 围栏再次包住真正的 Markdown 代码块，展示前只移除冗余外层。
-      return `${prefix}${body}`
-    },
-  )
+  const value = String(text ?? '')
+  const newline = value.includes('\r\n') ? '\r\n' : '\n'
+  const lines = value.split(/\r?\n/)
+  const normalized: string[] = []
+
+  for (let index = 0; index < lines.length;) {
+    const outerOpening = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*(?:text|plain|plaintext|markdown|md)[ \t]*$/i.exec(lines[index] ?? '')
+    if (!outerOpening) {
+      normalized.push(lines[index])
+      index += 1
+      continue
+    }
+
+    let innerOpeningIndex = index + 1
+    while (innerOpeningIndex < lines.length && !lines[innerOpeningIndex].trim()) innerOpeningIndex += 1
+    const innerOpening = /^[ \t]{0,3}(`{3,}|~{3,})[^\r\n]*$/.exec(lines[innerOpeningIndex] ?? '')
+    const innerClosingIndex = innerOpening
+      ? findClosingFence(lines, innerOpeningIndex + 1, innerOpening[1])
+      : -1
+    let outerClosingIndex = innerClosingIndex + 1
+    while (outerClosingIndex > 0 && outerClosingIndex < lines.length && !lines[outerClosingIndex].trim()) outerClosingIndex += 1
+
+    if (
+      innerOpening &&
+      innerClosingIndex >= 0 &&
+      outerClosingIndex < lines.length &&
+      isClosingFence(lines[outerClosingIndex], outerOpening[1])
+    ) {
+      // AI 常用等长围栏把 Mermaid/代码再次包进 text；先去掉外壳，避免 CommonMark 提前闭合。
+      normalized.push(...lines.slice(index + 1, outerClosingIndex))
+      index = outerClosingIndex + 1
+      continue
+    }
+
+    normalized.push(lines[index])
+    index += 1
+  }
+
+  return normalized.join(newline)
 }
 
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+function findClosingFence(lines: string[], start: number, openingFence: string) {
+  for (let index = start; index < lines.length; index += 1) {
+    if (isClosingFence(lines[index], openingFence)) return index
+  }
+  return -1
+}
+
+function isClosingFence(line: string, openingFence: string) {
+  const marker = openingFence[0]
+  const candidate = /^[ \t]{0,3}(`+|~+)[ \t]*$/.exec(line)?.[1] ?? ''
+  return candidate.length >= openingFence.length &&
+    candidate.split('').every((character) => character === marker)
 }
 
 function safeMarkdownUrl(value: string, key = 'href', node?: { tagName?: string }) {
@@ -245,7 +460,10 @@ function markdownCodeLanguage(className: string | undefined) {
 }
 
 function markdownCodeText(children: unknown) {
-  return Children.toArray(children as ReactNode).map((child) => String(child)).join('').replace(/\n$/, '')
+  return Children.toArray(children as ReactNode)
+    .map((child) => typeof child === 'string' || typeof child === 'number' ? String(child) : '')
+    .join('')
+    .replace(/\n$/, '')
 }
 
 function markdownPreCodeBlock(child: ReactNode) {
@@ -256,16 +474,31 @@ function markdownPreCodeBlock(child: ReactNode) {
   }
 }
 
+function mermaidSourceFromCodeBlock(language: string, code: string) {
+  if (language === 'mermaid' || language === 'mmd') return code.trim()
+  if (!['md', 'markdown', 'plain', 'plaintext', 'text'].includes(language)) return ''
+  const nested = /^[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*(?:mermaid|mmd)[ \t]*\r?\n([\s\S]*?)(?:\r?\n[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*)?$/.exec(code)
+  const candidate = nested?.[1]?.trim() ?? ''
+  return candidate && isStandaloneMermaidSource(candidate) ? candidate : ''
+}
+
 function useMermaidTheme(): MermaidTheme {
-  const [theme, setTheme] = useState<MermaidTheme>(() => prefersDarkColorScheme() ? 'dark' : 'default')
+  const [theme, setTheme] = useState<MermaidTheme>(resolveMermaidTheme)
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const query = window.matchMedia('(prefers-color-scheme: dark)')
-    const updateTheme = () => setTheme(query.matches ? 'dark' : 'default')
+    if (typeof window === 'undefined' || typeof document === 'undefined') return
+    const query = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)')
+      : null
+    const updateTheme = () => setTheme(resolveMermaidTheme())
+    const observer = new MutationObserver(updateTheme)
     updateTheme()
-    query.addEventListener('change', updateTheme)
-    return () => query.removeEventListener('change', updateTheme)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    query?.addEventListener('change', updateTheme)
+    return () => {
+      observer.disconnect()
+      query?.removeEventListener('change', updateTheme)
+    }
   }, [])
 
   return theme
@@ -283,7 +516,11 @@ async function renderMermaidSvg(id: string, source: string, theme: MermaidTheme)
     import('mermaid'),
     import('dompurify'),
   ])
-  mermaid.initialize({ ...MERMAID_RENDER_CONFIG, theme })
+  mermaid.initialize({
+    ...MERMAID_RENDER_CONFIG,
+    theme: 'base',
+    themeVariables: mermaidThemeVariables(theme),
+  })
   const result = await mermaid.render(id, source)
   return DOMPurify.sanitize(result.svg, {
     USE_PROFILES: { svg: true, svgFilters: true },
@@ -292,8 +529,81 @@ async function renderMermaidSvg(id: string, source: string, theme: MermaidTheme)
   })
 }
 
-function prefersDarkColorScheme() {
+function resolveMermaidTheme(): MermaidTheme {
+  if (typeof document !== 'undefined') {
+    const explicitTheme = document.documentElement.dataset.theme
+    if (explicitTheme === 'dark' || explicitTheme === 'light') return explicitTheme
+  }
   return typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light'
+}
+
+function mermaidThemeVariables(theme: MermaidTheme) {
+  const fallback = theme === 'dark'
+    ? {
+        surface: '#262628',
+        secondary: '#303033',
+        text: '#f5f5f7',
+        muted: '#d1d1d6',
+        border: '#636366',
+        accent: '#0a84ff',
+      }
+    : {
+        surface: '#ffffff',
+        secondary: '#eeeef2',
+        text: '#1d1d1f',
+        muted: '#515154',
+        border: '#c7c7cc',
+        accent: '#007aff',
+      }
+  const token = (name: string, defaultValue: string) => {
+    if (typeof document === 'undefined') return defaultValue
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || defaultValue
+  }
+
+  return {
+    background: token('--apple-surface', fallback.surface),
+    fontFamily: token('--apple-font', '-apple-system, BlinkMacSystemFont, sans-serif'),
+    lineColor: token('--apple-text-tertiary', fallback.muted),
+    mainBkg: token('--apple-surface-secondary', fallback.secondary),
+    nodeBorder: token('--apple-separator-strong', fallback.border),
+    primaryBorderColor: token('--apple-separator-strong', fallback.border),
+    primaryColor: token('--apple-surface-secondary', fallback.secondary),
+    primaryTextColor: token('--apple-text', fallback.text),
+    secondaryBorderColor: token('--apple-accent', fallback.accent),
+    secondaryColor: token('--apple-action-soft', fallback.secondary),
+    secondaryTextColor: token('--apple-text', fallback.text),
+    tertiaryBorderColor: token('--apple-separator', fallback.border),
+    tertiaryColor: token('--apple-bg-elevated', fallback.surface),
+    tertiaryTextColor: token('--apple-text-secondary', fallback.muted),
+  }
+}
+
+function measureMermaidSvg(svg: SVGSVGElement): MermaidDimensions {
+  const viewBox = svg.viewBox?.baseVal
+  if (viewBox?.width > 0 && viewBox.height > 0) {
+    return { width: viewBox.width, height: viewBox.height }
+  }
+  const width = Number.parseFloat(svg.getAttribute('width') ?? '')
+  const height = Number.parseFloat(svg.getAttribute('height') ?? '')
+  if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
+    return { width, height }
+  }
+  const bounds = svg.getBoundingClientRect()
+  return {
+    width: Math.max(bounds.width, 320),
+    height: Math.max(bounds.height, 220),
+  }
+}
+
+function fitMermaidScale(viewportWidth: number, diagramWidth: number) {
+  const availableWidth = Math.max(viewportWidth - MERMAID_VIEWPORT_PADDING, 1)
+  return clampMermaidScale(Math.min(availableWidth / Math.max(diagramWidth, 1), 1))
+}
+
+function clampMermaidScale(scale: number) {
+  return Math.min(MERMAID_ZOOM_MAX, Math.max(MERMAID_ZOOM_MIN, Number(scale.toFixed(2))))
 }

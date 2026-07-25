@@ -799,31 +799,6 @@
   color: var(--apple-accent);
 }
 
-.display-mermaid {
-  min-width: 0;
-  margin: 0;
-  overflow: auto;
-  padding: 10px;
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-control);
-  background: var(--apple-bg-elevated);
-}
-
-.display-mermaid.rendering,
-.display-mermaid.failed figcaption {
-  color: var(--apple-text-secondary);
-}
-
-.display-mermaid > div {
-  min-width: max-content;
-}
-
-.display-mermaid svg {
-  max-width: 100%;
-  height: auto;
-  display: block;
-}
-
 .result-display-mode.native-select-field label {
   background: var(--apple-control);
 }

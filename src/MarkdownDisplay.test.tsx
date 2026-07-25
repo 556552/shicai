@@ -39,6 +39,27 @@ describe('MarkdownDisplay', () => {
     expect(html).not.toContain('display-code-language">text')
   })
 
+  it('recovers Mermaid from equal-length text fences produced by AI responses', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '说明\n\n```text\n```mermaid\nflowchart TD\n  A --> B\n```\n```\n\n## 后续内容',
+      config: { renderMermaid: true, highlightCode: false },
+    }))
+
+    expect(html).toContain('display-mermaid')
+    expect(html).not.toContain('display-code-language">text')
+    expect(html).toContain('<h2>后续内容</h2>')
+  })
+
+  it('recovers Mermaid when one fence closes both pasted wrappers', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '```text\n```mermaid\nflowchart TD\n  A --> B\n```',
+      config: { renderMermaid: true, highlightCode: false },
+    }))
+
+    expect(html).toContain('display-mermaid')
+    expect(html).not.toContain('display-code-language">text')
+  })
+
   it('unwraps alternate Markdown wrappers but preserves ordinary text code', () => {
     const nested = renderToStaticMarkup(createElement(MarkdownDisplay, {
       source: '~~~markdown\r\n```ts\r\nconst value = 1\r\n```\r\n~~~',
