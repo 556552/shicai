@@ -52,9 +52,15 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       output: {
-        // 合并首屏依赖，避免按需功能降低体积后反而增加首屏请求。
+        // 中文注释：首屏分层 chunk（性能审计 B3）——react 一年不变、命令 schema 低频变动，
+        // 与业务代码拆开后发版增量下载只剩业务 chunk，vendor/schemas 跨版本命中缓存；
+        // HTTP/2 下并行请求无额外 RTT，首屏请求数预算同步 3→5（performance-budget.json）。
         codeSplitting: {
-          groups: [{ name: 'initial-deps', tags: ['$initial'] }],
+          groups: [
+            { name: 'react-vendor', test: /node_modules\/(react|react-dom|scheduler)\//, tags: ['$initial'] },
+            { name: 'schemas', test: /shared\/commandSchemas/, tags: ['$initial'] },
+            { name: 'initial-deps', tags: ['$initial'] },
+          ],
         },
       },
     },
