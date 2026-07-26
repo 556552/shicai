@@ -1,5 +1,5 @@
 import { MoreHorizontal, Settings } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { MobileView } from './appSupport'
 import { useDialogA11y } from './dialogA11y'
 import {
@@ -12,6 +12,10 @@ import { WorkspaceIcon } from './workspaceIdentity'
 import { DialogPortal, MobileTabBar, NativeButton, NativeSheet } from '../ui/native'
 
 const MOBILE_SHEET_ROOT_SELECTORS = ['.native-sheet-overlay']
+
+// 中文注释：移动端无 hover，onPointerEnter 与点击同一时刻触发等于无预取，首点工作区仍要现场下载 chunk。
+// 这里按审计结论在挂载后空闲预取高频模块 generator/materials/history；明确排除 bazi（约 1.1MB 低频大包），避免浪费流量。
+const MOBILE_IDLE_PREFETCH_MODULES: readonly WorkspaceModule[] = ['generator', 'materials', 'history']
 
 function mobileMoreTrigger() {
   return document.querySelector<HTMLElement>('[data-mobile-tab-value="more"]')
@@ -34,6 +38,32 @@ export function MobileWorkspaceNavigation({
       ? mobileView as WorkspaceModule
       : 'more'
   const closeMore = useCallback(() => setMoreOpen(false), [])
+
+  // 中文注释：挂载后利用浏览器空闲时间依次预取高频工作区模块——一个空闲回调只预取一个，避免多个 chunk 同时抢带宽；
+  // 不支持 requestIdleCallback 的环境退化为 2000ms 定时器；用户开启省流量（saveData）时整体跳过。
+  useEffect(() => {
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+    if (connection?.saveData) return
+    const supportsIdle = typeof window.requestIdleCallback === 'function'
+    let cancelled = false
+    let idleHandle: number | undefined
+    let timerHandle: ReturnType<typeof setTimeout> | undefined
+    const schedule = (task: () => void) => {
+      if (supportsIdle) idleHandle = window.requestIdleCallback(task)
+      else timerHandle = setTimeout(task, 2000)
+    }
+    const prefetchFrom = (index: number) => {
+      if (cancelled || index >= MOBILE_IDLE_PREFETCH_MODULES.length) return
+      void preloadWorkspaceModule(MOBILE_IDLE_PREFETCH_MODULES[index])
+      schedule(() => prefetchFrom(index + 1))
+    }
+    schedule(() => prefetchFrom(0))
+    return () => {
+      cancelled = true
+      if (idleHandle !== undefined) window.cancelIdleCallback(idleHandle)
+      if (timerHandle !== undefined) clearTimeout(timerHandle)
+    }
+  }, [])
 
   useDialogA11y({
     active: moreOpen,

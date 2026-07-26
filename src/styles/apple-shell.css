@@ -923,6 +923,54 @@ html[data-desktop-platform='macos'] .app-toolbar {
   font-weight: 760;
 }
 
+/* 中文注释：「更多」分组头——视觉对齐分组标题、行为是折叠开关（macOS 侧栏分组惯例）。 */
+.module-nav-more-toggle {
+  min-height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text-secondary);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 760;
+  text-align: left;
+}
+
+.module-nav-more-toggle:hover {
+  color: var(--apple-text);
+  background: var(--apple-control);
+}
+
+.module-nav-more-toggle > small {
+  margin-left: auto;
+  color: var(--apple-text-tertiary);
+  font-size: 11px;
+  font-weight: var(--apple-weight-medium);
+}
+
+.module-nav-more-chevron {
+  flex: 0 0 auto;
+  transition: transform var(--apple-motion-fast) var(--apple-ease);
+}
+
+.module-nav-more-toggle[aria-expanded='true'] .module-nav-more-chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .module-nav-more-chevron {
+    transition: none;
+  }
+}
+
+.module-nav-more-list {
+  display: grid;
+  gap: 4px;
+}
+
 .module-nav-row {
   width: 100%;
   min-width: 0;
@@ -970,8 +1018,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .module-nav-row.active {
-  /* 中文注释：选中态用全局 accent（macOS 侧栏惯例），模块色相只保留在图标底色上。 */
-  color: var(--apple-accent);
+  /* 中文注释：选中态用 selected 语义色（macOS 侧栏惯例）——比 accent 深一档，在选中底色上满足 WCAG 4.5:1。 */
+  color: var(--apple-selected);
   background: var(--apple-selection-soft);
 }
 

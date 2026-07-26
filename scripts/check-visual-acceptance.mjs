@@ -31,6 +31,8 @@ const sources = {
   backgroundsWorkspacePage: file('src/modules/backgroundsWorkspacePage.tsx'),
   importTasksSheet: file('src/modules/importTasksSheet.tsx'),
   materialPanels: file('src/modules/materialPanels.tsx'),
+  workspaceShell: file('src/modules/workspaceShell.tsx'),
+  workspaceRegistry: file('src/modules/workspaceRegistry.ts'),
   systemSettingsDialog: optionalFile('src/modules/systemSettingsDialog.tsx'),
   nativeDialog: file('src/ui/NativeDialog.tsx'),
   nativeSheet: file('src/ui/NativeSheet.tsx'),
@@ -159,6 +161,11 @@ check('个性化页签承载背景库', workspacePageSources.includes('backgroun
 check('设置对话框个性化分段', (sources.systemSettingsDialog ?? '').includes("value: 'personalization'"), '缺少个性化分段')
 check('素材库工具栏导入任务入口', sources.materialLibraryWorkspace.includes('data-import-tasks-trigger'), '缺少导入任务 pill')
 check('导入任务 Sheet 面板', sources.importTasksSheet.includes('ImportTaskPanel') && sources.app.includes('<ImportTasksSheet'), '缺少导入任务 Sheet')
+
+// 中文注释：更深一步 IA——记忆/历法收进「更多」折叠分组：注册表统一归属、桌面侧栏折叠开关、e2e 走展开路径，防回涨。
+check('注册表驱动更多分组', includesAll(sources.workspaceRegistry, ["sidebarPlacement: 'more'", 'workspaceSidebarPlacement']), '缺少更多分组归属')
+check('侧栏更多折叠开关', includesAll(sources.workspaceShell, ['module-nav-more-toggle', 'aria-expanded', 'module-nav-more-list']), '缺少侧栏更多分组')
+check('Playwright 更多分组验收', sources.nativeVisualTest.includes('module-nav-more-toggle'), 'e2e 未覆盖更多分组展开路径')
 
 check(
   '系统设置页面覆盖',

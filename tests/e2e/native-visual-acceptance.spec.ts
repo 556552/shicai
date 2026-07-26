@@ -8,6 +8,13 @@ function workspaceModuleButton(page: Page, module: WorkspaceModuleId) {
   return page.locator(`[data-workspace-module="${module}"]`)
 }
 
+// 中文注释：记忆等低频模块收进侧栏「更多」折叠分组，未展开时按钮不在 DOM——先展开分组再进入模块。
+async function openWorkspaceModule(page: Page, module: WorkspaceModuleId) {
+  const button = workspaceModuleButton(page, module)
+  if (!(await button.count())) await page.locator('.module-nav-more-toggle').click()
+  await button.click()
+}
+
 async function openInspector(page: Page) {
   const inspector = page.locator('#workspace-inspector')
   if (!(await inspector.isVisible())) await page.getByRole('button', { name: '打开检查器', exact: true }).click()
@@ -582,7 +589,7 @@ test.describe('native visual acceptance', () => {
     expect(report).toEqual([])
 
     for (const module of ['generator', 'materials', 'history', 'memory'] as const) {
-      await workspaceModuleButton(page, module).click()
+      await openWorkspaceModule(page, module)
       await openInspector(page)
       await expect(page.locator('.module-inspector-page')).toBeVisible()
     }
@@ -656,7 +663,7 @@ test.describe('native visual acceptance', () => {
     ]
 
     for (const module of modules) {
-      await workspaceModuleButton(page, module.id).click()
+      await openWorkspaceModule(page, module.id)
       await openInspector(page)
       await expect(page.locator(module.page)).toBeVisible()
       await expect(page.locator(module.inspector)).toBeVisible()
@@ -780,7 +787,7 @@ test.describe('native visual acceptance', () => {
     await page.keyboard.press('Escape')
     await expect(historyRow).toBeFocused()
 
-    await workspaceModuleButton(page, 'memory').click()
+    await openWorkspaceModule(page, 'memory')
     await expect(page.locator('.memory-review-row').first()).toBeVisible()
     const memoryIssues = await page.evaluate(() => {
       const issues: string[] = []
@@ -1234,7 +1241,8 @@ test.describe('native visual acceptance', () => {
 
     const mobileNav = page.locator('.mobile-nav')
     await expect(mobileNav).toBeVisible()
-    await expect(mobileNav.getByRole('button')).toHaveCount(5)
+    // 中文注释：记忆随「更多」分组收纳后，Tab 栏保留生成/素材/历史/更多四个入口。
+    await expect(mobileNav.getByRole('button')).toHaveCount(4)
     await expect(mobileNav.getByRole('button', { name: '更多' })).toBeVisible()
     expect(await mobileNav.evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(1)
 
@@ -1242,8 +1250,8 @@ test.describe('native visual acceptance', () => {
     await moreTrigger.click()
     const moreSheet = page.getByRole('dialog', { name: '更多工作区' })
     await expect(moreSheet).toBeVisible()
-    // 中文注释：IA 减法后「更多」里只剩八字排盘——导入任务与背景库分别住进素材库工具栏和设置个性化。
-    await expect(moreSheet.locator('[data-mobile-more-module]')).toHaveCount(1)
+    // 中文注释：「更多」承载记忆与八字排盘——导入任务与背景库分别住进素材库工具栏和设置个性化。
+    await expect(moreSheet.locator('[data-mobile-more-module]')).toHaveCount(2)
     await page.keyboard.press('Escape')
     await expect(moreSheet).toBeHidden()
     await expect(moreTrigger).toBeFocused()
@@ -1307,7 +1315,7 @@ test.describe('native visual acceptance', () => {
 
     const nav = page.locator('.mobile-nav')
     await expect(nav).toBeVisible()
-    await expect(nav.getByRole('button')).toHaveCount(5)
+    await expect(nav.getByRole('button')).toHaveCount(4)
     const report = await page.evaluate(() => {
       const buttons = [...document.querySelectorAll<HTMLElement>('.mobile-nav button')]
       return {

@@ -1,5 +1,5 @@
-import { ArrowRight, Command, History, Layers, Quote, Save, Settings, Tags, Upload, X } from 'lucide-react'
-import type { Ref } from 'react'
+import { ArrowRight, ChevronRight, Command, History, Layers, Quote, Save, Settings, Tags, Upload, X } from 'lucide-react'
+import { useEffect, useState, type Ref } from 'react'
 import { NativeButton, NativeSearchField } from '../ui/native'
 import type { GlobalSearchKind, GlobalSearchResponse, GlobalSearchResult, SavedGlobalSearch } from './globalSearchTypes'
 import type { RecentOpenEntry } from './userExperience'
@@ -10,6 +10,7 @@ import {
   workspaceModuleDescription,
   workspaceModuleAllowed,
   workspaceModuleLabel,
+  workspaceSidebarPlacement,
   type WorkspaceModule,
 } from './workspaceRegistry'
 
@@ -80,7 +81,16 @@ export function WorkspaceNavigation({
   const hasGlobalSearchShortcuts = !globalSearchQuery.trim() && (globalSearchRecent.length > 0 || globalSearchSaved.length > 0)
   const normalizedModuleOrder = normalizeWorkspaceModuleOrder(moduleOrder)
     .filter((module) => workspaceModuleAllowed(module, permissions))
+  // 中文注释：核心叙事常驻顶层，「更多」分组默认折叠；切到组内模块时自动展开，避免选中项被藏起。
+  const primarySidebarModules = normalizedModuleOrder.filter((module) => workspaceSidebarPlacement(module) === 'primary')
+  const moreSidebarModules = normalizedModuleOrder.filter((module) => workspaceSidebarPlacement(module) === 'more')
   const effectiveActiveModule = activeModule
+  const [moreGroupExpanded, setMoreGroupExpanded] = useState(
+    () => workspaceSidebarPlacement(activeModule) === 'more',
+  )
+  useEffect(() => {
+    if (workspaceSidebarPlacement(activeModule) === 'more') setMoreGroupExpanded(true)
+  }, [activeModule])
   const visibleRecentOpenEntries = recentOpenEntries.filter(
     (entry) => entry.kind !== 'module' || entry.module !== effectiveActiveModule,
   )
@@ -219,27 +229,53 @@ export function WorkspaceNavigation({
       </div>
       <div className="module-nav-group">
         <span>工作区</span>
-        {normalizedModuleOrder.map((module) => (
-          <NativeButton
-            className={`${moduleRowClass(effectiveActiveModule, module)} module-nav-${module}`}
-            type="button"
-            aria-label={`打开工作区：${workspaceModuleLabel(module)}`}
-            aria-current={effectiveActiveModule === module ? 'page' : undefined}
-            data-workspace-module={module}
-            key={module}
-            onFocus={() => void preloadWorkspaceModule(module)}
-            onMouseEnter={() => void preloadWorkspaceModule(module)}
-            onClick={
-              () => onOpenModule(module)}
-          >
-            {workspaceModuleIcon(module)}
-            <strong>{workspaceModuleLabel(module)}</strong>
-            <small>{workspaceModuleDescription(module, moduleMetrics)}</small>
-          </NativeButton>
-        ))}
+        {primarySidebarModules.map((module) => moduleNavRow(module))}
       </div>
+      {moreSidebarModules.length ? (
+        <div className="module-nav-group module-nav-more-group">
+          <NativeButton
+            className="module-nav-more-toggle"
+            type="button"
+            aria-expanded={moreGroupExpanded}
+            // 中文注释：折叠时列表不在 DOM，aria-controls 指向不存在的 id 会触发 axe 违规——仅展开时输出。
+            aria-controls={moreGroupExpanded ? 'module-nav-more-list' : undefined}
+            aria-label={moreGroupExpanded ? '折叠更多工作区' : '展开更多工作区'}
+            onClick={() => setMoreGroupExpanded((expanded) => !expanded)}
+          >
+            <ChevronRight size={13} className="module-nav-more-chevron" aria-hidden="true" />
+            <span>更多</span>
+            {!moreGroupExpanded && memoryDueCount ? <small>{memoryDueCount} 待复习</small> : null}
+          </NativeButton>
+          {moreGroupExpanded ? (
+            <div id="module-nav-more-list" className="module-nav-more-list">
+              {moreSidebarModules.map((module) => moduleNavRow(module))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </nav>
   )
+
+  function moduleNavRow(module: WorkspaceModule) {
+    return (
+      <NativeButton
+        className={`${moduleRowClass(effectiveActiveModule, module)} module-nav-${module}`}
+        type="button"
+        aria-label={`打开工作区：${workspaceModuleLabel(module)}`}
+        aria-current={effectiveActiveModule === module ? 'page' : undefined}
+        data-workspace-module={module}
+        key={module}
+        onFocus={() => void preloadWorkspaceModule(module)}
+        onMouseEnter={() => void preloadWorkspaceModule(module)}
+        onClick={
+          () => onOpenModule(module)}
+      >
+        {workspaceModuleIcon(module)}
+        <strong>{workspaceModuleLabel(module)}</strong>
+        <small>{workspaceModuleDescription(module, moduleMetrics)}</small>
+      </NativeButton>
+    )
+  }
 }
 
 export type WorkspaceSystemButtonProps = {

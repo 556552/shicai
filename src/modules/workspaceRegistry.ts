@@ -21,6 +21,8 @@ export type WorkspaceModuleRegistration = {
   permission: WorkspacePermission
   primary: boolean
   section: string
+  /** 中文注释：侧栏归属——核心叙事（生成/素材库/历史）常驻顶层，其余收进「更多」折叠分组。 */
+  sidebarPlacement: 'primary' | 'more'
 }
 
 function metricDescription(value: number | string | undefined, suffix: string, fallback: number | string = 0) {
@@ -38,6 +40,7 @@ const registrations = [
     primary: true,
     mobile: true,
     mobilePlacement: 'primary',
+    sidebarPlacement: 'primary',
     icon: Shuffle,
     describe: (metrics) => metricDescription(metrics.random, '', '准备生成'),
     load: () => import('./generatorInspector'),
@@ -52,6 +55,7 @@ const registrations = [
     primary: true,
     mobile: true,
     mobilePlacement: 'primary',
+    sidebarPlacement: 'primary',
     icon: Layers,
     describe: (metrics) => metricDescription(metrics.materials, ' 条素材'),
     load: () => import('./materialLibraryWorkspace'),
@@ -66,6 +70,7 @@ const registrations = [
     primary: true,
     mobile: true,
     mobilePlacement: 'primary',
+    sidebarPlacement: 'primary',
     icon: History,
     describe: (metrics) => metricDescription(metrics.history, ' 条历史'),
     load: () => import('./historyPanel'),
@@ -79,7 +84,9 @@ const registrations = [
     permission: 'workspace.memory.view',
     primary: true,
     mobile: true,
-    mobilePlacement: 'primary',
+    // 中文注释：记忆随「更多」分组收纳（评审第 1 条深化）——双端一致，移动端也走更多面板。
+    mobilePlacement: 'more',
+    sidebarPlacement: 'more',
     icon: Brain,
     describe: (metrics) => metricDescription(metrics.memory, ' 待复习'),
     load: () => import('./memoryWorkspace'),
@@ -96,6 +103,7 @@ const registrations = [
     primary: true,
     mobile: true,
     mobilePlacement: 'more',
+    sidebarPlacement: 'more',
     icon: CalendarRange,
     describe: () => '未知时辰候选排盘',
     load: () => import('./baziWorkspace'),
@@ -129,6 +137,11 @@ export function registeredMobileWorkspaceModules(placement: 'primary' | 'more') 
   return WORKSPACE_MODULE_REGISTRY
     .filter((registration) => registration.mobile && registration.mobilePlacement === placement)
     .map((registration) => registration.id)
+}
+
+/** 中文注释：侧栏分组同样由注册表驱动——「更多」分组默认折叠，桌面与移动端共用同一份归属。 */
+export function workspaceSidebarPlacement(module: WorkspaceModule) {
+  return workspaceRegistration(module).sidebarPlacement
 }
 
 export function normalizeWorkspaceModuleOrder(value: unknown): WorkspaceModule[] {

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
 
 const FIXTURE_DATE = '2026-07-16 10:00:00'
 
@@ -237,6 +237,18 @@ const pages = [
   { id: 'memory', nav: /记忆/, selector: '.memory-workspace-page' },
 ] as const
 
+// 中文注释：记忆/历法收进「更多」——桌面侧栏是折叠分组（未展开时按钮不在 DOM）、移动端走更多 Sheet，统一在此展开后进入模块。
+async function openMoreWorkspaceModule(page: Page, testInfo: TestInfo, module: 'memory' | 'bazi') {
+  if (testInfo.project.name.startsWith('webkit-mobile')) {
+    await page.locator('.mobile-nav').getByRole('button', { name: '更多' }).click()
+    await page.locator(`[data-mobile-more-module="${module}"]`).click()
+  } else {
+    const button = page.locator(`[data-workspace-module="${module}"]`)
+    if (!(await button.count())) await page.locator('.module-nav-more-toggle').click()
+    await button.click()
+  }
+}
+
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.project.name === 'chromium' || testInfo.project.name === 'webkit') await page.setViewportSize({ width: 1440, height: 1000 })
   await page.addInitScript(() => {
@@ -403,13 +415,17 @@ test('material cards expose a keyboard-accessible context menu', async ({ page }
 
 for (const pageCase of pages) {
   test(`${pageCase.id} page meets accessibility and visual baseline`, async ({ page }, testInfo) => {
-    const navigation = testInfo.project.name.startsWith('webkit-mobile')
-      ? page.locator('.mobile-nav')
-      : page.locator('.workspace-module-nav')
-    const navigationName = testInfo.project.name.startsWith('webkit-mobile') && pageCase.id === 'materials'
-      ? /素材/
-      : pageCase.nav
-    await navigation.getByRole('button', { name: navigationName }).click()
+    if (pageCase.id === 'memory') {
+      await openMoreWorkspaceModule(page, testInfo, 'memory')
+    } else {
+      const navigation = testInfo.project.name.startsWith('webkit-mobile')
+        ? page.locator('.mobile-nav')
+        : page.locator('.workspace-module-nav')
+      const navigationName = testInfo.project.name.startsWith('webkit-mobile') && pageCase.id === 'materials'
+        ? /素材/
+        : pageCase.nav
+      await navigation.getByRole('button', { name: navigationName }).click()
+    }
     await expect(page.locator(pageCase.selector)).toBeVisible()
     await expect(page.locator(pageCase.selector).locator('h1')).toHaveCount(1)
     if (pageCase.id === 'generator') await expect(page.locator(pageCase.selector).locator('h1')).toHaveText('随机生成')
@@ -474,12 +490,7 @@ test('secondary surfaces keep native semantics and WCAG 2.2 AA', async ({ page }
   }
 
   // 中文注释：八字排盘仍是独立工作区，保持单一 h1 页面语义。
-  if (mobile) {
-    await page.locator('.mobile-nav').getByRole('button', { name: '更多' }).click()
-    await page.locator('[data-mobile-more-module="bazi"]').click()
-  } else {
-    await page.locator('[data-workspace-module="bazi"]').click()
-  }
+  await openMoreWorkspaceModule(page, testInfo, 'bazi')
   const baziWorkspace = page.locator('.bazi-page')
   await expect(baziWorkspace).toBeVisible()
   await expect(baziWorkspace.locator('h1')).toHaveCount(1)
@@ -547,10 +558,7 @@ test('quick theme action always changes the resolved system appearance', async (
 })
 
 test('memory onboarding creates a clear path into generation', async ({ page }, testInfo) => {
-  const navigation = testInfo.project.name.startsWith('webkit-mobile')
-    ? page.locator('.mobile-nav')
-    : page.locator('.workspace-module-nav')
-  await navigation.getByRole('button', { name: /记忆/ }).click()
+  await openMoreWorkspaceModule(page, testInfo, 'memory')
   await page.getByRole('button', { name: '开启自动加入' }).click()
   const generationAction = page.getByRole('button', { name: '去生成内容' })
   await expect(generationAction).toBeVisible()
@@ -622,7 +630,7 @@ test('performance telemetry stays opt-in and module CSS loads on demand', async 
     }
   }))
   expect(await hasBaziStyles()).toBe(false)
-  await page.locator('[data-workspace-module="bazi"]').click()
+  await openMoreWorkspaceModule(page, testInfo, 'bazi')
   await expect(page.locator('.bazi-page')).toBeVisible()
   await expect.poll(hasBaziStyles).toBe(true)
 
