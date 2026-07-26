@@ -232,6 +232,7 @@ export function parseResultForFullscreen(
   text: string,
   format: ExtendedOutputFormat,
   includeIndex = false,
+  expectedCount: number | null = null,
 ) {
   const trimmed = safeText(text).trim()
   if (!trimmed) return []
@@ -241,11 +242,26 @@ export function parseResultForFullscreen(
     if (indexedItems) return indexedItems
   }
 
+  const parts = splitResultByFormat(trimmed, format, includeIndex)
+  // 中文注释：旧纯文本历史没有 payload 序列兜底，值内出现分隔符时会被拆错；
+  // 仅当调用方给出可信数量提示（如历史 countRequested）且拆分数量不一致时做保守修复，其余场景保持原有行为。
+  const expected = normalizeExpectedCount(expectedCount)
+  if (expected && parts.length !== expected) {
+    if (expected === 1) return [stripResultIndex(trimmed, includeIndex)]
+    if (format === 'comma') {
+      const bareParts = splitResultParts(trimmed, ',', includeIndex)
+      if (bareParts.length === expected) return bareParts
+    }
+  }
+  return parts
+}
+
+function splitResultByFormat(trimmed: string, format: ExtendedOutputFormat, includeIndex: boolean) {
   if (format === 'comma') {
-    return trimmed
-      .split(',')
-      .map((part) => stripResultIndex(part.trim(), includeIndex))
-      .filter(Boolean)
+    // 中文注释：生成端固定用「, 」连接，优先按其还原，避免值内的裸逗号（如 1,2-二氯乙烷）被拆开；
+    // 文本里没有可切分的「, 」时回退为裸逗号切分，兼容手工编辑的旧文本。
+    const spacedParts = splitResultParts(trimmed, ', ', includeIndex)
+    return spacedParts.length > 1 ? spacedParts : splitResultParts(trimmed, ',', includeIndex)
   }
   if (format === 'space') {
     return trimmed
@@ -254,10 +270,7 @@ export function parseResultForFullscreen(
       .filter(Boolean)
   }
   if (format === 'tab') {
-    return trimmed
-      .split('\t')
-      .map((part) => stripResultIndex(part.trim(), includeIndex))
-      .filter(Boolean)
+    return splitResultParts(trimmed, '\t', includeIndex)
   }
 
   const lines = trimmed.split(/\r\n|\r|\n/).map((line) => line.trim()).filter(Boolean)
@@ -265,6 +278,18 @@ export function parseResultForFullscreen(
     return lines.slice(1).map((line) => line.replace(/^\d+\t/, '').replace(/\t/g, '  '))
   }
   return lines.map((line) => stripResultIndex(line.replace(/\t/g, '  '), includeIndex))
+}
+
+function splitResultParts(text: string, delimiter: string, includeIndex: boolean) {
+  return text
+    .split(delimiter)
+    .map((part) => stripResultIndex(part.trim(), includeIndex))
+    .filter(Boolean)
+}
+
+function normalizeExpectedCount(value: number | null) {
+  const count = safeNumber(value)
+  return count && count > 0 ? Math.floor(count) : null
 }
 
 function parseIndexedResult(text: string, format: ExtendedOutputFormat) {

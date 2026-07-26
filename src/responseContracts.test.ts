@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import { validateCommandResponse } from './responseContracts'
+
+// 中文注释：构造满足 AppData 契约的最小响应体，深层字段由消费方规整，这里只覆盖顶层结构。
+function validAppDataBody() {
+  return {
+    dbConfig: { driver: 'sqlite' },
+    status: { ok: true, message: '' },
+    settings: {},
+    groups: [{ id: 1, name: '默认素材库' }],
+    activeGroupId: null,
+    items: [{ id: 10, groupId: 1, value: '第一' }],
+    history: [],
+    presets: [],
+    quoteGroups: [],
+    quoteItems: [],
+    memory: { summary: null, dueReviews: [], upcomingReviews: [] },
+  }
+}
+
+describe('core command response contracts', () => {
+  it('returns registered responses unchanged when the contract passes', () => {
+    const body = validAppDataBody()
+
+    expect(validateCommandResponse('load_app_data', body)).toBe(body)
+    expect(validateCommandResponse('initialize_database', body)).toBe(body)
+    expect(validateCommandResponse('save_app_settings', body)).toBe(body)
+  })
+
+  it('passes through unregistered commands without validation', () => {
+    const body = { anything: 'goes' }
+
+    expect(validateCommandResponse('save_generation_history', body)).toBe(body)
+    expect(validateCommandResponse('unknown_command', null)).toBe(null)
+  })
+
+  it('rejects malformed core responses with command, field and request id', () => {
+    expect(() => validateCommandResponse('load_app_data', null, 'req-1'))
+      .toThrowError(/load_app_data.*整体结构.*req-1/)
+    const missingItems = { ...validAppDataBody(), items: undefined }
+    expect(() => validateCommandResponse('load_app_data', missingItems)).toThrowError(/items/)
+    const badGroupEntry = { ...validAppDataBody(), groups: [{ id: 'x' }] }
+    expect(() => validateCommandResponse('load_app_data', badGroupEntry)).toThrowError(/groups/)
+    const badActiveGroup = { ...validAppDataBody(), activeGroupId: 'first' }
+    expect(() => validateCommandResponse('load_app_data', badActiveGroup)).toThrowError(/activeGroupId/)
+    const badCategories = { ...validAppDataBody(), categories: 'none' }
+    expect(() => validateCommandResponse('load_app_data', badCategories)).toThrowError(/categories/)
+  })
+
+  it('accepts optional fields when they are absent or well-formed', () => {
+    const withOptional = {
+      ...validAppDataBody(),
+      categories: [],
+      materialPage: { total: 0, limit: 200, offset: 0, hasMore: false },
+      historyPage: { total: 0, limit: 50, offset: 0, hasMore: false },
+    }
+
+    expect(validateCommandResponse('load_app_data', withOptional)).toBe(withOptional)
+  })
+})

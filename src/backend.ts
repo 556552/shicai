@@ -4,6 +4,7 @@ import {
   type BackendCommandName,
 } from './contracts/generatedCommands'
 import { validateCommandPayload } from '../shared/commandSchemas.mjs'
+import { validateCommandResponse } from './responseContracts'
 
 type Payload = Record<string, unknown>
 
@@ -171,7 +172,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
   const validatedPayload = validateCommandPayload(command, payload)
   assertBackendRequestActive(options.signal)
   if (isTauriRuntime() && NATIVE_TAURI_COMMANDS.has(command)) {
-    return invoke<T>(command, validatedPayload)
+    return validateCommandResponse(command, await invoke<T>(command, validatedPayload))
   }
   const apiBase = await resolveApiBase()
   assertBackendRequestActive(options.signal)
@@ -221,7 +222,8 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
       const responseId = response.headers.get('x-request-id') ?? body?.requestId ?? id
       throw new Error(friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, responseId))
     }
-    return body as T
+    // 中文注释：核心命令的响应结构在此做轻量校验（见 responseContracts.ts），未注册命令保持 as T 透传。
+    return validateCommandResponse(command, body as T, response.headers.get('x-request-id') ?? id)
   }
   throw new Error(friendlyErrorMessage('服务请求失败', undefined, id))
 }

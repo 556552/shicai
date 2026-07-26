@@ -7,16 +7,13 @@ import {
   FileText,
   ImagePlus,
   ListPlus,
-  Lock,
   Pencil,
   Plus,
   RefreshCw,
   Save,
-  Shuffle,
   Trash2,
   Upload,
   Undo2,
-  Unlock,
   X,
 } from 'lucide-react'
 import {
@@ -105,7 +102,7 @@ import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } 
 import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
 import { WorkspaceTopbar } from './modules/workspaceTopbar'
 import { ComplexMaterialEditorDialog } from './modules/complexMaterialEditorDialog'
-import { ResultActions } from './modules/resultActions'
+import { ResultActions, ResultDraftEditor } from './modules/resultActions'
 import { clipboardImageFiles, pasteBulkMaterial, pasteRichTextAtSelection } from './modules/materialRichPaste'
 import type { SensoryFeedbackKind } from './modules/sensoryFeedback'
 import {
@@ -1872,8 +1869,9 @@ function App() {
   })
 
   const fallbackResultItems = useMemo(
-    () => parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex),
-    [resultText, resultDisplayFormat, resultDisplayIncludeIndex],
+    // 中文注释：旧纯文本历史没有 payload 序列，resultCount 来自历史 countRequested/结果集数量，作为拆分修复的数量提示。
+    () => parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex, resultCount),
+    [resultText, resultDisplayFormat, resultDisplayIncludeIndex, resultCount],
   )
   useEffect(() => { if (resultText) void loadFullscreenPresentation().catch(() => undefined) }, [resultText])
   const complexTextSummary = useMemo(() => formatTextStats(complexText), [complexText])
@@ -4732,7 +4730,7 @@ function App() {
   }
 
   async function createMaterialLibraryFromResult() {
-    const values = parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex)
+    const values = parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex, resultCount)
       .map((value) => value.trim())
       .filter(Boolean)
     if (!values.length) {
@@ -6939,56 +6937,22 @@ function App() {
                         <span>创建素材库</span>
                       </NativeButton>
                     </div>
-                    {resultEditMode ? (
-                      <NativeTextArea
-                        className="result-text-editor"
-                        value={resultText}
-                        onChange={
-                          (event) => {
-                          const nextText = event.target.value
-                          setResultText(nextText)
-                          setResultCount(resultRows.length || parseResultForFullscreen(nextText, resultDisplayFormat, resultDisplayIncludeIndex).length)
-                        }}
-                      />
-                    ) : null}
-                    {resultEditMode && resultRows.length ? (
-                      <div className="result-row-editor">
-                        <div className="result-row-editor-actions">
-                          <NativeButton className="native-action-button" type="button" onClick={
-                            () => setAllResultRowLocks(true)}>
-                            <Lock size={16} />
-                            <span>全锁</span>
-                          </NativeButton>
-                          <NativeButton className="native-action-button" type="button" onClick={
-                            () => setAllResultRowLocks(false)}>
-                            <Unlock size={16} />
-                            <span>全解</span>
-                          </NativeButton>
-                          <NativeButton className="native-action-button" type="button" onClick={refillUnlockedResults} disabled={!statusOk || busy}>
-                            <Shuffle size={16} />
-                            <span>补抽</span>
-                          </NativeButton>
-                        </div>
-                        {resultRows.map((row, index) => (
-                          <div className={row.locked ? 'result-draft-row locked' : 'result-draft-row'} key={row.key}>
-                            <NativeButton className="native-icon-action" type="button" title={row.locked ? '解锁' : '锁定'} onClick={
-                              () => toggleResultRowLock(index)}>
-                              {row.locked ? <Lock size={16} /> : <Unlock size={16} />}
-                            </NativeButton>
-                            <span>{index + 1}</span>
-                            <NativeTextField
-                              value={row.value}
-                              onChange={
-                                (event) => editResultRowValue(index, event.target.value)}
-                            />
-                            <NativeButton className="native-icon-action" type="button" title="重抽这一条" onClick={
-                              () => void rerollResultRow(index)} disabled={!statusOk || busy || row.locked}>
-                              <RefreshCw size={16} />
-                            </NativeButton>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
+                    <ResultDraftEditor
+                      busy={busy}
+                      editMode={resultEditMode}
+                      resultText={resultText}
+                      rows={resultRows}
+                      statusOk={statusOk}
+                      onEditRowValue={editResultRowValue}
+                      onRefillUnlocked={refillUnlockedResults}
+                      onRerollRow={rerollResultRow}
+                      onResultTextChange={(nextText) => {
+                        setResultText(nextText)
+                        setResultCount(resultRows.length || parseResultForFullscreen(nextText, resultDisplayFormat, resultDisplayIncludeIndex).length)
+                      }}
+                      onSetAllRowLocks={setAllResultRowLocks}
+                      onToggleRowLock={toggleResultRowLock}
+                    />
                   </div>
                 ) : null}
 

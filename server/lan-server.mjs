@@ -117,6 +117,8 @@ const server = http.createServer(async (req, res) => {
     return
   }
   const isBookmarkSave = url.pathname === '/api/bookmark_save'
+  // 中文注释：记录当前请求对应的命令名；命令处理抛错时据此把失败也写入审计流水（见 catch 分支）。
+  let auditedCommand = ''
   res.requestId = requestIdValue
   res.corsOrigin = responseCorsOrigin(req)
   logAccess(req, res, requestIdValue, startedAtMs)
@@ -182,6 +184,7 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/download_backup_zip' && req.method === 'GET') {
       if (!requireScopedAccess(req, res, 'download_backup_zip')) return
+      auditedCommand = 'download_backup_zip'
       const backup = await withConfiguredConn((conn) => createBackupZip(conn))
       await writeBackupStatus({
         kind: 'zip',
@@ -212,6 +215,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 403, { error: '当前处于只读访问模式，恢复备份已被禁用' })
         return
       }
+      auditedCommand = 'restore_backup_zip'
       const body = await readRawBody(req, MAX_ZIP_RESTORE_BYTES)
       const result = await withConfiguredConn(async (conn) => {
         const restored = await restoreBackupZip(conn, body)
@@ -221,6 +225,8 @@ const server = http.createServer(async (req, res) => {
           data: await appData(restored.defaultGroupId),
         }
       })
+      // 中文注释：备份恢复是高风险写操作，此前成功也没有审计流水，这里与其他写命令对齐。
+      logAudit(req, 'restore_backup_zip', requestIdValue)
       sendJson(res, 200, result)
       return
     }
@@ -232,6 +238,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 404, { error: `未知接口：${command}` })
         return
       }
+      auditedCommand = command
       const accessToken = bookmarkToken || requestAccessToken(req)
       if (
         getAccessConfig()?.required &&
@@ -266,6 +273,15 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 405, { error: '不支持的请求方式' })
   } catch (error) {
     logError(error, req, requestIdValue)
+    // 中文注释：失败的写操作同样计入审计流水（status=error），过滤规则与成功路径一致；
+    // 鉴权/只读拦截发生在命令定位之前，不产生审计条目，由访问日志与失败计数覆盖。
+    if (auditedCommand) {
+      logAudit(req, auditedCommand, requestIdValue, {
+        status: 'error',
+        error: errorMessage(error),
+        httpStatus: error.statusCode ?? 400,
+      })
+    }
     sendJson(res, error.statusCode ?? 400, { error: errorMessage(error) })
   }
 })

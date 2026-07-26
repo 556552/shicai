@@ -673,17 +673,27 @@ function logError(error, req, requestIdValue) {
   })
 }
 
-function logAudit(req, command, requestIdValue) {
+// 中文注释：outcome 缺省表示成功；失败的写操作传入 { status: 'error', error, httpStatus }，
+// 与成功路径共用同一套「只审计写入类命令」的过滤规则，避免审计流水只有成功的半边视角。
+function logAudit(req, command, requestIdValue, outcome = undefined) {
   const name = `${command ?? ''}`
   if (
     commandAllowedInReadOnly(command, req) &&
     !READ_ONLY_AUDITED_COMMANDS.has(name) &&
     !READ_ONLY_ELEVATED_COMMANDS.has(name)
   ) return
+  const failed = outcome?.status === 'error'
   void appendJsonLog(auditLogPath, {
     time: new Date().toISOString(),
     requestId: requestIdValue,
     command,
+    status: failed ? 'error' : 'ok',
+    ...(failed
+      ? {
+          error: `${outcome.error ?? ''}`.slice(0, 500),
+          httpStatus: Number.isFinite(Number(outcome.httpStatus)) ? Number(outcome.httpStatus) : null,
+        }
+      : {}),
     ip: accessClientKey(req),
     userAgent: req.headers['user-agent'] ?? '',
   })

@@ -166,6 +166,28 @@ describe('result formatting', () => {
     expect(parseResultForFullscreen(text, 'comma', true)).toEqual(['const a = 1', 'path/to/file'])
   })
 
+  it('restores legacy comma output whose values contain bare commas', () => {
+    const text = formatResult(['1,2-二氯乙烷', '甲苯'], 'comma', false, '')
+
+    expect(text).toBe('1,2-二氯乙烷, 甲苯')
+    expect(parseResultForFullscreen(text, 'comma', false)).toEqual(['1,2-二氯乙烷', '甲苯'])
+    // 手工编辑的裸逗号文本仍按旧行为切分。
+    expect(parseResultForFullscreen('a,b,c', 'comma', false)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('repairs legacy plain-text history with a trusted count hint', () => {
+    // 数量提示与拆分不一致时做保守修复：单条结果回退为整段文本。
+    expect(parseResultForFullscreen('红, 苹果', 'comma', false, 1)).toEqual(['红, 苹果'])
+    expect(parseResultForFullscreen('New York', 'space', false, 1)).toEqual(['New York'])
+    // 「, 」切分与提示不符而裸逗号切分恰好命中时，采用裸逗号切分。
+    expect(parseResultForFullscreen('甲, 乙,丙', 'comma', false, 3)).toEqual(['甲', '乙', '丙'])
+    expect(parseResultForFullscreen('3,14, 2,71', 'comma', false)).toEqual(['3,14', '2,71'])
+    // 提示与拆分一致、提示非法或缺失时保持原有行为。
+    expect(parseResultForFullscreen('甲, 乙', 'comma', false, 2)).toEqual(['甲', '乙'])
+    expect(parseResultForFullscreen('甲, 乙', 'comma', false, 0)).toEqual(['甲', '乙'])
+    expect(parseResultForFullscreen('甲, 乙', 'comma', false, Number.NaN)).toEqual(['甲', '乙'])
+  })
+
   it('keeps dirty runtime values safe during formatting and parsing', () => {
     const brokenValue = {
       toString() {

@@ -1,0 +1,90 @@
+// 中文注释：核心命令响应的轻量运行时校验。
+// 请求侧已有 shared/commandSchemas 校验，响应侧此前是 `body as T` 裸断言：
+// 代理错误页、旧版服务或字段缺失会以更深层的运行时错误暴露、难以定位。
+// 这里按「存量渐进治理」的方式先覆盖 AppData 这类核心响应；
+// 未注册的命令保持原样透传，后续命令按需在注册表登记即可。
+import type { AppData } from './modules/appSupport'
+
+export type ResponseFieldCheck = (value: unknown) => boolean
+
+type ResponseContract = {
+  /** 校验失败提示里使用的响应结构名称。 */
+  label: string
+  /** 顶层字段 → 校验器；字段缺失或校验不通过即判定响应异常。 */
+  fields: Record<string, ResponseFieldCheck>
+}
+
+export const isRecordValue: ResponseFieldCheck = (value) =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+export const isArrayValue: ResponseFieldCheck = (value) => Array.isArray(value)
+export const isFiniteNumberValue: ResponseFieldCheck = (value) =>
+  typeof value === 'number' && Number.isFinite(value)
+
+export function nullableValue(check: ResponseFieldCheck): ResponseFieldCheck {
+  return (value) => value === null || check(value)
+}
+
+export function optionalValue(check: ResponseFieldCheck): ResponseFieldCheck {
+  return (value) => value === undefined || check(value)
+}
+
+export function arrayOfValue(check: ResponseFieldCheck): ResponseFieldCheck {
+  return (value) => Array.isArray(value) && value.every((entry) => check(entry))
+}
+
+/** 列表实体的最低要求：对象且带有限数值 id，深层字段仍由消费方按需规整。 */
+const isEntityRecord: ResponseFieldCheck = (value) =>
+  isRecordValue(value) && isFiniteNumberValue((value as { id?: unknown }).id)
+
+// 中文注释：AppData 是应用启动与多数写操作的共同返回体；
+// 字段清单通过 satisfies 与 src/modules/appSupport.ts 的 AppData 类型对齐，防止拼写漂移。
+const APP_DATA_CONTRACT: ResponseContract = {
+  label: 'AppData',
+  fields: {
+    dbConfig: isRecordValue,
+    status: isRecordValue,
+    settings: isRecordValue,
+    categories: optionalValue(isArrayValue),
+    groups: arrayOfValue(isEntityRecord),
+    activeGroupId: nullableValue(isFiniteNumberValue),
+    items: arrayOfValue(isEntityRecord),
+    materialPage: optionalValue(isRecordValue),
+    history: arrayOfValue(isEntityRecord),
+    historyPage: optionalValue(isRecordValue),
+    presets: isArrayValue,
+    quoteGroups: isArrayValue,
+    quoteItems: isArrayValue,
+    memory: isRecordValue,
+  } satisfies Partial<Record<keyof AppData, ResponseFieldCheck>>,
+}
+
+// 中文注释：响应校验注册表。渐进接入：先覆盖返回 AppData 的核心命令，避免一次性给全部命令建模。
+const RESPONSE_CONTRACTS: Partial<Record<string, ResponseContract>> = {
+  load_app_data: APP_DATA_CONTRACT,
+  initialize_database: APP_DATA_CONTRACT,
+  save_app_settings: APP_DATA_CONTRACT,
+}
+
+/**
+ * 校验命令响应；命令未注册时原样返回。
+ * 校验失败抛出带命令名、失败字段和请求 ID 的错误，便于区分“服务坏了”与“前端逻辑错了”。
+ */
+export function validateCommandResponse<T>(command: string, body: T, requestIdValue = ''): T {
+  const contract = RESPONSE_CONTRACTS[command]
+  if (!contract) return body
+  const failedField = findInvalidResponseField(contract, body)
+  if (failedField === null) return body
+  const suffix = requestIdValue ? `（请求 ID：${requestIdValue}）` : ''
+  throw new Error(
+    `服务响应格式异常：${command} 返回的 ${contract.label} 缺少有效的 ${failedField} 字段，请确认服务版本后重试${suffix}`,
+  )
+}
+
+function findInvalidResponseField(contract: ResponseContract, body: unknown) {
+  if (!isRecordValue(body)) return '(整体结构)'
+  const record = body as Record<string, unknown>
+  for (const [field, check] of Object.entries(contract.fields)) {
+    if (!check(record[field])) return field
+  }
+  return null
+}

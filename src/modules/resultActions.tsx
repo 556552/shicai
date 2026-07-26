@@ -1,6 +1,7 @@
-import { Copy, Download, ListPlus, Maximize2, MoreHorizontal, Pencil, Save } from 'lucide-react'
+import { Copy, Download, ListPlus, Lock, Maximize2, MoreHorizontal, Pencil, RefreshCw, Save, Shuffle, Unlock } from 'lucide-react'
 import { useState } from 'react'
-import { NativeButton, NativePopover } from '../ui/native'
+import { NativeButton, NativePopover, NativeTextArea, NativeTextField } from '../ui/native'
+import type { ResultDraftRow } from './appStateHelpers'
 
 type ResultActionsProps = {
   canPersist: boolean
@@ -54,5 +55,90 @@ export function ResultActions({ canPersist, onCopy, onCreateLibrary, onEdit, onE
         </NativePopover>
       </span>
     </div>
+  )
+}
+
+type ResultDraftEditorProps = {
+  busy: boolean
+  /** 结果区是否处于编辑模式；关闭时整块不渲染。 */
+  editMode: boolean
+  resultText: string
+  rows: ResultDraftRow[]
+  statusOk: boolean
+  onEditRowValue: (index: number, value: string) => void
+  onRefillUnlocked: () => void
+  onRerollRow: (index: number) => void | Promise<unknown>
+  onResultTextChange: (nextText: string) => void
+  onSetAllRowLocks: (locked: boolean) => void
+  onToggleRowLock: (index: number) => void
+}
+
+/**
+ * 中文注释：结果编辑模式下的文本编辑器与逐行锁定/重抽编辑器。
+ * 自 App.tsx 纯结构抽离（棘轮下调），DOM、类名与交互保持不变；
+ * 文本变更后的数量联动仍由 App 通过 onResultTextChange 维护。
+ */
+export function ResultDraftEditor({
+  busy,
+  editMode,
+  resultText,
+  rows,
+  statusOk,
+  onEditRowValue,
+  onRefillUnlocked,
+  onRerollRow,
+  onResultTextChange,
+  onSetAllRowLocks,
+  onToggleRowLock,
+}: ResultDraftEditorProps) {
+  return (
+    <>
+      {editMode ? (
+        <NativeTextArea
+          className="result-text-editor"
+          value={resultText}
+          onChange={
+            (event) => onResultTextChange(event.target.value)}
+        />
+      ) : null}
+      {editMode && rows.length ? (
+        <div className="result-row-editor">
+          <div className="result-row-editor-actions">
+            <NativeButton className="native-action-button" type="button" onClick={
+              () => onSetAllRowLocks(true)}>
+              <Lock size={16} />
+              <span>全锁</span>
+            </NativeButton>
+            <NativeButton className="native-action-button" type="button" onClick={
+              () => onSetAllRowLocks(false)}>
+              <Unlock size={16} />
+              <span>全解</span>
+            </NativeButton>
+            <NativeButton className="native-action-button" type="button" onClick={onRefillUnlocked} disabled={!statusOk || busy}>
+              <Shuffle size={16} />
+              <span>补抽</span>
+            </NativeButton>
+          </div>
+          {rows.map((row, index) => (
+            <div className={row.locked ? 'result-draft-row locked' : 'result-draft-row'} key={row.key}>
+              <NativeButton className="native-icon-action" type="button" title={row.locked ? '解锁' : '锁定'} onClick={
+                () => onToggleRowLock(index)}>
+                {row.locked ? <Lock size={16} /> : <Unlock size={16} />}
+              </NativeButton>
+              <span>{index + 1}</span>
+              <NativeTextField
+                value={row.value}
+                onChange={
+                  (event) => onEditRowValue(index, event.target.value)}
+              />
+              <NativeButton className="native-icon-action" type="button" title="重抽这一条" onClick={
+                () => void onRerollRow(index)} disabled={!statusOk || busy || row.locked}>
+                <RefreshCw size={16} />
+              </NativeButton>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </>
   )
 }
