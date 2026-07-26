@@ -1,11 +1,13 @@
 import { Copy, Download, Maximize2, MoreHorizontal, Pin, RefreshCw, Settings, Sparkles, Trash2 } from 'lucide-react'
-import { useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
+import { useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import {
   historyFavorite,
   type GenerationHistory,
   type HistorySortMode,
   type MaterialGroup,
 } from './appSupport'
+import { HISTORY_VIRTUAL_ROW_HEIGHT, HISTORY_VIRTUAL_THRESHOLD, IMPORT_REPORT_OVERSCAN } from './appRuntimeConstants'
+import { VirtualFixedList } from './VirtualFixedList'
 import {
   NativeButton,
   NativeEmptyState,
@@ -16,19 +18,10 @@ import {
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
-export type HistoryPanelVirtualWindow = {
-  enabled: boolean
-  before: number
-  after: number
-  containerRef: RefObject<HTMLDivElement | null>
-}
-
 export type HistoryPanelProps = {
   groups: MaterialGroup[]
   histories: GenerationHistory[]
-  visibleHistories: GenerationHistory[]
   favoriteHistoryIds: Set<number>
-  virtualWindow: HistoryPanelVirtualWindow
   totalCount?: number
   searchTerm: string
   groupFilter: string
@@ -58,9 +51,7 @@ export type HistoryPanelProps = {
 export function HistoryPanel({
   groups,
   histories,
-  visibleHistories,
   favoriteHistoryIds,
-  virtualWindow,
   totalCount,
   searchTerm,
   groupFilter,
@@ -86,12 +77,6 @@ export function HistoryPanel({
   onLoadMore,
   onOpenGenerator,
 }: HistoryPanelProps) {
-  const {
-    enabled: virtualEnabled,
-    before: virtualBefore,
-    after: virtualAfter,
-    containerRef: historyContainerRef,
-  } = virtualWindow
   const hasActiveFilter = Boolean(searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current')
   const isFirstRun = !hasActiveFilter && (totalCount ?? histories.length) === 0
   const [contextMenu, setContextMenu] = useState<{ entry: GenerationHistory; x: number; y: number } | null>(null)
@@ -228,16 +213,16 @@ export function HistoryPanel({
           <span>收藏</span>
         </label>
           </div>
-          <div
-            className={virtualEnabled ? 'history-list virtualized' : 'history-list'}
-            ref={historyContainerRef}
-            tabIndex={0}
-            aria-label="历史记录列表"
-          >
-        {virtualBefore ? <div className="list-virtual-spacer" style={{ height: virtualBefore }} /> : null}
-        {histories.length ? (
-          visibleHistories.map(
-            (entry) => {
+          {/* 中文注释：R3——滚动窗口 state 收敛进 VirtualFixedList，滚动只重渲染列表容器组件 */}
+          <VirtualFixedList
+            items={histories}
+            threshold={HISTORY_VIRTUAL_THRESHOLD}
+            rowHeight={HISTORY_VIRTUAL_ROW_HEIGHT}
+            overscan={IMPORT_REPORT_OVERSCAN}
+            className="history-list"
+            containerProps={{ tabIndex: 0, 'aria-label': '历史记录列表' }}
+            renderRow={
+              (entry) => {
             const isFavorite = historyFavorite(entry, favoriteHistoryIds)
 
             return (
@@ -287,8 +272,8 @@ export function HistoryPanel({
                 </div>
               </article>
             )
-          })
-        ) : (
+          }}
+            emptyState={(
           <NativeEmptyState
             className="native-empty-state"
             icon={<WorkspaceIcon module="history" size="empty" />}
@@ -312,13 +297,12 @@ export function HistoryPanel({
             ) : null}
           />
         )}
-        {virtualAfter ? <div className="list-virtual-spacer" style={{ height: virtualAfter }} /> : null}
-        {hasMore ? (
+            footer={hasMore ? (
           <NativeButton className="load-more-button" onClick={onLoadMore} disabled={loadingMore}>
             {loadingMore ? '加载中' : `继续加载 ${nextPageSize} 条`}
           </NativeButton>
         ) : null}
-          </div>
+          />
         </>
       )}
       <NativeContextMenu

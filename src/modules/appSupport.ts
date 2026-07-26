@@ -96,6 +96,7 @@ export {
   materialSourceSearchText,
   mergeImportReportSessionFromList,
   normalizedImportPriority,
+  sameImportSessionSummaries,
   upsertImportSession,
 } from './importTaskSupport'
 

@@ -1,5 +1,5 @@
 import { Copy, Download, Eye, EyeOff, ImagePlus, MoreHorizontal, RefreshCw, Settings, Sparkles, X } from 'lucide-react'
-import type { CSSProperties } from 'react'
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import type { DisplayItem, MaterialGroupDisplayConfig, ResultDisplayMode } from '../displayEngine'
 import {
   LoadMoreButton,
@@ -24,7 +24,8 @@ export type ResultFullscreenDialogProps = {
   backgroundQuality: BackgroundRenderQuality
   backgroundStyle: CSSProperties
   backgroundViewportFallback: boolean
-  controlsVisible: boolean
+  /** 控制条静止后自动隐藏的毫秒数，默认 2800。 */
+  controlsAutoHideMs?: number
   density: ResultDensity
   diagnosticsVisible: boolean
   displayMode: ResultDisplayMode
@@ -34,9 +35,7 @@ export type ResultFullscreenDialogProps = {
   hasStructuredResult: boolean
   hiddenResultCount: number
   mediaAssets: MaterialAsset[]
-  mediaDetailsVisible: boolean
   mediaPayload: MediaHistoryPayload | null
-  moreOpen: boolean
   resultCount: number
   resultPageSize: number
   resultText: string
@@ -51,35 +50,59 @@ export type ResultFullscreenDialogProps = {
   onExport: () => void
   onFeedback: (display: DisplayItem) => void
   onLoadMore: () => void
-  onMediaDetailsToggle: () => void
-  onMoreOpenChange: (open: boolean) => void
   onOpenBackgroundLibrary: () => void
   onOpenImage: (images: PreviewImage[], index: number) => void
   onPickBackground: () => void
-  onRevealControls: () => void
   onToggleExpanded: (key: string, display?: DisplayItem) => void
   onToggleMotion: () => void
 }
 
+// 中文注释：控制条静止后自动隐藏的默认毫秒数，可经 controlsAutoHideMs 覆盖。
+const DEFAULT_CONTROLS_AUTO_HIDE_MS = 2800
+
 /** Keeps the presentation-only runtime out of the primary generation bundle. */
 export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
+  // 中文注释：控制条显隐、更多菜单与图片信息均为全屏内的局部状态，随对话框挂载重置——
+  // 每次进入全屏都优先展示图片内容，详细信息按需开启，避免这些高频状态触发 App 整树重渲染。
+  const [controlsVisible, setControlsVisible] = useState(true)
+  const [mediaDetailsVisible, setMediaDetailsVisible] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const controlsTimerRef = useRef<number | null>(null)
+  const controlsAutoHideMs = props.controlsAutoHideMs ?? DEFAULT_CONTROLS_AUTO_HIDE_MS
+
+  // 中文注释：交互后先展示控制条，并重置自动隐藏倒计时。
+  const revealControls = useCallback(() => {
+    setControlsVisible(true)
+    if (controlsTimerRef.current !== null) window.clearTimeout(controlsTimerRef.current)
+    controlsTimerRef.current = window.setTimeout(() => setControlsVisible(false), controlsAutoHideMs)
+  }, [controlsAutoHideMs])
+
+  // 中文注释：进入全屏即启动自动隐藏倒计时；初始 state 已显示控制条，
+  // effect 只同步外部定时器，避免额外的级联渲染。
+  useEffect(() => {
+    controlsTimerRef.current = window.setTimeout(() => setControlsVisible(false), controlsAutoHideMs)
+    return () => {
+      if (controlsTimerRef.current !== null) window.clearTimeout(controlsTimerRef.current)
+    }
+  }, [controlsAutoHideMs])
+
   const closeMenuAndRun = (action: () => void) => {
-    props.onMoreOpenChange(false)
+    setMoreOpen(false)
     action()
   }
 
   return (
     <DialogPortal>
       <section
-        className={`${props.backgroundClassName} ${props.controlsVisible || props.moreOpen ? 'controls-visible' : 'controls-hidden'}`}
+        className={`${props.backgroundClassName} ${controlsVisible || moreOpen ? 'controls-visible' : 'controls-hidden'}`}
         style={props.backgroundStyle}
         role="dialog"
         aria-modal="true"
         aria-label="结果预览"
-        onPointerMove={props.onRevealControls}
-        onTouchEnd={props.onRevealControls}
+        onPointerMove={revealControls}
+        onTouchEnd={revealControls}
         onKeyDownCapture={(event) => {
-          if (event.key === 'Tab') props.onRevealControls()
+          if (event.key === 'Tab') revealControls()
         }}
       >
         <FullscreenDynamicBackground
@@ -96,14 +119,14 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                 <Copy size={17} /><span>复制</span>
               </NativeButton>
               <span className="result-fullscreen-more-anchor" onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget)) props.onMoreOpenChange(false)
+                if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false)
               }}>
                 <NativePopover
-                  open={props.moreOpen}
+                  open={moreOpen}
                   placement="bottom-end"
                   aria-label="更多结果操作"
                   anchor={(
-                    <NativeButton className="native-icon-action" type="button" title="更多结果操作" aria-label="更多结果操作" aria-expanded={props.moreOpen} onClick={() => props.onMoreOpenChange(!props.moreOpen)}>
+                    <NativeButton className="native-icon-action" type="button" title="更多结果操作" aria-label="更多结果操作" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>
                       <MoreHorizontal size={19} />
                     </NativeButton>
                   )}
@@ -115,8 +138,8 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                       <ResultDisplayModeToggle mode={props.displayMode} onChange={props.onDisplayModeChange} />
                       <ResultDensityToggle density={props.density} onChange={props.onDensityChange} />
                       {props.mediaAssets.length ? (
-                        <NativeButton aria-pressed={props.mediaDetailsVisible} onClick={props.onMediaDetailsToggle}>
-                          {props.mediaDetailsVisible ? <EyeOff size={17} /> : <Eye size={17} />}<span>图片信息</span>
+                        <NativeButton aria-pressed={mediaDetailsVisible} onClick={() => setMediaDetailsVisible((visible) => !visible)}>
+                          {mediaDetailsVisible ? <EyeOff size={17} /> : <Eye size={17} />}<span>图片信息</span>
                         </NativeButton>
                       ) : null}
                     </section>
@@ -150,7 +173,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                     displayConfigs={props.groupDisplayConfigs}
                     expandedKeys={props.expandedKeys}
                     showDiagnostics={props.diagnosticsVisible}
-                    showMediaDetails={props.mediaDetailsVisible}
+                    showMediaDetails={mediaDetailsVisible}
                     onFeedback={props.onFeedback}
                     onCopyDisplay={props.onCopyDisplay}
                     onToggleExpanded={props.onToggleExpanded}

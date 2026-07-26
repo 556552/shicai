@@ -1,5 +1,6 @@
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import type { HighlighterCore, LanguageRegistration, ThemeRegistration } from 'shiki/core'
 import {
   codeLineNumbers,
   codeThemeForColorScheme,
@@ -52,7 +53,8 @@ export function CodeBlock({
 
     void highlightCodeSource(normalizedSource, displayLanguage || 'text', shikiTheme)
       .then((html) => {
-        if (!cancelled) setHighlight({ key: highlightKey, status: 'highlighted', html })
+        // html 为 null 表示语言不在高亮白名单内，保持纯文本回退展示
+        if (!cancelled && html !== null) setHighlight({ key: highlightKey, status: 'highlighted', html })
       })
       .catch(() => undefined)
 
@@ -122,13 +124,130 @@ function usePreferredDarkColorScheme() {
   return useSyncExternalStore(subscribePreferredColorScheme, preferredDarkColorSchemeSnapshot, () => false)
 }
 
+// —— Shiki 按需加载配置 ——
+// 语言白名单：规范 id → 细粒度语法包 loader。只有白名单内的语言会加载语法并高亮，
+// 其余语言保持纯文本回退展示；需要支持新语言时在此表追加条目即可。
+const SHIKI_LANGUAGE_LOADERS: Record<string, () => Promise<{ default: LanguageRegistration[] }>> = {
+  c: () => import('@shikijs/langs/c'),
+  cpp: () => import('@shikijs/langs/cpp'),
+  csharp: () => import('@shikijs/langs/csharp'),
+  css: () => import('@shikijs/langs/css'),
+  diff: () => import('@shikijs/langs/diff'),
+  go: () => import('@shikijs/langs/go'),
+  html: () => import('@shikijs/langs/html'),
+  java: () => import('@shikijs/langs/java'),
+  javascript: () => import('@shikijs/langs/javascript'),
+  json: () => import('@shikijs/langs/json'),
+  jsx: () => import('@shikijs/langs/jsx'),
+  markdown: () => import('@shikijs/langs/markdown'),
+  python: () => import('@shikijs/langs/python'),
+  rust: () => import('@shikijs/langs/rust'),
+  shellscript: () => import('@shikijs/langs/shellscript'),
+  sql: () => import('@shikijs/langs/sql'),
+  tsx: () => import('@shikijs/langs/tsx'),
+  typescript: () => import('@shikijs/langs/typescript'),
+  xml: () => import('@shikijs/langs/xml'),
+  yaml: () => import('@shikijs/langs/yaml'),
+}
+
+// 别名 → 白名单规范 id，与各语法包自带的 aliases 元数据一致，保持旧全量入口的别名解析行为
+const SHIKI_LANGUAGE_ALIASES: Record<string, string> = {
+  bash: 'shellscript',
+  'c#': 'csharp',
+  'c++': 'cpp',
+  cjs: 'javascript',
+  cs: 'csharp',
+  cts: 'typescript',
+  js: 'javascript',
+  md: 'markdown',
+  mjs: 'javascript',
+  mts: 'typescript',
+  py: 'python',
+  rs: 'rust',
+  sh: 'shellscript',
+  shell: 'shellscript',
+  ts: 'typescript',
+  yml: 'yaml',
+  zsh: 'shellscript',
+}
+
+// 主题白名单：与 codeThemeForColorScheme 的取值对应的细粒度主题包 loader
+const SHIKI_THEME_LOADERS: Record<string, () => Promise<{ default: ThemeRegistration }>> = {
+  'github-dark': () => import('@shikijs/themes/github-dark'),
+  'github-light': () => import('@shikijs/themes/github-light'),
+}
+
+// shiki core 内置的纯文本特殊语言，无需加载语法包即可渲染
+const SHIKI_PLAIN_LANGUAGES = new Set(['text', 'plain', 'plaintext', 'txt', 'ansi'])
+
+// 单例 highlighter 与语言/主题加载缓存，跨组件实例共享避免重复请求
+let shikiHighlighterPromise: Promise<HighlighterCore> | null = null
+const shikiLanguageLoads = new Map<string, Promise<void>>()
+const shikiThemeLoads = new Map<string, Promise<void>>()
+
+// 创建细粒度 highlighter：JS 正则引擎替代 oniguruma wasm，语言与主题均按需加载
+function acquireShikiHighlighter() {
+  if (!shikiHighlighterPromise) {
+    shikiHighlighterPromise = Promise.all([
+      import('shiki/core'),
+      import('shiki/engine/javascript'),
+    ]).then(([{ createHighlighterCore }, { createJavaScriptRegexEngine }]) =>
+      createHighlighterCore({ themes: [], langs: [], engine: createJavaScriptRegexEngine() }),
+    )
+    // 创建失败时清空缓存，后续渲染可重试
+    shikiHighlighterPromise.catch(() => {
+      shikiHighlighterPromise = null
+    })
+  }
+  return shikiHighlighterPromise
+}
+
+// 将展示语言解析为可高亮的规范 id；不在白名单内时返回 null（走纯文本回退）
+function resolveShikiLanguage(language: string) {
+  if (SHIKI_PLAIN_LANGUAGES.has(language)) return language
+  const canonical = SHIKI_LANGUAGE_ALIASES[language] ?? language
+  return SHIKI_LANGUAGE_LOADERS[canonical] ? canonical : null
+}
+
+// 按需加载语言语法包，用 Promise 缓存去重并在失败后允许重试
+function ensureShikiLanguage(highlighter: HighlighterCore, language: string) {
+  if (SHIKI_PLAIN_LANGUAGES.has(language)) return Promise.resolve()
+  let load = shikiLanguageLoads.get(language)
+  if (!load) {
+    load = highlighter.loadLanguage(SHIKI_LANGUAGE_LOADERS[language])
+    load.catch(() => shikiLanguageLoads.delete(language))
+    shikiLanguageLoads.set(language, load)
+  }
+  return load
+}
+
+// 按需加载高亮主题，同样带去重与失败重试
+function ensureShikiTheme(highlighter: HighlighterCore, theme: string) {
+  const loader = SHIKI_THEME_LOADERS[theme]
+  if (!loader) return Promise.reject(new Error(`Unknown shiki theme: ${theme}`))
+  let load = shikiThemeLoads.get(theme)
+  if (!load) {
+    load = highlighter.loadTheme(loader)
+    load.catch(() => shikiThemeLoads.delete(theme))
+    shikiThemeLoads.set(theme, load)
+  }
+  return load
+}
+
+// 高亮入口：白名单语言经细粒度 shiki core 渲染；白名单外返回 null 由调用方保持纯文本
 async function highlightCodeSource(source: string, language: string, theme: ReturnType<typeof codeThemeForColorScheme>) {
-  const [{ codeToHtml }, { default: DOMPurify }] = await Promise.all([
-    import('shiki'),
+  const resolvedLanguage = resolveShikiLanguage(language)
+  if (!resolvedLanguage) return null
+  const [highlighter, { default: DOMPurify }] = await Promise.all([
+    acquireShikiHighlighter(),
     import('dompurify'),
   ])
-  const html = await codeToHtml(source, {
-    lang: language,
+  await Promise.all([
+    ensureShikiTheme(highlighter, theme),
+    ensureShikiLanguage(highlighter, resolvedLanguage),
+  ])
+  const html = highlighter.codeToHtml(source, {
+    lang: resolvedLanguage,
     theme,
   })
   return DOMPurify.sanitize(html, {

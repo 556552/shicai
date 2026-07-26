@@ -7,7 +7,6 @@ const CORE_ASSETS = [
   'pwa-192.png',
   'manifest.webmanifest',
   'pwa-256.png',
-  'pwa-512.png',
 ].map(scopePath)
 const INDEX_CACHE_PATH = scopePath('index.html')
 const API_PATHS = ['/api/', scopePath('api/')]

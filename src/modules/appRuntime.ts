@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback } from 'react'
 import type { MobileView } from './appSupport'
 import { isWorkspaceModule, type WorkspaceModule } from './workspaceRegistry'
 
@@ -108,56 +108,4 @@ export function useFocusAfterStateUpdate() {
       window.scrollTo(windowScroll.x, windowScroll.y)
     })
   }, [])
-}
-
-export function useVirtualFixedWindow(total: number, threshold: number, rowHeight: number, overscan: number) {
-  const containerRef = useRef<HTMLDivElement | null>(null)
-  const [range, setRange] = useState({ start: 0, end: total, before: 0, after: 0 })
-  const enabled = total > threshold
-
-  useEffect(() => {
-    const container = containerRef.current
-    if (!container || !enabled) {
-      setRange({ start: 0, end: total, before: 0, after: 0 })
-      return
-    }
-    let frame = 0
-    const update = () => {
-      frame = 0
-      const start = Math.max(0, Math.floor(container.scrollTop / rowHeight) - overscan)
-      const visible = Math.ceil(container.clientHeight / rowHeight) + overscan * 2
-      const end = Math.min(total, start + visible)
-      const nextRange = {
-        start,
-        end,
-        before: start * rowHeight,
-        after: Math.max(0, (total - end) * rowHeight),
-      }
-      setRange((current) => {
-        if (
-          current.start === nextRange.start &&
-          current.end === nextRange.end &&
-          current.before === nextRange.before &&
-          current.after === nextRange.after
-        ) {
-          return current
-        }
-        return nextRange
-      })
-    }
-    const scheduleUpdate = () => {
-      if (frame) return
-      frame = window.requestAnimationFrame(update)
-    }
-    scheduleUpdate()
-    container.addEventListener('scroll', scheduleUpdate, { passive: true })
-    window.addEventListener('resize', scheduleUpdate)
-    return () => {
-      if (frame) window.cancelAnimationFrame(frame)
-      container.removeEventListener('scroll', scheduleUpdate)
-      window.removeEventListener('resize', scheduleUpdate)
-    }
-  }, [enabled, overscan, rowHeight, total])
-
-  return { enabled, containerRef, ...range }
 }

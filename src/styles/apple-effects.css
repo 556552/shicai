@@ -2060,6 +2060,7 @@
     radial-gradient(ellipse at 50% 82%, color-mix(in srgb, var(--apple-ambient-center) 28%, #050506), transparent 62%);
   mix-blend-mode: normal;
   opacity: 0.26;
+  filter: blur(22px) saturate(0.76);
 }
 
 .fullscreen-background.render-style-appleAmbient .fullscreen-background-color::before,
@@ -2068,7 +2069,6 @@
   position: absolute;
   inset: -18%;
   pointer-events: none;
-  will-change: transform, filter, opacity;
 }
 
 .fullscreen-background.render-style-appleAmbient .fullscreen-background-color::before {
@@ -2139,6 +2139,12 @@
   animation: none;
 }
 
+/* 省电档直接不生成两层 ::before 副光斑，省去两次全屏大半径模糊的合成开销 */
+.fullscreen-background.render-style-appleAmbient.render-power-constrained .fullscreen-background-color::before,
+.fullscreen-background.render-style-appleAmbient.render-power-constrained .fullscreen-background-flow::before {
+  display: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .fullscreen-background.render-style-appleAmbient.motion-dynamic .fullscreen-background-color {
     animation: fullscreen-apple-ambient-main 58s var(--apple-ease) infinite alternate;
@@ -2146,6 +2152,7 @@
 
   .fullscreen-background.render-style-appleAmbient.motion-dynamic .fullscreen-background-color::before {
     animation: fullscreen-apple-ambient-highlight 52s var(--apple-ease) infinite alternate;
+    will-change: transform, opacity;
   }
 
   .fullscreen-background.render-style-appleAmbient.motion-dynamic .fullscreen-background-flow {
@@ -2154,75 +2161,77 @@
 
   .fullscreen-background.render-style-appleAmbient.motion-dynamic .fullscreen-background-flow::before {
     animation: fullscreen-apple-ambient-shadow 72s var(--apple-ease) infinite alternate;
+    will-change: transform, opacity;
   }
 }
 
+/* WebGL 接管后 CSS 氛围层彻底休眠：停动画、隐藏并释放合成提示，避免与画布叠加的重复模糊开销。
+   webgl-fallback 与非 appleAmbient 分支不受影响，仍按上方基础样式渲染 */
+.fullscreen-background.render-style-appleAmbient.webgl-ready .fullscreen-background-color,
+.fullscreen-background.render-style-appleAmbient.webgl-ready .fullscreen-background-flow,
+.fullscreen-background.render-style-appleAmbient.webgl-ready .fullscreen-background-color::before,
+.fullscreen-background.render-style-appleAmbient.webgl-ready .fullscreen-background-flow::before {
+  animation: none;
+  visibility: hidden;
+  will-change: auto;
+}
+
+/* 动效只插值 transform/opacity；模糊固定在各层基础样式的静态 filter 上（取原 keyframes 中间值），
+   避免逐帧重算全屏大半径 blur */
 @keyframes fullscreen-apple-ambient-main {
   0% {
-    filter: blur(18px) saturate(0.72);
     transform: translate3d(-2%, -1%, 0) scale(1.03);
   }
 
   48% {
-    filter: blur(28px) saturate(0.82);
     transform: translate3d(2%, 1%, 0) scale(1.06);
   }
 
   100% {
-    filter: blur(22px) saturate(0.76);
     transform: translate3d(1%, 3%, 0) scale(1.04);
   }
 }
 
 @keyframes fullscreen-apple-ambient-highlight {
   0% {
-    filter: blur(112px) saturate(0.68);
     transform: translate3d(3%, -3%, 0) scale(1.04);
   }
 
   52% {
-    filter: blur(96px) saturate(0.82);
     transform: translate3d(-3%, 2%, 0) scale(1.08);
   }
 
   100% {
-    filter: blur(124px) saturate(0.74);
     transform: translate3d(2%, 4%, 0) scale(1.05);
   }
 }
 
 @keyframes fullscreen-apple-ambient-flow {
   0% {
-    filter: blur(128px) saturate(0.66);
     transform: translate3d(-3%, -2%, 0) scale(1.06);
   }
 
   46% {
-    filter: blur(110px) saturate(0.78);
     transform: translate3d(4%, 2%, 0) scale(1.1);
   }
 
   100% {
-    filter: blur(136px) saturate(0.72);
     transform: translate3d(2%, 4%, 0) scale(1.07);
   }
 }
 
 @keyframes fullscreen-apple-ambient-shadow {
   0% {
-    filter: blur(142px) saturate(0.58);
     opacity: 0.28;
     transform: translate3d(3%, 2%, 0) scale(1.05);
   }
 
   50% {
-    filter: blur(126px) saturate(0.66);
     opacity: 0.38;
     transform: translate3d(-3%, -2%, 0) scale(1.1);
   }
 
   100% {
-    filter: blur(152px) saturate(0.62);
     opacity: 0.32;
     transform: translate3d(1%, -3%, 0) scale(1.06);
   }

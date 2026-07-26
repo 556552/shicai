@@ -1633,7 +1633,14 @@ const SCHEMA_MIGRATION_IMPLEMENTATION_DEPENDENCIES = Object.freeze({
 async function restoreSqliteInlineIndexes(conn) {
   const addIndex = async (sql) => {
     await conn.query(sql).catch((error) => {
-      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+      if (error?.code === 'ER_DUP_KEYNAME') return
+      // 中文注释：从旧版本一路升级的库在本迁移时点可能还没有全部表/列（如仅含 v27 核心形状）；
+      // 索引仅是优化项——缺失的表列随后由建表翻译层或 ensure 路径连同内联 KEY 补齐，跳过等效。
+      // SQLite 缺表/缺列错误无 MySQL 码映射，按报错文案识别。
+      const message = `${error?.message ?? ''}`
+      if (error?.code === 'ER_NO_SUCH_TABLE' || /no such table/i.test(message)) return
+      if (error?.code === 'ER_BAD_FIELD_ERROR' || /no such column/i.test(message)) return
+      throw error
     })
   }
 
@@ -1923,7 +1930,7 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     version: 32,
     name: 'restore_sqlite_inline_indexes',
     fingerprint: 'schema-v32-20260726-r1',
-    implementationHash: '2a9a62c1abee4c4d1e12acc0e895625d666d2301860f78230f15554efacd607e',
+    implementationHash: '5332342e49a1127fc9da0c3bc7cfe11612c638b2f082f4e907e4f6ad454d10cb',
     up: restoreSqliteInlineIndexes,
   },
 ].map((migration) => Object.freeze({

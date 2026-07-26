@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronRight, Command, History, Layers, Quote, Save, Settings, Tags, Upload, X } from 'lucide-react'
-import { useEffect, useState, type Ref } from 'react'
+import { useState, type Ref } from 'react'
 import { NativeButton, NativeSearchField } from '../ui/native'
 import type { GlobalSearchKind, GlobalSearchResponse, GlobalSearchResult, SavedGlobalSearch } from './globalSearchTypes'
 import type { RecentOpenEntry } from './userExperience'
@@ -85,12 +85,15 @@ export function WorkspaceNavigation({
   const primarySidebarModules = normalizedModuleOrder.filter((module) => workspaceSidebarPlacement(module) === 'primary')
   const moreSidebarModules = normalizedModuleOrder.filter((module) => workspaceSidebarPlacement(module) === 'more')
   const effectiveActiveModule = activeModule
-  const [moreGroupExpanded, setMoreGroupExpanded] = useState(
-    () => workspaceSidebarPlacement(activeModule) === 'more',
-  )
-  useEffect(() => {
-    if (workspaceSidebarPlacement(activeModule) === 'more') setMoreGroupExpanded(true)
-  }, [activeModule])
+  const [moreGroupState, setMoreGroupState] = useState(() => ({
+    activeModule,
+    expanded: workspaceSidebarPlacement(activeModule) === 'more',
+  }))
+  // 中文注释：切入组内模块时直接派生展开态，避免 effect 同步状态产生额外渲染；
+  // 用户随后仍可显式折叠，手动展开偏好也会在切换模块后保留。
+  const moreGroupExpanded = moreGroupState.activeModule === activeModule
+    ? moreGroupState.expanded
+    : workspaceSidebarPlacement(activeModule) === 'more' || moreGroupState.expanded
   const visibleRecentOpenEntries = recentOpenEntries.filter(
     (entry) => entry.kind !== 'module' || entry.module !== effectiveActiveModule,
   )
@@ -240,7 +243,7 @@ export function WorkspaceNavigation({
             // 中文注释：折叠时列表不在 DOM，aria-controls 指向不存在的 id 会触发 axe 违规——仅展开时输出。
             aria-controls={moreGroupExpanded ? 'module-nav-more-list' : undefined}
             aria-label={moreGroupExpanded ? '折叠更多工作区' : '展开更多工作区'}
-            onClick={() => setMoreGroupExpanded((expanded) => !expanded)}
+            onClick={() => setMoreGroupState({ activeModule, expanded: !moreGroupExpanded })}
           >
             <ChevronRight size={13} className="module-nav-more-chevron" aria-hidden="true" />
             <span>更多</span>

@@ -372,6 +372,10 @@ export function FullscreenDynamicBackground({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [ready, setReady] = useState(false)
   const [appleAmbientPalette, setAppleAmbientPalette] = useState(DEFAULT_APPLE_AMBIENT_PALETTE)
+  // 调色板经 ref 供渲染循环每帧读取：异步分析完成后只更新 uniform，避免触发整个 GL 上下文重建
+  const appleAmbientPaletteRef = useRef(DEFAULT_APPLE_AMBIENT_PALETTE)
+  // 静态帧场景（如系统减少动态效果）没有后续 rAF，调色板更新时经此入口补画一帧
+  const requestPaletteRedrawRef = useRef<(() => void) | null>(null)
   const src = backgroundAssetImageSrc(asset, 'full')
   const thumbnailSrc = backgroundAssetImageSrc(asset, 'thumbnail')
   const resolvedMotionPreset = useMemo(
@@ -443,6 +447,12 @@ export function FullscreenDynamicBackground({
       disposed = true
     }
   }, [appleAmbientAssetKey, renderProfile.colorSpace, src, thumbnailSrc])
+
+  // 调色板变化只写入 ref 并请求重绘：动画循环下一帧自然读到新值，静态帧场景补画一帧生效
+  useEffect(() => {
+    appleAmbientPaletteRef.current = effectiveAppleAmbientPalette
+    requestPaletteRedrawRef.current?.()
+  }, [effectiveAppleAmbientPalette])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -545,11 +555,24 @@ export function FullscreenDynamicBackground({
       gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer)
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
 
-      const resize = () => {
+      // 渲染帧内避免 getBoundingClientRect 触发强制同步布局：CSS 尺寸由 ResizeObserver 维护缓存
+      const supportsResizeObserver = typeof ResizeObserver !== 'undefined'
+      const cssSize = { width: 0, height: 0 }
+      const measureCssSize = () => {
         const rect = canvas.getBoundingClientRect()
-        const scale = canvasScale(rect.width, rect.height, renderSettings)
-        const width = Math.max(1, Math.round(rect.width * scale))
-        const height = Math.max(1, Math.round(rect.height * scale))
+        cssSize.width = rect.width
+        cssSize.height = rect.height
+      }
+      // 初始尺寸同步测量一次，避免 ResizeObserver 首次异步回调前画出空帧
+      measureCssSize()
+
+      const resize = () => {
+        // 不支持 ResizeObserver 的环境退回每帧测量，保持原有行为
+        if (!supportsResizeObserver) measureCssSize()
+        // canvasScale 每帧重新读取 devicePixelRatio，保留 DPR 变化处理与像素上限逻辑
+        const scale = canvasScale(cssSize.width, cssSize.height, renderSettings)
+        const width = Math.max(1, Math.round(cssSize.width * scale))
+        const height = Math.max(1, Math.round(cssSize.height * scale))
         if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width
           canvas.height = height
@@ -603,14 +626,16 @@ export function FullscreenDynamicBackground({
         gl.uniform3fv(uniforms.primary, renderProfile.primary)
         gl.uniform3fv(uniforms.secondary, renderProfile.secondary)
         gl.uniform3fv(uniforms.accent, renderProfile.accent)
-        gl.uniform3fv(uniforms.leftField, appleAmbientPalette.leftField)
-        gl.uniform3fv(uniforms.rightField, appleAmbientPalette.rightField)
-        gl.uniform3fv(uniforms.centerField, appleAmbientPalette.centerField)
-        gl.uniform3fv(uniforms.highlight, appleAmbientPalette.highlight)
-        gl.uniform3fv(uniforms.shadow, appleAmbientPalette.shadow)
-        gl.uniform3fv(uniforms.average, appleAmbientPalette.average)
-        gl.uniform1f(uniforms.warmth, appleAmbientPalette.warmth)
-        gl.uniform1f(uniforms.ambientBrightness, appleAmbientPalette.brightness)
+        // 每帧从 ref 读取最新调色板，调色板异步分析完成后下一帧即生效
+        const ambientPalette = appleAmbientPaletteRef.current
+        gl.uniform3fv(uniforms.leftField, ambientPalette.leftField)
+        gl.uniform3fv(uniforms.rightField, ambientPalette.rightField)
+        gl.uniform3fv(uniforms.centerField, ambientPalette.centerField)
+        gl.uniform3fv(uniforms.highlight, ambientPalette.highlight)
+        gl.uniform3fv(uniforms.shadow, ambientPalette.shadow)
+        gl.uniform3fv(uniforms.average, ambientPalette.average)
+        gl.uniform1f(uniforms.warmth, ambientPalette.warmth)
+        gl.uniform1f(uniforms.ambientBrightness, ambientPalette.brightness)
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
         if (!didSetReady) {
           didSetReady = true
@@ -619,7 +644,23 @@ export function FullscreenDynamicBackground({
         scheduleNextFrame()
       }
 
-      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => resize())
+      // 调色板补帧入口：仅在没有排队帧时补画一帧，避免与 rAF 循环重复调度
+      requestPaletteRedrawRef.current = () => {
+        if (disposed || frame) return
+        render(performance.now())
+      }
+
+      const observer = supportsResizeObserver
+        ? new ResizeObserver((entries) => {
+            // 尺寸变化时更新缓存并立即按新尺寸重设缓冲区，渲染帧内只读缓存
+            const entry = entries[entries.length - 1]
+            if (entry) {
+              cssSize.width = entry.contentRect.width
+              cssSize.height = entry.contentRect.height
+            }
+            resize()
+          })
+        : null
       const handleVisibilityChange = () => {
         paused = document.visibilityState === 'hidden'
         if (paused && frame) {
@@ -634,6 +675,7 @@ export function FullscreenDynamicBackground({
       render(0)
 
       return () => {
+        requestPaletteRedrawRef.current = null
         document.removeEventListener('visibilitychange', handleVisibilityChange)
         observer?.disconnect()
         if (frame) window.cancelAnimationFrame(frame)
@@ -661,14 +703,6 @@ export function FullscreenDynamicBackground({
       canvas.removeEventListener('webglcontextlost', handleContextLost)
     }
   }, [
-    appleAmbientPalette.average,
-    appleAmbientPalette.brightness,
-    appleAmbientPalette.centerField,
-    appleAmbientPalette.highlight,
-    appleAmbientPalette.leftField,
-    appleAmbientPalette.rightField,
-    appleAmbientPalette.shadow,
-    appleAmbientPalette.warmth,
     motionEnabled,
     renderProfile.accent,
     renderProfile.colorSpace,

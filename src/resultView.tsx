@@ -16,7 +16,6 @@ import {
   useState,
 } from 'react'
 import {
-  buildDisplayItem,
   buildPendingDisplayItem,
   displayModeLabel,
   normalizeDisplayConfig,
@@ -33,11 +32,15 @@ import {
 } from './displayEngine'
 import {
   buildVirtualOffsets,
+  cachedDisplayItem,
+  clearDisplayCache,
   displayCacheKey,
   displayInputsCacheKey,
   displayWorkerTimeoutMs,
   findVirtualIndex,
   normalizeDisplayWorkerResponse,
+  setDisplayCacheEntry,
+  trimDisplayCache,
   type DisplayWorkerResponse,
 } from './displayRuntime'
 import { materialAssetImageSrc } from './modules/appSupport'
@@ -57,7 +60,6 @@ import {
   NativeSelectField
 } from './ui/native'
 
-const DISPLAY_CACHE_LIMIT = 1600
 const VIRTUAL_RESULT_THRESHOLD = 30
 const VIRTUAL_OVERSCAN = 8
 const DISPLAY_WORKER_THRESHOLD = 60
@@ -331,8 +333,7 @@ export function MediaResultGrid({
 
     return (
       <ResultDisplayCard
-        key={`${model.index}-${model.itemId}-${model.assetSlots.map(
-          (asset) => asset?.id ?? 'missing').join('-')}`}
+        key={`${model.index}-${model.itemId}-${model.assetSlots.length}`}
         display={model.display}
         mode={itemMode}
         isExpanded={isExpanded}
@@ -461,7 +462,7 @@ export function TextResultPreview({
           () => onFeedback?.(display)}
         onCopyDisplay={
           () => onCopyDisplay?.(display)}
-        key={`${display.index}-${display.rawText}`}
+        key={`${display.index}-${display.id}`}
         onToggleExpanded={
           () => onToggleExpanded?.(cardKey, display)}
       />
@@ -566,7 +567,7 @@ function useDisplayItems(inputs: DisplayInput[]) {
         message.items.forEach((item, offset) => {
           next[message.start + offset] = item
           const sourceInput = inputs[message.start + offset]
-          if (sourceInput) displayCache.set(displayCacheKey(sourceInput), item)
+          if (sourceInput) setDisplayCacheEntry(displayCache, displayCacheKey(sourceInput), item)
         })
         trimDisplayCache(displayCache)
         return { inputKey, items: next }
@@ -595,6 +596,11 @@ function useDisplayItems(inputs: DisplayInput[]) {
       worker.terminate()
     }
   }, [displayCache, initialWorkerItems, inputKey, inputs, workerEnabled])
+
+  useEffect(() => () => {
+    // 持有组件卸载时清空展示缓存，避免长文本条目在视图切换后继续占用内存
+    clearDisplayCache(displayCache)
+  }, [displayCache])
 
   return useMemo(() => {
     if (workerEnabled && workerItems?.inputKey === inputKey && workerItems.items.length === inputs.length) {
@@ -825,24 +831,6 @@ function virtualRowHeight(mode: Exclude<ResultDisplayMode, 'auto'>, density: Res
   const densityOffset = density === 'compact' ? -18 : density === 'presentation' ? 48 : density === 'comfortable' ? 18 : 0
   const base = mode === 'raw' ? 190 : mode === 'table' ? 150 : 104
   return Math.max(72, base + densityOffset)
-}
-
-function cachedDisplayItem(cache: Map<string, DisplayItem>, input: DisplayInput) {
-  const key = displayCacheKey(input)
-  const cached = cache.get(key)
-  if (cached) return cached
-  const item = buildDisplayItem(input)
-  cache.set(key, item)
-  trimDisplayCache(cache)
-  return item
-}
-
-function trimDisplayCache(cache: Map<string, DisplayItem>) {
-  while (cache.size > DISPLAY_CACHE_LIMIT) {
-    const firstKey = cache.keys().next().value
-    if (!firstKey) return
-    cache.delete(firstKey)
-  }
 }
 
 function resolveItemDisplayMode(

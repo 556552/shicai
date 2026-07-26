@@ -1,5 +1,4 @@
 import { Download, RefreshCw, Search, X } from 'lucide-react'
-import type { RefObject } from 'react'
 import type { ImportItemStatus, ImportReportFilter, ImportTaskItem, ImportTaskSession } from './appSupport'
 import {
   formatFileSize,
@@ -10,6 +9,8 @@ import {
   importTaskStatusLabel,
 } from './appSupport'
 import { DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeSearchField } from '../ui/native'
+import { IMPORT_REPORT_OVERSCAN, IMPORT_REPORT_ROW_HEIGHT, IMPORT_REPORT_VIRTUAL_THRESHOLD } from './appRuntimeConstants'
+import { VirtualFixedList } from './VirtualFixedList'
 
 export type ImportReportDialogProps = {
   busy: boolean
@@ -17,13 +18,8 @@ export type ImportReportDialogProps = {
   filter: ImportReportFilter
   search: string
   items: ImportTaskItem[]
-  visibleItems: ImportTaskItem[]
   counts: Record<ImportItemStatus | 'pending', number>
   ocrQualityText: string
-  virtualEnabled: boolean
-  virtualBefore: number
-  virtualAfter: number
-  virtualContainerRef: RefObject<HTMLDivElement | null>
   onSearchChange: (value: string) => void
   onFilterChange: (filter: ImportReportFilter) => void
   onClose: () => void
@@ -39,13 +35,8 @@ export function ImportReportDialog({
   filter,
   search,
   items,
-  visibleItems,
   counts,
   ocrQualityText,
-  virtualEnabled,
-  virtualBefore,
-  virtualAfter,
-  virtualContainerRef,
   onSearchChange,
   onFilterChange,
   onClose,
@@ -138,12 +129,15 @@ export function ImportReportDialog({
             {session.heartbeatAt ? ` · 心跳 ${session.heartbeatAt}` : ''}
           </small>
         </div>
-        <div
-          className={virtualEnabled ? 'import-report-list virtualized' : 'import-report-list'}
-          ref={virtualContainerRef}
-        >
-          {virtualBefore ? <div className="import-report-spacer" style={{ height: virtualBefore }} /> : null}
-          {items.length ? visibleItems.map(
+        {/* 中文注释：R3——滚动窗口 state 收敛进 VirtualFixedList，明细滚动只重渲染列表容器组件 */}
+        <VirtualFixedList
+          items={items}
+          threshold={IMPORT_REPORT_VIRTUAL_THRESHOLD}
+          rowHeight={IMPORT_REPORT_ROW_HEIGHT}
+          overscan={IMPORT_REPORT_OVERSCAN}
+          className="import-report-list"
+          spacerClassName="import-report-spacer"
+          renderRow={
             (item) => (
             <article className={`import-report-item ${item.status}`} key={item.id}>
               <div>
@@ -167,7 +161,8 @@ export function ImportReportDialog({
               ) : null}
               {item.errorMessage ? <p role="alert">{item.errorMessage}</p> : item.textPreview ? <p>{item.textPreview}</p> : null}
             </article>
-          )) : (
+          )}
+          emptyState={(
             <NativeEmptyState
               className="native-empty-state"
               icon={<Search size={22} />}
@@ -189,8 +184,7 @@ export function ImportReportDialog({
               )}
             />
           )}
-          {virtualAfter ? <div className="import-report-spacer" style={{ height: virtualAfter }} /> : null}
-        </div>
+        />
       </div>
     </section>
     </DialogPortal>

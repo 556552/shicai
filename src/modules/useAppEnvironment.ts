@@ -11,16 +11,43 @@ import {
 } from './appRuntime'
 import type { DesktopMenuHandlers } from './desktopMenuBridge'
 
-export function useViewportWidth(fallback = 1440) {
-  const [width, setWidth] = useState(() => typeof window === 'undefined' ? fallback : window.innerWidth)
+// 中文注释：视口宽度桶的默认断点，覆盖 App 布局当前用到的 1440/1680 两档；调用方可按需传入其他断点。
+const DEFAULT_VIEWPORT_WIDTH_BREAKPOINTS: readonly number[] = [1440, 1680]
+
+// 中文注释：把像素宽度折算成"已达到的最大断点"（均未达到时为 0），供桶化比较使用。
+function viewportWidthBucket(width: number, breakpoints: readonly number[]) {
+  return breakpoints.reduce((bucket, breakpoint) => width >= breakpoint && breakpoint > bucket ? breakpoint : bucket, 0)
+}
+
+// 中文注释：按断点桶返回视口宽度档位而非原始像素值——resize 回调经 rAF 节流，
+// 桶值未跨断点时复用旧 state 短路更新，避免逐像素 setState 触发 App 整树重渲染。
+// 返回值与 `>= 断点` / `< 断点` 的比较语义兼容；第二参数 breakpoints 请传稳定引用（如模块级常量）。
+// fallback 保留为首参数，兼容原有调用方式。
+export function useViewportWidth(fallback = 1440, breakpoints: readonly number[] = DEFAULT_VIEWPORT_WIDTH_BREAKPOINTS) {
+  const [bucket, setBucket] = useState(() =>
+    viewportWidthBucket(typeof window === 'undefined' ? fallback : window.innerWidth, breakpoints),
+  )
 
   useEffect(() => {
-    const update = () => setWidth(window.innerWidth)
-    window.addEventListener('resize', update)
-    return () => window.removeEventListener('resize', update)
-  }, [])
+    let frame: number | null = null
+    const syncBucket = () => {
+      frame = null
+      const next = viewportWidthBucket(window.innerWidth, breakpoints)
+      setBucket((current) => current === next ? current : next)
+    }
+    const onResize = () => {
+      if (frame === null) frame = window.requestAnimationFrame(syncBucket)
+    }
+    // 中文注释：断点数组变化时立即按新断点重算一次。
+    syncBucket()
+    window.addEventListener('resize', onResize)
+    return () => {
+      if (frame !== null) window.cancelAnimationFrame(frame)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [breakpoints])
 
-  return width
+  return bucket
 }
 
 export function useFullscreenBackgroundRuntime() {
@@ -116,13 +143,11 @@ export function useDesktopMenuCommands({
 
 export function useInspectorKeyboardControls({
   closeInspector,
-  fullscreenControlsTimerRef,
   inspectorUsesSheet,
   inspectorVisible,
   toggleInspector,
 }: {
   closeInspector: () => void
-  fullscreenControlsTimerRef: RefObject<number | null>
   inspectorUsesSheet: boolean
   inspectorVisible: boolean
   toggleInspector: () => void
@@ -140,10 +165,6 @@ export function useInspectorKeyboardControls({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [closeInspector, inspectorUsesSheet, inspectorVisible, toggleInspector])
-
-  useEffect(() => () => {
-    if (fullscreenControlsTimerRef.current !== null) window.clearTimeout(fullscreenControlsTimerRef.current)
-  }, [fullscreenControlsTimerRef])
 }
 
 export function isInspectorKeyboardShortcut(event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>) {

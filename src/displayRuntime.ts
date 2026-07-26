@@ -1,5 +1,6 @@
 import {
   DISPLAY_ALGORITHM_VERSION,
+  buildDisplayItem,
   normalizeDisplayConfig,
   type DisplayInput,
   type DisplayItem,
@@ -183,5 +184,89 @@ function safeRecordValue<T = unknown>(value: unknown, key: string): T | undefine
     return value[key] as T | undefined
   } catch {
     return undefined
+  }
+}
+
+// ===== 展示缓存：条数上限 + 字节预算的双重淘汰，供结果视图共享 =====
+
+const DISPLAY_CACHE_LIMIT = 1600
+// 展示缓存字节预算：估算总量超过该值后按插入序淘汰，防止长文本条目占满内存（可按需调整）
+const DISPLAY_CACHE_BYTE_BUDGET = 32 * 1024 * 1024
+// 字节淘汰时保留的最少条数，保证近期条目仍能命中缓存
+const DISPLAY_CACHE_MIN_ENTRIES = 200
+// 单条 DisplayItem 除文本外的固定结构开销估算值
+const DISPLAY_ITEM_BASE_BYTES = 512
+
+export function cachedDisplayItem(cache: Map<string, DisplayItem>, input: DisplayInput) {
+  const key = displayCacheKey(input)
+  const cached = cache.get(key)
+  if (cached) return cached
+  const item = buildDisplayItem(input)
+  setDisplayCacheEntry(cache, key, item)
+  trimDisplayCache(cache)
+  return item
+}
+
+// 展示缓存的字节账本：跟随缓存 Map 记录每个键的估算字节与总量，供字节预算淘汰使用
+type DisplayCacheAccounting = { totalBytes: number; entryBytes: Map<string, number> }
+const displayCacheAccounting = new WeakMap<Map<string, DisplayItem>, DisplayCacheAccounting>()
+
+function ensureDisplayCacheAccounting(cache: Map<string, DisplayItem>): DisplayCacheAccounting {
+  let accounting = displayCacheAccounting.get(cache)
+  if (!accounting) {
+    accounting = { totalBytes: 0, entryBytes: new Map() }
+    displayCacheAccounting.set(cache, accounting)
+  }
+  return accounting
+}
+
+// 估算单条 DisplayItem 的内存占用：JS 字符串按 UTF-16（2 字节/字符）粗算，只统计文本大头
+function estimateDisplayItemBytes(item: DisplayItem) {
+  const fieldChars = item.fields.reduce((sum, field) => sum + field.label.length + field.value.length, 0)
+  const textChars = item.rawText.length + item.body.length + item.summary.length +
+    item.title.length + item.subtitle.length + fieldChars
+  return DISPLAY_ITEM_BASE_BYTES + textChars * 2
+}
+
+// 写入缓存并同步字节账本；淘汰统一交给 trimDisplayCache 处理
+export function setDisplayCacheEntry(cache: Map<string, DisplayItem>, key: string, item: DisplayItem) {
+  const accounting = ensureDisplayCacheAccounting(cache)
+  const previousBytes = accounting.entryBytes.get(key)
+  if (previousBytes !== undefined) accounting.totalBytes -= previousBytes
+  cache.set(key, item)
+  const bytes = estimateDisplayItemBytes(item)
+  accounting.entryBytes.set(key, bytes)
+  accounting.totalBytes += bytes
+}
+
+// 清空缓存与字节账本，供持有组件卸载时释放内存
+export function clearDisplayCache(cache: Map<string, DisplayItem>) {
+  cache.clear()
+  const accounting = displayCacheAccounting.get(cache)
+  if (accounting) {
+    accounting.totalBytes = 0
+    accounting.entryBytes.clear()
+  }
+}
+
+export function trimDisplayCache(cache: Map<string, DisplayItem>) {
+  const accounting = displayCacheAccounting.get(cache)
+  // 条数超上限，或估算字节超预算且条数仍高于保留底线时，按插入序淘汰最旧条目
+  while (
+    cache.size > DISPLAY_CACHE_LIMIT ||
+    (accounting !== undefined &&
+      accounting.totalBytes > DISPLAY_CACHE_BYTE_BUDGET &&
+      cache.size > DISPLAY_CACHE_MIN_ENTRIES)
+  ) {
+    const firstKey = cache.keys().next().value
+    if (!firstKey) return
+    cache.delete(firstKey)
+    if (accounting) {
+      const bytes = accounting.entryBytes.get(firstKey)
+      if (bytes !== undefined) {
+        accounting.totalBytes -= bytes
+        accounting.entryBytes.delete(firstKey)
+      }
+    }
   }
 }

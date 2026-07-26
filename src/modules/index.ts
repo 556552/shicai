@@ -1,6 +1,5 @@
 export * from './shared'
 export * from './AmbientSurface'
-export * from './AmbientShaderBackdrop'
 export * from './visualIdentity'
 export type { SensoryFeedbackKind } from './sensoryFeedback'
 export * from './backgrounds'

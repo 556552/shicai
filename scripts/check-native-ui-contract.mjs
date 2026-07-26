@@ -29,7 +29,6 @@ const REQUIRED_PRIMITIVES = [
   'NativeInspectorSection',
 ]
 const ALLOWED_NON_APPLE_CSS = new Set([
-  'src/App.css',
   'src/index.css',
 ])
 const ALLOWED_CSS_IMPORTS = new Map([
@@ -49,7 +48,6 @@ const ALLOWED_CSS_IMPORTS = new Map([
 const VISUAL_ALGORITHM_FILES = new Set([
   'src/modules/visualIdentity.ts',
   'src/modules/backgroundColorPipeline.ts',
-  'src/modules/AmbientShaderBackdrop.tsx',
   'src/modules/FullscreenDynamicBackground.tsx',
 ])
 const CORE_PRODUCT_COPY_FILES = new Set([

@@ -27,6 +27,7 @@ export {
   normalizeSmartSeparatorSettings,
   parseMaterialLines,
   readSmartSeparatorSettings,
+  sameImportSessionSummaries,
   smartSeparatorNotice,
   upsertImportSession,
   writeSmartSeparatorSettings,

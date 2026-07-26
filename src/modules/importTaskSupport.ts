@@ -261,6 +261,17 @@ export function mergeImportReportSessionFromList(
   return listed ? importSessionWithFallbackItems(listed, current) : current
 }
 
+// 中文注释：轮询列表刷新时用于判断会话摘要是否变化的字段集合，可按需扩展。
+const IMPORT_SESSION_SUMMARY_KEYS = ['id', 'status', 'savedCount', 'failedCount', 'updatedAt'] as const
+
+// 中文注释：逐会话浅比较摘要字段；全部一致时返回 true，让 setState 复用旧数组引用避免无谓重渲染。
+export function sameImportSessionSummaries(current: ImportTaskSession[], next: ImportTaskSession[]) {
+  if (current.length !== next.length) return false
+  return current.every((session, index) =>
+    IMPORT_SESSION_SUMMARY_KEYS.every((key) => session[key] === next[index][key]),
+  )
+}
+
 export function upsertImportSession(current: ImportTaskSession[], session: ImportTaskSession) {
   const existing = current.find((item) => item.id === session.id)
   const updated = importSessionWithFallbackItems(session, existing)

@@ -238,6 +238,7 @@ import {
   rememberMaterialDetail,
   resultPayloadFromSelections,
   buildGroupAmbientVisual,
+  sameImportSessionSummaries,
   smartSeparatorNotice,
   timeValue,
   uniqueTags,
@@ -277,17 +278,17 @@ import { useBrowserConnectivity, useOfflineEditQueue } from './modules/useOfflin
 import { useLatestSaveQueue } from './modules/latestSaveQueue'
 import { liveRegionRole } from './modules/a11yStatus'
 import { useExperiencePreferences } from './modules/useExperiencePreferences'
-import { HISTORY_VIRTUAL_ROW_HEIGHT, HISTORY_VIRTUAL_THRESHOLD, IMPORT_REPORT_OVERSCAN, IMPORT_REPORT_ROW_HEIGHT, IMPORT_REPORT_VIRTUAL_THRESHOLD, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
+import { IMPORT_REPORT_OVERSCAN, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
 import {
   mobileViewForWorkspace,
   readLocalStorageItem,
   readStoredWorkspaceModule,
   useFocusAfterStateUpdate,
-  useVirtualFixedWindow,
   writeLocalStorageItem,
   writeStoredWorkspaceModule,
   yieldToMainThread,
 } from './modules/appRuntime'
+import { VirtualFixedList } from './modules/VirtualFixedList'
 import {
   DEFAULT_MATERIAL_DETAIL_VERSION_STATE,
   HISTORY_PAGE_SIZE,
@@ -714,11 +715,9 @@ function App() {
   const setBackgroundLibraryOpen = background.setLibraryOpen
   const backgroundAssetTotalCount = background.totalCount
   const [expandedResultKeys, setExpandedResultKeys] = useState<Set<string>>(() => new Set())
-  const [fullscreenMediaDetailsVisible, setFullscreenMediaDetailsVisible] = useState(false)
-  const [fullscreenMoreOpen, setFullscreenMoreOpen] = useState(false)
-  const [fullscreenControlsVisible, setFullscreenControlsVisible] = useState(true)
   const [topbarMoreOpen, setTopbarMoreOpen] = useState(false)
-  const viewportWidth = useViewportWidth()
+  // 中文注释：视口宽度桶（默认档位 0/1440/1680），仅在跨越断点时更新，避免 resize 逐像素重渲染。
+  const viewportWidthBucket = useViewportWidth()
   const [systemSettingsInitialLevel, setSystemSettingsInitialLevel] = useState<SystemSettingsLevel>('basic')
   const [commandPaletteOpen, setCommandPaletteOpen] = useReducer((open: boolean, next?: boolean) => next ?? !open, false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
@@ -846,7 +845,6 @@ function App() {
   const documentImportTriggerRegionRef = useRef<'inspector' | 'main' | null>(null)
   const materialLibraryTriggerRef = useRef<HTMLElement | null>(null)
   const inspectorTriggerRef = useRef<HTMLButtonElement | null>(null)
-  const fullscreenControlsTimerRef = useRef<number | null>(null)
   const generationCancelRequestedRef = useRef(false)
   const generationAbortControllerRef = useRef<AbortController | null>(null)
   const browserMode = isBrowserRuntime()
@@ -868,8 +866,8 @@ function App() {
     onThemeModeChange: updateThemeModeSetting,
   })
   const inspectorMode = inspectorModeFor(activeWorkspaceModule)
-  const inspectorVisible = inspectorMode === 'open' || (inspectorMode === 'auto' && viewportWidth >= 1680)
-  const inspectorUsesSheet = inspectorVisible && viewportWidth < 1440
+  const inspectorVisible = inspectorMode === 'open' || (inspectorMode === 'auto' && viewportWidthBucket >= 1680)
+  const inspectorUsesSheet = inspectorVisible && viewportWidthBucket < 1440
 
   const closeInspector = useCallback(() => {
     updateInspectorModePreference(activeWorkspaceModule, 'closed')
@@ -880,15 +878,8 @@ function App() {
     updateInspectorModePreference(activeWorkspaceModule, inspectorVisible ? 'closed' : 'open')
   }, [activeWorkspaceModule, inspectorVisible, updateInspectorModePreference])
 
-  const revealFullscreenControls = useCallback(() => {
-    setFullscreenControlsVisible(true)
-    if (fullscreenControlsTimerRef.current !== null) window.clearTimeout(fullscreenControlsTimerRef.current)
-    fullscreenControlsTimerRef.current = window.setTimeout(() => setFullscreenControlsVisible(false), 2800)
-  }, [])
-
   useInspectorKeyboardControls({
     closeInspector,
-    fullscreenControlsTimerRef,
     inspectorUsesSheet,
     inspectorVisible,
     toggleInspector,
@@ -1618,22 +1609,6 @@ function App() {
     searchTerm,
   ])
 
-  const materialVirtual = useVirtualFixedWindow(
-    filteredItems.length,
-    MATERIAL_VIRTUAL_THRESHOLD,
-    MATERIAL_VIRTUAL_ROW_HEIGHT,
-    IMPORT_REPORT_OVERSCAN,
-  )
-  const visibleMaterialItems = filteredItems.slice(materialVirtual.start, materialVirtual.end)
-
-  const historyVirtual = useVirtualFixedWindow(
-    selectedHistory.length,
-    HISTORY_VIRTUAL_THRESHOLD,
-    HISTORY_VIRTUAL_ROW_HEIGHT,
-    IMPORT_REPORT_OVERSCAN,
-  )
-  const visibleHistoryItems = selectedHistory.slice(historyVirtual.start, historyVirtual.end)
-
   const enabledItems = useMemo(
     () => currentItems.filter((item) => item.enabled),
     [currentItems],
@@ -2007,13 +1982,6 @@ function App() {
       .filter((item) => importReportSearchMatches(item, importReportSearch)) ?? [],
     [importReportFilter, importReportSearch, importReportSession],
   )
-  const importReportVirtual = useVirtualFixedWindow(
-    importReportItems.length,
-    IMPORT_REPORT_VIRTUAL_THRESHOLD,
-    IMPORT_REPORT_ROW_HEIGHT,
-    IMPORT_REPORT_OVERSCAN,
-  )
-  const visibleImportReportItems = importReportItems.slice(importReportVirtual.start, importReportVirtual.end)
   const importReportCounts = useMemo(
     () => importItemStatusCounts(importReportSession?.items ?? []),
     [importReportSession],
@@ -2038,7 +2006,8 @@ function App() {
         importTaskSearch,
       )
       importSessionFailureRef.current = { count: 0, lastAt: 0 }
-      setImportSessions(sessions)
+      // 中文注释：轮询结果与现有列表摘要一致时复用旧引用，触发 React bailout 避免整树重渲染。
+      setImportSessions((current) => sameImportSessionSummaries(current, sessions) ? current : sessions)
       setImportReportSession((current) => mergeImportReportSessionFromList(current, sessions))
     } catch (error) {
       importSessionFailureRef.current = {
@@ -2372,10 +2341,7 @@ function App() {
   async function openResultFullscreen() {
     try { await loadFullscreenPresentation() }
     catch (error) { setNotice(`全屏预览载入失败：${errorMessage(error)}`); return }
-    // 每次进入全屏时优先展示图片内容，详细信息按需开启。
-    setFullscreenMediaDetailsVisible(false)
-    setFullscreenMoreOpen(false)
-    revealFullscreenControls()
+    // 中文注释：控制条显隐/更多菜单/图片信息已下放到 ResultFullscreenDialog 内部，随挂载自动重置。
     setIsResultFullscreen(true)
   }
   function clearResultMedia() {
@@ -5988,7 +5954,8 @@ function App() {
     () => accessState === 'unlocked' ? new Set(['*']) : new Set(),
     [accessState],
   )
-  const commandPaletteItems = buildAppCommandPaletteItems({
+  // 中文注释：命令条目仅在面板打开时构建（关闭态渲染零成本）；打开期间每次渲染重建，disabled 等状态始终取最新值。
+  const commandPaletteItems = !commandPaletteOpen ? [] : buildAppCommandPaletteItems({
     busy,
     currentQuoteValue: currentQuote?.value ?? '',
     fallbackResultCount: fallbackResultItems.length,
@@ -6684,9 +6651,14 @@ function App() {
               () => setSelectedItemIds(new Set())}
           /> : null}
 
-          <div className={materialVirtual.enabled ? 'material-list virtualized' : 'material-list'} ref={materialVirtual.containerRef}>
-            {materialVirtual.before ? <div className="list-virtual-spacer" style={{ height: materialVirtual.before }} /> : null}
-            {filteredItems.length === 0 ? (
+          {/* 中文注释：R3——滚动窗口 state 收敛进 VirtualFixedList，素材列表滚动不再触发 App 整树重渲染 */}
+          <VirtualFixedList
+            items={filteredItems}
+            threshold={MATERIAL_VIRTUAL_THRESHOLD}
+            rowHeight={MATERIAL_VIRTUAL_ROW_HEIGHT}
+            overscan={IMPORT_REPORT_OVERSCAN}
+            className="material-list"
+            emptyState={(
               <MaterialListEmptyState
                 filtered={currentItems.length > 0}
                 onImportDocument={openDocumentImport}
@@ -6700,9 +6672,9 @@ function App() {
                   setMaterialSourceFilter('')
                 }}
               />
-            ) : (
-              visibleMaterialItems.map(
-                (item) => (
+            )}
+            renderRow={
+              (item) => (
                 <div
                   className={`${item.enabled ? 'material-row' : 'material-row muted'}${editingItemId === item.id ? ' editing' : ''}`}
                   key={item.id}
@@ -6815,17 +6787,15 @@ function App() {
                     )}
                   </div>
                 </div>
-              ))
-            )}
-            {materialVirtual.after ? <div className="list-virtual-spacer" style={{ height: materialVirtual.after }} /> : null}
-            {data?.materialPage?.hasMore ? (
+              )}
+            footer={data?.materialPage?.hasMore ? (
               <NativeButton className="load-more-button" onClick={loadMoreMaterials} disabled={materialPageLoading}>
                 {materialPageLoading
                   ? '加载中'
                   : `继续加载 ${Math.min(MATERIAL_PAGE_SIZE, Math.max(0, data.materialPage.total - currentItems.length))} 条`}
               </NativeButton>
             ) : null}
-          </div>
+          />
                 </MaterialLibraryDialog>
               ) : null}
             </>
@@ -7038,9 +7008,7 @@ function App() {
               <HistoryPanel
                 groups={data?.groups ?? []}
                 histories={selectedHistory}
-                visibleHistories={visibleHistoryItems}
                 favoriteHistoryIds={favoriteHistoryIds}
-                virtualWindow={historyVirtual}
                 totalCount={data?.historyPage?.total}
                 searchTerm={historySearchTerm}
                 groupFilter={historyGroupFilter}
@@ -7447,7 +7415,6 @@ function App() {
             backgroundQuality={background.quality}
             backgroundStyle={background.style}
             backgroundViewportFallback={background.viewportFallback}
-            controlsVisible={fullscreenControlsVisible}
             density={resultDensity}
             diagnosticsVisible={effectiveDisplayDiagnosticsVisible}
             displayMode={resultDisplayMode}
@@ -7457,9 +7424,7 @@ function App() {
             hasStructuredResult={hasStructuredResult}
             hiddenResultCount={hiddenResultCount}
             mediaAssets={resultMediaAssets}
-            mediaDetailsVisible={fullscreenMediaDetailsVisible}
             mediaPayload={resultMediaPayload}
-            moreOpen={fullscreenMoreOpen}
             resultCount={resultCount}
             resultPageSize={resultPageSize}
             resultText={resultText}
@@ -7474,12 +7439,9 @@ function App() {
             onExport={exportResult}
             onFeedback={reportDisplayProblem}
             onLoadMore={loadMoreResults}
-            onMediaDetailsToggle={() => setFullscreenMediaDetailsVisible((visible) => !visible)}
-            onMoreOpenChange={setFullscreenMoreOpen}
             onOpenBackgroundLibrary={background.openLibrary}
             onOpenImage={openImageViewer}
             onPickBackground={() => background.pick(true)}
-            onRevealControls={revealFullscreenControls}
             onToggleExpanded={toggleResultExpanded}
             onToggleMotion={() => background.updateMotion(!background.motionEnabled)}
           />
@@ -7546,13 +7508,8 @@ function App() {
             filter={importReportFilter}
             search={importReportSearch}
             items={importReportItems}
-            visibleItems={visibleImportReportItems}
             counts={importReportCounts}
             ocrQualityText={importReportOcrQuality.ocrItems ? documentOcrQualitySummaryText(importReportOcrQuality) : ''}
-            virtualEnabled={importReportVirtual.enabled}
-            virtualBefore={importReportVirtual.before}
-            virtualAfter={importReportVirtual.after}
-            virtualContainerRef={importReportVirtual.containerRef}
             onSearchChange={setImportReportSearch}
             onFilterChange={setImportReportFilter}
             onClose={
