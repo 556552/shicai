@@ -41,17 +41,12 @@ import {
 type CategoryKey = `category:${number}` | 'unclassified'
 
 export type GeneratorWorkspaceOverviewProps = {
-  allowRepeat: boolean
-  availableCount: number
   busy: boolean
   categories: MaterialCategory[]
   dbConfig: DbConfig
   description: string
   disabled: boolean
-  displayLabel: string
-  generationCount: number
   groups: MaterialGroup[]
-  hasRecentResult: boolean
   scope: GenerationSourceScope | null
   statusOk: boolean
   onGenerate: () => void
@@ -59,18 +54,14 @@ export type GeneratorWorkspaceOverviewProps = {
 }
 
 /** Presents one coherent source model for a library, a whole category, or a custom mix. */
+/* 中文注释：可用素材/生成数量等诊断已由 Inspector 的候选池面板承载，页头只留来源选择与生成动作。 */
 export function GeneratorWorkspaceOverview({
-  allowRepeat,
-  availableCount,
   busy,
   categories,
   dbConfig,
   description,
   disabled,
-  displayLabel,
-  generationCount,
   groups,
-  hasRecentResult,
   scope,
   statusOk,
   onGenerate,
@@ -103,18 +94,6 @@ export function GeneratorWorkspaceOverview({
           <span>生成</span>
         </NativeButton>
       )}
-      summary={{ ariaLabel: '生成摘要', className: 'generator-summary', items: [
-        { label: '可用素材', value: `${availableCount} 条`, tone: availableCount ? 'success' : 'danger' },
-        availableCount > 0
-          ? {
-              label: '生成数量',
-              value: `${generationCount} 条${allowRepeat && generationCount > availableCount ? ' · 含重复' : ''}`,
-              tone: allowRepeat && generationCount > availableCount ? 'warning' : 'neutral',
-            }
-          : { label: '下一步', value: '选择可用范围', tone: 'info' },
-        ...(availableCount > 0 ? [{ label: '排版', value: displayLabel }] : []),
-        ...(hasRecentResult ? [{ label: '最近结果', value: '历史回放' }] : []),
-      ] }}
     />
   )
 }

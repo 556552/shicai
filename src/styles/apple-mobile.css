@@ -671,10 +671,6 @@
     order: 1;
   }
 
-  .workspace-module-memory .memory-module-summary {
-    order: 2;
-  }
-
   .workspace-module-memory .memory-due-panel {
     order: 3;
   }
@@ -985,28 +981,7 @@
     white-space: normal;
   }
 
-  .generator-summary {
-    flex-wrap: nowrap;
-    gap: 0;
-    padding: 2px 0;
-  }
-
-  .generator-summary > span {
-    flex: 0 1 auto;
-    justify-content: flex-start;
-  }
-
-  .generator-summary > span:nth-child(n + 3) {
-    display: none;
-  }
-
-  .generator-summary > span > small,
-  .generator-summary > span > strong {
-    white-space: nowrap;
-  }
-
   .module-page-summary,
-  .history-summary-strip,
   .system-settings-summary {
     flex-wrap: wrap;
     padding: 7px;
@@ -1015,7 +990,6 @@
   }
 
   .module-page-summary span,
-  .history-summary-strip span,
   .system-settings-summary span {
     min-height: 26px;
     min-width: 0;

@@ -6837,8 +6837,6 @@ function App() {
             <section className="workspace-module-page generator-workspace-page">
               <Suspense fallback={null}>
                 <GeneratorWorkspaceOverview
-                  allowRepeat={allowRepeat}
-                  availableCount={randomPoolRisk.availableCount}
                   busy={busy}
                   categories={data?.categories ?? []}
                   dbConfig={data?.dbConfig ?? dbConfig}
@@ -6849,10 +6847,7 @@ function App() {
                     randomPoolRisk.errors.length > 0 ||
                     (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
                   }
-                  displayLabel={displayModeLabel(resultDisplayMode)}
-                  generationCount={generationCount}
                   groups={materialLibraryGroups}
-                  hasRecentResult={Boolean(resultSource)}
                   scope={generationSourceScope}
                   statusOk={statusOk}
                   onGenerate={generate}
@@ -7273,6 +7268,7 @@ function App() {
           {activeWorkspaceModule === 'materials' ? (
             <MaterialsInspector
               selectedGroup={selectedGroup}
+              materialCategoryCount={data?.categories?.length ?? 0}
               materialLibraryGroupCount={materialLibraryGroups.length}
               libraryMaterialTotalCount={libraryMaterialTotalCount}
               selectedGroupEnabledCount={selectedGroupEnabledCount}

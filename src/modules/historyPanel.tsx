@@ -154,16 +154,6 @@ export function HistoryPanel({
             </NativeButton>
           </div>
         )}
-        summary={{
-          ariaLabel: '历史摘要',
-          className: 'history-summary-strip',
-          items: [
-            { label: '当前结果', value: histories.length },
-            { label: '全部记录', value: totalCount ?? histories.length },
-            { label: '收藏记录', value: favoriteHistoryIds.size, tone: favoriteHistoryIds.size ? 'warning' : 'neutral' },
-            { label: '列表模式', value: virtualEnabled ? '高性能' : '标准' },
-          ],
-        }}
       />
       {isFirstRun ? (
         <section className="history-onboarding" aria-label="开始使用生成历史">

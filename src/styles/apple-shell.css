@@ -1840,8 +1840,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .module-page-summary,
-.system-settings-summary,
-.history-summary-strip {
+.system-settings-summary {
   flex: 0 0 auto;
   min-width: 0;
   display: flex;
@@ -1856,8 +1855,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .module-page-summary span,
-.system-settings-summary span,
-.history-summary-strip span {
+.system-settings-summary span {
   min-height: 28px;
   display: inline-flex;
   align-items: center;
@@ -2544,8 +2542,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   overflow: auto;
 }
 
-.workspace-module-memory .memory-module-header,
-.workspace-module-memory .memory-module-summary {
+.workspace-module-memory .memory-module-header {
   grid-column: 1 / -1;
 }
 
@@ -2750,10 +2747,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .workspace-module-history .history-tools strong {
   margin-right: auto;
-}
-
-.workspace-module-history .history-summary-strip {
-  margin: 10px 0;
 }
 
 .workspace-module-history .history-onboarding {

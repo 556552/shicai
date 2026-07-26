@@ -103,15 +103,16 @@ export function WorkspaceMetricStrip({ ariaLabel, className = '', hidden = false
 }
 
 export type WorkspacePageOverviewProps = WorkspacePageHeaderProps & {
-  summary: WorkspaceMetricStripProps
+  summary?: WorkspaceMetricStripProps
 }
 
 /** Couples the shared page identity and metrics so core workspaces keep the same hierarchy. */
+/* 中文注释：诊断指标已收进各模块 Inspector（chrome 减负），summary 仅供设置内嵌面板等非工作区宿主使用。 */
 export function WorkspacePageOverview({ summary, ...header }: WorkspacePageOverviewProps) {
   return (
     <>
       <WorkspacePageHeader {...header} />
-      <WorkspaceMetricStrip {...summary} />
+      {summary ? <WorkspaceMetricStrip {...summary} /> : null}
     </>
   )
 }

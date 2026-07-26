@@ -24,6 +24,8 @@ const sources = {
   documentImport: file('src/DocumentImportDialog.tsx'),
   historyPanel: file('src/modules/historyPanel.tsx'),
   generatorInspector: file('src/modules/generatorInspector.tsx'),
+  moduleInspectors: file('src/modules/moduleInspectors.tsx'),
+  generatorEmptyGuide: file('src/modules/generatorEmptyGuide.tsx'),
   materialLibraryWorkspace: file('src/modules/materialLibraryWorkspace.tsx'),
   memoryWorkspace: file('src/modules/memoryWorkspace.tsx'),
   backgroundsWorkspacePage: file('src/modules/backgroundsWorkspacePage.tsx'),
@@ -128,10 +130,10 @@ function cssRuleOwnerAt(source, index) {
 }
 
 const workspacePages = [
-  ['generator', 'generator-workspace-page', '生成摘要'],
-  ['materials', 'material-library-page', '素材库摘要'],
-  ['history', 'HistoryPanel', '历史摘要'],
-  ['memory', 'memory-page workspace-module-page', '记忆摘要'],
+  ['generator', 'generator-workspace-page'],
+  ['materials', 'material-library-page'],
+  ['history', 'HistoryPanel'],
+  ['memory', 'memory-page workspace-module-page'],
 ]
 const workspacePageSources = [
   sources.app,
@@ -143,11 +145,14 @@ const workspacePageSources = [
   sources.memoryWorkspace,
 ].join('\n')
 
-for (const [module, pageClass, summaryLabel] of workspacePages) {
+for (const [module, pageClass] of workspacePages) {
   check(`页面覆盖 ${module}`, sources.app.includes(`activeWorkspaceModule === '${module}'`), '缺少工作区模块分支')
   check(`页面内容 ${module}`, workspacePageSources.includes(pageClass) || workspacePageSources.includes(`<${pageClass}`), `缺少 ${pageClass}`)
-  check(`页面摘要 ${module}`, workspacePageSources.includes(summaryLabel), `缺少 ${summaryLabel}`)
 }
+
+// 中文注释：chrome 减负——核心页首屏只留内容，诊断指标由 Inspector 的 stats 网格承载，页面级统计条不得回涨。
+check('核心页无页面统计条', !workspacePageSources.includes('summary={{'), '核心工作区页面不应再传 summary 统计条')
+check('Inspector 承载诊断指标', includesAll(sources.moduleInspectors, ['module-inspector-stats', '记忆率', 'materialCategoryCount']), '缺少 Inspector 统计承载')
 
 // 中文注释：IA 减法后，背景库住进系统设置「个性化」页签、导入任务住进素材库工具栏 Sheet——按新宿主锁定内容与入口。
 check('个性化页签承载背景库', workspacePageSources.includes('background-workspace-page') && workspacePageSources.includes('背景库摘要'), '缺少背景库个性化面板')
@@ -348,8 +353,8 @@ check(
   '禁用主操作语义',
   blocksFor('.generate-button:disabled').some(
     (block) => /opacity:\s*1/.test(block) && /background:\s*var\(--apple-control\)/.test(block),
-  ) && includesAll(sources.generatorInspector, ['label: \'下一步\'', "value: '选择可用范围'"]),
-  '不可执行的生成按钮必须回归中性，无素材摘要必须给出恢复动作',
+  ) && includesAll(sources.generatorEmptyGuide, ['载入示例素材']),
+  '不可执行的生成按钮必须回归中性，空库空状态必须给出一键恢复动作',
 )
 check(
   '环境光关闭',

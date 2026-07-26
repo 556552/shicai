@@ -340,10 +340,6 @@
   gap: 10px;
 }
 
-.workspace-module-history .history-summary-strip {
-  margin: 0;
-}
-
 .workspace-module-history .history-tools {
   top: -1px;
 }

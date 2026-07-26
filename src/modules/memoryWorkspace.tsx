@@ -105,16 +105,6 @@ export function MemoryWorkspace({
             <span>刷新</span>
           </NativeButton>
         )}
-        summary={{
-          ariaLabel: '记忆摘要',
-          className: 'memory-module-summary',
-          items: [
-            { label: '记忆计划', value: summary?.totalPlans ?? 0 },
-            { label: '今日到期', value: summary?.dueCount ?? 0, tone: summary?.dueCount ? 'warning' : 'success' },
-            { label: '已经逾期', value: summary?.overdueCount ?? 0, tone: summary?.overdueCount ? 'danger' : 'success' },
-            { label: '记忆率', value: `${summary?.recallRate ?? 0}%`, tone: 'success' },
-          ],
-        }}
       />
       {hasPlans ? (
         <>

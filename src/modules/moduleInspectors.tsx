@@ -770,6 +770,7 @@ export function DisplayConfigInspectorPanel({
 
 export type MaterialsInspectorProps = {
   selectedGroup: MaterialGroup | null
+  materialCategoryCount: number
   materialLibraryGroupCount: number
   libraryMaterialTotalCount: number
   selectedGroupEnabledCount: number
@@ -787,6 +788,7 @@ export type MaterialsInspectorProps = {
 
 export function MaterialsInspector({
   selectedGroup,
+  materialCategoryCount,
   materialLibraryGroupCount,
   libraryMaterialTotalCount,
   selectedGroupEnabledCount,
@@ -805,6 +807,8 @@ export function MaterialsInspector({
     <div className="tab-page module-inspector-page">
       <NativeInspectorSection eyebrow="素材库" title={selectedGroup?.name ?? '未选择素材库'}>
         <div className="module-inspector-stats">
+          <span>大类</span>
+          <strong>{materialCategoryCount} 个</strong>
           <span>素材库</span>
           <strong>{materialLibraryGroupCount} 个</strong>
           <span>素材总数</span>
@@ -1021,14 +1025,20 @@ export function MemoryInspector({
     <div className="tab-page module-inspector-page">
       <NativeInspectorSection eyebrow="记忆" title={`${dueCount} 待复习`}>
         <div className="module-inspector-stats">
+          <span>记忆计划</span>
+          <strong>{memorySummary?.totalPlans ?? 0}</strong>
           <span>总复习</span>
           <strong>{memorySummary?.totalReviews ?? 0}</strong>
           <span>到期</span>
           <strong>{dueCount}</strong>
+          <span>已经逾期</span>
+          <strong>{memorySummary?.overdueCount ?? 0}</strong>
           <span>未来</span>
           <strong>{upcomingCount}</strong>
           <span>难记项</span>
           <strong>{leechCount}</strong>
+          <span>记忆率</span>
+          <strong>{memorySummary?.recallRate ?? 0}%</strong>
         </div>
         <div className="button-row stretch">
           <NativeButton className="native-action-button" type="button" onClick={onRequestNotificationPermission} disabled={!statusOk || busy}>

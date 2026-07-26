@@ -408,12 +408,6 @@ export function MaterialLibraryWorkspace({
             )}
           </div>
         )}
-        summary={{ ariaLabel: '素材库摘要', items: [
-          { label: '大类', value: categories.length },
-          { label: '素材库', value: groups.length },
-          { label: '素材总数', value: libraryMaterialTotalCount },
-          { label: '当前选择', value: selectedGroup?.name ?? '未选择', tone: selectedGroup ? 'info' : 'neutral' },
-        ] }}
       />
 
       <div

@@ -216,8 +216,8 @@ test('empty generation state keeps the recovery action visually primary', async 
 
   const generationAction = page.locator('.generator-workspace-page').getByRole('button', { name: '生成', exact: true })
   await expect(generationAction).toBeDisabled()
-  await expect(page.getByLabel('生成摘要')).toContainText('下一步选择可用范围')
-  await expect(page.getByLabel('生成摘要')).not.toContainText('生成数量')
+  // 中文注释：chrome 减负后页头不再有统计条，空库引导由页面空状态与禁用态承载。
+  await expect(page.locator('.generator-workspace-page .workspace-metric-strip')).toHaveCount(0)
   const colors = await generationAction.evaluate((button) => {
     const root = getComputedStyle(document.documentElement)
     return {

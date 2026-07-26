@@ -5,6 +5,7 @@ import historySource from './modules/historyPanel.tsx?raw'
 import identitySource from './modules/workspaceIdentity.tsx?raw'
 import materialWorkspaceSource from './modules/materialLibraryWorkspace.tsx?raw'
 import memoryWorkspaceSource from './modules/memoryWorkspace.tsx?raw'
+import moduleInspectorsSource from './modules/moduleInspectors.tsx?raw'
 import workspaceSource from './modules/workspaceShell.tsx?raw'
 
 // Keep test-only file access out of the browser type surface used by the application build.
@@ -97,5 +98,15 @@ describe('visual system contract', () => {
     expect(materialWorkspaceSource).toContain('<WorkspacePageOverview')
     expect(historySource).toContain('<WorkspacePageOverview')
     expect(memoryWorkspaceSource).toContain('<WorkspacePageOverview')
+  })
+
+  it('keeps diagnostics in inspectors instead of page-level metric strips', () => {
+    // 中文注释：chrome 减负契约——核心四页首屏只留内容，诊断指标由各模块 Inspector 的 stats 网格承载，不得回涨页面统计条。
+    for (const source of [generatorSource, materialWorkspaceSource, historySource, memoryWorkspaceSource]) {
+      expect(source).not.toContain('summary={{')
+    }
+    expect(moduleInspectorsSource).toContain('module-inspector-stats')
+    expect(moduleInspectorsSource).toContain('记忆率')
+    expect(moduleInspectorsSource).toContain('materialCategoryCount')
   })
 })

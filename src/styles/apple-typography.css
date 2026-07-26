@@ -188,7 +188,6 @@ select,
 
 .module-page-summary span,
 .system-settings-summary span,
-.history-summary-strip span,
 .stat-strip span {
   font-size: var(--apple-type-subheadline);
   font-weight: var(--apple-weight-semibold);
@@ -197,7 +196,6 @@ select,
 
 .module-page-summary,
 .system-settings-summary,
-.history-summary-strip,
 .stat-strip,
 .background-workspace-stats,
 .memory-summary-grid,
