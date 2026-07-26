@@ -23,8 +23,6 @@ export type WorkspaceNavigationProps = {
   materialTotalCount: number
   moduleOrder: WorkspaceModule[]
   permissions?: ReadonlySet<string>
-  backgroundTotalCount: number
-  runningImportCount: number
   recentOpenEntries: RecentOpenEntry[]
   globalSearchBusy: boolean
   globalSearchQuery: string
@@ -64,8 +62,6 @@ export function WorkspaceNavigation({
   materialTotalCount,
   moduleOrder,
   permissions,
-  backgroundTotalCount,
-  runningImportCount,
   recentOpenEntries,
   globalSearchBusy,
   globalSearchQuery,
@@ -84,14 +80,12 @@ export function WorkspaceNavigation({
   const hasGlobalSearchShortcuts = !globalSearchQuery.trim() && (globalSearchRecent.length > 0 || globalSearchSaved.length > 0)
   const normalizedModuleOrder = normalizeWorkspaceModuleOrder(moduleOrder)
     .filter((module) => workspaceModuleAllowed(module, permissions))
-  const effectiveActiveModule = activeModule === 'backgrounds' ? 'materials' : activeModule
+  const effectiveActiveModule = activeModule
   const visibleRecentOpenEntries = recentOpenEntries.filter(
     (entry) => entry.kind !== 'module' || entry.module !== effectiveActiveModule,
   )
   const moduleMetrics = {
-    backgrounds: backgroundTotalCount,
     history: historyTotal,
-    imports: runningImportCount,
     materials: materialTotalCount,
     memory: memoryDueCount,
     random: randomCandidateSummary,

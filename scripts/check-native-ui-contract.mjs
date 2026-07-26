@@ -57,7 +57,7 @@ const CORE_PRODUCT_COPY_FILES = new Set([
   'src/modules/generatorInspector.tsx',
   'src/modules/historyPanel.tsx',
   'src/modules/backgrounds.tsx',
-  'src/modules/importsWorkspacePage.tsx',
+  'src/modules/importTasksSheet.tsx',
   'src/resultView.tsx',
 ])
 const STYLE_SYSTEM_BUDGET = {

@@ -1,9 +1,9 @@
-import { ImagePlus, Layers, RefreshCw } from 'lucide-react'
+import { ImagePlus, RefreshCw } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import '../styles/apple-effects.css'
 import { NativeButton } from '../ui/native'
 import { backgroundAssetImageSrc, type BackgroundAsset, type BackgroundAssetSummary } from './backgrounds'
-import { WorkspacePageOverview } from './workspaceIdentity'
+import { WorkspaceMetricStrip } from './workspaceIdentity'
 
 export type BackgroundsWorkspacePageProps = {
   assets: BackgroundAsset[]
@@ -13,7 +13,6 @@ export type BackgroundsWorkspacePageProps = {
   loading: boolean
   onLoad: () => void
   onManage: (event: MouseEvent<HTMLButtonElement>) => void
-  onOpenMaterials: () => void
   onSelectDetail: (asset: BackgroundAsset) => void
   statusOk: boolean
   summary: BackgroundAssetSummary
@@ -21,6 +20,11 @@ export type BackgroundsWorkspacePageProps = {
   weightTotal: number
 }
 
+/**
+ * 中文注释：背景库内容面板。原为独立工作区页面，IA 减法后由系统设置「个性化」页签承载：
+ * 背景是环境偏好而非工作对象。骨架从 WorkspacePageOverview 降为卡片头 + 指标条，
+ * 内容区（当前背景 / 随机池 / 最近背景）结构与类名保持不变。
+ */
 export function BackgroundsWorkspacePage({
   assets,
   busy,
@@ -29,7 +33,6 @@ export function BackgroundsWorkspacePage({
   loading,
   onLoad,
   onManage,
-  onOpenMaterials,
   onSelectDetail,
   statusOk,
   summary,
@@ -38,31 +41,28 @@ export function BackgroundsWorkspacePage({
 }: BackgroundsWorkspacePageProps) {
   const currentName = current?.title || current?.fileName || '未选择'
   return (
-    <section className="workspace-module-page background-workspace-page">
-      <WorkspacePageOverview
-        module="backgrounds"
-        eyebrow="内容资产"
-        title="图片背景库"
-        description={`${totalCount} 张背景 · ${enabledCount} 张参与随机`}
-        actions={(
-          <div className="button-row background-workspace-actions">
-            <NativeButton className="native-action-button" type="button" onClick={onOpenMaterials}>
-              <Layers size={16} /><span>返回素材库</span>
-            </NativeButton>
-            <NativeButton className="native-action-button" type="button" onClick={onLoad} disabled={!statusOk || loading}>
-              <RefreshCw size={16} /><span>{loading ? '刷新中' : '刷新'}</span>
-            </NativeButton>
-            <NativeButton className="native-action-button primary" type="button" onClick={onManage} disabled={!statusOk || busy}>
-              <ImagePlus size={16} /><span>管理背景库</span>
-            </NativeButton>
-          </div>
-        )}
-        summary={{ ariaLabel: '背景库摘要', items: [
+    <section className="background-workspace-page" aria-label="图片背景库">
+      <div className="system-settings-card-head background-workspace-head">
+        <span className="eyebrow">内容资产</span>
+        <strong>图片背景库</strong>
+        <small>{totalCount} 张背景 · {enabledCount} 张参与随机，用于全屏结果页的环境背景。</small>
+      </div>
+      <div className="button-row background-workspace-actions">
+        <NativeButton className="native-action-button" type="button" onClick={onLoad} disabled={!statusOk || loading}>
+          <RefreshCw size={16} /><span>{loading ? '刷新中' : '刷新'}</span>
+        </NativeButton>
+        <NativeButton className="native-action-button primary" type="button" onClick={onManage} disabled={!statusOk || busy}>
+          <ImagePlus size={16} /><span>管理背景库</span>
+        </NativeButton>
+      </div>
+      <WorkspaceMetricStrip
+        ariaLabel="背景库摘要"
+        items={[
           { label: '背景总数', value: totalCount },
           { label: '参与随机', value: enabledCount, tone: enabledCount ? 'success' : 'warning' },
           { label: '总权重', value: weightTotal.toFixed(1) },
           { label: '当前背景', value: currentName, tone: current ? 'info' : 'neutral' },
-        ] }}
+        ]}
       />
       <div className="background-workspace-grid">
         <section className="background-workspace-card featured">

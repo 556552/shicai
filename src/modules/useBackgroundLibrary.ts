@@ -42,12 +42,12 @@ import {
   useLatestValueRef,
 } from './useAppEnvironment'
 import { buildResultAmbientVisual, resolveAmbientImagePalette } from './visualIdentity'
-import { preloadWorkspaceModule, type WorkspaceModule } from './workspaceRegistry'
 
 type BackgroundPageState = Pick<BackgroundAssetPage, 'total' | 'limit' | 'offset' | 'hasMore'>
 
 type UseBackgroundLibraryOptions = {
-  activeWorkspaceModule: WorkspaceModule
+  /** 中文注释：系统设置「个性化」页签是否可见——背景面板并入设置后的加载与守卫判据。 */
+  personalizationActive: boolean
   groupName?: string | null
   isResultFullscreen: boolean
   onNotice: (message: string) => void
@@ -130,7 +130,7 @@ export function createFullscreenBackgroundSeed(
 }
 
 export function useBackgroundLibrary({
-  activeWorkspaceModule,
+  personalizationActive,
   groupName,
   isResultFullscreen,
   onNotice,
@@ -258,16 +258,11 @@ export function useBackgroundLibrary({
     }
   }, [backgroundBackend, fullscreenBackground, fullscreenSeed, mergeAsset, onNotice, pickRequestGate, statusOk])
 
-  const openLibrary = useCallback(async (event?: ReactMouseEvent<HTMLElement>) => {
+  const openLibrary = useCallback((event?: ReactMouseEvent<HTMLElement>) => {
     libraryTriggerRef.current = event?.currentTarget
       ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
-    try {
-      await preloadWorkspaceModule('backgrounds')
-      setLibraryOpen(true)
-    } catch (error) {
-      onNotice(`背景库载入失败：${errorMessage(error)}`)
-    }
-  }, [onNotice])
+    setLibraryOpen(true)
+  }, [])
 
   const updateQuery = useCallback((patch: Partial<BackgroundQueryPayload>) => {
     setQuery((current) => patchBackgroundQuery(current, patch))
@@ -376,19 +371,19 @@ export function useBackgroundLibrary({
   }, [loadRequestGate, pickRequestGate, statusOk])
 
   useCloseWhenInactive(
-    isResultFullscreen || activeWorkspaceModule === 'backgrounds',
+    isResultFullscreen || personalizationActive,
     libraryOpen,
     setLibraryOpen,
   )
 
   useEffect(() => {
     if (!statusOk) return
-    if (activeWorkspaceModule !== 'backgrounds' && !libraryOpen) return
+    if (!personalizationActive && !libraryOpen) return
     const timer = window.setTimeout(() => {
       void loadAssets(true, { offset: 0, query })
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [activeWorkspaceModule, libraryOpen, loadAssets, query, statusOk])
+  }, [personalizationActive, libraryOpen, loadAssets, query, statusOk])
 
   useEffect(() => {
     if (!isResultFullscreen || !statusOk || !resultText) return

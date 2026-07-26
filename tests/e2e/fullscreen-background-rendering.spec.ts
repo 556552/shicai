@@ -353,14 +353,11 @@ async function openBackgroundWorkspace(page: Page) {
   await expect(page.locator('.ambient-workbench.app-ready')).toBeVisible({ timeout: 15_000 })
   const backgroundPage = page.locator('.background-workspace-page')
   if (!(await backgroundPage.isVisible())) {
+    // 中文注释：IA 减法后背景库住进设置「个性化」页签，双端都从素材库工具栏的「背景库」入口直达。
     const desktopMaterials = page.locator('[data-workspace-module="materials"]')
-    if (await desktopMaterials.isVisible()) {
-      await desktopMaterials.click()
-      await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
-    } else {
-      await page.locator('[data-mobile-tab-value="more"]').click()
-      await page.locator('[data-mobile-more-module="backgrounds"]').click()
-    }
+    if (await desktopMaterials.isVisible()) await desktopMaterials.click()
+    else await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
+    await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
   }
   await expect(backgroundPage).toBeVisible()
 }
@@ -643,6 +640,10 @@ test('fullscreen keeps the selected background until switch background is clicke
   await expect(page.locator('.background-library-backdrop')).toBeVisible()
   await page.getByRole('button', { name: '设为当前' }).first().click()
   await expect(page.locator('.background-workspace-page .module-page-summary')).toContainText(backgroundAsset.title)
+
+  // 中文注释：背景库面板住进设置对话框后，需先收起设置才能回到工作区导航。
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.system-settings-overlay')).toBeHidden()
 
   await page.locator('[data-workspace-module="generator"]').click()
   await generateAndOpenFullscreen(page)

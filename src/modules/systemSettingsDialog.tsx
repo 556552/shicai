@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Database, FileText, Monitor, Moon, QrCode, RefreshCw, RotateCcw, Settings, Sun, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import qrcode from 'qrcode-generator'
 import DOMPurify from 'dompurify'
 import type {
@@ -28,6 +28,15 @@ import type { OperationJournalQuery } from './backendHooks'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { workspaceModuleLabel, type WorkspaceModule } from './workspaceRegistry'
 import { THEME_OPTIONS, type UserThemeMode } from './userExperience'
+import type { BackgroundsWorkspacePageProps } from './backgroundsWorkspacePage'
+
+// 中文注释：背景库面板保持独立懒分包（check:lazy-chunks 契约），仅在进入「个性化」页签时载入。
+const BackgroundsPersonalizationPanel = lazy(async () => {
+  const module = await import('./backgroundsWorkspacePage')
+  return { default: module.BackgroundsWorkspacePage }
+})
+
+export type SystemSettingsLevel = 'basic' | 'personalization' | 'advanced'
 
 export type DbConfigProfile = {
   id: string
@@ -170,9 +179,11 @@ export type SystemSettingsDialogProps = {
   memoryDueCount: number
   themeMode: UserThemeMode
   workspaceModuleOrder: WorkspaceModule[]
-  initialSettingsLevel?: 'basic' | 'advanced'
+  personalization: BackgroundsWorkspacePageProps
+  initialSettingsLevel?: SystemSettingsLevel
   initialTagSearch?: string
   onClose: () => void
+  onSettingsLevelChange?: (level: SystemSettingsLevel) => void
   onThemeModeChange: (mode: UserThemeMode) => void | Promise<void>
   onMoveWorkspaceModule: (module: WorkspaceModule, direction: -1 | 1) => void
   onResetWorkspaceModuleOrder: () => void
@@ -243,9 +254,11 @@ export function SystemSettingsDialog({
   memoryDueCount,
   themeMode,
   workspaceModuleOrder,
+  personalization,
   initialSettingsLevel = 'basic',
   initialTagSearch,
   onClose,
+  onSettingsLevelChange,
   onThemeModeChange,
   onMoveWorkspaceModule,
   onResetWorkspaceModuleOrder,
@@ -292,7 +305,11 @@ export function SystemSettingsDialog({
   onRevokeAccessSessions,
   onSaveAccessMode,
 }: SystemSettingsDialogProps) {
-  const [settingsLevel, setSettingsLevel] = useState<'basic' | 'advanced'>(initialSettingsLevel)
+  const [settingsLevel, setSettingsLevel] = useState<SystemSettingsLevel>(initialSettingsLevel)
+  // 中文注释：把当前页签同步给 App——背景数据加载与弹层守卫依赖「个性化页签是否可见」。
+  useEffect(() => {
+    onSettingsLevelChange?.(settingsLevel)
+  }, [onSettingsLevelChange, settingsLevel])
   const [dbProfileName, setDbProfileName] = useState('')
   const [dbProfiles, setDbProfiles] = useState<DbConfigProfile[]>(loadDbConfigProfiles)
   const activeProfileId = useMemo(() => dbConfigProfileId(dbConfig), [dbConfig])
@@ -345,7 +362,11 @@ export function SystemSettingsDialog({
           <div className="system-settings-title">
             <span className="eyebrow">系统</span>
             <strong>设置</strong>
-            <small>{settingsLevel === 'basic' ? '常用体验与连接设置' : '模板、自动化与数据治理'}</small>
+            <small>{settingsLevel === 'basic'
+              ? '常用体验与连接设置'
+              : settingsLevel === 'personalization'
+                ? '背景与环境个性化'
+                : '模板、自动化与数据治理'}</small>
           </div>
           <NativeSegmentedControl
             className="system-settings-level-switch"
@@ -354,6 +375,7 @@ export function SystemSettingsDialog({
             onChange={setSettingsLevel}
             options={[
               { value: 'basic', label: '基础' },
+              { value: 'personalization', label: '个性化', testId: 'settings-personalization-toggle' },
               { value: 'advanced', label: '高级' },
             ]}
           />
@@ -392,7 +414,13 @@ export function SystemSettingsDialog({
 
         <div className="system-settings-body mysql-page">
           <div className="system-settings-primary">
-            {settingsLevel === 'basic' ? (
+            {settingsLevel === 'personalization' ? (
+              <div className="system-settings-personalization-content">
+                <Suspense fallback={<div className="native-empty-state">正在载入背景库...</div>}>
+                  <BackgroundsPersonalizationPanel {...personalization} />
+                </Suspense>
+              </div>
+            ) : settingsLevel === 'basic' ? (
               <>
             <section className="system-settings-card system-settings-connection-card">
               <div className="system-settings-card-head">

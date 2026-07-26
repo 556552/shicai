@@ -302,10 +302,11 @@
   height: 72px;
   place-items: center;
   margin-bottom: 18px;
-  border: 1px solid color-mix(in srgb, var(--semantic-module-bazi) 22%, var(--apple-separator));
+  /* 中文注释：空状态字形属于图标底座，模块色相经 identity 变量单源引用。 */
+  border: 1px solid color-mix(in srgb, var(--workspace-identity-accent) 22%, var(--apple-separator));
   border-radius: 22px;
-  color: var(--semantic-module-bazi);
-  background: var(--semantic-module-bazi-soft);
+  color: var(--workspace-identity-accent);
+  background: var(--workspace-identity-soft);
   font-family: "Songti SC", "STSong", serif;
   font-size: 34px;
 }
@@ -345,8 +346,9 @@
   height: 20px;
   place-items: center;
   border-radius: 50%;
-  color: var(--semantic-module-bazi);
-  background: var(--semantic-module-bazi-soft);
+  /* 中文注释：步骤序号是操作引导而非图标，按单强调色纪律用全局 accent。 */
+  color: var(--apple-accent);
+  background: var(--apple-action-soft);
   font-size: 11px;
 }
 
@@ -389,7 +391,7 @@
 }
 
 .bazi-timeline button:hover {
-  border-color: color-mix(in srgb, var(--semantic-module-bazi) 38%, var(--apple-separator));
+  border-color: color-mix(in srgb, var(--apple-accent) 38%, var(--apple-separator));
 }
 
 .bazi-timeline button:active {
@@ -397,10 +399,11 @@
 }
 
 .bazi-timeline button.active {
-  border-color: color-mix(in srgb, var(--semantic-module-bazi) 64%, var(--apple-separator));
+  /* 中文注释：选中态是全局选中语义（同侧栏/分段控件），不用模块色相。 */
+  border-color: color-mix(in srgb, var(--apple-accent) 64%, var(--apple-separator));
   color: var(--apple-text);
-  background: var(--semantic-module-bazi-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--semantic-module-bazi) 18%, transparent);
+  background: var(--apple-selection-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--apple-accent) 18%, transparent);
 }
 
 .bazi-timeline button span {
@@ -418,7 +421,7 @@
 }
 
 .bazi-timeline button i {
-  color: var(--semantic-module-bazi);
+  color: var(--apple-accent);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -441,7 +444,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--semantic-module-bazi);
+  color: var(--apple-accent);
   font-size: 12px;
   font-weight: 700;
 }
@@ -469,7 +472,7 @@
   min-width: 0;
   padding: 10px 11px;
   border-radius: 11px;
-  background: color-mix(in srgb, var(--semantic-module-bazi) 4%, var(--apple-surface));
+  background: color-mix(in srgb, var(--apple-accent) 4%, var(--apple-surface));
 }
 
 .bazi-explanation-grid span,
@@ -507,8 +510,9 @@
 }
 
 .bazi-pillar.is-variable {
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--semantic-module-bazi) 72%, transparent);
-  background: color-mix(in srgb, var(--semantic-module-bazi) 4%, var(--apple-surface));
+  /* 中文注释：可变柱强调是阅读强调语义，回归全局 accent。 */
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--apple-accent) 72%, transparent);
+  background: color-mix(in srgb, var(--apple-accent) 4%, var(--apple-surface));
 }
 
 .bazi-pillar small {
@@ -562,7 +566,7 @@
 }
 
 .bazi-interval-list p small {
-  color: var(--semantic-module-bazi);
+  color: var(--apple-accent);
   font-size: 11px;
   font-weight: var(--apple-weight-semibold);
 }
@@ -572,7 +576,7 @@
   height: 5px;
   flex: 0 0 5px;
   border-radius: 50%;
-  background: var(--semantic-module-bazi);
+  background: var(--apple-accent);
 }
 
 .bazi-trace {

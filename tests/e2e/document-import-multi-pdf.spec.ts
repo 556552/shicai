@@ -260,9 +260,11 @@ test('imports and queues a 391 MB PDF through range reads', async ({ page, brows
   const commandLog: string[] = []
   try {
     await mockApp(page, commandLog)
-    await page.addInitScript(() => window.localStorage.setItem('random-token-studio-workspace-module', 'imports'))
+    await page.addInitScript(() => window.localStorage.setItem('random-token-studio-workspace-module', 'materials'))
     await page.goto('/')
-    await page.locator('.import-workspace-page').getByRole('button', { name: /导入文档/ }).first().click()
+    // 中文注释：IA 减法后文档导入从素材库工具栏的导入任务 Sheet 进入。
+    await page.locator('[data-import-tasks-trigger]').click()
+    await page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档/ }).click()
     const dialog = page.getByRole('dialog', { name: /文档导入拆分/ })
     const chooser = page.waitForEvent('filechooser')
     await dialog.getByRole('button', { name: /选择文档/ }).first().click()
@@ -291,13 +293,13 @@ test('imports and queues a 391 MB PDF through range reads', async ({ page, brows
 test('can collect crops from two selected PDFs into one previewable multi-image material', async ({ page }) => {
   await mockApp(page)
   await page.addInitScript(() => {
-    window.localStorage.setItem('random-token-studio-workspace-module', 'imports')
+    window.localStorage.setItem('random-token-studio-workspace-module', 'materials')
   })
   await page.goto('/')
 
-  const importPage = page.locator('.import-workspace-page')
-  await expect(importPage).toBeVisible()
-  const importButton = importPage.getByRole('button', { name: /导入文档/ }).first()
+  // 中文注释：IA 减法后文档导入从素材库工具栏的导入任务 Sheet 进入。
+  await page.locator('[data-import-tasks-trigger]').click()
+  const importButton = page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档/ })
   await expect(importButton).toBeEnabled()
   await importButton.click()
 
@@ -404,13 +406,13 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
 test('can add each PDF source current full page into the active multi-image material', async ({ page }) => {
   await mockApp(page)
   await page.addInitScript(() => {
-    window.localStorage.setItem('random-token-studio-workspace-module', 'imports')
+    window.localStorage.setItem('random-token-studio-workspace-module', 'materials')
   })
   await page.goto('/')
 
-  const importPage = page.locator('.import-workspace-page')
-  await expect(importPage).toBeVisible()
-  await importPage.getByRole('button', { name: /导入文档/ }).first().click()
+  // 中文注释：IA 减法后文档导入从素材库工具栏的导入任务 Sheet 进入。
+  await page.locator('[data-import-tasks-trigger]').click()
+  await page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档/ }).click()
 
   const dialog = page.getByRole('dialog', { name: /文档导入拆分/ })
   await expect(dialog).toBeVisible()

@@ -57,10 +57,6 @@
   --semantic-module-history-soft: rgba(169, 79, 0, 0.12);
   --semantic-module-memory: #24783d;
   --semantic-module-memory-soft: rgba(36, 120, 61, 0.12);
-  --semantic-module-imports: #006f78;
-  --semantic-module-imports-soft: rgba(0, 111, 120, 0.12);
-  --semantic-module-backgrounds: #8a3fa0;
-  --semantic-module-backgrounds-soft: rgba(138, 63, 160, 0.12);
   --semantic-module-bazi: #9a4534;
   --semantic-module-bazi-soft: rgba(154, 69, 52, 0.12);
   --semantic-shadow-floating: 0 14px 42px rgba(0, 0, 0, 0.15);
@@ -160,9 +156,11 @@
   --apple-z-nav: 820;
   --apple-z-scrim: 900;
   --apple-z-fullscreen: 1000;
+  /* 中文注释：设置对话框现在承载「个性化」页签（背景库面板）——它必须位于背景库弹层
+     (1200)、背景详情 (1300)、上下文菜单 (1500) 之下，因此从 1650 下调到内容对话框带之前。 */
+  --apple-z-settings: 1120;
   --apple-z-sheet: 1300;
   --apple-z-popover: 1500;
-  --apple-z-settings: 1650;
   --apple-z-confirm: 1700;
   --apple-z-viewer: 1800;
   --apple-z-command: 1900;
@@ -254,10 +252,6 @@
     --semantic-module-history-soft: rgba(255, 182, 110, 0.17);
     --semantic-module-memory: #82d89a;
     --semantic-module-memory-soft: rgba(130, 216, 154, 0.16);
-    --semantic-module-imports: #71d2da;
-    --semantic-module-imports-soft: rgba(113, 210, 218, 0.16);
-    --semantic-module-backgrounds: #dda1ec;
-    --semantic-module-backgrounds-soft: rgba(221, 161, 236, 0.17);
     --semantic-module-bazi: #f0a08e;
     --semantic-module-bazi-soft: rgba(240, 160, 142, 0.17);
     --semantic-shadow-floating: 0 16px 46px rgba(0, 0, 0, 0.3);
@@ -325,10 +319,6 @@
   --semantic-module-history-soft: rgba(255, 182, 110, 0.17);
   --semantic-module-memory: #82d89a;
   --semantic-module-memory-soft: rgba(130, 216, 154, 0.16);
-  --semantic-module-imports: #71d2da;
-  --semantic-module-imports-soft: rgba(113, 210, 218, 0.16);
-  --semantic-module-backgrounds: #dda1ec;
-  --semantic-module-backgrounds-soft: rgba(221, 161, 236, 0.17);
   --semantic-module-bazi: #f0a08e;
   --semantic-module-bazi-soft: rgba(240, 160, 142, 0.17);
   --semantic-shadow-floating: 0 16px 46px rgba(0, 0, 0, 0.3);

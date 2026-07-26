@@ -466,30 +466,39 @@ for (const pageCase of pages) {
   })
 }
 
-test('secondary workspaces keep one page heading and WCAG 2.2 AA semantics', async ({ page }, testInfo) => {
-  const cases = [
-    { id: 'bazi', selector: '.bazi-page' },
-    { id: 'imports', selector: '.import-workspace-page' },
-    { id: 'backgrounds', selector: '.background-workspace-page' },
-  ] as const
-
-  for (const pageCase of cases) {
-    if (testInfo.project.name.startsWith('webkit-mobile')) {
-      await page.locator('.mobile-nav').getByRole('button', { name: '更多' }).click()
-      await page.locator(`[data-mobile-more-module="${pageCase.id}"]`).click()
-    } else if (pageCase.id === 'backgrounds') {
-      await page.locator('[data-workspace-module="materials"]').click()
-      await page.locator('.material-library-page').getByRole('button', { name: /背景库/ }).click()
-    } else {
-      await page.locator(`[data-workspace-module="${pageCase.id}"]`).click()
-    }
-
-    const workspace = page.locator(pageCase.selector)
-    await expect(workspace).toBeVisible()
-    await expect(workspace.locator('h1')).toHaveCount(1)
+test('secondary surfaces keep native semantics and WCAG 2.2 AA', async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name.startsWith('webkit-mobile')
+  const auditAccessibility = async (label: string) => {
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
-    expect(results.violations, `${pageCase.id}: ${JSON.stringify(results.violations, null, 2)}`).toEqual([])
+    expect(results.violations, `${label}: ${JSON.stringify(results.violations, null, 2)}`).toEqual([])
   }
+
+  // 中文注释：八字排盘仍是独立工作区，保持单一 h1 页面语义。
+  if (mobile) {
+    await page.locator('.mobile-nav').getByRole('button', { name: '更多' }).click()
+    await page.locator('[data-mobile-more-module="bazi"]').click()
+  } else {
+    await page.locator('[data-workspace-module="bazi"]').click()
+  }
+  const baziWorkspace = page.locator('.bazi-page')
+  await expect(baziWorkspace).toBeVisible()
+  await expect(baziWorkspace.locator('h1')).toHaveCount(1)
+  await auditAccessibility('bazi')
+
+  // 中文注释：IA 减法后导入任务住进素材库工具栏 Sheet，背景库住进设置「个性化」页签——按新宿主验收可访问性。
+  if (mobile) await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
+  else await page.locator('[data-workspace-module="materials"]').click()
+  await page.locator('[data-import-tasks-trigger]').click()
+  await expect(page.locator('.import-tasks-sheet')).toBeVisible()
+  await auditAccessibility('import-tasks-sheet')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.import-tasks-sheet')).toBeHidden()
+
+  await page.locator('.material-library-page').getByRole('button', { name: /背景库/ }).click()
+  await expect(page.locator('.system-settings-overlay .background-workspace-page')).toBeVisible()
+  await auditAccessibility('backgrounds-personalization')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.system-settings-overlay')).toBeHidden()
 })
 
 test('deferred command and quote tools remain keyboard accessible', async ({ page }, testInfo) => {
@@ -559,17 +568,18 @@ test('history onboarding creates a clear path into generation', async ({ page },
   await expect(page.locator('.generator-workspace-page')).toBeVisible()
 })
 
-test('imports onboarding presents one clear primary action', async ({ page }, testInfo) => {
+test('import tasks sheet presents one clear primary action', async ({ page }, testInfo) => {
+  // 中文注释：IA 减法后导入任务由素材库工具栏 pill 汇总，Sheet 内保持唯一主操作与空态引导。
   if (testInfo.project.name.startsWith('webkit-mobile')) {
-    await page.locator('.mobile-nav').getByRole('button', { name: '更多', exact: true }).click()
-    await page.getByRole('dialog', { name: '更多工作区' }).getByRole('button', { name: /导入任务/ }).click()
+    await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
   } else {
-    await page.locator('.workspace-module-nav').getByRole('button', { name: /导入/ }).click()
+    await page.locator('[data-workspace-module="materials"]').click()
   }
-  await expect(page.locator('.import-workspace-page')).toBeVisible()
-  await expect(page.locator('.import-workspace-page').getByRole('button', { name: '导入文档', exact: true })).toHaveCount(1)
-  await expect(page.locator('.module-inspector-imports').getByRole('button', { name: '导入文档', exact: true })).toHaveCount(0)
-  await expect(page.getByText('等待首次导入', { exact: true })).toBeAttached()
+  await page.locator('[data-import-tasks-trigger]').click()
+  const sheet = page.locator('.import-tasks-sheet')
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByRole('button', { name: '导入文档', exact: true })).toHaveCount(1)
+  await expect(sheet.getByText('还没有导入任务', { exact: true })).toBeVisible()
 })
 
 test('system settings reports the active database driver truthfully', async ({ page }, testInfo) => {

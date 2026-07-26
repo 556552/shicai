@@ -23,18 +23,6 @@
   --workspace-accent-soft: var(--semantic-module-memory-soft);
 }
 
-.workspace-module-imports,
-.workspace-page-header-imports {
-  --workspace-accent: var(--semantic-module-imports);
-  --workspace-accent-soft: var(--semantic-module-imports-soft);
-}
-
-.workspace-module-backgrounds,
-.workspace-page-header-backgrounds {
-  --workspace-accent: var(--semantic-module-backgrounds);
-  --workspace-accent-soft: var(--semantic-module-backgrounds-soft);
-}
-
 .workspace-identity-icon {
   --identity-color: var(--apple-text-secondary);
   --identity-soft: var(--apple-control);
@@ -66,16 +54,6 @@
 .workspace-identity-memory {
   --identity-color: var(--semantic-module-memory);
   --identity-soft: var(--semantic-module-memory-soft);
-}
-
-.workspace-identity-imports {
-  --identity-color: var(--semantic-module-imports);
-  --identity-soft: var(--semantic-module-imports-soft);
-}
-
-.workspace-identity-backgrounds {
-  --identity-color: var(--semantic-module-backgrounds);
-  --identity-soft: var(--semantic-module-backgrounds-soft);
 }
 
 .workspace-identity-compact {
@@ -133,16 +111,6 @@
 .module-nav-memory {
   --workspace-nav-color: var(--semantic-module-memory);
   --workspace-nav-soft: var(--semantic-module-memory-soft);
-}
-
-.module-nav-imports {
-  --workspace-nav-color: var(--semantic-module-imports);
-  --workspace-nav-soft: var(--semantic-module-imports-soft);
-}
-
-.module-nav-backgrounds {
-  --workspace-nav-color: var(--semantic-module-backgrounds);
-  --workspace-nav-soft: var(--semantic-module-backgrounds-soft);
 }
 
 .module-nav-bazi {

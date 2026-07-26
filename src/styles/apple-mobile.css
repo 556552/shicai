@@ -462,8 +462,6 @@
   }
 
   .ambient-workbench.mobile-view-materials .workspace,
-  .ambient-workbench.mobile-view-backgrounds .workspace,
-  .ambient-workbench.mobile-view-imports .workspace,
   .ambient-workbench.mobile-view-history .workspace,
   .ambient-workbench.mobile-view-memory .workspace,
   .ambient-workbench.mobile-view-generator .workspace {
@@ -480,8 +478,6 @@
   }
 
   .ambient-workbench.mobile-view-generator .workspace,
-  .ambient-workbench.mobile-view-backgrounds .workspace,
-  .ambient-workbench.mobile-view-imports .workspace,
   .ambient-workbench.mobile-view-history .workspace,
   .ambient-workbench.mobile-view-memory .workspace {
     align-content: start;
@@ -504,10 +500,6 @@
   .ambient-workbench.mobile-view-groups .group-panel,
   .ambient-workbench.mobile-view-materials .material-panel,
   .ambient-workbench.mobile-view-materials .side-panel,
-  .ambient-workbench.mobile-view-backgrounds .material-panel,
-  .ambient-workbench.mobile-view-backgrounds .side-panel,
-  .ambient-workbench.mobile-view-imports .material-panel,
-  .ambient-workbench.mobile-view-imports .side-panel,
   .ambient-workbench.mobile-view-history .material-panel,
   .ambient-workbench.mobile-view-history .side-panel,
   .ambient-workbench.mobile-view-memory .material-panel,
@@ -519,10 +511,6 @@
 
   .ambient-workbench.mobile-view-materials .material-panel,
   .ambient-workbench.mobile-view-materials .side-panel,
-  .ambient-workbench.mobile-view-backgrounds .material-panel,
-  .ambient-workbench.mobile-view-backgrounds .side-panel,
-  .ambient-workbench.mobile-view-imports .material-panel,
-  .ambient-workbench.mobile-view-imports .side-panel,
   .ambient-workbench.mobile-view-history .material-panel,
   .ambient-workbench.mobile-view-history .side-panel,
   .ambient-workbench.mobile-view-memory .material-panel,
@@ -550,16 +538,11 @@
     overflow: visible;
   }
 
-  .ambient-workbench.mobile-view-backgrounds .content-pane,
-  .ambient-workbench.mobile-view-backgrounds .side-panel,
-  .ambient-workbench.mobile-view-imports .content-pane,
-  .ambient-workbench.mobile-view-imports .side-panel,
   .ambient-workbench.mobile-view-history .side-panel,
   .ambient-workbench.mobile-view-memory .content-pane,
   .ambient-workbench.mobile-view-memory .side-panel,
   .generator-workspace-page,
   .background-workspace-page,
-  .import-workspace-page,
   .history-workspace-page,
   .memory-workspace-page,
   .material-library-page,
@@ -1636,61 +1619,61 @@
     font-size: 14px;
   }
 
-  .import-workspace-page .import-task-panel-head {
+  .import-tasks-sheet .import-task-panel-head {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(92px, max-content) var(--apple-touch-height) var(--apple-touch-height);
     align-items: center;
     gap: 8px;
   }
 
-  .import-workspace-page .import-task-panel-head > strong {
+  .import-tasks-sheet .import-task-panel-head > strong {
     grid-column: 1 / 2;
     min-width: 0;
   }
 
-  .import-workspace-page .import-task-panel-head > small {
+  .import-tasks-sheet .import-task-panel-head > small {
     grid-column: 2 / -1;
     justify-self: end;
     min-width: 0;
     text-align: right;
   }
 
-  .import-workspace-page .import-task-panel-head .compact-search {
+  .import-tasks-sheet .import-task-panel-head .compact-search {
     grid-column: 1 / -1;
     width: 100%;
   }
 
-  .import-workspace-page .import-cleanup-select {
+  .import-tasks-sheet .import-cleanup-select {
     grid-column: 1 / 3;
     width: 100%;
     max-width: none;
   }
 
-  .import-workspace-page .import-task-item {
+  .import-tasks-sheet .import-task-item {
     display: grid;
     align-items: start;
     gap: 10px;
   }
 
-  .import-workspace-page .import-task-item > div:first-child,
-  .import-workspace-page .import-task-item > .button-row {
+  .import-tasks-sheet .import-task-item > div:first-child,
+  .import-tasks-sheet .import-task-item > .button-row {
     width: 100%;
   }
 
-  .import-workspace-page .import-task-item > .button-row {
+  .import-tasks-sheet .import-task-item > .button-row {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
     align-items: stretch;
     justify-content: stretch;
   }
 
-  .import-workspace-page .import-priority-select {
+  .import-tasks-sheet .import-priority-select {
     grid-column: 1 / -1;
     width: 100%;
     max-width: none;
   }
 
-  .import-workspace-page .import-task-item .native-action-button {
+  .import-tasks-sheet .import-task-item .native-action-button {
     width: 100%;
     min-width: 0;
     padding: 0 10px;

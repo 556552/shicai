@@ -1,10 +1,10 @@
-import { Brain, CalendarRange, History, ImagePlus, Layers, Shuffle, Upload, type LucideIcon } from 'lucide-react'
+import { Brain, CalendarRange, History, Layers, Shuffle, type LucideIcon } from 'lucide-react'
 
-export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'backgrounds' | 'imports' | 'bazi'
+export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'bazi'
 export type WorkspacePermission = `workspace.${WorkspaceModule}.view`
 
 export type WorkspaceModuleMetrics = Partial<Record<
-  'backgrounds' | 'history' | 'imports' | 'materials' | 'memory' | 'random',
+  'history' | 'materials' | 'memory' | 'random',
   number | string
 >>
 
@@ -84,20 +84,7 @@ const registrations = [
     describe: (metrics) => metricDescription(metrics.memory, ' 待复习'),
     load: () => import('./memoryWorkspace'),
   },
-  {
-    id: 'imports',
-    label: '导入任务',
-    commandTitle: '切换到导入任务',
-    section: '工作区',
-    keywords: ['import', 'task', '导入'],
-    permission: 'workspace.imports.view',
-    primary: true,
-    mobile: true,
-    mobilePlacement: 'more',
-    icon: Upload,
-    describe: (metrics) => typeof metrics.imports === 'string' ? metrics.imports : `活动 ${metrics.imports ?? 0}`,
-    load: () => import('./importsWorkspacePage'),
-  },
+  // 中文注释：导入任务已按 IA 减法降级为素材库工具栏动词（进度 pill + Sheet 面板）——导入不是目的地。
   // 中文注释：核心叙事（生成 → 素材库 → 历史）优先，工具类模块排在其后，避免小众入口打断主线。
   {
     id: 'bazi',
@@ -113,20 +100,7 @@ const registrations = [
     describe: () => '未知时辰候选排盘',
     load: () => import('./baziWorkspace'),
   },
-  {
-    id: 'backgrounds',
-    label: '背景库',
-    commandTitle: '打开背景库',
-    section: '素材库',
-    keywords: ['background', 'image', '背景'],
-    permission: 'workspace.backgrounds.view',
-    primary: false,
-    mobile: true,
-    mobilePlacement: 'more',
-    icon: ImagePlus,
-    describe: (metrics) => metricDescription(metrics.backgrounds, ' 张背景'),
-    load: () => import('./backgroundsWorkspacePage'),
-  },
+  // 中文注释：背景库已按 IA 减法并入系统设置「个性化」页签——背景是环境偏好，不是工作对象。
 ] as const satisfies readonly WorkspaceModuleRegistration[]
 
 export const WORKSPACE_MODULE_REGISTRY: readonly WorkspaceModuleRegistration[] = Object.freeze(registrations)

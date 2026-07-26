@@ -10,7 +10,8 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const packageJson = JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8'))
 const requiredLayouts = ['iphone-portrait', 'iphone-landscape', 'ipad-regular-landscape', 'ipad-compact-landscape', 'window-1280x820']
 const requiredVariants = ['standard', 'dark', 'high-contrast', 'reduced-transparency', 'reduced-motion', 'large-text']
-const requiredScreens = ['01-generator', '02-materials', '03-quotes', '04-history', '05-memory', '06-imports', '07-backgrounds', '08-bazi', '09-settings']
+// 中文注释：IA 减法后导入任务收进素材库 Sheet、背景库并入设置个性化页签，随宿主页面截图覆盖。
+const requiredScreens = ['01-generator', '02-materials', '03-quotes', '04-history', '05-memory', '08-bazi', '09-settings']
 
 if (process.argv.includes('--self-test')) {
   await runSelfTest()

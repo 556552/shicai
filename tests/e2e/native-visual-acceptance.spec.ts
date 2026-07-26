@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 const createdAt = '2026-06-27 09:00:00'
 
-type WorkspaceModuleId = 'generator' | 'history' | 'imports' | 'materials' | 'memory'
+type WorkspaceModuleId = 'generator' | 'history' | 'materials' | 'memory'
 
 function workspaceModuleButton(page: Page, module: WorkspaceModuleId) {
   return page.locator(`[data-workspace-module="${module}"]`)
@@ -450,9 +450,10 @@ test.describe('native visual acceptance', () => {
   test('landscape dialogs keep headers, work areas and actions inside the viewport', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 })
     await openApp(page)
-    await page.locator('.mobile-nav').getByRole('button', { name: '更多', exact: true }).click()
-    await page.locator('[data-mobile-more-module="imports"]').click()
-    await page.locator('.import-workspace-page').getByRole('button', { name: '导入文档', exact: true }).click()
+    // 中文注释：IA 减法后导入任务住进素材库工具栏 Sheet——文档导入从 Sheet 内的主操作进入。
+    await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
+    await page.locator('[data-import-tasks-trigger]').click()
+    await page.locator('.import-tasks-sheet').getByRole('button', { name: '导入文档', exact: true }).click()
 
     const dialog = page.getByRole('dialog', { name: '文档导入拆分' })
     await expect(dialog).toBeVisible()
@@ -478,6 +479,9 @@ test.describe('native visual acceptance', () => {
     expect(issues).toEqual([])
 
     await dialog.getByTitle('关闭').click()
+    // 中文注释：文档导入关闭后 Sheet 仍在栈顶，需先关掉才能回到页面层交互。
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.import-tasks-sheet')).toBeHidden()
     await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
     await page.locator('.topbar-more-anchor').getByRole('button', { name: '语录管理', exact: true }).click()
     const quoteDialog = page.getByRole('dialog', { name: '随机语录管理' })
@@ -600,9 +604,10 @@ test.describe('native visual acceptance', () => {
     await expect(inspector).toBeHidden()
     await expect(page.getByRole('button', { name: '打开检查器', exact: true })).toBeFocused()
 
-    await page.keyboard.press('Control+Shift+I')
+    // 中文注释：检查器快捷键为 Ctrl/Cmd+Alt+I（Ctrl+Shift+I 已让位给文档导入）。
+    await page.keyboard.press('Control+Alt+I')
     await expect(inspector).toBeVisible()
-    await page.keyboard.press('Control+Shift+I')
+    await page.keyboard.press('Control+Alt+I')
     await expect(inspector).toBeHidden()
     await expect(page.getByRole('button', { name: '打开检查器', exact: true })).toBeFocused()
 
@@ -646,19 +651,12 @@ test.describe('native visual acceptance', () => {
     const modules: Array<{ id: WorkspaceModuleId; label: string; page: string; inspector: string }> = [
       { id: 'generator', label: '生成', page: '.generator-workspace-page', inspector: '.module-inspector-generator' },
       { id: 'materials', label: '素材库', page: '.material-library-page', inspector: '.module-inspector-materials' },
-      { id: 'materials', label: '背景库', page: '.background-workspace-page', inspector: '.module-inspector-backgrounds' },
-      { id: 'imports', label: '导入任务', page: '.import-workspace-page', inspector: '.module-inspector-imports' },
       { id: 'history', label: '历史', page: '.history-page', inspector: '.module-inspector-history' },
       { id: 'memory', label: '记忆', page: '.memory-page', inspector: '.module-inspector-memory' },
     ]
 
     for (const module of modules) {
-      if (module.label === '背景库') {
-        await workspaceModuleButton(page, 'materials').click()
-        await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
-      } else {
-        await workspaceModuleButton(page, module.id).click()
-      }
+      await workspaceModuleButton(page, module.id).click()
       await openInspector(page)
       await expect(page.locator(module.page)).toBeVisible()
       await expect(page.locator(module.inspector)).toBeVisible()
@@ -702,6 +700,45 @@ test.describe('native visual acceptance', () => {
 
       expect(issues).toEqual([])
     }
+
+    // 中文注释：IA 减法后导入任务与背景库不再是工作区——分别验收素材库工具栏 Sheet 与设置「个性化」页签宿主。
+    await workspaceModuleButton(page, 'materials').click()
+    await page.locator('[data-import-tasks-trigger]').click()
+    const importTasksSheet = page.locator('.import-tasks-sheet')
+    await expect(importTasksSheet).toBeVisible()
+    const sheetIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const sheet = document.querySelector<HTMLElement>('.import-tasks-sheet')
+      if (!sheet) return ['.import-tasks-sheet missing']
+      if (sheet.scrollWidth > sheet.clientWidth + 1) issues.push('import tasks sheet has horizontal overflow')
+      const controls = [...sheet.querySelectorAll<HTMLElement>('.native-button, .native-action-button, .native-icon-action')]
+        .filter((element) => element.offsetParent !== null)
+      for (const [index, control] of controls.entries()) {
+        const rect = control.getBoundingClientRect()
+        const style = getComputedStyle(control)
+        if (rect.height < 30) issues.push(`sheet control ${index} height too small: ${Math.round(rect.height)}`)
+        if (style.borderRadius !== '8px' && style.borderRadius !== '999px') issues.push(`sheet control ${index} radius not native: ${style.borderRadius}`)
+      }
+      return issues
+    })
+    expect(sheetIssues).toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(importTasksSheet).toBeHidden()
+
+    await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
+    const personalizationPanel = page.locator('.system-settings-overlay .background-workspace-page')
+    await expect(personalizationPanel).toBeVisible()
+    const personalizationIssues = await page.evaluate(() => {
+      const issues: string[] = []
+      const overlay = document.querySelector<HTMLElement>('.system-settings-overlay')
+      const panel = document.querySelector<HTMLElement>('.background-workspace-page')
+      if (!overlay || !panel) return ['settings personalization regions missing']
+      if (panel.scrollWidth > panel.clientWidth + 1) issues.push('background personalization panel has horizontal overflow')
+      return issues
+    })
+    expect(personalizationIssues).toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.system-settings-overlay')).toBeHidden()
   })
 
   test('history and memory pages keep structured native card layouts', async ({ page }) => {
@@ -967,8 +1004,12 @@ test.describe('native visual acceptance', () => {
     await page.setViewportSize({ width: 1280, height: 820 })
     await openApp(page)
 
-    await workspaceModuleButton(page, 'imports').click()
-    const importTrigger = page.locator('.import-workspace-page').getByRole('button', { name: /导入文档/ }).first()
+    // 中文注释：IA 减法后文档导入从素材库工具栏的导入任务 Sheet 进入；Sheet (z1160) 保持在文档导入 (z1190) 之下。
+    await workspaceModuleButton(page, 'materials').click()
+    await page.locator('[data-import-tasks-trigger]').click()
+    const importTasksSheet = page.locator('.import-tasks-sheet')
+    await expect(importTasksSheet).toBeVisible()
+    const importTrigger = importTasksSheet.getByRole('button', { name: '导入文档', exact: true })
     await importTrigger.click()
     const importDialog = page.locator('.document-import-overlay')
     await expect(importDialog).toBeVisible()
@@ -1011,15 +1052,6 @@ test.describe('native visual acceptance', () => {
     await expect(importDialog).toBeHidden()
     await expect(importTrigger).toBeFocused()
 
-    await openInspector(page)
-    const inspectorImportTrigger = page.locator('.module-inspector-imports').getByRole('button', { name: '导入文档', exact: true })
-    await inspectorImportTrigger.click()
-    await importDialog.getByRole('button', { name: '取消', exact: true }).click()
-    await expect(importDialog).toBeHidden()
-    await expect(inspectorImportTrigger).toBeFocused()
-    await page.locator('#workspace-inspector').getByRole('button', { name: '关闭检查器', exact: true }).click()
-    await expect(page.locator('#workspace-inspector')).toBeHidden()
-
     for (let iteration = 0; iteration < 10; iteration += 1) {
       await importTrigger.click()
       await expect(importDialog).toBeVisible()
@@ -1050,9 +1082,14 @@ test.describe('native visual acceptance', () => {
     await expect(importDialog).toBeHidden()
     await expect(importTrigger).toBeFocused()
 
-    await workspaceModuleButton(page, 'materials').click()
+    // 中文注释：先收起导入任务 Sheet，再走「素材库 → 背景库 → 设置个性化页签」的新宿主链路。
+    await page.keyboard.press('Escape')
+    await expect(importTasksSheet).toBeHidden()
+
     await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
-    const backgroundTrigger = page.locator('.background-workspace-page').getByRole('button', { name: /管理背景库/ }).first()
+    const settingsOverlay = page.locator('.system-settings-overlay')
+    await expect(settingsOverlay).toBeVisible()
+    const backgroundTrigger = settingsOverlay.locator('.background-workspace-page').getByRole('button', { name: /管理背景库/ }).first()
     await backgroundTrigger.click()
     const backgroundDialog = page.locator('.background-library-backdrop')
     await expect(backgroundDialog).toBeVisible()
@@ -1086,6 +1123,10 @@ test.describe('native visual acceptance', () => {
     await page.keyboard.press('Escape')
     await expect(backgroundDialog).toBeHidden()
     await expect(backgroundTrigger).toBeFocused()
+
+    // 中文注释：收起设置对话框，回到素材库页面层继续素材弹层验收。
+    await page.keyboard.press('Escape')
+    await expect(settingsOverlay).toBeHidden()
 
     await workspaceModuleButton(page, 'materials').click()
     const materialTrigger = page.locator('[data-material-group-id] .material-library-card-main').first()
@@ -1200,7 +1241,8 @@ test.describe('native visual acceptance', () => {
     await moreTrigger.click()
     const moreSheet = page.getByRole('dialog', { name: '更多工作区' })
     await expect(moreSheet).toBeVisible()
-    await expect(moreSheet.locator('[data-mobile-more-module]')).toHaveCount(3)
+    // 中文注释：IA 减法后「更多」里只剩八字排盘——导入任务与背景库分别住进素材库工具栏和设置个性化。
+    await expect(moreSheet.locator('[data-mobile-more-module]')).toHaveCount(1)
     await page.keyboard.press('Escape')
     await expect(moreSheet).toBeHidden()
     await expect(moreTrigger).toBeFocused()

@@ -7,13 +7,16 @@ import {
   FileText,
   ImagePlus,
   ListPlus,
+  Lock,
   Pencil,
   Plus,
   RefreshCw,
   Save,
+  Shuffle,
   Trash2,
   Upload,
   Undo2,
+  Unlock,
   X,
 } from 'lucide-react'
 import {
@@ -92,6 +95,7 @@ import { useDialogA11y } from './modules/dialogA11y'
 import { LIBRARY_NOT_READY_NOTICE, LIBRARY_READY } from './modules/readinessCopy'
 import { useLibraryBootstrap } from './modules/useLibraryBootstrap'
 import { SystemSettingsLoadingDialog } from './modules/systemSettingsLoadingDialog'
+import type { SystemSettingsLevel } from './modules/systemSettingsDialog'
 import { DeferredDialogLoading } from './modules/deferredDialogLoading'
 import type { MaterialDetailMode } from './modules/materialDetailDialog'
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
@@ -102,7 +106,7 @@ import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } 
 import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
 import { WorkspaceTopbar } from './modules/workspaceTopbar'
 import { ComplexMaterialEditorDialog } from './modules/complexMaterialEditorDialog'
-import { ResultActions, ResultDraftEditor } from './modules/resultActions'
+import { ResultActions } from './modules/resultActions'
 import { clipboardImageFiles, pasteBulkMaterial, pasteRichTextAtSelection } from './modules/materialRichPaste'
 import type { SensoryFeedbackKind } from './modules/sensoryFeedback'
 import {
@@ -123,7 +127,6 @@ import {
 } from './resultTypes'
 import {
   BrandTitle,
-  BackgroundsInspector,
   buildAppCommandPaletteItems,
   COMPACT_RESULT_PAGE_SIZE,
   DEFAULT_DB_CONFIG,
@@ -138,7 +141,6 @@ import {
   HistoryInspector,
   IMPORT_CLEANUP_SCOPES,
   IMPORT_FILE_ACCEPT,
-  ImportsInspector,
   MAX_COMPLEX_BATCH_BYTES,
   MAX_COMPLEX_MATERIAL_ITEMS,
   MAX_IMAGES_PER_MATERIAL,
@@ -421,6 +423,8 @@ const CommandPaletteDialog = lazy(async () => ({ default: (await import('./modul
 const ImportReportDialog = lazy(async () => ({ default: (await import('./modules/importReportDialog')).ImportReportDialog }))
 const MaterialDetailDialog = lazy(async () => ({ default: (await import('./modules/materialDetailDialog')).MaterialDetailDialog }))
 const QuoteManagerDialog = lazy(async () => ({ default: (await import('./modules/quoteManagerDialog')).QuoteManagerDialog }))
+// 中文注释：导入任务 Sheet 与其它对话框一致按需加载，避免把弹层代码焊进首屏入口。
+const ImportTasksSheet = lazy(async () => ({ default: (await import('./modules/importTasksSheet')).ImportTasksSheet }))
 const loadMemoryDialogs = () => import('./modules/memoryDialogs')
 const MemoryStudyDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryStudyDialog }))
 const MemoryTimelineDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryTimelineDialog }))
@@ -431,11 +435,6 @@ const ResultFullscreenDialog = lazy(async () => ({ default: (await loadFullscree
 const HistoryPanel = lazy(async () => {
   const module = await preloadWorkspaceModule('history') as typeof import('./modules/historyPanel')
   return { default: module.HistoryPanel }
-})
-
-const ImportsWorkspacePage = lazy(async () => {
-  const module = await preloadWorkspaceModule('imports') as typeof import('./modules/importsWorkspacePage')
-  return { default: module.ImportsWorkspacePage }
 })
 
 const loadGeneratorWorkspace = () => preloadWorkspaceModule('generator') as Promise<typeof import('./modules/generatorInspector')>
@@ -457,11 +456,6 @@ const MaterialLibraryWorkspace = lazy(async () => {
 const MemoryWorkspace = lazy(async () => {
   const module = await preloadWorkspaceModule('memory') as typeof import('./modules/memoryWorkspace')
   return { default: module.MemoryWorkspace }
-})
-
-const BackgroundsWorkspacePage = lazy(async () => {
-  const module = await preloadWorkspaceModule('backgrounds') as typeof import('./modules/backgroundsWorkspacePage')
-  return { default: module.BackgroundsWorkspacePage }
 })
 
 const BaziWorkspace = lazy(async () => ({
@@ -696,8 +690,13 @@ function App() {
   const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [notice, setNotice] = useState('')
+  const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
+  // 中文注释：镜像设置对话框当前页签；背景库并入「个性化」后，数据加载与弹层守卫依赖它。
+  const [settingsPanelLevel, setSettingsPanelLevel] = useState<SystemSettingsLevel>('basic')
+  // 中文注释：导入任务降级为素材库工具栏动词后，任务面板以 Sheet 呈现。
+  const [importTasksSheetOpen, setImportTasksSheetOpen] = useState(false)
   const background = useBackgroundLibrary({
-    activeWorkspaceModule,
+    personalizationActive: mysqlSettingsOpen && settingsPanelLevel === 'personalization',
     groupName: data?.groups.find((group) => group.id === selectedGroupId)?.name,
     isResultFullscreen,
     onNotice: setNotice,
@@ -720,8 +719,7 @@ function App() {
   const [fullscreenControlsVisible, setFullscreenControlsVisible] = useState(true)
   const [topbarMoreOpen, setTopbarMoreOpen] = useState(false)
   const viewportWidth = useViewportWidth()
-  const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
-  const [systemSettingsInitialLevel, setSystemSettingsInitialLevel] = useState<'basic' | 'advanced'>('basic')
+  const [systemSettingsInitialLevel, setSystemSettingsInitialLevel] = useState<SystemSettingsLevel>('basic')
   const [commandPaletteOpen, setCommandPaletteOpen] = useReducer((open: boolean, next?: boolean) => next ?? !open, false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
   const [openApiToken, setOpenApiToken] = useState(() => savedAccessToken())
@@ -775,6 +773,7 @@ function App() {
     imageViewer ? `image:${imageViewer.index}` : '',
     importPreview ? `import-preview:${importPreview.fileName}` : '',
     importReportSession ? `import-report:${importReportSession.id}` : '',
+    importTasksSheetOpen ? 'import-tasks' : '',
     background.detailAsset ? `background:${background.detailAsset.id}` : '',
     background.libraryOpen ? 'background-library' : '',
     isResultFullscreen ? 'fullscreen-result' : '',
@@ -1127,6 +1126,10 @@ function App() {
   const closeTopDialog = useCallback((root: HTMLElement) => {
     if (root.querySelector('.command-palette-dialog')) {
       setCommandPaletteOpen(false)
+      return
+    }
+    if (root.classList.contains('import-tasks-sheet-overlay')) {
+      setImportTasksSheetOpen(false)
       return
     }
     if (root.classList.contains('background-library-backdrop')) {
@@ -1869,9 +1872,8 @@ function App() {
   })
 
   const fallbackResultItems = useMemo(
-    // 中文注释：旧纯文本历史没有 payload 序列，resultCount 来自历史 countRequested/结果集数量，作为拆分修复的数量提示。
-    () => parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex, resultCount),
-    [resultText, resultDisplayFormat, resultDisplayIncludeIndex, resultCount],
+    () => parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex),
+    [resultText, resultDisplayFormat, resultDisplayIncludeIndex],
   )
   useEffect(() => { if (resultText) void loadFullscreenPresentation().catch(() => undefined) }, [resultText])
   const complexTextSummary = useMemo(() => formatTextStats(complexText), [complexText])
@@ -4730,7 +4732,7 @@ function App() {
   }
 
   async function createMaterialLibraryFromResult() {
-    const values = parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex, resultCount)
+    const values = parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex)
       .map((value) => value.trim())
       .filter(Boolean)
     if (!values.length) {
@@ -5459,8 +5461,8 @@ function App() {
         await selectGroup(targetGroupId)
       }
       openDocumentImport()
-      updateActiveWorkspaceModule('imports')
-      setMobileView(mobileViewForWorkspace('imports'))
+      updateActiveWorkspaceModule('materials')
+      setMobileView(mobileViewForWorkspace('materials'))
       const path = task.directoryPath?.trim()
       return path ? `已打开导入入口：${path}` : '已打开导入入口'
     }
@@ -5821,6 +5823,13 @@ function App() {
     setMysqlSettingsOpen(true)
   }
 
+  /** 中文注释：素材库工具栏与命令面板的「背景库」入口——直达设置对话框的个性化页签。 */
+  function openSystemSettingsPersonalization() {
+    setSystemSettingsInitialLevel('personalization')
+    setSystemTagSearchTerm('')
+    setMysqlSettingsOpen(true)
+  }
+
   function openSystemDiagnosticsCommand() {
     setSystemSettingsInitialLevel('advanced')
     setSystemTagSearchTerm('')
@@ -5828,7 +5837,7 @@ function App() {
   }
 
   function openDocumentImportCommand() {
-    openWorkspaceModule('imports')
+    openWorkspaceModule('materials')
     openDocumentImport()
   }
 
@@ -5859,9 +5868,7 @@ function App() {
         ? 'materials'
         : result.kind === 'history'
           ? 'history'
-          : result.kind === 'import'
-            ? 'imports'
-            : undefined,
+          : undefined,
       groupId: result.groupId ?? undefined,
       query,
     })
@@ -5914,8 +5921,8 @@ function App() {
 
     if (result.kind === 'import') {
       setImportTaskSearch(query || String(result.targetId))
-      updateActiveWorkspaceModule('imports')
-      setMobileView('imports')
+      openWorkspaceModule('materials')
+      setImportTasksSheetOpen(true)
       setNotice(`已定位到导入任务：${result.title}`)
       return
     }
@@ -5972,7 +5979,7 @@ function App() {
     if (view === 'groups' || view === 'materials') {
       updateActiveWorkspaceModule('materials')
     }
-    if (view === 'generator' || view === 'history' || view === 'memory' || view === 'backgrounds' || view === 'imports' || view === 'bazi') {
+    if (view === 'generator' || view === 'history' || view === 'memory' || view === 'bazi') {
       updateActiveWorkspaceModule(view)
     }
   }
@@ -5982,7 +5989,6 @@ function App() {
     [accessState],
   )
   const commandPaletteItems = buildAppCommandPaletteItems({
-    backgroundAssetTotalCount,
     busy,
     currentQuoteValue: currentQuote?.value ?? '',
     fallbackResultCount: fallbackResultItems.length,
@@ -5995,7 +6001,6 @@ function App() {
     randomPoolError: randomPoolRisk.errors[0],
     resultCount,
     resultText,
-    runningImportCount: runningImportSessions.length,
     selectedGroup,
     selectedGroupId,
     selectedQuoteGroupName: selectedQuoteGroup?.name ?? '',
@@ -6008,6 +6013,7 @@ function App() {
     onOpenDocumentImport: openDocumentImportCommand,
     onOpenGlobalSearch: () => openGlobalSearchCommand(),
     onOpenMaterialLibrary: openMaterialLibrary,
+    onOpenPersonalizationSettings: openSystemSettingsPersonalization,
     onOpenQuoteManager: () => setQuoteManagerOpen(true),
     onOpenSystemSettings: openSystemSettingsCommand,
     onOpenWorkspace: openWorkspaceModule,
@@ -6201,9 +6207,7 @@ function App() {
       ) : null}
 
       <MobileWorkspaceNavigation
-        backgroundCount={backgroundAssetTotalCount}
         mobileView={mobileView}
-        runningImportCount={runningImportSessions.length}
         onOpenSettings={openSystemSettingsCommand}
         onOpenWorkspace={showMobileView}
       />
@@ -6219,8 +6223,6 @@ function App() {
               materialTotalCount={libraryMaterialTotalCount}
               moduleOrder={workspaceModuleOrder}
               permissions={workspacePermissions}
-              backgroundTotalCount={backgroundAssetTotalCount}
-              runningImportCount={runningImportSessions.length}
               recentOpenEntries={recentOpenEntries}
               globalSearchBusy={globalSearch.loading}
               globalSearchQuery={globalSearch.query}
@@ -6257,6 +6259,7 @@ function App() {
                   groups={materialLibraryGroups}
                   libraryMaterialTotalCount={libraryMaterialTotalCount}
                   pageSize={MATERIAL_LIBRARY_PAGE_SIZE}
+                  runningImportCount={runningImportSessions.length}
                   selectedGroup={selectedGroup}
                   selectedGroupId={selectedGroupId}
                   statusOk={statusOk}
@@ -6266,8 +6269,9 @@ function App() {
                   onCreateStarterData={createStarterExampleData}
                   onDeleteCategory={requestDeleteMaterialCategory}
                   onDeleteGroup={setPendingDeleteGroup}
-                  onOpenBackgrounds={() => openWorkspaceModule('backgrounds')}
+                  onOpenBackgrounds={openSystemSettingsPersonalization}
                   onOpenGroup={openMaterialLibrary}
+                  onOpenImportTasks={() => setImportTasksSheetOpen(true)}
                   onRenameCategory={renameMaterialCategory}
                   onMoveCategory={moveMaterialCategory}
                   onRenameGroup={renameMaterialGroup}
@@ -6827,26 +6831,6 @@ function App() {
             </>
           ) : null}
 
-          {activeWorkspaceModule === 'backgrounds' ? (
-            <Suspense fallback={<WorkspaceModuleLoading module="backgrounds" />}>
-              <BackgroundsWorkspacePage
-                assets={background.assets}
-                busy={busy}
-                current={background.fullscreenBackground}
-                enabledCount={background.enabledCount}
-                loading={background.loading}
-                statusOk={statusOk}
-                summary={background.summary}
-                totalCount={background.totalCount}
-                weightTotal={background.weightTotal}
-                onLoad={() => void background.loadAssets()}
-                onManage={background.openLibrary}
-                onOpenMaterials={() => openWorkspaceModule('materials')}
-                onSelectDetail={background.setDetailAsset}
-              />
-            </Suspense>
-          ) : null}
-
           {activeWorkspaceModule === 'bazi' ? <Suspense fallback={<WorkspaceModuleLoading module="bazi" />}><BaziWorkspace /></Suspense> : null}
 
           {activeWorkspaceModule === 'generator' ? (
@@ -6937,22 +6921,56 @@ function App() {
                         <span>创建素材库</span>
                       </NativeButton>
                     </div>
-                    <ResultDraftEditor
-                      busy={busy}
-                      editMode={resultEditMode}
-                      resultText={resultText}
-                      rows={resultRows}
-                      statusOk={statusOk}
-                      onEditRowValue={editResultRowValue}
-                      onRefillUnlocked={refillUnlockedResults}
-                      onRerollRow={rerollResultRow}
-                      onResultTextChange={(nextText) => {
-                        setResultText(nextText)
-                        setResultCount(resultRows.length || parseResultForFullscreen(nextText, resultDisplayFormat, resultDisplayIncludeIndex).length)
-                      }}
-                      onSetAllRowLocks={setAllResultRowLocks}
-                      onToggleRowLock={toggleResultRowLock}
-                    />
+                    {resultEditMode ? (
+                      <NativeTextArea
+                        className="result-text-editor"
+                        value={resultText}
+                        onChange={
+                          (event) => {
+                          const nextText = event.target.value
+                          setResultText(nextText)
+                          setResultCount(resultRows.length || parseResultForFullscreen(nextText, resultDisplayFormat, resultDisplayIncludeIndex).length)
+                        }}
+                      />
+                    ) : null}
+                    {resultEditMode && resultRows.length ? (
+                      <div className="result-row-editor">
+                        <div className="result-row-editor-actions">
+                          <NativeButton className="native-action-button" type="button" onClick={
+                            () => setAllResultRowLocks(true)}>
+                            <Lock size={16} />
+                            <span>全锁</span>
+                          </NativeButton>
+                          <NativeButton className="native-action-button" type="button" onClick={
+                            () => setAllResultRowLocks(false)}>
+                            <Unlock size={16} />
+                            <span>全解</span>
+                          </NativeButton>
+                          <NativeButton className="native-action-button" type="button" onClick={refillUnlockedResults} disabled={!statusOk || busy}>
+                            <Shuffle size={16} />
+                            <span>补抽</span>
+                          </NativeButton>
+                        </div>
+                        {resultRows.map((row, index) => (
+                          <div className={row.locked ? 'result-draft-row locked' : 'result-draft-row'} key={row.key}>
+                            <NativeButton className="native-icon-action" type="button" title={row.locked ? '解锁' : '锁定'} onClick={
+                              () => toggleResultRowLock(index)}>
+                              {row.locked ? <Lock size={16} /> : <Unlock size={16} />}
+                            </NativeButton>
+                            <span>{index + 1}</span>
+                            <NativeTextField
+                              value={row.value}
+                              onChange={
+                                (event) => editResultRowValue(index, event.target.value)}
+                            />
+                            <NativeButton className="native-icon-action" type="button" title="重抽这一条" onClick={
+                              () => void rerollResultRow(index)} disabled={!statusOk || busy || row.locked}>
+                              <RefreshCw size={16} />
+                            </NativeButton>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -7018,34 +7036,6 @@ function App() {
                 )}
               </AmbientSurface>
             </section>
-          ) : null}
-
-          {activeWorkspaceModule === 'imports' ? (
-            <Suspense fallback={<WorkspaceModuleLoading module="imports" />}>
-              <ImportsWorkspacePage
-                sessions={visibleImportSessions}
-                runningCount={runningImportSessions.length}
-                recentCount={recentImportSessions.length}
-                searchTerm={importTaskSearch}
-                cleanupScope={importCleanupScope}
-                busy={busy}
-                statusOk={statusOk}
-                hasLiveSession={hasLiveImportSession}
-                onOpenDocumentImport={openDocumentImport}
-                onSearchTermChange={setImportTaskSearch}
-                onCleanupScopeChange={setImportCleanupScope}
-                onCleanup={cleanupImportSessions}
-                onRefresh={() => void refreshImportSessions()}
-                onPriorityChange={updateImportSessionPriority}
-                onResume={resumeImportSession}
-                onPause={pauseImportSession}
-                onCancel={cancelImportSession}
-                onRetryFailed={retryFailedImportSession}
-                onOpenReport={(session) => void openImportSessionReport(session)}
-                onOpenTargetGroup={openImportTargetGroup}
-                onRollback={rollbackImportSession}
-              />
-            </Suspense>
           ) : null}
 
           {activeWorkspaceModule === 'history' ? (
@@ -7302,44 +7292,6 @@ function App() {
             />
           ) : null}
 
-          {activeWorkspaceModule === 'backgrounds' ? (
-            <BackgroundsInspector
-              backgroundAssetTotalCount={background.totalCount}
-              enabledBackgroundAssetCount={background.enabledCount}
-              backgroundAssetWeightTotal={background.weightTotal}
-              disabledBackgroundAssetCount={background.summary.disabledCount}
-              currentBackgroundTitle={background.fullscreenBackground?.title || background.fullscreenBackground?.fileName || '未选择'}
-              statusOk={statusOk}
-              busy={busy}
-              loading={background.loading}
-              motionActive={background.motionActive}
-              motionEnabled={background.motionEnabled}
-              motionViewportFallback={background.viewportFallback}
-              onOpenLibrary={background.openLibrary}
-              onRefresh={
-                () => background.loadAssets()}
-              onPickRandom={
-                () => background.pick(true)}
-              onToggleMotion={background.updateMotion}
-            />
-          ) : null}
-
-          {activeWorkspaceModule === 'imports' ? (
-            <ImportsInspector
-              runningCount={runningImportSessions.length}
-              recentCount={recentImportSessions.length}
-              searchTerm={importTaskSearch}
-              cleanupScope={importCleanupScope}
-              sessionCount={importSessions.length}
-              statusOk={statusOk}
-              busy={busy}
-              onOpenDocumentImport={openDocumentImport}
-              onRefresh={
-                () => refreshImportSessions()}
-              onCleanup={cleanupImportSessions}
-            />
-          ) : null}
-
           {activeWorkspaceModule === 'history' ? (
             <HistoryInspector
               totalCount={data?.historyPage?.total ?? selectedHistory.length}
@@ -7418,9 +7370,24 @@ function App() {
           memoryDueCount={data?.memory.dueReviews.length ?? 0}
           themeMode={themeMode}
           workspaceModuleOrder={workspaceModuleOrder}
+          personalization={{
+            assets: background.assets,
+            busy,
+            current: background.fullscreenBackground,
+            enabledCount: background.enabledCount,
+            loading: background.loading,
+            statusOk,
+            summary: background.summary,
+            totalCount: background.totalCount,
+            weightTotal: background.weightTotal,
+            onLoad: () => void background.loadAssets(),
+            onManage: background.openLibrary,
+            onSelectDetail: background.setDetailAsset,
+          }}
           initialSettingsLevel={systemTagSearchTerm ? 'advanced' : systemSettingsInitialLevel}
           initialTagSearch={systemTagSearchTerm}
           onClose={closeMysqlSettingsDialog}
+          onSettingsLevelChange={setSettingsPanelLevel}
           onThemeModeChange={updateThemeMode}
           onMoveWorkspaceModule={moveWorkspaceModulePreference}
           onResetWorkspaceModuleOrder={resetWorkspaceModulePreference}
@@ -7670,6 +7637,34 @@ function App() {
         setComplexEditorWeight={setComplexEditorWeight}
         setIsDraggingEditorImages={setIsDraggingEditorImages}
       />
+
+      {importTasksSheetOpen ? (
+        <ImportTasksSheet
+          statusOk={statusOk}
+          tasks={{
+            sessions: visibleImportSessions,
+            runningCount: runningImportSessions.length,
+            recentCount: recentImportSessions.length,
+            searchTerm: importTaskSearch,
+            cleanupScope: importCleanupScope,
+            busy,
+            onSearchTermChange: setImportTaskSearch,
+            onCleanupScopeChange: setImportCleanupScope,
+            onCleanup: cleanupImportSessions,
+            onRefresh: () => void refreshImportSessions(),
+            onPriorityChange: updateImportSessionPriority,
+            onResume: resumeImportSession,
+            onPause: pauseImportSession,
+            onCancel: cancelImportSession,
+            onRetryFailed: retryFailedImportSession,
+            onOpenReport: (session) => void openImportSessionReport(session),
+            onOpenTargetGroup: openImportTargetGroup,
+            onRollback: rollbackImportSession,
+          }}
+          onClose={() => setImportTasksSheetOpen(false)}
+          onOpenDocumentImport={openDocumentImport}
+        />
+      ) : null}
 
       {quoteManagerOpen ? (
         <QuoteManagerDialog

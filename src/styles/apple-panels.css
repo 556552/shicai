@@ -968,6 +968,17 @@
   box-shadow: var(--apple-shadow);
 }
 
+/* 中文注释：导入任务 Sheet 宿主——主操作行与任务面板对齐 Sheet 内边距节奏，面板不再需要页面级外边距。 */
+.import-tasks-sheet-actions {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.import-tasks-sheet .import-task-panel {
+  margin: 0;
+}
+
 .import-task-panel-head {
   position: sticky;
   top: 0;

@@ -27,7 +27,7 @@ const sources = {
   materialLibraryWorkspace: file('src/modules/materialLibraryWorkspace.tsx'),
   memoryWorkspace: file('src/modules/memoryWorkspace.tsx'),
   backgroundsWorkspacePage: file('src/modules/backgroundsWorkspacePage.tsx'),
-  importsWorkspacePage: file('src/modules/importsWorkspacePage.tsx'),
+  importTasksSheet: file('src/modules/importTasksSheet.tsx'),
   materialPanels: file('src/modules/materialPanels.tsx'),
   systemSettingsDialog: optionalFile('src/modules/systemSettingsDialog.tsx'),
   nativeDialog: file('src/ui/NativeDialog.tsx'),
@@ -130,8 +130,6 @@ function cssRuleOwnerAt(source, index) {
 const workspacePages = [
   ['generator', 'generator-workspace-page', '生成摘要'],
   ['materials', 'material-library-page', '素材库摘要'],
-  ['backgrounds', 'background-workspace-page', '背景库摘要'],
-  ['imports', 'import-workspace-page', '导入任务摘要'],
   ['history', 'HistoryPanel', '历史摘要'],
   ['memory', 'memory-page workspace-module-page', '记忆摘要'],
 ]
@@ -141,7 +139,7 @@ const workspacePageSources = [
   sources.historyPanel,
   sources.materialLibraryWorkspace,
   sources.backgroundsWorkspacePage,
-  sources.importsWorkspacePage,
+  sources.importTasksSheet,
   sources.memoryWorkspace,
 ].join('\n')
 
@@ -150,6 +148,12 @@ for (const [module, pageClass, summaryLabel] of workspacePages) {
   check(`页面内容 ${module}`, workspacePageSources.includes(pageClass) || workspacePageSources.includes(`<${pageClass}`), `缺少 ${pageClass}`)
   check(`页面摘要 ${module}`, workspacePageSources.includes(summaryLabel), `缺少 ${summaryLabel}`)
 }
+
+// 中文注释：IA 减法后，背景库住进系统设置「个性化」页签、导入任务住进素材库工具栏 Sheet——按新宿主锁定内容与入口。
+check('个性化页签承载背景库', workspacePageSources.includes('background-workspace-page') && workspacePageSources.includes('背景库摘要'), '缺少背景库个性化面板')
+check('设置对话框个性化分段', (sources.systemSettingsDialog ?? '').includes("value: 'personalization'"), '缺少个性化分段')
+check('素材库工具栏导入任务入口', sources.materialLibraryWorkspace.includes('data-import-tasks-trigger'), '缺少导入任务 pill')
+check('导入任务 Sheet 面板', sources.importTasksSheet.includes('ImportTaskPanel') && sources.app.includes('<ImportTasksSheet'), '缺少导入任务 Sheet')
 
 check(
   '系统设置页面覆盖',
@@ -429,14 +433,12 @@ const requiredVisualPages = [
   '.material-library-page',
   '.history-page',
   '.memory-page',
-  '.import-workspace-page',
+  '.import-tasks-sheet',
   '.background-workspace-page',
   '.module-inspector-generator',
   '.module-inspector-materials',
   '.module-inspector-history',
   '.module-inspector-memory',
-  '.module-inspector-imports',
-  '.module-inspector-backgrounds',
 ]
 
 for (const selector of requiredVisualPages) {

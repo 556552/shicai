@@ -847,7 +847,7 @@ export type ImportResult = {
 }
 
 export type RightTab = 'generator' | 'mysql' | 'history' | 'memory'
-export type MobileView = 'groups' | 'materials' | 'backgrounds' | 'imports' | 'bazi' | RightTab
+export type MobileView = 'groups' | 'materials' | 'bazi' | RightTab
 export type AccessState = 'checking' | 'locked' | 'unlocked'
 
 export type ConfirmAction = {

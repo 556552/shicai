@@ -1037,7 +1037,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1650;
+  z-index: var(--apple-z-settings);
   display: grid;
   place-items: center;
   padding: clamp(18px, 3vw, 40px);
@@ -2508,15 +2508,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 220px;
 }
 
-.generator-workspace-page .result-ambient-panel,
-.import-workspace-page .import-task-panel {
+.generator-workspace-page .result-ambient-panel {
   flex: 1 1 auto;
   min-height: 0;
   margin: 0;
 }
 
-.generator-workspace-page,
-.import-workspace-page {
+.generator-workspace-page {
   overflow: hidden;
 }
 
@@ -2530,27 +2528,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 44px;
   flex: 0 0 auto;
   padding: 0 24px;
-}
-
-.import-workspace-page .import-task-panel {
-  display: flex;
-  flex-direction: column;
-  align-content: normal;
-}
-
-.import-workspace-page .import-task-panel-head {
-  flex: 0 0 auto;
-}
-
-.import-workspace-page .import-task-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  align-content: start;
-  overflow: auto;
-}
-
-.import-workspace-page .import-task-item {
-  flex: 0 0 auto;
 }
 
 .workspace-module-history .history-page,

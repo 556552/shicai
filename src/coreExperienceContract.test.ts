@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import appSource from './App.tsx?raw'
 import commandPaletteDialogSource from './modules/commandPaletteDialog.tsx?raw'
+import generatorEmptyGuideSource from './modules/generatorEmptyGuide.tsx?raw'
 import generatorInspectorSource from './modules/generatorInspector.tsx?raw'
-import importsWorkspaceSource from './modules/importsWorkspacePage.tsx?raw'
+import importTasksSheetSource from './modules/importTasksSheet.tsx?raw'
 import materialWorkspaceSource from './modules/materialLibraryWorkspace.tsx?raw'
 import materialPanelsSource from './modules/materialPanels.tsx?raw'
-import moduleInspectorsSource from './modules/moduleInspectors.tsx?raw'
 import randomPanelsSource from './modules/randomPanels.tsx?raw'
 import quoteManagerDialogSource from './modules/quoteManagerDialog.tsx?raw'
 import quoteSpotlightSource from './modules/QuoteSpotlight.tsx?raw'
 import systemSettingsSource from './modules/systemSettingsDialog.tsx?raw'
 import workspaceShellSource from './modules/workspaceShell.tsx?raw'
+import workspaceTopbarSource from './modules/workspaceTopbar.tsx?raw'
 import resultViewSource from './resultView.tsx?raw'
 import {
   DEFAULT_WORKSPACE_MODULE_ORDER,
@@ -18,26 +19,28 @@ import {
 } from './modules/userExperience'
 
 describe('core experience contract', () => {
-  it('keeps the configurable primary workspaces and migrates the former background entry', () => {
-    // 中文注释：默认顺序遵循核心叙事（生成 → 素材库 → 历史），工具类模块（历法）排在末位。
+  it('keeps the configurable primary workspaces and migrates retired module entries', () => {
+    // 中文注释：默认顺序遵循核心叙事（生成 → 素材库 → 历史）；导入任务与背景库已按 IA 减法退出侧栏，
+    // 旧配置中的 'imports' / 'backgrounds' 必须被静默降级而不是报错。
     expect(DEFAULT_WORKSPACE_MODULE_ORDER).toEqual([
       'generator',
       'materials',
       'history',
       'memory',
-      'imports',
       'bazi',
     ])
     expect(normalizeWorkspaceModuleOrder(['backgrounds', 'imports', 'generator'])).toEqual([
-      'imports',
       'generator',
       'materials',
       'history',
       'memory',
       'bazi',
     ])
+    // 中文注释：背景库入口留在素材库工具栏，但目的地改为设置「个性化」页签；导入任务降级为工具栏动词。
     expect(materialWorkspaceSource).toContain("<span>背景库 · {backgroundAssetTotalCount}</span>")
-    expect(appSource).toContain("openWorkspaceModule('backgrounds')")
+    expect(materialWorkspaceSource).toContain('data-import-tasks-trigger')
+    expect(appSource).toContain('openSystemSettingsPersonalization')
+    expect(appSource).toContain('<ImportTasksSheet')
   })
 
   it('connects global search, saved searches, and recent opens in the workspace navigation', () => {
@@ -56,13 +59,16 @@ describe('core experience contract', () => {
     expect(generatorInspectorSource).toContain('<GenerationSettingsLayers')
     expect(systemSettingsSource).toContain('data-settings-level={settingsLevel}')
     expect(systemSettingsSource).toContain("settingsLevel === 'basic'")
+    expect(systemSettingsSource).toContain("settingsLevel === 'personalization'")
     expect(systemSettingsSource).toContain("settingsLevel === 'advanced'")
   })
 
   it('keeps low-frequency management views outside the startup component', () => {
     expect(appSource).toContain("import('./modules/commandPaletteDialog')")
     expect(appSource).toContain("import('./modules/quoteManagerDialog')")
-    expect(appSource).toContain('<QuoteSpotlight')
+    // 中文注释：语录聚光灯随顶栏抽离到 workspaceTopbar——App 渲染顶栏、顶栏承载聚光灯，管理弹层保持懒加载。
+    expect(appSource).toContain('<WorkspaceTopbar')
+    expect(workspaceTopbarSource).toContain('<QuoteSpotlight')
     expect(appSource).not.toContain('className="quote-manager-overlay"')
     expect(commandPaletteDialogSource).toContain('export function CommandPaletteDialog')
     expect(quoteManagerDialogSource).toContain('export function QuoteManagerDialog')
@@ -81,10 +87,16 @@ describe('core experience contract', () => {
   })
 
   it('keeps first-run actions singular, actionable, and truthful', () => {
-    expect(appSource).toContain('添加第一批素材')
-    expect(appSource).toContain('素材库还没有可用内容。先添加素材或导入文档')
-    expect(importsWorkspaceSource).toContain('actions={firstRun ? null : (')
-    expect(moduleInspectorsSource).toContain('从主区域导入文档后，这里会持续显示任务进度、报告和回滚入口。')
+    // 中文注释：首启空态已抽离到 generatorEmptyGuide——素材库整体为空时只保留「载入示例素材」一个主操作，
+    // 文案如实描述两条路径（示例试用 / 自己添加），App 负责渲染该引导组件。
+    expect(appSource).toContain('<GeneratorEmptyGuide')
+    expect(generatorEmptyGuideSource).toContain('还没有素材。可以先载入一组示例素材立即试用，或自己添加内容。')
+    expect(generatorEmptyGuideSource).toContain('<span>载入示例素材</span>')
+    expect(generatorEmptyGuideSource).toContain('添加第一批素材')
+    // 中文注释：导入任务 Sheet 首启只有一个明确主操作（导入文档），空态文案如实描述后续会发生什么。
+    expect(importTasksSheetSource).toContain('<span>导入文档</span>')
+    expect(importTasksSheetSource).toContain('还没有导入任务')
+    expect(importTasksSheetSource).toContain('任务进度、报告和回滚入口会显示在这里')
     expect(systemSettingsSource).toContain("dbConfig.driver === 'sqlite'")
     expect(systemSettingsSource).toContain("'SQLite 已连接'")
   })

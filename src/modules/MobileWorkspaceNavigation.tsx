@@ -18,15 +18,11 @@ function mobileMoreTrigger() {
 }
 
 export function MobileWorkspaceNavigation({
-  backgroundCount,
   mobileView,
-  runningImportCount,
   onOpenSettings,
   onOpenWorkspace,
 }: {
-  backgroundCount: number
   mobileView: MobileView
-  runningImportCount: number
   onOpenSettings: () => void
   onOpenWorkspace: (module: WorkspaceModule) => void
 }) {
@@ -55,7 +51,7 @@ export function MobileWorkspaceNavigation({
         items={[
           ...primaryModules.map((module) => ({
             value: module,
-            label: workspaceRegistration(module).label.replace('库', '').replace('任务', ''),
+            label: workspaceRegistration(module).label.replace('库', ''),
             icon: <WorkspaceIcon module={module} />,
           })),
           { value: 'more' as const, label: '更多', icon: <MoreHorizontal size={19} /> },
@@ -86,10 +82,7 @@ export function MobileWorkspaceNavigation({
                   <WorkspaceIcon module={module} size="page" />
                   <span>
                     <strong>{workspaceRegistration(module).label}</strong>
-                    <small>{workspaceRegistration(module).describe({
-                      backgrounds: backgroundCount,
-                      imports: runningImportCount,
-                    })}</small>
+                    <small>{workspaceRegistration(module).describe({})}</small>
                   </span>
                 </NativeButton>
               ))}

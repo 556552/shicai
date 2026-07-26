@@ -1,4 +1,4 @@
-import { Check, ImagePlus, Layers, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { Check, ImagePlus, Layers, Pencil, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -51,6 +51,7 @@ export type MaterialLibraryWorkspaceProps = {
   groups: MaterialGroup[]
   libraryMaterialTotalCount: number
   pageSize: number
+  runningImportCount: number
   selectedGroup: MaterialGroup | null
   selectedGroupId: number | null
   statusOk: boolean
@@ -62,6 +63,7 @@ export type MaterialLibraryWorkspaceProps = {
   onDeleteGroup: (group: MaterialGroup) => void
   onOpenBackgrounds: () => void
   onOpenGroup: (groupId: number, event?: MouseEvent<HTMLButtonElement>) => void | Promise<void>
+  onOpenImportTasks: () => void
   onRenameCategory: (categoryId: number, name: string) => Promise<boolean>
   onMoveCategory: (categoryId: number, parentId: number | null, beforeCategoryId?: number | null) => Promise<boolean>
   onRenameGroup: (groupId: number, name: string) => Promise<boolean>
@@ -76,6 +78,7 @@ export function MaterialLibraryWorkspace({
   groups,
   libraryMaterialTotalCount,
   pageSize,
+  runningImportCount,
   selectedGroup,
   selectedGroupId,
   statusOk,
@@ -87,6 +90,7 @@ export function MaterialLibraryWorkspace({
   onDeleteGroup,
   onOpenBackgrounds,
   onOpenGroup,
+  onOpenImportTasks,
   onRenameCategory,
   onMoveCategory,
   onRenameGroup,
@@ -335,6 +339,15 @@ export function MaterialLibraryWorkspace({
             <NativeButton className="native-action-button" type="button" onClick={onOpenBackgrounds}>
               <ImagePlus size={16} />
               <span>背景库 · {backgroundAssetTotalCount}</span>
+            </NativeButton>
+            <NativeButton
+              className={runningImportCount ? 'native-action-button import-tasks-pill active' : 'native-action-button import-tasks-pill'}
+              type="button"
+              data-import-tasks-trigger
+              onClick={onOpenImportTasks}
+            >
+              <Upload size={16} />
+              <span>{runningImportCount ? `导入任务 · ${runningImportCount}` : '导入任务'}</span>
             </NativeButton>
             <NativeButton
               className={organizing ? 'native-action-button active' : 'native-action-button'}

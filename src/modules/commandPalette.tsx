@@ -1,4 +1,4 @@
-import { Command, Copy, Layers, Moon, Quote, RefreshCw, Settings, Shuffle, Sparkles, Upload } from 'lucide-react'
+import { Command, Copy, ImagePlus, Layers, Moon, Quote, RefreshCw, Settings, Shuffle, Sparkles, Upload } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { LIBRARY_NOT_READY } from './readinessCopy'
@@ -37,7 +37,6 @@ export type CommandPaletteMaterialGroup = {
 }
 
 export type BuildAppCommandPaletteItemsOptions = {
-  backgroundAssetTotalCount: number
   busy: boolean
   currentQuoteValue: string
   fallbackResultCount: number
@@ -50,7 +49,6 @@ export type BuildAppCommandPaletteItemsOptions = {
   randomPoolError?: string
   resultCount: number
   resultText: string
-  runningImportCount: number
   selectedGroup: CommandPaletteMaterialGroup | null
   selectedGroupId: number | null
   selectedQuoteGroupName: string
@@ -64,6 +62,7 @@ export type BuildAppCommandPaletteItemsOptions = {
   onOpenGlobalSearch: () => void
   onOpenMaterialLibrary: (groupId: number) => void | Promise<void>
   onOpenQuoteManager: () => void
+  onOpenPersonalizationSettings: () => void
   onOpenSystemSettings: () => void
   onOpenWorkspace: (module: CommandWorkspaceModule) => void
   onRefreshData: () => void | Promise<void>
@@ -95,20 +94,16 @@ function isEditableShortcutTarget(target: EventTarget | null) {
 }
 
 function workspaceCommandMeta({
-  backgroundAssetTotalCount,
   historyTotal,
   materialGroups,
   memoryDueCount,
   randomCandidateSummary,
-  runningImportCount,
 }: Pick<
   BuildAppCommandPaletteItemsOptions,
-  'backgroundAssetTotalCount' | 'historyTotal' | 'materialGroups' | 'memoryDueCount' | 'randomCandidateSummary' | 'runningImportCount'
+  'historyTotal' | 'materialGroups' | 'memoryDueCount' | 'randomCandidateSummary'
 >): Record<CommandWorkspaceModule, Pick<CommandPaletteItem, 'title' | 'section' | 'description' | 'shortcut' | 'icon' | 'keywords'>> {
   const metrics = {
-    backgrounds: backgroundAssetTotalCount,
     history: `${historyTotal} 条历史`,
-    imports: `活动任务 ${runningImportCount}`,
     materials: `${materialGroups.length} 个素材库，${materialGroups.reduce((total, group) => total + group.itemCount, 0)} 条素材`,
     memory: `${memoryDueCount} 条待复习`,
     random: randomCandidateSummary,
@@ -267,10 +262,14 @@ export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItems
     },
     {
       id: 'background-library',
-      ...workspaceMeta.backgrounds,
-      disabled: !workspaceModuleAllowed('backgrounds', options.permissions),
-      disabledReason: '当前会话没有背景库访问权限',
-      action: () => options.onOpenWorkspace('backgrounds'),
+      title: '打开背景库',
+      section: '个性化',
+      description: '在系统设置的个性化页签中管理全屏背景',
+      icon: <ImagePlus size={17} />,
+      keywords: ['background', 'image', '背景', '个性化'],
+      disabled: options.busy,
+      disabledReason: '正在执行其他操作',
+      action: options.onOpenPersonalizationSettings,
     },
     ...shortcutModules.map((module, index) => ({
       id: `workspace:${module}`,

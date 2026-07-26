@@ -46,6 +46,12 @@
   z-index: 1175;
 }
 
+/* 中文注释：导入任务 Sheet 是文档导入 (1190) 与导入报告 (1195) 的宿主入口，
+   必须低于两者，覆盖 native-sheet-overlay 的默认 1300。 */
+.import-tasks-sheet-overlay {
+  z-index: 1160;
+}
+
 .quote-manager-overlay {
   z-index: 1150;
 }
