@@ -32,9 +32,9 @@ select {
   background: var(--apple-input);
   outline: none;
   transition:
-    border-color 150ms var(--apple-ease),
-    background 150ms var(--apple-ease),
-    box-shadow 150ms var(--apple-ease);
+    border-color var(--apple-motion-fast) var(--apple-ease),
+    background var(--apple-motion-fast) var(--apple-ease),
+    box-shadow var(--apple-motion-fast) var(--apple-ease);
 }
 
 input,
@@ -85,10 +85,11 @@ select:focus,
   color: var(--apple-text);
   background: var(--apple-control);
   transition:
-    background 150ms var(--apple-ease),
-    color 150ms var(--apple-ease),
-    border-color 150ms var(--apple-ease),
-    transform 150ms var(--apple-ease);
+    background var(--apple-motion-fast) var(--apple-ease),
+    color var(--apple-motion-fast) var(--apple-ease),
+    border-color var(--apple-motion-fast) var(--apple-ease),
+    transform var(--apple-motion-fast) var(--apple-ease),
+    box-shadow var(--apple-motion-fast) var(--apple-ease);
 }
 
 .native-icon-action {
@@ -141,9 +142,6 @@ select:focus,
 .native-action-button.primary,
 .native-icon-action.primary,
 .generate-button,
-.tab.active,
-.material-input-tabs button.active,
-.result-density-toggle button.active,
 .memory-rating.good,
 .memory-rating.easy {
   color: var(--semantic-text-inverse);
@@ -152,10 +150,7 @@ select:focus,
 
 .native-action-button.primary:hover:not(:disabled),
 .native-icon-action.primary:hover:not(:disabled),
-.generate-button:hover:not(:disabled),
-.tab.active:hover,
-.material-input-tabs button.active:hover,
-.result-density-toggle button.active:hover {
+.generate-button:hover:not(:disabled) {
   background: var(--apple-accent-hover);
 }
 
@@ -192,30 +187,38 @@ select:focus,
   background: var(--apple-control);
 }
 
+/* macOS segmented recipe: neutral track with concentric corners (outer = control radius + inset). */
 .tabs,
 .material-input-tabs,
 .result-density-toggle {
   padding: 4px;
   border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
+  border-radius: calc(var(--apple-radius-control) + 4px);
   background: var(--apple-control);
 }
 
 .tab,
 .material-input-tabs button,
 .result-density-toggle button {
-  min-height: 34px;
+  min-height: var(--apple-control-height);
   border: 0;
   background: transparent;
   color: var(--apple-text-secondary);
 }
 
+/* Selected segment is a raised neutral thumb, never an accent fill — accent stays reserved for primary actions. */
 .tab.active,
 .material-input-tabs button.active,
 .result-density-toggle button.active {
-  color: var(--semantic-text-inverse);
-  background: var(--apple-accent);
-  box-shadow: none;
+  color: var(--apple-text);
+  background: var(--apple-segment-thumb);
+  box-shadow: var(--apple-segment-thumb-shadow);
+}
+
+.tab.active:hover,
+.material-input-tabs button.active:hover,
+.result-density-toggle button.active:hover {
+  background: var(--apple-segment-thumb);
 }
 
 .search-box input {
@@ -256,8 +259,9 @@ select:focus,
   height: 18px;
 }
 
+/* macOS switch metrics: 40×22 track, 18px knob, 2px inset all around. */
 .native-switch {
-  width: 34px;
+  width: 40px;
   height: 22px;
   position: relative;
   display: inline-flex;
@@ -270,24 +274,24 @@ select:focus,
 }
 
 .native-switch span {
-  width: 34px;
-  height: 20px;
+  width: 40px;
+  height: 22px;
   border-radius: var(--apple-radius-pill);
   background: var(--apple-control-active);
-  transition: background 150ms var(--apple-ease);
+  transition: background var(--apple-motion-fast) var(--apple-ease);
 }
 
 .native-switch span::before {
   content: '';
   position: absolute;
-  width: 16px;
-  height: 16px;
-  top: 3px;
-  left: 3px;
+  width: 18px;
+  height: 18px;
+  top: 2px;
+  left: 2px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
-  transition: transform 150ms var(--apple-ease);
+  background: var(--apple-switch-knob);
+  box-shadow: var(--apple-switch-knob-shadow);
+  transition: transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .native-switch input:checked + span {
@@ -295,7 +299,13 @@ select:focus,
 }
 
 .native-switch input:checked + span::before {
-  transform: translateX(14px);
+  transform: translateX(18px);
+}
+
+/* The real input is visually hidden, so keyboard focus must surface on the track. */
+.native-switch input:focus-visible + span {
+  outline: 3px solid var(--semantic-focus-ring);
+  outline-offset: 2px;
 }
 
 .native-toggle input,

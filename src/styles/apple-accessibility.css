@@ -368,7 +368,9 @@ select:focus-visible,
   input:focus-visible,
   textarea:focus-visible,
   select:focus-visible,
-  [tabindex]:focus-visible {
+  [tabindex]:focus-visible,
+  .native-switch-input:focus-visible + .native-switch-track,
+  .native-switch input:focus-visible + span {
     outline-color: Highlight;
   }
 }

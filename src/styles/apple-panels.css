@@ -1,3 +1,4 @@
+/* Panel surfaces are opaque, so they carry no backdrop-filter — blur behind an opaque fill is pure GPU waste. */
 .native-panel,
 .import-report-dialog,
 .document-import-dialog,
@@ -15,8 +16,6 @@
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
   box-shadow: var(--apple-shadow);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  backdrop-filter: blur(24px) saturate(1.6);
 }
 
 .panel-heading,
@@ -34,10 +33,14 @@
 .group-create,
 .list-tools,
 .history-tools,
-.bulk-area,
-.tabs {
+.bulk-area {
   border-color: var(--apple-separator);
   background: transparent;
+}
+
+/* Tab strips keep the segmented track visible so the raised thumb always has ground to sit on. */
+.tabs {
+  border-color: var(--apple-separator);
 }
 
 .status,
@@ -315,7 +318,7 @@
   width: 3px;
   border-radius: var(--apple-radius-pill);
   background: transparent;
-  transition: background 150ms var(--apple-ease);
+  transition: background var(--apple-motion-fast) var(--apple-ease);
 }
 
 .group-row.active,

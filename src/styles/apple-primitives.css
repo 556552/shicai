@@ -14,11 +14,11 @@
   font-weight: var(--apple-weight-semibold);
   -webkit-tap-highlight-color: transparent;
   transition:
-    background 150ms var(--apple-ease),
-    border-color 150ms var(--apple-ease),
-    box-shadow 150ms var(--apple-ease),
-    color 150ms var(--apple-ease),
-    transform 150ms var(--apple-ease);
+    background var(--apple-motion-fast) var(--apple-ease),
+    border-color var(--apple-motion-fast) var(--apple-ease),
+    box-shadow var(--apple-motion-fast) var(--apple-ease),
+    color var(--apple-motion-fast) var(--apple-ease),
+    transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .native-button:hover:not(:disabled) {
@@ -107,8 +107,8 @@
   border-radius: var(--apple-radius-control);
   background: var(--apple-input);
   transition:
-    border-color 150ms var(--apple-ease),
-    box-shadow 150ms var(--apple-ease);
+    border-color var(--apple-motion-fast) var(--apple-ease),
+    box-shadow var(--apple-motion-fast) var(--apple-ease);
 }
 
 .native-field-shell:focus-within,
@@ -194,14 +194,15 @@
   opacity: 0;
 }
 
+/* macOS switch metrics: 40×22 track, 18px knob, 2px inset all around. */
 .native-switch-track {
-  width: var(--apple-control-height);
-  height: 20px;
+  width: 40px;
+  height: 22px;
   position: relative;
   flex: 0 0 auto;
   border-radius: var(--apple-radius-pill);
   background: var(--apple-control-active);
-  transition: background 150ms var(--apple-ease);
+  transition: background var(--apple-motion-fast) var(--apple-ease);
 }
 
 .native-switch-track::before {
@@ -209,12 +210,12 @@
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
-  transition: transform 150ms var(--apple-ease);
+  background: var(--apple-switch-knob);
+  box-shadow: var(--apple-switch-knob-shadow);
+  transition: transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .native-switch-input:checked + .native-switch-track {
@@ -222,7 +223,13 @@
 }
 
 .native-switch-input:checked + .native-switch-track::before {
-  transform: translateX(14px);
+  transform: translateX(18px);
+}
+
+/* The real input is visually hidden, so keyboard focus must surface on the track. */
+.native-switch-input:focus-visible + .native-switch-track {
+  outline: 3px solid var(--semantic-focus-ring);
+  outline-offset: 2px;
 }
 
 .native-switch-label {
@@ -234,6 +241,7 @@
   display: inline-flex;
 }
 
+/* Context menus share the vibrant popover material — translucent base so the blur below is real. */
 .native-context-menu {
   position: fixed;
   z-index: var(--apple-z-popover);
@@ -246,8 +254,10 @@
   padding: 6px;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface);
+  background: var(--apple-surface-popover);
   box-shadow: var(--apple-shadow-strong);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
 }
 
 .native-context-menu > .native-button {
@@ -264,7 +274,7 @@
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   color: var(--apple-text);
-  background: var(--apple-surface);
+  background: var(--apple-surface-popover);
   box-shadow: var(--apple-shadow-strong);
   -webkit-backdrop-filter: blur(24px) saturate(1.6);
   backdrop-filter: blur(24px) saturate(1.6);
@@ -340,7 +350,7 @@
 .native-table th {
   color: var(--apple-text-secondary);
   background: var(--apple-surface-secondary);
-  font-weight: 700;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .native-inspector-section {
@@ -370,7 +380,7 @@
 .native-inspector-section-header span {
   color: var(--apple-text-tertiary);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .native-inspector-section-header strong {
@@ -392,6 +402,7 @@
   gap: 10px;
 }
 
+/* macOS segmented recipe: neutral track with concentric corners (outer = control radius + inset). */
 .native-segmented {
   min-width: 0;
   display: inline-flex;
@@ -400,7 +411,7 @@
   padding: 4px;
   overflow: hidden;
   border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
+  border-radius: calc(var(--apple-radius-control) + 4px);
   background: var(--apple-control);
 }
 
@@ -413,17 +424,17 @@
   justify-content: center;
   padding: 0 10px;
   border: 0;
-  border-radius: calc(var(--apple-radius-control) - 1px);
+  border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
   background: transparent;
   font: inherit;
   font-weight: var(--apple-weight-semibold);
   -webkit-tap-highlight-color: transparent;
   transition:
-    background 150ms var(--apple-ease),
-    box-shadow 150ms var(--apple-ease),
-    color 150ms var(--apple-ease),
-    transform 150ms var(--apple-ease);
+    background var(--apple-motion-fast) var(--apple-ease),
+    box-shadow var(--apple-motion-fast) var(--apple-ease),
+    color var(--apple-motion-fast) var(--apple-ease),
+    transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .native-segmented-option:hover:not(:disabled) {
@@ -434,10 +445,15 @@
   transform: scale(0.98);
 }
 
+/* Selected segment is a raised neutral thumb, never an accent fill — accent stays reserved for primary actions. */
 .native-segmented-option.active {
-  color: var(--semantic-text-inverse);
-  background: var(--apple-accent);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+  color: var(--apple-text);
+  background: var(--apple-segment-thumb);
+  box-shadow: var(--apple-segment-thumb-shadow);
+}
+
+.native-segmented-option.active:hover:not(:disabled) {
+  background: var(--apple-segment-thumb);
 }
 
 .native-select-field {
@@ -461,18 +477,28 @@
   font-weight: var(--apple-weight-semibold);
 }
 
+/* macOS popup buttons signal "choose one" with stacked up/down chevrons, not a single caret. */
+.native-select-field label::before,
 .native-select-field label::after {
   content: '';
   position: absolute;
-  top: calc(50% - 5px);
   right: 12px;
-  width: 7px;
-  height: 7px;
+  width: 5px;
+  height: 5px;
   pointer-events: none;
   border-right: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg);
   opacity: 0.68;
+}
+
+.native-select-field label::before {
+  top: calc(50% - 6px);
+  transform: rotate(-135deg);
+}
+
+.native-select-field label::after {
+  top: calc(50% + 1px);
+  transform: rotate(45deg);
 }
 
 .native-select-field span {
@@ -557,7 +583,7 @@
   padding: 4px 8px;
   color: var(--apple-text-tertiary);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--apple-weight-semibold);
   letter-spacing: 0;
   text-transform: uppercase;
 }
@@ -576,9 +602,9 @@
   text-align: left;
   -webkit-tap-highlight-color: transparent;
   transition:
-    background 150ms var(--apple-ease),
-    color 150ms var(--apple-ease),
-    transform 150ms var(--apple-ease);
+    background var(--apple-motion-fast) var(--apple-ease),
+    color var(--apple-motion-fast) var(--apple-ease),
+    transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .native-sidebar-row:hover:not(:disabled) {
@@ -629,6 +655,7 @@
   align-items: flex-end;
 }
 
+/* Dialog surfaces are opaque, so they carry no backdrop-filter — blur behind an opaque fill is pure GPU waste. */
 .native-dialog,
 .native-sheet {
   width: min(520px, 100%);
@@ -641,8 +668,6 @@
   color: var(--apple-text);
   background: var(--apple-surface);
   box-shadow: var(--apple-shadow-strong);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  backdrop-filter: blur(24px) saturate(1.6);
 }
 
 .native-sheet {

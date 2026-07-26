@@ -80,9 +80,9 @@ function occurrenceCount(source, pattern) {
 
 // Ratchet existing cascade debt: new work must use semantic tokens and cannot grow these ceilings.
 const componentCss = [css.replace(sources.tokens, ''), sources.bazi, sources.documentImportStyles, sources.identity].join('\n')
-check('CSS !important 债务不增长', occurrenceCount(componentCss, /!important/g) <= 41)
-check('CSS 毛玻璃债务不增长', occurrenceCount(componentCss, /(?:^|\s)(?:-webkit-)?backdrop-filter\s*:/gm) <= 98)
-check('CSS 直接颜色债务不增长', occurrenceCount(componentCss, /#[0-9a-fA-F]{3,8}\b|rgba?\(/g) <= 215)
+check('CSS !important 债务不增长', occurrenceCount(componentCss, /!important/g) <= 39)
+check('CSS 毛玻璃债务不增长', occurrenceCount(componentCss, /(?:^|\s)(?:-webkit-)?backdrop-filter\s*:/gm) <= 96)
+check('CSS 直接颜色债务不增长', occurrenceCount(componentCss, /#[0-9a-fA-F]{3,8}\b|rgba?\(/g) <= 208)
 
 function blocksFor(selector) {
   const blocks = []

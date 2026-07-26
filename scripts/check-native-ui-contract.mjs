@@ -62,7 +62,7 @@ const CORE_PRODUCT_COPY_FILES = new Set([
 ])
 const STYLE_SYSTEM_BUDGET = {
   maxPhysicalLines: 26_500,
-  maxRawColorsOutsideTokensAndEffects: 60,
+  maxRawColorsOutsideTokensAndEffects: 55,
 }
 
 const violations = []

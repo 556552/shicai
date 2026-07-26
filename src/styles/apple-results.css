@@ -256,9 +256,9 @@
   overflow: hidden;
   border-color: transparent;
   transition:
-    border-color 150ms var(--apple-ease),
-    box-shadow 150ms var(--apple-ease),
-    transform 150ms var(--apple-ease);
+    border-color var(--apple-motion-fast) var(--apple-ease),
+    box-shadow var(--apple-motion-fast) var(--apple-ease),
+    transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .media-result-grid.compact .media-result-card {

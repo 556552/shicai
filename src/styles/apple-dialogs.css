@@ -306,9 +306,9 @@
   text-align: left;
   cursor: pointer;
   transition:
-    background 150ms var(--apple-ease),
-    border-color 150ms var(--apple-ease),
-    transform 150ms var(--apple-ease);
+    background var(--apple-motion-fast) var(--apple-ease),
+    border-color var(--apple-motion-fast) var(--apple-ease),
+    transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .material-version-row:hover,
@@ -837,10 +837,10 @@
   backdrop-filter: blur(18px) saturate(1.4);
   transform: translateY(-50%);
   transition:
-    background 150ms var(--apple-ease),
-    border-color 150ms var(--apple-ease),
-    box-shadow 150ms var(--apple-ease),
-    transform 150ms var(--apple-ease);
+    background var(--apple-motion-fast) var(--apple-ease),
+    border-color var(--apple-motion-fast) var(--apple-ease),
+    box-shadow var(--apple-motion-fast) var(--apple-ease),
+    transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .image-viewer-nav > svg {

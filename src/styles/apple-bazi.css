@@ -385,7 +385,7 @@
   color: var(--apple-text-secondary);
   background: var(--apple-surface-secondary);
   text-align: left;
-  transition: border-color 150ms var(--apple-ease), background 150ms var(--apple-ease), transform 150ms var(--apple-ease);
+  transition: border-color var(--apple-motion-fast) var(--apple-ease), background var(--apple-motion-fast) var(--apple-ease), transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .bazi-timeline button:hover {
