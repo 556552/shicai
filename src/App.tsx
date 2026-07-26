@@ -1,5 +1,4 @@
 import {
-  BookOpen,
   Brain,
   Check,
   ArrowRight,
@@ -7,25 +6,16 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronRight,
-  Command as CommandIcon,
-  Download,
   FileText,
   ImagePlus,
   Layers,
   ListPlus,
   Lock,
-  Moon,
-  MoreHorizontal,
-  PanelRight,
   Pencil,
   Plus,
-  Quote,
   RefreshCw,
   Save,
-  Search,
-  Settings,
   Shuffle,
-  Sun,
   Trash2,
   Upload,
   Undo2,
@@ -97,13 +87,11 @@ import {
 import { createImageViewerState } from './imageViewerNavigation'
 import {
   AppShell,
-  AppToolbar,
   ContentPane,
   DialogPortal,
   InspectorPane,
   NativeButton,
   NativeEmptyState,
-  NativePopover,
   NativeTextArea,
   NativeTextField,
   Workspace
@@ -117,7 +105,8 @@ import type { MaterialDetailMode } from './modules/materialDetailDialog'
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
 import { useQuoteSpotlightController } from './modules/useQuoteSpotlightController'
 import { useBackgroundLibrary } from './modules/useBackgroundLibrary'
-import { SystemStatusNotice, TechnicalNoticeContent } from './modules/systemStatusNotice'
+import { TechnicalNoticeContent } from './modules/systemStatusNotice'
+import { WorkspaceTopbar } from './modules/workspaceTopbar'
 import { ResultActions } from './modules/resultActions'
 import { clipboardImageFiles, pasteBulkMaterial, pasteRichTextAtSelection } from './modules/materialRichPaste'
 import type { SensoryFeedbackKind } from './modules/sensoryFeedback'
@@ -168,7 +157,6 @@ import {
   readQuoteSpotlightPreference,
   SAMPLE_TEXT,
   WorkspaceNavigation,
-  WorkspaceIcon,
   WorkspaceModuleLoading,
   WorkspaceSystemButton,
   preloadWorkspaceModule,
@@ -403,9 +391,6 @@ import { generationSourceGroupIds, generationSourceName, normalizeGenerationSour
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
 const DocumentImportDialog = lazy(() =>
   import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
-)
-const QuoteSpotlight = lazy(() =>
-  import('./modules/QuoteSpotlight').then((module) => ({ default: module.QuoteSpotlight })),
 )
 const loadResultView = () => import('./resultView')
 const LazyImagePreviewViewer = lazy(() =>
@@ -1082,7 +1067,10 @@ function App() {
     setNotice,
   })
   const offlineEditStats = offlineEdits.stats
-  offlinePendingRef.current = offlineEditStats.pending
+  // 中文注释：ref 更新放进 effect，保持渲染阶段无副作用（并发渲染下 render 可能被丢弃重放）。
+  useEffect(() => {
+    offlinePendingRef.current = offlineEditStats.pending
+  }, [offlineEditStats.pending])
   useEffect(() => {
     if (!browserMode) {
       return
@@ -6099,116 +6087,52 @@ function App() {
       data-active-workspace={activeWorkspaceModule}
       tabIndex={-1}
     >
-      <AppToolbar>
-        <div className="topbar-context">
-          <WorkspaceIcon module={activeWorkspaceModule} size="page" />
-          <span className="topbar-context-copy">
-            <small>{activeWorkspaceModule === 'generator' || activeWorkspaceModule === 'materials'
-              ? workspaceRegistration(activeWorkspaceModule).label
-              : workspaceRegistration(activeWorkspaceModule).section}</small>
-            <strong>{activeWorkspaceModule === 'generator' || activeWorkspaceModule === 'materials'
-              ? selectedGroup?.name ?? '尚未选择素材库'
-              : workspaceRegistration(activeWorkspaceModule).label}</strong>
-          </span>
-          <SystemStatusNotice
-            notice={notice}
-            onClose={() => setNotice('')}
-            statusMessage={statusMessage}
-            statusOk={statusOk}
-          />
-        </div>
-        {quoteSpotlightPreference.visibility !== 'hidden' ? (
-          <QuoteSpotlight
-            busy={busy}
-            currentQuote={currentQuote}
-            enabledQuoteCount={enabledQuoteItems.length}
-            fixedQuoteId={quoteSpotlightPreference.fixedQuoteId}
-            groups={data?.quoteGroups ?? []}
-            mode={quoteSpotlightPreference.mode}
-            selectedGroupId={selectedQuoteGroupId}
-            selectedGroupName={selectedQuoteGroup?.name ?? ''}
-            statusOk={statusOk}
-            visibility={quoteSpotlightPreference.visibility}
-            onCopy={copyCurrentQuote}
-            onFixedQuoteChange={changeFixedQuote}
-            onManage={() => setQuoteManagerOpen(true)}
-            onModeChange={changeQuoteSpotlightMode}
-            onNext={refreshQuote}
-            onOpenCurrentQuote={recordCurrentQuoteClick}
-            onSelectGroup={selectQuoteGroup}
-            onVisibilityChange={(visibility) => updateQuoteSpotlightPreference({ visibility })}
-          />
-        ) : null}
-        <div className="topbar-actions" role="toolbar" aria-label="全局操作">
-          <NativeButton className="native-icon-action" data-topbar-primary-action title="全局搜索" aria-label="全局搜索" onClick={() => openGlobalSearchCommand()}>
-            <Search size={18} />
-          </NativeButton>
-          <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title="命令面板" aria-label="命令面板" onClick={() => setCommandPaletteOpen(true)}>
-            <CommandIcon size={18} />
-          </NativeButton>
-          <NativeButton
-            className="native-icon-action"
-            data-topbar-primary-action
-            ref={inspectorTriggerRef}
-            title="打开或关闭检查器（⌘⌥I）"
-            aria-label={inspectorVisible ? '关闭检查器' : '打开检查器'}
-            aria-expanded={inspectorVisible}
-            aria-controls="workspace-inspector"
-            onClick={toggleInspector}
-          >
-            <PanelRight size={18} />
-          </NativeButton>
-          <span
-            className="topbar-more-anchor"
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setTopbarMoreOpen(false)
-            }}
-          >
-            <NativePopover
-              open={topbarMoreOpen}
-              placement="bottom-end"
-              aria-label="更多应用操作"
-              anchor={(
-                <NativeButton
-                  className="native-icon-action"
-                  data-topbar-primary-action
-                  title="更多"
-                  aria-label="更多"
-                  aria-expanded={topbarMoreOpen}
-                  onClick={() => setTopbarMoreOpen((open) => !open)}
-                >
-                  <MoreHorizontal size={19} />
-                </NativeButton>
-              )}
-            >
-              <div className="topbar-more-menu">
-                <NativeButton onClick={() => { setTopbarMoreOpen(false); openSystemSettingsCommand() }} disabled={busy}>
-                  <Settings size={17} /><span>设置</span>
-                </NativeButton>
-                <NativeButton aria-label={resolvedThemeMode === 'dark' ? '切换到浅色模式' : '切换到深色模式'} onClick={() => { setTopbarMoreOpen(false); toggleThemeMode() }} disabled={!statusOk || busy}>
-                  {resolvedThemeMode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}<span>{resolvedThemeMode === 'dark' ? '浅色模式' : '深色模式'}</span>
-                </NativeButton>
-                <NativeButton onClick={() => { setTopbarMoreOpen(false); setQuoteManagerOpen(true) }} disabled={!statusOk || busy}>
-                  <BookOpen size={17} /><span>语录管理</span>
-                </NativeButton>
-                {quoteSpotlightPreference.visibility === 'hidden' ? (
-                  <NativeButton onClick={() => { setTopbarMoreOpen(false); updateQuoteSpotlightPreference({ visibility: 'auto' }) }}>
-                    <Quote size={17} /><span>显示顶栏语录</span>
-                  </NativeButton>
-                ) : null}
-                {browserMode ? (
-                  <NativeButton onClick={() => { setTopbarMoreOpen(false); void installPwa() }}>
-                    <Download size={17} /><span>安装</span>
-                  </NativeButton>
-                ) : null}
-                <NativeButton onClick={() => { setTopbarMoreOpen(false); void refreshData() }} disabled={busy}>
-                  <RefreshCw size={17} /><span>刷新</span>
-                </NativeButton>
-              </div>
-            </NativePopover>
-          </span>
-        </div>
-      </AppToolbar>
+      <WorkspaceTopbar
+        browserMode={browserMode}
+        busy={busy}
+        inspectorTriggerRef={inspectorTriggerRef}
+        inspectorVisible={inspectorVisible}
+        module={activeWorkspaceModule}
+        moreOpen={topbarMoreOpen}
+        resolvedThemeMode={resolvedThemeMode}
+        selectedGroupName={selectedGroup?.name ?? null}
+        setMoreOpen={setTopbarMoreOpen}
+        statusOk={statusOk}
+        statusNotice={{
+          notice,
+          onClose: () => setNotice(''),
+          statusMessage,
+          statusOk,
+        }}
+        quoteSpotlight={{
+          busy,
+          currentQuote,
+          enabledQuoteCount: enabledQuoteItems.length,
+          fixedQuoteId: quoteSpotlightPreference.fixedQuoteId,
+          groups: data?.quoteGroups ?? [],
+          mode: quoteSpotlightPreference.mode,
+          selectedGroupId: selectedQuoteGroupId,
+          selectedGroupName: selectedQuoteGroup?.name ?? '',
+          statusOk,
+          visibility: quoteSpotlightPreference.visibility,
+          onCopy: copyCurrentQuote,
+          onFixedQuoteChange: changeFixedQuote,
+          onManage: () => setQuoteManagerOpen(true),
+          onModeChange: changeQuoteSpotlightMode,
+          onNext: refreshQuote,
+          onOpenCurrentQuote: recordCurrentQuoteClick,
+          onSelectGroup: selectQuoteGroup,
+          onVisibilityChange: (visibility) => updateQuoteSpotlightPreference({ visibility }),
+        }}
+        onInstallPwa={installPwa}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        onOpenGlobalSearch={() => openGlobalSearchCommand()}
+        onOpenQuoteManager={() => setQuoteManagerOpen(true)}
+        onOpenSystemSettings={openSystemSettingsCommand}
+        onRefreshData={refreshData}
+        onToggleInspector={toggleInspector}
+        onToggleThemeMode={toggleThemeMode}
+      />
 
       {!data ? <AppInitialLoading errorMessage={libraryBootstrapError ?? undefined} onRetry={bootstrapLibrary} /> : null}
 

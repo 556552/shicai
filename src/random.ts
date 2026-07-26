@@ -204,13 +204,12 @@ export function formatResult(
   const sourceValues = Array.isArray(values) ? values.map(safeText) : []
   if (format === 'template') {
     const template = safeText(outputTemplate).trim() || DEFAULT_TEMPLATE
+    // 中文注释：单遍替换所有占位符，避免素材内容里的字面量 {index}/{value} 被后续替换轮次二次展开。
     return sourceValues
       .map((value, index) =>
-        template
-          .replaceAll('{序号}', String(index + 1))
-          .replaceAll('{内容}', value)
-          .replaceAll('{index}', String(index + 1))
-          .replaceAll('{value}', value),
+        template.replace(/\{(?:序号|index)\}|\{(?:内容|value)\}/g, (token) =>
+          token === '{序号}' || token === '{index}' ? String(index + 1) : value,
+        ),
       )
       .join('\n')
   }

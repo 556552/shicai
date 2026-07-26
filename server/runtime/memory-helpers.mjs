@@ -510,7 +510,7 @@ async function loadMemoryData(conn, settings) {
   const [[totals]] = await conn.query(`
     SELECT
       (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL) AS total_plans,
-      (SELECT COUNT(*) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS total_reviews,
+      (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status <> 'superseded') AS total_reviews,
       (SELECT COUNT(*) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS reviewed_count,
       (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') ${pause.sql}) AS pending_count,
       (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW() ${pause.sql}) AS due_count,
@@ -631,7 +631,7 @@ async function loadMemoryData(conn, settings) {
       longestStreak: streaks.longestStreak,
       recallRate: Number(totals.recall_rate ?? 0),
       forgetRate: Number(totals.forget_rate ?? 0),
-      completionRate: totalReviews ? Math.round((reviewedCount / totalReviews) * 100) : 0,
+      completionRate: totalReviews ? Math.min(100, Math.round((reviewedCount / totalReviews) * 100)) : 0,
       shouldNotify,
       notificationDate: totals.notification_date ?? '',
       notificationText,

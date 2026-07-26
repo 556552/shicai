@@ -15,7 +15,7 @@ import { errorMessage } from '../utils/errors.mjs'
 import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { nonEmptyName, optionalLabel, parseLines, uniqueGroupName } from '../utils/names.mjs'
 import { boundedPositiveInteger, formatBytes, numberOrZero, safeNumber } from '../utils/numbers.mjs'
-import { allowedValue, objectOrEmpty } from '../utils/validation.mjs'
+import { allowedValue, normalizedBackupDateTime, objectOrEmpty } from '../utils/validation.mjs'
 import {
   assetStoredPaths,
   decodeBackupImage,
@@ -1548,7 +1548,8 @@ async function restoreBackupData(conn, backup, options = {}) {
             ? JSON.stringify(remapRuleSnapshotGroupIds(entry.ruleSnapshot, groupNameToId))
             : null,
           entry.favorite ? 1 : 0,
-          entry.createdAt || new Date().toISOString().slice(0, 19).replace('T', ' '),
+          normalizedBackupDateTime(entry.createdAt)
+            ?? new Date().toISOString().slice(0, 19).replace('T', ' '),
         ],
       )
       const historyId = Number(historyResult.insertId)
@@ -1629,9 +1630,7 @@ async function restoreBackupData(conn, backup, options = {}) {
           const value = `${item.value ?? ''}`.trim()
           if (!value) continue
           const clickCount = Math.max(0, Math.floor(Number(item.clickCount ?? 0) || 0))
-          const lastClickedAt = typeof item.lastClickedAt === 'string' && item.lastClickedAt.trim()
-            ? item.lastClickedAt.trim()
-            : null
+          const lastClickedAt = normalizedBackupDateTime(item.lastClickedAt)
           await conn.execute(
             `INSERT INTO quote_items
               (group_id, value, tags_json, enabled, weight, pinned, click_count, last_clicked_at)

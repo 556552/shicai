@@ -78,7 +78,10 @@ export function normalizeQuoteSpotlightPreference(value = {}) {
 
 export function normalizeNotifyTime(value) {
   const text = `${value ?? ''}`.trim()
-  return /^\d{2}:\d{2}$/.test(text) ? text : DEFAULT_SETTINGS.memoryNotifyTime
+  if (!/^\d{2}:\d{2}$/.test(text)) return DEFAULT_SETTINGS.memoryNotifyTime
+  // 中文注释：小时和分钟必须在合法范围内，否则 STR_TO_DATE 会返回 NULL，提醒会静默失效。
+  const [hours, minutes] = text.split(':').map(Number)
+  return hours < 24 && minutes < 60 ? text : DEFAULT_SETTINGS.memoryNotifyTime
 }
 
 export function normalizeResultDisplayMode(value) {

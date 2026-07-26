@@ -4,6 +4,8 @@ pub(crate) fn initialize_database_data(app: AppHandle, config: DbConfig) -> AppR
     let config = merge_saved_password(&app, config);
     ensure_database(&config)?;
     write_db_config(&app, &config)?;
+    // 中文注释：进程级统计缓存不含数据库身份，切换连接后必须清空，避免读到旧库数据。
+    clear_background_summary_cache();
     Ok(app_data(&app, None))
 }
 

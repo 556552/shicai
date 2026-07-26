@@ -1460,7 +1460,15 @@ pub(crate) fn read_db_config(app: &AppHandle) -> DbConfig {
 fn write_db_config(app: &AppHandle, config: &DbConfig) -> AppResult<()> {
     let content = serde_json::to_string_pretty(config)
         .map_err(|err| format!("无法序列化 MySQL 配置：{err}"))?;
-    fs::write(db_config_path(app)?, content).map_err(|err| format!("无法保存 MySQL 配置：{err}"))
+    let path = db_config_path(app)?;
+    fs::write(&path, content).map_err(|err| format!("无法保存 MySQL 配置：{err}"))?;
+    // 中文注释：配置含明文密码，Unix 下收紧到仅当前用户可读写，与浏览器服务端的 0600 策略对齐。
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
 }
 
 fn public_db_config(config: &DbConfig) -> DbConfig {
@@ -1548,6 +1556,46 @@ fn optional_title(value: Option<String>) -> Option<String> {
     } else {
         Some(title)
     }
+}
+
+// 中文注释：备份时间戳来自外部文件，逐条校验格式与范围；异常值回退为 NULL（SQL 侧补当前时间），
+// 避免单条脏数据让整个恢复事务失败，也避免 SQLite 存入无法参与日期运算的脏字符串。
+fn normalized_backup_datetime(value: &str) -> Option<String> {
+    let text = value.trim().replace('T', " ");
+    let text = text.trim_end_matches('Z').trim();
+    let normalized: String = match text.len() {
+        10 => format!("{text} 00:00:00"),
+        16 => format!("{text}:00"),
+        _ if text.len() >= 19 => text.chars().take(19).collect(),
+        _ => return None,
+    };
+    let bytes = normalized.as_bytes();
+    if bytes.len() != 19 {
+        return None;
+    }
+    let digit_positions = [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18];
+    if !digit_positions.iter().all(|index| bytes[*index].is_ascii_digit()) {
+        return None;
+    }
+    if bytes[4] != b'-' || bytes[7] != b'-' || bytes[10] != b' ' || bytes[13] != b':' || bytes[16] != b':' {
+        return None;
+    }
+    let number = |start: usize, end: usize| normalized[start..end].parse::<u32>().unwrap_or(0);
+    let year = number(0, 4);
+    let month = number(5, 7);
+    let day = number(8, 10);
+    let hour = number(11, 13);
+    let minute = number(14, 16);
+    let second = number(17, 19);
+    if !(1970..=9999).contains(&year) || !(1..=12).contains(&month) || hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let month_days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][(month - 1) as usize];
+    if day == 0 || day > month_days {
+        return None;
+    }
+    Some(normalized)
 }
 
 fn parse_json_string_array(value: Option<String>) -> Vec<String> {
@@ -2442,6 +2490,7 @@ fn directory_size(path: &Path) -> u64 {
         .sum()
 }
 
+#[cfg(not(windows))]
 fn disk_available_bytes(path: &Path) -> Option<u64> {
     let output = Command::new("df").arg("-Pk").arg(path).output().ok()?;
     if !output.status.success() {
@@ -2451,6 +2500,28 @@ fn disk_available_bytes(path: &Path) -> Option<u64> {
     let line = text.lines().nth(1)?;
     let available_kb = line.split_whitespace().nth(3)?.parse::<u64>().ok()?;
     Some(available_kb.saturating_mul(1024))
+}
+
+#[cfg(windows)]
+fn disk_available_bytes(path: &Path) -> Option<u64> {
+    use std::os::windows::process::CommandExt;
+    // 中文注释：Windows 没有 df；路径经环境变量传入 PowerShell，避免命令拼接，同时不闪控制台窗口。
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let output = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "(Get-Item -LiteralPath $env:RTS_DISK_PROBE_PATH).PSDrive.Free",
+        ])
+        .env("RTS_DISK_PROBE_PATH", path.as_os_str())
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&output.stdout).trim().parse::<u64>().ok()
 }
 
 fn format_bytes(bytes: u64) -> String {
@@ -2501,9 +2572,12 @@ fn import_storage_status(
     } else {
         0
     };
-    let free_bytes = disk_available_bytes(&data_dir).unwrap_or(0);
-    let disk_ok = free_bytes == 0
-        || free_bytes.saturating_sub(required_bytes) > IMPORT_DISK_WATERMARK_BYTES;
+    // 中文注释：None 表示无法探测（保持放行），Some(0) 是真实的磁盘耗尽，必须拦截而不是放行。
+    let detected_free_bytes = disk_available_bytes(&data_dir);
+    let free_bytes = detected_free_bytes.unwrap_or(0);
+    let disk_ok = detected_free_bytes
+        .map(|free| free.saturating_sub(required_bytes) > IMPORT_DISK_WATERMARK_BYTES)
+        .unwrap_or(true);
     let quota_ok = quota_bytes == 0
         || material_bytes
             .saturating_add(staging_bytes)
@@ -4730,10 +4804,14 @@ fn normalize_notify_time(value: &str) -> String {
         && bytes[3].is_ascii_digit()
         && bytes[4].is_ascii_digit()
     {
-        text.to_string()
-    } else {
-        "19:00".to_string()
+        // 中文注释：小时和分钟必须在合法范围内，否则 STR_TO_DATE 会返回 NULL，提醒会静默失效。
+        let hour = u32::from(bytes[0] - b'0') * 10 + u32::from(bytes[1] - b'0');
+        let minute = u32::from(bytes[3] - b'0') * 10 + u32::from(bytes[4] - b'0');
+        if hour < 24 && minute < 60 {
+            return text.to_string();
+        }
     }
+    "19:00".to_string()
 }
 
 fn normalize_result_display_mode(value: &str) -> String {
@@ -8040,7 +8118,7 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
             format!(r#"
             SELECT
                 (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL) AS total_plans,
-                (SELECT COUNT(*) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS total_reviews,
+                (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status <> 'superseded') AS total_reviews,
                 (SELECT COUNT(*) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS reviewed_count,
                 (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') {pause_sql}) AS pending_count,
                 (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW() {pause_sql}) AS due_count,
@@ -8222,7 +8300,10 @@ fn load_memory_data(conn: &mut PooledConn, settings: &AppSettings) -> AppResult<
             longest_streak,
             recall_rate,
             forget_rate,
-            completion_rate: (reviewed_count * 100).checked_div(total_reviews).unwrap_or_default(),
+            completion_rate: (reviewed_count * 100)
+                .checked_div(total_reviews)
+                .unwrap_or_default()
+                .min(100),
             should_notify,
             notification_date,
             notification_text: if should_notify {
@@ -9182,7 +9263,7 @@ pub(crate) fn restore_backup_data(
                 INSERT INTO generation_history
                     (group_id, source_label, result_name, result_set, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot, favorite, created_at)
                 VALUES
-                    (:group_id, :source_label, :result_name, :result_set, :count_requested, :allow_repeat, :output_format, :include_index, :result, :rule_snapshot, :favorite, :created_at)
+                    (:group_id, :source_label, :result_name, :result_set, :count_requested, :allow_repeat, :output_format, :include_index, :result, :rule_snapshot, :favorite, COALESCE(:created_at, CURRENT_TIMESTAMP))
                 "#,
                 params! {
                     "group_id" => group_id,
@@ -9196,7 +9277,7 @@ pub(crate) fn restore_backup_data(
                     "result" => entry.result.clone(),
                     "rule_snapshot" => rule_snapshot,
                     "favorite" => if entry.favorite { 1 } else { 0 },
-                    "created_at" => entry.created_at.clone(),
+                    "created_at" => normalized_backup_datetime(&entry.created_at),
                 },
             )
             .map_err(|err| format!("无法恢复历史记录：{err}"))?;
@@ -9335,9 +9416,7 @@ pub(crate) fn restore_backup_data(
                     let last_clicked_at = item
                         .last_clicked_at
                         .as_deref()
-                        .map(str::trim)
-                        .filter(|value| !value.is_empty())
-                        .map(String::from);
+                        .and_then(normalized_backup_datetime);
                     conn.exec_drop(
                         "INSERT INTO quote_items (group_id, value, tags_json, enabled, weight, pinned, click_count, last_clicked_at) VALUES (:group_id, :value, :tags_json, :enabled, :weight, :pinned, :click_count, :last_clicked_at)",
                         params! {

@@ -17,7 +17,10 @@ pub(crate) fn import_text_file() -> AppResult<Option<ImportResult>> {
     if metadata.len() > TEXT_IMPORT_MAX_BYTES {
         return Err("文本文件超过 8MB，请拆分后导入".to_string());
     }
-    let content = fs::read_to_string(&path).map_err(|err| format!("无法读取文件：{err}"))?;
+    let bytes = fs::read(&path).map_err(|err| format!("无法读取文件：{err}"))?;
+    // 中文注释：明确区分编码问题与 IO 问题，GBK 等非 UTF-8 文件给出可操作的提示。
+    let content = String::from_utf8(bytes)
+        .map_err(|_| "文件不是 UTF-8 编码，请先在编辑器中另存为 UTF-8 后再导入".to_string())?;
     let file_name = path
         .file_name()
         .and_then(|name| name.to_str())
