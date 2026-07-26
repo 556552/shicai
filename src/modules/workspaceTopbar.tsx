@@ -1,0 +1,165 @@
+import {
+  BookOpen,
+  Command as CommandIcon,
+  Download,
+  Moon,
+  MoreHorizontal,
+  PanelRight,
+  Quote,
+  RefreshCw,
+  Search,
+  Settings,
+  Sun,
+} from 'lucide-react'
+import {
+  type ComponentProps,
+  type Dispatch,
+  lazy,
+  type Ref,
+  type SetStateAction,
+} from 'react'
+import { AppToolbar, NativeButton, NativePopover } from '../ui/native'
+import type { QuoteSpotlightProps } from './QuoteSpotlight'
+import { SystemStatusNotice } from './systemStatusNotice'
+import type { ResolvedThemeMode } from './userExperience'
+import { WorkspaceIcon } from './workspaceIdentity'
+import { workspaceRegistration, type WorkspaceModule } from './workspaceRegistry'
+
+const QuoteSpotlight = lazy(() =>
+  import('./QuoteSpotlight').then((module) => ({ default: module.QuoteSpotlight })),
+)
+
+export type WorkspaceTopbarProps = {
+  browserMode: boolean
+  busy: boolean
+  inspectorTriggerRef: Ref<HTMLButtonElement>
+  inspectorVisible: boolean
+  module: WorkspaceModule
+  moreOpen: boolean
+  onInstallPwa: () => void | Promise<unknown>
+  onOpenCommandPalette: () => void
+  onOpenGlobalSearch: () => void
+  onOpenQuoteManager: () => void
+  onOpenSystemSettings: () => void
+  onRefreshData: () => void | Promise<unknown>
+  onToggleInspector: () => void
+  onToggleThemeMode: () => void
+  quoteSpotlight: QuoteSpotlightProps
+  resolvedThemeMode: ResolvedThemeMode
+  selectedGroupName: string | null
+  setMoreOpen: Dispatch<SetStateAction<boolean>>
+  statusNotice: ComponentProps<typeof SystemStatusNotice>
+  statusOk: boolean
+}
+
+export function WorkspaceTopbar({
+  browserMode,
+  busy,
+  inspectorTriggerRef,
+  inspectorVisible,
+  module,
+  moreOpen,
+  onInstallPwa,
+  onOpenCommandPalette,
+  onOpenGlobalSearch,
+  onOpenQuoteManager,
+  onOpenSystemSettings,
+  onRefreshData,
+  onToggleInspector,
+  onToggleThemeMode,
+  quoteSpotlight,
+  resolvedThemeMode,
+  selectedGroupName,
+  setMoreOpen,
+  statusNotice,
+  statusOk,
+}: WorkspaceTopbarProps) {
+  return (
+    <AppToolbar>
+      <div className="topbar-context">
+        <WorkspaceIcon module={module} size="page" />
+        <span className="topbar-context-copy">
+          <small>{module === 'generator' || module === 'materials'
+            ? workspaceRegistration(module).label
+            : workspaceRegistration(module).section}</small>
+          <strong>{module === 'generator' || module === 'materials'
+            ? selectedGroupName ?? '尚未选择素材库'
+            : workspaceRegistration(module).label}</strong>
+        </span>
+        <SystemStatusNotice {...statusNotice} />
+      </div>
+      {quoteSpotlight.visibility !== 'hidden' ? (
+        <QuoteSpotlight {...quoteSpotlight} />
+      ) : null}
+      <div className="topbar-actions" role="toolbar" aria-label="全局操作">
+        <NativeButton className="native-icon-action" data-topbar-primary-action title="全局搜索" aria-label="全局搜索" onClick={onOpenGlobalSearch}>
+          <Search size={18} />
+        </NativeButton>
+        <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title="命令面板" aria-label="命令面板" onClick={onOpenCommandPalette}>
+          <CommandIcon size={18} />
+        </NativeButton>
+        <NativeButton
+          className="native-icon-action"
+          data-topbar-primary-action
+          ref={inspectorTriggerRef}
+          title="打开或关闭检查器（⌘⌥I）"
+          aria-label={inspectorVisible ? '关闭检查器' : '打开检查器'}
+          aria-expanded={inspectorVisible}
+          aria-controls="workspace-inspector"
+          onClick={onToggleInspector}
+        >
+          <PanelRight size={18} />
+        </NativeButton>
+        <span
+          className="topbar-more-anchor"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false)
+          }}
+        >
+          <NativePopover
+            open={moreOpen}
+            placement="bottom-end"
+            aria-label="更多应用操作"
+            anchor={(
+              <NativeButton
+                className="native-icon-action"
+                data-topbar-primary-action
+                title="更多"
+                aria-label="更多"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((open) => !open)}
+              >
+                <MoreHorizontal size={19} />
+              </NativeButton>
+            )}
+          >
+            <div className="topbar-more-menu">
+              <NativeButton onClick={() => { setMoreOpen(false); onOpenSystemSettings() }} disabled={busy}>
+                <Settings size={17} /><span>设置</span>
+              </NativeButton>
+              <NativeButton aria-label={resolvedThemeMode === 'dark' ? '切换到浅色模式' : '切换到深色模式'} onClick={() => { setMoreOpen(false); onToggleThemeMode() }} disabled={!statusOk || busy}>
+                {resolvedThemeMode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}<span>{resolvedThemeMode === 'dark' ? '浅色模式' : '深色模式'}</span>
+              </NativeButton>
+              <NativeButton onClick={() => { setMoreOpen(false); onOpenQuoteManager() }} disabled={!statusOk || busy}>
+                <BookOpen size={17} /><span>语录管理</span>
+              </NativeButton>
+              {quoteSpotlight.visibility === 'hidden' ? (
+                <NativeButton onClick={() => { setMoreOpen(false); quoteSpotlight.onVisibilityChange('auto') }}>
+                  <Quote size={17} /><span>显示顶栏语录</span>
+                </NativeButton>
+              ) : null}
+              {browserMode ? (
+                <NativeButton onClick={() => { setMoreOpen(false); void onInstallPwa() }}>
+                  <Download size={17} /><span>安装</span>
+                </NativeButton>
+              ) : null}
+              <NativeButton onClick={() => { setMoreOpen(false); void onRefreshData() }} disabled={busy}>
+                <RefreshCw size={17} /><span>刷新</span>
+              </NativeButton>
+            </div>
+          </NativePopover>
+        </span>
+      </div>
+    </AppToolbar>
+  )
+}

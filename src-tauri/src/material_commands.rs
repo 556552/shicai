@@ -1,5 +1,13 @@
 use super::*;
 
+// 中文注释：素材库名唯一键冲突（MySQL 1062）转成用户可读提示，避免把底层 Duplicate entry 抛给界面。
+fn duplicate_group_name_error(err: &mysql::Error, context: &str) -> String {
+    match err {
+        mysql::Error::MySqlError(detail) if detail.code == 1062 => "素材库名称已存在".to_string(),
+        other => format!("{context}：{other}"),
+    }
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn load_material_page(
@@ -50,7 +58,7 @@ pub(crate) fn create_group(
         "INSERT INTO material_groups (name, category_id) VALUES (:name, :category_id)",
         params! { "name" => &name, "category_id" => category_id },
     )
-    .map_err(|err| format!("无法创建素材库：{err}"))?;
+    .map_err(|err| duplicate_group_name_error(&err, "无法创建素材库"))?;
     Ok(MutationResult {
         message: format!("已创建素材库：{name}"),
         data: app_data(&app, Some(conn.last_insert_id())),
@@ -532,7 +540,7 @@ pub(crate) fn copy_group(app: AppHandle, id: u64, name: Option<String>) -> AppRe
                 "display_config_json" => display_config_json,
             },
         )
-        .map_err(|err| format!("无法复制素材库：{err}"))?;
+        .map_err(|err| duplicate_group_name_error(&err, "无法复制素材库"))?;
         let new_group_id = conn.last_insert_id();
         let items: Vec<Row> = conn
             .exec(
@@ -655,7 +663,7 @@ pub(crate) fn rename_group(app: AppHandle, id: u64, name: String) -> AppResult<M
         "UPDATE material_groups SET name = :name WHERE id = :id",
         params! { "name" => &name, "id" => id },
     )
-    .map_err(|err| format!("无法重命名素材库：{err}"))?;
+    .map_err(|err| duplicate_group_name_error(&err, "无法重命名素材库"))?;
     Ok(MutationResult {
         message: "素材库已重命名".to_string(),
         data: app_data(&app, Some(id)),
@@ -2503,7 +2511,7 @@ pub(crate) fn move_items_to_new_group(
             "INSERT INTO material_groups (name, category_id) VALUES (:name, :category_id)",
             params! { "name" => &name, "category_id" => category_id },
         )
-        .map_err(|err| format!("无法创建素材库：{err}"))?;
+        .map_err(|err| duplicate_group_name_error(&err, "无法创建素材库"))?;
         let new_group_id = conn.last_insert_id();
         conn.exec_drop(
             format!(

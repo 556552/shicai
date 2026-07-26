@@ -1,5 +1,10 @@
 import { mutationRequestAlreadyApplied, normalizeClientRequestId } from '../runtime/idempotency.mjs'
 
+// 中文注释：素材库名唯一键冲突转成用户可读提示（sqlite 驱动已把唯一冲突规范为 ER_DUP_ENTRY），与桌面端 MySQL 1062 口径一致。
+function duplicateGroupNameError(error) {
+  return error?.code === 'ER_DUP_ENTRY' ? new Error('素材库名称已存在') : error
+}
+
 export function createMaterialsRepository(ctx) {
   const {
     DEFAULT_SETTINGS,
@@ -631,7 +636,9 @@ export function createMaterialsRepository(ctx) {
         const [result] = await conn.execute(
           'INSERT INTO material_groups (name, category_id) VALUES (?, ?)',
           [name, categoryId],
-        )
+        ).catch((error) => {
+          throw duplicateGroupNameError(error)
+        })
         return {
           message: `已创建素材库：${name}`,
           data: await appData(Number(result.insertId)),
@@ -656,7 +663,9 @@ export function createMaterialsRepository(ctx) {
           const [groupResult] = await conn.execute(
             'INSERT INTO material_groups (name, category_id, sort_order, display_config_json) VALUES (?, ?, ?, ?)',
             [name, groupRows[0].category_id ?? null, Number(groupRows[0].sort_order ?? 0), groupRows[0].display_config_json ?? null],
-          )
+          ).catch((error) => {
+            throw duplicateGroupNameError(error)
+          })
           const targetGroupId = Number(groupResult.insertId)
           const [items] = await conn.execute(
             `SELECT id, item_type, title, value, tags_json, enabled, weight, content_hash,
@@ -849,7 +858,9 @@ export function createMaterialsRepository(ctx) {
       const name = nonEmptyName(payload.name, '素材库名称')
       return withConfiguredConn(async (conn) => {
         if (!(await groupExists(conn, id))) throw new Error('素材库不存在')
-        await conn.execute('UPDATE material_groups SET name = ? WHERE id = ?', [name, id])
+        await conn.execute('UPDATE material_groups SET name = ? WHERE id = ?', [name, id]).catch((error) => {
+          throw duplicateGroupNameError(error)
+        })
         return {
           message: '素材库已重命名',
           data: await appData(id),
@@ -1610,7 +1621,9 @@ export function createMaterialsRepository(ctx) {
           const [groupResult] = await conn.execute(
             'INSERT INTO material_groups (name, category_id) VALUES (?, ?)',
             [name, categoryId],
-          )
+          ).catch((error) => {
+            throw duplicateGroupNameError(error)
+          })
           const targetGroupId = Number(groupResult.insertId)
           const [result] = await conn.query(
             `UPDATE material_items SET group_id = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL`,

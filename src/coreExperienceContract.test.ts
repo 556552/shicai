@@ -19,21 +19,22 @@ import {
 
 describe('core experience contract', () => {
   it('keeps the configurable primary workspaces and migrates the former background entry', () => {
+    // 中文注释：默认顺序遵循核心叙事（生成 → 素材库 → 历史），工具类模块（历法）排在末位。
     expect(DEFAULT_WORKSPACE_MODULE_ORDER).toEqual([
       'generator',
       'materials',
-      'bazi',
       'history',
       'memory',
       'imports',
+      'bazi',
     ])
     expect(normalizeWorkspaceModuleOrder(['backgrounds', 'imports', 'generator'])).toEqual([
       'imports',
       'generator',
       'materials',
-      'bazi',
       'history',
       'memory',
+      'bazi',
     ])
     expect(materialWorkspaceSource).toContain("<span>背景库 · {backgroundAssetTotalCount}</span>")
     expect(appSource).toContain("openWorkspaceModule('backgrounds')")

@@ -8,7 +8,6 @@ import {
   ChevronRight,
   FileText,
   ImagePlus,
-  Layers,
   ListPlus,
   Lock,
   Pencil,
@@ -106,6 +105,8 @@ import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
 import { useQuoteSpotlightController } from './modules/useQuoteSpotlightController'
 import { useBackgroundLibrary } from './modules/useBackgroundLibrary'
 import { TechnicalNoticeContent } from './modules/systemStatusNotice'
+import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } from './modules/generatorEmptyGuide'
+import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
 import { WorkspaceTopbar } from './modules/workspaceTopbar'
 import { ResultActions } from './modules/resultActions'
 import { clipboardImageFiles, pasteBulkMaterial, pasteRichTextAtSelection } from './modules/materialRichPaste'
@@ -4716,6 +4717,29 @@ function App() {
     })
   }
 
+  const sampleAutoGenerate = useSampleAutoGenerate({
+    busy,
+    canGenerate: useMixedGroups ? activeMixedGroupIds.length > 0 : canGenerateFromCurrentGroup,
+    onGenerate: generate,
+    statusOk,
+  })
+
+  /** 中文注释：首启一键路径——把既有 SAMPLE_TEXT 直接入库，随后自动生成一次，让第一次点击就能看到结果。 */
+  async function loadSampleMaterials() {
+    await runAction(async () => {
+      let groupId = selectedGroupId
+      if (!groupId) {
+        const created = await materialBackend.createGroup('示例素材库')
+        groupId = created.data.activeGroupId
+        if (!groupId) throw new Error('素材库创建失败')
+      }
+      const saved = await materialBackend.addItems(groupId, SAMPLE_TEXT, true)
+      applyData(saved.data)
+      setNotice('已载入示例素材，正在生成第一组结果')
+      sampleAutoGenerate.arm()
+    })
+  }
+
   async function createMaterialLibraryFromResult() {
     const values = parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex)
       .map((value) => value.trim())
@@ -6670,34 +6694,18 @@ function App() {
           <div className={materialVirtual.enabled ? 'material-list virtualized' : 'material-list'} ref={materialVirtual.containerRef}>
             {materialVirtual.before ? <div className="list-virtual-spacer" style={{ height: materialVirtual.before }} /> : null}
             {filteredItems.length === 0 ? (
-              <NativeEmptyState
-                className="native-empty-state"
-                icon={<Layers size={22} />}
-                title="当前列表没有素材"
-                description={currentItems.length ? '可以清空搜索或筛选条件查看当前素材库的全部内容。' : '可以粘贴文本、拖拽图片，或导入 Markdown / PDF 批量拆分。'}
-                action={currentItems.length ? (
-                  <NativeButton
-                    className="native-action-button"
-                    type="button"
-                    onClick={
-                      () => {
-                      setSearchTerm('')
-                      setMaterialStatusFilter('all')
-                      setMaterialTypeFilter('all')
-                      setMaterialWeightFilter('all')
-                      setMaterialTagFilter('')
-                      setMaterialSourceFilter('')
-                    }}
-                  >
-                    <RefreshCw size={16} />
-                    <span>重置筛选</span>
-                  </NativeButton>
-                ) : (
-                  <NativeButton className="native-action-button primary" type="button" onClick={openDocumentImport}>
-                    <FileText size={16} />
-                    <span>导入文档</span>
-                  </NativeButton>
-                )}
+              <MaterialListEmptyState
+                filtered={currentItems.length > 0}
+                onImportDocument={openDocumentImport}
+                onLoadSampleMaterials={loadSampleMaterials}
+                onResetFilters={() => {
+                  setSearchTerm('')
+                  setMaterialStatusFilter('all')
+                  setMaterialTypeFilter('all')
+                  setMaterialWeightFilter('all')
+                  setMaterialTagFilter('')
+                  setMaterialSourceFilter('')
+                }}
               />
             ) : (
               visibleMaterialItems.map(
@@ -7029,30 +7037,21 @@ function App() {
                       onFeedback={reportDisplayProblem}
                       onCopyDisplay={copyDisplayItem}
                       onToggleExpanded={toggleResultExpanded}
-                      emptyText={libraryMaterialTotalCount === 0
-                        ? '素材库还没有可用内容。先添加素材或导入文档，完成后即可在这里生成结果。'
-                        : !useMixedGroups && !canGenerateFromCurrentGroup
-                          ? '当前素材库没有可用内容。可以添加素材，或在页面顶部切换到其他素材库。'
-                          : '准备好后使用页面顶部的“生成”；重新打开应用时会自动显示上次历史生成记录。'}
+                      emptyText={generatorEmptyGuideText(
+                        libraryMaterialTotalCount === 0,
+                        !useMixedGroups && !canGenerateFromCurrentGroup,
+                      )}
                       emptyAction={!useMixedGroups && !canGenerateFromCurrentGroup ? (
-                        <div className="empty-guide-actions">
-                          <NativeButton
-                            className="native-action-button primary"
-                            type="button"
-                            onClick={() => {
-                              if (selectedGroupId) void openMaterialLibrary(selectedGroupId)
-                              else openWorkspaceModule('materials')
-                            }}
-                            disabled={!statusOk || busy}
-                          >
-                            <Layers size={16} />
-                            <span>{selectedGroupId ? '添加第一批素材' : '前往素材库'}</span>
-                          </NativeButton>
-                          <NativeButton className="native-action-button quiet" type="button" onClick={openDocumentImport} disabled={!statusOk || busy}>
-                            <FileText size={16} />
-                            <span>导入文档</span>
-                          </NativeButton>
-                        </div>
+                        <GeneratorEmptyGuide
+                          busy={busy}
+                          libraryEmpty={libraryMaterialTotalCount === 0}
+                          selectedGroupId={selectedGroupId}
+                          statusOk={statusOk}
+                          onImportDocument={openDocumentImport}
+                          onLoadSampleMaterials={loadSampleMaterials}
+                          onOpenMaterialLibrary={openMaterialLibrary}
+                          onOpenMaterialsWorkspace={() => openWorkspaceModule('materials')}
+                        />
                       ) : undefined}
                     />
                     <LoadMoreButton
