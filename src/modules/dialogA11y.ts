@@ -56,6 +56,8 @@ export function useDialogA11y({
     window.setTimeout(() => {
       if (!document.contains(root)) return
       if (document.querySelector('.native-context-menu')) return
+      // 中文注释：焦点已在弹层内（嵌套弹层关闭回落、内容重挂载）时不抢占，避免把用户拽回首个控件。
+      if (root.contains(document.activeElement)) return
       const focusables = focusableElements(root)
       const target = focusables.find((element) => element.hasAttribute('data-dialog-autofocus')) ?? focusables[0] ?? root
       target.focus({ preventScroll: true })
@@ -111,7 +113,9 @@ export function useDialogA11y({
       }
       window.requestAnimationFrame(() => {
         const restoreFocusTarget = resolveRestoreFocusTarget?.(root, previousActive) ?? customRestoreFocusTarget
-        if (findTopDialogRoot(rootSelectors) || !canRestoreFocus(restoreFocusTarget)) return
+        // 中文注释：仍有弹层在栈顶时，只要恢复目标就在该弹层内（宿主弹层里的触发按钮）就照常回落。
+        const topRoot = findTopDialogRoot(rootSelectors)
+        if ((topRoot && !topRoot.contains(restoreFocusTarget)) || !canRestoreFocus(restoreFocusTarget)) return
         restoreFocusTarget.focus({ preventScroll: true })
       })
     }

@@ -257,7 +257,8 @@ test('backup restore confirms overwrite and refreshes app data', async ({ page }
   await page.getByLabel('打开设置').click()
   const settingsDialog = page.getByRole('dialog', { name: '系统设置' })
   await expect(settingsDialog).toBeVisible()
-  await settingsDialog.getByRole('button', { name: '高级' }).click()
+  // 中文注释：设置层级切换是 WAI-ARIA radiogroup（NativeSegmentedControl），按 radio 角色定位。
+  await settingsDialog.getByRole('radio', { name: '高级' }).click()
   const fileChooserPromise = page.waitForEvent('filechooser')
   await settingsDialog.getByRole('button', { name: /导入恢复/ }).click()
   const fileChooser = await fileChooserPromise

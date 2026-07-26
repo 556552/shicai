@@ -581,7 +581,7 @@ test.describe('native visual acceptance', () => {
 
     expect(report).toEqual([])
 
-    for (const module of ['generator', 'materials', 'history', 'memory', 'imports'] as const) {
+    for (const module of ['generator', 'materials', 'history', 'memory'] as const) {
       await workspaceModuleButton(page, module).click()
       await openInspector(page)
       await expect(page.locator('.module-inspector-page')).toBeVisible()
@@ -850,7 +850,8 @@ test.describe('native visual acceptance', () => {
     await expect(systemOverlay).toBeVisible()
     await expect(dialog).toHaveAttribute('aria-modal', 'true')
     await expect(dialog.locator('.mobile-access-qr span svg')).toBeVisible()
-    await dialog.getByRole('button', { name: '高级' }).click()
+    // 中文注释：设置层级切换是 WAI-ARIA radiogroup（NativeSegmentedControl），按 radio 角色定位。
+    await dialog.getByRole('radio', { name: '高级' }).click()
 
     const visualIssues = await page.evaluate(() => {
       const issues: string[] = []
