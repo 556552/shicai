@@ -2,8 +2,6 @@ import {
   Brain,
   Check,
   ArrowRight,
-  ArrowDown,
-  ArrowUp,
   ChevronDown,
   ChevronRight,
   FileText,
@@ -87,10 +85,8 @@ import { createImageViewerState } from './imageViewerNavigation'
 import {
   AppShell,
   ContentPane,
-  DialogPortal,
   InspectorPane,
   NativeButton,
-  NativeEmptyState,
   NativeTextArea,
   NativeTextField,
   Workspace
@@ -108,6 +104,7 @@ import { TechnicalNoticeContent } from './modules/systemStatusNotice'
 import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } from './modules/generatorEmptyGuide'
 import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
 import { WorkspaceTopbar } from './modules/workspaceTopbar'
+import { ComplexMaterialEditorDialog } from './modules/complexMaterialEditorDialog'
 import { ResultActions } from './modules/resultActions'
 import { clipboardImageFiles, pasteBulkMaterial, pasteRichTextAtSelection } from './modules/materialRichPaste'
 import type { SensoryFeedbackKind } from './modules/sensoryFeedback'
@@ -204,7 +201,6 @@ import {
   matchesMaterialType,
   matchesWeight,
   materialDetailCacheKey,
-  materialAssetImageSrc,
   materialImagePayloads,
   materialListPreview,
   materialListTooltip,
@@ -237,7 +233,6 @@ import {
   type OperationJournalQuery,
   parseTemplatesRulesJson,
   parseMaterialLines,
-  previewImagesFromAssets,
   randomId,
   readStoredBoolean,
   readStoredNumberSet,
@@ -398,7 +393,6 @@ const LazyImagePreviewViewer = lazy(() =>
   import('./modules/resultViewImageViewer').then((module) => ({ default: module.ImagePreviewViewer })),
 )
 const LazyLoadMoreButton = lazy(async () => ({ default: (await loadResultView()).LoadMoreButton }))
-const LazyLocalImagePreview = lazy(async () => ({ default: (await loadResultView()).LocalImagePreview }))
 const LazyMediaResultGrid = lazy(async () => ({ default: (await loadResultView()).MediaResultGrid }))
 const LazyTextResultPreview = lazy(async () => ({ default: (await loadResultView()).TextResultPreview }))
 
@@ -408,10 +402,6 @@ function ImagePreviewViewer(props: ComponentProps<(typeof import('./modules/resu
 
 function LoadMoreButton(props: ComponentProps<(typeof import('./resultView'))['LoadMoreButton']>) {
   return <Suspense fallback={null}><LazyLoadMoreButton {...props} /></Suspense>
-}
-
-function LocalImagePreview(props: ComponentProps<(typeof import('./resultView'))['LocalImagePreview']>) {
-  return <Suspense fallback={null}><LazyLocalImagePreview {...props} /></Suspense>
 }
 
 function MediaResultGrid(props: ComponentProps<(typeof import('./resultView'))['MediaResultGrid']>) {
@@ -7685,328 +7675,37 @@ function App() {
         />
       ) : null}
 
-      {complexEditorItem ? (
-        <DialogPortal>
-        <section
-          className="material-editor-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="编辑复杂素材"
-          aria-busy={busy || complexEditorLoading}
-          data-dialog-busy={busy || complexEditorLoading ? 'true' : undefined}
-          onPaste={handleComplexEditorPaste}
-        >
-          <div className="material-editor-dialog">
-            <header className="material-editor-header">
-              <div>
-                <span className="eyebrow">{materialTypeLabel(complexEditorItem)}</span>
-                <strong>编辑复杂素材</strong>
-              </div>
-              <NativeButton className="native-icon-action" title="关闭" onClick={closeComplexMaterialEditor}>
-                <X size={20} />
-              </NativeButton>
-            </header>
-
-            <div className="material-editor-body">
-              <div className="material-editor-fields">
-                <label>
-                  <span>素材标题</span>
-                  <NativeTextField
-                    value={complexEditorTitle}
-                    onChange={
-                      (event) => setComplexEditorTitle(event.target.value)}
-                    placeholder="素材标题，可不填"
-                    maxLength={200}
-                    disabled={complexEditorLoading}
-                  />
-                </label>
-                <label className="material-editor-text-field">
-                  <div className="field-title-row">
-                    <span>文本内容</span>
-                    <em>{complexEditorTextSummary}</em>
-                  </div>
-                  <div className="code-input-shell">
-                    <NativeTextArea
-                      ref={complexEditorTextAreaRef}
-                      className="code-textarea"
-                      value={complexEditorText}
-                      onPaste={handleComplexEditorTextPaste}
-                      onChange={
-                        (event) => setComplexEditorText(event.target.value)}
-                      placeholder="整段文本会继续作为一条素材"
-                      spellCheck={false}
-                      disabled={complexEditorLoading}
-                    />
-                  </div>
-                </label>
-                <div className="material-editor-options">
-                  <label className="check-option">
-                    <NativeTextField
-                      type="checkbox"
-                      checked={complexEditorEnabled}
-                      onChange={
-                        (event) => setComplexEditorEnabled(event.target.checked)}
-                    />
-                    <span>参与随机</span>
-                  </label>
-                  <label>
-                    <span>权重</span>
-                    <NativeTextField
-                      type="number"
-                      min={0}
-                      step={0.1}
-                      value={complexEditorWeight}
-                      onChange={
-                        (event) => setComplexEditorWeight(Number(event.target.value))}
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <div className="material-editor-gallery">
-                <div className="material-editor-gallery-head">
-                  <div>
-                    <span className="eyebrow">图片内容</span>
-                    <strong>{complexEditorAssets.length + complexEditorNewImages.length} 张</strong>
-                  </div>
-                  <NativeButton
-                    className="native-action-button"
-                    onClick={
-                      () => complexEditorImageInputRef.current?.click()}
-                    disabled={
-                      complexEditorLoading ||
-                      complexEditorAssets.length + complexEditorNewImages.length >= MAX_IMAGES_PER_MATERIAL
-                    }
-                  >
-                    <ImagePlus size={17} />
-                    <span>添加图片</span>
-                  </NativeButton>
-                </div>
-
-                {complexEditorLoading ? (
-                  <div className="native-empty-state">正在读取素材详情...</div>
-                ) : complexEditorAssets.length || complexEditorNewImages.length ? (
-                  <div className="material-image-grid">
-                    {complexEditorAssets.map(
-                      (asset, index) => {
-                      const imageSrc = materialAssetImageSrc(asset, 'thumbnail')
-                      const fullSrc = materialAssetImageSrc(asset, 'full')
-                      const previewImages = previewImagesFromAssets(complexEditorAssets)
-                      return (
-                      <figure className="material-image-tile" key={asset.id}>
-                        {imageSrc ? (
-                          <img
-                            src={imageSrc}
-                            alt={asset.fileName}
-                            loading="lazy"
-                            decoding="async"
-                            onClick={
-                              () =>
-                              openImageViewer(
-                                previewImages,
-                                previewImages.findIndex(
-                                  (item) => item.src === fullSrc),
-                              )
-                            }
-                          />
-                        ) : (
-                          <div className="material-image-missing">图片文件缺失</div>
-                        )}
-                        <figcaption>
-                          <span title={asset.fileName}>{asset.fileName}</span>
-                          <small>{formatFileSize(asset.fileSize)}</small>
-                        </figcaption>
-                        <div className="image-order-actions">
-                          <NativeButton
-                            className="native-icon-action compact"
-                            title="上移图片"
-                            onClick={
-                              () => moveComplexEditorAsset(index, -1)}
-                            disabled={index === 0}
-                          >
-                            <ArrowUp size={14} />
-                          </NativeButton>
-                          <NativeButton
-                            className="native-icon-action compact"
-                            title="下移图片"
-                            onClick={
-                              () => moveComplexEditorAsset(index, 1)}
-                            disabled={index === complexEditorAssets.length - 1}
-                          >
-                            <ArrowDown size={14} />
-                          </NativeButton>
-                        </div>
-                        <NativeButton
-                          className="native-icon-action compact danger"
-                          title="移除图片"
-                          onClick={
-                            () =>
-                            void requestConfirm({
-                              eyebrow: '移除素材图片',
-                              title: asset.fileName,
-                              description: '确认从这条复杂素材中移除这张图片？需要点击保存后才会真正生效。',
-                              confirmText: '确认移除',
-                              danger: true,
-                              onConfirm: () =>
-                                setComplexEditorAssets(
-                                  (current) =>
-                                  current.filter(
-                                    (entry) => entry.id !== asset.id),
-                                ),
-                            })
-                          }
-                        >
-                          <Trash2 size={15} />
-                        </NativeButton>
-                      </figure>
-                      )
-                    })}
-                    {complexEditorNewImages.map(
-                      (file, index) => (
-                      <figure
-                        className="material-image-tile material-image-new"
-                        key={`${file.name}:${file.size}:${file.lastModified}`}
-                      >
-                        <LocalImagePreview
-                          file={file}
-                          onOpen={
-                            (source) =>
-                            openImageViewer(
-                              [{ src: source, fileName: file.name, fileSize: file.size }],
-                              0,
-                            )
-                          }
-                        />
-                        <figcaption>
-                          <span title={file.name}>{file.name}</span>
-                          <small>新图片 · {formatFileSize(file.size)}</small>
-                        </figcaption>
-                        <div className="image-order-actions">
-                          <NativeButton
-                            className="native-icon-action compact"
-                            title="上移图片"
-                            onClick={
-                              () => moveComplexEditorNewImage(index, -1)}
-                            disabled={index === 0}
-                          >
-                            <ArrowUp size={14} />
-                          </NativeButton>
-                          <NativeButton
-                            className="native-icon-action compact"
-                            title="下移图片"
-                            onClick={
-                              () => moveComplexEditorNewImage(index, 1)}
-                            disabled={index === complexEditorNewImages.length - 1}
-                          >
-                            <ArrowDown size={14} />
-                          </NativeButton>
-                        </div>
-                        <NativeButton
-                          className="native-icon-action compact danger"
-                          title="移除图片"
-                          onClick={
-                            () =>
-                            setComplexEditorNewImages(
-                              (current) =>
-                              current.filter(
-                                (_, currentIndex) => currentIndex !== index),
-                            )
-                          }
-                        >
-                          <Trash2 size={15} />
-                        </NativeButton>
-                      </figure>
-                    ))}
-                  </div>
-                ) : (
-                  <NativeEmptyState
-                    className="native-empty-state material-image-empty"
-                    icon={<ImagePlus size={22} />}
-                    title="当前没有图片"
-                    description="可以拖拽图片、粘贴图片，或从设备选择图片加入这条素材。"
-                    action={(
-                      <NativeButton className="native-action-button" type="button" onClick={
-                        () => complexEditorImageInputRef.current?.click()}>
-                        <Upload size={16} />
-                        <span>选择图片</span>
-                      </NativeButton>
-                    )}
-                  />
-                )}
-
-                <div
-                  className={isDraggingEditorImages ? 'image-drop-zone dragging' : 'image-drop-zone'}
-                  tabIndex={0}
-                  onDragEnter={
-                    (event) => {
-                    event.preventDefault()
-                    setIsDraggingEditorImages(true)
-                  }}
-                  onDragOver={
-                    (event) => event.preventDefault()}
-                  onDragLeave={
-                    (event) => {
-                    event.preventDefault()
-                    if (event.currentTarget === event.target) setIsDraggingEditorImages(false)
-                  }}
-                  onDrop={
-                    (event) => {
-                    event.preventDefault()
-                    setIsDraggingEditorImages(false)
-                    addComplexEditorImages(Array.from(event.dataTransfer.files))
-                  }}
-                >
-                  <Upload size={22} />
-                  <div className="image-drop-copy">
-                    <strong>添加图片</strong>
-                    <span>拖拽图片、粘贴截图，或从电脑/手机相册选择。</span>
-                  </div>
-                  <NativeButton
-                    className="native-action-button image-drop-action"
-                    leadingIcon={<Upload size={16} />}
-                    onClick={
-                      () => complexEditorImageInputRef.current?.click()}
-                  >
-                    选择图片
-                  </NativeButton>
-                </div>
-                <NativeTextField
-                  ref={complexEditorImageInputRef}
-                  className="visually-hidden native-file-input"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
-                  multiple
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  onChange={
-                    (event) => {
-                    addComplexEditorImages(Array.from(event.target.files ?? []))
-                    event.currentTarget.value = ''
-                  }}
-                />
-              </div>
-            </div>
-
-            <footer className="material-editor-footer">
-              <span>删除图片、追加图片等修改仅在保存后生效</span>
-              <div className="button-row">
-                <NativeButton className="native-action-button" onClick={closeComplexMaterialEditor}>
-                  取消
-                </NativeButton>
-                <NativeButton
-                  className="native-action-button primary"
-                  onClick={saveComplexMaterialEditor}
-                  disabled={busy || complexEditorLoading}
-                >
-                  <Save size={17} />
-                  <span>保存修改</span>
-                </NativeButton>
-              </div>
-            </footer>
-          </div>
-        </section>
-        </DialogPortal>
-      ) : null}
+      <ComplexMaterialEditorDialog
+        addComplexEditorImages={addComplexEditorImages}
+        busy={busy}
+        closeComplexMaterialEditor={closeComplexMaterialEditor}
+        complexEditorAssets={complexEditorAssets}
+        complexEditorEnabled={complexEditorEnabled}
+        complexEditorImageInputRef={complexEditorImageInputRef}
+        complexEditorItem={complexEditorItem}
+        complexEditorLoading={complexEditorLoading}
+        complexEditorNewImages={complexEditorNewImages}
+        complexEditorText={complexEditorText}
+        complexEditorTextAreaRef={complexEditorTextAreaRef}
+        complexEditorTextSummary={complexEditorTextSummary}
+        complexEditorTitle={complexEditorTitle}
+        complexEditorWeight={complexEditorWeight}
+        handleComplexEditorPaste={handleComplexEditorPaste}
+        handleComplexEditorTextPaste={handleComplexEditorTextPaste}
+        isDraggingEditorImages={isDraggingEditorImages}
+        moveComplexEditorAsset={moveComplexEditorAsset}
+        moveComplexEditorNewImage={moveComplexEditorNewImage}
+        openImageViewer={openImageViewer}
+        requestConfirm={requestConfirm}
+        saveComplexMaterialEditor={saveComplexMaterialEditor}
+        setComplexEditorAssets={setComplexEditorAssets}
+        setComplexEditorEnabled={setComplexEditorEnabled}
+        setComplexEditorNewImages={setComplexEditorNewImages}
+        setComplexEditorText={setComplexEditorText}
+        setComplexEditorTitle={setComplexEditorTitle}
+        setComplexEditorWeight={setComplexEditorWeight}
+        setIsDraggingEditorImages={setIsDraggingEditorImages}
+      />
 
       {quoteManagerOpen ? (
         <QuoteManagerDialog

@@ -110,8 +110,9 @@
 }
 
 .module-nav-row.active {
-  color: var(--workspace-nav-color, var(--apple-accent));
-  background: var(--workspace-nav-soft, var(--apple-selection-soft));
+  /* 中文注释：选中态用全局 accent（macOS 侧栏惯例），模块色相只保留在图标底色上。 */
+  color: var(--apple-accent);
+  background: var(--apple-selection-soft);
 }
 
 .module-nav-generator {
@@ -347,7 +348,7 @@
 .material-library-card.active {
   border-color: transparent;
   background: var(--apple-surface-solid);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--semantic-module-materials), transparent 58%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--apple-accent), transparent 58%);
 }
 
 .material-library-card.active::before {
@@ -380,19 +381,7 @@
 }
 
 .history-row.favorite {
-  border-color: color-mix(in srgb, var(--semantic-module-history), var(--apple-separator) 56%);
-  box-shadow: inset 3px 0 0 var(--semantic-module-history);
-}
-
-.workspace-module-memory .memory-section,
-.workspace-module-memory .memory-settings,
-.workspace-module-memory .memory-summary-grid,
-.workspace-module-memory .memory-progress-panel,
-.workspace-module-memory .memory-curve-card {
-  border-color: color-mix(in srgb, var(--semantic-module-memory), var(--apple-separator) 78%);
-}
-
-.workspace-module-memory .memory-section-head .eyebrow,
-.workspace-module-memory .memory-settings .eyebrow {
-  color: var(--semantic-module-memory);
+  /* 中文注释：收藏是语义状态（星标），用状态色而非模块色。 */
+  border-color: color-mix(in srgb, var(--semantic-status-warning), var(--apple-separator) 56%);
+  box-shadow: inset 3px 0 0 var(--semantic-status-warning);
 }

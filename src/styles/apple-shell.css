@@ -970,8 +970,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .module-nav-row.active {
-  color: var(--workspace-nav-color, var(--apple-accent));
-  background: var(--workspace-nav-soft, var(--apple-selection-soft));
+  /* 中文注释：选中态用全局 accent（macOS 侧栏惯例），模块色相只保留在图标底色上。 */
+  color: var(--apple-accent);
+  background: var(--apple-selection-soft);
 }
 
 .material-panel {
@@ -2142,9 +2143,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .material-library-card.selected {
-  border-color: var(--semantic-module-materials);
-  background: var(--semantic-module-materials-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--semantic-module-materials), transparent 46%);
+  /* 中文注释：选中是全局语义，用 accent；模块色只染侧栏图标。 */
+  border-color: var(--apple-accent);
+  background: var(--apple-selection-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--apple-accent), transparent 46%);
 }
 
 .material-library-card-main {
@@ -2175,8 +2177,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .material-library-card.selected .material-library-selection-indicator {
-  border-color: var(--semantic-module-materials);
-  background: var(--semantic-module-materials);
+  border-color: var(--apple-accent);
+  background: var(--apple-accent);
 }
 
 .material-library-card-copy {
@@ -2617,8 +2619,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  color: var(--semantic-module-memory);
-  background: color-mix(in srgb, var(--semantic-module-memory), transparent 88%);
+  color: var(--apple-accent);
+  background: color-mix(in srgb, var(--apple-accent), transparent 88%);
   font-weight: 760;
 }
 
