@@ -4735,8 +4735,9 @@ function App() {
       }
       const saved = await materialBackend.addItems(groupId, SAMPLE_TEXT, true)
       applyData(saved.data)
-      setNotice('已载入示例素材，正在生成第一组结果')
-      sampleAutoGenerate.arm()
+      // 中文注释：仅首启（整库为空）自动生成一次；老用户给空素材库补样例时不打断、不跳页。
+      setNotice(libraryMaterialTotalCount === 0 ? '已载入示例素材，正在生成第一组结果' : '已载入示例素材，现在可以直接生成')
+      if (libraryMaterialTotalCount === 0) sampleAutoGenerate.arm()
     })
   }
 
