@@ -5,6 +5,12 @@ function duplicateGroupNameError(error) {
   return error?.code === 'ER_DUP_ENTRY' ? new Error('素材库名称已存在') : error
 }
 
+// 中文注释：展示观测的保留策略——分析窗口仅 7 天（app-data.mjs），保留 30 天余量后过期即清；
+// 进程内计数器让清理搭写入便车、低频执行，避免观测表随使用时长无限膨胀。
+const DISPLAY_OBSERVATION_RETENTION_DAYS = 30
+const DISPLAY_OBSERVATION_CLEANUP_EVERY = 50
+let displayObservationWriteTick = 0
+
 export function createMaterialsRepository(ctx) {
   const {
     DEFAULT_SETTINGS,
@@ -908,6 +914,17 @@ export function createMaterialsRepository(ctx) {
             JSON.stringify(payload.diagnostics && typeof payload.diagnostics === 'object' ? payload.diagnostics : {}),
           ],
         )
+        // 中文注释：观测表原本只增不删；每 50 次写入顺带清理一批过期观测（分析窗口只看 7 天，
+        // 保留 30 天余量），LIMIT 限幅避免单次删除阻塞写路径。
+        displayObservationWriteTick += 1
+        if (displayObservationWriteTick >= DISPLAY_OBSERVATION_CLEANUP_EVERY) {
+          displayObservationWriteTick = 0
+          await conn.execute(
+            `DELETE FROM display_observations
+             WHERE created_at < DATE_SUB(NOW(), INTERVAL ${DISPLAY_OBSERVATION_RETENTION_DAYS} DAY)
+             LIMIT 500`,
+          )
+        }
         return { ok: true }
       })
     },

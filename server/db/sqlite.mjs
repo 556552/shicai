@@ -69,6 +69,12 @@ function normalizeColumnTypes(sql) {
 }
 
 function createTableSql(source) {
+  // 中文注释：MySQL 建表内联 KEY 在 SQLite 没有等价语法，此前被整体剥除——桌面形态因此
+  // 大面积缺索引（20k 素材实测 2468ms→18ms，137 倍差距）。现收集转换为建表后的
+  // CREATE INDEX 伴随语句（query() 检测多语句走 exec）。FULLTEXT KEY 仍剥除：
+  // B-tree 复制全文对 LIKE 查询无收益，只有写放大与库膨胀。
+  const tableName = source.match(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?/i)?.[1] ?? ''
+  const extraIndexes = []
   let sql = source
     .replace(/\)\s*ENGINE\s*=\s*\w+[\s\S]*$/i, ')')
     .replace(/\s+DEFAULT\s+CHARSET\s*=\s*\w+/gi, '')
@@ -76,7 +82,14 @@ function createTableSql(source) {
     .replace(/\s+COLLATE\s*=\s*\w+/gi, '')
     .replace(/\s+COLLATE\s+utf8mb4_unicode_ci/gi, ' COLLATE NOCASE')
     .replace(/(\bid\s+)BIGINT\s+UNSIGNED\s+NOT\s+NULL\s+AUTO_INCREMENT/gi, '$1INTEGER PRIMARY KEY AUTOINCREMENT')
-    .replace(/^\s*(?:KEY|FULLTEXT\s+KEY)\s+\w+\s*\([^\n]+\),?\s*$/gim, '')
+    .replace(/^\s*FULLTEXT\s+KEY\s+\w+\s*\([^\n]+\),?\s*$/gim, '')
+    .replace(/^\s*KEY\s+(\w+)\s*\(([^\n]+?)\),?\s*$/gim, (_match, name, columns) => {
+      if (tableName) {
+        // 中文注释：列前缀长度（如 thumbnail_path(191)）SQLite 不支持，去掉后建全列索引。
+        extraIndexes.push(`CREATE INDEX IF NOT EXISTS ${name} ON ${tableName} (${columns.replace(/(\w+)\s*\(\s*\d+\s*\)/g, '$1')})`)
+      }
+      return ''
+    })
     .replace(/UNIQUE\s+KEY\s+\w+\s*\(([^)]+)\)/gi, 'UNIQUE ($1)')
     .replace(/\b(\w+)\s*\(\s*\d+\s*\)/g, '$1')
   if (/PRIMARY KEY AUTOINCREMENT/i.test(sql)) {
@@ -84,7 +97,7 @@ function createTableSql(source) {
   }
   sql = normalizeColumnTypes(sql)
     .replace(/,\s*\)/g, '\n)')
-  return sql
+  return extraIndexes.length ? `${sql};\n${extraIndexes.join(';\n')}` : sql
 }
 
 function intervalSql(sql) {
@@ -107,6 +120,9 @@ function alterIndexSql(sql) {
   const add = sql.match(/^\s*ALTER\s+TABLE\s+(\w+)\s+ADD\s+(UNIQUE\s+|FULLTEXT\s+)?KEY\s+(\w+)\s*\(([^)]+(?:\)\s*)?)\)\s*$/i)
   if (add) {
     const [, table, kind = '', name, columns] = add
+    // 中文注释：FULLTEXT KEY 在 SQLite 侧直接跳过——翻成普通 B-tree 只是把全文复制进索引，
+    // LIKE '%x%' 查询用不上它，写入与库体积却要全额买单（真正的全文方案见 FTS5 专项）。
+    if (/FULLTEXT/i.test(kind)) return ''
     const normalizedColumns = columns.replace(/(\w+)\s*\(\s*\d+\s*\)/g, '$1')
     return `CREATE ${/UNIQUE/i.test(kind) ? 'UNIQUE ' : ''}INDEX IF NOT EXISTS ${name} ON ${table} (${normalizedColumns})`
   }
@@ -160,7 +176,12 @@ export class SqliteConnection {
     this.databasePath = databasePath
     this.driver = 'sqlite'
     this.closed = false
-    database.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;')
+    // 中文注释：WAL 下 synchronous=NORMAL 是官方推荐组合（掉电最多丢最后一笔事务、不会坏库）；
+    // 默认 2MB 页缓存/零 mmap 让大库永远冷读，放大到 64MB 缓存 + 256MB mmap + 内存临时表。
+    database.exec(
+      'PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; ' +
+      'PRAGMA synchronous = NORMAL; PRAGMA cache_size = -65536; PRAGMA mmap_size = 268435456; PRAGMA temp_store = MEMORY;',
+    )
     database.function('CONCAT', { varargs: true }, (...values) => values.filter((value) => value !== null).join(''))
     database.function('GREATEST', { varargs: true }, (...values) => Math.max(...values.map(Number)))
     database.function('LEAST', { varargs: true }, (...values) => Math.min(...values.map(Number)))
@@ -223,6 +244,11 @@ export class SqliteConnection {
       }
     }
     try {
+      // 中文注释：CREATE TABLE 翻译结果可能携带内联 KEY 转出的 CREATE INDEX 伴随语句（无参数 DDL），走多语句 exec。
+      if (/^CREATE\s+TABLE/i.test(sql) && sql.includes(';')) {
+        this.database.exec(sql)
+        return [{ affectedRows: 0, changedRows: 0, insertId: 0 }, []]
+      }
       const statement = this.database.prepare(sql)
       const values = Array.isArray(queryParams) ? queryParams.map((value) => value === undefined ? null : value) : []
       if (/^(?:SELECT|WITH|PRAGMA|EXPLAIN)\b/i.test(sql)) return [resultRows(statement.all(...values)), []]

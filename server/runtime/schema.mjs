@@ -1623,6 +1623,82 @@ const SCHEMA_MIGRATION_IMPLEMENTATION_DEPENDENCIES = Object.freeze({
   29: Object.freeze([REPAIR_DUPLICATE_MEMORY_REVIEWS_SQL]),
 })
 
+// 中文注释：SQLite 方言翻译此前把建表内联 KEY 全部剥除，桌面默认形态长期缺失这批索引
+// （20k 素材候选窗实测 2468ms→18ms，137 倍差距；外键列无索引还使删除触发子表全扫）。
+// 翻译层已改为收集转换（db/sqlite.mjs createTableSql），本迁移为已有库补齐同一清单：
+// MySQL 端这些索引已随建表存在，吞掉 ER_DUP_KEYNAME 即为幂等；SQLite 端经 alterIndexSql
+// 翻成 CREATE INDEX IF NOT EXISTS。清单与各 CREATE TABLE 的内联 KEY 一一对应（FULLTEXT 除外）。
+// 另：三个"伪全文索引"（v23 在 SQLite 被翻成复制全文的 B-tree）查询用不上、写放大严重，
+// 仅在 SQLite 端删除——MySQL 端它们是真全文索引，必须保留。
+async function restoreSqliteInlineIndexes(conn) {
+  const addIndex = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+  }
+
+  await addIndex('ALTER TABLE mutation_requests ADD KEY idx_mutation_requests_created (created_at)')
+  await addIndex('ALTER TABLE tags ADD KEY idx_tags_group_name (group_name, name)')
+  await addIndex('ALTER TABLE item_tags ADD KEY idx_item_tags_tag_id (tag_id)')
+  await addIndex('ALTER TABLE item_tags ADD KEY idx_item_tags_target (target_type, item_id)')
+  await addIndex('ALTER TABLE auto_tag_rules ADD KEY idx_auto_tag_rules_enabled (enabled, source_type, priority, id)')
+  await addIndex('ALTER TABLE auto_tag_rules ADD KEY idx_auto_tag_rules_name (name)')
+  await addIndex('ALTER TABLE config_templates ADD KEY idx_config_templates_type_updated (template_type, updated_at)')
+  await addIndex('ALTER TABLE config_templates ADD KEY idx_config_templates_source_group (source_group_id)')
+  await addIndex('ALTER TABLE material_categories ADD KEY idx_material_categories_sort (sort_order, id)')
+  await addIndex('ALTER TABLE material_categories ADD KEY idx_material_categories_parent (parent_id, sort_order, id)')
+  await addIndex('ALTER TABLE material_groups ADD KEY idx_material_groups_archived (archived, id)')
+  await addIndex('ALTER TABLE material_groups ADD KEY idx_material_groups_category (category_id, sort_order, id)')
+  await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_group_id (group_id)')
+  await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_type (item_type)')
+  await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_content_hash (content_hash)')
+  await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_import_session (import_session_id)')
+  await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_favorite (favorite, updated_at, id)')
+  await addIndex('ALTER TABLE material_items ADD KEY idx_material_items_pinned (pinned, updated_at, id)')
+  await addIndex('ALTER TABLE display_observations ADD KEY idx_display_observations_event_type (event_type)')
+  await addIndex('ALTER TABLE display_observations ADD KEY idx_display_observations_created_at (created_at)')
+  await addIndex('ALTER TABLE material_assets ADD KEY idx_material_assets_item_id (item_id)')
+  await addIndex('ALTER TABLE material_assets ADD KEY idx_material_assets_content_hash (content_hash)')
+  await addIndex('ALTER TABLE material_assets ADD KEY idx_material_assets_thumbnail_path (thumbnail_path(191))')
+  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_enabled (enabled, weight, updated_at)')
+  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_content_hash (content_hash)')
+  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_deleted (deleted_at, updated_at)')
+  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_thumbnail_path (thumbnail_path(191))')
+  await addIndex('ALTER TABLE import_sessions ADD KEY idx_import_sessions_status (status)')
+  await addIndex('ALTER TABLE import_sessions ADD KEY idx_import_sessions_queue (status, priority, updated_at)')
+  await addIndex('ALTER TABLE import_sessions ADD KEY idx_import_sessions_target_group (target_group_id)')
+  await addIndex('ALTER TABLE import_sessions ADD KEY idx_import_sessions_created_at (created_at)')
+  await addIndex('ALTER TABLE import_items ADD KEY idx_import_items_session_status (session_id, status)')
+  await addIndex('ALTER TABLE import_items ADD KEY idx_import_items_material (material_item_id)')
+  await addIndex('ALTER TABLE import_item_assets ADD KEY idx_import_item_assets_item (item_id)')
+  await addIndex('ALTER TABLE import_item_assets ADD KEY idx_import_item_assets_hash (content_hash)')
+  await addIndex('ALTER TABLE import_audit_logs ADD KEY idx_import_audit_session (session_id)')
+  await addIndex('ALTER TABLE import_audit_logs ADD KEY idx_import_audit_created_at (created_at)')
+  await addIndex('ALTER TABLE generation_history ADD KEY idx_generation_history_created_at (created_at)')
+  await addIndex('ALTER TABLE generation_history ADD KEY idx_generation_history_group_id (group_id)')
+  await addIndex('ALTER TABLE generation_history_assets ADD KEY idx_generation_history_assets_history_id (history_id)')
+  await addIndex('ALTER TABLE generation_history_assets ADD KEY idx_generation_history_assets_file_path (file_path(191))')
+  await addIndex('ALTER TABLE generation_history_assets ADD KEY idx_generation_history_assets_thumbnail_path (thumbnail_path(191))')
+  await addIndex('ALTER TABLE quote_items ADD KEY idx_quote_items_group_id (group_id)')
+  await addIndex('ALTER TABLE memory_reviews ADD KEY idx_memory_reviews_due (status, due_at)')
+  await addIndex('ALTER TABLE memory_reviews ADD KEY idx_memory_reviews_history (history_id)')
+  await addIndex('ALTER TABLE memory_review_logs ADD KEY idx_memory_logs_plan (plan_id, reviewed_at)')
+  await addIndex('ALTER TABLE operation_journal ADD KEY idx_operation_status (status, created_at)')
+  await addIndex('ALTER TABLE operation_journal ADD KEY idx_operation_action (action, created_at)')
+  await addIndex('ALTER TABLE data_versions ADD KEY idx_data_versions_target (target_type, target_id, created_at)')
+  await addIndex('ALTER TABLE data_versions ADD KEY idx_data_versions_operation (operation_key)')
+  await addIndex('ALTER TABLE media_consistency_reports ADD KEY idx_media_reports_created_at (created_at)')
+  await addIndex('ALTER TABLE random_item_stats ADD KEY idx_random_item_stats_group (group_id)')
+  await addIndex('ALTER TABLE random_item_stats ADD KEY idx_random_item_stats_unique_key (unique_key)')
+  await addIndex('ALTER TABLE random_item_stats ADD KEY idx_random_item_stats_last_hit (last_hit_history_id)')
+
+  if (conn.driver === 'sqlite') {
+    await conn.query('DROP INDEX IF EXISTS ftx_material_global_search')
+    await conn.query('DROP INDEX IF EXISTS ftx_quote_global_search')
+    await conn.query('DROP INDEX IF EXISTS ftx_history_global_search')
+  }
+}
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -1842,6 +1918,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v31-20260722-r1',
     implementationHash: '6e30ecf42723b7c2a3a3ad78534ab68eaa27b45e5da339ebc7803115fa63a6ca',
     up: addMaterialCategoryHierarchySchema,
+  },
+  {
+    version: 32,
+    name: 'restore_sqlite_inline_indexes',
+    fingerprint: 'schema-v32-20260726-r1',
+    implementationHash: '2a9a62c1abee4c4d1e12acc0e895625d666d2301860f78230f15554efacd607e',
+    up: restoreSqliteInlineIndexes,
   },
 ].map((migration) => Object.freeze({
   ...migration,

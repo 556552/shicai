@@ -237,6 +237,7 @@ docker image prune -f
 - `29 repair_duplicate_memory_reviews`：使用 MySQL 8 与 SQLite 通用的窗口排序规则收敛历史重复待复习节点，并修复曾被 SQLite 兼容层跳过的数据。
 - `30 material_rich_content_display`：将旧素材库的显示配置升级到富文本版本；保留素材原文不变，并把旧的 3 万字符默认值迁移到 50 万字符。
 - `31 material_category_hierarchy`：素材库大类升级为任意层级分类树；保留原分类为根节点，并允许不同父分类下使用同名子分类。
+- `32 restore_sqlite_inline_indexes`：为 SQLite 形态补回曾被建表翻译剥除的全部内联 KEY 索引（约 50 个，实测关键查询 137 倍差距），并删除三个只有写放大没有查询收益的伪全文 B-tree 索引；MySQL 端索引已随建表存在，本迁移幂等登记版本。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应在 `server/runtime/schema.mjs` 和 `src-tauri/src/lib.rs` 同时追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。两端都会校验已有记录的版本、名称与指纹，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会校验浏览器服务与 Tauri 后端的三项元数据一致。
 

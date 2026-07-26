@@ -457,23 +457,36 @@ async function syncRandomItemStats(conn, historyId, resultItemIds, ruleSnapshot,
     )
   }
 
-  for (const itemId of selectedIds) {
-    await conn.execute(
-      `INSERT INTO random_item_stats
-        (item_id, group_id, unique_key, hit_count, miss_rounds, last_hit_history_id, last_hit_at)
-       SELECT id, group_id, COALESCE(NULLIF(content_hash, ''), CONCAT(item_type, ':', value)), 1, 0, ?, CURRENT_TIMESTAMP
-       FROM material_items
-       WHERE id = ?
-       ON DUPLICATE KEY UPDATE
-         group_id = VALUES(group_id),
-         unique_key = VALUES(unique_key),
-         hit_count = hit_count + 1,
-         miss_rounds = 0,
-         last_hit_history_id = VALUES(last_hit_history_id),
-         last_hit_at = VALUES(last_hit_at),
-         updated_at = CURRENT_TIMESTAMP`,
-      [historyId, itemId],
-    )
+  // 中文注释：命中侧同样集合化——原先逐条 upsert（保存 10000 条=10000 条 SQL 同一事务持锁）。
+  // allowRepeat 下同一素材可出现多次且每次都计一次命中：按「轮次」批量，第 n 轮处理出现
+  // 次数 ≥n 的素材，轮数=最大重复次数（无重复时恰为 1 轮），语句数 ~10000 → ~10。
+  const hitCounts = new Map()
+  for (const id of selectedIds) hitCounts.set(id, (hitCounts.get(id) ?? 0) + 1)
+  let round = 1
+  let roundIds = [...hitCounts.keys()]
+  while (roundIds.length) {
+    for (let offset = 0; offset < roundIds.length; offset += RANDOM_STATS_BATCH_SIZE) {
+      const hitIdBatch = roundIds.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)
+      const placeholders = hitIdBatch.map(() => '?').join(',')
+      await conn.execute(
+        `INSERT INTO random_item_stats
+          (item_id, group_id, unique_key, hit_count, miss_rounds, last_hit_history_id, last_hit_at)
+         SELECT id, group_id, COALESCE(NULLIF(content_hash, ''), CONCAT(item_type, ':', value)), 1, 0, ?, CURRENT_TIMESTAMP
+         FROM material_items
+         WHERE id IN (${placeholders})
+         ON DUPLICATE KEY UPDATE
+           group_id = VALUES(group_id),
+           unique_key = VALUES(unique_key),
+           hit_count = hit_count + 1,
+           miss_rounds = 0,
+           last_hit_history_id = VALUES(last_hit_history_id),
+           last_hit_at = VALUES(last_hit_at),
+           updated_at = CURRENT_TIMESTAMP`,
+        [historyId, ...hitIdBatch],
+      )
+    }
+    round += 1
+    roundIds = roundIds.filter((id) => (hitCounts.get(id) ?? 0) >= round)
   }
 }
 

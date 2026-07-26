@@ -4613,6 +4613,14 @@ fn run_schema_migrations_unlocked(conn: &mut PooledConn) -> AppResult<()> {
             MATERIAL_CATEGORY_HIERARCHY_SCHEMA_NAME,
         )?;
     }
+    if !applied_versions.contains(&RESTORE_SQLITE_INLINE_INDEXES_SCHEMA_VERSION) {
+        restore_sqlite_inline_indexes(conn)?;
+        record_schema_migration(
+            conn,
+            RESTORE_SQLITE_INLINE_INDEXES_SCHEMA_VERSION,
+            RESTORE_SQLITE_INLINE_INDEXES_SCHEMA_NAME,
+        )?;
+    }
     Ok(())
 }
 

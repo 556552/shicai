@@ -283,32 +283,55 @@ function buildDisplayFeedbackSuggestion(stats, config) {
   }
 }
 
-async function loadDisplayFeedbackStats(conn) {
-  const [rows] = await conn.query(`
-    SELECT
-      i.group_id,
-      o.event_type,
-      o.kind,
-      o.preferred_mode,
-      o.quality_score,
-      o.risk_flags_json
-    FROM (
-      SELECT event_type, item_key, kind, preferred_mode, quality_score, risk_flags_json
-      FROM display_observations
-      WHERE created_at >= DATE_SUB(NOW(), INTERVAL ${DISPLAY_FEEDBACK_WINDOW_DAYS} DAY)
-      ORDER BY id DESC
-      LIMIT 2000
-    ) o
-    INNER JOIN material_items i ON i.deleted_at IS NULL AND (
-      o.item_key = CONCAT('material:', i.id)
-      OR o.item_key = CONCAT('item:', i.id)
-      OR (o.item_key LIKE 'media-%-%' AND CAST(SUBSTRING_INDEX(o.item_key, '-', -1) AS UNSIGNED) = i.id)
+/** 中文注释：三种 item_key 形态（material:<id> / item:<id> / media-…-<id>）尾部都是素材 id。 */
+function parseObservationItemId(itemKey) {
+  const key = `${itemKey ?? ''}`
+  const match = /^(?:material|item):(\d+)$/.exec(key) ?? /^media-.+-(\d+)$/.exec(key)
+  if (!match) return null
+  const id = Number(match[1])
+  return Number.isFinite(id) && id > 0 ? id : null
+}
+
+/** 中文注释：按 id 批量反查素材所属分组（仅存活素材与存活分组），1000 个占位符一批。 */
+async function loadObservationItemGroups(conn, itemIds) {
+  const groupByItem = new Map()
+  for (let start = 0; start < itemIds.length; start += 1000) {
+    const batch = itemIds.slice(start, start + 1000)
+    const [rows] = await conn.query(
+      `SELECT i.id, i.group_id
+       FROM material_items i
+       INNER JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
+       WHERE i.deleted_at IS NULL AND i.id IN (${batch.map(() => '?').join(', ')})`,
+      batch,
     )
-    INNER JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
+    for (const row of rows) groupByItem.set(Number(row.id), Number(row.group_id))
+  }
+  return groupByItem
+}
+
+async function loadDisplayFeedbackStats(conn) {
+  // 中文注释：观测与素材的关联拆成两步——先取观测行、JS 解析 item_key，再按 id 批量反查分组。
+  // 原表达式 JOIN（CONCAT/SUBSTRING_INDEX 两侧全函数）任何索引都用不上，是 O(观测数×素材数)
+  // 的嵌套全表扫；该函数被 71 个返回 appData 的写命令调用，大库下会劣化到秒/分钟级。
+  const [observationRows] = await conn.query(`
+    SELECT event_type, item_key, kind, preferred_mode, quality_score, risk_flags_json
+    FROM display_observations
+    WHERE created_at >= DATE_SUB(NOW(), INTERVAL ${DISPLAY_FEEDBACK_WINDOW_DAYS} DAY)
+    ORDER BY id DESC
+    LIMIT 2000
   `)
+  const observations = []
+  const itemIds = new Set()
+  for (const row of observationRows) {
+    const itemId = parseObservationItemId(row.item_key)
+    if (itemId === null) continue
+    observations.push({ row, itemId })
+    itemIds.add(itemId)
+  }
+  const groupByItem = await loadObservationItemGroups(conn, [...itemIds])
   const statsByGroup = new Map()
-  for (const row of rows) {
-    const groupId = Number(row.group_id)
+  for (const { row, itemId } of observations) {
+    const groupId = groupByItem.get(itemId) ?? 0
     if (!Number.isFinite(groupId) || groupId <= 0) continue
     const stats = statsByGroup.get(groupId) ?? createDisplayFeedbackStats(groupId)
     stats.totalCount += 1

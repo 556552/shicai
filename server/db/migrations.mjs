@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { createDatabaseConnection, createDatabasePool, createMysqlConnection } from './connection.mjs'
-import { DEFAULT_SETTINGS, loadSettings, saveSettingsToDb } from './settings.mjs'
+import { DEFAULT_SETTINGS, loadSettings, seedMissingSettings } from './settings.mjs'
 import { readDbConfig } from './config.mjs'
 
 const SCHEMA_MIGRATION_LOCK_TIMEOUT_SECONDS = 30
@@ -207,8 +207,9 @@ export async function ensureDatabase(config, migrations = []) {
     }
     conn = await createDatabaseConnection(config)
     await runSchemaMigrations(conn, migrations)
+    // 中文注释：建池路径只为缺失键补默认值，不再每次全量回写 25 个键（写放大 + WAL 膨胀）。
     const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
-    await saveSettingsToDb(conn, settings)
+    await seedMissingSettings(conn, settings)
   } finally {
     await serverConn?.end()
     await conn?.end()

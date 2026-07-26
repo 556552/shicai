@@ -68,6 +68,8 @@ pub(crate) const MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_VERSION: u64 = 30;
 pub(crate) const MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_NAME: &str = "material_rich_content_display";
 pub(crate) const MATERIAL_CATEGORY_HIERARCHY_SCHEMA_VERSION: u64 = 31;
 pub(crate) const MATERIAL_CATEGORY_HIERARCHY_SCHEMA_NAME: &str = "material_category_hierarchy";
+pub(crate) const RESTORE_SQLITE_INLINE_INDEXES_SCHEMA_VERSION: u64 = 32;
+pub(crate) const RESTORE_SQLITE_INLINE_INDEXES_SCHEMA_NAME: &str = "restore_sqlite_inline_indexes";
 pub(crate) const SCHEMA_MIGRATION_METADATA: &[(u64, &str, &str)] = &[
     (BASELINE_SCHEMA_VERSION, BASELINE_SCHEMA_NAME, "schema-v01-20260721-r1"),
     (BACKUP_METADATA_SCHEMA_VERSION, BACKUP_METADATA_SCHEMA_NAME, "schema-v02-20260721-r1"),
@@ -100,7 +102,14 @@ pub(crate) const SCHEMA_MIGRATION_METADATA: &[(u64, &str, &str)] = &[
     (REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_VERSION, REPAIR_DUPLICATE_MEMORY_REVIEWS_SCHEMA_NAME, "schema-v29-20260721-r1"),
     (MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_VERSION, MATERIAL_RICH_CONTENT_DISPLAY_SCHEMA_NAME, "schema-v30-20260722-r1"),
     (MATERIAL_CATEGORY_HIERARCHY_SCHEMA_VERSION, MATERIAL_CATEGORY_HIERARCHY_SCHEMA_NAME, "schema-v31-20260722-r1"),
+    (RESTORE_SQLITE_INLINE_INDEXES_SCHEMA_VERSION, RESTORE_SQLITE_INLINE_INDEXES_SCHEMA_NAME, "schema-v32-20260726-r1"),
 ];
+
+// 中文注释：v32 只为 SQLite 方言补回被建表翻译剥除的内联 KEY 索引（见 server/db/sqlite.mjs）；
+// MySQL 端这些索引自建表起就存在，此处登记版本号保持双端迁移序列一致即可。
+pub(crate) fn restore_sqlite_inline_indexes(_conn: &mut PooledConn) -> AppResult<()> {
+    Ok(())
+}
 
 // 中文注释：只新增父级关系，历史分类原样保留为根节点；同名限制收敛到同一父级内。
 pub(crate) fn add_material_category_hierarchy_schema(conn: &mut PooledConn) -> AppResult<()> {

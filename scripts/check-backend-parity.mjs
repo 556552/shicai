@@ -114,7 +114,8 @@ const tauriMigrationImplementationSource = [
 const tauriMigrationImplementationHash = createHash('sha256')
   .update(tauriMigrationImplementationSource)
   .digest('hex')
-if (tauriMigrationImplementationHash !== '16cfc3fbd6265eada9cb4fe807735f5e3c1763d33286d3ac199542b6ac7e5e7f') {
+// 中文注释：2026-07-26 追加 v32 restore_sqlite_inline_indexes（MySQL 端 no-op 登记版本），基线哈希随之更新。
+if (tauriMigrationImplementationHash !== 'a41222563570b55ff0fc1714b27b901a9850971519f3990b34812663a53576bd') {
   throw new Error('Tauri 已发布迁移实现发生变化；请追加新版本，不要原地修改历史迁移')
 }
 
