@@ -6,14 +6,12 @@ const TINY_PNG =
 const NESTED_MERMAID = [
   '流程说明',
   '',
-  '```text',
-  '```mermaid',
-  'flowchart TD',
-  '  A["用户发起更换"] --> B["读取当前数据"]',
-  '  B --> C["校验并写入历史"]',
-  '  C --> D["更新当前器材"]',
-  '```',
-  '```',
+  '    ```mermaid',
+  '    flowchart TD',
+  '      A["用户发起更换"] --> B["读取当前数据"]',
+  '      B --> C["校验并写入历史"]',
+  '      C --> D["更新当前器材"]',
+  '    ```',
   '',
   '## 后续内容',
   '流程图之后的正文仍应正常显示。',
@@ -339,7 +337,7 @@ test('material detail retries failed asset loading and reopens from cache', asyn
   expect(mobileOverflow.body).toBeLessThanOrEqual(2)
 })
 
-test('material detail renders nested Mermaid without header overlap on desktop and mobile', async ({ page }) => {
+test('material detail renders indented Mermaid without header overlap on desktop and mobile', async ({ page }) => {
   await mockApp(page)
   await page.goto('/')
   await openFixtureLibrary(page)

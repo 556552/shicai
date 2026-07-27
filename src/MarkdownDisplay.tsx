@@ -7,10 +7,12 @@ import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
+import type { Code, Parent, Root, RootContent } from 'mdast'
+import type { Plugin } from 'unified'
 import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
-import { isStandaloneMermaidSource, normalizeMathDelimiters } from './markdownUtils'
+import { hasMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters } from './markdownUtils'
 import { NativeButton } from './ui/NativeButton'
 
 type MarkdownDisplayProps = {
@@ -25,6 +27,7 @@ type MermaidState =
 
 type MermaidTheme = 'light' | 'dark'
 type MermaidDimensions = { width: number; height: number }
+type MermaidRemarkOptions = { enabled?: boolean }
 
 const MERMAID_RENDER_CONFIG = {
   startOnLoad: false,
@@ -45,6 +48,9 @@ const MERMAID_ZOOM_MIN = 0.35
 const MERMAID_ZOOM_MAX = 2
 const MERMAID_ZOOM_STEP = 0.15
 const MERMAID_VIEWPORT_PADDING = 48
+const MERMAID_MARKDOWN_MAX_DEPTH = 4
+const MERMAID_CODE_LANGUAGES = new Set(['mermaid', 'mmd'])
+const MERMAID_WRAPPER_LANGUAGES = new Set(['', 'md', 'markdown', 'plain', 'plaintext', 'text', 'txt'])
 
 const SANITIZED_GLOBAL_ATTRIBUTES = (defaultSchema.attributes?.['*'] ?? [])
   .filter((attribute) => attribute !== 'id')
@@ -144,7 +150,12 @@ export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
     <div className="display-markdown">
       <ReactMarkdown
         components={components}
-        remarkPlugins={[remarkGfm, remarkBreaks, [remarkMath, { singleDollarTextMath: true }]]}
+        remarkPlugins={[
+          remarkGfm,
+          remarkBreaks,
+          [remarkMath, { singleDollarTextMath: true }],
+          [remarkNormalizeMermaidCodeBlocks, { enabled: markdownConfig.renderMermaid }],
+        ]}
         rehypePlugins={[
           rehypeRaw,
           [rehypeSanitize, MARKDOWN_SANITIZE_SCHEMA],
@@ -476,10 +487,85 @@ function markdownPreCodeBlock(child: ReactNode) {
 
 function mermaidSourceFromCodeBlock(language: string, code: string) {
   if (language === 'mermaid' || language === 'mmd') return code.trim()
-  if (!['md', 'markdown', 'plain', 'plaintext', 'text'].includes(language)) return ''
-  const nested = /^[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*(?:mermaid|mmd)[ \t]*\r?\n([\s\S]*?)(?:\r?\n[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*)?$/.exec(code)
+  if (!MERMAID_WRAPPER_LANGUAGES.has(language)) return ''
+  const normalizedCode = code.replace(/^\uFEFF/, '')
+  const nested = /^[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*(?:mermaid|mmd)[ \t]*\r?\n([\s\S]*?)(?:\r?\n[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*)?$/i.exec(normalizedCode)
   const candidate = nested?.[1]?.trim() ?? ''
   return candidate && isStandaloneMermaidSource(candidate) ? candidate : ''
+}
+
+// CommonMark 会把四空格缩进的 Mermaid 围栏解析成无语言代码块；在 AST 层重解析外壳可保留正文结构。
+const remarkNormalizeMermaidCodeBlocks: Plugin<[MermaidRemarkOptions?], Root> = function(options = {}) {
+  if (options.enabled === false) return
+  return (tree) => {
+    normalizeMermaidAstParent(tree, (source) => this.parse(source) as Root)
+  }
+}
+
+function normalizeMermaidAstParent(
+  parent: Parent,
+  parse: (source: string) => Root,
+  depth = 0,
+) {
+  const children: RootContent[] = []
+  parent.children.forEach((child) => {
+    if (child.type === 'code') {
+      const replacement = normalizeMermaidAstCode(child, parse, depth)
+      if (replacement) {
+        children.push(...replacement)
+        return
+      }
+    }
+    if (hasMarkdownChildren(child)) normalizeMermaidAstParent(child, parse, depth)
+    children.push(child)
+  })
+  parent.children = children
+}
+
+function normalizeMermaidAstCode(
+  node: Code,
+  parse: (source: string) => Root,
+  depth: number,
+) {
+  const language = normalizeMarkdownLanguage(node.lang)
+  if (MERMAID_CODE_LANGUAGES.has(language)) {
+    node.lang = 'mermaid'
+    node.value = normalizeMermaidSource(node.value)
+    return [node]
+  }
+  if (depth >= MERMAID_MARKDOWN_MAX_DEPTH || !MERMAID_WRAPPER_LANGUAGES.has(language)) return null
+
+  const wrappedSource = node.value.replace(/^\uFEFF/, '')
+  if (isStandaloneMermaidSource(wrappedSource)) {
+    node.lang = 'mermaid'
+    node.value = normalizeMermaidSource(wrappedSource)
+    return [node]
+  }
+  if (!hasMermaidSignal(wrappedSource)) return null
+
+  const nested = parse(wrappedSource)
+  normalizeMermaidAstParent(nested, parse, depth + 1)
+  return containsMermaidCode(nested) ? nested.children : null
+}
+
+function normalizeMarkdownLanguage(language: string | null | undefined) {
+  return String(language ?? '').trim().toLowerCase()
+}
+
+function normalizeMermaidSource(source: string) {
+  return source.replace(/^\uFEFF/, '').replace(/\r\n|\r/g, '\n').trim()
+}
+
+function hasMarkdownChildren(node: RootContent): node is RootContent & Parent {
+  return 'children' in node && Array.isArray(node.children)
+}
+
+function containsMermaidCode(parent: Parent): boolean {
+  return parent.children.some((child) =>
+    child.type === 'code'
+      ? MERMAID_CODE_LANGUAGES.has(normalizeMarkdownLanguage(child.lang))
+      : hasMarkdownChildren(child) && containsMermaidCode(child),
+  )
 }
 
 function useMermaidTheme(): MermaidTheme {

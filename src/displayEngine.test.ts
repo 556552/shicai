@@ -149,6 +149,8 @@ describe('display engine', () => {
 
     expect(hasMermaidSignal(mermaid)).toBe(true)
     expect(isStandaloneMermaidSource(mermaid)).toBe(true)
+    expect(hasMermaidSignal('~~~mmd\nkanban\n  todo[待处理]\n~~~')).toBe(true)
+    expect(isStandaloneMermaidSource('architecture-beta\n  service db(database)[数据库]')).toBe(true)
     expect(hasMermaidSignal('graph paper summary')).toBe(false)
   })
 

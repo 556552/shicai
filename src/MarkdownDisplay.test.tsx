@@ -60,6 +60,79 @@ describe('MarkdownDisplay', () => {
     expect(html).not.toContain('display-code-language">text')
   })
 
+  it('recovers Mermaid fenced blocks parsed as indented code', () => {
+    const spaces = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '    ```mermaid\n    flowchart TD\n      A --> B\n    ```',
+      config: { renderMermaid: true, highlightCode: false },
+    }))
+    const tab = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '\t```mermaid\n\tflowchart TD\n\t  A --> B\n\t```',
+      config: { renderMermaid: true, highlightCode: false },
+    }))
+
+    expect(spaces).toContain('display-mermaid')
+    expect(spaces).not.toContain('display-code-language">text')
+    expect(tab).toContain('display-mermaid')
+    expect(tab).not.toContain('display-code-language">text')
+  })
+
+  it('normalizes BOM and case variants in wrapped Mermaid fences', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '```text\n\uFEFF```Mermaid\nflowchart TD\n  A --> B\n```',
+      config: { renderMermaid: true, highlightCode: false },
+    }))
+
+    expect(html).toContain('display-mermaid')
+    expect(html).not.toContain('display-code-language">text')
+  })
+
+  it('unwraps multiple Mermaid blocks and prose from one Markdown wrapper', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: [
+        '````markdown',
+        '```mermaid',
+        'flowchart TD',
+        '  A --> B',
+        '```',
+        '',
+        '## 中间说明',
+        '',
+        '```mermaid',
+        'sequenceDiagram',
+        '  A->>B: 请求',
+        '```',
+        '````',
+      ].join('\n'),
+      config: { renderMermaid: true, highlightCode: false },
+    }))
+
+    expect(html.match(/<figure class="display-mermaid/g)).toHaveLength(2)
+    expect(html).toContain('<h2>中间说明</h2>')
+    expect(html).not.toContain('display-code-language">markdown')
+  })
+
+  it('routes modern Mermaid diagram types inside Markdown wrappers', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '```text\n```mermaid\nkanban\n  todo[待处理]\n```',
+      config: { renderMermaid: true, highlightCode: false },
+    }))
+
+    expect(html).toContain('display-mermaid')
+    expect(html).toContain('kanban')
+    expect(html).not.toContain('display-code-language">text')
+  })
+
+  it('preserves indented Mermaid source when diagram rendering is disabled', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '    ```mermaid\n    flowchart TD\n      A --> B\n    ```',
+      config: { renderMermaid: false, highlightCode: false },
+    }))
+
+    expect(html).not.toContain('display-mermaid')
+    expect(html).toContain('display-code-language">text')
+    expect(html).toContain('```mermaid')
+  })
+
   it('unwraps alternate Markdown wrappers but preserves ordinary text code', () => {
     const nested = renderToStaticMarkup(createElement(MarkdownDisplay, {
       source: '~~~markdown\r\n```ts\r\nconst value = 1\r\n```\r\n~~~',
