@@ -326,11 +326,22 @@ test('material detail closes from keyboard and overlay, then jumps to edit', asy
   await mockApp(page)
   await page.goto('/')
   await openFixtureLibrary(page)
+  await page.setViewportSize({ width: 1100, height: 520 })
 
   const textMaterial = page.locator('.material-display-button').first()
   await expect(textMaterial).toBeVisible()
   await textMaterial.click()
-  await expect(page.locator('.material-detail-dialog')).toBeVisible()
+  const detailDialog = page.locator('.material-detail-dialog')
+  const detailBody = detailDialog.locator('.material-detail-body')
+  await expect(detailDialog).toBeVisible()
+  await expect(detailDialog.locator('.material-detail-preview-stack')).toBeVisible()
+  await expect.poll(() => detailBody.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+  const detailBodyBox = await detailBody.boundingBox()
+  expect(detailBodyBox).not.toBeNull()
+  await page.mouse.move(detailBodyBox!.x + detailBodyBox!.width / 2, detailBodyBox!.y + detailBodyBox!.height / 2)
+  await page.mouse.wheel(0, 480)
+  await expect.poll(() => detailBody.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await page.setViewportSize({ width: 1280, height: 720 })
 
   await page.keyboard.press('Escape')
   await expect(page.locator('.material-detail-dialog')).toBeHidden()
@@ -429,12 +440,13 @@ test('material detail renders indented Mermaid without header overlap on desktop
     const nodeStyle = node ? getComputedStyle(node) : null
     const headerStyle = header ? getComputedStyle(header) : null
     return {
-      actionHeight: action?.getBoundingClientRect().height ?? 0,
+      actionHeight: Math.round(action?.getBoundingClientRect().height ?? 0),
       canvasHasGrid: viewportStyle?.backgroundImage !== 'none',
       groupedToolbar: Boolean(toolbarStyle && Number.parseFloat(toolbarStyle.borderRadius) >= 10),
       headerHasMaterial: Boolean(headerStyle && (headerStyle.backdropFilter !== 'none' || headerStyle.webkitBackdropFilter !== 'none')),
       nodeHasDepth: nodeStyle?.filter !== 'none',
       systemControlHeight: Number.parseFloat(actionStyle?.height ?? '0'),
+      verticalScrollChaining: viewportStyle?.overscrollBehaviorY,
     }
   })
   const expectedControlHeight = (page.viewportSize()?.width ?? 0) <= 600 ? 44 : 34
@@ -445,6 +457,7 @@ test('material detail renders indented Mermaid without header overlap on desktop
     headerHasMaterial: true,
     nodeHasDepth: true,
     systemControlHeight: expectedControlHeight,
+    verticalScrollChaining: 'auto',
   })
   const lightNodeFill = await diagram.evaluate((element) => {
     const node = element.querySelector<SVGGraphicsElement>('.node rect')

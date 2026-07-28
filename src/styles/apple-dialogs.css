@@ -230,6 +230,11 @@
   flex: 1 1 auto;
 }
 
+/* 详情正文只由外层 body 滚动，避免内层空滚动区截断滚轮与触控板事件。 */
+.material-detail-preview-stack {
+  overflow: visible;
+}
+
 .material-detail-header .button-row {
   flex-wrap: wrap;
   justify-content: flex-end;

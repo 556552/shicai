@@ -2824,7 +2824,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   overflow-x: hidden;
   overflow-y: scroll;
   padding-right: 4px;
-  overscroll-behavior: contain;
+  /* 到达虚拟列表边界后继续滚动页面标题和筛选区。 */
+  overscroll-behavior-y: auto;
   scrollbar-gutter: stable;
   scrollbar-color: rgba(114, 128, 145, 0.68) rgba(114, 128, 145, 0.12);
   scrollbar-width: thin;

@@ -51,12 +51,9 @@ select,
   touch-action: pan-x pan-y;
 }
 
+/* 仅最外层滚动主体隔离背景；嵌套列表必须保留默认滚动链。 */
 .workspace,
 .native-panel,
-.result-box,
-.material-list,
-.group-list,
-.history-list,
 .document-import-body,
 .quote-manager-body,
 .material-detail-body,

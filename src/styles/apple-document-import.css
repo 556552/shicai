@@ -1432,6 +1432,8 @@
   }
 
   .document-pdf-workbench {
+    /* 堆叠布局下滚到工作台边界后，继续交给外层正文显示检查区。 */
+    overscroll-behavior-y: auto;
     border-right: 0;
     border-bottom: 1px solid var(--apple-separator);
   }

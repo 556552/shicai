@@ -467,14 +467,16 @@ test.describe('native visual acceptance', () => {
     const issues = await dialog.evaluate((root) => {
       const panel = root.querySelector<HTMLElement>('.document-import-dialog')
       const body = root.querySelector<HTMLElement>('.document-import-body')
+      const workbench = root.querySelector<HTMLElement>('.document-pdf-workbench')
       const footer = root.querySelector<HTMLElement>('.document-import-footer')
       const buttons = [...root.querySelectorAll<HTMLElement>('.document-import-footer button')]
       const issues: string[] = []
-      if (!panel || !body || !footer || !buttons.length) return ['landscape import regions missing']
+      if (!panel || !body || !workbench || !footer || !buttons.length) return ['landscape import regions missing']
       const panelRect = panel.getBoundingClientRect()
       const bodyRect = body.getBoundingClientRect()
       const footerRect = footer.getBoundingClientRect()
       if (bodyRect.height < 80) issues.push(`landscape import workbench collapsed: ${Math.round(bodyRect.height)}`)
+      if (getComputedStyle(workbench).overscrollBehaviorY !== 'auto') issues.push('landscape import workbench blocks outer scrolling')
       if (footerRect.bottom > panelRect.bottom + 1) issues.push('landscape import footer extends outside dialog')
       if (buttons.some((button) => {
         const rect = button.getBoundingClientRect()
@@ -1290,10 +1292,13 @@ test.describe('native visual acceptance', () => {
 
     const materialDialogReport = await page.evaluate(() => {
       const issues: string[] = []
+      const body = document.querySelector<HTMLElement>('.material-library-dialog-body')
+      const list = document.querySelector<HTMLElement>('.material-library-dialog-body > .material-list')
       const tools = document.querySelector<HTMLElement>('.material-library-dialog-body > .list-tools')
       const filters = [...document.querySelectorAll<HTMLElement>('.material-tools-disclosure-panel .material-filter-field')]
 
-      if (!tools) issues.push('mobile material tools missing')
+      if (!body || !list || !tools) issues.push('mobile material regions missing')
+      if (list && getComputedStyle(list).overscrollBehaviorY !== 'auto') issues.push('mobile material list blocks outer scrolling')
       if (tools && tools.scrollWidth > tools.clientWidth + 1) issues.push('mobile material tools overflow horizontally')
       if (filters.length < 5) issues.push(`mobile material filters missing: ${filters.length}`)
       for (const [index, filter] of filters.entries()) {
