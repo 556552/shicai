@@ -27,11 +27,14 @@ type MermaidState =
 
 type MermaidTheme = 'light' | 'dark'
 type MermaidDimensions = { width: number; height: number }
+type MermaidDiagramMeta = { kind: string; label: string }
 type MermaidRemarkOptions = { enabled?: boolean }
 
 const MERMAID_RENDER_CONFIG = {
   startOnLoad: false,
   securityLevel: 'strict' as const,
+  // Mermaid 11 的 neo 外观提供更轻量的节点几何，颜色仍由产品语义 token 统一控制。
+  look: 'neo' as const,
   // 统一使用可净化的 SVG 文本，避免为节点标签开放 foreignObject HTML。
   htmlLabels: false,
   flowchart: {
@@ -45,6 +48,7 @@ const MERMAID_RENDER_CONFIG = {
   gantt: { useMaxWidth: false },
 }
 const MERMAID_ZOOM_MIN = 0.35
+const MERMAID_AUTO_FIT_MIN = 0.15
 const MERMAID_ZOOM_MAX = 2
 const MERMAID_ZOOM_STEP = 0.15
 const MERMAID_VIEWPORT_PADDING = 48
@@ -169,21 +173,38 @@ export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
   )
 }
 
+function mermaidDiagramMeta(source: string): MermaidDiagramMeta {
+  const normalized = source.replace(/^\uFEFF/, '').replace(/^(?:\s*%%[^\n]*\n)*/, '').trimStart()
+  const types: Array<[RegExp, string, string]> = [
+    [/^(?:flowchart(?:-elk)?|graph)\b/i, 'flowchart', '流程图'],
+    [/^sequenceDiagram\b/i, 'sequence', '时序图'],
+    [/^classDiagram(?:-v2)?\b/i, 'class', '类图'],
+    [/^stateDiagram(?:-v2)?\b/i, 'state', '状态图'],
+    [/^gantt\b/i, 'gantt', '甘特图'],
+    [/^erDiagram\b/i, 'er', '实体关系图'],
+  ]
+  const match = types.find(([pattern]) => pattern.test(normalized))
+  return match ? { kind: match[1], label: match[2] } : { kind: 'diagram', label: 'Mermaid 图表' }
+}
+
 function MermaidDiagram({ source }: { source: string }) {
   const reactId = useId()
   const diagramId = useMemo(() => `display-mermaid-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`, [reactId])
+  const diagramMeta = useMemo(() => mermaidDiagramMeta(source), [source])
   const theme = useMermaidTheme()
   const renderKey = useMemo(() => [diagramId, theme, source].join('\u0000'), [diagramId, source, theme])
-  return <MermaidDiagramReader key={renderKey} diagramId={diagramId} renderKey={renderKey} source={source} theme={theme} />
+  return <MermaidDiagramReader key={renderKey} diagramId={diagramId} diagramMeta={diagramMeta} renderKey={renderKey} source={source} theme={theme} />
 }
 
 function MermaidDiagramReader({
   diagramId,
+  diagramMeta,
   renderKey,
   source,
   theme,
 }: {
   diagramId: string
+  diagramMeta: MermaidDiagramMeta
   renderKey: string
   source: string
   theme: MermaidTheme
@@ -230,14 +251,20 @@ function MermaidDiagramReader({
       const svg = hostRef.current?.querySelector('svg')
       if (!svg) return
       const measured = measureMermaidSvg(svg)
-      svg.setAttribute('aria-label', '流程图')
-      svg.setAttribute('focusable', 'false')
-      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
-      svg.setAttribute('role', 'img')
       setDimensions(measured)
     })
     return () => window.cancelAnimationFrame(frame)
   }, [activeState.status, activeState.svg, showSource])
+
+  useEffect(() => {
+    if (activeState.status !== 'rendered' || !hostRef.current) return
+    const svg = hostRef.current.querySelector('svg')
+    if (!svg) return
+    svg.setAttribute('aria-label', diagramMeta.label)
+    svg.setAttribute('focusable', 'false')
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
+    svg.setAttribute('role', 'img')
+  }, [activeState.status, activeState.svg, diagramMeta.label, dimensions, scale, showSource])
 
   useEffect(() => {
     if (!autoFit || !dimensions || !viewportRef.current) return
@@ -291,25 +318,25 @@ function MermaidDiagramReader({
     <div className="display-mermaid-header">
       <figcaption className="display-mermaid-caption">
         <Network size={16} aria-hidden="true" />
-        <span>流程图</span>
+        <span>{diagramMeta.label}</span>
         {activeState.status === 'rendered' ? (
-          <span className="display-mermaid-scale">{Math.round(scale * 100)}%</span>
+          <span className="display-mermaid-scale" aria-label={`当前缩放 ${Math.round(scale * 100)}%`} aria-live="polite">{Math.round(scale * 100)}%</span>
         ) : null}
       </figcaption>
       {activeState.status === 'rendered' ? (
-        <div className="display-mermaid-toolbar" role="toolbar" aria-label="流程图浏览工具">
+        <div className="display-mermaid-toolbar" role="toolbar" aria-label={`${diagramMeta.label}浏览工具`}>
           <NativeButton
             className="native-icon-action compact display-mermaid-action"
-            aria-label={showSource ? '显示流程图' : '查看 Mermaid 源码'}
+            aria-label={showSource ? `显示${diagramMeta.label}` : '查看 Mermaid 源码'}
             aria-pressed={showSource}
-            title={showSource ? '显示流程图' : '查看源码'}
+            title={showSource ? `显示${diagramMeta.label}` : '查看源码'}
             onClick={() => setShowSource((current) => !current)}
           >
             <Code2 size={15} aria-hidden="true" />
           </NativeButton>
           <NativeButton
             className="native-icon-action compact display-mermaid-action"
-            aria-label="缩小流程图"
+            aria-label={`缩小${diagramMeta.label}`}
             title="缩小"
             disabled={showSource || scale <= MERMAID_ZOOM_MIN}
             onClick={() => updateScale(-MERMAID_ZOOM_STEP)}
@@ -318,7 +345,7 @@ function MermaidDiagramReader({
           </NativeButton>
           <NativeButton
             className="native-icon-action compact display-mermaid-action"
-            aria-label="放大流程图"
+            aria-label={`放大${diagramMeta.label}`}
             title="放大"
             disabled={showSource || scale >= MERMAID_ZOOM_MAX}
             onClick={() => updateScale(MERMAID_ZOOM_STEP)}
@@ -327,7 +354,7 @@ function MermaidDiagramReader({
           </NativeButton>
           <NativeButton
             className="native-icon-action compact display-mermaid-action"
-            aria-label="使流程图适应宽度"
+            aria-label={`使${diagramMeta.label}适应宽度`}
             aria-pressed={autoFit}
             title="适应宽度（快捷键 0）"
             disabled={showSource}
@@ -342,10 +369,10 @@ function MermaidDiagramReader({
 
   if (!canRenderMermaid) {
     return (
-      <figure className="display-mermaid failed">
+      <figure className="display-mermaid failed" data-mermaid-kind={diagramMeta.kind}>
         {header}
         <div className="display-mermaid-error" role="status">
-          <p>当前环境无法渲染流程图，已保留 Mermaid 源码。</p>
+          <p>当前环境无法渲染{diagramMeta.label}，已保留 Mermaid 源码。</p>
           <pre><code className="language-mermaid">{source}</code></pre>
         </div>
       </figure>
@@ -354,7 +381,7 @@ function MermaidDiagramReader({
 
   if (activeState.status === 'failed') {
     return (
-      <figure className="display-mermaid failed">
+      <figure className="display-mermaid failed" data-mermaid-kind={diagramMeta.kind}>
         {header}
         <div className="display-mermaid-error" role="alert">
           <p>{activeState.error}</p>
@@ -365,12 +392,12 @@ function MermaidDiagramReader({
   }
 
   return (
-    <figure className={`display-mermaid ${activeState.status}`}>
+    <figure className={`display-mermaid ${activeState.status}`} data-mermaid-kind={diagramMeta.kind}>
       {header}
       {activeState.status === 'rendering' ? (
         <div className="display-mermaid-loading" role="status" aria-live="polite">
           <span className="display-mermaid-spinner" aria-hidden="true" />
-          正在整理流程图…
+          正在整理{diagramMeta.label}…
         </div>
       ) : (
         <>
@@ -379,7 +406,7 @@ function MermaidDiagramReader({
             className="display-mermaid-viewport"
             hidden={showSource}
             tabIndex={0}
-            aria-label="流程图画布，可滚动浏览，使用加号、减号和数字 0 调整缩放"
+            aria-label={`${diagramMeta.label}画布，可滚动浏览，使用加号、减号和数字 0 调整缩放`}
             onKeyDown={handleViewportKeyDown}
           >
             <div className="display-mermaid-scroll-content">
@@ -637,18 +664,47 @@ function mermaidThemeVariables(theme: MermaidTheme) {
     darkMode: theme === 'dark',
     background: token('--apple-surface'),
     fontFamily: token('--apple-font', '-apple-system, BlinkMacSystemFont, sans-serif'),
-    lineColor: token('--apple-text-tertiary'),
-    mainBkg: token('--apple-surface-secondary'),
+    fontSize: '15px',
+    fontWeight: '500',
+    radius: 10,
+    strokeWidth: 1,
+    useGradient: false,
+    dropShadow: `drop-shadow(0 3px 7px ${token('--apple-separator')})`,
+    lineColor: token('--apple-accent'),
+    arrowheadColor: token('--apple-accent'),
+    defaultLinkColor: token('--apple-accent'),
+    textColor: token('--apple-text'),
+    mainBkg: token('--apple-surface-solid'),
     nodeBorder: token('--apple-separator-strong'),
     primaryBorderColor: token('--apple-separator-strong'),
-    primaryColor: token('--apple-surface-secondary'),
+    primaryColor: token('--apple-surface-solid'),
     primaryTextColor: token('--apple-text'),
     secondaryBorderColor: token('--apple-accent'),
     secondaryColor: token('--apple-action-soft'),
     secondaryTextColor: token('--apple-text'),
     tertiaryBorderColor: token('--apple-separator'),
-    tertiaryColor: token('--apple-bg-elevated'),
+    tertiaryColor: token('--apple-surface-secondary'),
     tertiaryTextColor: token('--apple-text-secondary'),
+    clusterBkg: token('--apple-bg-elevated'),
+    clusterBorder: token('--apple-separator'),
+    edgeLabelBackground: token('--apple-surface-solid'),
+    actorBkg: token('--apple-surface-solid'),
+    actorBorder: token('--apple-accent'),
+    actorTextColor: token('--apple-text'),
+    actorLineColor: token('--apple-separator-strong'),
+    signalColor: token('--apple-accent'),
+    signalTextColor: token('--apple-text'),
+    labelBoxBkgColor: token('--apple-surface-solid'),
+    labelBoxBorderColor: token('--apple-separator-strong'),
+    activationBkgColor: token('--apple-action-soft'),
+    activationBorderColor: token('--apple-accent'),
+    noteBkgColor: token('--apple-yellow-soft'),
+    noteBorderColor: token('--semantic-status-warning-border'),
+    noteTextColor: token('--semantic-status-warning'),
+    stateBkg: token('--apple-surface-solid'),
+    stateLabelColor: token('--apple-text'),
+    transitionColor: token('--apple-accent'),
+    transitionLabelColor: token('--apple-text-secondary'),
   }
 }
 
@@ -671,7 +727,7 @@ function measureMermaidSvg(svg: SVGSVGElement): MermaidDimensions {
 
 function fitMermaidScale(viewportWidth: number, diagramWidth: number) {
   const availableWidth = Math.max(viewportWidth - MERMAID_VIEWPORT_PADDING, 1)
-  return clampMermaidScale(Math.min(availableWidth / Math.max(diagramWidth, 1), 1))
+  return Number(Math.max(MERMAID_AUTO_FIT_MIN, Math.min(availableWidth / Math.max(diagramWidth, 1), 1)).toFixed(2))
 }
 
 function clampMermaidScale(scale: number) {

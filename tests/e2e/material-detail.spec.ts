@@ -16,6 +16,53 @@ const NESTED_MERMAID = [
   '## 后续内容',
   '流程图之后的正文仍应正常显示。',
 ].join('\n')
+const LARGE_FLOWCHART = `flowchart LR\n  ${Array.from({ length: 24 }, (_, index) => `N${index + 1}["阶段 ${String(index + 1).padStart(2, '0')} 处理"]`).join(' --> ')}`
+const MERMAID_GALLERY = [
+  '# Mermaid 图型样式验收',
+  '',
+  '## 流程图',
+  '```mermaid',
+  LARGE_FLOWCHART,
+  '```',
+  '',
+  '## 时序图',
+  '```mermaid',
+  'sequenceDiagram',
+  '  participant U as 用户',
+  '  participant S as 系统',
+  '  U->>S: 提交请求',
+  '  S-->>U: 返回结果',
+  '```',
+  '',
+  '## 类图',
+  '```mermaid',
+  'classDiagram',
+  '  class User {',
+  '    +String name',
+  '    +submit()',
+  '  }',
+  '  User --> Order',
+  '```',
+  '',
+  '## 状态图',
+  '```mermaid',
+  'stateDiagram-v2',
+  '  [*] --> Draft',
+  '  Draft --> Review: 提交',
+  '  Review --> Done: 通过',
+  '```',
+  '',
+  '## 甘特图',
+  '```mermaid',
+  'gantt',
+  '  title 发布计划',
+  '  dateFormat YYYY-MM-DD',
+  '  section 设计',
+  '  原型 :done, a1, 2026-07-01, 2d',
+  '  section 开发',
+  '  实现 :active, a2, after a1, 3d',
+  '```',
+].join('\n')
 
 async function expectOverlayOnTop(page: Page, selector: string) {
   const overlay = page.locator(selector)
@@ -81,6 +128,20 @@ function appData() {
       assetCount: 0,
       importSessionId: 7,
       sourceMeta: { sourceFileName: '文本导入.md', pageNumber: 1 },
+      createdAt: FIXTURE_DATE,
+      updatedAt: FIXTURE_DATE,
+    },
+    {
+      id: 4,
+      groupId: 1,
+      itemType: 'text',
+      title: 'Mermaid 图型样式验收',
+      value: MERMAID_GALLERY,
+      tags: ['Markdown', 'Mermaid'],
+      enabled: true,
+      weight: 1,
+      contentHash: 'mermaid-gallery',
+      assetCount: 0,
       createdAt: FIXTURE_DATE,
       updatedAt: FIXTURE_DATE,
     },
@@ -356,6 +417,53 @@ test('material detail renders indented Mermaid without header overlap on desktop
   await expect(diagram.locator('.display-mermaid-svg')).toContainText('更新当前器材')
   await expect(diagram.locator('foreignObject')).toHaveCount(0)
   await expect(diagram.getByRole('toolbar', { name: '流程图浏览工具' })).toBeVisible()
+  const appleAppearance = await diagram.evaluate((element) => {
+    const toolbar = element.querySelector<HTMLElement>('.display-mermaid-toolbar')
+    const action = element.querySelector<HTMLElement>('.display-mermaid-action')
+    const viewport = element.querySelector<HTMLElement>('.display-mermaid-viewport')
+    const node = element.querySelector<SVGGraphicsElement>('.node rect')
+    const header = element.querySelector<HTMLElement>('.display-mermaid-header')
+    const toolbarStyle = toolbar ? getComputedStyle(toolbar) : null
+    const actionStyle = action ? getComputedStyle(action) : null
+    const viewportStyle = viewport ? getComputedStyle(viewport) : null
+    const nodeStyle = node ? getComputedStyle(node) : null
+    const headerStyle = header ? getComputedStyle(header) : null
+    return {
+      actionHeight: action?.getBoundingClientRect().height ?? 0,
+      canvasHasGrid: viewportStyle?.backgroundImage !== 'none',
+      groupedToolbar: Boolean(toolbarStyle && Number.parseFloat(toolbarStyle.borderRadius) >= 10),
+      headerHasMaterial: Boolean(headerStyle && (headerStyle.backdropFilter !== 'none' || headerStyle.webkitBackdropFilter !== 'none')),
+      nodeHasDepth: nodeStyle?.filter !== 'none',
+      systemControlHeight: Number.parseFloat(actionStyle?.height ?? '0'),
+    }
+  })
+  const expectedControlHeight = (page.viewportSize()?.width ?? 0) <= 600 ? 44 : 34
+  expect(appleAppearance).toEqual({
+    actionHeight: expectedControlHeight,
+    canvasHasGrid: true,
+    groupedToolbar: true,
+    headerHasMaterial: true,
+    nodeHasDepth: true,
+    systemControlHeight: expectedControlHeight,
+  })
+  const lightNodeFill = await diagram.evaluate((element) => {
+    const node = element.querySelector<SVGGraphicsElement>('.node rect')
+    return node ? getComputedStyle(node).fill : ''
+  })
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'dark'
+  })
+  await expect.poll(() => diagram.evaluate((element) => {
+    const node = element.querySelector<SVGGraphicsElement>('.node rect')
+    return node ? getComputedStyle(node).fill : ''
+  })).not.toBe(lightNodeFill)
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'light'
+  })
+  await expect.poll(() => diagram.evaluate((element) => {
+    const node = element.querySelector<SVGGraphicsElement>('.node rect')
+    return node ? getComputedStyle(node).fill : ''
+  })).toBe(lightNodeFill)
   const initialScale = Number.parseInt(await diagram.locator('.display-mermaid-scale').innerText(), 10)
   await diagram.getByRole('button', { name: '放大流程图' }).click()
   await expect.poll(async () => Number.parseInt(await diagram.locator('.display-mermaid-scale').innerText(), 10)).toBeGreaterThan(initialScale)
@@ -400,4 +508,88 @@ test('material detail renders indented Mermaid without header overlap on desktop
   expect(mobileLayout.bodyOverflow).toBeLessThanOrEqual(2)
   expect(mobileLayout.dialogOverflow).toBeLessThanOrEqual(2)
   expect(mobileLayout.headerDirection).toBe('column')
+})
+
+test('material detail renders major Mermaid types and keeps large diagrams readable', async ({ page }) => {
+  await mockApp(page)
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  const galleryItem = page.locator('.material-display-button').filter({ hasText: 'Mermaid 图型样式验收' })
+  await expect(galleryItem).toHaveCount(1)
+  await galleryItem.click()
+
+  const dialog = page.locator('.material-detail-dialog')
+  await expect(dialog.locator('.display-mermaid.rendered')).toHaveCount(5, { timeout: 20_000 })
+  await expect(dialog.locator('.display-mermaid.failed')).toHaveCount(0)
+  await expect(dialog.locator('foreignObject')).toHaveCount(0)
+
+  for (const [kind, label] of [
+    ['flowchart', '流程图'],
+    ['sequence', '时序图'],
+    ['class', '类图'],
+    ['state', '状态图'],
+    ['gantt', '甘特图'],
+  ] as const) {
+    const diagram = dialog.locator(`[data-mermaid-kind="${kind}"]`)
+    await expect(diagram).toHaveCount(1)
+    await expect(diagram.getByText(label, { exact: true })).toBeVisible()
+    await expect(diagram.getByRole('toolbar', { name: `${label}浏览工具` })).toBeVisible()
+    const svgSemantics = await diagram.evaluate((element) => {
+      const svg = element.querySelector('.display-mermaid-svg svg')
+      return { label: svg?.getAttribute('aria-label'), role: svg?.getAttribute('role') }
+    })
+    expect(svgSemantics).toEqual({ label, role: 'img' })
+  }
+
+  const wideFlowchart = dialog.locator('[data-mermaid-kind="flowchart"]')
+  await expect(wideFlowchart.locator('.node')).toHaveCount(24)
+  await expect.poll(async () => Number.parseInt(await wideFlowchart.locator('.display-mermaid-scale').innerText(), 10)).toBeLessThan(35)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(async () => Number.parseInt(await wideFlowchart.locator('.display-mermaid-scale').innerText(), 10)).toBeLessThanOrEqual(20)
+  const mobileCanvas = await wideFlowchart.evaluate((element) => {
+    const viewport = element.querySelector<HTMLElement>('.display-mermaid-viewport')
+    const action = element.querySelector<HTMLElement>('.display-mermaid-action')
+    return {
+      actionHeight: action?.getBoundingClientRect().height ?? 0,
+      canvasScrolls: Boolean(viewport && viewport.scrollWidth > viewport.clientWidth),
+      diagramOverflow: element.scrollWidth - element.clientWidth,
+    }
+  })
+  expect(mobileCanvas).toEqual({ actionHeight: 44, canvasScrolls: true, diagramOverflow: 0 })
+})
+
+test.describe('Mermaid visual snapshot regression', () => {
+  for (const variant of [
+    { name: 'light-desktop', theme: 'light', viewport: { width: 1100, height: 820 } },
+    { name: 'dark-desktop', theme: 'dark', viewport: { width: 1100, height: 820 } },
+    // Taller capture keeps the whole component inside the dialog scrollport while preserving the 390px mobile layout.
+    { name: 'light-mobile', theme: 'light', viewport: { width: 390, height: 1200 } },
+  ] as const) {
+    test(`${variant.name} matches the Apple-style baseline`, async ({ page }, testInfo) => {
+      test.skip(process.env.DISPLAY_SCREENSHOT !== '1' || testInfo.project.name !== 'chromium', 'set DISPLAY_SCREENSHOT=1 and use Chromium')
+      await page.setViewportSize(variant.viewport)
+      await mockApp(page)
+      await page.goto('/')
+      await page.evaluate((theme) => {
+        document.documentElement.dataset.theme = theme
+      }, variant.theme)
+      await page.addStyleTag({ content: `
+        .system-status-notice { display: none !important; }
+        .material-detail-overlay { align-items: flex-start !important; overflow: auto !important; }
+        .material-detail-dialog { height: auto !important; max-height: none !important; overflow: visible !important; }
+        .material-detail-body { overflow: visible !important; }
+      ` })
+      await openFixtureLibrary(page)
+      await page.locator('.material-display-button').nth(2).click()
+
+      const diagram = page.locator('.material-detail-dialog .display-mermaid')
+      await expect(diagram).toHaveClass(/rendered/)
+      await diagram.evaluate((element) => element.scrollIntoView({ block: 'start', inline: 'nearest' }))
+      await expect(diagram).toHaveScreenshot(`mermaid-${variant.name}.png`, {
+        animations: 'disabled',
+        maxDiffPixelRatio: 0.01,
+      })
+    })
+  }
 })

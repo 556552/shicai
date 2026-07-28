@@ -4,6 +4,12 @@ import { describe, expect, it } from 'vitest'
 import { MarkdownDisplay } from './MarkdownDisplay'
 import { buildDisplayItem, normalizeDisplayConfig } from './displayEngine'
 
+const nodeFsSpecifier = 'node:fs'
+const { readFileSync } = await import(/* @vite-ignore */ nodeFsSpecifier) as {
+  readFileSync: (path: URL, encoding: 'utf8') => string
+}
+const markdownStyles = readFileSync(new URL('./styles/apple-markdown.css', import.meta.url), 'utf8')
+
 describe('MarkdownDisplay', () => {
   it('routes fenced code blocks to CodeBlock and preserves punctuation languages', () => {
     const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
@@ -120,6 +126,32 @@ describe('MarkdownDisplay', () => {
     expect(html).toContain('display-mermaid')
     expect(html).toContain('kanban')
     expect(html).not.toContain('display-code-language">text')
+  })
+
+  it('labels major Mermaid diagram types with specific accessible names', () => {
+    const diagrams = [
+      ['flowchart TD\nA --> B', 'flowchart', '流程图'],
+      ['sequenceDiagram\nA->>B: 请求', 'sequence', '时序图'],
+      ['classDiagram\nclass User', 'class', '类图'],
+      ['stateDiagram-v2\n[*] --> Ready', 'state', '状态图'],
+      ['gantt\ntitle 发布计划', 'gantt', '甘特图'],
+    ]
+
+    for (const [source, kind, label] of diagrams) {
+      const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+        source: `\`\`\`mermaid\n${source}\n\`\`\``,
+        config: { renderMermaid: true, highlightCode: false },
+      }))
+      expect(html).toContain(`data-mermaid-kind="${kind}"`)
+      expect(html).toContain(`<span>${label}</span>`)
+    }
+  })
+
+  it('keeps Mermaid accessibility and large-canvas style contracts', () => {
+    expect(markdownStyles).toContain('@media (prefers-reduced-transparency: reduce)')
+    expect(markdownStyles).toContain('@media (prefers-contrast: more)')
+    expect(markdownStyles).toContain('@media (forced-colors: active)')
+    expect(markdownStyles).toContain('touch-action: pan-x pan-y')
   })
 
   it('preserves indented Mermaid source when diagram rendering is disabled', () => {
