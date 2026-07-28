@@ -13,6 +13,7 @@ import { publicDocumentImportPolicy } from './import-policy.mjs'
 
 const DISPLAY_CONFIG_VERSION = 5
 const DEFAULT_MARKDOWN_RENDER_CHARS = 500000
+const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS = 20000
 const DISPLAY_FEEDBACK_WINDOW_DAYS = 7
 const DISPLAY_LOW_QUALITY_SCORE = 75
 const DISPLAY_PRESET_IDS = new Set(['default', 'exam', 'workflow', 'knowledge', 'quote', 'longform', 'media', 'table', 'code'])
@@ -44,6 +45,10 @@ const DEFAULT_GROUP_DISPLAY_CONFIG = {
     autoDetect: true,
     renderMermaid: true,
     maxRenderChars: DEFAULT_MARKDOWN_RENDER_CHARS,
+    highlightCode: true,
+    showLineNumbers: true,
+    showCodeHeader: true,
+    maxHighlightChars: DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS,
   },
   featureFlags: {
     diagnostics: false,
@@ -153,11 +158,16 @@ function normalizeMarkdownConfig(value, migrateLegacyDefault = false) {
   const maxRenderChars = migrateLegacyDefault && configuredRenderChars === 30000
     ? DEFAULT_MARKDOWN_RENDER_CHARS
     : configuredRenderChars
+  const maxHighlightChars = Math.floor(safeNumber(source.maxHighlightChars) ?? DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS)
   return {
     enabled: source.enabled !== false,
     autoDetect: source.autoDetect !== false,
     renderMermaid: source.renderMermaid !== false,
     maxRenderChars: Math.max(1000, Math.min(2000000, maxRenderChars)),
+    highlightCode: source.highlightCode !== false,
+    showLineNumbers: source.showLineNumbers !== false,
+    showCodeHeader: source.showCodeHeader !== false,
+    maxHighlightChars: Math.max(500, Math.min(100000, maxHighlightChars)),
   }
 }
 

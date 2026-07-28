@@ -45,6 +45,7 @@ import {
 } from './displayRuntime'
 import { materialAssetImageSrc } from './modules/appSupport'
 import type { ImagePreviewViewerProps } from './modules/resultViewImageViewer'
+import { ResultDocumentItem } from './resultDocumentView'
 import {
   type MaterialAsset,
   type MediaHistoryPayload,
@@ -117,7 +118,7 @@ export function ResultDisplayModeToggle({
       className="result-display-mode"
       label={label}
       onChange={onChange}
-      options={(['auto', 'card', 'list', 'table', 'raw'] as const).map(
+      options={(['auto', 'document', 'card', 'list', 'table', 'raw'] as const).map(
         (value) => ({
         value,
         label: displayModeLabel(value),
@@ -829,7 +830,7 @@ function nearestScrollableParent(element: HTMLElement) {
 
 function virtualRowHeight(mode: Exclude<ResultDisplayMode, 'auto'>, density: ResultDensity) {
   const densityOffset = density === 'compact' ? -18 : density === 'presentation' ? 48 : density === 'comfortable' ? 18 : 0
-  const base = mode === 'raw' ? 190 : mode === 'table' ? 150 : 104
+  const base = mode === 'document' ? 260 : mode === 'raw' ? 190 : mode === 'table' ? 150 : 104
   return Math.max(72, base + densityOffset)
 }
 
@@ -839,6 +840,7 @@ function resolveItemDisplayMode(
   display: DisplayItem,
 ): ResultItemDisplayMode {
   if (requestedMode !== 'auto') return resolvedMode
+  if (resolvedMode === 'document') return 'document'
   if (display.preferredMode === 'raw' || resolvedMode === 'raw') return 'raw'
   if (resolvedMode === 'list') return 'list'
   return display.preferredMode
@@ -929,6 +931,32 @@ function ResultDisplayCard({
     readerConfig?.lineHeight ? `reader-line-${readerConfig.lineHeight}` : '',
     compactContent ? 'compact-content' : '',
   ].filter(Boolean).join(' ')
+
+  if (mode === 'document') {
+    return (
+      <ResultDocumentItem
+        display={display}
+        rawText={rawText}
+        markdownConfig={markdownConfig}
+        safeRenderer={safeRenderer}
+        actionsOpen={actionsOpen}
+        onActionsOpenChange={setActionsOpen}
+        onCopyDisplay={onCopyDisplay}
+        onFeedback={onFeedback}
+        measureRef={measureRef}
+      >
+        {showDiagnostics ? <DisplayDiagnosticsPanel display={display} /> : null}
+        {hasMedia ? (
+          <ResultImages
+            assetSlots={assetSlots}
+            imageIndexes={imageIndexes}
+            resultImages={resultImages}
+            onOpenImage={onOpenImage}
+          />
+        ) : null}
+      </ResultDocumentItem>
+    )
+  }
 
   const card = (
     <article

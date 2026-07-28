@@ -56,7 +56,7 @@ function displaySuggestionActionLabel(action: DisplayConfigSuggestionAction) {
 function displayFeedbackModeLabel(mode: string | null) {
   if (!mode) return ''
   if (mode === 'reader') return '阅读'
-  if ((['auto', 'card', 'list', 'table', 'raw'] as string[]).includes(mode)) return displayModeLabel(mode as ResultDisplayMode)
+  if ((['auto', 'document', 'card', 'list', 'table', 'raw'] as string[]).includes(mode)) return displayModeLabel(mode as ResultDisplayMode)
   return mode
 }
 
@@ -236,7 +236,7 @@ export function DisplayConfigInspectorPanel({
               }))
             }
           >
-            {(['auto', 'card', 'list', 'table', 'raw'] as const).map(
+            {(['auto', 'document', 'card', 'list', 'table', 'raw'] as const).map(
               (mode) => (
               <option value={mode} key={mode}>
                 {displayModeLabel(mode)}

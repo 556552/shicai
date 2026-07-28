@@ -6,6 +6,7 @@ const fixtureValues = [
   '{"name":"demo","items":[1,2,3]}',
   '这是一段用于验证长文本展示的内容。'.repeat(20),
   '65 公共入口/页面 登录、注册、首页、主门户、SSO、第三方登录、重定向、错误页 登录、退出、跳转、进入首页',
+  '# 实施建议\n\n- 保留完整正文\n- 使用连续阅读\n\n```text\nnew TextValue("项目部")\n```',
 ]
 
 function appData() {
@@ -219,17 +220,45 @@ test('display engine renders robust result modes', async ({ page }) => {
   })
   await page.goto('/')
 
-  const generatorPage = page.locator('.generator-page')
+  await page.getByRole('button', { name: '打开检查器' }).click()
+  const inspector = page.locator('#workspace-inspector')
+  const generatorPage = inspector.locator('.generator-page')
+  const closeInspector = inspector.getByRole('button', { name: '关闭检查器' })
   await expect(generatorPage).toBeVisible()
-  await generatorPage.getByPlaceholder('留空则每次随机').fill('display-regression')
-  await generatorPage.locator('.generate-button').click()
+  const modeSelect = generatorPage.locator('.result-display-mode select')
+  await closeInspector.click()
+  await page.getByTestId('generation-submit').click()
 
   const resultBox = page.locator('.media-result-box')
   await expect(resultBox).toBeVisible()
   await expect(resultBox.locator('.media-result-card').first()).toBeVisible()
   await expect(resultBox.locator('.display-field-list, .display-field-table').first()).toBeVisible()
 
-  await page.locator('.result-display-mode select').first().selectOption('raw')
+  await page.getByRole('button', { name: '打开检查器' }).click()
+  await modeSelect.selectOption('document')
+  await closeInspector.click()
+  const documentItem = resultBox.locator('.result-document-item').first()
+  await expect(documentItem).toBeVisible()
+  await expect(resultBox.locator('.media-result-card')).toHaveCount(0)
+  await expect(resultBox.locator('.display-quality-note')).toHaveCount(0)
+  await expect(resultBox.locator('.display-code-block').first()).toBeVisible()
+  await expect(resultBox.locator('.display-code-lines')).toHaveCount(0)
+  const documentLayout = await documentItem.evaluate((node) => {
+    const markdown = node.querySelector<HTMLElement>('.display-markdown')
+    const style = markdown ? getComputedStyle(markdown) : null
+    return {
+      width: node.getBoundingClientRect().width,
+      background: getComputedStyle(node).backgroundColor,
+      markdownOverflowY: style?.overflowY,
+    }
+  })
+  expect(documentLayout.width).toBeLessThanOrEqual(761)
+  expect(documentLayout.background).toBe('rgba(0, 0, 0, 0)')
+  expect(documentLayout.markdownOverflowY).toBe('visible')
+
+  await page.getByRole('button', { name: '打开检查器' }).click()
+  await modeSelect.selectOption('raw')
+  await closeInspector.click()
   await expect(resultBox.locator('.display-raw-text').first()).toBeVisible()
 
   const resultCardSize = await resultBox.locator('.media-result-card').first().evaluate((node) => {

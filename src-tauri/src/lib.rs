@@ -85,6 +85,7 @@ const IMPORT_QUEUE_STALE_SECS: u64 = 30 * 60;
 const IMPORT_QUEUE_BATCH_LIMIT: u64 = 80;
 const DISPLAY_CONFIG_VERSION: u64 = 5;
 const DEFAULT_MARKDOWN_RENDER_CHARS: u64 = 500_000;
+const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS: u64 = 20_000;
 const DESKTOP_ACTOR_LABEL: &str = "tauri:desktop";
 static BACKGROUND_SUMMARY_CACHE: OnceLock<Mutex<Option<BackgroundAssetSummary>>> = OnceLock::new();
 
@@ -270,6 +271,10 @@ struct DisplayMarkdownConfig {
     auto_detect: bool,
     render_mermaid: bool,
     max_render_chars: u64,
+    highlight_code: bool,
+    show_line_numbers: bool,
+    show_code_header: bool,
+    max_highlight_chars: u64,
 }
 
 impl Default for DisplayMarkdownConfig {
@@ -279,6 +284,10 @@ impl Default for DisplayMarkdownConfig {
             auto_detect: true,
             render_mermaid: true,
             max_render_chars: DEFAULT_MARKDOWN_RENDER_CHARS,
+            highlight_code: true,
+            show_line_numbers: true,
+            show_code_header: true,
+            max_highlight_chars: DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS,
         }
     }
 }
@@ -1743,6 +1752,10 @@ fn normalize_markdown_config(
         auto_detect: markdown.auto_detect,
         render_mermaid: markdown.render_mermaid,
         max_render_chars: max_render_chars.clamp(1_000, 2_000_000),
+        highlight_code: markdown.highlight_code,
+        show_line_numbers: markdown.show_line_numbers,
+        show_code_header: markdown.show_code_header,
+        max_highlight_chars: markdown.max_highlight_chars.clamp(500, 100_000),
     }
 }
 
@@ -4721,7 +4734,7 @@ fn normalize_notify_time(value: &str) -> String {
 
 fn normalize_result_display_mode(value: &str) -> String {
     match value.trim() {
-        "auto" | "card" | "list" | "table" | "raw" => value.trim().to_string(),
+        "auto" | "document" | "card" | "list" | "table" | "raw" => value.trim().to_string(),
         _ => "auto".to_string(),
     }
 }

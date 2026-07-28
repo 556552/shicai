@@ -75,6 +75,12 @@
   padding: 10px;
 }
 
+/* 连续阅读由结果区域统一纵向滚动，正文与代码块不再形成嵌套滚动层。 */
+.result-ambient-panel.result-document-mode > .ambient-content,
+.result-ambient-panel > .ambient-content:has(.mode-document) {
+  overflow-y: hidden;
+}
+
 .result-ambient-panel .result-header {
   margin: 0;
   padding: 6px 2px 8px;
@@ -148,6 +154,16 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .display-document-menu-anchor {
+    opacity: 0;
+    transition: opacity var(--apple-motion-fast) var(--apple-ease);
+  }
+
+  .result-document-item:hover .display-document-menu-anchor,
+  .result-document-item:focus-within .display-document-menu-anchor {
+    opacity: 1;
+  }
+
   .media-result-card .display-card-menu-anchor,
   .text-result-card .display-card-menu-anchor {
     opacity: 0;
@@ -506,6 +522,72 @@
   padding: 12px;
 }
 
+.media-result-grid.mode-document,
+.text-result-preview.mode-document .text-result-list {
+  --result-document-max-width: 760px;
+  display: block;
+  padding: 22px clamp(16px, 4vw, 34px) 48px;
+}
+
+.media-result-grid.mode-document.virtualized,
+.text-result-preview.mode-document.virtualized .text-result-list {
+  display: grid;
+  gap: 0;
+}
+
+.mode-document .result-virtual-row {
+  display: grid;
+}
+
+.result-document-item {
+  position: relative;
+  width: min(100%, var(--result-document-max-width));
+  min-width: 0;
+  margin-inline: auto;
+  padding: 0;
+  color: var(--apple-text);
+  background: transparent;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+.result-document-item + .result-document-item,
+.mode-document .result-virtual-row + .result-virtual-row {
+  margin-top: 34px;
+  padding-top: 34px;
+  border-top: 1px solid var(--apple-separator);
+}
+
+.display-document-menu-anchor {
+  min-height: 28px;
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+  color: var(--apple-text-secondary);
+}
+
+.display-document-menu-anchor .native-popover {
+  min-width: 148px;
+}
+
+.display-document-error {
+  padding: 14px 16px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.result-document-raw {
+  max-width: 100%;
+  margin: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  color: var(--apple-text);
+  font: 0.94rem/1.68 var(--apple-font);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .media-result-grid.virtualized,
 .text-result-preview.virtualized .text-result-list {
   position: relative;
@@ -594,6 +676,53 @@
   overflow-wrap: anywhere;
 }
 
+.mode-document .display-markdown {
+  max-height: none;
+  overflow: visible;
+  display: block;
+  font-size: 15px;
+  line-height: 1.62;
+  overflow-wrap: break-word;
+}
+
+.mode-document .display-markdown > * + * {
+  margin-top: 13px;
+}
+
+.mode-document .display-markdown h1,
+.mode-document .display-markdown h2,
+.mode-document .display-markdown h3,
+.mode-document .display-markdown h4 {
+  margin-top: 22px;
+  line-height: 1.36;
+  letter-spacing: -0.01em;
+}
+
+.mode-document .display-markdown h1 { font-size: 1.42em; }
+.mode-document .display-markdown h2 { font-size: 1.24em; }
+.mode-document .display-markdown h3 { font-size: 1.1em; }
+.mode-document .display-markdown h4 { font-size: 1em; }
+
+.mode-document .display-markdown p,
+.mode-document .display-markdown ul,
+.mode-document .display-markdown ol,
+.mode-document .display-markdown blockquote {
+  margin-top: 13px;
+}
+
+.mode-document .display-markdown ul,
+.mode-document .display-markdown ol {
+  padding-left: 23px;
+}
+
+.mode-document .display-markdown li + li {
+  margin-top: 6px;
+}
+
+.mode-document .display-markdown > :first-child {
+  margin-top: 0;
+}
+
 .display-markdown > * {
   margin: 0;
 }
@@ -664,6 +793,11 @@
   background: var(--apple-bg-elevated);
 }
 
+.mode-document .display-code-block {
+  margin: 15px 0;
+  border-radius: 8px;
+}
+
 .display-code-header {
   min-height: 34px;
   display: flex;
@@ -714,6 +848,16 @@
   overflow: auto;
   background: color-mix(in srgb, var(--apple-control), transparent 32%);
   scrollbar-gutter: stable;
+}
+
+.mode-document .display-code-body {
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.mode-document .display-code-block.without-lines .display-code-body {
+  grid-template-columns: minmax(100%, max-content);
 }
 
 .display-code-block.without-lines .display-code-body {

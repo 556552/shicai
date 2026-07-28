@@ -630,7 +630,8 @@
   }
 
   .media-result-card .display-card-menu-anchor,
-  .text-result-card .display-card-menu-anchor {
+  .text-result-card .display-card-menu-anchor,
+  .display-document-menu-anchor {
     opacity: 1;
   }
 

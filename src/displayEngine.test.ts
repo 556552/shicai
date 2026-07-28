@@ -4,6 +4,7 @@ import {
   buildDisplayItem,
   compareDisplayAlgorithms,
   displayCopyText,
+  displayModeLabel,
   normalizeDisplayConfig,
   resolveResultDisplayMode,
   shouldRenderMarkdownDisplay,
@@ -163,6 +164,14 @@ describe('display engine', () => {
   it('migrates only the legacy Markdown default to the long-form rendering budget', () => {
     expect(normalizeDisplayConfig({ version: 4, markdown: { maxRenderChars: 30000 } }).markdown.maxRenderChars).toBe(500000)
     expect(normalizeDisplayConfig({ version: 5, markdown: { maxRenderChars: 30000 } }).markdown.maxRenderChars).toBe(30000)
+    expect(normalizeDisplayConfig({
+      defaultMode: 'document',
+      markdown: { highlightCode: false, showLineNumbers: false, showCodeHeader: false, maxHighlightChars: 1200 },
+    })).toMatchObject({
+      defaultMode: 'document',
+      markdown: { highlightCode: false, showLineNumbers: false, showCodeHeader: false, maxHighlightChars: 1200 },
+    })
+    expect(displayModeLabel('document')).toBe('连续阅读')
   })
 
   it('keeps markdown and Mermaid renderers out of the eager result view graph', () => {
@@ -326,6 +335,17 @@ describe('display engine', () => {
       item(`复杂长文本 ${index} `.repeat(80)),
     )
     expect(resolveResultDisplayMode('auto', lowQuality)).toBe('raw')
+  })
+
+  it('uses continuous reading for a result set dominated by rich documents', () => {
+    const documents = [
+      item('# 实施结果\n\n- 保留原文\n- 支持链接'),
+      item('```text\nnew TextValue("项目部")\n```'),
+    ]
+
+    expect(documents.every((display) => display.preferredMode === 'reader')).toBe(true)
+    expect(resolveResultDisplayMode('auto', documents)).toBe('document')
+    expect(resolveResultDisplayMode('card', documents)).toBe('card')
   })
 
   it('summarizes display quality for regression gates and observability', () => {

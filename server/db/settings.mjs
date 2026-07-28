@@ -28,7 +28,7 @@ export const DEFAULT_SETTINGS = {
   quoteSpotlightUpdatedAt: null,
 }
 
-export const RESULT_DISPLAY_MODES = new Set(['auto', 'card', 'list', 'table', 'raw'])
+export const RESULT_DISPLAY_MODES = new Set(['auto', 'document', 'card', 'list', 'table', 'raw'])
 export const RESULT_DENSITIES = new Set(['comfortable', 'standard', 'compact', 'presentation'])
 export const THEME_MODES = new Set(['system', 'light', 'dark'])
 const MEMORY_PAUSE_STATES = new Set(['learning', 'review', 'relearning', 'leech'])

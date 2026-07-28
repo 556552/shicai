@@ -1616,6 +1616,8 @@
 
 .result-fullscreen .media-result-grid.fullscreen.mode-reader,
 .result-fullscreen .text-result-preview.fullscreen.mode-reader .text-result-list,
+.result-fullscreen .media-result-grid.fullscreen.mode-document,
+.result-fullscreen .text-result-preview.fullscreen.mode-document .text-result-list,
 .result-fullscreen .media-result-grid.fullscreen.mode-list,
 .result-fullscreen .text-result-preview.fullscreen.mode-list .text-result-list {
   width: min(820px, 100%);

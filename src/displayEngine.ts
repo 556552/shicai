@@ -8,8 +8,9 @@ export const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS = 20000
 const DISPLAY_REGEX_MAX_PATTERN_CHARS = 240
 const DISPLAY_REGEX_MAX_INPUT_CHARS = 12000
 const DISPLAY_ANALYSIS_MAX_CHARS = 200000
+const DOCUMENT_AUTO_MODE_RATIO = 0.6
 
-export type ResultDisplayMode = 'auto' | 'card' | 'list' | 'table' | 'raw'
+export type ResultDisplayMode = 'auto' | 'document' | 'card' | 'list' | 'table' | 'raw'
 export type ResultItemDisplayMode = Exclude<ResultDisplayMode, 'auto'> | 'reader'
 export type DisplayLayoutHint = 'compact' | 'balanced' | 'wide' | 'reader' | 'table' | 'media' | 'raw'
 export type DisplayRiskFlag =
@@ -129,7 +130,7 @@ export type DisplayQuality = {
   lowStructureConfidence: boolean
   importantTextClipped: boolean
   reasons: string[]
-  recommendedFallback?: Exclude<ResultDisplayMode, 'auto' | 'card'>
+  recommendedFallback?: Exclude<ResultDisplayMode, 'auto' | 'card' | 'document'>
 }
 
 export type DisplayRuleHit = {
@@ -566,6 +567,10 @@ export function resolveResultDisplayMode(
   if (mode !== 'auto') return mode
   if (!sourceItems.length) return 'card'
 
+  const documentCount = sourceItems.filter((item) =>
+    item.preferredMode === 'reader' && (item.kind === 'code' || item.rawText.includes('\n')),
+  ).length
+  if (documentCount >= Math.max(1, Math.ceil(sourceItems.length * DOCUMENT_AUTO_MODE_RATIO))) return 'document'
   const lowQualityCount = sourceItems.filter((item) => item.quality.score < 60).length
   if (lowQualityCount >= Math.max(3, sourceItems.length * 0.35)) return 'raw'
   if (safeTotalCount >= 1000) return 'list'
@@ -779,6 +784,7 @@ export function displayCopyText(item: DisplayItem, config?: MaterialGroupDisplay
 
 export function displayModeLabel(mode: ResultDisplayMode) {
   if (mode === 'auto') return '自动'
+  if (mode === 'document') return '连续阅读'
   if (mode === 'card') return '卡片'
   if (mode === 'list') return '清单'
   if (mode === 'table') return '表格'
@@ -829,7 +835,7 @@ function normalizeDisplayConfigInternal(
 }
 
 function isResultDisplayMode(value: unknown): value is ResultDisplayMode {
-  return value === 'auto' || value === 'card' || value === 'list' || value === 'table' || value === 'raw'
+  return value === 'auto' || value === 'document' || value === 'card' || value === 'list' || value === 'table' || value === 'raw'
 }
 
 function isResultItemDisplayMode(value: unknown): value is ResultItemDisplayMode {

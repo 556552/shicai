@@ -6838,7 +6838,7 @@ function App() {
                 </section>
               ) : null}
               <AmbientSurface
-                className="result-ambient-panel"
+                className={`result-ambient-panel ${resultDisplayMode === 'document' ? 'result-document-mode' : ''}`}
                 data-testid="generation-results"
                 visual={activeAmbientVisual}
                 intensity={resultText ? 'focus' : 'quiet'}
