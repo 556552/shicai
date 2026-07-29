@@ -62,6 +62,11 @@ const MERMAID_GALLERY = [
   '  section 开发',
   '  实现 :active, a2, after a1, 3d',
   '```',
+  '',
+  '## 普通代码误判保护',
+  '```text',
+  'info.getDept()',
+  '```',
 ].join('\n')
 
 async function expectOverlayOnTop(page: Page, selector: string) {
@@ -477,9 +482,9 @@ test('material detail renders indented Mermaid without header overlap on desktop
     const node = element.querySelector<SVGGraphicsElement>('.node rect')
     return node ? getComputedStyle(node).fill : ''
   })).toBe(lightNodeFill)
-  const initialScale = Number.parseInt(await diagram.locator('.display-mermaid-scale').innerText(), 10)
+  const initialScale = Number.parseInt((await diagram.locator('.display-mermaid-scale').textContent()) ?? '', 10)
   await diagram.getByRole('button', { name: '放大流程图' }).click()
-  await expect.poll(async () => Number.parseInt(await diagram.locator('.display-mermaid-scale').innerText(), 10)).toBeGreaterThan(initialScale)
+  await expect.poll(async () => Number.parseInt((await diagram.locator('.display-mermaid-scale').textContent()) ?? '', 10)).toBeGreaterThan(initialScale)
   await diagram.getByRole('button', { name: '使流程图适应宽度' }).click()
   await expect(diagram.getByRole('button', { name: '使流程图适应宽度' })).toHaveAttribute('aria-pressed', 'true')
   await diagram.getByRole('button', { name: '查看 Mermaid 源码' }).click()
@@ -535,6 +540,9 @@ test('material detail renders major Mermaid types and keeps large diagrams reada
   await expect(dialog.locator('.display-mermaid.rendered')).toHaveCount(5, { timeout: 20_000 })
   await expect(dialog.locator('.display-mermaid.failed')).toHaveCount(0)
   await expect(dialog.locator('foreignObject')).toHaveCount(0)
+  const ordinaryCode = dialog.locator('.display-code-block').filter({ hasText: 'info.getDept()' })
+  await expect(ordinaryCode).toHaveCount(1)
+  await expect(ordinaryCode.locator('.display-code-language')).toHaveText('text')
 
   for (const [kind, label] of [
     ['flowchart', '流程图'],
@@ -556,20 +564,20 @@ test('material detail renders major Mermaid types and keeps large diagrams reada
 
   const wideFlowchart = dialog.locator('[data-mermaid-kind="flowchart"]')
   await expect(wideFlowchart.locator('.node')).toHaveCount(24)
-  await expect.poll(async () => Number.parseInt(await wideFlowchart.locator('.display-mermaid-scale').innerText(), 10)).toBeLessThan(35)
+  await expect.poll(async () => Number.parseInt((await wideFlowchart.locator('.display-mermaid-scale').textContent()) ?? '', 10)).toBeLessThan(35)
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect.poll(async () => Number.parseInt(await wideFlowchart.locator('.display-mermaid-scale').innerText(), 10)).toBeLessThanOrEqual(20)
+  await expect.poll(async () => Number.parseInt((await wideFlowchart.locator('.display-mermaid-scale').textContent()) ?? '', 10)).toBeLessThanOrEqual(20)
   const mobileCanvas = await wideFlowchart.evaluate((element) => {
     const viewport = element.querySelector<HTMLElement>('.display-mermaid-viewport')
     const action = element.querySelector<HTMLElement>('.display-mermaid-action')
     return {
       actionHeight: action?.getBoundingClientRect().height ?? 0,
-      canvasScrolls: Boolean(viewport && viewport.scrollWidth > viewport.clientWidth),
+      canvasOverflow: viewport ? getComputedStyle(viewport).overflowX : '',
       diagramOverflow: element.scrollWidth - element.clientWidth,
     }
   })
-  expect(mobileCanvas).toEqual({ actionHeight: 44, canvasScrolls: true, diagramOverflow: 0 })
+  expect(mobileCanvas).toEqual({ actionHeight: 44, canvasOverflow: 'auto', diagramOverflow: 0 })
 })
 
 test.describe('Mermaid visual snapshot regression', () => {

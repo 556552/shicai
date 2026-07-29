@@ -12,7 +12,7 @@ import type { Plugin } from 'unified'
 import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
-import { hasMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters } from './markdownUtils'
+import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters } from './markdownUtils'
 import { NativeButton } from './ui/NativeButton'
 
 type MarkdownDisplayProps = {
@@ -269,8 +269,16 @@ function MermaidDiagramReader({
   useEffect(() => {
     if (!autoFit || !dimensions || !viewportRef.current) return
     const viewport = viewportRef.current
-    const fit = () => setScale(fitMermaidScale(viewport.clientWidth, dimensions.width))
-    const frame = window.requestAnimationFrame(fit)
+    let frame = 0
+    // WebKit 会在 ResizeObserver 回调内同步改尺寸时报告循环更新，统一延后到下一帧并跳过相同值。
+    const fit = () => {
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(() => {
+        const nextScale = fitMermaidScale(viewport.clientWidth, dimensions.width)
+        setScale((current) => current === nextScale ? current : nextScale)
+      })
+    }
+    fit()
     if (typeof ResizeObserver === 'undefined') {
       window.addEventListener('resize', fit)
       return () => {
@@ -563,12 +571,12 @@ function normalizeMermaidAstCode(
   if (depth >= MERMAID_MARKDOWN_MAX_DEPTH || !MERMAID_WRAPPER_LANGUAGES.has(language)) return null
 
   const wrappedSource = node.value.replace(/^\uFEFF/, '')
-  if (isStandaloneMermaidSource(wrappedSource)) {
+  if (!language && isStandaloneMermaidSource(wrappedSource)) {
     node.lang = 'mermaid'
     node.value = normalizeMermaidSource(wrappedSource)
     return [node]
   }
-  if (!hasMermaidSignal(wrappedSource)) return null
+  if (!hasFencedMermaidSignal(wrappedSource)) return null
 
   const nested = parse(wrappedSource)
   normalizeMermaidAstParent(nested, parse, depth + 1)

@@ -152,7 +152,25 @@ describe('display engine', () => {
     expect(isStandaloneMermaidSource(mermaid)).toBe(true)
     expect(hasMermaidSignal('~~~mmd\nkanban\n  todo[待处理]\n~~~')).toBe(true)
     expect(isStandaloneMermaidSource('architecture-beta\n  service db(database)[数据库]')).toBe(true)
+    expect(isStandaloneMermaidSource('info')).toBe(true)
+    expect(isStandaloneMermaidSource('sequenceDiagram;A->>B: 请求')).toBe(true)
+    expect(isStandaloneMermaidSource('ishikawa-beta\n  root((问题))')).toBe(true)
+    expect(isStandaloneMermaidSource('swimlane-beta\n  lane User')).toBe(true)
+    expect(isStandaloneMermaidSource('treeView-beta\n  root')).toBe(true)
     expect(hasMermaidSignal('graph paper summary')).toBe(false)
+    for (const code of [
+      'info.getDept()',
+      'info = getInfo()',
+      'sequenceDiagram.getValue()',
+      'classDiagram::build()',
+      'stateDiagram-v2.reset()',
+      'erDiagram[0]',
+      'gantt()',
+      'C4Context.builder()',
+    ]) {
+      expect(hasMermaidSignal(code)).toBe(false)
+      expect(isStandaloneMermaidSource(code)).toBe(false)
+    }
   })
 
   it('routes math-only content and rich Markdown through the shared renderer', () => {

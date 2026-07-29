@@ -128,6 +128,27 @@ describe('MarkdownDisplay', () => {
     expect(html).not.toContain('display-code-language">text')
   })
 
+  it('keeps Mermaid-like application code inside explicit text blocks', () => {
+    for (const code of [
+      'info',
+      'info.getDept()',
+      'info = getInfo()',
+      'sequenceDiagram',
+      'sequenceDiagram.getValue()',
+      'classDiagram::build()',
+      'stateDiagram-v2.reset()',
+      'erDiagram[0]',
+    ]) {
+      const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+        source: `\`\`\`text\n${code}\n\`\`\``,
+        config: { renderMermaid: true, highlightCode: false },
+      }))
+      expect(html).not.toContain('display-mermaid')
+      expect(html).toContain('display-code-language">text')
+      expect(html).toContain(code)
+    }
+  })
+
   it('labels major Mermaid diagram types with specific accessible names', () => {
     const diagrams = [
       ['flowchart TD\nA --> B', 'flowchart', '流程图'],

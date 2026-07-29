@@ -777,9 +777,17 @@ function useResultGridColumns(
     }
     update()
     if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(update)
+    let frame = 0
+    // 宽度观察回调只安排下一帧计算，避免 WebKit 在响应式布局切换时报告 ResizeObserver 循环。
+    const observer = new ResizeObserver(() => {
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(update)
+    })
     observer.observe(container)
-    return () => observer.disconnect()
+    return () => {
+      window.cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
   }, [container, density, fullscreen, mode])
 
   return [setContainer, columns] as const

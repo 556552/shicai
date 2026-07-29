@@ -1,20 +1,27 @@
 const MERMAID_KEYWORD_PATTERN =
-  '(?:(?:flowchart|graph)\\s+(?:TB|TD|BT|RL|LR)|flowchart-elk|sequenceDiagram|classDiagram(?:-v2)?|stateDiagram(?:-v2)?|erDiagram|journey|gantt|pie|mindmap|timeline|gitGraph|requirementDiagram|quadrantChart|xychart(?:-beta)?|sankey(?:-beta)?|block(?:-beta)?|packet-beta|architecture-beta|radar-beta|treemap-beta|kanban|swimlane|treeView|C4(?:Context|Container|Component|Dynamic|Deployment)|info)'
+  '(?:(?:flowchart|graph)\\s+(?:TB|TD|BT|RL|LR)|flowchart-elk|sequenceDiagram|classDiagram(?:-v2)?|stateDiagram(?:-v2)?|erDiagram|journey|gantt|pie|mindmap|timeline|gitGraph|requirementDiagram|quadrantChart|xychart(?:-beta)?|sankey(?:-beta)?|block(?:-beta)?|packet-beta|architecture-beta|radar-beta|treemap-beta|kanban|swimlane-beta|treeView-beta|C4(?:Context|Container|Component|Dynamic|Deployment)|eventmodeling|ishikawa(?:-beta)?|venn-beta|wardley-beta|cynefin-beta|railroad(?:-(?:ebnf|abnf|peg))?-beta|info(?=[ \\t]*(?:\\r?\\n|$)))'
 const MERMAID_LEADING_COMMENT_PATTERN = '(?:\\s*(?:%%[^\\n]*)?\\n)*\\s*'
+// Mermaid 自身的类型探测只检查前缀；这里额外排除成员访问和常见代码运算符，避免把变量名当成图表声明。
+const MERMAID_DECLARATION_BOUNDARY_PATTERN =
+  '(?=[\\s;]|$)(?![ \\t]*(?:[.$=()\\[\\]{}:+*/%!?&|<>]|->|=>))'
 
 const FENCED_MERMAID_PATTERN = /(?:`{3,}|~{3,})[ \t]*(?:mermaid|mmd)\b/i
 const MERMAID_BLOCK_PATTERN = new RegExp(
-  `(^|\\n)${MERMAID_LEADING_COMMENT_PATTERN}${MERMAID_KEYWORD_PATTERN}\\b`,
+  `(^|\\n)${MERMAID_LEADING_COMMENT_PATTERN}${MERMAID_KEYWORD_PATTERN}${MERMAID_DECLARATION_BOUNDARY_PATTERN}`,
   'i',
 )
 const STANDALONE_MERMAID_PATTERN = new RegExp(
-  `^${MERMAID_LEADING_COMMENT_PATTERN}${MERMAID_KEYWORD_PATTERN}\\b`,
+  `^${MERMAID_LEADING_COMMENT_PATTERN}${MERMAID_KEYWORD_PATTERN}${MERMAID_DECLARATION_BOUNDARY_PATTERN}`,
   'i',
 )
 
+export function hasFencedMermaidSignal(text: string) {
+  return FENCED_MERMAID_PATTERN.test(String(text ?? ''))
+}
+
 export function hasMermaidSignal(text: string) {
   const source = String(text ?? '')
-  return FENCED_MERMAID_PATTERN.test(source) || MERMAID_BLOCK_PATTERN.test(source)
+  return hasFencedMermaidSignal(source) || MERMAID_BLOCK_PATTERN.test(source)
 }
 
 export function isStandaloneMermaidSource(text: string) {
