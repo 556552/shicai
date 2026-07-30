@@ -122,6 +122,23 @@
   box-shadow: var(--apple-functional-glass-shadow);
 }
 
+.display-mermaid.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: var(--apple-z-viewer);
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  border-radius: 0;
+  background: var(--apple-bg-elevated);
+  box-shadow: none;
+}
+
 .display-mermaid-header {
   position: relative;
   z-index: 1;
@@ -298,6 +315,49 @@
   rx: var(--apple-radius-panel);
   ry: var(--apple-radius-panel);
   stroke-dasharray: 4 4;
+}
+
+/*
+ * DOMPurify 会移除 Mermaid 的内联 style；时序图依赖其中的字体和 text-anchor。
+ * 在受控样式表中恢复同一组排版参数，保证布局测量与最终 SVG 展示完全一致。
+ */
+.display-mermaid[data-mermaid-kind='sequence'] .display-mermaid-svg svg text {
+  font-family: var(--apple-font);
+  font-size: 15px;
+  font-weight: var(--apple-weight-medium);
+}
+
+.display-mermaid[data-mermaid-kind='sequence'] .display-mermaid-svg svg text.actor.actor-box {
+  text-anchor: middle;
+}
+
+.display-mermaid[data-mermaid-kind='sequence'] .display-mermaid-svg svg rect.actor {
+  rx: var(--apple-radius-control);
+  ry: var(--apple-radius-control);
+}
+
+.display-mermaid.is-fullscreen .display-mermaid-header {
+  flex: 0 0 auto;
+  padding-top: max(var(--apple-space-2), env(safe-area-inset-top));
+  padding-right: max(var(--apple-space-3), env(safe-area-inset-right));
+  padding-left: max(var(--apple-space-4), env(safe-area-inset-left));
+}
+
+.display-mermaid.is-fullscreen .display-mermaid-viewport,
+.display-mermaid.is-fullscreen .display-mermaid-loading,
+.display-mermaid.is-fullscreen .display-mermaid-source {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+.display-mermaid.is-fullscreen .display-mermaid-scroll-content {
+  min-height: 100%;
+  padding:
+    max(24px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
 }
 
 .display-mermaid-source {

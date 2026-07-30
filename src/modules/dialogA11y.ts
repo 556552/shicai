@@ -12,6 +12,7 @@ export const DEFAULT_DIALOG_ROOT_SELECTORS = [
   '.quote-manager-overlay',
   '.memory-study-overlay',
   '.image-viewer-overlay',
+  '[data-mermaid-fullscreen]',
   '.result-fullscreen',
   '.background-library-backdrop',
   '.system-settings-overlay',
@@ -65,6 +66,8 @@ export function useDialogA11y({
 
     const handleDialogKeyDown = (event: KeyboardEvent) => {
       if (!document.contains(root)) return
+      // 中文注释：局部全屏等嵌套弹层出现后，宿主弹层不再处理 Escape 与 Tab。
+      if (findTopDialogRoot(rootSelectors) !== root) return
       // A nested menu is a temporary focus scope and handles Escape/Tab itself.
       if (event.target instanceof Element && event.target.closest('.native-context-menu')) return
 

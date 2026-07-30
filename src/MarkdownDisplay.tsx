@@ -1,5 +1,5 @@
-import { Code2, Minus, Network, Plus, Scan } from 'lucide-react'
-import { Children, isValidElement, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Code2, Minimize2, Minus, Network, Plus, Scan, StretchHorizontal } from 'lucide-react'
+import { Children, isValidElement, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
@@ -13,6 +13,8 @@ import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
 import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters } from './markdownUtils'
+import { useDialogA11y } from './modules/dialogA11y'
+import { DialogPortal } from './ui/DialogPortal'
 import { NativeButton } from './ui/NativeButton'
 
 type MarkdownDisplayProps = {
@@ -44,7 +46,16 @@ const MERMAID_RENDER_CONFIG = {
     rankSpacing: 44,
     useMaxWidth: false,
   },
-  sequence: { useMaxWidth: false },
+  sequence: {
+    useMaxWidth: false,
+    actorFontSize: 15,
+    actorFontWeight: 500,
+    noteFontSize: 15,
+    noteFontWeight: 500,
+    messageFontSize: 15,
+    messageFontWeight: 500,
+    wrapPadding: 12,
+  },
   gantt: { useMaxWidth: false },
 }
 const MERMAID_ZOOM_MIN = 0.35
@@ -217,7 +228,20 @@ function MermaidDiagramReader({
   const [scale, setScale] = useState(1)
   const [autoFit, setAutoFit] = useState(true)
   const [showSource, setShowSource] = useState(false)
+  const [fullscreen, setFullscreen] = useState(false)
+  const fullscreenButtonRef = useRef<HTMLButtonElement | null>(null)
+  const restoreFullscreenFocusRef = useRef(false)
   const activeState = state
+  const closeFullscreen = useCallback(() => {
+    restoreFullscreenFocusRef.current = true
+    setFullscreen(false)
+  }, [])
+
+  useDialogA11y({
+    active: fullscreen,
+    activeKey: `mermaid-fullscreen:${renderKey}`,
+    onEscape: closeFullscreen,
+  })
 
   useEffect(() => {
     if (!canRenderMermaid) return
@@ -254,7 +278,7 @@ function MermaidDiagramReader({
       setDimensions(measured)
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [activeState.status, activeState.svg, showSource])
+  }, [activeState.status, activeState.svg, fullscreen, showSource])
 
   useEffect(() => {
     if (activeState.status !== 'rendered' || !hostRef.current) return
@@ -264,7 +288,7 @@ function MermaidDiagramReader({
     svg.setAttribute('focusable', 'false')
     svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
     svg.setAttribute('role', 'img')
-  }, [activeState.status, activeState.svg, diagramMeta.label, dimensions, scale, showSource])
+  }, [activeState.status, activeState.svg, diagramMeta.label, dimensions, fullscreen, scale, showSource])
 
   useEffect(() => {
     if (!autoFit || !dimensions || !viewportRef.current) return
@@ -292,7 +316,16 @@ function MermaidDiagramReader({
       window.cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [autoFit, dimensions])
+  }, [autoFit, dimensions, fullscreen])
+
+  useEffect(() => {
+    if (fullscreen || !restoreFullscreenFocusRef.current) return
+    const frame = window.requestAnimationFrame(() => {
+      fullscreenButtonRef.current?.focus({ preventScroll: true })
+      restoreFullscreenFocusRef.current = false
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [fullscreen])
 
   const updateScale = (offset: number) => {
     setAutoFit(false)
@@ -368,7 +401,17 @@ function MermaidDiagramReader({
             disabled={showSource}
             onClick={fitDiagram}
           >
-            <Scan size={15} aria-hidden="true" />
+            <StretchHorizontal size={15} aria-hidden="true" />
+          </NativeButton>
+          <NativeButton
+            ref={fullscreenButtonRef}
+            className="native-icon-action compact display-mermaid-action"
+            aria-label={fullscreen ? `退出${diagramMeta.label}全屏` : `全屏查看${diagramMeta.label}`}
+            aria-pressed={fullscreen}
+            title={fullscreen ? '退出全屏（Esc）' : '全屏查看'}
+            onClick={fullscreen ? closeFullscreen : () => setFullscreen(true)}
+          >
+            {fullscreen ? <Minimize2 size={15} aria-hidden="true" /> : <Scan size={15} aria-hidden="true" />}
           </NativeButton>
         </div>
       ) : null}
@@ -399,8 +442,15 @@ function MermaidDiagramReader({
     )
   }
 
-  return (
-    <figure className={`display-mermaid ${activeState.status}`} data-mermaid-kind={diagramMeta.kind}>
+  const diagram = (
+    <figure
+      className={`display-mermaid ${activeState.status}${fullscreen ? ' is-fullscreen' : ''}`}
+      data-mermaid-kind={diagramMeta.kind}
+      data-mermaid-fullscreen={fullscreen ? '' : undefined}
+      role={fullscreen ? 'dialog' : undefined}
+      aria-label={fullscreen ? `${diagramMeta.label}全屏预览` : undefined}
+      aria-modal={fullscreen ? true : undefined}
+    >
       {header}
       {activeState.status === 'rendering' ? (
         <div className="display-mermaid-loading" role="status" aria-live="polite">
@@ -428,6 +478,7 @@ function MermaidDiagramReader({
       )}
     </figure>
   )
+  return fullscreen ? <DialogPortal>{diagram}</DialogPortal> : diagram
 }
 
 function normalizeNestedMarkdownFences(text: string) {
@@ -637,10 +688,19 @@ async function renderMermaidSvg(id: string, source: string, theme: MermaidTheme)
     import('mermaid'),
     import('dompurify'),
   ])
+  const themeVariables = mermaidThemeVariables(theme)
   mermaid.initialize({
     ...MERMAID_RENDER_CONFIG,
+    fontFamily: themeVariables.fontFamily,
+    fontSize: 15,
     theme: 'base',
-    themeVariables: mermaidThemeVariables(theme),
+    themeVariables,
+    sequence: {
+      ...MERMAID_RENDER_CONFIG.sequence,
+      actorFontFamily: themeVariables.fontFamily,
+      messageFontFamily: themeVariables.fontFamily,
+      noteFontFamily: themeVariables.fontFamily,
+    },
   })
   const result = await mermaid.render(id, source)
   return DOMPurify.sanitize(result.svg, {

@@ -29,9 +29,13 @@ const MERMAID_GALLERY = [
   '```mermaid',
   'sequenceDiagram',
   '  participant U as 用户',
-  '  participant S as 系统',
-  '  U->>S: 提交请求',
-  '  S-->>U: 返回结果',
+  '  participant C as 重新分配协调器',
+  '  participant L as 消防资源列表接口',
+  '  participant S as 资源扩展服务',
+  '  U->>C: 提交重新分配请求',
+  '  C->>L: 查询可用资源列表',
+  '  L->>S: 同步资源',
+  '  S-->>U: 返回处理结果',
   '```',
   '',
   '## 类图',
@@ -561,6 +565,49 @@ test('material detail renders major Mermaid types and keeps large diagrams reada
     })
     expect(svgSemantics).toEqual({ label, role: 'img' })
   }
+
+  const sequenceDiagram = dialog.locator('[data-mermaid-kind="sequence"]')
+  const actorAlignment = await sequenceDiagram.evaluate((element) =>
+    Array.from(element.querySelectorAll<SVGGElement>('g[data-et="participant"]')).map((actor) => {
+      const rect = actor.querySelector<SVGGraphicsElement>('rect.actor')
+      const text = actor.querySelector<SVGGraphicsElement>('text.actor.actor-box')
+      if (!rect || !text) return { centered: false, contained: false }
+      const rectBounds = rect.getBoundingClientRect()
+      const textBounds = text.getBoundingClientRect()
+      return {
+        centered: Math.abs(
+          (rectBounds.left + rectBounds.right) / 2 - (textBounds.left + textBounds.right) / 2,
+        ) <= 1,
+        contained: textBounds.left >= rectBounds.left - 1 && textBounds.right <= rectBounds.right + 1,
+      }
+    }),
+  )
+  expect(actorAlignment.length).toBeGreaterThan(0)
+  expect(actorAlignment.every(({ centered, contained }) => centered && contained)).toBe(true)
+
+  await sequenceDiagram.getByRole('button', { name: '全屏查看时序图' }).click()
+  const fullscreenDiagram = page.locator('[data-mermaid-fullscreen]')
+  await expect(fullscreenDiagram).toBeVisible()
+  const fullscreenLayout = await fullscreenDiagram.evaluate((element) => {
+    const bounds = element.getBoundingClientRect()
+    const viewport = element.querySelector<HTMLElement>('.display-mermaid-viewport')
+    return {
+      coversViewport: bounds.left <= 0 && bounds.top <= 0 &&
+        bounds.right >= window.innerWidth && bounds.bottom >= window.innerHeight,
+      maxHeight: viewport ? getComputedStyle(viewport).maxHeight : '',
+      portaled: element.parentElement === document.body,
+    }
+  })
+  expect(fullscreenLayout).toEqual({ coversViewport: true, maxHeight: 'none', portaled: true })
+  await fullscreenDiagram.getByRole('button', { name: '退出时序图全屏' }).click()
+  await expect(page.locator('[data-mermaid-fullscreen]')).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+
+  await sequenceDiagram.getByRole('button', { name: '全屏查看时序图' }).click()
+  await expect(page.locator('[data-mermaid-fullscreen]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-mermaid-fullscreen]')).toHaveCount(0)
+  await expect(dialog).toBeVisible()
 
   const wideFlowchart = dialog.locator('[data-mermaid-kind="flowchart"]')
   await expect(wideFlowchart.locator('.node')).toHaveCount(24)
