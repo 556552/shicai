@@ -8,6 +8,7 @@ import {
   feedbackSummary,
   generationFollowUpAt,
   isFeedbackLoopDue,
+  mergeFeedbackStates,
   latestFeedbackCheckIns,
   normalizeFeedbackState,
   pendingFeedbackLoops,
@@ -59,6 +60,33 @@ describe('feedback system', () => {
     expect(normalized.settings.enabled).toBe(false)
     expect(normalized.settings.retentionDays).toBe(30)
     expect(normalized.events.map((item) => item.id)).toEqual(['valid'])
+  })
+
+  it('merges immutable local and remote events without losing offline feedback', () => {
+    const local = state([event('local', 'reflection', 'partial')])
+    local.settings.enabled = false
+    const remote = state([event('remote', 'outcome', 'generated', { loopId: 'loop:remote' })])
+
+    const merged = mergeFeedbackStates(local, remote, true, NOW)
+    expect(new Set(merged.events.map((item) => item.id))).toEqual(new Set(['local', 'remote']))
+    expect(merged.settings.enabled).toBe(true)
+    expect(mergeFeedbackStates(local, remote, false, NOW).settings.enabled).toBe(false)
+  })
+
+  it('keeps restored remote events but fences local events older than a clear operation', () => {
+    const local = state([
+      event('local-before-clear', 'reflection', 'partial', { createdAt: '2026-07-30T07:00:00.000Z' }),
+      event('local-after-clear', 'reflection', 'achieved', { createdAt: '2026-07-30T09:00:00.000Z' }),
+    ])
+    const remote = {
+      ...state([event('restored-remote', 'reflection', 'achieved', {
+        createdAt: '2026-07-20T08:00:00.000Z',
+      })]),
+      clearedAt: NOW.toISOString(),
+    }
+
+    const merged = mergeFeedbackStates(local, remote, true, new Date('2026-07-30T10:00:00.000Z'))
+    expect(merged.events.map((item) => item.id)).toEqual(['restored-remote', 'local-after-clear'])
   })
 
   it('keeps adopted results pending until a real outcome is recorded', () => {

@@ -342,6 +342,29 @@ export function normalizeFeedbackState(value: unknown, now = new Date()): Feedba
   return { events, settings, version: 1 }
 }
 
+/** 中文注释：反馈事件以不可变 ID 合并，因此离线设备重连时不需要覆盖另一端已经完成的闭环。 */
+export function mergeFeedbackStates(
+  local: FeedbackState,
+  remote: FeedbackState & { clearedAt?: string | null },
+  remoteSettingsConfigured: boolean,
+  now = new Date(),
+): FeedbackState {
+  const byId = new Map<string, FeedbackEvent>()
+  const clearedAt = Date.parse(remote.clearedAt ?? '')
+  const localEvents = Number.isFinite(clearedAt)
+    ? local.events.filter((event) => Date.parse(event.createdAt) > clearedAt)
+    : local.events
+  ;[...remote.events, ...localEvents].forEach((event) => {
+    const current = byId.get(event.id)
+    if (!current || Date.parse(event.createdAt) >= Date.parse(current.createdAt)) byId.set(event.id, event)
+  })
+  return normalizeFeedbackState({
+    events: [...byId.values()],
+    settings: remoteSettingsConfigured ? remote.settings : local.settings,
+    version: 1,
+  }, now)
+}
+
 export function readFeedbackState(storage?: Pick<Storage, 'getItem'>, now = new Date()): FeedbackState {
   if (!storage) return normalizeFeedbackState(null, now)
   try {

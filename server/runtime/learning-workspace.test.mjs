@@ -53,6 +53,9 @@ test('learning workspace resumes sessions and derives actionable progress', asyn
     })
     assert.equal(advanced.session.currentStep, 1)
     assert.equal(advanced.overview.stats.weakErrors[0].errorType, 'concept')
+    assert.equal(advanced.overview.skillStates[0].sourceTitle, '测试概念')
+    assert.equal(advanced.overview.skillStates[0].attemptCount, 1)
+    assert.match(advanced.overview.skillStates[0].recommendation, /无提示回忆/)
 
     const completed = await repository.advance_learning_session({
       sessionId: started.session.id,
@@ -98,6 +101,10 @@ test('learning workspace resumes sessions and derives actionable progress', asyn
       [started.session.id],
     )
     assert.equal(Number(reviewedSession[0][0].reviewed_by_session_id), review.session.id)
+
+    const abandonedReview = await repository.abandon_learning_session({ sessionId: review.session.id })
+    assert.equal(abandonedReview.changed, true)
+    assert.equal(abandonedReview.overview.dueReviews[0].id, started.session.id)
   } finally {
     await connection.end()
   }

@@ -15,6 +15,16 @@ export function jsonText(value) {
   return JSON.stringify(value)
 }
 
+export function parseJsonArray(value) {
+  if (!value) return []
+  try {
+    const parsed = typeof value === 'string' || Buffer.isBuffer(value) ? JSON.parse(value.toString()) : value
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
 export function parseJsonStringArray(value) {
   if (!value) return []
   try {

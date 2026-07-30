@@ -12,7 +12,7 @@ import {
 } from '../db/settings.mjs'
 import { generateRandomSelection } from '../random-engine.mjs'
 import { errorMessage } from '../utils/errors.mjs'
-import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
+import { jsonText, parseJsonArray, parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { nonEmptyName, optionalLabel, parseLines, uniqueGroupName } from '../utils/names.mjs'
 import { boundedPositiveInteger, formatBytes, numberOrZero, safeNumber } from '../utils/numbers.mjs'
 import { allowedValue, normalizedBackupDateTime, objectOrEmpty } from '../utils/validation.mjs'
@@ -1003,6 +1003,38 @@ async function collectBackupData(conn, options = {}) {
     WHERE h.deleted_at IS NULL
     ORDER BY l.id ASC
   `)
+  const [learningSessionRows] = await conn.query(`
+    SELECT id, method_id, method_version, source_type, source_id, source_title, goal,
+      duration_minutes, status, current_step, steps_json,
+      DATE_FORMAT(started_at, '%Y-%m-%d %H:%i:%s') AS started_at,
+      DATE_FORMAT(completed_at, '%Y-%m-%d %H:%i:%s') AS completed_at,
+      DATE_FORMAT(next_review_at, '%Y-%m-%d %H:%i:%s') AS next_review_at,
+      review_interval_days, reviewed_by_session_id,
+      DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM learning_sessions
+    ORDER BY id ASC
+  `)
+  const [learningAttemptRows] = await conn.query(`
+    SELECT id, session_id, step_key, action_type, object_type, object_id, response_text,
+      score, confidence, used_hint, error_type, duration_ms, feedback_json,
+      DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+    FROM learning_attempts
+    ORDER BY id ASC
+  `)
+  const [feedbackPreferenceRows] = await conn.query(`
+    SELECT enabled, prompt_after_generation, capture_system_notices, retention_days,
+      DATE_FORMAT(events_cleared_at, '%Y-%m-%d %H:%i:%s') AS events_cleared_at
+    FROM feedback_preferences
+    WHERE id = 1
+    LIMIT 1
+  `)
+  const [feedbackEventRows] = await conn.query(`
+    SELECT event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json,
+      DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+    FROM feedback_events
+    ORDER BY id ASC
+  `)
   const presets = await loadPresets(conn)
   const [smartViewRows] = await conn.query(
     'SELECT id, name, description, rule_json, created_at, updated_at FROM smart_views ORDER BY id ASC',
@@ -1411,9 +1443,84 @@ async function collectBackupData(conn, options = {}) {
       updatedAt: view.updated_at,
     }
   })
-
+  const learningSessionBackupIdById = new Map(
+    learningSessionRows.map((session) => [Number(session.id), `learning-session-${session.id}`]),
+  )
+  const sourceBackupId = (sourceType, sourceId) => {
+    if (sourceId === null || sourceId === undefined) return null
+    if (sourceType === 'material' || sourceType === 'reading') return itemIdToBackupId.get(Number(sourceId)) ?? null
+    if (sourceType === 'history' || sourceType === 'memory') return historyIdToBackupId.get(Number(sourceId)) ?? null
+    return null
+  }
+  const learningSessions = learningSessionRows.map((session) => ({
+    backupId: learningSessionBackupIdById.get(Number(session.id)),
+    methodId: session.method_id,
+    methodVersion: Number(session.method_version),
+    sourceType: session.source_type,
+    sourceBackupId: sourceBackupId(session.source_type, session.source_id),
+    sourceTitle: session.source_title,
+    goal: session.goal,
+    durationMinutes: Number(session.duration_minutes),
+    status: session.status,
+    currentStep: Number(session.current_step),
+    steps: parseJsonArray(session.steps_json),
+    startedAt: session.started_at,
+    completedAt: session.completed_at,
+    nextReviewAt: session.next_review_at,
+    reviewIntervalDays: session.review_interval_days === null ? null : Number(session.review_interval_days),
+    reviewedBySessionBackupId: session.reviewed_by_session_id === null
+      ? null
+      : learningSessionBackupIdById.get(Number(session.reviewed_by_session_id)) ?? null,
+    createdAt: session.created_at,
+    updatedAt: session.updated_at,
+  }))
+  const learningAttempts = learningAttemptRows.map((attempt) => ({
+    sessionBackupId: learningSessionBackupIdById.get(Number(attempt.session_id)),
+    stepKey: attempt.step_key,
+    actionType: attempt.action_type,
+    objectType: attempt.object_type,
+    objectBackupId: sourceBackupId(attempt.object_type, attempt.object_id),
+    response: attempt.response_text ?? '',
+    score: attempt.score === null ? null : Number(attempt.score),
+    confidence: attempt.confidence === null ? null : Number(attempt.confidence),
+    usedHint: Number(attempt.used_hint) !== 0,
+    errorType: attempt.error_type ?? '',
+    durationMs: Number(attempt.duration_ms ?? 0),
+    feedback: parseJsonObject(attempt.feedback_json),
+    createdAt: attempt.created_at,
+  })).filter((attempt) => attempt.sessionBackupId)
+  const feedbackPreferences = feedbackPreferenceRows[0] ? {
+    enabled: Number(feedbackPreferenceRows[0].enabled) !== 0,
+    promptAfterGeneration: Number(feedbackPreferenceRows[0].prompt_after_generation) !== 0,
+    captureSystemNotices: Number(feedbackPreferenceRows[0].capture_system_notices) !== 0,
+    retentionDays: Number(feedbackPreferenceRows[0].retention_days ?? 180),
+    eventsClearedAt: feedbackPreferenceRows[0].events_cleared_at,
+  } : null
+  const feedbackEvents = feedbackEventRows.map((event) => {
+    const meta = parseJsonObject(event.meta_json) ?? {}
+    const historyBackupId = Number.isInteger(Number(meta.historyId))
+      ? historyIdToBackupId.get(Number(meta.historyId)) ?? null
+      : null
+    if (historyBackupId) {
+      delete meta.historyId
+      meta.historyBackupId = historyBackupId
+    }
+    return {
+      id: event.event_uid,
+      context: event.context,
+      phase: event.phase,
+      source: event.source,
+      loopId: event.loop_uid,
+      label: event.label,
+      value: event.value,
+      reason: event.reason,
+      note: event.note,
+      meta,
+      createdAt: event.created_at,
+    }
+  })
   return {
-    version: assetMode === 'path' ? 9 : 8,
+    version: assetMode === 'path' ? 11 : 10,
     exportedAt: new Date().toISOString(), includesMedia: assetMode !== 'omit',
     assetBytes,
     warnings,
@@ -1430,6 +1537,10 @@ async function collectBackupData(conn, options = {}) {
     memoryPlans,
     memoryReviews,
     memoryReviewLogs,
+    learningSessions,
+    learningAttempts,
+    feedbackPreferences,
+    feedbackEvents,
   }
 }
 
@@ -1500,6 +1611,9 @@ async function restoreBackupData(conn, backup, options = {}) {
     await conn.query('DELETE FROM background_assets')
     await conn.query('DELETE FROM quote_items')
     await conn.query('DELETE FROM quote_groups')
+    await conn.query('DELETE FROM learning_sessions')
+    await conn.query('DELETE FROM feedback_events')
+    await conn.query('DELETE FROM feedback_preferences')
 
     const usedNames = new Set()
     const categoryKeyToId = new Map()
@@ -2109,6 +2223,139 @@ async function restoreBackupData(conn, backup, options = {}) {
     }
     if (!memoryPlans.length && Number(backup.version ?? 1) < 3 && restoredSettings.memoryEnabled) {
       await backfillMemoryPlans(conn)
+    }
+
+    const learningSessionKeyToId = new Map()
+    const learningSessions = Array.isArray(backup.learningSessions) ? backup.learningSessions : []
+    const restoredLearningSessions = []
+    const restoreLearningSourceId = (sourceType, sourceBackupId) => {
+      if (!sourceBackupId) return null
+      if (sourceType === 'material' || sourceType === 'reading') {
+        return itemKeyToId.get(`${sourceBackupId}`.trim()) ?? null
+      }
+      if (sourceType === 'history' || sourceType === 'memory') {
+        return historyKeyToId.get(`${sourceBackupId}`.trim()) ?? null
+      }
+      return null
+    }
+    for (const session of learningSessions.slice(0, 100_000)) {
+      const sourceType = `${session.sourceType ?? 'manual'}`
+      const [result] = await conn.execute(
+        `INSERT INTO learning_sessions
+          (method_id, method_version, source_type, source_id, source_title, goal,
+           duration_minutes, status, current_step, steps_json, started_at, completed_at,
+           next_review_at, review_interval_days, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          `${session.methodId ?? 'active-recall'}`.slice(0, 80),
+          Math.max(1, Number(session.methodVersion) || 1),
+          sourceType,
+          restoreLearningSourceId(sourceType, session.sourceBackupId),
+          `${session.sourceTitle ?? '未命名学习内容'}`.slice(0, 240),
+          `${session.goal ?? 'understand'}`.slice(0, 20),
+          Math.max(1, Number(session.durationMinutes) || 15),
+          ['active', 'completed', 'abandoned'].includes(session.status) ? session.status : 'completed',
+          Math.max(0, Number(session.currentStep) || 0),
+          JSON.stringify(Array.isArray(session.steps) ? session.steps : []),
+          normalizedBackupDateTime(session.startedAt),
+          normalizedBackupDateTime(session.completedAt),
+          normalizedBackupDateTime(session.nextReviewAt),
+          session.reviewIntervalDays === null ? null : Math.max(1, Number(session.reviewIntervalDays) || 1),
+          normalizedBackupDateTime(session.createdAt)
+            ?? new Date().toISOString().slice(0, 19).replace('T', ' '),
+          normalizedBackupDateTime(session.updatedAt)
+            ?? new Date().toISOString().slice(0, 19).replace('T', ' '),
+        ],
+      )
+      const sessionId = Number(result.insertId)
+      const backupId = `${session.backupId ?? ''}`.trim()
+      if (backupId) learningSessionKeyToId.set(backupId, sessionId)
+      restoredLearningSessions.push({ session, sessionId })
+    }
+    for (const restored of restoredLearningSessions) {
+      const reviewedById = learningSessionKeyToId.get(`${restored.session.reviewedBySessionBackupId ?? ''}`.trim())
+      if (reviewedById) {
+        await conn.execute('UPDATE learning_sessions SET reviewed_by_session_id = ? WHERE id = ?', [
+          reviewedById,
+          restored.sessionId,
+        ])
+      }
+    }
+    for (const attempt of (Array.isArray(backup.learningAttempts) ? backup.learningAttempts : []).slice(0, 500_000)) {
+      const sessionId = learningSessionKeyToId.get(`${attempt.sessionBackupId ?? ''}`.trim())
+      if (!sessionId) continue
+      const objectType = `${attempt.objectType ?? 'manual'}`
+      await conn.execute(
+        `INSERT INTO learning_attempts
+          (session_id, step_key, action_type, object_type, object_id, response_text,
+           score, confidence, used_hint, error_type, duration_ms, feedback_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          sessionId,
+          `${attempt.stepKey ?? 'step'}`.slice(0, 64),
+          `${attempt.actionType ?? 'reflect'}`.slice(0, 20),
+          objectType,
+          restoreLearningSourceId(objectType, attempt.objectBackupId),
+          `${attempt.response ?? ''}`.slice(0, 50_000),
+          attempt.score === null ? null : Math.max(0, Math.min(1, Number(attempt.score) || 0)),
+          attempt.confidence === null ? null : Math.max(0, Math.min(4, Number(attempt.confidence) || 0)),
+          attempt.usedHint ? 1 : 0,
+          `${attempt.errorType ?? ''}`.slice(0, 32) || null,
+          Math.max(0, Number(attempt.durationMs) || 0),
+          JSON.stringify(attempt.feedback && typeof attempt.feedback === 'object' ? attempt.feedback : {}),
+          normalizedBackupDateTime(attempt.createdAt)
+            ?? new Date().toISOString().slice(0, 19).replace('T', ' '),
+        ],
+      )
+    }
+
+    const preferences = backup.feedbackPreferences && typeof backup.feedbackPreferences === 'object'
+      ? backup.feedbackPreferences
+      : {}
+    const feedbackRestoredAt = new Date().toISOString().slice(0, 23).replace('T', ' ')
+    await conn.execute(
+      `INSERT INTO feedback_preferences
+        (id, enabled, prompt_after_generation, capture_system_notices, retention_days, events_cleared_at)
+       VALUES (1, ?, ?, ?, ?, ?)`,
+      [
+        preferences.enabled === false ? 0 : 1,
+        preferences.promptAfterGeneration === false ? 0 : 1,
+        preferences.captureSystemNotices === false ? 0 : 1,
+        [30, 90, 180, 365].includes(Number(preferences.retentionDays))
+          ? Number(preferences.retentionDays)
+          : 180,
+        feedbackRestoredAt,
+      ],
+    )
+    for (const event of (Array.isArray(backup.feedbackEvents) ? backup.feedbackEvents : []).slice(-800)) {
+      const meta = event.meta && typeof event.meta === 'object' && !Array.isArray(event.meta)
+        ? { ...event.meta }
+        : {}
+      if (meta.historyBackupId) {
+        meta.historyId = historyKeyToId.get(`${meta.historyBackupId}`.trim()) ?? null
+        delete meta.historyBackupId
+      }
+      const createdAt = normalizedBackupDateTime(event.createdAt)
+      if (!event.id || !createdAt) continue
+      await conn.execute(
+        `INSERT INTO feedback_events
+          (event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE event_uid = VALUES(event_uid)`,
+        [
+          `${event.id}`.slice(0, 120),
+          `${event.context ?? 'system'}`.slice(0, 20),
+          `${event.phase ?? 'outcome'}`.slice(0, 20),
+          `${event.source ?? 'explicit'}`.slice(0, 20),
+          `${event.loopId ?? ''}`.slice(0, 120) || null,
+          `${event.label ?? '反馈事件'}`.slice(0, 240),
+          `${event.value ?? ''}`.slice(0, 120),
+          `${event.reason ?? ''}`.slice(0, 120) || null,
+          `${event.note ?? ''}`.slice(0, 500) || null,
+          JSON.stringify(meta),
+          createdAt,
+        ],
+      )
     }
 
     await rebuildTagIndex(conn)

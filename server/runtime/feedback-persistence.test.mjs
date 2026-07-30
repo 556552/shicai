@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import { createFeedbackRepository } from '../domain/feedback.repository.mjs'
+import { runSchemaMigrations } from '../db/migrations.mjs'
+import { SqliteConnection } from '../db/sqlite.mjs'
+import { createServerCommandContext } from './core.mjs'
+import { SCHEMA_MIGRATIONS } from './schema.mjs'
+
+test('feedback state persists privacy-safe events and preferences idempotently', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const repository = createFeedbackRepository({
+      withConfiguredConn: (handler) => handler(connection),
+    })
+    const event = {
+      context: 'learning',
+      createdAt: '2026-07-30T08:00:00.000Z',
+      id: 'event:test-1',
+      label: '完成一次延迟回忆',
+      loopId: 'learning:test-1',
+      meta: { score: 0.75, usedHint: false },
+      note: '需要继续确认',
+      phase: 'reflection',
+      reason: 'concept',
+      source: 'explicit',
+      value: 'partial',
+    }
+
+    assert.deepEqual(await repository.append_feedback_events({ events: [event] }), { savedCount: 1 })
+    assert.deepEqual(await repository.append_feedback_events({ events: [event] }), { savedCount: 0 })
+    await repository.save_feedback_settings({
+      settings: {
+        captureSystemNotices: false,
+        enabled: true,
+        promptAfterGeneration: false,
+        retentionDays: 90,
+      },
+    })
+
+    const state = await repository.load_feedback_state()
+    assert.equal(state.settingsConfigured, true)
+    assert.equal(state.settings.retentionDays, 90)
+    assert.equal(state.events.length, 1)
+    assert.equal(state.events[0].id, event.id)
+    assert.equal(state.events[0].createdAt, event.createdAt)
+    assert.deepEqual(state.events[0].meta, event.meta)
+
+    const cleared = await repository.clear_feedback_events()
+    assert.equal(cleared.deletedCount, 1)
+    assert.ok(Number.isFinite(Date.parse(cleared.clearedAt)))
+    assert.deepEqual(await repository.append_feedback_events({ events: [event] }), { savedCount: 0 })
+    assert.equal((await repository.load_feedback_state()).events.length, 0)
+  } finally {
+    await connection.end()
+  }
+})
+
+test('backup round trip keeps feedback and adaptive learning evidence linked', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const [groupResult] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['学习资料'])
+    const [itemResult] = await connection.execute(
+      "INSERT INTO material_items (group_id, item_type, title, value, enabled, weight) VALUES (?, 'text', ?, ?, 1, 1)",
+      [Number(groupResult.insertId), '测试概念', '用于验证备份引用'],
+    )
+    const [sessionResult] = await connection.execute(
+      `INSERT INTO learning_sessions
+        (method_id, method_version, source_type, source_id, source_title, goal, duration_minutes,
+         status, current_step, steps_json, started_at, completed_at, next_review_at, review_interval_days)
+       VALUES ('active-recall', 1, 'material', ?, ?, 'remember', 15,
+         'completed', 1, '[]', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
+         DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 3 DAY), 3)`,
+      [Number(itemResult.insertId), '测试概念'],
+    )
+    await connection.execute(
+      `INSERT INTO learning_attempts
+        (session_id, step_key, action_type, object_type, object_id, response_text,
+         score, confidence, used_hint, error_type, duration_ms, feedback_json)
+       VALUES (?, 'recall', 'recall', 'material', ?, '一次回答', 0.5, 3, 1, 'concept', 1000, '{}')`,
+      [Number(sessionResult.insertId), Number(itemResult.insertId)],
+    )
+    await connection.query(
+      `INSERT INTO feedback_preferences
+        (id, enabled, prompt_after_generation, capture_system_notices, retention_days)
+       VALUES (1, 1, 0, 1, 90)`,
+    )
+    await connection.execute(
+      `INSERT INTO feedback_events
+        (event_uid, context, phase, source, label, value, meta_json, created_at)
+       VALUES ('event:backup', 'learning', 'reflection', 'explicit', '完成复习', 'partial', '{}', CURRENT_TIMESTAMP)`,
+    )
+
+    const runtime = createServerCommandContext()
+    const backup = await runtime.createBackupData(connection, { assetMode: 'omit' })
+    assert.ok(backup.version >= 10)
+    assert.equal(backup.learningSessions.length, 1)
+    assert.equal(backup.learningAttempts[0].usedHint, true)
+    assert.equal(backup.feedbackPreferences.retentionDays, 90)
+
+    await runtime.restoreBackupData(connection, backup)
+    const [sessionRows] = await connection.query(
+      'SELECT source_id, review_interval_days FROM learning_sessions',
+    )
+    const [attemptRows] = await connection.query(
+      'SELECT object_id, used_hint FROM learning_attempts',
+    )
+    const [feedbackRows] = await connection.query(
+      'SELECT event_uid FROM feedback_events',
+    )
+    assert.equal(Number(sessionRows[0].source_id), Number(attemptRows[0].object_id))
+    assert.equal(Number(sessionRows[0].review_interval_days), 3)
+    assert.equal(Number(attemptRows[0].used_hint), 1)
+    assert.equal(feedbackRows[0].event_uid, 'event:backup')
+  } finally {
+    await connection.end()
+  }
+})

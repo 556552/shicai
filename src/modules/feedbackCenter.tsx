@@ -415,7 +415,7 @@ export function FeedbackCenter({
               <span>保留最近系统回应</span>
             </label>
             <label>
-              <span>本地保留时间</span>
+              <span>反馈保留时间</span>
               <NativeMenu
                 value={settings.retentionDays}
                 disabled={!settings.enabled}

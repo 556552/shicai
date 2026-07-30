@@ -83,10 +83,21 @@ export type LearningStats = {
   weakErrors: Array<{ errorType: LearningErrorType; count: number }>
 }
 
+export type LearnerSkillState = LearningStartSource & {
+  attemptCount: number
+  masteryScore: number | null
+  confidenceGap: number
+  hintRate: number
+  dominantError: LearningErrorType
+  lastPracticedAt: string | null
+  recommendation: string
+}
+
 export type LearningOverview = {
   activeSession: LearningSession | null
   dueReviews: LearningSession[]
   recentSessions: LearningSession[]
+  skillStates: LearnerSkillState[]
   stats: LearningStats
 }
 

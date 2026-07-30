@@ -2,12 +2,15 @@
 import Foundation
 
 public enum BackendCommand: String, CaseIterable, Codable, Sendable {
+    case abandon_learning_session
     case access_status
     case add_complex_items
     case add_items
     case add_items_with_fields
     case add_quotes
     case adjust_memory_weights
+    case advance_learning_session
+    case append_feedback_events
     case apply_auto_tag_rules
     case apply_config_template
     case archive_group
@@ -25,6 +28,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case cleanup_import_session_staging
     case cleanup_import_sessions
     case cleanup_unused_tags
+    case clear_feedback_events
     case clear_group_items
     case clear_history
     case clear_product_analytics
@@ -79,12 +83,14 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_automation_state
     case load_config_templates
     case load_data_diagnostics
+    case load_feedback_state
     case load_history
     case load_history_detail
     case load_history_page
     case load_history_result
     case load_import_session_detail
     case load_items_for_groups
+    case load_learning_overview
     case load_material_page
     case load_material_versions
     case load_memory_card_candidates
@@ -143,6 +149,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case save_auto_tag_rule
     case save_automation_state
     case save_config_template
+    case save_feedback_settings
     case save_generation_history
     case save_group_display_config
     case save_group_field_schema
@@ -154,8 +161,10 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case save_reading_progress
     case save_release_policy
     case save_smart_view
+    case snapshot_code_repository
     case snooze_memory_reminders
     case stage_import_item_asset
+    case start_learning_session
     case sync_memory_cards
     case test_connection
     case test_open_webhook
@@ -204,12 +213,14 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_app_data,
         .load_config_templates,
         .load_data_diagnostics,
+        .load_feedback_state,
         .load_history,
         .load_history_detail,
         .load_history_page,
         .load_history_result,
         .load_import_session_detail,
         .load_items_for_groups,
+        .load_learning_overview,
         .load_material_page,
         .load_material_versions,
         .load_memory_card_candidates,
@@ -231,6 +242,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .preview_managed_backup,
         .preview_smart_view,
         .run_release_preflight,
+        .snapshot_code_repository,
         .stage_import_item_asset,
         .test_connection,
         .upsert_import_items,

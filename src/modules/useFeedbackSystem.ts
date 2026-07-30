@@ -7,6 +7,7 @@ import {
   feedbackLoops,
   feedbackSummary,
   generationFollowUpAt,
+  mergeFeedbackStates,
   normalizeFeedbackState,
   pendingFeedbackLoops,
   privacySafeSystemNotice,
@@ -18,6 +19,7 @@ import {
   type FeedbackSettings,
   type LearningConfidence,
 } from './feedbackSystem'
+import { useFeedbackBackend } from './backendHooks'
 
 export type BeginGenerationFeedbackInput = {
   goal?: string
@@ -27,15 +29,65 @@ export type BeginGenerationFeedbackInput = {
 
 /** 中文注释：统一反馈层仅持久化结构化信号，不保存生成正文、素材正文或访问凭据。 */
 export function useFeedbackSystem() {
+  const backend = useFeedbackBackend()
   const [state, setState] = useState(() =>
     readFeedbackState(typeof window === 'undefined' ? undefined : window.localStorage),
   )
   const [summaryNow, setSummaryNow] = useState(() => new Date())
+  const [remoteReady, setRemoteReady] = useState(false)
   const lastSystemNoticeRef = useRef({ message: '', recordedAt: 0 })
+  const syncedEventIdsRef = useRef(new Set<string>())
 
   useEffect(() => {
     writeFeedbackState(state, typeof window === 'undefined' ? undefined : window.localStorage)
   }, [state])
+
+  useEffect(() => {
+    let active = true
+    const hydrate = async () => {
+      try {
+        const remote = await backend.loadState()
+        if (!active) return
+        syncedEventIdsRef.current = new Set(remote.events.map((event) => event.id))
+        setState((current) => mergeFeedbackStates(current, remote, remote.settingsConfigured))
+      } catch {
+        // 中文注释：服务暂时不可用时继续使用本地反馈；后续写入或重新打开应用会再次同步。
+      } finally {
+        if (active) setRemoteReady(true)
+      }
+    }
+    void hydrate()
+    const refreshOnVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      void hydrate()
+    }
+    document.addEventListener('visibilitychange', refreshOnVisible)
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', refreshOnVisible)
+    }
+  }, [backend])
+
+  useEffect(() => {
+    if (!remoteReady) return
+    let active = true
+    const unsynced = state.events.filter((event) => !syncedEventIdsRef.current.has(event.id))
+    const flush = async () => {
+      try {
+        for (let index = 0; index < unsynced.length; index += 200) {
+          const chunk = unsynced.slice(index, index + 200)
+          await backend.appendEvents(chunk)
+          if (!active) return
+          chunk.forEach((event) => syncedEventIdsRef.current.add(event.id))
+        }
+        await backend.saveSettings(state.settings)
+      } catch {
+        // 中文注释：本地状态仍是事实来源；网络或服务恢复后，下次状态变化会重试未同步事件。
+      }
+    }
+    void flush()
+    return () => { active = false }
+  }, [backend, remoteReady, state.events, state.settings])
 
   useEffect(() => {
     const current = new Date()
@@ -219,8 +271,10 @@ export function useFeedbackSystem() {
   }, [])
 
   const clear = useCallback(() => {
+    syncedEventIdsRef.current.clear()
     setState((current) => ({ ...current, events: [] }))
-  }, [])
+    void backend.clearEvents().catch(() => undefined)
+  }, [backend])
 
   const loops = useMemo(() => feedbackLoops(state.events), [state.events])
   const pending = useMemo(() => pendingFeedbackLoops(state.events), [state.events])

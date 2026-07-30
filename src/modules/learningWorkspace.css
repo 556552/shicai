@@ -34,6 +34,7 @@
 .learning-session,
 .learning-method-card,
 .learning-scheduled-reviews,
+.learning-skill-states,
 .learning-weak-errors {
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
@@ -444,6 +445,54 @@
   display: grid;
   gap: 12px;
   padding: 16px;
+}
+
+.learning-skill-states {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.learning-skill-states > header {
+  display: grid;
+  gap: 3px;
+}
+
+.learning-skill-states > header small,
+.learning-skill-states article small,
+.learning-skill-states article p {
+  color: var(--apple-text-secondary);
+}
+
+.learning-skill-states > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.learning-skill-states article {
+  display: grid;
+  gap: 8px;
+  padding: 13px;
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
+}
+
+.learning-skill-states article > span {
+  display: grid;
+  gap: 2px;
+}
+
+.learning-skill-states article > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.learning-skill-states article p {
+  margin: 0;
+  line-height: var(--apple-leading-body);
 }
 
 .learning-weak-errors > header {

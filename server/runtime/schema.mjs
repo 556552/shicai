@@ -2040,6 +2040,42 @@ async function addAdaptiveLearningReviewSchedule(conn) {
   await conn.query('ALTER TABLE learning_sessions ADD KEY idx_learning_sessions_review (status, next_review_at, reviewed_by_session_id)')
 }
 
+// 中文注释：跨设备反馈只保存结构化信号，不复制素材正文、生成正文、文件路径或凭据。
+async function createFeedbackPersistenceSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS feedback_preferences (
+      id TINYINT UNSIGNED NOT NULL,
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
+      prompt_after_generation TINYINT(1) NOT NULL DEFAULT 1,
+      capture_system_notices TINYINT(1) NOT NULL DEFAULT 1,
+      retention_days INT UNSIGNED NOT NULL DEFAULT 180,
+      events_cleared_at DATETIME(3) NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS feedback_events (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      event_uid VARCHAR(120) NOT NULL,
+      context VARCHAR(20) NOT NULL,
+      phase VARCHAR(20) NOT NULL,
+      source VARCHAR(20) NOT NULL,
+      loop_uid VARCHAR(120) NULL,
+      label VARCHAR(240) NOT NULL,
+      value VARCHAR(120) NOT NULL DEFAULT '',
+      reason VARCHAR(120) NULL,
+      note VARCHAR(500) NULL,
+      meta_json LONGTEXT NULL,
+      created_at DATETIME NOT NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_feedback_events_uid (event_uid),
+      KEY idx_feedback_events_created (created_at, id),
+      KEY idx_feedback_events_loop (loop_uid, created_at, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -2356,6 +2392,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v44-20260730-r1',
     implementationHash: '22c351abbc60e278a3f6311804b3b2b2a4a177ee0b6145a0bb6356f4104e110d',
     up: addAdaptiveLearningReviewSchedule,
+  },
+  {
+    version: 45,
+    name: 'feedback_persistence',
+    fingerprint: 'schema-v45-20260730-r1',
+    implementationHash: '3644c89045c02961fe161ab0fcd716f7727634932e5555b666b6cb42ecad9aa4',
+    up: createFeedbackPersistenceSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

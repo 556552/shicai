@@ -145,6 +145,7 @@ function LearningSessionRunner({
     response: string
     score: number | null
     confidence: number
+    usedHint: boolean
     errorType: LearningErrorType
     durationMs: number
   }) => void | Promise<void>
@@ -154,6 +155,7 @@ function LearningSessionRunner({
   const [response, setResponse] = useState('')
   const [score, setScore] = useState<number | null>(null)
   const [confidence, setConfidence] = useState(0)
+  const [usedHint, setUsedHint] = useState(false)
   const [errorType, setErrorType] = useState<LearningErrorType>('')
   const startedAt = useRef(0)
   const [message, setMessage] = useState('')
@@ -182,6 +184,7 @@ function LearningSessionRunner({
       response: response.trim(),
       score,
       confidence,
+      usedHint,
       errorType,
       durationMs: Math.max(0, Date.now() - startedAt.current),
     })
@@ -242,6 +245,19 @@ function LearningSessionRunner({
                 {option.label}
               </NativeButton>
             ))}
+          </div>
+        </div>
+        <div>
+          <small>完成时是否使用了提示或参考资料？</small>
+          <div className="learning-choice-row">
+            <NativeButton
+              className={usedHint ? 'native-action-button active' : 'native-action-button'}
+              type="button"
+              aria-pressed={usedHint}
+              onClick={() => setUsedHint((current) => !current)}
+            >
+              {usedHint ? '已使用提示' : '独立完成'}
+            </NativeButton>
           </div>
         </div>
         {score !== null && score < 0.75 ? (
@@ -450,6 +466,7 @@ export function LearningWorkspace({
     response: string
     score: number | null
     confidence: number
+    usedHint: boolean
     errorType: LearningErrorType
     durationMs: number
   }) {
@@ -465,7 +482,7 @@ export function LearningWorkspace({
         response: input.response,
         score: input.score,
         confidence: input.confidence,
-        usedHint: false,
+        usedHint: input.usedHint,
         errorType: input.errorType,
         durationMs: input.durationMs,
         feedback: {},
@@ -682,6 +699,32 @@ export function LearningWorkspace({
             <section className="learning-weak-errors">
               <header><strong>近期薄弱点</strong><small>根据学习过程中的错误分类汇总</small></header>
               <div>{stats.weakErrors.map((item) => <span key={item.errorType}>{learningErrorLabel(item.errorType)} <b>{item.count}</b></span>)}</div>
+            </section>
+          ) : null}
+          {(overview?.skillStates ?? []).length ? (
+            <section className="learning-skill-states">
+              <header>
+                <strong>学习者状态</strong>
+                <small>综合无提示表现、信心偏差和提示依赖；只用于安排下一步，不给个人贴标签。</small>
+              </header>
+              <div>
+                {(overview?.skillStates ?? []).slice(0, 12).map((state) => (
+                  <article key={`${state.sourceType}:${state.sourceId ?? state.sourceTitle}`}>
+                    <span>
+                      <strong>{state.sourceTitle}</strong>
+                      <small>{state.attemptCount} 次记录 · {state.masteryScore === null
+                        ? '掌握程度待评估'
+                        : `最近掌握 ${state.masteryScore}%`}</small>
+                    </span>
+                    <div>
+                      <small>信心偏差 {state.confidenceGap}%</small>
+                      <small>提示使用 {state.hintRate}%</small>
+                      {state.dominantError ? <small>主要困难：{learningErrorLabel(state.dominantError)}</small> : null}
+                    </div>
+                    <p>{state.recommendation}</p>
+                  </article>
+                ))}
+              </div>
             </section>
           ) : null}
           {progressContent}

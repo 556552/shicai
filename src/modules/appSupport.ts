@@ -1105,6 +1105,10 @@ export type BackupData = {
   memoryPlans?: Array<Record<string, unknown>>
   memoryReviews?: Array<Record<string, unknown>>
   memoryReviewLogs?: Array<Record<string, unknown>>
+  learningSessions?: Array<Record<string, unknown>>
+  learningAttempts?: Array<Record<string, unknown>>
+  feedbackPreferences?: Record<string, unknown> | null
+  feedbackEvents?: Array<Record<string, unknown>>
 }
 
 export const DEFAULT_DB_CONFIG: DbConfig = {

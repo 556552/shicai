@@ -50,6 +50,7 @@ describe('schema migration order', () => {
       { version: 42, name: 'material_reading_workspace', fingerprint: 'schema-v42-20260730-r1' },
       { version: 43, name: 'learning_workspace', fingerprint: 'schema-v43-20260730-r1' },
       { version: 44, name: 'adaptive_learning_review_schedule', fingerprint: 'schema-v44-20260730-r1' },
+      { version: 45, name: 'feedback_persistence', fingerprint: 'schema-v45-20260730-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -96,6 +97,7 @@ describe('schema migration order', () => {
       '55cb8c31933efa5cd2e2e8edaca6977c1552f4cae17579779af23bd8f3920ef6',
       'ae11bb119b2a06e45ed73b8e3e8f2c5a0b51d6ede0fa692b2cc9635c8237858e',
       '22c351abbc60e278a3f6311804b3b2b2a4a177ee0b6145a0bb6356f4104e110d',
+      '3644c89045c02961fe161ab0fcd716f7727634932e5555b666b6cb42ecad9aa4',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)
@@ -140,6 +142,17 @@ describe('schema migration order', () => {
     expect(queries).toContain('ALTER TABLE learning_sessions ADD COLUMN next_review_at DATETIME NULL')
     expect(queries).toContain('ALTER TABLE learning_sessions ADD COLUMN review_interval_days INT UNSIGNED NULL')
     expect(queries.some((sql) => sql.includes('idx_learning_sessions_review'))).toBe(true)
+  })
+
+  it('creates privacy-safe feedback persistence tables', async () => {
+    const migration = SCHEMA_MIGRATIONS.find((item) => item.name === 'feedback_persistence')
+    const queries = []
+    await migration.up({ query: async (sql) => queries.push(sql) })
+
+    expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS feedback_preferences'))).toBe(true)
+    expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS feedback_events'))).toBe(true)
+    expect(queries.some((sql) => sql.includes('events_cleared_at DATETIME(3)'))).toBe(true)
+    expect(queries.some((sql) => sql.includes('UNIQUE KEY uk_feedback_events_uid'))).toBe(true)
   })
 
   it('adds material categories without moving existing libraries', async () => {

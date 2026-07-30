@@ -7,6 +7,85 @@ function parseJson(value, fallback) {
   }
 }
 
+const LEARNER_OBSERVATION_HALF_LIFE_DAYS = 30
+
+function learnerRecommendation({ masteryScore, confidenceGap, hintRate }) {
+  if (masteryScore === null) return '下一轮先记录一次完成结果，系统再据此安排练习强度。'
+  if (masteryScore < 60) return '缩小范围，先完成一次无提示回忆，再对照来源修正。'
+  if (confidenceGap >= 25) return '作答前先预测正确率，重点校准“很确定但答错”的内容。'
+  if (hintRate >= 40) return '下一轮逐级减少提示，直到可以独立完成。'
+  return '当前表现较稳定，继续通过延迟复习和变式任务确认迁移。'
+}
+
+function buildLearnerSkillStates(rows) {
+  const groups = new Map()
+  const now = Date.now()
+  for (const row of rows) {
+    const sourceType = `${row.source_type ?? 'manual'}`
+    const sourceId = row.source_id === null || row.source_id === undefined ? null : Number(row.source_id)
+    const sourceTitle = `${row.source_title ?? ''}`.trim() || '未命名学习内容'
+    const key = `${sourceType}:${sourceId ?? sourceTitle.toLocaleLowerCase()}`
+    const current = groups.get(key) ?? {
+      sourceType,
+      sourceId,
+      sourceTitle,
+      observations: [],
+      errors: new Map(),
+      lastPracticedAt: null,
+    }
+    const createdAt = row.created_at ?? null
+    const timestamp = new Date(createdAt ?? 0).getTime()
+    const ageDays = Number.isFinite(timestamp) ? Math.max(0, (now - timestamp) / 86_400_000) : 0
+    const weight = Math.pow(0.5, ageDays / LEARNER_OBSERVATION_HALF_LIFE_DAYS)
+    const score = row.score === null || row.score === undefined ? null : Number(row.score)
+    current.observations.push({
+      confidence: Number(row.confidence ?? 0),
+      score: Number.isFinite(score) ? score : null,
+      usedHint: Number(row.used_hint ?? 0) !== 0,
+      weight,
+    })
+    const errorType = `${row.error_type ?? ''}`
+    if (errorType) current.errors.set(errorType, (current.errors.get(errorType) ?? 0) + 1)
+    if (!current.lastPracticedAt || new Date(createdAt ?? 0) > new Date(current.lastPracticedAt)) {
+      current.lastPracticedAt = createdAt
+    }
+    groups.set(key, current)
+  }
+
+  return [...groups.values()].map((group) => {
+    const scored = group.observations.filter((observation) => observation.score !== null)
+    const totalWeight = scored.reduce((sum, observation) => sum + observation.weight, 0)
+    const averageScore = totalWeight
+      ? scored.reduce((sum, observation) => sum + observation.score * observation.weight, 0) / totalWeight
+      : 0
+    const calibrated = scored.filter((observation) => observation.confidence > 0)
+    const confidenceGap = calibrated.length
+      ? calibrated.reduce((sum, observation) =>
+        sum + Math.abs(observation.confidence / 4 - observation.score), 0) / calibrated.length
+      : 0
+    const hintRate = group.observations.length
+      ? group.observations.filter((observation) => observation.usedHint).length / group.observations.length
+      : 0
+    const masteryScore = totalWeight
+      ? Math.round(Math.max(0, Math.min(1, averageScore - hintRate * 0.1)) * 100)
+      : null
+    const state = {
+      sourceType: group.sourceType,
+      sourceId: group.sourceId,
+      sourceTitle: group.sourceTitle,
+      attemptCount: group.observations.length,
+      masteryScore,
+      confidenceGap: Math.round(confidenceGap * 100),
+      hintRate: Math.round(hintRate * 100),
+      dominantError: [...group.errors.entries()].sort((left, right) => right[1] - left[1])[0]?.[0] ?? '',
+      lastPracticedAt: group.lastPracticedAt,
+    }
+    return { ...state, recommendation: learnerRecommendation(state) }
+  }).sort((left, right) =>
+    (left.masteryScore ?? Number.POSITIVE_INFINITY) - (right.masteryScore ?? Number.POSITIVE_INFINITY)
+    || new Date(right.lastPracticedAt ?? 0).getTime() - new Date(left.lastPracticedAt ?? 0).getTime())
+}
+
 function learningSessionFromRow(row) {
   if (!row) return null
   return {
@@ -73,9 +152,11 @@ async function loadLearningOverview(conn) {
      LIMIT 20`,
   )
   const [attemptRows] = await conn.query(
-    `SELECT score, confidence, used_hint, error_type, duration_ms, created_at
-     FROM learning_attempts
-     ORDER BY id DESC
+    `SELECT a.score, a.confidence, a.used_hint, a.error_type, a.duration_ms, a.created_at,
+       s.source_type, s.source_id, s.source_title
+     FROM learning_attempts a
+     INNER JOIN learning_sessions s ON s.id = a.session_id
+     ORDER BY a.id DESC
      LIMIT 500`,
   )
   const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1_000
@@ -107,6 +188,7 @@ async function loadLearningOverview(conn) {
   return {
     activeSession: sessions.find((session) => session.status === 'active') ?? null,
     dueReviews: dueRows.map(learningSessionFromRow),
+    skillStates: buildLearnerSkillStates(attemptRows),
     recentSessions: sessions.filter((session) => session.status !== 'active').slice(0, 8),
     stats: {
       todayMinutes: Math.round(todayAttemptMs / 60_000),
@@ -138,6 +220,14 @@ export function createLearningRepository(ctx) {
         await conn.beginTransaction()
         try {
           // 中文注释：单用户当前只保留一个可恢复会话，避免多个“进行中”入口互相竞争。
+          const [activeRows] = await conn.query("SELECT id FROM learning_sessions WHERE status = 'active'")
+          for (const active of activeRows) {
+            // 中文注释：中断尚未完成的复习时释放原计划，避免“开始过”被误当成“复习完成”。
+            await conn.execute(
+              'UPDATE learning_sessions SET reviewed_by_session_id = NULL WHERE reviewed_by_session_id = ?',
+              [Number(active.id)],
+            )
+          }
           await conn.query(
             `UPDATE learning_sessions
              SET status = 'abandoned', completed_at = CURRENT_TIMESTAMP
@@ -257,15 +347,29 @@ export function createLearningRepository(ctx) {
 
     async abandon_learning_session(payload) {
       return withConfiguredConn(async (conn) => {
-        const [result] = await conn.execute(
-          `UPDATE learning_sessions
-           SET status = 'abandoned', completed_at = CURRENT_TIMESTAMP
-           WHERE id = ? AND status = 'active'`,
-          [payload.sessionId],
-        )
-        return {
-          changed: Number(result.affectedRows ?? 0) > 0,
-          overview: await loadLearningOverview(conn),
+        await conn.beginTransaction()
+        try {
+          const [result] = await conn.execute(
+            `UPDATE learning_sessions
+             SET status = 'abandoned', completed_at = CURRENT_TIMESTAMP
+             WHERE id = ? AND status = 'active'`,
+            [payload.sessionId],
+          )
+          const changed = Number(result.affectedRows ?? 0) > 0
+          if (changed) {
+            await conn.execute(
+              'UPDATE learning_sessions SET reviewed_by_session_id = NULL WHERE reviewed_by_session_id = ?',
+              [payload.sessionId],
+            )
+          }
+          await conn.commit()
+          return {
+            changed,
+            overview: await loadLearningOverview(conn),
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
         }
       })
     },

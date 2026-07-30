@@ -90,6 +90,7 @@ import type {
 } from './learningTypes'
 import type { FetchedWebDocument } from '../documentReaders'
 import type { CodeRepositorySnapshotRequest, CodeRepositorySnapshotResult } from '../codeRepositoryImport'
+import type { FeedbackEvent, FeedbackSettings, FeedbackState } from './feedbackSystem'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
 
@@ -641,6 +642,24 @@ export function useLearningBackend() {
       callBackend<{ session: LearningSession; overview: LearningOverview }>('advance_learning_session', payload),
     abandonSession: (sessionId: number) =>
       callBackend<{ changed: boolean; overview: LearningOverview }>('abandon_learning_session', { sessionId }),
+  }), [])
+}
+
+export type RemoteFeedbackState = FeedbackState & {
+  clearedAt: string | null
+  settingsConfigured: boolean
+}
+
+export function useFeedbackBackend() {
+  return useMemo(() => ({
+    appendEvents: (events: FeedbackEvent[]) =>
+      callBackend<{ savedCount: number }>('append_feedback_events', { events }),
+    clearEvents: () =>
+      callBackend<{ clearedAt: string; deletedCount: number }>('clear_feedback_events'),
+    loadState: () =>
+      callBackend<RemoteFeedbackState>('load_feedback_state'),
+    saveSettings: (settings: FeedbackSettings) =>
+      callBackend<{ settings: FeedbackSettings }>('save_feedback_settings', { settings }),
   }), [])
 }
 
