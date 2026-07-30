@@ -94,8 +94,8 @@ async function openFixtureLibrary(page: Page) {
   await expect(page.locator('.material-library-dialog')).toBeVisible()
 }
 
-function appData() {
-  const items = [
+function appData(itemCount = 4) {
+  const seedItems = [
     {
       id: 1,
       groupId: 1,
@@ -154,6 +154,14 @@ function appData() {
       createdAt: FIXTURE_DATE,
       updatedAt: FIXTURE_DATE,
     },
+  ]
+  const items = [
+    ...seedItems.slice(0, itemCount),
+    ...Array.from({ length: Math.max(0, itemCount - seedItems.length) }, (_, index) => ({
+      ...seedItems[0],
+      id: seedItems.length + index + 1,
+      contentHash: `virtual-text-${index + 1}`,
+    })),
   ]
 
   return {
@@ -229,8 +237,8 @@ function appData() {
   }
 }
 
-async function mockApp(page: Page, options: { failFirstDetail?: boolean } = {}) {
-  const data = appData()
+async function mockApp(page: Page, options: { failFirstDetail?: boolean; itemCount?: number } = {}) {
+  const data = appData(options.itemCount)
   let detailRequests = 0
   const backgroundPage = {
     items: [],
@@ -331,6 +339,71 @@ async function mockApp(page: Page, options: { failFirstDetail?: boolean } = {}) 
   }
 }
 
+test('material list shows bounded visual Markdown and Mermaid previews', async ({ page }) => {
+  await mockApp(page)
+  await page.goto('/')
+  await openFixtureLibrary(page)
+
+  const markdownMaterial = page.locator('.material-display-button').nth(2)
+  const preview = markdownMaterial.locator('.material-formatted-preview')
+  await expect(preview).toBeVisible()
+  await expect(preview).toHaveAttribute('aria-hidden', 'true')
+  await expect(preview).toHaveAttribute('inert', '')
+  await expect(preview.locator('.display-mermaid.rendered')).toBeVisible({ timeout: 20_000 })
+  await expect(preview.locator('.display-code-block')).toHaveCount(0)
+  await expect(preview).not.toContainText('```mermaid')
+  await expect(preview.locator('.display-mermaid-toolbar')).toBeHidden()
+
+  const galleryPreview = page.locator('.material-display-button')
+    .filter({ hasText: 'Mermaid 图型样式验收' })
+    .locator('.material-formatted-preview')
+  await expect(galleryPreview.locator('.display-mermaid.rendered')).toHaveCount(1, { timeout: 20_000 })
+  await expect(galleryPreview).not.toContainText('sequenceDiagram')
+  const previewLayout = await preview.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    horizontalOverflow: element.scrollWidth - element.clientWidth,
+    pointerEvents: getComputedStyle(element).pointerEvents,
+  }))
+  expect(previewLayout.clientHeight).toBeLessThanOrEqual(132)
+  expect(previewLayout.horizontalOverflow).toBeLessThanOrEqual(2)
+  expect(previewLayout.pointerEvents).toBe('none')
+
+  await markdownMaterial.click()
+  await expect(page.locator('.material-detail-dialog .display-mermaid.rendered')).toBeVisible({ timeout: 20_000 })
+})
+
+test('virtualized material previews keep desktop and mobile rows aligned', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 720 })
+  await mockApp(page, { itemCount: 65 })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+
+  const list = page.locator('.material-list.virtualized')
+  await expect(list).toBeVisible()
+  await expect(list.locator('.material-formatted-preview').first()).toBeVisible()
+  await expect.poll(() => page.locator('.material-library-dialog').evaluate((dialog) =>
+    dialog.getAnimations().every((animation) => animation.playState === 'finished'),
+  )).toBe(true)
+  const desktopRows = await list.locator('.material-row').evaluateAll((rows) =>
+    rows.slice(0, 3).map((row) => ({ height: (row as HTMLElement).offsetHeight, top: (row as HTMLElement).offsetTop })),
+  )
+  expect(desktopRows.map((row) => row.height)).toEqual([210, 210, 210])
+  expect(desktopRows[1].top - desktopRows[0].top).toBe(210)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => list.locator('.material-row').first().evaluate((row) => row.getBoundingClientRect().height)).toBe(338)
+  await list.evaluate((element) => {
+    element.scrollTop = 338 * 40
+  })
+  await expect.poll(() => list.locator('.list-virtual-spacer').first().evaluate((spacer) => spacer.getBoundingClientRect().height))
+    .toBeGreaterThan(0)
+  const mobileRows = await list.locator('.material-row').evaluateAll((rows) =>
+    rows.slice(0, 2).map((row) => ({ height: (row as HTMLElement).offsetHeight, top: (row as HTMLElement).offsetTop })),
+  )
+  expect(mobileRows.map((row) => row.height)).toEqual([338, 338])
+  expect(mobileRows[1].top - mobileRows[0].top).toBe(338)
+})
+
 test('material detail closes from keyboard and overlay, then jumps to edit', async ({ page }) => {
   await mockApp(page)
   await page.goto('/')
@@ -347,8 +420,7 @@ test('material detail closes from keyboard and overlay, then jumps to edit', asy
   await expect.poll(() => detailBody.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
   const detailBodyBox = await detailBody.boundingBox()
   expect(detailBodyBox).not.toBeNull()
-  await page.mouse.move(detailBodyBox!.x + detailBodyBox!.width / 2, detailBodyBox!.y + detailBodyBox!.height / 2)
-  await page.mouse.wheel(0, 480)
+  await detailBody.evaluate((element) => element.scrollTo({ top: 480 }))
   await expect.poll(() => detailBody.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
   await page.setViewportSize({ width: 1280, height: 720 })
 

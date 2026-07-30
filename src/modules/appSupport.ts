@@ -50,6 +50,7 @@ import type {
 import type { GenerationPreset, GenerationSourceScope } from './generationSource'
 import { MAX_COMPLEX_IMAGE_BATCH_ITEMS } from './importTaskSupport'
 import type { DisplayConfigFeedback } from './displayConfigSupport'
+import { normalizeNestedMarkdownFences } from '../markdownUtils'
 
 export type {
   DisplayConfigFeedback,
@@ -1518,6 +1519,64 @@ export function materialListPreview(item: Pick<MaterialItem, 'itemType' | 'title
   const value = safeText(source.value).trim()
   if (value) return value
   return safeText(source.title).trim() || materialTypeLabel(source)
+}
+
+export function materialListFormattedPreview(
+  item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>,
+  maxChars = 12000,
+) {
+  const source = normalizeNestedMarkdownFences(materialListPreview(item)).replace(/\r\n?/g, '\n').trim()
+  const limit = Number.isFinite(maxChars) ? Math.max(64, Math.floor(maxChars)) : 12000
+  if (!source) return materialTypeLabel(item)
+
+  const lines = source.split('\n')
+  let offset = 0
+  let safeEnd = 0
+  let openingFence = ''
+  let completedFences = 0
+  let truncated = false
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    const lineEnd = offset + line.length + (index < lines.length - 1 ? 1 : 0)
+    if (lineEnd > limit) {
+      truncated = true
+      break
+    }
+
+    const fenceMatch = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line)
+    if (fenceMatch) {
+      const fence = fenceMatch[1]
+      const suffix = fenceMatch[2].trim()
+      const closesCurrentFence = Boolean(
+        openingFence &&
+        !suffix &&
+        fence[0] === openingFence[0] &&
+        fence.length >= openingFence.length,
+      )
+      if (closesCurrentFence) {
+        openingFence = ''
+        completedFences += 1
+      } else if (!openingFence) {
+        if (completedFences >= 1) {
+          truncated = true
+          break
+        }
+        openingFence = fence
+      }
+    }
+
+    offset = lineEnd
+    if (!openingFence) safeEnd = offset
+  }
+
+  if (openingFence) truncated = true
+  if (!truncated) return source
+
+  // 列表只展示完整 Markdown 块；宁可少显示一段，也不截断围栏导致代码或 Mermaid 再次乱码。
+  if (safeEnd) return `${source.slice(0, safeEnd).trimEnd()}\n\n…`
+  const preview = openingFence ? '' : source.slice(0, limit).trimEnd()
+  return preview ? `${preview}\n\n…` : '> 内容较长，点击查看完整内容。'
 }
 
 export function materialListTooltip(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {

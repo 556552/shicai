@@ -1251,9 +1251,18 @@
   min-height: 72px;
   grid-template-columns: auto auto minmax(0, 1fr) auto;
   gap: 10px;
+  align-items: start;
   padding: 10px;
   border: 1px solid var(--apple-separator);
   background: var(--apple-surface);
+}
+
+.material-library-dialog .material-list.virtualized .material-row {
+  height: 210px;
+  min-height: 210px;
+  margin: 0;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .material-library-dialog .material-row.editing {
@@ -1263,11 +1272,118 @@
 .material-library-dialog .select-box,
 .material-library-dialog .native-switch {
   justify-self: center;
+  margin-top: 6px;
 }
 
 .material-library-dialog .material-display-button {
   min-width: 0;
   padding: 4px 6px;
+}
+
+.material-library-dialog .material-formatted-preview {
+  min-width: 0;
+  max-height: 132px;
+  overflow: hidden;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--apple-separator) 76%, transparent);
+  border-radius: calc(var(--apple-radius-control) - 1px);
+  color: var(--apple-text);
+  background: color-mix(in srgb, var(--apple-control) 58%, transparent);
+  pointer-events: none;
+}
+
+.material-library-dialog .material-formatted-preview-loading {
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  font-weight: var(--apple-weight-regular);
+}
+
+.material-library-dialog .material-formatted-preview .display-markdown {
+  min-width: 0;
+  color: var(--apple-text);
+  font-size: 13px;
+  font-weight: var(--apple-weight-regular);
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+}
+
+.material-library-dialog .material-formatted-preview .display-markdown > :first-child {
+  margin-top: 0;
+}
+
+.material-library-dialog .material-formatted-preview .display-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.material-library-dialog .material-formatted-preview .display-markdown h1,
+.material-library-dialog .material-formatted-preview .display-markdown h2,
+.material-library-dialog .material-formatted-preview .display-markdown h3,
+.material-library-dialog .material-formatted-preview .display-markdown h4,
+.material-library-dialog .material-formatted-preview .display-markdown h5,
+.material-library-dialog .material-formatted-preview .display-markdown h6 {
+  margin: 4px 0;
+  font-size: 1em;
+  line-height: 1.35;
+}
+
+.material-library-dialog .material-formatted-preview .display-markdown p,
+.material-library-dialog .material-formatted-preview .display-markdown ul,
+.material-library-dialog .material-formatted-preview .display-markdown ol,
+.material-library-dialog .material-formatted-preview .display-markdown blockquote {
+  margin: 4px 0;
+}
+
+.material-library-dialog .material-formatted-preview .display-code-block,
+.material-library-dialog .material-formatted-preview .display-mermaid {
+  margin: 4px 0;
+  border-radius: calc(var(--apple-radius-control) - 1px);
+  box-shadow: none;
+}
+
+.material-library-dialog .material-formatted-preview .display-code-body,
+.material-library-dialog .material-formatted-preview .display-markdown-table {
+  max-height: 104px;
+  overflow: hidden;
+}
+
+.material-library-dialog .material-formatted-preview .display-mermaid-header {
+  min-height: var(--apple-control-height);
+  padding: 3px 8px;
+}
+
+.material-library-dialog .material-formatted-preview .display-mermaid-caption {
+  font-size: 12px;
+}
+
+.material-library-dialog .material-formatted-preview .display-mermaid-caption > svg {
+  width: 14px;
+  height: 14px;
+  padding: 3px;
+}
+
+.material-library-dialog .material-formatted-preview .display-mermaid-toolbar,
+.material-library-dialog .material-formatted-preview .display-mermaid-scale,
+.material-library-dialog .material-formatted-preview .display-mermaid-error pre {
+  display: none;
+}
+
+.material-library-dialog .material-formatted-preview .display-mermaid-viewport,
+.material-library-dialog .material-formatted-preview .display-mermaid-loading {
+  min-height: 96px;
+  height: 96px;
+  max-height: 96px;
+  overflow: hidden;
+}
+
+.material-library-dialog .material-formatted-preview .display-mermaid-scroll-content {
+  min-height: 96px;
+  padding: 10px;
+}
+
+.material-library-dialog .material-formatted-preview img,
+.material-library-dialog .material-formatted-preview video {
+  max-height: 116px;
+  object-fit: contain;
 }
 
 .material-library-dialog .material-display-button small {

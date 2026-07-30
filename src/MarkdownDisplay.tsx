@@ -12,7 +12,7 @@ import type { Plugin } from 'unified'
 import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
-import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters } from './markdownUtils'
+import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters, normalizeNestedMarkdownFences } from './markdownUtils'
 import { useDialogA11y } from './modules/dialogA11y'
 import { DialogPortal } from './ui/DialogPortal'
 import { NativeButton } from './ui/NativeButton'
@@ -479,62 +479,6 @@ function MermaidDiagramReader({
     </figure>
   )
   return fullscreen ? <DialogPortal>{diagram}</DialogPortal> : diagram
-}
-
-function normalizeNestedMarkdownFences(text: string) {
-  const value = String(text ?? '')
-  const newline = value.includes('\r\n') ? '\r\n' : '\n'
-  const lines = value.split(/\r?\n/)
-  const normalized: string[] = []
-
-  for (let index = 0; index < lines.length;) {
-    const outerOpening = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*(?:text|plain|plaintext|markdown|md)[ \t]*$/i.exec(lines[index] ?? '')
-    if (!outerOpening) {
-      normalized.push(lines[index])
-      index += 1
-      continue
-    }
-
-    let innerOpeningIndex = index + 1
-    while (innerOpeningIndex < lines.length && !lines[innerOpeningIndex].trim()) innerOpeningIndex += 1
-    const innerOpening = /^[ \t]{0,3}(`{3,}|~{3,})[^\r\n]*$/.exec(lines[innerOpeningIndex] ?? '')
-    const innerClosingIndex = innerOpening
-      ? findClosingFence(lines, innerOpeningIndex + 1, innerOpening[1])
-      : -1
-    let outerClosingIndex = innerClosingIndex + 1
-    while (outerClosingIndex > 0 && outerClosingIndex < lines.length && !lines[outerClosingIndex].trim()) outerClosingIndex += 1
-
-    if (
-      innerOpening &&
-      innerClosingIndex >= 0 &&
-      outerClosingIndex < lines.length &&
-      isClosingFence(lines[outerClosingIndex], outerOpening[1])
-    ) {
-      // AI 常用等长围栏把 Mermaid/代码再次包进 text；先去掉外壳，避免 CommonMark 提前闭合。
-      normalized.push(...lines.slice(index + 1, outerClosingIndex))
-      index = outerClosingIndex + 1
-      continue
-    }
-
-    normalized.push(lines[index])
-    index += 1
-  }
-
-  return normalized.join(newline)
-}
-
-function findClosingFence(lines: string[], start: number, openingFence: string) {
-  for (let index = start; index < lines.length; index += 1) {
-    if (isClosingFence(lines[index], openingFence)) return index
-  }
-  return -1
-}
-
-function isClosingFence(line: string, openingFence: string) {
-  const marker = openingFence[0]
-  const candidate = /^[ \t]{0,3}(`+|~+)[ \t]*$/.exec(line)?.[1] ?? ''
-  return candidate.length >= openingFence.length &&
-    candidate.split('').every((character) => character === marker)
 }
 
 function safeMarkdownUrl(value: string, key = 'href', node?: { tagName?: string }) {

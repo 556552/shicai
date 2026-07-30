@@ -1685,6 +1685,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .material-library-dialog .material-list.virtualized .material-row {
+    height: 338px;
+    min-height: 338px;
+  }
+
   .material-library-dialog .select-box,
   .material-library-dialog .native-switch,
   .material-library-dialog .row-actions {
@@ -1705,6 +1710,30 @@
   .document-import-inspector .document-distribution-panel .native-button,
   .document-import-inspector .pdf-slice-actions .native-button {
     grid-column: auto;
+  }
+}
+
+@media (min-width: 781px) and (max-width: 920px) and (max-height: 520px) {
+  .material-library-dialog .material-row {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+  }
+
+  .material-library-dialog .material-row.editing {
+    grid-template-columns: auto auto minmax(0, 1fr) minmax(76px, 90px) auto;
+  }
+
+  .material-library-dialog .material-list.virtualized .material-row {
+    height: 210px;
+    min-height: 210px;
+  }
+
+  .material-library-dialog .select-box,
+  .material-library-dialog .native-switch {
+    justify-self: center;
+  }
+
+  .material-library-dialog .row-actions {
+    justify-self: end;
   }
 }
 

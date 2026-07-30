@@ -201,8 +201,7 @@ import {
   matchesWeight,
   materialDetailCacheKey,
   materialImagePayloads,
-  materialListPreview,
-  materialListTooltip,
+  materialListFormattedPreview,
   MaterialGroupPanel,
   MaterialLibraryDialog,
   materialEntriesFromMarkdown,
@@ -278,7 +277,7 @@ import { useBrowserConnectivity, useOfflineEditQueue } from './modules/useOfflin
 import { useLatestSaveQueue } from './modules/latestSaveQueue'
 import { liveRegionRole } from './modules/a11yStatus'
 import { useExperiencePreferences } from './modules/useExperiencePreferences'
-import { IMPORT_REPORT_OVERSCAN, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
+import { IMPORT_REPORT_OVERSCAN, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
 import {
   mobileViewForWorkspace,
   readLocalStorageItem,
@@ -385,8 +384,12 @@ import type {
 import { generationSourceGroupIds, generationSourceName, normalizeGenerationSourceScope } from './modules/generationSource'
 
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
+const MATERIAL_LIST_VIEWPORT_BREAKPOINTS = [781] as const
 const DocumentImportDialog = lazy(() =>
   import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
+)
+const LazyMarkdownDisplay = lazy(() =>
+  import('./MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),
 )
 const loadResultView = () => import('./resultView')
 const LazyImagePreviewViewer = lazy(() =>
@@ -398,6 +401,10 @@ const LazyTextResultPreview = lazy(async () => ({ default: (await loadResultView
 
 function ImagePreviewViewer(props: ComponentProps<(typeof import('./modules/resultViewImageViewer'))['ImagePreviewViewer']>) {
   return <Suspense fallback={null}><LazyImagePreviewViewer {...props} /></Suspense>
+}
+
+function MarkdownDisplay(props: ComponentProps<(typeof import('./MarkdownDisplay'))['MarkdownDisplay']>) {
+  return <Suspense fallback={<div className="material-formatted-preview-loading">正在整理预览…</div>}><LazyMarkdownDisplay {...props} /></Suspense>
 }
 
 function LoadMoreButton(props: ComponentProps<(typeof import('./resultView'))['LoadMoreButton']>) {
@@ -718,6 +725,10 @@ function App() {
   const [topbarMoreOpen, setTopbarMoreOpen] = useState(false)
   // 中文注释：视口宽度桶（默认档位 0/1440/1680），仅在跨越断点时更新，避免 resize 逐像素重渲染。
   const viewportWidthBucket = useViewportWidth()
+  const materialListViewportBucket = useViewportWidth(1440, MATERIAL_LIST_VIEWPORT_BREAKPOINTS)
+  const materialVirtualRowHeight = materialListViewportBucket >= MATERIAL_LIST_VIEWPORT_BREAKPOINTS[0]
+    ? MATERIAL_VIRTUAL_ROW_HEIGHT
+    : MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT
   const [systemSettingsInitialLevel, setSystemSettingsInitialLevel] = useState<SystemSettingsLevel>('basic')
   const [commandPaletteOpen, setCommandPaletteOpen] = useReducer((open: boolean, next?: boolean) => next ?? !open, false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
@@ -6655,7 +6666,7 @@ function App() {
           <VirtualFixedList
             items={filteredItems}
             threshold={MATERIAL_VIRTUAL_THRESHOLD}
-            rowHeight={MATERIAL_VIRTUAL_ROW_HEIGHT}
+            rowHeight={materialVirtualRowHeight}
             overscan={IMPORT_REPORT_OVERSCAN}
             className="material-list"
             emptyState={(
@@ -6715,8 +6726,8 @@ function App() {
                       className="material-display material-display-button"
                       role="button"
                       tabIndex={0}
-                      title={materialListTooltip(item)}
-                      aria-label={`查看素材详情：${materialListPreview(item).slice(0, 80)}`}
+                      title={`${(item.title?.trim() || materialTypeLabel(item)).slice(0, 80)} · 点击查看完整内容`}
+                      aria-label={`查看素材详情：${(item.title?.trim() || materialTypeLabel(item)).slice(0, 80)}`}
                       onClick={
                         (event) => void openMaterialDetailViewer(item, event.currentTarget)}
                       onKeyDown={
@@ -6728,7 +6739,17 @@ function App() {
                       }}
                     >
                       {item.title ? <strong className="material-title">{item.title}</strong> : null}
-                      <pre className="material-value">{materialListPreview(item)}</pre>
+                      <div className="material-formatted-preview" aria-hidden="true" inert>
+                        <MarkdownDisplay
+                          source={materialListFormattedPreview(item)}
+                          config={{
+                            ...activeResultDisplayConfig?.markdown,
+                            highlightCode: false,
+                            showCodeHeader: false,
+                            showLineNumbers: false,
+                          }}
+                        />
+                      </div>
                       <small>
                         {materialTypeLabel(item)}
                         {item.assetCount ? ` · ${item.assetCount} 张图片` : ''} · 权重{' '}

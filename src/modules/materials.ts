@@ -13,6 +13,7 @@ export {
   materialAssetImageSrc,
   materialDetailCacheKey,
   materialImagePayloads,
+  materialListFormattedPreview,
   materialListPreview,
   materialListTooltip,
   materialPayloadFromItem,

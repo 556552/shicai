@@ -20,6 +20,7 @@ import {
   mergeImportReportSessionFromList,
   isComplexMaterial,
   materialAssetImageSrc,
+  materialListFormattedPreview,
   materialListPreview,
   materialListTooltip,
   materialRandomCandidates,
@@ -94,6 +95,44 @@ describe('app support random helpers', () => {
     expect(normalizedWeight({ valueOf: () => { throw new Error('bad weight') } })).toBe(0)
   })
 
+  it('keeps material list previews formatted and truncates only at complete fenced blocks', () => {
+    const nested = [
+      '```text',
+      '```mermaid',
+      'flowchart TD',
+      '  A["开始"] --> B["完成"]',
+      '```',
+      '```',
+      '',
+      '后续正文',
+    ].join('\n')
+    const multipleBlocks = [
+      '# 数据链路',
+      '```mermaid',
+      'flowchart TD',
+      '  A --> B',
+      '```',
+      '首个图表后的说明。',
+      '```sql',
+      'select * from demo;',
+      '```',
+    ].join('\n')
+
+    expect(materialListFormattedPreview({ itemType: 'text', title: '', value: nested })).toBe([
+      '```mermaid',
+      'flowchart TD',
+      '  A["开始"] --> B["完成"]',
+      '```',
+      '',
+      '后续正文',
+    ].join('\n'))
+    const bounded = materialListFormattedPreview({ itemType: 'text', title: '', value: multipleBlocks })
+    expect(bounded).toContain('flowchart TD')
+    expect(bounded).toContain('首个图表后的说明。')
+    expect(bounded).not.toContain('select * from demo')
+    expect(bounded).toMatch(/…$/)
+  })
+
   it('keeps unsafe runtime settings and metadata from crashing helpers', () => {
     const unsafeValue = {
       toString() {
@@ -162,6 +201,7 @@ describe('app support random helpers', () => {
     expect(materialsTextForGroup([null, { groupId: 1, itemType: 'text', value: unsafeValue }] as never, 1)).toBe('')
     expect(materialTypeLabel(null as never)).toBe('文本')
     expect(isComplexMaterial(null as never)).toBe(true)
+    expect(materialListFormattedPreview(null as never)).toBe('文本')
     expect(materialListPreview(null as never)).toBe('文本')
     expect(materialListTooltip(null as never)).toBe('文本')
     expect(materialValuePreview(unsafeValue as never)).toBe('未命名素材')
