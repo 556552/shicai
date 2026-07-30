@@ -28,13 +28,14 @@ export async function createAtomicMemoryCardSchema(conn) {
   `)
 
   if (conn.driver !== 'sqlite') {
-    await conn.query('ALTER TABLE memory_plans DROP INDEX uniq_memory_plan_history')
-    await conn.query('ALTER TABLE memory_plans ADD COLUMN card_id BIGINT UNSIGNED NULL')
-    await conn.query('ALTER TABLE memory_plans ADD UNIQUE KEY uniq_memory_plan_card (card_id)')
     await conn.query(`
       ALTER TABLE memory_plans
-      ADD CONSTRAINT fk_memory_plan_card
-      FOREIGN KEY (card_id) REFERENCES memory_cards(id) ON DELETE CASCADE
+        ADD KEY idx_memory_plans_history (history_id),
+        DROP INDEX uniq_memory_plan_history,
+        ADD COLUMN card_id BIGINT UNSIGNED NULL,
+        ADD UNIQUE KEY uniq_memory_plan_card (card_id),
+        ADD CONSTRAINT fk_memory_plan_card
+          FOREIGN KEY (card_id) REFERENCES memory_cards(id) ON DELETE CASCADE
     `)
     return
   }

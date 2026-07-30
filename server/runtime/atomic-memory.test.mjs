@@ -30,6 +30,23 @@ test('creates one memory card candidate for every result occurrence', () => {
   assert.ok(candidates.every((card) => card.snapshot.item.assetIds.length === 2))
 })
 
+test('replaces the MySQL history uniqueness index atomically', async () => {
+  const queries = []
+  await createAtomicMemoryCardSchema({
+    driver: 'mysql',
+    async query(sql) {
+      queries.push(sql.replace(/\s+/g, ' ').trim())
+      return [[], []]
+    },
+  })
+
+  assert.equal(queries.length, 2)
+  assert.match(queries[1], /ADD KEY idx_memory_plans_history \(history_id\)/)
+  assert.match(queries[1], /DROP INDEX uniq_memory_plan_history/)
+  assert.match(queries[1], /ADD COLUMN card_id BIGINT UNSIGNED NULL/)
+  assert.match(queries[1], /ADD CONSTRAINT fk_memory_plan_card/)
+})
+
 test('removes the history-level uniqueness constraint in SQLite', async () => {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   await conn.query('CREATE TABLE generation_history (id INTEGER PRIMARY KEY, deleted_at TEXT)')
