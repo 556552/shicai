@@ -5,6 +5,7 @@ import {
   Copy,
   Database,
   FileInput,
+  GraduationCap,
   Images,
   Layers,
   Lightbulb,
@@ -49,6 +50,7 @@ const templateTypeLabels: Record<ConfigTemplateType, string> = {
   random: '随机',
   display: '展示',
   import: '导入',
+  learning: '学习',
 }
 
 const templateTypeIcons: Record<ConfigTemplateType, typeof Shuffle> = {
@@ -56,6 +58,7 @@ const templateTypeIcons: Record<ConfigTemplateType, typeof Shuffle> = {
   random: Shuffle,
   display: Settings2,
   import: FileInput,
+  learning: GraduationCap,
 }
 
 const sceneIcons: Record<string, typeof Shuffle> = {

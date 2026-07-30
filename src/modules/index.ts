@@ -21,6 +21,7 @@ export type {
   TagCenterSource,
 } from './tagCenterTypes'
 export * from './memory'
+export * from './learningTypes'
 export * from './quotes'
 export type { QuoteSpotlightProps } from './QuoteSpotlight'
 export * from './quoteSpotlightPreferences'

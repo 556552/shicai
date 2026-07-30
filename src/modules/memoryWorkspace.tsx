@@ -1,6 +1,6 @@
-import { CalendarDays, Play, RefreshCw, Sparkles } from 'lucide-react'
+import { Brain } from 'lucide-react'
 import { useMemo } from 'react'
-import { NativeButton, NativeEmptyState } from '../ui/native'
+import { NativeEmptyState } from '../ui/native'
 import type {
   AppSettings,
   MaterialGroup,
@@ -21,6 +21,8 @@ import {
   useMemoryReviewOrder,
 } from './memoryPanels'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
+import { LearningWorkspace } from './learningWorkspace'
+import type { LearningStartSource } from './learningTypes'
 
 export type MemoryWorkspaceProps = {
   data?: MemoryData
@@ -31,7 +33,6 @@ export type MemoryWorkspaceProps = {
   hasPlans: boolean
   leechReviews: MemoryReview[]
   actionNotice: string
-  historyCount: number
   statusOk: boolean
   busy: boolean
   onRefresh: () => void | Promise<void>
@@ -52,8 +53,8 @@ export type MemoryWorkspaceProps = {
     review: MemoryReview,
     status: Extract<MemoryReview['status'], 'postponed' | 'skipped'>,
   ) => void | Promise<void>
-  onOpenGenerator: () => void
-  onEnableAutoAdd: () => void | Promise<void>
+  pendingLearningSource?: LearningStartSource | null
+  onConsumePendingLearningSource?: () => void
 }
 
 /** Owns memory-only presentation state so the application shell can load it on demand. */
@@ -66,7 +67,6 @@ export function MemoryWorkspace({
   hasPlans,
   leechReviews,
   actionNotice,
-  historyCount,
   statusOk,
   busy,
   onRefresh,
@@ -84,8 +84,8 @@ export function MemoryWorkspace({
   onDismissNotice,
   onBeginReview,
   onUpdateReview,
-  onOpenGenerator,
-  onEnableAutoAdd,
+  pendingLearningSource = null,
+  onConsumePendingLearningSource = () => undefined,
 }: MemoryWorkspaceProps) {
   const maxDayCount = useMemo(
     () => Math.max(1, ...(data?.dayCounts?.map((day) => day.count) ?? [0])),
@@ -102,47 +102,20 @@ export function MemoryWorkspace({
       <WorkspacePageOverview
         module="memory"
         className="memory-module-header"
-        eyebrow="记忆训练"
-        title="主动回忆"
-        description={`${data?.dueReviews?.length ?? 0} 条到期 · ${data?.upcomingReviews?.length ?? 0} 条即将复习`}
-        actions={(
-          <NativeButton className="native-action-button" type="button" onClick={onRefresh} disabled={busy}>
-            <RefreshCw size={16} />
-            <span>刷新</span>
-          </NativeButton>
-        )}
+        eyebrow="学习中心"
+        title="学习"
+        description="从内容出发，用合适的方法练习、反馈并持续复习"
       />
-      {hasPlans ? (
-        <>
-          <MemorySettingsPanel
-            settings={settings}
-            groups={groups}
-            tagOptions={tagOptions}
-            statusOk={statusOk}
-            busy={busy}
-            onPersistSettings={onPersistSettings}
-            notificationChannel={notificationChannel}
-            onRequestNotificationPermission={onRequestNotificationPermission}
-            onSetNotificationEnabled={onSetNotificationEnabled}
-            onSnoozeReminder={onSnoozeReminder}
-            onBackfillMemory={onBackfillMemory}
-            onUndoLastReview={onUndoLastReview}
-            onExportReviews={onExportReviews}
-            onAdjustWeights={onAdjustWeights}
-          />
-
-          <MemoryLeechPanel
-            className="memory-leech-panel"
-            reviews={leechReviews}
-            busy={busy}
-            onLoadTimeline={onLoadTimeline}
-            onBatchPostpone={() => onBatchHandleLeeches('postpone')}
-            onBatchReset={() => onBatchHandleLeeches('reset')}
-          />
-          <MemorySummaryGrid summary={summary} />
-          <MemoryProgressPanel progress={data?.progress} />
-          <MemoryCurveCard />
-
+      <LearningWorkspace
+        dueCount={data?.dueReviews?.length ?? 0}
+        upcomingCount={data?.upcomingReviews?.length ?? 0}
+        pendingSource={pendingLearningSource}
+        onConsumePendingSource={onConsumePendingLearningSource}
+        onBeginDueReview={() => {
+          const review = orderedReviews[0]
+          if (review) void onBeginReview(review)
+        }}
+        reviewContent={hasPlans ? (
           <MemoryDueReviewPanel
             reviews={orderedReviews}
             notice={actionNotice}
@@ -155,66 +128,67 @@ export function MemoryWorkspace({
             onMoveReview={moveReview}
             onUpdateReview={onUpdateReview}
           />
-
-          <MemoryFuturePanel
-            className="memory-future-panel"
-            dayCounts={data?.dayCounts ?? []}
-            maxCount={maxDayCount}
-          />
-
-          <MemoryReviewStatsPanel
-            className="memory-review-stats-panel"
-            dayCounts={data?.reviewDayCounts ?? []}
-            maxCount={maxReviewDayCount}
-            summary={summary}
-          />
-
-          <MemoryUpcomingPanel
-            className="memory-upcoming-panel"
-            reviews={data?.upcomingReviews ?? []}
-            onLoadTimeline={onLoadTimeline}
-          />
-        </>
-      ) : (
-        <section className="memory-onboarding" aria-label="开始使用记忆训练">
+        ) : (
           <NativeEmptyState
             icon={<WorkspaceIcon module="memory" size="empty" />}
-            title="建立第一条记忆计划"
-            description={settings?.memoryAutoAddHistory
-              ? '自动加入已经开启。完成一次生成后，每个结果项会成为独立卡片，并根据逐题反馈安排下次复习。'
-              : '先开启“生成后自动加入”，新的结果项会成为独立卡片；也可在结果页只选择部分条目。'}
-            action={(
-              <div className="memory-onboarding-actions">
-                <ol className="memory-onboarding-path" aria-label="记忆训练流程">
-                  <li><span>1</span>生成内容</li>
-                  <li><span>2</span>主动回忆</li>
-                  <li><span>3</span>反馈调整</li>
-                </ol>
-                <div className="empty-guide-actions">
-                  <NativeButton
-                    className="native-action-button primary"
-                    type="button"
-                    onClick={() => {
-                      if (settings?.memoryAutoAddHistory) onOpenGenerator()
-                      else void onEnableAutoAdd()
-                    }}
-                    disabled={!statusOk || busy}
-                  >
-                    {settings?.memoryAutoAddHistory ? <Play size={16} fill="currentColor" /> : <Sparkles size={16} />}
-                    <span>{settings?.memoryAutoAddHistory ? '去生成内容' : '开启自动加入'}</span>
-                  </NativeButton>
-                  {historyCount > 0 ? (
-                    <NativeButton className="native-action-button" type="button" onClick={onBackfillMemory} disabled={!statusOk || busy}>
-                      <CalendarDays size={16} />
-                      <span>加入已有历史</span>
-                    </NativeButton>
-                  ) : null}
-                </div>
-              </div>
-            )}
+            title="还没有到期复习"
+            description="可以从“练习”开始一次学习，或从素材详情直接选择“开始学习”。"
           />
-        </section>
-      )}
+        )}
+        progressContent={hasPlans ? (
+          <>
+            <MemorySummaryGrid summary={summary} />
+            <MemoryProgressPanel progress={data?.progress} />
+            <MemoryCurveCard />
+            <MemoryReviewStatsPanel
+              className="memory-review-stats-panel"
+              dayCounts={data?.reviewDayCounts ?? []}
+              maxCount={maxReviewDayCount}
+              summary={summary}
+            />
+            <MemoryLeechPanel
+              className="memory-leech-panel"
+              reviews={leechReviews}
+              busy={busy}
+              onLoadTimeline={onLoadTimeline}
+              onBatchPostpone={() => onBatchHandleLeeches('postpone')}
+              onBatchReset={() => onBatchHandleLeeches('reset')}
+            />
+            <MemoryFuturePanel
+              className="memory-future-panel"
+              dayCounts={data?.dayCounts ?? []}
+              maxCount={maxDayCount}
+            />
+            <MemoryUpcomingPanel
+              className="memory-upcoming-panel"
+              reviews={data?.upcomingReviews ?? []}
+              onLoadTimeline={onLoadTimeline}
+            />
+            <MemorySettingsPanel
+              settings={settings}
+              groups={groups}
+              tagOptions={tagOptions}
+              statusOk={statusOk}
+              busy={busy}
+              onPersistSettings={onPersistSettings}
+              notificationChannel={notificationChannel}
+              onRequestNotificationPermission={onRequestNotificationPermission}
+              onSetNotificationEnabled={onSetNotificationEnabled}
+              onSnoozeReminder={onSnoozeReminder}
+              onBackfillMemory={onBackfillMemory}
+              onUndoLastReview={onUndoLastReview}
+              onExportReviews={onExportReviews}
+              onAdjustWeights={onAdjustWeights}
+            />
+          </>
+        ) : (
+          <NativeEmptyState
+            icon={<Brain size={24} />}
+            title="完成学习后，这里会出现进展"
+            description="系统将根据无提示回忆、信心评分和错误类型生成可行动的反馈。"
+          />
+        )}
+      />
     </div>
   )
 }

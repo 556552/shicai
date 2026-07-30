@@ -19,6 +19,7 @@ import { createVersionsCommands } from './domain/versions.mjs'
 import { createReleaseCommands } from './domain/releases.mjs'
 import { createReadingCommands } from './domain/reading.mjs'
 import { createSourcesCommands } from './domain/sources.mjs'
+import { createLearningCommands } from './domain/learning.mjs'
 import {
   AUTOMATION_POLL_MS,
   CHANGE_EVENTS_ENABLED,
@@ -167,6 +168,7 @@ const commands = mergeCommandDomains({
   releases: createReleaseCommands(commandContext),
   reading: createReadingCommands(commandContext),
   sources: createSourcesCommands(commandContext),
+  learning: createLearningCommands(commandContext),
 })
 const notifyingCommands = withChangeNotifications(commands, changeEvents)
 

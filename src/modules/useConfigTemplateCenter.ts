@@ -106,7 +106,7 @@ type UseConfigTemplateCenterParams = {
   setMobileView: (view: MobileView) => void
   setNotice: (message: string) => void
   statusOk: boolean
-  updateActiveWorkspaceModule: (module: 'generator') => void
+  updateActiveWorkspaceModule: (module: 'generator' | 'memory') => void
   applyData: (data: AppData) => void
 }
 
@@ -256,12 +256,14 @@ export function useConfigTemplateCenter({
         if (!selectedGroup || !activeGroupDisplayConfig) throw new Error('请先选择素材库')
         sourceGroupId = selectedGroup.id
         config = editableDisplayConfig(activeGroupDisplayConfig)
-      } else {
+      } else if (templateType === 'import') {
         config = {
           ...DEFAULT_DOCUMENT_IMPORT_PRESET_CONFIG,
           selectedTargetGroupId: selectedGroupId,
           version: 1,
         }
+      } else {
+        throw new Error('学习方法请在学习中心管理')
       }
       const result = await backend.saveConfigTemplate(templateType, name, null, config, sourceGroupId)
       setTemplates(result.templates)
@@ -397,6 +399,12 @@ export function useConfigTemplateCenter({
       updateActiveWorkspaceModule('generator')
       setMobileView('generator')
       setNotice('随机模板已应用')
+      return true
+    }
+    if (template.templateType === 'learning') {
+      setNotice('学习方法已保存，请前往学习中心使用')
+      updateActiveWorkspaceModule('memory')
+      setMobileView('memory')
       return true
     }
     const installed = upsertDocumentImportPreset(template.name, template.config)

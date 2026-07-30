@@ -48,6 +48,7 @@ describe('schema migration order', () => {
       { version: 40, name: 'full_object_version_metadata', fingerprint: 'schema-v40-20260730-r1' },
       { version: 41, name: 'atomic_memory_cards', fingerprint: 'schema-v41-20260730-r1' },
       { version: 42, name: 'material_reading_workspace', fingerprint: 'schema-v42-20260730-r1' },
+      { version: 43, name: 'learning_workspace', fingerprint: 'schema-v43-20260730-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -92,6 +93,7 @@ describe('schema migration order', () => {
       '478912acf91825fec728c90cb3c27b07c67f44508564504aa7e0b4d1f97b3711',
       '199c9c0f4039f344e6c4ac36c56d0f2bb8c137a031c72318e9d87bf53cf6d704',
       '55cb8c31933efa5cd2e2e8edaca6977c1552f4cae17579779af23bd8f3920ef6',
+      'ae11bb119b2a06e45ed73b8e3e8f2c5a0b51d6ede0fa692b2cc9635c8237858e',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)
@@ -116,6 +118,16 @@ describe('schema migration order', () => {
       'ALTER TABLE background_assets ADD COLUMN deleted_by VARCHAR(120) NULL',
       'ALTER TABLE background_assets ADD KEY idx_background_assets_deleted (deleted_at, updated_at)',
     ])
+  })
+
+  it('creates resumable learning sessions and analyzable attempts', async () => {
+    const migration = SCHEMA_MIGRATIONS.find((item) => item.name === 'learning_workspace')
+    const queries = []
+    await migration.up({ query: async (sql) => queries.push(sql) })
+
+    expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS learning_sessions'))).toBe(true)
+    expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS learning_attempts'))).toBe(true)
+    expect(queries.some((sql) => sql.includes('FOREIGN KEY (session_id)'))).toBe(true)
   })
 
   it('adds material categories without moving existing libraries', async () => {

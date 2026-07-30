@@ -405,6 +405,7 @@ import type {
   OpenExportFormat,
   OpenImportKind,
   WorkspaceModule,
+  LearningStartSource,
 } from './modules'
 import { generationSourceGroupIds, generationSourceName, normalizeGenerationSourceScope } from './modules/generationSource'
 import { findCustomField, materialCustomFieldEntries, parseCustomFieldFilterText, parseCustomFieldQuotaText, renderMaterialFieldTemplate, type CustomFieldFilter, type CustomFieldValue, type MaterialFieldSchema } from './customFields'
@@ -608,6 +609,7 @@ function App() {
     setIsDraggingEditorImages,
   } = useComplexEditorState()
   const [materialDetailViewer, setMaterialDetailViewer] = useState<MaterialDetailViewer | null>(null)
+  const [pendingLearningSource, setPendingLearningSource] = useState<LearningStartSource | null>(null)
   const [materialDetailExpandedKeys, setMaterialDetailExpandedKeys] = useState<Set<string>>(() => new Set())
   const [materialDetailVersionState, dispatchMaterialDetailVersion] = useReducer(
     materialDetailVersionStateReducer,
@@ -3469,6 +3471,18 @@ function App() {
     if (restoreFocus && trigger?.isConnected) {
       window.requestAnimationFrame(() => focusAfterStateUpdate(trigger))
     }
+  }
+
+  function startLearningFromMaterial() {
+    const item = materialDetailViewer?.item
+    if (!item) return
+    setPendingLearningSource({
+      sourceType: 'material',
+      sourceId: item.id,
+      sourceTitle: item.title?.trim() || item.value.trim().slice(0, 120) || `素材 #${item.id}`,
+    })
+    closeMaterialDetailViewer(false)
+    openWorkspaceModule('memory')
   }
   async function openMaterialDetailViewer(item: MaterialItem, trigger: HTMLElement | null) {
     materialDetailTriggerRef.current = trigger
@@ -7756,7 +7770,6 @@ function App() {
                 hasPlans={memoryHasPlans}
                 leechReviews={leechReviews}
                 actionNotice={memoryActionNotice}
-                historyCount={data?.historyPage?.total ?? selectedHistory.length}
                 statusOk={statusOk}
                 busy={busy}
                 onRefresh={refreshData}
@@ -7774,8 +7787,8 @@ function App() {
                 onDismissNotice={() => setMemoryActionNotice('')}
                 onBeginReview={beginMemoryReview}
                 onUpdateReview={updateMemoryReview}
-                onOpenGenerator={() => openWorkspaceModule('generator')}
-                onEnableAutoAdd={() => persistSettings({ memoryEnabled: true, memoryAutoAddHistory: true })}
+                pendingLearningSource={pendingLearningSource}
+                onConsumePendingLearningSource={() => setPendingLearningSource(null)}
               />
             </Suspense>
           ) : null}
@@ -8299,6 +8312,7 @@ function App() {
             onDialogKeyDown={handleMaterialDetailKeyDown}
             onClose={closeMaterialDetailViewer}
             onEdit={editMaterialFromDetail}
+            onStartLearning={startLearningFromMaterial}
             onUpdateMeta={(patch) => updateMaterialMeta(materialDetailViewer.item, patch)}
             onRetry={retryMaterialDetailViewer}
             onModeChange={changeMaterialDetailMode}

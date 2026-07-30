@@ -1047,7 +1047,7 @@ export function MemoryInspector({
           </NativeButton>
           <NativeButton className="native-action-button" type="button" onClick={onBackfillMemory} disabled={!statusOk || busy}>
             <History size={16} />
-            <span>旧历史加入记忆</span>
+            <span>旧历史加入学习</span>
           </NativeButton>
         </div>
       </NativeInspectorSection>

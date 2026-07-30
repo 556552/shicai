@@ -566,7 +566,7 @@ export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelPro
                         {annotation.createdMaterialItemId ? '已建素材' : '建素材'}
                       </NativeButton>
                       <NativeButton className={annotation.createdHistoryId ? 'native-action-button active' : 'native-action-button'} type="button" disabled={working} onClick={() => createMemoryCard(annotation)}>
-                        <Brain size={14} />{annotation.createdHistoryId ? '已建卡' : '记忆卡'}
+                        <Brain size={14} />{annotation.createdHistoryId ? '已建卡' : '学习卡'}
                       </NativeButton>
                     </>
                   ) : null}

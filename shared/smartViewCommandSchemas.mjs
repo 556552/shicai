@@ -24,6 +24,10 @@ const SMART_VIEW_FIELDS = new Set([
   'favorite',
   'reviewed',
   'reading_status',
+  'learning_score',
+  'learning_attempts',
+  'learning_error',
+  'learning_last_at',
   'source',
   'item_type',
 ])
@@ -37,6 +41,10 @@ const SMART_VIEW_OPERATORS = {
   favorite: new Set(['is']),
   reviewed: new Set(['is']),
   reading_status: new Set(['is']),
+  learning_score: new Set(['gte', 'lte']),
+  learning_attempts: new Set(['gte', 'lte']),
+  learning_error: new Set(['is']),
+  learning_last_at: new Set(['unused_days', 'used_within_days', 'never']),
   source: new Set(['contains']),
   item_type: new Set(['in']),
 }
@@ -49,7 +57,7 @@ function validateSmartViewCondition(value, index) {
   const allowedOperators = SMART_VIEW_OPERATORS[field]
   const operator = allowedValue(source.operator, allowedOperators, '智能集合条件操作符', [...allowedOperators][0])
   let conditionValue = source.value
-  if (['created_at', 'last_used_at', 'miss_rounds', 'weight'].includes(field)) {
+  if (['created_at', 'last_used_at', 'miss_rounds', 'weight', 'learning_score', 'learning_attempts', 'learning_last_at'].includes(field)) {
     if (`${conditionValue ?? ''}`.trim() === '') throw new Error(`智能集合条件 ${index + 1} 的数值不能为空`)
     const number = Number(conditionValue)
     if (!Number.isFinite(number) || number < 0 || number > 1_000_000) throw new Error(`智能集合条件 ${index + 1} 的数值不正确`)

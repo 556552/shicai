@@ -96,6 +96,14 @@ async function mockApp(page: Page, data = appData()) {
     let body: unknown = {}
     if (command === 'access_status') body = { required: false, authenticated: true }
     if (command === 'load_app_data') body = data
+    if (command === 'load_config_templates') body = []
+    if (command === 'load_learning_overview') {
+      body = {
+        activeSession: null,
+        recentSessions: [],
+        stats: { todayMinutes: 0, completedSessions: 0, attemptCount: 0, averageScore: 0, confidenceGap: 0, hintRate: 0, weakErrors: [] },
+      }
+    }
     if (command === 'save_app_settings') {
       const payload = route.request().postDataJSON() as { settings?: Partial<typeof data.settings> }
       Object.assign(data.settings, payload.settings ?? {})
@@ -234,11 +242,11 @@ const pages = [
   { id: 'generator', nav: /生成/, selector: '.generator-workspace-page' },
   { id: 'materials', nav: /素材库/, selector: '.material-library-page' },
   { id: 'history', nav: /历史/, selector: '.history-workspace-page' },
-  { id: 'memory', nav: /记忆/, selector: '.memory-workspace-page' },
+  { id: 'memory', nav: /学习/, selector: '.memory-workspace-page' },
 ] as const
 
-// 中文注释：记忆/历法收进「更多」——桌面侧栏是折叠分组（未展开时按钮不在 DOM）、移动端走更多 Sheet，统一在此展开后进入模块。
-async function openMoreWorkspaceModule(page: Page, testInfo: TestInfo, module: 'memory' | 'bazi') {
+// 中文注释：历史/历法收进「更多」——学习作为每日目标常驻主导航。
+async function openMoreWorkspaceModule(page: Page, testInfo: TestInfo, module: 'history' | 'bazi') {
   if (testInfo.project.name.startsWith('webkit-mobile')) {
     await page.locator('.mobile-nav').getByRole('button', { name: '更多' }).click()
     await page.locator(`[data-mobile-more-module="${module}"]`).click()
@@ -415,8 +423,8 @@ test('material cards expose a keyboard-accessible context menu', async ({ page }
 
 for (const pageCase of pages) {
   test(`${pageCase.id} page meets accessibility and visual baseline`, async ({ page }, testInfo) => {
-    if (pageCase.id === 'memory') {
-      await openMoreWorkspaceModule(page, testInfo, 'memory')
+    if (pageCase.id === 'history') {
+      await openMoreWorkspaceModule(page, testInfo, 'history')
     } else {
       const navigation = testInfo.project.name.startsWith('webkit-mobile')
         ? page.locator('.mobile-nav')
@@ -557,13 +565,14 @@ test('quick theme action always changes the resolved system appearance', async (
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
 })
 
-test('memory onboarding creates a clear path into generation', async ({ page }, testInfo) => {
-  await openMoreWorkspaceModule(page, testInfo, 'memory')
-  await page.getByRole('button', { name: '开启自动加入' }).click()
-  const generationAction = page.getByRole('button', { name: '去生成内容' })
-  await expect(generationAction).toBeVisible()
-  await generationAction.click()
-  await expect(page.locator('.generator-workspace-page')).toBeVisible()
+test('learning onboarding creates a clear path into a focused session', async ({ page }, testInfo) => {
+  const navigation = testInfo.project.name.startsWith('webkit-mobile')
+    ? page.locator('.mobile-nav')
+    : page.locator('.workspace-module-nav')
+  await navigation.getByRole('button', { name: /学习/ }).click()
+  await page.getByRole('button', { name: '开始 15 分钟' }).click()
+  await expect(page.getByRole('textbox', { name: '本次学习内容' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '开始学习', exact: true })).toBeVisible()
 })
 
 test('history onboarding creates a clear path into generation', async ({ page }, testInfo) => {

@@ -49,6 +49,7 @@ import { CUSTOM_FIELD_COMMAND_PAYLOAD_SCHEMAS, validateCustomFieldQuery } from '
 import { SYNC_CONFLICT_COMMAND_PAYLOAD_SCHEMAS } from './syncConflictCommandSchemas.mjs'
 import { READING_COMMAND_PAYLOAD_SCHEMAS } from './readingCommandSchemas.mjs'
 import { SOURCE_COMMAND_PAYLOAD_SCHEMAS } from './sourceCommandSchemas.mjs'
+import { LEARNING_COMMAND_PAYLOAD_SCHEMAS } from './learningCommandSchemas.mjs'
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
 const IMPORT_ITEM_STATUSES = new Set(['draft', 'rendered', 'compressed', 'uploaded', 'saved', 'skipped', 'failed', 'rolled_back'])
@@ -70,7 +71,7 @@ const MEMORY_REVIEW_STATUSES = new Set(['pending', 'reviewed', 'skipped', 'postp
 const MEMORY_RATINGS = new Set(['again', 'hard', 'good', 'easy'])
 const MEMORY_LEECH_ACTIONS = new Set(['postpone', 'reset'])
 const MEMORY_SNAPSHOT_STRATEGIES = new Set(['keep', 'update'])
-const CONFIG_TEMPLATE_TYPES = new Set(['scene', 'random', 'display', 'import'])
+const CONFIG_TEMPLATE_TYPES = new Set(['scene', 'random', 'display', 'import', 'learning'])
 const ACCESS_SESSION_REVOKE_MODES = new Set(['others', 'session'])
 const TAG_CENTER_SOURCES = new Set(['all', 'material', 'quote', 'mixed', 'unused'])
 const AUTO_TAG_SOURCES = new Set(['all', 'material', 'quote'])
@@ -1225,6 +1226,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   ...SYNC_CONFLICT_COMMAND_PAYLOAD_SCHEMAS,
   ...READING_COMMAND_PAYLOAD_SCHEMAS,
   ...SOURCE_COMMAND_PAYLOAD_SCHEMAS,
+  ...LEARNING_COMMAND_PAYLOAD_SCHEMAS,
   access_status: emptyPayload,
   add_items: validateAddItems,
   add_complex_items: validateAddComplexItems,

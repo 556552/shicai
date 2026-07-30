@@ -177,6 +177,16 @@
       "retryable": false
     },
     {
+      "name": "create_material_from_reading_annotation",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "create_memory_card_from_reading_annotation",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "create_quote_group",
       "public": false,
       "retryable": false
@@ -232,6 +242,11 @@
       "retryable": false
     },
     {
+      "name": "delete_reading_annotation",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "delete_smart_view",
       "public": false,
       "retryable": false
@@ -277,6 +292,11 @@
       "retryable": true
     },
     {
+      "name": "generate_reading_insights",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "get_import_item_asset",
       "public": false,
       "retryable": false
@@ -285,6 +305,11 @@
       "name": "get_material_detail",
       "public": false,
       "retryable": false
+    },
+    {
+      "name": "get_reading_workspace",
+      "public": false,
+      "retryable": true
     },
     {
       "name": "get_web_push_config",
@@ -718,6 +743,16 @@
     },
     {
       "name": "save_quote_spotlight_preference",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_reading_annotation",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_reading_progress",
       "public": false,
       "retryable": false
     },

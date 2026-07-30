@@ -1,0 +1,611 @@
+import {
+  ArrowRight,
+  BookOpen,
+  Brain,
+  CheckCircle2,
+  Clock3,
+  GraduationCap,
+  Lightbulb,
+  Play,
+  Target,
+  TrendingUp,
+  X,
+} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  NativeButton,
+  NativeEmptyState,
+  NativeSegmentedControl,
+  NativeSelectField,
+  NativeTextArea,
+  NativeTextField,
+} from '../ui/native'
+import { useConfigTemplateBackend, useLearningBackend } from './backendHooks'
+import {
+  BUILT_IN_LEARNING_METHODS,
+  LEARNING_ERROR_LABELS,
+  LEARNING_GOAL_LABELS,
+  LEARNING_METHOD_CATEGORY_LABELS,
+  learningMethodById,
+  learningMethodFromTemplate,
+  recommendLearningMethod,
+} from './learningMethods'
+import type {
+  LearningErrorType,
+  LearningGoal,
+  LearningMethod,
+  LearningOverview,
+  LearningSession,
+  LearningStartSource,
+} from './learningTypes'
+import './learningWorkspace.css'
+
+type LearningWorkspaceTab = 'today' | 'practice' | 'progress' | 'methods'
+
+export type LearningWorkspaceProps = {
+  dueCount: number
+  upcomingCount: number
+  pendingSource: LearningStartSource | null
+  reviewContent: ReactNode
+  progressContent: ReactNode
+  onBeginDueReview: () => void
+  onConsumePendingSource: () => void
+}
+
+const tabOptions = [
+  { value: 'today', label: '今天' },
+  { value: 'practice', label: '练习' },
+  { value: 'progress', label: '进展' },
+  { value: 'methods', label: '方法' },
+] satisfies Array<{ value: LearningWorkspaceTab; label: string }>
+
+const goalOptions = Object.entries(LEARNING_GOAL_LABELS).map(([value, label]) => ({
+  value: value as LearningGoal,
+  label,
+}))
+const durationOptions = [
+  { value: '5', label: '5分钟' },
+  { value: '15', label: '15分钟' },
+  { value: '30', label: '30分钟' },
+  { value: '60', label: '60分钟' },
+]
+const confidenceOptions = [
+  { value: 1, label: '不确定' },
+  { value: 2, label: '有些把握' },
+  { value: 3, label: '比较确定' },
+  { value: 4, label: '非常确定' },
+]
+const resultOptions = [
+  { value: 0, label: '没完成' },
+  { value: 0.5, label: '有些模糊' },
+  { value: 0.75, label: '基本完成' },
+  { value: 1, label: '掌握' },
+]
+
+function learningErrorLabel(value: string) {
+  return LEARNING_ERROR_LABELS[value as Exclude<LearningErrorType, ''>] ?? value
+}
+
+function methodEvidenceLabel(method: LearningMethod) {
+  if (method.evidence === 'core') return '核心方法'
+  if (method.evidence === 'strong') return '效果稳定'
+  return '辅助方法'
+}
+
+function LearningMethodCard({
+  method,
+  selected,
+  onUse,
+}: {
+  method: LearningMethod
+  selected: boolean
+  onUse: () => void
+}) {
+  return (
+    <article className={selected ? 'learning-method-card selected' : 'learning-method-card'}>
+      <div className="learning-method-card-head">
+        <span>{LEARNING_METHOD_CATEGORY_LABELS[method.category]}</span>
+        <small>{methodEvidenceLabel(method)}</small>
+      </div>
+      <strong>{method.name}</strong>
+      <p>{method.summary}</p>
+      <small>适合：{method.suitableFor}</small>
+      <ol>
+        {method.steps.slice(0, 4).map((step) => <li key={step.key}>{step.title}</li>)}
+      </ol>
+      <NativeButton className={selected ? 'native-action-button primary' : 'native-action-button'} type="button" onClick={onUse}>
+        {selected ? <CheckCircle2 size={16} /> : <Play size={16} />}
+        <span>{selected ? '已选择' : '使用此方法'}</span>
+      </NativeButton>
+    </article>
+  )
+}
+
+function LearningSessionRunner({
+  session,
+  methodName,
+  busy,
+  onAdvance,
+  onAbandon,
+}: {
+  session: LearningSession
+  methodName: string
+  busy: boolean
+  onAdvance: (payload: {
+    response: string
+    score: number | null
+    confidence: number
+    errorType: LearningErrorType
+    durationMs: number
+  }) => void | Promise<void>
+  onAbandon: () => void | Promise<void>
+}) {
+  const step = session.steps[session.currentStep]
+  const [response, setResponse] = useState('')
+  const [score, setScore] = useState<number | null>(null)
+  const [confidence, setConfidence] = useState(0)
+  const [errorType, setErrorType] = useState<LearningErrorType>('')
+  const startedAt = useRef(0)
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    startedAt.current = Date.now()
+  }, [])
+
+  if (!step) {
+    return (
+      <NativeEmptyState
+        icon={<CheckCircle2 size={24} />}
+        title="本次学习已经完成"
+        description="学习记录已保存，系统会把结果用于后续复习和薄弱项判断。"
+      />
+    )
+  }
+
+  async function submitStep() {
+    if (!response.trim() && !step.optional && !['feedback', 'schedule'].includes(step.action)) {
+      setMessage('请先完成当前步骤，或写下你的思考')
+      return
+    }
+    setMessage('')
+    await onAdvance({
+      response: response.trim(),
+      score,
+      confidence,
+      errorType,
+      durationMs: Math.max(0, Date.now() - startedAt.current),
+    })
+  }
+
+  return (
+    <section className="learning-session" aria-label="学习会话">
+      <header>
+        <div>
+          <span className="eyebrow">{methodName}</span>
+          <strong>{session.sourceTitle}</strong>
+          <small>{session.currentStep + 1} / {session.steps.length} · 预计 {session.durationMinutes} 分钟</small>
+        </div>
+        <NativeButton className="native-icon-action" type="button" title="结束本次学习" onClick={() => void onAbandon()} disabled={busy}>
+          <X size={18} />
+        </NativeButton>
+      </header>
+      <div className="learning-session-progress" aria-hidden="true">
+        <i style={{ width: `${Math.max(4, session.currentStep / session.steps.length * 100)}%` }} />
+      </div>
+      <article>
+        <span>{step.title}</span>
+        <h2>{step.prompt}</h2>
+        <NativeTextArea
+          value={response}
+          onChange={(event) => setResponse(event.target.value)}
+          placeholder="写下你的回答、解释、步骤或反思……"
+          rows={8}
+          autoFocus
+        />
+      </article>
+      <div className="learning-session-feedback">
+        <div>
+          <small>你有多确定？</small>
+          <div className="learning-choice-row">
+            {confidenceOptions.map((option) => (
+              <NativeButton
+                className={confidence === option.value ? 'native-action-button active' : 'native-action-button'}
+                type="button"
+                onClick={() => setConfidence(option.value)}
+                key={option.value}
+              >
+                {option.label}
+              </NativeButton>
+            ))}
+          </div>
+        </div>
+        <div>
+          <small>这一步完成得怎么样？</small>
+          <div className="learning-choice-row">
+            {resultOptions.map((option) => (
+              <NativeButton
+                className={score === option.value ? 'native-action-button active' : 'native-action-button'}
+                type="button"
+                onClick={() => setScore(option.value)}
+                key={option.value}
+              >
+                {option.label}
+              </NativeButton>
+            ))}
+          </div>
+        </div>
+        {score !== null && score < 0.75 ? (
+          <NativeSelectField<LearningErrorType>
+            label="主要困难"
+            value={errorType}
+            onChange={setErrorType}
+            options={[
+              { value: '', label: '暂不分类' },
+              ...Object.entries(LEARNING_ERROR_LABELS).map(([value, label]) => ({
+                value: value as LearningErrorType,
+                label,
+              })),
+            ]}
+          />
+        ) : null}
+      </div>
+      {message ? <p className="learning-inline-message" role="alert">{message}</p> : null}
+      <footer>
+        <NativeButton className="native-action-button primary" type="button" onClick={() => void submitStep()} disabled={busy}>
+          <span>{session.currentStep + 1 >= session.steps.length ? '完成学习' : '继续'}</span>
+          <ArrowRight size={17} />
+        </NativeButton>
+      </footer>
+    </section>
+  )
+}
+
+export function LearningWorkspace({
+  dueCount,
+  upcomingCount,
+  pendingSource,
+  reviewContent,
+  progressContent,
+  onBeginDueReview,
+  onConsumePendingSource,
+}: LearningWorkspaceProps) {
+  const backend = useLearningBackend()
+  const templateBackend = useConfigTemplateBackend()
+  const [tab, setTab] = useState<LearningWorkspaceTab>('today')
+  const [overview, setOverview] = useState<LearningOverview | null>(null)
+  const [selectedMethodId, setSelectedMethodId] = useState('active-recall')
+  const [customMethods, setCustomMethods] = useState<LearningMethod[]>([])
+  const [source, setSource] = useState<LearningStartSource>({
+    sourceType: 'manual',
+    sourceId: null,
+    sourceTitle: '',
+  })
+  const availableMethods = useMemo(() => {
+    const methods = new Map(BUILT_IN_LEARNING_METHODS.map((method) => [method.id, method]))
+    customMethods.forEach((method) => methods.set(method.id, method))
+    return [...methods.values()]
+  }, [customMethods])
+  const selectedMethod = availableMethods.find((method) => method.id === selectedMethodId)
+    ?? learningMethodById(selectedMethodId)
+  const [goal, setGoal] = useState<LearningGoal>(selectedMethod.defaultGoal)
+  const [duration, setDuration] = useState(`${selectedMethod.defaultMinutes}`)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const recommendation = useMemo(() => recommendLearningMethod({
+    goal,
+    sourceType: source.sourceType,
+    sourceTitle: source.sourceTitle,
+    hasWeakErrors: Boolean(overview?.stats.weakErrors.length),
+  }), [goal, overview?.stats.weakErrors.length, source.sourceTitle, source.sourceType])
+  const recommendedMethod = availableMethods.find((method) => method.id === recommendation.methodId)
+    ?? learningMethodById(recommendation.methodId)
+  const recommendedMethods = useMemo(
+    () => [recommendedMethod, ...availableMethods.filter((method) => method.id !== recommendedMethod.id)].slice(0, 6),
+    [availableMethods, recommendedMethod],
+  )
+
+  useEffect(() => {
+    let active = true
+    Promise.all([backend.loadOverview(), templateBackend.loadConfigTemplates()])
+      .then(([result, templates]) => {
+        if (!active) return
+        setOverview(result)
+        setCustomMethods(templates.map(learningMethodFromTemplate).filter((method): method is LearningMethod => Boolean(method)))
+      })
+      .catch((error) => { if (active) setMessage(error instanceof Error ? error.message : String(error)) })
+    return () => { active = false }
+  }, [backend, templateBackend])
+
+  useEffect(() => {
+    if (!pendingSource) return
+    const pendingRecommendation = recommendLearningMethod({
+      goal,
+      sourceType: pendingSource.sourceType,
+      sourceTitle: pendingSource.sourceTitle,
+      hasWeakErrors: Boolean(overview?.stats.weakErrors.length),
+    })
+    const method = availableMethods.find((item) => item.id === pendingRecommendation.methodId)
+      ?? learningMethodById(pendingRecommendation.methodId)
+    // A selected material is external input that replaces the local practice draft.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSource(pendingSource)
+    setSelectedMethodId(method.id)
+    setGoal(method.defaultGoal)
+    setDuration(`${method.defaultMinutes}`)
+    setTab('practice')
+    onConsumePendingSource()
+  }, [availableMethods, goal, onConsumePendingSource, overview?.stats.weakErrors.length, pendingSource])
+
+  function chooseMethod(method: LearningMethod) {
+    setSelectedMethodId(method.id)
+    setGoal(method.defaultGoal)
+    setDuration(`${method.defaultMinutes}`)
+    setTab('practice')
+  }
+
+  async function runAction(action: () => Promise<void>) {
+    setBusy(true)
+    setMessage('')
+    try {
+      await action()
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function startSession() {
+    const sourceTitle = source.sourceTitle.trim()
+    if (!sourceTitle) {
+      setMessage('请填写本次要学习的内容')
+      return
+    }
+    void runAction(async () => {
+      const result = await backend.startSession({
+        ...source,
+        sourceTitle,
+        methodId: selectedMethod.id,
+        methodVersion: selectedMethod.version,
+        goal,
+        durationMinutes: Number(duration),
+        steps: selectedMethod.steps,
+      })
+      setOverview(result.overview)
+    })
+  }
+
+  function advanceSession(input: {
+    response: string
+    score: number | null
+    confidence: number
+    errorType: LearningErrorType
+    durationMs: number
+  }) {
+    const session = overview?.activeSession
+    const step = session?.steps[session.currentStep ?? 0]
+    if (!session || !step) return
+    const nextStep = session.currentStep + 1
+    void runAction(async () => {
+      const result = await backend.advanceSession({
+        sessionId: session.id,
+        stepKey: step.key,
+        actionType: step.action,
+        response: input.response,
+        score: input.score,
+        confidence: input.confidence,
+        usedHint: false,
+        errorType: input.errorType,
+        durationMs: input.durationMs,
+        feedback: {},
+        nextStep,
+        completed: nextStep >= session.steps.length,
+      })
+      setOverview(result.overview)
+      if (!result.overview.activeSession) {
+        setMessage('本次学习已完成，记录已经保存')
+        setTab('today')
+      }
+    })
+  }
+
+  function abandonSession() {
+    const session = overview?.activeSession
+    if (!session) return
+    void runAction(async () => {
+      const result = await backend.abandonSession(session.id)
+      setOverview(result.overview)
+      setMessage('本次学习已结束，已完成的步骤仍然保留')
+    })
+  }
+
+  const methodsByCategory = useMemo(
+    () => Object.entries(LEARNING_METHOD_CATEGORY_LABELS).map(([category, label]) => ({
+      category,
+      label,
+      methods: availableMethods.filter((method) => method.category === category),
+    })),
+    [availableMethods],
+  )
+  const activeSession = overview?.activeSession ?? null
+  const stats = overview?.stats
+  const totalTodayItems = dueCount + (activeSession ? 1 : 0)
+
+  return (
+    <div className="learning-workspace">
+      <NativeSegmentedControl<LearningWorkspaceTab>
+        className="learning-workspace-tabs"
+        label="学习中心"
+        value={tab}
+        onChange={setTab}
+        options={tabOptions}
+      />
+      {message ? <div className="learning-notice" role="status">{message}</div> : null}
+
+      {tab === 'today' ? (
+        <div className="learning-today">
+          <section className="learning-today-hero">
+            <div>
+              <span className="eyebrow">今天</span>
+              <h2>{activeSession ? '继续上次的进度' : totalTodayItems ? '保持今天的学习节奏' : '开始一次有目标的学习'}</h2>
+              <p>
+                {activeSession
+                  ? `${activeSession.sourceTitle} · ${activeSession.currentStep + 1}/${activeSession.steps.length}`
+                  : `${dueCount} 项到期 · ${upcomingCount} 项即将复习 · 本周已完成 ${stats?.completedSessions ?? 0} 次`}
+              </p>
+            </div>
+            <NativeButton
+              className="native-action-button primary learning-primary-action"
+              type="button"
+              onClick={() => {
+                if (activeSession) setTab('practice')
+                else if (dueCount) onBeginDueReview()
+                else setTab('practice')
+              }}
+            >
+              <Play size={18} fill="currentColor" />
+              <span>{activeSession ? '继续学习' : dueCount ? `开始复习 ${dueCount} 项` : '开始 15 分钟'}</span>
+            </NativeButton>
+          </section>
+
+          <section className="learning-today-summary" aria-label="今日学习概览">
+            <article><Clock3 size={19} /><span><small>今日投入</small><strong>{stats?.todayMinutes ?? 0} 分钟</strong></span></article>
+            <article><Target size={19} /><span><small>近七日表现</small><strong>{stats?.averageScore ?? 0}%</strong></span></article>
+            <article><Brain size={19} /><span><small>提示使用</small><strong>{stats?.hintRate ?? 0}%</strong></span></article>
+          </section>
+
+          {reviewContent}
+        </div>
+      ) : null}
+
+      {tab === 'practice' ? (
+        activeSession ? (
+          <LearningSessionRunner
+            key={`${activeSession.id}:${activeSession.currentStep}`}
+            session={activeSession}
+            methodName={availableMethods.find((method) => method.id === activeSession.methodId)?.name ?? activeSession.methodId}
+            busy={busy}
+            onAdvance={advanceSession}
+            onAbandon={abandonSession}
+          />
+        ) : (
+          <div className="learning-practice">
+            <section className="learning-practice-builder">
+              <header>
+                <div>
+                  <span className="eyebrow">开始学习</span>
+                  <h2>选择内容，系统负责安排步骤</h2>
+                  <p>默认配置已经根据方法优化，需要时再调整。</p>
+                </div>
+                <GraduationCap size={26} />
+              </header>
+              <label className="learning-source-field">
+                <span>本次学习内容</span>
+                <NativeTextField
+                  value={source.sourceTitle}
+                  onChange={(event) => setSource((current) => ({ ...current, sourceTitle: event.target.value }))}
+                  placeholder="例如：牛顿第二定律、英语虚拟语气、项目复盘"
+                />
+              </label>
+              <div className="learning-builder-grid">
+                <NativeSelectField<string>
+                  label="学习方法"
+                  value={selectedMethod.id}
+                  onChange={(value) => chooseMethod(availableMethods.find((method) => method.id === value) ?? learningMethodById(value))}
+                  options={availableMethods.map((method) => ({ value: method.id, label: method.name }))}
+                />
+                <NativeSelectField<LearningGoal>
+                  label="学习目标"
+                  value={goal}
+                  onChange={setGoal}
+                  options={goalOptions}
+                />
+              </div>
+              <div className="learning-duration">
+                <small>可用时间</small>
+                <NativeSegmentedControl<string>
+                  label="可用学习时间"
+                  value={duration}
+                  onChange={setDuration}
+                  options={durationOptions}
+                />
+              </div>
+              <div className="learning-method-preview">
+                <Lightbulb size={20} />
+                <span>
+                  <strong>{selectedMethod.name}</strong>
+                  <small>{selectedMethod.summary}</small>
+                  <small className="learning-recommendation-reason">
+                    {selectedMethod.id === recommendedMethod.id ? `推荐理由：${recommendation.reason}` : `系统当前推荐 ${recommendedMethod.name}：${recommendation.reason}`}
+                  </small>
+                </span>
+                <ol>
+                  {selectedMethod.steps.map((step) => <li key={step.key}>{step.title}</li>)}
+                </ol>
+              </div>
+              <NativeButton className="native-action-button primary" type="button" onClick={startSession} disabled={busy}>
+                <Play size={17} fill="currentColor" />
+                <span>开始学习</span>
+              </NativeButton>
+            </section>
+            <section className="learning-recommended">
+              <header><BookOpen size={20} /><div><strong>为你推荐：{recommendedMethod.name}</strong><small>{recommendation.reason}</small></div></header>
+              <div className="learning-method-grid compact">
+                {recommendedMethods.map((method) => (
+                  <LearningMethodCard
+                    method={method}
+                    selected={method.id === selectedMethod.id}
+                    onUse={() => chooseMethod(method)}
+                    key={method.id}
+                  />
+                ))}
+              </div>
+            </section>
+          </div>
+        )
+      ) : null}
+
+      {tab === 'progress' ? (
+        <div className="learning-progress">
+          <section className="learning-progress-hero">
+            <div><TrendingUp size={22} /><span><small>近七日学习表现</small><strong>{stats?.averageScore ?? 0}%</strong></span></div>
+            <div><Target size={22} /><span><small>信心偏差</small><strong>{stats?.confidenceGap ?? 0}%</strong></span></div>
+            <div><CheckCircle2 size={22} /><span><small>完成会话</small><strong>{stats?.completedSessions ?? 0}</strong></span></div>
+          </section>
+          {stats?.weakErrors.length ? (
+            <section className="learning-weak-errors">
+              <header><strong>近期薄弱点</strong><small>根据学习过程中的错误分类汇总</small></header>
+              <div>{stats.weakErrors.map((item) => <span key={item.errorType}>{learningErrorLabel(item.errorType)} <b>{item.count}</b></span>)}</div>
+            </section>
+          ) : null}
+          {progressContent}
+        </div>
+      ) : null}
+
+      {tab === 'methods' ? (
+        <div className="learning-method-library">
+          <header>
+            <span className="eyebrow">方法库</span>
+            <h2>方法不是目的，解决学习问题才是</h2>
+            <p>每种方法都由通用学习动作组合而成，可以持续扩展而不增加新的业务页面。</p>
+          </header>
+          {methodsByCategory.map((group) => (
+            <section key={group.category}>
+              <div className="learning-method-section-title"><strong>{group.label}</strong><small>{group.methods.length} 种方法</small></div>
+              <div className="learning-method-grid">
+                {group.methods.map((method) => (
+                  <LearningMethodCard
+                    method={method}
+                    selected={method.id === selectedMethod.id}
+                    onUse={() => chooseMethod(method)}
+                    key={method.id}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}

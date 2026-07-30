@@ -82,6 +82,12 @@ import type {
   ReadingStatus,
   ReadingWorkspace,
 } from './reading'
+import type {
+  AdvanceLearningSessionPayload,
+  LearningOverview,
+  LearningSession,
+  StartLearningSessionPayload,
+} from './learningTypes'
 import type { FetchedWebDocument } from '../documentReaders'
 import type { CodeRepositorySnapshotRequest, CodeRepositorySnapshotResult } from '../codeRepositoryImport'
 
@@ -622,6 +628,19 @@ export function useReadingBackend() {
         'create_memory_card_from_reading_annotation',
         { annotationId },
       ),
+  }), [])
+}
+
+export function useLearningBackend() {
+  return useMemo(() => ({
+    loadOverview: () =>
+      callBackend<LearningOverview>('load_learning_overview'),
+    startSession: (payload: StartLearningSessionPayload) =>
+      callBackend<{ session: LearningSession; overview: LearningOverview }>('start_learning_session', payload),
+    advanceSession: (payload: AdvanceLearningSessionPayload) =>
+      callBackend<{ session: LearningSession; overview: LearningOverview }>('advance_learning_session', payload),
+    abandonSession: (sessionId: number) =>
+      callBackend<{ changed: boolean; overview: LearningOverview }>('abandon_learning_session', { sessionId }),
   }), [])
 }
 

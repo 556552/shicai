@@ -11,6 +11,10 @@ const SMART_VIEW_FIELDS = new Set([
   'favorite',
   'reviewed',
   'reading_status',
+  'learning_score',
+  'learning_attempts',
+  'learning_error',
+  'learning_last_at',
   'source',
   'item_type',
 ])
@@ -24,6 +28,10 @@ const SMART_VIEW_OPERATORS = {
   favorite: new Set(['is']),
   reviewed: new Set(['is']),
   reading_status: new Set(['is']),
+  learning_score: new Set(['gte', 'lte']),
+  learning_attempts: new Set(['gte', 'lte']),
+  learning_error: new Set(['is']),
+  learning_last_at: new Set(['unused_days', 'used_within_days', 'never']),
   source: new Set(['contains']),
   item_type: new Set(['in']),
 }
@@ -51,7 +59,7 @@ export function normalizeSmartViewRule(value) {
         const allowedOperators = SMART_VIEW_OPERATORS[field]
         const operator = allowedOperators.has(item.operator) ? item.operator : [...allowedOperators][0]
         let conditionValue = item.value
-        if (['created_at', 'last_used_at', 'miss_rounds', 'weight'].includes(field)) {
+        if (['created_at', 'last_used_at', 'miss_rounds', 'weight', 'learning_score', 'learning_attempts', 'learning_last_at'].includes(field)) {
           conditionValue = smartViewNumber(conditionValue)
         } else if (['tags', 'item_type'].includes(field)) {
           conditionValue = smartViewStringList(conditionValue)
@@ -160,6 +168,45 @@ function smartViewConditionSql(condition) {
       ), 'unread') = ?`,
       params: [status],
     }
+  }
+  if (field === 'learning_score') {
+    return numericComparison(`COALESCE((
+      SELECT AVG(learning_score.score) * 100
+      FROM learning_attempts learning_score
+      WHERE learning_score.object_type = 'material' AND learning_score.object_id = i.id
+    ), 0)`, operator, value)
+  }
+  if (field === 'learning_attempts') {
+    return numericComparison(`(
+      SELECT COUNT(*)
+      FROM learning_attempts learning_count
+      WHERE learning_count.object_type = 'material' AND learning_count.object_id = i.id
+    )`, operator, value)
+  }
+  if (field === 'learning_error') {
+    return {
+      sql: `EXISTS (
+        SELECT 1
+        FROM learning_attempts learning_error
+        WHERE learning_error.object_type = 'material'
+          AND learning_error.object_id = i.id
+          AND learning_error.error_type = ?
+      )`,
+      params: [smartViewText(value, 32)],
+    }
+  }
+  if (field === 'learning_last_at') {
+    const days = Math.floor(smartViewNumber(value))
+    const latest = `(
+      SELECT MAX(learning_last.created_at)
+      FROM learning_attempts learning_last
+      WHERE learning_last.object_type = 'material' AND learning_last.object_id = i.id
+    )`
+    if (operator === 'never') return { sql: `${latest} IS NULL`, params: [] }
+    if (operator === 'used_within_days') {
+      return { sql: `${latest} >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)`, params: [days] }
+    }
+    return { sql: `(${latest} < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY) OR ${latest} IS NULL)`, params: [days] }
   }
   if (field === 'source') {
     return {

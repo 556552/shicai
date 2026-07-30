@@ -9,6 +9,10 @@ export type SmartViewField =
   | 'favorite'
   | 'reviewed'
   | 'reading_status'
+  | 'learning_score'
+  | 'learning_attempts'
+  | 'learning_error'
+  | 'learning_last_at'
   | 'source'
   | 'item_type'
 export type SmartViewOperator =
@@ -83,6 +87,10 @@ export const SMART_VIEW_FIELD_OPTIONS: Array<{ value: SmartViewField; label: str
   { value: 'favorite', label: '收藏状态' },
   { value: 'reviewed', label: '复习状态' },
   { value: 'reading_status', label: '阅读状态' },
+  { value: 'learning_score', label: '学习表现' },
+  { value: 'learning_attempts', label: '学习次数' },
+  { value: 'learning_error', label: '学习错因' },
+  { value: 'learning_last_at', label: '最近学习' },
   { value: 'source', label: '文件或网址来源' },
   { value: 'item_type', label: '素材类型' },
 ]
@@ -117,6 +125,20 @@ const OPERATOR_OPTIONS: Record<SmartViewField, Array<{ value: SmartViewOperator;
   favorite: [{ value: 'is', label: '状态为' }],
   reviewed: [{ value: 'is', label: '状态为' }],
   reading_status: [{ value: 'is', label: '状态为' }],
+  learning_score: [
+    { value: 'gte', label: '大于等于' },
+    { value: 'lte', label: '小于等于' },
+  ],
+  learning_attempts: [
+    { value: 'gte', label: '大于等于' },
+    { value: 'lte', label: '小于等于' },
+  ],
+  learning_error: [{ value: 'is', label: '错因为' }],
+  learning_last_at: [
+    { value: 'unused_days', label: '超过 N 天未学习' },
+    { value: 'used_within_days', label: '最近 N 天学习过' },
+    { value: 'never', label: '从未学习' },
+  ],
   source: [{ value: 'contains', label: '包含' }],
   item_type: [{ value: 'in', label: '类型属于' }],
 }
@@ -136,6 +158,10 @@ export function defaultSmartViewCondition(field: SmartViewField = 'created_at'):
     favorite: true,
     reviewed: false,
     reading_status: 'unread',
+    learning_score: 60,
+    learning_attempts: 3,
+    learning_error: 'concept',
+    learning_last_at: 7,
     source: '',
     item_type: ['text'],
   }
@@ -203,6 +229,24 @@ export const SMART_VIEW_RECIPES: Array<{ name: string; description: string; rule
         { field: 'reviewed', operator: 'is', value: false },
       ],
     },
+  },
+  {
+    name: '学习薄弱项',
+    description: '学习平均表现低于 60% 且已经尝试过的素材',
+    rule: {
+      version: 1,
+      match: 'all',
+      groupIds: [],
+      conditions: [
+        { field: 'learning_attempts', operator: 'gte', value: 1 },
+        { field: 'learning_score', operator: 'lte', value: 60 },
+      ],
+    },
+  },
+  {
+    name: '长期未学习',
+    description: '超过 30 天未学习，或从未进入学习会话的素材',
+    rule: { version: 1, match: 'all', groupIds: [], conditions: [{ field: 'learning_last_at', operator: 'unused_days', value: 30 }] },
   },
 ]
 

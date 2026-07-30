@@ -1980,6 +1980,58 @@ async function createMaterialReadingSchema(conn) {
   `)
 }
 
+// 中文注释：学习会话保存可恢复流程，学习记录保存可分析行为；两者只引用来源 ID，不复制素材正文。
+async function createLearningWorkspaceSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS learning_sessions (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      method_id VARCHAR(80) NOT NULL,
+      method_version INT UNSIGNED NOT NULL DEFAULT 1,
+      source_type VARCHAR(20) NOT NULL DEFAULT 'manual',
+      source_id BIGINT UNSIGNED NULL,
+      source_title VARCHAR(240) NOT NULL,
+      goal VARCHAR(20) NOT NULL DEFAULT 'understand',
+      duration_minutes INT UNSIGNED NOT NULL DEFAULT 15,
+      status VARCHAR(20) NOT NULL DEFAULT 'active',
+      current_step INT UNSIGNED NOT NULL DEFAULT 0,
+      steps_json LONGTEXT NOT NULL,
+      started_at TIMESTAMP NULL,
+      completed_at TIMESTAMP NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_learning_sessions_status (status, updated_at, id),
+      KEY idx_learning_sessions_source (source_type, source_id, updated_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS learning_attempts (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      session_id BIGINT UNSIGNED NOT NULL,
+      step_key VARCHAR(64) NOT NULL,
+      action_type VARCHAR(20) NOT NULL,
+      object_type VARCHAR(20) NOT NULL DEFAULT 'manual',
+      object_id BIGINT UNSIGNED NULL,
+      response_text LONGTEXT NULL,
+      score DOUBLE NULL,
+      confidence TINYINT UNSIGNED NULL,
+      used_hint TINYINT(1) NOT NULL DEFAULT 0,
+      error_type VARCHAR(32) NULL,
+      duration_ms BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      feedback_json LONGTEXT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_learning_attempts_session (session_id, id),
+      KEY idx_learning_attempts_error (error_type, created_at),
+      KEY idx_learning_attempts_object (object_type, object_id, created_at),
+      CONSTRAINT fk_learning_attempt_session
+        FOREIGN KEY (session_id)
+        REFERENCES learning_sessions(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -2282,6 +2334,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v42-20260730-r1',
     implementationHash: '55cb8c31933efa5cd2e2e8edaca6977c1552f4cae17579779af23bd8f3920ef6',
     up: createMaterialReadingSchema,
+  },
+  {
+    version: 43,
+    name: 'learning_workspace',
+    fingerprint: 'schema-v43-20260730-r1',
+    implementationHash: 'ae11bb119b2a06e45ed73b8e3e8f2c5a0b51d6ede0fa692b2cc9635c8237858e',
+    up: createLearningWorkspaceSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

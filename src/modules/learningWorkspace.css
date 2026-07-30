@@ -1,0 +1,456 @@
+.learning-workspace {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.learning-workspace-tabs {
+  width: min(100%, 420px);
+}
+
+.learning-notice,
+.learning-inline-message {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--semantic-status-info-border);
+  border-radius: var(--apple-radius-control);
+  color: var(--semantic-status-info);
+  background: var(--semantic-status-info-bg);
+  font-size: var(--apple-type-subheadline);
+}
+
+.learning-today,
+.learning-practice,
+.learning-progress,
+.learning-method-library {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.learning-today-hero,
+.learning-practice-builder,
+.learning-session,
+.learning-method-card,
+.learning-weak-errors {
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+}
+
+.learning-today-hero {
+  min-height: 170px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 28px;
+}
+
+.learning-today-hero h2,
+.learning-practice-builder h2,
+.learning-method-library h2 {
+  margin: 5px 0 6px;
+  color: var(--apple-text);
+  font-size: var(--apple-type-title-1);
+}
+
+.learning-today-hero p,
+.learning-practice-builder p,
+.learning-method-library > header p {
+  margin: 0;
+  color: var(--apple-text-secondary);
+}
+
+.learning-primary-action {
+  min-width: 168px;
+  min-height: 44px;
+  justify-content: center;
+}
+
+.learning-today-summary,
+.learning-progress-hero {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.learning-today-summary article,
+.learning-progress-hero > div {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--apple-radius-control);
+  color: var(--semantic-module-memory);
+  background: var(--semantic-module-memory-soft);
+}
+
+.learning-today-summary span,
+.learning-progress-hero span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.learning-today-summary small,
+.learning-progress-hero small {
+  color: var(--apple-text-secondary);
+}
+
+.learning-today-summary strong,
+.learning-progress-hero strong {
+  color: var(--apple-text);
+}
+
+.learning-practice-builder {
+  display: grid;
+  gap: 18px;
+  padding: 24px;
+}
+
+.learning-practice-builder > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  color: var(--semantic-module-memory);
+}
+
+.learning-source-field {
+  display: grid;
+  gap: 7px;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-subheadline);
+}
+
+.learning-builder-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(180px, 0.6fr);
+  gap: 12px;
+}
+
+.learning-duration {
+  display: grid;
+  gap: 8px;
+}
+
+.learning-duration > small {
+  color: var(--apple-text-secondary);
+}
+
+.learning-method-preview {
+  display: grid;
+  grid-template-columns: auto minmax(160px, 0.7fr) minmax(0, 1.3fr);
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--apple-radius-control);
+  color: var(--semantic-module-memory);
+  background: var(--semantic-module-memory-soft);
+}
+
+.learning-method-preview span {
+  display: grid;
+  gap: 3px;
+}
+
+.learning-method-preview strong {
+  color: var(--apple-text);
+}
+
+.learning-method-preview small {
+  color: var(--apple-text-secondary);
+}
+
+.learning-method-preview .learning-recommendation-reason {
+  color: var(--semantic-module-memory);
+}
+
+.learning-method-preview ol {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 18px;
+  margin: 0;
+  padding-left: 22px;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+}
+
+.learning-recommended,
+.learning-method-library > section {
+  display: grid;
+  gap: 10px;
+}
+
+.learning-recommended > header,
+.learning-method-section-title,
+.learning-weak-errors > header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.learning-recommended > header div,
+.learning-weak-errors > header {
+  min-width: 0;
+}
+
+.learning-recommended > header div {
+  display: grid;
+  gap: 2px;
+}
+
+.learning-recommended small,
+.learning-method-section-title small,
+.learning-weak-errors small {
+  color: var(--apple-text-secondary);
+}
+
+.learning-method-section-title {
+  justify-content: space-between;
+}
+
+.learning-method-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.learning-method-grid.compact {
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+
+.learning-method-card {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  padding: 16px;
+}
+
+.learning-method-card.selected {
+  border-color: color-mix(in srgb, var(--semantic-module-memory) 55%, var(--apple-separator));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--semantic-module-memory) 18%, transparent);
+}
+
+.learning-method-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--semantic-module-memory);
+  font-size: var(--apple-type-caption);
+}
+
+.learning-method-card p {
+  margin: 0;
+  color: var(--apple-text-secondary);
+  line-height: var(--apple-leading-body);
+}
+
+.learning-method-card > small {
+  color: var(--apple-text-tertiary);
+}
+
+.learning-method-card ol {
+  display: grid;
+  gap: 5px;
+  margin: 2px 0 4px;
+  padding-left: 20px;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+}
+
+.learning-session {
+  width: min(100%, 900px);
+  justify-self: center;
+  display: grid;
+  gap: 20px;
+  padding: 24px;
+}
+
+.learning-session > header {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.learning-session > header > div {
+  display: grid;
+  gap: 4px;
+}
+
+.learning-session > header strong {
+  font-size: var(--apple-type-title-2);
+}
+
+.learning-session > header small {
+  color: var(--apple-text-secondary);
+}
+
+.learning-session-progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--apple-control);
+}
+
+.learning-session-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--semantic-module-memory);
+  transition: width 180ms ease;
+}
+
+.learning-session article {
+  display: grid;
+  gap: 12px;
+}
+
+.learning-session article > span {
+  color: var(--semantic-module-memory);
+  font-weight: var(--apple-weight-semibold);
+}
+
+.learning-session article h2 {
+  max-width: 720px;
+  margin: 0;
+  font-size: var(--apple-type-title-1);
+  line-height: var(--apple-leading-title);
+}
+
+.learning-session article textarea {
+  min-height: 190px;
+  resize: vertical;
+}
+
+.learning-session-feedback {
+  display: grid;
+  gap: 14px;
+  padding-top: 4px;
+}
+
+.learning-session-feedback > div {
+  display: grid;
+  gap: 7px;
+}
+
+.learning-session-feedback small {
+  color: var(--apple-text-secondary);
+}
+
+.learning-choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.learning-session > footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.learning-progress {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.learning-progress-hero,
+.learning-weak-errors,
+.learning-progress > .native-empty-state,
+.learning-progress > .memory-summary-grid,
+.learning-progress > .memory-settings {
+  grid-column: 1 / -1;
+}
+
+.learning-progress > .memory-progress-panel,
+.learning-progress > .memory-curve-card,
+.learning-progress > .memory-review-stats-panel,
+.learning-progress > .memory-leech-panel,
+.learning-progress > .memory-future-panel,
+.learning-progress > .memory-upcoming-panel {
+  grid-column: auto;
+  grid-row: auto;
+}
+
+.learning-weak-errors {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.learning-weak-errors > header {
+  justify-content: space-between;
+}
+
+.learning-weak-errors > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.learning-weak-errors > div span {
+  padding: 6px 9px;
+  border-radius: 999px;
+  color: var(--apple-text-secondary);
+  background: var(--apple-control);
+  font-size: var(--apple-type-caption);
+}
+
+.learning-weak-errors b {
+  color: var(--apple-text);
+}
+
+.learning-method-library > header {
+  max-width: 760px;
+  padding: 10px 0;
+}
+
+@media (max-width: 760px) {
+  .learning-workspace {
+    gap: 12px;
+  }
+
+  .learning-workspace-tabs {
+    width: 100%;
+  }
+
+  .learning-today-hero {
+    min-height: 0;
+    align-items: stretch;
+    flex-direction: column;
+    padding: 18px;
+  }
+
+  .learning-primary-action {
+    width: 100%;
+  }
+
+  .learning-today-summary,
+  .learning-progress-hero,
+  .learning-progress,
+  .learning-builder-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .learning-method-preview {
+    grid-template-columns: auto 1fr;
+  }
+
+  .learning-method-preview ol {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .learning-practice-builder,
+  .learning-session {
+    padding: 18px;
+  }
+
+  .learning-session article textarea {
+    min-height: 150px;
+  }
+}

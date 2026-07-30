@@ -584,7 +584,7 @@ export function MemorySettingsPanel({
         </NativeButton>
         <NativeButton className="native-action-button" onClick={onBackfillMemory} disabled={!statusOk || busy}>
           <Clock3 size={17} />
-          <span>旧历史加入记忆</span>
+          <span>旧历史加入学习</span>
         </NativeButton>
         <NativeButton className="native-action-button" onClick={onUndoLastReview} disabled={!statusOk || busy}>
           <Undo2 size={17} />

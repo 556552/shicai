@@ -36,6 +36,8 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case create_group
     case create_import_session
     case create_material_category
+    case create_material_from_reading_annotation
+    case create_memory_card_from_reading_annotation
     case create_quote_group
     case delete_auto_tag_rule
     case delete_background_asset
@@ -47,6 +49,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case delete_preset
     case delete_quote
     case delete_quote_group
+    case delete_reading_annotation
     case delete_smart_view
     case delete_tag
     case enqueue_import_session
@@ -56,8 +59,10 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case export_text_file
     case fetch_web_document
     case generate_random_selection
+    case generate_reading_insights
     case get_import_item_asset
     case get_material_detail
+    case get_reading_workspace
     case get_web_push_config
     case global_search
     case import_text_file
@@ -145,6 +150,8 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case save_preset
     case save_product_analytics_settings
     case save_quote_spotlight_preference
+    case save_reading_annotation
+    case save_reading_progress
     case save_release_policy
     case save_smart_view
     case snooze_memory_reminders
@@ -186,6 +193,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .export_memory_reviews,
         .fetch_web_document,
         .generate_random_selection,
+        .get_reading_workspace,
         .global_search,
         .list_auto_tag_rules,
         .list_background_assets,

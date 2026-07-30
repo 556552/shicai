@@ -215,12 +215,12 @@ export function SmartViewSourcePanel({
                   value={conditionValueText(condition)}
                   aria-label={`条件 ${index + 1} 的值`}
                   placeholder={['tags', 'item_type'].includes(condition.field) ? '多个值用逗号分隔' : '条件值'}
-                  inputMode={['created_at', 'last_used_at', 'miss_rounds', 'weight'].includes(condition.field) ? 'decimal' : 'text'}
+                  inputMode={['created_at', 'last_used_at', 'miss_rounds', 'weight', 'learning_score', 'learning_attempts', 'learning_last_at'].includes(condition.field) ? 'decimal' : 'text'}
                   onChange={(event) => {
                     const text = event.target.value
                     const value = ['tags', 'item_type'].includes(condition.field)
                       ? text.split(/[,，]/).map((item) => item.trim()).filter(Boolean)
-                      : ['created_at', 'last_used_at', 'miss_rounds', 'weight'].includes(condition.field)
+                      : ['created_at', 'last_used_at', 'miss_rounds', 'weight', 'learning_score', 'learning_attempts', 'learning_last_at'].includes(condition.field)
                         ? text === '' ? '' : Number(text)
                         : text
                     updateCondition(index, { ...condition, value })

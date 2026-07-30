@@ -1,4 +1,4 @@
-import { History, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, Star, X } from 'lucide-react'
+import { GraduationCap, History, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, Star, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
 import { useState } from 'react'
 import type { MaterialDetailViewer, MaterialGroup, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
@@ -78,6 +78,7 @@ export type MaterialDetailDialogProps = {
   onDialogKeyDown: KeyboardEventHandler<HTMLElement>
   onClose: () => void
   onEdit: () => void
+  onStartLearning: () => void
   onUpdateMeta: (patch: MaterialItemMetaPatch) => void | Promise<void>
   onRetry: () => void | Promise<void>
   onModeChange: (mode: MaterialDetailMode) => void
@@ -120,6 +121,7 @@ export function MaterialDetailDialog({
   onDialogKeyDown,
   onClose,
   onEdit,
+  onStartLearning,
   onUpdateMeta,
   onRetry,
   onModeChange,
@@ -197,6 +199,10 @@ export function MaterialDetailDialog({
                 { value: 'random', label: '随机', title: '按正文标题切分并随机生成' },
               ]}
             />
+            <NativeButton className="native-action-button primary" type="button" onClick={onStartLearning}>
+              <GraduationCap size={17} />
+              <span>开始学习</span>
+            </NativeButton>
             <NativeButton className="native-action-button" type="button" onClick={onEdit}>
               <Pencil size={17} />
               <span>编辑</span>

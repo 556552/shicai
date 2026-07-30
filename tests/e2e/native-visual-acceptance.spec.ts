@@ -8,7 +8,7 @@ function workspaceModuleButton(page: Page, module: WorkspaceModuleId) {
   return page.locator(`[data-workspace-module="${module}"]`)
 }
 
-// 中文注释：记忆等低频模块收进侧栏「更多」折叠分组，未展开时按钮不在 DOM——先展开分组再进入模块。
+// 中文注释：历史等低频模块收进侧栏「更多」折叠分组，未展开时按钮不在 DOM——先展开分组再进入模块。
 async function openWorkspaceModule(page: Page, module: WorkspaceModuleId) {
   const button = workspaceModuleButton(page, module)
   if (!(await button.count())) await page.locator('.module-nav-more-toggle').click()
@@ -216,6 +216,13 @@ async function mockApp(page: Page, data = appData()) {
     if (command === 'load_material_page') return respond(paged(data.items))
     if (command === 'load_history_page') return respond(paged(data.history))
     if (command === 'load_config_templates') return respond([])
+    if (command === 'load_learning_overview') {
+      return respond({
+        activeSession: null,
+        recentSessions: [],
+        stats: { todayMinutes: 0, completedSessions: 0, attemptCount: 0, averageScore: 0, confidenceGap: 0, hintRate: 0, weakErrors: [] },
+      })
+    }
     if (command === 'load_tag_center') return respond({ tags: [], total: 0 })
     if (command === 'list_auto_tag_rules') return respond([])
     if (command === 'load_open_capabilities') {
@@ -661,7 +668,7 @@ test.describe('native visual acceptance', () => {
       { id: 'generator', label: '生成', page: '.generator-workspace-page', inspector: '.module-inspector-generator' },
       { id: 'materials', label: '素材库', page: '.material-library-page', inspector: '.module-inspector-materials' },
       { id: 'history', label: '历史', page: '.history-page', inspector: '.module-inspector-history' },
-      { id: 'memory', label: '记忆', page: '.memory-page', inspector: '.module-inspector-memory' },
+      { id: 'memory', label: '学习', page: '.memory-page', inspector: '.module-inspector-memory' },
     ]
 
     for (const module of modules) {
@@ -1243,7 +1250,7 @@ test.describe('native visual acceptance', () => {
 
     const mobileNav = page.locator('.mobile-nav')
     await expect(mobileNav).toBeVisible()
-    // 中文注释：记忆随「更多」分组收纳后，Tab 栏保留生成/素材/历史/更多四个入口。
+    // 中文注释：学习常驻主导航后，Tab 栏保留生成/素材/学习/更多四个入口。
     await expect(mobileNav.getByRole('button')).toHaveCount(4)
     await expect(mobileNav.getByRole('button', { name: '更多' })).toBeVisible()
     expect(await mobileNav.evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(1)
@@ -1252,14 +1259,14 @@ test.describe('native visual acceptance', () => {
     await moreTrigger.click()
     const moreSheet = page.getByRole('dialog', { name: '更多工作区' })
     await expect(moreSheet).toBeVisible()
-    // 中文注释：「更多」承载记忆与八字排盘——导入任务与背景库分别住进素材库工具栏和设置个性化。
+    // 中文注释：「更多」承载历史与历法——导入任务与背景库分别住进素材库工具栏和设置个性化。
     await expect(moreSheet.locator('[data-mobile-more-module]')).toHaveCount(2)
     await page.keyboard.press('Escape')
     await expect(moreSheet).toBeHidden()
     await expect(moreTrigger).toBeFocused()
 
-    await page.locator('.mobile-nav').getByRole('button', { name: '历史' }).click()
-    await expect(page.locator('.workspace-module-history')).toBeVisible()
+    await page.locator('.mobile-nav').getByRole('button', { name: '学习' }).click()
+    await expect(page.locator('.workspace-module-memory')).toBeVisible()
 
     const report = await page.evaluate(() => {
       const issues: string[] = []
