@@ -752,8 +752,8 @@ async function undoOperation(conn, operationId, actor) {
 }
 
 // ZIP 容器逻辑放在独立模块，数据装配仍复用当前备份实现，避免和业务 helper 形成循环依赖。
-async function createBackupZip(conn) {
-  return createBackupZipArchive(conn, { createBackupData })
+async function createBackupZip(conn, options = {}) {
+  return createBackupZipArchive(conn, { createBackupData, ...options })
 }
 
 // ZIP 恢复只负责解析归档，实际数据落库继续走 restoreBackupData。
@@ -817,7 +817,7 @@ async function collectBackupData(conn, options = {}) {
     ) unique_files
   `)
   const estimatedAssetBytes = Number(backupSizeRows[0]?.total_bytes ?? 0)
-  if (estimatedAssetBytes > MAX_BACKUP_ASSET_BYTES) {
+  if (assetMode !== 'omit' && estimatedAssetBytes > MAX_BACKUP_ASSET_BYTES) {
     throw new Error(`图片数据超过 ${formatBytes(MAX_BACKUP_ASSET_BYTES)}，请分批导出素材或先清理不需要的图片`)
   }
   const [categoryRows] = await conn.query('SELECT id, name, parent_id, sort_order FROM material_categories ORDER BY sort_order ASC, id ASC')
@@ -990,6 +990,7 @@ async function collectBackupData(conn, options = {}) {
   }
 
   const backupAsset = async (asset) => {
+    if (assetMode === 'omit') return null
     const content = await readBackupFile(asset.file_path, asset.file_name)
     if (!content) return null
     const thumbnailContent = asset.thumbnail_path
@@ -1116,7 +1117,7 @@ async function collectBackupData(conn, options = {}) {
               .map((itemId) => itemIdToBackupId.get(Number(itemId)))
               .filter(Boolean)
           : []
-        if (Array.isArray(payload?.sequence) && payload?.items) {
+        if (assetMode !== 'omit' && Array.isArray(payload?.sequence) && payload?.items) {
           const mediaItems = []
           const sourceKeyByItemId = new Map()
           for (const itemId of [...new Set(payload.sequence.map(Number))]) {
@@ -1253,7 +1254,7 @@ async function collectBackupData(conn, options = {}) {
 
   return {
     version: assetMode === 'path' ? 9 : 8,
-    exportedAt: new Date().toISOString(),
+    exportedAt: new Date().toISOString(), includesMedia: assetMode !== 'omit',
     assetBytes,
     warnings,
     defaultGroupName,
@@ -1406,7 +1407,7 @@ async function restoreBackupData(conn, backup, options = {}) {
             .map((asset) => `${asset?.fileName ?? ''}`.trim())
             .filter(Boolean)
             .join('\n')
-        if (!value && !backupAssets.length) continue
+        if (!value && !backupAssets.length && backup.includesMedia !== false) continue // 不含媒体的备份仍保留条目元数据。
 
         const itemType = `${item.itemType ?? 'text'}`.trim() || 'text'
         const [itemResult] = await conn.execute(
@@ -1915,7 +1916,7 @@ export function createServerCommandContext() {
   resolveImportStagingPath,
   revokeAccessSessions,
   saveAccessMode,
-  restoreBackupData,
+  restoreBackupData, restoreBackupZip,
   restoreRecycleEntry,
   runMediaConsistencyCheck,
   saveBackgroundAsset,

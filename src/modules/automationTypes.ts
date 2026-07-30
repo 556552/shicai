@@ -39,6 +39,8 @@ export type AutomationTaskConfig = {
   generationTargetGroupId?: number | null
   generationAllowRepeat?: boolean
   backupRetentionCount?: number
+  backupIncludeMedia?: boolean
+  backupPreviewBeforeRestore?: boolean
 }
 
 export type AutomationTaskPatch = Partial<Omit<
@@ -109,7 +111,12 @@ export const AUTOMATION_TASK_META: Record<AutomationTaskKind, AutomationTaskMeta
 
 const DEFAULT_TASKS: Record<AutomationTaskKind, AutomationTaskConfig> = {
   generate: { ...baseTask('generate', 1440), generationCount: 1, generationTargetGroupId: null, generationAllowRepeat: false },
-  backup: { ...baseTask('backup', 1440), backupRetentionCount: 10 },
+  backup: {
+    ...baseTask('backup', 1440),
+    backupRetentionCount: 10,
+    backupIncludeMedia: true,
+    backupPreviewBeforeRestore: true,
+  },
   history_cleanup: { ...baseTask('history_cleanup', 10080), historyRetentionDays: 90 },
   media_check: baseTask('media_check', 1440),
   memory_reminder: baseTask('memory_reminder', 60),
@@ -241,6 +248,12 @@ export function normalizeAutomationTask(kind: AutomationTaskKind, value: Partial
     generationAllowRepeat: safeKind === 'generate' ? Boolean(safeGet(source, 'generationAllowRepeat')) : undefined,
     backupRetentionCount: safeKind === 'backup'
       ? boundedNumber(safeGet(source, 'backupRetentionCount'), defaults.backupRetentionCount ?? 10, 1, 100)
+      : undefined,
+    backupIncludeMedia: safeKind === 'backup'
+      ? safeGet(source, 'backupIncludeMedia') !== false
+      : undefined,
+    backupPreviewBeforeRestore: safeKind === 'backup'
+      ? safeGet(source, 'backupPreviewBeforeRestore') !== false
       : undefined,
   }
 }

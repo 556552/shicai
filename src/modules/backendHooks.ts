@@ -29,6 +29,8 @@ import type {
   MaterialItem,
   MaterialQueryPayload,
   MaterialVersionEntry,
+  ManagedBackupPreview,
+  ManagedBackupSummary,
   MediaConsistencyReport,
   MemoryRating,
   MemoryReview,
@@ -279,8 +281,16 @@ export function useOpsBackend() {
       callBackend<DiagnosticBundleExport>('export_diagnostic_bundle'),
     loadRecycleBin: (limit = 160) =>
       callBackend<RecycleEntry[]>('load_recycle_bin', { limit }),
+    listManagedBackups: () =>
+      callBackend<ManagedBackupSummary[]>('list_managed_backups'),
+    previewManagedBackup: (backupId: string) =>
+      callBackend<ManagedBackupPreview>('preview_managed_backup', { backupId }),
+    verifyManagedBackup: (backupId: string) =>
+      callBackend<ManagedBackupSummary>('verify_managed_backup', { backupId }),
     restoreBackup: (backup: BackupData) =>
       callBackend<MutationResult>('restore_backup', { backup }),
+    restoreManagedBackup: (backupId: string, expectedChecksum?: string) =>
+      callBackend<MutationResult>('restore_managed_backup', { backupId, expectedChecksum }),
     restoreRecycleEntry: (targetType: string, targetId: number, groupId: number | null) =>
       callBackend<MutationResult>('restore_recycle_entry', { targetType, targetId, groupId }),
     runMediaConsistencyCheck: () =>

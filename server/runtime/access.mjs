@@ -52,6 +52,7 @@ const READ_COMMANDS = new Set([
   'get_material_detail',
   'check_import_capacity',
   'list_import_sessions',
+  'list_managed_backups',
   'load_import_session_detail',
   'list_background_assets',
   'pick_background_asset',
@@ -63,6 +64,8 @@ const READ_COMMANDS = new Set([
   'generate_random_selection',
   'load_random_stats',
   'load_memory_timeline',
+  'preview_managed_backup',
+  'verify_managed_backup',
 ])
 const READ_ONLY_AUDITED_COMMANDS = new Set([
   'create_backup',

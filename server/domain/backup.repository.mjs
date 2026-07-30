@@ -1,9 +1,18 @@
+import { loadAutomationState } from '../runtime/automation-scheduler.mjs'
+import {
+  listManagedBackups,
+  previewManagedBackup,
+  restoreManagedBackup,
+  verifyManagedBackup,
+} from '../runtime/managed-backups.mjs'
+
 export function createBackupRepository(ctx) {
   const {
     actorLabel,
     appData,
     createBackupData,
     restoreBackupData,
+    restoreBackupZip,
     withConfiguredConn,
     writeBackupStatus,
     writeRestoreOperationJournal,
@@ -36,6 +45,30 @@ export function createBackupRepository(ctx) {
           message: '备份已恢复',
           data: await appData(defaultGroupId),
         }
+      })
+    },
+
+    async list_managed_backups() {
+      return listManagedBackups()
+    },
+
+    async verify_managed_backup(payload) {
+      return verifyManagedBackup(payload.backupId)
+    },
+
+    async preview_managed_backup(payload) {
+      return previewManagedBackup(payload.backupId, { withConfiguredConn })
+    },
+
+    async restore_managed_backup(payload, req) {
+      const state = await loadAutomationState()
+      return restoreManagedBackup(payload.backupId, payload.expectedChecksum, {
+        actorLabel: actorLabel(req, payload),
+        appData,
+        previewRequired: state.tasks.backup.backupPreviewBeforeRestore !== false,
+        restoreBackupZip,
+        withConfiguredConn,
+        writeRestoreOperationJournal,
       })
     },
   }

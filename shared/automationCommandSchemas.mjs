@@ -62,6 +62,12 @@ export function validateAutomationTaskConfig(kind, value = {}) {
     backupRetentionCount: kind === 'backup'
       ? boundedInteger(source.backupRetentionCount, '自动备份保留份数', 1, 100, 10)
       : undefined,
+    backupIncludeMedia: kind === 'backup'
+      ? booleanValue(source.backupIncludeMedia, '备份包含媒体', true)
+      : undefined,
+    backupPreviewBeforeRestore: kind === 'backup'
+      ? booleanValue(source.backupPreviewBeforeRestore, '恢复前差异预览', true)
+      : undefined,
   }
 }
 
@@ -118,6 +124,12 @@ function validateUpdateAutomationTask(payload) {
         : undefined,
       backupRetentionCount: kind === 'backup'
         ? optionalPatchValue(patchSource, 'backupRetentionCount', (value) => boundedInteger(value, '自动备份保留份数', 1, 100))
+        : undefined,
+      backupIncludeMedia: kind === 'backup'
+        ? optionalPatchValue(patchSource, 'backupIncludeMedia', (value) => booleanValue(value, '备份包含媒体'))
+        : undefined,
+      backupPreviewBeforeRestore: kind === 'backup'
+        ? optionalPatchValue(patchSource, 'backupPreviewBeforeRestore', (value) => booleanValue(value, '恢复前差异预览'))
         : undefined,
     },
   }

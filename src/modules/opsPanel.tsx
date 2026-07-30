@@ -3,13 +3,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   type DataDiagnostics,
   formatFileSize,
+  type ManagedBackupPreview,
+  type ManagedBackupSummary,
   type MediaConsistencyReport,
+  type MutationResult,
   type OperationJournalEntry,
   type RecycleEntry,
   type ServerOpsStatus,
 } from './appSupport'
 import type { AccessAuditState, AccessSessionRevokeMode } from './accessAuditTypes'
-import type { OperationJournalQuery } from './backendHooks'
+import { useOpsBackend, type OperationJournalQuery } from './backendHooks'
+import type { AutomationTaskConfig, AutomationTaskPatch } from './automationTypes'
+import { ConfirmDialog } from './dialogs'
 import {
   NativeButton,
   NativeCheckbox,
@@ -25,23 +30,6 @@ type RecycleTargetFilter = 'all' | 'material_group' | 'material_item' | 'quote_g
 type OperationStatusFilter = 'all' | 'reversible' | 'active' | 'undone' | 'blocked'
 type OperationTimeFilter = 'all' | 'today' | '24h' | '7d' | '30d'
 type MediaIssueFilter = 'all' | 'missing' | 'orphan' | 'size'
-
-type BackupPolicy = {
-  enabled: boolean
-  frequencyHours: number
-  retentionCopies: number
-  includeMedia: boolean
-  verifyBeforeRestore: boolean
-}
-
-const BACKUP_POLICY_STORAGE_KEY = 'random-token-studio-backup-policy'
-const DEFAULT_BACKUP_POLICY: BackupPolicy = {
-  enabled: true,
-  frequencyHours: 24,
-  retentionCopies: 7,
-  includeMedia: true,
-  verifyBeforeRestore: true,
-}
 
 type MediaIssue = {
   detail: string
@@ -61,6 +49,7 @@ export type OpsGovernancePanelProps = {
   operationJournal: OperationJournalEntry[]
   mediaConsistencyReport: MediaConsistencyReport | null
   dataDiagnostics: DataDiagnostics | null
+  backupTask: AutomationTaskConfig
   onExportBackup: () => void | Promise<void>
   onImportBackup: () => void | Promise<void>
   onExportDiagnosticBundle: () => void | Promise<void>
@@ -74,6 +63,9 @@ export type OpsGovernancePanelProps = {
   onLoadAccessAudit: () => Promise<AccessAuditState>
   onRevokeAccessSessions: (mode: AccessSessionRevokeMode, sessionId?: string) => Promise<boolean>
   onSaveAccessMode: (readOnly: boolean) => Promise<boolean>
+  onUpdateBackupTask: (patch: AutomationTaskPatch) => void
+  onRunBackupTask: () => void | Promise<boolean>
+  onManagedBackupRestored: (result: MutationResult) => void | Promise<void>
 }
 
 function recycleTypeLabel(targetType: string) {
@@ -240,36 +232,28 @@ function mediaIssueTypeLabel(type: MediaIssue['type']) {
   return '大小异常'
 }
 
-function loadBackupPolicy() {
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(BACKUP_POLICY_STORAGE_KEY) || 'null') as unknown
-    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return DEFAULT_BACKUP_POLICY
-    const source = saved as Record<string, unknown>
-    return {
-      enabled: typeof source.enabled === 'boolean' ? source.enabled : DEFAULT_BACKUP_POLICY.enabled,
-      frequencyHours: clampPolicyNumber(Number(source.frequencyHours), DEFAULT_BACKUP_POLICY.frequencyHours, 1, 720),
-      retentionCopies: clampPolicyNumber(Number(source.retentionCopies), DEFAULT_BACKUP_POLICY.retentionCopies, 1, 90),
-      includeMedia: typeof source.includeMedia === 'boolean' ? source.includeMedia : DEFAULT_BACKUP_POLICY.includeMedia,
-      verifyBeforeRestore: typeof source.verifyBeforeRestore === 'boolean'
-        ? source.verifyBeforeRestore
-        : DEFAULT_BACKUP_POLICY.verifyBeforeRestore,
-    }
-  } catch {
-    return DEFAULT_BACKUP_POLICY
-  }
-}
-
-function saveBackupPolicy(policy: BackupPolicy) {
-  try {
-    window.localStorage.setItem(BACKUP_POLICY_STORAGE_KEY, JSON.stringify(policy))
-  } catch {
-    // 本地策略保存失败不影响备份与恢复主流程。
-  }
-}
-
 function clampPolicyNumber(value: number, fallback: number, min: number, max: number) {
   if (!Number.isFinite(value)) return fallback
   return Math.min(max, Math.max(min, Math.trunc(value)))
+}
+
+function managedBackupTime(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN')
+}
+
+function verificationLabel(backup: ManagedBackupSummary) {
+  if (backup.verification.status === 'valid') return '校验通过'
+  if (backup.verification.status === 'invalid') return '校验失败'
+  return '未校验'
+}
+
+function managedRestoreDescription(backup: ManagedBackupSummary, preview?: ManagedBackupPreview) {
+  const differenceText = preview
+    ? preview.differences.map((difference) =>
+        `${difference.label} ${difference.current} → ${difference.incoming}`).join('，')
+    : '当前策略未强制差异预览'
+  return `${backup.fileName} 将覆盖当前数据。${differenceText}。${backup.includesMedia ? '此恢复点包含媒体文件。' : '此恢复点不包含媒体文件，恢复后现有媒体不会保留。'}`
 }
 
 function qualitySeverityLabel(severity: string) {
@@ -292,6 +276,7 @@ export function OpsGovernancePanel({
   operationJournal,
   mediaConsistencyReport,
   dataDiagnostics,
+  backupTask,
   onExportBackup,
   onImportBackup,
   onExportDiagnosticBundle,
@@ -305,7 +290,11 @@ export function OpsGovernancePanel({
   onLoadAccessAudit,
   onRevokeAccessSessions,
   onSaveAccessMode,
+  onUpdateBackupTask,
+  onRunBackupTask,
+  onManagedBackupRestored,
 }: OpsGovernancePanelProps) {
+  const opsBackend = useOpsBackend()
   const [activeView, setActiveView] = useState<GovernanceView>('quality')
   const [query, setQuery] = useState('')
   const [recycleFilter, setRecycleFilter] = useState<RecycleTargetFilter>('all')
@@ -315,7 +304,14 @@ export function OpsGovernancePanel({
   const [operationTimeFilter, setOperationTimeFilter] = useState<OperationTimeFilter>('all')
   const [operationActorQuery, setOperationActorQuery] = useState('')
   const [mediaFilter, setMediaFilter] = useState<MediaIssueFilter>('all')
-  const [backupPolicy, setBackupPolicy] = useState<BackupPolicy>(loadBackupPolicy)
+  const [managedBackups, setManagedBackups] = useState<ManagedBackupSummary[]>([])
+  const [managedBackupPreview, setManagedBackupPreview] = useState<ManagedBackupPreview | null>(null)
+  const [managedBackupBusyId, setManagedBackupBusyId] = useState('')
+  const [managedBackupError, setManagedBackupError] = useState('')
+  const [pendingManagedRestore, setPendingManagedRestore] = useState<{
+    backup: ManagedBackupSummary
+    preview?: ManagedBackupPreview
+  } | null>(null)
   const [selectedRecycleKeys, setSelectedRecycleKeys] = useState<Set<string>>(() => new Set())
   const [selectedOperationKeys, setSelectedOperationKeys] = useState<Set<string>>(() => new Set())
   const [accessAudit, setAccessAudit] = useState<AccessAuditState | null>(null)
@@ -488,12 +484,77 @@ export function OpsGovernancePanel({
     if (ok) await refreshAccessAudit()
   }
 
-  function updateBackupPolicy(patch: Partial<BackupPolicy>) {
-    setBackupPolicy((current) => {
-      const next = { ...current, ...patch }
-      saveBackupPolicy(next)
-      return next
-    })
+  const refreshManagedBackups = useCallback(async () => {
+    if (!statusOk) return
+    try {
+      setManagedBackups(await opsBackend.listManagedBackups())
+      setManagedBackupError('')
+    } catch (error) {
+      setManagedBackupError(error instanceof Error ? error.message : '备份列表读取失败')
+    }
+  }, [opsBackend, statusOk])
+
+  useEffect(() => {
+    if (!statusOk) return
+    void refreshManagedBackups()
+    const timer = window.setInterval(() => void refreshManagedBackups(), 10_000)
+    return () => window.clearInterval(timer)
+  }, [refreshManagedBackups, statusOk])
+
+  async function verifyBackupPoint(backupId: string) {
+    setManagedBackupBusyId(backupId)
+    try {
+      const verified = await opsBackend.verifyManagedBackup(backupId)
+      setManagedBackups((current) => current.map((backup) => backup.id === backupId ? verified : backup))
+      setManagedBackupError(verified.verification.status === 'invalid' ? verified.verification.message : '')
+    } catch (error) {
+      setManagedBackupError(error instanceof Error ? error.message : '备份校验失败')
+    } finally {
+      setManagedBackupBusyId('')
+    }
+  }
+
+  async function previewBackupPoint(backupId: string) {
+    setManagedBackupBusyId(backupId)
+    try {
+      const preview = await opsBackend.previewManagedBackup(backupId)
+      setManagedBackupPreview(preview)
+      setManagedBackups((current) => current.map((backup) => backup.id === backupId ? preview.backup : backup))
+      setManagedBackupError('')
+      return preview
+    } catch (error) {
+      setManagedBackupError(error instanceof Error ? error.message : '备份差异预览失败')
+      return null
+    } finally {
+      setManagedBackupBusyId('')
+    }
+  }
+
+  async function requestRestoreBackupPoint(backup: ManagedBackupSummary) {
+    const preview = backupTask.backupPreviewBeforeRestore === false
+      ? undefined
+      : await previewBackupPoint(backup.id) ?? undefined
+    if (backupTask.backupPreviewBeforeRestore !== false && !preview) return
+    setPendingManagedRestore({ backup, preview })
+  }
+
+  async function confirmManagedRestore() {
+    if (!pendingManagedRestore) return
+    setManagedBackupBusyId(pendingManagedRestore.backup.id)
+    try {
+      const result = await opsBackend.restoreManagedBackup(
+        pendingManagedRestore.backup.id,
+        pendingManagedRestore.preview?.checksum,
+      )
+      await onManagedBackupRestored(result)
+      setPendingManagedRestore(null)
+      await refreshManagedBackups()
+    } catch (error) {
+      setManagedBackupError(error instanceof Error ? error.message : '备份恢复失败')
+      setPendingManagedRestore(null)
+    } finally {
+      setManagedBackupBusyId('')
+    }
   }
 
   useEffect(() => {
@@ -526,17 +587,20 @@ export function OpsGovernancePanel({
             <Upload size={17} />
             <span>导入恢复</span>
           </NativeButton>
+          <NativeButton className="native-action-button" onClick={() => void onRunBackupTask()} disabled={!statusOk || busy}>
+            <span>立即创建恢复点</span>
+          </NativeButton>
         </div>
         <div className="backup-policy-grid" aria-label="备份策略">
           <NativeCheckbox
-            checked={backupPolicy.enabled}
-            label={<span>启用策略提醒</span>}
-            onChange={(event) => updateBackupPolicy({ enabled: event.target.checked })}
+            checked={backupTask.enabled}
+            label={<span>启用服务端自动备份</span>}
+            onChange={(event) => onUpdateBackupTask({ enabled: event.target.checked })}
           />
           <NativeCheckbox
-            checked={backupPolicy.includeMedia}
+            checked={backupTask.backupIncludeMedia !== false}
             label={<span>包含媒体文件</span>}
-            onChange={(event) => updateBackupPolicy({ includeMedia: event.target.checked })}
+            onChange={(event) => onUpdateBackupTask({ backupIncludeMedia: event.target.checked })}
           />
           <label>
             <span>间隔小时</span>
@@ -544,9 +608,9 @@ export function OpsGovernancePanel({
               min={1}
               max={720}
               type="number"
-              value={backupPolicy.frequencyHours}
-              onChange={(event) => updateBackupPolicy({
-                frequencyHours: clampPolicyNumber(Number(event.target.value), DEFAULT_BACKUP_POLICY.frequencyHours, 1, 720),
+              value={Math.max(1, Math.round(backupTask.intervalMinutes / 60))}
+              onChange={(event) => onUpdateBackupTask({
+                intervalMinutes: clampPolicyNumber(Number(event.target.value), 24, 1, 720) * 60,
               })}
             />
           </label>
@@ -554,22 +618,91 @@ export function OpsGovernancePanel({
             <span>保留份数</span>
             <NativeTextField
               min={1}
-              max={90}
+              max={100}
               type="number"
-              value={backupPolicy.retentionCopies}
-              onChange={(event) => updateBackupPolicy({
-                retentionCopies: clampPolicyNumber(Number(event.target.value), DEFAULT_BACKUP_POLICY.retentionCopies, 1, 90),
+              value={backupTask.backupRetentionCount ?? 10}
+              onChange={(event) => onUpdateBackupTask({
+                backupRetentionCount: clampPolicyNumber(Number(event.target.value), 10, 1, 100),
               })}
             />
           </label>
           <NativeCheckbox
-            checked={backupPolicy.verifyBeforeRestore}
-            label={<span>恢复前差异预览</span>}
-            onChange={(event) => updateBackupPolicy({ verifyBeforeRestore: event.target.checked })}
+            checked={backupTask.backupPreviewBeforeRestore !== false}
+            label={<span>恢复前强制差异预览</span>}
+            onChange={(event) => onUpdateBackupTask({ backupPreviewBeforeRestore: event.target.checked })}
           />
           <span className="backup-policy-summary">
-            {backupPolicy.enabled ? `每 ${backupPolicy.frequencyHours} 小时检查 · 保留 ${backupPolicy.retentionCopies} 份` : '策略提醒已关闭'}
+            {backupTask.enabled
+              ? `服务端每 ${Math.max(1, Math.round(backupTask.intervalMinutes / 60))} 小时执行 · 保留 ${backupTask.backupRetentionCount ?? 10} 份 · ${backupTask.backupIncludeMedia === false ? '不含媒体' : '包含媒体'}`
+              : '服务端自动备份已关闭，仍可手动创建恢复点'}
           </span>
+        </div>
+        <div className="backup-point-section">
+          <div className="backup-point-head">
+            <strong>服务端恢复点</strong>
+            <NativeButton className="native-icon-action" title="刷新恢复点" onClick={() => void refreshManagedBackups()} disabled={busy}>
+              <RefreshCw size={15} />
+            </NativeButton>
+          </div>
+          {managedBackupError ? <span className="backup-policy-summary">{managedBackupError}</span> : null}
+          {managedBackups.length ? (
+            <div className="governance-list compact">
+              {managedBackups.map((backup) => (
+                <div className="governance-row backup-point-row" key={backup.id}>
+                  <div className="governance-row-main">
+                    <strong>{managedBackupTime(backup.createdAt)} · {verificationLabel(backup)}</strong>
+                    <small>
+                      {formatFileSize(backup.sizeBytes)} · {backup.includesMedia ? `媒体 ${formatFileSize(backup.assetBytes)}` : '不含媒体'}
+                      {backup.warningCount ? ` · 警告 ${backup.warningCount} 条` : ''}
+                    </small>
+                    <small>{backup.verification.message}</small>
+                  </div>
+                  <div className="button-row backup-point-actions">
+                    <NativeButton
+                      className="native-action-button compact"
+                      disabled={busy || managedBackupBusyId === backup.id}
+                      onClick={() => void verifyBackupPoint(backup.id)}
+                    >
+                      <span>校验</span>
+                    </NativeButton>
+                    <NativeButton
+                      className="native-action-button compact"
+                      disabled={busy || managedBackupBusyId === backup.id}
+                      onClick={() => void previewBackupPoint(backup.id)}
+                    >
+                      <span>差异</span>
+                    </NativeButton>
+                    <NativeButton
+                      className="native-action-button compact"
+                      disabled={busy || managedBackupBusyId === backup.id || backup.verification.status === 'invalid'}
+                      onClick={() => void requestRestoreBackupPoint(backup)}
+                    >
+                      <span>恢复</span>
+                    </NativeButton>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <NativeEmptyState title="还没有服务端恢复点" description="启用自动备份或点击“立即创建恢复点”。" />
+          )}
+          {managedBackupPreview ? (
+            <div className="backup-diff-preview">
+              <strong>差异预览 · {managedBackupTime(managedBackupPreview.backup.createdAt)}</strong>
+              <div>
+                {managedBackupPreview.differences.map((difference) => (
+                  <span key={difference.key}>
+                    {difference.label} {difference.current} → {difference.incoming}
+                    {difference.delta ? `（${difference.delta > 0 ? '+' : ''}${difference.delta}）` : ''}
+                  </span>
+                ))}
+              </div>
+              <small>
+                SHA-256 {managedBackupPreview.checksum.slice(0, 16)}…
+                {managedBackupPreview.warnings.length ? ` · 备份警告 ${managedBackupPreview.warnings.length} 条` : ''}
+              </small>
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -1158,6 +1291,18 @@ export function OpsGovernancePanel({
           <NativeEmptyState title="未读取服务器状态" description="刷新后会显示数据库、磁盘、备份和治理状态。" />
         )}
       </div>
+      {pendingManagedRestore ? (
+        <ConfirmDialog
+          eyebrow={pendingManagedRestore.preview ? '恢复点差异预览' : '服务端恢复点'}
+          title="确认恢复服务端备份"
+          description={managedRestoreDescription(pendingManagedRestore.backup, pendingManagedRestore.preview)}
+          confirmText="确认恢复到此点"
+          danger
+          busy={Boolean(managedBackupBusyId)}
+          onCancel={() => setPendingManagedRestore(null)}
+          onConfirm={() => void confirmManagedRestore()}
+        />
+      ) : null}
     </>
   )
 }

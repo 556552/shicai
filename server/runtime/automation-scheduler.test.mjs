@@ -32,6 +32,8 @@ test('automation task configuration is bounded and keeps task-specific fields', 
       generationTargetGroupId: 8,
       generationAllowRepeat: true,
       backupRetentionCount: undefined,
+      backupIncludeMedia: undefined,
+      backupPreviewBeforeRestore: undefined,
     },
   )
 })
@@ -40,6 +42,20 @@ test('automation retry delay uses bounded exponential backoff', () => {
   assert.equal(automationRetryDelayMs(1) > 0, true)
   assert.equal(automationRetryDelayMs(2), automationRetryDelayMs(1) * 2)
   assert.equal(automationRetryDelayMs(100), automationRetryDelayMs(99))
+})
+
+test('backup policy keeps media and restore preview switches on the server task', () => {
+  const task = normalizeAutomationTaskConfig('backup', {
+    enabled: true,
+    intervalMinutes: 120,
+    backupRetentionCount: 6,
+    backupIncludeMedia: false,
+    backupPreviewBeforeRestore: false,
+  })
+  assert.equal(task.intervalMinutes, 120)
+  assert.equal(task.backupRetentionCount, 6)
+  assert.equal(task.backupIncludeMedia, false)
+  assert.equal(task.backupPreviewBeforeRestore, false)
 })
 
 test('automation command schemas reject unsupported kinds and normalize patches', () => {
@@ -65,6 +81,8 @@ test('automation command schemas reject unsupported kinds and normalize patches'
         generationTargetGroupId: undefined,
         generationAllowRepeat: undefined,
         backupRetentionCount: undefined,
+        backupIncludeMedia: undefined,
+        backupPreviewBeforeRestore: undefined,
       },
     },
   )

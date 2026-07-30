@@ -7,6 +7,7 @@ import type {
   DbConfig,
   MaterialGroup,
   MediaConsistencyReport,
+  MutationResult,
   OperationJournalEntry,
   RecycleEntry,
   ServerOpsStatus,
@@ -218,6 +219,7 @@ export type SystemSettingsDialogProps = {
   onTestOpenWebhook: () => void | Promise<void>
   onExportBackup: () => void | Promise<void>
   onImportBackup: () => void | Promise<void>
+  onManagedBackupRestored: (result: MutationResult) => void | Promise<void>
   onExportDiagnosticBundle: () => void | Promise<void>
   onRefreshOpsStatus: () => void | Promise<void>
   onRefreshGovernance: () => void | Promise<void>
@@ -293,6 +295,7 @@ export function SystemSettingsDialog({
   onTestOpenWebhook,
   onExportBackup,
   onImportBackup,
+  onManagedBackupRestored,
   onExportDiagnosticBundle,
   onRefreshOpsStatus,
   onRefreshGovernance,
@@ -755,8 +758,12 @@ export function SystemSettingsDialog({
               operationJournal={operationJournal}
               mediaConsistencyReport={mediaConsistencyReport}
               dataDiagnostics={dataDiagnostics}
+              backupTask={automationTasks.backup}
               onExportBackup={onExportBackup}
               onImportBackup={onImportBackup}
+              onUpdateBackupTask={(patch) => onUpdateAutomationTask('backup', patch)}
+              onRunBackupTask={() => onRunAutomationTask('backup')}
+              onManagedBackupRestored={onManagedBackupRestored}
               onExportDiagnosticBundle={onExportDiagnosticBundle}
               onRefreshOpsStatus={onRefreshOpsStatus}
               onRefreshGovernance={onRefreshGovernance}

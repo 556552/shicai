@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
-import { mkdir, readFile, readdir, realpath, stat, unlink, writeFile } from 'node:fs/promises'
+import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { AUTOMATION_TASK_KINDS } from '../../shared/automationCommandSchemas.mjs'
 import { loadSettings } from '../db/settings.mjs'
@@ -13,9 +13,9 @@ import {
   AUTOMATION_RETRY_MAX_MS,
   AUTOMATION_RUN_HISTORY_DAYS,
   AUTOMATION_STALE_MS,
-  automationBackupDir,
   automationImportRoots,
 } from './config.mjs'
+import { createManagedBackup } from './managed-backups.mjs'
 import { withConfiguredConn } from './schema.mjs'
 
 const AUTOMATION_TASK_ORDER = [...AUTOMATION_TASK_KINDS]
@@ -24,7 +24,14 @@ const DIRECTORY_IMPORT_EXTENSIONS = new Set(['.txt', '.md', '.csv', '.json'])
 const AUTOMATION_WORKER_ID = `automation-${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`.slice(0, 120)
 const DEFAULT_TASKS = {
   generate: { enabled: false, intervalMinutes: 1440, maxRetries: 3, generationCount: 1, generationTargetGroupId: null, generationAllowRepeat: false },
-  backup: { enabled: false, intervalMinutes: 1440, maxRetries: 3, backupRetentionCount: 10 },
+  backup: {
+    enabled: false,
+    intervalMinutes: 1440,
+    maxRetries: 3,
+    backupRetentionCount: 10,
+    backupIncludeMedia: true,
+    backupPreviewBeforeRestore: true,
+  },
   history_cleanup: { enabled: false, intervalMinutes: 10080, maxRetries: 3, historyRetentionDays: 90 },
   media_check: { enabled: false, intervalMinutes: 1440, maxRetries: 3 },
   memory_reminder: { enabled: false, intervalMinutes: 60, maxRetries: 3 },
@@ -101,6 +108,8 @@ export function normalizeAutomationTaskConfig(kind, value = {}) {
     backupRetentionCount: safeKind === 'backup'
       ? boundedInteger(source.backupRetentionCount, defaults.backupRetentionCount, 1, 100)
       : undefined,
+    backupIncludeMedia: safeKind === 'backup' ? source.backupIncludeMedia !== false : undefined,
+    backupPreviewBeforeRestore: safeKind === 'backup' ? source.backupPreviewBeforeRestore !== false : undefined,
   }
 }
 
@@ -113,6 +122,8 @@ function persistedTaskConfig(task) {
     generationTargetGroupId: task.generationTargetGroupId,
     generationAllowRepeat: task.generationAllowRepeat,
     backupRetentionCount: task.backupRetentionCount,
+    backupIncludeMedia: task.backupIncludeMedia,
+    backupPreviewBeforeRestore: task.backupPreviewBeforeRestore,
   }).filter(([, value]) => value !== undefined))
 }
 
@@ -641,33 +652,8 @@ async function executeGenerateTask(job, commands) {
   return { message: `已在服务端定时生成并保存 ${values.length} 条结果`, details: { count: values.length, groupId: historyGroupId } }
 }
 
-async function pruneAutomationBackups(keepCount) {
-  const entries = await readdir(automationBackupDir, { withFileTypes: true })
-  const files = entries
-    .filter((entry) => entry.isFile() && /^random-token-automation-.*\.zip$/.test(entry.name))
-    .map((entry) => entry.name)
-    .sort()
-    .reverse()
-  for (const name of files.slice(keepCount)) {
-    await unlink(path.join(automationBackupDir, name))
-  }
-}
-
 async function executeBackupTask(job, services) {
-  await mkdir(automationBackupDir, { recursive: true })
-  const backup = await services.withConfiguredConn((conn) => services.createBackupZip(conn))
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const fileName = `random-token-automation-${stamp}.zip`
-  const filePath = path.join(automationBackupDir, fileName)
-  await writeFile(filePath, backup.buffer, { mode: 0o600 })
-  await pruneAutomationBackups(job.config.backupRetentionCount)
-  await services.writeBackupStatus({
-    kind: 'automation-zip',
-    successfulAt: new Date().toISOString(),
-    assetBytes: backup.assetBytes,
-    warningCount: backup.warningCount,
-  })
-  return { message: `服务端自动备份已保存：${fileName}`, details: { fileName, sizeBytes: backup.buffer.length } }
+  return createManagedBackup(services, job.config)
 }
 
 async function executeMemoryReminderTask(services) {

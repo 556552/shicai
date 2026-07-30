@@ -7395,7 +7395,7 @@ function App() {
           onOpenCapabilitySettingsChange={setOpenCapabilitySettings}
           onTestOpenWebhook={testOpenWebhook}
           onExportBackup={exportBackup}
-          onImportBackup={importBackup}
+          onImportBackup={importBackup} onManagedBackupRestored={async (result) => { applyData(result.data); await background.refreshAfterRestore(); setNotice(result.message) }}
           onExportDiagnosticBundle={exportDiagnosticBundle}
           onRefreshOpsStatus={refreshOpsStatus}
           onRefreshGovernance={refreshGovernanceData}

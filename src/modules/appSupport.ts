@@ -567,6 +567,50 @@ export type ServerOpsStatus = {
   }
 }
 
+export type ManagedBackupCounts = {
+  materialGroups: number
+  materialItems: number
+  materialAssets: number
+  quoteGroups: number
+  quoteItems: number
+  history: number
+  backgroundAssets: number
+  memoryPlans: number
+}
+
+export type ManagedBackupSummary = {
+  id: string
+  fileName: string
+  createdAt: string
+  sizeBytes: number
+  includesMedia: boolean
+  assetBytes: number
+  warningCount: number
+  summary: ManagedBackupCounts | null
+  verification: {
+    status: 'unchecked' | 'valid' | 'invalid'
+    checkedAt: string | null
+    message: string
+    checksum: string | null
+  }
+  lastRestoredAt: string | null
+}
+
+export type ManagedBackupPreview = {
+  backup: ManagedBackupSummary
+  checksum: string
+  current: ManagedBackupCounts
+  incoming: ManagedBackupCounts
+  differences: Array<{
+    key: keyof ManagedBackupCounts
+    label: string
+    current: number
+    incoming: number
+    delta: number
+  }>
+  warnings: string[]
+}
+
 type PerformanceMetricSummary = {
   count: number
   p75: number | null
@@ -927,6 +971,7 @@ export type BackupBackgroundAssetData = BackupAssetData & {
 export type BackupData = {
   version: number
   exportedAt: string
+  includesMedia?: boolean
   assetBytes?: number
   warnings?: string[]
   defaultGroupName: string | null

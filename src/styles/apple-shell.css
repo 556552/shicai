@@ -3240,6 +3240,51 @@ html[data-desktop-platform='macos'] .app-toolbar {
   overflow-wrap: anywhere;
 }
 
+.backup-point-section,
+.backup-diff-preview {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.backup-point-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.backup-point-row {
+  align-items: start;
+}
+
+.backup-point-actions {
+  grid-column: 2 / 3;
+  grid-row: 1 / span 2;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.backup-diff-preview {
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface-secondary);
+}
+
+.backup-diff-preview > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.backup-diff-preview span,
+.backup-diff-preview small {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .automation-center {
   display: grid;
   gap: 12px;

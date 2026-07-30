@@ -861,6 +861,17 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .backup-point-row,
+  .backup-diff-preview > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .backup-point-actions {
+    grid-column: 1;
+    grid-row: auto;
+    justify-content: flex-start;
+  }
+
   .automation-task-row,
   .automation-task-controls {
     grid-template-columns: minmax(0, 1fr);

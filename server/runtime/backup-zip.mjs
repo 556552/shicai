@@ -231,15 +231,42 @@ function parseZipArchive(buffer) {
 
 async function createBackupZip(conn, options = {}) {
   if (typeof options.createBackupData !== 'function') throw new Error('备份数据创建器未配置')
+  const includeMedia = options.includeMedia !== false
   const assetFiles = new Map()
-  const backup = await options.createBackupData(conn, { assetMode: 'path', zipFiles: assetFiles })
+  const backup = await options.createBackupData(conn, {
+    assetMode: includeMedia ? 'path' : 'omit',
+    zipFiles: assetFiles,
+  })
   const entries = new Map()
   entries.set('manifest.json', Buffer.from(JSON.stringify(backup, null, 2)))
   for (const entry of assetFiles) entries.set(entry[0], entry[1])
   return {
     buffer: createZipArchive(entries),
+    backup,
     assetBytes: backup.assetBytes ?? 0,
     warningCount: backup.warnings?.length ?? 0,
+  }
+}
+
+function inspectBackupZip(buffer) {
+  const archive = openZipArchive(buffer)
+  const manifest = archive.readFile('manifest.json', { maxBytes: MAX_ZIP_MANIFEST_BYTES })
+  if (!manifest) throw new Error('备份 ZIP 缺少 manifest.json')
+  let backup
+  try {
+    backup = JSON.parse(manifest.toString('utf8'))
+  } catch {
+    throw new Error('备份 ZIP manifest.json 格式不正确')
+  }
+  if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !Array.isArray(backup.groups)) {
+    throw new Error('备份 ZIP manifest.json 内容不正确')
+  }
+  // 中文注释：读取全部条目会执行目录、大小与 CRC 校验，不能只校验 manifest。
+  for (const name of archive.entries.keys()) archive.readFile(name)
+  return {
+    backup,
+    entryCount: archive.entries.size,
+    totalUncompressedBytes: archive.totalUncompressed,
   }
 }
 
@@ -271,6 +298,7 @@ async function restoreBackupZip(conn, buffer, options = {}) {
 export {
   backupAssetArchivePath,
   createBackupZip,
+  inspectBackupZip,
   parseZipArchive,
   restoreBackupZip,
 }

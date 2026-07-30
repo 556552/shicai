@@ -36,6 +36,35 @@ function removeLegacyAutomationState() {
   }
 }
 
+function readLegacyBackupPolicy(): AutomationTaskPatch | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem('random-token-studio-backup-policy') || 'null')
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null
+    const source = saved as Record<string, unknown>
+    if (!['enabled', 'frequencyHours', 'retentionCopies', 'includeMedia', 'verifyBeforeRestore']
+      .some((key) => Object.prototype.hasOwnProperty.call(source, key))) return null
+    return {
+      enabled: source.enabled !== false,
+      intervalMinutes: Math.max(60, Math.min(43200, Math.floor(Number(source.frequencyHours) || 24) * 60)),
+      backupRetentionCount: Math.max(1, Math.min(100, Math.floor(Number(source.retentionCopies) || 7))),
+      backupIncludeMedia: source.includeMedia !== false,
+      backupPreviewBeforeRestore: source.verifyBeforeRestore !== false,
+    }
+  } catch {
+    return null
+  }
+}
+
+function removeLegacyBackupPolicy() {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.removeItem('random-token-studio-backup-policy')
+  } catch {
+    // 迁移清理失败只会导致下次再次提交同一份幂等配置。
+  }
+}
+
 export function useAutomationCenter(
   statusOk: boolean,
   _runner: AutomationTaskRunner,
@@ -72,6 +101,11 @@ export function useAutomationCenter(
         if (!loaded.initialized) {
           // 中文注释：首次升级只在服务端尚无配置时迁移旧 localStorage；多端同时打开时由 INSERT IGNORE 保证先到者生效。
           loaded = await automationBackend.initializeState(readLegacyAutomationState())
+        }
+        const legacyBackupPolicy = readLegacyBackupPolicy()
+        if (legacyBackupPolicy) {
+          loaded = await automationBackend.updateTask('backup', legacyBackupPolicy)
+          removeLegacyBackupPolicy()
         }
         if (cancelled) return
         removeLegacyAutomationState()
