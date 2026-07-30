@@ -3019,8 +3019,8 @@ function App() {
     feedback.assessGeneration(loopId, value)
     performSensoryFeedback('selection')
   }
-  function reflectFeedbackLoop(loopId: string, value: string) {
-    feedback.reflectOnLoop(loopId, value)
+  function reflectFeedbackLoop(loopId: string, value: string, note?: string) {
+    feedback.reflectOnLoop(loopId, value, note)
     performSensoryFeedback('success')
   }
   function followFeedbackAction(request: FeedbackActionRequest) {

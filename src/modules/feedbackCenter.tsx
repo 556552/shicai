@@ -12,10 +12,12 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
+import { useState } from 'react'
 import {
   CHECK_IN_DEFINITIONS,
   GENERATION_ASSESSMENT_DEFINITION,
   REFLECTION_DEFINITION,
+  feedbackLoops,
   feedbackOptionLabel,
   isFeedbackLoopDue,
   latestFeedbackCheckIns,
@@ -33,6 +35,7 @@ import {
   NativeEmptyState,
   NativeMenu,
   NativeSheet,
+  NativeTextArea,
   NativeTextField,
 } from '../ui/native'
 
@@ -46,7 +49,7 @@ export type FeedbackCenterProps = {
   onClose: () => void
   onExport: () => void
   onOpenHistory: (loop: FeedbackLoop) => void | Promise<void>
-  onReflect: (loopId: string, value: string) => void
+  onReflect: (loopId: string, value: string, note?: string) => void
   onSettingsChange: (patch: Partial<FeedbackSettings>) => void
   pending: readonly FeedbackLoop[]
   settings: FeedbackSettings
@@ -105,11 +108,16 @@ export function FeedbackCenter({
   settings,
   summary,
 }: FeedbackCenterProps) {
+  const [reflectionNotes, setReflectionNotes] = useState<Record<string, string>>({})
   const recentEvents = [...events]
     .reverse()
     .filter((event) => event.value !== 'history-linked')
     .slice(0, 16)
   const latestCheckIns = latestFeedbackCheckIns(events)
+  const recentClosed = feedbackLoops(events)
+    .filter((loop) => loop.context === 'generation' && loop.reflection)
+    .sort((left, right) => Date.parse(right.closedAt ?? '') - Date.parse(left.closedAt ?? ''))
+    .slice(0, 8)
   const now = new Date()
   const sortedPending = [...pending].sort((left, right) => {
     const dueDelta = Number(isFeedbackLoopDue(right, now)) - Number(isFeedbackLoopDue(left, now))
@@ -226,30 +234,46 @@ export function FeedbackCenter({
                     </small>
                   </span>
                   <div className="feedback-pending-actions">
-                    {loop.historyId ? (
-                      <NativeButton
-                        className="native-action-button"
-                        type="button"
-                        onClick={() => void onOpenHistory(loop)}
-                      >
-                        <History size={15} />
-                        <span>查看原结果</span>
-                      </NativeButton>
+                    {loop.assessment ? (
+                      <NativeTextArea
+                        aria-label={`${loopTitle(loop)}的复盘备注`}
+                        className="feedback-reflection-note"
+                        maxLength={500}
+                        placeholder="可选：后来发生了什么，或下一次怎样调整"
+                        rows={2}
+                        value={reflectionNotes[loop.id] ?? ''}
+                        onChange={(event) => setReflectionNotes((current) => ({
+                          ...current,
+                          [loop.id]: event.target.value,
+                        }))}
+                      />
                     ) : null}
-                    <div className="feedback-option-row" role="group" aria-label={`${loopTitle(loop)}的后续结果`}>
-                      {(loop.assessment ? REFLECTION_DEFINITION : GENERATION_ASSESSMENT_DEFINITION).options.map((option) => (
+                    <div className="feedback-pending-toolbar">
+                      {loop.historyId ? (
                         <NativeButton
-                          className="feedback-option"
-                          data-tone={option.tone ?? 'neutral'}
+                          className="native-action-button"
                           type="button"
-                          key={option.value}
-                          onClick={() => loop.assessment
-                            ? onReflect(loop.id, option.value)
-                            : onAssess(loop.id, option.value)}
+                          onClick={() => void onOpenHistory(loop)}
                         >
-                          {option.label}
+                          <History size={15} />
+                          <span>查看原结果</span>
                         </NativeButton>
-                      ))}
+                      ) : null}
+                      <div className="feedback-option-row" role="group" aria-label={`${loopTitle(loop)}的后续结果`}>
+                        {(loop.assessment ? REFLECTION_DEFINITION : GENERATION_ASSESSMENT_DEFINITION).options.map((option) => (
+                          <NativeButton
+                            className="feedback-option"
+                            data-tone={option.tone ?? 'neutral'}
+                            type="button"
+                            key={option.value}
+                            onClick={() => loop.assessment
+                              ? onReflect(loop.id, option.value, reflectionNotes[loop.id])
+                              : onAssess(loop.id, option.value)}
+                          >
+                            {option.label}
+                          </NativeButton>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </article>
@@ -263,6 +287,42 @@ export function FeedbackCenter({
             />
           )}
         </section>
+
+        {recentClosed.length ? (
+          <section className="feedback-center-section">
+            <header>
+              <span><CheckCircle2 size={18} /><strong>最近闭环</strong></span>
+              <small>回看真实结果与当时留下的调整</small>
+            </header>
+            <div className="feedback-closed-list">
+              {recentClosed.map((loop) => {
+                const reflection = loop.reflection
+                if (!reflection) return null
+                return (
+                  <article className="feedback-closed-card" key={loop.id}>
+                    <span>
+                      <strong>{loopTitle(loop)}</strong>
+                      <small>{formatFeedbackTime(loop.closedAt ?? reflection.createdAt)} · {
+                        feedbackOptionLabel(REFLECTION_DEFINITION, reflection.value)
+                      }</small>
+                      {reflection.note ? <p>{reflection.note}</p> : null}
+                    </span>
+                    {loop.historyId ? (
+                      <NativeButton
+                        className="native-action-button"
+                        type="button"
+                        onClick={() => void onOpenHistory(loop)}
+                      >
+                        <History size={15} />
+                        <span>查看原结果</span>
+                      </NativeButton>
+                    ) : null}
+                  </article>
+                )
+              })}
+            </div>
+          </section>
+        ) : null}
 
         <section className="feedback-center-section">
           <header>
