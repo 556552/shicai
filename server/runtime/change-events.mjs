@@ -37,6 +37,7 @@ const READ_COMMANDS = new Set([
   'load_memory_timeline',
   'load_feedback_state',
   'load_learning_overview',
+  'load_learning_source',
   'load_open_capabilities',
   'load_object_versions',
   'load_operation_journal',

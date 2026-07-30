@@ -452,6 +452,11 @@
       "retryable": true
     },
     {
+      "name": "load_learning_source",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "load_material_page",
       "public": false,
       "retryable": true

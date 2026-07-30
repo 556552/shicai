@@ -90,7 +90,15 @@ function appData() {
   }
 }
 
-async function mockApp(page: Page, data = appData()) {
+async function mockApp(
+  page: Page,
+  data = appData(),
+  learningFixture: {
+    overview?: Record<string, unknown>
+    source?: Record<string, unknown>
+    onAdvance?: (payload: Record<string, unknown>) => void
+  } = {},
+) {
   let templates: Array<Record<string, unknown>> = []
   await page.route('**/api/*', (route) => {
     const command = new URL(route.request().url()).pathname.split('/').pop()
@@ -113,11 +121,22 @@ async function mockApp(page: Page, data = appData()) {
       body = { message: '模板已保存', templates }
     }
     if (command === 'load_learning_overview') {
-      body = {
+      body = learningFixture.overview ?? {
         activeSession: null,
         dueReviews: [],
         recentSessions: [],
+        skillStates: [],
         stats: { todayMinutes: 0, completedSessions: 0, attemptCount: 0, averageScore: 0, confidenceGap: 0, hintRate: 0, weakErrors: [] },
+      }
+    }
+    if (command === 'load_learning_source') body = learningFixture.source ?? {}
+    if (command === 'advance_learning_session') {
+      const payload = route.request().postDataJSON() as Record<string, unknown>
+      learningFixture.onAdvance?.(payload)
+      const activeSession = learningFixture.overview?.activeSession as Record<string, unknown> | undefined
+      body = {
+        session: { ...activeSession, status: 'completed', currentStep: 1, reviewIntervalDays: 3 },
+        overview: { ...learningFixture.overview, activeSession: null },
       }
     }
     if (command === 'save_app_settings') {
@@ -606,6 +625,62 @@ test('learning method editor creates an executable personal method', async ({ pa
   await editor.getByRole('button', { name: '保存方法', exact: true }).click()
   await expect(page.getByText('自定义学习方法已保存', { exact: true })).toBeVisible()
   await expect(page.getByText('我的深度学习法', { exact: true })).toBeVisible()
+})
+
+test('learning session reveals its source on demand and records hint usage', async ({ page }, testInfo) => {
+  let advancePayload: Record<string, unknown> | null = null
+  const activeSession = {
+    id: 9,
+    methodId: 'active-recall',
+    methodVersion: 1,
+    sourceType: 'material',
+    sourceId: 1,
+    sourceTitle: '主动回忆',
+    goal: 'remember',
+    durationMinutes: 15,
+    status: 'active',
+    currentStep: 0,
+    steps: [{ key: 'recall', action: 'recall', title: '先回忆', prompt: '先写下你记得的内容。' }],
+    startedAt: FIXTURE_DATE,
+    completedAt: null,
+    nextReviewAt: null,
+    reviewIntervalDays: null,
+    reviewedBySessionId: null,
+    createdAt: FIXTURE_DATE,
+    updatedAt: FIXTURE_DATE,
+  }
+  const overview = {
+    activeSession,
+    dueReviews: [],
+    recentSessions: [],
+    skillStates: [],
+    stats: { todayMinutes: 0, completedSessions: 0, attemptCount: 0, averageScore: 0, confidenceGap: 0, hintRate: 0, weakErrors: [] },
+  }
+  await page.unroute('**/api/*')
+  await mockApp(page, appData(), {
+    overview,
+    source: {
+      sourceType: 'material',
+      sourceId: 1,
+      title: '主动回忆',
+      content: '主动回忆要求先尝试提取，再查看答案并修正。',
+      truncated: false,
+    },
+    onAdvance: (payload) => { advancePayload = payload },
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+
+  const navigation = testInfo.project.name.startsWith('webkit-mobile')
+    ? page.locator('.mobile-nav')
+    : page.locator('.workspace-module-nav')
+  await navigation.getByRole('button', { name: /学习/ }).click()
+  await page.getByRole('button', { name: '继续学习' }).click()
+  await page.getByPlaceholder('写下你的回答、解释、步骤或反思……').fill('先写自己的理解')
+  await page.getByRole('button', { name: '查看原始素材' }).click()
+  await expect(page.getByText('主动回忆要求先尝试提取，再查看答案并修正。')).toBeVisible()
+  await page.getByRole('button', { name: '完成学习' }).click()
+  await expect.poll(() => advancePayload?.usedHint).toBe(true)
 })
 
 test('history onboarding creates a clear path into generation', async ({ page }, testInfo) => {

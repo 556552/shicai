@@ -100,5 +100,9 @@ export const LEARNING_COMMAND_PAYLOAD_SCHEMAS = {
   },
   advance_learning_session: validateAdvanceLearningSession,
   load_learning_overview: () => ({}),
+  load_learning_source: (payload) => {
+    const source = plainObject(payload)
+    return { ...source, sessionId: positiveInteger(source.sessionId, '学习会话 ID') }
+  },
   start_learning_session: validateStartLearningSession,
 }

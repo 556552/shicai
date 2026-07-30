@@ -86,6 +86,17 @@ function buildLearnerSkillStates(rows) {
     || new Date(right.lastPracticedAt ?? 0).getTime() - new Date(left.lastPracticedAt ?? 0).getTime())
 }
 
+const MAX_LEARNING_SOURCE_CHARS = 50_000
+
+function boundedLearningSource(value) {
+  const content = `${value ?? ''}`
+  if (content.length <= MAX_LEARNING_SOURCE_CHARS) return { content, truncated: false }
+  return {
+    content: `${content.slice(0, MAX_LEARNING_SOURCE_CHARS)}\n\n…（原始内容较长，已截取）`,
+    truncated: true,
+  }
+}
+
 function learningSessionFromRow(row) {
   if (!row) return null
   return {
@@ -126,6 +137,60 @@ async function loadLearningSession(conn, sessionId) {
     [sessionId],
   )
   return learningSessionFromRow(rows[0])
+}
+
+async function loadLearningSource(conn, sessionId) {
+  const session = await loadLearningSession(conn, sessionId)
+  if (!session) throw new Error('学习会话不存在')
+  if (!session.sourceId || session.sourceType === 'manual') throw new Error('这次学习没有关联原始素材')
+
+  let row = null
+  if (session.sourceType === 'material' || session.sourceType === 'reading') {
+    const [rows] = await conn.execute(
+      `SELECT value AS content
+       FROM material_items
+       WHERE id = ? AND deleted_at IS NULL
+       LIMIT 1`,
+      [session.sourceId],
+    )
+    row = rows[0] ?? null
+  } else if (session.sourceType === 'history') {
+    const [rows] = await conn.execute(
+      `SELECT result AS content
+       FROM generation_history
+       WHERE id = ? AND deleted_at IS NULL
+       LIMIT 1`,
+      [session.sourceId],
+    )
+    row = rows[0] ?? null
+  } else if (session.sourceType === 'memory') {
+    const [rows] = await conn.execute(
+      `SELECT front, answer, hint, explanation
+       FROM memory_cards
+       WHERE id = ?
+       LIMIT 1`,
+      [session.sourceId],
+    )
+    const card = rows[0] ?? null
+    if (card) {
+      // 中文注释：记忆卡片按学习语义组合，避免把内部快照结构暴露给学习界面。
+      row = {
+        content: [
+          `题目\n${card.front ?? ''}`,
+          `答案\n${card.answer ?? ''}`,
+          card.hint ? `提示\n${card.hint}` : '',
+          card.explanation ? `解释\n${card.explanation}` : '',
+        ].filter(Boolean).join('\n\n'),
+      }
+    }
+  }
+  if (!row) throw new Error('原始素材已不存在')
+  return {
+    sourceType: session.sourceType,
+    sourceId: session.sourceId,
+    title: session.sourceTitle,
+    ...boundedLearningSource(row.content),
+  }
 }
 
 async function loadLearningOverview(conn) {
@@ -213,6 +278,10 @@ export function createLearningRepository(ctx) {
   return {
     async load_learning_overview() {
       return withConfiguredConn(loadLearningOverview)
+    },
+
+    async load_learning_source(payload) {
+      return withConfiguredConn((conn) => loadLearningSource(conn, payload.sessionId))
     },
 
     async start_learning_session(payload) {

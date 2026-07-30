@@ -45,6 +45,7 @@ export const RETRYABLE_COMMAND_NAMES = [
   'load_memory_timeline',
   'load_learning_overview',
   'load_feedback_state',
+  'load_learning_source',
   'preview_managed_backup',
   'run_release_preflight',
   'verify_managed_backup',

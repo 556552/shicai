@@ -1,0 +1,58 @@
+.learning-source-reference {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
+}
+
+.learning-source-reference > div,
+.learning-source-reference > div > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.learning-source-reference > div {
+  justify-content: space-between;
+}
+
+.learning-source-reference > div > span,
+.learning-source-reference > p,
+.learning-source-reference section > small {
+  color: var(--apple-text-secondary);
+}
+
+.learning-source-reference > p {
+  margin: 0;
+}
+
+.learning-source-reference section {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--apple-separator);
+}
+
+.learning-source-reference pre {
+  max-height: min(42vh, 420px);
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: var(--apple-leading-reading);
+  color: var(--apple-text-primary);
+}
+
+@media (max-width: 640px) {
+  .learning-source-reference > div {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .learning-source-reference > div > .native-action-button {
+    justify-content: center;
+  }
+}

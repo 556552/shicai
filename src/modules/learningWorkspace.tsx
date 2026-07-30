@@ -37,6 +37,7 @@ import {
   learningMethodFromTemplate,
   recommendLearningMethod,
 } from './learningMethods'
+import { LearningSourceReference } from './learningSourceReference'
 import type {
   LearningErrorType,
   LearningGoal,
@@ -215,6 +216,9 @@ function LearningSessionRunner({
           rows={8}
           autoFocus
         />
+        {session.sourceType !== 'manual' && session.sourceId ? (
+          <LearningSourceReference sessionId={session.id} onReveal={() => setUsedHint(true)} />
+        ) : null}
       </article>
       <div className="learning-session-feedback">
         <div>

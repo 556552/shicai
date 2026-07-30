@@ -52,6 +52,14 @@ export type LearningStartSource = {
   sourceTitle: string
 }
 
+export type LearningSourceReference = {
+  sourceType: LearningSourceType
+  sourceId: number
+  title: string
+  content: string
+  truncated: boolean
+}
+
 export type LearningSession = {
   id: number
   methodId: string

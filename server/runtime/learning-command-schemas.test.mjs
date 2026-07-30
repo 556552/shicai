@@ -47,3 +47,11 @@ test('learning attempts keep score, confidence and error classification bounded'
     /0-1/,
   )
 })
+
+test('learning source lookup is scoped to a valid session', () => {
+  assert.deepEqual(validateCommandPayload('load_learning_source', { sessionId: '7' }), { sessionId: 7 })
+  assert.throws(
+    () => validateCommandPayload('load_learning_source', { sessionId: 0 }),
+    /学习会话 ID/,
+  )
+})

@@ -86,6 +86,7 @@ import type {
   AdvanceLearningSessionPayload,
   LearningOverview,
   LearningSession,
+  LearningSourceReference,
   StartLearningSessionPayload,
 } from './learningTypes'
 import type { FetchedWebDocument } from '../documentReaders'
@@ -636,6 +637,8 @@ export function useLearningBackend() {
   return useMemo(() => ({
     loadOverview: () =>
       callBackend<LearningOverview>('load_learning_overview'),
+    loadSource: (sessionId: number) =>
+      callBackend<LearningSourceReference>('load_learning_source', { sessionId }),
     startSession: (payload: StartLearningSessionPayload) =>
       callBackend<{ session: LearningSession; overview: LearningOverview }>('start_learning_session', payload),
     advanceSession: (payload: AdvanceLearningSessionPayload) =>
