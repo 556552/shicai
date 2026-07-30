@@ -9,6 +9,8 @@ import {
 import { DialogPortal, NativeButton, NativeEmptyState, NativeTextArea, NativeTextField } from '../ui/native'
 import type { MaterialAsset, PreviewImage } from '../resultTypes'
 import type { StateUpdate } from './appStateHelpers'
+import type { CustomFieldValue, MaterialFieldSchema } from '../customFields'
+import { CustomFieldValuesEditor } from './customFieldsDialog'
 import {
   type ConfirmAction,
   formatFileSize,
@@ -41,6 +43,8 @@ export type ComplexMaterialEditorDialogProps = {
   complexEditorTextSummary: string
   complexEditorTitle: string
   complexEditorWeight: number
+  complexEditorCustomFields: Record<string, CustomFieldValue>
+  fieldSchema: MaterialFieldSchema
   handleComplexEditorPaste: (event: ClipboardEvent) => void
   handleComplexEditorTextPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => void
   isDraggingEditorImages: boolean
@@ -55,6 +59,7 @@ export type ComplexMaterialEditorDialogProps = {
   setComplexEditorText: (value: StateUpdate<string>) => void
   setComplexEditorTitle: (value: StateUpdate<string>) => void
   setComplexEditorWeight: (value: StateUpdate<number>) => void
+  setComplexEditorCustomFields: (value: StateUpdate<Record<string, CustomFieldValue>>) => void
   setIsDraggingEditorImages: (value: StateUpdate<boolean>) => void
 }
 
@@ -77,6 +82,8 @@ export function ComplexMaterialEditorDialog({
   complexEditorTextSummary,
   complexEditorTitle,
   complexEditorWeight,
+  complexEditorCustomFields,
+  fieldSchema,
   handleComplexEditorPaste,
   handleComplexEditorTextPaste,
   isDraggingEditorImages,
@@ -91,6 +98,7 @@ export function ComplexMaterialEditorDialog({
   setComplexEditorText,
   setComplexEditorTitle,
   setComplexEditorWeight,
+  setComplexEditorCustomFields,
   setIsDraggingEditorImages,
 }: ComplexMaterialEditorDialogProps) {
   if (!complexEditorItem) return null
@@ -170,6 +178,14 @@ export function ComplexMaterialEditorDialog({
                 />
               </label>
             </div>
+            {fieldSchema.fields.length ? (
+              <CustomFieldValuesEditor
+                schema={fieldSchema}
+                item={complexEditorItem}
+                values={complexEditorCustomFields}
+                onChange={setComplexEditorCustomFields}
+              />
+            ) : null}
           </div>
 
           <div className="material-editor-gallery">

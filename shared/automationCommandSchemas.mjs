@@ -71,6 +71,9 @@ export function validateAutomationTaskConfig(kind, value = {}) {
     generationAllowRepeat: kind === 'generate'
       ? booleanValue(source.generationAllowRepeat, '允许重复', false)
       : undefined,
+    generationCustomFieldFilterText: kind === 'generate'
+      ? optionalString(source.generationCustomFieldFilterText, '自定义字段条件', 2000) ?? ''
+      : undefined,
     backupRetentionCount: kind === 'backup'
       ? boundedInteger(source.backupRetentionCount, '自动备份保留份数', 1, 100, 10)
       : undefined,
@@ -145,6 +148,9 @@ function validateUpdateAutomationTask(payload) {
         : undefined,
       generationAllowRepeat: kind === 'generate'
         ? optionalPatchValue(patchSource, 'generationAllowRepeat', (value) => booleanValue(value, '允许重复'))
+        : undefined,
+      generationCustomFieldFilterText: kind === 'generate'
+        ? optionalPatchValue(patchSource, 'generationCustomFieldFilterText', (value) => optionalString(value, '自定义字段条件', 2000) ?? '')
         : undefined,
       backupRetentionCount: kind === 'backup'
         ? optionalPatchValue(patchSource, 'backupRetentionCount', (value) => boundedInteger(value, '自动备份保留份数', 1, 100))

@@ -42,6 +42,7 @@ export type AutomationTaskConfig = {
   generationCount?: number
   generationTargetGroupId?: number | null
   generationAllowRepeat?: boolean
+  generationCustomFieldFilterText?: string
   backupRetentionCount?: number
   backupIncludeMedia?: boolean
   backupPreviewBeforeRestore?: boolean
@@ -114,7 +115,7 @@ export const AUTOMATION_TASK_META: Record<AutomationTaskKind, AutomationTaskMeta
 }
 
 const DEFAULT_TASKS: Record<AutomationTaskKind, AutomationTaskConfig> = {
-  generate: { ...baseTask('generate', 1440), generationCount: 1, generationTargetGroupId: null, generationAllowRepeat: false },
+  generate: { ...baseTask('generate', 1440), generationCount: 1, generationTargetGroupId: null, generationAllowRepeat: false, generationCustomFieldFilterText: '' },
   backup: {
     ...baseTask('backup', 1440),
     backupRetentionCount: 10,
@@ -270,6 +271,7 @@ export function normalizeAutomationTask(kind: AutomationTaskKind, value: Partial
       ? optionalPositiveNumber(safeGet(source, 'generationTargetGroupId'))
       : undefined,
     generationAllowRepeat: safeKind === 'generate' ? Boolean(safeGet(source, 'generationAllowRepeat')) : undefined,
+    generationCustomFieldFilterText: safeKind === 'generate' ? safeText(safeGet(source, 'generationCustomFieldFilterText')).slice(0, 2000) : undefined,
     backupRetentionCount: safeKind === 'backup'
       ? boundedNumber(safeGet(source, 'backupRetentionCount'), defaults.backupRetentionCount ?? 10, 1, 100)
       : undefined,

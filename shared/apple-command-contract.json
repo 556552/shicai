@@ -22,6 +22,11 @@
       "retryable": false
     },
     {
+      "name": "add_items_with_fields",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "add_quotes",
       "public": false,
       "retryable": false
@@ -247,6 +252,11 @@
       "retryable": false
     },
     {
+      "name": "fetch_web_document",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "generate_random_selection",
       "public": false,
       "retryable": true
@@ -417,6 +427,11 @@
       "retryable": true
     },
     {
+      "name": "load_webhook_deliveries",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "local_service_status",
       "public": false,
       "retryable": false
@@ -542,6 +557,11 @@
       "retryable": false
     },
     {
+      "name": "retry_webhook_delivery",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "revoke_access_sessions",
       "public": false,
       "retryable": false
@@ -593,6 +613,11 @@
     },
     {
       "name": "save_group_display_config",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_group_field_schema",
       "public": false,
       "retryable": false
     },
@@ -688,6 +713,11 @@
     },
     {
       "name": "update_item_meta",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "update_item_custom_fields",
       "public": false,
       "retryable": false
     },

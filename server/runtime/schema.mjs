@@ -1844,6 +1844,19 @@ async function createWebhookDeliverySchema(conn) {
   `)
 }
 
+// 中文注释：字段定义属于素材库、字段值属于素材；JSON 双层模型避免公共产品为每个业务字段动态改表。
+async function createMaterialCustomFieldSchema(conn) {
+  await conn.query('ALTER TABLE material_groups ADD COLUMN field_schema_json LONGTEXT NULL')
+  await conn.query('ALTER TABLE material_items ADD COLUMN custom_fields_json LONGTEXT NULL')
+}
+
+// 中文注释：离线写入使用实体 revision 做乐观锁；独立列避免依赖数据库时间精度或客户端时钟。
+async function addOfflineEntityRevisions(conn) {
+  await conn.query('ALTER TABLE material_items ADD COLUMN revision BIGINT UNSIGNED NOT NULL DEFAULT 1')
+  await conn.query('ALTER TABLE quote_items ADD COLUMN revision BIGINT UNSIGNED NOT NULL DEFAULT 1')
+  await conn.query('ALTER TABLE generation_history ADD COLUMN revision BIGINT UNSIGNED NOT NULL DEFAULT 1')
+}
+
 // 中文注释：智能集合只持久化规则，不复制素材；规则查询始终作用于当前素材和随机/复习统计。
 async function createSmartViewSchema(conn) {
   await conn.query(`
@@ -1869,6 +1882,7 @@ async function addFullObjectVersionMetadata(conn) {
   await conn.query('UPDATE data_versions SET target_key = CAST(target_id AS CHAR) WHERE target_key IS NULL')
   await conn.query('ALTER TABLE data_versions ADD KEY idx_data_versions_key (target_type, target_key, created_at)')
 }
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -2125,11 +2139,25 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     up: createWebhookDeliverySchema,
   },
   {
+    version: 37,
+    name: 'offline_entity_revisions',
+    fingerprint: 'schema-v37-20260730-r1',
+    implementationHash: '0a0704993057e2704b5f9df25fd4c5afb9ae227a4804dbe5b789b46bb610bfa9',
+    up: addOfflineEntityRevisions,
+  },
+  {
     version: 38,
     name: 'smart_views',
     fingerprint: 'schema-v38-20260730-r1',
     implementationHash: '58a8ab91c00dcadc85d4e816dd04dde9407ff0d02a427710a2be7cfb52067c2e',
     up: createSmartViewSchema,
+  },
+  {
+    version: 39,
+    name: 'material_custom_fields',
+    fingerprint: 'schema-v39-20260730-r1',
+    implementationHash: 'dace2be37075709576f3def5065a52df124279fdceefc0b816203de395ffd79f',
+    up: createMaterialCustomFieldSchema,
   },
   {
     version: 40,

@@ -64,6 +64,7 @@ import type { AnalyticsReport } from './analyticsTypes'
 import type { AutomationState, AutomationTaskKind, AutomationTaskPatch } from './automationTypes'
 import type { WebPushConfig, WebPushSubscriptionPayload } from './memoryTypes'
 import type { SmartView, SmartViewDraft, SmartViewPreview, SmartViewRule } from './smartViews'
+import type { CustomFieldValue, MaterialFieldSchema } from '../customFields'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
 
@@ -390,6 +391,14 @@ export function useMaterialBackend() {
       callBackend<MutationResult>('add_items', { groupId, rawText, autoDeduplicate, ...(requestId ? { requestId } : {}) }),
     addComplexItems: (groupId: number, entries: ComplexMaterialPayload[], autoDeduplicate = true) =>
       callBackend<MutationResult>('add_complex_items', { groupId, entries, autoDeduplicate }),
+    addItemsWithFields: (groupId: number, entries: Array<{
+      value: string
+      title?: string | null
+      enabled?: boolean
+      weight?: number
+      customFields?: Record<string, CustomFieldValue>
+    }>, autoDeduplicate = true) =>
+      callBackend<MutationResult>('add_items_with_fields', { groupId, entries, autoDeduplicate }),
     batchDeleteItems: (ids: number[], groupId: number | null) =>
       callBackend<MutationResult>('batch_delete_items', { ids, groupId }),
     batchUpdateItems: (ids: number[], enabled: boolean, groupId: number | null) =>
@@ -440,12 +449,47 @@ export function useMaterialBackend() {
       callBackend<MutationResult>('rename_group', { id, name }),
     saveGroupDisplayConfig: (id: number, displayConfig: MaterialGroupDisplayConfig) =>
       callBackend<MutationResult>('save_group_display_config', { id, displayConfig }),
+    saveGroupFieldSchema: (id: number, fieldSchema: MaterialFieldSchema) =>
+      callBackend<MutationResult>('save_group_field_schema', { id, fieldSchema }),
     updateComplexItem: (payload: Record<string, unknown>) =>
       callBackend<MutationResult>('update_complex_item', payload),
-    updateItem: (id: number, value: string, enabled: boolean, weight: number) =>
-      callBackend<MutationResult>('update_item', { id, value, enabled, weight }),
-    updateItemMeta: (id: number, patch: MaterialItemMetaPatch) =>
-      callBackend<MutationResult>('update_item_meta', { id, ...patch }),
+    updateItem: (
+      id: number,
+      value: string,
+      enabled: boolean,
+      weight: number,
+      expectedRevision?: number,
+      requestId?: string,
+    ) => callBackend<MutationResult>('update_item', {
+      id,
+      value,
+      enabled,
+      weight,
+      ...(expectedRevision ? { expectedRevision } : {}),
+      ...(requestId ? { requestId } : {}),
+    }),
+    updateItemMeta: (
+      id: number,
+      patch: MaterialItemMetaPatch,
+      expectedRevision?: number,
+      requestId?: string,
+    ) => callBackend<MutationResult>('update_item_meta', {
+      id,
+      ...patch,
+      ...(expectedRevision ? { expectedRevision } : {}),
+      ...(requestId ? { requestId } : {}),
+    }),
+    updateItemCustomFields: (
+      id: number,
+      customFields: Record<string, CustomFieldValue>,
+      expectedRevision?: number,
+      requestId?: string,
+    ) => callBackend<MutationResult>('update_item_custom_fields', {
+      id,
+      customFields,
+      ...(expectedRevision ? { expectedRevision } : {}),
+      ...(requestId ? { requestId } : {}),
+    }),
   }), [])
 }
 
@@ -498,8 +542,19 @@ export function useHistoryBackend() {
       callBackend<PagedResult<GenerationHistory>>('load_history_page', query),
     loadHistoryResult: (id: number) =>
       callBackend<string>('load_history_result', { id }),
-    toggleHistoryFavorite: (id: number, favorite: boolean, groupId: number | null) =>
-      callBackend<MutationResult>('toggle_history_favorite', { id, favorite, groupId }),
+    toggleHistoryFavorite: (
+      id: number,
+      favorite: boolean,
+      groupId: number | null,
+      expectedRevision?: number,
+      requestId?: string,
+    ) => callBackend<MutationResult>('toggle_history_favorite', {
+      id,
+      favorite,
+      groupId,
+      ...(expectedRevision ? { expectedRevision } : {}),
+      ...(requestId ? { requestId } : {}),
+    }),
   }), [])
 }
 
@@ -572,7 +627,18 @@ export function useQuoteBackend() {
       weight: number,
       pinned: boolean,
       materialGroupId: number | null,
-    ) => callBackend<MutationResult>('update_quote', { id, value, enabled, weight, pinned, materialGroupId }),
+      expectedRevision?: number,
+      requestId?: string,
+    ) => callBackend<MutationResult>('update_quote', {
+      id,
+      value,
+      enabled,
+      weight,
+      pinned,
+      materialGroupId,
+      ...(expectedRevision ? { expectedRevision } : {}),
+      ...(requestId ? { requestId } : {}),
+    }),
   }), [])
 }
 

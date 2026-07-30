@@ -110,6 +110,10 @@ import {
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
 import { useQuoteSpotlightController } from './modules/useQuoteSpotlightController'
 import { useBackgroundLibrary } from './modules/useBackgroundLibrary'
+import {
+  cacheOfflineAppDataSnapshot,
+  hasOfflineAppDataSnapshot,
+} from './modules/offlineDatabase'
 import { TechnicalNoticeContent } from './modules/systemStatusNotice'
 import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } from './modules/generatorEmptyGuide'
 import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
@@ -397,6 +401,8 @@ import type {
   WorkspaceModule,
 } from './modules'
 import { generationSourceGroupIds, generationSourceName, normalizeGenerationSourceScope } from './modules/generationSource'
+import { findCustomField, materialCustomFieldEntries, parseCustomFieldFilterText, parseCustomFieldQuotaText, renderMaterialFieldTemplate, type CustomFieldFilter, type CustomFieldValue, type MaterialFieldSchema } from './customFields'
+import { exportCustomFieldCsv, type CustomFieldImportEntry } from './customFieldImport'
 
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
 const MATERIAL_LIST_VIEWPORT_BREAKPOINTS = [781] as const
@@ -445,6 +451,7 @@ const SmartSeparatorPreviewDialog = lazy(async () => ({ default: (await loadShar
 const CommandPaletteDialog = lazy(async () => ({ default: (await import('./modules/commandPaletteDialog')).CommandPaletteDialog }))
 const ImportReportDialog = lazy(async () => ({ default: (await import('./modules/importReportDialog')).ImportReportDialog }))
 const MaterialDetailDialog = lazy(async () => ({ default: (await import('./modules/materialDetailDialog')).MaterialDetailDialog }))
+const CustomFieldManagerDialog = lazy(async () => ({ default: (await import('./modules/customFieldsDialog')).CustomFieldManagerDialog }))
 const QuoteManagerDialog = lazy(async () => ({ default: (await import('./modules/quoteManagerDialog')).QuoteManagerDialog }))
 // 中文注释：导入任务 Sheet 与其它对话框一致按需加载，避免把弹层代码焊进首屏入口。
 const ImportTasksSheet = lazy(async () => ({ default: (await import('./modules/importTasksSheet')).ImportTasksSheet }))
@@ -606,11 +613,16 @@ function App() {
   const [materialTagFilter, setMaterialTagFilter] = useState('')
   const [materialSourceFilter, setMaterialSourceFilter] = useState('')
   const [materialSortMode, setMaterialSortMode] = useState<MaterialSortMode>('updated_desc')
+  const [customFieldFilterText, setCustomFieldFilterText] = useState('')
+  const [customFieldSortKey, setCustomFieldSortKey] = useState('')
+  const [customFieldGroupBy, setCustomFieldGroupBy] = useState('')
+  const [customFieldsDialogOpen, setCustomFieldsDialogOpen] = useState(false)
   const [materialPageLoading, setMaterialPageLoading] = useState(false)
   const [materialReloadKey, setMaterialReloadKey] = useState(0)
   const [editingItemId, setEditingItemId] = useState<number | null>(null)
   const [editingValue, setEditingValue] = useState('')
   const [editingWeight, setEditingWeight] = useState(1)
+  const [complexEditorCustomFields, setComplexEditorCustomFields] = useState<Record<string, CustomFieldValue>>({})
   const {
     selectedItemIds,
     setSelectedItemIds,
@@ -653,12 +665,16 @@ function App() {
     randomTypeFilter,
     randomTagQuotaText,
     randomTypeQuotaText,
+    randomCustomFieldFilterText,
+    randomCustomFieldQuotaText,
     recentHistoryExcludeCount,
     setGroupQuotas,
     setRandomTagFilter,
     setRandomTypeFilter,
     setRandomTagQuotaText,
     setRandomTypeQuotaText,
+    setRandomCustomFieldFilterText,
+    setRandomCustomFieldQuotaText,
     setRecentHistoryExcludeCount,
   } = useAdvancedRandomState()
   const [selectedMixedGroupIds, setSelectedMixedGroupIds] = useState<Set<number>>(() => new Set())
@@ -1040,8 +1056,9 @@ function App() {
     loadedHistoryQueryKeyRef.current = defaultHistoryQueryKey(next.activeGroupId)
     setMaterialReloadKey((value) => value + 1)
     setHistoryReloadKey((value) => value + 1)
+    if (browserMode) void cacheOfflineAppDataSnapshot(next)
     return true
-  }, [setGroupQuotas, setResultDensity, setResultDisplayMode, setSelectedQuoteGroupId, setMergeTargetGroupId, setMoveNewGroupName, setMoveTargetGroupId, setSelectedItemIds, setBulkInput])
+  }, [browserMode, setGroupQuotas, setResultDensity, setResultDisplayMode, setSelectedQuoteGroupId, setMergeTargetGroupId, setMoveNewGroupName, setMoveTargetGroupId, setSelectedItemIds, setBulkInput])
   const saveSettingsInOrder = useLatestSaveQueue(appBackend.saveAppSettings, applyData)
   const loadDataForGroup = useCallback(async (groupId: number | null) => {
     const requestId = ++dataLoadRequestRef.current
@@ -1066,8 +1083,6 @@ function App() {
     clearUploadProgress: () => setUploadProgress(null),
     isOnline,
     loadDataForGroup,
-    materialBackend,
-    quoteBackend,
     selectedGroupId,
     setBusy,
     setIsOnline,
@@ -1076,8 +1091,8 @@ function App() {
   const offlineEditStats = offlineEdits.stats
   // 中文注释：ref 更新放进 effect，保持渲染阶段无副作用（并发渲染下 render 可能被丢弃重放）。
   useEffect(() => {
-    offlinePendingRef.current = offlineEditStats.pending
-  }, [offlineEditStats.pending])
+    offlinePendingRef.current = offlineEditStats.total
+  }, [offlineEditStats.total])
   useEffect(() => {
     if (!browserMode) {
       return
@@ -1089,8 +1104,13 @@ function App() {
         if (cancelled) return
         setAccessState(!status.required || status.authenticated ? 'unlocked' : 'locked')
       })
-      .catch((error) => {
+      .catch(async (error) => {
         if (cancelled) return
+        if (!navigator.onLine && await hasOfflineAppDataSnapshot()) {
+          setAccessState('unlocked')
+          setNotice('网络不可用，已载入本机离线快照')
+          return
+        }
         clearAccessToken()
         setAccessState('locked')
         setNotice(errorMessage(error))
@@ -1126,6 +1146,10 @@ function App() {
     setExpandedComplexDraftIds(new Set())
     setIsDraggingImages(false)
     setComplexEditorItem(null)
+    setCustomFieldFilterText('')
+    setCustomFieldSortKey('')
+    setCustomFieldGroupBy('')
+    setCustomFieldsDialogOpen(false)
   }, [selectedGroupId, setComplexEditorItem, setComplexDrafts, setComplexImages, setComplexText, setComplexTitle, setExpandedComplexDraftIds, setIsDraggingImages])
   const closeMaterialLibraryDialog = useCallback(() => {
     if (busy) return
@@ -1443,6 +1467,36 @@ function App() {
       setBusy(false)
     }
   }
+  function applyOfflineDataUpdate(update: (current: AppData) => AppData) {
+    setData((current) => {
+      if (!current) return current
+      const next = update(current)
+      if (browserMode) void cacheOfflineAppDataSnapshot(next)
+      return next
+    })
+  }
+  function patchOfflineMaterialItem(id: number, patch: Partial<MaterialItem>) {
+    applyOfflineDataUpdate((current) => ({
+      ...current,
+      items: current.items.map((item) => item.id === id ? { ...item, ...patch } : item),
+    }))
+    setMaterialDetailViewer((current) => {
+      if (!current || current.item.id !== id) return current
+      return { ...current, item: { ...current.item, ...patch } }
+    })
+  }
+  function patchOfflineQuoteItem(id: number, patch: Partial<QuoteItem>) {
+    applyOfflineDataUpdate((current) => ({
+      ...current,
+      quoteItems: current.quoteItems.map((item) => item.id === id ? { ...item, ...patch } : item),
+    }))
+  }
+  function patchOfflineHistoryEntry(id: number, favorite: boolean) {
+    applyOfflineDataUpdate((current) => ({
+      ...current,
+      history: current.history.map((entry) => entry.id === id ? { ...entry, favorite } : entry),
+    }))
+  }
   function cancelCurrentSave() {
     saveCancelRequestedRef.current = true
     setNotice('正在取消保存，当前文件或批次处理完成后会停止')
@@ -1533,18 +1587,29 @@ function App() {
     [materialDetailViewer],
   )
   useDialogAutofocus(Boolean(materialDetailViewer), materialDetailDialogRef)
-  const materialQueryPayload = useMemo<MaterialQueryPayload>(() => ({
-    groupId: selectedGroupId,
-    searchTerm: materialSearchQuery,
-    statusFilter: materialStatusFilter,
-    typeFilter: materialTypeFilter,
-    weightFilter: materialWeightFilter,
-    tagFilter: materialTagFilter,
-    sourceFilter: materialSourceFilter,
-    sortMode: materialSortMode,
-    limit: MATERIAL_PAGE_SIZE,
-    offset: 0,
-  }), [
+  const materialQueryPayload = useMemo<MaterialQueryPayload>(() => {
+    const [sortFieldId, sortDirection] = customFieldSortKey.split(':')
+    return {
+      groupId: selectedGroupId,
+      searchTerm: materialSearchQuery,
+      statusFilter: materialStatusFilter,
+      typeFilter: materialTypeFilter,
+      weightFilter: materialWeightFilter,
+      tagFilter: materialTagFilter,
+      sourceFilter: materialSourceFilter,
+      sortMode: materialSortMode,
+      customFieldFilters: parseCustomFieldFilterText(customFieldFilterText, selectedGroup?.fieldSchema),
+      customFieldSort: findCustomField(selectedGroup?.fieldSchema, sortFieldId)
+        ? { fieldId: sortFieldId, direction: sortDirection === 'desc' ? 'desc' : 'asc' }
+        : null,
+      customFieldGroupBy: findCustomField(selectedGroup?.fieldSchema, customFieldGroupBy)?.id ?? '',
+      limit: MATERIAL_PAGE_SIZE,
+      offset: 0,
+    }
+  }, [
+    customFieldFilterText,
+    customFieldGroupBy,
+    customFieldSortKey,
     materialSortMode,
     materialStatusFilter,
     materialTagFilter,
@@ -1552,6 +1617,7 @@ function App() {
     materialWeightFilter,
     materialSourceFilter,
     materialSearchQuery,
+    selectedGroup?.fieldSchema,
     selectedGroupId,
   ])
   const historyQueryPayload = useMemo<HistoryQueryPayload>(() => ({
@@ -1694,8 +1760,11 @@ function App() {
     return {
       ...(tags.length ? { tags } : {}),
       ...(itemTypes.length ? { itemTypes } : {}),
+      ...(parseCustomFieldFilterText(randomCustomFieldFilterText, selectedGroup?.fieldSchema).length
+        ? { customFields: parseCustomFieldFilterText(randomCustomFieldFilterText, selectedGroup?.fieldSchema) }
+        : {}),
     }
-  }, [randomTagFilter, randomTypeFilter])
+  }, [randomCustomFieldFilterText, randomTagFilter, randomTypeFilter, selectedGroup?.fieldSchema])
   const effectiveSelectedMixedGroupIds = useMemo(
     () => generationSourceScope?.kind === 'custom' ? new Set(generationSourceScope.groupIds) : selectedMixedGroupIds,
     [generationSourceScope, selectedMixedGroupIds],
@@ -1728,8 +1797,14 @@ function App() {
       ...groupRules,
       ...parseQuotaText(randomTagQuotaText, 'tag'),
       ...parseQuotaText(randomTypeQuotaText, 'type'),
+      ...parseCustomFieldQuotaText(randomCustomFieldQuotaText, selectedGroup?.fieldSchema).map((quota) => ({
+        scope: 'custom' as const,
+        value: quota.filter,
+        count: quota.count,
+        label: quota.label,
+      })),
     ]
-  }, [activeMixedGroupIds, data?.groups, groupQuotas, randomTagQuotaText, randomTypeQuotaText, useMixedGroups])
+  }, [activeMixedGroupIds, data?.groups, groupQuotas, randomCustomFieldQuotaText, randomTagQuotaText, randomTypeQuotaText, selectedGroup?.fieldSchema, useMixedGroups])
   const randomQuotaTotal = randomQuotaRules.reduce((sum, rule) => sum + rule.count, 0)
   const randomQuotaSummary = randomQuotaRules.length
     ? `配额 ${randomQuotaRules.map((rule) => `${rule.label} ${rule.count}`).join('、')}`
@@ -1794,7 +1869,7 @@ function App() {
     try {
       const inspected = inspectRandomSelectionPool(
         randomRuleForInspection,
-        materialRandomCandidates(enabledItems),
+        materialRandomCandidates(enabledItems, data?.groups),
         previousState,
       )
       const hasPartialMaterialPage = Boolean(data?.materialPage?.hasMore)
@@ -1849,7 +1924,7 @@ function App() {
           excludeScope: randomExcludeScope,
           fairness: randomFairnessRule,
         },
-        materialRandomCandidates(enabledItems),
+        materialRandomCandidates(enabledItems, data?.groups),
         {
           selectedItemIds: [...lastGeneratedItemIds],
           selectedUniqueKeys: [...lastGeneratedUniqueKeys],
@@ -3119,6 +3194,34 @@ function App() {
       setNotice(result.message)
     })
   }
+  async function saveGroupFieldSchema(fieldSchema: MaterialFieldSchema) {
+    if (!selectedGroup) return
+    await runAction(async () => {
+      const result = await materialBackend.saveGroupFieldSchema(selectedGroup.id, fieldSchema)
+      applyData(result.data)
+      setCustomFieldsDialogOpen(false)
+      setNotice(result.message)
+    })
+  }
+  async function importCustomFieldEntries(entries: CustomFieldImportEntry[], fieldSchema: MaterialFieldSchema) {
+    if (!selectedGroup) return
+    await runAction(async () => {
+      await materialBackend.saveGroupFieldSchema(selectedGroup.id, fieldSchema)
+      const result = await materialBackend.addItemsWithFields(selectedGroup.id, entries, autoDeduplicate)
+      applyData(result.data)
+      setCustomFieldsDialogOpen(false)
+      setNotice(result.message)
+    })
+  }
+  async function exportCurrentGroupCustomFields() {
+    if (!selectedGroup) return
+    await runAction(async () => {
+      const items = await materialBackend.loadItemsForGroups([selectedGroup.id])
+      const fileName = `${selectedGroup.name}-自定义字段-${dateStamp()}.csv`
+      downloadTextFileFromBrowser(fileName, exportCustomFieldCsv(items, selectedGroup.fieldSchema))
+      setNotice(`已导出 ${items.length} 条素材：${fileName}`)
+    })
+  }
   async function confirmDeleteGroup() {
     if (!pendingDeleteGroup) return
     await runAction(async () => {
@@ -3235,8 +3338,8 @@ function App() {
       applyData(result.data)
       setNotice(formatSaveNotice(insertedItems.length || valuesToSave.length, duplicateValues))
       focusAfterStateUpdate(bulkTextareaRef.current)
-    }, (requestId) => {
-      offlineEdits.enqueue({
+    }, async (requestId) => {
+      await offlineEdits.enqueue({
         target: 'material',
         groupId: activeGroupId,
         rawText: valuesToSave.join('\n'),
@@ -3297,6 +3400,7 @@ function App() {
     setComplexEditorText('')
     setComplexEditorEnabled(true)
     setComplexEditorWeight(1)
+    setComplexEditorCustomFields({})
     setComplexEditorLoading(false)
     setIsDraggingEditorImages(false)
   }
@@ -3426,7 +3530,7 @@ function App() {
     beginMaterialEdit(item)
   }
   function beginMaterialEdit(item: MaterialItem) {
-    if (isComplexMaterial(item)) {
+    if (isComplexMaterial(item) || Boolean(data?.groups.find((group) => group.id === item.groupId)?.fieldSchema?.fields.length)) {
       void openComplexMaterialEditor(item)
       return
     }
@@ -3469,6 +3573,7 @@ function App() {
     setComplexEditorText(item.itemType === 'text' ? item.value : '')
     setComplexEditorEnabled(item.enabled)
     setComplexEditorWeight(normalizedWeight(item.weight))
+    setComplexEditorCustomFields(item.customFields ?? {})
     setComplexEditorLoading(true)
     try {
       const detail = await materialBackend.getMaterialDetail(item.id)
@@ -3478,6 +3583,7 @@ function App() {
       setComplexEditorText(detail.item.itemType === 'image' || detail.item.itemType === 'gallery' ? '' : detail.item.value)
       setComplexEditorEnabled(detail.item.enabled)
       setComplexEditorWeight(normalizedWeight(detail.item.weight))
+      setComplexEditorCustomFields(detail.item.customFields ?? {})
     } catch (error) {
       closeComplexMaterialEditor()
       setNotice(errorMessage(error))
@@ -3543,6 +3649,7 @@ function App() {
         weight: normalizedWeight(complexEditorWeight),
         keepAssetIds: complexEditorAssets.map((asset) => asset.id),
         newImages,
+        customFields: complexEditorCustomFields,
         autoDeduplicate,
       })
       closeComplexMaterialEditor()
@@ -4184,32 +4291,74 @@ function App() {
   }
   async function saveItem(id: number, enabled: boolean) {
     if (!editingValue.trim()) return
-    await runAction(async () => {
-      const result = await materialBackend.updateItem(id, editingValue, enabled, normalizedWeight(editingWeight))
+    const item = currentItems.find((current) => current.id === id)
+    if (!item) return
+    const value = editingValue
+    const weight = normalizedWeight(editingWeight)
+    await offlineEdits.runMutation({
+      target: 'material',
+      command: 'update_item',
+      payload: { id, value, enabled, weight },
+      description: '素材编辑',
+      entityKey: `material:${id}`,
+      expectedRevision: item.revision,
+    }, async (requestId) => {
+      const result = await materialBackend.updateItem(id, value, enabled, weight, item.revision, requestId)
       setEditingItemId(null)
       setEditingValue('')
       setEditingWeight(1)
       applyData(result.data)
       setNotice(result.message)
+    }, () => {
+      setEditingItemId(null)
+      setEditingValue('')
+      setEditingWeight(1)
+      patchOfflineMaterialItem(id, { value, enabled, weight })
     })
   }
   async function toggleItem(item: MaterialItem) {
-    await runAction(async () => {
-      const result = await materialBackend.updateItem(item.id, item.value, !item.enabled, item.weight)
+    const enabled = !item.enabled
+    await offlineEdits.runMutation({
+      target: 'material',
+      command: 'update_item',
+      payload: { id: item.id, value: item.value, enabled, weight: item.weight },
+      description: enabled ? '启用素材' : '停用素材',
+      entityKey: `material:${item.id}`,
+      expectedRevision: item.revision,
+    }, async (requestId) => {
+      const result = await materialBackend.updateItem(
+        item.id,
+        item.value,
+        enabled,
+        item.weight,
+        item.revision,
+        requestId,
+      )
       applyData(result.data)
       setNotice(result.message)
+    }, () => {
+      patchOfflineMaterialItem(item.id, { enabled })
     })
   }
 
   async function updateMaterialMeta(item: MaterialItem, patch: MaterialItemMetaPatch) {
-    await runAction(async () => {
-      const result = await materialBackend.updateItemMeta(item.id, patch)
+    await offlineEdits.runMutation({
+      target: 'material',
+      command: 'update_item_meta',
+      payload: { id: item.id, ...patch },
+      description: '素材收藏或信息',
+      entityKey: `material:${item.id}`,
+      expectedRevision: item.revision,
+    }, async (requestId) => {
+      const result = await materialBackend.updateItemMeta(item.id, patch, item.revision, requestId)
       applyData(result.data)
       setMaterialDetailViewer((current) => {
         if (!current || current.item.id !== item.id) return current
         return { ...current, item: { ...current.item, ...patch } }
       })
       setNotice(result.message)
+    }, () => {
+      patchOfflineMaterialItem(item.id, patch)
     })
   }
   async function deleteItem(item: MaterialItem) {
@@ -4275,6 +4424,41 @@ function App() {
       setNotice('请输入有效权重')
       return
     }
+    if (browserMode && !isOnline) {
+      const items = currentItems.filter((item) => selectedItemIds.has(item.id))
+      let queuedCount = 0
+      for (const item of items) {
+        const queued = await offlineEdits.runMutation({
+          target: 'material',
+          command: 'update_item',
+          payload: {
+            id: item.id,
+            value: item.value,
+            enabled: item.enabled,
+            weight,
+          },
+          description: '素材权重',
+          entityKey: `material:${item.id}`,
+          expectedRevision: item.revision,
+        }, async (requestId) => {
+          await materialBackend.updateItem(
+            item.id,
+            item.value,
+            item.enabled,
+            weight,
+            item.revision,
+            requestId,
+          )
+        }, () => {
+          patchOfflineMaterialItem(item.id, { weight })
+        })
+        if (queued) queuedCount += 1
+      }
+      setSelectedItemIds(new Set())
+      setBatchWeightValue('')
+      setNotice(`已离线暂存 ${queuedCount} 条素材权重修改`)
+      return
+    }
     await runAction(async () => {
       const result = await materialBackend.batchUpdateItemWeights(ids, selectedGroupId, weight)
       setSelectedItemIds(new Set())
@@ -4330,21 +4514,41 @@ function App() {
       setNotice(tag ? '请选择文本素材后再打标签' : '请输入标签')
       return
     }
-    await runAction(async () => {
-      let result: MutationResult | null = null
-      let updatedCount = 0
-      for (const item of textItems) {
-        const nextValue = mergeTaggedText(item.value, `#${tag}`)
-        if (nextValue.trim() === item.value.trim()) continue
-        result = await materialBackend.updateItem(item.id, nextValue, item.enabled, item.weight)
-        updatedCount += 1
-      }
-      if (result) applyData(result.data)
-      setSelectedItemIds(new Set())
-      setBatchTagValue('')
-      const skippedCount = items.length - textItems.length
-      setUndoableBatchNotice(`已给 ${updatedCount} 条素材打标签${skippedCount ? `，跳过 ${skippedCount} 条复杂素材` : ''}`)
-    })
+    let updatedCount = 0
+    for (const item of textItems) {
+      const nextValue = mergeTaggedText(item.value, `#${tag}`)
+      if (nextValue.trim() === item.value.trim()) continue
+      const updated = await offlineEdits.runMutation({
+        target: 'material',
+        command: 'update_item',
+        payload: {
+          id: item.id,
+          value: nextValue,
+          enabled: item.enabled,
+          weight: item.weight,
+        },
+        description: '素材标签',
+        entityKey: `material:${item.id}`,
+        expectedRevision: item.revision,
+      }, async (requestId) => {
+        const result = await materialBackend.updateItem(
+          item.id,
+          nextValue,
+          item.enabled,
+          item.weight,
+          item.revision,
+          requestId,
+        )
+        applyData(result.data)
+      }, () => {
+        patchOfflineMaterialItem(item.id, { value: nextValue })
+      })
+      if (updated) updatedCount += 1
+    }
+    setSelectedItemIds(new Set())
+    setBatchTagValue('')
+    const skippedCount = items.length - textItems.length
+    setUndoableBatchNotice(`已给 ${updatedCount} 条素材打标签${skippedCount ? `，跳过 ${skippedCount} 条复杂素材` : ''}`)
   }
   function requestClearGroupItems() {
     if (selectedGroupId === null) return
@@ -4383,6 +4587,8 @@ function App() {
       randomTypeFilter,
       randomTagQuotaText,
       randomTypeQuotaText,
+      randomCustomFieldFilterText,
+      randomCustomFieldQuotaText,
       randomGroupQuotas: groupQuotas,
       recentHistoryExcludeCount,
       excludePreviousResult,
@@ -4401,6 +4607,7 @@ function App() {
     const extraTypes = extra?.itemTypes ?? []
     const baseGroupIds = randomBaseFilters.groupIds ?? []
     const extraGroupIds = extra?.groupIds ?? []
+    const customFields = [...(randomBaseFilters.customFields ?? []), ...(extra?.customFields ?? [])]
     const tags = [...new Set([...baseTags, ...extraTags].map(normalizedFilterText).filter(Boolean))]
     const itemTypes = baseTypes.length && extraTypes.length
       ? baseTypes.filter((type) => extraTypes.includes(type))
@@ -4415,6 +4622,7 @@ function App() {
       ...(tags.length ? { tags } : {}),
       ...(itemTypes.length ? { itemTypes } : {}),
       ...(groupIds.length ? { groupIds } : {}),
+      ...(customFields.length ? { customFields } : {}),
       ...(baseTags.length && extraTags.length ? { tagMatch: 'all' as const } : {}),
     }
   }
@@ -4422,6 +4630,7 @@ function App() {
   function quotaFilters(rule: RandomQuotaRule): RandomCandidateFilters {
     if (rule.scope === 'group') return { groupIds: [Number(rule.value)] }
     if (rule.scope === 'type') return { itemTypes: [String(rule.value)] }
+    if (rule.scope === 'custom') return { customFields: [rule.value as CustomFieldFilter] }
     return { tags: [String(rule.value)] }
   }
 
@@ -4498,7 +4707,7 @@ function App() {
     }
     return generateRandomSelection(
       { ...randomRule, engine: 'client' },
-      materialRandomCandidates(enabledItems),
+      materialRandomCandidates(enabledItems, data?.groups),
       previous,
     )
   }
@@ -4576,7 +4785,7 @@ function App() {
     setExpandedResultKeys(new Set())
     setResultRows(rows)
     setResultEditMode(false)
-    setResultText(formatResult(values, displayFormat, displayIncludeIndex, displayTemplate))
+    setResultText(formatGeneratedRows(rows, displayFormat, displayIncludeIndex, displayTemplate))
     setResultCount(values.length)
     setResultDisplayFormat(displayFormat)
     setResultDisplayIncludeIndex(displayIncludeIndex)
@@ -4587,6 +4796,14 @@ function App() {
     setLastGeneratedUniqueKeys(new Set(resultUniqueKeys))
     setResultSource({ historyId: null, label })
     updateActiveWorkspaceModule('generator')
+  }
+  function formatGeneratedRows(rows: ResultDraftRow[], format: ExtendedOutputFormat, includeRowIndex: boolean, template: string) {
+    if (format !== 'template') return formatResult(rows.map((row) => row.value), format, includeRowIndex, template)
+    return rows.map((row, index) => {
+      const item = row.selection.item
+      const fieldSchema = data?.groups.find((group) => group.id === item.groupId)?.fieldSchema
+      return renderMaterialFieldTemplate(template, item, fieldSchema, index)
+    }).join('\n')
   }
   async function generate() {
     const count = Math.max(1, Math.floor(Number.isFinite(generationCount) ? generationCount : 1))
@@ -4646,7 +4863,7 @@ function App() {
       }
       setResultSetName(autoName)
       setResultRuleSnapshot(ruleSnapshot)
-      const text = formatResult(rows.map((row) => row.value), outputFormat, includeIndex, outputTemplate)
+      const text = formatGeneratedRows(rows, outputFormat, includeIndex, outputTemplate)
       const resultItemIds = rows.map((row) => Number(row.selection.item.id)).filter(Boolean)
       setNotice(`已生成 ${rows.length} 条`)
       performSensoryFeedback('success')
@@ -4705,8 +4922,8 @@ function App() {
 
   function updateResultRows(nextRows: ResultDraftRow[]) {
     setResultRows(nextRows)
-    setResultText(formatResult(
-      nextRows.map((row) => row.value),
+    setResultText(formatGeneratedRows(
+      nextRows,
       resultDisplayFormat,
       resultDisplayIncludeIndex,
       resultRuleSnapshot?.outputTemplate ?? outputTemplate,
@@ -4975,7 +5192,7 @@ function App() {
       const requestedIterations = Math.max(1, Math.floor(Number(iterations) || 1))
       const effectiveIterations = Math.min(requestedIterations, RANDOM_SIMULATION_MAX_ITERATIONS)
       const sourceItems = await loadRandomSimulationItems()
-      const candidates = materialRandomCandidates(sourceItems)
+      const candidates = materialRandomCandidates(sourceItems, data?.groups)
       const seed = randomSeed.trim()
       const unseededRunSeed = `simulation:${Date.now()}`
       const rule: RandomSelectionRule = {
@@ -5218,8 +5435,7 @@ function App() {
   }
   async function toggleHistoryFavorite(entry: GenerationHistory) {
     const nextFavorite = !historyFavorite(entry, favoriteHistoryIds)
-    await runAction(async () => {
-      const result = await historyBackend.toggleHistoryFavorite(entry.id, nextFavorite, selectedGroupId)
+    const applyFavoriteState = () => {
       setFavoriteHistoryIds((current) => {
         const next = new Set(current)
         if (nextFavorite) next.add(entry.id)
@@ -5227,8 +5443,28 @@ function App() {
         writeStoredNumberSet(HISTORY_FAVORITES_KEY, next)
         return next
       })
+    }
+    await offlineEdits.runMutation({
+      target: 'history',
+      command: 'toggle_history_favorite',
+      payload: { id: entry.id, favorite: nextFavorite, groupId: selectedGroupId },
+      description: nextFavorite ? '收藏历史' : '取消历史收藏',
+      entityKey: `history:${entry.id}`,
+      expectedRevision: entry.revision,
+    }, async (requestId) => {
+      const result = await historyBackend.toggleHistoryFavorite(
+        entry.id,
+        nextFavorite,
+        selectedGroupId,
+        entry.revision,
+        requestId,
+      )
+      applyFavoriteState()
       applyData(result.data)
       setNotice(result.message)
+    }, () => {
+      applyFavoriteState()
+      patchOfflineHistoryEntry(entry.id, nextFavorite)
     })
   }
   async function applyHistoryRule(entry: GenerationHistory) {
@@ -5844,8 +6080,8 @@ function App() {
       setQuoteInput('')
       applyData(result.data)
       setNotice(formatQuoteSaveNotice(valuesToSave.length, duplicateValues))
-    }, (requestId) => {
-      offlineEdits.enqueue({
+    }, async (requestId) => {
+      await offlineEdits.enqueue({
         target: 'quote',
         groupId: selectedQuoteGroupId,
         rawText: valuesToSave.join('\n'),
@@ -5859,17 +6095,38 @@ function App() {
     await openImportPreview('quotes')
   }
   async function updateQuoteItem(quote: QuoteItem, partial: Partial<QuoteItem>) {
-    await runAction(async () => {
+    const nextQuote = {
+      value: partial.value ?? quote.value,
+      enabled: partial.enabled ?? quote.enabled,
+      weight: partial.weight ?? quote.weight,
+      pinned: partial.pinned ?? quote.pinned,
+    }
+    await offlineEdits.runMutation({
+      target: 'quote',
+      command: 'update_quote',
+      payload: {
+        id: quote.id,
+        ...nextQuote,
+        materialGroupId: selectedGroupId,
+      },
+      description: '语录编辑、标签或权重',
+      entityKey: `quote:${quote.id}`,
+      expectedRevision: quote.revision,
+    }, async (requestId) => {
       const result = await quoteBackend.updateQuote(
         quote.id,
-        partial.value ?? quote.value,
-        partial.enabled ?? quote.enabled,
-        partial.weight ?? quote.weight,
-        partial.pinned ?? quote.pinned,
+        nextQuote.value,
+        nextQuote.enabled,
+        nextQuote.weight,
+        nextQuote.pinned,
         selectedGroupId,
+        quote.revision,
+        requestId,
       )
       applyData(result.data)
       setNotice(result.message)
+    }, () => {
+      patchOfflineQuoteItem(quote.id, nextQuote)
     })
   }
   function startEditQuote(quote: QuoteItem) {
@@ -6305,7 +6562,7 @@ function App() {
       {!isOnline ? (
         <div className="connection-banner offline" role="alert" aria-live="polite">
           <span>
-            网络已断开，当前只能浏览已缓存页面；新增素材和语录会先暂存到本机。
+            网络已断开，当前使用 IndexedDB 快照；素材、语录、标签、收藏和权重修改会先暂存到本机。
             {offlineEditStats.total ? ` 待同步 ${offlineEditStats.total} 项。` : ''}
           </span>
           <NativeButton className="native-action-button" onClick={refreshData} disabled={busy}>
@@ -6320,7 +6577,7 @@ function App() {
           <span>
             {offlineEdits.syncing
               ? `正在同步离线队列：待处理 ${offlineEditStats.pending} 项`
-              : `离线队列：待同步 ${offlineEditStats.pending} 项，失败 ${offlineEditStats.failed} 项（素材 ${offlineEditStats.material}，语录 ${offlineEditStats.quote}）`}
+              : `离线队列：待同步 ${offlineEditStats.pending} 项，冲突 ${offlineEditStats.conflict} 项，失败 ${offlineEditStats.failed} 项（素材 ${offlineEditStats.material}，语录 ${offlineEditStats.quote}，历史 ${offlineEditStats.history}）`}
           </span>
           {offlineEditStats.pending ? (
             <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync()} disabled={busy || !isOnline || offlineEdits.syncing}>
@@ -6332,6 +6589,12 @@ function App() {
             <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync(true)} disabled={busy || !isOnline || offlineEdits.syncing}>
               <RefreshCw size={17} />
               <span>重试失败</span>
+            </NativeButton>
+          ) : null}
+          {offlineEditStats.conflict ? (
+            <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync(false, true)} disabled={busy || !isOnline || offlineEdits.syncing}>
+              <RefreshCw size={17} />
+              <span>按本机版本重试冲突</span>
             </NativeButton>
           ) : null}
         </div>
@@ -6777,7 +7040,7 @@ function App() {
             </div>
           </details>
 
-          {currentItems.length ? <MaterialToolsPanel
+          {selectedGroup ? <MaterialToolsPanel
             groups={data?.groups ?? []}
             selectedGroupId={selectedGroupId}
             selectedCount={selectedItemIds.size}
@@ -6794,6 +7057,10 @@ function App() {
             materialSourceFilter={materialSourceFilter}
             materialSourceOptions={materialSourceOptions}
             materialSortMode={materialSortMode}
+            fieldSchema={selectedGroup.fieldSchema ?? { version: 1, fields: [] }}
+            customFieldFilterText={customFieldFilterText}
+            customFieldSortKey={customFieldSortKey}
+            customFieldGroupBy={customFieldGroupBy}
             moveTargetGroupId={moveTargetGroupId}
             mergeTargetGroupId={mergeTargetGroupId}
             batchTagValue={batchTagValue}
@@ -6808,6 +7075,11 @@ function App() {
             onTagFilterChange={setMaterialTagFilter}
             onSourceFilterChange={setMaterialSourceFilter}
             onSortModeChange={setMaterialSortMode}
+            onCustomFieldFilterTextChange={setCustomFieldFilterText}
+            onCustomFieldSortKeyChange={setCustomFieldSortKey}
+            onCustomFieldGroupByChange={setCustomFieldGroupBy}
+            onManageCustomFields={() => setCustomFieldsDialogOpen(true)}
+            onExportCustomFields={exportCurrentGroupCustomFields}
             onSelectAllFiltered={selectAllFilteredItems}
             onCopyGroup={() => void copyMaterialGroup()}
             onArchiveGroup={() => requestArchiveGroup()}
@@ -6850,6 +7122,9 @@ function App() {
                   setMaterialWeightFilter('all')
                   setMaterialTagFilter('')
                   setMaterialSourceFilter('')
+                  setCustomFieldFilterText('')
+                  setCustomFieldSortKey('')
+                  setCustomFieldGroupBy('')
                 }}
               />
             )}
@@ -6910,7 +7185,9 @@ function App() {
                       {item.title ? <strong className="material-title">{item.title}</strong> : null}
                       <div className="material-formatted-preview" aria-hidden="true" inert>
                         <MarkdownDisplay
-                          source={materialListFormattedPreview(item)}
+                          source={selectedGroup?.fieldSchema?.displayTemplate
+                            ? renderMaterialFieldTemplate(selectedGroup.fieldSchema.displayTemplate, item, selectedGroup.fieldSchema)
+                            : materialListFormattedPreview(item)}
                           config={{
                             ...activeResultDisplayConfig?.markdown,
                             highlightCode: false,
@@ -6930,6 +7207,14 @@ function App() {
 	                        {` · ${materialSourceLabel(item)}`}
 	                      </small>
 	                      {item.note?.trim() ? <small className="material-note-line">{item.note.trim()}</small> : null}
+	                      {selectedGroup?.fieldSchema?.fields.length ? (
+	                        <div className="material-custom-field-line">
+	                          {item.customFieldGroup ? <span>分组：{item.customFieldGroup}</span> : null}
+	                          {materialCustomFieldEntries(item, selectedGroup.fieldSchema, { listOnly: true }).map(({ field, value }) => (
+	                            <span key={field.id}>{field.name}：{Array.isArray(value) ? value.join('、') : typeof value === 'boolean' ? (value ? '是' : '否') : String(value ?? '')}</span>
+	                          ))}
+	                        </div>
+	                      ) : null}
 	                    </div>
 	                  )}
 
@@ -7358,6 +7643,8 @@ function App() {
                 randomTypeFilter,
                 randomTagQuotaText,
                 randomTypeQuotaText,
+                randomCustomFieldFilterText,
+                randomCustomFieldQuotaText,
                 recentHistoryExcludeCount,
                 excludePreviousResult,
                 randomExcludeScope,
@@ -7374,6 +7661,8 @@ function App() {
                 onRandomTypeFilterChange: setRandomTypeFilter,
                 onRandomTagQuotaTextChange: setRandomTagQuotaText,
                 onRandomTypeQuotaTextChange: setRandomTypeQuotaText,
+                onRandomCustomFieldFilterTextChange: setRandomCustomFieldFilterText,
+                onRandomCustomFieldQuotaTextChange: setRandomCustomFieldQuotaText,
                 onRecentHistoryExcludeCountChange: setRecentHistoryExcludeCount,
                 onExcludePreviousResultChange: setExcludePreviousResult,
                 onRandomExcludeScopeChange: setRandomExcludeScope,
@@ -7724,6 +8013,18 @@ function App() {
         />
       ) : null}
 
+      {customFieldsDialogOpen && selectedGroup ? (
+        <CustomFieldManagerDialog
+          group={selectedGroup}
+          groups={data?.groups ?? []}
+          busy={busy}
+          onClose={() => setCustomFieldsDialogOpen(false)}
+          onSave={saveGroupFieldSchema}
+          onImport={importCustomFieldEntries}
+          onExport={exportCurrentGroupCustomFields}
+        />
+      ) : null}
+
       {materialDetailViewer ? (
         <MaterialDetailDialog
             viewer={materialDetailViewer}
@@ -7761,6 +8062,7 @@ function App() {
             onCopyDisplay={copyDisplayItem}
             onToggleExpanded={toggleMaterialDetailExpanded}
             onOpenImage={openImageViewer}
+            fieldSchema={data?.groups.find((group) => group.id === materialDetailViewer.item.groupId)?.fieldSchema ?? { version: 1, fields: [] }}
         />
       ) : null}
 
@@ -7779,6 +8081,8 @@ function App() {
         complexEditorTextSummary={complexEditorTextSummary}
         complexEditorTitle={complexEditorTitle}
         complexEditorWeight={complexEditorWeight}
+        complexEditorCustomFields={complexEditorCustomFields}
+        fieldSchema={data?.groups.find((group) => group.id === complexEditorItem?.groupId)?.fieldSchema ?? { version: 1, fields: [] }}
         handleComplexEditorPaste={handleComplexEditorPaste}
         handleComplexEditorTextPaste={handleComplexEditorTextPaste}
         isDraggingEditorImages={isDraggingEditorImages}
@@ -7793,6 +8097,7 @@ function App() {
         setComplexEditorText={setComplexEditorText}
         setComplexEditorTitle={setComplexEditorTitle}
         setComplexEditorWeight={setComplexEditorWeight}
+        setComplexEditorCustomFields={setComplexEditorCustomFields}
         setIsDraggingEditorImages={setIsDraggingEditorImages}
       />
 

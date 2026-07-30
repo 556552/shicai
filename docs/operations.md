@@ -117,9 +117,10 @@ npm run check:structure
 - `RTS_AUTOMATION_RETRY_BASE_MS` / `RTS_AUTOMATION_RETRY_MAX_MS` / `RTS_AUTOMATION_RUN_HISTORY_DAYS`：自动化失败指数退避和运行流水保留策略，默认 1 分钟起、最长 1 小时、流水保留 90 天；单任务最大重试次数在自动化中心配置。
 - `AUTOMATION_BACKUP_DIR`：自动化中心生成的完整 ZIP 备份目录，默认 `server-data/automation-backups`，保留份数由任务配置控制。
 - `AUTOMATION_IMPORT_ALLOWED_ROOTS`：目录自动导入允许读取的根目录，多个目录用逗号分隔，默认只允许 `server-data/automation-inbox`；任务配置的目录必须位于其中。
-- `RTS_AUTOMATION_IMPORT_MAX_FILES` / `RTS_AUTOMATION_IMPORT_MAX_FILE_BYTES`：单轮目录自动导入的文件数和单文件字节上限，默认 50 个 / 200000 字节。
+- `RTS_AUTOMATION_IMPORT_MAX_FILES` / `RTS_AUTOMATION_IMPORT_MAX_FILE_BYTES`：单轮目录自动导入的文件数和单文件字节上限，默认 50 个 / 10 MiB。目录任务可配置稳定等待、成功归档目录、失败目录以及按文件名、路径或内容匹配的 JSON 素材库分配规则。
 - `MAX_ZIP_RESTORE_ENTRIES` / `MAX_ZIP_ENTRY_BYTES` / `MAX_ZIP_MANIFEST_BYTES`：ZIP 恢复的文件数量、单文件和 manifest 大小限制。
 - `OPEN_WEBHOOK_TIMEOUT_MS` / `OPEN_WEBHOOK_ALLOWED_HOSTS`：开放能力 webhook 的发送超时和可选主机允许列表。
+- `WEB_DOCUMENT_MAX_BYTES` / `WEB_DOCUMENT_FETCH_TIMEOUT_MS` / `WEB_DOCUMENT_MAX_REDIRECTS` / `WEB_DOCUMENT_ALLOWED_PORTS`：URL 文档导入的响应大小、超时、重定向次数和端口允许列表，默认 4 MiB、15 秒、5 次、80/443；服务端会拒绝本机、内网和保留地址。
 - `RTS_WEBHOOK_DELIVERY_POLL_MS` / `RTS_WEBHOOK_DELIVERY_BATCH_LIMIT`：Webhook 持久化队列轮询间隔与单轮投递上限，默认 1 秒 / 20 条。
 - `RTS_WEBHOOK_DELIVERY_MAX_ATTEMPTS` / `RTS_WEBHOOK_DELIVERY_RETRY_BASE_MS` / `RTS_WEBHOOK_DELIVERY_RETRY_MAX_MS`：Webhook 最大投递次数和指数退避范围，默认 8 次、5 秒起、最长 1 小时。
 - `RTS_WEBHOOK_DELIVERY_STALE_MS` / `RTS_WEBHOOK_DELIVERY_RETENTION_DAYS`：Webhook 执行租约超时与成功日志保留天数，默认 2 分钟 / 90 天；死信不会被成功日志清理任务删除。

@@ -16,6 +16,8 @@ import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.m
 import { nonEmptyName, optionalLabel, parseLines, uniqueGroupName } from '../utils/names.mjs'
 import { boundedPositiveInteger, formatBytes, numberOrZero, safeNumber } from '../utils/numbers.mjs'
 import { allowedValue, normalizedBackupDateTime, objectOrEmpty } from '../utils/validation.mjs'
+import { materialCustomFieldValue, normalizeCustomFieldFilters, normalizeCustomFieldValues, normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
+import { createCustomFieldBackupMapper, restoreCustomFieldValuesFromBackup, restoreFieldSchemaFromBackup } from './custom-field-backup.mjs'
 import {
   assetStoredPaths,
   decodeBackupImage,
@@ -200,8 +202,14 @@ const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_IMAGES_PER_MATERIAL = 2000
 const MAX_IMAGE_UPLOADS_PER_REQUEST = 120
 
-function materialRandomCandidates(items) {
-  return items.map((item) => ({
+function materialRandomCandidates(items, schemas = new Map()) {
+  return items.map((item) => {
+    const schema = schemas.get(Number(item.groupId))
+    const customFields = { ...(item.customFields ?? {}) }
+    for (const field of schema?.fields ?? []) {
+      if (field.type === 'formula') customFields[field.id] = materialCustomFieldValue(item, field, schema)
+    }
+    return {
     id: item.id,
     groupId: item.groupId,
     value: item.value,
@@ -210,8 +218,9 @@ function materialRandomCandidates(items) {
     uniqueKey: item.contentHash || `${item.itemType}:${item.value}`,
     tags: Array.isArray(item.tags) ? item.tags : [],
     itemType: item.itemType,
+    customFields,
     item,
-  }))
+  }})
 }
 
 function normalizeRandomRulePayload(rule = {}) {
@@ -252,6 +261,7 @@ function normalizeRandomFiltersPayload(filters = {}) {
     itemTypes: textList(source.itemTypes),
     groupIds,
     tagMatch: source.tagMatch === 'all' ? 'all' : 'any',
+    customFields: normalizeCustomFieldFilters(source.customFields),
   }
 }
 
@@ -847,10 +857,10 @@ async function collectBackupData(conn, options = {}) {
     throw new Error(`图片数据超过 ${formatBytes(MAX_BACKUP_ASSET_BYTES)}，请分批导出素材或先清理不需要的图片`)
   }
   const [categoryRows] = await conn.query('SELECT id, name, parent_id, sort_order FROM material_categories ORDER BY sort_order ASC, id ASC')
-  const [groupRows] = await conn.query('SELECT id, name, category_id, sort_order, display_config_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC')
+  const [groupRows] = await conn.query('SELECT id, name, category_id, sort_order, display_config_json, field_schema_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC')
   const [itemRows] = await conn.query(
     `SELECT i.id, i.group_id, i.item_type, i.title, i.value, i.tags_json, i.enabled, i.weight, i.content_hash,
-       i.note, i.favorite, i.pinned, i.source_meta_json
+       i.note, i.favorite, i.pinned, i.source_meta_json, i.custom_fields_json
      FROM material_items i
      INNER JOIN material_groups g ON g.id = i.group_id
      WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
@@ -979,13 +989,13 @@ async function collectBackupData(conn, options = {}) {
   const groupBackupIdById = new Map(
     groupRows.map((group) => [Number(group.id), `group-${group.id}`]),
   )
+  const customFieldBackup = createCustomFieldBackupMapper(groupRows, itemRows, groupBackupIdById)
+  const itemIdToBackupId = customFieldBackup.itemIdToBackupId
   const smartViewBackupIdById = new Map(
     smartViewRows.map((view) => [Number(view.id), `smart-view-${view.id}`]),
   )
-  const groupsById = new Map(
-    groupRows.map((group) => [
-      Number(group.id),
-      {
+  const groupsById = new Map(groupRows.map((group) => {
+    return [Number(group.id), {
         backupId: groupBackupIdById.get(Number(group.id)),
         name: group.name,
         categoryBackupId: group.category_id === null
@@ -993,12 +1003,11 @@ async function collectBackupData(conn, options = {}) {
           : categoryBackupIdById.get(Number(group.category_id)) ?? null,
         sortOrder: Number(group.sort_order ?? 0),
         displayConfig: normalizeGroupDisplayConfig(parseJsonObject(group.display_config_json)),
+        fieldSchema: customFieldBackup.schemaForGroup(group.id),
         items: [],
-      },
-    ]),
-  )
+      }]
+  }))
   const assetsByItemId = new Map()
-  const itemIdToBackupId = new Map()
   const warnings = []
   const fileCache = new Map()
   let assetBytes = 0
@@ -1088,8 +1097,7 @@ async function collectBackupData(conn, options = {}) {
 
   for (const item of itemRows) {
     const itemId = Number(item.id)
-    const backupId = `item-${itemId}`
-    itemIdToBackupId.set(itemId, backupId)
+    const backupId = itemIdToBackupId.get(itemId)
     groupsById.get(Number(item.group_id))?.items.push({
       backupId,
       itemType: item.item_type || 'text',
@@ -1103,6 +1111,7 @@ async function collectBackupData(conn, options = {}) {
       favorite: Number(item.favorite ?? 0) !== 0,
       pinned: Number(item.pinned ?? 0) !== 0,
       sourceMeta: parseJsonObject(item.source_meta_json),
+      customFields: customFieldBackup.valuesForItem(item),
       assets: assetsByItemId.get(itemId) ?? [],
     })
   }
@@ -1393,6 +1402,8 @@ async function restoreBackupData(conn, backup, options = {}) {
     const categoryKeyToId = new Map()
     const groupNameToId = new Map()
     const itemKeyToId = new Map()
+    const pendingGroupFieldSchemas = []
+    const pendingItemCustomFields = []
     const historyKeyToId = new Map()
     const groups = backup.groups.length ? backup.groups : [{ name: '默认素材库', items: [] }]
 
@@ -1434,17 +1445,20 @@ async function restoreBackupData(conn, backup, options = {}) {
     for (const group of groups) {
       const groupName = uniqueGroupName(group.name, usedNames)
       const displayConfig = normalizeGroupDisplayConfig(group.displayConfig)
+      const fieldSchema = normalizeMaterialFieldSchema(group.fieldSchema)
       const categoryId = categoryKeyToId.get(`${group.categoryBackupId ?? group.categoryName ?? ''}`.trim()) ?? null
       const [result] = await conn.execute(
-        'INSERT INTO material_groups (name, category_id, sort_order, display_config_json) VALUES (?, ?, ?, ?)',
+        'INSERT INTO material_groups (name, category_id, sort_order, display_config_json, field_schema_json) VALUES (?, ?, ?, ?, ?)',
         [
           groupName,
           categoryId,
           Math.max(0, Math.floor(Number(group.sortOrder ?? 0))),
           JSON.stringify(displayConfig),
+          JSON.stringify(fieldSchema),
         ],
       )
       const groupId = Number(result.insertId)
+      pendingGroupFieldSchemas.push({ groupId, fieldSchema: group.fieldSchema })
       groupNameToId.set(group.name, groupId)
       groupNameToId.set(groupName, groupId)
       if (group.backupId) groupNameToId.set(`${group.backupId}`.trim(), groupId)
@@ -1464,8 +1478,8 @@ async function restoreBackupData(conn, backup, options = {}) {
         const [itemResult] = await conn.execute(
           `INSERT INTO material_items
             (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
-             note, favorite, pinned, source_meta_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             note, favorite, pinned, source_meta_json, custom_fields_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             groupId,
             itemType,
@@ -1479,11 +1493,13 @@ async function restoreBackupData(conn, backup, options = {}) {
             item.favorite ? 1 : 0,
             item.pinned ? 1 : 0,
             jsonText(item.sourceMeta),
+            JSON.stringify(normalizeCustomFieldValues(fieldSchema, item.customFields)),
           ],
         )
         const itemId = Number(itemResult.insertId)
         const backupId = `${item.backupId ?? `legacy-${group.name}-${itemIndex}`}`.trim()
         itemKeyToId.set(backupId, itemId)
+        pendingItemCustomFields.push({ itemId, groupId, customFields: item.customFields })
 
         for (const [assetIndex, asset] of backupAssets.entries()) {
           const restoredAsset = await requireBackupAssetDataBase64(asset)
@@ -1503,6 +1519,20 @@ async function restoreBackupData(conn, backup, options = {}) {
           )
         }
       }
+    }
+
+    const restoredFieldSchemas = new Map()
+    for (const pending of pendingGroupFieldSchemas) {
+      const restored = restoreFieldSchemaFromBackup(pending.fieldSchema, groupNameToId)
+      restoredFieldSchemas.set(pending.groupId, restored)
+      await conn.execute('UPDATE material_groups SET field_schema_json = ? WHERE id = ?', [JSON.stringify(restored), pending.groupId])
+    }
+    for (const pending of pendingItemCustomFields) {
+      const schema = restoredFieldSchemas.get(pending.groupId) ?? normalizeMaterialFieldSchema({})
+      await conn.execute('UPDATE material_items SET custom_fields_json = ? WHERE id = ?', [
+        JSON.stringify(restoreCustomFieldValuesFromBackup(pending.customFields, schema, itemKeyToId)),
+        pending.itemId,
+      ])
     }
 
     await conn.query(

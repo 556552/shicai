@@ -19,6 +19,7 @@ import {
 } from './config.mjs'
 import { createManagedBackup } from './managed-backups.mjs'
 import { withConfiguredConn } from './schema.mjs'
+import { parseCustomFieldFilterText } from '../../shared/customFields.mjs'
 import {
   applyDirectoryImportRules,
   DIRECTORY_IMPORT_EXTENSIONS,
@@ -30,7 +31,7 @@ const AUTOMATION_TASK_ORDER = [...AUTOMATION_TASK_KINDS]
 const EVENT_TASK_KIND = 'post_import_rules'
 const AUTOMATION_WORKER_ID = `automation-${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`.slice(0, 120)
 const DEFAULT_TASKS = {
-  generate: { enabled: false, intervalMinutes: 1440, maxRetries: 3, generationCount: 1, generationTargetGroupId: null, generationAllowRepeat: false },
+  generate: { enabled: false, intervalMinutes: 1440, maxRetries: 3, generationCount: 1, generationTargetGroupId: null, generationAllowRepeat: false, generationCustomFieldFilterText: '' },
   backup: {
     enabled: false,
     intervalMinutes: 1440,
@@ -128,6 +129,7 @@ export function normalizeAutomationTaskConfig(kind, value = {}) {
       : undefined,
     generationTargetGroupId: safeKind === 'generate' ? positiveId(source.generationTargetGroupId) : undefined,
     generationAllowRepeat: safeKind === 'generate' ? Boolean(source.generationAllowRepeat) : undefined,
+    generationCustomFieldFilterText: safeKind === 'generate' ? `${source.generationCustomFieldFilterText ?? ''}`.trim().slice(0, 2000) : undefined,
     backupRetentionCount: safeKind === 'backup'
       ? boundedInteger(source.backupRetentionCount, defaults.backupRetentionCount, 1, 100)
       : undefined,
@@ -148,6 +150,7 @@ function persistedTaskConfig(task) {
     generationCount: task.generationCount,
     generationTargetGroupId: task.generationTargetGroupId,
     generationAllowRepeat: task.generationAllowRepeat,
+    generationCustomFieldFilterText: task.generationCustomFieldFilterText,
     backupRetentionCount: task.backupRetentionCount,
     backupIncludeMedia: task.backupIncludeMedia,
     backupPreviewBeforeRestore: task.backupPreviewBeforeRestore,
@@ -650,11 +653,17 @@ function dateKeyBefore(days) {
 async function executeGenerateTask(job, commands) {
   const config = job.config
   const groupId = config.generationTargetGroupId ?? null
+  const customFields = groupId && config.generationCustomFieldFilterText
+    ? await withConfiguredConn(async (conn) => {
+        const [rows] = await conn.execute('SELECT field_schema_json FROM material_groups WHERE id = ? AND deleted_at IS NULL', [groupId])
+        return parseCustomFieldFilterText(config.generationCustomFieldFilterText, parseConfig(rows[0]?.field_schema_json))
+      })
+    : []
   const rule = {
     count: config.generationCount,
     allowRepeat: config.generationAllowRepeat,
     weightMode: 'item',
-    filters: {},
+    filters: customFields.length ? { customFields } : {},
     fairness: { mode: 'off', enabled: false },
   }
   const generated = await commands.generate_random_selection({ groupId, rule, previous: {} })

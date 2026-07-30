@@ -1,4 +1,4 @@
-import { Archive, Check, Copy, FolderPlus, GitMerge, Layers, MoreHorizontal, Pencil, Pin, Plus, Replace, SlidersHorizontal, Star, Trash2, X } from 'lucide-react'
+import { Archive, Braces, Check, Copy, Download, FolderPlus, GitMerge, Layers, MoreHorizontal, Pencil, Pin, Plus, Replace, SlidersHorizontal, Star, Trash2, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type {
   MaterialGroup,
@@ -19,6 +19,7 @@ import {
   NativeTextField,
   type NativeSelectOption
 } from '../ui/native'
+import type { MaterialFieldSchema } from '../customFields'
 
 const materialStatusOptions: NativeSelectOption<MaterialStatusFilter>[] = [
   { value: 'all', label: '全部状态' },
@@ -184,6 +185,10 @@ export type MaterialToolsPanelProps = {
   materialSourceFilter: string
   materialSourceOptions: string[]
   materialSortMode: MaterialSortMode
+  fieldSchema: MaterialFieldSchema
+  customFieldFilterText: string
+  customFieldSortKey: string
+  customFieldGroupBy: string
   moveTargetGroupId: number | null
   mergeTargetGroupId: number | null
   batchTagValue: string
@@ -198,6 +203,11 @@ export type MaterialToolsPanelProps = {
   onTagFilterChange: (value: string) => void
   onSourceFilterChange: (value: string) => void
   onSortModeChange: (value: MaterialSortMode) => void
+  onCustomFieldFilterTextChange: (value: string) => void
+  onCustomFieldSortKeyChange: (value: string) => void
+  onCustomFieldGroupByChange: (value: string) => void
+  onManageCustomFields: () => void
+  onExportCustomFields: () => void | Promise<void>
   onCopyGroup: () => void | Promise<void>
   onArchiveGroup: () => void | Promise<void>
   onMergeTargetGroupChange: (groupId: number | null) => void
@@ -237,6 +247,10 @@ export function MaterialToolsPanel({
   materialSourceFilter,
   materialSourceOptions,
   materialSortMode,
+  fieldSchema,
+  customFieldFilterText,
+  customFieldSortKey,
+  customFieldGroupBy,
   moveTargetGroupId,
   mergeTargetGroupId,
   batchTagValue,
@@ -251,6 +265,11 @@ export function MaterialToolsPanel({
   onTagFilterChange,
   onSourceFilterChange,
   onSortModeChange,
+  onCustomFieldFilterTextChange,
+  onCustomFieldSortKeyChange,
+  onCustomFieldGroupByChange,
+  onManageCustomFields,
+  onExportCustomFields,
   onCopyGroup,
   onArchiveGroup,
   onMergeTargetGroupChange,
@@ -285,7 +304,7 @@ export function MaterialToolsPanel({
     { value: '', label: '全部来源' },
     ...materialSourceOptions.map((source) => ({ value: source, label: source })),
   ]
-  const activeFilterCount = [materialStatusFilter !== 'all', materialTypeFilter !== 'all', materialWeightFilter !== 'all', Boolean(materialTagFilter), Boolean(materialSourceFilter), materialSortMode !== 'updated_desc'].filter(Boolean).length
+  const activeFilterCount = [materialStatusFilter !== 'all', materialTypeFilter !== 'all', materialWeightFilter !== 'all', Boolean(materialTagFilter), Boolean(materialSourceFilter), materialSortMode !== 'updated_desc', Boolean(customFieldFilterText), Boolean(customFieldSortKey), Boolean(customFieldGroupBy)].filter(Boolean).length
 
   return (
     <>
@@ -366,6 +385,34 @@ export function MaterialToolsPanel({
           title="排序"
           value={materialSortMode}
         />
+        {fieldSchema.fields.length ? (
+          <>
+            <NativeTextField
+              className="material-filter-field"
+              value={customFieldFilterText}
+              onChange={(event) => onCustomFieldFilterTextChange(event.target.value)}
+              placeholder="难度=困难, 耗时<=30"
+              title="自定义字段筛选"
+            />
+            <NativeMenu value={customFieldSortKey} onChange={(event) => onCustomFieldSortKeyChange(event.target.value)} title="自定义字段排序">
+              <option value="">字段排序</option>
+              {fieldSchema.fields.filter((field) => field.sortable !== false).flatMap((field) => [
+                <option key={`${field.id}:asc`} value={`${field.id}:asc`}>{field.name} · 升序</option>,
+                <option key={`${field.id}:desc`} value={`${field.id}:desc`}>{field.name} · 降序</option>,
+              ])}
+            </NativeMenu>
+            <NativeMenu value={customFieldGroupBy} onChange={(event) => onCustomFieldGroupByChange(event.target.value)} title="自定义字段分组">
+              <option value="">字段分组</option>
+              {fieldSchema.fields.filter((field) => field.groupable !== false).map((field) => <option key={field.id} value={field.id}>{field.name}</option>)}
+            </NativeMenu>
+          </>
+        ) : null}
+        <NativeButton className="native-action-button" onClick={() => runTool(onManageCustomFields)} disabled={!selectedGroupId || busy}>
+          <Braces size={17} /><span>自定义字段</span>
+        </NativeButton>
+        <NativeButton className="native-action-button" onClick={() => runTool(onExportCustomFields)} disabled={!selectedGroupId || busy || !currentItemCount}>
+          <Download size={17} /><span>导出字段</span>
+        </NativeButton>
         <NativeButton
           className="native-action-button"
           onClick={() => runTool(onSelectAllFiltered)}

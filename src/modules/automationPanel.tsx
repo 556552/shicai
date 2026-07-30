@@ -134,6 +134,14 @@ export function AutomationPanel({
                       label="允许重复"
                       onChange={(event) => onUpdateTask(kind, { generationAllowRepeat: event.target.checked })}
                     />
+                    <label className="wide">
+                      <span>自定义字段条件</span>
+                      <NativeTextField
+                        value={task.generationCustomFieldFilterText ?? ''}
+                        placeholder="难度=困难, 耗时<=30"
+                        onChange={(event) => onUpdateTask(kind, { generationCustomFieldFilterText: event.target.value })}
+                      />
+                    </label>
                   </>
                 ) : null}
 

@@ -592,9 +592,12 @@ export function OpsGovernancePanel({
 
   useEffect(() => {
     if (!statusOk) return
-    void refreshManagedBackups()
+    const refreshTimer = window.setTimeout(() => void refreshManagedBackups())
     const timer = window.setInterval(() => void refreshManagedBackups(), 10_000)
-    return () => window.clearInterval(timer)
+    return () => {
+      window.clearTimeout(refreshTimer)
+      window.clearInterval(timer)
+    }
   }, [refreshManagedBackups, statusOk])
 
   async function verifyBackupPoint(backupId: string) {

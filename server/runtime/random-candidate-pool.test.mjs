@@ -28,3 +28,15 @@ test('ephemeral candidate pools use server random without opening the database',
   assert.equal('selections' in result, false)
   assert.equal('values' in result, false)
 })
+
+test('server random filters ephemeral candidates by custom field values', () => {
+  const result = generateRandomSelection({
+    count: 1,
+    allowRepeat: false,
+    filters: { customFields: [{ fieldId: 'department', operator: 'eq', value: '研发' }] },
+  }, [
+    { id: 1, value: '甲', customFields: { department: '研发' }, item: { id: 1 } },
+    { id: 2, value: '乙', customFields: { department: '市场' }, item: { id: 2 } },
+  ])
+  assert.deepEqual(result.itemIds, [1])
+})

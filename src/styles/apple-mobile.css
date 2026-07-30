@@ -805,7 +805,8 @@
   .template-center-actions,
   .template-center-toolbar,
   .template-center-save,
-  .template-center-row {
+  .template-center-row-content,
+  .scene-template-saved-head {
     align-items: stretch;
     flex-direction: column;
   }
@@ -824,6 +825,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .scene-template-catalog {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .tag-center-row-actions,
   .template-center-row-actions {
     justify-content: flex-start;
@@ -836,7 +841,8 @@
   .tag-center-rule-row .tag-center-row-actions,
   .tag-center-head-actions,
   .template-center-actions,
-  .template-center-row-actions {
+  .template-center-row-actions,
+  .scene-template-editor-actions {
     flex-direction: row;
     justify-content: flex-start;
     flex-wrap: wrap;

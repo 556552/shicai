@@ -355,7 +355,11 @@ const server = http.createServer(async (req, res) => {
         httpStatus: error.statusCode ?? 400,
       })
     }
-    sendJson(res, error.statusCode ?? 400, { error: errorMessage(error) })
+    sendJson(res, error.statusCode ?? 400, {
+      error: errorMessage(error),
+      ...(error.code ? { code: error.code } : {}),
+      ...(error.details ? { details: error.details } : {}),
+    })
   }
 })
 

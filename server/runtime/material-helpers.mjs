@@ -1,6 +1,13 @@
 import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { pageLimit, pageOffset, safeNumber } from '../utils/numbers.mjs'
 import { assetStoredPaths, removeMaterialFiles, saveMaterialAsset } from '../media/assets.mjs'
+import {
+  compareMaterialCustomFields,
+  customFieldGroupLabel,
+  matchesCustomFieldFilters,
+  normalizeCustomFieldFilters,
+  normalizeMaterialFieldSchema,
+} from '../../shared/customFields.mjs'
 
 const DEFAULT_MATERIAL_PAGE_SIZE = 200
 const MAX_MATERIAL_PAGE_SIZE = 500
@@ -56,6 +63,7 @@ function pagedResult(items, total, limit, offset) {
 function mapMaterialItem(row) {
   return {
     id: Number(row.id),
+    revision: Math.max(1, Number(row.revision) || 1),
     groupId: Number(row.group_id),
     itemType: row.item_type || 'text',
     title: row.title,
@@ -68,6 +76,7 @@ function mapMaterialItem(row) {
     favorite: Number(row.favorite ?? 0) !== 0,
     pinned: Number(row.pinned ?? 0) !== 0,
     sourceMeta: parseJsonObject(row.source_meta_json),
+    customFields: parseJsonObject(row.custom_fields_json),
     importSessionId: row.import_session_id ? Number(row.import_session_id) : null,
     assetCount: Number(row.asset_count ?? 0),
     createdAt: row.created_at,
@@ -77,6 +86,7 @@ function mapMaterialItem(row) {
 
 const MATERIAL_ITEM_SELECT_SQL = `
       id,
+      revision,
       group_id,
       item_type,
       title,
@@ -89,6 +99,7 @@ const MATERIAL_ITEM_SELECT_SQL = `
       favorite,
       pinned,
       source_meta_json,
+      custom_fields_json,
       import_session_id,
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = material_items.id) AS asset_count,
       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
@@ -225,6 +236,14 @@ function normalizeMaterialQuery(payload = {}) {
     weightFilter: ['zero', 'positive', 'heavy'].includes(payload.weightFilter) ? payload.weightFilter : 'all',
     tagFilter: `${payload.tagFilter ?? ''}`.trim().replace(/^#+/, '').toLowerCase().slice(0, 64),
     sourceFilter: `${payload.sourceFilter ?? ''}`.trim().toLowerCase().slice(0, 120),
+    customFieldFilters: normalizeCustomFieldFilters(payload.customFieldFilters),
+    customFieldSort: payload.customFieldSort && typeof payload.customFieldSort === 'object'
+      ? {
+          fieldId: `${payload.customFieldSort.fieldId ?? ''}`.trim().slice(0, 80),
+          direction: payload.customFieldSort.direction === 'desc' ? 'desc' : 'asc',
+        }
+      : null,
+    customFieldGroupBy: `${payload.customFieldGroupBy ?? ''}`.trim().slice(0, 80),
     sortMode: ['created_desc', 'weight_desc', 'weight_asc', 'type_asc'].includes(payload.sortMode)
       ? payload.sortMode
       : 'updated_desc',
@@ -302,6 +321,7 @@ function materialWhereClause(filters = {}) {
       OR LOWER(COALESCE(i.title, '')) LIKE ? ESCAPE '\\\\'
       OR LOWER(i.item_type) LIKE ? ESCAPE '\\\\'
       OR LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
+      OR LOWER(COALESCE(i.custom_fields_json, '')) LIKE ? ESCAPE '\\\\'
       OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\\\'
       ${searchImportSessionId ? 'OR i.import_session_id = ?' : ''}
       OR EXISTS (
@@ -311,7 +331,7 @@ function materialWhereClause(filters = {}) {
         WHERE it.target_type = 'material' AND it.item_id = i.id AND t.name LIKE ? ESCAPE '\\\\'
       )
     )`)
-    params.push(keyword, keyword, keyword, keyword, keyword, tagKeyword)
+    params.push(keyword, keyword, keyword, keyword, keyword, keyword, tagKeyword)
     if (searchImportSessionId) params.splice(params.length - 1, 0, searchImportSessionId)
   }
 
@@ -321,6 +341,10 @@ function materialWhereClause(filters = {}) {
     limit: query.limit,
     offset: query.offset,
     sortMode: query.sortMode,
+    customFieldFilters: query.customFieldFilters,
+    customFieldSort: query.customFieldSort,
+    customFieldGroupBy: query.customFieldGroupBy,
+    searchTerm: query.searchTerm,
   }
 }
 
@@ -328,6 +352,63 @@ async function loadMaterialPage(conn, filters = {}) {
   const where = materialWhereClause(filters)
   const limit = where.limit
   const offset = where.offset
+  const hasCustomQuery = Boolean(
+    where.customFieldFilters.length ||
+    where.customFieldSort?.fieldId ||
+    where.customFieldGroupBy,
+  )
+  if (hasCustomQuery) {
+    const [groupRows] = await conn.execute(
+      'SELECT field_schema_json FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
+      [Number(filters.groupId)],
+    )
+    const fieldSchema = normalizeMaterialFieldSchema(parseJsonObject(groupRows[0]?.field_schema_json))
+    const [allRows] = await conn.query(
+      `
+      SELECT
+        i.id,
+        i.revision,
+        i.group_id,
+        i.item_type,
+        i.title,
+        i.value,
+        i.tags_json,
+        i.enabled,
+        i.weight,
+        i.content_hash,
+        i.note,
+        i.favorite,
+        i.pinned,
+        i.source_meta_json,
+        i.custom_fields_json,
+        i.import_session_id,
+        (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
+        DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+        DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+      FROM material_items i
+      ${where.sql}
+      ORDER BY ${materialOrderBy(where.sortMode)}
+      `,
+      where.params,
+    )
+    const items = allRows.map(mapMaterialItem)
+      .filter((item) => matchesCustomFieldFilters(item, fieldSchema, where.customFieldFilters))
+    const customSort = where.customFieldSort?.fieldId
+      ? where.customFieldSort
+      : where.customFieldGroupBy
+        ? { fieldId: where.customFieldGroupBy, direction: 'asc' }
+        : null
+    if (customSort) {
+      items.sort((left, right) =>
+        compareMaterialCustomFields(left, right, fieldSchema, customSort) ||
+        Number(right.id) - Number(left.id),
+      )
+    }
+    if (where.customFieldGroupBy) {
+      for (const item of items) item.customFieldGroup = customFieldGroupLabel(item, fieldSchema, where.customFieldGroupBy)
+    }
+    return pagedResult(items.slice(offset, offset + limit), items.length, limit, offset)
+  }
   const [countRows] = await conn.query(
     `SELECT COUNT(*) AS count FROM material_items i ${where.sql}`,
     where.params,
@@ -337,6 +418,7 @@ async function loadMaterialPage(conn, filters = {}) {
     `
     SELECT
       i.id,
+      i.revision,
       i.group_id,
       i.item_type,
       i.title,
@@ -349,6 +431,7 @@ async function loadMaterialPage(conn, filters = {}) {
       i.favorite,
       i.pinned,
       i.source_meta_json,
+      i.custom_fields_json,
       i.import_session_id,
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
       DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
@@ -368,6 +451,7 @@ async function loadMaterialItem(conn, id) {
     `
     SELECT
       i.id,
+      i.revision,
       i.group_id,
       i.item_type,
       i.title,
@@ -380,6 +464,7 @@ async function loadMaterialItem(conn, id) {
       i.favorite,
       i.pinned,
       i.source_meta_json,
+      i.custom_fields_json,
       i.import_session_id,
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
       DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
@@ -433,8 +518,8 @@ async function loadMaterialSnapshots(conn, ids) {
   const placeholders = itemIds.map(() => '?').join(',')
   const [itemRows] = await conn.query(
     `SELECT
-       i.id, i.group_id, g.name AS group_name, i.item_type, i.title, i.value, i.tags_json,
-       i.enabled, i.weight, i.content_hash, i.note, i.favorite, i.pinned, i.source_meta_json, i.import_session_id,
+       i.id, i.revision, i.group_id, g.name AS group_name, i.item_type, i.title, i.value, i.tags_json,
+       i.enabled, i.weight, i.content_hash, i.note, i.favorite, i.pinned, i.source_meta_json, i.custom_fields_json, i.import_session_id,
        i.client_request_id, i.client_request_hash, i.client_request_index,
        ${deletedAtSelect('i')},
        DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
@@ -478,6 +563,7 @@ async function loadMaterialSnapshots(conn, ids) {
   }
   return itemRows.map((row) => ({
     id: Number(row.id),
+    revision: Math.max(1, Number(row.revision) || 1),
     groupId: Number(row.group_id),
     groupName: row.group_name,
     itemType: row.item_type || 'text',
@@ -491,6 +577,7 @@ async function loadMaterialSnapshots(conn, ids) {
     favorite: Number(row.favorite ?? 0) !== 0,
     pinned: Number(row.pinned ?? 0) !== 0,
     sourceMeta: parseJsonObject(row.source_meta_json),
+    customFields: parseJsonObject(row.custom_fields_json),
     importSessionId: row.import_session_id ? Number(row.import_session_id) : null,
     clientRequestId: row.client_request_id,
     clientRequestHash: row.client_request_hash,
@@ -506,7 +593,7 @@ async function loadQuoteSnapshots(conn, ids) {
   const quoteIds = uniquePositiveIds(ids)
   if (!quoteIds.length) return []
   const [rows] = await conn.query(
-    `SELECT q.id, q.group_id, g.name AS group_name, q.value, q.tags_json, q.enabled, q.weight, q.pinned,
+    `SELECT q.id, q.revision, q.group_id, g.name AS group_name, q.value, q.tags_json, q.enabled, q.weight, q.pinned,
        ${deletedAtSelect('q')},
        DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
        DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
@@ -519,6 +606,7 @@ async function loadQuoteSnapshots(conn, ids) {
   )
   return rows.map((row) => ({
     id: Number(row.id),
+    revision: Math.max(1, Number(row.revision) || 1),
     groupId: Number(row.group_id),
     groupName: row.group_name,
     value: row.value,

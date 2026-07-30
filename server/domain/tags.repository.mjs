@@ -343,7 +343,7 @@ export function createTagsRepository(ctx) {
     for (const item of affectedItems) {
       const nextTags = transformTags(item.tags)
       const table = item.targetType === 'quote' ? 'quote_items' : 'material_items'
-      await conn.execute(`UPDATE ${table} SET tags_json = ? WHERE id = ?`, [
+      await conn.execute(`UPDATE ${table} SET tags_json = ?, revision = revision + 1 WHERE id = ?`, [
         JSON.stringify(nextTags),
         item.itemId,
       ])
@@ -461,7 +461,10 @@ async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags
       const nextTags = normalizeTags([...currentTags, ...tagsToAdd])
       if (sameTags(currentTags, nextTags)) continue
       const table = target.targetType === 'quote' ? 'quote_items' : 'material_items'
-      await conn.execute(`UPDATE ${table} SET tags_json = ? WHERE id = ?`, [JSON.stringify(nextTags), row.id])
+      await conn.execute(
+        `UPDATE ${table} SET tags_json = ?, revision = revision + 1 WHERE id = ?`,
+        [JSON.stringify(nextTags), row.id],
+      )
       await syncItemTags(conn, target.targetType, Number(row.id), nextTags)
       changedItemCount += 1
       addedTagCount += nextTags.length - currentTags.length

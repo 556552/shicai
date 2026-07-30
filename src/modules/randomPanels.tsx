@@ -343,6 +343,8 @@ export type RandomRulePanelProps = {
   randomTypeFilter: string
   randomTagQuotaText: string
   randomTypeQuotaText: string
+  randomCustomFieldFilterText: string
+  randomCustomFieldQuotaText: string
   recentHistoryExcludeCount: number
   excludePreviousResult: boolean
   randomExcludeScope: RandomExcludeScope
@@ -359,6 +361,8 @@ export type RandomRulePanelProps = {
   onRandomTypeFilterChange: (value: '' | 'text' | 'image' | 'gallery' | 'mixed') => void
   onRandomTagQuotaTextChange: (value: string) => void
   onRandomTypeQuotaTextChange: (value: string) => void
+  onRandomCustomFieldFilterTextChange: (value: string) => void
+  onRandomCustomFieldQuotaTextChange: (value: string) => void
   onRecentHistoryExcludeCountChange: (value: number) => void
   onExcludePreviousResultChange: (value: boolean) => void
   onRandomExcludeScopeChange: (value: RandomExcludeScope) => void
@@ -379,6 +383,8 @@ export function RandomRulePanel({
   randomTypeFilter,
   randomTagQuotaText,
   randomTypeQuotaText,
+  randomCustomFieldFilterText,
+  randomCustomFieldQuotaText,
   recentHistoryExcludeCount,
   excludePreviousResult,
   randomExcludeScope,
@@ -395,6 +401,8 @@ export function RandomRulePanel({
   onRandomTypeFilterChange,
   onRandomTagQuotaTextChange,
   onRandomTypeQuotaTextChange,
+  onRandomCustomFieldFilterTextChange,
+  onRandomCustomFieldQuotaTextChange,
   onRecentHistoryExcludeCountChange,
   onExcludePreviousResultChange,
   onRandomExcludeScopeChange,
@@ -505,6 +513,10 @@ export function RandomRulePanel({
         </NativeMenu>
       </label>
       <label>
+        <span>自定义字段过滤</span>
+        <NativeTextField value={randomCustomFieldFilterText} onChange={(event) => onRandomCustomFieldFilterTextChange(event.target.value)} placeholder="难度=困难, 耗时<=30" />
+      </label>
+      <label>
         <span>标签配额</span>
         <NativeTextField
           value={randomTagQuotaText}
@@ -521,6 +533,10 @@ export function RandomRulePanel({
             (event) => onRandomTypeQuotaTextChange(event.target.value)}
           placeholder="text=3, image=1"
         />
+      </label>
+      <label>
+        <span>自定义字段配额</span>
+        <NativeTextField value={randomCustomFieldQuotaText} onChange={(event) => onRandomCustomFieldQuotaTextChange(event.target.value)} placeholder="难度=困难:2" />
       </label>
       <label>
         <span>最近 N 次排除</span>

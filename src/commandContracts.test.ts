@@ -93,10 +93,13 @@ describe('command contracts', () => {
       weightFilter: 'all',
       tagFilter: '封面',
       sortMode: 'updated_desc',
+      customFieldFilters: [{ fieldId: 'difficulty', operator: 'eq', value: '困难' }],
+      customFieldSort: { fieldId: 'minutes', direction: 'desc' },
     })).toMatchObject({
       groupId: 2,
       limit: 120,
       offset: 0,
+      customFieldSort: { fieldId: 'minutes', direction: 'desc' },
     })
     expect(validateCommandPayload('load_material_versions', {
       targetType: 'material_item',
@@ -117,6 +120,14 @@ describe('command contracts', () => {
     expect(commandHasSharedSchema('create_material_category')).toBe(true)
     expect(commandHasSharedSchema('assign_groups_to_category')).toBe(true)
     expect(commandHasSharedSchema('batch_update_items')).toBe(true)
+    expect(validateCommandPayload('save_group_field_schema', {
+      id: 2,
+      fieldSchema: { fields: [{ id: 'difficulty', name: '难度', type: 'single_select', options: ['简单', '困难'] }] },
+    })).toMatchObject({ id: 2, fieldSchema: { version: 1, fields: [{ id: 'difficulty', name: '难度' }] } })
+    expect(validateCommandPayload('add_items_with_fields', {
+      groupId: 2,
+      entries: [{ value: '题目', customFields: { difficulty: '困难' } }],
+    })).toMatchObject({ groupId: 2, entries: [{ value: '题目', customFields: { difficulty: '困难' } }] })
     expect(validateCommandPayload('rename_group', { id: '2', name: '  重要素材  ' })).toMatchObject({
       id: 2,
       name: '重要素材',

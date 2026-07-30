@@ -1,4 +1,9 @@
-import { mutationRequestAlreadyApplied, normalizeClientRequestId } from '../runtime/idempotency.mjs'
+import {
+  mutationRequestAlreadyApplied,
+  mutationRequestHash,
+  normalizeClientRequestId,
+} from '../runtime/idempotency.mjs'
+import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 
 const QUOTE_ORDER_BY = {
   created_desc: 'q.created_at DESC, q.id DESC',
@@ -18,6 +23,7 @@ function quoteRow(row) {
   }
   return {
     id: Number(row.id),
+    revision: Math.max(1, Number(row.revision) || 1),
     groupId: Number(row.group_id),
     value: row.value,
     tags,
@@ -41,7 +47,7 @@ function stableFraction(value) {
 }
 
 const quoteSelect = `
-  q.id, q.group_id, q.value, q.tags_json, q.enabled, q.weight, q.pinned, q.click_count,
+  q.id, q.revision, q.group_id, q.value, q.tags_json, q.enabled, q.weight, q.pinned, q.click_count,
   DATE_FORMAT(q.last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at,
   DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
   DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at`
@@ -378,17 +384,44 @@ export function createQuotesRepository(ctx) {
       const enabled = payload.enabled ? 1 : 0
       const weight = normalizedWeight(payload.weight ?? 1)
       const pinned = payload.pinned ? 1 : 0
+      const revision = expectedRevision(payload.expectedRevision)
+      const requestId = normalizeClientRequestId(payload.requestId)
+      const requestHash = requestId
+        ? mutationRequestHash({ id, value, enabled, weight, pinned, revision })
+        : ''
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         await quoteGroupId(conn, id)
         const before = await loadQuoteSnapshots(conn, [id])
         await conn.beginTransaction()
         try {
+          if (await mutationRequestAlreadyApplied(conn, {
+            requestId,
+            commandName: 'update_quote',
+            requestHash,
+          })) {
+            await conn.commit()
+            return {
+              message: '语录更新请求已处理',
+              revision: before[0]?.revision,
+              data: await appData(payload.materialGroupId ?? null),
+            }
+          }
           const nextTags = updatedQuoteTags(before[0], value)
-          await conn.execute(
-            'UPDATE quote_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, pinned = ? WHERE id = ? AND deleted_at IS NULL',
-            [value, JSON.stringify(nextTags), enabled, weight, pinned, id],
+          const [result] = await conn.execute(
+            `UPDATE quote_items
+             SET value = ?, tags_json = ?, enabled = ?, weight = ?, pinned = ?, revision = revision + 1
+             WHERE id = ? AND deleted_at IS NULL${revision ? ' AND revision = ?' : ''}`,
+            [value, JSON.stringify(nextTags), enabled, weight, pinned, id, ...(revision ? [revision] : [])],
           )
+          if (!Number(result.affectedRows ?? 0)) {
+            const [currentRows] = await conn.execute(
+              'SELECT revision FROM quote_items WHERE id = ? AND deleted_at IS NULL',
+              [id],
+            )
+            if (!currentRows.length) throw new Error('语录不存在')
+            throw revisionConflict('语录', currentRows[0].revision)
+          }
           await syncItemTags(conn, 'quote', id, nextTags)
           const after = await loadQuoteSnapshots(conn, [id])
           await writeDataVersion(conn, 'quote_item', id, 'update_quote', before[0] ?? null, after[0] ?? null, null, actor, {
@@ -397,13 +430,14 @@ export function createQuotesRepository(ctx) {
             targetLabel: after[0]?.value?.slice(0, 80),
           })
           await conn.commit()
+          return {
+            message: '语录已更新',
+            revision: after[0]?.revision,
+            data: await appData(payload.materialGroupId ?? null),
+          }
         } catch (error) {
           await conn.rollback()
           throw error
-        }
-        return {
-          message: '语录已更新',
-          data: await appData(payload.materialGroupId ?? null),
         }
       })
     },

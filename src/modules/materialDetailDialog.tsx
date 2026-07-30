@@ -8,6 +8,8 @@ import type { MediaHistoryPayload } from '../resultTypes'
 import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeTable, NativeTextArea } from '../ui/native'
 import { DialogPortal } from '../ui/DialogPortal'
 import { MaterialSectionRandomPanel } from './materialSectionRandomPanel'
+import type { MaterialFieldSchema } from '../customFields'
+import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 type MaterialSectionRandomPanelProps = ComponentProps<typeof MaterialSectionRandomPanel>
@@ -75,6 +77,7 @@ export type MaterialDetailDialogProps = {
   onCopyDisplay: MediaResultGridProps['onCopyDisplay']
   onToggleExpanded: MediaResultGridProps['onToggleExpanded']
   onOpenImage: MediaResultGridProps['onOpenImage']
+  fieldSchema: MaterialFieldSchema
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- 纯标签映射需要独立回归测试。
@@ -115,6 +118,7 @@ export function MaterialDetailDialog({
   onCopyDisplay,
   onToggleExpanded,
   onOpenImage,
+  fieldSchema,
 }: MaterialDetailDialogProps) {
   const tags = materialTags(viewer.item)
   const sourceNote = viewer.item.note ?? ''
@@ -252,6 +256,7 @@ export function MaterialDetailDialog({
             <div className="material-detail-preview-stack native-dialog-body native-inspector-section-body">
               <MaterialMetaPanel
                 viewer={viewer}
+                fieldSchema={fieldSchema}
                 noteDraft={noteDraft}
                 onNoteDraftChange={setNoteDraft}
                 onSaveNote={() => void onUpdateMeta({ note: noteDraft })}
@@ -284,6 +289,7 @@ export function MaterialDetailDialog({
 
 type MaterialMetaPanelProps = {
   viewer: MaterialDetailViewer
+  fieldSchema: MaterialFieldSchema
   noteDraft: string
   onNoteDraftChange: (value: string) => void
   onSaveNote: () => void
@@ -291,11 +297,13 @@ type MaterialMetaPanelProps = {
 
 function MaterialMetaPanel({
   viewer,
+  fieldSchema,
   noteDraft,
   onNoteDraftChange,
   onSaveNote,
 }: MaterialMetaPanelProps) {
   const details = materialSourceDetails(viewer.item)
+  const customFields = materialCustomFieldEntries(viewer.item, fieldSchema)
   const noteChanged = noteDraft !== (viewer.item.note ?? '')
 
   return (
@@ -316,6 +324,18 @@ function MaterialMetaPanel({
         onChange={(event) => onNoteDraftChange(event.target.value)}
         placeholder="素材备注"
       />
+      {customFields.length ? (
+        <NativeTable className="material-source-details">
+          <tbody>{customFields.map(({ field, value }) => (
+            <tr key={field.id}>
+              <th scope="row">{field.name}</th>
+              <td>{(field.type === 'url' || field.type === 'image') && /^https?:\/\//i.test(String(value))
+                ? <a href={String(value)} target="_blank" rel="noreferrer">{displayCustomFieldValue(value)}</a>
+                : displayCustomFieldValue(value)}</td>
+            </tr>
+          ))}</tbody>
+        </NativeTable>
+      ) : null}
       {details.length ? (
         <NativeTable className="material-source-details">
           <tbody>

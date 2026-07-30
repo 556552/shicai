@@ -98,8 +98,8 @@ export async function hydrateResultDraftMedia({
 }
 
 export type RandomQuotaRule = {
-  scope: 'group' | 'tag' | 'type'
-  value: string | number
+  scope: 'group' | 'tag' | 'type' | 'custom'
+  value: string | number | import('../customFields').CustomFieldFilter
   count: number
   label: string
 }
@@ -110,6 +110,8 @@ export type AdvancedRandomState = {
   randomTypeFilter: '' | MaterialItem['itemType']
   randomTagQuotaText: string
   randomTypeQuotaText: string
+  randomCustomFieldFilterText: string
+  randomCustomFieldQuotaText: string
   recentHistoryExcludeCount: number
 }
 
@@ -206,6 +208,8 @@ export const DEFAULT_ADVANCED_RANDOM_STATE: AdvancedRandomState = {
   randomTypeFilter: '',
   randomTagQuotaText: '',
   randomTypeQuotaText: '',
+  randomCustomFieldFilterText: '',
+  randomCustomFieldQuotaText: '',
   recentHistoryExcludeCount: 0,
 }
 
@@ -327,6 +331,10 @@ export function useAdvancedRandomState() {
     updateObjectState(dispatchAdvancedRandomState, 'randomTagQuotaText', value), [])
   const setRandomTypeQuotaText = useCallback((value: StateUpdate<AdvancedRandomState['randomTypeQuotaText']>) =>
     updateObjectState(dispatchAdvancedRandomState, 'randomTypeQuotaText', value), [])
+  const setRandomCustomFieldFilterText = useCallback((value: StateUpdate<AdvancedRandomState['randomCustomFieldFilterText']>) =>
+    updateObjectState(dispatchAdvancedRandomState, 'randomCustomFieldFilterText', value), [])
+  const setRandomCustomFieldQuotaText = useCallback((value: StateUpdate<AdvancedRandomState['randomCustomFieldQuotaText']>) =>
+    updateObjectState(dispatchAdvancedRandomState, 'randomCustomFieldQuotaText', value), [])
   const setRecentHistoryExcludeCount = useCallback((value: StateUpdate<AdvancedRandomState['recentHistoryExcludeCount']>) =>
     updateObjectState(dispatchAdvancedRandomState, 'recentHistoryExcludeCount', value), [])
   return {
@@ -336,12 +344,16 @@ export function useAdvancedRandomState() {
     randomTypeFilter: advancedRandomState.randomTypeFilter,
     randomTagQuotaText: advancedRandomState.randomTagQuotaText,
     randomTypeQuotaText: advancedRandomState.randomTypeQuotaText,
+    randomCustomFieldFilterText: advancedRandomState.randomCustomFieldFilterText,
+    randomCustomFieldQuotaText: advancedRandomState.randomCustomFieldQuotaText,
     recentHistoryExcludeCount: advancedRandomState.recentHistoryExcludeCount,
     setGroupQuotas,
     setRandomTagFilter,
     setRandomTypeFilter,
     setRandomTagQuotaText,
     setRandomTypeQuotaText,
+    setRandomCustomFieldFilterText,
+    setRandomCustomFieldQuotaText,
     setRecentHistoryExcludeCount,
   }
 }

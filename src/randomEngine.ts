@@ -7,6 +7,7 @@ import {
   type WeightedValue,
   weightedSampleWithoutRepeat,
 } from './random'
+import { customFieldValueMatches, normalizeCustomFieldFilters, type CustomFieldFilter, type CustomFieldValue } from './customFields'
 
 export const RANDOM_ENGINE_VERSION = 'weighted-v3'
 const MAX_RANDOM_SELECTION_COUNT = 10_000
@@ -47,6 +48,7 @@ export type RandomCandidateFilters = {
   itemTypes?: string[]
   groupIds?: number[]
   tagMatch?: RandomFilterMatchMode
+  customFields?: CustomFieldFilter[]
 }
 
 export type RandomCandidate<T> = {
@@ -58,6 +60,7 @@ export type RandomCandidate<T> = {
   uniqueKey?: string | null
   tags?: string[]
   itemType?: string | null
+  customFields?: Record<string, CustomFieldValue>
   item: T
 }
 
@@ -582,6 +585,7 @@ function normalizeCandidateFilters(value: unknown): Required<RandomCandidateFilt
     itemTypes: normalizeFilterTexts(source.itemTypes),
     groupIds: normalizeFilterGroupIds(source.groupIds),
     tagMatch: source.tagMatch === 'all' ? 'all' : 'any',
+    customFields: normalizeCustomFieldFilters(source.customFields),
   }
 }
 
@@ -601,6 +605,7 @@ function compactCandidateFilters(filters: Required<RandomCandidateFilters>): Ran
   if (filters.itemTypes.length) compact.itemTypes = filters.itemTypes
   if (filters.groupIds.length) compact.groupIds = filters.groupIds
   if (filters.tags.length && filters.tagMatch === 'all') compact.tagMatch = 'all'
+  if (filters.customFields.length) compact.customFields = filters.customFields
   return Object.keys(compact).length ? compact : undefined
 }
 
@@ -608,6 +613,7 @@ function candidateMatchesFilters<T>(candidate: RandomCandidate<T>, filters: Requ
   if (filters.groupIds.length && !filters.groupIds.includes(normalizedGroupId(candidate.groupId) ?? 0)) return false
   const itemType = candidateText(candidate.itemType || recordValue(candidate.item, 'itemType')).trim().toLowerCase()
   if (filters.itemTypes.length && !filters.itemTypes.includes(itemType)) return false
+  if (filters.customFields.length && !filters.customFields.every((filter) => customFieldValueMatches(candidate.customFields?.[filter.fieldId] ?? null, filter))) return false
   if (!filters.tags.length) return true
 
   const candidateTags = new Set([

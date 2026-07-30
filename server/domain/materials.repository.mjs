@@ -1,5 +1,16 @@
-import { mutationRequestAlreadyApplied, normalizeClientRequestId } from '../runtime/idempotency.mjs'
+import {
+  mutationRequestAlreadyApplied,
+  mutationRequestHash,
+  normalizeClientRequestId,
+} from '../runtime/idempotency.mjs'
+import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
+import {
+  mergeMaterialFieldSchemas,
+  normalizeCustomFieldValues,
+  normalizeMaterialFieldSchema,
+  remapCustomFieldValues,
+} from '../../shared/customFields.mjs'
 
 // 中文注释：素材库名唯一键冲突转成用户可读提示（sqlite 驱动已把唯一冲突规范为 ER_DUP_ENTRY），与桌面端 MySQL 1062 口径一致。
 function duplicateGroupNameError(error) {
@@ -192,6 +203,46 @@ export function createMaterialsRepository(ctx) {
     return rows.map((row) => Number(row.id)).filter(Boolean)
   }
 
+  const loadGroupFieldSchema = async (conn, groupId, options = {}) => {
+    const suffix = options.forUpdate ? ' FOR UPDATE' : ''
+    const [rows] = await conn.execute(
+      `SELECT field_schema_json FROM material_groups WHERE id = ? AND deleted_at IS NULL${suffix}`,
+      [Number(groupId)],
+    )
+    if (!rows.length) throw new Error('素材库不存在')
+    return normalizeMaterialFieldSchema(parseJsonObject(rows[0].field_schema_json))
+  }
+
+  const mergeGroupFieldSchema = async (conn, targetGroupId, sourceGroupIds, itemIds = null) => {
+    let targetSchema = await loadGroupFieldSchema(conn, targetGroupId, { forUpdate: true })
+    const selectedIds = Array.isArray(itemIds) ? new Set(itemIds.map(Number)) : null
+    for (const sourceGroupId of [...new Set(sourceGroupIds.map(Number))]) {
+      if (!sourceGroupId || sourceGroupId === targetGroupId) continue
+      const sourceSchema = await loadGroupFieldSchema(conn, sourceGroupId, { forUpdate: true })
+      const merged = mergeMaterialFieldSchemas(targetSchema, sourceSchema)
+      if (Object.keys(merged.idMap).some((fieldId) => merged.idMap[fieldId] !== fieldId)) {
+        const [rows] = await conn.execute(
+          'SELECT id, custom_fields_json FROM material_items WHERE group_id = ? AND deleted_at IS NULL',
+          [sourceGroupId],
+        )
+        for (const row of rows) {
+          if (selectedIds && !selectedIds.has(Number(row.id))) continue
+          const remapped = remapCustomFieldValues(parseJsonObject(row.custom_fields_json), merged.idMap)
+          await conn.execute(
+            'UPDATE material_items SET custom_fields_json = ? WHERE id = ?',
+            [JSON.stringify(remapped), Number(row.id)],
+          )
+        }
+      }
+      targetSchema = merged.schema
+    }
+    await conn.execute(
+      'UPDATE material_groups SET field_schema_json = ? WHERE id = ?',
+      [JSON.stringify(targetSchema), targetGroupId],
+    )
+    return targetSchema
+  }
+
   const replaceText = (value, findText, replaceValue) => {
     const source = `${value ?? ''}`
     if (!findText) return source
@@ -318,13 +369,15 @@ export function createMaterialsRepository(ctx) {
         const tags = normalizeTags(snapshot.tags ?? [])
         const value = `${snapshot.value ?? ''}`
         if (!value.trim() && !restoreAssetIds.length) throw new Error('旧版本没有可恢复内容')
+        const fieldSchema = await loadGroupFieldSchema(conn, groupId)
+        const customFields = normalizeCustomFieldValues(fieldSchema, snapshot.customFields)
         const before = await loadMaterialSnapshots(conn, [targetId])
         await conn.beginTransaction()
         try {
           await conn.execute(
             `UPDATE material_items
              SET item_type = ?, title = ?, value = ?, tags_json = ?, enabled = ?, weight = ?,
-                 content_hash = ?, note = ?, favorite = ?, pinned = ?, source_meta_json = ?
+                 content_hash = ?, note = ?, favorite = ?, pinned = ?, source_meta_json = ?, custom_fields_json = ?
              WHERE id = ? AND deleted_at IS NULL`,
             [
               `${snapshot.itemType ?? 'text'}`.slice(0, 20),
@@ -340,6 +393,7 @@ export function createMaterialsRepository(ctx) {
               snapshot.sourceMeta && typeof snapshot.sourceMeta === 'object' && !Array.isArray(snapshot.sourceMeta)
                 ? jsonText(snapshot.sourceMeta)
                 : null,
+              JSON.stringify(customFields),
               targetId,
             ],
           )
@@ -681,7 +735,7 @@ export function createMaterialsRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const [groupRows] = await conn.execute(
-          'SELECT id, name, category_id, sort_order, display_config_json FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
+          'SELECT id, name, category_id, sort_order, display_config_json, field_schema_json FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
           [id],
         )
         if (!groupRows.length) throw new Error('素材库不存在')
@@ -691,15 +745,15 @@ export function createMaterialsRepository(ctx) {
         await conn.beginTransaction()
         try {
           const [groupResult] = await conn.execute(
-            'INSERT INTO material_groups (name, category_id, sort_order, display_config_json) VALUES (?, ?, ?, ?)',
-            [name, groupRows[0].category_id ?? null, Number(groupRows[0].sort_order ?? 0), groupRows[0].display_config_json ?? null],
+            'INSERT INTO material_groups (name, category_id, sort_order, display_config_json, field_schema_json) VALUES (?, ?, ?, ?, ?)',
+            [name, groupRows[0].category_id ?? null, Number(groupRows[0].sort_order ?? 0), groupRows[0].display_config_json ?? null, groupRows[0].field_schema_json ?? null],
           ).catch((error) => {
             throw duplicateGroupNameError(error)
           })
           const targetGroupId = Number(groupResult.insertId)
           const [items] = await conn.execute(
             `SELECT id, item_type, title, value, tags_json, enabled, weight, content_hash,
-                    source_meta_json, import_session_id, note, favorite, pinned
+                    source_meta_json, custom_fields_json, import_session_id, note, favorite, pinned
              FROM material_items
              WHERE group_id = ? AND deleted_at IS NULL
              ORDER BY id ASC`,
@@ -710,8 +764,8 @@ export function createMaterialsRepository(ctx) {
             const [itemResult] = await conn.execute(
               `INSERT INTO material_items
                 (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
-                 source_meta_json, import_session_id, note, favorite, pinned)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                 source_meta_json, custom_fields_json, import_session_id, note, favorite, pinned)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               [
                 targetGroupId,
                 item.item_type,
@@ -722,6 +776,7 @@ export function createMaterialsRepository(ctx) {
                 Number(item.weight ?? 1),
                 item.content_hash,
                 item.source_meta_json,
+                item.custom_fields_json,
                 item.import_session_id,
                 item.note,
                 Number(item.favorite ?? 0) !== 0 ? 1 : 0,
@@ -864,8 +919,11 @@ export function createMaterialsRepository(ctx) {
         if (sourceRows.length !== sourceGroupIds.length) throw new Error('源素材库不存在')
         await conn.beginTransaction()
         try {
+          await mergeGroupFieldSchema(conn, targetGroupId, sourceGroupIds)
           const [result] = await conn.query(
-            `UPDATE material_items SET group_id = ? WHERE group_id IN (${placeholders}) AND deleted_at IS NULL`,
+            `UPDATE material_items
+             SET group_id = ?, revision = revision + 1
+             WHERE group_id IN (${placeholders}) AND deleted_at IS NULL`,
             [targetGroupId, ...sourceGroupIds],
           )
           if (payload.archiveSources !== false) {
@@ -936,6 +994,39 @@ export function createMaterialsRepository(ctx) {
         })
         return {
           message: '素材库展示配置已保存',
+          data: await appData(id),
+        }
+      })
+    },
+
+    async save_group_field_schema(payload, req) {
+      const id = Number(payload.id)
+      const fieldSchema = normalizeMaterialFieldSchema(payload.fieldSchema)
+      return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
+        if (!(await groupExists(conn, id))) throw new Error('素材库不存在')
+        await conn.beginTransaction()
+        try {
+          const before = await loadGroupFieldSchema(conn, id, { forUpdate: true })
+          await conn.execute(
+            'UPDATE material_groups SET field_schema_json = ? WHERE id = ?',
+            [JSON.stringify(fieldSchema), id],
+          )
+          await writeOperationJournal(conn, {
+            action: 'save_group_field_schema',
+            targetType: 'material_group',
+            actorLabel: actor,
+            summary: `更新素材库自定义字段：${fieldSchema.fields.length} 个`,
+            before: { fieldSchema: before },
+            after: { fieldSchema },
+          })
+          await conn.commit()
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+        return {
+          message: `已保存 ${fieldSchema.fields.length} 个自定义字段`,
           data: await appData(id),
         }
       })
@@ -1114,6 +1205,84 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
+    async add_items_with_fields(payload, req) {
+      const groupId = Number(payload.groupId)
+      const entries = Array.isArray(payload.entries) ? payload.entries.slice(0, MAX_COMPLEX_MATERIAL_ITEMS) : []
+      if (!entries.length) throw new Error('没有可导入的字段素材')
+      return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
+        const fieldSchema = await loadGroupFieldSchema(conn, groupId)
+        const [existingRows] = payload.autoDeduplicate === false
+          ? [[]]
+          : await conn.execute(
+            "SELECT value FROM material_items WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL",
+            [groupId],
+          )
+        const seen = new Set(existingRows.map((row) => `${row.value}`))
+        const normalized = []
+        let skipped = 0
+        for (const entry of entries) {
+          const value = `${entry?.value ?? ''}`.trim()
+          if (!value) continue
+          if (payload.autoDeduplicate !== false && seen.has(value)) {
+            skipped += 1
+            continue
+          }
+          seen.add(value)
+          normalized.push({
+            title: `${entry?.title ?? ''}`.trim().slice(0, 200) || null,
+            value,
+            enabled: entry?.enabled !== false ? 1 : 0,
+            weight: normalizedWeight(entry?.weight ?? 1),
+            customFields: normalizeCustomFieldValues(fieldSchema, entry?.customFields, { requireRequired: true }),
+          })
+        }
+        if (!normalized.length) {
+          return { message: skipped ? `没有新增素材，跳过重复 ${skipped} 条` : '没有可导入的字段素材', data: await appData(groupId) }
+        }
+        await conn.beginTransaction()
+        try {
+          const [result] = await conn.query(
+            `INSERT INTO material_items
+              (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, custom_fields_json)
+             VALUES ?`,
+            [normalized.map((entry) => [
+              groupId,
+              'text',
+              entry.title,
+              entry.value,
+              JSON.stringify(extractTags(entry.title ?? '', entry.value)),
+              entry.enabled,
+              entry.weight,
+              sha256(`text:${entry.value}`),
+              JSON.stringify(entry.customFields),
+            ])],
+          )
+          const firstId = Number(result.insertId ?? 0)
+          const insertedIds = firstId
+            ? Array.from({ length: Number(result.affectedRows ?? normalized.length) }, (_entry, index) => firstId + index)
+            : []
+          await syncMaterialGroupTags(conn, groupId)
+          await writeOperationJournal(conn, {
+            action: 'add_items_with_fields',
+            targetType: 'material_item',
+            actorLabel: actor,
+            summary: `导入 ${normalized.length} 条字段素材`,
+            payload: { groupId },
+            after: { itemIds: insertedIds },
+          })
+          await conn.commit()
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+        return {
+          message: `已导入 ${normalized.length} 条字段素材${skipped ? `，跳过重复 ${skipped} 条` : ''}`,
+          data: await appData(groupId),
+        }
+      })
+    },
+
     async add_complex_items(payload, req) {
       const groupId = Number(payload.groupId)
       const entries = Array.isArray(payload.entries) ? payload.entries : []
@@ -1137,10 +1306,11 @@ export function createMaterialsRepository(ctx) {
         let committed = false
         try {
           const [groupRows] = await conn.execute(
-            'SELECT id FROM material_groups WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
+            'SELECT id, field_schema_json FROM material_groups WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
             [groupId],
           )
           if (!groupRows.length) throw new Error('素材库不存在')
+          const fieldSchema = normalizeMaterialFieldSchema(parseJsonObject(groupRows[0].field_schema_json))
           const [existingRows] = await conn.execute(
             'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL AND deleted_at IS NULL',
             [groupId],
@@ -1166,13 +1336,14 @@ export function createMaterialsRepository(ctx) {
               : null
             const contentHash = sha256(JSON.stringify({ text, imageHashes }))
             const tagsJson = mergedTagsJson(entry?.tags, title, value)
-            requestEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, imageHashes, sourceMeta })
+            const customFields = normalizeCustomFieldValues(fieldSchema, entry?.customFields, { requireRequired: true })
+            requestEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, imageHashes, sourceMeta, customFields })
             if (payload.autoDeduplicate && seen.has(contentHash)) {
               duplicateTitles.push(title ?? value.slice(0, 40) ?? '复杂素材')
               continue
             }
             seen.add(contentHash)
-            normalizedEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, sourceMeta, images })
+            normalizedEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, sourceMeta, customFields, images })
           }
 
           const requestHash = requestId
@@ -1213,8 +1384,8 @@ export function createMaterialsRepository(ctx) {
             const [result] = await conn.execute(
               `INSERT INTO material_items
                 (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
-                 source_meta_json, client_request_id, client_request_hash, client_request_index)
-               VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?)`,
+                 source_meta_json, custom_fields_json, client_request_id, client_request_hash, client_request_index)
+               VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?)`,
               [
                 groupId,
                 entry.itemType,
@@ -1223,6 +1394,7 @@ export function createMaterialsRepository(ctx) {
                 entry.tagsJson,
                 entry.contentHash,
                 jsonText(entry.sourceMeta),
+                JSON.stringify(entry.customFields),
                 requestId || null,
                 requestHash || null,
                 requestId ? entry.requestIndex : null,
@@ -1310,6 +1482,10 @@ export function createMaterialsRepository(ctx) {
         const actor = actorLabel(req, payload)
         const groupId = await itemGroupId(conn, id)
         const before = await loadMaterialSnapshots(conn, [id])
+        const fieldSchema = await loadGroupFieldSchema(conn, groupId)
+        const customFields = Object.hasOwn(payload, 'customFields')
+          ? normalizeCustomFieldValues(fieldSchema, payload.customFields, { requireRequired: true })
+          : before[0]?.customFields ?? {}
         const [existingAssets] = await conn.execute(
           `SELECT id, file_name, file_path, mime_type, file_size, content_hash,
              thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
@@ -1390,9 +1566,10 @@ export function createMaterialsRepository(ctx) {
           const nextTags = updatedContentTags(before[0], title, value)
           await conn.execute(
             `UPDATE material_items
-             SET item_type = ?, title = ?, value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = ?
+             SET item_type = ?, title = ?, value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = ?,
+                 custom_fields_json = ?, revision = revision + 1
              WHERE id = ? AND deleted_at IS NULL`,
-            [itemType, title, value, JSON.stringify(nextTags), enabled, weight, contentHash, id],
+            [itemType, title, value, JSON.stringify(nextTags), enabled, weight, contentHash, JSON.stringify(customFields), id],
           )
           await syncItemTags(conn, 'material', id, nextTags)
           const after = await loadMaterialSnapshots(conn, [id])
@@ -1430,22 +1607,91 @@ export function createMaterialsRepository(ctx) {
   }
 
   const materialMutationCommands = {
+    async update_item_custom_fields(payload, req) {
+      const id = Number(payload.id)
+      const revision = expectedRevision(payload.expectedRevision)
+      return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
+        const groupId = await itemGroupId(conn, id)
+        const fieldSchema = await loadGroupFieldSchema(conn, groupId)
+        const customFields = normalizeCustomFieldValues(fieldSchema, payload.customFields, { requireRequired: true })
+        const before = await loadMaterialSnapshots(conn, [id])
+        await conn.beginTransaction()
+        try {
+          const [result] = await conn.execute(
+            `UPDATE material_items
+             SET custom_fields_json = ?, revision = revision + 1
+             WHERE id = ? AND deleted_at IS NULL${revision ? ' AND revision = ?' : ''}`,
+            [JSON.stringify(customFields), id, ...(revision ? [revision] : [])],
+          )
+          if (!Number(result.affectedRows ?? 0)) {
+            const [currentRows] = await conn.execute(
+              'SELECT revision FROM material_items WHERE id = ? AND deleted_at IS NULL',
+              [id],
+            )
+            if (!currentRows.length) throw new Error('素材不存在')
+            throw revisionConflict('素材', currentRows[0].revision)
+          }
+          const after = await loadMaterialSnapshots(conn, [id])
+          await writeDataVersion(conn, 'material_item', id, 'update_item_custom_fields', before[0] ?? null, after[0] ?? null, null, actor)
+          await conn.commit()
+          return {
+            message: '自定义字段已更新',
+            revision: after[0]?.revision,
+            data: await appData(groupId),
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+      })
+    },
+
     async update_item(payload, req) {
       const id = Number(payload.id)
       const value = nonEmptyName(payload.value, '素材内容')
       const enabled = payload.enabled ? 1 : 0
       const weight = normalizedWeight(payload.weight ?? 1)
+      const revision = expectedRevision(payload.expectedRevision)
+      const requestId = normalizeClientRequestId(payload.requestId)
+      const requestHash = requestId
+        ? mutationRequestHash({ id, value, enabled, weight, revision })
+        : ''
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const groupId = await itemGroupId(conn, id)
         const before = await loadMaterialSnapshots(conn, [id])
         await conn.beginTransaction()
         try {
+          if (await mutationRequestAlreadyApplied(conn, {
+            requestId,
+            commandName: 'update_item',
+            requestHash,
+          })) {
+            await conn.commit()
+            return {
+              message: '素材更新请求已处理',
+              revision: before[0]?.revision,
+              data: await appData(groupId),
+            }
+          }
           const nextTags = updatedContentTags(before[0], before[0]?.title ?? '', value)
-          await conn.execute(
-            "UPDATE material_items SET value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END WHERE id = ? AND deleted_at IS NULL",
-            [value, JSON.stringify(nextTags), enabled, weight, value, id],
+          const [result] = await conn.execute(
+            `UPDATE material_items
+             SET value = ?, tags_json = ?, enabled = ?, weight = ?,
+                 content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END,
+                 revision = revision + 1
+             WHERE id = ? AND deleted_at IS NULL${revision ? ' AND revision = ?' : ''}`,
+            [value, JSON.stringify(nextTags), enabled, weight, value, id, ...(revision ? [revision] : [])],
           )
+          if (!Number(result.affectedRows ?? 0)) {
+            const [currentRows] = await conn.execute(
+              'SELECT revision FROM material_items WHERE id = ? AND deleted_at IS NULL',
+              [id],
+            )
+            if (!currentRows.length) throw new Error('素材不存在')
+            throw revisionConflict('素材', currentRows[0].revision)
+          }
           await syncItemTags(conn, 'material', id, nextTags)
           const after = await loadMaterialSnapshots(conn, [id])
           await writeDataVersion(conn, 'material_item', id, 'update_item', before[0] ?? null, after[0] ?? null, null, actor, {
@@ -1454,13 +1700,14 @@ export function createMaterialsRepository(ctx) {
             targetLabel: after[0]?.title ?? after[0]?.value?.slice(0, 80),
           })
           await conn.commit()
+          return {
+            message: '素材已更新',
+            revision: after[0]?.revision,
+            data: await appData(groupId),
+          }
         } catch (error) {
           await conn.rollback()
           throw error
-        }
-        return {
-          message: '素材已更新',
-          data: await appData(groupId),
         }
       })
     },
@@ -1508,7 +1755,9 @@ export function createMaterialsRepository(ctx) {
         const groupId = Number(payload.groupId)
         const hasGroupId = Number.isFinite(groupId) && groupId > 0
         const [result] = await conn.query(
-          `UPDATE material_items SET enabled = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL${hasGroupId ? ' AND group_id = ?' : ''}`,
+          `UPDATE material_items
+           SET enabled = ?, revision = revision + 1
+           WHERE id IN (${placeholders}) AND deleted_at IS NULL${hasGroupId ? ' AND group_id = ?' : ''}`,
           hasGroupId
             ? [payload.enabled ? 1 : 0, ...ids, groupId]
             : [payload.enabled ? 1 : 0, ...ids],
@@ -1541,7 +1790,8 @@ export function createMaterialsRepository(ctx) {
             await conn.execute(
               `UPDATE material_items
                SET title = ?, value = ?, tags_json = ?,
-                   content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END
+                   content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END,
+                   revision = revision + 1
                WHERE id = ? AND deleted_at IS NULL`,
               [nextTitle, nextValue, JSON.stringify(tags), nextValue, item.id],
             )
@@ -1589,7 +1839,9 @@ export function createMaterialsRepository(ctx) {
         await conn.beginTransaction()
         try {
           const [result] = await conn.query(
-            `UPDATE material_items SET weight = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
+            `UPDATE material_items
+             SET weight = ?, revision = revision + 1
+             WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
             [weight, ...ids],
           )
           await writeOperationJournal(conn, {
@@ -1665,8 +1917,20 @@ export function createMaterialsRepository(ctx) {
         const hasGroupId = Number.isFinite(groupId) && groupId > 0
         await conn.beginTransaction()
         try {
+          const [sourceItemRows] = await conn.query(
+            `SELECT id, group_id FROM material_items WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
+            ids,
+          )
+          await mergeGroupFieldSchema(
+            conn,
+            targetGroupId,
+            [...new Set(sourceItemRows.map((row) => Number(row.group_id)))],
+            sourceItemRows.map((row) => Number(row.id)),
+          )
           const [result] = await conn.query(
-            `UPDATE material_items SET group_id = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL${hasGroupId ? ' AND group_id = ?' : ''}`,
+            `UPDATE material_items
+             SET group_id = ?, revision = revision + 1
+             WHERE id IN (${placeholders}) AND deleted_at IS NULL${hasGroupId ? ' AND group_id = ?' : ''}`,
             hasGroupId ? [targetGroupId, ...ids, groupId] : [targetGroupId, ...ids],
           )
           await syncMaterialGroupTags(conn, targetGroupId)
@@ -1703,20 +1967,32 @@ export function createMaterialsRepository(ctx) {
         const placeholders = selectedIds.map(() => '?').join(',')
         const sourceGroupId = Number(payload.groupId)
         const [sourceGroups] = Number.isFinite(sourceGroupId) && sourceGroupId > 0
-          ? await conn.execute('SELECT category_id FROM material_groups WHERE id = ? AND deleted_at IS NULL', [sourceGroupId])
+          ? await conn.execute('SELECT category_id, field_schema_json FROM material_groups WHERE id = ? AND deleted_at IS NULL', [sourceGroupId])
           : [[]]
         const categoryId = sourceGroups[0]?.category_id ?? null
         await conn.beginTransaction()
         try {
           const [groupResult] = await conn.execute(
-            'INSERT INTO material_groups (name, category_id) VALUES (?, ?)',
-            [name, categoryId],
+            'INSERT INTO material_groups (name, category_id, field_schema_json) VALUES (?, ?, ?)',
+            [name, categoryId, sourceGroups[0]?.field_schema_json ?? null],
           ).catch((error) => {
             throw duplicateGroupNameError(error)
           })
           const targetGroupId = Number(groupResult.insertId)
+          const [sourceItemRows] = await conn.query(
+            `SELECT group_id FROM material_items WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
+            selectedIds,
+          )
+          await mergeGroupFieldSchema(
+            conn,
+            targetGroupId,
+            [...new Set(sourceItemRows.map((row) => Number(row.group_id)))],
+            selectedIds,
+          )
           const [result] = await conn.query(
-            `UPDATE material_items SET group_id = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
+            `UPDATE material_items
+             SET group_id = ?, revision = revision + 1
+             WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
             [targetGroupId, ...selectedIds],
           )
           await syncMaterialGroupTags(conn, targetGroupId)
@@ -1743,6 +2019,8 @@ export function createMaterialsRepository(ctx) {
 
     async update_item_meta(payload, req) {
       const id = Number(payload.id)
+      const revision = expectedRevision(payload.expectedRevision)
+      const requestId = normalizeClientRequestId(payload.requestId)
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const groupId = await itemGroupId(conn, id)
@@ -1762,12 +2040,37 @@ export function createMaterialsRepository(ctx) {
           values.push(payload.pinned ? 1 : 0)
         }
         if (!fields.length) throw new Error('没有可更新的素材信息')
+        const requestHash = requestId
+          ? mutationRequestHash({ id, fields, values, revision })
+          : ''
         await conn.beginTransaction()
         try {
-          await conn.execute(
-            `UPDATE material_items SET ${fields.join(', ')} WHERE id = ? AND deleted_at IS NULL`,
-            [...values, id],
+          if (await mutationRequestAlreadyApplied(conn, {
+            requestId,
+            commandName: 'update_item_meta',
+            requestHash,
+          })) {
+            await conn.commit()
+            return {
+              message: '素材信息更新请求已处理',
+              revision: before[0]?.revision,
+              data: await appData(groupId),
+            }
+          }
+          const [result] = await conn.execute(
+            `UPDATE material_items
+             SET ${fields.join(', ')}, revision = revision + 1
+             WHERE id = ? AND deleted_at IS NULL${revision ? ' AND revision = ?' : ''}`,
+            [...values, id, ...(revision ? [revision] : [])],
           )
+          if (!Number(result.affectedRows ?? 0)) {
+            const [currentRows] = await conn.execute(
+              'SELECT revision FROM material_items WHERE id = ? AND deleted_at IS NULL',
+              [id],
+            )
+            if (!currentRows.length) throw new Error('素材不存在')
+            throw revisionConflict('素材', currentRows[0].revision)
+          }
           const after = await loadMaterialSnapshots(conn, [id])
           await writeDataVersion(conn, 'material_item', id, 'update_item_meta', before[0] ?? null, after[0] ?? null, null, actor, {
             sourceDevice: sourceDeviceLabel(req, payload),
@@ -1775,13 +2078,14 @@ export function createMaterialsRepository(ctx) {
             targetLabel: after[0]?.title ?? after[0]?.value?.slice(0, 80),
           })
           await conn.commit()
+          return {
+            message: '素材信息已更新',
+            revision: after[0]?.revision,
+            data: await appData(groupId),
+          }
         } catch (error) {
           await conn.rollback()
           throw error
-        }
-        return {
-          message: '素材信息已更新',
-          data: await appData(groupId),
         }
       })
     },

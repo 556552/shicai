@@ -41,7 +41,11 @@ describe('schema migration order', () => {
       { version: 33, name: 'persistent_automation_scheduler', fingerprint: 'schema-v33-20260730-r1' },
       { version: 34, name: 'memory_push_subscriptions', fingerprint: 'schema-v34-20260730-r1' },
       { version: 35, name: 'memory_push_subscription_time_zone', fingerprint: 'schema-v35-20260730-r1' },
+      { version: 36, name: 'reliable_webhook_delivery', fingerprint: 'schema-v36-20260730-r1' },
+      { version: 37, name: 'offline_entity_revisions', fingerprint: 'schema-v37-20260730-r1' },
       { version: 38, name: 'smart_views', fingerprint: 'schema-v38-20260730-r1' },
+      { version: 39, name: 'material_custom_fields', fingerprint: 'schema-v39-20260730-r1' },
+      { version: 40, name: 'full_object_version_metadata', fingerprint: 'schema-v40-20260730-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -79,7 +83,11 @@ describe('schema migration order', () => {
       'd0bb8bc397cfbbf854549faade56c29bcbe6b5313f9b164b678ce70f01fcceab',
       '6999993f9e15f78ba88e2583d520993fd7b2df10c9193ffcb0c1d8fe2ec91110',
       '259fc0896f93f83679818a9dc8676a191366b323082fd893a9385b9ce22ee432',
+      '9c1560f8c443c5680de4897a9e0eec48eade7fc28c461d2ddf73ced1c8554358',
+      '0a0704993057e2704b5f9df25fd4c5afb9ae227a4804dbe5b789b46bb610bfa9',
       '58a8ab91c00dcadc85d4e816dd04dde9407ff0d02a427710a2be7cfb52067c2e',
+      'dace2be37075709576f3def5065a52df124279fdceefc0b816203de395ffd79f',
+      '478912acf91825fec728c90cb3c27b07c67f44508564504aa7e0b4d1f97b3711',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

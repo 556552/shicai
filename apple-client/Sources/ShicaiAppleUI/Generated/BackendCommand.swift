@@ -50,6 +50,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case export_memory_reviews
     case export_quote_group
     case export_text_file
+    case fetch_web_document
     case generate_random_selection
     case get_import_item_asset
     case get_material_detail
@@ -84,6 +85,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_recycle_bin
     case load_tag_center
     case load_tag_suggestions
+    case load_webhook_deliveries
     case local_service_status
     case merge_groups
     case merge_tags
@@ -109,6 +111,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case restore_recycle_entry
     case retry_failed_import_items
     case retry_import_item
+    case retry_webhook_delivery
     case revoke_access_sessions
     case rollback_import_session
     case run_automation_task
@@ -157,6 +160,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .enqueue_import_session,
         .export_diagnostic_bundle,
         .export_memory_reviews,
+        .fetch_web_document,
         .generate_random_selection,
         .global_search,
         .list_auto_tag_rules,
@@ -183,6 +187,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_recycle_bin,
         .load_tag_center,
         .load_tag_suggestions,
+        .load_webhook_deliveries,
         .pick_background_asset,
         .preview_managed_backup,
         .stage_import_item_asset,

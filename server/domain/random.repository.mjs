@@ -1,4 +1,5 @@
 import { loadSmartViewItems, loadSmartViewRow, mapSmartView } from '../runtime/smart-views.mjs'
+import { normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
 
 export function createRandomRepository(ctx) {
   const {
@@ -63,7 +64,20 @@ export function createRandomRepository(ctx) {
           previous.selectedItemIds = [...new Set([...(previous.selectedItemIds ?? []), ...recentItemIds])]
         }
         previous.statsByItemId = await loadRandomItemStats(conn, items.map((item) => item.id))
-        const result = generateRandomSelection(rule, materialRandomCandidates(items), previous)
+        const groupIds = [...new Set(items.map((item) => Number(item.groupId)).filter(Boolean))]
+        const schemas = new Map()
+        if (groupIds.length) {
+          const [rows] = await conn.query(
+            `SELECT id, field_schema_json FROM material_groups WHERE id IN (${groupIds.map(() => '?').join(',')}) AND deleted_at IS NULL`,
+            groupIds,
+          )
+          for (const row of rows) {
+            let value
+            try { value = JSON.parse(row.field_schema_json || '{}') } catch { value = {} }
+            schemas.set(Number(row.id), normalizeMaterialFieldSchema(value))
+          }
+        }
+        const result = generateRandomSelection(rule, materialRandomCandidates(items, schemas), previous)
         return payload.compact ? compactRandomSelectionResult(result) : result
       })
     },

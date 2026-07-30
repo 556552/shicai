@@ -24,6 +24,7 @@ export function validateEphemeralRandomCandidates(value) {
       uniqueKey: optionalString(candidate.uniqueKey, `${label}唯一键`, 200) ?? id,
       tags: stringArray(candidate.tags, `${label}标签`, 100),
       itemType: optionalString(candidate.itemType, `${label}类型`, 40) ?? 'text',
+      customFields: objectOrEmpty(candidate.customFields, `${label}自定义字段`),
       item: objectOrEmpty(candidate.item, `${label}数据`),
     }
   })

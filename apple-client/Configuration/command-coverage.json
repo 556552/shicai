@@ -47,6 +47,15 @@
       ]
     },
     {
+      "command": "fetch_web_document",
+      "classification": "desktop-runtime",
+      "reason": "安全网页抓取服务当前由桌面与网页端统一文档导入中心消费；Apple 原生客户端尚未暴露 URL 导入入口，因此不发起该命令。",
+      "evidence": [
+        { "file": "src/DocumentImportDialog.tsx", "contains": "'fetch_web_document'" },
+        { "file": "server/runtime/web-document.mjs", "contains": "export async function fetchWebDocument" }
+      ]
+    },
+    {
       "command": "get_web_push_config",
       "classification": "native-system",
       "reason": "Apple 客户端使用 UserNotifications 持久化本地复习提醒，不需要浏览器 PushManager 或 VAPID 配置。",

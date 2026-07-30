@@ -10,6 +10,7 @@ import { DEFAULT_HISTORY_PAGE_SIZE, loadHistoryPage } from './history-helpers.mj
 import { loadTagStats } from './tags.mjs'
 import { EMPTY_MEMORY_DATA, loadMemoryData } from './memory-helpers.mjs'
 import { publicDocumentImportPolicy } from './import-policy.mjs'
+import { normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
 
 const DISPLAY_CONFIG_VERSION = 5
 const DEFAULT_MARKDOWN_RENDER_CHARS = 500000
@@ -372,6 +373,7 @@ async function loadGroups(conn) {
       g.category_id,
       g.sort_order,
       g.display_config_json,
+      g.field_schema_json,
       g.archived,
       DATE_FORMAT(g.archived_at, '%Y-%m-%d %H:%i:%s') AS archived_at,
       DATE_FORMAT(g.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
@@ -381,7 +383,7 @@ async function loadGroups(conn) {
     FROM material_groups g
     LEFT JOIN material_items i ON i.group_id = g.id AND i.deleted_at IS NULL
     WHERE g.deleted_at IS NULL AND g.archived = 0
-    GROUP BY g.id, g.name, g.category_id, g.sort_order, g.display_config_json, g.archived, g.archived_at, g.created_at, g.updated_at
+    GROUP BY g.id, g.name, g.category_id, g.sort_order, g.display_config_json, g.field_schema_json, g.archived, g.archived_at, g.created_at, g.updated_at
     ORDER BY g.sort_order ASC, g.id ASC
   `)
   const displayFeedbackStats = await loadDisplayFeedbackStats(conn)
@@ -395,6 +397,7 @@ async function loadGroups(conn) {
       categoryId: row.category_id === null ? null : Number(row.category_id),
       sortOrder: Number(row.sort_order ?? 0),
       displayConfig,
+      fieldSchema: normalizeMaterialFieldSchema(parseJsonObject(row.field_schema_json)),
       displayFeedback: buildDisplayFeedbackSuggestion(displayFeedbackStats.get(id) ?? createDisplayFeedbackStats(id), displayConfig),
       archived: Number(row.archived ?? 0) !== 0,
       archivedAt: row.archived_at ?? null,

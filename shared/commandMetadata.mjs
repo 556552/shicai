@@ -4,7 +4,6 @@ export const RETRYABLE_COMMAND_NAMES = [
   'enqueue_import_session',
   'load_analytics_report',
   'load_open_capabilities',
-  'load_webhook_deliveries',
   'load_object_versions',
   'load_webhook_deliveries',
   'load_access_audit',

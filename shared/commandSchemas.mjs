@@ -43,6 +43,8 @@ import { BACKUP_COMMAND_PAYLOAD_SCHEMAS } from './backupCommandSchemas.mjs'
 import { NOTIFICATION_COMMAND_PAYLOAD_SCHEMAS } from './notificationCommandSchemas.mjs'
 import { SMART_VIEW_COMMAND_PAYLOAD_SCHEMAS } from './smartViewCommandSchemas.mjs'
 import { validateEphemeralRandomCandidates } from './randomCommandSchemas.mjs'
+import { normalizeCustomFieldFilters } from './customFields.mjs'
+import { CUSTOM_FIELD_COMMAND_PAYLOAD_SCHEMAS, validateCustomFieldQuery } from './customFieldCommandSchemas.mjs'
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
 const IMPORT_ITEM_STATUSES = new Set(['draft', 'rendered', 'compressed', 'uploaded', 'saved', 'skipped', 'failed', 'rolled_back'])
@@ -63,7 +65,7 @@ const MAX_GENERATION_RESULT_LENGTH = 5_000_000
 const MEMORY_REVIEW_STATUSES = new Set(['pending', 'reviewed', 'skipped', 'postponed'])
 const MEMORY_RATINGS = new Set(['again', 'hard', 'good', 'easy'])
 const MEMORY_LEECH_ACTIONS = new Set(['postpone', 'reset'])
-const CONFIG_TEMPLATE_TYPES = new Set(['random', 'display', 'import'])
+const CONFIG_TEMPLATE_TYPES = new Set(['scene', 'random', 'display', 'import'])
 const ACCESS_SESSION_REVOKE_MODES = new Set(['others', 'session'])
 const TAG_CENTER_SOURCES = new Set(['all', 'material', 'quote', 'mixed', 'unused'])
 const AUTO_TAG_SOURCES = new Set(['all', 'material', 'quote'])
@@ -98,6 +100,17 @@ function validateIdPayload(payload, field = 'id', label = 'ID') {
   }
 }
 
+function validateOfflineMutationMetadata(source) {
+  return {
+    ...(source.expectedRevision === undefined
+      ? {}
+      : { expectedRevision: positiveInteger(source.expectedRevision, '数据版本') }),
+    ...(source.requestId === undefined
+      ? {}
+      : { requestId: optionalClientRequestId(source.requestId) }),
+  }
+}
+
 function validateRandomRulePayload(payload) {
   const source = objectOrEmpty(payload, '随机规则')
   const filters = objectOrEmpty(source.filters, 'filters')
@@ -112,6 +125,7 @@ function validateRandomRulePayload(payload) {
       tags: stringArray(filters.tags, '标签过滤', 100),
       itemTypes: stringArray(filters.itemTypes, '类型过滤', 20),
       groupIds: stringArray(filters.groupIds, '素材库过滤', 5000).map((item) => positiveInteger(item, '素材库 ID')).filter(Boolean),
+      customFields: normalizeCustomFieldFilters(filters.customFields),
     },
     fairness,
   }
@@ -244,6 +258,7 @@ function validateMaterialPage(payload) {
     tagFilter: optionalString(source.tagFilter, '标签过滤', 120) ?? '',
     sourceFilter: optionalString(source.sourceFilter, '来源过滤', 120) ?? '',
     sortMode: allowedValue(source.sortMode, MATERIAL_SORT_MODES, '素材排序', 'updated_desc'),
+    ...validateCustomFieldQuery(source),
     ...page,
   }
 }
@@ -377,6 +392,7 @@ function validateUpdateItem(payload) {
     value: requiredString(source.value, '素材内容'),
     enabled: booleanValue(source.enabled, '启用状态', true),
     weight: normalizedWeightValue(source.weight),
+    ...validateOfflineMutationMetadata(source),
   }
 }
 
@@ -384,9 +400,10 @@ function validateUpdateItemMeta(payload) {
   const source = validateIdPayload(payload, 'id', '素材 ID')
   return {
     ...source,
-    note: optionalString(source.note, '素材备注', 2000),
-    favorite: optionalBoolean(source.favorite, '收藏状态'),
-    pinned: optionalBoolean(source.pinned, '置顶状态'),
+    ...(Object.hasOwn(source, 'note') ? { note: optionalString(source.note, '素材备注', 2000) } : {}),
+    ...(Object.hasOwn(source, 'favorite') ? { favorite: optionalBoolean(source.favorite, '收藏状态') } : {}),
+    ...(Object.hasOwn(source, 'pinned') ? { pinned: optionalBoolean(source.pinned, '置顶状态') } : {}),
+    ...validateOfflineMutationMetadata(source),
   }
 }
 
@@ -516,6 +533,7 @@ function validateUpdateQuote(payload) {
     enabled: booleanValue(source.enabled, '启用状态', true),
     weight: normalizedWeightValue(source.weight),
     pinned: booleanValue(source.pinned, '置顶状态', false),
+    ...validateOfflineMutationMetadata(source),
   }
 }
 
@@ -615,6 +633,7 @@ function validateToggleHistoryFavorite(payload) {
   return {
     ...source,
     favorite: booleanValue(source.favorite, '收藏状态', false),
+    ...validateOfflineMutationMetadata(source),
   }
 }
 
@@ -1044,6 +1063,7 @@ function validateUpdateComplexItem(payload) {
     weight: normalizedWeightValue(source.weight),
     keepAssetIds: positiveIntegerArray(source.keepAssetIds ?? [], '保留图片列表', MAX_ARRAY_LENGTH, 0),
     newImages,
+    customFields: source.customFields === undefined ? undefined : objectOrEmpty(source.customFields, '自定义字段'),
     autoDeduplicate: booleanValue(source.autoDeduplicate, '自动去重', true),
   }
 }
@@ -1060,6 +1080,7 @@ function validateComplexMaterialEntry(payload, label) {
     title: optionalText(source.title, `${label}标题`, 1000),
     text: optionalText(source.text, `${label}正文`) ?? '',
     tags: stringArray(source.tags ?? [], `${label}标签`, MAX_ARRAY_LENGTH).map((tag) => tag.slice(0, MAX_TAG_NAME_LENGTH)),
+    customFields: source.customFields === undefined ? undefined : objectOrEmpty(source.customFields, `${label}自定义字段`),
     images: objectArray(source.images ?? [], `${label}图片`, MAX_IMAGES_PER_MATERIAL).map((image, index) => validateImageUpload(image, `${label}图片 ${index + 1}`)),
   }
 }
@@ -1116,6 +1137,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   ...BACKUP_COMMAND_PAYLOAD_SCHEMAS,
   ...NOTIFICATION_COMMAND_PAYLOAD_SCHEMAS,
   ...SMART_VIEW_COMMAND_PAYLOAD_SCHEMAS,
+  ...CUSTOM_FIELD_COMMAND_PAYLOAD_SCHEMAS,
   access_status: emptyPayload,
   add_items: validateAddItems,
   add_complex_items: validateAddComplexItems,
@@ -1191,8 +1213,8 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   load_quote_page: validateQuotePage,
   load_material_versions: validateMaterialVersions,
   load_open_capabilities: emptyPayload,
-  load_webhook_deliveries: validateWebhookDeliveryLog,
   load_object_versions: validateObjectVersions,
+  load_webhook_deliveries: validateWebhookDeliveryLog,
   load_operation_journal: validateOperationJournal,
   load_random_stats: validateGroupIdPayload,
   load_recycle_bin: (payload) => validateLimitedList(payload, '回收站数量', 80, 500),

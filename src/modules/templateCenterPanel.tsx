@@ -1,32 +1,73 @@
-import { Copy, Database, FileInput, RefreshCw, Save, Settings2, Shuffle, Trash2, Upload } from 'lucide-react'
+import {
+  BookOpen,
+  Brain,
+  CalendarDays,
+  Copy,
+  Database,
+  FileInput,
+  Images,
+  Layers,
+  Lightbulb,
+  Pencil,
+  RefreshCw,
+  Save,
+  Settings2,
+  Shuffle,
+  Sparkles,
+  Trash2,
+  Upload,
+  Users,
+  Utensils,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { MaterialGroup } from './appSupport'
 import type { ConfigTemplate, ConfigTemplateType } from './configTemplateTypes'
+import {
+  BUILT_IN_SCENE_TEMPLATE_PACKAGES,
+  scenePackageFeatureSummary,
+  type BuiltInSceneTemplatePackage,
+} from './sceneTemplatePackages'
 import {
   NativeButton,
   NativeEmptyState,
   NativeSegmentedControl,
   NativeSelectField,
+  NativeTextArea,
   NativeTextField,
   type NativeSelectOption,
 } from '../ui/native'
 
 const templateTypeOptions = [
+  { value: 'scene', label: '场景模板包' },
   { value: 'random', label: '随机模板' },
   { value: 'display', label: '展示模板' },
   { value: 'import', label: '导入模板' },
 ] satisfies Array<{ value: ConfigTemplateType; label: string }>
 
 const templateTypeLabels: Record<ConfigTemplateType, string> = {
+  scene: '场景',
   random: '随机',
   display: '展示',
   import: '导入',
 }
 
 const templateTypeIcons: Record<ConfigTemplateType, typeof Shuffle> = {
+  scene: Layers,
   random: Shuffle,
   display: Settings2,
   import: FileInput,
+}
+
+const sceneIcons: Record<string, typeof Shuffle> = {
+  'draw-lots': Shuffle,
+  'roll-call': Users,
+  'question-practice': BookOpen,
+  'daily-reading': CalendarDays,
+  'meeting-agenda': Layers,
+  'menu-choice': Utensils,
+  'content-ideas': Lightbulb,
+  'memory-cards': Brain,
+  'image-inspiration-wall': Images,
 }
 
 export type TemplateCenterPanelProps = {
@@ -36,15 +77,17 @@ export type TemplateCenterPanelProps = {
   selectedGroupId: number | null
   statusOk: boolean
   templates: ConfigTemplate[]
+  onApplyScenePackage: (scene: BuiltInSceneTemplatePackage, targetGroupId: number | null) => Promise<boolean>
   onApplyTemplate: (template: ConfigTemplate, targetGroupId: number | null) => Promise<boolean>
   onCopyTemplate: (template: ConfigTemplate) => Promise<boolean>
   onDeleteTemplate: (template: ConfigTemplate) => Promise<boolean>
   onRefreshTemplates: () => void | Promise<void>
   onSaveCurrentTemplate: (templateType: ConfigTemplateType, name: string) => Promise<boolean>
+  onSaveScenePackage: (name: string, description: string | null, config: Record<string, unknown>) => Promise<boolean>
   onTypeChange: (templateType: ConfigTemplateType) => void
 }
 
-// 中文注释：模板中心只负责通用交互；具体配置采样和应用由 App 注入，方便后续扩展新模板类型。
+// 中文注释：模板中心只负责通用交互；场景目录和配置应用仍由独立数据层编排，避免为每个场景增加页面。
 export function TemplateCenterPanel({
   activeType,
   busy,
@@ -52,17 +95,22 @@ export function TemplateCenterPanel({
   selectedGroupId,
   statusOk,
   templates,
+  onApplyScenePackage,
   onApplyTemplate,
   onCopyTemplate,
   onDeleteTemplate,
   onRefreshTemplates,
   onSaveCurrentTemplate,
+  onSaveScenePackage,
   onTypeChange,
 }: TemplateCenterPanelProps) {
   const [templateName, setTemplateName] = useState('')
-  const [targetGroupValue, setTargetGroupValue] = useState(() => `${selectedGroupId ?? groups[0]?.id ?? ''}`)
+  const [targetGroupValue, setTargetGroupValue] = useState('new')
   const [panelBusy, setPanelBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [editingTemplateId, setEditingTemplateId] = useState<number | null>(null)
+  const [sceneDescription, setSceneDescription] = useState('')
+  const [sceneConfigText, setSceneConfigText] = useState('')
   const filteredTemplates = useMemo(
     () => templates.filter((template) => template.templateType === activeType),
     [activeType, templates],
@@ -71,19 +119,30 @@ export function TemplateCenterPanel({
     () => groups.map((group) => ({ value: `${group.id}`, label: group.name })),
     [groups],
   )
+  const sceneGroupOptions = useMemo<NativeSelectOption<string>[]>(
+    () => [{ value: 'new', label: '新建素材库（推荐）' }, ...groupOptions],
+    [groupOptions],
+  )
   const disabled = busy || panelBusy || !statusOk
   const defaultTargetGroupValue = `${selectedGroupId ?? groups[0]?.id ?? ''}`
-  const effectiveTargetGroupValue = targetGroupValue || defaultTargetGroupValue
-  const targetGroupId = Number(effectiveTargetGroupValue) || selectedGroupId || groups[0]?.id || null
+  const hasSelectedTarget = groupOptions.some((option) => option.value === targetGroupValue)
+  const effectiveTargetGroupValue = activeType === 'scene'
+    ? targetGroupValue === 'new' || hasSelectedTarget ? targetGroupValue : 'new'
+    : hasSelectedTarget ? targetGroupValue : defaultTargetGroupValue
+  const targetGroupId = activeType === 'scene' && effectiveTargetGroupValue === 'new'
+    ? null
+    : Number(effectiveTargetGroupValue) || selectedGroupId || groups[0]?.id || null
 
-  async function runTemplateAction(action: () => Promise<boolean>) {
+  async function runTemplateAction(action: () => Promise<boolean>, successMessage = '操作已完成') {
     setPanelBusy(true)
     setMessage('')
     try {
       const ok = await action()
-      if (ok) setMessage('操作已完成')
+      if (ok) setMessage(successMessage)
+      return ok
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '操作失败')
+      return false
     } finally {
       setPanelBusy(false)
     }
@@ -100,6 +159,37 @@ export function TemplateCenterPanel({
       if (ok) setTemplateName('')
       return ok
     })
+  }
+
+  async function saveBuiltInScene(scene: BuiltInSceneTemplatePackage) {
+    await runTemplateAction(
+      () => onSaveScenePackage(`内置 · ${scene.name}`, scene.description, scene.config),
+      `“${scene.name}”已保存到我的场景包`,
+    )
+  }
+
+  function openSceneEditor(template: ConfigTemplate) {
+    setEditingTemplateId(template.id)
+    setSceneDescription(template.description ?? '')
+    setSceneConfigText(JSON.stringify(template.config, null, 2))
+    setMessage('')
+  }
+
+  async function saveEditedScene(template: ConfigTemplate) {
+    let config: Record<string, unknown>
+    try {
+      const parsed: unknown = JSON.parse(sceneConfigText)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('配置根节点必须是 JSON 对象')
+      config = parsed as Record<string, unknown>
+    } catch (error) {
+      setMessage(error instanceof Error ? `JSON 格式错误：${error.message}` : 'JSON 格式错误')
+      return
+    }
+    const ok = await runTemplateAction(
+      () => onSaveScenePackage(template.name, sceneDescription.trim() || null, config),
+      '场景模板包已更新',
+    )
+    if (ok) setEditingTemplateId(null)
   }
 
   return (
@@ -126,31 +216,89 @@ export function TemplateCenterPanel({
           options={templateTypeOptions}
           value={activeType}
         />
-        {activeType !== 'import' && groupOptions.length ? (
+        {activeType !== 'import' && (activeType === 'scene' || groupOptions.length) ? (
           <NativeSelectField<string>
-            label="目标素材库"
+            label={activeType === 'scene' ? '应用位置' : '目标素材库'}
             onChange={setTargetGroupValue}
-            options={groupOptions}
+            options={activeType === 'scene' ? sceneGroupOptions : groupOptions}
             value={effectiveTargetGroupValue}
           />
         ) : null}
       </div>
 
-      <form className="template-center-save" onSubmit={(event) => {
-        event.preventDefault()
-        void saveCurrentTemplate()
-      }}>
-        <NativeTextField
-          aria-label="模板名称"
-          onChange={(event) => setTemplateName(event.target.value)}
-          placeholder={`${templateTypeLabels[activeType]}模板名称`}
-          value={templateName}
-        />
-        <NativeButton className="native-action-button primary" type="submit" disabled={disabled}>
-          <Save size={16} />
-          <span>保存当前</span>
-        </NativeButton>
-      </form>
+      {activeType === 'scene' ? (
+        <>
+          <div className="scene-template-intro">
+            <Sparkles size={18} />
+            <div>
+              <strong>选择场景，一键得到可继续修改的工作流</strong>
+              <small>包含素材结构、随机规则、展示方式、导入预设和自动化参数；后台任务不会被擅自开启。</small>
+            </div>
+          </div>
+          <div className="scene-template-catalog" aria-label="内置场景模板包">
+            {BUILT_IN_SCENE_TEMPLATE_PACKAGES.map((scene) => {
+              const Icon = sceneIcons[scene.id] ?? Layers
+              return (
+                <article className="scene-template-card" key={scene.id}>
+                  <div className="scene-template-card-head">
+                    <span><Icon size={18} /></span>
+                    <div>
+                      <strong>{scene.name}</strong>
+                      <small>{scene.description}</small>
+                    </div>
+                  </div>
+                  <div className="scene-template-highlights">
+                    {scene.highlights.map((highlight) => <span key={highlight}>{highlight}</span>)}
+                  </div>
+                  <div className="scene-template-card-actions">
+                    <NativeButton
+                      className="native-action-button primary"
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => void runTemplateAction(
+                        () => onApplyScenePackage(scene, targetGroupId),
+                        `“${scene.name}”已创建，可在生成器继续调整`,
+                      )}
+                    >
+                      <Sparkles size={15} />
+                      <span>一键创建</span>
+                    </NativeButton>
+                    <NativeButton
+                      className="native-action-button"
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => void saveBuiltInScene(scene)}
+                    >
+                      <Save size={15} />
+                      <span>保存模板包</span>
+                    </NativeButton>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+          <div className="scene-template-saved-head">
+            <strong>我的场景模板包</strong>
+            <small>可复制、编辑，也可通过“开放与集成”的模板 JSON 导入导出。</small>
+          </div>
+        </>
+      ) : (
+        <form className="template-center-save" onSubmit={(event) => {
+          event.preventDefault()
+          void saveCurrentTemplate()
+        }}>
+          <NativeTextField
+            aria-label="模板名称"
+            onChange={(event) => setTemplateName(event.target.value)}
+            placeholder={`${templateTypeLabels[activeType]}模板名称`}
+            value={templateName}
+          />
+          <NativeButton className="native-action-button primary" type="submit" disabled={disabled}>
+            <Save size={16} />
+            <span>保存当前</span>
+          </NativeButton>
+        </form>
+      )}
 
       <div className="template-center-summary" aria-label="模板统计">
         {templateTypeOptions.map((option) => {
@@ -173,43 +321,80 @@ export function TemplateCenterPanel({
           {filteredTemplates.map((template) => {
             const Icon = templateTypeIcons[template.templateType]
             const sourceGroup = groups.find((group) => group.id === template.sourceGroupId)
+            const editing = template.templateType === 'scene' && editingTemplateId === template.id
             return (
-              <article className="template-center-row" key={template.id}>
-                <div className="template-center-row-main">
-                  <strong>
-                    <Icon size={16} />
-                    {template.name}
-                  </strong>
-                  <small>
-                    {sourceGroup ? `来源：${sourceGroup.name} · ` : ''}
-                    {template.updatedAt ? `更新：${template.updatedAt}` : '未记录更新时间'}
-                  </small>
+              <article className={`template-center-row${editing ? ' editing' : ''}`} key={template.id}>
+                <div className="template-center-row-content">
+                  <div className="template-center-row-main">
+                    <strong>
+                      <Icon size={16} />
+                      {template.name}
+                    </strong>
+                    <small>
+                      {template.templateType === 'scene'
+                        ? `${scenePackageFeatureSummary(template.config)} · `
+                        : sourceGroup ? `来源：${sourceGroup.name} · ` : ''}
+                      {template.updatedAt ? `更新：${template.updatedAt}` : '未记录更新时间'}
+                    </small>
+                  </div>
+                  <div className="template-center-row-actions">
+                    <NativeButton
+                      className="native-icon-action"
+                      type="button"
+                      title={template.templateType === 'scene' ? '创建场景' : '应用模板'}
+                      onClick={() => void runTemplateAction(() => onApplyTemplate(template, activeType === 'import' ? null : targetGroupId))}
+                      disabled={disabled || ((activeType === 'random' || activeType === 'display') && !targetGroupId)}
+                    >
+                      <Upload size={15} />
+                    </NativeButton>
+                    {template.templateType === 'scene' ? (
+                      <NativeButton className="native-icon-action" type="button" title="编辑模板包" onClick={() => openSceneEditor(template)} disabled={disabled}>
+                        <Pencil size={15} />
+                      </NativeButton>
+                    ) : null}
+                    <NativeButton className="native-icon-action" type="button" title="复制模板" onClick={() => void runTemplateAction(() => onCopyTemplate(template))} disabled={disabled}>
+                      <Copy size={15} />
+                    </NativeButton>
+                    <NativeButton className="native-icon-action" type="button" title="删除模板" onClick={() => void runTemplateAction(() => onDeleteTemplate(template))} disabled={disabled}>
+                      <Trash2 size={15} />
+                    </NativeButton>
+                  </div>
                 </div>
-                <div className="template-center-row-actions">
-                  <NativeButton
-                    className="native-icon-action"
-                    type="button"
-                    title="应用模板"
-                    onClick={() => void runTemplateAction(() => onApplyTemplate(template, activeType === 'import' ? null : targetGroupId))}
-                    disabled={disabled || (activeType !== 'import' && !targetGroupId)}
-                  >
-                    <Upload size={15} />
-                  </NativeButton>
-                  <NativeButton className="native-icon-action" type="button" title="复制模板" onClick={() => void runTemplateAction(() => onCopyTemplate(template))} disabled={disabled}>
-                    <Copy size={15} />
-                  </NativeButton>
-                  <NativeButton className="native-icon-action" type="button" title="删除模板" onClick={() => void runTemplateAction(() => onDeleteTemplate(template))} disabled={disabled}>
-                    <Trash2 size={15} />
-                  </NativeButton>
-                </div>
+                {editing ? (
+                  <div className="scene-template-editor">
+                    <NativeTextField
+                      aria-label="场景模板包说明"
+                      placeholder="模板包说明"
+                      value={sceneDescription}
+                      onChange={(event) => setSceneDescription(event.target.value)}
+                    />
+                    <NativeTextArea
+                      aria-label="场景模板包 JSON 配置"
+                      className="code-textarea"
+                      rows={12}
+                      spellCheck={false}
+                      value={sceneConfigText}
+                      onChange={(event) => setSceneConfigText(event.target.value)}
+                    />
+                    <div className="scene-template-editor-actions">
+                      <NativeButton className="native-action-button" type="button" onClick={() => setEditingTemplateId(null)} disabled={disabled}>取消</NativeButton>
+                      <NativeButton className="native-action-button primary" type="button" onClick={() => void saveEditedScene(template)} disabled={disabled}>
+                        <Save size={15} />
+                        <span>保存修改</span>
+                      </NativeButton>
+                    </div>
+                  </div>
+                ) : null}
               </article>
             )
           })}
         </div>
       ) : (
         <NativeEmptyState
-          title="还没有模板"
-          description={statusOk ? '保存当前配置后可在这里复用。' : '素材库就绪后可读取模板。'}
+          title={activeType === 'scene' ? '还没有自定义场景包' : '还没有模板'}
+          description={statusOk
+            ? activeType === 'scene' ? '可保存上方内置模板包，再复制或编辑配置。' : '保存当前配置后可在这里复用。'
+            : '素材库就绪后可读取模板。'}
           icon={<Database size={22} />}
         />
       )}

@@ -10,6 +10,13 @@ import {
   type ImportPreviewRow,
   type ImportPreviewState,
 } from '../importPreview'
+import type {
+  CustomFieldFilter,
+  CustomFieldSort,
+  CustomFieldValue,
+  MaterialFieldSchema,
+} from '../customFields'
+import { materialCustomFieldValue, normalizeMaterialFieldSchema } from '../customFields'
 import type { ExtendedOutputFormat } from '../random'
 import type {
   RandomCandidate,
@@ -193,6 +200,7 @@ export type MaterialGroup = {
   categoryId?: number | null
   sortOrder?: number
   displayConfig: MaterialGroupDisplayConfig
+  fieldSchema?: MaterialFieldSchema
   displayFeedback?: DisplayConfigFeedback | null
   archived?: boolean
   archivedAt?: string | null
@@ -219,6 +227,7 @@ export type MaterialCategory = {
 
 export type MaterialItem = {
   id: number
+  revision: number
   groupId: number
   itemType: MediaHistoryItem['itemType']
   title: string | null
@@ -231,6 +240,8 @@ export type MaterialItem = {
   favorite?: boolean
   pinned?: boolean
   sourceMeta?: Record<string, unknown> | null
+  customFields?: Record<string, CustomFieldValue>
+  customFieldGroup?: string
   importSessionId?: number | null
   assetCount: number
   createdAt: string
@@ -318,6 +329,7 @@ export type QuoteGroup = {
 
 export type QuoteItem = {
   id: number
+  revision: number
   groupId: number
   value: string
   tags?: string[]
@@ -375,6 +387,7 @@ export type TagCenterResult = {
 
 export type GenerationHistory = {
   id: number
+  revision: number
   groupId: number | null
   groupName: string | null
   sourceLabel: string | null
@@ -419,6 +432,8 @@ export type GenerationRuleSnapshot = {
   randomTypeFilter?: string
   randomTagQuotaText?: string
   randomTypeQuotaText?: string
+  randomCustomFieldFilterText?: string
+  randomCustomFieldQuotaText?: string
   randomGroupQuotas?: Record<number, number>
   recentHistoryExcludeCount?: number
   excludePreviousResult: boolean
@@ -814,6 +829,7 @@ export const DEFAULT_DOCUMENT_IMPORT_POLICY: DocumentImportPolicy = Object.freez
 export type MutationResult = {
   message: string
   createdCategoryId?: number
+  revision?: number
   data: AppData
 }
 
@@ -844,6 +860,7 @@ export type ComplexMaterialPayload = {
   text: string
   tags?: string[]
   sourceMeta?: Record<string, unknown>
+  customFields?: Record<string, CustomFieldValue>
   images: Array<{
     fileName: string
     mimeType: string
@@ -882,6 +899,9 @@ export type MaterialQueryPayload = {
   tagFilter: string
   sourceFilter?: string
   sortMode: MaterialSortMode
+  customFieldFilters?: CustomFieldFilter[]
+  customFieldSort?: CustomFieldSort | null
+  customFieldGroupBy?: string
   limit?: number
   offset?: number
 }
@@ -1020,6 +1040,7 @@ export type BackupData = {
     categoryName?: string | null
     sortOrder?: number
     displayConfig?: MaterialGroupDisplayConfig
+    fieldSchema?: MaterialFieldSchema
     items: Array<{
       backupId?: string
       itemType?: string
@@ -1028,6 +1049,7 @@ export type BackupData = {
       enabled?: boolean
       weight?: number
       contentHash?: string | null
+      customFields?: Record<string, CustomFieldValue>
       assets?: BackupAssetData[]
     }>
   }>
@@ -1560,9 +1582,16 @@ function safeText(value: unknown) {
   return ''
 }
 
-export function materialRandomCandidates(items: MaterialItem[]): RandomCandidate<MaterialItem>[] {
+export function materialRandomCandidates(items: MaterialItem[], groups?: Array<Pick<MaterialGroup, 'id' | 'fieldSchema'>>): RandomCandidate<MaterialItem>[] {
   const sourceItems = Array.isArray(items) ? items.filter((item): item is MaterialItem => Boolean(item && typeof item === 'object')) : []
-  return sourceItems.map((item) => ({
+  const schemas = new Map((groups ?? []).map((group) => [group.id, normalizeMaterialFieldSchema(group.fieldSchema)]))
+  return sourceItems.map((item) => {
+    const schema = schemas.get(item.groupId)
+    const customFields = { ...(item.customFields ?? {}) }
+    for (const field of schema?.fields ?? []) {
+      if (field.type === 'formula') customFields[field.id] = materialCustomFieldValue(item, field, schema)
+    }
+    return {
     id: item.id,
     groupId: item.groupId,
     value: safeText(item.value),
@@ -1571,8 +1600,9 @@ export function materialRandomCandidates(items: MaterialItem[]): RandomCandidate
     uniqueKey: safeText(item.contentHash) || `${safeText(item.itemType)}:${safeText(item.value)}`,
     tags: materialTags(item),
     itemType: item.itemType,
+    customFields,
     item,
-  }))
+  }})
 }
 
 export function materialsTextForGroup(items: MaterialItem[], groupId: number | null) {
