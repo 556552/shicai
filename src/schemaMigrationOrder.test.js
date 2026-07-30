@@ -49,6 +49,7 @@ describe('schema migration order', () => {
       { version: 41, name: 'atomic_memory_cards', fingerprint: 'schema-v41-20260730-r1' },
       { version: 42, name: 'material_reading_workspace', fingerprint: 'schema-v42-20260730-r1' },
       { version: 43, name: 'learning_workspace', fingerprint: 'schema-v43-20260730-r1' },
+      { version: 44, name: 'adaptive_learning_review_schedule', fingerprint: 'schema-v44-20260730-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -94,6 +95,7 @@ describe('schema migration order', () => {
       '199c9c0f4039f344e6c4ac36c56d0f2bb8c137a031c72318e9d87bf53cf6d704',
       '55cb8c31933efa5cd2e2e8edaca6977c1552f4cae17579779af23bd8f3920ef6',
       'ae11bb119b2a06e45ed73b8e3e8f2c5a0b51d6ede0fa692b2cc9635c8237858e',
+      '22c351abbc60e278a3f6311804b3b2b2a4a177ee0b6145a0bb6356f4104e110d',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)
@@ -128,6 +130,16 @@ describe('schema migration order', () => {
     expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS learning_sessions'))).toBe(true)
     expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS learning_attempts'))).toBe(true)
     expect(queries.some((sql) => sql.includes('FOREIGN KEY (session_id)'))).toBe(true)
+  })
+
+  it('adds adaptive review scheduling without copying learning content', async () => {
+    const migration = SCHEMA_MIGRATIONS.find((item) => item.name === 'adaptive_learning_review_schedule')
+    const queries = []
+    await migration.up({ query: async (sql) => queries.push(sql) })
+
+    expect(queries).toContain('ALTER TABLE learning_sessions ADD COLUMN next_review_at DATETIME NULL')
+    expect(queries).toContain('ALTER TABLE learning_sessions ADD COLUMN review_interval_days INT UNSIGNED NULL')
+    expect(queries.some((sql) => sql.includes('idx_learning_sessions_review'))).toBe(true)
   })
 
   it('adds material categories without moving existing libraries', async () => {

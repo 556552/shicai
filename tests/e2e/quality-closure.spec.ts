@@ -91,15 +91,31 @@ function appData() {
 }
 
 async function mockApp(page: Page, data = appData()) {
+  let templates: Array<Record<string, unknown>> = []
   await page.route('**/api/*', (route) => {
     const command = new URL(route.request().url()).pathname.split('/').pop()
     let body: unknown = {}
     if (command === 'access_status') body = { required: false, authenticated: true }
     if (command === 'load_app_data') body = data
-    if (command === 'load_config_templates') body = []
+    if (command === 'load_config_templates') body = templates
+    if (command === 'save_config_template') {
+      const payload = route.request().postDataJSON() as Record<string, unknown>
+      templates = [{
+        id: 1,
+        templateType: payload.templateType,
+        name: payload.name,
+        description: payload.description,
+        config: payload.config,
+        sourceGroupId: null,
+        createdAt: FIXTURE_DATE,
+        updatedAt: FIXTURE_DATE,
+      }]
+      body = { message: '模板已保存', templates }
+    }
     if (command === 'load_learning_overview') {
       body = {
         activeSession: null,
+        dueReviews: [],
         recentSessions: [],
         stats: { todayMinutes: 0, completedSessions: 0, attemptCount: 0, averageScore: 0, confidenceGap: 0, hintRate: 0, weakErrors: [] },
       }
@@ -573,6 +589,23 @@ test('learning onboarding creates a clear path into a focused session', async ({
   await page.getByRole('button', { name: '开始 15 分钟' }).click()
   await expect(page.getByRole('textbox', { name: '本次学习内容' })).toBeVisible()
   await expect(page.getByRole('button', { name: '开始学习', exact: true })).toBeVisible()
+})
+
+test('learning method editor creates an executable personal method', async ({ page }, testInfo) => {
+  const navigation = testInfo.project.name.startsWith('webkit-mobile')
+    ? page.locator('.mobile-nav')
+    : page.locator('.workspace-module-nav')
+  await navigation.getByRole('button', { name: /学习/ }).click()
+  await page.getByRole('radio', { name: '方法', exact: true }).click()
+  await page.getByRole('button', { name: '创建方法', exact: true }).click()
+  const editor = page.getByRole('region', { name: '创建学习方法' })
+  const accessibility = await new AxeBuilder({ page }).include('.learning-method-editor').analyze()
+  expect(accessibility.violations).toEqual([])
+  await editor.getByRole('textbox', { name: '方法名称' }).fill('我的深度学习法')
+  await editor.getByRole('textbox', { name: '一句话说明' }).fill('先明确目标，再练习和反馈。')
+  await editor.getByRole('button', { name: '保存方法', exact: true }).click()
+  await expect(page.getByText('自定义学习方法已保存', { exact: true })).toBeVisible()
+  await expect(page.getByText('我的深度学习法', { exact: true })).toBeVisible()
 })
 
 test('history onboarding creates a clear path into generation', async ({ page }, testInfo) => {

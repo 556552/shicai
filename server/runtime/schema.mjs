@@ -2032,6 +2032,14 @@ async function createLearningWorkspaceSchema(conn) {
   `)
 }
 
+// 中文注释：复习计划直接挂在已完成会话上，避免复制学习内容，并用后继会话标记完成状态。
+async function addAdaptiveLearningReviewSchedule(conn) {
+  await conn.query('ALTER TABLE learning_sessions ADD COLUMN next_review_at DATETIME NULL')
+  await conn.query('ALTER TABLE learning_sessions ADD COLUMN review_interval_days INT UNSIGNED NULL')
+  await conn.query('ALTER TABLE learning_sessions ADD COLUMN reviewed_by_session_id BIGINT UNSIGNED NULL')
+  await conn.query('ALTER TABLE learning_sessions ADD KEY idx_learning_sessions_review (status, next_review_at, reviewed_by_session_id)')
+}
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -2341,6 +2349,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v43-20260730-r1',
     implementationHash: 'ae11bb119b2a06e45ed73b8e3e8f2c5a0b51d6ede0fa692b2cc9635c8237858e',
     up: createLearningWorkspaceSchema,
+  },
+  {
+    version: 44,
+    name: 'adaptive_learning_review_schedule',
+    fingerprint: 'schema-v44-20260730-r1',
+    implementationHash: '22c351abbc60e278a3f6311804b3b2b2a4a177ee0b6145a0bb6356f4104e110d',
+    up: addAdaptiveLearningReviewSchedule,
   },
 ].map((migration) => Object.freeze({
   ...migration,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { createAccessRepository } from '../domain/access.repository.mjs'
 import { createLearningRepository } from '../domain/learning.repository.mjs'
 import { runSchemaMigrations } from '../db/migrations.mjs'
 import { SqliteConnection } from '../db/sqlite.mjs'
@@ -70,6 +71,71 @@ test('learning workspace resumes sessions and derives actionable progress', asyn
     assert.equal(completed.overview.activeSession, null)
     assert.equal(completed.overview.stats.completedSessions, 1)
     assert.equal(completed.overview.stats.averageScore, 75)
+    assert.equal(completed.session.reviewIntervalDays, 3)
+    assert.ok(completed.session.nextReviewAt)
+
+    await connection.execute(
+      'UPDATE learning_sessions SET next_review_at = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 DAY) WHERE id = ?',
+      [started.session.id],
+    )
+    const dueOverview = await repository.load_learning_overview()
+    assert.equal(dueOverview.dueReviews[0].id, started.session.id)
+
+    const review = await repository.start_learning_session({
+      reviewSessionId: started.session.id,
+      methodId: 'active-recall',
+      methodVersion: 1,
+      sourceType: 'material',
+      sourceId: Number(itemResult.insertId),
+      sourceTitle: '测试概念',
+      goal: 'remember',
+      durationMinutes: 15,
+      steps,
+    })
+    assert.equal(review.overview.dueReviews.length, 0)
+    const reviewedSession = await connection.execute(
+      'SELECT reviewed_by_session_id FROM learning_sessions WHERE id = ?',
+      [started.session.id],
+    )
+    assert.equal(Number(reviewedSession[0][0].reviewed_by_session_id), review.session.id)
+  } finally {
+    await connection.end()
+  }
+})
+
+test('copied custom learning methods keep independent runtime identifiers', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const config = {
+      id: 'custom-original',
+      category: 'understanding',
+      defaultGoal: 'understand',
+      defaultMinutes: 15,
+      steps: [
+        { key: 'first', action: 'reflect', title: '第一步', prompt: '' },
+        { key: 'second', action: 'feedback', title: '第二步', prompt: '' },
+      ],
+    }
+    const [result] = await connection.execute(
+      `INSERT INTO config_templates (template_type, name, description, config_json, source_group_id)
+       VALUES ('learning', ?, ?, ?, NULL)`,
+      ['自定义方法', '测试方法复制', JSON.stringify(config)],
+    )
+    const repository = createAccessRepository({
+      actorLabel: () => 'test',
+      parseJsonObject: (value) => {
+        if (value && typeof value === 'object') return value
+        try { return JSON.parse(value ?? '{}') } catch { return {} }
+      },
+      sourceDeviceLabel: () => 'test',
+      withConfiguredConn: (handler) => handler(connection),
+      writeDataVersion: async () => undefined,
+    })
+    const copied = await repository.copy_config_template({ id: Number(result.insertId) }, {})
+    const learningTemplates = copied.templates.filter((template) => template.templateType === 'learning')
+    assert.equal(learningTemplates.length, 2)
+    assert.equal(new Set(learningTemplates.map((template) => template.config.id)).size, 2)
   } finally {
     await connection.end()
   }

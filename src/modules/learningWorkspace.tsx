@@ -2,12 +2,17 @@ import {
   ArrowRight,
   BookOpen,
   Brain,
+  CalendarClock,
   CheckCircle2,
+  Copy,
   Clock3,
   GraduationCap,
   Lightbulb,
+  Pencil,
   Play,
+  Plus,
   Target,
+  Trash2,
   TrendingUp,
   X,
 } from 'lucide-react'
@@ -21,6 +26,8 @@ import {
   NativeTextField,
 } from '../ui/native'
 import { useConfigTemplateBackend, useLearningBackend } from './backendHooks'
+import type { ConfigTemplate } from './configTemplateTypes'
+import { LearningMethodEditor } from './learningMethodEditor'
 import {
   BUILT_IN_LEARNING_METHODS,
   LEARNING_ERROR_LABELS,
@@ -96,10 +103,12 @@ function LearningMethodCard({
   method,
   selected,
   onUse,
+  actions,
 }: {
   method: LearningMethod
   selected: boolean
   onUse: () => void
+  actions?: ReactNode
 }) {
   return (
     <article className={selected ? 'learning-method-card selected' : 'learning-method-card'}>
@@ -117,6 +126,7 @@ function LearningMethodCard({
         {selected ? <CheckCircle2 size={16} /> : <Play size={16} />}
         <span>{selected ? '已选择' : '使用此方法'}</span>
       </NativeButton>
+      {actions ? <div className="learning-method-card-actions">{actions}</div> : null}
     </article>
   )
 }
@@ -274,7 +284,9 @@ export function LearningWorkspace({
   const [tab, setTab] = useState<LearningWorkspaceTab>('today')
   const [overview, setOverview] = useState<LearningOverview | null>(null)
   const [selectedMethodId, setSelectedMethodId] = useState('active-recall')
-  const [customMethods, setCustomMethods] = useState<LearningMethod[]>([])
+  const [customTemplates, setCustomTemplates] = useState<ConfigTemplate[]>([])
+  const [methodEditor, setMethodEditor] = useState<{ template: ConfigTemplate | null } | null>(null)
+  const [pendingDeleteTemplateId, setPendingDeleteTemplateId] = useState<number | null>(null)
   const [source, setSource] = useState<LearningStartSource>({
     sourceType: 'manual',
     sourceId: null,
@@ -282,9 +294,16 @@ export function LearningWorkspace({
   })
   const availableMethods = useMemo(() => {
     const methods = new Map(BUILT_IN_LEARNING_METHODS.map((method) => [method.id, method]))
-    customMethods.forEach((method) => methods.set(method.id, method))
+    customTemplates
+      .map(learningMethodFromTemplate)
+      .filter((method): method is LearningMethod => Boolean(method))
+      .forEach((method) => methods.set(method.id, method))
     return [...methods.values()]
-  }, [customMethods])
+  }, [customTemplates])
+  const customTemplateByMethodId = useMemo(() => new Map(customTemplates.flatMap((template) => {
+    const method = learningMethodFromTemplate(template)
+    return method ? [[method.id, template] as const] : []
+  })), [customTemplates])
   const selectedMethod = availableMethods.find((method) => method.id === selectedMethodId)
     ?? learningMethodById(selectedMethodId)
   const [goal, setGoal] = useState<LearningGoal>(selectedMethod.defaultGoal)
@@ -310,7 +329,7 @@ export function LearningWorkspace({
       .then(([result, templates]) => {
         if (!active) return
         setOverview(result)
-        setCustomMethods(templates.map(learningMethodFromTemplate).filter((method): method is LearningMethod => Boolean(method)))
+        setCustomTemplates(templates.filter((template) => template.templateType === 'learning'))
       })
       .catch((error) => { if (active) setMessage(error instanceof Error ? error.message : String(error)) })
     return () => { active = false }
@@ -341,6 +360,40 @@ export function LearningWorkspace({
     setGoal(method.defaultGoal)
     setDuration(`${method.defaultMinutes}`)
     setTab('practice')
+  }
+
+  function saveCustomMethod(input: {
+    name: string
+    description: string
+    config: Record<string, unknown>
+  }) {
+    return runAction(async () => {
+      const result = await templateBackend.saveConfigTemplate('learning', input.name, input.description || null, input.config, null)
+      setCustomTemplates(result.templates.filter((template) => template.templateType === 'learning'))
+      setMethodEditor(null)
+      setMessage('自定义学习方法已保存')
+    })
+  }
+
+  function copyCustomMethod(template: ConfigTemplate) {
+    void runAction(async () => {
+      const result = await templateBackend.copyConfigTemplate(template.id)
+      setCustomTemplates(result.templates.filter((item) => item.templateType === 'learning'))
+      setMessage('学习方法副本已创建')
+    })
+  }
+
+  function deleteCustomMethod(template: ConfigTemplate) {
+    if (pendingDeleteTemplateId !== template.id) {
+      setPendingDeleteTemplateId(template.id)
+      return
+    }
+    void runAction(async () => {
+      const result = await templateBackend.deleteConfigTemplate(template.id)
+      setCustomTemplates(result.templates.filter((item) => item.templateType === 'learning'))
+      setPendingDeleteTemplateId(null)
+      setMessage('自定义学习方法已删除')
+    })
   }
 
   async function runAction(action: () => Promise<void>) {
@@ -375,6 +428,24 @@ export function LearningWorkspace({
     })
   }
 
+  function beginScheduledReview(review: LearningSession) {
+    void runAction(async () => {
+      const result = await backend.startSession({
+        reviewSessionId: review.id,
+        sourceType: review.sourceType,
+        sourceId: review.sourceId,
+        sourceTitle: review.sourceTitle,
+        methodId: review.methodId,
+        methodVersion: review.methodVersion,
+        goal: review.goal,
+        durationMinutes: review.durationMinutes,
+        steps: review.steps,
+      })
+      setOverview(result.overview)
+      setTab('practice')
+    })
+  }
+
   function advanceSession(input: {
     response: string
     score: number | null
@@ -403,7 +474,9 @@ export function LearningWorkspace({
       })
       setOverview(result.overview)
       if (!result.overview.activeSession) {
-        setMessage('本次学习已完成，记录已经保存')
+        setMessage(result.session.reviewIntervalDays
+          ? `本次学习已完成，系统将在 ${result.session.reviewIntervalDays} 天后安排复习`
+          : '本次学习已完成，记录已经保存')
         setTab('today')
       }
     })
@@ -428,8 +501,9 @@ export function LearningWorkspace({
     [availableMethods],
   )
   const activeSession = overview?.activeSession ?? null
+  const dueLearningReviews = overview?.dueReviews ?? []
   const stats = overview?.stats
-  const totalTodayItems = dueCount + (activeSession ? 1 : 0)
+  const totalTodayItems = dueCount + dueLearningReviews.length + (activeSession ? 1 : 0)
 
   return (
     <div className="learning-workspace">
@@ -451,7 +525,7 @@ export function LearningWorkspace({
               <p>
                 {activeSession
                   ? `${activeSession.sourceTitle} · ${activeSession.currentStep + 1}/${activeSession.steps.length}`
-                  : `${dueCount} 项到期 · ${upcomingCount} 项即将复习 · 本周已完成 ${stats?.completedSessions ?? 0} 次`}
+                  : `${dueLearningReviews.length + dueCount} 项到期 · ${upcomingCount} 项即将复习 · 本周已完成 ${stats?.completedSessions ?? 0} 次`}
               </p>
             </div>
             <NativeButton
@@ -459,12 +533,21 @@ export function LearningWorkspace({
               type="button"
               onClick={() => {
                 if (activeSession) setTab('practice')
+                else if (dueLearningReviews[0]) beginScheduledReview(dueLearningReviews[0])
                 else if (dueCount) onBeginDueReview()
                 else setTab('practice')
               }}
             >
               <Play size={18} fill="currentColor" />
-              <span>{activeSession ? '继续学习' : dueCount ? `开始复习 ${dueCount} 项` : '开始 15 分钟'}</span>
+              <span>
+                {activeSession
+                  ? '继续学习'
+                  : dueLearningReviews.length
+                    ? `复习：${dueLearningReviews[0].sourceTitle}`
+                    : dueCount
+                      ? `开始复习 ${dueCount} 项`
+                      : '开始 15 分钟'}
+              </span>
             </NativeButton>
           </section>
 
@@ -473,6 +556,29 @@ export function LearningWorkspace({
             <article><Target size={19} /><span><small>近七日表现</small><strong>{stats?.averageScore ?? 0}%</strong></span></article>
             <article><Brain size={19} /><span><small>提示使用</small><strong>{stats?.hintRate ?? 0}%</strong></span></article>
           </section>
+
+          {dueLearningReviews.length ? (
+            <section className="learning-scheduled-reviews" aria-label="到期学习复习">
+              <header>
+                <div><CalendarClock size={20} /><span><strong>学习复习</strong><small>根据上次表现安排在接近遗忘时重新练习</small></span></div>
+                <small>{dueLearningReviews.length} 项到期</small>
+              </header>
+              <div>
+                {dueLearningReviews.map((review) => (
+                  <article key={review.id}>
+                    <span>
+                      <strong>{review.sourceTitle}</strong>
+                      <small>{availableMethods.find((method) => method.id === review.methodId)?.name ?? review.methodId} · 上次间隔 {review.reviewIntervalDays ?? 1} 天</small>
+                    </span>
+                    <NativeButton className="native-action-button" type="button" disabled={busy} onClick={() => beginScheduledReview(review)}>
+                      <Play size={15} fill="currentColor" />
+                      <span>开始复习</span>
+                    </NativeButton>
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : null}
 
           {reviewContent}
         </div>
@@ -585,22 +691,50 @@ export function LearningWorkspace({
       {tab === 'methods' ? (
         <div className="learning-method-library">
           <header>
-            <span className="eyebrow">方法库</span>
-            <h2>方法不是目的，解决学习问题才是</h2>
-            <p>每种方法都由通用学习动作组合而成，可以持续扩展而不增加新的业务页面。</p>
+            <div>
+              <span className="eyebrow">方法库</span>
+              <h2>方法不是目的，解决学习问题才是</h2>
+              <p>每种方法都由通用学习动作组合而成，可以持续扩展而不增加新的业务页面。</p>
+            </div>
+            <NativeButton className="native-action-button primary" type="button" onClick={() => setMethodEditor({ template: null })}>
+              <Plus size={16} />
+              <span>创建方法</span>
+            </NativeButton>
           </header>
+          {methodEditor ? (
+            <LearningMethodEditor
+              key={methodEditor.template?.id ?? 'new'}
+              template={methodEditor.template}
+              busy={busy}
+              onCancel={() => setMethodEditor(null)}
+              onSave={saveCustomMethod}
+            />
+          ) : null}
           {methodsByCategory.map((group) => (
             <section key={group.category}>
               <div className="learning-method-section-title"><strong>{group.label}</strong><small>{group.methods.length} 种方法</small></div>
               <div className="learning-method-grid">
-                {group.methods.map((method) => (
-                  <LearningMethodCard
-                    method={method}
-                    selected={method.id === selectedMethod.id}
-                    onUse={() => chooseMethod(method)}
-                    key={method.id}
-                  />
-                ))}
+                {group.methods.map((method) => {
+                  const template = customTemplateByMethodId.get(method.id)
+                  return (
+                    <LearningMethodCard
+                      method={method}
+                      selected={method.id === selectedMethod.id}
+                      onUse={() => chooseMethod(method)}
+                      actions={template ? (
+                        <>
+                          <NativeButton className="native-icon-action" type="button" title="编辑方法" onClick={() => setMethodEditor({ template })}><Pencil size={15} /></NativeButton>
+                          <NativeButton className="native-icon-action" type="button" title="复制方法" onClick={() => copyCustomMethod(template)}><Copy size={15} /></NativeButton>
+                          <NativeButton className="native-icon-action danger" type="button" title={pendingDeleteTemplateId === template.id ? '确认删除方法' : '删除方法'} onClick={() => deleteCustomMethod(template)}>
+                            <Trash2 size={15} />
+                            {pendingDeleteTemplateId === template.id ? <span>确认</span> : null}
+                          </NativeButton>
+                        </>
+                      ) : undefined}
+                      key={method.id}
+                    />
+                  )
+                })}
               </div>
             </section>
           ))}

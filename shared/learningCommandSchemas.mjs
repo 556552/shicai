@@ -60,6 +60,9 @@ function validateStartLearningSession(payload) {
     sourceId: source.sourceId === undefined || source.sourceId === null || `${source.sourceId}`.trim() === ''
       ? null
       : positiveInteger(source.sourceId, '学习来源 ID'),
+    reviewSessionId: source.reviewSessionId === undefined || source.reviewSessionId === null || `${source.reviewSessionId}`.trim() === ''
+      ? null
+      : positiveInteger(source.reviewSessionId, '复习来源会话 ID'),
     sourceTitle: requiredString(source.sourceTitle, '学习内容', 240),
     goal: allowedValue(source.goal, LEARNING_GOALS, '学习目标', 'understand'),
     durationMinutes: boundedInteger(source.durationMinutes, '学习时长', 1, 240, 15),

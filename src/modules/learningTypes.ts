@@ -66,6 +66,9 @@ export type LearningSession = {
   steps: LearningStep[]
   startedAt: string | null
   completedAt: string | null
+  nextReviewAt: string | null
+  reviewIntervalDays: number | null
+  reviewedBySessionId: number | null
   createdAt: string | null
   updatedAt: string | null
 }
@@ -82,11 +85,13 @@ export type LearningStats = {
 
 export type LearningOverview = {
   activeSession: LearningSession | null
+  dueReviews: LearningSession[]
   recentSessions: LearningSession[]
   stats: LearningStats
 }
 
 export type StartLearningSessionPayload = LearningStartSource & {
+  reviewSessionId?: number | null
   methodId: string
   methodVersion: number
   goal: LearningGoal

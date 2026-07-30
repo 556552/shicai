@@ -23,6 +23,13 @@ function learningSessionFromRow(row) {
     steps: parseJson(row.steps_json, []),
     startedAt: row.started_at ?? null,
     completedAt: row.completed_at ?? null,
+    nextReviewAt: row.next_review_at ?? null,
+    reviewIntervalDays: row.review_interval_days === null || row.review_interval_days === undefined
+      ? null
+      : Number(row.review_interval_days),
+    reviewedBySessionId: row.reviewed_by_session_id === null || row.reviewed_by_session_id === undefined
+      ? null
+      : Number(row.reviewed_by_session_id),
     createdAt: row.created_at ?? null,
     updatedAt: row.updated_at ?? null,
   }
@@ -32,7 +39,8 @@ async function loadLearningSession(conn, sessionId) {
   const [rows] = await conn.execute(
     `SELECT id, method_id, method_version, source_type, source_id, source_title,
        goal, duration_minutes, status, current_step, steps_json,
-       started_at, completed_at, created_at, updated_at
+       started_at, completed_at, next_review_at, review_interval_days,
+       reviewed_by_session_id, created_at, updated_at
      FROM learning_sessions
      WHERE id = ?
      LIMIT 1`,
@@ -51,6 +59,19 @@ async function loadLearningOverview(conn) {
      LIMIT 30`,
   )
   const sessions = sessionRows.map(learningSessionFromRow)
+  const [dueRows] = await conn.query(
+    `SELECT id, method_id, method_version, source_type, source_id, source_title,
+       goal, duration_minutes, status, current_step, steps_json,
+       started_at, completed_at, next_review_at, review_interval_days,
+       reviewed_by_session_id, created_at, updated_at
+     FROM learning_sessions
+     WHERE status = 'completed'
+       AND next_review_at IS NOT NULL
+       AND next_review_at <= CURRENT_TIMESTAMP
+       AND reviewed_by_session_id IS NULL
+     ORDER BY next_review_at, id
+     LIMIT 20`,
+  )
   const [attemptRows] = await conn.query(
     `SELECT score, confidence, used_hint, error_type, duration_ms, created_at
      FROM learning_attempts
@@ -76,13 +97,20 @@ async function loadLearningOverview(conn) {
     if (errorType) errorCounts.set(errorType, (errorCounts.get(errorType) ?? 0) + 1)
   }
   const todayKey = new Date().toISOString().slice(0, 10)
-  const todaySessions = sessions.filter((session) => `${session.startedAt ?? session.createdAt ?? ''}`.slice(0, 10) === todayKey)
+  const todayAttemptMs = recentAttempts
+    .filter((attempt) => `${attempt.created_at ?? ''}`.slice(0, 10) === todayKey)
+    .reduce((sum, attempt) => sum + Number(attempt.duration_ms ?? 0), 0)
+  const recentSessions = sessions.filter((session) => {
+    const timestamp = new Date(session.completedAt ?? session.startedAt ?? session.createdAt ?? 0).getTime()
+    return Number.isFinite(timestamp) && timestamp >= sevenDaysAgo
+  })
   return {
     activeSession: sessions.find((session) => session.status === 'active') ?? null,
+    dueReviews: dueRows.map(learningSessionFromRow),
     recentSessions: sessions.filter((session) => session.status !== 'active').slice(0, 8),
     stats: {
-      todayMinutes: todaySessions.reduce((sum, session) => sum + session.durationMinutes, 0),
-      completedSessions: sessions.filter((session) => session.status === 'completed').length,
+      todayMinutes: Math.round(todayAttemptMs / 60_000),
+      completedSessions: recentSessions.filter((session) => session.status === 'completed').length,
       attemptCount: recentAttempts.length,
       averageScore: Math.round(averageScore * 100),
       confidenceGap: Math.round(confidenceGap * 100),
@@ -131,7 +159,19 @@ export function createLearningRepository(ctx) {
               JSON.stringify(payload.steps),
             ],
           )
-          const session = await loadLearningSession(conn, Number(result.insertId))
+          const sessionId = Number(result.insertId)
+          if (payload.reviewSessionId) {
+            const [reviewResult] = await conn.execute(
+              `UPDATE learning_sessions
+               SET reviewed_by_session_id = ?
+               WHERE id = ?
+                 AND status = 'completed'
+                 AND reviewed_by_session_id IS NULL`,
+              [sessionId, payload.reviewSessionId],
+            )
+            if (!Number(reviewResult.affectedRows ?? 0)) throw new Error('这项复习已经完成或不存在')
+          }
+          const session = await loadLearningSession(conn, sessionId)
           await conn.commit()
           return { session, overview: await loadLearningOverview(conn) }
         } catch (error) {
@@ -178,6 +218,33 @@ export function createLearningRepository(ctx) {
              WHERE id = ?`,
             [payload.nextStep, payload.completed ? 'completed' : 'active', payload.completed ? 1 : 0, session.id],
           )
+          if (payload.completed) {
+            const [performanceRows] = await conn.execute(
+              `SELECT AVG(score) AS average_score,
+                 AVG(ABS(confidence / 4.0 - score)) AS confidence_gap
+               FROM learning_attempts
+               WHERE session_id = ? AND score IS NOT NULL`,
+              [session.id],
+            )
+            const averageScore = Number(performanceRows[0]?.average_score)
+            const confidenceGap = Number(performanceRows[0]?.confidence_gap)
+            const intervalDays = !Number.isFinite(averageScore)
+              ? 2
+              : averageScore >= 0.9 && confidenceGap <= 0.2
+                ? 14
+                : averageScore >= 0.8
+                  ? 7
+                  : averageScore >= 0.6
+                    ? 3
+                    : 1
+            await conn.execute(
+              `UPDATE learning_sessions
+               SET review_interval_days = ?,
+                   next_review_at = DATE_ADD(CURRENT_TIMESTAMP, INTERVAL ? DAY)
+               WHERE id = ?`,
+              [intervalDays, intervalDays, session.id],
+            )
+          }
           const updated = await loadLearningSession(conn, session.id)
           await conn.commit()
           return { session: updated, overview: await loadLearningOverview(conn) }

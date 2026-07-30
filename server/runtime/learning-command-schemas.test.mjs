@@ -8,6 +8,7 @@ test('learning session commands normalize the portable method contract', () => {
     methodVersion: 1,
     sourceType: 'material',
     sourceId: 12,
+    reviewSessionId: 8,
     sourceTitle: '测试概念',
     goal: 'understand',
     durationMinutes: 20,
@@ -16,6 +17,7 @@ test('learning session commands normalize the portable method contract', () => {
     ],
   })
   assert.equal(payload.sourceId, 12)
+  assert.equal(payload.reviewSessionId, 8)
   assert.equal(payload.steps[0].action, 'explain')
   assert.throws(
     () => validateCommandPayload('start_learning_session', { ...payload, steps: [] }),

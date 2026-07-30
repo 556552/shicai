@@ -279,6 +279,14 @@ export function createAccessRepository(ctx) {
           [source.template_type, name, source.description ?? null, source.config_json, source.source_group_id ?? null],
         )
         const copiedId = Number(result.insertId)
+        if (source.template_type === 'learning') {
+          const copiedConfig = parseJsonObject(source.config_json)
+          copiedConfig.id = `${copiedConfig.id || 'custom'}-copy-${copiedId}`
+          await conn.execute(
+            'UPDATE config_templates SET config_json = ? WHERE id = ?',
+            [JSON.stringify(copiedConfig), copiedId],
+          )
+        }
         const after = await loadObjectVersionSnapshot(conn, 'config_template', copiedId)
         await writeDataVersion(conn, 'config_template', copiedId, 'copy_config_template', null, after, null, actorLabel(req, payload), {
           sourceDevice: sourceDeviceLabel(req, payload),

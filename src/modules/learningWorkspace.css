@@ -33,6 +33,7 @@
 .learning-practice-builder,
 .learning-session,
 .learning-method-card,
+.learning-scheduled-reviews,
 .learning-weak-errors {
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
@@ -103,6 +104,55 @@
 .learning-today-summary strong,
 .learning-progress-hero strong {
   color: var(--apple-text);
+}
+
+.learning-scheduled-reviews {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.learning-scheduled-reviews > header,
+.learning-scheduled-reviews > header > div,
+.learning-scheduled-reviews article,
+.learning-scheduled-reviews article > span {
+  display: flex;
+  align-items: center;
+}
+
+.learning-scheduled-reviews > header,
+.learning-scheduled-reviews article {
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.learning-scheduled-reviews > header > div {
+  gap: 9px;
+  color: var(--semantic-module-memory);
+}
+
+.learning-scheduled-reviews > header span,
+.learning-scheduled-reviews article > span {
+  min-width: 0;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.learning-scheduled-reviews > header small,
+.learning-scheduled-reviews article small {
+  color: var(--apple-text-secondary);
+}
+
+.learning-scheduled-reviews > div {
+  display: grid;
+  gap: 8px;
+}
+
+.learning-scheduled-reviews article {
+  padding: 11px 12px;
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
 }
 
 .learning-practice-builder {
@@ -230,6 +280,20 @@
   align-content: start;
   gap: 9px;
   padding: 16px;
+}
+
+.learning-method-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--apple-separator);
+}
+
+.learning-method-card-actions .native-icon-action {
+  width: auto;
+  min-width: 32px;
+  padding: 0 8px;
 }
 
 .learning-method-card.selected {
@@ -405,8 +469,98 @@
 }
 
 .learning-method-library > header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
   max-width: 760px;
   padding: 10px 0;
+}
+
+.learning-method-editor {
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+}
+
+.learning-method-editor > header,
+.learning-method-editor > footer,
+.learning-method-editor-steps > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.learning-method-editor h3 {
+  margin: 4px 0;
+  color: var(--apple-text);
+  font-size: var(--apple-type-title-2);
+}
+
+.learning-method-editor p {
+  margin: 0;
+  color: var(--apple-text-secondary);
+}
+
+.learning-method-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.learning-method-editor-field {
+  display: grid;
+  gap: 6px;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-subheadline);
+}
+
+.learning-method-editor-steps {
+  display: grid;
+  gap: 10px;
+}
+
+.learning-method-editor-steps > header small {
+  color: var(--apple-text-secondary);
+}
+
+.learning-method-editor-steps article {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
+}
+
+.learning-method-editor-steps article > span {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--semantic-module-memory);
+  background: var(--semantic-module-memory-soft);
+  font-weight: 700;
+}
+
+.learning-method-editor-steps article > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 0.45fr);
+  gap: 10px;
+}
+
+.learning-method-editor-prompt {
+  grid-column: 1 / -1;
+}
+
+.learning-method-editor > footer {
+  justify-content: flex-end;
 }
 
 @media (max-width: 760px) {
@@ -438,6 +592,20 @@
 
   .learning-method-preview {
     grid-template-columns: auto 1fr;
+  }
+
+  .learning-method-library > header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .learning-method-editor-grid,
+  .learning-method-editor-steps article > div {
+    grid-template-columns: 1fr;
+  }
+
+  .learning-method-editor-prompt {
+    grid-column: auto;
   }
 
   .learning-method-preview ol {
