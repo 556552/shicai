@@ -1,135 +1,41 @@
+#[cfg(desktop)]
+use tauri::Manager;
+
 pub(crate) fn run() {
-    let builder = tauri::Builder::default().plugin(tauri_plugin_shell::init());
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }));
+    let builder = builder.plugin(tauri_plugin_shell::init());
+    let builder = builder.plugin(tauri_plugin_notification::init());
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_window_state::Builder::default().build());
 
     builder
         .setup(|app| {
-            if cfg!(debug_assertions) {
-                app.handle().plugin(
-                    tauri_plugin_log::Builder::default()
-                        .level(log::LevelFilter::Info)
-                        .build(),
-                )?;
-            }
+            app.handle().plugin(
+                tauri_plugin_log::Builder::default()
+                    .level(log::LevelFilter::Info)
+                    .max_file_size(5_000_000)
+                    .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(3))
+                    .build(),
+            )?;
             #[cfg(desktop)]
             crate::desktop_menu::install(app)?;
             #[cfg(desktop)]
             crate::desktop_feedback::install(app);
-            crate::desktop_service::start(app)?;
-            crate::import_commands::start_import_queue(app.handle().clone());
+            crate::desktop_service::start(app)
+                .map_err(|error| std::io::Error::other(error.to_string()))?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             crate::desktop_service::local_service_status,
-            crate::app_commands::load_app_data,
-            crate::global_search::global_search,
-            crate::config_templates::load_config_templates,
-            crate::config_templates::save_config_template,
-            crate::config_templates::copy_config_template,
-            crate::config_templates::delete_config_template,
-            crate::config_templates::apply_config_template,
-            crate::import_commands::check_import_capacity,
-            crate::import_commands::list_import_sessions,
-            crate::import_commands::load_import_session_detail,
-            crate::import_commands::create_import_session,
-            crate::import_commands::stage_import_item_asset,
-            crate::import_commands::get_import_item_asset,
-            crate::import_commands::cleanup_import_session_staging,
-            crate::import_commands::cleanup_import_sessions,
-            crate::import_commands::enqueue_import_session,
-            crate::import_commands::update_import_session_priority,
-            crate::import_commands::pause_import_session,
-            crate::import_commands::cancel_import_session,
-            crate::import_commands::retry_failed_import_items,
-            crate::import_commands::retry_import_item,
-            crate::import_commands::commit_import_session,
-            crate::import_commands::upsert_import_items,
-            crate::import_commands::update_import_session,
-            crate::import_commands::update_import_items,
-            crate::import_commands::rollback_import_session,
-            crate::tag_commands::load_tag_center,
-            crate::tag_commands::load_tag_suggestions,
-            crate::tag_commands::rename_tag,
-            crate::tag_commands::merge_tags,
-            crate::tag_commands::delete_tag,
-            crate::tag_commands::update_tag_meta,
-            crate::tag_commands::cleanup_unused_tags,
-            crate::tag_commands::list_auto_tag_rules,
-            crate::tag_commands::save_auto_tag_rule,
-            crate::tag_commands::delete_auto_tag_rule,
-            crate::tag_commands::apply_auto_tag_rules,
-            crate::history_commands::load_history,
-            crate::history_commands::load_history_page,
-            crate::material_commands::load_material_page,
-            crate::material_commands::load_material_versions,
-            crate::background_commands::list_background_assets,
-            crate::background_commands::pick_background_asset,
-            crate::background_commands::upload_background_asset,
-            crate::background_commands::update_background_asset,
-            crate::background_commands::delete_background_asset,
-            crate::system_commands::initialize_database,
-            crate::system_commands::test_connection,
-            crate::system_commands::save_app_settings,
-            crate::material_commands::create_group,
-            crate::material_commands::create_material_category,
-            crate::material_commands::rename_material_category,
-            crate::material_commands::move_material_category,
-            crate::material_commands::delete_material_category,
-            crate::material_commands::assign_groups_to_category,
-            crate::material_commands::copy_group,
-            crate::material_commands::rename_group,
-            crate::material_commands::save_group_display_config,
-            crate::material_commands::archive_group,
-            crate::material_commands::merge_groups,
-            crate::material_commands::record_display_observation,
-            crate::material_commands::delete_group,
-            crate::quote_commands::create_quote_group,
-            crate::quote_commands::rename_quote_group,
-            crate::quote_commands::delete_quote_group,
-            crate::quote_commands::add_quotes,
-            crate::quote_commands::update_quote,
-            crate::quote_commands::record_quote_click,
-            crate::quote_commands::delete_quote,
-            crate::random_commands::load_items_for_groups,
-            crate::random_commands::generate_random_selection,
-            crate::random_commands::load_random_stats,
-            crate::random_commands::clear_random_stats,
-            crate::analytics_commands::load_analytics_report,
-            crate::material_commands::add_items,
-            crate::material_commands::add_complex_items,
-            crate::material_commands::get_material_detail,
-            crate::material_commands::restore_material_version,
-            crate::material_commands::update_complex_item,
-            crate::material_commands::update_item,
-            crate::material_commands::update_item_meta,
-            crate::material_commands::delete_item,
-            crate::material_commands::batch_update_items,
-            crate::material_commands::batch_replace_items,
-            crate::material_commands::batch_update_item_weights,
-            crate::material_commands::batch_delete_items,
-            crate::material_commands::move_items,
-            crate::material_commands::move_items_to_new_group,
-            crate::material_commands::clear_group_items,
-            crate::history_commands::save_generation_history,
-            crate::history_commands::save_preset,
-            crate::history_commands::delete_preset,
-            crate::history_commands::load_history_result,
-            crate::history_commands::load_history_detail,
-            crate::history_commands::toggle_history_favorite,
-            crate::memory_commands::backfill_memory_plans,
-            crate::memory_commands::update_memory_review_status,
-            crate::memory_commands::rate_memory_review,
-            crate::memory_commands::undo_last_memory_review,
-            crate::memory_commands::update_memory_plan_note,
-            crate::memory_commands::batch_handle_memory_leeches,
-            crate::memory_commands::adjust_memory_weights,
-            crate::memory_commands::export_memory_reviews,
-            crate::memory_commands::load_memory_timeline,
-            crate::history_commands::delete_history,
-            crate::history_commands::clear_history,
-            crate::backup_commands::create_backup,
-            crate::backup_commands::restore_backup,
+            crate::desktop_service::restart_local_service,
             crate::file_commands::import_text_file,
             crate::file_commands::export_text_file
         ])

@@ -10,8 +10,6 @@ import {
 } from './random'
 import browserMaterialHelpers from '../server/runtime/material-helpers.mjs?raw'
 import browserCoreSource from '../server/runtime/core.mjs?raw'
-import tauriLibSource from '../src-tauri/src/lib.rs?raw'
-import tauriRandomCommandsSource from '../src-tauri/src/random_commands.rs?raw'
 
 describe('random core', () => {
   it('aggregates duplicate unique keys by weight', () => {
@@ -207,8 +205,6 @@ describe('browser random candidate SQL', () => {
     expect(browserMaterialHelpers).toContain('Math.random() * span')
     expect(browserMaterialHelpers).toContain('LIMIT ${limit} OFFSET ${offset}')
     expect(browserMaterialHelpers).not.toContain('ORDER BY RAND')
-    expect(tauriLibSource).toContain('random_candidate_offset')
-    expect(tauriLibSource).not.toContain('ORDER BY RAND')
   })
 
   it('loads random fairness statistics in bounded database batches', () => {
@@ -220,8 +216,6 @@ describe('browser random candidate SQL', () => {
   it('batches large random-stat updates and keeps mixed seed inputs deterministic', () => {
     expect(browserCoreSource).toContain('offset += RANDOM_STATS_BATCH_SIZE')
     expect(browserCoreSource).toContain('missedIds.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)')
-    expect(tauriRandomCommandsSource).toContain('missed_ids.chunks(RANDOM_STATS_BATCH_SIZE)')
-    expect(tauriLibSource).toContain('let ids = unique_ids(group_ids.into_iter().collect())')
-    expect(tauriRandomCommandsSource).not.toContain('for item_id in candidate_ids.iter().filter')
+    expect(browserCoreSource).not.toContain('for (const itemId of candidateIds.filter')
   })
 })

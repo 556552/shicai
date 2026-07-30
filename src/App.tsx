@@ -99,6 +99,10 @@ import type { SystemSettingsLevel } from './modules/systemSettingsDialog'
 import { DeferredDialogLoading } from './modules/deferredDialogLoading'
 import type { MaterialDetailMode } from './modules/materialDetailDialog'
 import { createMaterialSectionRandomActions } from './modules/materialSectionRandomActions'
+import {
+  requestSystemNotificationPermission,
+  showSystemNotification,
+} from './modules/desktopNotifications'
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
 import { useQuoteSpotlightController } from './modules/useQuoteSpotlightController'
 import { useBackgroundLibrary } from './modules/useBackgroundLibrary'
@@ -1331,9 +1335,7 @@ function App() {
     if (readLocalStorageItem(MEMORY_NOTICE_KEY) === summary.notificationDate) return
     writeLocalStorageItem(MEMORY_NOTICE_KEY, summary.notificationDate)
     const timer = window.setTimeout(() => setNotice(summary.notificationText), 0)
-    if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification('蓍蔡复习提醒', { body: summary.notificationText })
-    }
+    void showSystemNotification('蓍蔡复习提醒', summary.notificationText)
     return () => window.clearTimeout(timer)
   }, [data?.memory.summary])
   useEffect(() => {
@@ -1344,7 +1346,7 @@ function App() {
     return () => window.clearInterval(timer)
   }, [accessState, data?.status.ok, loadDataForGroup, selectedGroupId])
   useEffect(() => {
-    if (!browserMode || accessState !== 'unlocked') return
+    if (accessState !== 'unlocked') return
     const timer = window.setTimeout(() => {
       loadOpsStatusFromBrowser<ServerOpsStatus>()
         .then(async (status) => {
@@ -1360,7 +1362,7 @@ function App() {
         .catch(() => undefined)
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [accessState, browserMode, data?.status.ok, opsBackend])
+  }, [accessState, data?.status.ok, opsBackend])
   useEffect(() => {
     const hasConfirmDialog = Boolean(
       pendingDeleteGroup || pendingBatchDeleteIds.length || pendingClearGroup || confirmAction,
@@ -2441,19 +2443,15 @@ function App() {
     })
   }
   async function refreshOpsStatus() {
-    if (!browserMode) {
-      setNotice('桌面模式不需要服务器运维状态')
-      return
-    }
     await runAction(async () => {
       const status = await loadOpsStatusFromBrowser<ServerOpsStatus>()
       setOpsStatus(status)
       await loadGovernanceData()
-      setNotice(status.ok ? '服务器状态正常' : '服务器状态需要检查')
+      setNotice(status.ok ? '数据服务状态正常' : '数据服务状态需要检查')
     })
   }
   async function loadGovernanceData() {
-    if (!browserMode || !statusOk) return
+    if (!statusOk) return
     const [recycleEntries, operations] = await Promise.all([
       opsBackend.loadRecycleBin(160),
       opsBackend.loadOperationJournal(100),
@@ -2462,10 +2460,10 @@ function App() {
     setOperationJournal(operations)
   }
   const filterOperationJournal = useCallback(async (query: OperationJournalQuery) => {
-    if (!browserMode || !statusOk) return
+    if (!statusOk) return
     const operations = await opsBackend.loadOperationJournal(query)
     setOperationJournal(operations)
-  }, [browserMode, opsBackend, statusOk])
+  }, [opsBackend, statusOk])
   async function refreshGovernanceData() {
     await runAction(async () => {
       await loadGovernanceData()
@@ -2697,10 +2695,6 @@ function App() {
     })
   }
   async function restoreRecycleEntry(entry: RecycleEntry) {
-    if (!browserMode) {
-      setNotice('回收站恢复当前用于浏览器服务器模式')
-      return
-    }
     await runAction(async () => {
       const result = await opsBackend.restoreRecycleEntry(entry.targetType, entry.targetId, selectedGroupId)
       applyData(result.data)
@@ -2709,10 +2703,6 @@ function App() {
     })
   }
   async function undoOperationEntry(entry: OperationJournalEntry) {
-    if (!browserMode) {
-      setNotice('操作撤销当前用于浏览器服务器模式')
-      return
-    }
     await runAction(async () => {
       const result = await opsBackend.undoOperation(entry.id, selectedGroupId)
       applyData(result.data)
@@ -2721,10 +2711,6 @@ function App() {
     })
   }
   async function runMediaConsistencyCheck() {
-    if (!browserMode) {
-      setNotice('媒体巡检当前用于浏览器服务器模式')
-      return
-    }
     await runAction(async () => {
       const report = await opsBackend.runMediaConsistencyCheck()
       setMediaConsistencyReport(report)
@@ -2735,10 +2721,6 @@ function App() {
   }
 
   async function runDataDiagnostics() {
-    if (!browserMode) {
-      setNotice('数据体检当前用于浏览器服务器模式')
-      return
-    }
     await runAction(async () => {
       const report = await opsBackend.loadDataDiagnostics(60)
       setDataDiagnostics(report)
@@ -2747,10 +2729,6 @@ function App() {
   }
 
   async function exportDiagnosticBundle() {
-    if (!browserMode) {
-      setNotice('诊断包当前用于浏览器服务器模式')
-      return
-    }
     await runAction(async () => {
       const exported = await opsBackend.exportDiagnosticBundle()
       const exportedName = downloadTextFileFromBrowser(exported.fileName, exported.content)
@@ -5209,15 +5187,8 @@ function App() {
     })
   }
   async function requestMemoryNotificationPermission() {
-    if (!('Notification' in window)) {
-      setNotice('当前浏览器不支持系统通知')
-      return
-    }
-    const permission =
-      Notification.permission === 'default'
-        ? await Notification.requestPermission()
-        : Notification.permission
-    setNotice(permission === 'granted' ? '已开启浏览器复习通知' : '浏览器通知未授权')
+    const granted = await requestSystemNotificationPermission()
+    setNotice(granted ? '已开启系统复习通知' : '系统通知未授权或不可用')
   }
   async function installPwa() {
     if (!pwaPrompt) {

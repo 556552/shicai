@@ -28,14 +28,7 @@
       }
     ],
     "security": {
-      "assetProtocol": {
-        "enable": true,
-        "scope": [
-          "$APPCONFIG/uploads/materials/**",
-          "$APPCONFIG/uploads/backgrounds/**"
-        ]
-      },
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost http://127.0.0.1:*; img-src 'self' data: blob: asset: https: http://asset.localhost http://127.0.0.1:*; media-src 'self' data: blob: asset: https: http://asset.localhost http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost http://127.0.0.1:*; img-src 'self' data: blob: https: http://127.0.0.1:*; media-src 'self' data: blob: https: http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
     }
   },
   "bundle": {

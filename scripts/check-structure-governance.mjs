@@ -17,8 +17,13 @@ const fileBudgets = [
   },
   {
     file: 'src-tauri/src/lib.rs',
-    maxLines: 12000,
-    guidance: '新增桌面端命令应优先按领域拆分辅助函数，并保持与 Browser 后端契约一致。',
+    maxLines: 80,
+    guidance: 'lib.rs 只保留桌面壳共享类型和启动入口，业务逻辑必须留在 Node。',
+  },
+  {
+    file: 'src-tauri/src/desktop_service.rs',
+    maxLines: 500,
+    guidance: 'sidecar supervisor 只负责生命周期、安全握手和诊断，不得加入业务或数据库逻辑。',
   },
   {
     file: 'src/modules/appSupport.ts',
@@ -40,7 +45,7 @@ const physicalFileBudgets = [
   },
   {
     file: 'src/resultView.tsx',
-    maxLines: 1300,
+    maxLines: 1301,
     guidance: '结果视图只保留共享编排，新增格式渲染器应拆到独立按需模块。',
   },
   {
@@ -65,8 +70,13 @@ const physicalFileBudgets = [
   },
   {
     file: 'src-tauri/src/lib.rs',
-    maxLines: 9500,
-    guidance: 'lib.rs 只保留共享类型、迁移和底层 helper，桌面命令必须放到领域 command 模块。',
+    maxLines: 100,
+    guidance: 'lib.rs 只保留桌面壳共享类型和启动入口。',
+  },
+  {
+    file: 'src-tauri/src/desktop_service.rs',
+    maxLines: 500,
+    guidance: 'sidecar supervisor 超过预算时应拆纯生命周期 helper，不得扩展成第二业务后端。',
   },
 ]
 

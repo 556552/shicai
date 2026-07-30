@@ -1,8 +1,14 @@
 # 蓍蔡（shī cài）
 
-一个开箱即用的本地桌面工具（Tauri + React）。保存任意字符串素材，例如 `1`、`1.2`、`1.3.1`、`第一`、`第三点一`、`first`、`second`，再按指定数量随机生成结果。
+一个开箱即用的本地桌面工具（Tauri + React + Node）。保存任意字符串素材，例如 `1`、`1.2`、`1.3.1`、`第一`、`第三点一`、`first`、`second`，再按指定数量随机生成结果。
 
 首次启动零配置：数据默认保存在内置 SQLite 文件中，无需安装或连接任何数据库。需要多设备共享或云部署时，可在系统设置中切换到 MySQL 服务模式（见「数据存储」）。
+
+## 运行架构
+
+Node 是桌面、浏览器、局域网和云端共用的唯一业务实现源，负责数据库、迁移、业务规则、后台任务和 HTTP API。Rust 只负责桌面系统能力：窗口与菜单、单实例、文件对话框、原生通知、持久日志，以及内置 Node 服务的安全握手和异常恢复。新增业务功能不需要在 Rust 中再实现一遍。
+
+桌面端的 Node 服务只监听 `127.0.0.1`，端口由操作系统原子分配；Rust 使用每次启动随机生成的密钥验证服务身份。服务异常退出时会限流重启，桌面主进程退出后 Node 也会主动结束。
 
 ## 已实现功能
 
@@ -89,7 +95,7 @@ npm run mobile
 http://192.168.x.x:4174
 ```
 
-在 iPhone Safari 打开这个地址即可使用。此模式会使用 `server-data/mysql-config.json` 保存手机服务的 MySQL 配置，默认仍连接 `random_token_studio` 数据库。
+在 iPhone Safari 打开这个地址即可使用。此模式默认使用 `server-data/random-token-studio.sqlite3`；切换 MySQL 后，连接配置统一保存在 `server-data/database-config.json`。
 
 局域网 IP 的普通 HTTP 模式用于直接访问，不具备浏览器要求的 PWA 安全上下文。需要安装到主屏幕并使用离线缓存时，请通过配置真实域名的 Caddy HTTPS 入口访问；页面只会在 HTTPS 或 localhost 下注册 Service Worker。
 

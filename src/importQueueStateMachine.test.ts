@@ -5,7 +5,6 @@ import appSource from './App.tsx?raw'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
 import importQueueSource from '../server/runtime/import-queue.mjs?raw'
 import importStagingSource from '../server/runtime/import-staging.mjs?raw'
-import tauriImportCommands from '../src-tauri/src/import_commands.rs?raw'
 import commandMetadata from '../shared/commandMetadata.mjs?raw'
 
 describe('import queue state machine', () => {
@@ -83,7 +82,7 @@ describe('import queue state machine', () => {
     expect(calls[2]?.sql).toContain("'auto_recover_known_failure'")
   })
 
-  it('keeps queued counts separate and guards both backend implementations', () => {
+  it('keeps queued counts separate and guards the Node implementation', () => {
     expect(appSource).toContain('queuedCount = drafts.length')
     expect(appSource).not.toContain('savedCount = drafts.length')
     expect(appSource).not.toContain('safeUpdateImportSession(activeImportSession')
@@ -92,9 +91,6 @@ describe('import queue state machine', () => {
     expect(browserImportsRepository).toContain('导入图片暂存不完整')
     expect(browserImportsRepository).toContain("WHERE id = ? AND status = ?")
     expect(browserImportsRepository).toContain('GREATEST(uploaded_count, ?)')
-    expect(tauriImportCommands).toContain("status = 'failed'")
-    expect(tauriImportCommands).toContain('无法完成空导入任务')
-    expect(tauriImportCommands).toContain('GREATEST(uploaded_count, :uploaded_count)')
   })
 
   it('retries only idempotent import preparation commands after network failures', () => {
@@ -111,8 +107,6 @@ describe('import queue state machine', () => {
     expect(importStagingSource).toContain("status NOT IN ('completed', 'rolled_back')")
     expect(importStagingSource).toContain('!protectedSessionDirs.has(entry.name)')
     expect(importStagingSource).toContain("const status = processableCount > 0 ? 'queued'")
-    expect(tauriImportCommands).toContain('cleanup_new_paths')
-    expect(tauriImportCommands).toContain('不能继续追加图片')
   })
 
   it('marks completed imports as synchronized only after a successful refresh', () => {
@@ -133,59 +127,44 @@ describe('import queue state machine', () => {
     const transactionIndex = browserImportsRepository.indexOf('await conn.beginTransaction()', leaseCheckIndex)
     expect(leaseCheckIndex).toBeGreaterThan(-1)
     expect(transactionIndex).toBeGreaterThan(leaseCheckIndex)
-
-    const nativeCommitSection = tauriImportCommands.slice(
-      tauriImportCommands.indexOf('pub(crate) fn commit_import_session'),
-      tauriImportCommands.indexOf('fn recover_stale_import_sessions'),
-    )
-    expect(nativeCommitSection).toContain('heartbeat_import_lease')
-    expect(nativeCommitSection).toContain('locked_by = :lease_guard')
-    expect(nativeCommitSection).toContain('导入保存只能由后台队列执行')
-    expect(tauriImportCommands).toContain("status = 'running' AND locked_by = :worker_id")
-    expect(tauriImportCommands).toContain('IMPORT_QUEUE_WORKER_ID')
-    expect(tauriImportCommands).toContain('无法校验导入队列执行权')
   })
 
-  it('keeps native session creation idempotent and validates staged files before enqueue', () => {
-    const createSection = tauriImportCommands.slice(
-      tauriImportCommands.indexOf('pub(crate) fn create_import_session'),
-      tauriImportCommands.indexOf('pub(crate) fn get_import_item_asset'),
+  it('keeps session creation idempotent and validates staged files before enqueue', () => {
+    const createSection = browserImportsRepository.slice(
+      browserImportsRepository.indexOf('async create_import_session'),
+      browserImportsRepository.indexOf('async stage_import_item_asset'),
     )
-    const enqueueSection = tauriImportCommands.slice(
-      tauriImportCommands.indexOf('pub(crate) fn enqueue_import_session'),
-      tauriImportCommands.indexOf('pub(crate) fn update_import_session_priority'),
+    const enqueueSection = browserImportsRepository.slice(
+      browserImportsRepository.indexOf('async enqueue_import_session'),
+      browserImportsRepository.indexOf('async update_import_session_priority'),
     )
 
     expect(createSection).toContain('INSERT IGNORE INTO import_sessions')
     expect(createSection).not.toContain('ON DUPLICATE KEY UPDATE')
     expect(createSection).not.toContain('DELETE FROM import_items')
     expect(createSection).toContain('导入任务编号已被不同内容使用')
-    expect(enqueueSection).toContain('"queued" | "running" | "completed"')
-    expect(enqueueSection.match(/"queued" \| "running" \| "completed"/g)?.length).toBeGreaterThanOrEqual(2)
-    expect(enqueueSection).toContain('assert_import_session_ready')
-    expect(tauriImportCommands).toContain('fs::metadata')
-    expect(tauriImportCommands).toContain('导入图片暂存不完整')
+    expect(enqueueSection).toContain("['queued', 'running', 'completed'].includes(current.status)")
+    expect(enqueueSection).toContain('assertImportSessionReady')
+    expect(browserImportsRepository).toContain('assertImportStagingFiles')
+    expect(browserImportsRepository).toContain('导入图片暂存不完整')
   })
 
-  it('wraps native asset staging in a transaction and preserves retry-safe files', () => {
-    const stageSection = tauriImportCommands.slice(0, tauriImportCommands.indexOf('pub(crate) fn check_import_capacity'))
-    expect(stageSection).toContain('START TRANSACTION')
-    expect(stageSection).toContain('ROLLBACK')
-    expect(stageSection).toContain('COMMIT')
-    expect(stageSection).toContain('cleanup_new_paths')
+  it('wraps asset staging in a transaction and preserves retry-safe files', () => {
+    const stageSection = browserImportsRepository.slice(
+      browserImportsRepository.indexOf('async stage_import_item_asset'),
+      browserImportsRepository.indexOf('async get_import_item_asset'),
+    )
+    expect(stageSection).toContain('await conn.beginTransaction()')
+    expect(stageSection).toContain('await conn.rollback()')
+    expect(stageSection).toContain('await conn.commit()')
+    expect(stageSection).toContain('removeImportStagingFiles(writtenPaths)')
     expect(stageSection).toContain('FOR UPDATE')
     expect(stageSection).toContain('导入任务已经进入保存阶段')
   })
 
   it('locks preparation state before retrying item or asset writes', () => {
-    const nativeUpsertStart = tauriImportCommands.indexOf('pub(crate) fn upsert_import_items')
-    const nativeUpsertSection = tauriImportCommands.slice(
-      nativeUpsertStart,
-      tauriImportCommands.indexOf('pub(crate) fn update_import_session', nativeUpsertStart),
-    )
     expect(browserImportsRepository.match(/SELECT status FROM import_sessions WHERE id = \? FOR UPDATE/g)?.length).toBeGreaterThanOrEqual(5)
-    expect(nativeUpsertSection).toContain('SELECT status FROM import_sessions WHERE id = :id FOR UPDATE')
-    expect(nativeUpsertSection).toContain('导入任务已经进入队列')
+    expect(browserImportsRepository).toContain('导入任务已经进入队列')
   })
 
   it('batches browser item upserts below the SQLite variable limit', () => {
@@ -197,30 +176,25 @@ describe('import queue state machine', () => {
   it('keeps failed items out of automatic batches until the user explicitly retries them', () => {
     expect(importQueueSource).toContain("ii.status IN ('draft', 'rendered', 'compressed', 'uploaded')")
     expect(browserImportsRepository).toContain("AND status IN ('draft', 'rendered', 'compressed', 'uploaded')")
-    expect(tauriImportCommands).toContain("AND status IN ('draft', 'rendered', 'compressed', 'uploaded')")
     expect(browserImportsRepository).toContain("['failed', 'paused', 'cancelled'].includes(current.status)")
-    expect(tauriImportCommands).toContain('"failed" | "paused" | "cancelled"')
   })
 
-  it('gives each native process a unique lease and retries only transient executor failures', () => {
-    expect(tauriImportCommands).toContain('format!("tauri-{}-{nonce:x}", std::process::id())')
-    expect(tauriImportCommands).toContain('transient_import_queue_error(error)')
-    expect(tauriImportCommands).toContain('next_retry_at = CASE')
-    expect(tauriImportCommands).toContain('IMPORT_QUEUE_MAX_RETRIES')
-    expect(tauriImportCommands).toContain('locked_by = :worker_id')
+  it('gives each Node process a unique lease and retries only transient executor failures', () => {
+    expect(importQueueSource).toContain('`lan-${importQueueWorkerHost}-${process.pid}`')
+    expect(importQueueSource).toContain('transientImportErrorCodes')
+    expect(importQueueSource).toContain('IMPORT_QUEUE_MAX_RETRIES')
+    expect(importQueueSource).toContain('locked_by = ?')
   })
 
   it('recovers a lease abandoned by the current queue cycle without waiting for the stale timeout', () => {
     expect(shouldRecoverImportWorker('worker-current', 'worker-current')).toBe(true)
     expect(shouldRecoverImportWorker('worker-other', 'worker-current')).toBe(false)
     expect(importQueueSource).toContain('shouldRecoverImportWorker(row.locked_by)')
-    expect(tauriImportCommands).toContain('OR locked_by = :worker_id')
   })
 
   it('claims terminal cleanup before deleting retryable staging files', () => {
     expect(browserImportsRepository).toContain('AND deleted_at IS NULL')
     expect(browserImportsRepository).toContain("AND status IN (${statuses.map(() => '?').join(',')})")
-    expect(tauriImportCommands).toContain('AND deleted_at IS NULL AND status IN ({status_placeholders})')
     expect(browserImportsRepository.indexOf('if (includeStaging) await removeImportSessionStaging')).toBeGreaterThan(
       browserImportsRepository.indexOf('deletedSessionIds = []'),
     )

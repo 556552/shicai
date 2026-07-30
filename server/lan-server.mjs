@@ -17,6 +17,7 @@ import {
   AUTOMATION_POLL_MS,
   HOST,
   IMPORT_QUEUE_POLL_MS,
+  LOCAL_DESKTOP,
   MAX_PERFORMANCE_METRICS_BODY_BYTES,
   MAX_ZIP_RESTORE_BYTES,
   PORT,
@@ -331,19 +332,54 @@ runBackgroundTask('automation-scheduler', () => runAutomationSchedulerOnce(comma
   withConfiguredConn,
   writeBackupStatus,
 }))
-setInterval(() => runBackgroundTask('import-queue', () => runImportQueueOnce(commands)), IMPORT_QUEUE_POLL_MS)
-setInterval(() => runBackgroundTask('automation-scheduler', () => runAutomationSchedulerOnce(commands, {
+const importQueueTimer = setInterval(() => runBackgroundTask('import-queue', () => runImportQueueOnce(commands)), IMPORT_QUEUE_POLL_MS)
+const automationTimer = setInterval(() => runBackgroundTask('automation-scheduler', () => runAutomationSchedulerOnce(commands, {
   createBackupZip,
   withConfiguredConn,
   writeBackupStatus,
 })), AUTOMATION_POLL_MS)
-setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
+const stagingCleanupTimer = setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
+let parentMonitorTimer = null
+let shuttingDown = false
+
+function shutdown(reason, exitCode = 0) {
+  if (shuttingDown) return
+  shuttingDown = true
+  clearInterval(importQueueTimer)
+  clearInterval(automationTimer)
+  clearInterval(stagingCleanupTimer)
+  if (parentMonitorTimer) clearInterval(parentMonitorTimer)
+  console.log(`[server] 正在停止：${reason}`)
+  const forceExitTimer = setTimeout(() => process.exit(exitCode), 3000)
+  forceExitTimer.unref()
+  server.close(() => process.exit(exitCode))
+}
+
+if (LOCAL_DESKTOP) {
+  const parentPid = Number.parseInt(`${process.env.TAURI_PARENT_PID ?? ''}`, 10)
+  if (Number.isInteger(parentPid) && parentPid > 0) {
+    parentMonitorTimer = setInterval(() => {
+      try {
+        process.kill(parentPid, 0)
+      } catch {
+        shutdown('桌面主进程已退出')
+      }
+    }, 2000)
+    parentMonitorTimer.unref()
+  }
+}
+
+process.once('SIGTERM', () => shutdown('收到 SIGTERM'))
+process.once('SIGINT', () => shutdown('收到 SIGINT', 130))
 
 server.listen(PORT, HOST, () => {
   const accessConfig = getAccessConfig()
   const generatedPassword = consumeGeneratedAccessPassword()
-  if (/^(1|true|yes)$/i.test(process.env.LOCAL_DESKTOP ?? '')) {
-    console.log(`蓍蔡桌面本地服务已启动：http://127.0.0.1:${PORT}`)
+  const address = server.address()
+  const actualPort = typeof address === 'object' && address ? address.port : PORT
+  if (LOCAL_DESKTOP) {
+    console.log(`SHICAI_DESKTOP_READY ${JSON.stringify({ port: actualPort, protocolVersion: 1 })}`)
+    console.log(`蓍蔡桌面本地服务已启动：http://127.0.0.1:${actualPort}`)
     return
   }
   console.log('蓍蔡手机服务已启动')
@@ -358,7 +394,7 @@ server.listen(PORT, HOST, () => {
     }
   }
   console.log('请确保手机和电脑连接同一个 Wi-Fi，然后在 iPhone Safari 打开：')
-  for (const url of lanUrls(PORT)) {
+  for (const url of lanUrls(actualPort)) {
     console.log(`  ${url}`)
   }
   console.log('此服务仅建议在可信局域网内个人使用。')

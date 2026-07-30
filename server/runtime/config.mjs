@@ -107,6 +107,7 @@ export const PERFORMANCE_METRICS_RETENTION_DAYS = readNumberEnv('PERFORMANCE_MET
 export const PERFORMANCE_METRICS_MIN_SAMPLES = readNumberEnv('PERFORMANCE_METRICS_MIN_SAMPLES', 20, { integer: true, min: 1, max: 10000 })
 export const PERFORMANCE_METRICS_POOR_RATE = readNumberEnv('PERFORMANCE_METRICS_POOR_RATE', 0.2, { min: 0.01, max: 1 })
 export const BACKUP_REMOTE_DEST = `${process.env.BACKUP_REMOTE_DEST ?? ''}`.trim()
+export const APP_CURRENT_VERSION = `${process.env.APP_CURRENT_VERSION ?? ''}`.trim().slice(0, 64)
 export const APP_LATEST_VERSION = `${process.env.APP_LATEST_VERSION ?? ''}`.trim()
 export const APP_RELEASE_NOTES_URL = `${process.env.APP_RELEASE_NOTES_URL ?? ''}`.trim()
 export const APP_RELEASE_SHA = `${process.env.APP_RELEASE_SHA ?? ''}`.trim().slice(0, 64)

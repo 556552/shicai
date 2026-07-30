@@ -1,4 +1,4 @@
-use tauri::{Listener, Manager};
+use tauri::Listener;
 
 const FRONTEND_HAPTIC_EVENT: &str = "shicai://haptic";
 

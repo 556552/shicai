@@ -1,18 +1,26 @@
 # 架构决策梳理（2026-07）：双后端去留 · 信息架构减法
 
-> 本文是决策依据整理，不是决定。两项决策相互独立，可分别拍板。
+> 2026-07-30 更新：决策 A 已采用 A1 并完成代码落地；决策 B 仍保持独立评估。
 > 证据基于 2026-07-26 代码现状（HEAD ≈ 9916fd4），引用处均可在源码中复核。
 
 ## 决策 A：约 2 万行 Rust MySQL 命令面的去留
 
-### 现状与证据
+### 已执行结论（A1）
 
-- `src/backend.ts` 中 `NATIVE_TAURI_COMMANDS` 仅含 `export_text_file` / `import_text_file` 两条（另有 `desktopService.ts` 调 `local_service_status`）。其余 130+ 个已注册 Rust 命令，桌面端全部改走 sidecar HTTP（Node + SQLite/MySQL），**没有任何前端路径会 invoke 它们**。
+- 已删除 Rust MySQL 数据命令、迁移副本和数据库依赖，Node 成为唯一业务实现源。
+- Rust 原生命令收敛为文件导入导出与 sidecar 状态/重启；窗口、菜单、单实例、日志、通知等能力通过插件或独立桌面模块提供。
+- sidecar 改为端口 0 原子分配并使用版本化 ready 握手；加入启动超时、父进程监控、优雅退出、指数退避和崩溃窗口熔断。
+- `check:backend-parity` 已改为 Node 业务覆盖率与 Rust 原生能力白名单门禁，不再要求双实现。
+- Rust 行数从约 2 万行收敛到桌面壳规模；后续 OCR、账户、同步等业务只在 Node 或独立服务实现。
+
+### 已解决的历史问题与当前证据
+
+- `src/backend.ts` 中 `NATIVE_TAURI_COMMANDS` 仅含 `export_text_file` / `import_text_file` 两条；`desktopService.ts` 只调用 `local_service_status` / `restart_local_service`。Rust handler 也严格只注册这 4 条原生命令。
 - 云端 / Docker / LAN / 浏览器形态全部由 Node server 提供（`docker-compose.yml` 只部署 Node）；Apple 客户端走 HTTP 契约。
-- `check:backend-parity` 与 `generate-command-types` 强制 Rust / Node 两套实现保持命令面一致：**每个功能写两遍、修两遍**。CODE_REVIEW 第 1 条（completionRate 恒 100%）是"两遍都错"的实锤案例；本次「素材库名称已存在」修复也不得不双端各改 4 处。
-- 维持成本还包括：`src-tauri` 构建时间、mysql crate 安全面、双端行为漂移的测试义务。
+- 退役前，`check:backend-parity` 与 `generate-command-types` 曾强制 Rust / Node 两套实现保持命令面一致，形成“每个功能写两遍、修两遍”的维护成本；现已改为 Node 覆盖率与 Rust 白名单门禁。
+- Rust 已移除 MySQL 驱动、业务迁移和后台队列，避免数据库攻击面、行为漂移与重复测试义务。
 
-### 选项
+### 决策时评估过的选项（归档）
 
 **A1（建议）：退役 Rust 直连 MySQL 命令面，Rust 只保留桌面壳。**
 保留：窗口 / 菜单 / 文件对话框（export/import_text_file）/ sidecar 守护与互认。删除：lib.rs 与各 `*_commands.rs` 的数据命令、mysql 依赖。Node 成为唯一行为源。

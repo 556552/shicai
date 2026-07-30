@@ -40,33 +40,38 @@ npx playwright install chromium
 - `GET /api/health`：健康检查，返回服务、数据库和磁盘状态。
 - `GET /api/ops_status`：登录后查看详细运维状态，包括最近备份时间和日志路径。
 
-除公开接口外，浏览器请求需要携带 `x-access-token`。浏览器请求会携带或返回 `x-request-id`，错误提示中的请求 ID 可用于匹配 `server-data/logs/access.log` 和 `server-data/logs/error.log`。桌面端 Tauri 通过 command 调用后端，不走 HTTP token。
+除公开接口外，浏览器请求需要携带 `x-access-token`。浏览器请求会携带或返回 `x-request-id`，错误提示中的请求 ID 可用于匹配 `server-data/logs/access.log` 和 `server-data/logs/error.log`。桌面端业务同样访问 Node HTTP 服务，但只绑定 `127.0.0.1`，并使用每次启动随机生成的密钥完成 HMAC 健康握手和短期 token 认证；该密钥不会暴露到公开事件。
 
 收藏脚本会在当前网页上下文中运行，因此页面理论上可观察脚本携带的凭据。系统只向脚本签发默认 24 小时、仅允许 `bookmark_save` 的独立 token，不得把普通访问 token 粘贴到收藏脚本；重新签发会立即撤销此前的收藏脚本 token，敏感部署还可调低 `BOOKMARK_TOKEN_TTL_MS`。跨源 Origin 反射仅对携带该有效作用域 token 的 `bookmark_save` 生效，其余接口仍执行正常来源校验。
 
 ### 超大素材库的随机候选窗口语义
 
-为避免对整库做随机排序，生成时的候选集有数量上限：`max(5000, min(200000, 数量 × 8))`，开启公平性补偿时倍数为 20（Browser 端 `server/domain/random.repository.mjs` 与 Tauri 端 `lib.rs` 语义一致）。素材总量不超过上限时，全库参与随机；超过上限时，按随机（固定种子时为确定性）偏移取一段**按 id 连续**的候选窗口，末尾不足会环绕到开头补齐。窗口内部的加权抽取、去重和种子复现都是精确的，但**同一轮生成中窗口以外的素材必然不会被选中**，因此这不是全库均匀子采样：对超大素材库的“单轮公平性”只在窗口内成立，跨多轮生成时窗口位置随机移动，长期覆盖趋于均匀。固定种子会同时固定窗口偏移与窗口内抽取序列，保证历史规则可复现。如需单轮全库参与，可将素材库规模控制在候选上限内，或拆分素材库后使用多库按比例混合。
+为避免对整库做随机排序，生成时的候选集有数量上限：`max(5000, min(200000, 数量 × 8))`，开启公平性补偿时倍数为 20（唯一服务端实现在 `server/domain/random.repository.mjs`）。素材总量不超过上限时，全库参与随机；超过上限时，按随机（固定种子时为确定性）偏移取一段**按 id 连续**的候选窗口，末尾不足会环绕到开头补齐。窗口内部的加权抽取、去重和种子复现都是精确的，但**同一轮生成中窗口以外的素材必然不会被选中**，因此这不是全库均匀子采样：对超大素材库的“单轮公平性”只在窗口内成立，跨多轮生成时窗口位置随机移动，长期覆盖趋于均匀。固定种子会同时固定窗口偏移与窗口内抽取序列，保证历史规则可复现。如需单轮全库参与，可将素材库规模控制在候选上限内，或拆分素材库后使用多库按比例混合。
 
-## 后端一致性检查
+## 后端职责与契约检查
 
-浏览器服务和 Tauri 后端都有一套命令实现。新增、改名或删除命令后，需要执行：
+Node 是唯一业务实现源，负责数据访问、迁移、业务规则、后台导入、自动化和 HTTP API。Rust 只实现必须依赖桌面操作系统的能力；当前 Rust 原生能力白名单为：
+
+- `import_text_file` / `export_text_file`：原生文件选择与保存。
+- `local_service_status` / `restart_local_service`：Node sidecar 生命周期和安全握手。
+- 窗口、菜单、单实例、持久日志、触觉反馈和系统通知。
+
+新增业务命令只写入 `server/domain/*.repository.mjs`，不得在 Rust 中再写一份。新增、改名或删除命令后执行：
 
 ```bash
 npm run check:backend-parity
 ```
 
-脚本会对比 `server/lan-server.mjs` 的 domain commands 注册表和 `src-tauri/src/lib.rs` 的 `generate_handler`，并校验各 domain 直接装配对应 repository，避免无业务逻辑的转发层，同时保证：
+脚本会校验 `server/lan-server.mjs` 的 domain commands 注册表、前端静态命令名以及 Rust 原生边界，同时保证：
 
-- Browser command domain 必须全部合并进最终 `commands`，命令名不能重复。
-- 前端 `callBackend` 只能集中在 `src/modules/backendHooks.ts`，且必须使用静态字符串命令名。
-- 前端调用的共享命令必须同时存在于 Browser 服务和 Tauri 后端。
-- `access_status`、`verify_access` 等 Browser-only 命令只能在 Browser 服务注册；`import_text_file`、`export_text_file` 等 Tauri-only 命令只能在 Tauri 注册。
-- Browser 固定 API endpoint、`RETRYABLE_COMMANDS`、Tauri `#[tauri::command]` 与 `generate_handler` 必须保持一致。
-- Tauri `assetProtocol.scope`、CSP `img-src`、前端 `tauri-asset:` 转换和 Browser `/api/media/...` 路由必须同时覆盖素材、历史和背景资源。
-- 两端共享默认值、迁移版本、随机引擎契约和历史读取范围必须保持一致。
+- Node command domain 必须全部合并进最终 `commands`，命令名不能重复。
+- 前端生产代码的 `callBackend` 只能集中在 `src/modules/backendHooks.ts`，且必须使用静态字符串命令名；单元测试可直接验证传输恢复契约。
+- 前端业务命令必须由 Node 注册；文件命令必须在 Rust 原生白名单内。
+- Rust 不得依赖数据库驱动、注册 Node 同名业务命令或启动第二个导入队列。
+- 固定 API endpoint、可重试命令、随机引擎版本和展示配置版本必须保持前后端一致。
+- Rust 与 Node 必须同时保留动态端口握手、父进程监控、优雅退出和有上限的异常重启契约。
 
-`npm run build`、`scripts/validate-ops.sh` 和 CI 的 Structure Governance workflow 都会运行 `npm run check:backend-parity`。后续拆分 Browser 后端 domain 文件、改动 Tauri command、调整前端 `callBackend` 编排或修改资源路径时，必须先让该检查通过。
+`npm run build`、`scripts/validate-ops.sh` 和 CI 的 Structure Governance workflow 都会运行 `npm run check:backend-parity`。后续拆分 Node domain 文件、改动 Rust 原生命令或调整前端 `callBackend` 编排时，必须先让该检查通过。
 
 ## 结构治理检查
 
@@ -82,6 +87,10 @@ npm run check:structure
 
 - `MOBILE_PORT`：浏览器服务端口，默认 `4174`。
 - `MOBILE_HOST`：浏览器服务监听地址，默认 `0.0.0.0`；仅本机使用可设置为 `127.0.0.1`。
+- `SHICAI_SIDECAR_STARTUP_TIMEOUT_MS`：桌面 Node 服务启动超时，默认 20000 毫秒。
+- `SHICAI_SIDECAR_MAX_RESTARTS`：桌面 Node 服务在崩溃窗口内允许的自动重启次数，默认 4。
+- `SHICAI_SIDECAR_RESTART_WINDOW_MS`：桌面 Node 服务崩溃计数窗口，默认 60000 毫秒。
+- `APP_CURRENT_VERSION`：桌面端由 Rust 根据应用清单自动注入，服务端可显式设置；运维版本状态优先使用此值。
 - `MOBILE_ACCESS_PASSWORD`：固定手机访问密码；不要使用示例占位值，服务启动时会拒绝已知占位密码。
 - `ACCESS_CONTROL_ALLOW_ORIGIN`：HTTP CORS 来源，默认 `same-origin`；可设置为具体来源、逗号分隔来源，或明确设置为 `*` 放开全部来源。
 - `ACCESS_ALLOWED_IPS`：可选访问 IP 白名单，逗号分隔；配置后非白名单 IP 会被拒绝。
@@ -243,9 +252,9 @@ docker image prune -f
 - `30 material_rich_content_display`：将旧素材库的显示配置升级到富文本版本；保留素材原文不变，并把旧的 3 万字符默认值迁移到 50 万字符。
 - `31 material_category_hierarchy`：素材库大类升级为任意层级分类树；保留原分类为根节点，并允许不同父分类下使用同名子分类。
 - `32 restore_sqlite_inline_indexes`：为 SQLite 形态补回曾被建表翻译剥除的全部内联 KEY 索引（约 50 个，实测关键查询 137 倍差距），并删除三个只有写放大没有查询收益的伪全文 B-tree 索引；MySQL 端索引已随建表存在，本迁移幂等登记版本。
-- `33 persistent_automation_scheduler`：在服务端持久化自动化任务、执行租约、重试状态和运行流水；该后台运行时表不由 Tauri 原生命令直接访问。
+- `33 persistent_automation_scheduler`：持久化自动化任务、运行状态和最近执行记录，使桌面与服务器共用同一套可恢复调度语义。
 
-后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；两端共用的数据结构应同步追加迁移，服务端独有的后台运行时表只追加到 `server/runtime/schema.mjs`。迁移必须可重复执行或在失败后安全重试，`npm run check:backend-parity` 会校验既有共享迁移保持一致。
+后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。
 
 ## 部署后验证
 

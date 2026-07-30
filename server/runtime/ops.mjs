@@ -8,6 +8,7 @@ import { appendJsonLog, summarizeAccessFailures } from './access.mjs'
 import { withConfiguredConn } from './schema.mjs'
 import { SCHEMA_MIGRATIONS } from './schema.mjs'
 import {
+  APP_CURRENT_VERSION,
   APP_LATEST_VERSION,
   APP_RELEASE_ID,
   APP_RELEASE_NOTES_URL,
@@ -158,10 +159,10 @@ async function readPackageInfo() {
     const raw = parseJsonObject(await readFile(path.join(projectRoot, 'package.json'), 'utf8')) ?? {}
     packageInfoCache = {
       name: `${raw.name ?? 'random-token-studio'}`,
-      version: `${raw.version ?? '0.0.0'}`,
+      version: APP_CURRENT_VERSION || `${raw.version ?? '0.0.0'}`,
     }
   } catch {
-    packageInfoCache = { name: 'random-token-studio', version: '0.0.0' }
+    packageInfoCache = { name: 'random-token-studio', version: APP_CURRENT_VERSION || '0.0.0' }
   }
   return packageInfoCache
 }

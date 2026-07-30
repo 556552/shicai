@@ -1,4 +1,4 @@
-import { convertFileSrc, invoke } from '@tauri-apps/api/core'
+import { invoke } from '@tauri-apps/api/core'
 import {
   RETRYABLE_BACKEND_COMMAND_NAMES,
   type BackendCommandName,
@@ -52,12 +52,13 @@ declare global {
 
 const API_BASE = import.meta.env.VITE_API_BASE?.replace(/\/$/, '') ?? ''
 const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
-const TAURI_ASSET_PREFIX = 'tauri-asset:'
 const RETRYABLE_REQUEST_TIMEOUT_MS = 45_000
 const NATIVE_TAURI_COMMANDS = new Set<BackendCommandName>(['export_text_file', 'import_text_file'])
 let accessToken = ''
 let desktopApiBase = ''
 let desktopApiBasePromise: Promise<string> | null = null
+let desktopServiceGeneration = 0
+let desktopServiceListenerPromise: Promise<void> | null = null
 const RETRYABLE_COMMANDS = new Set<BackendCommandName>(RETRYABLE_BACKEND_COMMAND_NAMES)
 
 function authorizedHeaders(extra: Record<string, string> = {}) {
@@ -145,10 +146,6 @@ export function isBrowserRuntime() {
 
 export function backendResourceUrl(path: unknown) {
   if (typeof path !== 'string' || !path) return ''
-  if (path.startsWith(TAURI_ASSET_PREFIX)) {
-    const filePath = path.slice(TAURI_ASSET_PREFIX.length)
-    return isTauriRuntime() && filePath ? convertFileSrc(filePath) : ''
-  }
   if (/^(data:|blob:|https?:|file:)/i.test(path)) return path
   const normalized = path.startsWith('/') ? path : `/${path}`
   return `${runtimeApiBase()}${normalized}`
@@ -168,20 +165,20 @@ export function clearAccessToken() {
   removeLocalStorageItem(ACCESS_TOKEN_KEY)
 }
 
+function invalidateDesktopServiceConnection(generation = 0) {
+  accessToken = ''
+  desktopApiBase = ''
+  desktopApiBasePromise = null
+  desktopServiceGeneration = generation
+}
+
 export async function callBackend<T>(command: BackendCommandName, payload: Payload = {}, options: BackendRequestOptions = {}) {
   const validatedPayload = validateCommandPayload(command, payload)
   assertBackendRequestActive(options.signal)
   if (isTauriRuntime() && NATIVE_TAURI_COMMANDS.has(command)) {
     return validateCommandResponse(command, await invoke<T>(command, validatedPayload))
   }
-  const apiBase = await resolveApiBase()
-  assertBackendRequestActive(options.signal)
-
   const id = requestId()
-  const headers = authorizedHeaders({
-    'content-type': 'application/json',
-    'x-request-id': id,
-  })
   const retryable = RETRYABLE_COMMANDS.has(command)
   const maxAttempts = retryable ? 3 : 1
 
@@ -189,9 +186,14 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     let response: Response
     const timeout = retryable ? requestTimeoutSignal(RETRYABLE_REQUEST_TIMEOUT_MS, options.signal) : null
     try {
+      const apiBase = await resolveApiBase()
+      assertBackendRequestActive(options.signal)
       response = await fetch(`${apiBase}/api/${command}`, {
         method: 'POST',
-        headers,
+        headers: authorizedHeaders({
+          'content-type': 'application/json',
+          'x-request-id': id,
+        }),
         credentials: 'include',
         body: JSON.stringify(validatedPayload),
         signal: timeout?.signal ?? options.signal,
@@ -199,6 +201,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     } catch (error) {
       assertBackendRequestActive(options.signal)
       if (attempt < maxAttempts) {
+        if (isTauriRuntime()) invalidateDesktopServiceConnection()
         await sleep(350 * attempt)
         continue
       }
@@ -214,6 +217,11 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     if (!response.ok) {
       if (response.status === 401) {
         clearAccessToken()
+        if (isTauriRuntime() && attempt < maxAttempts) {
+          invalidateDesktopServiceConnection()
+          await sleep(350 * attempt)
+          continue
+        }
       }
       if (response.status >= 500 && attempt < maxAttempts) {
         await sleep(350 * attempt)
@@ -305,6 +313,11 @@ function runtimeApiBase() {
 
 async function resolveApiBase() {
   if (!isTauriRuntime()) return API_BASE
+  if (!desktopServiceListenerPromise) {
+    desktopServiceListenerPromise = observeDesktopService().catch(() => {
+      desktopServiceListenerPromise = null
+    })
+  }
   if (!desktopApiBasePromise) desktopApiBasePromise = loadDesktopService()
   return desktopApiBasePromise
 }
@@ -315,11 +328,30 @@ async function loadDesktopService() {
     const service = await resolveDesktopService()
     accessToken = service.accessToken
     desktopApiBase = service.baseUrl
+    desktopServiceGeneration = service.generation
     return service.baseUrl
   } catch (error) {
     desktopApiBasePromise = null
     throw error
   }
+}
+
+async function observeDesktopService() {
+  const { listen } = await import('@tauri-apps/api/event')
+  await listen<{
+    phase?: string
+    baseUrl?: string
+    generation?: number
+  }>('shicai://service-status', ({ payload }) => {
+    const generation = Number(payload?.generation ?? 0)
+    const serviceChanged =
+      payload?.phase !== 'ready'
+      || (desktopServiceGeneration > 0 && generation !== desktopServiceGeneration)
+      || (desktopApiBase && payload?.baseUrl && payload.baseUrl !== desktopApiBase)
+    if (!serviceChanged) return
+    // sidecar 重启后旧 token 与端口都不可复用，下一次请求会重新握手认证。
+    invalidateDesktopServiceConnection(generation)
+  })
 }
 
 export async function pickTextFileFromBrowser(

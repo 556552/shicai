@@ -583,16 +583,16 @@ export function OpsGovernancePanel({
             <NativeButton className="native-icon-action" title="刷新服务器状态" onClick={onRefreshOpsStatus} disabled={busy}>
               <RefreshCw size={17} />
             </NativeButton>
-            <NativeButton className="native-action-button" onClick={onRefreshGovernance} disabled={busy || !statusOk || !browserMode}>
+            <NativeButton className="native-action-button" onClick={onRefreshGovernance} disabled={busy || !statusOk}>
               <span>刷新治理</span>
             </NativeButton>
-            <NativeButton className="native-action-button" onClick={onRunDataDiagnostics} disabled={busy || !statusOk || !browserMode}>
+            <NativeButton className="native-action-button" onClick={onRunDataDiagnostics} disabled={busy || !statusOk}>
               <span>数据体检</span>
             </NativeButton>
-            <NativeButton className="native-icon-action" title="导出诊断包" onClick={onExportDiagnosticBundle} disabled={busy || !statusOk || !browserMode}>
+            <NativeButton className="native-icon-action" title="导出诊断包" onClick={onExportDiagnosticBundle} disabled={busy || !statusOk}>
               <Download size={17} />
             </NativeButton>
-            <NativeButton className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={busy || !statusOk || !browserMode}>
+            <NativeButton className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={busy || !statusOk}>
               <span>媒体巡检</span>
             </NativeButton>
           </div>
