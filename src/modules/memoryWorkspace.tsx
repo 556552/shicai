@@ -37,6 +37,7 @@ export type MemoryWorkspaceProps = {
   onRefresh: () => void | Promise<void>
   onPersistSettings: (partial: Partial<AppSettings>) => void | Promise<void>
   onRequestNotificationPermission: () => void | Promise<void>
+  onSnoozeReminder: (minutes: number) => void | Promise<void>
   onBackfillMemory: () => void | Promise<void>
   onUndoLastReview: () => void | Promise<void>
   onExportReviews: () => void | Promise<void>
@@ -69,6 +70,7 @@ export function MemoryWorkspace({
   onRefresh,
   onPersistSettings,
   onRequestNotificationPermission,
+  onSnoozeReminder,
   onBackfillMemory,
   onUndoLastReview,
   onExportReviews,
@@ -116,6 +118,7 @@ export function MemoryWorkspace({
             busy={busy}
             onPersistSettings={onPersistSettings}
             onRequestNotificationPermission={onRequestNotificationPermission}
+            onSnoozeReminder={onSnoozeReminder}
             onBackfillMemory={onBackfillMemory}
             onUndoLastReview={onUndoLastReview}
             onExportReviews={onExportReviews}

@@ -40,6 +40,7 @@ import {
 } from './materialCategoryCommandSchemas.mjs'
 import { AUTOMATION_COMMAND_PAYLOAD_SCHEMAS } from './automationCommandSchemas.mjs'
 import { BACKUP_COMMAND_PAYLOAD_SCHEMAS } from './backupCommandSchemas.mjs'
+import { NOTIFICATION_COMMAND_PAYLOAD_SCHEMAS } from './notificationCommandSchemas.mjs'
 import { validateEphemeralRandomCandidates } from './randomCommandSchemas.mjs'
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
@@ -1055,6 +1056,7 @@ function validateOperationJournal(payload) {
 const COMMAND_PAYLOAD_SCHEMAS = {
   ...AUTOMATION_COMMAND_PAYLOAD_SCHEMAS,
   ...BACKUP_COMMAND_PAYLOAD_SCHEMAS,
+  ...NOTIFICATION_COMMAND_PAYLOAD_SCHEMAS,
   access_status: emptyPayload,
   add_items: validateAddItems,
   add_complex_items: validateAddComplexItems,
@@ -1187,7 +1189,6 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   upsert_import_items: validateUpsertImportItems,
   verify_access: validateAccessPassword,
 }
-
 export function validateCommandPayload(command, payload = {}) {
   const source = payload === undefined || payload === null ? {} : payload
   const validator = COMMAND_PAYLOAD_SCHEMAS[command]

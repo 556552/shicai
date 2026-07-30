@@ -103,6 +103,12 @@ import {
   writeImportAudit,
 } from './import-staging.mjs'
 import { runImportQueueOnce } from './import-queue.mjs'
+import { updateAutomationTask } from './automation-scheduler.mjs'
+import {
+  getWebPushPublicConfig,
+  registerWebPushSubscription,
+  unregisterWebPushSubscription,
+} from './memory-notifications.mjs'
 import { MAX_RANDOM_WEIGHT, normalizedWeight, remapRuleSnapshotGroupIds } from './backup-data-helpers.mjs'
 import {
   backupAssetArchivePath,
@@ -1826,6 +1832,7 @@ export function createServerCommandContext() {
   errorMessage,
   extractTags,
   generateRandomSelection,
+  getWebPushPublicConfig,
   groupExists,
   historyLikePattern,
   historyWhereClause,
@@ -1906,6 +1913,7 @@ export function createServerCommandContext() {
   quoteGroupId,
   readFile,
   recordAccessFailure,
+  registerWebPushSubscription,
   removeImportSessionStaging,
   removeImportStagingFiles,
   removeMaterialFiles,
@@ -1934,6 +1942,8 @@ export function createServerCommandContext() {
   syncRandomItemStats,
   testMysqlConnection,
   undoOperation,
+  unregisterWebPushSubscription,
+  updateAutomationTask,
   uniquePositiveIds,
   verifyAccessPassword,
   verifyAccessToken,
@@ -1979,8 +1989,7 @@ export {
   requestIpAllowed,
   requestOriginAllowed,
   responseCorsOrigin,
-  restoreBackupZip,
-  runImportQueueOnce,
+  restoreBackupZip, runImportQueueOnce,
   setAccessCookie,
   verifyAccessToken,
   withConfiguredConn,

@@ -284,6 +284,7 @@ export type MemorySettingsPanelProps = {
   busy: boolean
   onPersistSettings: (partial: Partial<AppSettings>) => void | Promise<void>
   onRequestNotificationPermission: () => void | Promise<void>
+  onSnoozeReminder: (minutes: number) => void | Promise<void>
   onBackfillMemory: () => void | Promise<void>
   onUndoLastReview: () => void | Promise<void>
   onExportReviews: () => void | Promise<void>
@@ -298,6 +299,7 @@ export function MemorySettingsPanel({
   busy,
   onPersistSettings,
   onRequestNotificationPermission,
+  onSnoozeReminder,
   onBackfillMemory,
   onUndoLastReview,
   onExportReviews,
@@ -506,7 +508,15 @@ export function MemorySettingsPanel({
       <div className="button-row">
         <NativeButton className="native-action-button" onClick={onRequestNotificationPermission}>
           <Bell size={17} />
-          <span>开启浏览器通知</span>
+          <span>开启系统通知</span>
+        </NativeButton>
+        <NativeButton
+          className="native-action-button"
+          onClick={() => onSnoozeReminder(settings?.memorySnoozeMinutes ?? 120)}
+          disabled={!statusOk || busy}
+        >
+          <Clock3 size={17} />
+          <span>稍后提醒</span>
         </NativeButton>
         <NativeButton className="native-action-button" onClick={onBackfillMemory} disabled={!statusOk || busy}>
           <Clock3 size={17} />

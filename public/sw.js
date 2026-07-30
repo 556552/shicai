@@ -41,6 +41,59 @@ self.addEventListener('activate', (event) => {
   self.clients.claim()
 })
 
+self.addEventListener('push', (event) => {
+  let payload = {}
+  try {
+    payload = event.data?.json() ?? {}
+  } catch {
+    payload = { body: event.data?.text() ?? '有复习内容到期' }
+  }
+  const title = `${payload.title ?? '蓍蔡复习提醒'}`
+  const body = `${payload.body ?? '有复习内容到期'}`
+  const snoozeMinutes = Math.max(5, Math.min(1440, Number(payload.snoozeMinutes) || 120))
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
+    icon: scopePath(payload.icon || 'pwa-192.png'),
+    badge: scopePath(payload.badge || 'pwa-192.png'),
+    tag: `memory-reminder-${payload.deliveryKey || 'latest'}`,
+    renotify: true,
+    data: {
+      kind: 'memory-reminder',
+      url: payload.url || './?workspace=memory',
+      snoozeMinutes,
+    },
+    actions: [
+      { action: 'open-memory', title: '开始复习' },
+      { action: 'snooze-memory', title: `稍后 ${snoozeMinutes} 分钟` },
+    ],
+  }))
+})
+
+self.addEventListener('notificationclick', (event) => {
+  const data = event.notification.data ?? {}
+  event.notification.close()
+  if (event.action === 'snooze-memory') {
+    event.waitUntil(fetch(new URL('api/snooze_memory_reminders', SCOPE_URL), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ minutes: data.snoozeMinutes || 120, groupId: null }),
+    }).catch(() => undefined))
+    return
+  }
+  const targetUrl = new URL(data.url || './?workspace=memory', SCOPE_URL).toString()
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
+      const current = windows[0]
+      if (current) {
+        if ('navigate' in current) await current.navigate(targetUrl)
+        return current.focus()
+      }
+      return clients.openWindow(targetUrl)
+    }),
+  )
+})
+
 self.addEventListener('fetch', (event) => {
   const request = event.request
   const url = new URL(request.url)

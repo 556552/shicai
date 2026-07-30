@@ -151,6 +151,15 @@ export type AppSettings = {
   memoryEnabled: boolean
   memoryAutoAddHistory: boolean
   memoryNotifyTime: string
+  memoryWebPushEnabled: boolean
+  memoryDesktopNotificationsEnabled: boolean
+  memoryAppleNotificationsEnabled: boolean
+  memoryQuietHoursEnabled: boolean
+  memoryQuietStart: string
+  memoryQuietEnd: string
+  memorySnoozeMinutes: number
+  memoryReminderSnoozedUntil: string | null
+  memoryTimeZone: string
   memoryMaxDailyReviews: number
   memoryAlgorithmMode: MemoryAlgorithmMode
   memoryDesiredRetention: number

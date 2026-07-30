@@ -100,8 +100,10 @@ import { DeferredDialogLoading } from './modules/deferredDialogLoading'
 import type { MaterialDetailMode } from './modules/materialDetailDialog'
 import { createMaterialSectionRandomActions } from './modules/materialSectionRandomActions'
 import {
-  requestSystemNotificationPermission,
+  enableMemoryNotifications,
+  memoryReminderAllowedNow,
   showSystemNotification,
+  syncDesktopMemoryNotifications,
 } from './modules/desktopNotifications'
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
 import { useQuoteSpotlightController } from './modules/useQuoteSpotlightController'
@@ -283,13 +285,7 @@ import { useLatestSaveQueue } from './modules/latestSaveQueue'
 import { liveRegionRole } from './modules/a11yStatus'
 import { useExperiencePreferences } from './modules/useExperiencePreferences'
 import { IMPORT_REPORT_OVERSCAN, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
-import {
-  APP_DATA_CHANGE_RESOURCES,
-  IMPORT_CHANGE_RESOURCES,
-  OPS_CHANGE_RESOURCES,
-  useServerChangeRefresh,
-  useServerEventsEnabled,
-} from './modules/useServerChangeRefresh'
+import { APP_DATA_CHANGE_RESOURCES, IMPORT_CHANGE_RESOURCES, OPS_CHANGE_RESOURCES, useServerChangeRefresh, useServerEventsEnabled } from './modules/useServerChangeRefresh'
 import {
   mobileViewForWorkspace,
   readLocalStorageItem,
@@ -1340,12 +1336,17 @@ function App() {
   useEffect(() => {
     const summary = data?.memory.summary
     if (!summary?.shouldNotify || !summary.notificationDate || !summary.notificationText) return
+    if (!data?.settings || !memoryReminderAllowedNow(data.settings)) return
     if (readLocalStorageItem(MEMORY_NOTICE_KEY) === summary.notificationDate) return
     writeLocalStorageItem(MEMORY_NOTICE_KEY, summary.notificationDate)
     const timer = window.setTimeout(() => setNotice(summary.notificationText), 0)
     void showSystemNotification('蓍蔡复习提醒', summary.notificationText)
     return () => window.clearTimeout(timer)
-  }, [data?.memory.summary])
+  }, [data?.memory.summary, data?.settings])
+  useEffect(() => {
+    if (!data?.status.ok) return
+    void syncDesktopMemoryNotifications(data.settings, data.memory)
+  }, [data?.memory, data?.settings, data?.status.ok])
   useServerChangeRefresh({
     debounceMs: 120,
     enabled: accessState === 'unlocked' && Boolean(data?.status.ok),
@@ -5207,8 +5208,25 @@ function App() {
     })
   }
   async function requestMemoryNotificationPermission() {
-    const granted = await requestSystemNotificationPermission()
-    setNotice(granted ? '已开启系统复习通知' : '系统通知未授权或不可用')
+    try {
+      setNotice(await enableMemoryNotifications({
+        browserMode,
+        getWebPushConfig: memoryBackend.getWebPushConfig,
+        memory: data?.memory,
+        persistSettings,
+        registerWebPushSubscription: memoryBackend.registerWebPushSubscription,
+        settings: data?.settings,
+      }))
+    } catch (error) {
+      setNotice(errorMessage(error))
+    }
+  }
+  async function snoozeMemoryReminders(minutes: number) {
+    await runAction(async () => {
+      const result = await memoryBackend.snoozeMemoryReminders(minutes, selectedGroupId)
+      applyData(result.data)
+      setNotice(`${result.message}（至 ${result.snoozedUntil.slice(0, 16).replace('T', ' ')}）`)
+    })
   }
   async function installPwa() {
     if (!pwaPrompt) {
@@ -7082,6 +7100,7 @@ function App() {
                 onRefresh={refreshData}
                 onPersistSettings={persistSettings}
                 onRequestNotificationPermission={requestMemoryNotificationPermission}
+                onSnoozeReminder={snoozeMemoryReminders}
                 onBackfillMemory={backfillMemory}
                 onUndoLastReview={undoLastMemoryReview}
                 onExportReviews={exportMemoryReviews}

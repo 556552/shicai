@@ -6,6 +6,7 @@ import { AUTOMATION_TASK_KINDS } from '../../shared/automationCommandSchemas.mjs
 import { loadSettings } from '../db/settings.mjs'
 import { errorMessage } from '../utils/errors.mjs'
 import { isPathInside } from '../utils/paths.mjs'
+import { dispatchMemoryWebPush } from './memory-notifications.mjs'
 import {
   AUTOMATION_IMPORT_MAX_FILE_BYTES,
   AUTOMATION_IMPORT_MAX_FILES,
@@ -657,17 +658,33 @@ async function executeBackupTask(job, services) {
 }
 
 async function executeMemoryReminderTask(services) {
-  const dueCount = await services.withConfiguredConn(async (conn) => {
+  const result = await services.withConfiguredConn(async (conn) => {
+    const settings = await loadSettings(conn)
     const [rows] = await conn.query(
       `SELECT COUNT(*) AS count
        FROM memory_reviews r
        INNER JOIN memory_plans p ON p.id = r.plan_id
+       INNER JOIN generation_history h ON h.id = r.history_id
        WHERE r.status IN ('pending', 'postponed')
+         AND p.enabled = 1
+         AND h.deleted_at IS NULL
          AND COALESCE(r.postponed_until, r.due_at) <= CURRENT_TIMESTAMP`,
     )
-    return Number(rows[0]?.count ?? 0)
+    const dueCount = Number(rows[0]?.count ?? 0)
+    const push = await dispatchMemoryWebPush(conn, settings, dueCount)
+    return { dueCount, push }
   })
-  return { message: dueCount ? `服务端检查完成：有 ${dueCount} 条复习到期` : '服务端检查完成：暂无到期复习', details: { dueCount } }
+  const pushMessage = result.push.delivered
+    ? `，已推送到 ${result.push.delivered} 台设备`
+    : result.push.failed
+      ? `，${result.push.failed} 台设备推送失败`
+      : ''
+  return {
+    message: result.dueCount
+      ? `服务端检查完成：有 ${result.dueCount} 条复习到期${pushMessage}`
+      : '服务端检查完成：暂无到期复习',
+    details: result,
+  }
 }
 
 function importedTextFromFile(filePath, content) {

@@ -98,3 +98,17 @@ export type MemoryData = {
   reviewDayCounts: MemoryDayCount[]
   progress: MemoryProgress
 }
+
+export type WebPushConfig = {
+  available: boolean
+  publicKey: string
+}
+
+export type WebPushSubscriptionPayload = {
+  endpoint: string
+  expirationTime?: number | null
+  keys: {
+    p256dh: string
+    auth: string
+  }
+}

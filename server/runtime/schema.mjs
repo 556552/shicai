@@ -1768,6 +1768,29 @@ async function createAutomationSchedulerSchema(conn) {
   `)
 }
 
+// 中文注释：Web Push 订阅是设备级运行数据，不写入应用设置，也不随业务备份跨设备复制。
+async function createMemoryPushSubscriptionSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS memory_push_subscriptions (
+      endpoint_hash CHAR(64) NOT NULL,
+      endpoint LONGTEXT NOT NULL,
+      p256dh VARCHAR(512) NOT NULL,
+      auth_secret VARCHAR(512) NOT NULL,
+      expiration_time VARCHAR(40) NULL,
+      user_agent VARCHAR(500) NOT NULL DEFAULT '',
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
+      failure_count INT UNSIGNED NOT NULL DEFAULT 0,
+      last_delivery_key VARCHAR(160) NULL,
+      last_success_at TIMESTAMP NULL,
+      last_error VARCHAR(500) NOT NULL DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (endpoint_hash),
+      KEY idx_memory_push_enabled (enabled, updated_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -2001,6 +2024,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v33-20260730-r1',
     implementationHash: 'd0bb8bc397cfbbf854549faade56c29bcbe6b5313f9b164b678ce70f01fcceab',
     up: createAutomationSchedulerSchema,
+  },
+  {
+    version: 34,
+    name: 'memory_push_subscriptions',
+    fingerprint: 'schema-v34-20260730-r1',
+    implementationHash: '6999993f9e15f78ba88e2583d520993fd7b2df10c9193ffcb0c1d8fe2ec91110',
+    up: createMemoryPushSubscriptionSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

@@ -10,6 +10,7 @@ import { createHistoryCommands } from './domain/history.mjs'
 import { createRandomCommands } from './domain/random.mjs'
 import { createTagsCommands } from './domain/tags.mjs'
 import { createMemoryCommands } from './domain/memory.mjs'
+import { createNotificationsCommands } from './domain/notifications.mjs'
 import { createBackupCommands } from './domain/backup.mjs'
 import { createAnalyticsCommands } from './domain/analytics.mjs'
 import { createAutomationCommands } from './domain/automation.mjs'
@@ -126,6 +127,7 @@ const commands = mergeCommandDomains({
   random: createRandomCommands(commandContext),
   tags: createTagsCommands(commandContext),
   memory: createMemoryCommands(commandContext),
+  notifications: createNotificationsCommands(commandContext),
   backup: createBackupCommands(commandContext),
   analytics: createAnalyticsCommands(commandContext),
   automation: createAutomationCommands(commandContext),

@@ -243,6 +243,9 @@ assertSameSet(
     'notification:allow-is-permission-granted',
     'notification:allow-request-permission',
     'notification:allow-notify',
+    'notification:allow-cancel',
+    'notification:allow-register-action-types',
+    'notification:allow-register-listener',
   ]),
 )
 assert(configSource.includes('LOCAL_DESKTOP ? 0 : 4174'), '桌面 sidecar 必须使用操作系统分配端口')

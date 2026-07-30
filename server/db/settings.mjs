@@ -14,6 +14,15 @@ export const DEFAULT_SETTINGS = {
   memoryEnabled: true,
   memoryAutoAddHistory: true,
   memoryNotifyTime: '19:00',
+  memoryWebPushEnabled: true,
+  memoryDesktopNotificationsEnabled: true,
+  memoryAppleNotificationsEnabled: true,
+  memoryQuietHoursEnabled: false,
+  memoryQuietStart: '22:00',
+  memoryQuietEnd: '08:00',
+  memorySnoozeMinutes: 120,
+  memoryReminderSnoozedUntil: null,
+  memoryTimeZone: '',
   memoryMaxDailyReviews: 50,
   memoryAlgorithmMode: 'standard',
   memoryDesiredRetention: 0.9,
@@ -76,12 +85,28 @@ export function normalizeQuoteSpotlightPreference(value = {}) {
   }
 }
 
-export function normalizeNotifyTime(value) {
+export function normalizeNotifyTime(value, fallback = DEFAULT_SETTINGS.memoryNotifyTime) {
   const text = `${value ?? ''}`.trim()
-  if (!/^\d{2}:\d{2}$/.test(text)) return DEFAULT_SETTINGS.memoryNotifyTime
+  if (!/^\d{2}:\d{2}$/.test(text)) return fallback
   // 中文注释：小时和分钟必须在合法范围内，否则 STR_TO_DATE 会返回 NULL，提醒会静默失效。
   const [hours, minutes] = text.split(':').map(Number)
-  return hours < 24 && minutes < 60 ? text : DEFAULT_SETTINGS.memoryNotifyTime
+  return hours < 24 && minutes < 60 ? text : fallback
+}
+
+export function normalizeMemorySnoozeMinutes(value) {
+  const minutes = Math.floor(safeNumber(value) ?? NaN)
+  if (!Number.isFinite(minutes)) return DEFAULT_SETTINGS.memorySnoozeMinutes
+  return Math.min(1440, Math.max(5, minutes))
+}
+
+export function normalizeMemoryReminderSnoozedUntil(value) {
+  const text = `${value ?? ''}`.trim()
+  return text && Number.isFinite(Date.parse(text)) ? new Date(text).toISOString() : null
+}
+
+export function normalizeMemoryTimeZone(value) {
+  const text = `${value ?? ''}`.trim()
+  return text.length <= 100 && /^[A-Za-z0-9_+\-/]*$/.test(text) ? text : ''
 }
 
 export function normalizeResultDisplayMode(value) {
@@ -203,6 +228,39 @@ export async function loadSettings(conn) {
   settings.memoryNotifyTime = normalizeNotifyTime(
     values.get('memory_notify_time') ?? settings.memoryNotifyTime,
   )
+  settings.memoryWebPushEnabled =
+    values.get('memory_web_push_enabled') === undefined
+      ? settings.memoryWebPushEnabled
+      : values.get('memory_web_push_enabled') === 'true'
+  settings.memoryDesktopNotificationsEnabled =
+    values.get('memory_desktop_notifications_enabled') === undefined
+      ? settings.memoryDesktopNotificationsEnabled
+      : values.get('memory_desktop_notifications_enabled') === 'true'
+  settings.memoryAppleNotificationsEnabled =
+    values.get('memory_apple_notifications_enabled') === undefined
+      ? settings.memoryAppleNotificationsEnabled
+      : values.get('memory_apple_notifications_enabled') === 'true'
+  settings.memoryQuietHoursEnabled =
+    values.get('memory_quiet_hours_enabled') === undefined
+      ? settings.memoryQuietHoursEnabled
+      : values.get('memory_quiet_hours_enabled') === 'true'
+  settings.memoryQuietStart = normalizeNotifyTime(
+    values.get('memory_quiet_start') ?? settings.memoryQuietStart,
+    DEFAULT_SETTINGS.memoryQuietStart,
+  )
+  settings.memoryQuietEnd = normalizeNotifyTime(
+    values.get('memory_quiet_end') ?? settings.memoryQuietEnd,
+    DEFAULT_SETTINGS.memoryQuietEnd,
+  )
+  settings.memorySnoozeMinutes = normalizeMemorySnoozeMinutes(
+    values.get('memory_snooze_minutes') ?? settings.memorySnoozeMinutes,
+  )
+  settings.memoryReminderSnoozedUntil = normalizeMemoryReminderSnoozedUntil(
+    values.get('memory_reminder_snoozed_until') ?? settings.memoryReminderSnoozedUntil,
+  )
+  settings.memoryTimeZone = normalizeMemoryTimeZone(
+    values.get('memory_time_zone') ?? settings.memoryTimeZone,
+  )
   settings.memoryMaxDailyReviews = normalizeDailyReviewLimit(
     values.get('memory_max_daily_reviews') ?? settings.memoryMaxDailyReviews,
   )
@@ -261,6 +319,15 @@ function settingsPairs(settings) {
     ['memory_enabled', Boolean(settings.memoryEnabled).toString()],
     ['memory_auto_add_history', Boolean(settings.memoryAutoAddHistory).toString()],
     ['memory_notify_time', normalizeNotifyTime(settings.memoryNotifyTime)],
+    ['memory_web_push_enabled', Boolean(settings.memoryWebPushEnabled).toString()],
+    ['memory_desktop_notifications_enabled', Boolean(settings.memoryDesktopNotificationsEnabled).toString()],
+    ['memory_apple_notifications_enabled', Boolean(settings.memoryAppleNotificationsEnabled).toString()],
+    ['memory_quiet_hours_enabled', Boolean(settings.memoryQuietHoursEnabled).toString()],
+    ['memory_quiet_start', normalizeNotifyTime(settings.memoryQuietStart, DEFAULT_SETTINGS.memoryQuietStart)],
+    ['memory_quiet_end', normalizeNotifyTime(settings.memoryQuietEnd, DEFAULT_SETTINGS.memoryQuietEnd)],
+    ['memory_snooze_minutes', normalizeMemorySnoozeMinutes(settings.memorySnoozeMinutes).toString()],
+    ['memory_reminder_snoozed_until', normalizeMemoryReminderSnoozedUntil(settings.memoryReminderSnoozedUntil) ?? ''],
+    ['memory_time_zone', normalizeMemoryTimeZone(settings.memoryTimeZone)],
     [
       'memory_max_daily_reviews',
       normalizeDailyReviewLimit(settings.memoryMaxDailyReviews).toString(),
@@ -280,7 +347,7 @@ function settingsPairs(settings) {
 }
 
 export async function saveSettingsToDb(conn, settings) {
-  // 中文注释：25 个键合并为一条批量 upsert——逐条自动提交实测 60.8ms vs 单语句 0.4ms（150 倍），
+  // 中文注释：全部设置键合并为一条批量 upsert——逐条自动提交实测 60.8ms vs 单语句 0.4ms（150 倍），
   // 且单语句天然原子，无需显式事务。双方言由驱动的 VALUES ? 批量展开与 ON DUPLICATE 翻译承接。
   await conn.query(
     `INSERT INTO app_settings (setting_key, setting_value)

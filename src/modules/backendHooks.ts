@@ -61,6 +61,7 @@ import type {
 } from './openCapabilitiesTypes'
 import type { AnalyticsReport } from './analyticsTypes'
 import type { AutomationState, AutomationTaskKind, AutomationTaskPatch } from './automationTypes'
+import type { WebPushConfig, WebPushSubscriptionPayload } from './memoryTypes'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
 
@@ -500,6 +501,14 @@ export function useMemoryBackend() {
       callBackend<MutationResult>('adjust_memory_weights', { groupId }),
     exportMemoryReviews: () =>
       callBackend<MemoryExportResult>('export_memory_reviews'),
+    getWebPushConfig: () =>
+      callBackend<WebPushConfig>('get_web_push_config'),
+    registerWebPushSubscription: (subscription: WebPushSubscriptionPayload) =>
+      callBackend<{ enabled: boolean }>('register_web_push_subscription', { subscription }),
+    unregisterWebPushSubscription: (endpoint: string) =>
+      callBackend<{ enabled: boolean; removed: boolean }>('unregister_web_push_subscription', { endpoint }),
+    snoozeMemoryReminders: (minutes: number, groupId: number | null) =>
+      callBackend<MutationResult & { snoozedUntil: string }>('snooze_memory_reminders', { minutes, groupId }),
     updateMemoryReviewStatus: (
       id: number,
       status: MemoryReview['status'],

@@ -1,0 +1,49 @@
+export function createNotificationsRepository(ctx) {
+  const {
+    appData,
+    getWebPushPublicConfig,
+    registerWebPushSubscription,
+    unregisterWebPushSubscription,
+    updateAutomationTask,
+    withConfiguredConn,
+  } = ctx
+
+  return {
+    async get_web_push_config() {
+      return getWebPushPublicConfig()
+    },
+
+    async register_web_push_subscription(payload, req) {
+      await withConfiguredConn((conn) => registerWebPushSubscription(
+        conn,
+        payload.subscription,
+        req?.headers?.['user-agent'],
+      ))
+      // 中文注释：订阅成功即启用轻量后台检查，避免用户还要到自动化中心重复配置。
+      await updateAutomationTask('memory_reminder', { enabled: true, intervalMinutes: 5 })
+      return { enabled: true }
+    },
+
+    async unregister_web_push_subscription(payload) {
+      const removed = await withConfiguredConn((conn) => unregisterWebPushSubscription(conn, payload.endpoint))
+      return { enabled: false, removed }
+    },
+
+    async snooze_memory_reminders(payload) {
+      const snoozedUntil = new Date(Date.now() + payload.minutes * 60 * 1000).toISOString()
+      return withConfiguredConn(async (conn) => {
+        await conn.execute(
+          `INSERT INTO app_settings (setting_key, setting_value)
+           VALUES ('memory_reminder_snoozed_until', ?)
+           ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+          [snoozedUntil],
+        )
+        return {
+          message: `已稍后 ${payload.minutes} 分钟提醒`,
+          snoozedUntil,
+          data: await appData(payload.groupId ?? null),
+        }
+      })
+    },
+  }
+}
