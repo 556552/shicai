@@ -37,6 +37,7 @@ export function createAccessRepository(ctx) {
     sha256,
     syncMaterialGroupTags,
     testMysqlConnection,
+    updateAutomationTask,
     verifyAccessPassword,
     verifyAccessToken,
     withConfiguredConn,
@@ -302,7 +303,7 @@ export function createAccessRepository(ctx) {
 
     async save_app_settings(payload) {
       const settings = { ...DEFAULT_SETTINGS, ...payload.settings }
-      return withConfiguredConn(async (conn) => {
+      const data = await withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
           await saveSettingsToDb(conn, settings)
@@ -317,6 +318,10 @@ export function createAccessRepository(ctx) {
         }
         return appData(settings.defaultGroupId)
       })
+      if (!settings.memoryWebPushEnabled) {
+        await updateAutomationTask('memory_reminder', { enabled: false })
+      }
+      return data
     },
   }
 

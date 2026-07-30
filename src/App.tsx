@@ -100,10 +100,12 @@ import { DeferredDialogLoading } from './modules/deferredDialogLoading'
 import type { MaterialDetailMode } from './modules/materialDetailDialog'
 import { createMaterialSectionRandomActions } from './modules/materialSectionRandomActions'
 import {
+  DESKTOP_OPEN_MEMORY_EVENT,
   enableMemoryNotifications,
   memoryReminderAllowedNow,
   showSystemNotification,
   syncDesktopMemoryNotifications,
+  unsubscribeBrowserWebPush,
 } from './modules/desktopNotifications'
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
 import { useQuoteSpotlightController } from './modules/useQuoteSpotlightController'
@@ -1337,16 +1339,29 @@ function App() {
     const summary = data?.memory.summary
     if (!summary?.shouldNotify || !summary.notificationDate || !summary.notificationText) return
     if (!data?.settings || !memoryReminderAllowedNow(data.settings)) return
+    const notificationsEnabled = browserMode
+      ? data.settings.memoryWebPushEnabled
+      : data.settings.memoryDesktopNotificationsEnabled
+    if (!notificationsEnabled) return
     if (readLocalStorageItem(MEMORY_NOTICE_KEY) === summary.notificationDate) return
     writeLocalStorageItem(MEMORY_NOTICE_KEY, summary.notificationDate)
     const timer = window.setTimeout(() => setNotice(summary.notificationText), 0)
-    void showSystemNotification('蓍蔡复习提醒', summary.notificationText)
+    if (!browserMode) void showSystemNotification('蓍蔡复习提醒', summary.notificationText)
     return () => window.clearTimeout(timer)
-  }, [data?.memory.summary, data?.settings])
+  }, [browserMode, data?.memory.summary, data?.settings])
   useEffect(() => {
     if (!data?.status.ok) return
     void syncDesktopMemoryNotifications(data.settings, data.memory)
   }, [data?.memory, data?.settings, data?.status.ok])
+  useEffect(() => {
+    const openMemory = () => {
+      activeWorkspaceModuleRef.current = 'memory'
+      writeStoredWorkspaceModule('memory')
+      setActiveWorkspaceModule('memory')
+    }
+    window.addEventListener(DESKTOP_OPEN_MEMORY_EVENT, openMemory)
+    return () => window.removeEventListener(DESKTOP_OPEN_MEMORY_EVENT, openMemory)
+  }, [])
   useServerChangeRefresh({
     debounceMs: 120,
     enabled: accessState === 'unlocked' && Boolean(data?.status.ok),
@@ -5221,6 +5236,29 @@ function App() {
       setNotice(errorMessage(error))
     }
   }
+  async function setMemoryNotificationEnabled(enabled: boolean) {
+    if (enabled) {
+      await requestMemoryNotificationPermission()
+      return
+    }
+    try {
+      if (browserMode) {
+        const endpoint = await unsubscribeBrowserWebPush()
+        if (!endpoint) {
+          setNotice('当前浏览器没有已登记的 Web Push')
+          return
+        }
+        const result = await memoryBackend.unregisterWebPushSubscription(endpoint)
+        await persistSettings({ memoryWebPushEnabled: result.enabled })
+        setNotice(result.enabled ? '已关闭当前浏览器的 Web Push，其他设备保持开启' : '已关闭 Web Push')
+        return
+      }
+      await persistSettings({ memoryDesktopNotificationsEnabled: false })
+      setNotice('已关闭桌面本地通知')
+    } catch (error) {
+      setNotice(errorMessage(error))
+    }
+  }
   async function snoozeMemoryReminders(minutes: number) {
     await runAction(async () => {
       const result = await memoryBackend.snoozeMemoryReminders(minutes, selectedGroupId)
@@ -7099,7 +7137,9 @@ function App() {
                 busy={busy}
                 onRefresh={refreshData}
                 onPersistSettings={persistSettings}
+                notificationChannel={browserMode ? 'web' : 'desktop'}
                 onRequestNotificationPermission={requestMemoryNotificationPermission}
+                onSetNotificationEnabled={setMemoryNotificationEnabled}
                 onSnoozeReminder={snoozeMemoryReminders}
                 onBackfillMemory={backfillMemory}
                 onUndoLastReview={undoLastMemoryReview}

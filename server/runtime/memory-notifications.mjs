@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import moment from 'moment-timezone'
@@ -8,6 +8,7 @@ import { dataDir } from './config.mjs'
 
 const WEB_PUSH_CONFIG_PATH = path.join(dataDir, 'web-push.json')
 const DEFAULT_VAPID_SUBJECT = 'mailto:notifications@shicai.local'
+const NOTIFICATION_ACTION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000
 let webPushConfigPromise
 
 function validWebPushConfig(value) {
@@ -72,7 +73,12 @@ export function webPushEndpointHash(endpoint) {
   return createHash('sha256').update(`${endpoint ?? ''}`).digest('hex')
 }
 
-export async function registerWebPushSubscription(conn, subscription, userAgent = '') {
+export function normalizeMemoryNotificationTimeZone(value) {
+  const timeZone = `${value ?? ''}`.trim()
+  return timeZone.length <= 100 && moment.tz.zone(timeZone) ? timeZone : ''
+}
+
+export async function registerWebPushSubscription(conn, subscription, userAgent = '', timeZone = '') {
   await configuredWebPush()
   const endpoint = `${subscription.endpoint ?? ''}`.trim()
   const p256dh = `${subscription.keys?.p256dh ?? ''}`.trim()
@@ -90,14 +96,15 @@ export async function registerWebPushSubscription(conn, subscription, userAgent 
   const endpointHash = webPushEndpointHash(endpoint)
   await conn.execute(
     `INSERT INTO memory_push_subscriptions
-      (endpoint_hash, endpoint, p256dh, auth_secret, expiration_time, user_agent, enabled)
-     VALUES (?, ?, ?, ?, ?, ?, 1)
+      (endpoint_hash, endpoint, p256dh, auth_secret, expiration_time, user_agent, time_zone, enabled)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1)
      ON DUPLICATE KEY UPDATE
        endpoint = VALUES(endpoint),
        p256dh = VALUES(p256dh),
        auth_secret = VALUES(auth_secret),
        expiration_time = VALUES(expiration_time),
        user_agent = VALUES(user_agent),
+       time_zone = VALUES(time_zone),
        enabled = 1,
        failure_count = 0,
        last_error = ''`,
@@ -108,6 +115,7 @@ export async function registerWebPushSubscription(conn, subscription, userAgent 
       auth,
       subscription.expirationTime == null ? null : `${subscription.expirationTime}`,
       `${userAgent ?? ''}`.slice(0, 500),
+      normalizeMemoryNotificationTimeZone(timeZone),
     ],
   )
   return endpointHash
@@ -127,9 +135,9 @@ function clockMinutes(value, fallback) {
   return hours < 24 && minutes < 60 ? hours * 60 + minutes : clockMinutes(fallback, '00:00')
 }
 
-export function memoryReminderIsQuiet(settings, date = new Date()) {
+export function memoryReminderIsQuiet(settings, date = new Date(), timeZone = '') {
   if (!settings.memoryQuietHoursEnabled) return false
-  const zone = moment.tz.zone(settings.memoryTimeZone) ? settings.memoryTimeZone : null
+  const zone = normalizeMemoryNotificationTimeZone(timeZone) || null
   const now = zone ? moment(date).tz(zone) : moment(date)
   const current = now.hours() * 60 + now.minutes()
   const start = clockMinutes(settings.memoryQuietStart, '22:00')
@@ -138,11 +146,11 @@ export function memoryReminderIsQuiet(settings, date = new Date()) {
   return start < end ? current >= start && current < end : current >= start || current < end
 }
 
-export function memoryReminderDispatchState(settings, dueCount, date = new Date()) {
+export function memoryReminderDispatchState(settings, dueCount, date = new Date(), timeZone = '') {
   if (!settings.memoryEnabled) return { ready: false, reason: 'disabled' }
   if (!settings.memoryWebPushEnabled) return { ready: false, reason: 'channel_disabled' }
   if (Number(dueCount) <= 0) return { ready: false, reason: 'nothing_due' }
-  const zone = moment.tz.zone(settings.memoryTimeZone) ? settings.memoryTimeZone : null
+  const zone = normalizeMemoryNotificationTimeZone(timeZone) || null
   const now = zone ? moment(date).tz(zone) : moment(date)
   const dateKey = now.format('YYYY-MM-DD')
   const currentMinutes = now.hours() * 60 + now.minutes()
@@ -160,7 +168,7 @@ export function memoryReminderDispatchState(settings, dueCount, date = new Date(
   if (!useExpiredSnooze && currentMinutes < notifyMinutes) {
     return { ready: false, reason: 'before_notify_time' }
   }
-  if (memoryReminderIsQuiet(settings, date)) return { ready: false, reason: 'quiet_hours' }
+  if (memoryReminderIsQuiet(settings, date, timeZone)) return { ready: false, reason: 'quiet_hours' }
   return {
     ready: true,
     reason: useExpiredSnooze ? 'snooze_due' : 'daily_due',
@@ -170,32 +178,112 @@ export function memoryReminderDispatchState(settings, dueCount, date = new Date(
   }
 }
 
+function notificationActionToken(config, claim) {
+  const encoded = Buffer.from(JSON.stringify(claim)).toString('base64url')
+  const signature = createHmac('sha256', config.privateKey).update(encoded).digest('base64url')
+  return `${encoded}.${signature}`
+}
+
+function notificationActionError(message) {
+  const error = new Error(message)
+  error.statusCode = 403
+  return error
+}
+
+function notificationActionClaim(config, token, date = new Date()) {
+  const [encoded, signature, extra] = `${token ?? ''}`.split('.')
+  if (!encoded || !signature || extra || encoded.length > 1600 || signature.length > 100) {
+    throw notificationActionError('通知操作凭证不正确')
+  }
+  const expected = createHmac('sha256', config.privateKey).update(encoded).digest()
+  const supplied = Buffer.from(signature, 'base64url')
+  if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+    throw notificationActionError('通知操作凭证不正确')
+  }
+  let claim
+  try {
+    claim = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))
+  } catch {
+    throw notificationActionError('通知操作凭证不正确')
+  }
+  if (
+    claim?.version !== 1
+    || claim.action !== 'snooze'
+    || !/^[a-f0-9]{64}$/.test(`${claim.subscription ?? ''}`)
+    || !Number.isFinite(Number(claim.expiresAt))
+    || Number(claim.expiresAt) < date.getTime()
+  ) {
+    throw notificationActionError('通知操作凭证已失效')
+  }
+  return claim
+}
+
+export async function applyMemoryNotificationAction(conn, payload, date = new Date()) {
+  const config = await configuredWebPush()
+  const claim = notificationActionClaim(config, payload?.token, date)
+  const [rows] = await conn.execute(
+    'SELECT endpoint_hash FROM memory_push_subscriptions WHERE endpoint_hash = ? AND enabled = 1 LIMIT 1',
+    [claim.subscription],
+  )
+  if (!rows.length) throw notificationActionError('通知订阅已失效')
+  const minutes = Math.max(5, Math.min(1440, Math.floor(Number(claim.minutes) || 120)))
+  const snoozedUntil = new Date(date.getTime() + minutes * 60 * 1000).toISOString()
+  await conn.execute(
+    `INSERT INTO app_settings (setting_key, setting_value)
+     VALUES ('memory_reminder_snoozed_until', ?)
+     ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+    [snoozedUntil],
+  )
+  return { message: `已稍后 ${minutes} 分钟提醒`, snoozedUntil }
+}
+
 export async function dispatchMemoryWebPush(conn, settings, dueCount, date = new Date()) {
-  const state = memoryReminderDispatchState(settings, dueCount, date)
-  if (!state.ready) return { ...state, delivered: 0, failed: 0 }
+  if (!settings.memoryEnabled) return { ready: false, reason: 'disabled', delivered: 0, failed: 0 }
+  if (!settings.memoryWebPushEnabled) return { ready: false, reason: 'channel_disabled', delivered: 0, failed: 0 }
+  if (Number(dueCount) <= 0) return { ready: false, reason: 'nothing_due', delivered: 0, failed: 0 }
   const [rows] = await conn.query(
-    `SELECT endpoint_hash, endpoint, p256dh, auth_secret
+    `SELECT endpoint_hash, endpoint, p256dh, auth_secret, expiration_time, time_zone, last_delivery_key
      FROM memory_push_subscriptions
      WHERE enabled = 1
-       AND COALESCE(last_delivery_key, '') <> ?
      ORDER BY updated_at DESC`,
-    [state.deliveryKey],
   )
-  if (!rows.length) return { ...state, delivered: 0, failed: 0 }
-  await configuredWebPush()
-  const payload = JSON.stringify({
-    title: '蓍蔡复习提醒',
-    body: `有 ${dueCount} 条复习到期`,
-    dueCount,
-    deliveryKey: state.deliveryKey,
-    icon: 'pwa-192.png',
-    badge: 'pwa-192.png',
-    url: './?workspace=memory',
-    snoozeMinutes: settings.memorySnoozeMinutes,
-  })
+  if (!rows.length) return { ready: false, reason: 'no_subscriptions', delivered: 0, failed: 0 }
+  const config = await configuredWebPush()
   let delivered = 0
   let failed = 0
+  let ready = 0
   for (const row of rows) {
+    const expirationTime = Number(row.expiration_time)
+    if (Number.isFinite(expirationTime) && expirationTime > 0 && expirationTime <= date.getTime()) {
+      await conn.execute(
+        'UPDATE memory_push_subscriptions SET enabled = 0, last_error = ? WHERE endpoint_hash = ?',
+        ['Web Push 订阅已过期', row.endpoint_hash],
+      )
+      continue
+    }
+    const state = memoryReminderDispatchState(settings, dueCount, date, row.time_zone)
+    if (!state.ready) continue
+    if (`${row.last_delivery_key ?? ''}` === state.deliveryKey) continue
+    ready += 1
+    const actionToken = notificationActionToken(config, {
+      version: 1,
+      action: 'snooze',
+      subscription: row.endpoint_hash,
+      deliveryKey: state.deliveryKey,
+      minutes: settings.memorySnoozeMinutes,
+      expiresAt: date.getTime() + NOTIFICATION_ACTION_TOKEN_TTL_MS,
+    })
+    const payload = JSON.stringify({
+      title: '蓍蔡复习提醒',
+      body: `有 ${dueCount} 条复习到期`,
+      dueCount,
+      deliveryKey: state.deliveryKey,
+      icon: 'pwa-192.png',
+      badge: 'pwa-192.png',
+      url: './?workspace=memory',
+      snoozeMinutes: settings.memorySnoozeMinutes,
+      actionToken,
+    })
     try {
       await webPush.sendNotification({
         endpoint: row.endpoint,
@@ -223,5 +311,10 @@ export async function dispatchMemoryWebPush(conn, settings, dueCount, date = new
       )
     }
   }
-  return { ...state, delivered, failed }
+  return {
+    ready: ready > 0,
+    reason: ready > 0 ? 'ready' : 'not_due',
+    delivered,
+    failed,
+  }
 }

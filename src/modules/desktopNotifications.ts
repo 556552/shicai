@@ -5,6 +5,7 @@ import type { MemoryData, WebPushConfig, WebPushSubscriptionPayload } from './me
 const DESKTOP_MEMORY_NOTIFICATION_ID = 29_001
 const DESKTOP_MEMORY_SNOOZE_ID = 29_002
 const DESKTOP_MEMORY_ACTION_TYPE = 'memory-review-actions'
+export const DESKTOP_OPEN_MEMORY_EVENT = 'shicai:open-memory'
 let desktopActionListenerReady = false
 let desktopReminderSettings: AppSettings | null = null
 
@@ -82,8 +83,9 @@ export async function subscribeBrowserWebPush(publicKey: string): Promise<WebPus
 }
 
 export async function unsubscribeBrowserWebPush() {
-  if (!('serviceWorker' in navigator)) return null
-  const registration = await navigator.serviceWorker.ready
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null
+  const registration = await navigator.serviceWorker.getRegistration()
+  if (!registration) return null
   const subscription = await registration.pushManager.getSubscription()
   if (!subscription) return null
   const endpoint = subscription.endpoint
@@ -96,25 +98,26 @@ export async function enableMemoryNotifications(options: {
   memory?: MemoryData
   settings?: AppSettings
   getWebPushConfig: () => Promise<WebPushConfig>
-  registerWebPushSubscription: (subscription: WebPushSubscriptionPayload) => Promise<unknown>
+  registerWebPushSubscription: (subscription: WebPushSubscriptionPayload, timeZone: string) => Promise<unknown>
   persistSettings: (partial: Partial<AppSettings>) => Promise<unknown>
 }) {
   if (!await requestSystemNotificationPermission()) return '系统通知未授权或不可用'
-  const memoryTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''
   if (options.browserMode) {
     const config = await options.getWebPushConfig()
     if (!config.available || !config.publicKey) throw new Error('服务端 Web Push 尚不可用')
     const subscription = await subscribeBrowserWebPush(config.publicKey)
-    await options.registerWebPushSubscription(subscription)
-    await options.persistSettings({ memoryWebPushEnabled: true, memoryTimeZone })
+    await options.registerWebPushSubscription(
+      subscription,
+      Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+    )
+    await options.persistSettings({ memoryWebPushEnabled: true })
     return '已开启 Web Push，浏览器关闭后仍可接收复习提醒'
   }
-  await options.persistSettings({ memoryDesktopNotificationsEnabled: true, memoryTimeZone })
+  await options.persistSettings({ memoryDesktopNotificationsEnabled: true })
   if (options.settings && options.memory) {
     await syncDesktopMemoryNotifications({
       ...options.settings,
       memoryDesktopNotificationsEnabled: true,
-      memoryTimeZone,
     }, options.memory)
   }
   return '已开启桌面本地通知，并登记下一次系统提醒'
@@ -210,7 +213,12 @@ async function registerDesktopMemoryActions() {
   }])
   await onAction((event) => {
     const source = event as unknown as Record<string, unknown>
-    const actionId = `${source.actionId ?? source.action_id ?? ''}`
+    const actionIdValue = source.actionId ?? source.action_id
+    const actionId = typeof actionIdValue === 'string' ? actionIdValue : ''
+    if (actionId === 'open-memory') {
+      window.dispatchEvent(new Event(DESKTOP_OPEN_MEMORY_EVENT))
+      return
+    }
     if (actionId !== 'snooze-memory' || !desktopReminderSettings) return
     const minutes = desktopReminderSettings.memorySnoozeMinutes || 120
     const date = quietAdjustedDate(new Date(Date.now() + minutes * 60_000), desktopReminderSettings)

@@ -503,8 +503,8 @@ export function useMemoryBackend() {
       callBackend<MemoryExportResult>('export_memory_reviews'),
     getWebPushConfig: () =>
       callBackend<WebPushConfig>('get_web_push_config'),
-    registerWebPushSubscription: (subscription: WebPushSubscriptionPayload) =>
-      callBackend<{ enabled: boolean }>('register_web_push_subscription', { subscription }),
+    registerWebPushSubscription: (subscription: WebPushSubscriptionPayload, timeZone: string) =>
+      callBackend<{ enabled: boolean }>('register_web_push_subscription', { subscription, timeZone }),
     unregisterWebPushSubscription: (endpoint: string) =>
       callBackend<{ enabled: boolean; removed: boolean }>('unregister_web_push_subscription', { endpoint }),
     snoozeMemoryReminders: (minutes: number, groupId: number | null) =>

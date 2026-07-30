@@ -262,6 +262,11 @@
       "retryable": false
     },
     {
+      "name": "get_web_push_config",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "global_search",
       "public": false,
       "retryable": true
@@ -297,6 +302,11 @@
       "retryable": false
     },
     {
+      "name": "list_managed_backups",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "load_access_audit",
       "public": false,
       "retryable": true
@@ -310,6 +320,11 @@
       "name": "load_app_data",
       "public": false,
       "retryable": true
+    },
+    {
+      "name": "load_automation_state",
+      "public": false,
+      "retryable": false
     },
     {
       "name": "load_config_templates",
@@ -447,6 +462,11 @@
       "retryable": false
     },
     {
+      "name": "preview_managed_backup",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "rate_memory_review",
       "public": false,
       "retryable": false
@@ -458,6 +478,11 @@
     },
     {
       "name": "record_quote_click",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "register_web_push_subscription",
       "public": false,
       "retryable": false
     },
@@ -482,7 +507,17 @@
       "retryable": false
     },
     {
+      "name": "restart_local_service",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "restore_backup",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "restore_managed_backup",
       "public": false,
       "retryable": false
     },
@@ -517,6 +552,11 @@
       "retryable": false
     },
     {
+      "name": "run_automation_task",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "run_media_consistency_check",
       "public": false,
       "retryable": false
@@ -533,6 +573,11 @@
     },
     {
       "name": "save_auto_tag_rule",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_automation_state",
       "public": false,
       "retryable": false
     },
@@ -567,6 +612,11 @@
       "retryable": false
     },
     {
+      "name": "snooze_memory_reminders",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "stage_import_item_asset",
       "public": false,
       "retryable": true
@@ -593,6 +643,16 @@
     },
     {
       "name": "undo_operation",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "unregister_web_push_subscription",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "update_automation_task",
       "public": false,
       "retryable": false
     },
@@ -665,6 +725,11 @@
       "name": "verify_access",
       "public": true,
       "retryable": false
+    },
+    {
+      "name": "verify_managed_backup",
+      "public": false,
+      "retryable": true
     }
   ]
 }

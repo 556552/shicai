@@ -283,7 +283,9 @@ export type MemorySettingsPanelProps = {
   statusOk: boolean
   busy: boolean
   onPersistSettings: (partial: Partial<AppSettings>) => void | Promise<void>
+  notificationChannel: 'web' | 'desktop'
   onRequestNotificationPermission: () => void | Promise<void>
+  onSetNotificationEnabled: (enabled: boolean) => void | Promise<void>
   onSnoozeReminder: (minutes: number) => void | Promise<void>
   onBackfillMemory: () => void | Promise<void>
   onUndoLastReview: () => void | Promise<void>
@@ -298,7 +300,9 @@ export function MemorySettingsPanel({
   statusOk,
   busy,
   onPersistSettings,
+  notificationChannel,
   onRequestNotificationPermission,
+  onSetNotificationEnabled,
   onSnoozeReminder,
   onBackfillMemory,
   onUndoLastReview,
@@ -373,6 +377,56 @@ export function MemorySettingsPanel({
             onChange={
               (event) => void onPersistSettings({ memoryNotifyTime: event.target.value })}
           />
+        </label>
+        <label className="native-toggle">
+          <NativeTextField
+            type="checkbox"
+            checked={notificationChannel === 'web'
+              ? settings?.memoryWebPushEnabled ?? false
+              : settings?.memoryDesktopNotificationsEnabled ?? false}
+            onChange={(event) => void onSetNotificationEnabled(event.target.checked)}
+          />
+          <span>{notificationChannel === 'web' ? '浏览器 Web Push' : '桌面本地通知'}</span>
+        </label>
+        <label className="native-toggle">
+          <NativeTextField
+            type="checkbox"
+            checked={settings?.memoryQuietHoursEnabled ?? false}
+            onChange={(event) => void onPersistSettings({ memoryQuietHoursEnabled: event.target.checked })}
+          />
+          <span>启用安静时段</span>
+        </label>
+        <label>
+          <span>安静开始</span>
+          <NativeTextField
+            type="time"
+            value={settings?.memoryQuietStart ?? '22:00'}
+            disabled={!settings?.memoryQuietHoursEnabled}
+            onChange={(event) => void onPersistSettings({ memoryQuietStart: event.target.value })}
+          />
+        </label>
+        <label>
+          <span>安静结束</span>
+          <NativeTextField
+            type="time"
+            value={settings?.memoryQuietEnd ?? '08:00'}
+            disabled={!settings?.memoryQuietHoursEnabled}
+            onChange={(event) => void onPersistSettings({ memoryQuietEnd: event.target.value })}
+          />
+        </label>
+        <label>
+          <span>稍后提醒</span>
+          <NativeMenu
+            value={settings?.memorySnoozeMinutes ?? 120}
+            onChange={(event) => void onPersistSettings({ memorySnoozeMinutes: Number(event.target.value) })}
+          >
+            <option value={30}>30 分钟</option>
+            <option value={60}>1 小时</option>
+            <option value={120}>2 小时</option>
+            <option value={240}>4 小时</option>
+            <option value={480}>8 小时</option>
+            <option value={1440}>1 天</option>
+          </NativeMenu>
         </label>
         <label>
           <span>每日展示上限</span>
@@ -506,13 +560,23 @@ export function MemorySettingsPanel({
         </div>
       </div>
       <div className="button-row">
-        <NativeButton className="native-action-button" onClick={onRequestNotificationPermission}>
+        <NativeButton
+          className="native-action-button"
+          onClick={() => void onRequestNotificationPermission()}
+          disabled={!statusOk || busy}
+        >
           <Bell size={17} />
-          <span>开启系统通知</span>
+          <span>
+            {(notificationChannel === 'web'
+              ? settings?.memoryWebPushEnabled
+              : settings?.memoryDesktopNotificationsEnabled)
+              ? '重新登记通知'
+              : '开启系统通知'}
+          </span>
         </NativeButton>
         <NativeButton
           className="native-action-button"
-          onClick={() => onSnoozeReminder(settings?.memorySnoozeMinutes ?? 120)}
+          onClick={() => void onSnoozeReminder(settings?.memorySnoozeMinutes ?? 120)}
           disabled={!statusOk || busy}
         >
           <Clock3 size={17} />

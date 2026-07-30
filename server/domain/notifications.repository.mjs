@@ -18,15 +18,21 @@ export function createNotificationsRepository(ctx) {
         conn,
         payload.subscription,
         req?.headers?.['user-agent'],
+        payload.timeZone,
       ))
       // 中文注释：订阅成功即启用轻量后台检查，避免用户还要到自动化中心重复配置。
-      await updateAutomationTask('memory_reminder', { enabled: true, intervalMinutes: 5 })
+      await updateAutomationTask('memory_reminder', { enabled: true })
       return { enabled: true }
     },
 
     async unregister_web_push_subscription(payload) {
-      const removed = await withConfiguredConn((conn) => unregisterWebPushSubscription(conn, payload.endpoint))
-      return { enabled: false, removed }
+      const result = await withConfiguredConn(async (conn) => {
+        const removed = await unregisterWebPushSubscription(conn, payload.endpoint)
+        const [rows] = await conn.query('SELECT COUNT(*) AS count FROM memory_push_subscriptions WHERE enabled = 1')
+        return { removed, enabled: Number(rows[0]?.count ?? 0) > 0 }
+      })
+      if (!result.enabled) await updateAutomationTask('memory_reminder', { enabled: false })
+      return result
     },
 
     async snooze_memory_reminders(payload) {

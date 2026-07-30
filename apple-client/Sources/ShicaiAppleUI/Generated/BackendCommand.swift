@@ -53,6 +53,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case generate_random_selection
     case get_import_item_asset
     case get_material_detail
+    case get_web_push_config
     case global_search
     case import_text_file
     case initialize_database
@@ -60,9 +61,11 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case list_auto_tag_rules
     case list_background_assets
     case list_import_sessions
+    case list_managed_backups
     case load_access_audit
     case load_analytics_report
     case load_app_data
+    case load_automation_state
     case load_config_templates
     case load_data_diagnostics
     case load_history
@@ -90,36 +93,45 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case pause_import_session
     case pick_background_asset
     case pick_quote_spotlight
+    case preview_managed_backup
     case rate_memory_review
     case record_display_observation
     case record_quote_click
+    case register_web_push_subscription
     case rename_group
     case rename_material_category
     case rename_quote_group
     case rename_tag
+    case restart_local_service
     case restore_backup
+    case restore_managed_backup
     case restore_material_version
     case restore_recycle_entry
     case retry_failed_import_items
     case retry_import_item
     case revoke_access_sessions
     case rollback_import_session
+    case run_automation_task
     case run_media_consistency_check
     case save_access_mode
     case save_app_settings
     case save_auto_tag_rule
+    case save_automation_state
     case save_config_template
     case save_generation_history
     case save_group_display_config
     case save_open_capabilities
     case save_preset
     case save_quote_spotlight_preference
+    case snooze_memory_reminders
     case stage_import_item_asset
     case test_connection
     case test_open_webhook
     case toggle_history_favorite
     case undo_last_memory_review
     case undo_operation
+    case unregister_web_push_subscription
+    case update_automation_task
     case update_background_asset
     case update_complex_item
     case update_import_items
@@ -134,6 +146,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case upload_background_asset
     case upsert_import_items
     case verify_access
+    case verify_managed_backup
 
     public var isRetryable: Bool { Self.retryableCommands.contains(self) }
     public var isPublic: Bool { Self.publicCommands.contains(self) }
@@ -148,6 +161,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .global_search,
         .list_auto_tag_rules,
         .list_background_assets,
+        .list_managed_backups,
         .load_access_audit,
         .load_analytics_report,
         .load_app_data,
@@ -170,9 +184,11 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_tag_center,
         .load_tag_suggestions,
         .pick_background_asset,
+        .preview_managed_backup,
         .stage_import_item_asset,
         .test_connection,
         .upsert_import_items,
+        .verify_managed_backup,
     ]
 
     private static let publicCommands: Set<Self> = [

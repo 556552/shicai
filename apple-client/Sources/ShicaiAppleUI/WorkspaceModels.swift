@@ -374,6 +374,17 @@ public struct MemoryReview: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct MemoryReminderDay: Hashable, Sendable {
+    public let date: String
+    public let count: Int
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        date = source.string("date")
+        count = source.int("count")
+    }
+}
+
 public struct ExportedTextFile: Sendable {
     public let fileName: String
     public let content: String
@@ -1022,6 +1033,8 @@ public struct WorkspaceSnapshot: Sendable {
     public var quoteHasMore = false
     public var dueReviews: [MemoryReview] = []
     public var upcomingReviews: [MemoryReview] = []
+    public var memoryDueCount = 0
+    public var memoryDayCounts: [MemoryReminderDay] = []
 
     init(_ value: JSONValue) {
         let source = value.objectValue ?? [:]
@@ -1048,5 +1061,7 @@ public struct WorkspaceSnapshot: Sendable {
         let memory = source.object("memory")
         dueReviews = memory.array("dueReviews").map(MemoryReview.init)
         upcomingReviews = memory.array("upcomingReviews").map(MemoryReview.init)
+        memoryDueCount = memory.object("summary").int("dueCount", default: dueReviews.count)
+        memoryDayCounts = memory.array("dayCounts").map(MemoryReminderDay.init)
     }
 }

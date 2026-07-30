@@ -74,6 +74,7 @@ import { notifyOpenWebhook } from './runtime/open-capabilities.mjs'
 import { recordPerformancePayload } from './runtime/performance.mjs'
 import { runAutomationSchedulerOnce } from './runtime/automation-scheduler.mjs'
 import { createChangeEventBroker, requestChangeClientId } from './runtime/change-events.mjs'
+import { applyMemoryNotificationAction } from './runtime/memory-notifications.mjs'
 
 function mergeCommandDomains(domains) {
   const merged = {}
@@ -223,6 +224,15 @@ const server = http.createServer(async (req, res) => {
       const status = await opsStatus()
       runBackgroundTask('ops-alert', () => notifyOpsAlerts(status))
       sendJson(res, 200, status)
+      return
+    }
+
+    if (url.pathname === '/api/memory_notification_action' && req.method === 'POST') {
+      const payload = await readJsonBody(req, 4096)
+      const result = await withConfiguredConn((conn) => applyMemoryNotificationAction(conn, payload))
+      logAudit(req, 'memory_notification_action', requestIdValue)
+      changeEvents.publish({ command: 'memory_notification_action', resources: ['memory', 'settings', 'notifications'] })
+      sendJson(res, 200, result)
       return
     }
 

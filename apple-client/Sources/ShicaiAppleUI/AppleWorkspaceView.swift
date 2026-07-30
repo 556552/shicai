@@ -1456,6 +1456,7 @@ private struct MemoryView: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu("记忆工具", systemImage: "ellipsis.circle") {
                     Button("撤销上次反馈", systemImage: "arrow.uturn.backward") { Task { await store.undoLastMemoryReview() } }
+                    Button("稍后提醒", systemImage: "bell.badge") { Task { await store.snoozeMemoryReminder() } }
                     Button("导出复习记录", systemImage: "square.and.arrow.up") {
                         Task {
                             if let exported = await store.exportMemoryReviews() {
@@ -2285,6 +2286,50 @@ private struct SettingsView: View {
                     }.frame(maxWidth: 240)
                 }
             }
+            Section("复习提醒") {
+                Toggle("Apple 本地通知", isOn: Binding(
+                    get: { store.snapshot.settings.bool("memoryAppleNotificationsEnabled") },
+                    set: { value in Task { await store.setAppleMemoryNotificationsEnabled(value) } }
+                ))
+                DatePicker(
+                    "每日提醒时间",
+                    selection: timeBinding(key: "memoryNotifyTime", fallback: "19:00"),
+                    displayedComponents: .hourAndMinute
+                )
+                Toggle("启用安静时段", isOn: Binding(
+                    get: { store.snapshot.settings.bool("memoryQuietHoursEnabled") },
+                    set: { value in Task { await store.saveSetting(key: "memoryQuietHoursEnabled", value: .bool(value)) } }
+                ))
+                if store.snapshot.settings.bool("memoryQuietHoursEnabled") {
+                    DatePicker(
+                        "安静开始",
+                        selection: timeBinding(key: "memoryQuietStart", fallback: "22:00"),
+                        displayedComponents: .hourAndMinute
+                    )
+                    DatePicker(
+                        "安静结束",
+                        selection: timeBinding(key: "memoryQuietEnd", fallback: "08:00"),
+                        displayedComponents: .hourAndMinute
+                    )
+                }
+                Picker("稍后提醒", selection: Binding(
+                    get: { store.snapshot.settings.int("memorySnoozeMinutes", default: 120) },
+                    set: { value in Task { await store.saveSetting(key: "memorySnoozeMinutes", value: .number(Double(value))) } }
+                )) {
+                    Text("30 分钟").tag(30)
+                    Text("1 小时").tag(60)
+                    Text("2 小时").tag(120)
+                    Text("4 小时").tag(240)
+                    Text("8 小时").tag(480)
+                    Text("1 天").tag(1_440)
+                }
+                Button("按当前时长稍后提醒", systemImage: "clock.badge.plus") {
+                    Task { await store.snoozeMemoryReminder() }
+                }
+                Text("本地提醒登记到系统后，即使退出应用也会按时出现；安静时段内的提醒会顺延到结束时间。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Section("外观") {
                 Picker("主题", selection: Binding(
                     get: { store.snapshot.settings.string("theme", default: "system") },
@@ -2374,6 +2419,29 @@ private struct SettingsView: View {
         } message: {
             Text(backupImportError)
         }
+    }
+
+    private func timeBinding(key: String, fallback: String) -> Binding<Date> {
+        Binding(
+            get: { dateForTime(store.snapshot.settings.string(key, default: fallback), fallback: fallback) },
+            set: { date in
+                let components = Calendar.current.dateComponents([.hour, .minute], from: date)
+                let value = String(format: "%02d:%02d", components.hour ?? 0, components.minute ?? 0)
+                Task { await store.saveSetting(key: key, value: .string(value)) }
+            }
+        )
+    }
+
+    private func dateForTime(_ value: String, fallback: String) -> Date {
+        let source = value.split(separator: ":").compactMap { Int($0) }
+        let fallbackParts = fallback.split(separator: ":").compactMap { Int($0) }
+        let parts = source.count == 2 ? source : fallbackParts
+        return Calendar.current.date(
+            bySettingHour: parts.first ?? 0,
+            minute: parts.count > 1 ? parts[1] : 0,
+            second: 0,
+            of: Date()
+        ) ?? Date()
     }
 }
 

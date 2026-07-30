@@ -113,6 +113,7 @@ npm run check:structure
 - `RTS_CHANGE_EVENTS_HEARTBEAT_MS` / `RTS_CHANGE_EVENTS_REPLAY_LIMIT` / `RTS_CHANGE_EVENTS_MAX_CLIENTS`：SSE 心跳、内存重放事件数和单进程连接上限，默认 20 秒、200 条、200 个连接。
 - `VITE_CHANGE_EVENTS_ENABLED` / `VITE_CHANGE_EVENTS_FALLBACK_POLL_MS`：构建期前端 SSE 开关和全局一致性兜底刷新间隔，默认开启、5 分钟。修改后需重新构建前端。
 - `RTS_AUTOMATION_POLL_MS` / `RTS_AUTOMATION_STALE_MS`：持久化自动化调度器的轮询间隔和执行租约超时，默认 5 秒 / 15 分钟。
+- `WEB_PUSH_VAPID_PUBLIC_KEY` / `WEB_PUSH_VAPID_PRIVATE_KEY` / `WEB_PUSH_VAPID_SUBJECT`：Web Push 的 VAPID 身份。单实例留空时会在 `server-data/web-push.json` 自动生成稳定密钥；多实例部署必须为所有实例配置同一对密钥。
 - `RTS_AUTOMATION_RETRY_BASE_MS` / `RTS_AUTOMATION_RETRY_MAX_MS` / `RTS_AUTOMATION_RUN_HISTORY_DAYS`：自动化失败指数退避和运行流水保留策略，默认 1 分钟起、最长 1 小时、流水保留 90 天；单任务最大重试次数在自动化中心配置。
 - `AUTOMATION_BACKUP_DIR`：自动化中心生成的完整 ZIP 备份目录，默认 `server-data/automation-backups`，保留份数由任务配置控制。
 - `AUTOMATION_IMPORT_ALLOWED_ROOTS`：目录自动导入允许读取的根目录，多个目录用逗号分隔，默认只允许 `server-data/automation-inbox`；任务配置的目录必须位于其中。
@@ -257,6 +258,7 @@ docker image prune -f
 - `32 restore_sqlite_inline_indexes`：为 SQLite 形态补回曾被建表翻译剥除的全部内联 KEY 索引（约 50 个，实测关键查询 137 倍差距），并删除三个只有写放大没有查询收益的伪全文 B-tree 索引；MySQL 端索引已随建表存在，本迁移幂等登记版本。
 - `33 persistent_automation_scheduler`：持久化自动化任务、运行状态和最近执行记录，使桌面与服务器共用同一套可恢复调度语义。
 - `34 memory_push_subscriptions`：保存设备级 Web Push 订阅与提醒游标，用于服务端发送记忆复习提醒，不随业务备份跨设备复制。
+- `35 memory_push_subscription_time_zone`：为每个 Web Push 订阅保存设备时区，避免多设备跨时区使用时互相覆盖提醒时间。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。
 

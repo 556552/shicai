@@ -1791,6 +1791,10 @@ async function createMemoryPushSubscriptionSchema(conn) {
   `)
 }
 
+async function addMemoryPushSubscriptionTimeZone(conn) {
+  await conn.query("ALTER TABLE memory_push_subscriptions ADD COLUMN time_zone VARCHAR(100) NOT NULL DEFAULT ''")
+}
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -2031,6 +2035,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v34-20260730-r1',
     implementationHash: '6999993f9e15f78ba88e2583d520993fd7b2df10c9193ffcb0c1d8fe2ec91110',
     up: createMemoryPushSubscriptionSchema,
+  },
+  {
+    version: 35,
+    name: 'memory_push_subscription_time_zone',
+    fingerprint: 'schema-v35-20260730-r1',
+    implementationHash: '259fc0896f93f83679818a9dc8676a191366b323082fd893a9385b9ce22ee432',
+    up: addMemoryPushSubscriptionTimeZone,
   },
 ].map((migration) => Object.freeze({
   ...migration,

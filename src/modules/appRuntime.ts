@@ -29,6 +29,9 @@ export function writeLocalStorageItem(key: string, value: string) {
 
 export function readStoredWorkspaceModule(): WorkspaceModule {
   if (typeof window === 'undefined') return 'materials'
+  // Web Push 与系统通知可用查询参数直接打开目标工作区，不依赖页面之前的本地状态。
+  const requested = new URLSearchParams(window.location.search).get('workspace')
+  if (isWorkspaceModule(requested)) return requested
   const stored = readLocalStorageItem(WORKSPACE_MODULE_KEY)
   // 背景库已归入素材资源，旧版本停留页升级后回到素材库。
   if (stored === 'backgrounds') return 'materials'

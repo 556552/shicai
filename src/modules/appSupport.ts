@@ -159,7 +159,6 @@ export type AppSettings = {
   memoryQuietEnd: string
   memorySnoozeMinutes: number
   memoryReminderSnoozedUntil: string | null
-  memoryTimeZone: string
   memoryMaxDailyReviews: number
   memoryAlgorithmMode: MemoryAlgorithmMode
   memoryDesiredRetention: number

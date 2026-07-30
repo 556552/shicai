@@ -5,7 +5,16 @@ import CryptoKit
 @MainActor
 public final class WorkspaceStore: ObservableObject {
     @Published public var selectedSection: WorkspaceSection? = .generator
-    @Published public internal(set) var snapshot = WorkspaceSnapshot(.emptyObject)
+    @Published public internal(set) var snapshot = WorkspaceSnapshot(.emptyObject) {
+        didSet {
+            let current = snapshot
+            memoryNotificationSyncTask?.cancel()
+            memoryNotificationSyncTask = Task {
+                guard !Task.isCancelled else { return }
+                await MemoryNotificationScheduler.shared.synchronize(current)
+            }
+        }
+    }
     @Published public internal(set) var generationValues: [String] = []
     @Published public internal(set) var generationItems: [MaterialItem] = []
     @Published public private(set) var generationAssetData: [Int: [Data]] = [:]
@@ -90,10 +99,17 @@ public final class WorkspaceStore: ObservableObject {
     private var recentQuoteSpotlightIDs: [Int] = []
     private var didInitializeGenerationSource = false
     private let activeImportTemplateDefaultsKey = "apple.activeImportTemplateID"
+    private var memoryNotificationSyncTask: Task<Void, Never>?
+    private var notificationObservers: Set<AnyCancellable> = []
 
     public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = .shared) {
         self.client = client
         self.desktopService = desktopService
+        MemoryNotificationScheduler.shared.configure()
+        NotificationCenter.default.publisher(for: .shicaiOpenMemory)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.selectedSection = .memory }
+            .store(in: &notificationObservers)
     }
 
     public var filteredMaterials: [MaterialItem] {
@@ -1618,6 +1634,33 @@ public final class WorkspaceStore: ObservableObject {
             self.snapshot = WorkspaceSnapshot(data)
             self.selectedGroupID = self.snapshot.activeGroupID
         }
+    }
+
+    public func setAppleMemoryNotificationsEnabled(_ enabled: Bool) async {
+        if !enabled {
+            await saveSetting(key: "memoryAppleNotificationsEnabled", value: .bool(false))
+            return
+        }
+        await perform {
+            guard await MemoryNotificationScheduler.shared.requestAuthorization() else {
+                throw WorkspaceOperationError("系统通知未授权，请在系统设置中允许蓍蔡发送通知")
+            }
+            var settings = self.snapshot.settings
+            settings["memoryAppleNotificationsEnabled"] = .bool(true)
+            let data = try await self.client.call(
+                .save_app_settings,
+                payload: .object(["settings": .object(settings)])
+            )
+            self.snapshot = WorkspaceSnapshot(data)
+            self.selectedGroupID = self.snapshot.activeGroupID
+        }
+    }
+
+    public func snoozeMemoryReminder() async {
+        let minutes = snapshot.settings.int("memorySnoozeMinutes", default: 120)
+        var payload: [String: JSONValue] = ["minutes": .number(Double(minutes))]
+        payload["groupId"] = selectedGroupID.map { .number(Double($0)) } ?? .null
+        await mutate(.snooze_memory_reminders, payload: .object(payload))
     }
 
     public func dismissError() { errorMessage = "" }

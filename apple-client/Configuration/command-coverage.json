@@ -47,6 +47,15 @@
       ]
     },
     {
+      "command": "get_web_push_config",
+      "classification": "native-system",
+      "reason": "Apple 客户端使用 UserNotifications 持久化本地复习提醒，不需要浏览器 PushManager 或 VAPID 配置。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/MemoryNotificationScheduler.swift", "contains": "UNUserNotificationCenter.current()" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "Apple 本地通知" }
+      ]
+    },
+    {
       "command": "import_text_file",
       "classification": "native-system",
       "reason": "Tauri 文件选择命令由 SwiftUI 系统文件导入器替代，并保留安全作用域资源访问。",
@@ -74,11 +83,56 @@
       ]
     },
     {
+      "command": "list_managed_backups",
+      "classification": "superseded",
+      "reason": "Apple 客户端使用包含媒体的完整 ZIP 导出与恢复流程；服务端自动恢复点的浏览和验证留在运维中心。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "prepareBackupArchive()" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "导出 ZIP 备份" }
+      ]
+    },
+    {
+      "command": "load_automation_state",
+      "classification": "server-internal",
+      "reason": "持久化自动任务由持续运行的数据服务调度；Apple 原生客户端只消费执行结果和本地系统提醒。",
+      "evidence": [
+        { "file": "server/runtime/automation-scheduler.mjs", "contains": "runAutomationSchedulerOnce" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/MemoryNotificationScheduler.swift", "contains": "Persists the next review reminder" }
+      ]
+    },
+    {
       "command": "local_service_status",
       "classification": "desktop-runtime",
       "reason": "该命令属于 Tauri sidecar 桥接；macOS 原生客户端直接管理共享 DesktopServiceController，并通过 HTTP 健康检查确认服务。",
       "evidence": [
         { "file": "apple-client/Sources/ShicaiAppleUI/DesktopServiceController.swift", "contains": "try await client.health()" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "desktopService.start(client:" }
+      ]
+    },
+    {
+      "command": "preview_managed_backup",
+      "classification": "superseded",
+      "reason": "Apple 客户端恢复用户明确选择的完整 ZIP；服务端自动恢复点的预览属于运维中心能力。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "恢复 ZIP 备份" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/BackendClient.swift", "contains": "restoreBackupArchive" }
+      ]
+    },
+    {
+      "command": "register_web_push_subscription",
+      "classification": "native-system",
+      "reason": "Apple 客户端直接向系统通知中心登记本地请求，不创建浏览器 Web Push 订阅。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/MemoryNotificationScheduler.swift", "contains": "center.add(request)" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "setAppleMemoryNotificationsEnabled" }
+      ]
+    },
+    {
+      "command": "restart_local_service",
+      "classification": "desktop-runtime",
+      "reason": "macOS 原生客户端由 DesktopServiceController 管理本地数据服务生命周期并自动执行启动恢复。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/DesktopServiceController.swift", "contains": "func start(" },
         { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "desktopService.start(client:" }
       ]
     },
@@ -92,12 +146,66 @@
       ]
     },
     {
+      "command": "restore_managed_backup",
+      "classification": "superseded",
+      "reason": "Apple 客户端通过系统文件选择器恢复完整 ZIP，服务端自动恢复点的恢复操作保留在运维中心。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "restoreBackupArchive(_ data:" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "恢复并替换现有数据" }
+      ]
+    },
+    {
+      "command": "run_automation_task",
+      "classification": "server-internal",
+      "reason": "Apple 客户端不手动驱动服务端调度循环；复习本地通知由系统调度，服务端任务由常驻数据服务执行。",
+      "evidence": [
+        { "file": "server/runtime/automation-scheduler.mjs", "contains": "runAutomationSchedulerOnce" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/MemoryNotificationScheduler.swift", "contains": "UNTimeIntervalNotificationTrigger" }
+      ]
+    },
+    {
+      "command": "save_automation_state",
+      "classification": "server-internal",
+      "reason": "自动任务配置由数据服务和 Web 运维中心持有，Apple 原生客户端不复制另一套调度配置界面。",
+      "evidence": [
+        { "file": "server/runtime/automation-scheduler.mjs", "contains": "initializeAutomationState" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "复习提醒" }
+      ]
+    },
+    {
+      "command": "unregister_web_push_subscription",
+      "classification": "native-system",
+      "reason": "关闭 Apple 本地通知时直接移除系统待处理请求，不存在需要注销的浏览器推送端点。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/MemoryNotificationScheduler.swift", "contains": "removePendingNotificationRequests" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "memoryAppleNotificationsEnabled" }
+      ]
+    },
+    {
       "command": "update_import_items",
       "classification": "superseded",
       "reason": "客户端准备阶段使用幂等 upsert_import_items，运行阶段的状态与素材映射由后台队列持有；原生客户端不直接伪造 worker 结果。",
       "evidence": [
         { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "client.call(.upsert_import_items" },
         { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "client.call(.update_import_session" }
+      ]
+    },
+    {
+      "command": "update_automation_task",
+      "classification": "server-internal",
+      "reason": "服务端自动任务由 Web 运维中心配置；Apple 客户端只配置与本设备相关的本地复习通知。",
+      "evidence": [
+        { "file": "server/runtime/automation-scheduler.mjs", "contains": "updateAutomationTask" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "memoryAppleNotificationsEnabled" }
+      ]
+    },
+    {
+      "command": "verify_managed_backup",
+      "classification": "superseded",
+      "reason": "服务端自动恢复点校验留在运维中心；Apple 客户端恢复时由同一服务端 ZIP 恢复入口执行完整校验。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/BackendClient.swift", "contains": "api/restore_backup_zip" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "备份为空或无法读取" }
       ]
     }
   ]

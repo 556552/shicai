@@ -61,6 +61,7 @@ self.addEventListener('push', (event) => {
       kind: 'memory-reminder',
       url: payload.url || './?workspace=memory',
       snoozeMinutes,
+      actionToken: payload.actionToken || '',
     },
     actions: [
       { action: 'open-memory', title: '开始复习' },
@@ -73,11 +74,11 @@ self.addEventListener('notificationclick', (event) => {
   const data = event.notification.data ?? {}
   event.notification.close()
   if (event.action === 'snooze-memory') {
-    event.waitUntil(fetch(new URL('api/snooze_memory_reminders', SCOPE_URL), {
+    event.waitUntil(fetch(new URL('api/memory_notification_action', SCOPE_URL), {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ minutes: data.snoozeMinutes || 120, groupId: null }),
+      body: JSON.stringify({ token: data.actionToken || '' }),
     }).catch(() => undefined))
     return
   }

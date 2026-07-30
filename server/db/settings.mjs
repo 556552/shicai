@@ -14,15 +14,14 @@ export const DEFAULT_SETTINGS = {
   memoryEnabled: true,
   memoryAutoAddHistory: true,
   memoryNotifyTime: '19:00',
-  memoryWebPushEnabled: true,
-  memoryDesktopNotificationsEnabled: true,
-  memoryAppleNotificationsEnabled: true,
+  memoryWebPushEnabled: false,
+  memoryDesktopNotificationsEnabled: false,
+  memoryAppleNotificationsEnabled: false,
   memoryQuietHoursEnabled: false,
   memoryQuietStart: '22:00',
   memoryQuietEnd: '08:00',
   memorySnoozeMinutes: 120,
   memoryReminderSnoozedUntil: null,
-  memoryTimeZone: '',
   memoryMaxDailyReviews: 50,
   memoryAlgorithmMode: 'standard',
   memoryDesiredRetention: 0.9,
@@ -102,11 +101,6 @@ export function normalizeMemorySnoozeMinutes(value) {
 export function normalizeMemoryReminderSnoozedUntil(value) {
   const text = `${value ?? ''}`.trim()
   return text && Number.isFinite(Date.parse(text)) ? new Date(text).toISOString() : null
-}
-
-export function normalizeMemoryTimeZone(value) {
-  const text = `${value ?? ''}`.trim()
-  return text.length <= 100 && /^[A-Za-z0-9_+\-/]*$/.test(text) ? text : ''
 }
 
 export function normalizeResultDisplayMode(value) {
@@ -258,9 +252,6 @@ export async function loadSettings(conn) {
   settings.memoryReminderSnoozedUntil = normalizeMemoryReminderSnoozedUntil(
     values.get('memory_reminder_snoozed_until') ?? settings.memoryReminderSnoozedUntil,
   )
-  settings.memoryTimeZone = normalizeMemoryTimeZone(
-    values.get('memory_time_zone') ?? settings.memoryTimeZone,
-  )
   settings.memoryMaxDailyReviews = normalizeDailyReviewLimit(
     values.get('memory_max_daily_reviews') ?? settings.memoryMaxDailyReviews,
   )
@@ -327,7 +318,6 @@ function settingsPairs(settings) {
     ['memory_quiet_end', normalizeNotifyTime(settings.memoryQuietEnd, DEFAULT_SETTINGS.memoryQuietEnd)],
     ['memory_snooze_minutes', normalizeMemorySnoozeMinutes(settings.memorySnoozeMinutes).toString()],
     ['memory_reminder_snoozed_until', normalizeMemoryReminderSnoozedUntil(settings.memoryReminderSnoozedUntil) ?? ''],
-    ['memory_time_zone', normalizeMemoryTimeZone(settings.memoryTimeZone)],
     [
       'memory_max_daily_reviews',
       normalizeDailyReviewLimit(settings.memoryMaxDailyReviews).toString(),

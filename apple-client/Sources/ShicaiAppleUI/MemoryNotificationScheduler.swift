@@ -1,0 +1,280 @@
+import Foundation
+import UserNotifications
+
+extension Notification.Name {
+    static let shicaiOpenMemory = Notification.Name("shicai.open-memory")
+}
+
+/// Persists the next review reminder with the operating system so it can fire after the app exits.
+public final class MemoryNotificationScheduler: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    public static let shared = MemoryNotificationScheduler()
+
+    private let center = UNUserNotificationCenter.current()
+    private let reminderIdentifier = "shicai.memory-reminder"
+    private let snoozeIdentifier = "shicai.memory-reminder-snooze"
+    private let categoryIdentifier = "shicai.memory-review-actions"
+    private let scheduledKeyDefaultsKey = "apple.memoryNotificationScheduledKey"
+    private let localSnoozeDefaultsKey = "apple.memoryNotificationLocalSnoozedUntil"
+
+    private override init() {
+        super.init()
+    }
+
+    public func configure() {
+        center.delegate = self
+        center.setNotificationCategories([
+            UNNotificationCategory(
+                identifier: categoryIdentifier,
+                actions: [
+                    UNNotificationAction(identifier: "open-memory", title: "开始复习", options: [.foreground]),
+                    UNNotificationAction(identifier: "snooze-memory", title: "稍后提醒", options: []),
+                ],
+                intentIdentifiers: [],
+                options: []
+            ),
+        ])
+    }
+
+    public func requestAuthorization() async -> Bool {
+        do {
+            return try await center.requestAuthorization(options: [.alert, .badge, .sound])
+        } catch {
+            return false
+        }
+    }
+
+    public func synchronize(_ snapshot: WorkspaceSnapshot, now: Date = Date()) async {
+        guard snapshot.settings.bool("memoryEnabled", default: true),
+              snapshot.settings.bool("memoryAppleNotificationsEnabled") else {
+            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            UserDefaults.standard.removeObject(forKey: scheduledKeyDefaultsKey)
+            return
+        }
+        let authorization = await center.notificationSettings().authorizationStatus
+        guard [.authorized, .provisional, .ephemeral].contains(authorization) else {
+            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier])
+            return
+        }
+        guard let plan = nextPlan(snapshot, now: now) else {
+            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            UserDefaults.standard.removeObject(forKey: scheduledKeyDefaultsKey)
+            return
+        }
+        let previousKey = UserDefaults.standard.string(forKey: scheduledKeyDefaultsKey)
+        if previousKey == plan.key, plan.date <= now.addingTimeInterval(5) {
+            return
+        }
+        let content = notificationContent(
+            count: plan.count,
+            snoozeMinutes: snapshot.settings.int("memorySnoozeMinutes", default: 120),
+            quietStart: snapshot.settings.string("memoryQuietStart", default: "22:00"),
+            quietEnd: snapshot.settings.string("memoryQuietEnd", default: "08:00"),
+            quietEnabled: snapshot.settings.bool("memoryQuietHoursEnabled")
+        )
+        let request = UNNotificationRequest(
+            identifier: reminderIdentifier,
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(
+                timeInterval: max(1, plan.date.timeIntervalSince(now)),
+                repeats: false
+            )
+        )
+        do {
+            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier])
+            try await center.add(request)
+            UserDefaults.standard.set(plan.key, forKey: scheduledKeyDefaultsKey)
+        } catch {
+            // 系统拒绝登记时保留应用功能，下一次数据同步会再次尝试。
+        }
+    }
+
+    public func snooze(minutes: Int, settings: [String: JSONValue], now: Date = Date()) async {
+        let safeMinutes = min(1_440, max(5, minutes))
+        let quietEnabled = settings.bool("memoryQuietHoursEnabled")
+        let quietStart = settings.string("memoryQuietStart", default: "22:00")
+        let quietEnd = settings.string("memoryQuietEnd", default: "08:00")
+        let date = quietAdjustedDate(
+            now.addingTimeInterval(TimeInterval(safeMinutes * 60)),
+            enabled: quietEnabled,
+            start: quietStart,
+            end: quietEnd
+        )
+        UserDefaults.standard.set(date.timeIntervalSince1970, forKey: localSnoozeDefaultsKey)
+        let content = notificationContent(
+            count: 0,
+            snoozeMinutes: safeMinutes,
+            quietStart: quietStart,
+            quietEnd: quietEnd,
+            quietEnabled: quietEnabled
+        )
+        content.body = "稍后提醒时间已到，可以继续今天的复习"
+        do {
+            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            try await center.add(UNNotificationRequest(
+                identifier: snoozeIdentifier,
+                content: content,
+                trigger: UNTimeIntervalNotificationTrigger(
+                    timeInterval: max(1, date.timeIntervalSince(now)),
+                    repeats: false
+                )
+            ))
+            UserDefaults.standard.set("local-snooze:\(date.timeIntervalSince1970)", forKey: scheduledKeyDefaultsKey)
+        } catch {
+            // 稍后提醒失败不影响用户继续在应用内复习。
+        }
+    }
+
+    public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound])
+    }
+
+    public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        if response.actionIdentifier == "snooze-memory" {
+            let userInfo = response.notification.request.content.userInfo
+            let minutes = userInfo["snoozeMinutes"] as? Int ?? 120
+            let settings: [String: JSONValue] = [
+                "memoryQuietHoursEnabled": .bool(userInfo["quietEnabled"] as? Bool ?? false),
+                "memoryQuietStart": .string(userInfo["quietStart"] as? String ?? "22:00"),
+                "memoryQuietEnd": .string(userInfo["quietEnd"] as? String ?? "08:00"),
+            ]
+            Task {
+                await snooze(minutes: minutes, settings: settings)
+                completionHandler()
+            }
+            return
+        }
+        if response.actionIdentifier == "open-memory"
+            || response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            NotificationCenter.default.post(name: .shicaiOpenMemory, object: nil)
+        }
+        completionHandler()
+    }
+
+    private func nextPlan(_ snapshot: WorkspaceSnapshot, now: Date) -> (date: Date, count: Int, key: String)? {
+        let settings = snapshot.settings
+        let quietEnabled = settings.bool("memoryQuietHoursEnabled")
+        let quietStart = settings.string("memoryQuietStart", default: "22:00")
+        let quietEnd = settings.string("memoryQuietEnd", default: "08:00")
+        if let localSnooze = localSnoozedUntil(), localSnooze > now, snapshot.memoryDueCount > 0 {
+            return (localSnooze, snapshot.memoryDueCount, "local-snooze:\(localSnooze.timeIntervalSince1970)")
+        }
+        UserDefaults.standard.removeObject(forKey: localSnoozeDefaultsKey)
+        if let snoozedUntil = isoDate(settings.string("memoryReminderSnoozedUntil")),
+           snoozedUntil > now, snapshot.memoryDueCount > 0 {
+            let date = quietAdjustedDate(snoozedUntil, enabled: quietEnabled, start: quietStart, end: quietEnd)
+            return (date, snapshot.memoryDueCount, "snooze:\(snoozedUntil.timeIntervalSince1970)")
+        }
+        let notifyTime = settings.string("memoryNotifyTime", default: "19:00")
+        for day in snapshot.memoryDayCounts.sorted(by: { $0.date < $1.date }) where day.count > 0 {
+            guard let candidate = localDate(day.date, time: notifyTime) else { continue }
+            let adjusted = quietAdjustedDate(candidate, enabled: quietEnabled, start: quietStart, end: quietEnd)
+            if adjusted > now {
+                return (adjusted, day.count, "daily:\(day.date)")
+            }
+            if day.date == localDayKey(now), snapshot.memoryDueCount > 0 {
+                let immediate = quietAdjustedDate(now.addingTimeInterval(1), enabled: quietEnabled, start: quietStart, end: quietEnd)
+                return (immediate, snapshot.memoryDueCount, "daily:\(day.date)")
+            }
+        }
+        guard snapshot.memoryDueCount > 0 else { return nil }
+        let immediate = quietAdjustedDate(now.addingTimeInterval(1), enabled: quietEnabled, start: quietStart, end: quietEnd)
+        return (immediate, snapshot.memoryDueCount, "daily:\(localDayKey(now))")
+    }
+
+    private func notificationContent(
+        count: Int,
+        snoozeMinutes: Int,
+        quietStart: String,
+        quietEnd: String,
+        quietEnabled: Bool
+    ) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = "蓍蔡复习提醒"
+        content.body = count > 0 ? "有 \(count) 条复习到期" : "今天的复习可以继续了"
+        content.sound = .default
+        content.categoryIdentifier = categoryIdentifier
+        content.threadIdentifier = "memory-review"
+        content.userInfo = [
+            "kind": "memory-reminder",
+            "snoozeMinutes": min(1_440, max(5, snoozeMinutes)),
+            "quietEnabled": quietEnabled,
+            "quietStart": quietStart,
+            "quietEnd": quietEnd,
+        ]
+        return content
+    }
+
+    private func localSnoozedUntil() -> Date? {
+        let value = UserDefaults.standard.double(forKey: localSnoozeDefaultsKey)
+        return value > 0 ? Date(timeIntervalSince1970: value) : nil
+    }
+
+    private func quietAdjustedDate(
+        _ date: Date,
+        enabled: Bool,
+        start: String,
+        end: String
+    ) -> Date {
+        guard enabled,
+              let startMinutes = clockMinutes(start),
+              let endMinutes = clockMinutes(end),
+              startMinutes != endMinutes else { return date }
+        let calendar = Calendar.current
+        let currentMinutes = calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
+        let quiet = startMinutes < endMinutes
+            ? currentMinutes >= startMinutes && currentMinutes < endMinutes
+            : currentMinutes >= startMinutes || currentMinutes < endMinutes
+        guard quiet else { return date }
+        var components = calendar.dateComponents([.year, .month, .day], from: date)
+        if startMinutes > endMinutes, currentMinutes >= startMinutes,
+           let tomorrow = calendar.date(byAdding: .day, value: 1, to: date) {
+            components = calendar.dateComponents([.year, .month, .day], from: tomorrow)
+        }
+        components.hour = endMinutes / 60
+        components.minute = endMinutes % 60
+        components.second = 0
+        return calendar.date(from: components) ?? date
+    }
+
+    private func localDate(_ day: String, time: String) -> Date? {
+        let dayParts = day.split(separator: "-").compactMap { Int($0) }
+        guard dayParts.count == 3, let minutes = clockMinutes(time) else { return nil }
+        return Calendar.current.date(from: DateComponents(
+            year: dayParts[0],
+            month: dayParts[1],
+            day: dayParts[2],
+            hour: minutes / 60,
+            minute: minutes % 60
+        ))
+    }
+
+    private func localDayKey(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = .current
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    private func clockMinutes(_ value: String) -> Int? {
+        let parts = value.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return nil }
+        return parts[0] * 60 + parts[1]
+    }
+
+    private func isoDate(_ value: String) -> Date? {
+        guard !value.isEmpty else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+    }
+}

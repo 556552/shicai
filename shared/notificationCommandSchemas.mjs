@@ -3,6 +3,7 @@ import {
   emptyPayload,
   nullablePositiveInteger,
   optionalNumber,
+  optionalString,
   plainObject,
   requiredString,
 } from './commandSchemaUtils.mjs'
@@ -21,6 +22,7 @@ function validateWebPushSubscription(payload) {
         auth: requiredString(keys.auth, 'Web Push auth', 512),
       },
     },
+    timeZone: optionalString(source.timeZone, '设备时区', 100) ?? '',
   }
 }
 

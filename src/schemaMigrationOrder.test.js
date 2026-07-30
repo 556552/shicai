@@ -39,6 +39,8 @@ describe('schema migration order', () => {
       { version: 31, name: 'material_category_hierarchy', fingerprint: 'schema-v31-20260722-r1' },
       { version: 32, name: 'restore_sqlite_inline_indexes', fingerprint: 'schema-v32-20260726-r1' },
       { version: 33, name: 'persistent_automation_scheduler', fingerprint: 'schema-v33-20260730-r1' },
+      { version: 34, name: 'memory_push_subscriptions', fingerprint: 'schema-v34-20260730-r1' },
+      { version: 35, name: 'memory_push_subscription_time_zone', fingerprint: 'schema-v35-20260730-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -74,6 +76,8 @@ describe('schema migration order', () => {
       '6e30ecf42723b7c2a3a3ad78534ab68eaa27b45e5da339ebc7803115fa63a6ca',
       '5332342e49a1127fc9da0c3bc7cfe11612c638b2f082f4e907e4f6ad454d10cb',
       'd0bb8bc397cfbbf854549faade56c29bcbe6b5313f9b164b678ce70f01fcceab',
+      '6999993f9e15f78ba88e2583d520993fd7b2df10c9193ffcb0c1d8fe2ec91110',
+      '259fc0896f93f83679818a9dc8676a191366b323082fd893a9385b9ce22ee432',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

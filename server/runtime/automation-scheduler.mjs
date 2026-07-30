@@ -7,6 +7,7 @@ import { loadSettings } from '../db/settings.mjs'
 import { errorMessage } from '../utils/errors.mjs'
 import { isPathInside } from '../utils/paths.mjs'
 import { dispatchMemoryWebPush } from './memory-notifications.mjs'
+import { memoryPauseSql } from './memory-helpers.mjs'
 import {
   AUTOMATION_IMPORT_MAX_FILE_BYTES,
   AUTOMATION_IMPORT_MAX_FILES,
@@ -35,7 +36,7 @@ const DEFAULT_TASKS = {
   },
   history_cleanup: { enabled: false, intervalMinutes: 10080, maxRetries: 3, historyRetentionDays: 90 },
   media_check: { enabled: false, intervalMinutes: 1440, maxRetries: 3 },
-  memory_reminder: { enabled: false, intervalMinutes: 60, maxRetries: 3 },
+  memory_reminder: { enabled: false, intervalMinutes: 5, maxRetries: 3 },
   directory_import: { enabled: false, intervalMinutes: 15, maxRetries: 3, directoryPath: '', directoryTargetGroupId: null },
   post_import_rules: { enabled: false, intervalMinutes: 0, maxRetries: 3 },
 }
@@ -660,15 +661,18 @@ async function executeBackupTask(job, services) {
 async function executeMemoryReminderTask(services) {
   const result = await services.withConfiguredConn(async (conn) => {
     const settings = await loadSettings(conn)
+    const pause = memoryPauseSql(settings)
     const [rows] = await conn.query(
-      `SELECT COUNT(*) AS count
+      `SELECT COUNT(DISTINCT r.plan_id) AS count
        FROM memory_reviews r
        INNER JOIN memory_plans p ON p.id = r.plan_id
        INNER JOIN generation_history h ON h.id = r.history_id
        WHERE r.status IN ('pending', 'postponed')
          AND p.enabled = 1
          AND h.deleted_at IS NULL
-         AND COALESCE(r.postponed_until, r.due_at) <= CURRENT_TIMESTAMP`,
+         AND COALESCE(r.postponed_until, r.due_at) <= CURRENT_TIMESTAMP
+         ${pause.sql}`,
+      pause.params,
     )
     const dueCount = Number(rows[0]?.count ?? 0)
     const push = await dispatchMemoryWebPush(conn, settings, dueCount)

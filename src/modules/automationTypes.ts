@@ -119,7 +119,7 @@ const DEFAULT_TASKS: Record<AutomationTaskKind, AutomationTaskConfig> = {
   },
   history_cleanup: { ...baseTask('history_cleanup', 10080), historyRetentionDays: 90 },
   media_check: baseTask('media_check', 1440),
-  memory_reminder: baseTask('memory_reminder', 60),
+  memory_reminder: baseTask('memory_reminder', 5),
   directory_import: { ...baseTask('directory_import', 15), directoryPath: '', directoryTargetGroupId: null },
   post_import_rules: { ...baseTask('post_import_rules', 0), nextRunAt: null },
 }
