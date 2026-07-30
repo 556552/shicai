@@ -10,9 +10,9 @@ import { dailyWeightedQuote, localQuoteDayKey, nextWeightedQuote } from './quote
 import type { QuoteItem } from './appSupport'
 
 const quotes: QuoteItem[] = [
-  { id: 1, groupId: 2, value: '第一条', tags: [], enabled: true, weight: 1, pinned: false, clickCount: 0, lastClickedAt: null, createdAt: '', updatedAt: '' },
-  { id: 2, groupId: 2, value: '第二条', tags: [], enabled: true, weight: 3, pinned: false, clickCount: 0, lastClickedAt: null, createdAt: '', updatedAt: '' },
-  { id: 3, groupId: 2, value: '已停用', tags: [], enabled: false, weight: 100, pinned: false, clickCount: 0, lastClickedAt: null, createdAt: '', updatedAt: '' },
+  { id: 1, revision: 1, groupId: 2, value: '第一条', tags: [], enabled: true, weight: 1, pinned: false, clickCount: 0, lastClickedAt: null, createdAt: '', updatedAt: '' },
+  { id: 2, revision: 1, groupId: 2, value: '第二条', tags: [], enabled: true, weight: 3, pinned: false, clickCount: 0, lastClickedAt: null, createdAt: '', updatedAt: '' },
+  { id: 3, revision: 1, groupId: 2, value: '已停用', tags: [], enabled: false, weight: 100, pinned: false, clickCount: 0, lastClickedAt: null, createdAt: '', updatedAt: '' },
 ]
 
 afterEach(() => {

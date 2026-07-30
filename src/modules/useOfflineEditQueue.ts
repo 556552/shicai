@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AppData, PwaInstallPromptEvent } from './appSupport'
+import { callBackend } from '../backend'
+import type { MutationResult, PwaInstallPromptEvent } from './appSupport'
 import { errorMessage } from './appSupport'
 import {
+  advanceOfflineEntityRevision,
   appendOfflineEditQueue,
   countOfflineEditLines,
   createOfflineEditRequestId,
+  isOfflineConflictError,
   isOfflineQueueableError,
+  offlineConflictRevision,
   offlineEditQueueStats,
   readOfflineEditQueue,
   removeOfflineEditQueueEntry,
   updateOfflineEditQueueEntry,
   type OfflineEditPayload,
   type OfflineEditQueueEntry,
+  type OfflineMutationPayload,
 } from './offlineEditQueue'
 
 export type UseBrowserConnectivityOptions = {
@@ -77,27 +82,11 @@ export function useBrowserConnectivity({
   }), [clearPwaPrompt, isOnline, pwaPrompt])
 }
 
-type OfflineEditMaterialBackend = {
-  addItems: (groupId: number, rawText: string, autoDeduplicate: boolean, requestId?: string) => Promise<{ data: AppData }>
-}
-
-type OfflineEditQuoteBackend = {
-  addQuotes: (
-    groupId: number,
-    rawText: string,
-    autoDeduplicate: boolean,
-    materialGroupId: number | null,
-    requestId?: string,
-  ) => Promise<{ data: AppData }>
-}
-
 export type UseOfflineEditQueueOptions = {
   accessUnlocked: boolean
   browserMode: boolean
   isOnline: boolean
   selectedGroupId: number | null
-  materialBackend: OfflineEditMaterialBackend
-  quoteBackend: OfflineEditQuoteBackend
   clearUploadProgress: () => void
   loadDataForGroup: (groupId: number | null) => Promise<unknown>
   setBusy: (busy: boolean) => void
@@ -110,48 +99,68 @@ export function useOfflineEditQueue({
   browserMode,
   isOnline,
   selectedGroupId,
-  materialBackend,
-  quoteBackend,
   clearUploadProgress,
   loadDataForGroup,
   setBusy,
   setIsOnline,
   setNotice,
 }: UseOfflineEditQueueOptions) {
-  const [queue, setQueue] = useState<OfflineEditQueueEntry[]>(readOfflineEditQueue)
+  const [queue, setQueue] = useState<OfflineEditQueueEntry[]>([])
   const [syncing, setSyncing] = useState(false)
   const syncingRef = useRef(false)
   const stats = useMemo(() => offlineEditQueueStats(queue), [queue])
 
-  const refresh = useCallback(() => {
-    setQueue(readOfflineEditQueue())
+  const refresh = useCallback(async () => {
+    const nextQueue = await readOfflineEditQueue().catch(() => [])
+    setQueue(nextQueue)
+    return nextQueue
   }, [])
 
-  const enqueue = useCallback((payload: OfflineEditPayload, itemCount: number, duplicateValues: string[], requestId?: string) => {
-    const { queue: nextQueue } = appendOfflineEditQueue(payload, requestId)
+  useEffect(() => {
+    if (!browserMode) return
+    const timer = window.setTimeout(() => void refresh(), 0)
+    return () => window.clearTimeout(timer)
+  }, [browserMode, refresh])
+
+  const enqueueMutation = useCallback(async (
+    payload: OfflineEditPayload,
+    requestId?: string,
+    notice?: string,
+  ) => {
+    const { queue: nextQueue, compacted } = await appendOfflineEditQueue(payload, requestId)
     setQueue(nextQueue)
+    const operation = 'command' in payload ? payload : null
+    const description = operation?.description
+      ?? (payload.target === 'material' ? '新增素材' : '新增语录')
+    setNotice(notice ?? `${description}已离线暂存${compacted ? '并合并同类修改' : ''}，联网后自动同步`)
+  }, [setNotice])
+
+  const enqueue = useCallback(async (
+    payload: OfflineEditPayload,
+    itemCount: number,
+    duplicateValues: string[],
+    requestId?: string,
+  ) => {
     const label = payload.target === 'material' ? '素材' : '语录'
     const duplicateText = duplicateValues.length ? `，跳过重复 ${duplicateValues.length} 条` : ''
-    setNotice(`已离线暂存 ${itemCount} 条${label}${duplicateText}，联网后自动同步`)
-  }, [setNotice])
+    await enqueueMutation(payload, requestId, `已离线暂存 ${itemCount} 条${label}${duplicateText}，联网后自动同步`)
+  }, [enqueueMutation])
 
   const runQueueableSave = useCallback(async (
     action: (requestId?: string) => Promise<void>,
-    queueFallback: (requestId?: string) => void,
+    queueFallback: (requestId?: string) => Promise<void> | void,
   ) => {
     const requestId = browserMode ? createOfflineEditRequestId() : undefined
-    const persistOfflineFallback = () => {
+    const persistOfflineFallback = async () => {
       try {
-        queueFallback(requestId)
+        await queueFallback(requestId)
         return true
       } catch (error) {
         setNotice(errorMessage(error))
         return false
       }
     }
-    if (browserMode && !isOnline) {
-      return persistOfflineFallback()
-    }
+    if (browserMode && !isOnline) return persistOfflineFallback()
     setBusy(true)
     try {
       await action(requestId)
@@ -169,11 +178,57 @@ export function useOfflineEditQueue({
     }
   }, [browserMode, clearUploadProgress, isOnline, setBusy, setIsOnline, setNotice])
 
-  const sync = useCallback(async (includeFailed = false) => {
+  const runMutation = useCallback(async (
+    mutation: OfflineMutationPayload,
+    action: (requestId?: string) => Promise<void>,
+    applyOptimistic: () => void,
+  ) => {
+    const requestId = browserMode ? createOfflineEditRequestId() : undefined
+    const persistOfflineFallback = async () => {
+      try {
+        await enqueueMutation(mutation, requestId)
+        applyOptimistic()
+        return true
+      } catch (error) {
+        setNotice(errorMessage(error))
+        return false
+      }
+    }
+    if (browserMode && !isOnline) return persistOfflineFallback()
+    setBusy(true)
+    try {
+      await action(requestId)
+      return true
+    } catch (error) {
+      if (browserMode && isOfflineQueueableError(error)) {
+        setIsOnline(false)
+        return persistOfflineFallback()
+      }
+      setNotice(errorMessage(error))
+      return false
+    } finally {
+      clearUploadProgress()
+      setBusy(false)
+    }
+  }, [
+    browserMode,
+    clearUploadProgress,
+    enqueueMutation,
+    isOnline,
+    setBusy,
+    setIsOnline,
+    setNotice,
+  ])
+
+  const sync = useCallback(async (includeFailed = false, rebaseConflicts = false) => {
     if (!browserMode || !isOnline || !accessUnlocked || syncingRef.current) return
-    const candidates = readOfflineEditQueue().filter((entry) => includeFailed || entry.status !== 'failed')
+    const candidates = (await readOfflineEditQueue()).filter((entry) =>
+      entry.status === 'pending'
+      || (includeFailed && entry.status === 'failed')
+      || (rebaseConflicts && entry.status === 'conflict' && entry.serverRevision),
+    )
     if (!candidates.length) {
-      refresh()
+      await refresh()
       return
     }
     syncingRef.current = true
@@ -181,56 +236,74 @@ export function useOfflineEditQueue({
     let syncedEntries = 0
     let syncedLines = 0
     let failedEntries = 0
+    let conflictEntries = 0
     try {
       for (const entry of candidates) {
-        updateOfflineEditQueueEntry(entry.id, {
+        const expectedRevision = entry.status === 'conflict' && rebaseConflicts
+          ? entry.serverRevision
+          : entry.expectedRevision
+        await updateOfflineEditQueueEntry(entry.id, {
           status: 'pending',
+          expectedRevision,
           attemptCount: entry.attemptCount + 1,
           lastAttemptAt: new Date().toISOString(),
           errorMessage: null,
+          serverRevision: null,
         })
-        refresh()
+        await refresh()
         try {
-          if (entry.target === 'material') {
-            await materialBackend.addItems(entry.groupId, entry.rawText, entry.autoDeduplicate, entry.id)
-          } else {
-            await quoteBackend.addQuotes(entry.groupId, entry.rawText, entry.autoDeduplicate, entry.materialGroupId, entry.id)
-          }
+          const result = await callBackend<MutationResult>(entry.command, {
+            ...entry.payload,
+            requestId: entry.id,
+            ...(expectedRevision ? { expectedRevision } : {}),
+          })
           syncedEntries += 1
           syncedLines += countOfflineEditLines(entry)
-          removeOfflineEditQueueEntry(entry.id)
-          refresh()
+          await removeOfflineEditQueueEntry(entry.id)
+          await advanceOfflineEntityRevision(entry.entityKey, result.revision)
+          await refresh()
         } catch (error) {
-          updateOfflineEditQueueEntry(entry.id, {
-            status: isOfflineQueueableError(error) ? 'pending' : 'failed',
-            errorMessage: errorMessage(error),
-          })
-          refresh()
-          if (isOfflineQueueableError(error)) {
-            setIsOnline(false)
-            break
+          if (isOfflineConflictError(error)) {
+            await updateOfflineEditQueueEntry(entry.id, {
+              status: 'conflict',
+              errorMessage: errorMessage(error),
+              serverRevision: offlineConflictRevision(error),
+            })
+            conflictEntries += 1
+          } else {
+            await updateOfflineEditQueueEntry(entry.id, {
+              status: isOfflineQueueableError(error) ? 'pending' : 'failed',
+              errorMessage: errorMessage(error),
+            })
+            if (isOfflineQueueableError(error)) {
+              setIsOnline(false)
+              await refresh()
+              break
+            }
+            failedEntries += 1
           }
-          failedEntries += 1
+          await refresh()
         }
       }
       if (syncedEntries) {
         await loadDataForGroup(selectedGroupId)
-        setNotice(`离线队列已同步 ${syncedEntries} 项，共 ${syncedLines} 条`)
+        const suffix = conflictEntries ? `，另有 ${conflictEntries} 项发生版本冲突` : ''
+        setNotice(`离线队列已同步 ${syncedEntries} 项，共 ${syncedLines} 条${suffix}`)
+      } else if (conflictEntries) {
+        setNotice(`离线队列有 ${conflictEntries} 项发生版本冲突，请确认后按本机版本重试`)
       } else if (failedEntries) {
         setNotice(`离线队列有 ${failedEntries} 项同步失败，请检查后重试`)
       }
     } finally {
       syncingRef.current = false
       setSyncing(false)
-      refresh()
+      await refresh()
     }
   }, [
     accessUnlocked,
     browserMode,
     isOnline,
     loadDataForGroup,
-    materialBackend,
-    quoteBackend,
     refresh,
     selectedGroupId,
     setIsOnline,
@@ -248,9 +321,10 @@ export function useOfflineEditQueue({
   return useMemo(() => ({
     enqueue,
     queue,
+    runMutation,
     runQueueableSave,
     stats,
     sync,
     syncing,
-  }), [enqueue, queue, runQueueableSave, stats, sync, syncing])
+  }), [enqueue, queue, runMutation, runQueueableSave, stats, sync, syncing])
 }

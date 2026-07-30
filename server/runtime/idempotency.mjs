@@ -1,10 +1,15 @@
 import { MUTATION_REQUEST_TTL_DAYS } from './config.mjs'
+import { createHash } from 'node:crypto'
 
 export function normalizeClientRequestId(value) {
   const requestId = `${value ?? ''}`.trim()
   if (!requestId) return ''
   if (!/^[A-Za-z0-9._:-]{8,80}$/.test(requestId)) throw new Error('保存请求编号不正确')
   return requestId
+}
+
+export function mutationRequestHash(value) {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
 }
 
 export async function mutationRequestAlreadyApplied(conn, { requestId, commandName, requestHash }) {

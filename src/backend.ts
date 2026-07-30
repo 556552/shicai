@@ -5,11 +5,40 @@ import {
 } from './contracts/generatedCommands'
 import { validateCommandPayload } from '../shared/commandSchemas.mjs'
 import { validateCommandResponse } from './responseContracts'
+import {
+  cacheOfflineSnapshot,
+  isOfflineSnapshotCommand,
+  readOfflineSnapshot,
+} from './modules/offlineDatabase'
 
 type Payload = Record<string, unknown>
 
 export type BackendRequestOptions = {
   signal?: AbortSignal
+}
+
+export class BackendResponseError extends Error {
+  readonly status: number
+  readonly code: string
+  readonly details: Record<string, unknown> | null
+
+  constructor(
+    message: string,
+    options: {
+      status: number
+      code?: unknown
+      details?: unknown
+      cause?: unknown
+    },
+  ) {
+    super(message, { cause: options.cause })
+    this.name = 'BackendResponseError'
+    this.status = options.status
+    this.code = typeof options.code === 'string' ? options.code : ''
+    this.details = options.details && typeof options.details === 'object' && !Array.isArray(options.details)
+      ? options.details as Record<string, unknown>
+      : null
+  }
 }
 
 export function assertBackendRequestActive(signal?: AbortSignal) {
@@ -155,7 +184,14 @@ async function responseError(response: Response) {
     clearAccessToken()
   }
   const id = response.headers.get('x-request-id') ?? body?.requestId ?? ''
-  return new Error(friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, id))
+  return new BackendResponseError(
+    friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, id),
+    {
+      status: response.status,
+      code: body?.code,
+      details: body?.details,
+    },
+  )
 }
 
 export function isTauriRuntime() {
@@ -200,6 +236,15 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
   if (isTauriRuntime() && NATIVE_TAURI_COMMANDS.has(command)) {
     return validateCommandResponse(command, await invoke<T>(command, validatedPayload))
   }
+  if (
+    isBrowserRuntime()
+    && isOfflineSnapshotCommand(command)
+    && typeof navigator !== 'undefined'
+    && !navigator.onLine
+  ) {
+    const cached = await readOfflineSnapshot<T>(command, validatedPayload)
+    if (cached !== null) return validateCommandResponse(command, cached, 'offline-snapshot')
+  }
   const id = requestId()
   const retryable = RETRYABLE_COMMANDS.has(command)
   const maxAttempts = retryable ? 3 : 1
@@ -227,6 +272,10 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
         await sleep(350 * attempt)
         continue
       }
+      if (isBrowserRuntime() && isOfflineSnapshotCommand(command)) {
+        const cached = await readOfflineSnapshot<T>(command, validatedPayload).catch(() => null)
+        if (cached !== null) return validateCommandResponse(command, cached, 'offline-snapshot')
+      }
       const errorText = error instanceof Error ? `${error.name}: ${error.message}` : ''
       throw new Error(friendlyErrorMessage(errorText, undefined, id), {
         cause: error,
@@ -250,10 +299,21 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
         continue
       }
       const responseId = response.headers.get('x-request-id') ?? body?.requestId ?? id
-      throw new Error(friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, responseId))
+      throw new BackendResponseError(
+        friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, responseId),
+        {
+          status: response.status,
+          code: body?.code,
+          details: body?.details,
+        },
+      )
     }
     // 中文注释：核心命令的响应结构在此做轻量校验（见 responseContracts.ts），未注册命令保持 as T 透传。
-    return validateCommandResponse(command, body as T, response.headers.get('x-request-id') ?? id)
+    const validated = validateCommandResponse(command, body as T, response.headers.get('x-request-id') ?? id)
+    if (isBrowserRuntime() && isOfflineSnapshotCommand(command)) {
+      await cacheOfflineSnapshot(command, validatedPayload, validated).catch(() => undefined)
+    }
+    return validated
   }
   throw new Error(friendlyErrorMessage('服务请求失败', undefined, id))
 }

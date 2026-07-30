@@ -90,6 +90,7 @@ function historyOrderBy(sortMode) {
 function mapHistoryRow(row) {
   return {
     id: Number(row.id),
+    revision: Math.max(1, Number(row.revision) || 1),
     groupId: row.group_id === null ? null : Number(row.group_id),
     groupName: row.name,
     sourceLabel: row.source_label,
@@ -113,6 +114,7 @@ async function loadHistory(conn, filters = {}) {
   const [rows] = await conn.query(`
     SELECT
       h.id,
+      h.revision,
       h.group_id,
       g.name,
       h.source_label,
@@ -158,6 +160,7 @@ async function loadHistoryPage(conn, filters = {}) {
   const [rows] = await conn.query(`
     SELECT
       h.id,
+      h.revision,
       h.group_id,
       g.name,
       h.source_label,
@@ -191,7 +194,7 @@ async function loadHistorySnapshots(conn, ids) {
   const historyIds = uniquePositiveIds(ids)
   if (!historyIds.length) return []
   const [rows] = await conn.query(
-    `SELECT h.id, h.group_id, g.name AS group_name, h.source_label, h.result_name, h.result_set, h.count_requested,
+    `SELECT h.id, h.revision, h.group_id, g.name AS group_name, h.source_label, h.result_name, h.result_set, h.count_requested,
        h.allow_repeat, h.output_format, h.include_index, h.result, h.result_payload,
        h.rule_snapshot, h.favorite, ${deletedAtSelect('h')},
        DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
@@ -204,6 +207,7 @@ async function loadHistorySnapshots(conn, ids) {
   )
   return rows.map((row) => ({
     id: Number(row.id),
+    revision: Math.max(1, Number(row.revision) || 1),
     groupId: row.group_id === null ? null : Number(row.group_id),
     groupName: row.group_name,
     sourceLabel: row.source_label,

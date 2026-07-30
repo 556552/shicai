@@ -67,7 +67,9 @@ describe('cloud deployment contract', () => {
     expect(composeFile).toContain('PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}')
     expect(composeFile).toContain('TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-1}')
     expect(composeFile).toContain('VITE_OFFLINE_EDIT_QUEUE_LIMIT: ${VITE_OFFLINE_EDIT_QUEUE_LIMIT:-200}')
+    expect(composeFile).toContain('VITE_OFFLINE_SNAPSHOT_LIMIT: ${VITE_OFFLINE_SNAPSHOT_LIMIT:-120}')
     expect(dockerfile).toContain('ARG VITE_OFFLINE_EDIT_QUEUE_LIMIT=')
+    expect(dockerfile).toContain('ARG VITE_OFFLINE_SNAPSHOT_LIMIT=')
   })
 
   it('runs the application as an unprivileged, constrained container', () => {

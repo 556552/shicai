@@ -110,6 +110,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
       const baseUrl = new URL(import.meta.env.BASE_URL, window.location.href)
       const workerUrl = new URL('sw.js', baseUrl)
       workerUrl.searchParams.set('build', import.meta.env.VITE_APP_BUILD_ID)
+      workerUrl.searchParams.set('snapshots', import.meta.env.VITE_OFFLINE_SNAPSHOT_LIMIT ?? '120')
       navigator.serviceWorker
         .register(workerUrl.toString(), {
           scope: baseUrl.pathname,

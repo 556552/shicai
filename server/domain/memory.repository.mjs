@@ -39,7 +39,8 @@ export function createMemoryRepository(ctx) {
     const placeholders = ids.map(() => '?').join(',')
     const [result] = await conn.execute(
       `UPDATE material_items
-       SET weight = LEAST(10, GREATEST(weight, 1) * 1.15 + 0.1)
+       SET weight = LEAST(10, GREATEST(weight, 1) * 1.15 + 0.1),
+           revision = revision + 1
        WHERE id IN (${placeholders}) AND enabled = 1 AND deleted_at IS NULL`,
       ids,
     )
@@ -453,7 +454,8 @@ export function createMemoryRepository(ctx) {
           const placeholders = chunk.map(() => '?').join(',')
           const [boostResult] = await conn.execute(
             `UPDATE material_items
-             SET weight = LEAST(10, GREATEST(weight, 1) * 1.15 + 0.1)
+             SET weight = LEAST(10, GREATEST(weight, 1) * 1.15 + 0.1),
+                 revision = revision + 1
              WHERE id IN (${placeholders}) AND enabled = 1 AND deleted_at IS NULL`,
             chunk,
           )

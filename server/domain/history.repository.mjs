@@ -1,3 +1,10 @@
+import {
+  mutationRequestAlreadyApplied,
+  mutationRequestHash,
+  normalizeClientRequestId,
+} from '../runtime/idempotency.mjs'
+import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
+
 export function createHistoryRepository(ctx) {
   const {
     MAX_GENERATION_COUNT,
@@ -197,15 +204,57 @@ export function createHistoryRepository(ctx) {
     async toggle_history_favorite(payload) {
       const id = Number(payload.id)
       const favorite = payload.favorite ? 1 : 0
+      const revision = expectedRevision(payload.expectedRevision)
+      const requestId = normalizeClientRequestId(payload.requestId)
+      const requestHash = requestId
+        ? mutationRequestHash({ id, favorite, revision })
+        : ''
       return withConfiguredConn(async (conn) => {
-        const [result] = await conn.execute(
-          'UPDATE generation_history SET favorite = ? WHERE id = ? AND deleted_at IS NULL',
-          [favorite, id],
-        )
-        if (result.affectedRows === 0) throw new Error('历史记录不存在')
-        return {
-          message: favorite ? '历史已收藏' : '历史已取消收藏',
-          data: await appData(payload.groupId ?? null),
+        await conn.beginTransaction()
+        try {
+          if (await mutationRequestAlreadyApplied(conn, {
+            requestId,
+            commandName: 'toggle_history_favorite',
+            requestHash,
+          })) {
+            const [currentRows] = await conn.execute(
+              'SELECT revision FROM generation_history WHERE id = ? AND deleted_at IS NULL',
+              [id],
+            )
+            await conn.commit()
+            return {
+              message: '历史收藏请求已处理',
+              revision: Number(currentRows[0]?.revision) || undefined,
+              data: await appData(payload.groupId ?? null),
+            }
+          }
+          const [result] = await conn.execute(
+            `UPDATE generation_history
+             SET favorite = ?, revision = revision + 1
+             WHERE id = ? AND deleted_at IS NULL${revision ? ' AND revision = ?' : ''}`,
+            [favorite, id, ...(revision ? [revision] : [])],
+          )
+          if (!Number(result.affectedRows ?? 0)) {
+            const [currentRows] = await conn.execute(
+              'SELECT revision FROM generation_history WHERE id = ? AND deleted_at IS NULL',
+              [id],
+            )
+            if (!currentRows.length) throw new Error('历史记录不存在')
+            throw revisionConflict('历史记录', currentRows[0].revision)
+          }
+          const [currentRows] = await conn.execute(
+            'SELECT revision FROM generation_history WHERE id = ? AND deleted_at IS NULL',
+            [id],
+          )
+          await conn.commit()
+          return {
+            message: favorite ? '历史已收藏' : '历史已取消收藏',
+            revision: Number(currentRows[0]?.revision) || undefined,
+            data: await appData(payload.groupId ?? null),
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
         }
       })
     },

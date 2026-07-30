@@ -10,6 +10,26 @@ const CORE_ASSETS = [
 ].map(scopePath)
 const INDEX_CACHE_PATH = scopePath('index.html')
 const API_PATHS = ['/api/', scopePath('api/')]
+const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
+const OFFLINE_DATABASE_VERSION = 1
+const OFFLINE_SNAPSHOT_STORE = 'snapshots'
+const MAX_OFFLINE_SNAPSHOTS = Math.min(
+  1000,
+  Math.max(20, Number(new URL(self.location.href).searchParams.get('snapshots')) || 120),
+)
+const API_SNAPSHOT_COMMANDS = new Set([
+  'load_app_data',
+  'load_config_templates',
+  'load_history',
+  'load_history_detail',
+  'load_history_page',
+  'load_history_result',
+  'load_items_for_groups',
+  'load_material_page',
+  'load_quote_page',
+  'load_tag_center',
+  'load_tag_suggestions',
+])
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -100,7 +120,19 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
 
   const isApiRequest = API_PATHS.some((path) => url.pathname.startsWith(path))
-  if (request.method !== 'GET' || url.origin !== self.location.origin || isApiRequest) {
+  if (url.origin !== self.location.origin) {
+    return
+  }
+
+  if (isApiRequest) {
+    const command = decodeURIComponent(url.pathname.slice(url.pathname.lastIndexOf('/') + 1))
+    if (request.method === 'POST' && API_SNAPSHOT_COMMANDS.has(command)) {
+      event.respondWith(networkFirstApiSnapshot(request, command))
+    }
+    return
+  }
+
+  if (request.method !== 'GET') {
     return
   }
 
@@ -136,3 +168,96 @@ self.addEventListener('fetch', (event) => {
         ),
   )
 })
+
+async function networkFirstApiSnapshot(request, command) {
+  let response
+  try {
+    response = await fetch(request.clone())
+    if (response.ok) {
+      await writeApiSnapshot(request, command, response.clone()).catch(() => undefined)
+      return response
+    }
+    if (response.status < 500) return response
+  } catch {
+    response = null
+  }
+  const cached = await readApiSnapshot(request, command).catch(() => null)
+  if (!cached) return response ?? Response.error()
+  return new Response(JSON.stringify(cached.data), {
+    status: 200,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'x-offline-cache': 'hit',
+      'x-offline-saved-at': cached.savedAt,
+    },
+  })
+}
+
+async function writeApiSnapshot(request, command, response) {
+  const [payloadText, data] = await Promise.all([
+    request.clone().text(),
+    response.json(),
+  ])
+  const payload = JSON.parse(payloadText || '{}')
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(OFFLINE_SNAPSHOT_STORE, 'readwrite')
+  const store = transaction.objectStore(OFFLINE_SNAPSHOT_STORE)
+  store.put({
+    key: `${command}:${JSON.stringify(payload)}`,
+    command,
+    payload,
+    data,
+    savedAt: new Date().toISOString(),
+  })
+  const records = await requestResult(store.getAll())
+  records
+    .sort((left, right) => right.savedAt.localeCompare(left.savedAt))
+    .slice(MAX_OFFLINE_SNAPSHOTS)
+    .forEach((record) => store.delete(record.key))
+  await transactionDone(transaction)
+}
+
+async function readApiSnapshot(request, command) {
+  const payload = JSON.parse(await request.clone().text() || '{}')
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(OFFLINE_SNAPSHOT_STORE, 'readonly')
+  const record = await requestResult(
+    transaction.objectStore(OFFLINE_SNAPSHOT_STORE).get(`${command}:${JSON.stringify(payload)}`),
+  )
+  await transactionDone(transaction)
+  return record ?? null
+}
+
+function openOfflineDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(OFFLINE_DATABASE_NAME, OFFLINE_DATABASE_VERSION)
+    request.onupgradeneeded = () => {
+      const db = request.result
+      if (!db.objectStoreNames.contains(OFFLINE_SNAPSHOT_STORE)) {
+        const snapshots = db.createObjectStore(OFFLINE_SNAPSHOT_STORE, { keyPath: 'key' })
+        snapshots.createIndex('savedAt', 'savedAt')
+      }
+      if (!db.objectStoreNames.contains('queue')) {
+        const queue = db.createObjectStore('queue', { keyPath: 'id' })
+        queue.createIndex('createdAt', 'createdAt')
+      }
+    }
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+}
+
+function requestResult(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+}
+
+function transactionDone(transaction) {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () => reject(transaction.error)
+    transaction.onerror = () => reject(transaction.error)
+  })
+}

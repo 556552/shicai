@@ -1,0 +1,275 @@
+const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
+const OFFLINE_DATABASE_VERSION = 1
+const SNAPSHOT_STORE = 'snapshots'
+const QUEUE_STORE = 'queue'
+export const MAX_OFFLINE_SNAPSHOT_ENTRIES = Math.min(
+  1000,
+  Math.max(20, Math.trunc(Number(import.meta.env.VITE_OFFLINE_SNAPSHOT_LIMIT) || 120)),
+)
+
+export const OFFLINE_SNAPSHOT_COMMANDS = [
+  'load_app_data',
+  'load_config_templates',
+  'load_history',
+  'load_history_detail',
+  'load_history_page',
+  'load_history_result',
+  'load_items_for_groups',
+  'load_material_page',
+  'load_quote_page',
+  'load_tag_center',
+  'load_tag_suggestions',
+] as const
+
+export type OfflineSnapshotCommand = typeof OFFLINE_SNAPSHOT_COMMANDS[number]
+
+type OfflineSnapshotRecord<T = unknown> = {
+  key: string
+  command: OfflineSnapshotCommand
+  payload: Record<string, unknown>
+  data: T
+  savedAt: string
+}
+
+let databasePromise: Promise<IDBDatabase> | null = null
+
+export function isOfflineSnapshotCommand(command: string): command is OfflineSnapshotCommand {
+  return (OFFLINE_SNAPSHOT_COMMANDS as readonly string[]).includes(command)
+}
+
+export function offlineSnapshotKey(command: string, payload: Record<string, unknown>) {
+  return `${command}:${JSON.stringify(payload)}`
+}
+
+export async function cacheOfflineSnapshot<T>(
+  command: string,
+  payload: Record<string, unknown>,
+  data: T,
+) {
+  if (!isOfflineSnapshotCommand(command) || !offlineDatabaseSupported()) return
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(SNAPSHOT_STORE, 'readwrite')
+  transaction.objectStore(SNAPSHOT_STORE).put({
+    key: offlineSnapshotKey(command, payload),
+    command,
+    payload,
+    data,
+    savedAt: new Date().toISOString(),
+  } satisfies OfflineSnapshotRecord<T>)
+  await transactionDone(transaction)
+  await trimOfflineSnapshots(db)
+}
+
+export async function readOfflineSnapshot<T>(
+  command: string,
+  payload: Record<string, unknown>,
+): Promise<T | null> {
+  if (!isOfflineSnapshotCommand(command) || !offlineDatabaseSupported()) return null
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(SNAPSHOT_STORE, 'readonly')
+  const record = await requestResult<OfflineSnapshotRecord<T> | undefined>(
+    transaction.objectStore(SNAPSHOT_STORE).get(offlineSnapshotKey(command, payload)),
+  )
+  await transactionDone(transaction)
+  return record?.data ?? null
+}
+
+export async function cacheOfflineAppDataSnapshot(data: unknown) {
+  if (!data || typeof data !== 'object') return
+  const activeGroupId = Number((data as { activeGroupId?: unknown }).activeGroupId)
+  await Promise.all([
+    cacheOfflineSnapshot('load_app_data', { groupId: null }, data),
+    ...(Number.isSafeInteger(activeGroupId) && activeGroupId > 0
+      ? [cacheOfflineSnapshot('load_app_data', { groupId: activeGroupId }, data)]
+      : []),
+  ])
+}
+
+export async function hasOfflineAppDataSnapshot() {
+  if (!offlineDatabaseSupported()) return false
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(SNAPSHOT_STORE, 'readonly')
+  const records = await requestResult<OfflineSnapshotRecord[]>(
+    transaction.objectStore(SNAPSHOT_STORE).getAll(),
+  )
+  await transactionDone(transaction)
+  return records.some((record) => record.command === 'load_app_data')
+}
+
+export async function readOfflineQueueRecords<T>() {
+  if (!offlineDatabaseSupported()) return [] as T[]
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(QUEUE_STORE, 'readonly')
+  const records = await requestResult<T[]>(transaction.objectStore(QUEUE_STORE).getAll())
+  await transactionDone(transaction)
+  return records
+}
+
+export async function appendOfflineQueueRecord<T extends {
+  id: string
+  compactKey?: string | null
+  createdAt: string
+}>(
+  record: T,
+  maxEntries: number,
+): Promise<{ entry: T; records: T[]; compacted: boolean }> {
+  if (!offlineDatabaseSupported()) throw new Error('当前环境不支持 IndexedDB，无法离线暂存')
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(QUEUE_STORE, 'readwrite')
+  const store = transaction.objectStore(QUEUE_STORE)
+  const records = await requestResult<T[]>(store.getAll())
+  const repeated = records.find((entry) => entry.id === record.id)
+  if (repeated) {
+    await transactionDone(transaction)
+    return { entry: repeated, records: sortQueueRecords(records), compacted: false }
+  }
+  const compacted = record.compactKey
+    ? records.find((entry) => entry.compactKey === record.compactKey)
+    : undefined
+  if (compacted) {
+    const merged = {
+      ...compacted,
+      ...record,
+      id: compacted.id,
+      createdAt: compacted.createdAt,
+    }
+    store.put(merged)
+    await transactionDone(transaction)
+    return {
+      entry: merged,
+      records: sortQueueRecords(records.map((entry) => entry.id === compacted.id ? merged : entry)),
+      compacted: true,
+    }
+  }
+  if (records.length >= maxEntries) {
+    transaction.abort()
+    throw new Error(`离线队列已满（${maxEntries} 项），本次内容未暂存；请联网同步或清理失败项后重试`)
+  }
+  store.add(record)
+  await transactionDone(transaction)
+  return { entry: record, records: sortQueueRecords([...records, record]), compacted: false }
+}
+
+export async function updateOfflineQueueRecord<T extends { id: string }>(
+  id: string,
+  patch: Partial<T>,
+) {
+  if (!offlineDatabaseSupported()) return [] as T[]
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(QUEUE_STORE, 'readwrite')
+  const store = transaction.objectStore(QUEUE_STORE)
+  const record = await requestResult<T | undefined>(store.get(id))
+  if (record) store.put({ ...record, ...patch })
+  const records = await requestResult<T[]>(store.getAll())
+  await transactionDone(transaction)
+  return sortQueueRecords(records.map((entry) => entry.id === id ? { ...entry, ...patch } : entry))
+}
+
+export async function updateOfflineQueueEntityRevision<T extends {
+  id: string
+  entityKey?: string | null
+}>(
+  entityKey: string,
+  revision: number,
+) {
+  if (!offlineDatabaseSupported()) return
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(QUEUE_STORE, 'readwrite')
+  const store = transaction.objectStore(QUEUE_STORE)
+  const records = await requestResult<T[]>(store.getAll())
+  records
+    .filter((record) => record.entityKey === entityKey)
+    .forEach((record) => store.put({ ...record, expectedRevision: revision }))
+  await transactionDone(transaction)
+}
+
+export async function deleteOfflineQueueRecord<T>(id: string) {
+  if (!offlineDatabaseSupported()) return [] as T[]
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(QUEUE_STORE, 'readwrite')
+  const store = transaction.objectStore(QUEUE_STORE)
+  store.delete(id)
+  const records = await requestResult<T[]>(store.getAll())
+  await transactionDone(transaction)
+  return sortQueueRecords(records.filter((record) => (record as { id?: string }).id !== id))
+}
+
+export async function importOfflineQueueRecords<T extends { id: string }>(records: T[]) {
+  if (!records.length || !offlineDatabaseSupported()) return
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(QUEUE_STORE, 'readwrite')
+  const store = transaction.objectStore(QUEUE_STORE)
+  records.forEach((record) => store.put(record))
+  await transactionDone(transaction)
+}
+
+function offlineDatabaseSupported() {
+  return typeof indexedDB !== 'undefined'
+}
+
+function openOfflineDatabase() {
+  if (databasePromise) return databasePromise
+  databasePromise = new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(OFFLINE_DATABASE_NAME, OFFLINE_DATABASE_VERSION)
+    request.onupgradeneeded = () => {
+      const db = request.result
+      if (!db.objectStoreNames.contains(SNAPSHOT_STORE)) {
+        const snapshots = db.createObjectStore(SNAPSHOT_STORE, { keyPath: 'key' })
+        snapshots.createIndex('savedAt', 'savedAt')
+      }
+      if (!db.objectStoreNames.contains(QUEUE_STORE)) {
+        const queue = db.createObjectStore(QUEUE_STORE, { keyPath: 'id' })
+        queue.createIndex('createdAt', 'createdAt')
+      }
+    }
+    request.onsuccess = () => {
+      request.result.onversionchange = () => {
+        request.result.close()
+        databasePromise = null
+      }
+      resolve(request.result)
+    }
+    request.onerror = () => {
+      databasePromise = null
+      reject(request.error ?? new Error('IndexedDB 打开失败'))
+    }
+    request.onblocked = () => {
+      databasePromise = null
+      reject(new Error('IndexedDB 升级被其他页面阻塞，请关闭旧页面后重试'))
+    }
+  })
+  return databasePromise
+}
+
+async function trimOfflineSnapshots(db: IDBDatabase) {
+  const transaction = db.transaction(SNAPSHOT_STORE, 'readwrite')
+  const store = transaction.objectStore(SNAPSHOT_STORE)
+  const records = await requestResult<OfflineSnapshotRecord[]>(store.getAll())
+  records
+    .sort((left, right) => right.savedAt.localeCompare(left.savedAt))
+    .slice(MAX_OFFLINE_SNAPSHOT_ENTRIES)
+    .forEach((record) => store.delete(record.key))
+  await transactionDone(transaction)
+}
+
+function requestResult<T>(request: IDBRequest<T>) {
+  return new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error ?? new Error('IndexedDB 操作失败'))
+  })
+}
+
+function transactionDone(transaction: IDBTransaction) {
+  return new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB 事务已取消'))
+    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB 事务失败'))
+  })
+}
+
+function sortQueueRecords<T>(records: T[]) {
+  return [...records].sort((left, right) =>
+    `${(left as { createdAt?: unknown }).createdAt ?? ''}`.localeCompare(
+      `${(right as { createdAt?: unknown }).createdAt ?? ''}`,
+    ))
+}
