@@ -168,6 +168,7 @@ import {
   preloadWorkspaceModule,
   workspaceRegistration,
   appendStoredDisplayFeedback,
+  automationBackend,
   complexDraftBatches,
   complexDraftTitle,
   complexDraftTooltip,
@@ -1969,6 +1970,7 @@ function App() {
       setAllowRepeat,
       setExcludePreviousResult,
       setGenerationCount,
+      setGenerationSource: setTemplateGenerationSource,
       setGroupQuotas,
       setGroupRatios,
       setIncludeIndex,
@@ -1989,9 +1991,14 @@ function App() {
       setRandomWeightMode,
       setRecentHistoryExcludeCount,
       setSelectedMixedGroupIds,
-      setUseMixedGroups: updateGenerationMixedMode,
     },
     runAction,
+    sceneBackend: {
+      addComplexItems: materialBackend.addComplexItems,
+      createGroup: materialBackend.createGroup,
+      saveGroupDisplayConfig: materialBackend.saveGroupDisplayConfig,
+      updateAutomationTask: automationBackend.updateTask,
+    },
     selectedGroup,
     selectedGroupId,
     selectGroup,
@@ -2891,6 +2898,30 @@ function App() {
       return
     }
     void changeGenerationSource(scope)
+  }
+  function setSingleGenerationGroup(groupId: number) {
+    const scope: GenerationSourceScope = {
+      kind: 'group',
+      groupId,
+      categoryId: data?.groups.find((group) => group.id === groupId)?.categoryId ?? null,
+    }
+    setSelectedMixedGroupIds(new Set([groupId]))
+    setGenerationSourceScope(scope)
+    void persistSettings({ generationSourceScope: scope, defaultGroupId: groupId })
+  }
+  function setTemplateGenerationSource(mixed: boolean, groupIds: number[], targetGroupId?: number) {
+    if (!mixed) {
+      const groupId = targetGroupId ?? selectedGroupId
+      if (groupId) setSingleGenerationGroup(groupId)
+      return
+    }
+    const scope: GenerationSourceScope = {
+      kind: 'custom',
+      groupIds: [...new Set(groupIds.filter((groupId) => groupId > 0))],
+    }
+    setSelectedMixedGroupIds(new Set(scope.groupIds))
+    setGenerationSourceScope(scope)
+    void persistSettings({ generationSourceScope: scope })
   }
   async function updateCustomGenerationGroup(groupId: number, selected: boolean) {
     const { toggleGenerationSourceGroup } = await loadGenerationSourceActions()
@@ -7459,10 +7490,12 @@ function App() {
           onSaveAutoTagRule={saveAutoTagRule}
           onUpdateTagMeta={updateTagMeta}
           onApplyConfigTemplate={templateCenter.apply}
+          onApplyScenePackage={templateCenter.applyScenePackage}
           onCopyConfigTemplate={templateCenter.copy}
           onDeleteConfigTemplate={requestDeleteConfigTemplate}
           onRefreshConfigTemplates={() => void templateCenter.refresh()}
           onSaveCurrentConfigTemplate={templateCenter.saveCurrent}
+          onSaveScenePackage={templateCenter.saveScenePackage}
           onTemplateTypeChange={templateCenter.setActiveType}
           onUpdateAutomationTask={automationCenter.updateTask}
           onRunAutomationTask={automationCenter.runNow}

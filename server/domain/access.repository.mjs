@@ -283,7 +283,9 @@ export function createAccessRepository(ctx) {
           }
         }
         return {
-          message: row.template_type === 'random' ? '随机模板已准备应用' : '导入模板已准备应用',
+          message: row.template_type === 'random'
+            ? '随机模板已准备应用'
+            : row.template_type === 'scene' ? '场景模板包已准备应用' : '导入模板已准备应用',
           data: await appData(targetGroupId ?? fallbackGroupId),
         }
       })
@@ -998,7 +1000,7 @@ function previewText(value, maxLength) {
   return `${text.slice(0, Math.max(1, maxLength - 1))}…`
 }
 
-const CONFIG_TEMPLATE_TYPES = new Set(['random', 'display', 'import'])
+const CONFIG_TEMPLATE_TYPES = new Set(['scene', 'random', 'display', 'import'])
 
 function normalizeConfigTemplateType(value) {
   const type = `${value ?? ''}`.trim()
@@ -1042,7 +1044,7 @@ async function loadConfigTemplates(conn, parseJsonObject) {
       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM config_templates
-    ORDER BY FIELD(template_type, 'random', 'display', 'import'), updated_at DESC, id DESC
+    ORDER BY FIELD(template_type, 'scene', 'random', 'display', 'import'), updated_at DESC, id DESC
   `)
   return rows.map((row) => configTemplateFromRow(row, parseJsonObject))
 }
