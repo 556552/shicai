@@ -62,6 +62,7 @@ export function createQuotesRepository(ctx) {
     saveQuoteSpotlightPreference,
     sha256,
     softDeleteRows,
+    sourceDeviceLabel,
     syncItemTags,
     syncQuoteGroupTags,
     withConfiguredConn,
@@ -341,6 +342,14 @@ export function createQuotesRepository(ctx) {
             ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
             : []
           await syncQuoteGroupTags(conn, groupId)
+          const insertedQuotes = await loadQuoteSnapshots(conn, insertedIds)
+          for (const quote of insertedQuotes) {
+            await writeDataVersion(conn, 'quote_item', quote.id, 'add_quotes', null, quote, null, actor, {
+              sourceDevice: sourceDeviceLabel(req, payload),
+              targetKey: quote.id,
+              targetLabel: quote.value.slice(0, 80),
+            })
+          }
           await writeOperationJournal(conn, {
             action: 'add_quotes',
             targetType: 'quote_item',
@@ -382,7 +391,11 @@ export function createQuotesRepository(ctx) {
           )
           await syncItemTags(conn, 'quote', id, nextTags)
           const after = await loadQuoteSnapshots(conn, [id])
-          await writeDataVersion(conn, 'quote_item', id, 'update_quote', before[0] ?? null, after[0] ?? null, null, actor)
+          await writeDataVersion(conn, 'quote_item', id, 'update_quote', before[0] ?? null, after[0] ?? null, null, actor, {
+            sourceDevice: sourceDeviceLabel(req, payload),
+            targetKey: id,
+            targetLabel: after[0]?.value?.slice(0, 80),
+          })
           await conn.commit()
         } catch (error) {
           await conn.rollback()
@@ -437,6 +450,11 @@ export function createQuotesRepository(ctx) {
         try {
           const count = await softDeleteRows(conn, 'quote_items', [id], actor)
           if (!count) throw new Error('语录不存在')
+          await writeDataVersion(conn, 'quote_item', id, 'delete_quote', before[0] ?? null, { deleted: true }, null, actor, {
+            sourceDevice: sourceDeviceLabel(req, payload),
+            targetKey: id,
+            targetLabel: before[0]?.value?.slice(0, 80),
+          })
           await writeOperationJournal(conn, {
             action: 'delete_quote',
             targetType: 'quote_item',

@@ -1,4 +1,5 @@
 import { parseJsonStringArray } from '../utils/json.mjs'
+import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
 
 const TAG_NAME_PATTERN = /^[A-Za-z0-9_\-\u4e00-\u9fa5]{1,32}$/
 const TAG_COLOR_PATTERN = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
@@ -12,8 +13,10 @@ export function createTagsRepository(ctx) {
     appData,
     normalizeTags,
     rebuildTagIndex,
+    sourceDeviceLabel,
     syncItemTags,
     withConfiguredConn,
+    writeDataVersion,
     writeOperationJournal,
   } = ctx
 
@@ -214,6 +217,8 @@ export function createTagsRepository(ctx) {
     async save_auto_tag_rule(payload = {}, req) {
       const rule = normalizeAutoTagRulePayload(payload, normalizeTags)
       return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
+        const before = rule.id ? await loadObjectVersionSnapshot(conn, 'auto_tag_rule', rule.id) : null
         await conn.beginTransaction()
         try {
           if (rule.id) {
@@ -249,10 +254,16 @@ export function createTagsRepository(ctx) {
             )
             rule.id = Number(result.insertId)
           }
+          const after = await loadObjectVersionSnapshot(conn, 'auto_tag_rule', rule.id)
+          await writeDataVersion(conn, 'auto_tag_rule', rule.id, 'save_auto_tag_rule', before, after, null, actor, {
+            sourceDevice: sourceDeviceLabel(req, payload),
+            targetKey: rule.id,
+            targetLabel: rule.name,
+          })
           await writeOperationJournal(conn, {
             action: 'save_auto_tag_rule',
             targetType: 'tag',
-            actorLabel: actorLabel(req, payload),
+            actorLabel: actor,
             reversible: false,
             summary: `自动打标签规则已保存：${rule.name}`,
             before: { id: payload.id ?? null },
@@ -270,14 +281,21 @@ export function createTagsRepository(ctx) {
     async delete_auto_tag_rule(payload = {}, req) {
       const id = normalizePositiveId(payload.id, '自动打标签规则')
       return withConfiguredConn(async (conn) => {
+        const actor = actorLabel(req, payload)
+        const before = await loadObjectVersionSnapshot(conn, 'auto_tag_rule', id)
         await conn.beginTransaction()
         try {
           const [result] = await conn.execute('DELETE FROM auto_tag_rules WHERE id = ?', [id])
           if (!Number(result.affectedRows ?? 0)) throw new Error('自动打标签规则不存在')
+          await writeDataVersion(conn, 'auto_tag_rule', id, 'delete_auto_tag_rule', before, { deleted: true }, null, actor, {
+            sourceDevice: sourceDeviceLabel(req, payload),
+            targetKey: id,
+            targetLabel: before?.name,
+          })
           await writeOperationJournal(conn, {
             action: 'delete_auto_tag_rule',
             targetType: 'tag',
-            actorLabel: actorLabel(req, payload),
+            actorLabel: actor,
             reversible: false,
             summary: `自动打标签规则已删除：${id}`,
             before: { id },

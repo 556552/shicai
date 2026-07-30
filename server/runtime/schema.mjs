@@ -1811,6 +1811,15 @@ async function createSmartViewSchema(conn) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
 }
+
+// 中文注释：对象版本使用 target_key 兼容字符串主键，来源设备与对象名称用于审计和检索。
+async function addFullObjectVersionMetadata(conn) {
+  await conn.query('ALTER TABLE data_versions ADD COLUMN target_key VARCHAR(160) NULL')
+  await conn.query('ALTER TABLE data_versions ADD COLUMN target_label VARCHAR(160) NULL')
+  await conn.query('ALTER TABLE data_versions ADD COLUMN source_device VARCHAR(500) NULL')
+  await conn.query('UPDATE data_versions SET target_key = CAST(target_id AS CHAR) WHERE target_key IS NULL')
+  await conn.query('ALTER TABLE data_versions ADD KEY idx_data_versions_key (target_type, target_key, created_at)')
+}
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -2065,6 +2074,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v38-20260730-r1',
     implementationHash: '58a8ab91c00dcadc85d4e816dd04dde9407ff0d02a427710a2be7cfb52067c2e',
     up: createSmartViewSchema,
+  },
+  {
+    version: 40,
+    name: 'full_object_version_metadata',
+    fingerprint: 'schema-v40-20260730-r1',
+    implementationHash: '478912acf91825fec728c90cb3c27b07c67f44508564504aa7e0b4d1f97b3711',
+    up: addFullObjectVersionMetadata,
   },
 ].map((migration) => Object.freeze({
   ...migration,

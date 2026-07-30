@@ -511,6 +511,17 @@ function actorLabel(req, payload = {}) {
   return `browser:${accessClientKey(req)}`.slice(0, 120)
 }
 
+function sourceDeviceLabel(req, payload = {}) {
+  const explicit = optionalLabel(payload.sourceDevice)
+  if (explicit) return explicit.slice(0, 500)
+  if (!req) return 'system'
+  const userAgentHeader = req.headers?.['user-agent']
+  const clientIdHeader = req.headers?.['x-client-id']
+  const userAgent = `${Array.isArray(userAgentHeader) ? userAgentHeader[0] : userAgentHeader ?? ''}`.trim()
+  const clientId = `${Array.isArray(clientIdHeader) ? clientIdHeader[0] : clientIdHeader ?? ''}`.trim()
+  return [userAgent || '未知设备', clientId ? `客户端 ${clientId}` : ''].filter(Boolean).join(' · ').slice(0, 500)
+}
+
 async function softDeleteRows(conn, table, ids, actor, extraWhere = '', extraParams = []) {
   const rowIds = uniquePositiveIds(ids)
   if (!rowIds.length) return 0
@@ -1996,6 +2007,7 @@ export function createServerCommandContext() {
   saveSettingsToDb,
   sha256,
   softDeleteRows,
+  sourceDeviceLabel,
   stat,
   stagedAssetToMaterialImage,
   writeImportStagingFile,
@@ -2052,6 +2064,7 @@ export {
   requestIpAllowed,
   requestOriginAllowed,
   responseCorsOrigin,
+  sourceDeviceLabel,
   restoreBackupZip, runImportQueueOnce,
   setAccessCookie,
   verifyAccessToken,

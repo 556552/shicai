@@ -1,4 +1,5 @@
 import { mutationRequestAlreadyApplied, normalizeClientRequestId } from '../runtime/idempotency.mjs'
+import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
 
 // 中文注释：素材库名唯一键冲突转成用户可读提示（sqlite 驱动已把唯一冲突规范为 ER_DUP_ENTRY），与桌面端 MySQL 1062 口径一致。
 function duplicateGroupNameError(error) {
@@ -57,6 +58,7 @@ export function createMaterialsRepository(ctx) {
     saveSettingsToDb,
     sha256,
     softDeleteRows,
+    sourceDeviceLabel,
     syncItemTags,
     syncMaterialGroupTags,
     undoOperation,
@@ -357,7 +359,11 @@ export function createMaterialsRepository(ctx) {
           }
           await syncItemTags(conn, 'material', targetId, tags)
           const after = await loadMaterialSnapshots(conn, [targetId])
-          await writeDataVersion(conn, 'material_item', targetId, 'restore_material_version', before[0] ?? null, after[0] ?? null, null, actor)
+          await writeDataVersion(conn, 'material_item', targetId, 'restore_material_version', before[0] ?? null, after[0] ?? null, null, actor, {
+            sourceDevice: sourceDeviceLabel(req, payload),
+            targetKey: targetId,
+            targetLabel: after[0]?.title ?? after[0]?.value?.slice(0, 80),
+          })
           await writeOperationJournal(conn, {
             action: 'restore_material_version',
             targetType: 'material_item',
@@ -604,12 +610,23 @@ export function createMaterialsRepository(ctx) {
         )
         if (groups.length !== groupIds.length) throw new Error('部分素材库不存在或已归档')
         const actor = actorLabel(req, payload)
+        const beforeVersions = await Promise.all(groupIds.map((groupId) =>
+          loadObjectVersionSnapshot(conn, 'material_group', groupId)))
         await conn.beginTransaction()
         try {
           const [result] = await conn.query(
             `UPDATE material_groups SET category_id = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL AND archived = 0`,
             [categoryId, ...groupIds],
           )
+          for (const before of beforeVersions) {
+            if (!before) continue
+            const after = await loadObjectVersionSnapshot(conn, 'material_group', before.id)
+            await writeDataVersion(conn, 'material_group', before.id, 'assign_groups_to_category', before, after, null, actor, {
+              sourceDevice: sourceDeviceLabel(req, payload),
+              targetKey: before.id,
+              targetLabel: after?.name ?? before.name,
+            })
+          }
           await writeOperationJournal(conn, {
             action: 'assign_groups_to_category',
             targetType: 'material_group',
@@ -634,7 +651,7 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    async create_group(payload) {
+    async create_group(payload, req) {
       const name = nonEmptyName(payload.name, '素材库名称')
       return withConfiguredConn(async (conn) => {
         const categoryId = payload.categoryId === null || payload.categoryId === undefined ? null : Number(payload.categoryId)
@@ -645,9 +662,16 @@ export function createMaterialsRepository(ctx) {
         ).catch((error) => {
           throw duplicateGroupNameError(error)
         })
+        const groupId = Number(result.insertId)
+        const after = await loadObjectVersionSnapshot(conn, 'material_group', groupId)
+        await writeDataVersion(conn, 'material_group', groupId, 'create_group', null, after, null, actorLabel(req, payload), {
+          sourceDevice: sourceDeviceLabel(req, payload),
+          targetKey: groupId,
+          targetLabel: name,
+        })
         return {
           message: `已创建素材库：${name}`,
-          data: await appData(Number(result.insertId)),
+          data: await appData(groupId),
         }
       })
     },
@@ -738,6 +762,12 @@ export function createMaterialsRepository(ctx) {
             }
           }
           await syncMaterialGroupTags(conn, targetGroupId)
+          const copiedGroup = await loadObjectVersionSnapshot(conn, 'material_group', targetGroupId)
+          await writeDataVersion(conn, 'material_group', targetGroupId, 'copy_group', null, copiedGroup, null, actor, {
+            sourceDevice: sourceDeviceLabel(req, payload),
+            targetKey: targetGroupId,
+            targetLabel: name,
+          })
           await writeOperationJournal(conn, {
             action: 'copy_group',
             targetType: 'material_group',
@@ -763,6 +793,7 @@ export function createMaterialsRepository(ctx) {
       const archived = payload.archived !== false
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
+        const before = await loadObjectVersionSnapshot(conn, 'material_group', id)
         await conn.beginTransaction()
         let fallbackGroupId
         let groupName
@@ -792,6 +823,12 @@ export function createMaterialsRepository(ctx) {
           if (archived && Number(settings.defaultGroupId) === id) {
             await saveSettingsToDb(conn, { ...settings, defaultGroupId: fallbackGroupId })
           }
+          const after = await loadObjectVersionSnapshot(conn, 'material_group', id)
+          await writeDataVersion(conn, 'material_group', id, archived ? 'archive_group' : 'unarchive_group', before, after, null, actor, {
+            sourceDevice: sourceDeviceLabel(req, payload),
+            targetKey: id,
+            targetLabel: groupName,
+          })
           await writeOperationJournal(conn, {
             action: archived ? 'archive_group' : 'unarchive_group',
             targetType: 'material_group',
@@ -859,13 +896,20 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    async rename_group(payload) {
+    async rename_group(payload, req) {
       const id = Number(payload.id)
       const name = nonEmptyName(payload.name, '素材库名称')
       return withConfiguredConn(async (conn) => {
         if (!(await groupExists(conn, id))) throw new Error('素材库不存在')
+        const before = await loadObjectVersionSnapshot(conn, 'material_group', id)
         await conn.execute('UPDATE material_groups SET name = ? WHERE id = ?', [name, id]).catch((error) => {
           throw duplicateGroupNameError(error)
+        })
+        const after = await loadObjectVersionSnapshot(conn, 'material_group', id)
+        await writeDataVersion(conn, 'material_group', id, 'rename_group', before, after, null, actorLabel(req, payload), {
+          sourceDevice: sourceDeviceLabel(req, payload),
+          targetKey: id,
+          targetLabel: name,
         })
         return {
           message: '素材库已重命名',
@@ -874,15 +918,22 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    async save_group_display_config(payload) {
+    async save_group_display_config(payload, req) {
       const id = Number(payload.id)
       const displayConfig = normalizeGroupDisplayConfig(payload.displayConfig)
       return withConfiguredConn(async (conn) => {
         if (!(await groupExists(conn, id))) throw new Error('素材库不存在')
+        const before = await loadObjectVersionSnapshot(conn, 'display_config', id)
         await conn.execute('UPDATE material_groups SET display_config_json = ? WHERE id = ?', [
           JSON.stringify(displayConfig),
           id,
         ])
+        const after = await loadObjectVersionSnapshot(conn, 'display_config', id)
+        await writeDataVersion(conn, 'display_config', id, 'save_group_display_config', before, after, null, actorLabel(req, payload), {
+          sourceDevice: sourceDeviceLabel(req, payload),
+          targetKey: id,
+          targetLabel: after?.groupName,
+        })
         return {
           message: '素材库展示配置已保存',
           data: await appData(id),
@@ -933,6 +984,7 @@ export function createMaterialsRepository(ctx) {
       const id = Number(payload.id)
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
+        const beforeVersion = await loadObjectVersionSnapshot(conn, 'material_group', id)
         await conn.beginTransaction()
         let fallbackGroupId
         try {
@@ -955,6 +1007,11 @@ export function createMaterialsRepository(ctx) {
               defaultGroupId: fallbackGroupId,
             })
           }
+          await writeDataVersion(conn, 'material_group', id, 'delete_group', beforeVersion, { deleted: true }, null, actor, {
+            sourceDevice: sourceDeviceLabel(req, payload),
+            targetKey: id,
+            targetLabel: group.name,
+          })
           await writeOperationJournal(conn, {
             action: 'delete_group',
             targetType: 'material_group',
@@ -1339,7 +1396,11 @@ export function createMaterialsRepository(ctx) {
           )
           await syncItemTags(conn, 'material', id, nextTags)
           const after = await loadMaterialSnapshots(conn, [id])
-          await writeDataVersion(conn, 'material_item', id, 'update_complex_item', before[0] ?? null, after[0] ?? null, null, actor)
+          await writeDataVersion(conn, 'material_item', id, 'update_complex_item', before[0] ?? null, after[0] ?? null, null, actor, {
+            sourceDevice: sourceDeviceLabel(req, payload),
+            targetKey: id,
+            targetLabel: after[0]?.title ?? after[0]?.value?.slice(0, 80),
+          })
           await conn.commit()
           committed = true
         } catch (error) {
@@ -1387,7 +1448,11 @@ export function createMaterialsRepository(ctx) {
           )
           await syncItemTags(conn, 'material', id, nextTags)
           const after = await loadMaterialSnapshots(conn, [id])
-          await writeDataVersion(conn, 'material_item', id, 'update_item', before[0] ?? null, after[0] ?? null, null, actor)
+          await writeDataVersion(conn, 'material_item', id, 'update_item', before[0] ?? null, after[0] ?? null, null, actor, {
+            sourceDevice: sourceDeviceLabel(req, payload),
+            targetKey: id,
+            targetLabel: after[0]?.title ?? after[0]?.value?.slice(0, 80),
+          })
           await conn.commit()
         } catch (error) {
           await conn.rollback()
@@ -1418,7 +1483,11 @@ export function createMaterialsRepository(ctx) {
             before: { itemIds: [id], items: before },
             after: { deletedAt: new Date().toISOString() },
           })
-          await writeDataVersion(conn, 'material_item', id, 'delete_item', before[0] ?? null, { deleted: true }, null, actor)
+          await writeDataVersion(conn, 'material_item', id, 'delete_item', before[0] ?? null, { deleted: true }, null, actor, {
+            sourceDevice: sourceDeviceLabel(req, payload),
+            targetKey: id,
+            targetLabel: before[0]?.title ?? before[0]?.value?.slice(0, 80),
+          })
           await conn.commit()
         } catch (error) {
           await conn.rollback()
@@ -1483,7 +1552,11 @@ export function createMaterialsRepository(ctx) {
           const after = changedIds.length ? await loadMaterialSnapshots(conn, changedIds) : []
           for (const item of after) {
             const previous = before.find((snapshot) => snapshot.id === item.id) ?? null
-            await writeDataVersion(conn, 'material_item', item.id, 'batch_replace_items', previous, item, null, actor)
+            await writeDataVersion(conn, 'material_item', item.id, 'batch_replace_items', previous, item, null, actor, {
+              sourceDevice: sourceDeviceLabel(req, payload),
+              targetKey: item.id,
+              targetLabel: item.title ?? item.value?.slice(0, 80),
+            })
           }
           await writeOperationJournal(conn, {
             action: 'batch_replace_items',
@@ -1696,7 +1769,11 @@ export function createMaterialsRepository(ctx) {
             [...values, id],
           )
           const after = await loadMaterialSnapshots(conn, [id])
-          await writeDataVersion(conn, 'material_item', id, 'update_item_meta', before[0] ?? null, after[0] ?? null, null, actor)
+          await writeDataVersion(conn, 'material_item', id, 'update_item_meta', before[0] ?? null, after[0] ?? null, null, actor, {
+            sourceDevice: sourceDeviceLabel(req, payload),
+            targetKey: id,
+            targetLabel: after[0]?.title ?? after[0]?.value?.slice(0, 80),
+          })
           await conn.commit()
         } catch (error) {
           await conn.rollback()

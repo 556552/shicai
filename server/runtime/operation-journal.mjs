@@ -78,17 +78,20 @@ export async function writeRestoreOperationJournal(conn, { actorLabel, backup, s
   }
 }
 
-export async function writeDataVersion(conn, targetType, targetId, action, before, after, operationKey, actor) {
+export async function writeDataVersion(conn, targetType, targetId, action, before, after, operationKey, actor, metadata = {}) {
   await conn.execute(
     `INSERT INTO data_versions
-      (target_type, target_id, action, operation_key, actor_label, before_json, after_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      (target_type, target_id, target_key, target_label, action, operation_key, actor_label, source_device, before_json, after_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       `${targetType}`.slice(0, 40),
       Number(targetId),
+      `${metadata.targetKey ?? targetId}`.slice(0, 160),
+      optionalLabel(metadata.targetLabel)?.slice(0, 160) ?? null,
       `${action}`.slice(0, 60),
       operationKey ?? null,
       optionalLabel(actor),
+      `${metadata.sourceDevice ?? ''}`.trim().slice(0, 500) || null,
       jsonText(before),
       jsonText(after),
     ],

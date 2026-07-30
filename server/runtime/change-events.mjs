@@ -33,6 +33,7 @@ const READ_COMMANDS = new Set([
   'load_material_versions',
   'load_memory_timeline',
   'load_open_capabilities',
+  'load_object_versions',
   'load_operation_journal',
   'load_quote_page',
   'load_random_stats',
@@ -54,6 +55,7 @@ const FULL_INVALIDATION_COMMANDS = new Set([
   'initialize_database',
   'restore_backup',
   'restore_managed_backup',
+  'restore_object_version',
   'restore_recycle_entry',
   'undo_operation',
 ])

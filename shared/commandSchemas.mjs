@@ -70,6 +70,16 @@ const AUTO_TAG_SOURCES = new Set(['all', 'material', 'quote'])
 const AUTO_TAG_MATCH_MODES = new Set(['contains', 'starts_with', 'ends_with', 'equals', 'tagless'])
 const DB_DRIVERS = new Set(['sqlite', 'mysql'])
 const GENERATION_SOURCE_KINDS = new Set(['group', 'category', 'custom', 'smartView'])
+const OBJECT_VERSION_TARGET_TYPES = new Set([
+  'all',
+  'material_item',
+  'material_group',
+  'quote_item',
+  'auto_tag_rule',
+  'display_config',
+  'config_template',
+  'automation_task',
+])
 
 function validateGroupIdPayload(payload) {
   const source = plainObject(payload)
@@ -1160,6 +1170,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   load_quote_page: validateQuotePage,
   load_material_versions: validateMaterialVersions,
   load_open_capabilities: emptyPayload,
+  load_object_versions: validateObjectVersions,
   load_operation_journal: validateOperationJournal,
   load_random_stats: validateGroupIdPayload,
   load_recycle_bin: (payload) => validateLimitedList(payload, '回收站数量', 80, 500),
