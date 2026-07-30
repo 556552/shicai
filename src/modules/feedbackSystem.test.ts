@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest'
+import {
+  FEEDBACK_DEFAULT_SETTINGS,
+  appendFeedbackEvent,
+  feedbackInsights,
+  feedbackLoops,
+  feedbackSummary,
+  normalizeFeedbackState,
+  pendingFeedbackLoops,
+  privacySafeSystemNotice,
+  type FeedbackEvent,
+  type FeedbackState,
+} from './feedbackSystem'
+
+const NOW = new Date('2026-07-30T08:00:00.000Z')
+
+function event(
+  id: string,
+  phase: FeedbackEvent['phase'],
+  value: string,
+  options: Partial<FeedbackEvent> = {},
+): FeedbackEvent {
+  return {
+    context: 'generation',
+    createdAt: NOW.toISOString(),
+    id,
+    label: id,
+    loopId: 'loop:1',
+    phase,
+    source: phase === 'outcome' ? 'system' : 'explicit',
+    value,
+    ...options,
+  }
+}
+
+function state(events: FeedbackEvent[] = []): FeedbackState {
+  return {
+    events,
+    settings: { ...FEEDBACK_DEFAULT_SETTINGS },
+    version: 1,
+  }
+}
+
+describe('feedback system', () => {
+  it('normalizes settings, rejects malformed events, and applies retention', () => {
+    const normalized = normalizeFeedbackState({
+      settings: { enabled: false, retentionDays: 30 },
+      events: [
+        event('valid', 'outcome', 'generated'),
+        { id: 'broken' },
+        { ...event('expired', 'outcome', 'generated'), createdAt: '2025-01-01T00:00:00.000Z' },
+      ],
+    }, NOW)
+
+    expect(normalized.settings.enabled).toBe(false)
+    expect(normalized.settings.retentionDays).toBe(30)
+    expect(normalized.events.map((item) => item.id)).toEqual(['valid'])
+  })
+
+  it('keeps adopted results pending until a real outcome is recorded', () => {
+    const events = [
+      event('intent', 'intent', 'learn'),
+      event('outcome', 'outcome', 'generated'),
+      event('assessment', 'assessment', 'adopted'),
+    ]
+
+    expect(pendingFeedbackLoops(events)).toHaveLength(1)
+    const completed = [...events, event('reflection', 'reflection', 'achieved')]
+    expect(pendingFeedbackLoops(completed)).toHaveLength(0)
+    expect(feedbackLoops(completed)[0].closedAt).toBe(NOW.toISOString())
+  })
+
+  it('closes irrelevant and cancelled loops without creating follow-up debt', () => {
+    const irrelevant = [
+      event('intent', 'intent', 'decide'),
+      event('outcome', 'outcome', 'generated'),
+      event('assessment', 'assessment', 'irrelevant', { reason: 'scope' }),
+    ]
+    const cancelled = [
+      event('cancel-intent', 'intent', 'create', { loopId: 'loop:2' }),
+      event('cancel-outcome', 'outcome', 'cancelled', { loopId: 'loop:2' }),
+    ]
+    const events = [...irrelevant, ...cancelled]
+
+    expect(pendingFeedbackLoops(events)).toHaveLength(0)
+    expect(feedbackSummary(events, NOW).closureRate).toBe(1)
+  })
+
+  it('does not append events while the feedback layer is disabled', () => {
+    const current = state()
+    current.settings.enabled = false
+    const next = appendFeedbackEvent(current, event('ignored', 'outcome', 'generated'), NOW)
+    expect(next.events).toHaveLength(0)
+  })
+
+  it('removes paths, links, file names, and request identifiers from system notices', () => {
+    const safe = privacySafeSystemNotice(
+      '已导出到 /Users/demo/private/report.csv，来源 https://example.com/a，请求 ID：req_secret',
+    )
+    expect(safe).not.toContain('/Users')
+    expect(safe).not.toContain('report.csv')
+    expect(safe).not.toContain('example.com')
+    expect(safe).not.toContain('req_secret')
+  })
+
+  it('builds useful insights from result value, reasons, and check-ins', () => {
+    const events = [
+      event('intent', 'intent', 'learn'),
+      event('outcome', 'outcome', 'generated'),
+      event('assessment-1', 'assessment', 'adopted'),
+      event('assessment-2', 'assessment', 'irrelevant', { loopId: 'loop:2', reason: 'scope' }),
+      event('assessment-3', 'assessment', 'irrelevant', { loopId: 'loop:3', reason: 'scope' }),
+      event('check-in', 'reflection', 'blocked', {
+        context: 'work',
+        loopId: 'check-in:1',
+        meta: { checkIn: true },
+      }),
+      event('learning-confidence', 'intent', 'high', {
+        context: 'learning',
+        loopId: 'learning:1',
+      }),
+      event('learning-result', 'reflection', 'again', {
+        context: 'learning',
+        loopId: 'learning:1',
+      }),
+    ]
+    const insights = feedbackInsights(events, NOW)
+
+    expect(insights.some((insight) => insight.id === 'generation-value')).toBe(true)
+    expect(insights.find((insight) => insight.id === 'generation-reason')?.title).toContain('范围不对')
+    expect(insights.find((insight) => insight.id === 'check-in-pattern')?.title).toContain('工作')
+    expect(insights.find((insight) => insight.id === 'learning-calibration')?.detail).toContain('非常确定')
+  })
+})

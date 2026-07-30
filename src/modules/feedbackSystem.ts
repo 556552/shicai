@@ -1,0 +1,450 @@
+export type FeedbackContext = 'generation' | 'learning' | 'life' | 'system' | 'work'
+export type FeedbackPhase = 'action' | 'assessment' | 'intent' | 'outcome' | 'reflection'
+export type FeedbackSource = 'explicit' | 'system'
+export type LearningConfidence = 'high' | 'low' | 'medium'
+
+export type FeedbackOption = {
+  description?: string
+  label: string
+  tone?: 'neutral' | 'positive' | 'warning'
+  value: string
+}
+
+export type FeedbackDefinition = {
+  description: string
+  id: string
+  label: string
+  options: readonly FeedbackOption[]
+}
+
+export type FeedbackEvent = {
+  context: FeedbackContext
+  createdAt: string
+  id: string
+  label: string
+  loopId?: string
+  meta?: Record<string, boolean | number | string | null>
+  note?: string
+  phase: FeedbackPhase
+  reason?: string
+  source: FeedbackSource
+  value: string
+}
+
+export type FeedbackSettings = {
+  captureSystemNotices: boolean
+  enabled: boolean
+  promptAfterGeneration: boolean
+  retentionDays: number
+}
+
+export type FeedbackState = {
+  events: FeedbackEvent[]
+  settings: FeedbackSettings
+  version: 1
+}
+
+export type FeedbackLoop = {
+  assessment?: FeedbackEvent
+  closedAt?: string
+  context: FeedbackContext
+  createdAt: string
+  id: string
+  intent?: FeedbackEvent
+  outcome?: FeedbackEvent
+  reflection?: FeedbackEvent
+}
+
+export type FeedbackSummary = {
+  closedToday: number
+  closureRate: number
+  pendingCount: number
+  sevenDayCount: number
+}
+
+export type FeedbackInsight = {
+  detail: string
+  id: string
+  title: string
+  tone: 'neutral' | 'positive' | 'warning'
+}
+
+export const FEEDBACK_STORAGE_KEY = 'random-token-studio:feedback:v1'
+export const FEEDBACK_EVENT_LIMIT = 800
+
+export const FEEDBACK_DEFAULT_SETTINGS: FeedbackSettings = Object.freeze({
+  captureSystemNotices: true,
+  enabled: true,
+  promptAfterGeneration: true,
+  retentionDays: 180,
+})
+
+export const GENERATION_INTENT_DEFINITION: FeedbackDefinition = Object.freeze({
+  id: 'generation-intent',
+  label: '这次想解决什么',
+  description: '意图只用于帮助您回看结果价值，不会改变随机规则。',
+  options: Object.freeze([
+    { value: 'decide', label: '做决定' },
+    { value: 'learn', label: '学习' },
+    { value: 'create', label: '创作' },
+    { value: 'reflect', label: '复盘' },
+  ]),
+})
+
+export const GENERATION_ASSESSMENT_DEFINITION: FeedbackDefinition = Object.freeze({
+  id: 'generation-assessment',
+  label: '这次结果对您有什么价值',
+  description: '一次轻触即可，后续仍可在反馈中心补充结果。',
+  options: Object.freeze([
+    { value: 'adopted', label: '已采用', tone: 'positive' as const },
+    { value: 'inspired', label: '有启发', tone: 'positive' as const },
+    { value: 'irrelevant', label: '不相关', tone: 'warning' as const },
+    { value: 'later', label: '稍后处理' },
+  ]),
+})
+
+export const GENERATION_REASON_DEFINITION: FeedbackDefinition = Object.freeze({
+  id: 'generation-reason',
+  label: '哪里不合适',
+  description: '原因用于帮助下一次调整。',
+  options: Object.freeze([
+    { value: 'scope', label: '范围不对' },
+    { value: 'duplicate', label: '内容重复' },
+    { value: 'timing', label: '时机不合适' },
+    { value: 'display', label: '展示不清楚' },
+  ]),
+})
+
+export const LEARNING_CONFIDENCE_DEFINITION: FeedbackDefinition = Object.freeze({
+  id: 'learning-confidence',
+  label: '显示答案前，我有多确定',
+  description: '先记录判断，再对照真实回忆，帮助发现“以为会了”的内容。',
+  options: Object.freeze([
+    { value: 'low', label: '不太确定' },
+    { value: 'medium', label: '有些把握' },
+    { value: 'high', label: '非常确定' },
+  ]),
+})
+
+export const REFLECTION_DEFINITION: FeedbackDefinition = Object.freeze({
+  id: 'feedback-reflection',
+  label: '后来结果如何',
+  description: '闭环评价关注真实结果，不评价个人好坏。',
+  options: Object.freeze([
+    { value: 'achieved', label: '已经达成', tone: 'positive' as const },
+    { value: 'partial', label: '部分达成' },
+    { value: 'missed', label: '没有达成', tone: 'warning' as const },
+  ]),
+})
+
+export const CHECK_IN_DEFINITIONS: readonly FeedbackDefinition[] = Object.freeze([
+  {
+    id: 'learning-check-in',
+    label: '学习',
+    description: '此刻的理解与记忆状态',
+    options: Object.freeze([
+      { value: 'remembered', label: '记住了', tone: 'positive' as const },
+      { value: 'focused', label: '专注中' },
+      { value: 'confused', label: '有些模糊' },
+      { value: 'overloaded', label: '信息过载', tone: 'warning' as const },
+    ]),
+  },
+  {
+    id: 'work-check-in',
+    label: '工作',
+    description: '当前任务的推进状态',
+    options: Object.freeze([
+      { value: 'completed', label: '已完成', tone: 'positive' as const },
+      { value: 'progressing', label: '推进中' },
+      { value: 'blocked', label: '被阻塞', tone: 'warning' as const },
+      { value: 'reprioritized', label: '已调整优先级' },
+    ]),
+  },
+  {
+    id: 'life-check-in',
+    label: '生活',
+    description: '只记录感受，不做道德评价',
+    options: Object.freeze([
+      { value: 'energized', label: '有精力', tone: 'positive' as const },
+      { value: 'steady', label: '平稳' },
+      { value: 'tired', label: '有些疲惫' },
+      { value: 'stressed', label: '压力较高', tone: 'warning' as const },
+    ]),
+  },
+])
+
+const FEEDBACK_CONTEXTS = new Set<FeedbackContext>(['generation', 'learning', 'life', 'system', 'work'])
+const FEEDBACK_PHASES = new Set<FeedbackPhase>(['action', 'assessment', 'intent', 'outcome', 'reflection'])
+const FEEDBACK_SOURCES = new Set<FeedbackSource>(['explicit', 'system'])
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function safeText(value: unknown) {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function safeRecord(value: unknown) {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null
+}
+
+function normalizeFeedbackEvent(value: unknown): FeedbackEvent | null {
+  const record = safeRecord(value)
+  if (!record) return null
+  const context = record.context as FeedbackContext
+  const phase = record.phase as FeedbackPhase
+  const source = record.source as FeedbackSource
+  const id = safeText(record.id)
+  const label = safeText(record.label)
+  const createdAt = safeText(record.createdAt)
+  const eventTime = Date.parse(createdAt)
+  if (
+    !id ||
+    !label ||
+    !Number.isFinite(eventTime) ||
+    !FEEDBACK_CONTEXTS.has(context) ||
+    !FEEDBACK_PHASES.has(phase) ||
+    !FEEDBACK_SOURCES.has(source)
+  ) return null
+  const metaSource = safeRecord(record.meta)
+  const meta = metaSource
+    ? Object.fromEntries(Object.entries(metaSource).filter(([, item]) =>
+      item === null || typeof item === 'boolean' || typeof item === 'number' || typeof item === 'string')) as FeedbackEvent['meta']
+    : undefined
+  return {
+    context,
+    createdAt: new Date(eventTime).toISOString(),
+    id,
+    label,
+    loopId: safeText(record.loopId) || undefined,
+    meta: meta && Object.keys(meta).length ? meta : undefined,
+    note: safeText(record.note) || undefined,
+    phase,
+    reason: safeText(record.reason) || undefined,
+    source,
+    value: safeText(record.value),
+  }
+}
+
+export function normalizeFeedbackSettings(value: unknown): FeedbackSettings {
+  const record = safeRecord(value)
+  const retentionDays = Number(record?.retentionDays)
+  return {
+    captureSystemNotices: typeof record?.captureSystemNotices === 'boolean'
+      ? record.captureSystemNotices
+      : FEEDBACK_DEFAULT_SETTINGS.captureSystemNotices,
+    enabled: typeof record?.enabled === 'boolean' ? record.enabled : FEEDBACK_DEFAULT_SETTINGS.enabled,
+    promptAfterGeneration: typeof record?.promptAfterGeneration === 'boolean'
+      ? record.promptAfterGeneration
+      : FEEDBACK_DEFAULT_SETTINGS.promptAfterGeneration,
+    retentionDays: [30, 90, 180, 365].includes(retentionDays)
+      ? retentionDays
+      : FEEDBACK_DEFAULT_SETTINGS.retentionDays,
+  }
+}
+
+export function normalizeFeedbackState(value: unknown, now = new Date()): FeedbackState {
+  const record = safeRecord(value)
+  const settings = normalizeFeedbackSettings(record?.settings)
+  const oldest = now.getTime() - settings.retentionDays * DAY_MS
+  const events = Array.isArray(record?.events)
+    ? record.events
+      .map(normalizeFeedbackEvent)
+      .filter((event): event is FeedbackEvent => event !== null)
+      .filter((event) => Date.parse(event.createdAt) >= oldest)
+      .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+      .slice(-FEEDBACK_EVENT_LIMIT)
+    : []
+  return { events, settings, version: 1 }
+}
+
+export function readFeedbackState(storage?: Pick<Storage, 'getItem'>, now = new Date()): FeedbackState {
+  if (!storage) return normalizeFeedbackState(null, now)
+  try {
+    const value = storage.getItem(FEEDBACK_STORAGE_KEY)
+    return normalizeFeedbackState(value ? JSON.parse(value) : null, now)
+  } catch {
+    return normalizeFeedbackState(null, now)
+  }
+}
+
+export function writeFeedbackState(state: FeedbackState, storage?: Pick<Storage, 'setItem'>) {
+  if (!storage) return
+  try {
+    storage.setItem(FEEDBACK_STORAGE_KEY, JSON.stringify(state))
+  } catch {
+    // 中文注释：反馈属于辅助体验，本地空间不足时不能阻断生成和复习主流程。
+  }
+}
+
+export function feedbackId(prefix = 'feedback') {
+  const random = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  return `${prefix}:${random}`
+}
+
+export function createFeedbackEvent(
+  input: Omit<FeedbackEvent, 'createdAt' | 'id'>,
+  now = new Date(),
+): FeedbackEvent {
+  return {
+    ...input,
+    createdAt: now.toISOString(),
+    id: feedbackId('event'),
+  }
+}
+
+export function appendFeedbackEvent(state: FeedbackState, event: FeedbackEvent, now = new Date()): FeedbackState {
+  if (!state.settings.enabled) return state
+  const oldest = now.getTime() - state.settings.retentionDays * DAY_MS
+  const events = [...state.events, event]
+    .filter((item) => Date.parse(item.createdAt) >= oldest)
+    .slice(-FEEDBACK_EVENT_LIMIT)
+  return { ...state, events }
+}
+
+export function feedbackLoops(events: readonly FeedbackEvent[]): FeedbackLoop[] {
+  const grouped = new Map<string, FeedbackEvent[]>()
+  events.forEach((event) => {
+    if (!event.loopId) return
+    const current = grouped.get(event.loopId) ?? []
+    current.push(event)
+    grouped.set(event.loopId, current)
+  })
+  return [...grouped.entries()].map(([id, loopEvents]) => {
+    const sorted = [...loopEvents].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+    const intent = sorted.find((event) => event.phase === 'intent')
+    const outcome = sorted.find((event) => event.phase === 'outcome')
+    const assessment = [...sorted].reverse().find((event) => event.phase === 'assessment')
+    const reflection = [...sorted].reverse().find((event) => event.phase === 'reflection')
+    const closedAt = reflection?.createdAt
+      ?? (assessment?.value === 'irrelevant' ? assessment.createdAt : undefined)
+      ?? (outcome?.value === 'cancelled' ? outcome.createdAt : undefined)
+    return {
+      assessment,
+      closedAt,
+      context: sorted[0]?.context ?? 'system',
+      createdAt: sorted[0]?.createdAt ?? new Date(0).toISOString(),
+      id,
+      intent,
+      outcome,
+      reflection,
+    }
+  }).sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+}
+
+export function pendingFeedbackLoops(events: readonly FeedbackEvent[]) {
+  return feedbackLoops(events).filter((loop) => {
+    if (loop.context !== 'generation' || loop.closedAt) return false
+    if (loop.outcome?.value !== 'generated') return false
+    return !loop.assessment || ['adopted', 'inspired', 'later'].includes(loop.assessment.value)
+  })
+}
+
+function sameLocalDay(left: Date, right: Date) {
+  return left.getFullYear() === right.getFullYear()
+    && left.getMonth() === right.getMonth()
+    && left.getDate() === right.getDate()
+}
+
+export function feedbackSummary(events: readonly FeedbackEvent[], now = new Date()): FeedbackSummary {
+  const loops = feedbackLoops(events)
+  const sevenDayStart = now.getTime() - 7 * DAY_MS
+  const recent = loops.filter((loop) => Date.parse(loop.createdAt) >= sevenDayStart)
+  const recentClosed = recent.filter((loop) => loop.closedAt)
+  return {
+    closedToday: loops.filter((loop) => loop.closedAt && sameLocalDay(new Date(loop.closedAt), now)).length,
+    closureRate: recent.length ? recentClosed.length / recent.length : 0,
+    pendingCount: pendingFeedbackLoops(events).length,
+    sevenDayCount: recent.length,
+  }
+}
+
+function mostCommon(values: string[]) {
+  const counts = new Map<string, number>()
+  values.forEach((value) => counts.set(value, (counts.get(value) ?? 0) + 1))
+  return [...counts.entries()].sort((left, right) => right[1] - left[1])[0]
+}
+
+export function feedbackInsights(events: readonly FeedbackEvent[], now = new Date()): FeedbackInsight[] {
+  const recentStart = now.getTime() - 30 * DAY_MS
+  const recent = events.filter((event) => Date.parse(event.createdAt) >= recentStart)
+  const assessments = recent.filter((event) => event.phase === 'assessment')
+  const positive = assessments.filter((event) => event.value === 'adopted' || event.value === 'inspired')
+  const reasons = assessments.map((event) => event.reason).filter((reason): reason is string => Boolean(reason))
+  const checkIns = recent.filter((event) => event.phase === 'reflection' && event.meta?.checkIn === true)
+  const learningLoops = feedbackLoops(recent).filter((loop) =>
+    loop.context === 'learning' && loop.intent?.value && loop.reflection?.value)
+  const insights: FeedbackInsight[] = []
+
+  if (assessments.length) {
+    const rate = positive.length / assessments.length
+    insights.push({
+      id: 'generation-value',
+      title: rate >= 0.6 ? '结果正在产生价值' : '可以进一步收紧生成范围',
+      detail: `最近 30 天 ${assessments.length} 次评价中，${positive.length} 次被采用或带来启发。`,
+      tone: rate >= 0.6 ? 'positive' : 'neutral',
+    })
+  }
+
+  const commonReason = mostCommon(reasons)
+  if (commonReason) {
+    const option = GENERATION_REASON_DEFINITION.options.find((item) => item.value === commonReason[0])
+    insights.push({
+      id: 'generation-reason',
+      title: `最常见阻力：${option?.label ?? commonReason[0]}`,
+      detail: `已经出现 ${commonReason[1]} 次，可在下一次生成前优先检查对应设置。`,
+      tone: 'warning',
+    })
+  }
+
+  const commonCheckIn = mostCommon(checkIns.map((event) => `${event.context}:${event.value}`))
+  if (commonCheckIn) {
+    const [context, value] = commonCheckIn[0].split(':')
+    const definition = CHECK_IN_DEFINITIONS.find((item) => item.id.startsWith(context))
+    const option = definition?.options.find((item) => item.value === value)
+    insights.push({
+      id: 'check-in-pattern',
+      title: `${definition?.label ?? context}状态：${option?.label ?? value}`,
+      detail: `这是最近 30 天记录最多的状态，共 ${commonCheckIn[1]} 次。先观察规律，再决定是否调整。`,
+      tone: option?.tone === 'warning' ? 'warning' : option?.tone === 'positive' ? 'positive' : 'neutral',
+    })
+  }
+
+  if (learningLoops.length) {
+    const overconfident = learningLoops.filter((loop) =>
+      loop.intent?.value === 'high' && (loop.reflection?.value === 'again' || loop.reflection?.value === 'hard')).length
+    insights.push({
+      id: 'learning-calibration',
+      title: overconfident ? '发现了需要重新确认的知识' : '学习判断与真实回忆较一致',
+      detail: overconfident
+        ? `最近 ${learningLoops.length} 次置信度对照中，有 ${overconfident} 次“非常确定”但实际回忆困难。`
+        : `最近 ${learningLoops.length} 次复习暂未发现明显的高估记忆。`,
+      tone: overconfident ? 'warning' : 'positive',
+    })
+  }
+
+  if (!insights.length) {
+    insights.push({
+      id: 'getting-started',
+      title: '从一次真实反馈开始',
+      detail: '生成后选择一次结果价值，或记录当前学习、工作、生活状态；积累后这里会显示趋势。',
+      tone: 'neutral',
+    })
+  }
+
+  return insights.slice(0, 4)
+}
+
+export function feedbackOptionLabel(definition: FeedbackDefinition, value: string) {
+  return definition.options.find((option) => option.value === value)?.label ?? value
+}
+
+export function privacySafeSystemNotice(value: string) {
+  return value
+    .replace(/https?:\/\/[^\s，；]+/gi, '[链接]')
+    .replace(/(?:\/[^/\s，；]+){2,}/g, '[本机路径]')
+    .replace(/[^\s/\\:：，；]+\.(?:csv|docx?|epub|html?|json|md|pdf|png|jpe?g|tsv|txt|xlsx?|zip)\b/gi, '[文件]')
+    .replace(/请求\s*ID\s*[：:]\s*[A-Za-z0-9_-]+/gi, '技术详情已隐藏')
+    .trim()
+    .slice(0, 240)
+}

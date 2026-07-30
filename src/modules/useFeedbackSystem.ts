@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  appendFeedbackEvent,
+  createFeedbackEvent,
+  feedbackId,
+  feedbackInsights,
+  feedbackLoops,
+  feedbackSummary,
+  normalizeFeedbackState,
+  pendingFeedbackLoops,
+  privacySafeSystemNotice,
+  readFeedbackState,
+  writeFeedbackState,
+  type FeedbackContext,
+  type FeedbackEvent,
+  type FeedbackSettings,
+  type LearningConfidence,
+} from './feedbackSystem'
+
+export type BeginGenerationFeedbackInput = {
+  goal?: string
+  intent: string
+  sourceLabel: string
+}
+
+/** 中文注释：统一反馈层仅持久化结构化信号，不保存生成正文、素材正文或访问凭据。 */
+export function useFeedbackSystem() {
+  const [state, setState] = useState(() =>
+    readFeedbackState(typeof window === 'undefined' ? undefined : window.localStorage),
+  )
+  const lastSystemNoticeRef = useRef({ message: '', recordedAt: 0 })
+
+  useEffect(() => {
+    writeFeedbackState(state, typeof window === 'undefined' ? undefined : window.localStorage)
+  }, [state])
+
+  const record = useCallback((event: Omit<FeedbackEvent, 'createdAt' | 'id'>) => {
+    setState((current) => appendFeedbackEvent(current, createFeedbackEvent(event)))
+  }, [])
+
+  const beginGeneration = useCallback((input: BeginGenerationFeedbackInput) => {
+    const loopId = feedbackId('loop')
+    record({
+      context: 'generation',
+      label: '开始一次生成',
+      loopId,
+      meta: {
+        goal: input.goal?.trim().slice(0, 160) || null,
+        sourceLabel: input.sourceLabel.slice(0, 120),
+      },
+      phase: 'intent',
+      source: 'explicit',
+      value: input.intent,
+    })
+    return loopId
+  }, [record])
+
+  const recordGenerationOutcome = useCallback((
+    loopId: string,
+    value: 'cancelled' | 'generated',
+    meta: Record<string, boolean | number | string | null> = {},
+  ) => {
+    record({
+      context: 'generation',
+      label: value === 'generated' ? '生成完成' : '生成已取消',
+      loopId,
+      meta,
+      phase: 'outcome',
+      source: 'system',
+      value,
+    })
+  }, [record])
+
+  const beginLearningReview = useCallback((reviewId: number, confidence: LearningConfidence) => {
+    const loopId = feedbackId('learning')
+    record({
+      context: 'learning',
+      label: '记录显示答案前的确定程度',
+      loopId,
+      meta: { reviewId },
+      phase: 'intent',
+      source: 'explicit',
+      value: confidence,
+    })
+    return loopId
+  }, [record])
+
+  const completeLearningReview = useCallback((loopId: string, rating: string) => {
+    record({
+      context: 'learning',
+      label: '对照真实回忆结果',
+      loopId,
+      phase: 'reflection',
+      source: 'explicit',
+      value: rating,
+    })
+  }, [record])
+
+  const assessGeneration = useCallback((loopId: string, value: string, reason?: string) => {
+    record({
+      context: 'generation',
+      label: '评价生成结果',
+      loopId,
+      phase: 'assessment',
+      reason,
+      source: 'explicit',
+      value,
+    })
+  }, [record])
+
+  const reflectOnLoop = useCallback((loopId: string, value: string, note?: string) => {
+    record({
+      context: 'generation',
+      label: '记录后续结果',
+      loopId,
+      note: note?.trim().slice(0, 500) || undefined,
+      phase: 'reflection',
+      source: 'explicit',
+      value,
+    })
+  }, [record])
+
+  const recordCheckIn = useCallback((context: Exclude<FeedbackContext, 'generation' | 'system'>, value: string) => {
+    const loopId = feedbackId('check-in')
+    record({
+      context,
+      label: `${context}状态记录`,
+      loopId,
+      meta: { checkIn: true },
+      phase: 'reflection',
+      source: 'explicit',
+      value,
+    })
+  }, [record])
+
+  const recordSystemNotice = useCallback((message: string) => {
+    const normalized = message.trim()
+    if (!normalized || !state.settings.enabled || !state.settings.captureSystemNotices) return
+    const now = Date.now()
+    if (
+      lastSystemNoticeRef.current.message === normalized
+      && now - lastSystemNoticeRef.current.recordedAt < 1500
+    ) return
+    lastSystemNoticeRef.current = { message: normalized, recordedAt: now }
+    const safeMessage = privacySafeSystemNotice(normalized)
+    if (!safeMessage) return
+    const value = /失败|错误|无法|不可用|冲突|拒绝/.test(normalized)
+      ? 'error'
+      : /取消|停止|忽略|警告|不足|超过/.test(normalized)
+        ? 'warning'
+        : 'info'
+    record({
+      context: 'system',
+      label: safeMessage,
+      phase: 'outcome',
+      source: 'system',
+      value,
+    })
+  }, [record, state.settings.captureSystemNotices, state.settings.enabled])
+
+  const updateSettings = useCallback((patch: Partial<FeedbackSettings>) => {
+    setState((current) => normalizeFeedbackState({
+      ...current,
+      settings: { ...current.settings, ...patch },
+    }))
+  }, [])
+
+  const clear = useCallback(() => {
+    setState((current) => ({ ...current, events: [] }))
+  }, [])
+
+  const loops = useMemo(() => feedbackLoops(state.events), [state.events])
+  const pending = useMemo(() => pendingFeedbackLoops(state.events), [state.events])
+  const summary = useMemo(() => feedbackSummary(state.events), [state.events])
+  const insights = useMemo(() => feedbackInsights(state.events), [state.events])
+
+  return {
+    assessGeneration,
+    beginLearningReview,
+    beginGeneration,
+    clear,
+    completeLearningReview,
+    events: state.events,
+    exportPayload: () => JSON.stringify({ exportedAt: new Date().toISOString(), ...state }, null, 2),
+    insights,
+    loops,
+    pending,
+    recordCheckIn,
+    recordGenerationOutcome,
+    recordSystemNotice,
+    reflectOnLoop,
+    settings: state.settings,
+    summary,
+    updateSettings,
+  }
+}

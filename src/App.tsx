@@ -116,6 +116,9 @@ import {
 } from './modules/offlineDatabase'
 import { TechnicalNoticeContent } from './modules/systemStatusNotice'
 import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } from './modules/generatorEmptyGuide'
+import { GenerationFeedbackPanel, GenerationIntentPanel } from './modules/feedbackPanels'
+import type { LearningConfidence } from './modules/feedbackSystem'
+import { useFeedbackSystem } from './modules/useFeedbackSystem'
 import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
 import { WorkspaceTopbar } from './modules/workspaceTopbar'
 import { ComplexMaterialEditorDialog } from './modules/complexMaterialEditorDialog'
@@ -422,6 +425,9 @@ const LazyImagePreviewViewer = lazy(() =>
 const LazyLoadMoreButton = lazy(async () => ({ default: (await loadResultView()).LoadMoreButton }))
 const LazyMediaResultGrid = lazy(async () => ({ default: (await loadResultView()).MediaResultGrid }))
 const LazyTextResultPreview = lazy(async () => ({ default: (await loadResultView()).TextResultPreview }))
+const FeedbackCenter = lazy(async () => ({
+  default: (await import('./modules/feedbackCenter')).FeedbackCenter,
+}))
 
 function ImagePreviewViewer(props: ComponentProps<(typeof import('./modules/resultViewImageViewer'))['ImagePreviewViewer']>) {
   return <Suspense fallback={null}><LazyImagePreviewViewer {...props} /></Suspense>
@@ -739,6 +745,12 @@ function App() {
   const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule>(() => activeWorkspaceModuleRef.current)
   const [isResultFullscreen, setIsResultFullscreen] = useState(false)
   const [notice, setNotice] = useState('')
+  const feedback = useFeedbackSystem()
+  const recordSystemFeedbackNotice = feedback.recordSystemNotice
+  const [feedbackCenterOpen, setFeedbackCenterOpen] = useState(false)
+  const [generationIntent, setGenerationIntent] = useState('decide')
+  const [generationGoal, setGenerationGoal] = useState('')
+  const [activeGenerationFeedbackLoopId, setActiveGenerationFeedbackLoopId] = useState<string | null>(null)
   const [mysqlSettingsOpen, setMysqlSettingsOpen] = useState(false)
   // 中文注释：镜像设置对话框当前页签；背景库并入「个性化」后，数据加载与弹层守卫依赖它。
   const [settingsPanelLevel, setSettingsPanelLevel] = useState<SystemSettingsLevel>('basic')
@@ -814,6 +826,8 @@ function App() {
   const [activeMemoryReview, setActiveMemoryReview] = useState<MemoryReview | null>(null)
   const [memoryReviewDetail, setMemoryReviewDetail] = useState<MemoryCardDetail | null>(null)
   const [memoryAnswerVisible, setMemoryAnswerVisible] = useState(false)
+  const [memoryConfidence, setMemoryConfidence] = useState<LearningConfidence | ''>('')
+  const [activeLearningFeedbackLoopId, setActiveLearningFeedbackLoopId] = useState<string | null>(null)
   const [memoryStudyError, setMemoryStudyError] = useState('')
   const [memoryNoteDraft, setMemoryNoteDraft] = useState('')
   const [busy, setBusy] = useState(false)
@@ -826,6 +840,7 @@ function App() {
     complexEditorItem ? `editor:${complexEditorItem.id}` : '',
     confirmAction ? `confirm:${confirmAction.title}` : '',
     documentImportOpen ? 'document-import' : '',
+    feedbackCenterOpen ? 'feedback-center' : '',
     imageViewer ? `image:${imageViewer.index}` : '',
     importPreview ? `import-preview:${importPreview.fileName}` : '',
     importReportSession ? `import-report:${importReportSession.id}` : '',
@@ -1190,6 +1205,10 @@ function App() {
       setCommandPaletteOpen(false)
       return
     }
+    if (root.querySelector('.feedback-center-sheet')) {
+      setFeedbackCenterOpen(false)
+      return
+    }
     if (root.classList.contains('import-tasks-sheet-overlay')) {
       setImportTasksSheetOpen(false)
       return
@@ -1250,6 +1269,8 @@ function App() {
       setActiveMemoryReview(null)
       setMemoryReviewDetail(null)
       setMemoryAnswerVisible(false)
+      setMemoryConfidence('')
+      setActiveLearningFeedbackLoopId(null)
       setMemoryStudyError('')
       return
     }
@@ -1332,6 +1353,9 @@ function App() {
     resolveRestoreFocusTarget: resolveDialogRestoreFocusTarget,
   })
   useEffect(() => {
+    recordSystemFeedbackNotice(notice)
+  }, [notice, recordSystemFeedbackNotice])
+  useEffect(() => {
     if (!data?.status.ok || selectedGroupId === null || data.activeGroupId !== selectedGroupId) return
     if (autoLoadedHistoryGroupRef.current === selectedGroupId) return
     const latestHistory = data.history.find((entry) => entry.groupId === selectedGroupId)
@@ -1346,6 +1370,7 @@ function App() {
         setResultMediaAssets([])
         setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
         setResultSource(null)
+        setActiveGenerationFeedbackLoopId(null)
       }, 0)
       return () => {
         cancelled = true
@@ -2044,6 +2069,9 @@ function App() {
   }, [data?.memory.dueReviews, data?.memory.upcomingReviews])
   const statusOk = data?.status.ok ?? false
   const statusMessage = data?.status.message ?? '正在读取配置'
+  const activeGenerationFeedbackLoop = activeGenerationFeedbackLoopId
+    ? feedback.loops.find((loop) => loop.id === activeGenerationFeedbackLoopId)
+    : undefined
   useEffect(() => {
     if (!browserMode || !statusOk) return
     let cancelled = false
@@ -2564,6 +2592,7 @@ function App() {
     dispatchMaterialDetailVersion({ type: 'reset' })
   }
   function applyHistoryDetail(entry: GenerationHistory, detail: HistoryResultDetail, fullscreen = false) {
+    setActiveGenerationFeedbackLoopId(null)
     const historyUniqueKeys = detail.payload?.sequence
       .map((id) => {
         const item = detail.payload?.items[String(id)]
@@ -2969,6 +2998,22 @@ function App() {
   async function reportDisplayProblem(display: DisplayItem) {
     await recordDisplayObservation('feedback', display)
     setNotice('已记录这条展示问题，后续会用于优化算法')
+  }
+  function assessCurrentGeneration(value: string, reason?: string) {
+    if (!activeGenerationFeedbackLoopId) return
+    feedback.assessGeneration(activeGenerationFeedbackLoopId, value, reason)
+    performSensoryFeedback(value === 'irrelevant' ? 'warning' : 'selection')
+  }
+  function exportFeedbackData() {
+    const date = new Date().toISOString().slice(0, 10)
+    const exportedName = downloadTextFileFromBrowser(`蓍蔡反馈-${date}.json`, feedback.exportPayload())
+    setNotice(`已导出反馈：${exportedName}`)
+  }
+  function clearFeedbackData() {
+    if (!window.confirm('确认清空本机反馈记录？生成历史、素材、记忆和系统设置不会受到影响。')) return
+    feedback.clear()
+    setActiveGenerationFeedbackLoopId(null)
+    performSensoryFeedback('success')
   }
   async function recordDisplayObservation(eventType: 'copy' | 'feedback' | 'expand' | 'low_quality', display: DisplayItem) {
     const payload = {
@@ -4834,6 +4879,8 @@ function App() {
     generationCancelRequestedRef.current = false
     const generationController = new AbortController()
     generationAbortControllerRef.current = generationController
+    let feedbackLoopId: string | null = null
+    let feedbackOutcomeRecorded = false
     setGenerationProgress({
       current: 1,
       detail: `候选 ${randomPoolRisk.availableCount} 条 · 目标 ${count} 条`,
@@ -4841,7 +4888,7 @@ function App() {
       total: 4,
     })
     try {
-      await runAction(async () => {
+      const actionCompleted = await runAction(async () => {
       const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
       const seed = randomSeed.trim()
       if (useMixedGroups) {
@@ -4855,6 +4902,12 @@ function App() {
         }
       }
 
+      const currentFeedbackLoopId = feedback.beginGeneration({
+        goal: generationGoal,
+        intent: generationIntent,
+        sourceLabel: generationSourceLabel,
+      })
+      feedbackLoopId = currentFeedbackLoopId
       const previousRandomState: RandomPreviousState = excludePreviousResult || recentHistoryExcludeCount > 0
         ? {
             selectedItemIds: [...lastGeneratedItemIds],
@@ -4864,6 +4917,8 @@ function App() {
       setGenerationProgress({ current: 2, detail: `目标 ${count} 条`, label: '正在执行随机规则', total: 4 })
       const drawn = await drawRandomSelections(count, seed, previousRandomState, generationController.signal)
       if (generationCancelRequestedRef.current) {
+        feedback.recordGenerationOutcome(currentFeedbackLoopId, 'cancelled')
+        feedbackOutcomeRecorded = true
         setNotice('已取消本次生成，未写入结果')
         return
       }
@@ -4873,6 +4928,12 @@ function App() {
       const ruleSnapshot = randomRuleSnapshot(count, historyGroupId, seed)
       setGenerationProgress({ current: 3, detail: `正在排版 ${rows.length} 条结果`, label: '正在构建结果', total: 4 })
       await applyDraftRows(rows, drawn.meta, `本次生成：${sourceName}`, outputFormat, includeIndex, outputTemplate, generationController.signal)
+      feedback.recordGenerationOutcome(currentFeedbackLoopId, 'generated', {
+        count: rows.length,
+        sourceLabel: sourceName,
+      })
+      feedbackOutcomeRecorded = true
+      setActiveGenerationFeedbackLoopId(currentFeedbackLoopId)
       if (generationCancelRequestedRef.current) {
         setNotice('已停止后续保存，结果保留在当前页面')
         return
@@ -4924,6 +4985,9 @@ function App() {
         }
       }
       })
+      if (!actionCompleted && feedbackLoopId && !feedbackOutcomeRecorded) {
+        feedback.recordGenerationOutcome(feedbackLoopId, 'cancelled', { failed: true })
+      }
     } finally {
       if (generationAbortControllerRef.current === generationController) generationAbortControllerRef.current = null
       setGenerationProgress(null)
@@ -5671,15 +5735,22 @@ function App() {
       setActiveMemoryReview(review)
       setMemoryReviewDetail(detail)
       setMemoryAnswerVisible(false)
+      setMemoryConfidence('')
+      setActiveLearningFeedbackLoopId(null)
       setMemoryStudyError('')
       setMemoryNoteDraft(review.note ?? '')
       setNotice('请先主动回忆，再显示内容')
     })
   }
-  function closeMemoryReview() {
+  function closeMemoryReview(recordAbandonment = true) {
+    if (recordAbandonment && activeLearningFeedbackLoopId) {
+      feedback.completeLearningReview(activeLearningFeedbackLoopId, 'abandoned')
+    }
     setActiveMemoryReview(null)
     setMemoryReviewDetail(null)
     setMemoryAnswerVisible(false)
+    setMemoryConfidence('')
+    setActiveLearningFeedbackLoopId(null)
     setMemoryStudyError('')
     setMemoryNoteDraft('')
   }
@@ -5690,6 +5761,10 @@ function App() {
     try {
       const result = await memoryBackend.rateMemoryReview(activeMemoryReview.id, rating, randomId(), selectedGroupId)
       applyData(result.data)
+      if (activeLearningFeedbackLoopId) {
+        feedback.completeLearningReview(activeLearningFeedbackLoopId, rating)
+        setActiveLearningFeedbackLoopId(null)
+      }
       trackProductEvent('generation_reviewed', { correlationId: activeMemoryReview.historyId })
       if (rating === 'again' && result.nextReviewId) {
         const retry = [...result.data.memory.dueReviews, ...result.data.memory.upcomingReviews]
@@ -5700,13 +5775,14 @@ function App() {
           setActiveMemoryReview(retry)
           setMemoryReviewDetail(detail)
           setMemoryAnswerVisible(false)
+          setMemoryConfidence('')
           setMemoryNoteDraft(retry.note ?? '')
           setMemoryActionNotice('已加入本轮错题重练')
           setNotice('回答错误，请再回忆一次这张卡片')
           return
         }
       }
-      closeMemoryReview()
+      closeMemoryReview(false)
       setMemoryActionNotice(result.message)
       setNotice(result.message)
     } catch (error) {
@@ -5743,7 +5819,8 @@ function App() {
   async function masterActiveMemoryReview() {
     if (!activeMemoryReview) return
     const review = activeMemoryReview
-    closeMemoryReview()
+    if (activeLearningFeedbackLoopId) feedback.completeLearningReview(activeLearningFeedbackLoopId, 'mastered')
+    closeMemoryReview(false)
     await updateMemoryReview(review, 'skipped')
   }
 
@@ -6630,6 +6707,11 @@ function App() {
       <WorkspaceTopbar
         browserMode={browserMode}
         busy={busy}
+        feedback={{
+          closedToday: feedback.summary.closedToday,
+          onOpen: () => setFeedbackCenterOpen(true),
+          pendingCount: feedback.summary.pendingCount,
+        }}
         inspectorTriggerRef={inspectorTriggerRef}
         inspectorVisible={inspectorVisible}
         module={activeWorkspaceModule}
@@ -7428,6 +7510,14 @@ function App() {
                   onScopeChange={changeGenerationSource}
                 />
               </Suspense>
+              {feedback.settings.enabled ? (
+                <GenerationIntentPanel
+                  goal={generationGoal}
+                  intent={generationIntent}
+                  onGoalChange={setGenerationGoal}
+                  onIntentChange={setGenerationIntent}
+                />
+              ) : null}
               {generationProgress ? (
                 <section className="generation-progress" role="status" aria-live="polite">
                   <span>
@@ -7467,6 +7557,18 @@ function App() {
                     />
                   ) : null}
                 </div>
+
+                {resultText && activeGenerationFeedbackLoopId ? (
+                  <GenerationFeedbackPanel
+                    assessment={activeGenerationFeedbackLoop?.assessment}
+                    enabled={feedback.settings.enabled && feedback.settings.promptAfterGeneration}
+                    onAssess={assessCurrentGeneration}
+                    onCreateLibrary={createMaterialLibraryFromResult}
+                    onManageMemory={openMemoryCardManager}
+                    onOpenCenter={() => setFeedbackCenterOpen(true)}
+                    onRegenerate={generate}
+                  />
+                ) : null}
 
                 {resultText && resultEditMode ? (
                   <div className="result-draft-panel">
@@ -7931,6 +8033,22 @@ function App() {
             commands={commandPaletteItems}
             onClose={() => setCommandPaletteOpen(false)}
             onSearch={openGlobalSearchCommand}
+          />
+        ) : null}
+        {feedbackCenterOpen ? (
+          <FeedbackCenter
+            events={feedback.events}
+            insights={feedback.insights}
+            onAssess={(loopId, value) => feedback.assessGeneration(loopId, value)}
+            onCheckIn={(context, value) => feedback.recordCheckIn(context, value)}
+            onClear={clearFeedbackData}
+            onClose={() => setFeedbackCenterOpen(false)}
+            onExport={exportFeedbackData}
+            onReflect={(loopId, value) => feedback.reflectOnLoop(loopId, value)}
+            onSettingsChange={(patch) => feedback.updateSettings(patch)}
+            pending={feedback.pending}
+            settings={feedback.settings}
+            summary={feedback.summary}
           />
         ) : null}
 
@@ -8438,6 +8556,7 @@ function App() {
             detail={memoryReviewDetail}
             busy={busy}
             answerVisible={memoryAnswerVisible}
+            confidence={memoryConfidence}
             studyError={memoryStudyError}
             noteDraft={memoryNoteDraft}
             density={resultDensity}
@@ -8447,10 +8566,16 @@ function App() {
             expandedKeys={expandedResultKeys}
             showDiagnostics={effectiveDisplayDiagnosticsVisible}
             onClose={closeMemoryReview}
+            onConfidenceChange={setMemoryConfidence}
             onNoteDraftChange={setMemoryNoteDraft}
             onSaveNote={saveMemoryReviewNote}
             onShowAnswer={
               () => {
+              if (memoryConfidence && activeMemoryReview && !activeLearningFeedbackLoopId) {
+                setActiveLearningFeedbackLoopId(
+                  feedback.beginLearningReview(activeMemoryReview.id, memoryConfidence),
+                )
+              }
               setMemoryAnswerVisible(true)
               setMemoryStudyError('')
             }}

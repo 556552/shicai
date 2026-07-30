@@ -4,6 +4,7 @@ import {
   Download,
   Moon,
   MoreHorizontal,
+  MessageCircleHeart,
   PanelRight,
   Quote,
   RefreshCw,
@@ -32,6 +33,11 @@ const QuoteSpotlight = lazy(() =>
 export type WorkspaceTopbarProps = {
   browserMode: boolean
   busy: boolean
+  feedback: {
+    closedToday: number
+    onOpen: () => void
+    pendingCount: number
+  }
   inspectorTriggerRef: Ref<HTMLButtonElement>
   inspectorVisible: boolean
   module: WorkspaceModule
@@ -55,6 +61,7 @@ export type WorkspaceTopbarProps = {
 export function WorkspaceTopbar({
   browserMode,
   busy,
+  feedback,
   inspectorTriggerRef,
   inspectorVisible,
   module,
@@ -97,6 +104,16 @@ export function WorkspaceTopbar({
         </NativeButton>
         <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title="命令面板" aria-label="命令面板" onClick={onOpenCommandPalette}>
           <CommandIcon size={18} />
+        </NativeButton>
+        <NativeButton
+          className="native-icon-action feedback-topbar-action"
+          data-topbar-primary-action
+          title={`反馈中心：今日闭环 ${feedback.closedToday}，待确认 ${feedback.pendingCount}`}
+          aria-label={`打开反馈中心，${feedback.pendingCount} 项待确认`}
+          onClick={feedback.onOpen}
+        >
+          <MessageCircleHeart size={18} />
+          {feedback.pendingCount ? <small>{feedback.pendingCount > 99 ? '99+' : feedback.pendingCount}</small> : null}
         </NativeButton>
         <NativeButton
           className="native-icon-action"

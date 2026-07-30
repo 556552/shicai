@@ -8,6 +8,7 @@ import type {
   MemoryReview,
 } from './appSupport'
 import { materialAssetImageSrc, memoryRatingLabel, memorySourceName } from './appSupport'
+import { LEARNING_CONFIDENCE_DEFINITION, type LearningConfidence } from './feedbackSystem'
 import { MediaResultGrid } from '../resultView'
 import { DialogPortal, NativeButton, NativeTextArea, NativeTextField } from '../ui/native'
 
@@ -17,6 +18,7 @@ export type MemoryStudyDialogProps = {
   review: MemoryReview
   detail: MemoryCardDetail | null
   busy: boolean
+  confidence: LearningConfidence | ''
   answerVisible: boolean
   studyError: string
   noteDraft: string
@@ -27,6 +29,7 @@ export type MemoryStudyDialogProps = {
   expandedKeys: MediaResultGridProps['expandedKeys']
   showDiagnostics: boolean
   onClose: () => void
+  onConfidenceChange: (confidence: LearningConfidence) => void
   onShowAnswer: () => void
   onNoteDraftChange: (value: string) => void
   onSaveNote: () => void | Promise<void>
@@ -43,6 +46,7 @@ export function MemoryStudyDialog({
   review,
   detail,
   busy,
+  confidence,
   answerVisible,
   studyError,
   noteDraft,
@@ -53,6 +57,7 @@ export function MemoryStudyDialog({
   expandedKeys,
   showDiagnostics,
   onClose,
+  onConfidenceChange,
   onShowAnswer,
   onNoteDraftChange,
   onSaveNote,
@@ -132,6 +137,25 @@ export function MemoryStudyDialog({
                 </NativeButton>
               )
             ) : null}
+            <div className="memory-confidence-panel">
+              <span>
+                <strong>{LEARNING_CONFIDENCE_DEFINITION.label}</strong>
+                <small>{LEARNING_CONFIDENCE_DEFINITION.description}</small>
+              </span>
+              <div className="feedback-option-row" role="group" aria-label={LEARNING_CONFIDENCE_DEFINITION.label}>
+                {LEARNING_CONFIDENCE_DEFINITION.options.map((option) => (
+                  <NativeButton
+                    className={confidence === option.value ? 'feedback-option active' : 'feedback-option'}
+                    type="button"
+                    aria-pressed={confidence === option.value}
+                    key={option.value}
+                    onClick={() => onConfidenceChange(option.value as LearningConfidence)}
+                  >
+                    {option.label}
+                  </NativeButton>
+                ))}
+              </div>
+            </div>
             <NativeButton
               className="native-action-button primary"
               onClick={onShowAnswer}
