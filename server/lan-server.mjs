@@ -15,7 +15,6 @@ import { createBackupCommands } from './domain/backup.mjs'
 import { createAnalyticsCommands } from './domain/analytics.mjs'
 import { createAutomationCommands } from './domain/automation.mjs'
 import { createSmartViewsCommands } from './domain/smartviews.mjs'
-import { createVersionsCommands } from './domain/versions.mjs'
 import {
   AUTOMATION_POLL_MS,
   CHANGE_EVENTS_ENABLED,
@@ -29,6 +28,7 @@ import {
   MAX_ZIP_RESTORE_BYTES,
   PORT,
   SECURITY_HEADERS,
+  WEBHOOK_DELIVERY_POLL_MS,
   distDir,
   projectRoot,
 } from './runtime/config.mjs'
@@ -72,10 +72,10 @@ import {
 import { strictDependencyContext } from './runtime/dependency-context.mjs'
 import { assertCurrentFrontendBuild } from './runtime/build-identity.mjs'
 import { lanUrls, readJsonBody, readRawBody, sendBinary, sendJson, serveStatic } from './runtime/http.mjs'
-import { notifyOpenWebhook } from './runtime/open-capabilities.mjs'
 import { recordPerformancePayload } from './runtime/performance.mjs'
 import { runAutomationSchedulerOnce } from './runtime/automation-scheduler.mjs'
 import { createChangeEventBroker, requestChangeClientId } from './runtime/change-events.mjs'
+import { enqueueOpenWebhook, runWebhookDeliveryOnce } from './runtime/webhook-delivery.mjs'
 import { applyMemoryNotificationAction } from './runtime/memory-notifications.mjs'
 
 function mergeCommandDomains(domains) {
@@ -135,7 +135,6 @@ const commands = mergeCommandDomains({
   analytics: createAnalyticsCommands(commandContext),
   automation: createAutomationCommands(commandContext),
   smartViews: createSmartViewsCommands(commandContext),
-  versions: createVersionsCommands(commandContext),
 })
 const notifyingCommands = withChangeNotifications(commands, changeEvents)
 
@@ -256,11 +255,11 @@ const server = http.createServer(async (req, res) => {
         sourceClientId: requestChangeClientId(req),
         resources: ['backups'],
       })
-      runBackgroundTask('open-webhook', () => notifyOpenWebhook('download_backup_zip', {
+      await enqueueOpenWebhook('download_backup_zip', {
         actor: actorLabel(req),
         command: 'download_backup_zip',
         requestId: requestIdValue,
-      }))
+      })
       const fileName = `random-token-backup-${new Date().toISOString().slice(0, 10)}.zip`
       sendBinary(res, 200, backup.buffer, {
         'content-type': 'application/zip',
@@ -328,11 +327,11 @@ const server = http.createServer(async (req, res) => {
         setAccessCookie(res, result.token, req)
       }
       logAudit(req, command, requestIdValue)
-      runBackgroundTask('open-webhook', () => notifyOpenWebhook(command, {
+      await enqueueOpenWebhook(command, {
         actor: actorLabel(req, payload),
         command,
         requestId: requestIdValue,
-      }))
+      })
       sendJson(res, 200, result)
       return
     }
@@ -415,8 +414,10 @@ async function runAutomationCycle() {
 
 runBackgroundTask('import-queue', runImportQueueCycle)
 runBackgroundTask('automation-scheduler', runAutomationCycle)
+runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce)
 const importQueueTimer = setInterval(() => runBackgroundTask('import-queue', runImportQueueCycle), IMPORT_QUEUE_POLL_MS)
 const automationTimer = setInterval(() => runBackgroundTask('automation-scheduler', runAutomationCycle), AUTOMATION_POLL_MS)
+const webhookDeliveryTimer = setInterval(() => runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce), WEBHOOK_DELIVERY_POLL_MS)
 const stagingCleanupTimer = setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
 let parentMonitorTimer = null
 let shuttingDown = false
@@ -426,6 +427,7 @@ function shutdown(reason, exitCode = 0) {
   shuttingDown = true
   clearInterval(importQueueTimer)
   clearInterval(automationTimer)
+  clearInterval(webhookDeliveryTimer)
   clearInterval(stagingCleanupTimer)
   changeEvents.close()
   if (parentMonitorTimer) clearInterval(parentMonitorTimer)

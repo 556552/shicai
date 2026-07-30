@@ -120,6 +120,9 @@ npm run check:structure
 - `RTS_AUTOMATION_IMPORT_MAX_FILES` / `RTS_AUTOMATION_IMPORT_MAX_FILE_BYTES`：单轮目录自动导入的文件数和单文件字节上限，默认 50 个 / 200000 字节。
 - `MAX_ZIP_RESTORE_ENTRIES` / `MAX_ZIP_ENTRY_BYTES` / `MAX_ZIP_MANIFEST_BYTES`：ZIP 恢复的文件数量、单文件和 manifest 大小限制。
 - `OPEN_WEBHOOK_TIMEOUT_MS` / `OPEN_WEBHOOK_ALLOWED_HOSTS`：开放能力 webhook 的发送超时和可选主机允许列表。
+- `RTS_WEBHOOK_DELIVERY_POLL_MS` / `RTS_WEBHOOK_DELIVERY_BATCH_LIMIT`：Webhook 持久化队列轮询间隔与单轮投递上限，默认 1 秒 / 20 条。
+- `RTS_WEBHOOK_DELIVERY_MAX_ATTEMPTS` / `RTS_WEBHOOK_DELIVERY_RETRY_BASE_MS` / `RTS_WEBHOOK_DELIVERY_RETRY_MAX_MS`：Webhook 最大投递次数和指数退避范围，默认 8 次、5 秒起、最长 1 小时。
+- `RTS_WEBHOOK_DELIVERY_STALE_MS` / `RTS_WEBHOOK_DELIVERY_RETENTION_DAYS`：Webhook 执行租约超时与成功日志保留天数，默认 2 分钟 / 90 天；死信不会被成功日志清理任务删除。
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
 - `OPS_ALERT_MIN_INTERVAL_MS`：相同告警的最小发送间隔，默认 1 小时。
 - `OPS_ALERT_TIMEOUT_MS`：运维告警请求超时，默认 5 秒，范围 500-60000 毫秒。

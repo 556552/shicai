@@ -1795,6 +1795,55 @@ async function addMemoryPushSubscriptionTimeZone(conn) {
   await conn.query("ALTER TABLE memory_push_subscriptions ADD COLUMN time_zone VARCHAR(100) NOT NULL DEFAULT ''")
 }
 
+// 中文注释：Webhook 事件与每次网络尝试分表持久化，支持进程重启恢复、退避和死信审计。
+async function createWebhookDeliverySchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS webhook_deliveries (
+      event_id CHAR(36) NOT NULL,
+      event_name VARCHAR(80) NOT NULL,
+      target_url VARCHAR(2048) NOT NULL,
+      body_json LONGTEXT NOT NULL,
+      signature_version VARCHAR(20) NOT NULL,
+      signature VARCHAR(160) NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'pending',
+      attempt_count INT UNSIGNED NOT NULL DEFAULT 0,
+      max_attempts INT UNSIGNED NOT NULL DEFAULT 8,
+      next_attempt_at TIMESTAMP NULL,
+      locked_by VARCHAR(120) NULL,
+      locked_at TIMESTAMP NULL,
+      last_http_status INT NULL,
+      last_error VARCHAR(2000) NOT NULL DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      delivered_at TIMESTAMP NULL,
+      dead_lettered_at TIMESTAMP NULL,
+      PRIMARY KEY (event_id),
+      KEY idx_webhook_deliveries_queue (status, next_attempt_at, created_at),
+      KEY idx_webhook_deliveries_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS webhook_delivery_attempts (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      event_id CHAR(36) NOT NULL,
+      attempt_number INT UNSIGNED NOT NULL,
+      outcome VARCHAR(20) NOT NULL,
+      http_status INT NULL,
+      duration_ms INT UNSIGNED NULL,
+      error_message VARCHAR(2000) NOT NULL DEFAULT '',
+      started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      completed_at TIMESTAMP NULL,
+      next_attempt_at TIMESTAMP NULL,
+      PRIMARY KEY (id),
+      KEY idx_webhook_attempts_event (event_id, id),
+      KEY idx_webhook_attempts_outcome (outcome, started_at),
+      CONSTRAINT fk_webhook_attempts_delivery
+        FOREIGN KEY (event_id)
+        REFERENCES webhook_deliveries(event_id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 // 中文注释：智能集合只持久化规则，不复制素材；规则查询始终作用于当前素材和随机/复习统计。
 async function createSmartViewSchema(conn) {
   await conn.query(`
@@ -1810,15 +1859,6 @@ async function createSmartViewSchema(conn) {
       KEY idx_smart_views_updated (updated_at, id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `)
-}
-
-// 中文注释：对象版本使用 target_key 兼容字符串主键，来源设备与对象名称用于审计和检索。
-async function addFullObjectVersionMetadata(conn) {
-  await conn.query('ALTER TABLE data_versions ADD COLUMN target_key VARCHAR(160) NULL')
-  await conn.query('ALTER TABLE data_versions ADD COLUMN target_label VARCHAR(160) NULL')
-  await conn.query('ALTER TABLE data_versions ADD COLUMN source_device VARCHAR(500) NULL')
-  await conn.query('UPDATE data_versions SET target_key = CAST(target_id AS CHAR) WHERE target_key IS NULL')
-  await conn.query('ALTER TABLE data_versions ADD KEY idx_data_versions_key (target_type, target_key, created_at)')
 }
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
@@ -2069,18 +2109,18 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     up: addMemoryPushSubscriptionTimeZone,
   },
   {
+    version: 36,
+    name: 'reliable_webhook_delivery',
+    fingerprint: 'schema-v36-20260730-r1',
+    implementationHash: '9c1560f8c443c5680de4897a9e0eec48eade7fc28c461d2ddf73ced1c8554358',
+    up: createWebhookDeliverySchema,
+  },
+  {
     version: 38,
     name: 'smart_views',
     fingerprint: 'schema-v38-20260730-r1',
     implementationHash: '58a8ab91c00dcadc85d4e816dd04dde9407ff0d02a427710a2be7cfb52067c2e',
     up: createSmartViewSchema,
-  },
-  {
-    version: 40,
-    name: 'full_object_version_metadata',
-    fingerprint: 'schema-v40-20260730-r1',
-    implementationHash: '478912acf91825fec728c90cb3c27b07c67f44508564504aa7e0b4d1f97b3711',
-    up: addFullObjectVersionMetadata,
   },
 ].map((migration) => Object.freeze({
   ...migration,

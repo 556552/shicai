@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import { readFile } from 'node:fs/promises'
 import { request as requestHttp } from 'node:http'
@@ -12,6 +12,7 @@ import {
 } from './config.mjs'
 
 const DEFAULT_WEBHOOK_EVENTS = ['*']
+export const OPEN_WEBHOOK_SIGNATURE_VERSION = 'v1'
 
 function normalizedWebhookHostname(hostname) {
   return `${hostname ?? ''}`.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '').toLowerCase()
@@ -240,29 +241,53 @@ export async function saveOpenCapabilitySettings(settings) {
   return normalized
 }
 
-function webhookAllowed(events, command) {
+export function webhookAllowed(events, command) {
   if (events.includes('*') || events.includes(command)) return true
   return events.includes(`${command}`.split('_')[0] + ':*')
 }
 
-function webhookHeaders(settings, event, body) {
+function webhookHeaders(delivery, attempt = 1) {
   const headers = {
     'content-type': 'application/json',
-    'x-rts-event': event,
+    'x-rts-event': delivery.event,
+    'x-rts-event-id': delivery.eventId,
+    'x-rts-signature-version': delivery.signatureVersion,
+    'x-rts-delivery-attempt': `${attempt}`,
   }
-  if (settings.webhook.secret) {
-    headers['x-rts-signature'] = `sha256=${createHmac('sha256', settings.webhook.secret).update(body).digest('hex')}`
-  }
+  if (delivery.signature) headers['x-rts-signature'] = delivery.signature
   return headers
 }
 
-async function postOpenWebhook(settings, event, payload, options = {}) {
+export function createOpenWebhookDelivery(settings, event, payload, options = {}) {
   if (!settings.webhook.url) throw new Error('请先填写 Webhook 地址')
+  const eventId = options.eventId ?? randomUUID()
+  const sentAt = options.sentAt ?? new Date().toISOString()
+  const body = JSON.stringify({
+    eventId,
+    event,
+    sentAt,
+    signatureVersion: OPEN_WEBHOOK_SIGNATURE_VERSION,
+    payload,
+  })
+  return {
+    eventId,
+    event,
+    sentAt,
+    targetUrl: settings.webhook.url,
+    body,
+    signatureVersion: OPEN_WEBHOOK_SIGNATURE_VERSION,
+    signature: settings.webhook.secret
+      ? `sha256=${createHmac('sha256', settings.webhook.secret).update(body).digest('hex')}`
+      : '',
+  }
+}
+
+export async function sendOpenWebhookDelivery(delivery, options = {}) {
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), OPEN_WEBHOOK_TIMEOUT_MS)
   try {
     const addresses = await Promise.race([
-      (options.resolveTarget ?? assertWebhookTargetAllowed)(settings.webhook.url),
+      (options.resolveTarget ?? assertWebhookTargetAllowed)(delivery.targetUrl),
       new Promise((_, reject) => {
         controller.signal.addEventListener('abort', () => {
           const error = new Error('Webhook 请求超时')
@@ -271,20 +296,17 @@ async function postOpenWebhook(settings, event, payload, options = {}) {
         }, { once: true })
       }),
     ])
-    const body = JSON.stringify({
-      event,
-      sentAt: new Date().toISOString(),
-      payload,
-    })
     const response = await (options.sendRequest ?? sendWebhookRequest)(
-      settings.webhook.url,
-      webhookHeaders(settings, event, body),
-      body,
+      delivery.targetUrl,
+      webhookHeaders(delivery, options.attempt),
+      delivery.body,
       controller.signal,
       addresses,
     )
     if (response.status >= 300 && response.status < 400) {
-      throw new Error('Webhook 地址不允许重定向，请填写最终地址')
+      const error = new Error('Webhook 地址不允许重定向，请填写最终地址')
+      error.webhookPermanent = true
+      throw error
     }
     return {
       ok: response.ok,
@@ -300,18 +322,11 @@ async function postOpenWebhook(settings, event, payload, options = {}) {
   }
 }
 
-export async function notifyOpenWebhook(command, payload) {
-  const settings = await loadOpenCapabilitySettings()
-  if (!settings.webhook.enabled || !settings.webhook.url || !webhookAllowed(settings.webhook.events, command)) {
-    return { ok: true, skipped: true }
-  }
-  return postOpenWebhook(settings, command, payload)
-}
-
 export async function testOpenWebhook(settings, options) {
   const normalized = normalizeOpenCapabilitySettings(settings)
   if (!normalized.webhook.url) throw new Error('请先填写 Webhook 地址')
-  return postOpenWebhook(normalized, 'test', {
+  const delivery = createOpenWebhookDelivery(normalized, 'test', {
     message: 'random-token-studio webhook test',
-  }, options)
+  })
+  return sendOpenWebhookDelivery(delivery, options)
 }

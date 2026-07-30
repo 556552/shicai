@@ -70,16 +70,7 @@ const AUTO_TAG_SOURCES = new Set(['all', 'material', 'quote'])
 const AUTO_TAG_MATCH_MODES = new Set(['contains', 'starts_with', 'ends_with', 'equals', 'tagless'])
 const DB_DRIVERS = new Set(['sqlite', 'mysql'])
 const GENERATION_SOURCE_KINDS = new Set(['group', 'category', 'custom', 'smartView'])
-const OBJECT_VERSION_TARGET_TYPES = new Set([
-  'all',
-  'material_item',
-  'material_group',
-  'quote_item',
-  'auto_tag_rule',
-  'display_config',
-  'config_template',
-  'automation_task',
-])
+const WEBHOOK_DELIVERY_STATUSES = new Set(['pending', 'processing', 'retry', 'delivered', 'dead_letter'])
 
 function validateGroupIdPayload(payload) {
   const source = plainObject(payload)
@@ -775,6 +766,26 @@ function validateOpenSettingsPayload(payload) {
   }
 }
 
+function validateWebhookDeliveryLog(payload) {
+  const source = plainObject(payload)
+  const status = optionalString(source.status, 'Webhook 投递状态', 20) ?? ''
+  if (status && !WEBHOOK_DELIVERY_STATUSES.has(status)) throw new Error('Webhook 投递状态不支持')
+  return {
+    ...source,
+    status,
+    limit: boundedInteger(source.limit, 'Webhook 投递日志数量', 1, 200, 50),
+  }
+}
+
+function validateRetryWebhookDelivery(payload) {
+  const source = plainObject(payload)
+  const eventId = requiredString(source.eventId, 'Webhook 事件 ID', 36)
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(eventId)) {
+    throw new Error('Webhook 事件 ID 不正确')
+  }
+  return { ...source, eventId }
+}
+
 function validateAnalyticsReport(payload) {
   const source = plainObject(payload)
   return {
@@ -1170,7 +1181,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   load_quote_page: validateQuotePage,
   load_material_versions: validateMaterialVersions,
   load_open_capabilities: emptyPayload,
-  load_object_versions: validateObjectVersions,
+  load_webhook_deliveries: validateWebhookDeliveryLog,
   load_operation_journal: validateOperationJournal,
   load_random_stats: validateGroupIdPayload,
   load_recycle_bin: (payload) => validateLimitedList(payload, '回收站数量', 80, 500),
@@ -1199,6 +1210,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   retry_import_item: validateImportRetryItem,
   revoke_access_sessions: validateRevokeAccessSessions,
   rollback_import_session: validateImportSessionId,
+  retry_webhook_delivery: validateRetryWebhookDelivery,
   run_media_consistency_check: emptyPayload,
   save_access_mode: validateAccessMode,
   save_app_settings: validateAppSettingsPayload,

@@ -130,6 +130,13 @@ export const OPEN_WEBHOOK_ALLOWED_HOSTS = (process.env.OPEN_WEBHOOK_ALLOWED_HOST
   .split(',')
   .map((value) => value.trim().toLowerCase().replace(/^\[(.*)\]$/, '$1').replace(/\.$/, ''))
   .filter(Boolean)
+export const WEBHOOK_DELIVERY_POLL_MS = readNumberEnv('RTS_WEBHOOK_DELIVERY_POLL_MS', 1000, { integer: true, min: 250, max: 60000 })
+export const WEBHOOK_DELIVERY_BATCH_LIMIT = readNumberEnv('RTS_WEBHOOK_DELIVERY_BATCH_LIMIT', 20, { integer: true, min: 1, max: 1000 })
+export const WEBHOOK_DELIVERY_MAX_ATTEMPTS = readNumberEnv('RTS_WEBHOOK_DELIVERY_MAX_ATTEMPTS', 8, { integer: true, min: 1, max: 100 })
+export const WEBHOOK_DELIVERY_RETRY_BASE_MS = readNumberEnv('RTS_WEBHOOK_DELIVERY_RETRY_BASE_MS', 5000, { integer: true, min: 500, max: 86400000 })
+export const WEBHOOK_DELIVERY_RETRY_MAX_MS = readNumberEnv('RTS_WEBHOOK_DELIVERY_RETRY_MAX_MS', 3600000, { integer: true, min: 500, max: 86400000 })
+export const WEBHOOK_DELIVERY_STALE_MS = readNumberEnv('RTS_WEBHOOK_DELIVERY_STALE_MS', 120000, { integer: true, min: 10000, max: 86400000 })
+export const WEBHOOK_DELIVERY_RETENTION_DAYS = readNumberEnv('RTS_WEBHOOK_DELIVERY_RETENTION_DAYS', 90, { integer: true, min: 1, max: 3650 })
 
 export const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
