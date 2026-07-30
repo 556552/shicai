@@ -270,6 +270,7 @@ import {
   useOpenCapabilitiesBackend,
   useQuoteBackend,
   useRandomSelectionBackend,
+  useSmartViewBackend,
   useTagBackend,
   useButtonTitleAriaLabels,
   useDelayedRefreshKey,
@@ -384,6 +385,9 @@ import type {
   RecycleEntry,
   ServerOpsStatus,
   SmartSeparatorSettings,
+  SmartView,
+  SmartViewDraft,
+  SmartViewPreview,
   AutoTagRuleDraft,
   TagCenterQuery,
   UploadProgress,
@@ -639,6 +643,8 @@ function App() {
   const [outputFormat, setOutputFormat] = useState<ExtendedOutputFormat>('lines')
   const [outputTemplate, setOutputTemplate] = useState(DEFAULT_TEMPLATE)
   const [generationSourceScope, setGenerationSourceScope] = useState<GenerationSourceScope | null>(null)
+  const [smartViews, setSmartViews] = useState<SmartView[]>([])
+  const isSmartViewSource = generationSourceScope?.kind === 'smartView'
   const useMixedGroups = generationSourceScope !== null && generationSourceScope.kind !== 'group'
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
   const {
@@ -850,6 +856,7 @@ function App() {
   const openCapabilitiesBackend = useOpenCapabilitiesBackend()
   const quoteBackend = useQuoteBackend()
   const randomSelectionBackend = useRandomSelectionBackend()
+  const smartViewBackend = useSmartViewBackend()
   const tagBackend = useTagBackend()
   function updateActiveWorkspaceModule(module: WorkspaceModule) {
     activeWorkspaceModuleRef.current = module
@@ -1694,8 +1701,15 @@ function App() {
     [generationSourceScope, selectedMixedGroupIds],
   )
   const activeMixedGroupIds = useMemo(() => {
+    if (generationSourceScope?.kind === 'smartView') {
+      const scopedIds = smartViews.find((view) => view.id === generationSourceScope.smartViewId)?.rule.groupIds ?? []
+      const allowedIds = scopedIds.length ? new Set(scopedIds) : null
+      return (data?.groups ?? [])
+        .filter((group) => (!allowedIds || allowedIds.has(group.id)) && (group.enabledCount ?? 0) > 0)
+        .map((group) => group.id)
+    }
     return generationSourceGroupIds(generationSourceScope, data?.groups ?? [], data?.categories ?? [], groupRatios, effectiveSelectedMixedGroupIds)
-  }, [data, effectiveSelectedMixedGroupIds, generationSourceScope, groupRatios])
+  }, [data, effectiveSelectedMixedGroupIds, generationSourceScope, groupRatios, smartViews])
   const generationWeightMode: RandomWeightMode = generationSourceScope?.kind === 'custom'
     ? 'groupRatio'
     : randomWeightMode
@@ -1749,6 +1763,16 @@ function App() {
     if (requestedCount > MAX_GENERATION_COUNT) errors.push(`生成数量不能超过 ${MAX_GENERATION_COUNT} 条`)
     if (randomQuotaTotal > requestedCount) errors.push(`配额合计 ${randomQuotaTotal} 条，超过生成数量 ${requestedCount} 条`)
     if (recentHistoryExcludeCount > 0 && !serverReady) warnings.push('最近 N 次排除需要服务端历史，离线时只会排除本次会话结果')
+
+    if (isSmartViewSource) {
+      const view = smartViews.find((entry) => entry.id === generationSourceScope.smartViewId)
+      const availableCount = view?.itemCount ?? 0
+      if (!view) errors.push('智能集合不存在或已被删除')
+      else if (!availableCount) errors.push('当前智能集合没有可用素材')
+      if (randomQuotaRules.some((rule) => rule.scope !== 'group')) warnings.push('标签/类型配额会在智能集合结果中继续校验')
+      if (!allowRepeat && requestedCount > availableCount && !randomQuotaRules.length) warnings.push('不重复数量可能超过智能集合可用池')
+      return { availableCount, uniqueCount: availableCount, warnings, errors }
+    }
 
     if (useMixedGroups) {
       const activeGroups = (data?.groups ?? []).filter((group) => activeMixedGroupIds.includes(group.id))
@@ -1806,6 +1830,9 @@ function App() {
     randomRuleForInspection,
     recentHistoryExcludeCount,
     generationSourceScope?.kind,
+    generationSourceScope?.kind === 'smartView' ? generationSourceScope.smartViewId : null,
+    isSmartViewSource,
+    smartViews,
     useMixedGroups,
   ])
 
@@ -1849,9 +1876,11 @@ function App() {
   const selectedGroupEnabledCount = selectedGroup?.enabledCount ?? enabledItems.length
   const canGenerateFromCurrentGroup = selectedGroupEnabledCount > 0
   const generationSourceLabel = generationSourceName(
-    generationSourceScope, materialLibraryGroups, data?.categories ?? [], activeMixedGroupIds.length,
+    generationSourceScope, materialLibraryGroups, data?.categories ?? [], activeMixedGroupIds.length, smartViews,
   )
-  const randomCandidateSummary = useMixedGroups
+  const randomCandidateSummary = isSmartViewSource
+    ? `${generationSourceLabel} · ${smartViews.find((view) => view.id === generationSourceScope.smartViewId)?.itemCount ?? 0} 条动态素材`
+    : useMixedGroups
     ? `${generationSourceLabel} · ${activeMixedGroupIds.reduce((total, groupId) => total + (data?.groups.find((group) => group.id === groupId)?.enabledCount ?? 0), 0)} 条可用素材`
     : data?.materialPage
       ? `可用素材 ${selectedGroupEnabledCount} 条，已载入 ${materialLoadedCount} 条`
@@ -1943,6 +1972,20 @@ function App() {
       cancelled = true
     }
   }, [browserMode, openCapabilitiesBackend, statusOk])
+  useEffect(() => {
+    if (!statusOk) return
+    let cancelled = false
+    smartViewBackend.listSmartViews()
+      .then((views) => {
+        if (!cancelled) setSmartViews(views)
+      })
+      .catch((error) => {
+        if (!cancelled) setNotice(errorMessage(error))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [data?.groups, smartViewBackend, statusOk])
   const templateCenter = useConfigTemplateCenter({
     activeGroupDisplayConfig,
     backend: configTemplateBackend,
@@ -2889,6 +2932,28 @@ function App() {
         ...(scope.kind === 'group' ? { defaultGroupId: scope.groupId } : {}),
       }),
     })
+  }
+  async function saveSmartView(draft: SmartViewDraft) {
+    const saved = await smartViewBackend.saveSmartView(draft)
+    setSmartViews((current) => [saved, ...current.filter((view) => view.id !== saved.id)])
+    setNotice(`智能集合“${saved.name}”已保存，当前匹配 ${saved.itemCount} 条素材`)
+    return saved
+  }
+  async function previewSmartView(draft: SmartViewDraft): Promise<SmartViewPreview> {
+    return smartViewBackend.previewSmartView(draft.rule)
+  }
+  async function deleteSmartView(id: number) {
+    const deleted = smartViews.find((view) => view.id === id)
+    const result = await smartViewBackend.deleteSmartView(id)
+    setSmartViews((current) => current.filter((view) => view.id !== id))
+    if (generationSourceScope?.kind === 'smartView' && generationSourceScope.smartViewId === id) {
+      const fallback = selectedGroup
+        ? { kind: 'group' as const, categoryId: selectedGroup.categoryId ?? null, groupId: selectedGroup.id }
+        : null
+      setGenerationSourceScope(fallback)
+      if (fallback) void persistSettings({ generationSourceScope: fallback })
+    }
+    setNotice(deleted ? `已删除智能集合“${deleted.name}”` : result.message)
   }
   async function updateGenerationMixedMode(enabled: boolean) {
     const { generationMixedScope } = await loadGenerationSourceActions()
@@ -4322,7 +4387,7 @@ function App() {
       recentHistoryExcludeCount,
       excludePreviousResult,
       randomExcludeScope,
-      activeMixedGroupIds,
+      activeMixedGroupIds: isSmartViewSource ? [] : activeMixedGroupIds,
       groupId: historyGroupId,
       sourceLabel: useMixedGroups ? generationSourceLabel : null,
       sourceScope: generationSourceScope,
@@ -4547,7 +4612,11 @@ function App() {
       const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
       const seed = randomSeed.trim()
       if (useMixedGroups) {
-        if (activeMixedGroupIds.length === 0) {
+        if (isSmartViewSource && (smartViews.find((view) => view.id === generationSourceScope.smartViewId)?.itemCount ?? 0) === 0) {
+          setNotice('当前智能集合没有可用素材')
+          return
+        }
+        if (!isSmartViewSource && activeMixedGroupIds.length === 0) {
           setNotice(generationSourceScope?.kind === 'category' ? '当前大类没有可用素材' : '请至少选择一个素材库')
           return
         }
@@ -4743,7 +4812,9 @@ function App() {
 
   const sampleAutoGenerate = useSampleAutoGenerate({
     busy,
-    canGenerate: useMixedGroups ? activeMixedGroupIds.length > 0 : canGenerateFromCurrentGroup,
+    canGenerate: isSmartViewSource
+      ? (smartViews.find((view) => view.id === generationSourceScope.smartViewId)?.itemCount ?? 0) > 0
+      : useMixedGroups ? activeMixedGroupIds.length > 0 : canGenerateFromCurrentGroup,
     onGenerate: generate,
     statusOk,
   })
@@ -4883,6 +4954,10 @@ function App() {
     })
   }
   async function loadRandomSimulationItems() {
+    if (generationSourceScope?.kind === 'smartView') {
+      if (!statusOk) throw new Error(LIBRARY_NOT_READY_NOTICE)
+      return smartViewBackend.loadSmartViewItems(generationSourceScope.smartViewId)
+    }
     if (useMixedGroups) {
       if (!statusOk) throw new Error(LIBRARY_NOT_READY_NOTICE)
       if (!activeMixedGroupIds.length) throw new Error('请至少设置一个素材库比例')
@@ -6930,12 +7005,18 @@ function App() {
                     !statusOk ||
                     busy ||
                     randomPoolRisk.errors.length > 0 ||
-                    (useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
+                    (isSmartViewSource
+                      ? (smartViews.find((view) => view.id === generationSourceScope.smartViewId)?.itemCount ?? 0) === 0
+                      : useMixedGroups ? activeMixedGroupIds.length === 0 : !canGenerateFromCurrentGroup)
                   }
                   groups={materialLibraryGroups}
                   scope={generationSourceScope}
+                  smartViews={smartViews}
                   statusOk={statusOk}
+                  onDeleteSmartView={deleteSmartView}
                   onGenerate={generate}
+                  onPreviewSmartView={previewSmartView}
+                  onSaveSmartView={saveSmartView}
                   onScopeChange={changeGenerationSource}
                 />
               </Suspense>
