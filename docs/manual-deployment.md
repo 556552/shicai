@@ -304,7 +304,10 @@ npm run deploy:cloud
 | --- | --- | --- |
 | REMOTE_ROOT | /opt/random-token-studio | 项目根目录确实不同且已验证相关脚本兼容时 |
 | HEALTH_RETRIES | 30 | 启动明显变慢时适度增加；每次间隔 2 秒 |
-| BACKUP_BEFORE_DEPLOY | 0 | 日常发布保持为 0；仅在明确需要额外恢复点时设为 1 |
+| BACKUP_BEFORE_DEPLOY | 1 | 默认在发布切换前生成完整恢复点；已有等价外部备份时可显式设为 0 |
+| AUTO_ROLLBACK | 1 | 健康检查或代理校验失败时自动恢复上一代码与镜像回滚点 |
+| RELEASE_CHANNEL | stable | 发布通道，可设为 `stable` 或 `beta` |
+| ADMIN_UPGRADE_NOT_BEFORE | 空 | 可选 ISO 时间；在维护窗口到达前拒绝执行部署 |
 | CLEANUP_DOCKER_IMAGES | 1 | 共享 Docker 主机上不希望清理 dangling 镜像时设为 0 |
 | ROLLBACK_IMAGE_KEEP | 2 | 保留 rollback 镜像数，必须为非负整数 |
 | DEPLOY_BUILD_MODE | local | 默认本机构建镜像并上传；只有兜底排障才设为 `remote` |

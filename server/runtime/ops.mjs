@@ -11,8 +11,8 @@ import {
   APP_CURRENT_VERSION,
   APP_LATEST_VERSION,
   APP_RELEASE_ID,
-  APP_RELEASE_NOTES_URL,
   APP_RELEASE_SHA,
+  APP_UPDATE_MANIFEST_URL,
   BACKUP_REMOTE_DEST,
   OPS_ALERT_MIN_INTERVAL_MS,
   OPS_ALERT_TIMEOUT_MS,
@@ -34,6 +34,7 @@ import {
   projectRoot,
   remoteBackupStatePath,
 } from './config.mjs'
+import { loadReleaseCenterCached } from './release-center.mjs'
 import { performanceStatus } from './performance.mjs'
 import { importStorageStatus } from './import-staging.mjs'
 
@@ -167,31 +168,27 @@ async function readPackageInfo() {
   return packageInfoCache
 }
 
-function compareVersions(left, right) {
-  const leftParts = `${left ?? ''}`.split(/[.-]/).map((part) => Number.parseInt(part, 10) || 0)
-  const rightParts = `${right ?? ''}`.split(/[.-]/).map((part) => Number.parseInt(part, 10) || 0)
-  for (let index = 0; index < Math.max(leftParts.length, rightParts.length); index += 1) {
-    const delta = (leftParts[index] ?? 0) - (rightParts[index] ?? 0)
-    if (delta) return delta
-  }
-  return 0
-}
-
 async function versionReport() {
   const pkg = await readPackageInfo()
-  const latestKnown = APP_LATEST_VERSION || null
-  const upgradeAvailable = Boolean(latestKnown && compareVersions(pkg.version, latestKnown) < 0)
+  const center = await loadReleaseCenterCached({
+    clientVersion: pkg.version,
+    clientPlatform: 'server',
+  })
   return {
     current: pkg.version,
     release: {
       id: APP_RELEASE_ID || null,
       sha: APP_RELEASE_SHA || null,
     },
-    latestKnown,
-    upgradeAvailable,
-    releaseNotesUrl: APP_RELEASE_NOTES_URL || null,
-    checkedAt: new Date().toISOString(),
-    message: upgradeAvailable ? `发现新版本 ${latestKnown}` : '当前没有配置新版本提示',
+    latestKnown: center.release?.version ?? null,
+    upgradeAvailable: center.update.available,
+    updateDetected: center.update.detected,
+    deferredUntil: center.update.deferredUntil,
+    channel: center.policy.channel,
+    releaseNotesUrl: center.release?.notesUrl ?? null,
+    checkedAt: center.check.checkedAt ?? new Date().toISOString(),
+    message: center.update.message,
+    compatibility: center.compatibility,
   }
 }
 
@@ -325,6 +322,7 @@ function sanitizedEnvironment() {
       accessReadOnlyDefault: /^(1|true|yes)$/i.test(process.env.ACCESS_READ_ONLY ?? ''),
       trustProxyHeaders: /^(1|true|yes)$/i.test(process.env.TRUST_PROXY_HEADERS ?? ''),
       latestVersionConfigured: Boolean(APP_LATEST_VERSION),
+      updateManifestConfigured: Boolean(APP_UPDATE_MANIFEST_URL),
       opsAlertWebhookConfigured: Boolean(OPS_ALERT_WEBHOOK_URL),
     },
   }

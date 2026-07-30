@@ -41,6 +41,7 @@ import {
 import { AUTOMATION_COMMAND_PAYLOAD_SCHEMAS } from './automationCommandSchemas.mjs'
 import { BACKUP_COMMAND_PAYLOAD_SCHEMAS } from './backupCommandSchemas.mjs'
 import { NOTIFICATION_COMMAND_PAYLOAD_SCHEMAS } from './notificationCommandSchemas.mjs'
+import { RELEASE_COMMAND_PAYLOAD_SCHEMAS } from './releaseCommandSchemas.mjs'
 import { SMART_VIEW_COMMAND_PAYLOAD_SCHEMAS } from './smartViewCommandSchemas.mjs'
 import { validateEphemeralRandomCandidates } from './randomCommandSchemas.mjs'
 import { normalizeCustomFieldFilters } from './customFields.mjs'
@@ -1138,6 +1139,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   ...AUTOMATION_COMMAND_PAYLOAD_SCHEMAS,
   ...BACKUP_COMMAND_PAYLOAD_SCHEMAS,
   ...NOTIFICATION_COMMAND_PAYLOAD_SCHEMAS,
+  ...RELEASE_COMMAND_PAYLOAD_SCHEMAS,
   ...SMART_VIEW_COMMAND_PAYLOAD_SCHEMAS,
   ...CUSTOM_FIELD_COMMAND_PAYLOAD_SCHEMAS,
   ...SYNC_CONFLICT_COMMAND_PAYLOAD_SCHEMAS,

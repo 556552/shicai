@@ -31,6 +31,7 @@ import { WorkspaceIcon } from './workspaceIdentity'
 import { workspaceModuleLabel, type WorkspaceModule } from './workspaceRegistry'
 import { THEME_OPTIONS, type UserThemeMode } from './userExperience'
 import type { BackgroundsWorkspacePageProps } from './backgroundsWorkspacePage'
+import { ReleaseCenterPanel } from './releaseCenterPanel'
 
 // 中文注释：背景库面板保持独立懒分包（check:lazy-chunks 契约），仅在进入「个性化」页签时载入。
 const BackgroundsPersonalizationPanel = lazy(async () => {
@@ -712,6 +713,11 @@ export function SystemSettingsDialog({
             <AnalyticsReportPanel
               busy={busy}
               statusOk={statusOk}
+            />
+
+            <ReleaseCenterPanel
+              busy={busy || !statusOk}
+              currentVersion={opsStatus?.version?.current}
             />
 
             <section className="system-settings-card system-settings-data-card">

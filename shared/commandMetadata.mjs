@@ -1,5 +1,6 @@
 export const RETRYABLE_COMMAND_NAMES = [
   'access_status',
+  'check_for_updates',
   'create_import_session',
   'enqueue_import_session',
   'load_analytics_report',
@@ -31,6 +32,7 @@ export const RETRYABLE_COMMAND_NAMES = [
   'load_operation_journal',
   'load_recycle_bin',
   'load_sync_conflict_snapshots',
+  'load_release_center',
   'load_tag_center',
   'load_tag_suggestions',
   'list_auto_tag_rules',
@@ -38,6 +40,7 @@ export const RETRYABLE_COMMAND_NAMES = [
   'load_random_stats',
   'load_memory_timeline',
   'preview_managed_backup',
+  'run_release_preflight',
   'verify_managed_backup',
   'export_memory_reviews',
   'fetch_web_document',

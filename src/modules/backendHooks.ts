@@ -65,8 +65,35 @@ import type { AutomationState, AutomationTaskKind, AutomationTaskPatch } from '.
 import type { WebPushConfig, WebPushSubscriptionPayload } from './memoryTypes'
 import type { SmartView, SmartViewDraft, SmartViewPreview, SmartViewRule } from './smartViews'
 import type { CustomFieldValue, MaterialFieldSchema } from '../customFields'
+import type {
+  PreparedReleaseUpdate,
+  ReleaseCenterState,
+  ReleasePolicy,
+  ReleasePreflightResult,
+} from './releaseCenterTypes'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
+
+type ReleaseClientIdentity = {
+  clientVersion: string
+  clientPlatform: string
+}
+
+// 中文注释：更新中心所有入口共用客户端身份，服务端据此统一返回云端兼容判定。
+export function useReleaseBackend() {
+  return useMemo(() => ({
+    load: (client: ReleaseClientIdentity) =>
+      callBackend<ReleaseCenterState>('load_release_center', client),
+    check: (client: ReleaseClientIdentity) =>
+      callBackend<ReleaseCenterState>('check_for_updates', client),
+    savePolicy: (policy: ReleasePolicy, client: ReleaseClientIdentity) =>
+      callBackend<ReleaseCenterState>('save_release_policy', { policy, ...client }),
+    preflight: (client: ReleaseClientIdentity) =>
+      callBackend<ReleasePreflightResult>('run_release_preflight', client),
+    prepare: (client: ReleaseClientIdentity) =>
+      callBackend<PreparedReleaseUpdate>('prepare_release_update', client),
+  }), [])
+}
 
 // 中文注释：自动化中心不是 React 数据源，保留稳定对象供领域 hook 完成初始化迁移、配置更新和手动入队。
 export const automationBackend = {

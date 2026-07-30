@@ -27,6 +27,7 @@ export const backupStatePath = path.join(dataDir, 'backup-status.json')
 export const remoteBackupStatePath = path.join(dataDir, 'remote-backup-status.json')
 export const alertStatePath = path.join(dataDir, 'ops-alert-status.json')
 export const openCapabilitiesPath = path.join(dataDir, 'open-capabilities.json')
+export const releaseCenterStatePath = path.join(dataDir, 'release-center.json')
 export const backupDir = process.env.BACKUP_DIR ?? path.join(projectRoot, 'backups')
 export const MAX_LOG_BYTES = 10 * 1024 * 1024
 
@@ -125,6 +126,10 @@ export const APP_LATEST_VERSION = `${process.env.APP_LATEST_VERSION ?? ''}`.trim
 export const APP_RELEASE_NOTES_URL = `${process.env.APP_RELEASE_NOTES_URL ?? ''}`.trim()
 export const APP_RELEASE_SHA = `${process.env.APP_RELEASE_SHA ?? ''}`.trim().slice(0, 64)
 export const APP_RELEASE_ID = `${process.env.APP_RELEASE_ID ?? ''}`.trim().slice(0, 120)
+export const APP_RELEASE_CHANNEL = process.env.APP_RELEASE_CHANNEL === 'beta' ? 'beta' : 'stable'
+export const APP_UPDATE_MANIFEST_URL = `${process.env.APP_UPDATE_MANIFEST_URL ?? ''}`.trim()
+export const APP_UPDATE_REQUEST_TIMEOUT_MS = readNumberEnv('APP_UPDATE_REQUEST_TIMEOUT_MS', 10000, { integer: true, min: 1000, max: 60000 })
+export const RELEASE_UPDATE_POLL_MS = readNumberEnv('RTS_RELEASE_UPDATE_POLL_MS', 15 * 60 * 1000, { integer: true, min: 60000, max: 24 * 60 * 60 * 1000 })
 export const OPEN_WEBHOOK_TIMEOUT_MS = readNumberEnv('OPEN_WEBHOOK_TIMEOUT_MS', 5000, { integer: true, min: 500, max: 60000 })
 export const OPEN_WEBHOOK_ALLOWED_HOSTS = (process.env.OPEN_WEBHOOK_ALLOWED_HOSTS ?? '')
   .split(',')

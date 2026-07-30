@@ -16,6 +16,7 @@ import { createAnalyticsCommands } from './domain/analytics.mjs'
 import { createAutomationCommands } from './domain/automation.mjs'
 import { createSmartViewsCommands } from './domain/smartviews.mjs'
 import { createVersionsCommands } from './domain/versions.mjs'
+import { createReleaseCommands } from './domain/releases.mjs'
 import {
   AUTOMATION_POLL_MS,
   CHANGE_EVENTS_ENABLED,
@@ -28,6 +29,7 @@ import {
   MAX_PERFORMANCE_METRICS_BODY_BYTES,
   MAX_ZIP_RESTORE_BYTES,
   PORT,
+  RELEASE_UPDATE_POLL_MS,
   SECURITY_HEADERS,
   WEBHOOK_DELIVERY_POLL_MS,
   distDir,
@@ -75,6 +77,7 @@ import { assertCurrentFrontendBuild } from './runtime/build-identity.mjs'
 import { lanUrls, readJsonBody, readRawBody, sendBinary, sendJson, serveStatic } from './runtime/http.mjs'
 import { recordPerformancePayload } from './runtime/performance.mjs'
 import { runAutomationSchedulerOnce } from './runtime/automation-scheduler.mjs'
+import { refreshReleaseCenterIfDue } from './runtime/release-center.mjs'
 import { createChangeEventBroker, requestChangeClientId } from './runtime/change-events.mjs'
 import { enqueueOpenWebhook, runWebhookDeliveryOnce } from './runtime/webhook-delivery.mjs'
 import { applyMemoryNotificationAction } from './runtime/memory-notifications.mjs'
@@ -137,6 +140,7 @@ const commands = mergeCommandDomains({
   automation: createAutomationCommands(commandContext),
   smartViews: createSmartViewsCommands(commandContext),
   versions: createVersionsCommands(commandContext),
+  releases: createReleaseCommands(commandContext),
 })
 const notifyingCommands = withChangeNotifications(commands, changeEvents)
 
@@ -421,9 +425,11 @@ async function runAutomationCycle() {
 runBackgroundTask('import-queue', runImportQueueCycle)
 runBackgroundTask('automation-scheduler', runAutomationCycle)
 runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce)
+runBackgroundTask('release-update-check', refreshReleaseCenterIfDue)
 const importQueueTimer = setInterval(() => runBackgroundTask('import-queue', runImportQueueCycle), IMPORT_QUEUE_POLL_MS)
 const automationTimer = setInterval(() => runBackgroundTask('automation-scheduler', runAutomationCycle), AUTOMATION_POLL_MS)
 const webhookDeliveryTimer = setInterval(() => runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce), WEBHOOK_DELIVERY_POLL_MS)
+const releaseUpdateTimer = setInterval(() => runBackgroundTask('release-update-check', refreshReleaseCenterIfDue), RELEASE_UPDATE_POLL_MS)
 const stagingCleanupTimer = setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
 let parentMonitorTimer = null
 let shuttingDown = false
@@ -434,6 +440,7 @@ function shutdown(reason, exitCode = 0) {
   clearInterval(importQueueTimer)
   clearInterval(automationTimer)
   clearInterval(webhookDeliveryTimer)
+  clearInterval(releaseUpdateTimer)
   clearInterval(stagingCleanupTimer)
   changeEvents.close()
   if (parentMonitorTimer) clearInterval(parentMonitorTimer)

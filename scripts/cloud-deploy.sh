@@ -11,7 +11,10 @@ COMPOSE_PROJECT="${COMPOSE_PROJECT:-app}"
 HEALTH_RETRIES="${HEALTH_RETRIES:-30}"
 CLEANUP_DOCKER_IMAGES="${CLEANUP_DOCKER_IMAGES:-1}"
 ROLLBACK_IMAGE_KEEP="${ROLLBACK_IMAGE_KEEP:-2}"
-BACKUP_BEFORE_DEPLOY="${BACKUP_BEFORE_DEPLOY:-0}"
+BACKUP_BEFORE_DEPLOY="${BACKUP_BEFORE_DEPLOY:-1}"
+AUTO_ROLLBACK="${AUTO_ROLLBACK:-1}"
+RELEASE_CHANNEL="${RELEASE_CHANNEL:-stable}"
+ADMIN_UPGRADE_NOT_BEFORE="${ADMIN_UPGRADE_NOT_BEFORE:-}"
 DEPLOY_BUILD_MODE="${DEPLOY_BUILD_MODE:-local}"
 LOCAL_IMAGE_PLATFORM="${LOCAL_IMAGE_PLATFORM:-linux/amd64}"
 REMOTE_DOCKER_BUILD="${REMOTE_DOCKER_BUILD:-0}"
@@ -54,6 +57,30 @@ fi
 if [[ "${BACKUP_BEFORE_DEPLOY}" != "0" && "${BACKUP_BEFORE_DEPLOY}" != "1" ]]; then
   echo "BACKUP_BEFORE_DEPLOY 只能是 0 或 1" >&2
   exit 1
+fi
+
+if [[ "${AUTO_ROLLBACK}" != "0" && "${AUTO_ROLLBACK}" != "1" ]]; then
+  echo "AUTO_ROLLBACK 只能是 0 或 1" >&2
+  exit 1
+fi
+
+if [[ "${RELEASE_CHANNEL}" != "stable" && "${RELEASE_CHANNEL}" != "beta" ]]; then
+  echo "RELEASE_CHANNEL 只能是 stable 或 beta" >&2
+  exit 1
+fi
+
+if [[ -n "${ADMIN_UPGRADE_NOT_BEFORE}" ]]; then
+  if node -e 'const value=Date.parse(process.argv[1]); if (!Number.isFinite(value)) process.exit(1); if (Date.now() < value) process.exit(2)' "${ADMIN_UPGRADE_NOT_BEFORE}"; then
+    :
+  else
+    status=$?
+    if [[ "${status}" == "2" ]]; then
+      echo "管理员延迟升级窗口尚未结束：${ADMIN_UPGRADE_NOT_BEFORE}" >&2
+    else
+      echo "ADMIN_UPGRADE_NOT_BEFORE 必须是有效 ISO 时间" >&2
+    fi
+    exit 1
+  fi
 fi
 
 if [[ "${DEPLOY_BUILD_MODE}" != "local" && "${DEPLOY_BUILD_MODE}" != "remote" ]]; then
@@ -124,6 +151,10 @@ rollback() {
   status=$?
   cleanup_local
   if [[ "${SWITCHED}" == "1" ]]; then
+    if [[ "${AUTO_ROLLBACK}" != "1" ]]; then
+      echo "部署失败；AUTO_ROLLBACK=0，已保留回滚点供人工处理：${ROLLBACK_DIR}" >&2
+      exit "${status}"
+    fi
     echo "部署失败，开始回滚：${ROLLBACK_DIR}" >&2
     set +e
     remote "set -e; ${REMOTE_COMPOSE} if [ ! -f '${ROLLBACK_DIR}/docker-compose.yml' ]; then echo '没有可用回滚点，跳过代码回滚' >&2; exit 0; fi; rsync -a --delete --exclude '.env' --exclude 'server-data/' '${ROLLBACK_DIR}/' '${APP_DIR}/'; cd '${APP_DIR}'; set -a; if [ -f .release.env ]; then . ./.release.env; fi; set +a; compose -p '${COMPOSE_PROJECT}' rm -sf app caddy; compose -p '${COMPOSE_PROJECT}' up -d --no-build app caddy"
@@ -236,7 +267,7 @@ echo "上传提交快照：${GIT_SHA}"
 COPYFILE_DISABLE=1 git -C "${PROJECT_DIR}" archive --format=tar "${GIT_SHA}" \
   | gzip -c \
   | remote "tar -xzf - -C '${STAGING_DIR}'"
-remote "set -e; printf '%s\n' 'APP_IMAGE=${APP_IMAGE}' 'APP_RELEASE_SHA=${GIT_SHA}' 'APP_RELEASE_ID=${RELEASE_ID}' > '${STAGING_DIR}/.release.env'"
+remote "set -e; printf '%s\n' 'APP_IMAGE=${APP_IMAGE}' 'APP_RELEASE_SHA=${GIT_SHA}' 'APP_RELEASE_ID=${RELEASE_ID}' 'APP_RELEASE_CHANNEL=${RELEASE_CHANNEL}' > '${STAGING_DIR}/.release.env'"
 
 echo "准备 staging 配置"
 remote "set -e; ${REMOTE_COMPOSE} if [ -f '${APP_DIR}/.env' ]; then cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; elif [ ! -f '${STAGING_DIR}/.env' ]; then echo '缺少 .env：首次部署请先在服务器 ${APP_DIR}/.env 放置生产配置' >&2; exit 1; fi; cd '${STAGING_DIR}'; set -a; . ./.release.env; set +a; compose -p '${COMPOSE_PROJECT}' config >/dev/null"
@@ -274,7 +305,7 @@ echo "校验并重启 Caddy"
 remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; set -a; . ./.release.env; set +a; compose -p '${COMPOSE_PROJECT}' run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null; compose -p '${COMPOSE_PROJECT}' rm -sf caddy; compose -p '${COMPOSE_PROJECT}' up -d --no-build caddy"
 
 echo "最终状态"
-remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; set -a; . ./.release.env; set +a; compose -p '${COMPOSE_PROJECT}' ps; printf '%s\t%s\t%s\t%s\n' '${RELEASE_ID}' '${GIT_SHA}' '${APP_IMAGE}' '${ROLLBACK_DIR}' >> '${REMOTE_ROOT}/release-history.log'"
+remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; set -a; . ./.release.env; set +a; compose -p '${COMPOSE_PROJECT}' ps; printf '%s\t%s\t%s\t%s\t%s\n' '${RELEASE_ID}' '${GIT_SHA}' '${APP_IMAGE}' '${ROLLBACK_DIR}' '${RELEASE_CHANNEL}' >> '${REMOTE_ROOT}/release-history.log'"
 cleanup_remote_images
 cleanup_local
 echo "部署完成：${RELEASE_ID}"

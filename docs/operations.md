@@ -201,7 +201,9 @@ npm run deploy:cloud
 - `CLOUD_USER`：SSH 用户，默认 `root`。
 - `CLOUD_SSH_KEY`：SSH key 路径，必须显式设置。
 - `REMOTE_ROOT`：服务器项目根目录，默认 `/opt/random-token-studio`。
-- `BACKUP_BEFORE_DEPLOY=1`：显式启用发布前完整备份；默认 `0`，日常发布只使用定时备份。
+- `BACKUP_BEFORE_DEPLOY=1`：默认启用发布前完整备份；仅在已有等价、已验证恢复点时显式设为 `0`。
+- `AUTO_ROLLBACK=1`：默认在发布健康检查失败后恢复上一代码和镜像回滚点。
+- `ADMIN_UPGRADE_NOT_BEFORE=<ISO 时间>`：在管理员维护窗口到达前阻止部署。
 - `CLEANUP_DOCKER_IMAGES=0`：跳过发布成功后的 Docker 镜像清理。
 - `ROLLBACK_IMAGE_KEEP`：发布成功后保留的 `app_app:rollback-*` 镜像数量，默认 `2`。
 - `DEPLOY_BUILD_MODE`：默认 `local`，必须在本机构建发布镜像并上传到服务器。

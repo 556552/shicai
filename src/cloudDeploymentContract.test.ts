@@ -25,8 +25,10 @@ describe('cloud deployment contract', () => {
   })
 
   it('keeps full backups scheduled and bounded by default', () => {
-    expect(deployScript).toContain('BACKUP_BEFORE_DEPLOY="${BACKUP_BEFORE_DEPLOY:-0}"')
+    expect(deployScript).toContain('BACKUP_BEFORE_DEPLOY="${BACKUP_BEFORE_DEPLOY:-1}"')
     expect(deployScript).toContain('if [[ "${BACKUP_BEFORE_DEPLOY}" == "1"')
+    expect(deployScript).toContain('AUTO_ROLLBACK="${AUTO_ROLLBACK:-1}"')
+    expect(deployScript).toContain('ADMIN_UPGRADE_NOT_BEFORE="${ADMIN_UPGRADE_NOT_BEFORE:-}"')
     expect(backupScript).toContain('BACKUP_KEEP_COUNT="${BACKUP_KEEP_COUNT:-14}"')
     expect(backupScript).toContain('cleanup_old_backups')
     expect(scheduledBackupScript).toContain('BACKUP_INTERVAL_DAYS="${BACKUP_INTERVAL_DAYS:-14}"')
