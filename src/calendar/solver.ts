@@ -3,6 +3,13 @@ import { calendarError } from './errors'
 import { calculateFourPillars, pillarsKey } from './pillars'
 import { validateBaziRuleProfile } from './rules'
 import {
+  formatTrueSolarInstant,
+  instantToTrueSolarCivil,
+  trueSolarCivilToInstant,
+  trueSolarCorrectionMinutes,
+  validateLongitude,
+} from './solarTime'
+import {
   NS_PER_SECOND,
   addCivilDays,
   civilToInstants,
@@ -22,6 +29,8 @@ import {
   BAZI_JIE_NAMES,
   MIDNIGHT_BAZI_RULE,
   STANDARD_BAZI_RULE,
+  TRUE_SOLAR_BAZI_RULE,
+  TRUE_SOLAR_MIDNIGHT_BAZI_RULE,
   type BaziCandidate,
   type BaziRuleProfile,
   type CalendarEngineResult,
@@ -103,9 +112,26 @@ function putBoundary(
   boundaries.set(key, boundary)
 }
 
-function localDatesAroundRange(range: InstantRange, zoneId: string, facts: CalendarFactProvider) {
-  const first = instantToCivil(range.start, zoneId, facts).date
-  const last = instantToCivil(range.end - 1n, zoneId, facts).date
+function basisCivil(
+  instant: EpochNanoseconds,
+  input: CalendarInput,
+  rule: BaziRuleProfile,
+  facts: CalendarFactProvider,
+) {
+  if (rule.timeBasis === 'true_solar_time') {
+    return instantToTrueSolarCivil(instant, validateLongitude(input.birthplace?.longitude ?? Number.NaN))
+  }
+  return instantToCivil(instant, input.zoneId, facts)
+}
+
+function localDatesAroundRange(
+  range: InstantRange,
+  input: CalendarInput,
+  rule: BaziRuleProfile,
+  facts: CalendarFactProvider,
+) {
+  const first = basisCivil(range.start, input, rule, facts).date
+  const last = basisCivil(range.end - 1n, input, rule, facts).date
   const dates = []
   for (let date = addCivilDays(first, -1); ; date = addCivilDays(date, 1)) {
     dates.push(date)
@@ -116,8 +142,21 @@ function localDatesAroundRange(range: InstantRange, zoneId: string, facts: Calen
   return dates
 }
 
+function basisBoundaryInstants(
+  date: CalendarInput['date'],
+  time: { hour: number; minute: number; second: number },
+  input: CalendarInput,
+  rule: BaziRuleProfile,
+  facts: CalendarFactProvider,
+) {
+  return rule.timeBasis === 'true_solar_time'
+    ? [trueSolarCivilToInstant(date, time, validateLongitude(input.birthplace?.longitude ?? Number.NaN))]
+    : civilToInstants(date, time, input.zoneId, facts)
+}
+
 function collectBoundaries(
   input: CalendarInput,
+  rule: BaziRuleProfile,
   ranges: InstantRange[],
   terms: SolarTermFact[],
   facts: CalendarFactProvider,
@@ -134,15 +173,16 @@ function collectBoundaries(
         putBoundary(boundaries, term.instant, 'SOLAR_TERM', term.name)
       }
     }
-    for (const date of localDatesAroundRange(range, input.zoneId, facts)) {
+    for (const date of localDatesAroundRange(range, input, rule, facts)) {
       const dayHour = 0
-      for (const instant of civilToInstants(date, { hour: dayHour, minute: 0, second: 0 }, input.zoneId, facts)) {
+      for (const instant of basisBoundaryInstants(date, { hour: dayHour, minute: 0, second: 0 }, input, rule, facts)) {
         if (instant >= range.start && instant <= range.end) putBoundary(boundaries, instant, 'DAY', '午夜换日')
       }
       for (let hour = 1; hour <= 23; hour += 2) {
-        for (const instant of civilToInstants(date, { hour, minute: 0, second: 0 }, input.zoneId, facts)) {
+        for (const instant of basisBoundaryInstants(date, { hour, minute: 0, second: 0 }, input, rule, facts)) {
           if (instant < range.start || instant > range.end) continue
-          putBoundary(boundaries, instant, 'HOUR', `${hour.toString().padStart(2, '0')}:00 时辰交界`)
+          const prefix = rule.timeBasis === 'true_solar_time' ? '真太阳时 ' : ''
+          putBoundary(boundaries, instant, 'HOUR', `${prefix}${hour.toString().padStart(2, '0')}:00 时辰交界`)
           if (hour === 23) putBoundary(boundaries, instant, 'DAY', '子初换日')
         }
       }
@@ -170,7 +210,11 @@ function calculateSegments(
       const end = points[index + 1]
       if (end <= start) continue
       const sample = start + (end - start) / 2n
-      segments.push({ start, end, pillars: calculateFourPillars(sample, input.zoneId, terms, rule, facts) })
+      segments.push({
+        start,
+        end,
+        pillars: calculateFourPillars(sample, input.zoneId, terms, rule, facts, input.birthplace?.longitude),
+      })
       if (segments.length > MAX_SEGMENTS) {
         throw calendarError('CANDIDATE_LIMIT_EXCEEDED', `候选分段超过安全上限 ${MAX_SEGMENTS}。`, {
           limit: MAX_SEGMENTS,
@@ -262,6 +306,9 @@ async function sha256(value: unknown) {
 }
 
 function alternateRule(rule: BaziRuleProfile) {
+  if (rule.timeBasis === 'true_solar_time') {
+    return rule.dayBoundary === 'zi_start_next_day' ? TRUE_SOLAR_MIDNIGHT_BAZI_RULE : TRUE_SOLAR_BAZI_RULE
+  }
   return rule.dayBoundary === 'zi_start_next_day' ? MIDNIGHT_BAZI_RULE : STANDARD_BAZI_RULE
 }
 
@@ -305,9 +352,12 @@ export async function calculateBazi(
   if (!timeZoneExists(input.zoneId, facts)) {
     throw calendarError('UNKNOWN_TIME_ZONE', `未知时区：${input.zoneId}`, { zoneId: input.zoneId })
   }
+  if (validatedRule.timeBasis === 'true_solar_time') {
+    validateLongitude(input.birthplace?.longitude ?? Number.NaN)
+  }
   const ranges = normalizeInputRanges(input, facts)
   const terms = loadSolarTerms(input.date.year, facts)
-  const boundaries = collectBoundaries(input, ranges, terms, facts)
+  const boundaries = collectBoundaries(input, validatedRule, ranges, terms, facts)
   const segments = calculateSegments(input, validatedRule, ranges, boundaries, terms, facts)
   if (!segments.length) throw calendarError('INVALID_TIME_RANGE', '输入范围没有可计算区间。')
   const candidates = candidatesFromSegments(segments, input.zoneId, facts)
@@ -323,6 +373,9 @@ export async function calculateBazi(
   }
   if ([...boundaries.values()].some((boundary) => boundary.types.has('SOLAR_TERM'))) {
     warnings.push('输入范围跨越节气边界，因此年柱或月柱存在多个候选。')
+  }
+  if (validatedRule.timeBasis === 'true_solar_time') {
+    warnings.push('时柱与换日已按出生地经度和均时差换算为真太阳时；节气仍按同一绝对时刻判定。')
   }
   const snapshot = loadDataVersion(facts)
   const traceBoundaries = [...boundaries.values()]
@@ -343,13 +396,37 @@ export async function calculateBazi(
       pillars: pillarsKey(segment.pillars),
     })),
   }
+  const trueSolarTime = validatedRule.timeBasis === 'true_solar_time'
+    ? {
+        longitude: input.birthplace!.longitude,
+        model: 'noaa_equation_of_time_v1' as const,
+        ranges: ranges.map((range) => ({
+          legalStart: formatZonedInstant(range.start, input.zoneId, facts),
+          legalEnd: formatZonedInstant(range.end, input.zoneId, facts),
+          solarStart: formatTrueSolarInstant(range.start, input.birthplace!.longitude),
+          solarEnd: formatTrueSolarInstant(range.end, input.birthplace!.longitude),
+          correctionMinutesAtStart: trueSolarCorrectionMinutes(
+            range.start,
+            input.zoneId,
+            input.birthplace!.longitude,
+            facts,
+          ),
+          correctionMinutesAtEnd: trueSolarCorrectionMinutes(
+            range.end,
+            input.zoneId,
+            input.birthplace!.longitude,
+            facts,
+          ),
+        })),
+      }
+    : undefined
   const certainty = certaintyForInput(input)
   const fingerprint = await sha256({
     version: 'calendar-fingerprint-v1',
     input,
     rule: validatedRule,
     dataVersion: snapshot,
-    result: { candidates, certainty, trace, warnings },
+    result: { candidates, certainty, trace, trueSolarTime, warnings },
   })
   return {
     input,
@@ -358,6 +435,7 @@ export async function calculateBazi(
     certainty,
     warnings,
     trace,
+    trueSolarTime,
     snapshot,
     fingerprint,
     createdAt: new Date().toISOString(),

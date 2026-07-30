@@ -1,16 +1,29 @@
 import { useMemo, useState } from 'react'
-import { Check, ChevronDown, Clock3, Copy, FileJson, FileText, Play, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Check, ChevronDown, Clock3, Copy, FileJson, FileText, MapPin, Play, RefreshCw, ShieldCheck } from 'lucide-react'
 import { downloadTextFileFromBrowser } from '../backend'
 import '../styles/apple-bazi.css'
+import {
+  deleteBaziArchive,
+  readBaziArchives,
+  saveBaziArchive,
+  type BaziArchive,
+} from '../calendar/archives'
+import {
+  birthplaceLabel,
+  searchBirthplaces,
+  type BirthplaceRecord,
+} from '../calendar/birthplaces'
 import { parseCivilDate, parseCivilTime } from '../calendar/civil'
+import { lunarToCivilDate } from '../calendar/lunar'
 import { describeBaziResult } from '../calendar/presentation'
+import { findBaziRuleProfile } from '../calendar/rules'
 import {
   CALENDAR_SUPPORTED_RANGE,
-  MIDNIGHT_BAZI_RULE,
-  STANDARD_BAZI_RULE,
   type BaziCandidate,
+  type BaziTimeBasis,
   type CalendarEngineResult,
   type CalendarInput,
+  type DayBoundaryStrategy,
   type FourPillars,
 } from '../calendar/types'
 import { writeCodeBlockClipboardText } from '../codeBlockUtils'
@@ -18,11 +31,12 @@ import { NativeButton } from '../ui/NativeButton'
 import { NativeSegmentedControl } from '../ui/NativeSegmentedControl'
 import { NativeSelectField } from '../ui/NativeSelectField'
 import { NativeTextField } from '../ui/NativeTextField'
+import { BaziArchivePanel } from './baziArchivePanel'
 import { WorkspacePageOverview } from './workspaceIdentity'
 
 type TimeMode = 'unknown' | 'observed' | 'range'
 type Resolution = 'hour' | 'minute' | 'second'
-type RuleId = 'standard' | 'midnight'
+type DateSystem = 'gregorian' | 'lunar'
 type PillarKey = keyof FourPillars
 
 const TIME_MODE_OPTIONS = [
@@ -31,16 +45,36 @@ const TIME_MODE_OPTIONS = [
   { value: 'range', label: '大致范围' },
 ] satisfies Array<{ value: TimeMode; label: string }>
 
-const RULE_OPTIONS = [
-  { value: 'standard', label: '子初换日', description: '23:00 起计入下一日' },
-  { value: 'midnight', label: '午夜换日', description: '00:00 起计入下一日' },
-] satisfies Array<{ value: RuleId; label: string; description: string }>
+const DATE_SYSTEM_OPTIONS = [
+  { value: 'gregorian', label: '公历' },
+  { value: 'lunar', label: '农历' },
+] satisfies Array<{ value: DateSystem; label: string }>
+
+const DAY_BOUNDARY_OPTIONS = [
+  { value: 'zi_start_next_day', label: '子初换日', description: '23:00 起计入下一日' },
+  { value: 'civil_midnight', label: '午夜换日', description: '00:00 起计入下一日' },
+] satisfies Array<{ value: DayBoundaryStrategy; label: string; description: string }>
+
+const TIME_BASIS_OPTIONS = [
+  { value: 'civil_time', label: '法定时间' },
+  { value: 'true_solar_time', label: '真太阳时' },
+] satisfies Array<{ value: BaziTimeBasis; label: string }>
 
 const RESOLUTION_OPTIONS = [
   { value: 'minute', label: '精确到分钟' },
   { value: 'hour', label: '精确到小时' },
   { value: 'second', label: '精确到秒' },
 ] satisfies Array<{ value: Resolution; label: string }>
+
+const LUNAR_MONTH_OPTIONS = [
+  '正月', '二月', '三月', '四月', '五月', '六月',
+  '七月', '八月', '九月', '十月', '冬月', '腊月',
+].map((label, index) => ({ value: String(index + 1), label }))
+
+const LUNAR_DAY_OPTIONS = Array.from({ length: 30 }, (_, index) => ({
+  value: String(index + 1),
+  label: `${index + 1} 日`,
+}))
 
 const FALLBACK_TIME_ZONES = [
   'Asia/Shanghai', 'Asia/Hong_Kong', 'Asia/Taipei', 'Asia/Tokyo',
@@ -153,9 +187,51 @@ function formStateSignature(values: Record<string, string>) {
   return JSON.stringify(values)
 }
 
+function formatInputDate(date: CalendarInput['date']) {
+  return `${date.year}-${String(date.month).padStart(2, '0')}-${String(date.day).padStart(2, '0')}`
+}
+
 function variablePillars(result: CalendarEngineResult) {
   const keys: PillarKey[] = ['year', 'month', 'day', 'hour']
   return new Set(keys.filter((key) => new Set(result.candidates.map((candidate) => candidate.pillars[key].text)).size > 1))
+}
+
+function BirthplaceSearch({
+  matches,
+  onQueryChange,
+  onSelect,
+  query,
+  selectedPlace,
+}: {
+  matches: BirthplaceRecord[]
+  onQueryChange: (value: string) => void
+  onSelect: (place: BirthplaceRecord) => void
+  query: string
+  selectedPlace: BirthplaceRecord | null
+}) {
+  const showMatches = Boolean(query.trim() && (!selectedPlace || query !== birthplaceLabel(selectedPlace)))
+  return (
+    <div className="bazi-place-search">
+      <NativeTextField
+        autoComplete="off"
+        leadingIcon={<MapPin size={15} />}
+        placeholder="搜索城市，例如：成都 / chengdu"
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+      />
+      {showMatches ? (
+        <div className="bazi-place-results" role="listbox" aria-label="出生地点搜索结果">
+          {matches.length ? matches.map((place) => (
+            <button key={place.id} role="option" type="button" onClick={() => onSelect(place)}>
+              <strong>{place.name}</strong>
+              <span>{place.adminArea} · {place.country}</span>
+              <small>{place.zoneId} · {place.longitude.toFixed(4)}°</small>
+            </button>
+          )) : <p>默认离线目录中没有匹配地点，可在下方直接填写经纬度与时区。</p>}
+        </div>
+      ) : null}
+    </div>
+  )
 }
 
 function CandidateTimeline({
@@ -229,14 +305,24 @@ function CandidateDetail({
 }
 
 export function BaziWorkspace() {
+  const [dateSystem, setDateSystem] = useState<DateSystem>('gregorian')
   const [date, setDate] = useState('')
+  const [lunarYear, setLunarYear] = useState('')
+  const [lunarMonth, setLunarMonth] = useState('1')
+  const [lunarDay, setLunarDay] = useState('1')
+  const [lunarLeapMonth, setLunarLeapMonth] = useState(false)
   const [timeMode, setTimeMode] = useState<TimeMode>('unknown')
   const [observedTime, setObservedTime] = useState('12:00')
   const [rangeStart, setRangeStart] = useState('09:00')
   const [rangeEnd, setRangeEnd] = useState('11:00')
   const [resolution, setResolution] = useState<Resolution>('minute')
+  const [placeQuery, setPlaceQuery] = useState('')
+  const [selectedPlace, setSelectedPlace] = useState<BirthplaceRecord | null>(null)
+  const [longitude, setLongitude] = useState('')
+  const [latitude, setLatitude] = useState('')
   const [zoneId, setZoneId] = useState('Asia/Shanghai')
-  const [ruleId, setRuleId] = useState<RuleId>('standard')
+  const [dayBoundary, setDayBoundary] = useState<DayBoundaryStrategy>('zi_start_next_day')
+  const [timeBasis, setTimeBasis] = useState<BaziTimeBasis>('civil_time')
   const [source, setSource] = useState('')
   const [note, setNote] = useState('')
   const [result, setResult] = useState<CalendarEngineResult | null>(null)
@@ -245,12 +331,38 @@ export function BaziWorkspace() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [calculating, setCalculating] = useState(false)
+  const [archiveName, setArchiveName] = useState('')
+  const [archives, setArchives] = useState<BaziArchive[]>(() => readBaziArchives())
+  const [comparisonIds, setComparisonIds] = useState<string[]>([])
   const zoneNames = useMemo(() => browserTimeZones(), [])
+  const placeMatches = useMemo(() => searchBirthplaces(placeQuery), [placeQuery])
+  const lunarPreview = useMemo(() => {
+    if (dateSystem !== 'lunar' || !lunarYear) return ''
+    try {
+      return formatInputDate(lunarToCivilDate({
+        year: Number(lunarYear),
+        month: Number(lunarMonth),
+        day: Number(lunarDay),
+        leapMonth: lunarLeapMonth,
+      }))
+    } catch {
+      return ''
+    }
+  }, [dateSystem, lunarDay, lunarLeapMonth, lunarMonth, lunarYear])
   const formSignature = useMemo(() => formStateSignature({
-    date, timeMode, observedTime, rangeStart, rangeEnd, resolution, zoneId, ruleId, source, note,
-  }), [date, note, observedTime, rangeEnd, rangeStart, resolution, ruleId, source, timeMode, zoneId])
+    dateSystem, date, lunarYear, lunarMonth, lunarDay, lunarLeapMonth: String(lunarLeapMonth),
+    timeMode, observedTime, rangeStart, rangeEnd, resolution, placeQuery, longitude, latitude,
+    zoneId, dayBoundary, timeBasis, source, note,
+  }), [
+    date, dateSystem, dayBoundary, latitude, longitude, lunarDay, lunarLeapMonth, lunarMonth,
+    lunarYear, note, observedTime, placeQuery, rangeEnd, rangeStart, resolution, source,
+    timeBasis, timeMode, zoneId,
+  ])
   const resultExplanation = useMemo(() => result ? describeBaziResult(result) : null, [result])
-  const currentZoneDescription = useMemo(() => timeZoneDescription(zoneId.trim(), date), [date, zoneId])
+  const currentZoneDescription = useMemo(
+    () => timeZoneDescription(zoneId.trim(), dateSystem === 'lunar' ? lunarPreview : date),
+    [date, dateSystem, lunarPreview, zoneId],
+  )
   const resultZoneDescription = useMemo(() => result ? timeZoneDescription(
     result.input.zoneId,
     `${result.input.date.year}-${String(result.input.date.month).padStart(2, '0')}-${String(result.input.date.day).padStart(2, '0')}`,
@@ -261,16 +373,34 @@ export function BaziWorkspace() {
   const timeBranchCount = result?.candidates.reduce((count, candidate) => count + candidate.intervals.length, 0) ?? 0
 
   function buildInput(): CalendarInput {
-    const civilDate = parseCivilDate(date)
+    const lunarInput = {
+      year: Number(lunarYear),
+      month: Number(lunarMonth),
+      day: Number(lunarDay),
+      leapMonth: lunarLeapMonth,
+    }
+    const civilDate = dateSystem === 'lunar' ? lunarToCivilDate(lunarInput) : parseCivilDate(date)
     const time = timeMode === 'unknown'
       ? { kind: 'unknown' } as const
       : timeMode === 'observed'
         ? { kind: 'observed', time: parseCivilTime(observedTime), resolution } as const
         : { kind: 'range', start: parseCivilTime(rangeStart), end: parseCivilTime(rangeEnd) } as const
+    const parsedLongitude = longitude.trim() ? Number(longitude) : Number.NaN
+    const parsedLatitude = latitude.trim() ? Number(latitude) : undefined
+    const birthplace = Number.isFinite(parsedLongitude) ? {
+      id: selectedPlace?.id,
+      name: selectedPlace?.name ?? (placeQuery.trim() || '自定义地点'),
+      country: selectedPlace?.country,
+      adminArea: selectedPlace?.adminArea,
+      latitude: Number.isFinite(parsedLatitude) ? parsedLatitude : undefined,
+      longitude: parsedLongitude,
+    } : undefined
     return {
       date: civilDate,
       time,
       zoneId: zoneId.trim(),
+      dateSource: dateSystem === 'lunar' ? { calendar: 'lunar', ...lunarInput } : { calendar: 'gregorian' },
+      birthplace,
       evidence: source.trim() || note.trim() ? { source: source.trim() || undefined, note: note.trim() || undefined } : undefined,
     }
   }
@@ -285,16 +415,132 @@ export function BaziWorkspace() {
       const { calculateBazi } = await loadCalendarEngine()
       const nextResult = await calculateBazi(
         input,
-        ruleId === 'standard' ? STANDARD_BAZI_RULE : MIDNIGHT_BAZI_RULE,
+        findBaziRuleProfile(dayBoundary, timeBasis),
       )
       setResult(nextResult)
       setCalculatedSignature(requestSignature)
       setSelectedCandidateIndex(0)
+      setArchiveName((current) => current || `${input.birthplace?.name ?? '命盘'} ${formatInputDate(input.date)}`)
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '排盘失败，请检查输入。')
     } finally {
       setCalculating(false)
     }
+  }
+
+  function updatePlaceQuery(value: string) {
+    setPlaceQuery(value)
+    if (!selectedPlace || value !== birthplaceLabel(selectedPlace)) setSelectedPlace(null)
+  }
+
+  function selectBirthplace(place: BirthplaceRecord) {
+    setSelectedPlace(place)
+    setPlaceQuery(birthplaceLabel(place))
+    setLongitude(String(place.longitude))
+    setLatitude(String(place.latitude))
+    setZoneId(place.zoneId)
+  }
+
+  function saveCurrentArchive() {
+    if (!result || isResultStale) return
+    try {
+      const next = saveBaziArchive(archiveName, result)
+      setArchives(next)
+      setNotice(`档案“${archiveName.trim()}”已保存在本机。`)
+    } catch (nextError) {
+      setNotice(nextError instanceof Error ? nextError.message : '档案保存失败。')
+    }
+  }
+
+  function openArchive(archive: BaziArchive) {
+    const input = archive.result.input
+    const lunarSource = input.dateSource?.calendar === 'lunar' ? input.dateSource : null
+    const nextDateSystem: DateSystem = lunarSource ? 'lunar' : 'gregorian'
+    const nextDate = formatInputDate(input.date)
+    const nextLunarYear = lunarSource ? String(lunarSource.year) : ''
+    const nextLunarMonth = lunarSource ? String(lunarSource.month) : '1'
+    const nextLunarDay = lunarSource ? String(lunarSource.day) : '1'
+    const nextLunarLeapMonth = lunarSource?.leapMonth ?? false
+    const nextTimeMode = input.time.kind
+    const formatTime = (time: { hour: number; minute: number; second: number }) =>
+      `${String(time.hour).padStart(2, '0')}:${String(time.minute).padStart(2, '0')}${time.second ? `:${String(time.second).padStart(2, '0')}` : ''}`
+    const nextObservedTime = input.time.kind === 'observed' ? formatTime(input.time.time) : observedTime
+    const nextRangeStart = input.time.kind === 'range' ? formatTime(input.time.start) : rangeStart
+    const nextRangeEnd = input.time.kind === 'range' ? formatTime(input.time.end) : rangeEnd
+    const nextResolution = input.time.kind === 'observed' ? input.time.resolution : resolution
+    const nextPlace = input.birthplace?.id
+      ? searchBirthplaces(input.birthplace.name).find((place) => place.id === input.birthplace?.id) ?? null
+      : null
+    const nextPlaceQuery = nextPlace ? birthplaceLabel(nextPlace) : input.birthplace?.name ?? ''
+    const nextLongitude = input.birthplace ? String(input.birthplace.longitude) : ''
+    const nextLatitude = input.birthplace?.latitude === undefined ? '' : String(input.birthplace.latitude)
+    const nextSource = input.evidence?.source ?? ''
+    const nextNote = input.evidence?.note ?? ''
+    const signature = formStateSignature({
+      dateSystem: nextDateSystem,
+      date: nextDate,
+      lunarYear: nextLunarYear,
+      lunarMonth: nextLunarMonth,
+      lunarDay: nextLunarDay,
+      lunarLeapMonth: String(nextLunarLeapMonth),
+      timeMode: nextTimeMode,
+      observedTime: nextObservedTime,
+      rangeStart: nextRangeStart,
+      rangeEnd: nextRangeEnd,
+      resolution: nextResolution,
+      placeQuery: nextPlaceQuery,
+      longitude: nextLongitude,
+      latitude: nextLatitude,
+      zoneId: input.zoneId,
+      dayBoundary: archive.result.rule.dayBoundary,
+      timeBasis: archive.result.rule.timeBasis,
+      source: nextSource,
+      note: nextNote,
+    })
+    setDateSystem(nextDateSystem)
+    setDate(nextDate)
+    setLunarYear(nextLunarYear)
+    setLunarMonth(nextLunarMonth)
+    setLunarDay(nextLunarDay)
+    setLunarLeapMonth(nextLunarLeapMonth)
+    setTimeMode(nextTimeMode)
+    setObservedTime(nextObservedTime)
+    setRangeStart(nextRangeStart)
+    setRangeEnd(nextRangeEnd)
+    setResolution(nextResolution)
+    setPlaceQuery(nextPlaceQuery)
+    setSelectedPlace(nextPlace)
+    setLongitude(nextLongitude)
+    setLatitude(nextLatitude)
+    setZoneId(input.zoneId)
+    setDayBoundary(archive.result.rule.dayBoundary)
+    setTimeBasis(archive.result.rule.timeBasis)
+    setSource(nextSource)
+    setNote(nextNote)
+    setResult(archive.result)
+    setCalculatedSignature(signature)
+    setSelectedCandidateIndex(0)
+    setArchiveName(archive.name)
+    setError('')
+    setNotice(`已打开档案“${archive.name}”。`)
+  }
+
+  function removeArchive(id: string) {
+    const archive = archives.find((item) => item.id === id)
+    if (!archive || !window.confirm(`确定删除本机档案“${archive.name}”吗？`)) return
+    try {
+      setArchives(deleteBaziArchive(id))
+      setComparisonIds((current) => current.filter((value) => value !== id))
+      setNotice(`档案“${archive.name}”已删除。`)
+    } catch (nextError) {
+      setNotice(nextError instanceof Error ? nextError.message : '档案删除失败。')
+    }
+  }
+
+  function toggleArchiveComparison(id: string) {
+    setComparisonIds((current) => current.includes(id)
+      ? current.filter((value) => value !== id)
+      : current.length < 4 ? [...current, id] : current)
   }
 
   async function copyResult() {
@@ -326,12 +572,12 @@ export function BaziWorkspace() {
   const summaryItems = result ? [
     { label: '候选四柱', value: `${result.candidates.length} 组`, tone: result.candidates.length === 1 ? 'success' as const : 'info' as const },
     { label: '时间精度', value: inputPrecisionLabel(result) },
-    { label: '真实时刻', value: `${timeBranchCount} 个` },
+    { label: '时间基准', value: result.rule.timeBasis === 'true_solar_time' ? '真太阳时' : '法定时间' },
     { label: '换日规则', value: result.rule.label },
   ] : [
-    { label: '输入历法', value: '公历' },
+    { label: '输入历法', value: dateSystem === 'lunar' ? '农历' : '公历' },
     { label: '历法范围', value: `${CALENDAR_SUPPORTED_RANGE.minYear}—${CALENDAR_SUPPORTED_RANGE.maxYear}` },
-    { label: '时间基准', value: '出生地法定时间' },
+    { label: '时间基准', value: timeBasis === 'true_solar_time' ? '真太阳时' : '出生地法定时间' },
     { label: '隐私', value: '仅本机计算' },
   ]
 
@@ -347,8 +593,8 @@ export function BaziWorkspace() {
       <WorkspacePageOverview
         module="bazi"
         eyebrow="历法工具"
-        title="生辰候选排盘"
-        description="不知道具体时辰时，按真实时间边界保留所有可能命盘。"
+        title="生辰候选排盘 V2"
+        description="支持农历、出生地点与真太阳时；命盘档案独立于素材和生成主线。"
         actions={result ? (
           <div className="bazi-header-actions">
             <NativeButton disabled={isResultStale} variant="secondary" leadingIcon={<Copy size={15} />} onClick={() => void copyResult()}>复制</NativeButton>
@@ -373,9 +619,13 @@ export function BaziWorkspace() {
         >
           <div className="bazi-section-heading">
             <h2>出生信息</h2>
-            <small>按出生地当时施行的法定时间解释</small>
+            <small>农历会先转换为公历日期，再进入同一套可复核计算</small>
           </div>
-          <div className="bazi-form-grid">
+          <div className="bazi-field-group">
+            <span className="bazi-field-label">输入历法</span>
+            <NativeSegmentedControl label="输入历法" options={DATE_SYSTEM_OPTIONS} value={dateSystem} onChange={setDateSystem} />
+          </div>
+          {dateSystem === 'gregorian' ? (
             <label className="bazi-field">
               <span>公历出生日期</span>
               <NativeTextField
@@ -385,6 +635,70 @@ export function BaziWorkspace() {
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
                 required
+              />
+            </label>
+          ) : (
+            <div className="bazi-lunar-fields">
+              <label className="bazi-field">
+                <span>农历年份</span>
+                <NativeTextField
+                  inputMode="numeric"
+                  max={CALENDAR_SUPPORTED_RANGE.maxYear}
+                  min={CALENDAR_SUPPORTED_RANGE.minYear - 1}
+                  placeholder="例如 1990"
+                  type="number"
+                  value={lunarYear}
+                  onChange={(event) => setLunarYear(event.target.value)}
+                  required
+                />
+              </label>
+              <NativeSelectField label="农历月份" options={LUNAR_MONTH_OPTIONS} value={lunarMonth} onChange={setLunarMonth} />
+              <NativeSelectField label="农历日期" options={LUNAR_DAY_OPTIONS} value={lunarDay} onChange={setLunarDay} />
+              <label className="bazi-leap-toggle">
+                <NativeTextField type="checkbox" checked={lunarLeapMonth} onChange={(event) => setLunarLeapMonth(event.target.checked)} />
+                <span>这是闰月</span>
+              </label>
+              <small className="bazi-range-helper">
+                {lunarPreview ? `对应公历 ${lunarPreview}` : lunarYear ? '请检查日期；所选年份可能没有该闰月。' : '请输入农历年份。'}
+              </small>
+            </div>
+          )}
+
+          <div className="bazi-section-heading bazi-place-heading">
+            <h2>出生地点</h2>
+            <small>选择地点会自动带出时区与经纬度，也支持手动配置</small>
+          </div>
+          <BirthplaceSearch
+            matches={placeMatches}
+            onQueryChange={updatePlaceQuery}
+            onSelect={selectBirthplace}
+            query={placeQuery}
+            selectedPlace={selectedPlace}
+          />
+          <div className="bazi-form-grid bazi-location-fields">
+            <label className="bazi-field">
+              <span>经度</span>
+              <NativeTextField
+                max={180}
+                min={-180}
+                placeholder="例如 104.0668"
+                step="any"
+                type="number"
+                value={longitude}
+                onChange={(event) => { setLongitude(event.target.value); setSelectedPlace(null) }}
+                required={timeBasis === 'true_solar_time'}
+              />
+            </label>
+            <label className="bazi-field">
+              <span>纬度（存档信息）</span>
+              <NativeTextField
+                max={90}
+                min={-90}
+                placeholder="例如 30.5728"
+                step="any"
+                type="number"
+                value={latitude}
+                onChange={(event) => { setLatitude(event.target.value); setSelectedPlace(null) }}
               />
             </label>
             <label className="bazi-field bazi-zone-field">
@@ -432,12 +746,23 @@ export function BaziWorkspace() {
           ) : null}
 
           <details className="bazi-advanced">
-            <summary><ChevronDown size={15} /><span>专业规则</span><small>{RULE_OPTIONS.find((option) => option.value === ruleId)?.label}</small></summary>
+            <summary>
+              <ChevronDown size={15} />
+              <span>专业规则</span>
+              <small>{timeBasis === 'true_solar_time' ? '真太阳时' : '法定时间'} · {DAY_BOUNDARY_OPTIONS.find((option) => option.value === dayBoundary)?.label}</small>
+            </summary>
             <div className="bazi-advanced-content">
-              <span className="bazi-field-label">换日口径</span>
-              <NativeSegmentedControl label="换日规则" options={RULE_OPTIONS} value={ruleId} onChange={setRuleId} />
+              <span className="bazi-field-label">时间基准</span>
+              <NativeSegmentedControl label="时间基准" options={TIME_BASIS_OPTIONS} value={timeBasis} onChange={setTimeBasis} />
               <small className="bazi-helper">
-                {RULE_OPTIONS.find((option) => option.value === ruleId)?.description}；固定采用立春换年、十二节换月，边界归属下一时段。
+                {timeBasis === 'true_solar_time'
+                  ? '使用地点经度与均时差修正时柱和换日；经度为必填项。'
+                  : '按出生地当时施行的法定时间计算，兼容 V1 结果。'}
+              </small>
+              <span className="bazi-field-label">换日口径</span>
+              <NativeSegmentedControl label="换日规则" options={DAY_BOUNDARY_OPTIONS} value={dayBoundary} onChange={setDayBoundary} />
+              <small className="bazi-helper">
+                {DAY_BOUNDARY_OPTIONS.find((option) => option.value === dayBoundary)?.description}；固定采用立春换年、十二节换月，边界归属下一时段。
               </small>
             </div>
           </details>
@@ -505,6 +830,24 @@ export function BaziWorkspace() {
               />
             ) : null}
 
+            {result.trueSolarTime ? (
+              <div className="bazi-solar-time-card">
+                <div>
+                  <strong>真太阳时换算</strong>
+                  <span>经度 {result.trueSolarTime.longitude.toFixed(4)}° · NOAA 均时差模型</span>
+                </div>
+                {result.trueSolarTime.ranges.map((range, index) => (
+                  <p key={`${range.legalStart}-${index}`}>
+                    <span>{range.solarStart} — {range.solarEnd}</span>
+                    <small>
+                      相对法定时间修正 {range.correctionMinutesAtStart >= 0 ? '+' : ''}
+                      {range.correctionMinutesAtStart.toFixed(1)} 分钟
+                    </small>
+                  </p>
+                ))}
+              </div>
+            ) : null}
+
             {resultExplanation ? (
               <details className="bazi-explanation">
                 <summary><ChevronDown size={15} /><span>{result.candidates.length > 1 ? `为什么有 ${result.candidates.length} 组候选？` : '这组结果如何得出？'}</span></summary>
@@ -554,6 +897,17 @@ export function BaziWorkspace() {
           </section>
         )}
       </div>
+      <BaziArchivePanel
+        archiveName={archiveName}
+        archives={archives}
+        canSave={Boolean(result && !isResultStale)}
+        comparisonIds={comparisonIds}
+        onArchiveNameChange={setArchiveName}
+        onDelete={removeArchive}
+        onOpen={openArchive}
+        onSave={saveCurrentArchive}
+        onToggleComparison={toggleArchiveComparison}
+      />
     </section>
   )
 }

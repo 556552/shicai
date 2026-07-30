@@ -24,15 +24,35 @@ export type CalendarEvidence = {
   note?: string
 }
 
+export type CalendarDateSource =
+  | { calendar: 'gregorian' }
+  | { calendar: 'lunar'; year: number; month: number; day: number; leapMonth: boolean }
+
+export type Birthplace = {
+  id?: string
+  name: string
+  country?: string
+  adminArea?: string
+  latitude?: number
+  longitude: number
+}
+
 export type CalendarInput = {
   date: CivilDate
   time: CalendarTimeInput
   zoneId: string
+  dateSource?: CalendarDateSource
+  birthplace?: Birthplace
   evidence?: CalendarEvidence
 }
 
 export type DayBoundaryStrategy = 'zi_start_next_day' | 'civil_midnight'
-export type BaziRuleProfileId = 'standard_bazi_v1' | 'midnight_day_v1'
+export type BaziTimeBasis = 'civil_time' | 'true_solar_time'
+export type BaziRuleProfileId =
+  | 'standard_bazi_v1'
+  | 'midnight_day_v1'
+  | 'true_solar_bazi_v1'
+  | 'true_solar_midnight_v1'
 
 export type BaziRuleProfile = {
   id: BaziRuleProfileId
@@ -41,7 +61,7 @@ export type BaziRuleProfile = {
   boundaryPolicy: 'half_open_next'
   yearBoundary: 'li_chun'
   monthBoundary: 'jie'
-  timeBasis: 'civil_time'
+  timeBasis: BaziTimeBasis
 }
 
 export const STANDARD_BAZI_RULE: BaziRuleProfile = Object.freeze({
@@ -62,6 +82,26 @@ export const MIDNIGHT_BAZI_RULE: BaziRuleProfile = Object.freeze({
   yearBoundary: 'li_chun',
   monthBoundary: 'jie',
   timeBasis: 'civil_time',
+})
+
+export const TRUE_SOLAR_BAZI_RULE: BaziRuleProfile = Object.freeze({
+  id: 'true_solar_bazi_v1',
+  label: '真太阳时 · 子初换日',
+  dayBoundary: 'zi_start_next_day',
+  boundaryPolicy: 'half_open_next',
+  yearBoundary: 'li_chun',
+  monthBoundary: 'jie',
+  timeBasis: 'true_solar_time',
+})
+
+export const TRUE_SOLAR_MIDNIGHT_BAZI_RULE: BaziRuleProfile = Object.freeze({
+  id: 'true_solar_midnight_v1',
+  label: '真太阳时 · 午夜换日',
+  dayBoundary: 'civil_midnight',
+  boundaryPolicy: 'half_open_next',
+  yearBoundary: 'li_chun',
+  monthBoundary: 'jie',
+  timeBasis: 'true_solar_time',
 })
 
 export type Pillar = {
@@ -162,6 +202,19 @@ export type EvidenceAssessment = {
   confidence: 'high' | 'medium' | 'low'
 }
 
+export type TrueSolarTimeTrace = {
+  longitude: number
+  model: 'noaa_equation_of_time_v1'
+  ranges: Array<{
+    legalStart: string
+    legalEnd: string
+    solarStart: string
+    solarEnd: string
+    correctionMinutesAtStart: number
+    correctionMinutesAtEnd: number
+  }>
+}
+
 export type CalendarEngineResult = {
   input: CalendarInput
   rule: BaziRuleProfile
@@ -169,6 +222,7 @@ export type CalendarEngineResult = {
   certainty: EvidenceAssessment
   warnings: string[]
   trace: CalculationTrace
+  trueSolarTime?: TrueSolarTimeTrace
   snapshot: EngineSnapshot
   fingerprint: string
   createdAt: string

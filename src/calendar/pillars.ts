@@ -1,5 +1,6 @@
 import { DEFAULT_CALENDAR_FACT_PROVIDER } from './facts'
 import { calendarError } from './errors'
+import { instantToTrueSolarCivil, validateLongitude } from './solarTime'
 import { addCivilDays, civilDateToEpochDay, instantToCivil } from './time'
 import type { BaziRuleProfile, CalendarFactProvider, EpochNanoseconds, FourPillars, Pillar, SolarTermFact } from './types'
 
@@ -47,8 +48,11 @@ export function calculateFourPillars(
   terms: SolarTermFact[],
   rule: BaziRuleProfile,
   facts: CalendarFactProvider = DEFAULT_CALENDAR_FACT_PROVIDER,
+  longitude?: number,
 ): FourPillars {
-  const local = instantToCivil(instant, zoneId, facts)
+  const local = rule.timeBasis === 'true_solar_time'
+    ? instantToTrueSolarCivil(instant, validateLongitude(longitude ?? Number.NaN))
+    : instantToCivil(instant, zoneId, facts)
   const liChun = latestTerm(instant, terms, (term) => term.name === '立春')
   const yearCycle = modulo(liChun.solarYear - 1984, 60)
   const year = pillar(yearCycle % 10, yearCycle % 12, yearCycle)

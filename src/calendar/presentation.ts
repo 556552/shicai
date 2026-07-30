@@ -41,9 +41,13 @@ export function describeBaziResult(result: CalendarEngineResult): BaziResultExpl
       ? '出生时间与时区事实明确，当前计算可信度高。'
       : '历法计算本身确定；可信度受出生时间精度限制，候选已完整保留。'
 
-  const ruleHandling = result.rule.dayBoundary === 'zi_start_next_day'
+  const boundaryHandling = result.rule.dayBoundary === 'zi_start_next_day'
     ? '当前采用子初换日：23:00 起使用下一日的日柱与有效日干。'
     : '当前采用午夜换日：00:00 起使用下一日的日柱与有效日干。'
+  const timeBasisHandling = result.rule.timeBasis === 'true_solar_time'
+    ? '时柱与换日先按出生地经度和均时差换算为真太阳时。'
+    : '时柱与换日按出生地当时施行的法定时间判定。'
+  const ruleHandling = `${timeBasisHandling}${boundaryHandling}`
 
   return { timeHandling, candidateReason, confidence, ruleHandling }
 }
