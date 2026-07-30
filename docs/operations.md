@@ -100,6 +100,11 @@ npm run check:structure
 - `DOCUMENT_IMPORT_RANGE_CHUNK_BYTES`：PDF 按需分段读取块大小，默认 16 MiB，有效范围 64 KiB–16 MiB；低内存设备可主动调低。
 - `RTS_IMPORT_QUEUE_BATCH_LIMIT` / `RTS_IMPORT_QUEUE_BATCH_MAX_BYTES`：后台导入单批条数与暂存图片字节上限，默认 80 条 / 48 MiB，任一上限达到即提交当前批次。
 - `RTS_IMPORT_QUEUE_HEARTBEAT_MS` / `RTS_IMPORT_QUEUE_MAX_RETRIES` / `RTS_IMPORT_QUEUE_RETRY_BASE_MS` / `RTS_IMPORT_QUEUE_RETRY_MAX_MS`：导入任务心跳与瞬时故障指数退避参数，默认 10 秒、5 次、5 秒、10 分钟。
+- `RTS_AUTOMATION_POLL_MS` / `RTS_AUTOMATION_STALE_MS`：持久化自动化调度器的轮询间隔和执行租约超时，默认 5 秒 / 15 分钟。
+- `RTS_AUTOMATION_RETRY_BASE_MS` / `RTS_AUTOMATION_RETRY_MAX_MS` / `RTS_AUTOMATION_RUN_HISTORY_DAYS`：自动化失败指数退避和运行流水保留策略，默认 1 分钟起、最长 1 小时、流水保留 90 天；单任务最大重试次数在自动化中心配置。
+- `AUTOMATION_BACKUP_DIR`：自动化中心生成的完整 ZIP 备份目录，默认 `server-data/automation-backups`，保留份数由任务配置控制。
+- `AUTOMATION_IMPORT_ALLOWED_ROOTS`：目录自动导入允许读取的根目录，多个目录用逗号分隔，默认只允许 `server-data/automation-inbox`；任务配置的目录必须位于其中。
+- `RTS_AUTOMATION_IMPORT_MAX_FILES` / `RTS_AUTOMATION_IMPORT_MAX_FILE_BYTES`：单轮目录自动导入的文件数和单文件字节上限，默认 50 个 / 200000 字节。
 - `MAX_ZIP_RESTORE_ENTRIES` / `MAX_ZIP_ENTRY_BYTES` / `MAX_ZIP_MANIFEST_BYTES`：ZIP 恢复的文件数量、单文件和 manifest 大小限制。
 - `OPEN_WEBHOOK_TIMEOUT_MS` / `OPEN_WEBHOOK_ALLOWED_HOSTS`：开放能力 webhook 的发送超时和可选主机允许列表。
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
@@ -238,8 +243,9 @@ docker image prune -f
 - `30 material_rich_content_display`：将旧素材库的显示配置升级到富文本版本；保留素材原文不变，并把旧的 3 万字符默认值迁移到 50 万字符。
 - `31 material_category_hierarchy`：素材库大类升级为任意层级分类树；保留原分类为根节点，并允许不同父分类下使用同名子分类。
 - `32 restore_sqlite_inline_indexes`：为 SQLite 形态补回曾被建表翻译剥除的全部内联 KEY 索引（约 50 个，实测关键查询 137 倍差距），并删除三个只有写放大没有查询收益的伪全文 B-tree 索引；MySQL 端索引已随建表存在，本迁移幂等登记版本。
+- `33 persistent_automation_scheduler`：在服务端持久化自动化任务、执行租约、重试状态和运行流水；该后台运行时表不由 Tauri 原生命令直接访问。
 
-后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应在 `server/runtime/schema.mjs` 和 `src-tauri/src/lib.rs` 同时追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。两端都会校验已有记录的版本、名称与指纹，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会校验浏览器服务与 Tauri 后端的三项元数据一致。
+后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；两端共用的数据结构应同步追加迁移，服务端独有的后台运行时表只追加到 `server/runtime/schema.mjs`。迁移必须可重复执行或在失败后安全重试，`npm run check:backend-parity` 会校验既有共享迁移保持一致。
 
 ## 部署后验证
 

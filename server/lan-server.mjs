@@ -12,7 +12,9 @@ import { createTagsCommands } from './domain/tags.mjs'
 import { createMemoryCommands } from './domain/memory.mjs'
 import { createBackupCommands } from './domain/backup.mjs'
 import { createAnalyticsCommands } from './domain/analytics.mjs'
+import { createAutomationCommands } from './domain/automation.mjs'
 import {
+  AUTOMATION_POLL_MS,
   HOST,
   IMPORT_QUEUE_POLL_MS,
   MAX_PERFORMANCE_METRICS_BODY_BYTES,
@@ -64,6 +66,7 @@ import { assertCurrentFrontendBuild } from './runtime/build-identity.mjs'
 import { lanUrls, readJsonBody, readRawBody, sendBinary, sendJson, serveStatic } from './runtime/http.mjs'
 import { notifyOpenWebhook } from './runtime/open-capabilities.mjs'
 import { recordPerformancePayload } from './runtime/performance.mjs'
+import { runAutomationSchedulerOnce } from './runtime/automation-scheduler.mjs'
 
 function mergeCommandDomains(domains) {
   const merged = {}
@@ -103,6 +106,7 @@ const commands = mergeCommandDomains({
   memory: createMemoryCommands(commandContext),
   backup: createBackupCommands(commandContext),
   analytics: createAnalyticsCommands(commandContext),
+  automation: createAutomationCommands(commandContext),
 })
 
 const server = http.createServer(async (req, res) => {
@@ -322,7 +326,17 @@ if (resetGeneratedAccess) {
 runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging)
 runBackgroundTask('import-repair', repairMissingImportMaterialAssetsOnce)
 runBackgroundTask('import-queue', () => runImportQueueOnce(commands))
+runBackgroundTask('automation-scheduler', () => runAutomationSchedulerOnce(commands, {
+  createBackupZip,
+  withConfiguredConn,
+  writeBackupStatus,
+}))
 setInterval(() => runBackgroundTask('import-queue', () => runImportQueueOnce(commands)), IMPORT_QUEUE_POLL_MS)
+setInterval(() => runBackgroundTask('automation-scheduler', () => runAutomationSchedulerOnce(commands, {
+  createBackupZip,
+  withConfiguredConn,
+  writeBackupStatus,
+})), AUTOMATION_POLL_MS)
 setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
 
 server.listen(PORT, HOST, () => {

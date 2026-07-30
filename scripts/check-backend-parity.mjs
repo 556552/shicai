@@ -29,6 +29,7 @@ const serverRuntimeFiles = [
   'server/runtime/operation-journal.mjs',
   'server/runtime/open-capabilities.mjs',
   'server/runtime/http.mjs',
+  'server/runtime/automation-scheduler.mjs',
 ]
 const serverRuntimeSources = await Promise.all(serverRuntimeFiles.map(async (file) => ({
   file,
@@ -51,6 +52,7 @@ const serverDomainFiles = [
   'server/domain/memory.mjs',
   'server/domain/backup.mjs',
   'server/domain/analytics.mjs',
+  'server/domain/automation.mjs',
 ]
 const serverDomainLayerFiles = serverDomainFiles.map((file) => file.replace(/\.mjs$/, '.repository.mjs'))
 const serverDomainSources = await Promise.all(serverDomainFiles.map(async (file) => ({
@@ -221,6 +223,7 @@ for (const path of [
   'server/runtime/ops.mjs',
   'server/runtime/backup-zip.mjs',
   'server/runtime/http.mjs',
+  'server/runtime/automation-scheduler.mjs',
   'server/media/**',
   'server/media/assets.mjs',
   'server/media/backgrounds.mjs',
@@ -295,6 +298,7 @@ const commandDomainFactories = new Map([
   ['server/domain/memory.mjs', 'createMemoryCommands'],
   ['server/domain/backup.mjs', 'createBackupCommands'],
   ['server/domain/analytics.mjs', 'createAnalyticsCommands'],
+  ['server/domain/automation.mjs', 'createAutomationCommands'],
 ])
 const serverCommandNames = []
 const serverCommandDomainNames = []
@@ -497,6 +501,10 @@ const browserOnly = new Set([
   'load_quote_page',
   'pick_quote_spotlight',
   'save_quote_spotlight_preference',
+  'load_automation_state',
+  'save_automation_state',
+  'update_automation_task',
+  'run_automation_task',
 ])
 // Infrastructure status carries the ephemeral sidecar credential and must never enter the shared domain protocol.
 const tauriOnly = new Set(['import_text_file', 'export_text_file', 'local_service_status'])
@@ -708,9 +716,12 @@ const tauriMigrations = tauriMigrationVersions.map((migration, index) => ({
   ...migration,
   fingerprint: tauriMigrationFingerprints[index] ?? '',
 }))
+const sharedMigrationVersions = new Set(tauriMigrations.map((migration) => migration.version))
 assertSameList(
-  '数据库迁移版本',
-  serverMigrations.map((migration) => `${migration.version}:${migration.name}:${migration.fingerprint}`),
+  '数据库共享迁移版本',
+  serverMigrations
+    .filter((migration) => sharedMigrationVersions.has(migration.version))
+    .map((migration) => `${migration.version}:${migration.name}:${migration.fingerprint}`),
   tauriMigrations.map((migration) => `${migration.version}:${migration.name}:${migration.fingerprint}`),
 )
 for (const migration of serverMigrations) {

@@ -7,7 +7,18 @@ export type AutomationTaskKind =
   | 'directory_import'
   | 'post_import_rules'
 
-export type AutomationTaskStatus = 'idle' | 'running' | 'success' | 'error'
+export type AutomationTaskStatus = 'idle' | 'queued' | 'running' | 'retrying' | 'success' | 'error'
+
+export type AutomationRunRecord = {
+  id: number
+  taskKind: AutomationTaskKind
+  triggerSource: 'scheduled' | 'manual' | 'event' | 'retry'
+  attempt: number
+  status: 'running' | 'success' | 'error'
+  startedAt: string | null
+  completedAt: string | null
+  message: string
+}
 
 export type AutomationTaskConfig = {
   kind: AutomationTaskKind
@@ -17,12 +28,23 @@ export type AutomationTaskConfig = {
   lastRunAt: string | null
   lastStatus: AutomationTaskStatus
   lastMessage: string
+  retryCount: number
+  maxRetries: number
+  nextRetryAt: string | null
+  recentRuns: AutomationRunRecord[]
   historyRetentionDays?: number
   directoryPath?: string
   directoryTargetGroupId?: number | null
+  generationCount?: number
+  generationTargetGroupId?: number | null
+  generationAllowRepeat?: boolean
+  backupRetentionCount?: number
 }
 
-export type AutomationTaskPatch = Partial<Omit<AutomationTaskConfig, 'kind'>>
+export type AutomationTaskPatch = Partial<Omit<
+  AutomationTaskConfig,
+  'kind' | 'lastRunAt' | 'lastStatus' | 'lastMessage' | 'retryCount' | 'nextRetryAt' | 'recentRuns'
+>>
 
 export type AutomationTaskMeta = {
   title: string
@@ -49,12 +71,12 @@ export const AUTOMATION_TASK_ORDER: AutomationTaskKind[] = [
 export const AUTOMATION_TASK_META: Record<AutomationTaskKind, AutomationTaskMeta> = {
   generate: {
     title: '定时生成结果',
-    description: '按当前生成规则自动抽取并写入历史。',
+    description: '由服务端按指定素材库和数量自动抽取并写入历史。',
     runLabel: '生成一次',
   },
   backup: {
     title: '定时备份',
-    description: '按当前运行模式导出完整数据备份。',
+    description: '由服务端生成完整 ZIP 备份并按保留份数自动清理。',
     runLabel: '备份一次',
   },
   history_cleanup: {
@@ -69,12 +91,12 @@ export const AUTOMATION_TASK_META: Record<AutomationTaskKind, AutomationTaskMeta
   },
   memory_reminder: {
     title: '定时复习提醒增强',
-    description: '按间隔检查到期复习并切换到复习入口。',
+    description: '由服务端按间隔检查到期复习并记录检查结果。',
     runLabel: '检查一次',
   },
   directory_import: {
     title: '监听目录自动导入',
-    description: '保存监听路径与目标素材库，到点打开统一导入入口。',
+    description: '由服务端定时导入允许目录内的 TXT、Markdown、CSV 和 JSON 文件。',
     runLabel: '打开导入',
   },
   post_import_rules: {
@@ -86,8 +108,8 @@ export const AUTOMATION_TASK_META: Record<AutomationTaskKind, AutomationTaskMeta
 }
 
 const DEFAULT_TASKS: Record<AutomationTaskKind, AutomationTaskConfig> = {
-  generate: baseTask('generate', 1440),
-  backup: baseTask('backup', 1440),
+  generate: { ...baseTask('generate', 1440), generationCount: 1, generationTargetGroupId: null, generationAllowRepeat: false },
+  backup: { ...baseTask('backup', 1440), backupRetentionCount: 10 },
   history_cleanup: { ...baseTask('history_cleanup', 10080), historyRetentionDays: 90 },
   media_check: baseTask('media_check', 1440),
   memory_reminder: baseTask('memory_reminder', 60),
@@ -104,6 +126,10 @@ function baseTask(kind: AutomationTaskKind, intervalMinutes: number): Automation
     lastRunAt: null,
     lastStatus: 'idle',
     lastMessage: '',
+    retryCount: 0,
+    maxRetries: 3,
+    nextRetryAt: null,
+    recentRuns: [],
   }
 }
 
@@ -149,6 +175,29 @@ function safeText(value: unknown) {
   return value == null ? '' : String(value)
 }
 
+function normalizeRunRecords(value: unknown): AutomationRunRecord[] {
+  if (!Array.isArray(value)) return []
+  return value.slice(0, 10).flatMap((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return []
+    const taskKind = safeGet(entry, 'taskKind')
+    const triggerSource = safeGet(entry, 'triggerSource')
+    const status = safeGet(entry, 'status')
+    if (!isAutomationTaskKind(taskKind)) return []
+    if (typeof triggerSource !== 'string' || !['scheduled', 'manual', 'event', 'retry'].includes(triggerSource)) return []
+    if (typeof status !== 'string' || !['running', 'success', 'error'].includes(status)) return []
+    return [{
+      id: boundedNumber(safeGet(entry, 'id'), 0, 0, Number.MAX_SAFE_INTEGER),
+      taskKind,
+      triggerSource: triggerSource as AutomationRunRecord['triggerSource'],
+      attempt: boundedNumber(safeGet(entry, 'attempt'), 1, 1, 100),
+      status: status as AutomationRunRecord['status'],
+      startedAt: validIso(safeGet(entry, 'startedAt')),
+      completedAt: validIso(safeGet(entry, 'completedAt')),
+      message: safeText(safeGet(entry, 'message')).slice(0, 1000),
+    }]
+  })
+}
+
 export function isEventAutomationTask(kind: AutomationTaskKind) {
   return Boolean(AUTOMATION_TASK_META[kind]?.eventDriven)
 }
@@ -172,12 +221,26 @@ export function normalizeAutomationTask(kind: AutomationTaskKind, value: Partial
       ? lastStatus
       : 'idle',
     lastMessage: safeText(safeGet(source, 'lastMessage')).slice(0, 240),
+    retryCount: boundedNumber(safeGet(source, 'retryCount'), defaults.retryCount, 0, 100),
+    maxRetries: boundedNumber(safeGet(source, 'maxRetries'), defaults.maxRetries, 0, 10),
+    nextRetryAt: validIso(safeGet(source, 'nextRetryAt')),
+    recentRuns: normalizeRunRecords(safeGet(source, 'recentRuns')),
     historyRetentionDays: safeKind === 'history_cleanup'
       ? boundedNumber(safeGet(source, 'historyRetentionDays'), defaults.historyRetentionDays ?? 90, 1, 3650)
       : undefined,
     directoryPath: safeKind === 'directory_import' ? safeText(safeGet(source, 'directoryPath')).slice(0, 500) : undefined,
     directoryTargetGroupId: safeKind === 'directory_import'
       ? optionalPositiveNumber(safeGet(source, 'directoryTargetGroupId'))
+      : undefined,
+    generationCount: safeKind === 'generate'
+      ? boundedNumber(safeGet(source, 'generationCount'), defaults.generationCount ?? 1, 1, 10000)
+      : undefined,
+    generationTargetGroupId: safeKind === 'generate'
+      ? optionalPositiveNumber(safeGet(source, 'generationTargetGroupId'))
+      : undefined,
+    generationAllowRepeat: safeKind === 'generate' ? Boolean(safeGet(source, 'generationAllowRepeat')) : undefined,
+    backupRetentionCount: safeKind === 'backup'
+      ? boundedNumber(safeGet(source, 'backupRetentionCount'), defaults.backupRetentionCount ?? 10, 1, 100)
       : undefined,
   }
 }
@@ -187,7 +250,7 @@ function isAutomationTaskKind(value: unknown): value is AutomationTaskKind {
 }
 
 function isAutomationTaskStatus(value: unknown): value is AutomationTaskStatus {
-  return value === 'idle' || value === 'running' || value === 'success' || value === 'error'
+  return value === 'idle' || value === 'queued' || value === 'running' || value === 'retrying' || value === 'success' || value === 'error'
 }
 
 export function createDefaultAutomationState(): AutomationState {

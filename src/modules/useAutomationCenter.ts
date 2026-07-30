@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AUTOMATION_TASK_ORDER,
   createDefaultAutomationState,
   isEventAutomationTask,
   normalizeAutomationState,
@@ -12,13 +11,14 @@ import {
 } from './automationTypes'
 import { LIBRARY_NOT_READY } from './readinessCopy'
 import { errorMessage } from './appSupport'
+import { automationBackend } from './backendHooks'
 
 const AUTOMATION_STORAGE_KEY = 'random-token-studio-automation-center'
-const AUTOMATION_TICK_MS = 30_000
+const AUTOMATION_STATE_POLL_MS = 10_000
 
 export type AutomationTaskRunner = (task: AutomationTaskConfig) => Promise<string | void>
 
-function readAutomationState(): AutomationState {
+function readLegacyAutomationState(): AutomationState {
   if (typeof window === 'undefined') return createDefaultAutomationState()
   try {
     return normalizeAutomationState(JSON.parse(window.localStorage.getItem(AUTOMATION_STORAGE_KEY) || 'null'))
@@ -27,72 +27,98 @@ function readAutomationState(): AutomationState {
   }
 }
 
-function writeAutomationState(state: AutomationState) {
+function removeLegacyAutomationState() {
   if (typeof window === 'undefined') return
   try {
-    window.localStorage.setItem(AUTOMATION_STORAGE_KEY, JSON.stringify(state))
+    window.localStorage.removeItem(AUTOMATION_STORAGE_KEY)
   } catch {
-    // 自动化设置只影响本机调度，持久化失败不阻断当前任务执行。
+    // 浏览器禁用本地存储时，服务端调度不受影响。
   }
-}
-
-function nextRunAt(task: AutomationTaskConfig, from = new Date()) {
-  if (isEventAutomationTask(task.kind)) return null
-  return new Date(from.getTime() + Math.max(1, task.intervalMinutes) * 60_000).toISOString()
-}
-
-function isDue(task: AutomationTaskConfig, now: number) {
-  if (!task.enabled || isEventAutomationTask(task.kind)) return false
-  if (!task.nextRunAt) return true
-  const time = Date.parse(task.nextRunAt)
-  return Number.isFinite(time) && time <= now
 }
 
 export function useAutomationCenter(
   statusOk: boolean,
-  runner: AutomationTaskRunner,
+  _runner: AutomationTaskRunner,
   onNotify: (message: string) => void,
 ) {
-  const [state, setState] = useState<AutomationState>(readAutomationState)
+  const [state, setState] = useState<AutomationState>(createDefaultAutomationState)
   const stateRef = useRef(state)
   const statusOkRef = useRef(statusOk)
-  const runnerRef = useRef(runner)
   const notifyRef = useRef(onNotify)
   const runningRef = useRef<Set<AutomationTaskKind>>(new Set())
+  const mutationVersionRef = useRef<Record<string, number>>({})
 
   useEffect(() => {
     stateRef.current = state
-    writeAutomationState(state)
   }, [state])
 
   useEffect(() => {
     statusOkRef.current = statusOk
-    runnerRef.current = runner
     notifyRef.current = onNotify
-  }, [onNotify, runner, statusOk])
+  }, [onNotify, statusOk])
+
+  const refreshState = useCallback(async () => {
+    const loaded = await automationBackend.loadState()
+    setState(normalizeAutomationState(loaded))
+    return loaded
+  }, [])
+
+  useEffect(() => {
+    if (!statusOk) return
+    let cancelled = false
+    const initialize = async () => {
+      try {
+        let loaded = await automationBackend.loadState()
+        if (!loaded.initialized) {
+          // 中文注释：首次升级只在服务端尚无配置时迁移旧 localStorage；多端同时打开时由 INSERT IGNORE 保证先到者生效。
+          loaded = await automationBackend.initializeState(readLegacyAutomationState())
+        }
+        if (cancelled) return
+        removeLegacyAutomationState()
+        setState(normalizeAutomationState(loaded))
+      } catch (error) {
+        if (!cancelled) notifyRef.current(`自动化配置加载失败：${errorMessage(error)}`)
+      }
+    }
+    void initialize()
+    const timer = window.setInterval(() => {
+      void refreshState().catch(() => undefined)
+    }, AUTOMATION_STATE_POLL_MS)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [refreshState, statusOk])
 
   const updateTask = useCallback((kind: AutomationTaskKind, patch: AutomationTaskPatch) => {
+    const mutationVersion = (mutationVersionRef.current[kind] ?? 0) + 1
+    mutationVersionRef.current[kind] = mutationVersion
     setState((current) => {
       const currentTask = current.tasks[kind]
       const next = normalizeAutomationTask(kind, { ...currentTask, ...patch })
-      const intervalChanged = currentTask.intervalMinutes !== next.intervalMinutes
-      if (next.enabled && (!next.nextRunAt || intervalChanged) && !isEventAutomationTask(kind)) {
-        next.nextRunAt = nextRunAt(next)
-      }
       return {
         version: 1,
         tasks: { ...current.tasks, [kind]: next },
       }
     })
-  }, [])
+    void automationBackend.updateTask(kind, patch)
+      .then((loaded) => {
+        if (mutationVersionRef.current[kind] === mutationVersion) {
+          setState(normalizeAutomationState(loaded))
+        }
+      })
+      .catch((error) => {
+        notifyRef.current(`自动化配置保存失败：${errorMessage(error)}`)
+        if (mutationVersionRef.current[kind] === mutationVersion) {
+          void refreshState().catch(() => undefined)
+        }
+      })
+  }, [refreshState])
 
-  const patchTask = useCallback((kind: AutomationTaskKind, patch: AutomationTaskPatch) => {
+  const patchTask = useCallback((kind: AutomationTaskKind, patch: Partial<AutomationTaskConfig>) => {
     setState((current) => ({
       version: 1,
-      tasks: {
-        ...current.tasks,
-        [kind]: normalizeAutomationTask(kind, { ...current.tasks[kind], ...patch }),
-      },
+      tasks: { ...current.tasks, [kind]: normalizeAutomationTask(kind, { ...current.tasks[kind], ...patch }) },
     }))
   }, [])
 
@@ -101,63 +127,32 @@ export function useAutomationCenter(
     if (!task || runningRef.current.has(kind)) return false
     if (!statusOkRef.current) {
       const message = `${LIBRARY_NOT_READY}，自动化任务未执行`
-      patchTask(kind, {
-        lastRunAt: new Date().toISOString(),
-        lastStatus: 'error',
-        lastMessage: message,
-        nextRunAt: nextRunAt(task),
-      })
       notifyRef.current(message)
       return false
     }
 
     runningRef.current.add(kind)
-    patchTask(kind, { lastStatus: 'running', lastMessage: '正在执行' })
+    patchTask(kind, { lastStatus: 'queued', lastMessage: '正在提交服务端执行队列' })
     try {
-      const message = await runnerRef.current(task)
-      const successMessage = message || '自动化任务已完成'
-      patchTask(kind, {
-        lastRunAt: new Date().toISOString(),
-        lastStatus: 'success',
-        lastMessage: successMessage,
-        nextRunAt: nextRunAt(task),
-      })
-      notifyRef.current(successMessage)
+      const result = await automationBackend.runTask(kind)
+      setState(normalizeAutomationState(result.state))
+      notifyRef.current(result.message)
       return true
     } catch (error) {
       const message = errorMessage(error)
-      patchTask(kind, {
-        lastRunAt: new Date().toISOString(),
-        lastStatus: 'error',
-        lastMessage: message,
-        nextRunAt: nextRunAt(task),
-      })
+      void refreshState().catch(() => undefined)
       notifyRef.current(message)
       return false
     } finally {
       runningRef.current.delete(kind)
     }
-  }, [patchTask])
+  }, [patchTask, refreshState])
 
   const isEnabled = useCallback((kind: AutomationTaskKind) => {
+    // 导入完成事件由服务端游标检测，禁止旧页面监听器重复入队。
+    if (isEventAutomationTask(kind)) return false
     return Boolean(stateRef.current.tasks[kind]?.enabled)
   }, [])
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const tick = () => {
-      if (!statusOkRef.current) return
-      const now = Date.now()
-      const dueKind = AUTOMATION_TASK_ORDER.find((kind) => isDue(stateRef.current.tasks[kind], now))
-      if (dueKind) void runNow(dueKind)
-    }
-    const warmup = window.setTimeout(tick, 2000)
-    const timer = window.setInterval(tick, AUTOMATION_TICK_MS)
-    return () => {
-      window.clearTimeout(warmup)
-      window.clearInterval(timer)
-    }
-  }, [runNow])
 
   return useMemo(() => ({
     tasks: state.tasks,

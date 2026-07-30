@@ -33,7 +33,9 @@ function formatAutomationTime(value: string | null) {
 }
 
 function statusLabel(task: AutomationTaskConfig) {
+  if (task.lastStatus === 'queued') return '已排队'
   if (task.lastStatus === 'running') return '执行中'
+  if (task.lastStatus === 'retrying') return '等待重试'
   if (task.lastStatus === 'success') return '成功'
   if (task.lastStatus === 'error') return '失败'
   return '未执行'
@@ -46,7 +48,14 @@ function intervalLabel(task: AutomationTaskConfig) {
   return `${task.intervalMinutes} 分钟`
 }
 
-// 中文注释：自动化面板只维护调度参数，具体动作复用主应用已有生成、备份、导入和治理流程。
+function runTriggerLabel(value: string) {
+  if (value === 'manual') return '手动'
+  if (value === 'event') return '事件'
+  if (value === 'retry') return '重试'
+  return '定时'
+}
+
+// 中文注释：自动化面板只维护调度参数，任务执行、租约、日志与重试都由服务端持久化调度器负责。
 export function AutomationPanel({
   busy,
   statusOk,
@@ -61,7 +70,7 @@ export function AutomationPanel({
       <div className="system-settings-card-head automation-center-head">
         <span className="eyebrow">自动化</span>
         <strong>自动化中心</strong>
-        <small>本机定时调度生成、备份、清理、巡检、复习提醒和导入后规则。</small>
+        <small>服务端持续调度生成、备份、清理、巡检、复习提醒和导入后规则；关闭页面后继续运行，服务重启后自动恢复。</small>
       </div>
 
       <div className="automation-task-list">
@@ -95,6 +104,48 @@ export function AutomationPanel({
                       max={43200}
                       value={task.intervalMinutes}
                       onChange={(event) => onUpdateTask(kind, { intervalMinutes: Number(event.target.value) })}
+                    />
+                  </label>
+                ) : null}
+
+                {kind === 'generate' ? (
+                  <>
+                    <label>
+                      <span>生成数量</span>
+                      <NativeTextField
+                        type="number"
+                        min={1}
+                        max={10000}
+                        value={task.generationCount ?? 1}
+                        onChange={(event) => onUpdateTask(kind, { generationCount: Number(event.target.value) })}
+                      />
+                    </label>
+                    <NativeSelectField
+                      label="生成素材库"
+                      options={[
+                        { label: '默认素材库', value: '' },
+                        ...groups.map((group) => ({ label: group.name, value: String(group.id) })),
+                      ]}
+                      value={task.generationTargetGroupId ? String(task.generationTargetGroupId) : ''}
+                      onChange={(value) => onUpdateTask(kind, { generationTargetGroupId: value ? Number(value) : null })}
+                    />
+                    <NativeSwitch
+                      checked={Boolean(task.generationAllowRepeat)}
+                      label="允许重复"
+                      onChange={(event) => onUpdateTask(kind, { generationAllowRepeat: event.target.checked })}
+                    />
+                  </>
+                ) : null}
+
+                {kind === 'backup' ? (
+                  <label>
+                    <span>保留份数</span>
+                    <NativeTextField
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={task.backupRetentionCount ?? 10}
+                      onChange={(event) => onUpdateTask(kind, { backupRetentionCount: Number(event.target.value) })}
                     />
                   </label>
                 ) : null}
@@ -140,15 +191,39 @@ export function AutomationPanel({
                   </span>
                 ) : null}
 
+                <label>
+                  <span>失败重试</span>
+                  <NativeTextField
+                    type="number"
+                    min={0}
+                    max={10}
+                    value={task.maxRetries}
+                    onChange={(event) => onUpdateTask(kind, { maxRetries: Number(event.target.value) })}
+                  />
+                </label>
+
                 <span className="automation-task-note">
                   <CalendarClock size={14} />
                   下次 {formatAutomationTime(task.nextRunAt)} · 上次 {formatAutomationTime(task.lastRunAt)}
                 </span>
 
+                {task.nextRetryAt ? (
+                  <span className="automation-task-note">
+                    第 {task.retryCount} 次失败 · {formatAutomationTime(task.nextRetryAt)} 重试
+                  </span>
+                ) : null}
+
+                {task.recentRuns.slice(0, 3).map((run) => (
+                  <span className="automation-task-note" key={run.id}>
+                    {formatAutomationTime(run.startedAt)} · {runTriggerLabel(run.triggerSource)}
+                    第 {run.attempt} 次 · {run.status === 'success' ? '成功' : run.status === 'error' ? '失败' : '执行中'}
+                  </span>
+                ))}
+
                 <NativeButton
                   className="native-action-button compact"
                   type="button"
-                  disabled={busy || !statusOk || task.lastStatus === 'running'}
+                  disabled={busy || !statusOk || ['queued', 'running', 'retrying'].includes(task.lastStatus)}
                   onClick={() => void onRunTask(kind)}
                 >
                   <Play size={14} />

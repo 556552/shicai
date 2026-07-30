@@ -2,7 +2,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readNumberEnv } from '../utils/numbers.mjs'
 
-export const PORT = readNumberEnv('MOBILE_PORT', 4174, { integer: true, min: 1, max: 65535 })
+export const LOCAL_DESKTOP = /^(1|true|yes)$/i.test(process.env.LOCAL_DESKTOP ?? '')
+// 桌面 sidecar 使用端口 0，由操作系统在 listen 时原子分配可用端口。
+export const PORT = readNumberEnv('MOBILE_PORT', LOCAL_DESKTOP ? 0 : 4174, { integer: true, min: LOCAL_DESKTOP ? 0 : 1, max: 65535 })
 export const HOST = `${process.env.MOBILE_HOST ?? '0.0.0.0'}`.trim() || '0.0.0.0'
 export const projectRoot = path.resolve(process.env.APP_RESOURCE_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'))
 export const distDir = path.resolve(process.env.APP_STATIC_DIR || path.join(projectRoot, 'dist'))
@@ -10,6 +12,12 @@ export const distDir = path.resolve(process.env.APP_STATIC_DIR || path.join(proj
 export const dataDir = path.resolve(process.env.APP_DATA_DIR || path.join(projectRoot, 'server-data'))
 export const accessPath = path.join(dataDir, 'access.json')
 export const importStagingDir = path.join(dataDir, 'uploads', 'import-staging')
+export const automationBackupDir = path.resolve(process.env.AUTOMATION_BACKUP_DIR || path.join(dataDir, 'automation-backups'))
+export const automationImportRoots = (process.env.AUTOMATION_IMPORT_ALLOWED_ROOTS ?? path.join(dataDir, 'automation-inbox'))
+  .split(',')
+  .map((value) => value.trim())
+  .filter(Boolean)
+  .map((value) => path.resolve(value))
 export const logsDir = path.join(dataDir, 'logs')
 export const accessLogPath = path.join(logsDir, 'access.log')
 export const errorLogPath = path.join(logsDir, 'error.log')
@@ -26,6 +34,13 @@ export const IMPORT_DISK_WATERMARK_BYTES = readNumberEnv('IMPORT_DISK_WATERMARK_
 export const IMPORT_LIBRARY_QUOTA_BYTES = readNumberEnv('IMPORT_LIBRARY_QUOTA_BYTES', 0, { min: 0 })
 export const IMPORT_STAGING_TTL_MS = readNumberEnv('IMPORT_STAGING_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
 export const IMPORT_QUEUE_POLL_MS = readNumberEnv('RTS_IMPORT_QUEUE_POLL_MS', 3000, { integer: true, min: 50, max: 60000 })
+export const AUTOMATION_POLL_MS = readNumberEnv('RTS_AUTOMATION_POLL_MS', 5000, { integer: true, min: 250, max: 60000 })
+export const AUTOMATION_RETRY_BASE_MS = readNumberEnv('RTS_AUTOMATION_RETRY_BASE_MS', 60000, { integer: true, min: 1000, max: 86400000 })
+export const AUTOMATION_RETRY_MAX_MS = readNumberEnv('RTS_AUTOMATION_RETRY_MAX_MS', 3600000, { integer: true, min: 1000, max: 86400000 })
+export const AUTOMATION_STALE_MS = readNumberEnv('RTS_AUTOMATION_STALE_MS', 900000, { integer: true, min: 60000, max: 86400000 })
+export const AUTOMATION_RUN_HISTORY_DAYS = readNumberEnv('RTS_AUTOMATION_RUN_HISTORY_DAYS', 90, { integer: true, min: 1, max: 3650 })
+export const AUTOMATION_IMPORT_MAX_FILES = readNumberEnv('RTS_AUTOMATION_IMPORT_MAX_FILES', 50, { integer: true, min: 1, max: 1000 })
+export const AUTOMATION_IMPORT_MAX_FILE_BYTES = readNumberEnv('RTS_AUTOMATION_IMPORT_MAX_FILE_BYTES', 200000, { integer: true, min: 1024, max: 200000 })
 export const MUTATION_REQUEST_TTL_DAYS = readNumberEnv('MUTATION_REQUEST_TTL_DAYS', 30, { integer: true, min: 1, max: 365 })
 export const DEFAULT_BACKUP_ASSET_BYTES = 128 * 1024 * 1024
 export const MAX_BACKUP_ASSET_BYTES = readNumberEnv('MAX_BACKUP_ASSET_BYTES', DEFAULT_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })

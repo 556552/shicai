@@ -58,6 +58,21 @@ import type {
   OpenWebhookTestResult,
 } from './openCapabilitiesTypes'
 import type { AnalyticsReport } from './analyticsTypes'
+import type { AutomationState, AutomationTaskKind, AutomationTaskPatch } from './automationTypes'
+
+export type AutomationStateResponse = AutomationState & { initialized: boolean }
+
+// 中文注释：自动化中心不是 React 数据源，保留稳定对象供领域 hook 完成初始化迁移、配置更新和手动入队。
+export const automationBackend = {
+  loadState: () =>
+    callBackend<AutomationStateResponse>('load_automation_state'),
+  initializeState: (state: AutomationState) =>
+    callBackend<AutomationStateResponse>('save_automation_state', { state }),
+  updateTask: (kind: AutomationTaskKind, patch: AutomationTaskPatch) =>
+    callBackend<AutomationStateResponse>('update_automation_task', { kind, patch }),
+  runTask: (kind: AutomationTaskKind) =>
+    callBackend<{ message: string; state: AutomationStateResponse }>('run_automation_task', { kind }),
+}
 
 export type OperationJournalQuery = {
   limit?: number

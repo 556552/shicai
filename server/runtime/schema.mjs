@@ -1706,6 +1706,68 @@ async function restoreSqliteInlineIndexes(conn) {
   }
 }
 
+// 中文注释：任务配置、租约、重试游标与运行流水统一落库，服务进程重启后可继续调度。
+async function createAutomationSchedulerSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS automation_tasks (
+      kind VARCHAR(40) NOT NULL,
+      enabled TINYINT(1) NOT NULL DEFAULT 0,
+      interval_minutes INT UNSIGNED NOT NULL DEFAULT 1440,
+      max_retries INT UNSIGNED NOT NULL DEFAULT 3,
+      next_run_at TIMESTAMP NULL,
+      next_retry_at TIMESTAMP NULL,
+      last_run_at TIMESTAMP NULL,
+      last_status VARCHAR(20) NOT NULL DEFAULT 'idle',
+      last_message VARCHAR(500) NOT NULL DEFAULT '',
+      retry_count INT UNSIGNED NOT NULL DEFAULT 0,
+      locked_by VARCHAR(120) NULL,
+      locked_at TIMESTAMP NULL,
+      queued_trigger VARCHAR(20) NULL,
+      pending_event TINYINT(1) NOT NULL DEFAULT 0,
+      last_event_id BIGINT UNSIGNED NULL,
+      config_json LONGTEXT NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (kind),
+      KEY idx_automation_tasks_due (enabled, next_run_at),
+      KEY idx_automation_tasks_retry (enabled, next_retry_at),
+      KEY idx_automation_tasks_lock (last_status, locked_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS automation_run_logs (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      task_kind VARCHAR(40) NOT NULL,
+      trigger_source VARCHAR(20) NOT NULL,
+      attempt INT UNSIGNED NOT NULL DEFAULT 1,
+      status VARCHAR(20) NOT NULL,
+      started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      completed_at TIMESTAMP NULL,
+      message VARCHAR(1000) NOT NULL DEFAULT '',
+      details_json LONGTEXT NULL,
+      PRIMARY KEY (id),
+      KEY idx_automation_runs_task (task_kind, started_at),
+      KEY idx_automation_runs_status (status, started_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS automation_import_files (
+      file_key CHAR(64) NOT NULL,
+      task_kind VARCHAR(40) NOT NULL,
+      file_path VARCHAR(1000) NOT NULL,
+      file_size BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      modified_at VARCHAR(40) NULL,
+      status VARCHAR(20) NOT NULL,
+      message VARCHAR(500) NOT NULL DEFAULT '',
+      imported_at TIMESTAMP NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (file_key),
+      KEY idx_automation_import_status (task_kind, status, updated_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -1932,6 +1994,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v32-20260726-r1',
     implementationHash: '5332342e49a1127fc9da0c3bc7cfe11612c638b2f082f4e907e4f6ad454d10cb',
     up: restoreSqliteInlineIndexes,
+  },
+  {
+    version: 33,
+    name: 'persistent_automation_scheduler',
+    fingerprint: 'schema-v33-20260730-r1',
+    implementationHash: 'd0bb8bc397cfbbf854549faade56c29bcbe6b5313f9b164b678ce70f01fcceab',
+    up: createAutomationSchedulerSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

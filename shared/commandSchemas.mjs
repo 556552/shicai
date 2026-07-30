@@ -38,6 +38,7 @@ import {
   validateMoveMaterialCategory,
   validateRenameMaterialCategory,
 } from './materialCategoryCommandSchemas.mjs'
+import { AUTOMATION_COMMAND_PAYLOAD_SCHEMAS } from './automationCommandSchemas.mjs'
 import { validateEphemeralRandomCandidates } from './randomCommandSchemas.mjs'
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
@@ -1051,6 +1052,7 @@ function validateOperationJournal(payload) {
 }
 
 const COMMAND_PAYLOAD_SCHEMAS = {
+  ...AUTOMATION_COMMAND_PAYLOAD_SCHEMAS,
   access_status: emptyPayload,
   add_items: validateAddItems,
   add_complex_items: validateAddComplexItems,
