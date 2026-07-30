@@ -7,6 +7,17 @@ function parseJson(value, fallback) {
   }
 }
 
+const MAX_LEARNING_SOURCE_CHARS = 50_000
+
+function boundedLearningSource(value) {
+  const content = `${value ?? ''}`
+  if (content.length <= MAX_LEARNING_SOURCE_CHARS) return { content, truncated: false }
+  return {
+    content: `${content.slice(0, MAX_LEARNING_SOURCE_CHARS)}\n\n…（原始内容较长，已截取）`,
+    truncated: true,
+  }
+}
+
 const LEARNER_OBSERVATION_HALF_LIFE_DAYS = 30
 
 function learnerRecommendation({ masteryScore, confidenceGap, hintRate }) {
@@ -84,17 +95,6 @@ function buildLearnerSkillStates(rows) {
   }).sort((left, right) =>
     (left.masteryScore ?? Number.POSITIVE_INFINITY) - (right.masteryScore ?? Number.POSITIVE_INFINITY)
     || new Date(right.lastPracticedAt ?? 0).getTime() - new Date(left.lastPracticedAt ?? 0).getTime())
-}
-
-const MAX_LEARNING_SOURCE_CHARS = 50_000
-
-function boundedLearningSource(value) {
-  const content = `${value ?? ''}`
-  if (content.length <= MAX_LEARNING_SOURCE_CHARS) return { content, truncated: false }
-  return {
-    content: `${content.slice(0, MAX_LEARNING_SOURCE_CHARS)}\n\n…（原始内容较长，已截取）`,
-    truncated: true,
-  }
 }
 
 function learningSessionFromRow(row) {
