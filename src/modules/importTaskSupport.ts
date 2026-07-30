@@ -210,13 +210,22 @@ export function materialSourceDetails(item: MaterialSourceItem) {
     ? item.sourceMeta
     : {}
   const entries = Object.entries(meta).flatMap(([key, value]) => {
-    const text = value && typeof value === 'object' ? safeJsonStringify(value) : safeText(value)
+    const text = key === 'contentSnapshot' && value && typeof value === 'object' && !Array.isArray(value)
+      ? contentSnapshotSummary(value as Record<string, unknown>)
+      : value && typeof value === 'object' ? safeJsonStringify(value) : safeText(value)
     return text.trim() ? [{ key, value: text }] : []
   })
   if (item.importSessionId && !entries.some((entry) => entry.key === 'importSessionId')) {
     entries.unshift({ key: 'importSessionId', value: `${item.importSessionId}` })
   }
   return entries
+}
+
+function contentSnapshotSummary(snapshot: Record<string, unknown>) {
+  const format = safeText(snapshot.format).trim() || 'text'
+  const count = Math.max(0, Math.floor(safeNumber(snapshot.charCount) ?? 0))
+  const capturedAt = safeText(snapshot.capturedAt).trim()
+  return [`${format} · ${count} 字符`, capturedAt].filter(Boolean).join(' · ')
 }
 
 export function importItemStatusCounts(items: ImportTaskItem[]) {

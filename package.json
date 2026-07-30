@@ -72,6 +72,7 @@
     "@tauri-apps/api": "^2.11.1",
     "@tauri-apps/plugin-notification": "^2.3.3",
     "dompurify": "^3.4.11",
+    "fflate": "^0.8.3",
     "katex": "^0.16.47",
     "lucide-react": "^1.21.0",
     "lunar-javascript": "^1.7.7",

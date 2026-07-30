@@ -712,6 +712,13 @@ function validateBookmarkSave(payload) {
   }
 }
 
+function validateFetchWebDocument(payload) {
+  const source = plainObject(payload)
+  return {
+    url: requiredString(source.url, '网页地址', 2048),
+  }
+}
+
 function validateRevokeAccessSessions(payload) {
   const source = plainObject(payload)
   const mode = allowedValue(source.mode, ACCESS_SESSION_REVOKE_MODES, '会话操作', 'others')
@@ -1105,6 +1112,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   export_memory_reviews: emptyPayload,
   export_quote_group: (payload) => validateIdPayload(payload, 'groupId', '语录库 ID'),
   export_text_file: validateExportTextFile,
+  fetch_web_document: validateFetchWebDocument,
   generate_random_selection: validateGenerateRandomSelection,
   get_import_item_asset: validateImportItemAsset,
   get_material_detail: (payload) => validateIdPayload(payload, 'id', '素材 ID'),

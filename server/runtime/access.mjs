@@ -62,6 +62,7 @@ const READ_COMMANDS = new Set([
   'list_auto_tag_rules',
   'load_operation_journal',
   'load_recycle_bin',
+  'fetch_web_document',
   'generate_random_selection',
   'load_random_stats',
   'load_memory_timeline',

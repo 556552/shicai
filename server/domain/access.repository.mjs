@@ -6,6 +6,7 @@ import {
   saveOpenCapabilitySettings,
   testOpenWebhook,
 } from '../runtime/open-capabilities.mjs'
+import { fetchWebDocument } from '../runtime/web-document.mjs'
 
 export function createAccessRepository(ctx) {
   const {
@@ -183,6 +184,10 @@ export function createAccessRepository(ctx) {
           data: await appData(groupId),
         }
       })
+    },
+
+    async fetch_web_document(payload) {
+      return fetchWebDocument(payload.url)
     },
   }
 

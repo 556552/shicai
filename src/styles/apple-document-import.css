@@ -122,6 +122,11 @@
   justify-content: flex-end;
 }
 
+.document-toolbar-actions .document-url-field {
+  width: clamp(220px, 24vw, 360px);
+  min-width: 180px;
+}
+
 .document-toolbar-status span,
 .document-toolbar-status b {
   min-height: 28px;
@@ -1283,6 +1288,12 @@
   background: var(--apple-control);
 }
 
+.document-import-inspector .document-reading-mode-toggle {
+  width: 100%;
+  margin-bottom: 10px;
+  gap: 7px;
+}
+
 .document-random-row,
 .document-import-meta {
   min-width: 0;
@@ -1483,6 +1494,10 @@
     width: auto;
     flex: 1 1 auto;
     flex-wrap: nowrap;
+  }
+
+  .document-toolbar-actions .document-url-field {
+    min-width: 150px;
   }
 
   .document-toolbar-status {

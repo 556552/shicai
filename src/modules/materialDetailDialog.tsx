@@ -14,14 +14,20 @@ type MaterialSectionRandomPanelProps = ComponentProps<typeof MaterialSectionRand
 export type MaterialDetailMode = 'preview' | 'versions' | 'random'
 
 const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
+  author: '作者',
+  capturedAt: '快照时间',
   category: '分类',
+  contentSnapshot: '内容快照',
   cropRect: '裁剪范围',
   fileName: '文件名',
   imageCount: '图片数量',
   importSessionId: '导入任务 ID',
+  fileModifiedAt: '文件时间',
   ocr: '文字识别',
   pageNumber: '页码',
   pageSize: '页面尺寸',
+  publishedAt: '发布时间',
+  requestedUrl: '原始网址',
   savedAt: '保存时间',
   sliceMode: '切分方式',
   source: '来源类型',
@@ -29,6 +35,7 @@ const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
   sourceId: '来源 ID',
   sourceLabel: '来源',
   sourceType: '来源类型',
+  sourceUrl: '来源网址',
   sources: '图片来源',
   targetGroupId: '目标素材库 ID',
   title: '标题',
@@ -315,7 +322,9 @@ function MaterialMetaPanel({
             {details.map((entry) => (
               <tr key={`${entry.key}:${entry.value}`}>
                 <th scope="row">{materialSourceDetailLabel(entry.key)}</th>
-                <td>{entry.value}</td>
+                <td>{isSourceUrlDetail(entry.key, entry.value) ? (
+                  <a href={entry.value} target="_blank" rel="noreferrer">{entry.value}</a>
+                ) : entry.value}</td>
               </tr>
             ))}
           </tbody>
@@ -325,6 +334,10 @@ function MaterialMetaPanel({
       )}
     </section>
   )
+}
+
+function isSourceUrlDetail(key: string, value: string) {
+  return (key === 'sourceUrl' || key === 'requestedUrl' || key === 'url') && /^https?:\/\//i.test(value)
 }
 
 type MaterialVersionPanelProps = {

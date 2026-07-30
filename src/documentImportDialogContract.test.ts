@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import dialogSource from './DocumentImportDialog.tsx?raw'
 import appSource from './App.tsx?raw'
 import pdfLoaderSource from './pdfDocumentLoader.ts?raw'
+import readerSource from './documentReaders.ts?raw'
 import importPolicySource from '../server/runtime/import-policy.mjs?raw'
 
 describe('document import dialog contract', () => {
@@ -38,5 +39,14 @@ describe('document import dialog contract', () => {
     expect(dialogSource).not.toMatch(/100\s*\*\s*1024\s*\*\s*1024|300\s*\*\s*1024\s*\*\s*1024/)
     expect(pdfLoaderSource).toContain('createFileRangeTransport')
     expect(pdfLoaderSource).toContain('disableAutoFetch: true')
+  })
+
+  it('supports readable document files and server-fetched URLs through the same preview flow', () => {
+    expect(dialogSource).toContain('readImportDocument(imported)')
+    expect(dialogSource).toContain("callBackend<FetchedWebDocument>('fetch_web_document'")
+    expect(dialogSource).toContain('readingDocumentBlocks(')
+    expect(dialogSource).toContain('documentSnapshotMetadata(')
+    expect(readerSource).toContain("sourceType: 'url'")
+    expect(readerSource).toContain("storage: 'material_value'")
   })
 })

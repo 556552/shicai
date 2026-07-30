@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   documentSourceType,
   previewSmartDocumentText,
+  readingDocumentBlocks,
   saveDocumentDraftBatches,
   smartInsertSeparators,
   splitDocumentText,
@@ -78,6 +79,16 @@ describe('document import splitting', () => {
   it('detects image files as OCR sources', () => {
     expect(documentSourceType('scan.JPG')).toBe('image-ocr')
     expect(documentSourceType('page.webp')).toBe('image-ocr')
+  })
+
+  it('detects readable document formats and preserves them as long-form blocks', () => {
+    expect(documentSourceType('report.docx')).toBe('docx')
+    expect(documentSourceType('book.epub')).toBe('epub')
+    expect(documentSourceType('article.HTML')).toBe('html')
+    const blocks = readingDocumentBlocks('# 标题\n\n完整正文', 'article.html', 'html', '文章')
+
+    expect(blocks).toHaveLength(1)
+    expect(blocks[0]).toMatchObject({ title: '文章', sourceType: 'html', text: '# 标题\n\n完整正文' })
   })
 
   it('splits long blocks at readable boundaries', () => {

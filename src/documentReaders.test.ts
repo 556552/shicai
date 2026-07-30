@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import { strToU8, zipSync } from 'fflate'
+import {
+  documentSnapshotMetadata,
+  readDocxDocument,
+  readEpubDocument,
+  readFetchedWebDocument,
+  readHtmlDocument,
+} from './documentReaders'
+
+describe('readable document imports', () => {
+  it('extracts DOCX headings, tables, links and core metadata', async () => {
+    const archive = zipSync({
+      'word/document.xml': strToU8(`
+        <w:document xmlns:w="word" xmlns:r="rel"><w:body>
+          <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>第一章</w:t></w:r></w:p>
+          <w:p><w:hyperlink r:id="rId5"><w:r><w:t>参考资料</w:t></w:r></w:hyperlink></w:p>
+          <w:tbl><w:tr><w:tc><w:p><w:r><w:t>名称</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>数量</w:t></w:r></w:p></w:tc></w:tr>
+          <w:tr><w:tc><w:p><w:r><w:t>样例</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>2</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+        </w:body></w:document>
+      `),
+      'word/_rels/document.xml.rels': strToU8(`
+        <Relationships><Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/docs"/></Relationships>
+      `),
+      'docProps/core.xml': strToU8(`
+        <cp:coreProperties xmlns:cp="core" xmlns:dc="dc" xmlns:dcterms="terms">
+          <dc:title>产品说明</dc:title><dc:creator>张三</dc:creator><dcterms:created>2026-07-01T08:00:00Z</dcterms:created>
+        </cp:coreProperties>
+      `),
+    })
+
+    const document = await readDocxDocument(archive, '说明.docx')
+
+    expect(document.readingMode).toBe(true)
+    expect(document.content).toContain('# 产品说明')
+    expect(document.content).toContain('# 第一章')
+    expect(document.content).toContain('[参考资料](https://example.com/docs)')
+    expect(document.content).toContain('| 名称 | 数量 |')
+    expect(document.metadata.author).toBe('张三')
+    expect(document.metadata.publishedAt).toBe('2026-07-01T08:00:00.000Z')
+  })
+
+  it('reads EPUB metadata and follows the package spine', async () => {
+    const archive = zipSync({
+      'META-INF/container.xml': strToU8('<container><rootfiles><rootfile full-path="OPS/package.opf"/></rootfiles></container>'),
+      'OPS/package.opf': strToU8(`
+        <package><metadata><dc:title>示例书</dc:title><dc:creator>李四</dc:creator><dc:date>2026-06-15</dc:date>
+        <dc:identifier>https://books.example/item/1</dc:identifier></metadata>
+        <manifest><item id="c1" href="chapter1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="chapter2.xhtml" media-type="application/xhtml+xml"/></manifest>
+        <spine><itemref idref="c2"/><itemref idref="c1"/></spine></package>
+      `),
+      'OPS/chapter1.xhtml': strToU8('<html><body><h1>第一章</h1><p>正文一</p></body></html>'),
+      'OPS/chapter2.xhtml': strToU8('<html><body><h1>第二章</h1><p>正文二</p></body></html>'),
+    })
+
+    const document = await readEpubDocument(archive, 'book.epub')
+
+    expect(document.content.indexOf('第二章')).toBeLessThan(document.content.indexOf('第一章'))
+    expect(document.metadata.title).toBe('示例书')
+    expect(document.metadata.author).toBe('李四')
+    expect(document.metadata.sourceUrl).toBe('https://books.example/item/1')
+  })
+
+  it('extracts HTML article metadata and turns relative links into source links', () => {
+    const document = readHtmlDocument(`
+      <html><head><title>回退标题</title><meta property="og:title" content="网页标题">
+      <meta name="author" content="作者甲"><meta property="article:published_time" content="2026-07-20T09:30:00+08:00">
+      <link rel="canonical" href="https://example.com/articles/1"></head>
+      <body><nav>菜单</nav><article><h2>正文</h2><p><a href="/source">资料</a></p></article></body></html>
+    `, { fileName: 'article.html', sourceType: 'html' })
+
+    expect(document.content).toContain('# 网页标题')
+    expect(document.content).toContain('[资料](https://example.com/source)')
+    expect(document.content).not.toContain('菜单')
+    expect(document.metadata.author).toBe('作者甲')
+    expect(document.metadata.sourceUrl).toBe('https://example.com/articles/1')
+  })
+
+  it('keeps requested and final URLs while describing the saved value as the snapshot', () => {
+    const document = readFetchedWebDocument({
+      url: 'https://example.com/old',
+      finalUrl: 'https://example.com/new',
+      contentType: 'text/html',
+      html: '<html><head><title>文章</title></head><body><main><p>正文内容</p></main></body></html>',
+      fetchedAt: '2026-07-30T06:00:00Z',
+    })
+    const metadata = documentSnapshotMetadata(document.metadata, document.content, document.metadata.sourceType)
+
+    expect(document.metadata.requestedUrl).toBe('https://example.com/old')
+    expect(document.metadata.sourceUrl).toBe('https://example.com/new')
+    expect(metadata.contentSnapshot).toMatchObject({
+      format: 'markdown',
+      charCount: document.content.length,
+      storage: 'material_value',
+    })
+  })
+
+})

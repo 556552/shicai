@@ -1,6 +1,15 @@
 import { seededShuffle } from './randomEngine'
 
-export type DocumentSourceType = 'text' | 'markdown' | 'pdf-text' | 'pdf-ocr' | 'image-ocr'
+export type DocumentSourceType =
+  | 'text'
+  | 'markdown'
+  | 'docx'
+  | 'epub'
+  | 'html'
+  | 'url'
+  | 'pdf-text'
+  | 'pdf-ocr'
+  | 'image-ocr'
 
 export type DocumentSplitMode = 'auto' | 'heading' | 'blank' | 'separator' | 'page' | 'fixed' | 'smart'
 export type SmartSeparatorMode = 'conservative' | 'balanced' | 'aggressive'
@@ -114,6 +123,8 @@ type SmartTextPart = Pick<SmartSeparatorBlock, 'text' | 'reason' | 'score' | 'li
 
 const DEFAULT_MIN_CHARS = 20
 const DEFAULT_MAX_CHARS = 1600
+// 阅读模式尽量保持完整长文，仅为服务端单条文本契约预留校验余量时才分卷。
+const READING_BLOCK_MAX_CHARS = 180_000
 const DEFAULT_SMART_SEPARATOR_MIN_CHARS = 0
 const DEFAULT_SMART_SEPARATOR_MODE: SmartSeparatorMode = 'balanced'
 const SMART_MODE_THRESHOLDS: Record<SmartSeparatorMode, number> = {
@@ -123,7 +134,7 @@ const SMART_MODE_THRESHOLDS: Record<SmartSeparatorMode, number> = {
 }
 
 export const DOCUMENT_IMPORT_ACCEPT =
-  '.txt,.md,.markdown,.pdf,.png,.jpg,.jpeg,.webp,text/plain,text/markdown,application/pdf,image/png,image/jpeg,image/webp'
+  '.txt,.md,.markdown,.docx,.epub,.html,.htm,.pdf,.png,.jpg,.jpeg,.webp,text/plain,text/markdown,text/html,application/xhtml+xml,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/epub+zip,application/pdf,image/png,image/jpeg,image/webp'
 
 export const DEFAULT_DOCUMENT_SPLIT_OPTIONS: DocumentSplitOptions = {
   mode: 'auto',
@@ -241,6 +252,26 @@ export function previewSmartDocumentText(
   }
 }
 
+export function readingDocumentBlocks(
+  content: string,
+  fileName: string,
+  sourceType: DocumentSourceType,
+  title = '',
+) {
+  const normalized = normalizeDocumentText(content)
+  if (!normalized) return []
+  const sourceLabel = trimmedFileName(fileName)
+  const resolvedTitle = safeText(title).trim() || firstMeaningfulLine(normalized) || sourceLabel
+  return splitTextToLimit(normalized, READING_BLOCK_MAX_CHARS).map((text, index, parts) => ({
+    id: `doc-block-${index + 1}`,
+    order: index,
+    title: parts.length > 1 ? `${resolvedTitle} (${index + 1}/${parts.length})` : resolvedTitle,
+    text,
+    sourceLabel: parts.length > 1 ? `${sourceLabel} · 第 ${index + 1}/${parts.length} 卷` : sourceLabel,
+    sourceType,
+  }))
+}
+
 export function shuffleDocumentItems<T>(items: T[], seed: string) {
   const sourceItems = Array.isArray(items) ? items : []
   return seededShuffle(sourceItems, safeText(seed) || `${Date.now()}`)
@@ -249,6 +280,9 @@ export function shuffleDocumentItems<T>(items: T[], seed: string) {
 export function documentSourceType(fileName: string): DocumentSourceType {
   const name = safeText(fileName)
   if (/\.md(?:own)?$/i.test(name) || /\.markdown$/i.test(name)) return 'markdown'
+  if (/\.docx$/i.test(name)) return 'docx'
+  if (/\.epub$/i.test(name)) return 'epub'
+  if (/\.html?$/i.test(name)) return 'html'
   if (/\.pdf$/i.test(name)) return 'pdf-text'
   if (/\.(?:png|jpe?g|webp)$/i.test(name)) return 'image-ocr'
   return 'text'
@@ -298,6 +332,10 @@ function normalizeSplitMode(mode: unknown): DocumentSplitMode {
 function normalizeDocumentSourceType(sourceType: unknown): DocumentSourceType | undefined {
   return sourceType === 'text' ||
     sourceType === 'markdown' ||
+    sourceType === 'docx' ||
+    sourceType === 'epub' ||
+    sourceType === 'html' ||
+    sourceType === 'url' ||
     sourceType === 'pdf-text' ||
     sourceType === 'pdf-ocr' ||
     sourceType === 'image-ocr'
@@ -330,10 +368,18 @@ function splitRawBlocks(
 
 function detectSplitMode(text: string, fileName: string, sourceType: DocumentSourceType): DocumentSplitMode {
   if (sourceType === 'pdf-text' && text.includes('\f')) return 'page'
-  if (sourceType === 'markdown' && markdownHeadingCount(text) >= 2) return 'heading'
+  if (isMarkdownSourceType(sourceType) && markdownHeadingCount(text) >= 2) return 'heading'
   if (fileName.toLowerCase().endsWith('.md') && markdownHeadingCount(text) >= 1) return 'heading'
   if (/\n\s*\n/.test(text)) return 'blank'
   return 'fixed'
+}
+
+function isMarkdownSourceType(sourceType: DocumentSourceType) {
+  return sourceType === 'markdown' ||
+    sourceType === 'docx' ||
+    sourceType === 'epub' ||
+    sourceType === 'html' ||
+    sourceType === 'url'
 }
 
 function splitByPages(

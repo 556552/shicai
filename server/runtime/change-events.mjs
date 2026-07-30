@@ -6,6 +6,7 @@ const READ_COMMANDS = new Set([
   'export_diagnostic_bundle',
   'export_memory_reviews',
   'export_quote_group',
+  'fetch_web_document',
   'generate_random_selection',
   'get_import_item_asset',
   'get_material_detail',

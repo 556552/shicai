@@ -51,6 +51,15 @@ export const MAX_BACKUP_ASSET_BYTES = readNumberEnv('MAX_BACKUP_ASSET_BYTES', DE
 export const MAX_ZIP_RESTORE_BYTES = readNumberEnv('MAX_ZIP_RESTORE_BYTES', Math.max(MAX_BACKUP_ASSET_BYTES, 160 * 1024 * 1024), { integer: true, min: 1024 * 1024 })
 export const MAX_JSON_BODY_BYTES = readNumberEnv('MAX_JSON_BODY_BYTES', 24 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
 export const MAX_PERFORMANCE_METRICS_BODY_BYTES = readNumberEnv('MAX_PERFORMANCE_METRICS_BODY_BYTES', 32 * 1024, { integer: true, min: 1024, max: 1024 * 1024 })
+export const WEB_DOCUMENT_MAX_BYTES = readNumberEnv('WEB_DOCUMENT_MAX_BYTES', 4 * 1024 * 1024, { integer: true, min: 64 * 1024, max: 32 * 1024 * 1024 })
+export const WEB_DOCUMENT_FETCH_TIMEOUT_MS = readNumberEnv('WEB_DOCUMENT_FETCH_TIMEOUT_MS', 15000, { integer: true, min: 1000, max: 60000 })
+export const WEB_DOCUMENT_MAX_REDIRECTS = readNumberEnv('WEB_DOCUMENT_MAX_REDIRECTS', 5, { integer: true, min: 0, max: 10 })
+export const WEB_DOCUMENT_ALLOWED_PORTS = new Set(
+  (process.env.WEB_DOCUMENT_ALLOWED_PORTS ?? '80,443')
+    .split(',')
+    .map((value) => Number(value.trim()))
+    .filter((value) => Number.isInteger(value) && value > 0 && value <= 65535),
+)
 export const MAX_ZIP_RESTORE_ENTRIES = readNumberEnv('MAX_ZIP_RESTORE_ENTRIES', 10000, { integer: true, min: 1, max: 100000 })
 export const MAX_ZIP_ENTRY_BYTES = readNumberEnv('MAX_ZIP_ENTRY_BYTES', MAX_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
 export const MAX_ZIP_MANIFEST_BYTES = readNumberEnv('MAX_ZIP_MANIFEST_BYTES', MAX_JSON_BODY_BYTES, { integer: true, min: 1024 * 1024 })

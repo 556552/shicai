@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  BookOpen,
   Check,
   ChevronDown,
   ChevronRight,
@@ -9,6 +10,7 @@ import {
   FileText,
   ImagePlus,
   ListPlus,
+  Globe2,
   Maximize2,
   Minimize2,
   RefreshCw,
@@ -29,7 +31,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { pickBrowserFiles } from './backend'
+import { callBackend, pickBrowserFiles } from './backend'
 import './styles/apple-document-import.css'
 import {
   DEFAULT_DOCUMENT_SPLIT_OPTIONS,
@@ -37,6 +39,7 @@ import {
   DOCUMENT_IMPORT_ACCEPT,
   documentSourceType,
   previewSmartDocumentText,
+  readingDocumentBlocks,
   shuffleDocumentItems,
   splitDocumentText,
   type DocumentImportDraft,
@@ -47,6 +50,14 @@ import {
   type SmartSeparatorMode,
   type SmartSeparatorResult,
 } from './documentImport'
+import {
+  documentSnapshotMetadata,
+  readFetchedWebDocument,
+  readImportDocument,
+  type FetchedWebDocument,
+  type DocumentSourceMetadata,
+  type ReadableImportDocument,
+} from './documentReaders'
 import {
   readDocumentImportPresets,
   writeDocumentImportPresets,
@@ -191,6 +202,9 @@ export function DocumentImportDialog({
   const [fileName, setFileName] = useState('')
   const [fileSize, setFileSize] = useState(0)
   const [textContent, setTextContent] = useState('')
+  const [sourceUrlInput, setSourceUrlInput] = useState('')
+  const [documentMetadata, setDocumentMetadata] = useState<DocumentSourceMetadata | null>(null)
+  const [readingMode, setReadingMode] = useState(false)
   const [splitOptions, setSplitOptions] = useState<DocumentSplitOptions>(DEFAULT_DOCUMENT_SPLIT_OPTIONS)
   const [items, setItems] = useState<DocumentPreviewItem[]>([])
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
@@ -224,7 +238,7 @@ export function DocumentImportDialog({
   const [keywordTargetGroupId, setKeywordTargetGroupId] = useState<number | ''>(selectedGroupId ?? '')
   const [selectedTargetGroupId, setSelectedTargetGroupId] = useState<number | ''>(selectedGroupId ?? '')
   const [loading, setLoading] = useState(false)
-  const [statusText, setStatusText] = useState('请选择 Markdown、文本、PDF 或图片文件')
+  const [statusText, setStatusText] = useState('请选择文本、DOCX、EPUB、HTML、PDF、图片或输入网址')
   const [smartSplitPreview, setSmartSplitPreview] = useState<SmartDocumentSplitPreview | null>(null)
   const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
   const [pdfFullscreen, setPdfFullscreen] = useState(false)
@@ -325,7 +339,7 @@ export function DocumentImportDialog({
   const pdfTotalFileSize = pdfSources.reduce((sum, source) => sum + source.fileSize, 0)
   const importDisplayName = pdfSources.length > 1
     ? `${pdfSources.length} 个 PDF 来源`
-    : fileName || pdfState?.fileName || 'Markdown / PDF / 图片拆分成素材'
+    : fileName || pdfState?.fileName || '文档 / 网页导入当前素材库'
   const importDisplaySize = pdfSources.length ? pdfTotalFileSize : fileSize
   const pdfRenderLimit = isSmallScreen() ? MAX_RENDER_PAGES_MOBILE : MAX_RENDER_PAGES_DESKTOP
   const estimatedRenderedSlices = pdfPages.reduce(
@@ -475,7 +489,7 @@ export function DocumentImportDialog({
       jobId = startDocumentJob()
       if (importedFiles.length > 1) {
         if (!importedFiles.every(isPdfImportFile)) {
-          setStatusText('一次选择多个文件时仅支持 PDF，请单独导入 Markdown、文本或图片')
+          setStatusText('一次选择多个文件时仅支持 PDF，请单独导入其他文档')
           return
         }
         await loadPdfFiles(importedFiles, jobId, false)
@@ -493,18 +507,9 @@ export function DocumentImportDialog({
         await loadImageFile(imported, jobId)
         return
       }
-
-      const content = await imported.text()
+      const document = await readImportDocument(imported)
       if (!isCurrentDocumentJob(jobId)) return
-      const sourceType = documentSourceType(imported.name)
-      const nextOptions = { ...splitOptions, sourceType }
-      setSplitOptions(nextOptions)
-      setTextContent(content)
-      const preview = previewTextSplit(content, imported.name, nextOptions)
-      if (!replaceItems(textBlocksToItems(preview.blocks))) return
-      setStatusText(preview.smartResult
-        ? smartImportStatus(preview.blocks.length, preview.smartResult)
-        : `已读取 ${imported.name}，可继续调整拆分规则`)
+      applyReadableDocument(document, imported.size)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -513,11 +518,65 @@ export function DocumentImportDialog({
     }
   }
 
+  async function loadUrlDocument() {
+    const requestedUrl = sourceUrlInput.trim()
+    if (!requestedUrl) {
+      setStatusText('请输入需要导入的网页地址')
+      return
+    }
+    setLoading(true)
+    resetImportState(false)
+    setSourceUrlInput(requestedUrl)
+    const jobId = startDocumentJob()
+    try {
+      setStatusText('正在安全读取网页内容')
+      const fetched = await callBackend<FetchedWebDocument>('fetch_web_document', { url: requestedUrl })
+      if (!isCurrentDocumentJob(jobId)) return
+      applyReadableDocument(readFetchedWebDocument(fetched), new Blob([fetched.html]).size)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      if (isCurrentDocumentJob(jobId)) setLoading(false)
+    }
+  }
+
+  function applyReadableDocument(document: ReadableImportDocument, sourceSize: number) {
+    const nextOptions = {
+      ...splitOptions,
+      sourceType: document.metadata.sourceType,
+    }
+    setFileName(document.fileName)
+    setFileSize(sourceSize)
+    setTextContent(document.content)
+    setDocumentMetadata(document.metadata)
+    setReadingMode(document.readingMode)
+    setSplitOptions(nextOptions)
+    const preview = previewReadableText(document.content, document.fileName, nextOptions, document.readingMode, document.metadata)
+    if (!replaceItems(textBlocksToItems(preview.blocks, document.metadata))) return
+    setStatusText(document.readingMode
+      ? `已读取 ${document.metadata.title || document.fileName}，将按阅读模式保留完整结构`
+      : preview.smartResult
+        ? smartImportStatus(preview.blocks.length, preview.smartResult)
+        : `已读取 ${document.fileName}，可继续调整拆分规则`)
+  }
+
   async function loadImageFile(source: File, documentJobId: number) {
     const mimeType = normalizedImageMimeType(source.name, source.type)
     const file = source.type === mimeType ? source : new File([source], source.name, { type: mimeType })
     const item = imageFileToPreviewItem(file, source.name)
     if (!isCurrentDocumentJob(documentJobId)) return
+    setDocumentMetadata({
+      sourceType: 'image-ocr',
+      sourceFileName: source.name,
+      sourceUrl: null,
+      author: null,
+      publishedAt: source.lastModified ? new Date(source.lastModified).toISOString() : null,
+      fileModifiedAt: source.lastModified ? new Date(source.lastModified).toISOString() : null,
+      capturedAt: new Date().toISOString(),
+      title: safeBaseName(source.name),
+      snapshotFormat: 'text',
+    })
     if (!replaceItems([item])) return
     setStatusText(`已读取图片 ${source.name}，可直接保存或继续调整分发规则`)
   }
@@ -567,6 +626,17 @@ export function DocumentImportDialog({
     if (replaceExisting) {
       setFileName(name)
       setFileSize(pdfFileSize)
+      setDocumentMetadata({
+        sourceType: 'pdf-text',
+        sourceFileName: name,
+        sourceUrl: null,
+        author: null,
+        publishedAt: file.lastModified ? new Date(file.lastModified).toISOString() : null,
+        fileModifiedAt: file.lastModified ? new Date(file.lastModified).toISOString() : null,
+        capturedAt: new Date().toISOString(),
+        title: safeBaseName(name),
+        snapshotFormat: 'text',
+      })
     }
     const sourceId = randomId()
     pdfDocumentsRef.current.set(sourceId, pdf)
@@ -611,12 +681,53 @@ export function DocumentImportDialog({
       setStatusText('当前没有可拆分的文本内容')
       return
     }
-    const preview = previewTextSplit(textContent, fileName || pdfState?.fileName || '导入文档', splitOptions)
+    const preview = previewReadableText(
+      textContent,
+      fileName || pdfState?.fileName || '导入文档',
+      splitOptions,
+      readingMode,
+      documentMetadata,
+    )
     const blocks = preview.blocks
-    if (!replaceItems(textBlocksToItems(blocks))) return
-    setStatusText(preview.smartResult
+    if (!replaceItems(textBlocksToItems(blocks, documentMetadata))) return
+    setStatusText(readingMode
+      ? `已按阅读模式整理为 ${blocks.length} 卷`
+      : preview.smartResult
       ? smartImportStatus(blocks.length, preview.smartResult)
       : `已按当前规则拆分为 ${blocks.length} 块`)
+  }
+
+  function previewReadableText(
+    content: string,
+    name: string,
+    options: DocumentSplitOptions,
+    preserveReadingMode: boolean,
+    metadata: DocumentSourceMetadata | null,
+  ) {
+    if (preserveReadingMode) {
+      setSmartSplitPreview(null)
+      return {
+        smartResult: null,
+        blocks: readingDocumentBlocks(content, name, options.sourceType ?? documentSourceType(name), metadata?.title),
+      }
+    }
+    return previewTextSplit(content, name, options)
+  }
+
+  function updateReadingMode(enabled: boolean) {
+    setReadingMode(enabled)
+    if (!textContent.trim()) return
+    const preview = previewReadableText(
+      textContent,
+      fileName || '导入文档',
+      splitOptions,
+      enabled,
+      documentMetadata,
+    )
+    if (!replaceItems(textBlocksToItems(preview.blocks, documentMetadata))) return
+    setStatusText(enabled
+      ? `已切换阅读模式，保留完整长文${preview.blocks.length > 1 ? `并按存储上限分为 ${preview.blocks.length} 卷` : ''}`
+      : `已退出阅读模式，按当前规则拆分为 ${preview.blocks.length} 块`)
   }
 
   function previewTextSplit(content: string, name: string, options: DocumentSplitOptions) {
@@ -1356,7 +1467,13 @@ export function DocumentImportDialog({
 
   function sourceMetaForItem(item: DocumentPreviewItem) {
     const sources = itemImageSources(item)
+    const snapshotMeta = documentSnapshotMetadata(
+      documentMetadata,
+      item.text,
+      documentMetadata?.sourceType ?? documentSourceType(item.sourceLabel),
+    )
     return {
+      ...snapshotMeta,
       ...(item.sourceMeta ?? {}),
       sourceType: item.images.length > 1 ? 'pdf-gallery' : sources[0]?.sourceType ?? item.sourceMeta?.sourceType,
       sources,
@@ -1598,7 +1715,7 @@ export function DocumentImportDialog({
     onClose()
   }
 
-  function resetImportState() {
+  function resetImportState(clearSourceUrl = true) {
     startDocumentJob()
     setImageViewer(null)
     resetTrackedUrls()
@@ -1610,6 +1727,9 @@ export function DocumentImportDialog({
     setFileName('')
     setFileSize(0)
     setTextContent('')
+    if (clearSourceUrl) setSourceUrlInput('')
+    setDocumentMetadata(null)
+    setReadingMode(false)
     setItems([])
     setSmartSplitPreview(null)
     setExpandedIds(new Set())
@@ -1624,7 +1744,7 @@ export function DocumentImportDialog({
     setActivePdfGalleryItemId('')
     setPdfFullscreen(false)
     setPdfViewScale(DEFAULT_PDF_VIEW_SCALE)
-    setStatusText('请选择 Markdown、文本、PDF 或图片文件')
+    setStatusText('请选择文本、DOCX、EPUB、HTML、PDF、图片或输入网址')
   }
 
   function replaceItems(nextItems: DocumentPreviewItem[]) {
@@ -1700,7 +1820,7 @@ export function DocumentImportDialog({
     }))
   }
 
-  function textBlocksToItems(blocks: DocumentTextBlock[]) {
+  function textBlocksToItems(blocks: DocumentTextBlock[], metadata = documentMetadata) {
     orderCounterRef.current = 0
     return blocks.map((block) => ({
       id: block.id,
@@ -1713,6 +1833,7 @@ export function DocumentImportDialog({
       sourceLabel: block.sourceLabel,
       pageNumber: block.pageNumber,
       targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
+      sourceMeta: documentSnapshotMetadata(metadata, block.text, block.sourceType),
     }))
   }
 
@@ -2073,6 +2194,23 @@ export function DocumentImportDialog({
             <NativeButton className="native-action-button primary" disabled={disabled || loading} leadingIcon={<Upload size={17} />} onClick={loadDocumentFile} variant="primary">
               选择文档
             </NativeButton>
+            <NativeTextField
+              className="document-url-field"
+              type="url"
+              value={sourceUrlInput}
+              onChange={(event) => setSourceUrlInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                event.preventDefault()
+                void loadUrlDocument()
+              }}
+              placeholder="https://example.com/article"
+              aria-label="网页地址"
+              disabled={disabled || loading}
+            />
+            <NativeButton className="native-action-button" disabled={disabled || loading || !sourceUrlInput.trim()} leadingIcon={<Globe2 size={17} />} onClick={loadUrlDocument}>
+              导入网址
+            </NativeButton>
             <NativeButton className="native-action-button" disabled={disabled || loading} leadingIcon={<ImagePlus size={17} />} onClick={appendPdfSourceFile}>
               追加 PDF
             </NativeButton>
@@ -2362,7 +2500,7 @@ export function DocumentImportDialog({
 	                  className="document-preview-empty-state"
 	                  icon={<FileText size={24} />}
 	                  title="还没有拆分结果"
-	                  description="选择 Markdown、文本、PDF 或图片后，这里会显示可保存的素材块。"
+	                  description="选择文本、DOCX、EPUB、HTML、PDF、图片或导入网址后，这里会显示可保存的内容。"
 	                  action={(
 	                    <NativeButton
 	                      className="native-action-button primary"
@@ -2702,8 +2840,18 @@ export function DocumentImportDialog({
               <section className="document-inspector-section">
                 <div className="document-inspector-title">
                   <strong>拆分策略</strong>
-                  <small>{splitOptions.mode === 'smart' ? '智能分隔会生成解释和置信度' : '导入后可随时重新拆分'}</small>
+                  <small>{readingMode ? '完整长文优先使用阅读展示，超限时自动分卷' : splitOptions.mode === 'smart' ? '智能分隔会生成解释和置信度' : '导入后可随时重新拆分'}</small>
                 </div>
+                <label className="native-toggle document-reading-mode-toggle">
+                  <NativeTextField
+                    type="checkbox"
+                    checked={readingMode}
+                    onChange={(event) => updateReadingMode(event.target.checked)}
+                    disabled={loading || !textContent.trim()}
+                  />
+                  <BookOpen size={15} />
+                  <span>阅读模式（保留完整文档）</span>
+                </label>
                 <div className="document-inspector-grid">
                   <label>
                     <span>拆分方式</span>
@@ -2720,7 +2868,7 @@ export function DocumentImportDialog({
                             : current.minChars,
                         }))
                       }
-                      disabled={loading}
+                      disabled={loading || readingMode}
                     >
                       <option value="auto">自动</option>
                       <option value="heading">Markdown 标题</option>
@@ -2743,7 +2891,7 @@ export function DocumentImportDialog({
                           smartMode: event.target.value as SmartSeparatorMode,
                         }))
                       }
-                      disabled={loading || splitOptions.mode !== 'smart'}
+                      disabled={loading || readingMode || splitOptions.mode !== 'smart'}
                     >
                       <option value="conservative">保守</option>
                       <option value="balanced">均衡</option>
@@ -2759,7 +2907,7 @@ export function DocumentImportDialog({
                         setSplitOptions(
                           (current) => ({ ...current, separator: event.target.value }))
                       }
-                      disabled={loading}
+                      disabled={loading || readingMode}
                     />
                   </label>
                   <label>
@@ -2773,7 +2921,7 @@ export function DocumentImportDialog({
                         setSplitOptions(
                           (current) => ({ ...current, minChars: Number(event.target.value) }))
                       }
-                      disabled={loading}
+                      disabled={loading || readingMode}
                     />
                   </label>
                   <label>
@@ -2787,7 +2935,7 @@ export function DocumentImportDialog({
                         setSplitOptions(
                           (current) => ({ ...current, maxChars: Number(event.target.value) }))
                       }
-                      disabled={loading}
+                      disabled={loading || readingMode}
                     />
                   </label>
                 </div>

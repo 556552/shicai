@@ -34,6 +34,7 @@ export const RETRYABLE_COMMAND_NAMES = [
   'preview_managed_backup',
   'verify_managed_backup',
   'export_memory_reviews',
+  'fetch_web_document',
   'test_connection',
   'upsert_import_items',
 ]
