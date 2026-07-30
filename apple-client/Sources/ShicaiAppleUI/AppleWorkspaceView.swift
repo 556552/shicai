@@ -1457,6 +1457,7 @@ private struct MemoryView: View {
                 Menu("记忆工具", systemImage: "ellipsis.circle") {
                     Button("撤销上次反馈", systemImage: "arrow.uturn.backward") { Task { await store.undoLastMemoryReview() } }
                     Button("稍后提醒", systemImage: "bell.badge") { Task { await store.snoozeMemoryReminder() } }
+                        .disabled(!store.snapshot.settings.bool("memoryAppleNotificationsEnabled"))
                     Button("导出复习记录", systemImage: "square.and.arrow.up") {
                         Task {
                             if let exported = await store.exportMemoryReviews() {
@@ -2326,6 +2327,7 @@ private struct SettingsView: View {
                 Button("按当前时长稍后提醒", systemImage: "clock.badge.plus") {
                     Task { await store.snoozeMemoryReminder() }
                 }
+                .disabled(!store.snapshot.settings.bool("memoryAppleNotificationsEnabled"))
                 Text("本地提醒登记到系统后，即使退出应用也会按时出现；安静时段内的提醒会顺延到结束时间。")
                     .font(.caption)
                     .foregroundStyle(.secondary)

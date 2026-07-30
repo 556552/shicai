@@ -1658,9 +1658,7 @@ public final class WorkspaceStore: ObservableObject {
 
     public func snoozeMemoryReminder() async {
         let minutes = snapshot.settings.int("memorySnoozeMinutes", default: 120)
-        var payload: [String: JSONValue] = ["minutes": .number(Double(minutes))]
-        payload["groupId"] = selectedGroupID.map { .number(Double($0)) } ?? .null
-        await mutate(.snooze_memory_reminders, payload: .object(payload))
+        await MemoryNotificationScheduler.shared.snooze(minutes: minutes, settings: snapshot.settings)
     }
 
     public func dismissError() { errorMessage = "" }
