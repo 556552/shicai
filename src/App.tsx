@@ -117,7 +117,12 @@ import {
 import { TechnicalNoticeContent } from './modules/systemStatusNotice'
 import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } from './modules/generatorEmptyGuide'
 import { GenerationFeedbackPanel, GenerationIntentPanel } from './modules/feedbackPanels'
-import type { FeedbackLoop, LearningConfidence } from './modules/feedbackSystem'
+import type {
+  FeedbackActionRequest,
+  FeedbackCheckInContext,
+  FeedbackLoop,
+  LearningConfidence,
+} from './modules/feedbackSystem'
 import { useFeedbackSystem } from './modules/useFeedbackSystem'
 import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
 import { WorkspaceTopbar } from './modules/workspaceTopbar'
@@ -3005,6 +3010,25 @@ function App() {
     if (!activeGenerationFeedbackLoopId) return
     feedback.assessGeneration(activeGenerationFeedbackLoopId, value, reason)
     performSensoryFeedback(value === 'irrelevant' ? 'warning' : 'selection')
+  }
+  function recordFeedbackCheckIn(context: FeedbackCheckInContext, value: string) {
+    feedback.recordCheckIn(context, value)
+    performSensoryFeedback('selection')
+  }
+  function assessFeedbackLoop(loopId: string, value: string) {
+    feedback.assessGeneration(loopId, value)
+    performSensoryFeedback('selection')
+  }
+  function reflectFeedbackLoop(loopId: string, value: string) {
+    feedback.reflectOnLoop(loopId, value)
+    performSensoryFeedback('success')
+  }
+  function followFeedbackAction(request: FeedbackActionRequest) {
+    feedback.recordFeedbackAction(request)
+    setFeedbackCenterOpen(false)
+    openWorkspaceModule(request.action.target)
+    setNotice(`已采纳反馈建议，打开${workspaceModuleLabel(request.action.target)}`)
+    performSensoryFeedback('selection')
   }
   function exportFeedbackData() {
     const date = new Date().toISOString().slice(0, 10)
@@ -8084,13 +8108,14 @@ function App() {
           <FeedbackCenter
             events={feedback.events}
             insights={feedback.insights}
-            onAssess={(loopId, value) => feedback.assessGeneration(loopId, value)}
-            onCheckIn={(context, value) => feedback.recordCheckIn(context, value)}
+            onAction={followFeedbackAction}
+            onAssess={assessFeedbackLoop}
+            onCheckIn={recordFeedbackCheckIn}
             onClear={clearFeedbackData}
             onClose={() => setFeedbackCenterOpen(false)}
             onExport={exportFeedbackData}
             onOpenHistory={openFeedbackHistory}
-            onReflect={(loopId, value) => feedback.reflectOnLoop(loopId, value)}
+            onReflect={reflectFeedbackLoop}
             onSettingsChange={(patch) => feedback.updateSettings(patch)}
             pending={feedback.pending}
             settings={feedback.settings}

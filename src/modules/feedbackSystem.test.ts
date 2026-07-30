@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CHECK_IN_DEFINITIONS,
   FEEDBACK_DEFAULT_SETTINGS,
   appendFeedbackEvent,
   feedbackInsights,
@@ -7,6 +8,7 @@ import {
   feedbackSummary,
   generationFollowUpAt,
   isFeedbackLoopDue,
+  latestFeedbackCheckIns,
   normalizeFeedbackState,
   pendingFeedbackLoops,
   privacySafeSystemNotice,
@@ -108,6 +110,28 @@ describe('feedback system', () => {
     expect(feedbackSummary(events, NOW).closureRate).toBe(1)
   })
 
+  it('keeps the latest check-in visible with a configured response and optional action', () => {
+    const older = event('work-progressing', 'reflection', 'progressing', {
+      context: 'work',
+      createdAt: '2026-07-30T07:00:00.000Z',
+      loopId: 'check-in:work:1',
+      meta: { checkIn: true },
+    })
+    const latest = event('work-blocked', 'reflection', 'blocked', {
+      context: 'work',
+      loopId: 'check-in:work:2',
+      meta: { checkIn: true },
+    })
+    const snapshots = latestFeedbackCheckIns([latest, older])
+    const blocked = CHECK_IN_DEFINITIONS
+      .find((definition) => definition.id === 'work-check-in')
+      ?.options.find((option) => option.value === 'blocked')
+
+    expect(snapshots.work?.value).toBe('blocked')
+    expect(blocked?.description).toContain('阻塞点')
+    expect(blocked?.action).toMatchObject({ id: 'unblock-next-step', target: 'generator' })
+  })
+
   it('does not append events while the feedback layer is disabled', () => {
     const current = state()
     current.settings.enabled = false
@@ -150,7 +174,9 @@ describe('feedback system', () => {
 
     expect(insights.some((insight) => insight.id === 'generation-value')).toBe(true)
     expect(insights.find((insight) => insight.id === 'generation-reason')?.title).toContain('范围不对')
+    expect(insights.find((insight) => insight.id === 'generation-reason')?.action?.target).toBe('generator')
     expect(insights.find((insight) => insight.id === 'check-in-pattern')?.title).toContain('工作')
     expect(insights.find((insight) => insight.id === 'learning-calibration')?.detail).toContain('非常确定')
+    expect(insights.find((insight) => insight.id === 'learning-calibration')?.action?.target).toBe('memory')
   })
 })

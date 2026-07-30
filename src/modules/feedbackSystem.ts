@@ -1,9 +1,24 @@
 export type FeedbackContext = 'generation' | 'learning' | 'life' | 'system' | 'work'
+export type FeedbackCheckInContext = Exclude<FeedbackContext, 'generation' | 'system'>
 export type FeedbackPhase = 'action' | 'assessment' | 'intent' | 'outcome' | 'reflection'
 export type FeedbackSource = 'explicit' | 'system'
 export type LearningConfidence = 'high' | 'low' | 'medium'
 
+export type FeedbackAction = {
+  id: string
+  label: string
+  target: 'generator' | 'history' | 'materials' | 'memory'
+}
+
+export type FeedbackActionRequest = {
+  action: FeedbackAction
+  context: FeedbackContext
+  loopId?: string
+  sourceId: string
+}
+
 export type FeedbackOption = {
+  action?: FeedbackAction
   description?: string
   label: string
   tone?: 'neutral' | 'positive' | 'warning'
@@ -68,6 +83,8 @@ export type FeedbackSummary = {
 }
 
 export type FeedbackInsight = {
+  action?: FeedbackAction
+  context: FeedbackContext
   detail: string
   id: string
   title: string
@@ -153,10 +170,30 @@ export const CHECK_IN_DEFINITIONS: readonly FeedbackDefinition[] = Object.freeze
     label: '学习',
     description: '此刻的理解与记忆状态',
     options: Object.freeze([
-      { value: 'remembered', label: '记住了', tone: 'positive' as const },
-      { value: 'focused', label: '专注中' },
-      { value: 'confused', label: '有些模糊' },
-      { value: 'overloaded', label: '信息过载', tone: 'warning' as const },
+      {
+        value: 'remembered',
+        label: '记住了',
+        description: '用自己的话复述一次，让“看懂”变成“能取出”。',
+        tone: 'positive' as const,
+      },
+      {
+        value: 'focused',
+        label: '专注中',
+        description: '保持当前节奏，先完成这个学习单元再切换。',
+      },
+      {
+        value: 'confused',
+        label: '有些模糊',
+        description: '先缩小到一个最模糊的问题，再用主动回忆确认缺口。',
+        action: { id: 'review-learning-gap', label: '打开学习', target: 'memory' },
+      },
+      {
+        value: 'overloaded',
+        label: '信息过载',
+        description: '暂停加入新内容，只处理一项到期复习。',
+        action: { id: 'reduce-learning-load', label: '只复习一项', target: 'memory' },
+        tone: 'warning' as const,
+      },
     ]),
   },
   {
@@ -164,10 +201,29 @@ export const CHECK_IN_DEFINITIONS: readonly FeedbackDefinition[] = Object.freeze
     label: '工作',
     description: '当前任务的推进状态',
     options: Object.freeze([
-      { value: 'completed', label: '已完成', tone: 'positive' as const },
-      { value: 'progressing', label: '推进中' },
-      { value: 'blocked', label: '被阻塞', tone: 'warning' as const },
-      { value: 'reprioritized', label: '已调整优先级' },
+      {
+        value: 'completed',
+        label: '已完成',
+        description: '先确认成果已经落地，再选择下一件最重要的事。',
+        tone: 'positive' as const,
+      },
+      {
+        value: 'progressing',
+        label: '推进中',
+        description: '保持上下文，只完成当前最小步骤。',
+      },
+      {
+        value: 'blocked',
+        label: '被阻塞',
+        description: '把阻塞点改写成一个可以回答的问题，再拆出下一步。',
+        action: { id: 'unblock-next-step', label: '拆解下一步', target: 'generator' },
+        tone: 'warning' as const,
+      },
+      {
+        value: 'reprioritized',
+        label: '已调整优先级',
+        description: '只保留当前最高优先级，其余事项暂不展开。',
+      },
     ]),
   },
   {
@@ -175,10 +231,28 @@ export const CHECK_IN_DEFINITIONS: readonly FeedbackDefinition[] = Object.freeze
     label: '生活',
     description: '只记录感受，不做道德评价',
     options: Object.freeze([
-      { value: 'energized', label: '有精力', tone: 'positive' as const },
-      { value: 'steady', label: '平稳' },
-      { value: 'tired', label: '有些疲惫' },
-      { value: 'stressed', label: '压力较高', tone: 'warning' as const },
+      {
+        value: 'energized',
+        label: '有精力',
+        description: '把这段精力留给今天最重要的一件事。',
+        tone: 'positive' as const,
+      },
+      {
+        value: 'steady',
+        label: '平稳',
+        description: '按原来的节奏继续，此刻无需额外优化。',
+      },
+      {
+        value: 'tired',
+        label: '有些疲惫',
+        description: '缩小下一步规模，允许自己先完成最小动作。',
+      },
+      {
+        value: 'stressed',
+        label: '压力较高',
+        description: '先暂停一分钟，不需要立刻解决全部问题。',
+        tone: 'warning' as const,
+      },
     ]),
   },
 ])
@@ -368,6 +442,20 @@ export function generationFollowUpAt(value: string, now = new Date()) {
   return delayDays === undefined ? undefined : new Date(now.getTime() + delayDays * DAY_MS).toISOString()
 }
 
+export function latestFeedbackCheckIns(events: readonly FeedbackEvent[]) {
+  const latest: Partial<Record<FeedbackCheckInContext, FeedbackEvent>> = {}
+  for (const event of events) {
+    if (
+      event.meta?.checkIn !== true
+      || (event.context !== 'learning' && event.context !== 'life' && event.context !== 'work')
+    ) continue
+    const current = latest[event.context]
+    if (current && Date.parse(current.createdAt) > Date.parse(event.createdAt)) continue
+    latest[event.context] = event
+  }
+  return latest
+}
+
 function sameLocalDay(left: Date, right: Date) {
   return left.getFullYear() === right.getFullYear()
     && left.getMonth() === right.getMonth()
@@ -411,6 +499,10 @@ export function feedbackInsights(events: readonly FeedbackEvent[], now = new Dat
   if (assessments.length) {
     const rate = positive.length / assessments.length
     insights.push({
+      action: rate >= 0.6
+        ? { id: 'continue-generation-value', label: '继续生成', target: 'generator' }
+        : { id: 'improve-generation-value', label: '调整下一次生成', target: 'generator' },
+      context: 'generation',
       id: 'generation-value',
       title: rate >= 0.6 ? '结果正在产生价值' : '可以进一步收紧生成范围',
       detail: `最近 30 天 ${assessments.length} 次评价中，${positive.length} 次被采用或带来启发。`,
@@ -422,6 +514,8 @@ export function feedbackInsights(events: readonly FeedbackEvent[], now = new Dat
   if (commonReason) {
     const option = GENERATION_REASON_DEFINITION.options.find((item) => item.value === commonReason[0])
     insights.push({
+      action: { id: 'review-generation-scope', label: '检查生成范围', target: 'generator' },
+      context: 'generation',
       id: 'generation-reason',
       title: `最常见阻力：${option?.label ?? commonReason[0]}`,
       detail: `已经出现 ${commonReason[1]} 次，可在下一次生成前优先检查对应设置。`,
@@ -435,6 +529,8 @@ export function feedbackInsights(events: readonly FeedbackEvent[], now = new Dat
     const definition = CHECK_IN_DEFINITIONS.find((item) => item.id.startsWith(context))
     const option = definition?.options.find((item) => item.value === value)
     insights.push({
+      action: option?.action,
+      context: context as FeedbackContext,
       id: 'check-in-pattern',
       title: `${definition?.label ?? context}状态：${option?.label ?? value}`,
       detail: `这是最近 30 天记录最多的状态，共 ${commonCheckIn[1]} 次。先观察规律，再决定是否调整。`,
@@ -446,6 +542,8 @@ export function feedbackInsights(events: readonly FeedbackEvent[], now = new Dat
     const overconfident = learningLoops.filter((loop) =>
       loop.intent?.value === 'high' && (loop.reflection?.value === 'again' || loop.reflection?.value === 'hard')).length
     insights.push({
+      action: { id: 'calibrate-learning', label: '打开学习复习', target: 'memory' },
+      context: 'learning',
       id: 'learning-calibration',
       title: overconfident ? '发现了需要重新确认的知识' : '学习判断与真实回忆较一致',
       detail: overconfident
@@ -457,6 +555,7 @@ export function feedbackInsights(events: readonly FeedbackEvent[], now = new Dat
 
   if (!insights.length) {
     insights.push({
+      context: 'system',
       id: 'getting-started',
       title: '从一次真实反馈开始',
       detail: '生成后选择一次结果价值，或记录当前学习、工作、生活状态；积累后这里会显示趋势。',

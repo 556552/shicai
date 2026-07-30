@@ -13,6 +13,7 @@ import {
   readFeedbackState,
   writeFeedbackState,
   type FeedbackContext,
+  type FeedbackActionRequest,
   type FeedbackEvent,
   type FeedbackSettings,
   type LearningConfidence,
@@ -170,6 +171,21 @@ export function useFeedbackSystem() {
     })
   }, [record])
 
+  const recordFeedbackAction = useCallback((request: FeedbackActionRequest) => {
+    record({
+      context: request.context,
+      label: '执行反馈建议',
+      loopId: request.loopId,
+      meta: {
+        sourceId: request.sourceId.slice(0, 120),
+        target: request.action.target,
+      },
+      phase: 'action',
+      source: 'explicit',
+      value: request.action.id,
+    })
+  }, [record])
+
   const recordSystemNotice = useCallback((message: string) => {
     const normalized = message.trim()
     if (!normalized || !state.settings.enabled || !state.settings.captureSystemNotices) return
@@ -224,6 +240,7 @@ export function useFeedbackSystem() {
     loops,
     pending,
     recordCheckIn,
+    recordFeedbackAction,
     recordGenerationOutcome,
     recordSystemNotice,
     reflectOnLoop,

@@ -286,6 +286,59 @@
   color: var(--semantic-status-success);
 }
 
+.feedback-check-in-response {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding-top: 9px;
+  border-top: 1px solid var(--semantic-border);
+}
+
+.feedback-check-in-response > svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--semantic-action-primary);
+}
+
+.feedback-check-in-response[data-tone='positive'] > svg {
+  color: var(--semantic-status-success);
+}
+
+.feedback-check-in-response[data-tone='warning'] > svg {
+  color: var(--semantic-status-warning);
+}
+
+.feedback-check-in-response > span {
+  min-width: 0;
+  flex: 1 1 150px;
+  display: grid;
+  gap: 2px;
+}
+
+.feedback-check-in-response strong {
+  font-size: 12px;
+}
+
+.feedback-check-in-response small {
+  color: var(--semantic-text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.feedback-inline-action {
+  width: fit-content;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  padding: 3px 0;
+  color: var(--semantic-action-primary);
+  background: transparent;
+  font-size: 12px;
+}
+
 .feedback-pending-list,
 .feedback-insight-list,
 .feedback-timeline {
@@ -345,6 +398,10 @@
   border: 1px solid var(--semantic-border);
   border-radius: var(--apple-radius-panel);
   background: var(--semantic-surface-muted);
+}
+
+.feedback-insight-list > article > .feedback-inline-action {
+  margin-top: auto;
 }
 
 .feedback-insight-list > article[data-tone='positive'] {

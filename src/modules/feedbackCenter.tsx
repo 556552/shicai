@@ -1,5 +1,6 @@
 import {
   Activity,
+  ArrowRight,
   Brain,
   BriefcaseBusiness,
   CalendarClock,
@@ -17,6 +18,8 @@ import {
   REFLECTION_DEFINITION,
   feedbackOptionLabel,
   isFeedbackLoopDue,
+  latestFeedbackCheckIns,
+  type FeedbackActionRequest,
   type FeedbackContext,
   type FeedbackEvent,
   type FeedbackInsight,
@@ -36,6 +39,7 @@ import {
 export type FeedbackCenterProps = {
   events: readonly FeedbackEvent[]
   insights: readonly FeedbackInsight[]
+  onAction: (request: FeedbackActionRequest) => void
   onAssess: (loopId: string, value: string) => void
   onCheckIn: (context: 'learning' | 'life' | 'work', value: string) => void
   onClear: () => void
@@ -88,6 +92,7 @@ function followUpLabel(loop: FeedbackLoop, now: Date) {
 export function FeedbackCenter({
   events,
   insights,
+  onAction,
   onAssess,
   onCheckIn,
   onClear,
@@ -104,6 +109,7 @@ export function FeedbackCenter({
     .reverse()
     .filter((event) => event.value !== 'history-linked')
     .slice(0, 16)
+  const latestCheckIns = latestFeedbackCheckIns(events)
   const now = new Date()
   const sortedPending = [...pending].sort((left, right) => {
     const dueDelta = Number(isFeedbackLoopDue(right, now)) - Number(isFeedbackLoopDue(left, now))
@@ -115,7 +121,7 @@ export function FeedbackCenter({
     <DialogPortal>
       <NativeSheet
         className="feedback-center-sheet"
-        description="把意图、行动、结果和调整连成一条可回看的主线。所有内容默认只保存在本机。"
+        description="把意图、行动、结果和调整连成可回看的主线；结构化信号同步到当前私有数据库，不保存正文。"
         label="反馈中心"
         onClose={onClose}
         title="反馈中心"
@@ -147,6 +153,9 @@ export function FeedbackCenter({
           <div className="feedback-check-in-grid">
             {CHECK_IN_DEFINITIONS.map((definition) => {
               const context = contextForDefinition(definition.id)
+              const latest = latestCheckIns[context]
+              const latestOption = definition.options.find((option) => option.value === latest?.value)
+              const latestAction = latestOption?.action
               return (
                 <article className="feedback-check-in-card" key={definition.id}>
                   <span className="feedback-check-in-title">
@@ -156,9 +165,10 @@ export function FeedbackCenter({
                   <div className="feedback-option-row" role="group" aria-label={`${definition.label}状态`}>
                     {definition.options.map((option) => (
                       <NativeButton
-                        className="feedback-option"
+                        className={latest?.value === option.value ? 'feedback-option active' : 'feedback-option'}
                         data-tone={option.tone ?? 'neutral'}
                         type="button"
+                        aria-pressed={latest?.value === option.value}
                         key={option.value}
                         onClick={() => onCheckIn(context, option.value)}
                       >
@@ -166,6 +176,30 @@ export function FeedbackCenter({
                       </NativeButton>
                     ))}
                   </div>
+                  {latest && latestOption ? (
+                    <div className="feedback-check-in-response" data-tone={latestOption.tone ?? 'neutral'}>
+                      <CheckCircle2 size={16} />
+                      <span>
+                        <strong>已记录 · {latestOption.label}</strong>
+                        <small>{latestOption.description}</small>
+                      </span>
+                      {latestAction ? (
+                        <NativeButton
+                          className="feedback-inline-action"
+                          type="button"
+                          onClick={() => onAction({
+                            action: latestAction,
+                            context,
+                            loopId: latest.loopId,
+                            sourceId: `${definition.id}:${latestOption.value}`,
+                          })}
+                        >
+                          <span>{latestAction.label}</span>
+                          <ArrowRight size={14} />
+                        </NativeButton>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </article>
               )
             })}
@@ -236,12 +270,29 @@ export function FeedbackCenter({
             <small>只描述观察到的模式，不替您做决定</small>
           </header>
           <div className="feedback-insight-list">
-            {insights.map((insight) => (
-              <article data-tone={insight.tone} key={insight.id}>
-                <strong>{insight.title}</strong>
-                <small>{insight.detail}</small>
-              </article>
-            ))}
+            {insights.map((insight) => {
+              const action = insight.action
+              return (
+                <article data-tone={insight.tone} key={insight.id}>
+                  <strong>{insight.title}</strong>
+                  <small>{insight.detail}</small>
+                  {action ? (
+                    <NativeButton
+                      className="feedback-inline-action"
+                      type="button"
+                      onClick={() => onAction({
+                        action,
+                        context: insight.context,
+                        sourceId: `insight:${insight.id}`,
+                      })}
+                    >
+                      <span>{action.label}</span>
+                      <ArrowRight size={14} />
+                    </NativeButton>
+                  ) : null}
+                </article>
+              )
+            })}
           </div>
         </section>
 
@@ -274,7 +325,7 @@ export function FeedbackCenter({
         <section className="feedback-center-section feedback-privacy-section">
           <header>
             <span><ShieldCheck size={18} /><strong>隐私与节奏</strong></span>
-            <small>不保存素材正文、生成正文、文件名、网址或访问凭据</small>
+            <small>本机即时保存并同步结构化信号，不保存素材正文、生成正文、文件名、网址或访问凭据</small>
           </header>
           <div className="feedback-settings">
             <label className="native-toggle">
