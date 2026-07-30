@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
-import { readFile, readdir, realpath, stat } from 'node:fs/promises'
+import { mkdir, readdir, realpath, rename, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { AUTOMATION_TASK_KINDS } from '../../shared/automationCommandSchemas.mjs'
 import { loadSettings } from '../db/settings.mjs'
@@ -19,10 +19,15 @@ import {
 } from './config.mjs'
 import { createManagedBackup } from './managed-backups.mjs'
 import { withConfiguredConn } from './schema.mjs'
+import {
+  applyDirectoryImportRules,
+  DIRECTORY_IMPORT_EXTENSIONS,
+  normalizeDirectoryImportRules,
+  parseDirectoryImportFile,
+} from './directory-import-parser.mjs'
 
 const AUTOMATION_TASK_ORDER = [...AUTOMATION_TASK_KINDS]
 const EVENT_TASK_KIND = 'post_import_rules'
-const DIRECTORY_IMPORT_EXTENSIONS = new Set(['.txt', '.md', '.csv', '.json'])
 const AUTOMATION_WORKER_ID = `automation-${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`.slice(0, 120)
 const DEFAULT_TASKS = {
   generate: { enabled: false, intervalMinutes: 1440, maxRetries: 3, generationCount: 1, generationTargetGroupId: null, generationAllowRepeat: false },
@@ -37,7 +42,17 @@ const DEFAULT_TASKS = {
   history_cleanup: { enabled: false, intervalMinutes: 10080, maxRetries: 3, historyRetentionDays: 90 },
   media_check: { enabled: false, intervalMinutes: 1440, maxRetries: 3 },
   memory_reminder: { enabled: false, intervalMinutes: 5, maxRetries: 3 },
-  directory_import: { enabled: false, intervalMinutes: 15, maxRetries: 3, directoryPath: '', directoryTargetGroupId: null },
+  directory_import: {
+    enabled: false,
+    intervalMinutes: 15,
+    maxRetries: 3,
+    directoryPath: '',
+    directoryTargetGroupId: null,
+    directoryArchivePath: '',
+    directoryErrorPath: '',
+    directoryStableSeconds: 10,
+    directoryRulesJson: '',
+  },
   post_import_rules: { enabled: false, intervalMinutes: 0, maxRetries: 3 },
 }
 let schedulerRunning = false
@@ -102,6 +117,12 @@ export function normalizeAutomationTaskConfig(kind, value = {}) {
       : undefined,
     directoryPath: safeKind === 'directory_import' ? `${source.directoryPath ?? ''}`.trim().slice(0, 1000) : undefined,
     directoryTargetGroupId: safeKind === 'directory_import' ? positiveId(source.directoryTargetGroupId) : undefined,
+    directoryArchivePath: safeKind === 'directory_import' ? `${source.directoryArchivePath ?? ''}`.trim().slice(0, 1000) : undefined,
+    directoryErrorPath: safeKind === 'directory_import' ? `${source.directoryErrorPath ?? ''}`.trim().slice(0, 1000) : undefined,
+    directoryStableSeconds: safeKind === 'directory_import'
+      ? boundedInteger(source.directoryStableSeconds, defaults.directoryStableSeconds, 1, 3600)
+      : undefined,
+    directoryRulesJson: safeKind === 'directory_import' ? `${source.directoryRulesJson ?? ''}`.trim().slice(0, 20000) : undefined,
     generationCount: safeKind === 'generate'
       ? boundedInteger(source.generationCount, defaults.generationCount, 1, 10000)
       : undefined,
@@ -120,6 +141,10 @@ function persistedTaskConfig(task) {
     historyRetentionDays: task.historyRetentionDays,
     directoryPath: task.directoryPath,
     directoryTargetGroupId: task.directoryTargetGroupId,
+    directoryArchivePath: task.directoryArchivePath,
+    directoryErrorPath: task.directoryErrorPath,
+    directoryStableSeconds: task.directoryStableSeconds,
+    directoryRulesJson: task.directoryRulesJson,
     generationCount: task.generationCount,
     generationTargetGroupId: task.generationTargetGroupId,
     generationAllowRepeat: task.generationAllowRepeat,
@@ -691,25 +716,32 @@ async function executeMemoryReminderTask(services) {
   }
 }
 
-function importedTextFromFile(filePath, content) {
-  if (path.extname(filePath).toLowerCase() !== '.json') return content
-  const parsed = JSON.parse(content)
-  if (!Array.isArray(parsed)) throw new Error('JSON 自动导入文件必须是数组')
-  return parsed
-    .map((item) => typeof item === 'string' ? item : item?.value ?? item?.text ?? item?.title ?? '')
-    .map((item) => `${item}`.trim())
-    .filter(Boolean)
-    .join('\n')
-}
-
-async function importedFileAlreadyCompleted(fileKey, services) {
-  return services.withConfiguredConn(async (conn) => {
+async function importedFileAlreadyTracked(fileKey, services) {
+  const tracked = await services.withConfiguredConn(async (conn) => {
     const [rows] = await conn.execute(
-      "SELECT file_key FROM automation_import_files WHERE file_key = ? AND status = 'success' LIMIT 1",
+      'SELECT file_key, file_path, file_size, modified_at, status FROM automation_import_files WHERE file_key = ? LIMIT 1',
       [fileKey],
     )
-    return rows.length > 0
+    if (!rows.length) return null
+    const row = rows[0]
+    if (!['running', 'pending'].includes(row.status)) return { row, session: null }
+    const [sessions] = await conn.execute(
+      'SELECT id, status FROM import_sessions WHERE session_key = ? LIMIT 1',
+      [`directory-${fileKey}`],
+    )
+    return { row, session: sessions[0] ?? null }
   })
+  if (!tracked) return false
+  if (tracked.session && ['queued', 'running', 'completed', 'failed', 'cancelled'].includes(tracked.session.status)) {
+    await recordImportFile({
+      key: tracked.row.file_key,
+      path: tracked.row.file_path,
+      size: Number(tracked.row.file_size ?? 0),
+      modifiedAt: tracked.row.modified_at,
+    }, 'queued', JSON.stringify({ sessionId: Number(tracked.session.id) }), services)
+    return true
+  }
+  return !['running', 'pending'].includes(tracked.row.status)
 }
 
 async function recordImportFile(file, status, message, services) {
@@ -728,6 +760,150 @@ async function recordImportFile(file, status, message, services) {
   ))
 }
 
+function directoryImportMessage(value) {
+  try {
+    const parsed = JSON.parse(`${value ?? ''}`)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+async function resolveDirectoryImportTarget(basePath, configuredPath, fallbackName, allowedRoots) {
+  const target = path.resolve(configuredPath
+    ? path.isAbsolute(configuredPath) ? configuredPath : path.join(basePath, configuredPath)
+    : path.join(basePath, fallbackName))
+  if (!allowedRoots.some((root) => isPathInside(root, target))) {
+    throw new Error(`目录自动导入的归档或错误目录不在允许范围内：${target}`)
+  }
+  await mkdir(target, { recursive: true })
+  return realpath(target)
+}
+
+async function moveDirectoryImportFile(filePath, targetDirectory) {
+  const fileName = path.basename(filePath)
+  let targetPath = path.join(targetDirectory, fileName)
+  try {
+    await stat(targetPath)
+    const extension = path.extname(fileName)
+    targetPath = path.join(targetDirectory, `${path.basename(fileName, extension)}-${Date.now()}${extension}`)
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+  }
+  await rename(filePath, targetPath)
+  return targetPath
+}
+
+async function reconcileDirectoryImportFiles(services, archiveDirectory, errorDirectory) {
+  const rows = await services.withConfiguredConn(async (conn) => {
+    const [values] = await conn.query(
+      "SELECT file_key, file_path, file_size, modified_at, message FROM automation_import_files WHERE task_kind = 'directory_import' AND status = 'queued' ORDER BY updated_at ASC LIMIT 100",
+    )
+    return values
+  })
+  let archivedCount = 0
+  let failedCount = 0
+  for (const row of rows) {
+    const sessionId = positiveId(directoryImportMessage(row.message).sessionId)
+    if (!sessionId) continue
+    const status = await services.withConfiguredConn(async (conn) => {
+      const [values] = await conn.execute('SELECT status, error_message FROM import_sessions WHERE id = ? LIMIT 1', [sessionId])
+      return values[0] ?? null
+    })
+    if (!status || !['completed', 'failed', 'cancelled'].includes(status.status)) continue
+    const targetDirectory = status.status === 'completed' ? archiveDirectory : errorDirectory
+    let nextPath = row.file_path
+    try {
+      nextPath = await moveDirectoryImportFile(row.file_path, targetDirectory)
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+    }
+    await recordImportFile({
+      key: row.file_key,
+      path: nextPath,
+      size: Number(row.file_size ?? 0),
+      modifiedAt: row.modified_at,
+    }, status.status === 'completed' ? 'success' : 'error', status.status === 'completed'
+      ? JSON.stringify({ sessionId, result: 'completed', archivedPath: nextPath })
+      : JSON.stringify({ sessionId, result: status.status, error: status.error_message ?? '', errorPath: nextPath }), services)
+    if (status.status === 'completed') archivedCount += 1
+    else failedCount += 1
+  }
+  return { archivedCount, failedCount }
+}
+
+async function enqueueDirectoryImportFile(file, parsed, targetGroupId, rules, commands) {
+  const items = applyDirectoryImportRules(parsed.items, {
+    fileName: path.basename(file.path),
+    filePath: file.path,
+    content: parsed.content,
+  }, rules)
+  const session = await commands.create_import_session({
+    sessionKey: `directory-${file.key}`,
+    targetGroupId,
+    status: 'preparing',
+    sourceType: parsed.sourceType,
+    sourceFileName: path.basename(file.path),
+    sourceFileSize: file.size,
+    sourceFileHash: file.key,
+    config: {
+      version: 1,
+      source: 'directory_import',
+      sourcePath: file.path,
+      stableRead: true,
+      ocrEnabled: false,
+    },
+    targetPolicy: {
+      mode: items.some((item) => item.targetGroupId && item.targetGroupId !== targetGroupId) ? 'per_item' : 'single',
+      fallbackGroupId: targetGroupId,
+    },
+    totalCount: items.length,
+    estimatedBytes: file.size,
+    checkpoint: { preparedCount: 0 },
+  })
+  await commands.upsert_import_items({
+    sessionId: session.id,
+    items: items.map((item, index) => ({
+      clientItemId: `directory-item-${index + 1}`,
+      targetGroupId: item.targetGroupId ?? targetGroupId,
+      status: item.asset ? 'compressed' : 'draft',
+      itemType: item.asset ? (item.text ? 'mixed' : 'image') : 'text',
+      title: item.title,
+      text: item.text,
+      textPreview: item.text.slice(0, 1200),
+      tags: item.tags,
+      sourceMeta: {
+        ...(item.sourceMeta ?? {}),
+        sourceLabel: path.basename(file.path),
+        imageCount: item.asset ? 1 : 0,
+      },
+      originalSize: item.asset?.buffer.length ?? 0,
+      compressedSize: item.asset?.buffer.length ?? 0,
+      sortOrder: index,
+    })),
+  })
+  for (const [index, item] of items.entries()) {
+    if (!item.asset) continue
+    await commands.stage_import_item_asset({
+      sessionId: session.id,
+      clientItemId: `directory-item-${index + 1}`,
+      assetIndex: 0,
+      fileName: item.asset.fileName,
+      mimeType: item.asset.mimeType,
+      dataBase64: item.asset.buffer.toString('base64'),
+    })
+  }
+  await commands.update_import_session({
+    sessionId: session.id,
+    status: 'preparing',
+    preparedCount: items.length,
+    uploadedCount: items.length,
+    checkpoint: { preparedCount: items.length },
+  })
+  await commands.enqueue_import_session({ sessionId: session.id })
+  return session
+}
+
 async function executeDirectoryImportTask(job, commands, services) {
   if (!job.config.directoryPath) throw new Error('尚未配置自动导入目录')
   const directoryPath = await realpath(job.config.directoryPath)
@@ -737,49 +913,83 @@ async function executeDirectoryImportTask(job, commands, services) {
   }
   const directoryStat = await stat(directoryPath)
   if (!directoryStat.isDirectory()) throw new Error('自动导入路径不是目录')
+  const archiveDirectory = await resolveDirectoryImportTarget(
+    directoryPath,
+    job.config.directoryArchivePath,
+    '.archive',
+    allowedRoots,
+  )
+  const errorDirectory = await resolveDirectoryImportTarget(
+    directoryPath,
+    job.config.directoryErrorPath,
+    '.error',
+    allowedRoots,
+  )
+  const reconciled = await reconcileDirectoryImportFiles(services, archiveDirectory, errorDirectory)
   const settings = await services.withConfiguredConn((conn) => loadSettings(conn))
   const targetGroupId = job.config.directoryTargetGroupId ?? positiveId(settings.defaultGroupId)
   if (!targetGroupId) throw new Error('自动导入缺少目标素材库')
+  const rules = normalizeDirectoryImportRules(job.config.directoryRulesJson)
+  const stableMilliseconds = boundedInteger(job.config.directoryStableSeconds, 10, 1, 3600) * 1000
   const entries = (await readdir(directoryPath, { withFileTypes: true }))
     .filter((entry) => entry.isFile() && DIRECTORY_IMPORT_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))
     .sort((left, right) => left.name.localeCompare(right.name, 'zh-Hans-CN'))
     .slice(0, AUTOMATION_IMPORT_MAX_FILES)
   let importedCount = 0
   let skippedCount = 0
+  let failedCount = reconciled.failedCount
   for (const entry of entries) {
     const filePath = await realpath(path.join(directoryPath, entry.name))
     if (!isPathInside(directoryPath, filePath)) continue
     const fileStat = await stat(filePath)
-    if (fileStat.size > AUTOMATION_IMPORT_MAX_FILE_BYTES) {
-      throw new Error(`自动导入文件超过 ${AUTOMATION_IMPORT_MAX_FILE_BYTES} 字节：${entry.name}`)
+    if (Date.now() - fileStat.mtimeMs < stableMilliseconds) {
+      skippedCount += 1
+      continue
     }
     const fileKey = createHash('sha256')
       .update(`${filePath}\0${fileStat.size}\0${fileStat.mtimeMs}`)
       .digest('hex')
-    if (await importedFileAlreadyCompleted(fileKey, services)) {
+    const file = { key: fileKey, path: filePath, size: fileStat.size, modifiedAt: fileStat.mtime.toISOString() }
+    if (fileStat.size > AUTOMATION_IMPORT_MAX_FILE_BYTES) {
+      const message = `自动导入文件超过 ${AUTOMATION_IMPORT_MAX_FILE_BYTES} 字节：${entry.name}`
+      const errorPath = await moveDirectoryImportFile(filePath, errorDirectory)
+      await recordImportFile({ ...file, path: errorPath }, 'error', message, services)
+      failedCount += 1
+      continue
+    }
+    if (await importedFileAlreadyTracked(fileKey, services)) {
       skippedCount += 1
       continue
     }
-    const file = { key: fileKey, path: filePath, size: fileStat.size, modifiedAt: fileStat.mtime.toISOString() }
-    await recordImportFile(file, 'running', '正在导入', services)
+    await recordImportFile(file, 'running', '正在解析并准备统一导入任务', services)
     try {
-      const rawText = importedTextFromFile(filePath, await readFile(filePath, 'utf8'))
-      await commands.add_items({
-        groupId: targetGroupId,
-        rawText,
-        autoDeduplicate: true,
-        requestId: `automation-dir-${fileKey.slice(0, 32)}`,
-      })
-      await recordImportFile(file, 'success', '导入完成', services)
+      const parsed = await parseDirectoryImportFile(filePath)
+      const stableStat = await stat(filePath)
+      if (stableStat.size !== fileStat.size || stableStat.mtimeMs !== fileStat.mtimeMs) {
+        await recordImportFile(file, 'pending', '文件仍在写入，本轮延后读取', services)
+        skippedCount += 1
+        continue
+      }
+      const session = await enqueueDirectoryImportFile(file, parsed, targetGroupId, rules, commands)
+      await recordImportFile(file, 'queued', JSON.stringify({ sessionId: session.id }), services)
       importedCount += 1
     } catch (error) {
-      await recordImportFile(file, 'error', errorMessage(error), services)
-      throw error
+      const errorPath = await moveDirectoryImportFile(filePath, errorDirectory).catch(() => filePath)
+      await recordImportFile({ ...file, path: errorPath }, 'error', errorMessage(error), services)
+      failedCount += 1
     }
   }
   return {
-    message: `目录自动导入完成：新增文件 ${importedCount}，已处理跳过 ${skippedCount}`,
-    details: { importedCount, skippedCount, targetGroupId },
+    message: `目录自动导入完成：入队 ${importedCount}，归档 ${reconciled.archivedCount}，失败 ${failedCount}，等待或跳过 ${skippedCount}`,
+    details: {
+      importedCount,
+      archivedCount: reconciled.archivedCount,
+      failedCount,
+      skippedCount,
+      targetGroupId,
+      archiveDirectory,
+      errorDirectory,
+    },
   }
 }
 

@@ -35,6 +35,10 @@ export type AutomationTaskConfig = {
   historyRetentionDays?: number
   directoryPath?: string
   directoryTargetGroupId?: number | null
+  directoryArchivePath?: string
+  directoryErrorPath?: string
+  directoryStableSeconds?: number
+  directoryRulesJson?: string
   generationCount?: number
   generationTargetGroupId?: number | null
   generationAllowRepeat?: boolean
@@ -98,8 +102,8 @@ export const AUTOMATION_TASK_META: Record<AutomationTaskKind, AutomationTaskMeta
   },
   directory_import: {
     title: '监听目录自动导入',
-    description: '由服务端定时导入允许目录内的 TXT、Markdown、CSV 和 JSON 文件。',
-    runLabel: '打开导入',
+    description: '文件稳定后进入统一导入队列，并按规则分配素材库；完成后归档，失败后移入错误目录。',
+    runLabel: '扫描一次',
   },
   post_import_rules: {
     title: '导入完成后自动执行规则',
@@ -120,7 +124,15 @@ const DEFAULT_TASKS: Record<AutomationTaskKind, AutomationTaskConfig> = {
   history_cleanup: { ...baseTask('history_cleanup', 10080), historyRetentionDays: 90 },
   media_check: baseTask('media_check', 1440),
   memory_reminder: baseTask('memory_reminder', 5),
-  directory_import: { ...baseTask('directory_import', 15), directoryPath: '', directoryTargetGroupId: null },
+  directory_import: {
+    ...baseTask('directory_import', 15),
+    directoryPath: '',
+    directoryTargetGroupId: null,
+    directoryArchivePath: '',
+    directoryErrorPath: '',
+    directoryStableSeconds: 10,
+    directoryRulesJson: '',
+  },
   post_import_rules: { ...baseTask('post_import_rules', 0), nextRunAt: null },
 }
 
@@ -238,6 +250,18 @@ export function normalizeAutomationTask(kind: AutomationTaskKind, value: Partial
     directoryPath: safeKind === 'directory_import' ? safeText(safeGet(source, 'directoryPath')).slice(0, 500) : undefined,
     directoryTargetGroupId: safeKind === 'directory_import'
       ? optionalPositiveNumber(safeGet(source, 'directoryTargetGroupId'))
+      : undefined,
+    directoryArchivePath: safeKind === 'directory_import'
+      ? safeText(safeGet(source, 'directoryArchivePath')).slice(0, 1000)
+      : undefined,
+    directoryErrorPath: safeKind === 'directory_import'
+      ? safeText(safeGet(source, 'directoryErrorPath')).slice(0, 1000)
+      : undefined,
+    directoryStableSeconds: safeKind === 'directory_import'
+      ? boundedNumber(safeGet(source, 'directoryStableSeconds'), defaults.directoryStableSeconds ?? 10, 1, 3600)
+      : undefined,
+    directoryRulesJson: safeKind === 'directory_import'
+      ? safeText(safeGet(source, 'directoryRulesJson')).slice(0, 20000)
       : undefined,
     generationCount: safeKind === 'generate'
       ? boundedNumber(safeGet(source, 'generationCount'), defaults.generationCount ?? 1, 1, 10000)

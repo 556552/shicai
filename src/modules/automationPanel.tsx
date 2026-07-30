@@ -8,7 +8,7 @@ import {
   type AutomationTaskKind,
   type AutomationTaskPatch,
 } from './automationTypes'
-import { NativeButton, NativeSelectField, NativeSwitch, NativeTextField } from '../ui/native'
+import { NativeButton, NativeSelectField, NativeSwitch, NativeTextArea, NativeTextField } from '../ui/native'
 
 export type AutomationPanelProps = {
   busy: boolean
@@ -182,6 +182,41 @@ export function AutomationPanel({
                       value={groupValue}
                       onChange={(value) => onUpdateTask(kind, { directoryTargetGroupId: value ? Number(value) : null })}
                     />
+                    <label>
+                      <span>稳定等待（秒）</span>
+                      <NativeTextField
+                        type="number"
+                        min={1}
+                        max={3600}
+                        value={task.directoryStableSeconds ?? 10}
+                        onChange={(event) => onUpdateTask(kind, { directoryStableSeconds: Number(event.target.value) })}
+                      />
+                    </label>
+                    <label className="wide">
+                      <span>成功归档目录</span>
+                      <NativeTextField
+                        placeholder="留空使用监听目录/.archive"
+                        value={task.directoryArchivePath ?? ''}
+                        onChange={(event) => onUpdateTask(kind, { directoryArchivePath: event.target.value })}
+                      />
+                    </label>
+                    <label className="wide">
+                      <span>失败文件目录</span>
+                      <NativeTextField
+                        placeholder="留空使用监听目录/.error"
+                        value={task.directoryErrorPath ?? ''}
+                        onChange={(event) => onUpdateTask(kind, { directoryErrorPath: event.target.value })}
+                      />
+                    </label>
+                    <label className="wide">
+                      <span>分配规则（JSON，按顺序首条命中）</span>
+                      <NativeTextArea
+                        rows={5}
+                        placeholder={'[{"name":"合同","field":"path","matchMode":"contains","pattern":"/contracts/","targetGroupId":1,"tags":["合同"]}]'}
+                        value={task.directoryRulesJson ?? ''}
+                        onChange={(event) => onUpdateTask(kind, { directoryRulesJson: event.target.value })}
+                      />
+                    </label>
                   </>
                 ) : null}
 

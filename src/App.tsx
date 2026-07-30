@@ -4114,8 +4114,8 @@ function App() {
       setImportPreview(null)
     })
   }
-  async function importText() {
-    await openImportPreview('materials')
+  function importText() {
+    openDocumentImport()
   }
   async function saveItem(id: number, enabled: boolean) {
     if (!editingValue.trim()) return
@@ -6414,7 +6414,7 @@ function App() {
                   <div className="button-row">
                     <NativeButton className="native-action-button" onClick={importText} disabled={!statusOk || busy}>
                       <Upload size={17} />
-                      <span>导入文本</span>
+                      <span>导入中心</span>
                     </NativeButton>
                     {lastSave?.groupId === selectedGroupId && lastSave.itemIds.length ? (
                       <NativeButton

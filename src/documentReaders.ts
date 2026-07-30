@@ -3,6 +3,7 @@ import {
   documentSourceType,
   normalizeDocumentText,
   type DocumentSourceType,
+  type DocumentSplitMode,
 } from './documentImport'
 import { htmlToMarkdown } from './richClipboard'
 
@@ -24,6 +25,7 @@ export type ReadableImportDocument = {
   content: string
   metadata: DocumentSourceMetadata
   readingMode: boolean
+  preferredSplitMode?: DocumentSplitMode
 }
 
 export type FetchedWebDocument = {
@@ -45,6 +47,7 @@ export async function readImportDocument(file: File): Promise<ReadableImportDocu
   const sourceType = documentSourceType(file.name)
   if (sourceType === 'docx') return readDocxDocument(new Uint8Array(await file.arrayBuffer()), file.name, file.lastModified)
   if (sourceType === 'epub') return readEpubDocument(new Uint8Array(await file.arrayBuffer()), file.name, file.lastModified)
+  if (/\.xlsx$/i.test(file.name)) return readSpreadsheetDocument(file)
   if (sourceType === 'html') {
     return readHtmlDocument(await file.text(), {
       fileName: file.name,
@@ -52,13 +55,40 @@ export async function readImportDocument(file: File): Promise<ReadableImportDocu
       fileModifiedAt: fileDate(file.lastModified),
     })
   }
-  const content = normalizeDocumentText(await file.text())
+  const rawText = await file.text()
+  const structured = /\.(?:json|csv|tsv)$/i.test(file.name)
+  const structuredRows = /\.json$/i.test(file.name)
+    ? jsonDocumentRows(rawText)
+    : /\.(?:csv|tsv)$/i.test(file.name)
+      ? delimitedDocumentRows(rawText, /\.tsv$/i.test(file.name) ? '\t' : ',')
+      : []
+  const content = normalizeDocumentText(
+    structured ? structuredRows.join('\n---\n') : rawText,
+  )
   if (!content) throw new Error('文档没有可导入的文本内容')
   return {
     fileName: file.name,
     content,
     metadata: localSourceMetadata(file.name, sourceType, file.lastModified, fileBaseName(file.name)),
     readingMode: false,
+    preferredSplitMode: structuredRows.length ? 'separator' : undefined,
+  }
+}
+
+async function readSpreadsheetDocument(file: File): Promise<ReadableImportDocument> {
+  const { default: readWorkbook } = await import('read-excel-file/browser')
+  const sheets = await readWorkbook(file)
+  const rows = sheets.flatMap(({ sheet, data }) => data
+    .map((row) => row.map(spreadsheetCellText).filter(Boolean).join('\t').trim())
+    .filter(Boolean)
+    .map((row) => sheets.length > 1 ? `[${sheet}]\t${row}` : row))
+  if (!rows.length) throw new Error('XLSX 没有可导入的单元格内容')
+  return {
+    fileName: file.name,
+    content: rows.join('\n---\n'),
+    metadata: localSourceMetadata(file.name, 'text', file.lastModified, fileBaseName(file.name)),
+    readingMode: false,
+    preferredSplitMode: 'separator',
   }
 }
 
@@ -182,7 +212,8 @@ export function readHtmlDocument(
       title: parsed.title || fileBaseName(options.fileName),
       snapshotFormat: 'markdown',
     },
-    readingMode: true,
+    readingMode: !parsed.bookmarkCount,
+    preferredSplitMode: parsed.bookmarkCount ? 'separator' : undefined,
   }
 }
 
@@ -214,13 +245,105 @@ export function documentSnapshotMetadata(
 function htmlDocumentContent(html: string, baseUrl: string) {
   const source = `${html ?? ''}`.replace(/^\uFEFF/, '')
   const metadata = htmlMetadata(source, baseUrl)
+  const bookmarks = browserBookmarkMarkdown(source)
+  if (bookmarks.length) {
+    return {
+      ...metadata,
+      bookmarkCount: bookmarks.length,
+      content: bookmarks.join('\n---\n'),
+    }
+  }
   const mainHtml = firstHtmlSection(source, ['article', 'main']) || htmlBody(source) || source
   const cleaned = rewriteRelativeUrls(removeNonContentHtml(mainHtml), metadata.canonicalUrl || baseUrl)
   const markdown = normalizeDocumentText(htmlToMarkdown(cleaned).text)
   const content = metadata.title && markdown && !markdownStartsWithTitle(markdown, metadata.title)
     ? `# ${metadata.title}\n\n${markdown}`
     : markdown
-  return { ...metadata, content }
+  return { ...metadata, bookmarkCount: 0, content }
+}
+
+function browserBookmarkMarkdown(html: string) {
+  if (!/<!DOCTYPE\s+NETSCAPE-Bookmark-file-1|<DL\b[\s\S]*?<DT\b/i.test(html)) return []
+  return [...html.matchAll(/<A\b([^>]*)>([\s\S]*?)<\/A>/gi)].flatMap((match) => {
+    const attributes = markupAttributes(match[1])
+    const url = absoluteHttpUrl(decodeMarkupText(attributes.href ?? ''), '')
+    if (!url) return []
+    const title = decodeMarkupText(match[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim() || url
+    const tags = `${attributes.tags ?? ''}`.split(',').map((tag) => tag.trim()).filter(Boolean)
+    const description = tags.length ? `\n\n标签：${tags.join('、')}` : ''
+    return [`## ${title}\n\n${url}${description}`]
+  })
+}
+
+function delimitedDocumentRows(content: string, delimiter: ',' | '\t') {
+  const source = `${content ?? ''}`.replace(/^\uFEFF/, '')
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let quoted = false
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index]
+    if (quoted) {
+      if (character === '"' && source[index + 1] === '"') {
+        cell += '"'
+        index += 1
+      } else if (character === '"') {
+        quoted = false
+      } else {
+        cell += character
+      }
+      continue
+    }
+    if (character === '"') quoted = true
+    else if (character === delimiter) {
+      row.push(cell)
+      cell = ''
+    } else if (character === '\n' || character === '\r') {
+      row.push(cell)
+      rows.push(row)
+      row = []
+      cell = ''
+      if (character === '\r' && source[index + 1] === '\n') index += 1
+    } else {
+      cell += character
+    }
+  }
+  row.push(cell)
+  rows.push(row)
+  return rows
+    .map((columns) => columns.map((value) => value.trim()).filter(Boolean).join('\t'))
+    .filter(Boolean)
+}
+
+function jsonDocumentRows(content: string) {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(`${content ?? ''}`.replace(/^\uFEFF/, ''))
+  } catch {
+    throw new Error('JSON 文件格式无效')
+  }
+  const values = Array.isArray(parsed) ? parsed : [parsed]
+  return values.flatMap((value) => {
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      return [`${value}`.trim()]
+    }
+    if (!value || typeof value !== 'object') return []
+    const record = value as Record<string, unknown>
+    const preferred = [record.title, record.name, record.value, record.text, record.content]
+      .filter((entry) => typeof entry === 'string' || typeof entry === 'number')
+      .map((entry) => `${entry}`.trim())
+      .filter(Boolean)
+    if (preferred.length) return [preferred.join('\n\n')]
+    return [JSON.stringify(record, null, 2)]
+  }).filter(Boolean)
+}
+
+function spreadsheetCellText(value: unknown) {
+  if (value === null || value === undefined) return ''
+  if (value instanceof Date) return value.toISOString().slice(0, 10)
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? `${value}`.trim()
+    : ''
 }
 
 function htmlMetadata(html: string, baseUrl: string) {

@@ -6,6 +6,7 @@ import {
   readEpubDocument,
   readFetchedWebDocument,
   readHtmlDocument,
+  readImportDocument,
 } from './documentReaders'
 
 describe('readable document imports', () => {
@@ -95,4 +96,32 @@ describe('readable document imports', () => {
     })
   })
 
+  it('keeps quoted CSV cells together and requests row-level preview splitting', async () => {
+    const document = await readImportDocument(new File([
+      'name,note\n"A, B","first line"\nC,second line',
+    ], 'rows.csv', { type: 'text/csv' }))
+
+    expect(document.preferredSplitMode).toBe('separator')
+    expect(document.content).toContain('A, B\tfirst line')
+    expect(document.content.split('\n---\n')).toHaveLength(3)
+  })
+
+  it('reports malformed JSON instead of importing it as plain text', async () => {
+    await expect(readImportDocument(new File(['{bad'], 'broken.json', { type: 'application/json' })))
+      .rejects.toThrow('JSON 文件格式无效')
+  })
+
+  it('turns a Netscape bookmark export into one preview block per bookmark', () => {
+    const document = readHtmlDocument(`
+      <!DOCTYPE NETSCAPE-Bookmark-file-1>
+      <DL><DT><A HREF="https://example.com/a" TAGS="work,read">文章 A</A>
+      <DT><A HREF="https://example.com/b">文章 B</A></DL>
+    `, { fileName: 'bookmarks.html', sourceType: 'html' })
+
+    expect(document.readingMode).toBe(false)
+    expect(document.preferredSplitMode).toBe('separator')
+    expect(document.content).toContain('## 文章 A')
+    expect(document.content).toContain('标签：work、read')
+    expect(document.content.split('\n---\n')).toHaveLength(2)
+  })
 })

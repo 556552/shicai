@@ -64,7 +64,8 @@ import {
   type DocumentImportPreset,
   type ImageOutputFormat,
 } from './documentImportPresets'
-import { loadPdfDocument, type PdfDocumentLike } from './pdfDocumentLoader'
+import { extractPdfDocumentText, loadPdfDocument, type PdfDocumentLike } from './pdfDocumentLoader'
+import { assessPdfTextLayer } from './documentOcr'
 import {
   DialogPortal,
   NativeButton,
@@ -544,6 +545,7 @@ export function DocumentImportDialog({
   function applyReadableDocument(document: ReadableImportDocument, sourceSize: number) {
     const nextOptions = {
       ...splitOptions,
+      mode: document.preferredSplitMode ?? splitOptions.mode,
       sourceType: document.metadata.sourceType,
     }
     setFileName(document.fileName)
@@ -673,7 +675,47 @@ export function DocumentImportDialog({
       return
     }
     replacePdfPages(pages, sourceId)
-    setStatusText(`${replaceExisting ? '已导入' : '已追加'} ${name}，已渲染前 ${pages.length} 页，可整页加入、裁剪或切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`)
+    if (replaceExisting) {
+      setStatusText(`正在检查 ${name} 的文本层`)
+      const extracted = await extractPdfDocumentText(pdf, () => isCurrentDocumentJob(jobId))
+      if (!isCurrentDocumentJob(jobId)) return
+      const assessment = assessPdfTextLayer(extracted)
+      if (extracted.textLength >= 20) {
+        const metadata: DocumentSourceMetadata = {
+          sourceType: 'pdf-text',
+          sourceFileName: name,
+          sourceUrl: null,
+          author: null,
+          publishedAt: file.lastModified ? new Date(file.lastModified).toISOString() : null,
+          fileModifiedAt: file.lastModified ? new Date(file.lastModified).toISOString() : null,
+          capturedAt: new Date().toISOString(),
+          title: safeBaseName(name),
+          snapshotFormat: 'text',
+        }
+        const nextOptions: DocumentSplitOptions = {
+          ...splitOptions,
+          mode: 'page',
+          sourceType: 'pdf-text',
+        }
+        setDocumentMetadata(metadata)
+        setTextContent(extracted.content)
+        setReadingMode(false)
+        setSplitOptions(nextOptions)
+        const preview = previewTextSplit(extracted.content, name, nextOptions)
+        replaceItems(textBlocksToItems(preview.blocks, metadata))
+        setStatusText(
+          `${name} 已提取 ${extracted.extractedTextPages}/${pageCount} 页文本并生成预览；` +
+          `${assessment.reason}，仍可切换到页面图片`,
+        )
+        return
+      }
+      setDocumentMetadata((current) => current ? { ...current, sourceType: 'pdf-ocr' } : current)
+      setStatusText(
+        `${name} 没有可用文本层，已按扫描 PDF 页面图片处理；OCR 本次未启用，可整页加入、裁剪或切片`,
+      )
+      return
+    }
+    setStatusText(`已追加 ${name}，已渲染前 ${pages.length} 页，可整页加入、裁剪或切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`)
   }
 
   function rebuildTextPreview() {
@@ -2160,7 +2202,7 @@ export function DocumentImportDialog({
         className={pdfFullscreen ? 'document-import-overlay pdf-fullscreen-open' : 'document-import-overlay'}
         role="dialog"
         aria-modal="true"
-        aria-label="文档导入拆分"
+        aria-label="统一文档导入中心"
         aria-busy={loading}
         data-dialog-busy={loading ? 'true' : undefined}
         onMouseDown={(event) => {
@@ -2170,7 +2212,7 @@ export function DocumentImportDialog({
       <div className={pdfFullscreen ? 'document-import-dialog pdf-fullscreen-dialog' : 'document-import-dialog'}>
         <header className="document-import-header">
           <div>
-            <span className="eyebrow">文档导入拆分</span>
+            <span className="eyebrow">统一文档导入中心</span>
             <strong>{importDisplayName}</strong>
             <p>
               {groupName ? `当前素材库：${groupName}` : '请先选择素材库'}
@@ -2181,7 +2223,7 @@ export function DocumentImportDialog({
         </header>
 
         <ol className="document-import-stages" aria-label="导入进度">
-          {['上传', '解析', '识别', '保存'].map((label, index) => (
+          {['读取', '解析', '拆分', '入库'].map((label, index) => (
             <li data-state={index < importWorkflowStage ? 'complete' : index === importWorkflowStage ? 'active' : 'pending'} key={label}>
               <span>{index < importWorkflowStage ? '✓' : index + 1}</span>
               <strong>{label}</strong>

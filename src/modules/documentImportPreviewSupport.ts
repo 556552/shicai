@@ -266,9 +266,14 @@ export function withImageExtension(fileName: string, mimeType: string) {
 
 export function sourceTags(item: DocumentPreviewItem) {
   const tags = item.kind === 'text' ? ['来源_文档'] : item.pageNumber ? ['来源_pdf'] : ['来源_图片']
+  const sourceType = typeof item.sourceMeta?.sourceType === 'string' ? item.sourceMeta.sourceType : ''
+  if (sourceType === 'url' || sourceType === 'html') tags.push('来源_网页')
+  if (sourceType === 'docx') tags.push('来源_docx')
+  if (sourceType === 'epub') tags.push('来源_epub')
+  if (sourceType === 'pdf-text' || sourceType === 'pdf-ocr') tags.push('来源_pdf')
   if (item.images.length > 1) tags.push('多图素材')
   if (item.pageNumber) tags.push(`第${item.pageNumber}页`)
-  return tags
+  return [...new Set(tags)]
 }
 
 export function itemImageSources(item: DocumentPreviewItem): Record<string, unknown>[] {

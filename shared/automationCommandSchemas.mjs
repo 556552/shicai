@@ -50,6 +50,18 @@ export function validateAutomationTaskConfig(kind, value = {}) {
     directoryTargetGroupId: kind === 'directory_import'
       ? nullablePositiveInteger(source.directoryTargetGroupId, '目标素材库 ID')
       : undefined,
+    directoryArchivePath: kind === 'directory_import'
+      ? optionalString(source.directoryArchivePath, '归档目录', 1000) ?? ''
+      : undefined,
+    directoryErrorPath: kind === 'directory_import'
+      ? optionalString(source.directoryErrorPath, '错误目录', 1000) ?? ''
+      : undefined,
+    directoryStableSeconds: kind === 'directory_import'
+      ? boundedInteger(source.directoryStableSeconds, '文件稳定等待秒数', 1, 3600, 10)
+      : undefined,
+    directoryRulesJson: kind === 'directory_import'
+      ? optionalString(source.directoryRulesJson, '目录分配规则', 20000) ?? ''
+      : undefined,
     generationCount: kind === 'generate'
       ? boundedInteger(source.generationCount, '生成数量', 1, 10000, 1)
       : undefined,
@@ -112,6 +124,18 @@ function validateUpdateAutomationTask(payload) {
         : undefined,
       directoryTargetGroupId: kind === 'directory_import'
         ? optionalPatchValue(patchSource, 'directoryTargetGroupId', (value) => nullablePositiveInteger(value, '目标素材库 ID'))
+        : undefined,
+      directoryArchivePath: kind === 'directory_import'
+        ? optionalPatchValue(patchSource, 'directoryArchivePath', (value) => optionalString(value, '归档目录', 1000) ?? '')
+        : undefined,
+      directoryErrorPath: kind === 'directory_import'
+        ? optionalPatchValue(patchSource, 'directoryErrorPath', (value) => optionalString(value, '错误目录', 1000) ?? '')
+        : undefined,
+      directoryStableSeconds: kind === 'directory_import'
+        ? optionalPatchValue(patchSource, 'directoryStableSeconds', (value) => boundedInteger(value, '文件稳定等待秒数', 1, 3600))
+        : undefined,
+      directoryRulesJson: kind === 'directory_import'
+        ? optionalPatchValue(patchSource, 'directoryRulesJson', (value) => optionalString(value, '目录分配规则', 20000) ?? '')
         : undefined,
       generationCount: kind === 'generate'
         ? optionalPatchValue(patchSource, 'generationCount', (value) => boundedInteger(value, '生成数量', 1, 10000))

@@ -134,7 +134,7 @@ const SMART_MODE_THRESHOLDS: Record<SmartSeparatorMode, number> = {
 }
 
 export const DOCUMENT_IMPORT_ACCEPT =
-  '.txt,.md,.markdown,.docx,.epub,.html,.htm,.pdf,.png,.jpg,.jpeg,.webp,text/plain,text/markdown,text/html,application/xhtml+xml,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/epub+zip,application/pdf,image/png,image/jpeg,image/webp'
+  '.txt,.md,.markdown,.csv,.tsv,.json,.xlsx,.docx,.epub,.html,.htm,.pdf,.png,.jpg,.jpeg,.webp,text/plain,text/markdown,text/csv,text/tab-separated-values,text/html,application/json,application/xhtml+xml,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/epub+zip,application/pdf,image/png,image/jpeg,image/webp'
 
 export const DEFAULT_DOCUMENT_SPLIT_OPTIONS: DocumentSplitOptions = {
   mode: 'auto',

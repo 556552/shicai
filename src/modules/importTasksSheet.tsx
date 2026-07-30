@@ -33,7 +33,7 @@ export function ImportTasksSheet({ statusOk, tasks, onClose, onOpenDocumentImpor
             disabled={!statusOk || tasks.busy}
           >
             <FileText size={16} />
-            <span>导入文档</span>
+            <span>新建导入</span>
           </NativeButton>
         </div>
         {empty ? (
@@ -41,7 +41,7 @@ export function ImportTasksSheet({ statusOk, tasks, onClose, onOpenDocumentImpor
             className="native-empty-state"
             icon={<FileText size={22} />}
             title="还没有导入任务"
-            description="导入 Markdown / PDF 后，任务进度、报告和回滚入口会显示在这里。"
+            description="文件、网页 URL、图片和书签工具导入后，进度、报告、失败重试和回滚入口会显示在这里；目录监听在自动化中心配置。"
           />
         ) : (
           <ImportTaskPanel {...tasks} />
