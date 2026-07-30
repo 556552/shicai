@@ -1,0 +1,202 @@
+export type SmartViewMatchMode = 'all' | 'any'
+export type SmartViewField =
+  | 'created_at'
+  | 'last_used_at'
+  | 'miss_rounds'
+  | 'weight'
+  | 'tags'
+  | 'ocr_review'
+  | 'favorite'
+  | 'reviewed'
+  | 'source'
+  | 'item_type'
+export type SmartViewOperator =
+  | 'within_days'
+  | 'older_than_days'
+  | 'unused_days'
+  | 'used_within_days'
+  | 'never'
+  | 'gte'
+  | 'gt'
+  | 'lte'
+  | 'lt'
+  | 'eq'
+  | 'contains_any'
+  | 'contains_all'
+  | 'excludes'
+  | 'is'
+  | 'contains'
+  | 'in'
+
+export type SmartViewCondition = {
+  field: SmartViewField
+  operator: SmartViewOperator
+  value: number | boolean | string | string[]
+}
+
+export type SmartViewRule = {
+  version: 1
+  match: SmartViewMatchMode
+  groupIds: number[]
+  conditions: SmartViewCondition[]
+}
+
+export type SmartView = {
+  id: number
+  name: string
+  description: string
+  rule: SmartViewRule
+  itemCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type SmartViewDraft = Pick<SmartView, 'name' | 'description' | 'rule'> & { id?: number | null }
+
+export type SmartViewPreviewItem = {
+  id: number
+  groupId: number
+  groupName: string
+  itemType: string
+  title: string | null
+  value: string
+  weight: number
+  hitCount: number
+  missRounds: number
+  lastUsedAt: string | null
+  createdAt: string
+}
+
+export type SmartViewPreview = {
+  total: number
+  samples: SmartViewPreviewItem[]
+}
+
+export const SMART_VIEW_FIELD_OPTIONS: Array<{ value: SmartViewField; label: string }> = [
+  { value: 'created_at', label: '加入时间' },
+  { value: 'last_used_at', label: '最近使用' },
+  { value: 'miss_rounds', label: '连续未抽中' },
+  { value: 'weight', label: '权重' },
+  { value: 'tags', label: '标签' },
+  { value: 'ocr_review', label: 'OCR 校对' },
+  { value: 'favorite', label: '收藏状态' },
+  { value: 'reviewed', label: '复习状态' },
+  { value: 'source', label: '文件或网址来源' },
+  { value: 'item_type', label: '素材类型' },
+]
+
+const OPERATOR_OPTIONS: Record<SmartViewField, Array<{ value: SmartViewOperator; label: string }>> = {
+  created_at: [
+    { value: 'within_days', label: '最近 N 天' },
+    { value: 'older_than_days', label: '早于 N 天' },
+  ],
+  last_used_at: [
+    { value: 'unused_days', label: '超过 N 天未使用' },
+    { value: 'used_within_days', label: '最近 N 天使用过' },
+    { value: 'never', label: '从未使用' },
+  ],
+  miss_rounds: [
+    { value: 'gte', label: '大于等于' },
+    { value: 'lte', label: '小于等于' },
+  ],
+  weight: [
+    { value: 'gt', label: '大于' },
+    { value: 'gte', label: '大于等于' },
+    { value: 'eq', label: '等于' },
+    { value: 'lte', label: '小于等于' },
+    { value: 'lt', label: '小于' },
+  ],
+  tags: [
+    { value: 'contains_any', label: '包含任一' },
+    { value: 'contains_all', label: '包含全部' },
+    { value: 'excludes', label: '不包含' },
+  ],
+  ocr_review: [{ value: 'is', label: '状态为' }],
+  favorite: [{ value: 'is', label: '状态为' }],
+  reviewed: [{ value: 'is', label: '状态为' }],
+  source: [{ value: 'contains', label: '包含' }],
+  item_type: [{ value: 'in', label: '类型属于' }],
+}
+
+export function smartViewOperatorOptions(field: SmartViewField) {
+  return OPERATOR_OPTIONS[field]
+}
+
+export function defaultSmartViewCondition(field: SmartViewField = 'created_at'): SmartViewCondition {
+  const defaults: Record<SmartViewField, SmartViewCondition['value']> = {
+    created_at: 7,
+    last_used_at: 30,
+    miss_rounds: 10,
+    weight: 5,
+    tags: [],
+    ocr_review: true,
+    favorite: true,
+    reviewed: false,
+    source: '',
+    item_type: ['text'],
+  }
+  return { field, operator: OPERATOR_OPTIONS[field][0].value, value: defaults[field] }
+}
+
+export function emptySmartViewDraft(): SmartViewDraft {
+  return {
+    name: '',
+    description: '',
+    rule: { version: 1, match: 'all', groupIds: [], conditions: [defaultSmartViewCondition()] },
+  }
+}
+
+export const SMART_VIEW_RECIPES: Array<{ name: string; description: string; rule: SmartViewRule }> = [
+  {
+    name: '最近七天加入',
+    description: '自动包含最近 7 天新增的可用素材',
+    rule: { version: 1, match: 'all', groupIds: [], conditions: [{ field: 'created_at', operator: 'within_days', value: 7 }] },
+  },
+  {
+    name: '未使用超过三十天',
+    description: '包含最近一次使用距今超过 30 天，或加入已超过 30 天但从未使用的素材',
+    rule: { version: 1, match: 'all', groupIds: [], conditions: [{ field: 'last_used_at', operator: 'unused_days', value: 30 }] },
+  },
+  {
+    name: '权重大于 5',
+    description: '自动跟踪高权重素材',
+    rule: { version: 1, match: 'all', groupIds: [], conditions: [{ field: 'weight', operator: 'gt', value: 5 }] },
+  },
+  {
+    name: 'OCR 待校对',
+    description: '包含 OCR 元数据或正式标签标记为待校对的素材',
+    rule: { version: 1, match: 'all', groupIds: [], conditions: [{ field: 'ocr_review', operator: 'is', value: true }] },
+  },
+  {
+    name: '长期未抽中',
+    description: '连续 10 轮未抽中的素材',
+    rule: { version: 1, match: 'all', groupIds: [], conditions: [{ field: 'miss_rounds', operator: 'gte', value: 10 }] },
+  },
+  {
+    name: '收藏但未复习',
+    description: '收藏且最近一次生成结果尚未完成复习的素材',
+    rule: {
+      version: 1,
+      match: 'all',
+      groupIds: [],
+      conditions: [
+        { field: 'favorite', operator: 'is', value: true },
+        { field: 'reviewed', operator: 'is', value: false },
+      ],
+    },
+  },
+]
+
+export function cloneSmartViewDraft(source: SmartViewDraft): SmartViewDraft {
+  return {
+    ...source,
+    rule: {
+      ...source.rule,
+      groupIds: [...source.rule.groupIds],
+      conditions: source.rule.conditions.map((condition) => ({
+        ...condition,
+        value: Array.isArray(condition.value) ? [...condition.value] : condition.value,
+      })),
+    },
+  }
+}

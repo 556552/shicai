@@ -1,4 +1,4 @@
-import { Download, LogOut, RefreshCw, Search, Undo2, Upload } from 'lucide-react'
+import { Download, History, LogOut, RefreshCw, Search, Undo2, Upload } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   type DataDiagnostics,
@@ -7,6 +7,7 @@ import {
   type ManagedBackupSummary,
   type MediaConsistencyReport,
   type MutationResult,
+  type ObjectVersionEntry,
   type OperationJournalEntry,
   type RecycleEntry,
   type ServerOpsStatus,
@@ -25,7 +26,8 @@ import {
   NativeTextField,
 } from '../ui/native'
 
-type GovernanceView = 'quality' | 'recycle' | 'journal' | 'media' | 'access'
+type GovernanceView = 'quality' | 'recycle' | 'versions' | 'journal' | 'media' | 'access'
+type ObjectVersionTargetFilter = 'all' | 'material_item' | 'material_group' | 'quote_item' | 'auto_tag_rule' | 'display_config' | 'config_template' | 'automation_task'
 type RecycleTargetFilter = 'all' | 'material_group' | 'material_item' | 'quote_group' | 'quote_item' | 'history'
 type OperationStatusFilter = 'all' | 'reversible' | 'active' | 'undone' | 'blocked'
 type OperationTimeFilter = 'all' | 'today' | '24h' | '7d' | '30d'
@@ -144,6 +146,62 @@ function operationTargetLabel(targetType: string) {
   if (targetType === 'random') return '随机'
   if (targetType === 'settings') return '设置'
   return targetType
+}
+
+function objectVersionTargetLabel(targetType: string) {
+  if (targetType === 'material_item') return '素材'
+  if (targetType === 'material_group') return '素材库配置'
+  if (targetType === 'quote_item') return '语录'
+  if (targetType === 'auto_tag_rule') return '标签规则'
+  if (targetType === 'display_config') return '展示配置'
+  if (targetType === 'config_template') return '模板'
+  if (targetType === 'automation_task') return '自动化任务'
+  return targetType
+}
+
+function objectVersionActionLabel(action: string) {
+  if (action === 'restore_object_version' || action === 'restore_material_version') return '恢复版本'
+  if (action.startsWith('delete_')) return '删除'
+  if (action.startsWith('create_') || action === 'add_quotes') return '创建'
+  if (action === 'copy_group' || action === 'copy_config_template') return '复制'
+  if (action === 'archive_group') return '归档'
+  if (action === 'unarchive_group') return '取消归档'
+  if (action === 'rename_group') return '重命名'
+  if (action === 'assign_groups_to_category') return '调整分类'
+  if (action === 'save_group_display_config' || action === 'apply_config_template') return '更新展示配置'
+  if (action === 'save_auto_tag_rule') return '保存标签规则'
+  if (action === 'save_config_template') return '保存模板'
+  if (action === 'update_automation_task' || action === 'save_automation_state') return '更新自动化任务'
+  if (action === 'update_quote') return '编辑语录'
+  if (action.startsWith('update_')) return '更新'
+  return action || '对象变更'
+}
+
+function objectVersionValueText(value: unknown) {
+  if (value === null || value === undefined || value === '') return '空'
+  if (typeof value === 'boolean') return value ? '是' : '否'
+  if (typeof value === 'string') return value
+  if (typeof value === 'number') return String(value)
+  try {
+    const text = JSON.stringify(value)
+    if (!text) return '复杂值'
+    return text.length > 240 ? `${text.slice(0, 239)}…` : text
+  } catch {
+    return '复杂值'
+  }
+}
+
+function objectVersionSearchText(entry: ObjectVersionEntry) {
+  return [
+    objectVersionTargetLabel(entry.targetType),
+    objectVersionActionLabel(entry.action),
+    entry.targetLabel,
+    entry.targetKey,
+    entry.actorLabel,
+    entry.sourceDevice,
+    entry.createdAt,
+    ...entry.changes.map((change) => change.label),
+  ].filter(Boolean).join(' ')
 }
 
 function entryTimeMs(value: string | null) {
@@ -308,6 +366,12 @@ export function OpsGovernancePanel({
   const [managedBackupPreview, setManagedBackupPreview] = useState<ManagedBackupPreview | null>(null)
   const [managedBackupBusyId, setManagedBackupBusyId] = useState('')
   const [managedBackupError, setManagedBackupError] = useState('')
+  const [objectVersions, setObjectVersions] = useState<ObjectVersionEntry[]>([])
+  const [objectVersionsLoading, setObjectVersionsLoading] = useState(false)
+  const [objectVersionsError, setObjectVersionsError] = useState('')
+  const [objectVersionTargetFilter, setObjectVersionTargetFilter] = useState<ObjectVersionTargetFilter>('all')
+  const [restoringObjectVersionId, setRestoringObjectVersionId] = useState<number | null>(null)
+  const [pendingObjectVersionRestore, setPendingObjectVersionRestore] = useState<ObjectVersionEntry | null>(null)
   const [pendingManagedRestore, setPendingManagedRestore] = useState<{
     backup: ManagedBackupSummary
     preview?: ManagedBackupPreview
@@ -362,6 +426,9 @@ export function OpsGovernancePanel({
     if (normalizedOperationActorQuery && !includesQuery(entry.actorLabel ?? '', normalizedOperationActorQuery)) return false
     return includesQuery(operationSearchText(entry), normalizedQuery)
   }), [normalizedOperationActorQuery, normalizedQuery, operationActionFilter, operationFilter, operationJournal, operationTargetFilter, operationTimeFilter])
+  const filteredObjectVersions = useMemo(() => objectVersions.filter((entry) =>
+    includesQuery(objectVersionSearchText(entry), normalizedQuery)),
+  [normalizedQuery, objectVersions])
   const filteredMediaIssues = useMemo(() => issues.filter((issue) => {
     if (mediaFilter !== 'all' && issue.type !== mediaFilter) return false
     return includesQuery([mediaIssueTypeLabel(issue.type), issue.label, issue.detail].join(' '), normalizedQuery)
@@ -460,6 +527,35 @@ export function OpsGovernancePanel({
       await onUndoOperationEntry(entry)
     }
     setSelectedOperationKeys(new Set())
+  }
+
+  const refreshObjectVersions = useCallback(async () => {
+    if (!statusOk) return
+    setObjectVersionsLoading(true)
+    setObjectVersionsError('')
+    try {
+      setObjectVersions(await opsBackend.loadObjectVersions(objectVersionTargetFilter))
+    } catch (error) {
+      setObjectVersionsError(error instanceof Error ? error.message : '对象版本读取失败')
+    } finally {
+      setObjectVersionsLoading(false)
+    }
+  }, [objectVersionTargetFilter, opsBackend, statusOk])
+
+  async function confirmObjectVersionRestore() {
+    if (!pendingObjectVersionRestore) return
+    setRestoringObjectVersionId(pendingObjectVersionRestore.id)
+    try {
+      const result = await opsBackend.restoreObjectVersion(pendingObjectVersionRestore.id, null)
+      await onManagedBackupRestored(result)
+      setPendingObjectVersionRestore(null)
+      await refreshObjectVersions()
+    } catch (error) {
+      setObjectVersionsError(error instanceof Error ? error.message : '对象版本恢复失败')
+      setPendingObjectVersionRestore(null)
+    } finally {
+      setRestoringObjectVersionId(null)
+    }
   }
 
   const refreshAccessAudit = useCallback(async () => {
@@ -564,6 +660,12 @@ export function OpsGovernancePanel({
     })
     return () => window.clearTimeout(refreshTimer)
   }, [activeView, browserMode, refreshAccessAudit, statusOk])
+
+  useEffect(() => {
+    if (activeView !== 'versions' || !statusOk) return
+    const refreshTimer = window.setTimeout(() => void refreshObjectVersions())
+    return () => window.clearTimeout(refreshTimer)
+  }, [activeView, refreshObjectVersions, statusOk])
 
   useEffect(() => {
     if (browserMode || activeView !== 'access') return
@@ -803,7 +905,7 @@ export function OpsGovernancePanel({
                 <div>
                   <span className="eyebrow">治理中心</span>
                   <strong>数据治理</strong>
-                  <small>体检 {dataDiagnostics ? `${dataDiagnostics.quality.score} 分` : '未执行'} · 回收站 {recycleBin.length} 条 · 操作日志 {operationJournal.length} 条 · 媒体异常 {issues.length} 条 · 会话 {accessAudit?.sessions.length ?? 0} 个</small>
+                  <small>体检 {dataDiagnostics ? `${dataDiagnostics.quality.score} 分` : '未执行'} · 回收站 {recycleBin.length} 条 · 对象版本 {objectVersions.length} 条 · 操作日志 {operationJournal.length} 条 · 媒体异常 {issues.length} 条</small>
                 </div>
                 <NativeSegmentedControl<GovernanceView>
                   className="governance-tabs"
@@ -813,6 +915,7 @@ export function OpsGovernancePanel({
                   options={[
                     { value: 'quality', label: '体检' },
                     { value: 'recycle', label: '回收站' },
+                    { value: 'versions', label: '对象版本' },
                     { value: 'journal', label: '操作日志' },
                     { value: 'media', label: '媒体巡检' },
                     { value: 'access', label: '权限审计', disabled: !browserMode, title: browserMode ? undefined : '权限审计仅支持浏览器服务器模式' },
@@ -892,6 +995,23 @@ export function OpsGovernancePanel({
                       value={operationActorQuery}
                     />
                   </>
+                ) : null}
+                {activeView === 'versions' ? (
+                  <NativeSelectField<ObjectVersionTargetFilter>
+                    label="对象"
+                    onChange={setObjectVersionTargetFilter}
+                    options={[
+                      { label: '全部对象', value: 'all' },
+                      { label: '素材', value: 'material_item' },
+                      { label: '素材库配置', value: 'material_group' },
+                      { label: '语录', value: 'quote_item' },
+                      { label: '标签规则', value: 'auto_tag_rule' },
+                      { label: '展示配置', value: 'display_config' },
+                      { label: '模板', value: 'config_template' },
+                      { label: '自动化任务', value: 'automation_task' },
+                    ]}
+                    value={objectVersionTargetFilter}
+                  />
                 ) : null}
                 {activeView === 'media' ? (
                   <NativeSelectField<MediaIssueFilter>
@@ -1071,6 +1191,74 @@ export function OpsGovernancePanel({
                     </div>
                   ) : (
                     <NativeEmptyState title="没有匹配的操作记录" description="调整搜索或状态筛选后再查看。" />
+                  )}
+                </div>
+              ) : null}
+
+              {activeView === 'versions' ? (
+                <div className="governance-pane">
+                  <div className="governance-actions">
+                    <NativeButton className="native-action-button" type="button" onClick={() => void refreshObjectVersions()} disabled={objectVersionsLoading || busy}>
+                      <RefreshCw size={15} />
+                      <span>{objectVersionsLoading ? '读取中' : '刷新版本'}</span>
+                    </NativeButton>
+                    <span className="governance-row-state">
+                      字段级差异 · 操作者 · 来源设备 · 一键恢复
+                    </span>
+                  </div>
+                  {objectVersionsError ? (
+                    <NativeEmptyState
+                      icon={<History size={20} />}
+                      title="对象版本读取失败"
+                      description={objectVersionsError}
+                      action={
+                        <NativeButton className="native-action-button" type="button" onClick={() => void refreshObjectVersions()}>
+                          <RefreshCw size={15} />
+                          <span>重试</span>
+                        </NativeButton>
+                      }
+                    />
+                  ) : objectVersionsLoading && !objectVersions.length ? (
+                    <NativeEmptyState icon={<History size={20} />} title="正在读取对象版本" description="正在装载字段级变更记录。" />
+                  ) : filteredObjectVersions.length ? (
+                    <div className="governance-list object-version-list">
+                      {filteredObjectVersions.map((entry) => (
+                        <article className="governance-row object-version-row" key={entry.id}>
+                          <div className="governance-row-main">
+                            <strong>{objectVersionTargetLabel(entry.targetType)} · {entry.targetLabel || entry.targetKey}</strong>
+                            <small>{objectVersionActionLabel(entry.action)} · {entry.createdAt.slice(0, 16)} · 操作者 {entry.actorLabel || '本机操作'}</small>
+                            <small title={entry.sourceDevice || undefined}>来源设备 {compactAuditText(entry.sourceDevice || '旧版本未记录', 120)}</small>
+                            <details className="object-version-diff">
+                              <summary>字段差异 {entry.changes.length} 项</summary>
+                              {entry.changes.length ? (
+                                <div>
+                                  {entry.changes.map((change) => (
+                                    <span key={change.path}>
+                                      <strong>{change.label}</strong>
+                                      <em>{objectVersionValueText(change.before)}</em>
+                                      <i>→</i>
+                                      <em>{objectVersionValueText(change.after)}</em>
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : <small>快照内容没有业务字段变化。</small>}
+                            </details>
+                          </div>
+                          <NativeButton
+                            className="native-action-button compact"
+                            type="button"
+                            onClick={() => setPendingObjectVersionRestore(entry)}
+                            disabled={!entry.canRestore || busy || restoringObjectVersionId === entry.id}
+                            title={entry.canRestore ? '恢复到本次变更前' : '创建版本没有可恢复的变更前快照'}
+                          >
+                            <Undo2 size={14} />
+                            <span>{restoringObjectVersionId === entry.id ? '恢复中' : '恢复到变更前'}</span>
+                          </NativeButton>
+                        </article>
+                      ))}
+                    </div>
+                  ) : (
+                    <NativeEmptyState icon={<History size={20} />} title="暂无匹配的对象版本" description="修改对象后会记录字段差异、操作者和来源设备。" />
                   )}
                 </div>
               ) : null}
@@ -1301,6 +1489,18 @@ export function OpsGovernancePanel({
           busy={Boolean(managedBackupBusyId)}
           onCancel={() => setPendingManagedRestore(null)}
           onConfirm={() => void confirmManagedRestore()}
+        />
+      ) : null}
+      {pendingObjectVersionRestore ? (
+        <ConfirmDialog
+          eyebrow={`${objectVersionTargetLabel(pendingObjectVersionRestore.targetType)}版本`}
+          title={`恢复“${pendingObjectVersionRestore.targetLabel || pendingObjectVersionRestore.targetKey}”`}
+          description={`将当前对象恢复到 ${pendingObjectVersionRestore.createdAt.slice(0, 16)} 这次变更前的状态；恢复操作本身也会生成新版本，可继续追溯。`}
+          confirmText="确认一键恢复"
+          danger
+          busy={restoringObjectVersionId === pendingObjectVersionRestore.id}
+          onCancel={() => setPendingObjectVersionRestore(null)}
+          onConfirm={() => void confirmObjectVersionRestore()}
         />
       ) : null}
     </>

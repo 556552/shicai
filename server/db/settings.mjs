@@ -64,6 +64,10 @@ export function normalizeGenerationSourceScope(value) {
       : []
     return { kind: 'custom', groupIds }
   }
+  if (source.kind === 'smartView') {
+    const smartViewId = positiveSettingsId(source.smartViewId)
+    return smartViewId ? { kind: 'smartView', smartViewId } : null
+  }
   return null
 }
 

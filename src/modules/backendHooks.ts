@@ -35,6 +35,7 @@ import type {
   MemoryRating,
   MemoryReview,
   MutationResult,
+  ObjectVersionEntry,
   OperationJournalEntry,
   PagedResult,
   QuoteClickResult,
@@ -276,6 +277,8 @@ export function useOpsBackend() {
         'load_operation_journal',
         typeof query === 'number' ? { limit: query } : query,
       ),
+    loadObjectVersions: (targetType = 'all', searchTerm = '', limit = 160) =>
+      callBackend<ObjectVersionEntry[]>('load_object_versions', { targetType, searchTerm, limit }),
     loadDataDiagnostics: (duplicateLimit = 40) =>
       callBackend<DataDiagnostics>('load_data_diagnostics', { duplicateLimit }),
     exportDiagnosticBundle: () =>
@@ -294,6 +297,8 @@ export function useOpsBackend() {
       callBackend<MutationResult>('restore_managed_backup', { backupId, expectedChecksum }),
     restoreRecycleEntry: (targetType: string, targetId: number, groupId: number | null) =>
       callBackend<MutationResult>('restore_recycle_entry', { targetType, targetId, groupId }),
+    restoreObjectVersion: (versionId: number, groupId: number | null) =>
+      callBackend<MutationResult>('restore_object_version', { versionId, groupId }),
     runMediaConsistencyCheck: () =>
       callBackend<MediaConsistencyReport>('run_media_consistency_check'),
     undoOperation: (operationId: number, groupId: number | null) =>

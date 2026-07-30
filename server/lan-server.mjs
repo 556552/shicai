@@ -14,6 +14,7 @@ import { createNotificationsCommands } from './domain/notifications.mjs'
 import { createBackupCommands } from './domain/backup.mjs'
 import { createAnalyticsCommands } from './domain/analytics.mjs'
 import { createAutomationCommands } from './domain/automation.mjs'
+import { createSmartViewsCommands } from './domain/smartviews.mjs'
 import {
   AUTOMATION_POLL_MS,
   CHANGE_EVENTS_ENABLED,
@@ -132,6 +133,7 @@ const commands = mergeCommandDomains({
   backup: createBackupCommands(commandContext),
   analytics: createAnalyticsCommands(commandContext),
   automation: createAutomationCommands(commandContext),
+  smartViews: createSmartViewsCommands(commandContext),
 })
 const notifyingCommands = withChangeNotifications(commands, changeEvents)
 

@@ -18,7 +18,6 @@ import { TagCenterPanel } from './tagCenterPanel'
 import { TemplateCenterPanel } from './templateCenterPanel'
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 import type { ConfigTemplate, ConfigTemplateType } from './configTemplateTypes'
-import type { BuiltInSceneTemplatePackage } from './sceneTemplatePackages'
 import type { AccessAuditState, AccessSessionRevokeMode } from './accessAuditTypes'
 import { AutomationPanel } from './automationPanel'
 import type { AutomationTaskConfig, AutomationTaskKind, AutomationTaskPatch } from './automationTypes'
@@ -204,12 +203,10 @@ export type SystemSettingsDialogProps = {
   onSaveAutoTagRule: (rule: AutoTagRuleDraft) => Promise<boolean>
   onUpdateTagMeta: (name: string, color: string | null, groupName: string | null) => Promise<boolean>
   onApplyConfigTemplate: (template: ConfigTemplate, targetGroupId: number | null) => Promise<boolean>
-  onApplyScenePackage: (scene: BuiltInSceneTemplatePackage, targetGroupId: number | null) => Promise<boolean>
   onCopyConfigTemplate: (template: ConfigTemplate) => Promise<boolean>
   onDeleteConfigTemplate: (template: ConfigTemplate) => Promise<boolean>
   onRefreshConfigTemplates: () => void | Promise<void>
   onSaveCurrentConfigTemplate: (templateType: ConfigTemplateType, name: string) => Promise<boolean>
-  onSaveScenePackage: (name: string, description: string | null, config: Record<string, unknown>) => Promise<boolean>
   onTemplateTypeChange: (templateType: ConfigTemplateType) => void
   onUpdateAutomationTask: (kind: AutomationTaskKind, patch: AutomationTaskPatch) => void
   onRunAutomationTask: (kind: AutomationTaskKind) => void | Promise<boolean>
@@ -282,12 +279,10 @@ export function SystemSettingsDialog({
   onSaveAutoTagRule,
   onUpdateTagMeta,
   onApplyConfigTemplate,
-  onApplyScenePackage,
   onCopyConfigTemplate,
   onDeleteConfigTemplate,
   onRefreshConfigTemplates,
   onSaveCurrentConfigTemplate,
-  onSaveScenePackage,
   onTemplateTypeChange,
   onUpdateAutomationTask,
   onRunAutomationTask,
@@ -672,13 +667,11 @@ export function SystemSettingsDialog({
               selectedGroupId={selectedGroupId}
               statusOk={statusOk}
               templates={configTemplates}
-              onApplyScenePackage={onApplyScenePackage}
               onApplyTemplate={onApplyConfigTemplate}
               onCopyTemplate={onCopyConfigTemplate}
               onDeleteTemplate={onDeleteConfigTemplate}
               onRefreshTemplates={onRefreshConfigTemplates}
               onSaveCurrentTemplate={onSaveCurrentConfigTemplate}
-              onSaveScenePackage={onSaveScenePackage}
               onTypeChange={onTemplateTypeChange}
             />
 

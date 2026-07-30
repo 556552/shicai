@@ -285,6 +285,28 @@ export type MaterialVersionEntry = {
   createdAt: string
 }
 
+export type ObjectVersionFieldChange = {
+  path: string
+  label: string
+  before: unknown
+  after: unknown
+}
+
+export type ObjectVersionEntry = {
+  id: number
+  targetType: string
+  targetId: number
+  targetKey: string
+  targetLabel: string
+  action: string
+  operationKey: string | null
+  actorLabel: string | null
+  sourceDevice: string | null
+  changes: ObjectVersionFieldChange[]
+  canRestore: boolean
+  createdAt: string
+}
+
 export type QuoteGroup = {
   id: number
   name: string

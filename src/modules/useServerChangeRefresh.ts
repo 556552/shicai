@@ -13,6 +13,7 @@ export const APP_DATA_CHANGE_RESOURCES = [
   'quotes',
   'random-stats',
   'settings',
+  'smart-views',
   'tags',
 ] as const
 export const IMPORT_CHANGE_RESOURCES = ['imports'] as const

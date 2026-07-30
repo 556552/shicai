@@ -41,6 +41,7 @@ import {
 import { AUTOMATION_COMMAND_PAYLOAD_SCHEMAS } from './automationCommandSchemas.mjs'
 import { BACKUP_COMMAND_PAYLOAD_SCHEMAS } from './backupCommandSchemas.mjs'
 import { NOTIFICATION_COMMAND_PAYLOAD_SCHEMAS } from './notificationCommandSchemas.mjs'
+import { SMART_VIEW_COMMAND_PAYLOAD_SCHEMAS } from './smartViewCommandSchemas.mjs'
 import { validateEphemeralRandomCandidates } from './randomCommandSchemas.mjs'
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
@@ -62,13 +63,13 @@ const MAX_GENERATION_RESULT_LENGTH = 5_000_000
 const MEMORY_REVIEW_STATUSES = new Set(['pending', 'reviewed', 'skipped', 'postponed'])
 const MEMORY_RATINGS = new Set(['again', 'hard', 'good', 'easy'])
 const MEMORY_LEECH_ACTIONS = new Set(['postpone', 'reset'])
-const CONFIG_TEMPLATE_TYPES = new Set(['scene', 'random', 'display', 'import'])
+const CONFIG_TEMPLATE_TYPES = new Set(['random', 'display', 'import'])
 const ACCESS_SESSION_REVOKE_MODES = new Set(['others', 'session'])
 const TAG_CENTER_SOURCES = new Set(['all', 'material', 'quote', 'mixed', 'unused'])
 const AUTO_TAG_SOURCES = new Set(['all', 'material', 'quote'])
 const AUTO_TAG_MATCH_MODES = new Set(['contains', 'starts_with', 'ends_with', 'equals', 'tagless'])
 const DB_DRIVERS = new Set(['sqlite', 'mysql'])
-const GENERATION_SOURCE_KINDS = new Set(['group', 'category', 'custom'])
+const GENERATION_SOURCE_KINDS = new Set(['group', 'category', 'custom', 'smartView'])
 
 function validateGroupIdPayload(payload) {
   const source = plainObject(payload)
@@ -118,6 +119,9 @@ function validateGenerationSourceScope(value) {
   }
   if (kind === 'category') {
     return { kind, categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID') }
+  }
+  if (kind === 'smartView') {
+    return { kind, smartViewId: positiveInteger(source.smartViewId, '智能集合 ID') }
   }
   return {
     kind,
@@ -271,6 +275,22 @@ function validateMaterialVersions(payload) {
     targetId: positiveInteger(source.targetId, '版本目标 ID'),
     limit: boundedInteger(source.limit, '版本数量', 1, 80, 30),
   }
+}
+
+function validateObjectVersions(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    targetType: allowedValue(source.targetType, OBJECT_VERSION_TARGET_TYPES, '版本目标类型', 'all'),
+    targetKey: optionalString(source.targetKey, '版本目标键', 160) ?? '',
+    searchTerm: limitedSearchText(source.searchTerm),
+    limit: boundedInteger(source.limit, '版本数量', 1, 300, 160),
+  }
+}
+
+function validateRestoreObjectVersion(payload) {
+  const source = validateIdPayload(payload, 'versionId', '版本记录 ID')
+  return { ...source, groupId: nullablePositiveInteger(source.groupId, '素材库 ID') }
 }
 
 function validateRestoreMaterialVersion(payload) {
@@ -1064,6 +1084,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   ...AUTOMATION_COMMAND_PAYLOAD_SCHEMAS,
   ...BACKUP_COMMAND_PAYLOAD_SCHEMAS,
   ...NOTIFICATION_COMMAND_PAYLOAD_SCHEMAS,
+  ...SMART_VIEW_COMMAND_PAYLOAD_SCHEMAS,
   access_status: emptyPayload,
   add_items: validateAddItems,
   add_complex_items: validateAddComplexItems,
@@ -1160,6 +1181,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   rename_quote_group: validateRenameQuoteGroup,
   rename_tag: validateRenameTag,
   restore_material_version: validateRestoreMaterialVersion,
+  restore_object_version: validateRestoreObjectVersion,
   restore_backup: validateRestoreBackup,
   restore_recycle_entry: validateRecycleMutation,
   retry_failed_import_items: validateImportSessionId,

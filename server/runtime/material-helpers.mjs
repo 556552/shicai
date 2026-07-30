@@ -641,6 +641,7 @@ export {
   materialValue,
   optionalTitle,
   pagedResult,
+  randomCandidateOffset,
   resolveActiveGroupId,
   uniquePositiveIds,
   withAssetSourceMeta,

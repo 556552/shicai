@@ -164,6 +164,7 @@ import {
   normalizeHistoryQuery,
 } from './history-helpers.mjs'
 import { backupGenerationSourceScope, restoreGenerationSourceScope } from './generation-source-backup.mjs'
+import { loadSmartViewItemIds, loadSmartViewRow, mapSmartView, normalizeSmartViewRule } from './smart-views.mjs'
 import {
   extractTags,
   importSourceTags,
@@ -434,7 +435,15 @@ async function syncRandomItemStats(conn, historyId, resultItemIds, ruleSnapshot,
   const groupIds = randomStatsGroupIds(groupId, ruleSnapshot)
   let candidateIds = [...selectedSet]
 
-  if (groupIds.length) {
+  const smartViewId = ruleSnapshot?.sourceScope?.kind === 'smartView'
+    ? Number(ruleSnapshot.sourceScope.smartViewId)
+    : null
+  if (Number.isSafeInteger(smartViewId) && smartViewId > 0) {
+    const smartViewRow = await loadSmartViewRow(conn, smartViewId)
+    if (smartViewRow) {
+      candidateIds = [...new Set([...candidateIds, ...await loadSmartViewItemIds(conn, mapSmartView(smartViewRow).rule)])]
+    }
+  } else if (groupIds.length) {
     const placeholders = groupIds.map(() => '?').join(',')
     const [rows] = await conn.query(
       `SELECT id FROM material_items
@@ -941,6 +950,9 @@ async function collectBackupData(conn, options = {}) {
     ORDER BY l.id ASC
   `)
   const presets = await loadPresets(conn)
+  const [smartViewRows] = await conn.query(
+    'SELECT id, name, description, rule_json, created_at, updated_at FROM smart_views ORDER BY id ASC',
+  )
 
   const categoryBackupIdById = new Map(
     categoryRows.map((category) => [Number(category.id), `category-${category.id}`]),
@@ -955,6 +967,9 @@ async function collectBackupData(conn, options = {}) {
   }))
   const groupBackupIdById = new Map(
     groupRows.map((group) => [Number(group.id), `group-${group.id}`]),
+  )
+  const smartViewBackupIdById = new Map(
+    smartViewRows.map((view) => [Number(view.id), `smart-view-${view.id}`]),
   )
   const groupsById = new Map(
     groupRows.map((group) => [
@@ -1247,6 +1262,7 @@ async function collectBackupData(conn, options = {}) {
       settings.generationSourceScope,
       categoryBackupIdById,
       groupBackupIdById,
+      smartViewBackupIdById,
     ),
   }
   const backupPresets = presets.map((preset) => ({
@@ -1255,8 +1271,24 @@ async function collectBackupData(conn, options = {}) {
       preset.sourceScope,
       categoryBackupIdById,
       groupBackupIdById,
+      smartViewBackupIdById,
     ),
   }))
+  const smartViews = smartViewRows.map((view) => {
+    const rule = normalizeSmartViewRule(parseJsonObject(view.rule_json))
+    return {
+      backupId: smartViewBackupIdById.get(Number(view.id)),
+      name: view.name,
+      description: view.description ?? '',
+      rule: {
+        ...rule,
+        groupBackupIds: rule.groupIds.map((groupId) => groupBackupIdById.get(groupId)).filter(Boolean),
+        groupIds: undefined,
+      },
+      createdAt: view.created_at,
+      updatedAt: view.updated_at,
+    }
+  })
 
   return {
     version: assetMode === 'path' ? 9 : 8,
@@ -1270,6 +1302,7 @@ async function collectBackupData(conn, options = {}) {
     quoteGroups,
     backgroundAssets,
     presets: backupPresets,
+    smartViews,
     history,
     memoryPlans,
     memoryReviews,
@@ -1337,6 +1370,7 @@ async function restoreBackupData(conn, backup, options = {}) {
     await conn.query('DELETE FROM generation_history')
     await conn.query('DELETE FROM material_items')
     await conn.query('DELETE FROM generation_presets')
+    await conn.query('DELETE FROM smart_views')
     await conn.query('DELETE FROM material_groups')
     await conn.query('UPDATE material_categories SET parent_id = NULL')
     await conn.query('DELETE FROM material_categories')
@@ -1464,6 +1498,34 @@ async function restoreBackupData(conn, backup, options = {}) {
       "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE item_type = 'text' AND (content_hash IS NULL OR content_hash = '')",
     )
 
+    const smartViewKeyToId = new Map()
+    const smartViewNames = new Set()
+    for (const [index, view] of (Array.isArray(backup.smartViews) ? backup.smartViews : []).entries()) {
+      const baseName = `${view.name ?? ''}`.trim() || `智能集合 ${index + 1}`
+      const name = uniqueGroupName(baseName, smartViewNames)
+      const sourceRule = view.rule && typeof view.rule === 'object' && !Array.isArray(view.rule) ? view.rule : {}
+      const groupKeys = Array.isArray(sourceRule.groupBackupIds)
+        ? sourceRule.groupBackupIds
+        : Array.isArray(sourceRule.groupIds) ? sourceRule.groupIds.map((id) => `group-${id}`) : []
+      const rule = normalizeSmartViewRule({
+        ...sourceRule,
+        groupIds: groupKeys.map((key) => groupNameToId.get(`${key}`.trim())).filter(Boolean),
+      })
+      const [result] = await conn.execute(
+        `INSERT INTO smart_views (name, description, rule_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)`,
+        [
+          name,
+          `${view.description ?? ''}`.trim().slice(0, 500) || null,
+          JSON.stringify(rule),
+          normalizedBackupDateTime(view.createdAt) ?? new Date().toISOString().slice(0, 19).replace('T', ' '),
+          normalizedBackupDateTime(view.updatedAt) ?? new Date().toISOString().slice(0, 19).replace('T', ' '),
+        ],
+      )
+      const smartViewId = Number(result.insertId)
+      smartViewKeyToId.set(`${view.backupId ?? `smart-view-${index + 1}`}`.trim(), smartViewId)
+    }
+
     const firstGroupId = [...groupNameToId.values()][0] ?? null
     const restoredSettings = {
       ...DEFAULT_SETTINGS,
@@ -1473,6 +1535,7 @@ async function restoreBackupData(conn, backup, options = {}) {
         backup.settings?.generationSourceScope,
         categoryKeyToId,
         groupNameToId,
+        smartViewKeyToId,
       ),
     }
     await saveSettingsToDb(conn, restoredSettings)
@@ -1507,7 +1570,7 @@ async function restoreBackupData(conn, backup, options = {}) {
           preset.outputTemplate || '',
           preset.includeIndex ? 1 : 0,
           preset.sourceScope
-            ? JSON.stringify(restoreGenerationSourceScope(preset.sourceScope, categoryKeyToId, groupNameToId))
+            ? JSON.stringify(restoreGenerationSourceScope(preset.sourceScope, categoryKeyToId, groupNameToId, smartViewKeyToId))
             : null,
         ],
       )

@@ -1,4 +1,4 @@
-export type ConfigTemplateType = 'scene' | 'random' | 'display' | 'import'
+export type ConfigTemplateType = 'random' | 'display' | 'import'
 
 export type ConfigTemplate = {
   id: number

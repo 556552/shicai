@@ -1,5 +1,5 @@
 // 生成来源中的数据库主键不能直接写入备份，统一转换为稳定的 backupId。
-export function backupGenerationSourceScope(scope, categoryBackupIdById, groupBackupIdById) {
+export function backupGenerationSourceScope(scope, categoryBackupIdById, groupBackupIdById, smartViewBackupIdById = new Map()) {
   if (!scope || typeof scope !== 'object' || Array.isArray(scope)) return null
   if (scope.kind === 'category') {
     if (scope.categoryId === null || scope.categoryId === undefined) {
@@ -24,10 +24,14 @@ export function backupGenerationSourceScope(scope, categoryBackupIdById, groupBa
         .filter(Boolean))],
     }
   }
+  if (scope.kind === 'smartView') {
+    const smartViewBackupId = smartViewBackupIdById.get(Number(scope.smartViewId))
+    return smartViewBackupId ? { kind: 'smartView', smartViewBackupId } : null
+  }
   return null
 }
 
-export function restoreGenerationSourceScope(scope, categoryKeyToId, groupKeyToId) {
+export function restoreGenerationSourceScope(scope, categoryKeyToId, groupKeyToId, smartViewKeyToId = new Map()) {
   if (!scope || typeof scope !== 'object' || Array.isArray(scope)) return null
   const categoryKey = scope.categoryBackupId ?? (
     scope.categoryId === null || scope.categoryId === undefined ? null : `category-${scope.categoryId}`
@@ -53,6 +57,11 @@ export function restoreGenerationSourceScope(scope, categoryKeyToId, groupKeyToI
         .map((groupKey) => groupKeyToId.get(`${groupKey}`.trim()))
         .filter(Boolean))],
     }
+  }
+  if (scope.kind === 'smartView') {
+    const smartViewKey = `${scope.smartViewBackupId ?? ''}`.trim()
+    const smartViewId = smartViewKeyToId.get(smartViewKey)
+    return smartViewId ? { kind: 'smartView', smartViewId } : null
   }
   return null
 }

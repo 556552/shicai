@@ -1795,6 +1795,22 @@ async function addMemoryPushSubscriptionTimeZone(conn) {
   await conn.query("ALTER TABLE memory_push_subscriptions ADD COLUMN time_zone VARCHAR(100) NOT NULL DEFAULT ''")
 }
 
+// 中文注释：智能集合只持久化规则，不复制素材；规则查询始终作用于当前素材和随机/复习统计。
+async function createSmartViewSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS smart_views (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      name VARCHAR(120) NOT NULL,
+      description VARCHAR(500) NULL,
+      rule_json LONGTEXT NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_smart_views_name (name),
+      KEY idx_smart_views_updated (updated_at, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -2042,6 +2058,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v35-20260730-r1',
     implementationHash: '259fc0896f93f83679818a9dc8676a191366b323082fd893a9385b9ce22ee432',
     up: addMemoryPushSubscriptionTimeZone,
+  },
+  {
+    version: 38,
+    name: 'smart_views',
+    fingerprint: 'schema-v38-20260730-r1',
+    implementationHash: '58a8ab91c00dcadc85d4e816dd04dde9407ff0d02a427710a2be7cfb52067c2e',
+    up: createSmartViewSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

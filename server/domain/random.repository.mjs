@@ -1,3 +1,5 @@
+import { loadSmartViewItems, loadSmartViewRow, mapSmartView } from '../runtime/smart-views.mjs'
+
 export function createRandomRepository(ctx) {
   const {
     clearRandomStatsRows,
@@ -29,7 +31,16 @@ export function createRandomRepository(ctx) {
         const candidateLimit = randomCandidateLimit(rule)
         let items
         let resolvedGroupId = null
-        if (requestedSource.multi) {
+        if (requestedSource.smartViewId) {
+          const smartViewRow = await loadSmartViewRow(conn, requestedSource.smartViewId)
+          if (!smartViewRow) throw new Error('智能集合不存在或已被删除')
+          items = await loadSmartViewItems(conn, mapSmartView(smartViewRow).rule, {
+            limit: candidateLimit,
+            randomCandidate: true,
+            seed: rule.seed,
+          })
+          requestedGroupIds.push(...new Set(items.map((item) => item.groupId)))
+        } else if (requestedSource.multi) {
           items = requestedGroupIds.length
             ? await loadItemsForGroups(conn, requestedGroupIds, { limit: candidateLimit, randomCandidate: true, seed: rule.seed })
             : []
@@ -81,6 +92,15 @@ function compactRandomSelectionResult(result) {
 
 async function resolveRequestedSource(conn, payload) {
   const source = payload.source && typeof payload.source === 'object' ? payload.source : null
+  if (source?.kind === 'smartView') {
+    const smartViewId = Number(source.smartViewId)
+    return {
+      groupId: null,
+      groupIds: [],
+      multi: true,
+      smartViewId: Number.isSafeInteger(smartViewId) && smartViewId > 0 ? smartViewId : null,
+    }
+  }
   if (source?.kind === 'category') {
     const categoryId = Number(source.categoryId)
     const normalizedCategoryId = Number.isFinite(categoryId) && categoryId > 0 ? categoryId : null

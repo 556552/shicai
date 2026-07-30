@@ -4,6 +4,7 @@ export type GenerationSourceScope =
   | { kind: 'group'; categoryId: number | null; groupId: number }
   | { kind: 'category'; categoryId: number | null }
   | { kind: 'custom'; groupIds: number[] }
+  | { kind: 'smartView'; smartViewId: number }
 
 export type GenerationPreset = {
   id: number
@@ -50,6 +51,10 @@ export function normalizeGenerationSourceScope(
       : []
     return { kind: 'custom', groupIds }
   }
+  if (source?.kind === 'smartView') {
+    const smartViewId = Number(source.smartViewId)
+    if (Number.isSafeInteger(smartViewId) && smartViewId > 0) return { kind: 'smartView', smartViewId }
+  }
   return fallbackGroup
     ? { kind: 'group', categoryId: fallbackGroup.categoryId ?? null, groupId: fallbackGroup.id }
     : null
@@ -74,6 +79,7 @@ export function generationSourceGroupIds(
       ) && (group.enabledCount ?? 0) > 0)
       .map((group) => group.id)
   }
+  if (scope?.kind === 'smartView') return []
   const selectedIds = scope?.kind === 'custom' ? new Set(scope.groupIds) : legacyGroupIds
   return groups
     .filter((group) => selectedIds.has(group.id) && normalizedSourceRatio(groupRatios[group.id]) > 0)
@@ -85,6 +91,7 @@ export function generationSourceName(
   groups: Array<SourceGroup & { name?: string }>,
   categories: SourceCategory[],
   activeGroupCount: number,
+  smartViews: Array<{ id: number; name: string }> = [],
 ) {
   if (scope?.kind === 'category') {
     const categoryName = scope.categoryId === null
@@ -93,6 +100,9 @@ export function generationSourceName(
     return `${categoryName} · 整个大类`
   }
   if (scope?.kind === 'custom') return `自定义组合 · ${activeGroupCount} 个素材库`
+  if (scope?.kind === 'smartView') {
+    return smartViews.find((view) => view.id === scope.smartViewId)?.name ?? '智能集合已失效'
+  }
   return groups.find((group) => group.id === scope?.groupId)?.name ?? '当前素材库'
 }
 

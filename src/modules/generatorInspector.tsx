@@ -17,6 +17,8 @@ import { useDialogA11y } from './dialogA11y'
 import { performSensoryFeedback } from './sensoryFeedback'
 import { WorkspacePageOverview } from './workspaceIdentity'
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
+import { SmartViewSourcePanel } from './smartViewEditor'
+import type { SmartView, SmartViewDraft, SmartViewPreview } from './smartViews'
 import {
   GenerationBasicsPanel,
   GenerationOptionsPanel,
@@ -49,7 +51,11 @@ export type GeneratorWorkspaceOverviewProps = {
   groups: MaterialGroup[]
   scope: GenerationSourceScope | null
   statusOk: boolean
+  smartViews: SmartView[]
+  onDeleteSmartView: (id: number) => Promise<void>
   onGenerate: () => void
+  onPreviewSmartView: (draft: SmartViewDraft) => Promise<SmartViewPreview>
+  onSaveSmartView: (draft: SmartViewDraft) => Promise<SmartView>
   onScopeChange: (scope: GenerationSourceScope) => boolean | void | Promise<boolean | void>
 }
 
@@ -64,7 +70,11 @@ export function GeneratorWorkspaceOverview({
   groups,
   scope,
   statusOk,
+  smartViews,
+  onDeleteSmartView,
   onGenerate,
+  onPreviewSmartView,
+  onSaveSmartView,
   onScopeChange,
 }: GeneratorWorkspaceOverviewProps) {
   return (
@@ -79,6 +89,10 @@ export function GeneratorWorkspaceOverview({
           disabled={!statusOk || busy || !groups.length}
           groups={groups}
           scope={scope}
+          smartViews={smartViews}
+          onDeleteSmartView={onDeleteSmartView}
+          onPreviewSmartView={onPreviewSmartView}
+          onSaveSmartView={onSaveSmartView}
           onChange={onScopeChange}
         />
       )}
@@ -104,6 +118,10 @@ function GeneratorSourcePicker({
   disabled,
   groups,
   scope,
+  smartViews,
+  onDeleteSmartView,
+  onPreviewSmartView,
+  onSaveSmartView,
   onChange,
 }: {
   categories: MaterialCategory[]
@@ -111,6 +129,10 @@ function GeneratorSourcePicker({
   disabled: boolean
   groups: MaterialGroup[]
   scope: GenerationSourceScope | null
+  smartViews: SmartView[]
+  onDeleteSmartView: (id: number) => Promise<void>
+  onPreviewSmartView: (draft: SmartViewDraft) => Promise<SmartViewPreview>
+  onSaveSmartView: (draft: SmartViewDraft) => Promise<SmartView>
   onChange: (scope: GenerationSourceScope) => boolean | void | Promise<boolean | void>
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null)
@@ -147,6 +169,8 @@ function GeneratorSourcePicker({
       ? categoryAvailableCount > 0
       : draft?.kind === 'custom'
         ? groups.some((group) => draftGroupIds.has(group.id) && (group.enabledCount ?? 0) > 0)
+        : draft?.kind === 'smartView'
+          ? (smartViews.find((view) => view.id === draft.smartViewId)?.itemCount ?? 0) > 0
         : false
 
   const close = useCallback(() => setOpen(false), [])
@@ -165,6 +189,11 @@ function GeneratorSourcePicker({
     setOpen(true)
   }
   const changeKind = (kind: GenerationSourceScope['kind']) => {
+    if (kind === 'smartView') {
+      const smartViewId = draft?.kind === 'smartView' ? draft.smartViewId : smartViews[0]?.id
+      if (smartViewId) setDraft({ kind, smartViewId })
+      return
+    }
     if (kind === 'category') {
       setDraft({ kind, categoryId: categoryIdFromKey(categoryKey) })
       return
@@ -229,7 +258,7 @@ function GeneratorSourcePicker({
         onClick={openPicker}
       >
         <Layers size={17} />
-        <span><small>生成范围</small><strong>{generationScopeLabel(scope, groups, categories)}</strong></span>
+        <span><small>生成范围</small><strong>{generationScopeLabel(scope, groups, categories, smartViews)}</strong></span>
         <ChevronRight size={16} />
       </NativeButton>
       {open ? (
@@ -262,10 +291,11 @@ function GeneratorSourcePicker({
                     { value: 'group', label: '单个素材库' },
                     { value: 'category', label: '整个大类' },
                     { value: 'custom', label: '自定义组合' },
+                    { value: 'smartView', label: '智能集合' },
                   ]}
                 />
               </div>
-              <label className="generator-source-search">
+              {draft?.kind !== 'smartView' ? <label className="generator-source-search">
                 <Search size={16} />
                 <NativeTextField
                   autoFocus
@@ -275,8 +305,19 @@ function GeneratorSourcePicker({
                   placeholder="搜索大类或素材库"
                   aria-label="搜索大类或素材库"
                 />
-              </label>
-              <div className="generator-source-browser">
+              </label> : null}
+              {draft?.kind === 'smartView' ? (
+                <SmartViewSourcePanel
+                  disabled={disabled}
+                  groups={groups}
+                  selectedId={draft.smartViewId}
+                  views={smartViews}
+                  onDelete={onDeleteSmartView}
+                  onPreview={onPreviewSmartView}
+                  onSave={onSaveSmartView}
+                  onSelect={(smartViewId) => setDraft({ kind: 'smartView', smartViewId })}
+                />
+              ) : <div className="generator-source-browser">
                 <nav aria-label="素材库大类">
                   <NativeButton
                     className={categoryKey === 'unclassified' ? 'generator-source-category-scope active' : 'generator-source-category-scope'}
@@ -349,10 +390,10 @@ function GeneratorSourcePicker({
                     <div className="generator-source-empty"><strong>没有匹配的素材库</strong><small>可以切换大类或清除搜索条件。</small></div>
                   ) : null}
                 </div>
-              </div>
+              </div>}
               <footer>
-                <span><small>当前选择</small><strong>{generationScopeLabel(draft, groups, categories)}</strong></span>
-                <NativeButton className="native-action-button primary" type="button" disabled={!canApply} onClick={apply}>
+                <span><small>当前选择</small><strong>{generationScopeLabel(draft, groups, categories, smartViews)}</strong></span>
+                <NativeButton className="native-action-button primary" type="button" disabled={!canApply} onClick={() => void apply()}>
                   <Check size={17} /><span>{canApply ? '使用此范围' : '还没有可用素材'}</span>
                 </NativeButton>
               </footer>
@@ -376,6 +417,8 @@ function categoryKeyForScope(scope: GenerationSourceScope | null, groups: Materi
       ? scope.categoryId
       : scope?.kind === 'custom'
         ? groups.find((group) => scope.groupIds.includes(group.id))?.categoryId ?? null
+        : scope?.kind === 'smartView'
+          ? groups[0]?.categoryId ?? null
         : groups[0]?.categoryId ?? null
   return categoryId == null ? 'unclassified' : `category:${categoryId}`
 }
@@ -398,9 +441,14 @@ function generationScopeLabel(
   scope: GenerationSourceScope | null,
   groups: MaterialGroup[],
   categories: MaterialCategory[],
+  smartViews: SmartView[] = [],
 ) {
   if (!scope) return groups.length ? '选择生成范围' : '还没有素材库'
   if (scope.kind === 'custom') return `自定义组合 · ${scope.groupIds.filter((id) => groups.some((group) => group.id === id)).length} 个素材库`
+  if (scope.kind === 'smartView') {
+    const view = smartViews.find((entry) => entry.id === scope.smartViewId)
+    return view ? `${view.name} · ${view.itemCount} 条动态素材` : '智能集合已失效'
+  }
   const categoryName = scope.categoryId == null
     ? '未分类'
     : sourceCategoryPath(categories, scope.categoryId)

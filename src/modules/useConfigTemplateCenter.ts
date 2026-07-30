@@ -13,7 +13,6 @@ import {
   errorMessage,
   normalizedWeight,
   type AppData,
-  type ComplexMaterialPayload,
   type MaterialItem,
   type MaterialGroup,
   type MobileView,
@@ -21,12 +20,6 @@ import {
 } from './appSupport'
 import type { ConfigTemplate, ConfigTemplateMutationResult, ConfigTemplateType } from './configTemplateTypes'
 import { subscribeServerChanges } from '../serverEvents'
-import type { AutomationTaskKind, AutomationTaskPatch } from './automationTypes'
-import {
-  nextSceneGroupName,
-  normalizeSceneTemplatePackage,
-  type BuiltInSceneTemplatePackage,
-} from './sceneTemplatePackages'
 
 type ConfigTemplateBackend = {
   applyConfigTemplate: (id: number, targetGroupId: number | null, groupId: number | null) => Promise<MutationResult>
@@ -60,7 +53,6 @@ type RandomTemplateContext = {
   setAllowRepeat: (value: boolean) => void
   setExcludePreviousResult: (value: boolean) => void
   setGenerationCount: (value: number) => void
-  setGenerationSource: (mixed: boolean, groupIds: number[], targetGroupId?: number) => void
   setGroupQuotas: (value: Record<number, number>) => void
   setGroupRatios: (value: Record<number, number>) => void
   setIncludeIndex: (value: boolean) => void
@@ -81,13 +73,7 @@ type RandomTemplateContext = {
   setRandomWeightMode: (value: RandomWeightMode) => void
   setRecentHistoryExcludeCount: (value: number) => void
   setSelectedMixedGroupIds: (value: Set<number>) => void
-}
-
-type SceneTemplateBackend = {
-  addComplexItems: (groupId: number, entries: ComplexMaterialPayload[], autoDeduplicate?: boolean) => Promise<MutationResult>
-  createGroup: (name: string) => Promise<MutationResult>
-  saveGroupDisplayConfig: (id: number, displayConfig: MaterialGroupDisplayConfig) => Promise<MutationResult>
-  updateAutomationTask: (kind: AutomationTaskKind, patch: AutomationTaskPatch) => Promise<unknown>
+  setUseMixedGroups: (value: boolean) => void
 }
 
 type UseConfigTemplateCenterParams = {
@@ -98,7 +84,6 @@ type UseConfigTemplateCenterParams = {
   openDocumentImport: () => void
   random: RandomTemplateContext
   runAction: (action: () => Promise<void>) => Promise<boolean>
-  sceneBackend: SceneTemplateBackend
   selectedGroup: MaterialGroup | null
   selectedGroupId: number | null
   selectGroup: (groupId: number) => Promise<boolean>
@@ -157,7 +142,6 @@ export function useConfigTemplateCenter({
   openDocumentImport,
   random,
   runAction,
-  sceneBackend,
   selectedGroup,
   selectedGroupId,
   selectGroup,
@@ -168,7 +152,7 @@ export function useConfigTemplateCenter({
   applyData,
 }: UseConfigTemplateCenterParams) {
   const [templates, setTemplates] = useState<ConfigTemplate[]>([])
-  const [activeType, setActiveType] = useState<ConfigTemplateType>('scene')
+  const [activeType, setActiveType] = useState<ConfigTemplateType>('random')
   const refresh = useCallback(async () => {
     if (!statusOk) {
       setTemplates([])
@@ -197,9 +181,8 @@ export function useConfigTemplateCenter({
     })
   }, [refresh, statusOk])
 
-  function applyRandomConfig(config: Record<string, unknown>, additionalGroupId?: number) {
+  function applyRandomConfig(config: Record<string, unknown>) {
     const knownGroupIds = new Set(groups.map((group) => group.id))
-    if (additionalGroupId) knownGroupIds.add(additionalGroupId)
     const nextOutputFormat = templateString(config.outputFormat, random.outputFormat) as ExtendedOutputFormat
     const nextWeightMode = templateString(config.randomWeightMode, random.randomWeightMode) as RandomWeightMode
     const nextFairnessMode = templateString(
@@ -216,6 +199,7 @@ export function useConfigTemplateCenter({
     random.setIncludeIndex(templateBoolean(config.includeIndex, random.includeIndex))
     random.setOutputFormat(TEMPLATE_OUTPUT_FORMATS.has(nextOutputFormat) ? nextOutputFormat : random.outputFormat)
     random.setOutputTemplate(templateString(config.outputTemplate, random.outputTemplate) || DEFAULT_TEMPLATE)
+    random.setUseMixedGroups(templateBoolean(config.useMixedGroups, random.useMixedGroups))
     random.setGroupRatios(nextGroupRatios)
     random.setRandomSeed(templateString(config.randomSeed, ''))
     random.setRandomWeightMode(TEMPLATE_RANDOM_WEIGHT_MODES.has(nextWeightMode) ? nextWeightMode : random.randomWeightMode)
@@ -233,28 +217,23 @@ export function useConfigTemplateCenter({
     random.setRecentHistoryExcludeCount(Math.floor(templateNumber(config.recentHistoryExcludeCount, 0, 0, 200)))
     random.setExcludePreviousResult(templateBoolean(config.excludePreviousResult, false))
     random.setRandomExcludeScope(TEMPLATE_RANDOM_EXCLUDE_SCOPES.has(nextExcludeScope) ? nextExcludeScope : random.randomExcludeScope)
-    const selectedGroupIds = nextActiveGroupIds.length
-      ? nextActiveGroupIds
-      : Object.keys(nextGroupRatios).map(Number).filter((id) => knownGroupIds.has(id))
-    const mixed = templateBoolean(config.useMixedGroups, random.useMixedGroups)
     random.setSelectedMixedGroupIds(new Set(
-      selectedGroupIds,
+      nextActiveGroupIds.length
+        ? nextActiveGroupIds
+        : Object.keys(nextGroupRatios).map(Number).filter((id) => knownGroupIds.has(id)),
     ))
-    random.setGenerationSource(mixed, selectedGroupIds, additionalGroupId)
   }
 
   async function saveCurrent(templateType: ConfigTemplateType, name: string) {
     return runAction(async () => {
       let config: Record<string, unknown>
       let sourceGroupId: number | null = selectedGroupId
-      if (templateType === 'scene') {
-        throw new Error('场景模板包请从场景目录保存或复制后修改')
-      } else if (templateType === 'random') {
+      if (templateType === 'random') {
         config = currentRandomConfig()
       } else if (templateType === 'display') {
         if (!selectedGroup || !activeGroupDisplayConfig) throw new Error('请先选择素材库')
         sourceGroupId = selectedGroup.id
-        config = editableDisplayConfig(activeGroupDisplayConfig)
+        config = editableDisplayConfig(activeGroupDisplayConfig) as Record<string, unknown>
       } else {
         config = {
           ...DEFAULT_DOCUMENT_IMPORT_PRESET_CONFIG,
@@ -265,90 +244,6 @@ export function useConfigTemplateCenter({
       const result = await backend.saveConfigTemplate(templateType, name, null, config, sourceGroupId)
       setTemplates(result.templates)
       setNotice(result.message)
-    })
-  }
-
-  async function saveScenePackage(
-    name: string,
-    description: string | null,
-    config: Record<string, unknown>,
-  ) {
-    return runAction(async () => {
-      const normalized = normalizeSceneTemplatePackage(config)
-      if (!normalized) throw new Error('场景模板包缺少有效的素材库名称')
-      const result = await backend.saveConfigTemplate('scene', name, description, normalized, null)
-      setTemplates(result.templates)
-      setNotice(result.message)
-    })
-  }
-
-  async function applyScenePackage(
-    scene: Pick<BuiltInSceneTemplatePackage, 'name' | 'description' | 'config'>,
-    targetGroupId: number | null,
-  ) {
-    return runAction(async () => {
-      const config = normalizeSceneTemplatePackage(scene.config)
-      if (!config) throw new Error('场景模板包格式无效')
-      let groupId = targetGroupId
-      if (groupId === null) {
-        const groupName = nextSceneGroupName(config.material.groupName, groups)
-        const created = await sceneBackend.createGroup(groupName)
-        groupId = created.data.activeGroupId
-      }
-      if (!groupId) throw new Error('场景素材库创建失败')
-
-      if (config.material.seedItems.length) {
-        const entries: ComplexMaterialPayload[] = config.material.seedItems.map((item, index) => ({
-          title: item.title,
-          text: item.text,
-          tags: item.tags,
-          sourceMeta: {
-            source: 'scene_template',
-            sceneId: config.sceneId,
-            sceneName: scene.name,
-            seedIndex: index + 1,
-          },
-          images: [],
-        }))
-        await sceneBackend.addComplexItems(groupId, entries, true)
-      }
-
-      const displayed = await sceneBackend.saveGroupDisplayConfig(groupId, config.display)
-
-      const componentName = scene.name.trim().slice(0, 96) || config.material.groupName
-      const portableRandomConfig = {
-        ...config.random,
-        groupId: null,
-        groupRatios: {},
-        activeMixedGroupIds: [],
-        useMixedGroups: false,
-      }
-      await backend.saveConfigTemplate('random', `${componentName} · 随机`, scene.description, portableRandomConfig, groupId)
-      await backend.saveConfigTemplate('display', `${componentName} · 展示`, scene.description, config.display, groupId)
-      const templateResult = await backend.saveConfigTemplate('import', `${componentName} · 导入`, scene.description, config.import, groupId)
-      setTemplates(templateResult.templates)
-
-      upsertDocumentImportPreset(`${componentName} · 导入`, config.import)
-      for (const automation of config.automation) {
-        const targetPatch: AutomationTaskPatch = {
-          ...automation.patch,
-          ...(automation.kind === 'generate' ? { generationTargetGroupId: groupId } : {}),
-          ...(automation.kind === 'directory_import' ? { directoryTargetGroupId: groupId } : {}),
-        }
-        await sceneBackend.updateAutomationTask(automation.kind, targetPatch)
-      }
-
-      applyRandomConfig({
-        ...config.random,
-        groupId,
-        groupRatios: { [groupId]: 1 },
-        activeMixedGroupIds: [groupId],
-        useMixedGroups: false,
-      }, groupId)
-      applyData(displayed.data)
-      updateActiveWorkspaceModule('generator')
-      setMobileView('generator')
-      setNotice(`场景模板包“${scene.name}”已应用；自动化参数已预设，任务保持原启用状态`)
     })
   }
 
@@ -369,18 +264,6 @@ export function useConfigTemplateCenter({
   }
 
   async function apply(template: ConfigTemplate, targetGroupId: number | null) {
-    if (template.templateType === 'scene') {
-      const config = normalizeSceneTemplatePackage(template.config)
-      if (!config) {
-        setNotice('场景模板包格式无效')
-        return false
-      }
-      return applyScenePackage({
-        name: template.name,
-        description: template.description ?? '',
-        config,
-      }, targetGroupId)
-    }
     if (template.templateType === 'display') {
       return runAction(async () => {
         const result = await backend.applyConfigTemplate(template.id, targetGroupId, selectedGroupId)
@@ -390,8 +273,7 @@ export function useConfigTemplateCenter({
     }
     if (template.templateType === 'random') {
       if (targetGroupId && targetGroupId !== selectedGroupId && !(await selectGroup(targetGroupId))) return false
-      const nextGroupId = targetGroupId ?? selectedGroupId
-      applyRandomConfig(template.config, nextGroupId ?? undefined)
+      applyRandomConfig(template.config)
       updateActiveWorkspaceModule('generator')
       setMobileView('generator')
       setNotice('随机模板已应用')
@@ -413,9 +295,7 @@ export function useConfigTemplateCenter({
     copy,
     remove,
     refresh,
-    applyScenePackage,
     saveCurrent,
-    saveScenePackage,
     setActiveType,
     templates,
   }

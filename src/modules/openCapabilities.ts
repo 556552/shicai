@@ -244,7 +244,7 @@ function markdownSections(content: string) {
 }
 
 function normalizeTemplateType(value: unknown): ConfigTemplateType | null {
-  return value === 'scene' || value === 'random' || value === 'display' || value === 'import' ? value : null
+  return value === 'random' || value === 'display' || value === 'import' ? value : null
 }
 
 function normalizeAutoTagSource(value: unknown): AutoTagSource {
