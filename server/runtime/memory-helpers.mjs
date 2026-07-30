@@ -325,6 +325,23 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
       h.count_requested,
       h.output_format,
       h.include_index,
+      c.id AS card_id,
+      c.position AS card_position,
+      c.front AS card_front,
+      c.answer AS card_answer,
+      COALESCE(c.hint, '') AS card_hint,
+      COALESCE(c.explanation, '') AS card_explanation,
+      c.source_item_id,
+      c.source_revision,
+      c.source_checked_revision,
+      c.source_hash,
+      c.source_checked_hash,
+      CASE
+        WHEN mi.content_hash IS NOT NULL
+          AND COALESCE(mi.content_hash, '') <> COALESCE(c.source_checked_hash, c.source_hash, '')
+        THEN 1 ELSE 0
+      END AS snapshot_outdated,
+      mi.revision AS current_source_revision,
       p.state AS memory_state,
       p.difficulty,
       p.stability_days,
@@ -343,12 +360,14 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
         1
       ) AS retrievability,
       l.rating,
-      h.result AS result_preview,
-      CHAR_LENGTH(h.result) AS result_length,
+      COALESCE(NULLIF(c.answer, ''), h.result) AS result_preview,
+      CHAR_LENGTH(COALESCE(NULLIF(c.answer, ''), h.result)) AS result_length,
       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS history_created_at
     FROM memory_reviews r
     INNER JOIN memory_plans p ON p.id = r.plan_id
     INNER JOIN generation_history h ON h.id = r.history_id
+    LEFT JOIN memory_cards c ON c.id = p.card_id
+    LEFT JOIN material_items mi ON mi.id = c.source_item_id AND mi.deleted_at IS NULL
     LEFT JOIN material_groups g ON g.id = h.group_id
     LEFT JOIN memory_review_logs l ON l.review_id = r.id AND l.undone = 0
     WHERE p.enabled = 1 AND h.deleted_at IS NULL ${whereSql}
@@ -376,6 +395,16 @@ function mapMemoryReview(row) {
     countRequested: Number(row.count_requested),
     outputFormat: row.output_format,
     includeIndex: Number(row.include_index) !== 0,
+    cardId: row.card_id === null ? null : Number(row.card_id),
+    cardPosition: Number(row.card_position ?? 0),
+    front: row.card_front ?? '',
+    answer: row.card_answer ?? '',
+    hint: row.card_hint ?? '',
+    explanation: row.card_explanation ?? '',
+    sourceItemId: row.source_item_id === null ? null : Number(row.source_item_id),
+    sourceRevision: row.source_revision === null ? null : Number(row.source_revision),
+    currentSourceRevision: row.current_source_revision === null ? null : Number(row.current_source_revision),
+    snapshotOutdated: Number(row.snapshot_outdated ?? 0) !== 0,
     memoryState: row.memory_state,
     difficulty: Number(row.difficulty),
     stabilityDays: Number(row.stability_days),
@@ -409,27 +438,166 @@ function memoryPlanSettings(settingsOrRetention) {
   }
 }
 
-async function createMemoryPlanForHistory(conn, historyId, settingsOrRetention = 0.9) {
-  const planSettings = memoryPlanSettings(settingsOrRetention)
-  const [historyRows] = await conn.execute(
-    'SELECT id, group_id, rule_snapshot FROM generation_history WHERE id = ? AND deleted_at IS NULL',
+function memoryCardText(value, maxLength) {
+  return `${value ?? ''}`.trim().slice(0, maxLength)
+}
+
+function fallbackMemoryResultItems(result, countRequested) {
+  const text = `${result ?? ''}`.trim()
+  if (!text) return []
+  try {
+    const parsed = JSON.parse(text)
+    if (Array.isArray(parsed)) {
+      return parsed.map((item) => typeof item === 'string' ? item : JSON.stringify(item))
+        .map((item) => item.trim())
+        .filter(Boolean)
+    }
+  } catch {
+    // 普通文本结果走下面的稳定分行规则。
+  }
+  const lines = text.split(/\r?\n/)
+    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)、])\s*/, '').trim())
+    .filter(Boolean)
+  if (lines.length > 1 || Number(countRequested) > 1) return lines
+  return [text]
+}
+
+function memoryCardCandidatesFromHistory(row) {
+  const payload = parseJsonObject(row.result_payload)
+  const sequence = Array.isArray(payload.sequence) ? payload.sequence : []
+  const sourceName = `${row.result_name ?? row.source_label ?? row.group_name ?? '生成结果'}`.trim()
+  if (sequence.length && payload.items && typeof payload.items === 'object') {
+    return sequence.map((sourceId, position) => {
+      const item = payload.items[String(sourceId)] ?? {}
+      const sourceItemId = Number(sourceId)
+      const itemId = Number.isFinite(sourceItemId) && sourceItemId > 0 ? sourceItemId : position + 1
+      const itemType = ['text', 'image', 'gallery', 'mixed'].includes(item.itemType) ? item.itemType : 'text'
+      const title = memoryCardText(item.title, 500)
+      const text = memoryCardText(item.text, 200_000)
+      const snapshot = {
+        version: 1,
+        position,
+        item: {
+          itemId,
+          groupId: Number(item.groupId) || undefined,
+          itemType,
+          title: title || null,
+          text,
+          assetIds: Array.isArray(item.assetIds)
+            ? item.assetIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+            : [],
+        },
+      }
+      return {
+        itemKey: `${position}:${itemId}`,
+        position,
+        sourceItemId: Number.isFinite(sourceItemId) && sourceItemId > 0 ? sourceItemId : null,
+        front: title || `${sourceName} · 第 ${position + 1} 项`,
+        answer: text || (itemType === 'text' ? title : '查看图片'),
+        hint: '',
+        explanation: '',
+        snapshot,
+      }
+    })
+  }
+
+  return fallbackMemoryResultItems(row.result, row.count_requested).map((answer, position) => ({
+    itemKey: `text:${position}`,
+    position,
+    sourceItemId: null,
+    front: `${sourceName} · 第 ${position + 1} 项`,
+    answer: memoryCardText(answer, 200_000),
+    hint: '',
+    explanation: '',
+    snapshot: {
+      version: 1,
+      position,
+      item: {
+        itemId: position + 1,
+        itemType: 'text',
+        title: null,
+        text: memoryCardText(answer, 200_000),
+        assetIds: [],
+      },
+    },
+  }))
+}
+
+async function loadHistoryMemoryCardCandidates(conn, historyId) {
+  const [rows] = await conn.execute(
+    `SELECT h.id, h.result_name, h.source_label, g.name AS group_name, h.count_requested,
+       h.result, h.result_payload
+     FROM generation_history h
+     LEFT JOIN material_groups g ON g.id = h.group_id
+     WHERE h.id = ? AND h.deleted_at IS NULL`,
     [historyId],
   )
-  const history = historyRows[0]
-  if (!history || !historyMatchesMemoryRules(history, planSettings)) return false
+  if (!rows.length) throw new Error('历史记录不存在')
+  const candidates = memoryCardCandidatesFromHistory(rows[0])
+  const sourceIds = [...new Set(candidates.map((candidate) => candidate.sourceItemId).filter(Boolean))]
+  if (!sourceIds.length) return candidates
+  const [revisionRows] = await conn.query(
+    `SELECT id, revision, content_hash FROM material_items WHERE id IN (${sourceIds.map(() => '?').join(',')})`,
+    sourceIds,
+  )
+  const revisions = new Map(revisionRows.map((row) => [Number(row.id), Math.max(1, Number(row.revision) || 1)]))
+  const hashes = new Map(revisionRows.map((row) => [Number(row.id), `${row.content_hash ?? ''}`.trim() || null]))
+  return candidates.map((candidate) => ({
+    ...candidate,
+    sourceRevision: candidate.sourceItemId ? revisions.get(candidate.sourceItemId) ?? null : null,
+    sourceHash: candidate.sourceItemId ? hashes.get(candidate.sourceItemId) ?? null : null,
+  }))
+}
+
+async function insertMemoryCardCandidate(conn, historyId, candidate) {
+  await conn.execute(
+    `INSERT IGNORE INTO memory_cards
+      (history_id, source_item_id, item_key, position, front, answer, hint, explanation,
+       snapshot_json, source_revision, source_checked_revision, source_hash, source_checked_hash)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      historyId,
+      candidate.sourceItemId,
+      candidate.itemKey,
+      candidate.position,
+      memoryCardText(candidate.front, 10_000),
+      memoryCardText(candidate.answer, 200_000),
+      memoryCardText(candidate.hint, 10_000) || null,
+      memoryCardText(candidate.explanation, 200_000) || null,
+      JSON.stringify(candidate.snapshot),
+      candidate.sourceRevision,
+      candidate.sourceRevision,
+      candidate.sourceHash,
+      candidate.sourceHash,
+    ],
+  )
+  const [rows] = await conn.execute(
+    'SELECT id FROM memory_cards WHERE history_id = ? AND item_key = ?',
+    [historyId, candidate.itemKey],
+  )
+  return Number(rows[0]?.id)
+}
+
+async function createPlanForMemoryCard(conn, historyId, cardId, planSettings) {
   const [insertResult] = await conn.execute(
     `INSERT IGNORE INTO memory_plans
-      (history_id, desired_retention, due_at, algorithm_version)
-     SELECT ?, ?, DATE_ADD(created_at, INTERVAL 10 MINUTE), ?
+      (history_id, card_id, desired_retention, due_at, algorithm_version)
+     SELECT ?, ?, ?, DATE_ADD(created_at, INTERVAL 10 MINUTE), ?
      FROM generation_history WHERE id = ? AND deleted_at IS NULL`,
-    [historyId, planSettings.desiredRetention, memoryAlgorithmVersion(planSettings.algorithmMode), historyId],
+    [
+      historyId,
+      cardId,
+      planSettings.desiredRetention,
+      memoryAlgorithmVersion(planSettings.algorithmMode),
+      historyId,
+    ],
   )
-  const [planRows] = await conn.execute('SELECT id FROM memory_plans WHERE history_id = ?', [
-    historyId,
-  ])
+  const [planRows] = await conn.execute(
+    'SELECT id FROM memory_plans WHERE card_id = ?',
+    [cardId],
+  )
   const planId = Number(planRows[0]?.id)
   if (!planId) throw new Error('无法创建记忆计划')
-
   if (insertResult.affectedRows) {
     await conn.execute(
       `INSERT INTO memory_reviews
@@ -440,6 +608,177 @@ async function createMemoryPlanForHistory(conn, historyId, settingsOrRetention =
     )
   }
   return Boolean(insertResult.affectedRows)
+}
+
+async function ensureMemoryCardsForHistory(conn, historyId, settingsOrRetention = 0.9) {
+  const planSettings = memoryPlanSettings(settingsOrRetention)
+  const candidates = await loadHistoryMemoryCardCandidates(conn, historyId)
+  let created = 0
+  for (const candidate of candidates) {
+    const cardId = await insertMemoryCardCandidate(conn, historyId, candidate)
+    if (await createPlanForMemoryCard(conn, historyId, cardId, planSettings)) created += 1
+  }
+  return created
+}
+
+async function loadMemoryCardCandidates(conn, historyId) {
+  const candidates = await loadHistoryMemoryCardCandidates(conn, historyId)
+  const [rows] = await conn.execute(
+    `SELECT c.id AS card_id, c.item_key, c.front, c.answer, c.hint, c.explanation,
+       p.id AS plan_id, p.enabled
+     FROM memory_cards c
+     LEFT JOIN memory_plans p ON p.card_id = c.id
+     WHERE c.history_id = ?`,
+    [historyId],
+  )
+  const existing = new Map(rows.map((row) => [row.item_key, row]))
+  return candidates.map((candidate) => {
+    const row = existing.get(candidate.itemKey)
+    return {
+      cardId: row?.card_id ? Number(row.card_id) : null,
+      planId: row?.plan_id ? Number(row.plan_id) : null,
+      itemKey: candidate.itemKey,
+      position: candidate.position,
+      sourceItemId: candidate.sourceItemId,
+      front: row?.front ?? candidate.front,
+      answer: row?.answer ?? candidate.answer,
+      hint: row?.hint ?? candidate.hint,
+      explanation: row?.explanation ?? candidate.explanation,
+      selected: Number(row?.enabled ?? 0) !== 0,
+      itemType: candidate.snapshot.item.itemType,
+      hasMedia: candidate.snapshot.item.assetIds.length > 0,
+      assetIds: candidate.snapshot.item.assetIds,
+    }
+  })
+}
+
+async function syncMemoryCardsForHistory(conn, historyId, cardDrafts, settingsOrRetention = 0.9) {
+  const candidates = await loadHistoryMemoryCardCandidates(conn, historyId)
+  const candidateByPosition = new Map(candidates.map((candidate) => [candidate.position, candidate]))
+  const drafts = Array.isArray(cardDrafts) ? cardDrafts : []
+  await conn.execute(
+    `UPDATE memory_plans
+     SET enabled = 0
+     WHERE history_id = ? AND card_id IS NOT NULL`,
+    [historyId],
+  )
+  let selectedCount = 0
+  for (const draft of drafts) {
+    const position = Number(draft.position)
+    const candidate = candidateByPosition.get(position)
+    if (!candidate) continue
+    const cardId = await insertMemoryCardCandidate(conn, historyId, candidate)
+    await conn.execute(
+      `UPDATE memory_cards
+       SET front = ?, answer = ?, hint = ?, explanation = ?
+       WHERE id = ?`,
+      [
+        memoryCardText(draft.front ?? candidate.front, 10_000),
+        memoryCardText(draft.answer ?? candidate.answer, 200_000),
+        memoryCardText(draft.hint, 10_000) || null,
+        memoryCardText(draft.explanation, 200_000) || null,
+        cardId,
+      ],
+    )
+    await createPlanForMemoryCard(conn, historyId, cardId, memoryPlanSettings(settingsOrRetention))
+    await conn.execute('UPDATE memory_plans SET enabled = 1 WHERE card_id = ?', [cardId])
+    const [planRows] = await conn.execute('SELECT id FROM memory_plans WHERE card_id = ?', [cardId])
+    const planId = Number(planRows[0]?.id)
+    const [[pending]] = await conn.execute(
+      `SELECT COUNT(*) AS count
+       FROM memory_reviews
+       WHERE plan_id = ? AND status IN ('pending', 'postponed')`,
+      [planId],
+    )
+    if (!Number(pending?.count ?? 0)) {
+      const [[stage]] = await conn.execute(
+        'SELECT COALESCE(MAX(stage), 0) + 1 AS next_stage FROM memory_reviews WHERE plan_id = ?',
+        [planId],
+      )
+      await conn.execute(
+        `INSERT INTO memory_reviews
+          (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
+         VALUES (?, ?, ?, 10, '10 分钟', DATE_ADD(NOW(), INTERVAL 10 MINUTE))`,
+        [planId, historyId, Math.max(1, Number(stage?.next_stage) || 1)],
+      )
+    }
+    selectedCount += 1
+  }
+  return selectedCount
+}
+
+async function atomizeLegacyMemoryPlans(conn) {
+  const [legacyPlans] = await conn.query(
+    `SELECT id, history_id
+     FROM memory_plans
+     WHERE card_id IS NULL
+     ORDER BY id ASC
+     LIMIT ${MEMORY_BACKFILL_BATCH_SIZE}`,
+  )
+  for (const legacy of legacyPlans) {
+    const historyId = Number(legacy.history_id)
+    const candidates = await loadHistoryMemoryCardCandidates(conn, historyId)
+    const cardIds = []
+    for (const candidate of candidates) {
+      cardIds.push(await insertMemoryCardCandidate(conn, historyId, candidate))
+    }
+    if (!cardIds.length) continue
+    await conn.execute(
+      'UPDATE memory_plans SET card_id = ? WHERE id = ? AND card_id IS NULL',
+      [cardIds[0], legacy.id],
+    )
+    const [pendingRows] = await conn.execute(
+      `SELECT history_id, stage, interval_minutes, interval_label, due_at, status,
+         reviewed_at, postponed_until
+       FROM memory_reviews
+       WHERE plan_id = ? AND status IN ('pending', 'postponed')
+       ORDER BY COALESCE(postponed_until, due_at), id
+       LIMIT 1`,
+      [legacy.id],
+    )
+    for (const cardId of cardIds.slice(1)) {
+      const [insertResult] = await conn.execute(
+        `INSERT IGNORE INTO memory_plans
+          (history_id, card_id, enabled, state, difficulty, stability_days, desired_retention,
+           review_count, lapse_count, last_reviewed_at, due_at, algorithm_version)
+         SELECT history_id, ?, enabled, state, difficulty, stability_days, desired_retention,
+           review_count, lapse_count, last_reviewed_at, due_at, algorithm_version
+         FROM memory_plans WHERE id = ?`,
+        [cardId, legacy.id],
+      )
+      if (!insertResult.affectedRows || !pendingRows.length) continue
+      const review = pendingRows[0]
+      await conn.execute(
+        `INSERT INTO memory_reviews
+          (plan_id, history_id, stage, interval_minutes, interval_label, due_at, status,
+           reviewed_at, postponed_until)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          insertResult.insertId,
+          review.history_id,
+          review.stage,
+          review.interval_minutes,
+          review.interval_label,
+          review.due_at,
+          review.status,
+          review.reviewed_at,
+          review.postponed_until,
+        ],
+      )
+    }
+  }
+  return legacyPlans.length
+}
+
+async function createMemoryPlanForHistory(conn, historyId, settingsOrRetention = 0.9) {
+  const planSettings = memoryPlanSettings(settingsOrRetention)
+  const [historyRows] = await conn.execute(
+    'SELECT id, group_id, rule_snapshot FROM generation_history WHERE id = ? AND deleted_at IS NULL',
+    [historyId],
+  )
+  const history = historyRows[0]
+  if (!history || !historyMatchesMemoryRules(history, planSettings)) return false
+  return (await ensureMemoryCardsForHistory(conn, historyId, settingsOrRetention)) > 0
 }
 
 async function backfillMemoryPlans(conn) {
@@ -472,6 +811,7 @@ async function backfillMemoryPlans(conn) {
 
 async function loadMemoryData(conn, settings) {
   if (!settings.memoryEnabled) return EMPTY_MEMORY_DATA
+  await atomizeLegacyMemoryPlans(conn)
   const limit = normalizeDailyReviewLimit(settings.memoryMaxDailyReviews)
   const notifyTime = normalizeNotifyTime(settings.memoryNotifyTime)
   const pause = memoryPauseSql(settings)
@@ -612,7 +952,7 @@ async function loadMemoryData(conn, settings) {
   const shouldNotify = Boolean(Number(totals.after_notify_time)) && dueCount > 0
   const streaks = memoryStreaks(streakRows)
   const notificationText = shouldNotify
-    ? `记忆提醒：今天有 ${dueCount} 条历史记录需要复习，其中 ${overdueCount} 条已逾期`
+    ? `记忆提醒：今天有 ${dueCount} 张卡片需要复习，其中 ${overdueCount} 张已逾期`
     : ''
 
   return {
@@ -676,9 +1016,11 @@ export {
   backfillMemoryPlans,
   createMemoryPlanForHistory,
   incrementMemoryCounter,
+  loadMemoryCardCandidates,
   loadMemoryData,
   mapMemoryReview,
   memoryIntervalLabel,
+  memoryCardCandidatesFromHistory,
   memoryPauseSql,
   memoryRatingLabel,
   memoryReviewSelectSql,
@@ -688,4 +1030,5 @@ export {
   normalizeMemoryRating,
   normalizeMemoryStabilityDays,
   normalizeMemoryStatus,
+  syncMemoryCardsForHistory,
 }

@@ -95,9 +95,9 @@ function tagExistsSql(comparison = '=') {
 function reviewedConditionSql() {
   return `EXISTS (
     SELECT 1
-    FROM random_item_stats latest_stats
-    INNER JOIN memory_plans mp ON mp.history_id = latest_stats.last_hit_history_id
-    WHERE latest_stats.item_id = i.id AND mp.enabled = 1 AND mp.review_count > 0
+    FROM memory_cards mc
+    INNER JOIN memory_plans mp ON mp.card_id = mc.id
+    WHERE mc.source_item_id = i.id AND mp.enabled = 1 AND mp.review_count > 0
   )`
 }
 

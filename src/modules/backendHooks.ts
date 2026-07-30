@@ -32,6 +32,9 @@ import type {
   ManagedBackupPreview,
   ManagedBackupSummary,
   MediaConsistencyReport,
+  MemoryCardCandidate,
+  MemoryCardDetail,
+  MemoryCardDraft,
   MemoryRating,
   MemoryReview,
   MutationResult,
@@ -666,10 +669,27 @@ export function useMemoryBackend() {
   return useMemo(() => ({
     backfillMemoryPlans: (groupId: number | null) =>
       callBackend<MutationResult>('backfill_memory_plans', { groupId }),
-    loadMemoryTimeline: (historyId: number) =>
-      callBackend<MemoryReview[]>('load_memory_timeline', { historyId }),
+    loadMemoryCardCandidates: (historyId: number) =>
+      callBackend<MemoryCardCandidate[]>('load_memory_card_candidates', { historyId }),
+    loadMemoryCardDetail: (id: number) =>
+      callBackend<MemoryCardDetail>('load_memory_card_detail', { id }),
+    syncMemoryCards: (historyId: number, cards: MemoryCardDraft[], groupId: number | null) =>
+      callBackend<MutationResult>('sync_memory_cards', { historyId, cards, groupId }),
+    resolveMemoryCardSnapshot: (
+      id: number,
+      strategy: 'keep' | 'update',
+      groupId: number | null,
+    ) => callBackend<MutationResult & { detail: MemoryCardDetail }>(
+      'resolve_memory_card_snapshot',
+      { id, strategy, groupId },
+    ),
+    loadMemoryTimeline: (planId: number) =>
+      callBackend<MemoryReview[]>('load_memory_timeline', { planId }),
     rateMemoryReview: (id: number, rating: MemoryRating, requestId: string, groupId: number | null) =>
-      callBackend<MutationResult>('rate_memory_review', { id, rating, requestId, groupId }),
+      callBackend<MutationResult & { nextReviewId?: number }>(
+        'rate_memory_review',
+        { id, rating, requestId, groupId },
+      ),
     undoLastMemoryReview: (groupId: number | null) =>
       callBackend<MutationResult>('undo_last_memory_review', { groupId }),
     updateMemoryPlanNote: (planId: number, note: string, groupId: number | null) =>

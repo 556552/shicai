@@ -1,4 +1,5 @@
 import type { ExtendedOutputFormat } from '../random'
+import type { MaterialAsset, MediaHistoryPayload, MaterialItemType } from '../resultTypes'
 
 export type MemoryPauseState = 'learning' | 'review' | 'relearning' | 'leech'
 export type MemoryState = 'learning' | 'review' | 'relearning'
@@ -44,6 +45,16 @@ export type MemoryReview = {
   countRequested: number
   outputFormat: ExtendedOutputFormat
   includeIndex: boolean
+  cardId: number | null
+  cardPosition: number
+  front: string
+  answer: string
+  hint: string
+  explanation: string
+  sourceItemId: number | null
+  sourceRevision: number | null
+  currentSourceRevision: number | null
+  snapshotOutdated: boolean
   memoryState: MemoryState
   difficulty: number
   stabilityDays: number
@@ -57,6 +68,37 @@ export type MemoryReview = {
   resultPreview: string
   resultLength: number
   historyCreatedAt: string
+}
+
+export type MemoryCardCandidate = {
+  cardId: number | null
+  planId: number | null
+  itemKey: string
+  position: number
+  sourceItemId: number | null
+  front: string
+  answer: string
+  hint: string
+  explanation: string
+  selected: boolean
+  itemType: MaterialItemType
+  hasMedia: boolean
+  assets: MaterialAsset[]
+}
+
+export type MemoryCardDraft = Pick<
+  MemoryCardCandidate,
+  'position' | 'front' | 'answer' | 'hint' | 'explanation'
+>
+
+export type MemoryCardDetail = {
+  cardId: number
+  front: string
+  answer: string
+  hint: string
+  explanation: string
+  payload: MediaHistoryPayload | null
+  assets: MaterialAsset[]
 }
 
 export type MemoryDayCount = {

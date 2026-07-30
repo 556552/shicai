@@ -82,6 +82,8 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_items_for_groups
     case load_material_page
     case load_material_versions
+    case load_memory_card_candidates
+    case load_memory_card_detail
     case load_memory_timeline
     case load_object_versions
     case load_open_capabilities
@@ -116,6 +118,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case rename_material_category
     case rename_quote_group
     case rename_tag
+    case resolve_memory_card_snapshot
     case restart_local_service
     case restore_backup
     case restore_managed_backup
@@ -146,6 +149,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case save_smart_view
     case snooze_memory_reminders
     case stage_import_item_asset
+    case sync_memory_cards
     case test_connection
     case test_open_webhook
     case toggle_history_favorite
@@ -200,6 +204,8 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_items_for_groups,
         .load_material_page,
         .load_material_versions,
+        .load_memory_card_candidates,
+        .load_memory_card_detail,
         .load_memory_timeline,
         .load_object_versions,
         .load_open_capabilities,

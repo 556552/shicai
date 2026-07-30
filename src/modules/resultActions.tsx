@@ -1,4 +1,4 @@
-import { Copy, Download, ListPlus, Lock, Maximize2, MoreHorizontal, Pencil, RefreshCw, Save, Share2, Shuffle, Unlock } from 'lucide-react'
+import { Brain, Copy, Download, ListPlus, Lock, Maximize2, MoreHorizontal, Pencil, RefreshCw, Save, Share2, Shuffle, Unlock } from 'lucide-react'
 import { useState } from 'react'
 import { NativeButton, NativePopover, NativeTextArea, NativeTextField } from '../ui/native'
 import type { ResultDraftRow } from './appStateHelpers'
@@ -10,12 +10,13 @@ type ResultActionsProps = {
   onEdit: () => void
   onExport: () => void | Promise<void>
   onFullscreen: () => void
+  onManageMemory: () => void | Promise<void>
   onSave: () => void | Promise<void>
   onShare: () => void | Promise<void>
 }
 
 /** 次要结果管理按需展开，避免工具长期抢占阅读注意力。 */
-export function ResultActions({ canPersist, onCopy, onCreateLibrary, onEdit, onExport, onFullscreen, onSave, onShare }: ResultActionsProps) {
+export function ResultActions({ canPersist, onCopy, onCreateLibrary, onEdit, onExport, onFullscreen, onManageMemory, onSave, onShare }: ResultActionsProps) {
   const [open, setOpen] = useState(false)
 
   function run(action: () => void | Promise<void>) {
@@ -53,6 +54,7 @@ export function ResultActions({ canPersist, onCopy, onCreateLibrary, onEdit, onE
             <NativeButton type="button" onClick={() => run(onExport)}><Download size={16} /><span>导出</span></NativeButton>
             <NativeButton type="button" onClick={() => run(onSave)} disabled={!canPersist}><Save size={16} /><span>保存结果集</span></NativeButton>
             <NativeButton type="button" onClick={() => run(onCreateLibrary)} disabled={!canPersist}><ListPlus size={16} /><span>创建素材库</span></NativeButton>
+            <NativeButton type="button" onClick={() => run(onManageMemory)} disabled={!canPersist}><Brain size={16} /><span>管理复习卡片</span></NativeButton>
           </div>
         </NativePopover>
       </span>

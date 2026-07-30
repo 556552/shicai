@@ -49,6 +49,9 @@ import type {
 } from './importTypes'
 import type {
   MemoryAlgorithmMode as MemoryAlgorithmModeBase,
+  MemoryCardCandidate as MemoryCardCandidateBase,
+  MemoryCardDetail as MemoryCardDetailBase,
+  MemoryCardDraft as MemoryCardDraftBase,
   MemoryData as MemoryDataBase,
   MemoryPauseState as MemoryPauseStateBase,
   MemoryRating as MemoryRatingBase,
@@ -117,6 +120,9 @@ export type ImportSessionStatus = ImportSessionStatusBase
 export type ImportTaskItem = ImportTaskItemBase
 export type ImportTaskSession = ImportTaskSessionBase
 export type MemoryAlgorithmMode = MemoryAlgorithmModeBase
+export type MemoryCardCandidate = MemoryCardCandidateBase
+export type MemoryCardDetail = MemoryCardDetailBase
+export type MemoryCardDraft = MemoryCardDraftBase
 export type MemoryData = MemoryDataBase
 export type MemoryPauseState = MemoryPauseStateBase
 export type MemoryRating = MemoryRatingBase
@@ -1095,6 +1101,7 @@ export type BackupData = {
     createdAt?: string | null
     updatedAt?: string | null
   }>
+  memoryCards?: Array<Record<string, unknown>>
   memoryPlans?: Array<Record<string, unknown>>
   memoryReviews?: Array<Record<string, unknown>>
   memoryReviewLogs?: Array<Record<string, unknown>>
@@ -2152,7 +2159,7 @@ export function historySourceName(entry: GenerationHistory) {
 
 export function memorySourceName(review: MemoryReview) {
   const source = review && typeof review === 'object' ? review : {} as MemoryReview
-  return safeText(source.sourceLabel) || safeText(source.groupName) || '未知来源'
+  return safeText(source.front) || safeText(source.sourceLabel) || safeText(source.groupName) || '未知来源'
 }
 
 export function memoryRatingLabel(rating: MemoryRating) {

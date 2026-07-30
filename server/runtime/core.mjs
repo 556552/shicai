@@ -183,7 +183,9 @@ import {
   backfillMemoryPlans,
   createMemoryPlanForHistory,
   incrementMemoryCounter,
+  loadMemoryCardCandidates,
   mapMemoryReview,
+  memoryCardCandidatesFromHistory,
   memoryIntervalLabel,
   memoryRatingLabel,
   memoryReviewSelectSql,
@@ -193,6 +195,7 @@ import {
   normalizeMemoryRating,
   normalizeMemoryStabilityDays,
   normalizeMemoryStatus,
+  syncMemoryCardsForHistory,
 } from './memory-helpers.mjs'
 
 const MAX_GENERATION_COUNT = 10000
@@ -952,7 +955,7 @@ async function collectBackupData(conn, options = {}) {
      ORDER BY q.group_id ASC, q.id ASC`,
   )
   const [memoryPlanRows] = await conn.query(`
-    SELECT p.id, p.history_id, p.enabled, p.state, p.difficulty, p.stability_days, p.desired_retention,
+    SELECT p.id, p.history_id, p.card_id, p.enabled, p.state, p.difficulty, p.stability_days, p.desired_retention,
       review_count, lapse_count,
       DATE_FORMAT(p.last_reviewed_at, '%Y-%m-%d %H:%i:%s') AS last_reviewed_at,
       DATE_FORMAT(p.due_at, '%Y-%m-%d %H:%i:%s') AS due_at,
@@ -963,6 +966,15 @@ async function collectBackupData(conn, options = {}) {
     INNER JOIN generation_history h ON h.id = p.history_id
     WHERE h.deleted_at IS NULL
     ORDER BY p.id ASC
+  `)
+  const [memoryCardRows] = await conn.query(`
+    SELECT c.id, c.history_id, c.source_item_id, c.item_key, c.position, c.front, c.answer,
+      c.hint, c.explanation, c.source_revision, c.source_checked_revision,
+      c.source_hash, c.source_checked_hash, c.snapshot_json
+    FROM memory_cards c
+    INNER JOIN generation_history h ON h.id = c.history_id
+    WHERE h.deleted_at IS NULL
+    ORDER BY c.history_id, c.position, c.id
   `)
   const [memoryReviewRows] = await conn.query(`
     SELECT r.id, r.plan_id, r.history_id, r.stage, r.interval_minutes, r.interval_label,
@@ -1268,13 +1280,49 @@ async function collectBackupData(conn, options = {}) {
   const planIdToBackupId = new Map(
     memoryPlanRows.map((plan) => [Number(plan.id), `memory-plan-${plan.id}`]),
   )
+  const cardIdToBackupId = new Map(
+    memoryCardRows.map((card) => [Number(card.id), `memory-card-${card.id}`]),
+  )
   const reviewIdToBackupId = new Map(
     memoryReviewRows.map((review) => [Number(review.id), `memory-review-${review.id}`]),
   )
+  const memoryCards = []
+  for (const card of memoryCardRows) {
+    const snapshot = parseJsonObject(card.snapshot_json)
+    const snapshotItem = snapshot.item && typeof snapshot.item === 'object' ? snapshot.item : null
+    const mediaAssets = []
+    for (const assetId of Array.isArray(snapshotItem?.assetIds) ? snapshotItem.assetIds : []) {
+      const sourceAsset = historyAssetsById.get(Number(assetId))
+      if (!sourceAsset) continue
+      const savedAsset = await backupAsset(sourceAsset)
+      if (savedAsset) mediaAssets.push(savedAsset)
+    }
+    const savedCard = {
+      backupId: cardIdToBackupId.get(Number(card.id)),
+      historyBackupId: historyIdToBackupId.get(Number(card.history_id)),
+      sourceItemBackupId: card.source_item_id === null
+        ? null
+        : itemIdToBackupId.get(Number(card.source_item_id)) ?? null,
+      itemKey: card.item_key,
+      position: Number(card.position),
+      front: card.front,
+      answer: card.answer,
+      hint: card.hint ?? '',
+      explanation: card.explanation ?? '',
+      sourceRevision: card.source_revision === null ? null : Number(card.source_revision),
+      sourceCheckedRevision: card.source_checked_revision === null ? null : Number(card.source_checked_revision),
+      sourceHash: card.source_hash ?? null,
+      sourceCheckedHash: card.source_checked_hash ?? null,
+      snapshotItem: snapshotItem ? { ...snapshotItem, assetIds: undefined } : null,
+      mediaAssets,
+    }
+    if (savedCard.historyBackupId) memoryCards.push(savedCard)
+  }
   const memoryPlans = memoryPlanRows
     .map((plan) => ({
       backupId: planIdToBackupId.get(Number(plan.id)),
       historyBackupId: historyIdToBackupId.get(Number(plan.history_id)),
+      cardBackupId: plan.card_id === null ? null : cardIdToBackupId.get(Number(plan.card_id)) ?? null,
       enabled: Number(plan.enabled) !== 0,
       state: plan.state,
       difficulty: Number(plan.difficulty),
@@ -1378,6 +1426,7 @@ async function collectBackupData(conn, options = {}) {
     presets: backupPresets,
     smartViews,
     history,
+    memoryCards,
     memoryPlans,
     memoryReviews,
     memoryReviewLogs,
@@ -1459,6 +1508,7 @@ async function restoreBackupData(conn, backup, options = {}) {
     const pendingGroupFieldSchemas = []
     const pendingItemCustomFields = []
     const historyKeyToId = new Map()
+    const historyCandidatesByKey = new Map()
     const groups = backup.groups.length ? backup.groups : [{ name: '默认素材库', items: [] }]
 
     const categories = Array.isArray(backup.categories) ? backup.categories : []
@@ -1843,6 +1893,14 @@ async function restoreBackupData(conn, backup, options = {}) {
           [resultPayload, historyId],
         )
       }
+      historyCandidatesByKey.set(historyBackupId, memoryCardCandidatesFromHistory({
+        result_name: entry.resultName,
+        source_label: entry.sourceLabel,
+        group_name: entry.groupName,
+        count_requested: entry.countRequested,
+        result: entry.result,
+        result_payload: resultPayload,
+      }))
     }
 
     if (Array.isArray(backup.quoteGroups)) {
@@ -1880,23 +1938,96 @@ async function restoreBackupData(conn, backup, options = {}) {
       }
     }
 
+    const memoryCards = Array.isArray(backup.memoryCards) ? backup.memoryCards : []
     const memoryPlans = Array.isArray(backup.memoryPlans) ? backup.memoryPlans : []
     const memoryReviews = Array.isArray(backup.memoryReviews) ? backup.memoryReviews : []
     const memoryReviewLogs = Array.isArray(backup.memoryReviewLogs)
       ? backup.memoryReviewLogs
       : []
     const planKeyToId = new Map()
+    const cardKeyToId = new Map()
     const reviewKeyToId = new Map()
-    for (const plan of memoryPlans) {
-      const historyId = historyKeyToId.get(`${plan.historyBackupId ?? ''}`.trim())
+    for (const card of memoryCards) {
+      const historyKey = `${card.historyBackupId ?? ''}`.trim()
+      const historyId = historyKeyToId.get(historyKey)
       if (!historyId) continue
-      await conn.execute(
-        `INSERT INTO memory_plans
-          (history_id, enabled, state, difficulty, stability_days, desired_retention,
-           review_count, lapse_count, last_reviewed_at, due_at, algorithm_version, created_at, updated_at)
+      const position = Math.max(0, Number(card.position) || 0)
+      const candidate = historyCandidatesByKey.get(historyKey)?.find((item) => item.position === position)
+      if (!candidate) continue
+      const sourceItemId = card.sourceItemBackupId
+        ? itemKeyToId.get(`${card.sourceItemBackupId}`.trim()) ?? candidate.sourceItemId
+        : candidate.sourceItemId
+      let snapshot = candidate.snapshot
+      if (card.snapshotItem && typeof card.snapshotItem === 'object') {
+        const snapshotSourceItemId = Number(sourceItemId)
+          || Number(card.snapshotItem.itemId)
+          || historyId * 100000 + position + 1
+        const assetIds = []
+        for (const [assetIndex, asset] of (Array.isArray(card.mediaAssets) ? card.mediaAssets : []).entries()) {
+          const restoredAsset = await requireBackupAssetDataBase64(asset)
+          const image = decodeBackupImage(restoredAsset.asset, restoredAsset.dataBase64)
+          const savedAsset = await saveMaterialAsset(
+            snapshotSourceItemId,
+            image,
+            Number.isFinite(Number(asset.sortOrder)) ? Number(asset.sortOrder) : assetIndex,
+          )
+          writtenPaths.push(...assetStoredPaths(savedAsset))
+          const [assetResult] = await conn.execute(
+            `INSERT INTO generation_history_assets
+              (history_id, source_item_id, file_name, file_path, mime_type, file_size,
+               thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            historyAssetInsertValues(historyId, snapshotSourceItemId, savedAsset),
+          )
+          assetIds.push(Number(assetResult.insertId))
+        }
+        snapshot = {
+          version: 1,
+          position,
+          item: {
+            ...card.snapshotItem,
+            itemId: snapshotSourceItemId,
+            assetIds,
+          },
+        }
+      }
+      const [cardResult] = await conn.execute(
+        `INSERT INTO memory_cards
+          (history_id, source_item_id, item_key, position, front, answer, hint, explanation,
+           snapshot_json, source_revision, source_checked_revision, source_hash, source_checked_hash)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           historyId,
+          sourceItemId,
+          `${card.itemKey ?? candidate.itemKey}`.slice(0, 80),
+          position,
+          `${card.front ?? candidate.front}`.trim(),
+          `${card.answer ?? candidate.answer}`.trim(),
+          `${card.hint ?? ''}`.trim() || null,
+          `${card.explanation ?? ''}`.trim() || null,
+          JSON.stringify(snapshot),
+          card.sourceRevision ?? candidate.sourceRevision ?? null,
+          card.sourceCheckedRevision ?? card.sourceRevision ?? candidate.sourceRevision ?? null,
+          card.sourceHash ?? candidate.sourceHash ?? null,
+          card.sourceCheckedHash ?? card.sourceHash ?? candidate.sourceHash ?? null,
+        ],
+      )
+      cardKeyToId.set(`${card.backupId ?? ''}`.trim(), Number(cardResult.insertId))
+    }
+    for (const plan of memoryPlans) {
+      const historyId = historyKeyToId.get(`${plan.historyBackupId ?? ''}`.trim())
+      if (!historyId) continue
+      const cardId = plan.cardBackupId
+        ? cardKeyToId.get(`${plan.cardBackupId}`.trim()) ?? null
+        : null
+      const [planResult] = await conn.execute(
+        `INSERT INTO memory_plans
+          (history_id, card_id, enabled, state, difficulty, stability_days, desired_retention,
+           review_count, lapse_count, last_reviewed_at, due_at, algorithm_version, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          historyId,
+          cardId,
           plan.enabled === false ? 0 : 1,
           plan.state || 'learning',
           Number(plan.difficulty) || 5,
@@ -1911,10 +2042,7 @@ async function restoreBackupData(conn, backup, options = {}) {
           plan.updatedAt || new Date().toISOString().slice(0, 19).replace('T', ' '),
         ],
       )
-      const [planRows] = await conn.execute('SELECT id FROM memory_plans WHERE history_id = ?', [
-        historyId,
-      ])
-      planKeyToId.set(`${plan.backupId ?? ''}`.trim(), Number(planRows[0]?.id))
+      planKeyToId.set(`${plan.backupId ?? ''}`.trim(), Number(planResult.insertId))
     }
     for (const review of memoryReviews) {
       const planId = planKeyToId.get(`${review.planBackupId ?? ''}`.trim())
@@ -2078,6 +2206,7 @@ export function createServerCommandContext() {
   loadRecycleBin,
   opsStatus,
   loadSettings,
+  loadMemoryCardCandidates,
   mapMemoryReview,
   materialAssetInsertValues,
   materialItemType,
@@ -2109,6 +2238,7 @@ export function createServerCommandContext() {
   normalizeMemoryRating,
   normalizeMemoryStabilityDays,
   normalizeMemoryStatus,
+  syncMemoryCardsForHistory,
   normalizeRandomPreviousPayload,
   normalizeRandomRulePayload,
   normalizeSessionKey,

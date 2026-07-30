@@ -101,7 +101,8 @@ test('executes the same dynamic collection query on SQLite with live activity da
     await conn.query('CREATE TABLE random_item_stats (item_id INTEGER PRIMARY KEY, hit_count INTEGER, miss_rounds INTEGER, last_hit_at TEXT, last_hit_history_id INTEGER)')
     await conn.query('CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT)')
     await conn.query('CREATE TABLE item_tags (target_type TEXT, item_id INTEGER, tag_id INTEGER)')
-    await conn.query('CREATE TABLE memory_plans (history_id INTEGER, enabled INTEGER, review_count INTEGER)')
+    await conn.query('CREATE TABLE memory_cards (id INTEGER PRIMARY KEY, source_item_id INTEGER)')
+    await conn.query('CREATE TABLE memory_plans (history_id INTEGER, card_id INTEGER, enabled INTEGER, review_count INTEGER)')
     await conn.query('CREATE TABLE material_assets (id INTEGER PRIMARY KEY, item_id INTEGER)')
     await conn.query('CREATE TABLE material_reading_states (item_id INTEGER PRIMARY KEY, status TEXT)')
     await conn.query(`CREATE TABLE smart_views (

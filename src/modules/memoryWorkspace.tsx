@@ -181,8 +181,8 @@ export function MemoryWorkspace({
             icon={<WorkspaceIcon module="memory" size="empty" />}
             title="建立第一条记忆计划"
             description={settings?.memoryAutoAddHistory
-              ? '自动加入已经开启。完成一次生成后，结果会进入主动回忆队列，并根据你的反馈安排下次复习。'
-              : '先开启“生成后自动加入”，新的生成结果会进入主动回忆队列；已有历史也可以批量加入。'}
+              ? '自动加入已经开启。完成一次生成后，每个结果项会成为独立卡片，并根据逐题反馈安排下次复习。'
+              : '先开启“生成后自动加入”，新的结果项会成为独立卡片；也可在结果页只选择部分条目。'}
             action={(
               <div className="memory-onboarding-actions">
                 <ol className="memory-onboarding-path" aria-label="记忆训练流程">

@@ -1,5 +1,6 @@
 import { ensureDatabase as ensureDbSchema, withMigratedConnection } from '../db/migrations.mjs'
 import { parseJsonStringArray } from '../utils/json.mjs'
+import { createAtomicMemoryCardSchema } from './atomic-memory-schema.mjs'
 
 export const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 
@@ -2270,8 +2271,15 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
   },
   {
     version: 41,
-    name: 'material_reading_workspace',
+    name: 'atomic_memory_cards',
     fingerprint: 'schema-v41-20260730-r1',
+    implementationHash: '199c9c0f4039f344e6c4ac36c56d0f2bb8c137a031c72318e9d87bf53cf6d704',
+    up: createAtomicMemoryCardSchema,
+  },
+  {
+    version: 42,
+    name: 'material_reading_workspace',
+    fingerprint: 'schema-v42-20260730-r1',
     implementationHash: '55cb8c31933efa5cd2e2e8edaca6977c1552f4cae17579779af23bd8f3920ef6',
     up: createMaterialReadingSchema,
   },

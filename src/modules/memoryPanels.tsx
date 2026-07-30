@@ -245,14 +245,14 @@ export function MemoryDueReviewPanel({
                 </NativeButton>
                 <NativeButton
                   className="native-action-button"
-                  title="暂停这条记忆"
-                  aria-label="暂停这条记忆"
+                  title="标记为已掌握并移出计划"
+                  aria-label="标记为已掌握并移出计划"
                   type="button"
                   onClick={() => void onUpdateReview(review, 'skipped')}
                   disabled={busy}
                 >
                   <X size={17} />
-                  <span>暂停</span>
+                  <span>已掌握</span>
                 </NativeButton>
               </div>
             </article>
@@ -262,7 +262,7 @@ export function MemoryDueReviewPanel({
             className="native-empty-state"
             icon={<WorkspaceIcon module="memory" size="empty" />}
             title="当前没有到期复习"
-            description="可以刷新数据，或把旧历史加入记忆后等待系统安排下一次复习。"
+            description="可以刷新数据，或在结果页选择条目加入复习后等待系统安排。"
             action={(
               <NativeButton className="native-action-button" type="button" onClick={onRefresh} disabled={busy}>
                 <RefreshCw size={16} />

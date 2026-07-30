@@ -162,7 +162,6 @@ import {
   MaterialsInspector,
   MEDIA_RESULT_PAGE_SIZE,
   MEMORY_NOTICE_KEY,
-  MEMORY_REVIEW_PAGE_SIZE,
   MemoryInspector,
   readQuoteSpotlightPreference,
   SAMPLE_TEXT,
@@ -377,6 +376,9 @@ import type {
   MaterialVersionEntry,
   MaterialWeightFilter,
   MediaConsistencyReport,
+  MemoryCardCandidate,
+  MemoryCardDetail,
+  MemoryCardDraft,
   MemoryRating,
   MemoryReview,
   MobileView,
@@ -457,6 +459,7 @@ const QuoteManagerDialog = lazy(async () => ({ default: (await import('./modules
 // 中文注释：导入任务 Sheet 与其它对话框一致按需加载，避免把弹层代码焊进首屏入口。
 const ImportTasksSheet = lazy(async () => ({ default: (await import('./modules/importTasksSheet')).ImportTasksSheet }))
 const loadMemoryDialogs = () => import('./modules/memoryDialogs')
+const MemoryCardManagerDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryCardManagerDialog }))
 const MemoryStudyDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryStudyDialog }))
 const MemoryTimelineDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryTimelineDialog }))
 
@@ -796,6 +799,10 @@ function App() {
   const [memoryTimeline, setMemoryTimeline] = useState<MemoryReview[]>([])
   const [memoryTimelineTitle, setMemoryTimelineTitle] = useState('')
   const [memoryActionNotice, setMemoryActionNotice] = useState('')
+  const [memoryCardManager, setMemoryCardManager] = useState<{
+    historyId: number
+    candidates: MemoryCardCandidate[]
+  } | null>(null)
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null)
   const [importPreview, setImportPreview] = useState<ImportPreviewState | null>(null)
   const [importSessions, setImportSessions] = useState<ImportTaskSession[]>([])
@@ -805,16 +812,15 @@ function App() {
   const [importReportSearch, setImportReportSearch] = useState('')
   const [importCleanupScope, setImportCleanupScope] = useState<ImportCleanupScope>('finished')
   const [activeMemoryReview, setActiveMemoryReview] = useState<MemoryReview | null>(null)
-  const [memoryReviewText, setMemoryReviewText] = useState('')
-  const [memoryReviewDetail, setMemoryReviewDetail] = useState<HistoryResultDetail | null>(null)
+  const [memoryReviewDetail, setMemoryReviewDetail] = useState<MemoryCardDetail | null>(null)
   const [memoryAnswerVisible, setMemoryAnswerVisible] = useState(false)
   const [memoryStudyError, setMemoryStudyError] = useState('')
   const [memoryNoteDraft, setMemoryNoteDraft] = useState('')
-  const [memoryReviewVisibleLimit, setMemoryReviewVisibleLimit] = useState(MEMORY_REVIEW_PAGE_SIZE)
   const [busy, setBusy] = useState(false)
   const [dialogContentKey, refreshDialogContentKey] = useReducer((key: number) => key + 1, 0)
   const dialogStateKey = [
     activeMemoryReview ? `memory:${activeMemoryReview.id}` : '',
+    memoryCardManager ? `memory-cards:${memoryCardManager.historyId}` : '',
     commandPaletteOpen ? 'command' : '',
     conflictCenterOpen ? 'sync-conflicts' : '',
     complexEditorItem ? `editor:${complexEditorItem.id}` : '',
@@ -1242,11 +1248,9 @@ function App() {
     }
     if (root.classList.contains('memory-study-overlay')) {
       setActiveMemoryReview(null)
-      setMemoryReviewText('')
       setMemoryReviewDetail(null)
       setMemoryAnswerVisible(false)
       setMemoryStudyError('')
-      setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
       return
     }
     if (root.classList.contains('image-viewer-overlay')) {
@@ -1274,6 +1278,10 @@ function App() {
     if (root.querySelector('.memory-timeline-dialog')) {
       setMemoryTimeline([])
       setMemoryTimelineTitle('')
+      return
+    }
+    if (root.querySelector('.memory-card-manager-dialog')) {
+      setMemoryCardManager(null)
       return
     }
     if (confirmAction) {
@@ -2024,14 +2032,6 @@ function App() {
   const memoryHasPlans = (memorySummary?.totalPlans ?? 0) > 0
     || (data?.memory.dueReviews.length ?? 0) > 0
     || (data?.memory.upcomingReviews.length ?? 0) > 0
-  const fallbackMemoryReviewItems = useMemo(() => {
-    if (!activeMemoryReview || !memoryAnswerVisible) return []
-    return parseResultForFullscreen(
-      memoryReviewText,
-      activeMemoryReview.outputFormat,
-      activeMemoryReview.includeIndex,
-    )
-  }, [activeMemoryReview, memoryAnswerVisible, memoryReviewText])
   const leechReviews = useMemo(() => {
     const reviews = [...(data?.memory.dueReviews ?? []), ...(data?.memory.upcomingReviews ?? [])]
     const uniqueReviews = new Map<number, MemoryReview>()
@@ -5667,25 +5667,21 @@ function App() {
   }
   async function beginMemoryReview(review: MemoryReview) {
     await runAction(async () => {
-      const detail = await historyBackend.loadHistoryDetail(review.historyId)
+      const detail = await memoryBackend.loadMemoryCardDetail(review.id)
       setActiveMemoryReview(review)
-      setMemoryReviewText(detail.text)
       setMemoryReviewDetail(detail)
       setMemoryAnswerVisible(false)
       setMemoryStudyError('')
       setMemoryNoteDraft(review.note ?? '')
-      setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
       setNotice('请先主动回忆，再显示内容')
     })
   }
   function closeMemoryReview() {
     setActiveMemoryReview(null)
-    setMemoryReviewText('')
     setMemoryReviewDetail(null)
     setMemoryAnswerVisible(false)
     setMemoryStudyError('')
     setMemoryNoteDraft('')
-    setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
   }
   async function rateMemoryReview(rating: MemoryRating) {
     if (!activeMemoryReview || !memoryAnswerVisible || busy) return
@@ -5695,6 +5691,21 @@ function App() {
       const result = await memoryBackend.rateMemoryReview(activeMemoryReview.id, rating, randomId(), selectedGroupId)
       applyData(result.data)
       trackProductEvent('generation_reviewed', { correlationId: activeMemoryReview.historyId })
+      if (rating === 'again' && result.nextReviewId) {
+        const retry = [...result.data.memory.dueReviews, ...result.data.memory.upcomingReviews]
+          .find((review) => review.id === result.nextReviewId)
+          ?? { ...activeMemoryReview, id: result.nextReviewId, stage: activeMemoryReview.stage + 1 }
+        if (retry) {
+          const detail = await memoryBackend.loadMemoryCardDetail(retry.id)
+          setActiveMemoryReview(retry)
+          setMemoryReviewDetail(detail)
+          setMemoryAnswerVisible(false)
+          setMemoryNoteDraft(retry.note ?? '')
+          setMemoryActionNotice('已加入本轮错题重练')
+          setNotice('回答错误，请再回忆一次这张卡片')
+          return
+        }
+      }
       closeMemoryReview()
       setMemoryActionNotice(result.message)
       setNotice(result.message)
@@ -5726,6 +5737,63 @@ function App() {
           : result.message
       setMemoryActionNotice(message)
       setNotice(message)
+    })
+  }
+
+  async function masterActiveMemoryReview() {
+    if (!activeMemoryReview) return
+    const review = activeMemoryReview
+    closeMemoryReview()
+    await updateMemoryReview(review, 'skipped')
+  }
+
+  async function resolveActiveMemorySnapshot(strategy: 'keep' | 'update') {
+    if (!activeMemoryReview) return
+    setBusy(true)
+    setMemoryStudyError('')
+    try {
+      const result = await memoryBackend.resolveMemoryCardSnapshot(
+        activeMemoryReview.id,
+        strategy,
+        selectedGroupId,
+      )
+      applyData(result.data)
+      setMemoryReviewDetail(result.detail)
+      setActiveMemoryReview((current) => current ? { ...current, snapshotOutdated: false } : current)
+      setNotice(result.message)
+    } catch (error) {
+      const message = errorMessage(error)
+      setMemoryStudyError(message)
+      setNotice(message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function openMemoryCardManager() {
+    const historyId = resultSource?.historyId
+    if (!historyId) {
+      setNotice('请先保存当前结果，再选择要加入复习的条目')
+      return
+    }
+    await runAction(async () => {
+      const candidates = await memoryBackend.loadMemoryCardCandidates(historyId)
+      setMemoryCardManager({ historyId, candidates })
+    })
+  }
+
+  async function saveMemoryCardSelection(cards: MemoryCardDraft[]) {
+    if (!memoryCardManager) return
+    await runAction(async () => {
+      const result = await memoryBackend.syncMemoryCards(
+        memoryCardManager.historyId,
+        cards,
+        selectedGroupId,
+      )
+      applyData(result.data)
+      setMemoryCardManager(null)
+      setMemoryActionNotice(result.message)
+      setNotice(result.message)
     })
   }
   async function backfillMemory() {
@@ -5786,7 +5854,7 @@ function App() {
   }
   async function loadMemoryTimeline(review: MemoryReview) {
     await runAction(async () => {
-      const timeline = await memoryBackend.loadMemoryTimeline(review.historyId)
+      const timeline = await memoryBackend.loadMemoryTimeline(review.planId)
       setMemoryTimeline(timeline)
       setMemoryTimelineTitle(`${memorySourceName(review)} · ${review.historyCreatedAt}`)
     })
@@ -7393,6 +7461,7 @@ function App() {
                       onEdit={() => setResultEditMode(true)}
                       onExport={exportResult}
                       onFullscreen={openResultFullscreen}
+                      onManageMemory={openMemoryCardManager}
                       onSave={saveCurrentResultSet}
                       onShare={shareGeneratedResult}
                     />
@@ -8353,18 +8422,24 @@ function App() {
         />
       ) : null}
 
+      {memoryCardManager ? (
+        <MemoryCardManagerDialog
+          candidates={memoryCardManager.candidates}
+          busy={busy}
+          onClose={() => setMemoryCardManager(null)}
+          onSave={saveMemoryCardSelection}
+        />
+      ) : null}
+
       {activeMemoryReview ? (
         <MemoryStudyDialog
+            key={activeMemoryReview.id}
             review={activeMemoryReview}
             detail={memoryReviewDetail}
             busy={busy}
             answerVisible={memoryAnswerVisible}
             studyError={memoryStudyError}
             noteDraft={memoryNoteDraft}
-            visibleLimit={memoryReviewVisibleLimit}
-            mediaPageSize={MEDIA_RESULT_PAGE_SIZE}
-            textPageSize={MEMORY_REVIEW_PAGE_SIZE}
-            fallbackItems={fallbackMemoryReviewItems}
             density={resultDensity}
             displayMode={resultDisplayMode}
             displayConfig={activeResultDisplayConfig}
@@ -8378,15 +8453,10 @@ function App() {
               () => {
               setMemoryAnswerVisible(true)
               setMemoryStudyError('')
-              setMemoryReviewVisibleLimit(MEMORY_REVIEW_PAGE_SIZE)
             }}
-            onLoadMorePayload={
-              () => setMemoryReviewVisibleLimit(
-              (limit) => limit + MEDIA_RESULT_PAGE_SIZE)}
-            onLoadMoreText={
-              () => setMemoryReviewVisibleLimit(
-              (limit) => limit + MEMORY_REVIEW_PAGE_SIZE)}
             onRate={rateMemoryReview}
+            onMaster={masterActiveMemoryReview}
+            onResolveSnapshot={resolveActiveMemorySnapshot}
             onFeedback={reportDisplayProblem}
             onCopyDisplay={copyDisplayItem}
             onToggleExpanded={toggleResultExpanded}

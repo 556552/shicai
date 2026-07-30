@@ -7,6 +7,9 @@ export {
 } from './appSupport'
 export type {
   MemoryData,
+  MemoryCardCandidate,
+  MemoryCardDetail,
+  MemoryCardDraft,
   MemoryPauseState,
   MemoryProgress,
   MemoryRating,

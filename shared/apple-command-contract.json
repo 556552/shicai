@@ -407,6 +407,16 @@
       "retryable": true
     },
     {
+      "name": "load_memory_card_candidates",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_memory_card_detail",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "load_memory_timeline",
       "public": false,
       "retryable": true
@@ -577,6 +587,11 @@
       "retryable": false
     },
     {
+      "name": "resolve_memory_card_snapshot",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "restart_local_service",
       "public": false,
       "retryable": false
@@ -725,6 +740,11 @@
       "name": "stage_import_item_asset",
       "public": false,
       "retryable": true
+    },
+    {
+      "name": "sync_memory_cards",
+      "public": false,
+      "retryable": false
     },
     {
       "name": "test_connection",

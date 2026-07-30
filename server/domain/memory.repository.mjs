@@ -5,9 +5,12 @@ export function createMemoryRepository(ctx) {
     adaptiveMemoryOutcome,
     appData,
     backfillMemoryPlans,
+    clearMediaRuntimeCaches,
     incrementMemoryCounter,
+    loadMemoryCardCandidates,
     loadSettings,
     mapMemoryReview,
+    mediaAssetFromRow,
     memoryRatingLabel,
     memoryReviewSelectSql,
     normalizeMemoryCounter,
@@ -16,10 +19,31 @@ export function createMemoryRepository(ctx) {
     normalizeMemoryRating,
     normalizeMemoryStabilityDays,
     normalizeMemoryStatus,
+    syncMemoryCardsForHistory,
     withConfiguredConn,
   } = ctx
 
-  async function boostHistoryMaterialWeights(conn, historyId) {
+  async function boostHistoryMaterialWeights(conn, historyId, planId = null) {
+    if (planId) {
+      const [cardRows] = await conn.execute(
+        `SELECT c.source_item_id
+         FROM memory_plans p
+         INNER JOIN memory_cards c ON c.id = p.card_id
+         WHERE p.id = ?`,
+        [planId],
+      )
+      const sourceItemId = Number(cardRows[0]?.source_item_id)
+      if (sourceItemId) {
+        const [result] = await conn.execute(
+          `UPDATE material_items
+           SET weight = LEAST(10, GREATEST(weight, 1) * 1.15 + 0.1),
+               revision = revision + 1
+           WHERE id = ? AND enabled = 1 AND deleted_at IS NULL`,
+          [sourceItemId],
+        )
+        return Number(result.affectedRows ?? 0)
+      }
+    }
     const [rows] = await conn.execute(
       'SELECT result_payload FROM generation_history WHERE id = ? AND deleted_at IS NULL',
       [historyId],
@@ -47,6 +71,56 @@ export function createMemoryRepository(ctx) {
     return Number(result.affectedRows ?? 0)
   }
 
+  async function loadMemoryCardDetail(conn, reviewId) {
+    const [rows] = await conn.execute(
+      `SELECT c.id, c.history_id, c.front, c.answer, c.hint, c.explanation, c.snapshot_json
+       FROM memory_reviews r
+       INNER JOIN memory_plans p ON p.id = r.plan_id
+       INNER JOIN memory_cards c ON c.id = p.card_id
+       INNER JOIN generation_history h ON h.id = c.history_id
+       WHERE r.id = ? AND h.deleted_at IS NULL`,
+      [reviewId],
+    )
+    const card = rows[0]
+    if (!card) throw new Error('复习卡片不存在')
+    let snapshot
+    try {
+      snapshot = JSON.parse(card.snapshot_json ?? '{}')
+    } catch {
+      snapshot = {}
+    }
+    const item = snapshot?.item && typeof snapshot.item === 'object' ? snapshot.item : null
+    const assetIds = Array.isArray(item?.assetIds)
+      ? item.assetIds.map(Number).filter((id) => Number.isFinite(id) && id > 0).slice(0, 2000)
+      : []
+    let assets = []
+    if (assetIds.length) {
+      const [assetRows] = await conn.query(
+        `SELECT id, source_item_id, file_name, file_path, mime_type, file_size,
+           thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
+         FROM generation_history_assets
+         WHERE history_id = ? AND id IN (${assetIds.map(() => '?').join(',')})
+         ORDER BY sort_order, id`,
+        [card.history_id, ...assetIds],
+      )
+      assets = assetRows.map((row) => mediaAssetFromRow(row, 'history'))
+    }
+    const itemId = Number(item?.itemId) || 1
+    return {
+      cardId: Number(card.id),
+      front: card.front,
+      answer: card.answer,
+      hint: card.hint ?? '',
+      explanation: card.explanation ?? '',
+      payload: item ? {
+        version: 2,
+        sequence: [itemId],
+        items: { [String(itemId)]: { ...item, itemId } },
+      } : null,
+      assets,
+    }
+  }
+
   const memoryCommands = {
     async backfill_memory_plans(payload) {
       return withConfiguredConn(async (conn) => {
@@ -54,6 +128,159 @@ export function createMemoryRepository(ctx) {
         return {
           message: count ? `已将 ${count} 条旧历史加入记忆计划` : '没有需要补建的旧历史',
           data: await appData(payload.groupId ?? null),
+        }
+      })
+    },
+
+    async load_memory_card_candidates(payload) {
+      const historyId = Number(payload.historyId)
+      return withConfiguredConn(async (conn) => {
+        const candidates = await loadMemoryCardCandidates(conn, historyId)
+        const assetIds = [...new Set(candidates.flatMap((card) => card.assetIds))].slice(0, 2_000)
+        const assetsById = new Map()
+        if (assetIds.length) {
+          const [rows] = await conn.query(
+            `SELECT id, source_item_id, file_name, file_path, mime_type, file_size,
+               thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
+             FROM generation_history_assets
+             WHERE history_id = ? AND id IN (${assetIds.map(() => '?').join(',')})`,
+            [historyId, ...assetIds],
+          )
+          for (const row of rows) assetsById.set(Number(row.id), mediaAssetFromRow(row, 'history'))
+        }
+        return candidates.map(({ assetIds: cardAssetIds, ...card }) => ({
+          ...card,
+          assets: cardAssetIds.map((id) => assetsById.get(id)).filter(Boolean),
+        }))
+      })
+    },
+
+    async sync_memory_cards(payload) {
+      const historyId = Number(payload.historyId)
+      return withConfiguredConn(async (conn) => {
+        await conn.beginTransaction()
+        try {
+          const settings = await loadSettings(conn)
+          const count = await syncMemoryCardsForHistory(conn, historyId, payload.cards, settings)
+          await conn.commit()
+          return {
+            message: count ? `已将 ${count} 个结果项加入独立复习` : '已移除本次生成的复习卡片',
+            data: await appData(payload.groupId ?? null),
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+      })
+    },
+
+    async load_memory_card_detail(payload) {
+      return withConfiguredConn((conn) => loadMemoryCardDetail(conn, Number(payload.id)))
+    },
+
+    async resolve_memory_card_snapshot(payload) {
+      const reviewId = Number(payload.id)
+      const strategy = `${payload.strategy ?? ''}`.trim()
+      if (!['keep', 'update'].includes(strategy)) throw new Error('卡片快照处理方式不正确')
+      return withConfiguredConn(async (conn) => {
+        await conn.beginTransaction()
+        try {
+          const [rows] = await conn.execute(
+            `SELECT c.id AS card_id, c.history_id, c.source_item_id, c.front,
+               mi.group_id, mi.item_type, mi.title, mi.value, mi.revision, mi.content_hash
+             FROM memory_reviews r
+             INNER JOIN memory_plans p ON p.id = r.plan_id
+             INNER JOIN memory_cards c ON c.id = p.card_id
+             LEFT JOIN material_items mi ON mi.id = c.source_item_id AND mi.deleted_at IS NULL
+             WHERE r.id = ?
+             FOR UPDATE`,
+            [reviewId],
+          )
+          const row = rows[0]
+          if (!row) throw new Error('复习卡片不存在')
+          if (strategy === 'keep') {
+            await conn.execute(
+              `UPDATE memory_cards
+               SET source_checked_revision = COALESCE(?, source_checked_revision, source_revision),
+                   source_checked_hash = COALESCE(?, source_checked_hash, source_hash)
+               WHERE id = ?`,
+              [row.revision, row.content_hash, row.card_id],
+            )
+          } else {
+            if (!row.source_item_id || row.revision === null) throw new Error('原素材已不存在，只能继续使用旧快照')
+            const [assetRows] = await conn.execute(
+              `SELECT file_name, file_path, mime_type, file_size,
+                 thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
+               FROM material_assets
+               WHERE item_id = ?
+               ORDER BY sort_order, id`,
+              [row.source_item_id],
+            )
+            const assetIds = []
+            for (const asset of assetRows) {
+              const [insertResult] = await conn.execute(
+                `INSERT INTO generation_history_assets
+                  (history_id, source_item_id, file_name, file_path, mime_type, file_size,
+                   thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                  row.history_id,
+                  row.source_item_id,
+                  asset.file_name,
+                  asset.file_path,
+                  asset.mime_type,
+                  asset.file_size,
+                  asset.thumbnail_path,
+                  asset.thumbnail_mime_type,
+                  asset.thumbnail_size,
+                  asset.sort_order,
+                ],
+              )
+              assetIds.push(Number(insertResult.insertId))
+            }
+            const itemType = row.item_type || 'text'
+            const title = `${row.title ?? ''}`.trim()
+            const answer = itemType === 'image' || itemType === 'gallery'
+              ? '查看图片'
+              : `${row.value ?? ''}`.trim()
+            const snapshot = {
+              version: 1,
+              item: {
+                itemId: Number(row.source_item_id),
+                groupId: Number(row.group_id) || undefined,
+                itemType,
+                title: title || null,
+                text: itemType === 'image' || itemType === 'gallery' ? '' : answer,
+                assetIds,
+              },
+            }
+            await conn.execute(
+              `UPDATE memory_cards
+               SET answer = ?, snapshot_json = ?, source_revision = ?, source_checked_revision = ?,
+                   source_hash = ?, source_checked_hash = ?
+               WHERE id = ?`,
+              [
+                answer,
+                JSON.stringify(snapshot),
+                row.revision,
+                row.revision,
+                row.content_hash,
+                row.content_hash,
+                row.card_id,
+              ],
+            )
+            clearMediaRuntimeCaches('history')
+          }
+          const detail = await loadMemoryCardDetail(conn, reviewId)
+          await conn.commit()
+          return {
+            message: strategy === 'keep' ? '已继续使用旧快照' : '已用最新素材更新卡片',
+            detail,
+            data: await appData(payload.groupId ?? null),
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
         }
       })
     },
@@ -73,6 +300,12 @@ export function createMemoryRepository(ctx) {
         } else if (status === 'skipped') {
           const [updateResult] = await conn.execute(
             "UPDATE memory_reviews SET status = 'skipped', reviewed_at = NULL, postponed_until = NULL WHERE id = ?",
+            [id],
+          )
+          await conn.execute(
+            `UPDATE memory_plans
+             SET enabled = 0
+             WHERE id = (SELECT plan_id FROM memory_reviews WHERE id = ?)`,
             [id],
           )
           result = updateResult
@@ -96,7 +329,7 @@ export function createMemoryRepository(ctx) {
             status === 'reviewed'
               ? '已完成本次复习'
               : status === 'skipped'
-                ? '已跳过本次复习'
+                ? '已标记为已掌握，可在卡片管理中重新加入'
                 : status === 'postponed'
                   ? '已推迟到稍后复习'
                   : '已恢复为待复习',
@@ -236,11 +469,12 @@ export function createMemoryRepository(ctx) {
             ],
           )
           const boostedItems = rating === 'again' || outcome.lapseCount >= 3
-            ? await boostHistoryMaterialWeights(conn, row.history_id)
+            ? await boostHistoryMaterialWeights(conn, row.history_id, row.plan_id)
             : 0
           await conn.commit()
           return {
             message: `已记录“${memoryRatingLabel(rating)}”，下次复习：${outcome.intervalLabel}后${boostedItems ? `，已提高 ${boostedItems} 个素材抽取概率` : ''}`,
+            nextReviewId: Number(nextResult.insertId),
             data: await appData(payload.groupId ?? null),
           }
         } catch (error) {
@@ -425,9 +659,10 @@ export function createMemoryRepository(ctx) {
             )
         `)
         const [leechRows] = await conn.query(`
-          SELECT h.result_payload
+          SELECT c.source_item_id, h.result_payload
           FROM memory_plans p
           INNER JOIN generation_history h ON h.id = p.history_id
+          LEFT JOIN memory_cards c ON c.id = p.card_id
           WHERE p.enabled = 1
             AND h.deleted_at IS NULL
             AND p.lapse_count >= 3
@@ -437,6 +672,11 @@ export function createMemoryRepository(ctx) {
         `)
         const itemIds = new Set()
         for (const row of leechRows) {
+          const sourceItemId = Number(row.source_item_id)
+          if (sourceItemId) {
+            itemIds.add(sourceItemId)
+            continue
+          }
           try {
             const payloadJson = JSON.parse(row.result_payload)
             for (const id of Array.isArray(payloadJson?.sequence) ? payloadJson.sequence : []) {
@@ -486,18 +726,19 @@ export function createMemoryRepository(ctx) {
             l.next_difficulty,
             l.next_stability_days,
             COALESCE(p.note, '') AS note,
-            CASE
-              WHEN CHAR_LENGTH(h.result) > 160 THEN CONCAT(SUBSTRING(h.result, 1, 160), '...')
-              ELSE h.result
-            END AS preview
+            COALESCE(c.front, '') AS front,
+            COALESCE(c.answer, h.result) AS answer,
+            COALESCE(c.hint, '') AS hint,
+            COALESCE(c.explanation, '') AS explanation
           FROM memory_review_logs l
           INNER JOIN memory_plans p ON p.id = l.plan_id
           INNER JOIN generation_history h ON h.id = l.history_id
+          LEFT JOIN memory_cards c ON c.id = p.card_id
           LEFT JOIN material_groups g ON g.id = h.group_id
           WHERE l.undone = 0 AND h.deleted_at IS NULL
           ORDER BY l.reviewed_at DESC, l.id DESC
         `)
-        const header = ['复习时间', '素材库', '来源', '评分', '上次阶段', '下次阶段', '之前忘记次数', '当前忘记次数', '下次复习', '难度', '稳定性天数', '备注', '内容预览']
+        const header = ['复习时间', '素材库', '来源', '评分', '上次阶段', '下次阶段', '之前忘记次数', '当前忘记次数', '下次复习', '难度', '稳定性天数', '备注', '正面', '答案', '提示', '解析']
         const body = rows.map((row) => [
           row.reviewed_at,
           row.group_name,
@@ -511,7 +752,10 @@ export function createMemoryRepository(ctx) {
           Number(row.next_difficulty ?? 0).toFixed(2),
           Number(row.next_stability_days ?? 0).toFixed(2),
           row.note,
-          row.preview,
+          row.front,
+          row.answer,
+          row.hint,
+          row.explanation,
         ])
         const stamp = new Date().toISOString().slice(0, 10).replaceAll('-', '')
         return {
@@ -523,14 +767,15 @@ export function createMemoryRepository(ctx) {
     },
 
     async load_memory_timeline(payload) {
+      const planId = Number(payload.planId)
       const historyId = Number(payload.historyId)
       return withConfiguredConn(async (conn) => {
         const [rows] = await conn.query(
           memoryReviewSelectSql(
-            'AND r.history_id = ?',
+            planId ? 'AND r.plan_id = ?' : 'AND r.history_id = ?',
             'ORDER BY r.stage ASC',
           ),
-          [historyId],
+          [planId || historyId],
         )
         return rows.map(mapMemoryReview)
       })

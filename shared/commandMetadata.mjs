@@ -39,6 +39,8 @@ export const RETRYABLE_COMMAND_NAMES = [
   'list_auto_tag_rules',
   'generate_random_selection',
   'load_random_stats',
+  'load_memory_card_candidates',
+  'load_memory_card_detail',
   'load_memory_timeline',
   'preview_managed_backup',
   'run_release_preflight',

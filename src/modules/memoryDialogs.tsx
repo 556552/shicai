@@ -1,24 +1,25 @@
-import { BookOpen, Brain, Check, Clock3, X } from 'lucide-react'
-import type { ComponentProps } from 'react'
-import type { HistoryResultDetail, MemoryRating, MemoryReview } from './appSupport'
-import { memoryRatingLabel, memorySourceName } from './appSupport'
-import { MediaResultGrid, TextResultPreview } from '../resultView'
-import { DialogPortal, NativeButton, NativeTextArea } from '../ui/native'
+import { BookOpen, Brain, Check, Clock3, Image, Lightbulb, Save, X } from 'lucide-react'
+import { useState, type ComponentProps } from 'react'
+import type {
+  MemoryCardCandidate,
+  MemoryCardDetail,
+  MemoryCardDraft,
+  MemoryRating,
+  MemoryReview,
+} from './appSupport'
+import { materialAssetImageSrc, memoryRatingLabel, memorySourceName } from './appSupport'
+import { MediaResultGrid } from '../resultView'
+import { DialogPortal, NativeButton, NativeTextArea, NativeTextField } from '../ui/native'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
-type TextResultPreviewProps = ComponentProps<typeof TextResultPreview>
 
 export type MemoryStudyDialogProps = {
   review: MemoryReview
-  detail: HistoryResultDetail | null
+  detail: MemoryCardDetail | null
   busy: boolean
   answerVisible: boolean
   studyError: string
   noteDraft: string
-  visibleLimit: number
-  mediaPageSize: number
-  textPageSize: number
-  fallbackItems: string[]
   density: MediaResultGridProps['density']
   displayMode: MediaResultGridProps['displayMode']
   displayConfig: MediaResultGridProps['displayConfig']
@@ -29,9 +30,9 @@ export type MemoryStudyDialogProps = {
   onShowAnswer: () => void
   onNoteDraftChange: (value: string) => void
   onSaveNote: () => void | Promise<void>
-  onLoadMorePayload: () => void
-  onLoadMoreText: () => void
   onRate: (rating: MemoryRating) => void | Promise<void>
+  onMaster: () => void | Promise<void>
+  onResolveSnapshot: (strategy: 'keep' | 'update') => void | Promise<void>
   onFeedback: MediaResultGridProps['onFeedback']
   onCopyDisplay: MediaResultGridProps['onCopyDisplay']
   onToggleExpanded: MediaResultGridProps['onToggleExpanded']
@@ -45,10 +46,6 @@ export function MemoryStudyDialog({
   answerVisible,
   studyError,
   noteDraft,
-  visibleLimit,
-  mediaPageSize,
-  textPageSize,
-  fallbackItems,
   density,
   displayMode,
   displayConfig,
@@ -59,19 +56,18 @@ export function MemoryStudyDialog({
   onShowAnswer,
   onNoteDraftChange,
   onSaveNote,
-  onLoadMorePayload,
-  onLoadMoreText,
   onRate,
+  onMaster,
+  onResolveSnapshot,
   onFeedback,
   onCopyDisplay,
   onToggleExpanded,
   onOpenImage,
 }: MemoryStudyDialogProps) {
-  const hasPayload = Boolean(detail?.payload)
-  const payloadTotal = detail?.payload?.sequence.length ?? 0
-  const visiblePayloadCount = Math.min(visibleLimit, payloadTotal)
-  const visibleTextCount = Math.min(visibleLimit, fallbackItems.length)
-  const hiddenTextCount = Math.max(0, fallbackItems.length - visibleTextCount)
+  const [hintVisible, setHintVisible] = useState(false)
+  const itemId = detail?.payload?.sequence[0]
+  const item = itemId === undefined ? null : detail?.payload?.items[String(itemId)]
+  const hasMedia = Boolean(detail?.assets.length || (item && item.itemType !== 'text'))
 
   return (
     <DialogPortal>
@@ -105,14 +101,41 @@ export function MemoryStudyDialog({
           </NativeButton>
         </header>
 
+        {review.snapshotOutdated ? (
+          <aside className="memory-snapshot-warning" role="status">
+            <div>
+              <strong>原素材已更新</strong>
+              <span>请选择继续使用这张卡保存的旧快照，或用最新素材更新答案。</span>
+            </div>
+            <div className="button-row">
+              <NativeButton className="native-action-button" onClick={() => void onResolveSnapshot('keep')} disabled={busy}>
+                继续旧快照
+              </NativeButton>
+              <NativeButton className="native-action-button primary" onClick={() => void onResolveSnapshot('update')} disabled={busy}>
+                更新卡片
+              </NativeButton>
+            </div>
+          </aside>
+        ) : null}
+
         {!answerVisible ? (
           <div className="memory-recall-prompt">
             <Brain size={40} />
-            <strong>先不要看内容</strong>
-            <p>请回忆这次历史中包含的知识点。完成回忆后再显示答案。</p>
+            <strong>{detail?.front || review.front || '请回忆这张卡片'}</strong>
+            <p>先在心中作答，完成主动回忆后再显示答案。</p>
+            {detail?.hint ? (
+              hintVisible ? (
+                <p className="memory-card-hint"><Lightbulb size={16} />{detail.hint}</p>
+              ) : (
+                <NativeButton className="native-action-button" onClick={() => setHintVisible(true)}>
+                  <Lightbulb size={17} /><span>显示提示</span>
+                </NativeButton>
+              )
+            ) : null}
             <NativeButton
               className="native-action-button primary"
               onClick={onShowAnswer}
+              disabled={busy || review.snapshotOutdated}
             >
               <BookOpen size={18} />
               <span>显示内容</span>
@@ -120,12 +143,12 @@ export function MemoryStudyDialog({
           </div>
         ) : (
           <>
-            {hasPayload && detail?.payload ? (
+            {hasMedia && detail?.payload ? (
               <div className="memory-answer-media">
                 <MediaResultGrid
                   payload={detail.payload}
                   assets={detail.assets}
-                  visibleLimit={visibleLimit}
+                  visibleLimit={1}
                   density={density}
                   displayMode={displayMode}
                   displayConfig={displayConfig}
@@ -138,40 +161,19 @@ export function MemoryStudyDialog({
                   fullscreen
                   onOpenImage={onOpenImage}
                 />
-                {visiblePayloadCount < payloadTotal ? (
-                  <NativeButton
-                    className="memory-show-more"
-                    onClick={onLoadMorePayload}
-                  >
-                    继续显示 {Math.min(mediaPageSize, payloadTotal - visiblePayloadCount)} 条，剩余 {payloadTotal - visiblePayloadCount} 条
-                  </NativeButton>
-                ) : null}
               </div>
             ) : (
-              <div className="memory-answer-grid">
-                <TextResultPreview
-                  items={fallbackItems}
-                  visibleLimit={visibleLimit}
-                  density={density as TextResultPreviewProps['density']}
-                  displayMode={displayMode as TextResultPreviewProps['displayMode']}
-                  displayConfig={displayConfig}
-                  expandedKeys={expandedKeys}
-                  showDiagnostics={showDiagnostics}
-                  onFeedback={onFeedback}
-                  onCopyDisplay={onCopyDisplay}
-                  onToggleExpanded={onToggleExpanded}
-                  fullscreen
-                />
-                {hiddenTextCount ? (
-                  <NativeButton
-                    className="memory-show-more"
-                    onClick={onLoadMoreText}
-                  >
-                    继续显示 {Math.min(textPageSize, hiddenTextCount)} 条，剩余 {hiddenTextCount} 条
-                  </NativeButton>
-                ) : null}
-              </div>
+              <article className="memory-card-answer">
+                <span>答案</span>
+                <p>{detail?.answer || review.answer}</p>
+              </article>
             )}
+            {detail?.explanation ? (
+              <article className="memory-card-explanation">
+                <span>解析</span>
+                <p>{detail.explanation}</p>
+              </article>
+            ) : null}
             <footer className="memory-rating-bar">
               <div>
                 <span>根据刚才的真实回忆情况选择</span>
@@ -190,37 +192,37 @@ export function MemoryStudyDialog({
                     <span>保存备注</span>
                   </NativeButton>
                 </label>
-                {hasPayload && payloadTotal > visiblePayloadCount ? (
-                  <small>已先显示 {visiblePayloadCount} / {payloadTotal} 条</small>
-                ) : fallbackItems.length > visibleTextCount ? (
-                  <small>已先显示 {visibleTextCount} / {fallbackItems.length} 条</small>
-                ) : null}
                 {studyError ? <em role="alert">{studyError}</em> : null}
               </div>
               <div className="memory-rating-buttons">
                 <NativeButton className="memory-rating again" onClick={
-                  () => onRate('again')} disabled={busy}>
+                  () => void onRate('again')} disabled={busy}>
                   <X size={17} />
                   <span>忘记</span>
                   <em>10 分钟</em>
                 </NativeButton>
                 <NativeButton className="memory-rating hard" onClick={
-                  () => onRate('hard')} disabled={busy}>
+                  () => void onRate('hard')} disabled={busy}>
                   <Clock3 size={17} />
                   <span>困难</span>
                   <em>较快再练</em>
                 </NativeButton>
                 <NativeButton className="memory-rating good" onClick={
-                  () => onRate('good')} disabled={busy}>
+                  () => void onRate('good')} disabled={busy}>
                   <Check size={17} />
                   <span>记得</span>
                   <em>正常间隔</em>
                 </NativeButton>
                 <NativeButton className="memory-rating easy" onClick={
-                  () => onRate('easy')} disabled={busy}>
+                  () => void onRate('easy')} disabled={busy}>
                   <Brain size={17} />
                   <span>熟练</span>
                   <em>延长间隔</em>
+                </NativeButton>
+                <NativeButton className="memory-rating mastered" onClick={() => void onMaster()} disabled={busy}>
+                  <Check size={17} />
+                  <span>已掌握</span>
+                  <em>移出计划</em>
                 </NativeButton>
               </div>
             </footer>
@@ -228,6 +230,110 @@ export function MemoryStudyDialog({
         )}
       </div>
     </section>
+    </DialogPortal>
+  )
+}
+
+export type MemoryCardManagerDialogProps = {
+  candidates: MemoryCardCandidate[]
+  busy: boolean
+  onClose: () => void
+  onSave: (cards: MemoryCardDraft[]) => void | Promise<void>
+}
+
+export function MemoryCardManagerDialog({
+  candidates,
+  busy,
+  onClose,
+  onSave,
+}: MemoryCardManagerDialogProps) {
+  const [drafts, setDrafts] = useState(() => candidates.map((candidate) => ({ ...candidate })))
+  const selectedCount = drafts.filter((card) => card.selected).length
+  const updateDraft = (position: number, patch: Partial<MemoryCardCandidate>) => {
+    setDrafts((current) => current.map((card) => card.position === position ? { ...card, ...patch } : card))
+  }
+
+  return (
+    <DialogPortal>
+      <section className="confirm-overlay" role="dialog" aria-modal="true" aria-label="管理原子记忆卡片">
+        <div className="confirm-dialog memory-card-manager-dialog">
+          <div className="memory-section-head">
+            <div>
+              <span className="eyebrow">原子记忆卡片</span>
+              <strong>已选择 {selectedCount} / {drafts.length} 个结果项</strong>
+            </div>
+            <NativeButton className="native-icon-action" title="关闭" aria-label="关闭" onClick={onClose} disabled={busy}>
+              <X size={17} />
+            </NativeButton>
+          </div>
+          <div className="button-row memory-card-manager-actions">
+            <NativeButton className="native-action-button" onClick={() => setDrafts((current) => current.map((card) => ({ ...card, selected: true })))} disabled={busy}>
+              全选
+            </NativeButton>
+            <NativeButton className="native-action-button" onClick={() => setDrafts((current) => current.map((card) => ({ ...card, selected: false })))} disabled={busy}>
+              清空
+            </NativeButton>
+          </div>
+          <div className="memory-card-manager-list">
+            {drafts.map((card) => (
+              <article className={card.selected ? 'memory-card-editor selected' : 'memory-card-editor'} key={card.itemKey}>
+                {card.assets[0] ? (
+                  <img
+                    className="memory-card-thumbnail"
+                    src={materialAssetImageSrc(card.assets[0], 'thumbnail')}
+                    alt={card.assets[0].fileName || `第 ${card.position + 1} 项`}
+                  />
+                ) : null}
+                <label className="native-toggle memory-card-select">
+                  <NativeTextField
+                    type="checkbox"
+                    checked={card.selected}
+                    onChange={(event) => updateDraft(card.position, { selected: event.target.checked })}
+                  />
+                  <strong>第 {card.position + 1} 项</strong>
+                  {card.hasMedia ? <span><Image size={15} />图片</span> : null}
+                </label>
+                {card.selected ? (
+                  <div className="memory-card-fields">
+                    <label>
+                      <span>正面</span>
+                      <NativeTextField value={card.front} onChange={(event) => updateDraft(card.position, { front: event.target.value })} />
+                    </label>
+                    <label>
+                      <span>答案</span>
+                      <NativeTextArea rows={3} value={card.answer} onChange={(event) => updateDraft(card.position, { answer: event.target.value })} />
+                    </label>
+                    <label>
+                      <span>提示</span>
+                      <NativeTextArea rows={2} value={card.hint} placeholder="可选" onChange={(event) => updateDraft(card.position, { hint: event.target.value })} />
+                    </label>
+                    <label>
+                      <span>解析</span>
+                      <NativeTextArea rows={3} value={card.explanation} placeholder="可选" onChange={(event) => updateDraft(card.position, { explanation: event.target.value })} />
+                    </label>
+                  </div>
+                ) : null}
+              </article>
+            ))}
+          </div>
+          <div className="button-row memory-card-manager-footer">
+            <NativeButton className="native-action-button" onClick={onClose} disabled={busy}>取消</NativeButton>
+            <NativeButton
+              className="native-action-button primary"
+              onClick={() => void onSave(drafts.filter((card) => card.selected).map((card) => ({
+                position: card.position,
+                front: card.front,
+                answer: card.answer,
+                hint: card.hint,
+                explanation: card.explanation,
+              })))}
+              disabled={busy || drafts.some((card) => card.selected && (!card.front.trim() || !card.answer.trim()))}
+            >
+              <Save size={16} /><span>保存复习范围</span>
+            </NativeButton>
+          </div>
+        </div>
+      </section>
     </DialogPortal>
   )
 }

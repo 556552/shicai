@@ -46,7 +46,8 @@ describe('schema migration order', () => {
       { version: 38, name: 'smart_views', fingerprint: 'schema-v38-20260730-r1' },
       { version: 39, name: 'material_custom_fields', fingerprint: 'schema-v39-20260730-r1' },
       { version: 40, name: 'full_object_version_metadata', fingerprint: 'schema-v40-20260730-r1' },
-      { version: 41, name: 'material_reading_workspace', fingerprint: 'schema-v41-20260730-r1' },
+      { version: 41, name: 'atomic_memory_cards', fingerprint: 'schema-v41-20260730-r1' },
+      { version: 42, name: 'material_reading_workspace', fingerprint: 'schema-v42-20260730-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -89,6 +90,7 @@ describe('schema migration order', () => {
       '58a8ab91c00dcadc85d4e816dd04dde9407ff0d02a427710a2be7cfb52067c2e',
       'dace2be37075709576f3def5065a52df124279fdceefc0b816203de395ffd79f',
       '478912acf91825fec728c90cb3c27b07c67f44508564504aa7e0b4d1f97b3711',
+      '199c9c0f4039f344e6c4ac36c56d0f2bb8c137a031c72318e9d87bf53cf6d704',
       '55cb8c31933efa5cd2e2e8edaca6977c1552f4cae17579779af23bd8f3920ef6',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)

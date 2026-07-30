@@ -757,6 +757,118 @@
   gap: 10px;
 }
 
+.memory-snapshot-warning,
+.memory-card-answer,
+.memory-card-explanation,
+.memory-card-hint {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-medium);
+  background: var(--apple-fill-quaternary);
+}
+
+.memory-snapshot-warning {
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 14px 0;
+}
+
+.memory-snapshot-warning > div:first-child,
+.memory-card-answer,
+.memory-card-explanation {
+  flex-direction: column;
+}
+
+.memory-snapshot-warning span,
+.memory-card-answer > span,
+.memory-card-explanation > span {
+  color: var(--apple-text-secondary);
+}
+
+.memory-card-answer,
+.memory-card-explanation {
+  margin: 14px;
+}
+
+.memory-card-answer p,
+.memory-card-explanation p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.memory-card-hint {
+  align-items: center;
+}
+
+.memory-card-manager-dialog {
+  width: min(920px, calc(100vw - 32px));
+  max-height: min(860px, calc(100dvh - 32px));
+}
+
+.memory-card-manager-actions,
+.memory-card-manager-footer {
+  justify-content: flex-end;
+}
+
+.memory-card-manager-list {
+  min-height: 0;
+  display: grid;
+  gap: 10px;
+  overflow: auto;
+}
+
+.memory-card-editor {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-medium);
+}
+
+.memory-card-editor.selected {
+  border-color: var(--apple-accent);
+}
+
+.memory-card-select {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.memory-card-thumbnail {
+  grid-row: 1 / span 2;
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: var(--apple-radius-small);
+  background: var(--apple-fill-quaternary);
+}
+
+.memory-card-select > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--apple-text-secondary);
+}
+
+.memory-card-fields {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.memory-card-fields label {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
 .material-editor-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 0.75fr);

@@ -32,6 +32,8 @@ const READ_COMMANDS = new Set([
   'load_items_for_groups',
   'load_material_page',
   'load_material_versions',
+  'load_memory_card_candidates',
+  'load_memory_card_detail',
   'load_memory_timeline',
   'load_open_capabilities',
   'load_object_versions',
