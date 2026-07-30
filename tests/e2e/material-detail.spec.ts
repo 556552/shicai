@@ -657,9 +657,19 @@ test('material detail renders major Mermaid types and keeps large diagrams reada
   expect(actorAlignment.length).toBeGreaterThan(0)
   expect(actorAlignment.every(({ centered, contained }) => centered && contained)).toBe(true)
 
+  await sequenceDiagram.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+  const detailBody = dialog.locator('.material-detail-body')
+  const inlineLayout = await sequenceDiagram.evaluate((element) => ({
+    height: element.getBoundingClientRect().height,
+    scrollTop: element.closest('.material-detail-body')?.scrollTop ?? 0,
+  }))
   await sequenceDiagram.getByRole('button', { name: '全屏查看时序图' }).click()
   const fullscreenDiagram = page.locator('[data-mermaid-fullscreen]')
   await expect(fullscreenDiagram).toBeVisible()
+  const placeholder = dialog.locator('.display-mermaid-placeholder')
+  await expect(placeholder).toHaveCount(1)
+  const placeholderHeight = await placeholder.evaluate((element) => element.getBoundingClientRect().height)
+  expect(Math.abs(placeholderHeight - inlineLayout.height)).toBeLessThanOrEqual(1)
   const fullscreenLayout = await fullscreenDiagram.evaluate((element) => {
     const bounds = element.getBoundingClientRect()
     const viewport = element.querySelector<HTMLElement>('.display-mermaid-viewport')
@@ -674,10 +684,28 @@ test('material detail renders major Mermaid types and keeps large diagrams reada
   await fullscreenDiagram.getByRole('button', { name: '退出时序图全屏' }).click()
   await expect(page.locator('[data-mermaid-fullscreen]')).toHaveCount(0)
   await expect(dialog).toBeVisible()
+  await expect(sequenceDiagram.getByRole('button', { name: '全屏查看时序图' })).toBeFocused()
+  expect(Math.abs(await detailBody.evaluate((element) => element.scrollTop) - inlineLayout.scrollTop)).toBeLessThanOrEqual(1)
 
   await sequenceDiagram.getByRole('button', { name: '全屏查看时序图' }).click()
   await expect(page.locator('[data-mermaid-fullscreen]')).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(page.locator('[data-mermaid-fullscreen]')).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await sequenceDiagram.getByRole('button', { name: '全屏查看时序图' }).click()
+  const mobileFullscreenLayout = await page.locator('[data-mermaid-fullscreen]').evaluate((element) => {
+    const toolbar = element.querySelector<HTMLElement>('.display-mermaid-toolbar')
+    const viewport = element.querySelector<HTMLElement>('.display-mermaid-viewport')
+    return {
+      toolbarOverflow: toolbar ? toolbar.scrollWidth - toolbar.clientWidth : 1,
+      viewportHeight: viewport?.clientHeight ?? 0,
+    }
+  })
+  expect(mobileFullscreenLayout.toolbarOverflow).toBeLessThanOrEqual(1)
+  expect(mobileFullscreenLayout.viewportHeight).toBeGreaterThan(500)
+  await page.locator('[data-mermaid-fullscreen]').getByRole('button', { name: '退出时序图全屏' }).click()
   await expect(page.locator('[data-mermaid-fullscreen]')).toHaveCount(0)
   await expect(dialog).toBeVisible()
 

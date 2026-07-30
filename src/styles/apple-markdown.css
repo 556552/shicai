@@ -139,6 +139,15 @@
   box-shadow: none;
 }
 
+.display-mermaid-placeholder {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 240px;
+  margin: var(--apple-space-4) 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .display-mermaid-header {
   position: relative;
   z-index: 1;

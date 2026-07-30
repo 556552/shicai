@@ -229,12 +229,18 @@ function MermaidDiagramReader({
   const [autoFit, setAutoFit] = useState(true)
   const [showSource, setShowSource] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
+  const figureRef = useRef<HTMLElement | null>(null)
   const fullscreenButtonRef = useRef<HTMLButtonElement | null>(null)
+  const fullscreenPlaceholderHeightRef = useRef(0)
   const restoreFullscreenFocusRef = useRef(false)
   const activeState = state
   const closeFullscreen = useCallback(() => {
     restoreFullscreenFocusRef.current = true
     setFullscreen(false)
+  }, [])
+  const openFullscreen = useCallback(() => {
+    fullscreenPlaceholderHeightRef.current = Math.ceil(figureRef.current?.getBoundingClientRect().height ?? 0)
+    setFullscreen(true)
   }, [])
 
   useDialogA11y({
@@ -409,7 +415,7 @@ function MermaidDiagramReader({
             aria-label={fullscreen ? `退出${diagramMeta.label}全屏` : `全屏查看${diagramMeta.label}`}
             aria-pressed={fullscreen}
             title={fullscreen ? '退出全屏（Esc）' : '全屏查看'}
-            onClick={fullscreen ? closeFullscreen : () => setFullscreen(true)}
+            onClick={fullscreen ? closeFullscreen : openFullscreen}
           >
             {fullscreen ? <Minimize2 size={15} aria-hidden="true" /> : <Scan size={15} aria-hidden="true" />}
           </NativeButton>
@@ -444,6 +450,7 @@ function MermaidDiagramReader({
 
   const diagram = (
     <figure
+      ref={figureRef}
       className={`display-mermaid ${activeState.status}${fullscreen ? ' is-fullscreen' : ''}`}
       data-mermaid-kind={diagramMeta.kind}
       data-mermaid-fullscreen={fullscreen ? '' : undefined}
@@ -478,7 +485,16 @@ function MermaidDiagramReader({
       )}
     </figure>
   )
-  return fullscreen ? <DialogPortal>{diagram}</DialogPortal> : diagram
+  if (!fullscreen) return diagram
+  const placeholderStyle = fullscreenPlaceholderHeightRef.current
+    ? { height: `${fullscreenPlaceholderHeightRef.current}px` } satisfies CSSProperties
+    : undefined
+  return (
+    <>
+      <div className="display-mermaid-placeholder" style={placeholderStyle} aria-hidden="true" />
+      <DialogPortal>{diagram}</DialogPortal>
+    </>
+  )
 }
 
 function safeMarkdownUrl(value: string, key = 'href', node?: { tagName?: string }) {
