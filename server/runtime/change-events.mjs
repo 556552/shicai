@@ -39,6 +39,7 @@ const READ_COMMANDS = new Set([
   'load_random_stats',
   'load_smart_view_items',
   'load_recycle_bin',
+  'load_sync_conflict_snapshots',
   'load_tag_center',
   'load_tag_suggestions',
   'pick_background_asset',

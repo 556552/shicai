@@ -459,6 +459,10 @@ const loadMemoryDialogs = () => import('./modules/memoryDialogs')
 const MemoryStudyDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryStudyDialog }))
 const MemoryTimelineDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryTimelineDialog }))
 
+const SyncConflictCenter = lazy(async () => ({
+  default: (await import('./modules/syncConflictCenter')).SyncConflictCenter,
+}))
+
 const loadFullscreenPresentation = () => import('./modules/resultFullscreenDialog')
 const ResultFullscreenDialog = lazy(async () => ({ default: (await loadFullscreenPresentation()).ResultFullscreenDialog }))
 
@@ -764,6 +768,7 @@ function App() {
     : MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT
   const [systemSettingsInitialLevel, setSystemSettingsInitialLevel] = useState<SystemSettingsLevel>('basic')
   const [commandPaletteOpen, setCommandPaletteOpen] = useReducer((open: boolean, next?: boolean) => next ?? !open, false)
+  const [conflictCenterOpen, setConflictCenterOpen] = useState(false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
   const [openApiToken, setOpenApiToken] = useState(() => savedAccessToken())
   const [openBookmarkToken, setOpenBookmarkToken] = useState('')
@@ -810,6 +815,7 @@ function App() {
   const dialogStateKey = [
     activeMemoryReview ? `memory:${activeMemoryReview.id}` : '',
     commandPaletteOpen ? 'command' : '',
+    conflictCenterOpen ? 'sync-conflicts' : '',
     complexEditorItem ? `editor:${complexEditorItem.id}` : '',
     confirmAction ? `confirm:${confirmAction.title}` : '',
     documentImportOpen ? 'document-import' : '',
@@ -1169,6 +1175,10 @@ function App() {
     setIsDraggingImages(false)
   }, [busy, setBatchTagValue, setComplexDrafts, setComplexImages, setComplexText, setComplexTitle, setExpandedComplexDraftIds, setIsDraggingImages, setMaterialInputMode, setMoveTargetGroupId, setSelectedItemIds])
   const closeTopDialog = useCallback((root: HTMLElement) => {
+    if (root.classList.contains('sync-conflict-overlay')) {
+      setConflictCenterOpen(false)
+      return
+    }
     if (root.querySelector('.command-palette-dialog')) {
       setCommandPaletteOpen(false)
       return
@@ -4302,6 +4312,7 @@ function App() {
       description: '素材编辑',
       entityKey: `material:${id}`,
       expectedRevision: item.revision,
+      ancestor: { ...item },
     }, async (requestId) => {
       const result = await materialBackend.updateItem(id, value, enabled, weight, item.revision, requestId)
       setEditingItemId(null)
@@ -4325,6 +4336,7 @@ function App() {
       description: enabled ? '启用素材' : '停用素材',
       entityKey: `material:${item.id}`,
       expectedRevision: item.revision,
+      ancestor: { ...item },
     }, async (requestId) => {
       const result = await materialBackend.updateItem(
         item.id,
@@ -4349,6 +4361,7 @@ function App() {
       description: '素材收藏或信息',
       entityKey: `material:${item.id}`,
       expectedRevision: item.revision,
+      ancestor: { ...item },
     }, async (requestId) => {
       const result = await materialBackend.updateItemMeta(item.id, patch, item.revision, requestId)
       applyData(result.data)
@@ -4440,6 +4453,7 @@ function App() {
           description: '素材权重',
           entityKey: `material:${item.id}`,
           expectedRevision: item.revision,
+          ancestor: { ...item },
         }, async (requestId) => {
           await materialBackend.updateItem(
             item.id,
@@ -4530,6 +4544,7 @@ function App() {
         description: '素材标签',
         entityKey: `material:${item.id}`,
         expectedRevision: item.revision,
+        ancestor: { ...item },
       }, async (requestId) => {
         const result = await materialBackend.updateItem(
           item.id,
@@ -5451,6 +5466,7 @@ function App() {
       description: nextFavorite ? '收藏历史' : '取消历史收藏',
       entityKey: `history:${entry.id}`,
       expectedRevision: entry.revision,
+      ancestor: { ...entry },
     }, async (requestId) => {
       const result = await historyBackend.toggleHistoryFavorite(
         entry.id,
@@ -6112,6 +6128,7 @@ function App() {
       description: '语录编辑、标签或权重',
       entityKey: `quote:${quote.id}`,
       expectedRevision: quote.revision,
+      ancestor: { ...quote },
     }, async (requestId) => {
       const result = await quoteBackend.updateQuote(
         quote.id,
@@ -6577,7 +6594,7 @@ function App() {
           <span>
             {offlineEdits.syncing
               ? `正在同步离线队列：待处理 ${offlineEditStats.pending} 项`
-              : `离线队列：待同步 ${offlineEditStats.pending} 项，冲突 ${offlineEditStats.conflict} 项，失败 ${offlineEditStats.failed} 项（素材 ${offlineEditStats.material}，语录 ${offlineEditStats.quote}，历史 ${offlineEditStats.history}）`}
+              : `${offlineEdits.paused ? '离线队列已暂停' : '离线队列'}：待同步 ${offlineEditStats.pending} 项，冲突 ${offlineEditStats.conflict} 项，失败 ${offlineEditStats.failed} 项（素材 ${offlineEditStats.material}，语录 ${offlineEditStats.quote}，历史 ${offlineEditStats.history}）`}
           </span>
           {offlineEditStats.pending ? (
             <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync()} disabled={busy || !isOnline || offlineEdits.syncing}>
@@ -6592,9 +6609,15 @@ function App() {
             </NativeButton>
           ) : null}
           {offlineEditStats.conflict ? (
-            <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync(false, true)} disabled={busy || !isOnline || offlineEdits.syncing}>
-              <RefreshCw size={17} />
-              <span>按本机版本重试冲突</span>
+            <NativeButton className="native-action-button" onClick={() => setConflictCenterOpen(true)} disabled={busy || offlineEdits.syncing}>
+              <ArrowRight size={17} />
+              <span>处理冲突</span>
+            </NativeButton>
+          ) : null}
+          {!offlineEditStats.conflict ? (
+            <NativeButton className="native-action-button" onClick={() => setConflictCenterOpen(true)} disabled={busy || offlineEdits.syncing}>
+              <ArrowRight size={17} />
+              <span>队列管理</span>
             </NativeButton>
           ) : null}
         </div>
@@ -7789,6 +7812,18 @@ function App() {
       </Workspace>
 
       <Suspense fallback={<DeferredDialogLoading label="工具" onReady={refreshDialogContentKey} />}>
+        {conflictCenterOpen ? (
+          <SyncConflictCenter
+            isOnline={isOnline}
+            paused={offlineEdits.paused}
+            queue={offlineEdits.queue}
+            syncing={offlineEdits.syncing}
+            onClose={() => setConflictCenterOpen(false)}
+            onDiscard={offlineEdits.discardEntries}
+            onPausedChange={offlineEdits.setPaused}
+            onRetry={offlineEdits.retryEntries}
+          />
+        ) : null}
         {commandPaletteOpen ? (
           <CommandPaletteDialog
             commands={commandPaletteItems}

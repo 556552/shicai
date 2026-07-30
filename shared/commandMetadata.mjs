@@ -30,6 +30,7 @@ export const RETRYABLE_COMMAND_NAMES = [
   'stage_import_item_asset',
   'load_operation_journal',
   'load_recycle_bin',
+  'load_sync_conflict_snapshots',
   'load_tag_center',
   'load_tag_suggestions',
   'list_auto_tag_rules',

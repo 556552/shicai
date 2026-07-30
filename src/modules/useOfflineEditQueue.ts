@@ -11,9 +11,12 @@ import {
   isOfflineQueueableError,
   offlineConflictRevision,
   offlineEditQueueStats,
+  readOfflineSyncPaused,
   readOfflineEditQueue,
   removeOfflineEditQueueEntry,
+  removeOfflineEditQueueEntries,
   updateOfflineEditQueueEntry,
+  writeOfflineSyncPaused,
   type OfflineEditPayload,
   type OfflineEditQueueEntry,
   type OfflineMutationPayload,
@@ -107,6 +110,7 @@ export function useOfflineEditQueue({
 }: UseOfflineEditQueueOptions) {
   const [queue, setQueue] = useState<OfflineEditQueueEntry[]>([])
   const [syncing, setSyncing] = useState(false)
+  const [paused, setPausedState] = useState(readOfflineSyncPaused)
   const syncingRef = useRef(false)
   const stats = useMemo(() => offlineEditQueueStats(queue), [queue])
 
@@ -220,12 +224,28 @@ export function useOfflineEditQueue({
     setNotice,
   ])
 
-  const sync = useCallback(async (includeFailed = false, rebaseConflicts = false) => {
+  const processEntries = useCallback(async ({
+    ids,
+    includeFailed = false,
+    payloads = {},
+    rebaseConflicts = false,
+    revisions = {},
+  }: {
+    ids?: string[]
+    includeFailed?: boolean
+    payloads?: Record<string, Record<string, unknown>>
+    rebaseConflicts?: boolean
+    revisions?: Record<string, number>
+  } = {}) => {
     if (!browserMode || !isOnline || !accessUnlocked || syncingRef.current) return
+    const selectedIds = ids?.length ? new Set(ids) : null
     const candidates = (await readOfflineEditQueue()).filter((entry) =>
-      entry.status === 'pending'
-      || (includeFailed && entry.status === 'failed')
-      || (rebaseConflicts && entry.status === 'conflict' && entry.serverRevision),
+      (!selectedIds || selectedIds.has(entry.id))
+      && (
+        entry.status === 'pending'
+        || (includeFailed && entry.status === 'failed')
+        || (rebaseConflicts && entry.status === 'conflict' && entry.serverRevision)
+      ),
     )
     if (!candidates.length) {
       await refresh()
@@ -237,11 +257,15 @@ export function useOfflineEditQueue({
     let syncedLines = 0
     let failedEntries = 0
     let conflictEntries = 0
+    const entityRevisions = new Map<string, number>()
     try {
       for (const entry of candidates) {
-        const expectedRevision = entry.status === 'conflict' && rebaseConflicts
-          ? entry.serverRevision
-          : entry.expectedRevision
+        const previousRevision = entry.entityKey ? entityRevisions.get(entry.entityKey) : undefined
+        const expectedRevision = previousRevision
+          ?? revisions[entry.id]
+          ?? (entry.status === 'conflict' && rebaseConflicts
+            ? entry.serverRevision
+            : entry.expectedRevision)
         await updateOfflineEditQueueEntry(entry.id, {
           status: 'pending',
           expectedRevision,
@@ -253,7 +277,7 @@ export function useOfflineEditQueue({
         await refresh()
         try {
           const result = await callBackend<MutationResult>(entry.command, {
-            ...entry.payload,
+            ...(payloads[entry.id] ?? entry.payload),
             requestId: entry.id,
             ...(expectedRevision ? { expectedRevision } : {}),
           })
@@ -261,6 +285,7 @@ export function useOfflineEditQueue({
           syncedLines += countOfflineEditLines(entry)
           await removeOfflineEditQueueEntry(entry.id)
           await advanceOfflineEntityRevision(entry.entityKey, result.revision)
+          if (entry.entityKey && result.revision) entityRevisions.set(entry.entityKey, result.revision)
           await refresh()
         } catch (error) {
           if (isOfflineConflictError(error)) {
@@ -310,21 +335,68 @@ export function useOfflineEditQueue({
     setNotice,
   ])
 
+  const sync = useCallback((
+    includeFailed = false,
+    rebaseConflicts = false,
+  ) => processEntries({ includeFailed, rebaseConflicts }), [processEntries])
+
+  const retryEntries = useCallback((
+    ids: string[],
+    payloads: Record<string, Record<string, unknown>> = {},
+    revisions: Record<string, number> = {},
+  ) => processEntries({
+    ids,
+    includeFailed: true,
+    payloads,
+    rebaseConflicts: true,
+    revisions,
+  }), [processEntries])
+
+  const discardEntries = useCallback(async (ids: string[]) => {
+    if (!ids.length || syncingRef.current) return
+    const nextQueue = await removeOfflineEditQueueEntries(ids)
+    setQueue(nextQueue)
+    if (isOnline && accessUnlocked) await loadDataForGroup(selectedGroupId)
+    setNotice(`已放弃 ${ids.length} 项本机离线修改，保留服务器版本`)
+  }, [accessUnlocked, isOnline, loadDataForGroup, selectedGroupId, setNotice])
+
+  const setPaused = useCallback((nextPaused: boolean) => {
+    setPausedState(nextPaused)
+    writeOfflineSyncPaused(nextPaused)
+    setNotice(nextPaused ? '离线队列已暂停自动同步' : '离线队列已恢复自动同步')
+  }, [setNotice])
+
   useEffect(() => {
-    if (!browserMode || !isOnline || !accessUnlocked || !stats.pending) return
+    if (!browserMode || !isOnline || !accessUnlocked || paused || !stats.pending) return
     const syncTimer = window.setTimeout(() => {
       void sync()
     })
     return () => window.clearTimeout(syncTimer)
-  }, [accessUnlocked, browserMode, isOnline, stats.pending, sync])
+  }, [accessUnlocked, browserMode, isOnline, paused, stats.pending, sync])
 
   return useMemo(() => ({
+    discardEntries,
     enqueue,
+    paused,
     queue,
+    retryEntries,
     runMutation,
     runQueueableSave,
+    setPaused,
     stats,
     sync,
     syncing,
-  }), [enqueue, queue, runMutation, runQueueableSave, stats, sync, syncing])
+  }), [
+    discardEntries,
+    enqueue,
+    paused,
+    queue,
+    retryEntries,
+    runMutation,
+    runQueueableSave,
+    setPaused,
+    stats,
+    sync,
+    syncing,
+  ])
 }

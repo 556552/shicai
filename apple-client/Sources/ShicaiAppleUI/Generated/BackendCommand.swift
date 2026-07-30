@@ -83,6 +83,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_quote_page
     case load_random_stats
     case load_recycle_bin
+    case load_sync_conflict_snapshots
     case load_tag_center
     case load_tag_suggestions
     case load_webhook_deliveries
@@ -185,6 +186,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_quote_page,
         .load_random_stats,
         .load_recycle_bin,
+        .load_sync_conflict_snapshots,
         .load_tag_center,
         .load_tag_suggestions,
         .load_webhook_deliveries,

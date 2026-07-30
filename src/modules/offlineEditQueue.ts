@@ -1,6 +1,7 @@
 import {
   appendOfflineQueueRecord,
   deleteOfflineQueueRecord,
+  deleteOfflineQueueRecords,
   importOfflineQueueRecords,
   readOfflineQueueRecords,
   updateOfflineQueueEntityRevision,
@@ -41,6 +42,7 @@ export type OfflineMutationPayload = {
   entityKey?: string | null
   expectedRevision?: number | null
   itemCount?: number
+  ancestor?: Record<string, unknown> | null
 }
 
 export type OfflineEditPayload = OfflineLegacyEditPayload | OfflineMutationPayload
@@ -74,6 +76,7 @@ type OfflineEditQueuePatch = Partial<Pick<
 >>
 
 const LEGACY_OFFLINE_EDIT_QUEUE_KEY = 'random-token-studio-offline-edit-queue-v1'
+const OFFLINE_SYNC_PAUSED_KEY = 'random-token-studio-offline-sync-paused-v1'
 export const MAX_OFFLINE_EDIT_ENTRIES = Math.min(
   5000,
   Math.max(10, Math.trunc(Number(import.meta.env.VITE_OFFLINE_EDIT_QUEUE_LIMIT) || 200)),
@@ -138,6 +141,10 @@ export async function removeOfflineEditQueueEntry(id: string) {
   return deleteOfflineQueueRecord<OfflineEditQueueEntry>(id)
 }
 
+export async function removeOfflineEditQueueEntries(ids: string[]) {
+  return deleteOfflineQueueRecords<OfflineEditQueueEntry>(ids)
+}
+
 export async function updateOfflineEditQueueEntry(id: string, patch: OfflineEditQueuePatch) {
   return updateOfflineQueueRecord<OfflineEditQueueEntry>(id, {
     ...patch,
@@ -200,6 +207,23 @@ export function createOfflineEditRequestId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
+export function readOfflineSyncPaused() {
+  try {
+    return window.localStorage.getItem(OFFLINE_SYNC_PAUSED_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+export function writeOfflineSyncPaused(paused: boolean) {
+  try {
+    if (paused) window.localStorage.setItem(OFFLINE_SYNC_PAUSED_KEY, 'true')
+    else window.localStorage.removeItem(OFFLINE_SYNC_PAUSED_KEY)
+  } catch {
+    // 浏览器禁用本地存储时，暂停状态仍在当前页面生命周期内生效。
+  }
+}
+
 function normalizeOfflineMutation(input: OfflineEditPayload): OfflineMutationPayload | null {
   if (!input || typeof input !== 'object') return null
   if ('command' in input) {
@@ -212,6 +236,7 @@ function normalizeOfflineMutation(input: OfflineEditPayload): OfflineMutationPay
       entityKey: typeof input.entityKey === 'string' && input.entityKey ? input.entityKey : null,
       expectedRevision: positiveRevision(input.expectedRevision),
       itemCount: Math.max(1, Math.trunc(Number(input.itemCount) || 1)),
+      ancestor: plainRecord(input.ancestor),
     }
   }
   const groupId = Math.trunc(Number(input.groupId))
@@ -226,6 +251,7 @@ function normalizeOfflineMutation(input: OfflineEditPayload): OfflineMutationPay
       entityKey: null,
       expectedRevision: null,
       itemCount: rawText.split(/\r\n|\r|\n/).filter((line) => line.trim()).length,
+      ancestor: null,
     }
   }
   const materialGroupId = Math.trunc(Number(input.materialGroupId))
@@ -242,6 +268,7 @@ function normalizeOfflineMutation(input: OfflineEditPayload): OfflineMutationPay
     entityKey: null,
     expectedRevision: null,
     itemCount: rawText.split(/\r\n|\r|\n/).filter((line) => line.trim()).length,
+    ancestor: null,
   }
 }
 
@@ -307,6 +334,12 @@ function commandDescription(command: OfflineEditCommand) {
 function positiveRevision(value: unknown) {
   const revision = Math.trunc(Number(value))
   return Number.isSafeInteger(revision) && revision > 0 ? revision : null
+}
+
+function plainRecord(value: unknown) {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? { ...value } as Record<string, unknown>
+    : null
 }
 
 async function migrateLegacyOfflineEditQueue() {

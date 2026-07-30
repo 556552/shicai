@@ -11,6 +11,9 @@ export function createVersionsRepository(ctx) {
     appData,
     assetStoredPaths,
     clearMediaRuntimeCaches,
+    loadHistorySnapshots,
+    loadMaterialSnapshots,
+    loadQuoteSnapshots,
     normalizeGroupDisplayConfig,
     normalizeTags,
     normalizedWeight,
@@ -23,6 +26,32 @@ export function createVersionsRepository(ctx) {
   } = ctx
 
   return {
+    async load_sync_conflict_snapshots(payload) {
+      return withConfiguredConn(async (conn) => {
+        const requests = payload.entries ?? []
+        const idsByTarget = {
+          material: requests.filter((entry) => entry.target === 'material').map((entry) => entry.id),
+          quote: requests.filter((entry) => entry.target === 'quote').map((entry) => entry.id),
+          history: requests.filter((entry) => entry.target === 'history').map((entry) => entry.id),
+        }
+        const [materials, quotes, history] = await Promise.all([
+          loadMaterialSnapshots(conn, idsByTarget.material),
+          loadQuoteSnapshots(conn, idsByTarget.quote),
+          loadHistorySnapshots(conn, idsByTarget.history),
+        ])
+        const snapshots = {
+          material: new Map(materials.map((snapshot) => [snapshot.id, snapshot])),
+          quote: new Map(quotes.map((snapshot) => [snapshot.id, snapshot])),
+          history: new Map(history.map((snapshot) => [snapshot.id, snapshot])),
+        }
+        return requests.map((entry) => ({
+          entityKey: entry.entityKey,
+          target: entry.target,
+          snapshot: snapshots[entry.target].get(entry.id) ?? null,
+        }))
+      })
+    },
+
     async load_object_versions(payload) {
       return withConfiguredConn((conn) => loadObjectVersions(conn, payload))
     },

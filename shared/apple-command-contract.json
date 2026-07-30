@@ -417,6 +417,11 @@
       "retryable": true
     },
     {
+      "name": "load_sync_conflict_snapshots",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "load_tag_center",
       "public": false,
       "retryable": true

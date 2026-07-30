@@ -42,6 +42,17 @@ describe('offline revision conflicts', () => {
     })
   })
 
+  it('validates batched conflict snapshot requests at the shared boundary', () => {
+    expect(validateCommandPayload('load_sync_conflict_snapshots', {
+      entries: [{ entityKey: 'material:7', target: 'material', id: '7' }],
+    })).toEqual({
+      entries: [{ entityKey: 'material:7', target: 'material', id: 7 }],
+    })
+    expect(() => validateCommandPayload('load_sync_conflict_snapshots', {
+      entries: [{ entityKey: 'unknown:7', target: 'unknown', id: 7 }],
+    })).toThrow(/冲突对象类型/)
+  })
+
   it('guards queued material, quote, and history writes with optimistic locks', () => {
     for (const source of [materialsRepositorySource, quotesRepositorySource, historyRepositorySource]) {
       expect(source).toContain('revision = revision + 1')

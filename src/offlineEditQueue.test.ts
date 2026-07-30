@@ -9,6 +9,7 @@ import {
   type OfflineEditQueueEntry,
 } from './modules/offlineEditQueue'
 import {
+  compactOfflineQueueRecord,
   isOfflineSnapshotCommand,
   offlineSnapshotKey,
 } from './modules/offlineDatabase'
@@ -71,6 +72,46 @@ describe('offline edit queue', () => {
     expect(isOfflineQueueableError(Symbol('offline'))).toBe(false)
     expect(isOfflineQueueableError({ message: 'offline' })).toBe(false)
     expect(new OfflineEditQueueCapacityError(20).message).toContain('20')
+  })
+
+  it('keeps the original common ancestor while compacting repeated edits', () => {
+    const first = queueEntry({
+      ancestor: { revision: 2, value: '共同祖先' },
+      payload: { id: 1, value: '第一次修改', enabled: true, weight: 1 },
+    })
+    const repeated = queueEntry({
+      id: 'request-0002',
+      createdAt: '2026-07-30T01:00:00.000Z',
+      expectedRevision: 3,
+      ancestor: { revision: 3, value: '本机乐观值' },
+      payload: { id: 1, value: '第二次修改', enabled: true, weight: 1 },
+    })
+
+    expect(compactOfflineQueueRecord(first, repeated)).toMatchObject({
+      id: first.id,
+      createdAt: first.createdAt,
+      expectedRevision: 2,
+      ancestor: { revision: 2, value: '共同祖先' },
+      payload: repeated.payload,
+    })
+  })
+
+  it('merges partial fields while compacting metadata edits', () => {
+    const first = queueEntry({
+      command: 'update_item_meta',
+      payload: { id: 1, favorite: true },
+    })
+    const repeated = queueEntry({
+      id: 'request-0002',
+      command: 'update_item_meta',
+      payload: { id: 1, pinned: true },
+    })
+
+    expect(compactOfflineQueueRecord(first, repeated).payload).toEqual({
+      id: 1,
+      favorite: true,
+      pinned: true,
+    })
   })
 })
 

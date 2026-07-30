@@ -45,6 +45,7 @@ import { SMART_VIEW_COMMAND_PAYLOAD_SCHEMAS } from './smartViewCommandSchemas.mj
 import { validateEphemeralRandomCandidates } from './randomCommandSchemas.mjs'
 import { normalizeCustomFieldFilters } from './customFields.mjs'
 import { CUSTOM_FIELD_COMMAND_PAYLOAD_SCHEMAS, validateCustomFieldQuery } from './customFieldCommandSchemas.mjs'
+import { SYNC_CONFLICT_COMMAND_PAYLOAD_SCHEMAS } from './syncConflictCommandSchemas.mjs'
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
 const IMPORT_ITEM_STATUSES = new Set(['draft', 'rendered', 'compressed', 'uploaded', 'saved', 'skipped', 'failed', 'rolled_back'])
@@ -1139,6 +1140,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   ...NOTIFICATION_COMMAND_PAYLOAD_SCHEMAS,
   ...SMART_VIEW_COMMAND_PAYLOAD_SCHEMAS,
   ...CUSTOM_FIELD_COMMAND_PAYLOAD_SCHEMAS,
+  ...SYNC_CONFLICT_COMMAND_PAYLOAD_SCHEMAS,
   access_status: emptyPayload,
   add_items: validateAddItems,
   add_complex_items: validateAddComplexItems,

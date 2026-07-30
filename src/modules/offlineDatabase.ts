@@ -127,12 +127,7 @@ export async function appendOfflineQueueRecord<T extends {
     ? records.find((entry) => entry.compactKey === record.compactKey)
     : undefined
   if (compacted) {
-    const merged = {
-      ...compacted,
-      ...record,
-      id: compacted.id,
-      createdAt: compacted.createdAt,
-    }
+    const merged = compactOfflineQueueRecord(compacted, record)
     store.put(merged)
     await transactionDone(transaction)
     return {
@@ -148,6 +143,35 @@ export async function appendOfflineQueueRecord<T extends {
   store.add(record)
   await transactionDone(transaction)
   return { entry: record, records: sortQueueRecords([...records, record]), compacted: false }
+}
+
+export function compactOfflineQueueRecord<T extends {
+  id: string
+  createdAt: string
+  ancestor?: unknown
+  expectedRevision?: unknown
+  payload?: unknown
+}>(previous: T, next: T): T {
+  return {
+    ...previous,
+    ...next,
+    id: previous.id,
+    createdAt: previous.createdAt,
+    // 中文注释：同一对象连续离线编辑必须保留第一次编辑前的共同祖先和 revision。
+    ancestor: previous.ancestor ?? next.ancestor,
+    expectedRevision: previous.expectedRevision ?? next.expectedRevision,
+    payload: mergeQueuePayload(previous.payload, next.payload),
+  }
+}
+
+function mergeQueuePayload(previous: unknown, next: unknown) {
+  if (
+    previous && typeof previous === 'object' && !Array.isArray(previous)
+    && next && typeof next === 'object' && !Array.isArray(next)
+  ) {
+    return { ...previous, ...next }
+  }
+  return next
 }
 
 export async function updateOfflineQueueRecord<T extends { id: string }>(
@@ -192,6 +216,22 @@ export async function deleteOfflineQueueRecord<T>(id: string) {
   const records = await requestResult<T[]>(store.getAll())
   await transactionDone(transaction)
   return sortQueueRecords(records.filter((record) => (record as { id?: string }).id !== id))
+}
+
+export async function deleteOfflineQueueRecords<T>(ids: string[]) {
+  if (!offlineDatabaseSupported()) return [] as T[]
+  const targets = new Set(ids.filter(Boolean))
+  if (!targets.size) return readOfflineQueueRecords<T>()
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(QUEUE_STORE, 'readwrite')
+  const store = transaction.objectStore(QUEUE_STORE)
+  targets.forEach((id) => store.delete(id))
+  const records = await requestResult<T[]>(store.getAll())
+  await transactionDone(transaction)
+  return sortQueueRecords(records.filter((record) => {
+    const id = (record as { id?: unknown }).id
+    return typeof id !== 'string' || !targets.has(id)
+  }))
 }
 
 export async function importOfflineQueueRecords<T extends { id: string }>(records: T[]) {
