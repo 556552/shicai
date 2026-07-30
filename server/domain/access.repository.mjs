@@ -8,6 +8,7 @@ import {
 } from '../runtime/open-capabilities.mjs'
 import { loadWebhookDeliveries, retryWebhookDelivery } from '../runtime/webhook-delivery.mjs'
 import { fetchWebDocument } from '../runtime/web-document.mjs'
+import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
 
 export function createAccessRepository(ctx) {
   const {
@@ -37,12 +38,14 @@ export function createAccessRepository(ctx) {
     saveAccessMode,
     saveSettingsToDb,
     sha256,
+    sourceDeviceLabel,
     syncMaterialGroupTags,
     testMysqlConnection,
     updateAutomationTask,
     verifyAccessPassword,
     verifyAccessToken,
     withConfiguredConn,
+    writeDataVersion,
     writeOperationJournal,
     writeDbConfig,
   } = ctx
@@ -219,7 +222,7 @@ export function createAccessRepository(ctx) {
       return withConfiguredConn((conn) => loadConfigTemplates(conn, parseJsonObject))
     },
 
-    async save_config_template(payload) {
+    async save_config_template(payload, req) {
       const templateType = normalizeConfigTemplateType(payload.templateType ?? payload.template_type)
       const name = normalizeConfigTemplateName(payload.name)
       const description = normalizeConfigTemplateDescription(payload.description)
@@ -227,6 +230,12 @@ export function createAccessRepository(ctx) {
       const sourceGroupId = normalizeConfigTemplateGroupId(payload.sourceGroupId ?? payload.source_group_id)
       return withConfiguredConn(async (conn) => {
         if (sourceGroupId !== null && !(await groupExists(conn, sourceGroupId))) throw new Error('来源素材库不存在')
+        const [existingRows] = await conn.execute(
+          'SELECT id FROM config_templates WHERE template_type = ? AND name = ? LIMIT 1',
+          [templateType, name],
+        )
+        const templateId = Number(existingRows[0]?.id ?? 0)
+        const before = templateId ? await loadObjectVersionSnapshot(conn, 'config_template', templateId) : null
         await conn.execute(
           `INSERT INTO config_templates
              (template_type, name, description, config_json, source_group_id)
@@ -237,11 +246,22 @@ export function createAccessRepository(ctx) {
              source_group_id = VALUES(source_group_id)`,
           [templateType, name, description, JSON.stringify(config), sourceGroupId],
         )
+        const [savedRows] = await conn.execute(
+          'SELECT id FROM config_templates WHERE template_type = ? AND name = ? LIMIT 1',
+          [templateType, name],
+        )
+        const savedId = Number(savedRows[0]?.id)
+        const after = await loadObjectVersionSnapshot(conn, 'config_template', savedId)
+        await writeDataVersion(conn, 'config_template', savedId, 'save_config_template', before, after, null, actorLabel(req, payload), {
+          sourceDevice: sourceDeviceLabel(req, payload),
+          targetKey: savedId,
+          targetLabel: name,
+        })
         return configTemplateMutation(conn, parseJsonObject, '模板已保存')
       })
     },
 
-    async copy_config_template(payload) {
+    async copy_config_template(payload, req) {
       const id = Number(payload.id)
       if (!Number.isFinite(id) || id <= 0) throw new Error('模板不存在')
       return withConfiguredConn(async (conn) => {
@@ -249,27 +269,40 @@ export function createAccessRepository(ctx) {
         const source = rows[0]
         if (!source) throw new Error('模板不存在')
         const name = await nextConfigTemplateCopyName(conn, source.template_type, source.name)
-        await conn.execute(
+        const [result] = await conn.execute(
           `INSERT INTO config_templates
              (template_type, name, description, config_json, source_group_id)
            VALUES (?, ?, ?, ?, ?)`,
           [source.template_type, name, source.description ?? null, source.config_json, source.source_group_id ?? null],
         )
+        const copiedId = Number(result.insertId)
+        const after = await loadObjectVersionSnapshot(conn, 'config_template', copiedId)
+        await writeDataVersion(conn, 'config_template', copiedId, 'copy_config_template', null, after, null, actorLabel(req, payload), {
+          sourceDevice: sourceDeviceLabel(req, payload),
+          targetKey: copiedId,
+          targetLabel: name,
+        })
         return configTemplateMutation(conn, parseJsonObject, '模板已复制')
       })
     },
 
-    async delete_config_template(payload) {
+    async delete_config_template(payload, req) {
       const id = Number(payload.id)
       if (!Number.isFinite(id) || id <= 0) throw new Error('模板不存在')
       return withConfiguredConn(async (conn) => {
+        const before = await loadObjectVersionSnapshot(conn, 'config_template', id)
         const [result] = await conn.execute('DELETE FROM config_templates WHERE id = ?', [id])
         if (!result.affectedRows) throw new Error('模板不存在')
+        await writeDataVersion(conn, 'config_template', id, 'delete_config_template', before, { deleted: true }, null, actorLabel(req, payload), {
+          sourceDevice: sourceDeviceLabel(req, payload),
+          targetKey: id,
+          targetLabel: before?.name,
+        })
         return configTemplateMutation(conn, parseJsonObject, '模板已删除')
       })
     },
 
-    async apply_config_template(payload) {
+    async apply_config_template(payload, req) {
       const id = Number(payload.id)
       const targetGroupId = normalizeConfigTemplateGroupId(payload.targetGroupId ?? payload.target_group_id)
       const fallbackGroupId = normalizeConfigTemplateGroupId(payload.groupId ?? payload.group_id)
@@ -282,17 +315,26 @@ export function createAccessRepository(ctx) {
           if (targetGroupId === null) throw new Error('请选择要应用的素材库')
           if (!(await groupExists(conn, targetGroupId))) throw new Error('目标素材库不存在')
           const config = normalizeConfigTemplateConfig('display', parseJsonObject(row.config_json), normalizeGroupDisplayConfig)
+          const before = await loadObjectVersionSnapshot(conn, 'display_config', targetGroupId)
           await conn.execute(
             'UPDATE material_groups SET display_config_json = ? WHERE id = ?',
             [JSON.stringify(config), targetGroupId],
           )
+          const after = await loadObjectVersionSnapshot(conn, 'display_config', targetGroupId)
+          await writeDataVersion(conn, 'display_config', targetGroupId, 'apply_config_template', before, after, null, actorLabel(req, payload), {
+            sourceDevice: sourceDeviceLabel(req, payload),
+            targetKey: targetGroupId,
+            targetLabel: after?.groupName,
+          })
           return {
             message: '展示模板已应用',
             data: await appData(targetGroupId),
           }
         }
         return {
-          message: row.template_type === 'random' ? '随机模板已准备应用' : '导入模板已准备应用',
+          message: row.template_type === 'random'
+            ? '随机模板已准备应用'
+            : row.template_type === 'scene' ? '场景模板包已准备应用' : '导入模板已准备应用',
           data: await appData(targetGroupId ?? fallbackGroupId),
         }
       })
@@ -1007,7 +1049,7 @@ function previewText(value, maxLength) {
   return `${text.slice(0, Math.max(1, maxLength - 1))}…`
 }
 
-const CONFIG_TEMPLATE_TYPES = new Set(['random', 'display', 'import'])
+const CONFIG_TEMPLATE_TYPES = new Set(['scene', 'random', 'display', 'import'])
 
 function normalizeConfigTemplateType(value) {
   const type = `${value ?? ''}`.trim()
@@ -1051,7 +1093,7 @@ async function loadConfigTemplates(conn, parseJsonObject) {
       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM config_templates
-    ORDER BY FIELD(template_type, 'random', 'display', 'import'), updated_at DESC, id DESC
+    ORDER BY FIELD(template_type, 'scene', 'random', 'display', 'import'), updated_at DESC, id DESC
   `)
   return rows.map((row) => configTemplateFromRow(row, parseJsonObject))
 }

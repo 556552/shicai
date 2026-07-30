@@ -41,6 +41,7 @@ const READ_COMMANDS = new Set([
   'access_status',
   'load_open_capabilities',
   'load_webhook_deliveries',
+  'load_object_versions',
   'load_history',
   'load_history_page',
   'load_app_data',
