@@ -21,6 +21,10 @@ import { createReadingCommands } from './domain/reading.mjs'
 import { createSourcesCommands } from './domain/sources.mjs'
 import { createLearningCommands } from './domain/learning.mjs'
 import { createFeedbackCommands } from './domain/feedback.mjs'
+import { createRelationsCommands } from './domain/relations.mjs'
+import { GRAPH_PROJECTION_POLL_MS, neo4jGraphEnabled } from './graph/config.mjs'
+import { enqueueGraphRebuildIfNeeded, runGraphProjectionOnce } from './graph/graph-projector.mjs'
+import { closeGraphDriver } from './graph/neo4j-client.mjs'
 import {
   AUTOMATION_POLL_MS,
   CHANGE_EVENTS_ENABLED,
@@ -171,6 +175,7 @@ const commands = mergeCommandDomains({
   sources: createSourcesCommands(commandContext),
   learning: createLearningCommands(commandContext),
   feedback: createFeedbackCommands(commandContext),
+  relations: createRelationsCommands(commandContext),
 })
 const notifyingCommands = withChangeNotifications(commands, changeEvents)
 
@@ -456,10 +461,19 @@ runBackgroundTask('import-queue', runImportQueueCycle)
 runBackgroundTask('automation-scheduler', runAutomationCycle)
 runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce)
 runBackgroundTask('release-update-check', refreshReleaseCenterIfDue)
+if (neo4jGraphEnabled()) {
+  runBackgroundTask('graph-projection-initialize', async () => {
+    await enqueueGraphRebuildIfNeeded()
+    await runGraphProjectionOnce()
+  })
+}
 const importQueueTimer = setInterval(() => runBackgroundTask('import-queue', runImportQueueCycle), IMPORT_QUEUE_POLL_MS)
 const automationTimer = setInterval(() => runBackgroundTask('automation-scheduler', runAutomationCycle), AUTOMATION_POLL_MS)
 const webhookDeliveryTimer = setInterval(() => runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce), WEBHOOK_DELIVERY_POLL_MS)
 const releaseUpdateTimer = setInterval(() => runBackgroundTask('release-update-check', refreshReleaseCenterIfDue), RELEASE_UPDATE_POLL_MS)
+const graphProjectionTimer = neo4jGraphEnabled()
+  ? setInterval(() => runBackgroundTask('graph-projection', runGraphProjectionOnce), GRAPH_PROJECTION_POLL_MS)
+  : null
 const stagingCleanupTimer = setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
 let parentMonitorTimer = null
 let shuttingDown = false
@@ -471,8 +485,10 @@ function shutdown(reason, exitCode = 0) {
   clearInterval(automationTimer)
   clearInterval(webhookDeliveryTimer)
   clearInterval(releaseUpdateTimer)
+  if (graphProjectionTimer) clearInterval(graphProjectionTimer)
   clearInterval(stagingCleanupTimer)
   changeEvents.close()
+  void closeGraphDriver().catch((error) => console.warn(`[graph-projection] ${errorMessage(error)}`))
   if (parentMonitorTimer) clearInterval(parentMonitorTimer)
   console.log(`[server] 正在停止：${reason}`)
   const forceExitTimer = setTimeout(() => process.exit(exitCode), 3000)

@@ -50,6 +50,8 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case delete_history
     case delete_item
     case delete_material_category
+    case delete_material_relation
+    case delete_material_relation_type
     case delete_preset
     case delete_quote
     case delete_quote_group
@@ -62,6 +64,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case export_quote_group
     case export_text_file
     case fetch_web_document
+    case find_material_relation_path
     case generate_random_selection
     case generate_reading_insights
     case get_import_item_asset
@@ -69,6 +72,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case get_reading_workspace
     case get_web_push_config
     case global_search
+    case graph_projection_status
     case import_text_file
     case initialize_database
     case issue_api_token
@@ -76,6 +80,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case list_background_assets
     case list_import_sessions
     case list_managed_backups
+    case list_material_relation_types
     case list_smart_views
     case load_access_audit
     case load_analytics_report
@@ -92,7 +97,9 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_items_for_groups
     case load_learning_overview
     case load_learning_source
+    case load_material_graph
     case load_material_page
+    case load_material_relations
     case load_material_versions
     case load_memory_card_candidates
     case load_memory_card_detail
@@ -122,6 +129,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case preview_managed_backup
     case preview_smart_view
     case rate_memory_review
+    case rebuild_graph_projection
     case record_display_observation
     case record_product_event
     case record_quote_click
@@ -154,6 +162,8 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case save_generation_history
     case save_group_display_config
     case save_group_field_schema
+    case save_material_relation
+    case save_material_relation_type
     case save_open_capabilities
     case save_preset
     case save_product_analytics_settings
@@ -162,6 +172,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case save_reading_progress
     case save_release_policy
     case save_smart_view
+    case search_material_relation_targets
     case snapshot_code_repository
     case snooze_memory_reminders
     case stage_import_item_asset
@@ -202,12 +213,15 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .export_diagnostic_bundle,
         .export_memory_reviews,
         .fetch_web_document,
+        .find_material_relation_path,
         .generate_random_selection,
         .get_reading_workspace,
         .global_search,
+        .graph_projection_status,
         .list_auto_tag_rules,
         .list_background_assets,
         .list_managed_backups,
+        .list_material_relation_types,
         .list_smart_views,
         .load_access_audit,
         .load_analytics_report,
@@ -223,7 +237,9 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_items_for_groups,
         .load_learning_overview,
         .load_learning_source,
+        .load_material_graph,
         .load_material_page,
+        .load_material_relations,
         .load_material_versions,
         .load_memory_card_candidates,
         .load_memory_card_detail,
@@ -244,6 +260,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .preview_managed_backup,
         .preview_smart_view,
         .run_release_preflight,
+        .search_material_relation_targets,
         .snapshot_code_repository,
         .stage_import_item_asset,
         .test_connection,

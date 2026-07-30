@@ -128,7 +128,7 @@ try {
     const { createServerCommandContext } = await import('../server/runtime/core.mjs')
     const backupContext = createServerCommandContext()
     const backup = await backupContext.createBackupData(connection)
-    assert.equal(backup.version, 10)
+    assert.equal(backup.version, 11)
     assert.equal(backup.categories.find((category) => category.backupId === `category-${childCategory.insertId}`)?.parentBackupId, `category-${rootCategory.insertId}`)
     assert.deepEqual(backup.settings.generationSourceScope, {
       kind: 'category', categoryBackupId: `category-${rootCategory.insertId}`,

@@ -247,6 +247,16 @@
       "retryable": false
     },
     {
+      "name": "delete_material_relation",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "delete_material_relation_type",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "delete_preset",
       "public": false,
       "retryable": false
@@ -307,6 +317,11 @@
       "retryable": true
     },
     {
+      "name": "find_material_relation_path",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "generate_random_selection",
       "public": false,
       "retryable": true
@@ -342,6 +357,11 @@
       "retryable": true
     },
     {
+      "name": "graph_projection_status",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "import_text_file",
       "public": false,
       "retryable": false
@@ -373,6 +393,11 @@
     },
     {
       "name": "list_managed_backups",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "list_material_relation_types",
       "public": false,
       "retryable": true
     },
@@ -457,7 +482,17 @@
       "retryable": true
     },
     {
+      "name": "load_material_graph",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "load_material_page",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_material_relations",
       "public": false,
       "retryable": true
     },
@@ -603,6 +638,11 @@
     },
     {
       "name": "rate_memory_review",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "rebuild_graph_projection",
       "public": false,
       "retryable": false
     },
@@ -767,6 +807,16 @@
       "retryable": false
     },
     {
+      "name": "save_material_relation",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_material_relation_type",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "save_open_capabilities",
       "public": false,
       "retryable": false
@@ -805,6 +855,11 @@
       "name": "save_smart_view",
       "public": false,
       "retryable": false
+    },
+    {
+      "name": "search_material_relation_targets",
+      "public": false,
+      "retryable": true
     },
     {
       "name": "snapshot_code_repository",

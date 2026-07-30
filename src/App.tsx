@@ -8371,6 +8371,7 @@ function App() {
             onClose={closeMaterialDetailViewer}
             onEdit={editMaterialFromDetail}
             onStartLearning={startLearningFromMaterial}
+            onOpenRelatedMaterial={(item) => void openMaterialDetailViewer(item, null)}
             onUpdateMeta={(patch) => updateMaterialMeta(materialDetailViewer.item, patch)}
             onRetry={retryMaterialDetailViewer}
             onModeChange={changeMaterialDetailMode}

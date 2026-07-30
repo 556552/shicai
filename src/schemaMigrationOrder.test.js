@@ -51,6 +51,7 @@ describe('schema migration order', () => {
       { version: 43, name: 'learning_workspace', fingerprint: 'schema-v43-20260730-r1' },
       { version: 44, name: 'adaptive_learning_review_schedule', fingerprint: 'schema-v44-20260730-r1' },
       { version: 45, name: 'feedback_persistence', fingerprint: 'schema-v45-20260730-r1' },
+      { version: 46, name: 'material_relation_graph', fingerprint: 'schema-v46-20260730-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -98,6 +99,7 @@ describe('schema migration order', () => {
       'ae11bb119b2a06e45ed73b8e3e8f2c5a0b51d6ede0fa692b2cc9635c8237858e',
       '22c351abbc60e278a3f6311804b3b2b2a4a177ee0b6145a0bb6356f4104e110d',
       '3644c89045c02961fe161ab0fcd716f7727634932e5555b666b6cb42ecad9aa4',
+      '8b291320ee3e52c0405c266a55a6a1e8344b29c3a08305530b7abc5ec83d8638',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)
@@ -153,6 +155,27 @@ describe('schema migration order', () => {
     expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS feedback_events'))).toBe(true)
     expect(queries.some((sql) => sql.includes('events_cleared_at DATETIME(3)'))).toBe(true)
     expect(queries.some((sql) => sql.includes('UNIQUE KEY uk_feedback_events_uid'))).toBe(true)
+  })
+
+  it('creates normalized material relations and a rebuildable graph outbox', async () => {
+    const migration = SCHEMA_MIGRATIONS.find((item) => item.name === 'material_relation_graph')
+    const queries = []
+    const connection = {
+      query: async (sql) => {
+        queries.push(sql)
+        return [[]]
+      },
+      execute: async (sql) => {
+        queries.push(sql)
+        return [{ affectedRows: 1 }]
+      },
+    }
+    await migration.up(connection)
+
+    expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS material_relation_types'))).toBe(true)
+    expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS material_relations'))).toBe(true)
+    expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS graph_projection_outbox'))).toBe(true)
+    expect(queries.some((sql) => sql.includes("'rebuild', 'material-graph'"))).toBe(true)
   })
 
   it('adds material categories without moving existing libraries', async () => {

@@ -19,6 +19,11 @@ import { allowedValue, normalizedBackupDateTime, objectOrEmpty } from '../utils/
 import { materialCustomFieldValue, normalizeCustomFieldFilters, normalizeCustomFieldValues, normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
 import { createCustomFieldBackupMapper, restoreCustomFieldValuesFromBackup, restoreFieldSchemaFromBackup } from './custom-field-backup.mjs'
 import {
+  loadMaterialRelationBackup,
+  resetMaterialRelationBackupData,
+  restoreMaterialRelationBackup,
+} from './material-relation-backup.mjs'
+import {
   assetStoredPaths,
   decodeBackupImage,
   decodeImageUpload,
@@ -1056,6 +1061,7 @@ async function collectBackupData(conn, options = {}) {
   )
   const customFieldBackup = createCustomFieldBackupMapper(groupRows, itemRows, groupBackupIdById)
   const itemIdToBackupId = customFieldBackup.itemIdToBackupId
+  const materialRelationBackup = await loadMaterialRelationBackup(conn, itemIdToBackupId)
   const smartViewBackupIdById = new Map(
     smartViewRows.map((view) => [Number(view.id), `smart-view-${view.id}`]),
   )
@@ -1520,7 +1526,7 @@ async function collectBackupData(conn, options = {}) {
     }
   })
   return {
-    version: assetMode === 'path' ? 11 : 10,
+    version: assetMode === 'path' ? 12 : 11,
     exportedAt: new Date().toISOString(), includesMedia: assetMode !== 'omit',
     assetBytes,
     warnings,
@@ -1541,6 +1547,7 @@ async function collectBackupData(conn, options = {}) {
     learningAttempts,
     feedbackPreferences,
     feedbackEvents,
+    ...materialRelationBackup,
   }
 }
 
@@ -1601,6 +1608,7 @@ async function restoreBackupData(conn, backup, options = {}) {
   await conn.beginTransaction()
   try {
     await conn.query('DELETE FROM item_tags')
+    await resetMaterialRelationBackupData(conn)
     await conn.query('DELETE FROM generation_history')
     await conn.query('DELETE FROM material_items')
     await conn.query('DELETE FROM generation_presets')
@@ -1804,6 +1812,12 @@ async function restoreBackupData(conn, backup, options = {}) {
         pending.itemId,
       ])
     }
+
+    await restoreMaterialRelationBackup(conn, backup, {
+      itemKeyToId,
+      pendingItemCustomFields,
+      restoredFieldSchemas,
+    })
 
     await conn.query(
       "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE item_type = 'text' AND (content_hash IS NULL OR content_hash = '')",

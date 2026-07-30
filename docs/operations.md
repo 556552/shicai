@@ -128,6 +128,10 @@ npm run check:structure
 - `RTS_WEBHOOK_DELIVERY_POLL_MS` / `RTS_WEBHOOK_DELIVERY_BATCH_LIMIT`：Webhook 持久化队列轮询间隔与单轮投递上限，默认 1 秒 / 20 条。
 - `RTS_WEBHOOK_DELIVERY_MAX_ATTEMPTS` / `RTS_WEBHOOK_DELIVERY_RETRY_BASE_MS` / `RTS_WEBHOOK_DELIVERY_RETRY_MAX_MS`：Webhook 最大投递次数和指数退避范围，默认 8 次、5 秒起、最长 1 小时。
 - `RTS_WEBHOOK_DELIVERY_STALE_MS` / `RTS_WEBHOOK_DELIVERY_RETENTION_DAYS`：Webhook 执行租约超时与成功日志保留天数，默认 2 分钟 / 90 天；死信不会被成功日志清理任务删除。
+- `RTS_GRAPH_ENGINE`：素材图查询引擎，默认 `sql`，保持 SQLite/MySQL 开箱即用；设置为 `neo4j` 且提供完整连接信息后启用外部图投影。
+- `NEO4J_URI` / `NEO4J_USER` / `NEO4J_PASSWORD` / `NEO4J_DATABASE`：可选 Neo4j 连接信息。Neo4j 不是事实源，停机或清空后可由 SQL 关系表重建。
+- `RTS_GRAPH_SPACE`：Neo4j 内的应用数据命名空间；共享 Neo4j 集群时各部署必须使用不同值。
+- `RTS_GRAPH_PROJECTION_POLL_MS` / `RTS_GRAPH_PROJECTION_BATCH_SIZE` / `RTS_GRAPH_QUERY_MAX_NODES`：图投影轮询间隔、单批事件数和单次局部图最大节点数，默认 3 秒、200、160。
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
 - `OPS_ALERT_MIN_INTERVAL_MS`：相同告警的最小发送间隔，默认 1 小时。
 - `OPS_ALERT_TIMEOUT_MS`：运维告警请求超时，默认 5 秒，范围 500-60000 毫秒。
@@ -269,8 +273,30 @@ docker image prune -f
 - `33 persistent_automation_scheduler`：持久化自动化任务、运行状态和最近执行记录，使桌面与服务器共用同一套可恢复调度语义。
 - `34 memory_push_subscriptions`：保存设备级 Web Push 订阅与提醒游标，用于服务端发送记忆复习提醒，不随业务备份跨设备复制。
 - `35 memory_push_subscription_time_zone`：为每个 Web Push 订阅保存设备时区，避免多设备跨时区使用时互相覆盖提醒时间。
+- `46 material_relation_graph`：创建可配置的素材关系类型、双向关系索引、Neo4j 事务投影队列与投影状态，并把旧关系型自定义字段回填为通用关系边。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。
+
+## 可选 Neo4j 图引擎
+
+日常桌面和中小规模部署不需要安装 Neo4j。关系写入、入链/出链、局部图和最短路径都有 SQL 实现；Neo4j 只在关系规模很大、需要更深图遍历时作为查询加速层。
+
+启用前在 `.env` 设置强密码：
+
+```bash
+RTS_GRAPH_ENGINE=neo4j
+NEO4J_PASSWORD=<strong-password>
+```
+
+然后启动图 profile 和应用：
+
+```bash
+docker compose --profile graph up -d neo4j app
+```
+
+应用会通过事务内 outbox 在关系保存后异步更新 Neo4j。Neo4j 不可达时，界面自动回退 SQL，关系写入不会失败；恢复连接后失败事件按指数退避继续处理。首次启用、SQL 备份恢复或投影异常时，可在素材详情的“关系 → 关系类型与图引擎”中查看状态并点击“重建投影”。
+
+备份仍以 MySQL/SQLite 和应用 ZIP 为准，不需要备份 Neo4j 才能恢复业务数据。如需缩短超大图灾后重建时间，可另行备份 `neo4j-data` volume，但不得用它替代 SQL 备份。
 
 ## 部署后验证
 

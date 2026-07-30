@@ -91,6 +91,15 @@ import type {
 } from './learningTypes'
 import type { FetchedWebDocument } from '../documentReaders'
 import type { CodeRepositorySnapshotRequest, CodeRepositorySnapshotResult } from '../codeRepositoryImport'
+import type {
+  GraphProjectionStatus,
+  MaterialGraph,
+  MaterialGraphNode,
+  MaterialRelation,
+  MaterialRelationPath,
+  MaterialRelationType,
+  SaveMaterialRelationPayload,
+} from './materialRelations'
 import type { FeedbackEvent, FeedbackSettings, FeedbackState } from './feedbackSystem'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
@@ -580,6 +589,49 @@ export function useMaterialBackend() {
       ...(expectedRevision ? { expectedRevision } : {}),
       ...(requestId ? { requestId } : {}),
     }),
+  }), [])
+}
+
+// 中文注释：关系面板只依赖这组稳定接口；底层使用 SQL 还是 Neo4j 由服务端配置决定。
+export function useMaterialRelationBackend() {
+  return useMemo(() => ({
+    listTypes: (includeDisabled = false) =>
+      callBackend<MaterialRelationType[]>('list_material_relation_types', { includeDisabled }),
+    saveType: (type: MaterialRelationType) =>
+      callBackend<{ key: string; message: string }>('save_material_relation_type', {
+        ...type,
+        color: type.color ?? '',
+      }),
+    deleteType: (key: string) =>
+      callBackend<{ deletedCount: number; message: string }>('delete_material_relation_type', { key }),
+    loadRelations: (itemId: number, limit = 300) =>
+      callBackend<MaterialRelation[]>('load_material_relations', { itemId, limit }),
+    searchTargets: (itemId: number, searchTerm: string, groupId: number | null, limit = 30) =>
+      callBackend<MaterialGraphNode[]>('search_material_relation_targets', {
+        itemId,
+        searchTerm,
+        groupId,
+        limit,
+      }),
+    saveRelation: (payload: SaveMaterialRelationPayload) =>
+      callBackend<{ id: number; revision: number; message: string }>('save_material_relation', payload),
+    deleteRelation: (id: number, expectedRevision?: number) =>
+      callBackend<{ deletedCount: number; message: string }>('delete_material_relation', {
+        id,
+        ...(expectedRevision ? { expectedRevision } : {}),
+      }),
+    loadGraph: (itemId: number, depth = 2, limit = 160) =>
+      callBackend<MaterialGraph>('load_material_graph', { itemId, depth, limit }),
+    findPath: (sourceItemId: number, targetItemId: number, maxDepth = 6) =>
+      callBackend<MaterialRelationPath>('find_material_relation_path', {
+        sourceItemId,
+        targetItemId,
+        maxDepth,
+      }),
+    loadProjectionStatus: () =>
+      callBackend<GraphProjectionStatus>('graph_projection_status'),
+    rebuildProjection: () =>
+      callBackend<{ queued: boolean; message: string }>('rebuild_graph_projection'),
   }), [])
 }
 

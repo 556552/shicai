@@ -62,6 +62,7 @@ import type { SmartViewRule } from './smartViews'
 import { MAX_COMPLEX_IMAGE_BATCH_ITEMS } from './importTaskSupport'
 import type { DisplayConfigFeedback } from './displayConfigSupport'
 import { normalizeNestedMarkdownFences } from '../markdownUtils'
+import type { MaterialRelationType } from './materialRelations'
 
 export type {
   DisplayConfigFeedback,
@@ -1109,6 +1110,14 @@ export type BackupData = {
   learningAttempts?: Array<Record<string, unknown>>
   feedbackPreferences?: Record<string, unknown> | null
   feedbackEvents?: Array<Record<string, unknown>>
+  materialRelationTypes?: MaterialRelationType[]
+  materialRelations?: Array<{
+    sourceItemBackupId: string
+    targetItemBackupId: string
+    typeKey: string
+    context?: string
+    metadata?: Record<string, unknown> | null
+  }>
 }
 
 export const DEFAULT_DB_CONFIG: DbConfig = {

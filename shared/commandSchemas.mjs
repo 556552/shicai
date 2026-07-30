@@ -51,6 +51,7 @@ import { READING_COMMAND_PAYLOAD_SCHEMAS } from './readingCommandSchemas.mjs'
 import { SOURCE_COMMAND_PAYLOAD_SCHEMAS } from './sourceCommandSchemas.mjs'
 import { LEARNING_COMMAND_PAYLOAD_SCHEMAS } from './learningCommandSchemas.mjs'
 import { FEEDBACK_COMMAND_PAYLOAD_SCHEMAS } from './feedbackCommandSchemas.mjs'
+import { MATERIAL_RELATION_COMMAND_PAYLOAD_SCHEMAS } from './materialRelationCommandSchemas.mjs'
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
 const IMPORT_ITEM_STATUSES = new Set(['draft', 'rendered', 'compressed', 'uploaded', 'saved', 'skipped', 'failed', 'rolled_back'])
@@ -1229,6 +1230,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   ...SOURCE_COMMAND_PAYLOAD_SCHEMAS,
   ...LEARNING_COMMAND_PAYLOAD_SCHEMAS,
   ...FEEDBACK_COMMAND_PAYLOAD_SCHEMAS,
+  ...MATERIAL_RELATION_COMMAND_PAYLOAD_SCHEMAS,
   access_status: emptyPayload,
   add_items: validateAddItems,
   add_complex_items: validateAddComplexItems,

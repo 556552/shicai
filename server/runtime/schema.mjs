@@ -2076,6 +2076,151 @@ async function createFeedbackPersistenceSchema(conn) {
   `)
 }
 
+// 中文注释：SQL 表是关系事实源；图投影队列只承接可丢弃、可重建的 Neo4j 加速数据。
+async function createMaterialRelationGraphSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_relation_types (
+      type_key VARCHAR(64) NOT NULL,
+      forward_name VARCHAR(80) NOT NULL,
+      reverse_name VARCHAR(80) NOT NULL,
+      symmetric TINYINT(1) NOT NULL DEFAULT 0,
+      color VARCHAR(20) NULL,
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (type_key),
+      KEY idx_material_relation_types_order (enabled, sort_order, type_key)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_relations (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      source_item_id BIGINT UNSIGNED NOT NULL,
+      target_item_id BIGINT UNSIGNED NOT NULL,
+      type_key VARCHAR(64) NOT NULL,
+      context_text VARCHAR(1000) NULL,
+      metadata_json LONGTEXT NULL,
+      revision BIGINT UNSIGNED NOT NULL DEFAULT 1,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_material_relation (source_item_id, target_item_id, type_key),
+      KEY idx_material_relations_source (source_item_id, type_key, id),
+      KEY idx_material_relations_target (target_item_id, type_key, id),
+      KEY idx_material_relations_type (type_key, id),
+      CONSTRAINT fk_material_relations_source
+        FOREIGN KEY (source_item_id)
+        REFERENCES material_items(id)
+        ON DELETE CASCADE,
+      CONSTRAINT fk_material_relations_target
+        FOREIGN KEY (target_item_id)
+        REFERENCES material_items(id)
+        ON DELETE CASCADE,
+      CONSTRAINT fk_material_relations_type
+        FOREIGN KEY (type_key)
+        REFERENCES material_relation_types(type_key)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS graph_projection_outbox (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      event_type VARCHAR(40) NOT NULL,
+      entity_key VARCHAR(160) NOT NULL,
+      payload_json LONGTEXT NULL,
+      attempts INT UNSIGNED NOT NULL DEFAULT 0,
+      next_attempt_at TIMESTAMP NULL,
+      processed_at TIMESTAMP NULL,
+      last_error VARCHAR(1000) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_graph_outbox_pending (processed_at, next_attempt_at, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS graph_projection_state (
+      id TINYINT UNSIGNED NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'idle',
+      last_outbox_id BIGINT UNSIGNED NULL,
+      last_success_at TIMESTAMP NULL,
+      last_rebuild_at TIMESTAMP NULL,
+      last_error VARCHAR(1000) NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+
+  const defaultTypes = [
+    ['related', '相关', '相关', 1, '#6b7280', 10],
+    ['references', '引用', '被引用', 0, '#2563eb', 20],
+    ['supports', '支持', '被支持', 0, '#16a34a', 30],
+    ['contradicts', '矛盾', '矛盾', 1, '#dc2626', 40],
+    ['derived_from', '派生自', '产生', 0, '#9333ea', 50],
+  ]
+  for (const type of defaultTypes) {
+    await conn.execute(
+      `INSERT IGNORE INTO material_relation_types
+         (type_key, forward_name, reverse_name, symmetric, color, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      type,
+    )
+  }
+  await conn.query("INSERT IGNORE INTO graph_projection_state (id, status) VALUES (1, 'idle')")
+
+  // 旧“关系”自定义字段只保存素材 ID；迁移为通用 related 边，并保留原字段来源便于审计。
+  const [groupRows] = await conn.query(
+    'SELECT id, field_schema_json FROM material_groups WHERE deleted_at IS NULL',
+  )
+  const relationFieldsByGroup = new Map()
+  for (const group of groupRows) {
+    let schema
+    try { schema = JSON.parse(group.field_schema_json || '{}') } catch { schema = {} }
+    const fields = Array.isArray(schema?.fields)
+      ? schema.fields.filter((field) => field?.type === 'relation' && field?.id)
+      : []
+    if (fields.length) relationFieldsByGroup.set(Number(group.id), fields)
+  }
+  if (relationFieldsByGroup.size) {
+    const [itemRows] = await conn.query(
+      `SELECT id, group_id, custom_fields_json
+       FROM material_items
+       WHERE deleted_at IS NULL AND custom_fields_json IS NOT NULL`,
+    )
+    const activeIds = new Set(itemRows.map((item) => Number(item.id)))
+    for (const item of itemRows) {
+      const fields = relationFieldsByGroup.get(Number(item.group_id)) ?? []
+      if (!fields.length) continue
+      let values
+      try { values = JSON.parse(item.custom_fields_json || '{}') } catch { values = {} }
+      for (const field of fields) {
+        const targets = Array.isArray(values?.[field.id]) ? values[field.id] : []
+        for (const rawTargetId of targets) {
+          const itemId = Number(item.id)
+          const targetId = Number(rawTargetId)
+          if (!activeIds.has(targetId) || itemId === targetId) continue
+          const sourceId = Math.min(itemId, targetId)
+          const canonicalTargetId = Math.max(itemId, targetId)
+          await conn.execute(
+            `INSERT IGNORE INTO material_relations
+               (source_item_id, target_item_id, type_key, metadata_json)
+             VALUES (?, ?, 'related', ?)`,
+            [sourceId, canonicalTargetId, JSON.stringify({
+              migratedFrom: 'custom_field',
+              fieldId: `${field.id}`.slice(0, 64),
+              fieldName: `${field.name ?? ''}`.slice(0, 80),
+            })],
+          )
+        }
+      }
+    }
+  }
+  await conn.query(
+    `INSERT INTO graph_projection_outbox (event_type, entity_key, payload_json)
+     VALUES ('rebuild', 'material-graph', '{}')`,
+  )
+}
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -2399,6 +2544,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v45-20260730-r1',
     implementationHash: '3644c89045c02961fe161ab0fcd716f7727634932e5555b666b6cb42ecad9aa4',
     up: createFeedbackPersistenceSchema,
+  },
+  {
+    version: 46,
+    name: 'material_relation_graph',
+    fingerprint: 'schema-v46-20260730-r1',
+    implementationHash: '8b291320ee3e52c0405c266a55a6a1e8344b29c3a08305530b7abc5ec83d8638',
+    up: createMaterialRelationGraphSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

@@ -1,7 +1,7 @@
 import { GraduationCap, History, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, Star, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
 import { useState } from 'react'
-import type { MaterialDetailViewer, MaterialGroup, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
+import type { MaterialDetailViewer, MaterialGroup, MaterialItem, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
 import { materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
 import { MediaResultGrid } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
@@ -11,10 +11,11 @@ import { MaterialSectionRandomPanel } from './materialSectionRandomPanel'
 import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
 import { ReadingWorkspacePanel } from './readingWorkspace'
+import { MaterialRelationsPanel } from './materialRelationsPanel'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 type MaterialSectionRandomPanelProps = ComponentProps<typeof MaterialSectionRandomPanel>
-export type MaterialDetailMode = 'preview' | 'reading' | 'versions' | 'random'
+export type MaterialDetailMode = 'preview' | 'relations' | 'reading' | 'versions' | 'random'
 
 const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
   author: '作者',
@@ -79,6 +80,7 @@ export type MaterialDetailDialogProps = {
   onClose: () => void
   onEdit: () => void
   onStartLearning: () => void
+  onOpenRelatedMaterial: (item: MaterialItem) => void
   onUpdateMeta: (patch: MaterialItemMetaPatch) => void | Promise<void>
   onRetry: () => void | Promise<void>
   onModeChange: (mode: MaterialDetailMode) => void
@@ -122,6 +124,7 @@ export function MaterialDetailDialog({
   onClose,
   onEdit,
   onStartLearning,
+  onOpenRelatedMaterial,
   onUpdateMeta,
   onRetry,
   onModeChange,
@@ -194,6 +197,7 @@ export function MaterialDetailDialog({
               onChange={onModeChange}
               options={[
                 { value: 'preview', label: '预览' },
+                { value: 'relations', label: '关系', title: '查看双向链接和局部知识图谱' },
                 { value: 'reading', label: '阅读', title: '恢复进度、高亮、批注、书签与朗读' },
                 { value: 'versions', label: '版本', title: '查看版本历史' },
                 { value: 'random', label: '随机', title: '按正文标题切分并随机生成' },
@@ -279,6 +283,12 @@ export function MaterialDetailDialog({
             />
           ) : mode === 'reading' ? (
             <ReadingWorkspacePanel item={viewer.item} groups={groups} />
+          ) : mode === 'relations' ? (
+            <MaterialRelationsPanel
+              item={viewer.item}
+              groups={groups}
+              onOpenMaterial={onOpenRelatedMaterial}
+            />
           ) : (
             <div className="material-detail-preview-stack native-dialog-body native-inspector-section-body">
               <MaterialMetaPanel
