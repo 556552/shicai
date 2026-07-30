@@ -117,7 +117,7 @@ import {
 import { TechnicalNoticeContent } from './modules/systemStatusNotice'
 import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } from './modules/generatorEmptyGuide'
 import { GenerationFeedbackPanel, GenerationIntentPanel } from './modules/feedbackPanels'
-import type { LearningConfidence } from './modules/feedbackSystem'
+import type { FeedbackLoop, LearningConfidence } from './modules/feedbackSystem'
 import { useFeedbackSystem } from './modules/useFeedbackSystem'
 import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
 import { WorkspaceTopbar } from './modules/workspaceTopbar'
@@ -4975,6 +4975,8 @@ function App() {
             resultMeta: drawn.meta,
             ruleSnapshot,
           }, { signal: generationController.signal })
+          const savedHistory = saved.data.history.find((entry) => entry.id === saved.historyId)
+          feedback.linkGenerationHistory(currentFeedbackLoopId, saved.historyId, savedHistory?.createdAt)
           applyData(saved.data)
           setResultRows(rows)
           setResultEditMode(false)
@@ -5687,6 +5689,36 @@ function App() {
       const detail = await loadHistoryDetail(entry)
       applyHistoryDetail(entry, detail, true)
       setNotice('已加载历史详情')
+    })
+  }
+  async function openFeedbackHistory(loop: FeedbackLoop) {
+    if (!loop.historyId) return
+    await runAction(async () => {
+      let entry = data?.history.find((item) => item.id === loop.historyId)
+      if (!entry) {
+        const page = await historyBackend.loadHistoryPage({
+          groupId: null,
+          selectedGroupId: null,
+          groupFilter: 'all',
+          searchTerm: '',
+          date: loop.historyCreatedAt?.slice(0, 10) ?? '',
+          favoriteOnly: false,
+          sortMode: 'newest',
+          limit: 300,
+          offset: 0,
+        })
+        entry = page.items.find((item) => item.id === loop.historyId)
+      }
+      setFeedbackCenterOpen(false)
+      if (!entry) {
+        openWorkspaceModule('history')
+        setNotice('原生成历史已删除或不在当前数据中，反馈记录仍会保留')
+        return
+      }
+      const detail = await loadHistoryDetail(entry)
+      applyHistoryDetail(entry, detail, true)
+      setActiveGenerationFeedbackLoopId(loop.id)
+      setNotice('已返回反馈对应的原生成结果')
     })
   }
   async function requestMemoryNotificationPermission() {
@@ -6724,7 +6756,7 @@ function App() {
         feedback={{
           closedToday: feedback.summary.closedToday,
           onOpen: () => setFeedbackCenterOpen(true),
-          pendingCount: feedback.summary.pendingCount,
+          pendingCount: feedback.summary.dueCount,
         }}
         inspectorTriggerRef={inspectorTriggerRef}
         inspectorVisible={inspectorVisible}
@@ -8057,6 +8089,7 @@ function App() {
             onClear={clearFeedbackData}
             onClose={() => setFeedbackCenterOpen(false)}
             onExport={exportFeedbackData}
+            onOpenHistory={openFeedbackHistory}
             onReflect={(loopId, value) => feedback.reflectOnLoop(loopId, value)}
             onSettingsChange={(patch) => feedback.updateSettings(patch)}
             pending={feedback.pending}

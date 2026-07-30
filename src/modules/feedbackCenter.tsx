@@ -2,9 +2,11 @@ import {
   Activity,
   Brain,
   BriefcaseBusiness,
+  CalendarClock,
   CheckCircle2,
   Download,
   HeartPulse,
+  History,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -14,6 +16,7 @@ import {
   GENERATION_ASSESSMENT_DEFINITION,
   REFLECTION_DEFINITION,
   feedbackOptionLabel,
+  isFeedbackLoopDue,
   type FeedbackContext,
   type FeedbackEvent,
   type FeedbackInsight,
@@ -38,6 +41,7 @@ export type FeedbackCenterProps = {
   onClear: () => void
   onClose: () => void
   onExport: () => void
+  onOpenHistory: (loop: FeedbackLoop) => void | Promise<void>
   onReflect: (loopId: string, value: string) => void
   onSettingsChange: (patch: Partial<FeedbackSettings>) => void
   pending: readonly FeedbackLoop[]
@@ -76,6 +80,11 @@ function loopTitle(loop: FeedbackLoop) {
   return typeof source === 'string' && source.trim() ? source : '一次生成结果'
 }
 
+function followUpLabel(loop: FeedbackLoop, now: Date) {
+  if (isFeedbackLoopDue(loop, now)) return loop.assessment ? '现在可以确认真实结果' : '等待评价结果价值'
+  return `计划 ${formatFeedbackTime(loop.followUpAt as string)} 确认`
+}
+
 export function FeedbackCenter({
   events,
   insights,
@@ -84,13 +93,23 @@ export function FeedbackCenter({
   onClear,
   onClose,
   onExport,
+  onOpenHistory,
   onReflect,
   onSettingsChange,
   pending,
   settings,
   summary,
 }: FeedbackCenterProps) {
-  const recentEvents = [...events].reverse().slice(0, 16)
+  const recentEvents = [...events]
+    .reverse()
+    .filter((event) => event.value !== 'history-linked')
+    .slice(0, 16)
+  const now = new Date()
+  const sortedPending = [...pending].sort((left, right) => {
+    const dueDelta = Number(isFeedbackLoopDue(right, now)) - Number(isFeedbackLoopDue(left, now))
+    if (dueDelta) return dueDelta
+    return Date.parse(left.followUpAt ?? left.createdAt) - Date.parse(right.followUpAt ?? right.createdAt)
+  })
 
   return (
     <DialogPortal>
@@ -115,7 +134,8 @@ export function FeedbackCenter({
       >
         <section className="feedback-summary-grid" aria-label="反馈摘要">
           <span><small>今日闭环</small><strong>{summary.closedToday}</strong></span>
-          <span><small>待确认</small><strong>{summary.pendingCount}</strong></span>
+          <span><small>现在待确认</small><strong>{summary.dueCount}</strong></span>
+          <span><small>已安排</small><strong>{summary.scheduledCount}</strong></span>
           <span><small>7 日闭环率</small><strong>{Math.round(summary.closureRate * 100)}%</strong></span>
         </section>
 
@@ -159,28 +179,44 @@ export function FeedbackCenter({
           </header>
           {pending.length ? (
             <div className="feedback-pending-list">
-              {pending.slice(0, 12).map((loop) => (
+              {sortedPending.slice(0, 12).map((loop) => (
                 <article className="feedback-pending-card" key={loop.id}>
                   <span>
                     <strong>{loopTitle(loop)}</strong>
                     <small>{formatFeedbackTime(loop.createdAt)} · {loop.assessment
                       ? feedbackOptionLabel(GENERATION_ASSESSMENT_DEFINITION, loop.assessment.value)
                       : '尚未评价结果'}</small>
+                    <small className="feedback-follow-up-time">
+                      <CalendarClock size={13} />
+                      {followUpLabel(loop, now)}
+                    </small>
                   </span>
-                  <div className="feedback-option-row" role="group" aria-label={`${loopTitle(loop)}的后续结果`}>
-                    {(loop.assessment ? REFLECTION_DEFINITION : GENERATION_ASSESSMENT_DEFINITION).options.map((option) => (
+                  <div className="feedback-pending-actions">
+                    {loop.historyId ? (
                       <NativeButton
-                        className="feedback-option"
-                        data-tone={option.tone ?? 'neutral'}
+                        className="native-action-button"
                         type="button"
-                        key={option.value}
-                        onClick={() => loop.assessment
-                          ? onReflect(loop.id, option.value)
-                          : onAssess(loop.id, option.value)}
+                        onClick={() => void onOpenHistory(loop)}
                       >
-                        {option.label}
+                        <History size={15} />
+                        <span>查看原结果</span>
                       </NativeButton>
-                    ))}
+                    ) : null}
+                    <div className="feedback-option-row" role="group" aria-label={`${loopTitle(loop)}的后续结果`}>
+                      {(loop.assessment ? REFLECTION_DEFINITION : GENERATION_ASSESSMENT_DEFINITION).options.map((option) => (
+                        <NativeButton
+                          className="feedback-option"
+                          data-tone={option.tone ?? 'neutral'}
+                          type="button"
+                          key={option.value}
+                          onClick={() => loop.assessment
+                            ? onReflect(loop.id, option.value)
+                            : onAssess(loop.id, option.value)}
+                        >
+                          {option.label}
+                        </NativeButton>
+                      ))}
+                    </div>
                   </div>
                 </article>
               ))}

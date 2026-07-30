@@ -5,6 +5,8 @@ import {
   feedbackInsights,
   feedbackLoops,
   feedbackSummary,
+  generationFollowUpAt,
+  isFeedbackLoopDue,
   normalizeFeedbackState,
   pendingFeedbackLoops,
   privacySafeSystemNotice,
@@ -68,6 +70,26 @@ describe('feedback system', () => {
     const completed = [...events, event('reflection', 'reflection', 'achieved')]
     expect(pendingFeedbackLoops(completed)).toHaveLength(0)
     expect(feedbackLoops(completed)[0].closedAt).toBe(NOW.toISOString())
+  })
+
+  it('links feedback to history and only marks scheduled follow-ups due at the right time', () => {
+    const followUpAt = generationFollowUpAt('adopted', NOW)
+    const events = [
+      event('intent', 'intent', 'learn'),
+      event('outcome', 'outcome', 'generated'),
+      event('history', 'action', 'history-linked', {
+        meta: { historyCreatedAt: '2026-07-30 16:00:00', historyId: 42 },
+        source: 'system',
+      }),
+      event('assessment', 'assessment', 'adopted', { meta: { followUpAt: followUpAt as string } }),
+    ]
+    const loop = feedbackLoops(events)[0]
+
+    expect(loop.historyId).toBe(42)
+    expect(loop.historyCreatedAt).toBe('2026-07-30 16:00:00')
+    expect(isFeedbackLoopDue(loop, NOW)).toBe(false)
+    expect(feedbackSummary(events, NOW)).toMatchObject({ dueCount: 0, pendingCount: 1, scheduledCount: 1 })
+    expect(isFeedbackLoopDue(loop, new Date('2026-08-03T08:00:00.000Z'))).toBe(true)
   })
 
   it('closes irrelevant and cancelled loops without creating follow-up debt', () => {

@@ -6,6 +6,7 @@ import {
   feedbackInsights,
   feedbackLoops,
   feedbackSummary,
+  generationFollowUpAt,
   normalizeFeedbackState,
   pendingFeedbackLoops,
   privacySafeSystemNotice,
@@ -28,11 +29,29 @@ export function useFeedbackSystem() {
   const [state, setState] = useState(() =>
     readFeedbackState(typeof window === 'undefined' ? undefined : window.localStorage),
   )
+  const [summaryNow, setSummaryNow] = useState(() => new Date())
   const lastSystemNoticeRef = useRef({ message: '', recordedAt: 0 })
 
   useEffect(() => {
     writeFeedbackState(state, typeof window === 'undefined' ? undefined : window.localStorage)
   }, [state])
+
+  useEffect(() => {
+    const current = new Date()
+    const nextMidnight = new Date(current)
+    nextMidnight.setHours(24, 0, 0, 50)
+    const nextFollowUp = pendingFeedbackLoops(state.events)
+      .map((loop) => Date.parse(loop.followUpAt ?? ''))
+      .filter((time) => Number.isFinite(time) && time > current.getTime())
+      .sort((left, right) => left - right)[0]
+    const refreshAt = Math.min(nextMidnight.getTime(), nextFollowUp ?? Number.POSITIVE_INFINITY)
+    // 中文注释：仅在复盘到期或跨日时刷新摘要，不用持续轮询制造后台开销。
+    const timer = window.setTimeout(
+      () => setSummaryNow(new Date()),
+      Math.max(50, refreshAt - current.getTime()),
+    )
+    return () => window.clearTimeout(timer)
+  }, [state.events, summaryNow])
 
   const record = useCallback((event: Omit<FeedbackEvent, 'createdAt' | 'id'>) => {
     setState((current) => appendFeedbackEvent(current, createFeedbackEvent(event)))
@@ -97,14 +116,32 @@ export function useFeedbackSystem() {
   }, [record])
 
   const assessGeneration = useCallback((loopId: string, value: string, reason?: string) => {
+    const followUpAt = generationFollowUpAt(value)
     record({
       context: 'generation',
       label: '评价生成结果',
       loopId,
+      meta: followUpAt ? { followUpAt } : undefined,
       phase: 'assessment',
       reason,
       source: 'explicit',
       value,
+    })
+  }, [record])
+
+  const linkGenerationHistory = useCallback((loopId: string, historyId: number, historyCreatedAt?: string) => {
+    if (!Number.isInteger(historyId) || historyId <= 0) return
+    record({
+      context: 'generation',
+      label: '关联生成历史',
+      loopId,
+      meta: {
+        historyCreatedAt: historyCreatedAt?.trim() || null,
+        historyId,
+      },
+      phase: 'action',
+      source: 'system',
+      value: 'history-linked',
     })
   }, [record])
 
@@ -171,7 +208,7 @@ export function useFeedbackSystem() {
 
   const loops = useMemo(() => feedbackLoops(state.events), [state.events])
   const pending = useMemo(() => pendingFeedbackLoops(state.events), [state.events])
-  const summary = useMemo(() => feedbackSummary(state.events), [state.events])
+  const summary = useMemo(() => feedbackSummary(state.events, summaryNow), [state.events, summaryNow])
   const insights = useMemo(() => feedbackInsights(state.events), [state.events])
 
   return {
@@ -183,6 +220,7 @@ export function useFeedbackSystem() {
     events: state.events,
     exportPayload: () => JSON.stringify({ exportedAt: new Date().toISOString(), ...state }, null, 2),
     insights,
+    linkGenerationHistory,
     loops,
     pending,
     recordCheckIn,

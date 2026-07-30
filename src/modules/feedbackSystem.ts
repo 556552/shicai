@@ -49,6 +49,9 @@ export type FeedbackLoop = {
   closedAt?: string
   context: FeedbackContext
   createdAt: string
+  followUpAt?: string
+  historyCreatedAt?: string
+  historyId?: number
   id: string
   intent?: FeedbackEvent
   outcome?: FeedbackEvent
@@ -58,7 +61,9 @@ export type FeedbackLoop = {
 export type FeedbackSummary = {
   closedToday: number
   closureRate: number
+  dueCount: number
   pendingCount: number
+  scheduledCount: number
   sevenDayCount: number
 }
 
@@ -71,6 +76,11 @@ export type FeedbackInsight = {
 
 export const FEEDBACK_STORAGE_KEY = 'random-token-studio:feedback:v1'
 export const FEEDBACK_EVENT_LIMIT = 800
+export const GENERATION_FOLLOW_UP_DELAY_DAYS: Readonly<Record<string, number>> = Object.freeze({
+  adopted: 3,
+  inspired: 2,
+  later: 1,
+})
 
 export const FEEDBACK_DEFAULT_SETTINGS: FeedbackSettings = Object.freeze({
   captureSystemNotices: true,
@@ -302,6 +312,10 @@ export function appendFeedbackEvent(state: FeedbackState, event: FeedbackEvent, 
   return { ...state, events }
 }
 
+function validDateMeta(value: unknown) {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined
+}
+
 export function feedbackLoops(events: readonly FeedbackEvent[]): FeedbackLoop[] {
   const grouped = new Map<string, FeedbackEvent[]>()
   events.forEach((event) => {
@@ -316,6 +330,8 @@ export function feedbackLoops(events: readonly FeedbackEvent[]): FeedbackLoop[] 
     const outcome = sorted.find((event) => event.phase === 'outcome')
     const assessment = [...sorted].reverse().find((event) => event.phase === 'assessment')
     const reflection = [...sorted].reverse().find((event) => event.phase === 'reflection')
+    const historyLink = [...sorted].reverse().find((event) =>
+      Number.isInteger(event.meta?.historyId) && Number(event.meta?.historyId) > 0)
     const closedAt = reflection?.createdAt
       ?? (assessment?.value === 'irrelevant' ? assessment.createdAt : undefined)
       ?? (outcome?.value === 'cancelled' ? outcome.createdAt : undefined)
@@ -324,6 +340,9 @@ export function feedbackLoops(events: readonly FeedbackEvent[]): FeedbackLoop[] 
       closedAt,
       context: sorted[0]?.context ?? 'system',
       createdAt: sorted[0]?.createdAt ?? new Date(0).toISOString(),
+      followUpAt: validDateMeta(assessment?.meta?.followUpAt),
+      historyCreatedAt: validDateMeta(historyLink?.meta?.historyCreatedAt),
+      historyId: historyLink ? Number(historyLink.meta?.historyId) : undefined,
       id,
       intent,
       outcome,
@@ -340,6 +359,15 @@ export function pendingFeedbackLoops(events: readonly FeedbackEvent[]) {
   })
 }
 
+export function isFeedbackLoopDue(loop: FeedbackLoop, now = new Date()) {
+  return !loop.followUpAt || Date.parse(loop.followUpAt) <= now.getTime()
+}
+
+export function generationFollowUpAt(value: string, now = new Date()) {
+  const delayDays = GENERATION_FOLLOW_UP_DELAY_DAYS[value]
+  return delayDays === undefined ? undefined : new Date(now.getTime() + delayDays * DAY_MS).toISOString()
+}
+
 function sameLocalDay(left: Date, right: Date) {
   return left.getFullYear() === right.getFullYear()
     && left.getMonth() === right.getMonth()
@@ -348,13 +376,17 @@ function sameLocalDay(left: Date, right: Date) {
 
 export function feedbackSummary(events: readonly FeedbackEvent[], now = new Date()): FeedbackSummary {
   const loops = feedbackLoops(events)
+  const pending = pendingFeedbackLoops(events)
+  const dueCount = pending.filter((loop) => isFeedbackLoopDue(loop, now)).length
   const sevenDayStart = now.getTime() - 7 * DAY_MS
   const recent = loops.filter((loop) => Date.parse(loop.createdAt) >= sevenDayStart)
   const recentClosed = recent.filter((loop) => loop.closedAt)
   return {
     closedToday: loops.filter((loop) => loop.closedAt && sameLocalDay(new Date(loop.closedAt), now)).length,
     closureRate: recent.length ? recentClosed.length / recent.length : 0,
-    pendingCount: pendingFeedbackLoops(events).length,
+    dueCount,
+    pendingCount: pending.length,
+    scheduledCount: pending.length - dueCount,
     sevenDayCount: recent.length,
   }
 }
