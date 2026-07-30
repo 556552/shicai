@@ -15,6 +15,7 @@ export const RETRYABLE_COMMAND_NAMES = [
   'load_history_detail',
   'load_history_result',
   'global_search',
+  'get_reading_workspace',
   'load_material_page',
   'list_smart_views',
   'load_smart_view_items',

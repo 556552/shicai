@@ -10,6 +10,7 @@ const SMART_VIEW_FIELDS = new Set([
   'ocr_review',
   'favorite',
   'reviewed',
+  'reading_status',
   'source',
   'item_type',
 ])
@@ -22,6 +23,7 @@ const SMART_VIEW_OPERATORS = {
   ocr_review: new Set(['is']),
   favorite: new Set(['is']),
   reviewed: new Set(['is']),
+  reading_status: new Set(['is']),
   source: new Set(['contains']),
   item_type: new Set(['in']),
 }
@@ -55,6 +57,8 @@ export function normalizeSmartViewRule(value) {
           conditionValue = smartViewStringList(conditionValue)
         } else if (['ocr_review', 'favorite', 'reviewed'].includes(field)) {
           conditionValue = conditionValue !== false
+        } else if (field === 'reading_status') {
+          conditionValue = ['unread', 'reading', 'read'].includes(item.value) ? item.value : 'unread'
         } else {
           conditionValue = smartViewText(conditionValue).toLowerCase()
         }
@@ -145,6 +149,17 @@ function smartViewConditionSql(condition) {
   if (field === 'reviewed') {
     const sql = reviewedConditionSql()
     return { sql: value === false ? `NOT ${sql}` : sql, params: [] }
+  }
+  if (field === 'reading_status') {
+    const status = ['unread', 'reading', 'read'].includes(value) ? value : 'unread'
+    return {
+      sql: `COALESCE((
+        SELECT reading_state.status
+        FROM material_reading_states reading_state
+        WHERE reading_state.item_id = i.id
+      ), 'unread') = ?`,
+      params: [status],
+    }
   }
   if (field === 'source') {
     return {

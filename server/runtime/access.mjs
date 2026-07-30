@@ -52,6 +52,7 @@ const READ_COMMANDS = new Set([
   'load_material_versions',
   'load_items_for_groups',
   'get_material_detail',
+  'get_reading_workspace',
   'get_web_push_config',
   'check_import_capacity',
   'list_import_sessions',

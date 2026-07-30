@@ -44,6 +44,13 @@ test('rejects incompatible operators and empty condition values at the command b
     }),
     /不能为空/,
   )
+  assert.throws(
+    () => SMART_VIEW_COMMAND_PAYLOAD_SCHEMAS.save_smart_view({
+      name: '无效阅读状态',
+      rule: { conditions: [{ field: 'reading_status', operator: 'is', value: 'paused' }] },
+    }),
+    /阅读状态/,
+  )
 })
 
 test('builds one parameterized query for activity, tags, OCR and review state', () => {
@@ -96,6 +103,7 @@ test('executes the same dynamic collection query on SQLite with live activity da
     await conn.query('CREATE TABLE item_tags (target_type TEXT, item_id INTEGER, tag_id INTEGER)')
     await conn.query('CREATE TABLE memory_plans (history_id INTEGER, enabled INTEGER, review_count INTEGER)')
     await conn.query('CREATE TABLE material_assets (id INTEGER PRIMARY KEY, item_id INTEGER)')
+    await conn.query('CREATE TABLE material_reading_states (item_id INTEGER PRIMARY KEY, status TEXT)')
     await conn.query(`CREATE TABLE smart_views (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
       name VARCHAR(120) NOT NULL,
@@ -116,6 +124,13 @@ test('executes the same dynamic collection query on SQLite with live activity da
     await conn.query(`INSERT INTO random_item_stats
       (item_id, hit_count, miss_rounds, last_hit_at, last_hit_history_id)
       VALUES (1, 2, 12, '2026-05-20 00:00:00', 10)`)
+    await conn.query("INSERT INTO material_reading_states (item_id, status) VALUES (1, 'read')")
+    const readingResult = await previewSmartView(conn, {
+      match: 'all',
+      conditions: [{ field: 'reading_status', operator: 'is', value: 'read' }],
+    })
+    assert.equal(readingResult.total, 1)
+    assert.equal(readingResult.samples[0]?.title, '旧素材')
     const result = await previewSmartView(conn, {
       match: 'all',
       conditions: [

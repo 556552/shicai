@@ -71,6 +71,14 @@ import type {
   ReleasePolicy,
   ReleasePreflightResult,
 } from './releaseCenterTypes'
+import type {
+  ReadingAnnotation,
+  ReadingAnnotationDraft,
+  ReadingInsightsResult,
+  ReadingState,
+  ReadingStatus,
+  ReadingWorkspace,
+} from './reading'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
 
@@ -564,6 +572,42 @@ export function useSmartViewBackend() {
       callBackend<SmartView>('save_smart_view', draft),
     deleteSmartView: (id: number) =>
       callBackend<{ deletedCount: number; message: string }>('delete_smart_view', { id }),
+  }), [])
+}
+
+export function useReadingBackend() {
+  return useMemo(() => ({
+    getWorkspace: (itemId: number) =>
+      callBackend<ReadingWorkspace>('get_reading_workspace', { itemId }),
+    saveProgress: (
+      itemId: number,
+      progress: number,
+      positionOffset: number,
+      positionLabel: string,
+      status?: ReadingStatus,
+    ) => callBackend<{ state: ReadingState }>('save_reading_progress', {
+      itemId,
+      progress,
+      positionOffset,
+      positionLabel,
+      ...(status ? { status } : {}),
+    }),
+    saveAnnotation: (itemId: number, draft: ReadingAnnotationDraft) =>
+      callBackend<{ annotation: ReadingAnnotation }>('save_reading_annotation', { itemId, ...draft }),
+    deleteAnnotation: (itemId: number, id: number) =>
+      callBackend<{ deletedCount: number; message: string }>('delete_reading_annotation', { itemId, id }),
+    generateInsights: (itemId: number, force = false) =>
+      callBackend<ReadingInsightsResult>('generate_reading_insights', { itemId, force }),
+    createMaterial: (annotationId: number, targetGroupId: number | null) =>
+      callBackend<{ itemId: number; created: boolean; message: string }>(
+        'create_material_from_reading_annotation',
+        { annotationId, targetGroupId },
+      ),
+    createMemoryCard: (annotationId: number) =>
+      callBackend<{ historyId: number; created: boolean; message: string }>(
+        'create_memory_card_from_reading_annotation',
+        { annotationId },
+      ),
   }), [])
 }
 

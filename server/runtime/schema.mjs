@@ -1929,6 +1929,56 @@ async function addFullObjectVersionMetadataCompatibility(conn) {
   await optionalQuery('ALTER TABLE data_versions ADD KEY idx_data_versions_key (target_type, target_key, created_at)')
 }
 
+// 中文注释：阅读状态与标注独立于素材正文，既能跨设备恢复位置，也不会让频繁进度写入制造素材版本。
+async function createMaterialReadingSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_reading_states (
+      item_id BIGINT UNSIGNED NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'unread',
+      progress DOUBLE NOT NULL DEFAULT 0,
+      position_offset BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      position_label VARCHAR(200) NULL,
+      summary LONGTEXT NULL,
+      review_questions_json LONGTEXT NULL,
+      insights_hash CHAR(64) NULL,
+      last_read_at TIMESTAMP NULL,
+      completed_at TIMESTAMP NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (item_id),
+      KEY idx_material_reading_status (status, last_read_at, item_id),
+      CONSTRAINT fk_material_reading_item
+        FOREIGN KEY (item_id)
+        REFERENCES material_items(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_reading_annotations (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      item_id BIGINT UNSIGNED NOT NULL,
+      annotation_type VARCHAR(20) NOT NULL,
+      start_offset BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      end_offset BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      excerpt LONGTEXT NULL,
+      note TEXT NULL,
+      color VARCHAR(20) NULL,
+      created_material_item_id BIGINT UNSIGNED NULL,
+      created_history_id BIGINT UNSIGNED NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_reading_annotations_item (item_id, start_offset, id),
+      KEY idx_reading_annotations_material (created_material_item_id),
+      KEY idx_reading_annotations_history (created_history_id),
+      CONSTRAINT fk_reading_annotation_item
+        FOREIGN KEY (item_id)
+        REFERENCES material_items(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -2217,6 +2267,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     up: addFullObjectVersionMetadata,
     compatibilityHash: 'de6e82f8dd76c9ea3e2d83076e0ca1b79498fc16e4c74d2987ef466c714f4af5',
     compatibilityUp: addFullObjectVersionMetadataCompatibility,
+  },
+  {
+    version: 41,
+    name: 'material_reading_workspace',
+    fingerprint: 'schema-v41-20260730-r1',
+    implementationHash: '55cb8c31933efa5cd2e2e8edaca6977c1552f4cae17579779af23bd8f3920ef6',
+    up: createMaterialReadingSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

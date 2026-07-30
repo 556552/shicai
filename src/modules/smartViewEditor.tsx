@@ -200,6 +200,16 @@ export function SmartViewSourcePanel({
                   <option value="true">是</option>
                   <option value="false">否</option>
                 </NativeMenu>
+              ) : condition.field === 'reading_status' ? (
+                <NativeMenu
+                  value={String(condition.value || 'unread')}
+                  aria-label={`条件 ${index + 1} 阅读状态`}
+                  onChange={(event) => updateCondition(index, { ...condition, value: event.target.value })}
+                >
+                  <option value="unread">未读</option>
+                  <option value="reading">阅读中</option>
+                  <option value="read">已读</option>
+                </NativeMenu>
               ) : condition.operator === 'never' ? <span className="smart-view-no-value">无需填写</span> : (
                 <NativeTextField
                   value={conditionValueText(condition)}

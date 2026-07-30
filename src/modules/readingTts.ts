@@ -1,0 +1,199 @@
+import { useSyncExternalStore } from 'react'
+
+export type ReadingTtsStatus = 'idle' | 'playing' | 'paused'
+
+export type ReadingTtsSnapshot = {
+  status: ReadingTtsStatus
+  itemId: number | null
+  currentOffset: number
+  rate: number
+  voiceUri: string
+  supported: boolean
+}
+
+const MAX_UTTERANCE_CHARS = 900
+const MIN_UTTERANCE_CHARS = 260
+const listeners = new Set<() => void>()
+let snapshot: ReadingTtsSnapshot = {
+  status: 'idle',
+  itemId: null,
+  currentOffset: 0,
+  rate: 1,
+  voiceUri: '',
+  supported: typeof window !== 'undefined' && 'speechSynthesis' in window,
+}
+let activeText = ''
+let activeTitle = ''
+let activeToken = 0
+let segmentStart = 0
+
+export function useReadingTts() {
+  return useSyncExternalStore(subscribeReadingTts, readingTtsSnapshot, readingTtsSnapshot)
+}
+
+export function readingTtsSnapshot() {
+  return snapshot
+}
+
+export function readingSpeechVoices() {
+  if (!snapshot.supported) return []
+  return window.speechSynthesis.getVoices()
+}
+
+export function playReadingText(options: {
+  itemId: number
+  text: string
+  title?: string | null
+  startOffset?: number
+  rate?: number
+  voiceUri?: string
+}) {
+  if (!snapshot.supported || !`${options.text ?? ''}`.trim()) return false
+  activeText = speechFriendlyText(options.text)
+  activeTitle = `${options.title ?? '阅读朗读'}`.trim() || '阅读朗读'
+  activeToken += 1
+  window.speechSynthesis.cancel()
+  updateSnapshot({
+    itemId: options.itemId,
+    currentOffset: boundedOffset(options.startOffset ?? 0, activeText.length),
+    rate: boundedRate(options.rate ?? snapshot.rate),
+    voiceUri: `${options.voiceUri ?? snapshot.voiceUri}`,
+    status: 'playing',
+  })
+  updateMediaSession()
+  speakNextSegment(activeToken)
+  return true
+}
+
+export function pauseReadingText() {
+  if (!snapshot.supported || snapshot.status !== 'playing') return
+  window.speechSynthesis.pause()
+  updateSnapshot({ status: 'paused' })
+  updateMediaSession()
+}
+
+export function resumeReadingText() {
+  if (!snapshot.supported || snapshot.status !== 'paused') return
+  window.speechSynthesis.resume()
+  updateSnapshot({ status: 'playing' })
+  updateMediaSession()
+}
+
+export function stopReadingText() {
+  activeToken += 1
+  if (snapshot.supported) window.speechSynthesis.cancel()
+  activeText = ''
+  updateSnapshot({ status: 'idle', itemId: null, currentOffset: 0 })
+  updateMediaSession()
+}
+
+export function seekReadingText(offset: number) {
+  if (!snapshot.supported || !activeText) return
+  const wasPaused = snapshot.status === 'paused'
+  activeToken += 1
+  window.speechSynthesis.cancel()
+  updateSnapshot({ currentOffset: boundedOffset(offset, activeText.length), status: 'playing' })
+  speakNextSegment(activeToken)
+  if (wasPaused) window.setTimeout(pauseReadingText, 0)
+}
+
+export function configureReadingVoice(rate: number, voiceUri: string) {
+  updateSnapshot({ rate: boundedRate(rate), voiceUri: `${voiceUri ?? ''}` })
+  if (snapshot.itemId && activeText && snapshot.status !== 'idle') seekReadingText(snapshot.currentOffset)
+}
+
+function speakNextSegment(token: number) {
+  if (token !== activeToken || !activeText || snapshot.currentOffset >= activeText.length) {
+    stopReadingText()
+    return
+  }
+  const range = nextSpeechRange(activeText, snapshot.currentOffset)
+  segmentStart = range.start
+  const utterance = new SpeechSynthesisUtterance(activeText.slice(range.start, range.end))
+  utterance.rate = snapshot.rate
+  utterance.lang = document.documentElement.lang || navigator.language || 'zh-CN'
+  const voice = preferredVoice(snapshot.voiceUri)
+  if (voice) utterance.voice = voice
+  utterance.onboundary = (event) => {
+    if (token !== activeToken) return
+    updateSnapshot({ currentOffset: Math.min(activeText.length, segmentStart + Math.max(0, event.charIndex)) })
+  }
+  utterance.onend = () => {
+    if (token !== activeToken) return
+    updateSnapshot({ currentOffset: range.end })
+    speakNextSegment(token)
+  }
+  utterance.onerror = (event) => {
+    if (token !== activeToken || event.error === 'canceled' || event.error === 'interrupted') return
+    stopReadingText()
+  }
+  window.speechSynthesis.speak(utterance)
+}
+
+function preferredVoice(voiceUri: string) {
+  const voices = readingSpeechVoices()
+  if (voiceUri) {
+    const configured = voices.find((voice) => voice.voiceURI === voiceUri)
+    if (configured) return configured
+  }
+  const language = (document.documentElement.lang || navigator.language || 'zh-CN').toLowerCase()
+  return voices.find((voice) => voice.lang.toLowerCase() === language)
+    ?? voices.find((voice) => voice.lang.toLowerCase().startsWith(language.split('-')[0]))
+    ?? voices.find((voice) => voice.default)
+    ?? voices[0]
+}
+
+function nextSpeechRange(text: string, offset: number) {
+  const start = boundedOffset(offset, text.length)
+  const maximumEnd = Math.min(text.length, start + MAX_UTTERANCE_CHARS)
+  if (maximumEnd === text.length) return { start, end: maximumEnd }
+  const candidate = text.slice(start + MIN_UTTERANCE_CHARS, maximumEnd)
+  const boundary = Math.max(
+    candidate.lastIndexOf('。'),
+    candidate.lastIndexOf('！'),
+    candidate.lastIndexOf('？'),
+    candidate.lastIndexOf('\n'),
+    candidate.lastIndexOf('. '),
+  )
+  return { start, end: boundary >= 0 ? start + MIN_UTTERANCE_CHARS + boundary + 1 : maximumEnd }
+}
+
+// 中文注释：仅把 Markdown 控制符替换为空格并保持字符串长度，TTS 位置仍可映射回原文。
+function speechFriendlyText(value: string) {
+  return `${value ?? ''}`.replace(/[*_#>`~|]/g, ' ')
+}
+
+function boundedOffset(value: number, length: number) {
+  return Math.min(length, Math.max(0, Math.floor(Number(value) || 0)))
+}
+
+function boundedRate(value: number) {
+  return Math.min(2, Math.max(0.5, Number(value) || 1))
+}
+
+function updateSnapshot(patch: Partial<ReadingTtsSnapshot>) {
+  snapshot = { ...snapshot, ...patch }
+  listeners.forEach((listener) => listener())
+}
+
+function subscribeReadingTts(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+function updateMediaSession() {
+  if (!('mediaSession' in navigator)) return
+  try {
+    navigator.mediaSession.metadata = activeText
+      ? new MediaMetadata({ title: activeTitle, artist: '蓍蔡阅读', album: '文档朗读' })
+      : null
+    navigator.mediaSession.playbackState = snapshot.status === 'idle' ? 'none' : snapshot.status
+    navigator.mediaSession.setActionHandler('play', resumeReadingText)
+    navigator.mediaSession.setActionHandler('pause', pauseReadingText)
+    navigator.mediaSession.setActionHandler('stop', stopReadingText)
+    navigator.mediaSession.setActionHandler('seekbackward', () => seekReadingText(snapshot.currentOffset - 300))
+    navigator.mediaSession.setActionHandler('seekforward', () => seekReadingText(snapshot.currentOffset + 300))
+  } catch {
+    // 某些 WebView 只暴露部分 Media Session 能力，朗读本身仍可继续。
+  }
+}

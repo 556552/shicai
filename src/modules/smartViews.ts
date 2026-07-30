@@ -8,6 +8,7 @@ export type SmartViewField =
   | 'ocr_review'
   | 'favorite'
   | 'reviewed'
+  | 'reading_status'
   | 'source'
   | 'item_type'
 export type SmartViewOperator =
@@ -81,6 +82,7 @@ export const SMART_VIEW_FIELD_OPTIONS: Array<{ value: SmartViewField; label: str
   { value: 'ocr_review', label: 'OCR 校对' },
   { value: 'favorite', label: '收藏状态' },
   { value: 'reviewed', label: '复习状态' },
+  { value: 'reading_status', label: '阅读状态' },
   { value: 'source', label: '文件或网址来源' },
   { value: 'item_type', label: '素材类型' },
 ]
@@ -114,6 +116,7 @@ const OPERATOR_OPTIONS: Record<SmartViewField, Array<{ value: SmartViewOperator;
   ocr_review: [{ value: 'is', label: '状态为' }],
   favorite: [{ value: 'is', label: '状态为' }],
   reviewed: [{ value: 'is', label: '状态为' }],
+  reading_status: [{ value: 'is', label: '状态为' }],
   source: [{ value: 'contains', label: '包含' }],
   item_type: [{ value: 'in', label: '类型属于' }],
 }
@@ -132,6 +135,7 @@ export function defaultSmartViewCondition(field: SmartViewField = 'created_at'):
     ocr_review: true,
     favorite: true,
     reviewed: false,
+    reading_status: 'unread',
     source: '',
     item_type: ['text'],
   }
@@ -147,6 +151,21 @@ export function emptySmartViewDraft(): SmartViewDraft {
 }
 
 export const SMART_VIEW_RECIPES: Array<{ name: string; description: string; rule: SmartViewRule }> = [
+  {
+    name: '待读长文',
+    description: '自动包含尚未开始阅读的长文素材',
+    rule: { version: 1, match: 'all', groupIds: [], conditions: [{ field: 'reading_status', operator: 'is', value: 'unread' }] },
+  },
+  {
+    name: '继续阅读',
+    description: '自动包含已有阅读进度但尚未完成的素材',
+    rule: { version: 1, match: 'all', groupIds: [], conditions: [{ field: 'reading_status', operator: 'is', value: 'reading' }] },
+  },
+  {
+    name: '已读资料',
+    description: '自动包含已经完成阅读的素材',
+    rule: { version: 1, match: 'all', groupIds: [], conditions: [{ field: 'reading_status', operator: 'is', value: 'read' }] },
+  },
   {
     name: '最近七天加入',
     description: '自动包含最近 7 天新增的可用素材',

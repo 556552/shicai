@@ -8131,6 +8131,7 @@ function App() {
             onToggleExpanded={toggleMaterialDetailExpanded}
             onOpenImage={openImageViewer}
             fieldSchema={data?.groups.find((group) => group.id === materialDetailViewer.item.groupId)?.fieldSchema ?? { version: 1, fields: [] }}
+            groups={data?.groups ?? []}
         />
       ) : null}
 

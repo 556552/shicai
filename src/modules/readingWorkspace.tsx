@@ -1,0 +1,656 @@
+import {
+  Bookmark,
+  Brain,
+  Highlighter,
+  LoaderCircle,
+  MessageSquareText,
+  Pause,
+  Play,
+  RefreshCw,
+  Square,
+  Trash2,
+  Volume2,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { NativeButton, NativeMenu, NativeSegmentedControl, NativeTextArea } from '../ui/native'
+import type { MaterialGroup, MaterialItem } from './appSupport'
+import { useReadingBackend } from './backendHooks'
+import type { ReadingAnnotation, ReadingAnnotationType, ReadingStatus, ReadingWorkspace } from './reading'
+import {
+  configureReadingVoice,
+  pauseReadingText,
+  playReadingText,
+  readingSpeechVoices,
+  resumeReadingText,
+  stopReadingText,
+  useReadingTts,
+} from './readingTts'
+import './readingWorkspace.css'
+
+type ReadingWorkspacePanelProps = {
+  item: Pick<MaterialItem, 'id' | 'groupId' | 'title' | 'value'>
+  groups: Array<Pick<MaterialGroup, 'id' | 'name'>>
+}
+
+type SelectedTextRange = {
+  startOffset: number
+  endOffset: number
+  excerpt: string
+}
+
+const DEFAULT_HIGHLIGHT_COLOR = '#ffe58f'
+const PROGRESS_SAVE_DELAY_MS = 650
+
+export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelProps) {
+  const backend = useReadingBackend()
+  const tts = useReadingTts()
+  const readerRef = useRef<HTMLDivElement | null>(null)
+  const progressTimerRef = useRef<number | null>(null)
+  const latestProgressRef = useRef({ progress: 0, positionOffset: 0, positionLabel: '' })
+  const restoredItemRef = useRef<number | null>(null)
+  const generatedItemRef = useRef<number | null>(null)
+  const [workspace, setWorkspace] = useState<ReadingWorkspace | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [working, setWorking] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [selection, setSelection] = useState<SelectedTextRange | null>(null)
+  const [noteDraft, setNoteDraft] = useState('')
+  const [highlightColor, setHighlightColor] = useState(DEFAULT_HIGHLIGHT_COLOR)
+  const [editingAnnotation, setEditingAnnotation] = useState<ReadingAnnotation | null>(null)
+  const [targetGroupId, setTargetGroupId] = useState(item.groupId)
+  const [speechRate, setSpeechRate] = useState(tts.rate)
+  const [voiceUri, setVoiceUri] = useState(tts.voiceUri)
+  const [voices, setVoices] = useState(() => readingSpeechVoices())
+
+  const loadWorkspace = useCallback(async () => {
+    try {
+      const loaded = await backend.getWorkspace(item.id)
+      setError('')
+      setSelection(null)
+      setEditingAnnotation(null)
+      setTargetGroupId(item.groupId)
+      setWorkspace(loaded)
+      latestProgressRef.current = {
+        progress: loaded.state.progress,
+        positionOffset: loaded.state.positionOffset,
+        positionLabel: loaded.state.positionLabel,
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setLoading(false)
+    }
+  }, [backend, item.groupId, item.id])
+
+  useEffect(() => {
+    let cancelled = false
+    restoredItemRef.current = null
+    generatedItemRef.current = null
+    backend.getWorkspace(item.id)
+      .then((loaded) => {
+        if (cancelled) return
+        setError('')
+        setSelection(null)
+        setEditingAnnotation(null)
+        setTargetGroupId(item.groupId)
+        setWorkspace(loaded)
+        latestProgressRef.current = {
+          progress: loaded.state.progress,
+          positionOffset: loaded.state.positionOffset,
+          positionLabel: loaded.state.positionLabel,
+        }
+        setLoading(false)
+      })
+      .catch((reason) => {
+        if (cancelled) return
+        setError(reason instanceof Error ? reason.message : String(reason))
+        setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [backend, item.groupId, item.id])
+
+  useEffect(() => {
+    const synth = window.speechSynthesis
+    const refreshVoices = () => setVoices(readingSpeechVoices())
+    refreshVoices()
+    synth.addEventListener?.('voiceschanged', refreshVoices)
+    return () => synth.removeEventListener?.('voiceschanged', refreshVoices)
+  }, [])
+
+  useEffect(() => {
+    if (!workspace || restoredItemRef.current === item.id) return
+    restoredItemRef.current = item.id
+    window.requestAnimationFrame(() => {
+      const reader = readerRef.current
+      if (!reader) return
+      const ratio = item.value.length
+        ? Math.max(0, Math.min(1, workspace.state.positionOffset / item.value.length))
+        : 0
+      reader.scrollTop = ratio * Math.max(0, reader.scrollHeight - reader.clientHeight)
+    })
+  }, [item.id, item.value.length, workspace])
+
+  useEffect(() => {
+    if (!workspace || generatedItemRef.current === item.id) return
+    if (!workspace.insightsStale || item.value.trim().length < 80) return
+    generatedItemRef.current = item.id
+    void backend.generateInsights(item.id, false)
+      .then((insights) => setWorkspace((current) => current ? {
+        ...current,
+        insightsStale: false,
+        state: {
+          ...current.state,
+          summary: insights.summary,
+          reviewQuestions: insights.reviewQuestions,
+        },
+      } : current))
+      .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
+  }, [backend, item.id, item.value, workspace])
+
+  useEffect(() => {
+    if (tts.itemId !== item.id || tts.status === 'idle') return
+    const previousOffset = latestProgressRef.current.positionOffset
+    if (Math.abs(tts.currentOffset - previousOffset) < 180) return
+    const progress = item.value.length ? tts.currentOffset / item.value.length : 0
+    const positionLabel = `朗读至 ${Math.round(progress * 100)}%`
+    latestProgressRef.current = { progress, positionOffset: tts.currentOffset, positionLabel }
+    window.requestAnimationFrame(() => setWorkspace((current) => current ? {
+        ...current,
+        state: {
+          ...current.state,
+          progress,
+          positionOffset: tts.currentOffset,
+          positionLabel,
+          status: progress >= 0.98 ? 'read' : 'reading',
+        },
+      } : current))
+    if (progressTimerRef.current !== null) window.clearTimeout(progressTimerRef.current)
+    progressTimerRef.current = window.setTimeout(() => {
+      progressTimerRef.current = null
+      void backend.saveProgress(item.id, progress, tts.currentOffset, positionLabel)
+    }, PROGRESS_SAVE_DELAY_MS)
+  }, [backend, item.id, item.value.length, tts.currentOffset, tts.itemId, tts.status])
+
+  useEffect(() => () => {
+    if (progressTimerRef.current !== null) {
+      window.clearTimeout(progressTimerRef.current)
+      progressTimerRef.current = null
+      const latest = latestProgressRef.current
+      void backend.saveProgress(item.id, latest.progress, latest.positionOffset, latest.positionLabel)
+    }
+  }, [backend, item.id])
+
+  const textSegments = useMemo(
+    () => annotatedTextSegments(item.value, workspace?.annotations ?? []),
+    [item.value, workspace?.annotations],
+  )
+
+  function runAction(action: () => Promise<void>) {
+    setWorking(true)
+    setError('')
+    setNotice('')
+    void action()
+      .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
+      .finally(() => setWorking(false))
+  }
+
+  function scheduleProgressSave(progressValue: number, positionOffset: number, positionLabel: string) {
+    const progress = Math.max(0, Math.min(1, progressValue))
+    latestProgressRef.current = { progress, positionOffset, positionLabel }
+    setWorkspace((current) => current ? {
+      ...current,
+      state: {
+        ...current.state,
+        progress,
+        positionOffset,
+        positionLabel,
+        status: progress >= 0.98 ? 'read' : progress > 0 ? 'reading' : current.state.status,
+      },
+    } : current)
+    if (progressTimerRef.current !== null) window.clearTimeout(progressTimerRef.current)
+    progressTimerRef.current = window.setTimeout(() => {
+      progressTimerRef.current = null
+      void backend.saveProgress(item.id, progress, positionOffset, positionLabel)
+        .then(({ state }) => setWorkspace((current) => current ? { ...current, state } : current))
+        .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
+    }, PROGRESS_SAVE_DELAY_MS)
+  }
+
+  function handleReaderScroll() {
+    const reader = readerRef.current
+    if (!reader || restoredItemRef.current !== item.id) return
+    const maximum = Math.max(1, reader.scrollHeight - reader.clientHeight)
+    const progress = Math.max(0, Math.min(1, reader.scrollTop / maximum))
+    const positionOffset = Math.round(progress * item.value.length)
+    scheduleProgressSave(progress, positionOffset, `正文 ${Math.round(progress * 100)}%`)
+  }
+
+  function captureSelection() {
+    const reader = readerRef.current
+    const next = reader ? selectedTextRange(reader) : null
+    if (next) {
+      setSelection(next)
+      setEditingAnnotation(null)
+      setNoteDraft('')
+    }
+  }
+
+  function saveSelection(annotationType: ReadingAnnotationType) {
+    if (!selection) {
+      setError('请先在正文中选择内容')
+      return
+    }
+    if (annotationType === 'note' && !noteDraft.trim()) {
+      setError('请输入批注内容')
+      return
+    }
+    runAction(async () => {
+      const { annotation } = await backend.saveAnnotation(item.id, {
+        annotationType,
+        startOffset: selection.startOffset,
+        endOffset: selection.endOffset,
+        note: annotationType === 'note' ? noteDraft : '',
+        color: highlightColor,
+      })
+      setWorkspace((current) => current ? {
+        ...current,
+        annotations: [...current.annotations, annotation].sort(annotationOrder),
+      } : current)
+      window.getSelection()?.removeAllRanges()
+      setSelection(null)
+      setNoteDraft('')
+      setNotice(annotationType === 'note' ? '批注已保存' : '高亮已保存')
+    })
+  }
+
+  function saveBookmark() {
+    const positionOffset = latestProgressRef.current.positionOffset
+    runAction(async () => {
+      const { annotation } = await backend.saveAnnotation(item.id, {
+        annotationType: 'bookmark',
+        startOffset: positionOffset,
+        endOffset: positionOffset,
+        note: noteDraft,
+        color: '',
+      })
+      setWorkspace((current) => current ? {
+        ...current,
+        annotations: [...current.annotations, annotation].sort(annotationOrder),
+      } : current)
+      setNoteDraft('')
+      setNotice('书签已保存')
+    })
+  }
+
+  function updateAnnotation() {
+    if (!editingAnnotation) return
+    runAction(async () => {
+      const { annotation } = await backend.saveAnnotation(item.id, {
+        id: editingAnnotation.id,
+        annotationType: editingAnnotation.annotationType,
+        startOffset: editingAnnotation.startOffset,
+        endOffset: editingAnnotation.endOffset,
+        note: noteDraft,
+        color: editingAnnotation.color || highlightColor,
+      })
+      setWorkspace((current) => current ? {
+        ...current,
+        annotations: current.annotations.map((entry) => entry.id === annotation.id ? annotation : entry),
+      } : current)
+      setEditingAnnotation(null)
+      setNoteDraft('')
+      setNotice('标注已更新')
+    })
+  }
+
+  function deleteAnnotation(annotation: ReadingAnnotation) {
+    runAction(async () => {
+      const result = await backend.deleteAnnotation(item.id, annotation.id)
+      setWorkspace((current) => current ? {
+        ...current,
+        annotations: current.annotations.filter((entry) => entry.id !== annotation.id),
+      } : current)
+      if (editingAnnotation?.id === annotation.id) setEditingAnnotation(null)
+      setNotice(result.message)
+    })
+  }
+
+  function createMaterial(annotation: ReadingAnnotation) {
+    runAction(async () => {
+      const result = await backend.createMaterial(annotation.id, targetGroupId)
+      setWorkspace((current) => current ? {
+        ...current,
+        annotations: current.annotations.map((entry) => entry.id === annotation.id
+          ? { ...entry, createdMaterialItemId: result.itemId }
+          : entry),
+      } : current)
+      setNotice(result.message)
+    })
+  }
+
+  function createMemoryCard(annotation: ReadingAnnotation) {
+    runAction(async () => {
+      const result = await backend.createMemoryCard(annotation.id)
+      setWorkspace((current) => current ? {
+        ...current,
+        annotations: current.annotations.map((entry) => entry.id === annotation.id
+          ? { ...entry, createdHistoryId: result.historyId }
+          : entry),
+      } : current)
+      setNotice(result.message)
+    })
+  }
+
+  function changeStatus(status: ReadingStatus) {
+    const progress = status === 'unread' ? 0 : status === 'read' ? 1 : Math.max(0.001, latestProgressRef.current.progress)
+    const positionOffset = status === 'unread' ? 0 : status === 'read' ? item.value.length : latestProgressRef.current.positionOffset
+    runAction(async () => {
+      const { state } = await backend.saveProgress(item.id, progress, positionOffset, `正文 ${Math.round(progress * 100)}%`, status)
+      setWorkspace((current) => current ? { ...current, state } : current)
+      latestProgressRef.current = {
+        progress: state.progress,
+        positionOffset: state.positionOffset,
+        positionLabel: state.positionLabel,
+      }
+      if (status === 'unread') scrollToReadingOffset(0)
+      setNotice(`已标记为${readingStatusLabel(status)}`)
+    })
+  }
+
+  async function generateInsights(force: boolean) {
+    try {
+      const insights = await backend.generateInsights(item.id, force)
+      setWorkspace((current) => current ? {
+        ...current,
+        insightsStale: false,
+        state: {
+          ...current.state,
+          summary: insights.summary,
+          reviewQuestions: insights.reviewQuestions,
+        },
+      } : current)
+      if (force) setNotice('摘要与复习问题已重新生成')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    }
+  }
+
+  function startOrResumeSpeech() {
+    if (tts.itemId === item.id && tts.status === 'paused') {
+      resumeReadingText()
+      return
+    }
+    playReadingText({
+      itemId: item.id,
+      text: item.value,
+      title: item.title,
+      startOffset: workspace?.state.positionOffset ?? 0,
+      rate: speechRate,
+      voiceUri,
+    })
+  }
+
+  function updateSpeechConfig(nextRate: number, nextVoiceUri: string) {
+    setSpeechRate(nextRate)
+    setVoiceUri(nextVoiceUri)
+    configureReadingVoice(nextRate, nextVoiceUri)
+  }
+
+  function scrollToReadingOffset(offset: number) {
+    const reader = readerRef.current
+    if (!reader) return
+    const ratio = item.value.length ? Math.max(0, Math.min(1, offset / item.value.length)) : 0
+    reader.scrollTop = ratio * Math.max(0, reader.scrollHeight - reader.clientHeight)
+  }
+
+  if (loading && !workspace) {
+    return <div className="reading-workspace-loading" role="status"><LoaderCircle className="spin" size={18} />正在载入阅读进度…</div>
+  }
+
+  return (
+    <section className="reading-workspace" aria-label="阅读工作区">
+      <div className="reading-main">
+        <div className="reading-toolbar">
+          <div className="reading-progress-copy">
+            <strong>{Math.round((workspace?.state.progress ?? 0) * 100)}%</strong>
+            <span>{workspace?.state.positionLabel || '尚未开始阅读'}</span>
+          </div>
+          <NativeSegmentedControl<ReadingStatus>
+            label="阅读状态"
+            value={workspace?.state.status ?? 'unread'}
+            onChange={changeStatus}
+            options={[
+              { value: 'unread', label: '未读' },
+              { value: 'reading', label: '阅读中' },
+              { value: 'read', label: '已读' },
+            ]}
+          />
+          <NativeButton className="native-action-button" type="button" disabled={working} onClick={saveBookmark}>
+            <Bookmark size={15} /><span>当前位置书签</span>
+          </NativeButton>
+        </div>
+
+        {selection ? (
+          <div className="reading-selection-tools" role="toolbar" aria-label="选中文本操作">
+            <span title={selection.excerpt}>{selection.excerpt.slice(0, 90)}{selection.excerpt.length > 90 ? '…' : ''}</span>
+            <input
+              className="reading-highlight-color"
+              type="color"
+              aria-label="高亮颜色"
+              value={highlightColor}
+              onChange={(event) => setHighlightColor(event.target.value)}
+            />
+            <NativeButton className="native-action-button" type="button" disabled={working} onClick={() => saveSelection('highlight')}>
+              <Highlighter size={15} /><span>高亮</span>
+            </NativeButton>
+            <NativeButton className="native-action-button" type="button" disabled={working} onClick={() => saveSelection('note')}>
+              <MessageSquareText size={15} /><span>保存批注</span>
+            </NativeButton>
+          </div>
+        ) : null}
+
+        <div
+          className="reading-document"
+          ref={readerRef}
+          role="document"
+          tabIndex={0}
+          onScroll={handleReaderScroll}
+          onMouseUp={captureSelection}
+          onKeyUp={captureSelection}
+        >
+          {textSegments.map((segment) => segment.annotation ? (
+            <mark
+              className={`reading-mark reading-mark-${segment.annotation.annotationType}`}
+              style={safeHighlightStyle(segment.annotation.color)}
+              key={segment.key}
+              title={segment.annotation.note || readingAnnotationLabel(segment.annotation.annotationType)}
+            >
+              {segment.text}
+            </mark>
+          ) : <span key={segment.key}>{segment.text}</span>)}
+        </div>
+      </div>
+
+      <aside className="reading-inspector">
+        <section className="reading-inspector-card">
+          <div className="reading-card-heading">
+            <span><Volume2 size={16} /><strong>系统朗读</strong></span>
+            <small>支持暂停、锁屏媒体控制及系统允许的后台播放</small>
+          </div>
+          {tts.supported ? (
+            <>
+              <div className="reading-tts-actions">
+                <NativeButton className="native-action-button primary" type="button" onClick={startOrResumeSpeech}>
+                  <Play size={15} /><span>{tts.itemId === item.id && tts.status === 'paused' ? '继续' : '朗读'}</span>
+                </NativeButton>
+                <NativeButton className="native-icon-action" type="button" title="暂停朗读" onClick={pauseReadingText} disabled={tts.itemId !== item.id || tts.status !== 'playing'}>
+                  <Pause size={15} />
+                </NativeButton>
+                <NativeButton className="native-icon-action" type="button" title="停止朗读" onClick={stopReadingText} disabled={tts.itemId !== item.id || tts.status === 'idle'}>
+                  <Square size={14} />
+                </NativeButton>
+              </div>
+              <div className="reading-tts-settings">
+                <NativeMenu
+                  aria-label="朗读速度"
+                  value={`${speechRate}`}
+                  onChange={(event) => updateSpeechConfig(Number(event.target.value), voiceUri)}
+                >
+                  {[0.75, 1, 1.25, 1.5, 2].map((rate) => <option value={rate} key={rate}>{rate}×</option>)}
+                </NativeMenu>
+                <NativeMenu
+                  aria-label="朗读声音"
+                  value={voiceUri}
+                  onChange={(event) => updateSpeechConfig(speechRate, event.target.value)}
+                >
+                  <option value="">自动选择声音</option>
+                  {voices.map((voice) => <option value={voice.voiceURI} key={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}
+                </NativeMenu>
+              </div>
+            </>
+          ) : <small>当前系统或浏览器未提供语音合成功能。</small>}
+        </section>
+
+        <section className="reading-inspector-card">
+          <div className="reading-card-heading">
+            <span><MessageSquareText size={16} /><strong>{editingAnnotation ? '编辑标注' : selection ? '新批注' : '书签备注'}</strong></span>
+          </div>
+          <NativeTextArea
+            value={noteDraft}
+            placeholder={selection || editingAnnotation ? '写下理解、疑问或关联…' : '可先填写备注，再保存当前位置书签'}
+            onChange={(event) => setNoteDraft(event.target.value)}
+          />
+          {editingAnnotation ? (
+            <div className="button-row">
+              <NativeButton className="native-action-button primary" type="button" onClick={updateAnnotation}>保存修改</NativeButton>
+              <NativeButton className="native-action-button" type="button" onClick={() => {
+                setEditingAnnotation(null)
+                setNoteDraft('')
+              }}>取消</NativeButton>
+            </div>
+          ) : null}
+        </section>
+
+        <section className="reading-inspector-card">
+          <div className="reading-card-heading">
+            <span><Highlighter size={16} /><strong>高亮、批注与书签</strong></span>
+            <small>{workspace?.annotations.length ?? 0} 条</small>
+          </div>
+          <NativeMenu
+            aria-label="摘录创建素材的目标素材库"
+            value={`${targetGroupId}`}
+            onChange={(event) => setTargetGroupId(Number(event.target.value))}
+          >
+            {groups.map((group) => <option value={group.id} key={group.id}>素材目标：{group.name}</option>)}
+          </NativeMenu>
+          <div className="reading-annotation-list">
+            {(workspace?.annotations ?? []).map((annotation) => (
+              <article className="reading-annotation-row" key={annotation.id}>
+                <button type="button" onClick={() => scrollToReadingOffset(annotation.startOffset)}>
+                  <strong>{readingAnnotationLabel(annotation.annotationType)}</strong>
+                  <span>{annotation.excerpt || annotation.note || `位置 ${annotation.startOffset}`}</span>
+                  {annotation.note && annotation.excerpt ? <small>{annotation.note}</small> : null}
+                </button>
+                <div className="reading-annotation-actions">
+                  <NativeButton className="native-action-button" type="button" onClick={() => {
+                    setEditingAnnotation(annotation)
+                    setNoteDraft(annotation.note)
+                    setHighlightColor(annotation.color || DEFAULT_HIGHLIGHT_COLOR)
+                  }}>编辑</NativeButton>
+                  {annotation.excerpt || annotation.note ? (
+                    <>
+                      <NativeButton className={annotation.createdMaterialItemId ? 'native-action-button active' : 'native-action-button'} type="button" disabled={working} onClick={() => createMaterial(annotation)}>
+                        {annotation.createdMaterialItemId ? '已建素材' : '建素材'}
+                      </NativeButton>
+                      <NativeButton className={annotation.createdHistoryId ? 'native-action-button active' : 'native-action-button'} type="button" disabled={working} onClick={() => createMemoryCard(annotation)}>
+                        <Brain size={14} />{annotation.createdHistoryId ? '已建卡' : '记忆卡'}
+                      </NativeButton>
+                    </>
+                  ) : null}
+                  <NativeButton className="native-icon-action danger" type="button" title="删除标注" disabled={working} onClick={() => deleteAnnotation(annotation)}>
+                    <Trash2 size={14} />
+                  </NativeButton>
+                </div>
+              </article>
+            ))}
+            {!workspace?.annotations.length ? <small className="reading-empty-copy">选择正文即可高亮或批注，也可以保存当前位置书签。</small> : null}
+          </div>
+        </section>
+
+        <section className="reading-inspector-card">
+          <div className="reading-card-heading">
+            <span><Brain size={16} /><strong>摘要与复习问题</strong></span>
+            <NativeButton className="native-icon-action" type="button" title="重新生成" disabled={working} onClick={() => void generateInsights(true)}>
+              <RefreshCw size={14} />
+            </NativeButton>
+          </div>
+          {workspace?.state.summary ? <p className="reading-summary">{workspace.state.summary}</p> : <small>摘要正在首次生成，或正文过短无需摘要。</small>}
+          {workspace?.state.reviewQuestions.length ? (
+            <ol className="reading-review-questions">
+              {workspace.state.reviewQuestions.map((question) => <li key={question}>{question}</li>)}
+            </ol>
+          ) : null}
+        </section>
+
+        {notice ? <div className="reading-notice" role="status">{notice}</div> : null}
+        {error ? <div className="reading-error" role="alert">{error}<NativeButton className="native-action-button" type="button" onClick={() => void loadWorkspace()}>重试</NativeButton></div> : null}
+      </aside>
+    </section>
+  )
+}
+
+function selectedTextRange(container: HTMLElement): SelectedTextRange | null {
+  const selection = window.getSelection()
+  if (!selection || selection.rangeCount !== 1 || selection.isCollapsed) return null
+  const range = selection.getRangeAt(0)
+  if (!container.contains(range.commonAncestorContainer)) return null
+  const prefix = range.cloneRange()
+  prefix.selectNodeContents(container)
+  prefix.setEnd(range.startContainer, range.startOffset)
+  const startOffset = prefix.toString().length
+  const excerpt = range.toString()
+  if (!excerpt.trim()) return null
+  return { startOffset, endOffset: startOffset + excerpt.length, excerpt }
+}
+
+function annotatedTextSegments(text: string, annotations: ReadingAnnotation[]) {
+  const ranged = annotations
+    .filter((annotation) => annotation.annotationType !== 'bookmark' && annotation.endOffset > annotation.startOffset)
+    .map((annotation) => ({
+      ...annotation,
+      startOffset: Math.max(0, Math.min(text.length, annotation.startOffset)),
+      endOffset: Math.max(0, Math.min(text.length, annotation.endOffset)),
+    }))
+  const boundaries = [...new Set([0, text.length, ...ranged.flatMap((annotation) => [annotation.startOffset, annotation.endOffset])])]
+    .sort((left, right) => left - right)
+  return boundaries.slice(0, -1).map((start, index) => {
+    const end = boundaries[index + 1]
+    const active = ranged
+      .filter((annotation) => annotation.startOffset <= start && annotation.endOffset >= end)
+      .sort((left, right) => annotationPriority(right) - annotationPriority(left) || right.id - left.id)[0] ?? null
+    return { key: `${start}:${end}:${active?.id ?? 0}`, text: text.slice(start, end), annotation: active }
+  })
+}
+
+function annotationPriority(annotation: ReadingAnnotation) {
+  return annotation.annotationType === 'note' ? 2 : 1
+}
+
+function safeHighlightStyle(color: string) {
+  return /^#[0-9a-f]{3,8}$/i.test(color) ? { backgroundColor: color } : undefined
+}
+
+function annotationOrder(left: ReadingAnnotation, right: ReadingAnnotation) {
+  return left.startOffset - right.startOffset || left.id - right.id
+}
+
+function readingAnnotationLabel(type: ReadingAnnotationType) {
+  return { highlight: '高亮', note: '批注', bookmark: '书签' }[type]
+}
+
+function readingStatusLabel(status: ReadingStatus) {
+  return { unread: '未读', reading: '阅读中', read: '已读' }[status]
+}

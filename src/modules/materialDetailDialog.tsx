@@ -1,7 +1,7 @@
 import { History, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, Star, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
 import { useState } from 'react'
-import type { MaterialDetailViewer, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
+import type { MaterialDetailViewer, MaterialGroup, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
 import { materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
 import { MediaResultGrid } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
@@ -10,10 +10,11 @@ import { DialogPortal } from '../ui/DialogPortal'
 import { MaterialSectionRandomPanel } from './materialSectionRandomPanel'
 import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
+import { ReadingWorkspacePanel } from './readingWorkspace'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 type MaterialSectionRandomPanelProps = ComponentProps<typeof MaterialSectionRandomPanel>
-export type MaterialDetailMode = 'preview' | 'versions' | 'random'
+export type MaterialDetailMode = 'preview' | 'reading' | 'versions' | 'random'
 
 const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
   author: '作者',
@@ -78,6 +79,7 @@ export type MaterialDetailDialogProps = {
   onToggleExpanded: MediaResultGridProps['onToggleExpanded']
   onOpenImage: MediaResultGridProps['onOpenImage']
   fieldSchema: MaterialFieldSchema
+  groups: Array<Pick<MaterialGroup, 'id' | 'name'>>
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- 纯标签映射需要独立回归测试。
@@ -119,6 +121,7 @@ export function MaterialDetailDialog({
   onToggleExpanded,
   onOpenImage,
   fieldSchema,
+  groups,
 }: MaterialDetailDialogProps) {
   const tags = materialTags(viewer.item)
   const sourceNote = viewer.item.note ?? ''
@@ -174,6 +177,7 @@ export function MaterialDetailDialog({
               onChange={onModeChange}
               options={[
                 { value: 'preview', label: '预览' },
+                { value: 'reading', label: '阅读', title: '恢复进度、高亮、批注、书签与朗读' },
                 { value: 'versions', label: '版本', title: '查看版本历史' },
                 { value: 'random', label: '随机', title: '按正文标题切分并随机生成' },
               ]}
@@ -252,6 +256,8 @@ export function MaterialDetailDialog({
               onGenerateServer={onGenerateRandomServer}
               onSaveHistory={onSaveRandomHistory}
             />
+          ) : mode === 'reading' ? (
+            <ReadingWorkspacePanel item={viewer.item} groups={groups} />
           ) : (
             <div className="material-detail-preview-stack native-dialog-body native-inspector-section-body">
               <MaterialMetaPanel

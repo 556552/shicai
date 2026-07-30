@@ -866,6 +866,27 @@ async function collectBackupData(conn, options = {}) {
      WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
      ORDER BY i.group_id ASC, i.id ASC`,
   )
+  const [readingStateRows] = await conn.query(`
+    SELECT s.item_id, s.status, s.progress, s.position_offset, s.position_label, s.summary,
+      s.review_questions_json, s.insights_hash,
+      DATE_FORMAT(s.last_read_at, '%Y-%m-%d %H:%i:%s') AS last_read_at,
+      DATE_FORMAT(s.completed_at, '%Y-%m-%d %H:%i:%s') AS completed_at
+    FROM material_reading_states s
+    INNER JOIN material_items i ON i.id = s.item_id
+    INNER JOIN material_groups g ON g.id = i.group_id
+    WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
+    ORDER BY s.item_id ASC
+  `)
+  const [readingAnnotationRows] = await conn.query(`
+    SELECT a.item_id, a.annotation_type, a.start_offset, a.end_offset, a.excerpt, a.note, a.color,
+      DATE_FORMAT(a.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+      DATE_FORMAT(a.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+    FROM material_reading_annotations a
+    INNER JOIN material_items i ON i.id = a.item_id
+    INNER JOIN material_groups g ON g.id = i.group_id
+    WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
+    ORDER BY a.item_id ASC, a.start_offset ASC, a.id ASC
+  `)
   const [assetRows] = await conn.query(
     `SELECT a.item_id, a.file_name, a.file_path, a.mime_type, a.file_size, a.content_hash,
        a.thumbnail_path, a.thumbnail_mime_type, a.thumbnail_size, a.sort_order
@@ -1008,6 +1029,23 @@ async function collectBackupData(conn, options = {}) {
       }]
   }))
   const assetsByItemId = new Map()
+  const readingStateByItemId = new Map(readingStateRows.map((state) => [Number(state.item_id), state]))
+  const readingAnnotationsByItemId = new Map()
+  for (const annotation of readingAnnotationRows) {
+    const itemId = Number(annotation.item_id)
+    const current = readingAnnotationsByItemId.get(itemId) ?? []
+    current.push({
+      annotationType: annotation.annotation_type,
+      startOffset: Number(annotation.start_offset ?? 0),
+      endOffset: Number(annotation.end_offset ?? 0),
+      excerpt: annotation.excerpt ?? '',
+      note: annotation.note ?? '',
+      color: annotation.color ?? '',
+      createdAt: annotation.created_at,
+      updatedAt: annotation.updated_at,
+    })
+    readingAnnotationsByItemId.set(itemId, current)
+  }
   const warnings = []
   const fileCache = new Map()
   let assetBytes = 0
@@ -1098,6 +1136,8 @@ async function collectBackupData(conn, options = {}) {
   for (const item of itemRows) {
     const itemId = Number(item.id)
     const backupId = itemIdToBackupId.get(itemId)
+    const readingState = readingStateByItemId.get(itemId)
+    const readingAnnotations = readingAnnotationsByItemId.get(itemId) ?? []
     groupsById.get(Number(item.group_id))?.items.push({
       backupId,
       itemType: item.item_type || 'text',
@@ -1113,6 +1153,20 @@ async function collectBackupData(conn, options = {}) {
       sourceMeta: parseJsonObject(item.source_meta_json),
       customFields: customFieldBackup.valuesForItem(item),
       assets: assetsByItemId.get(itemId) ?? [],
+      ...((readingState || readingAnnotations.length) ? {
+        reading: {
+          status: readingState?.status ?? 'unread',
+          progress: Number(readingState?.progress ?? 0),
+          positionOffset: Number(readingState?.position_offset ?? 0),
+          positionLabel: readingState?.position_label ?? '',
+          summary: readingState?.summary ?? '',
+          reviewQuestions: parseJsonStringArray(readingState?.review_questions_json),
+          insightsHash: readingState?.insights_hash ?? null,
+          lastReadAt: readingState?.last_read_at ?? null,
+          completedAt: readingState?.completed_at ?? null,
+          annotations: readingAnnotations,
+        },
+      } : {}),
     })
   }
 
@@ -1500,6 +1554,58 @@ async function restoreBackupData(conn, backup, options = {}) {
         const backupId = `${item.backupId ?? `legacy-${group.name}-${itemIndex}`}`.trim()
         itemKeyToId.set(backupId, itemId)
         pendingItemCustomFields.push({ itemId, groupId, customFields: item.customFields })
+
+        const reading = item.reading && typeof item.reading === 'object' && !Array.isArray(item.reading)
+          ? item.reading
+          : null
+        if (reading) {
+          const status = ['unread', 'reading', 'read'].includes(reading.status) ? reading.status : 'unread'
+          const progress = Math.max(0, Math.min(1, Number(reading.progress) || 0))
+          await conn.execute(
+            `INSERT INTO material_reading_states
+               (item_id, status, progress, position_offset, position_label, summary,
+                review_questions_json, insights_hash, last_read_at, completed_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              itemId,
+              status,
+              progress,
+              Math.max(0, Math.floor(Number(reading.positionOffset) || 0)),
+              `${reading.positionLabel ?? ''}`.trim().slice(0, 200) || null,
+              `${reading.summary ?? ''}`.trim() || null,
+              JSON.stringify((Array.isArray(reading.reviewQuestions) ? reading.reviewQuestions : [])
+                .map((question) => `${question}`.trim()).filter(Boolean).slice(0, 20)),
+              `${reading.insightsHash ?? ''}`.trim().slice(0, 64) || null,
+              normalizedBackupDateTime(reading.lastReadAt),
+              status === 'read' ? normalizedBackupDateTime(reading.completedAt) : null,
+            ],
+          )
+          for (const annotation of (Array.isArray(reading.annotations) ? reading.annotations : []).slice(0, 20_000)) {
+            const annotationType = ['highlight', 'note', 'bookmark'].includes(annotation?.annotationType)
+              ? annotation.annotationType
+              : 'highlight'
+            const startOffset = Math.min(value.length, Math.max(0, Math.floor(Number(annotation?.startOffset) || 0)))
+            const endOffset = annotationType === 'bookmark'
+              ? startOffset
+              : Math.min(value.length, Math.max(startOffset, Math.floor(Number(annotation?.endOffset) || startOffset)))
+            await conn.execute(
+              `INSERT INTO material_reading_annotations
+                 (item_id, annotation_type, start_offset, end_offset, excerpt, note, color, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                itemId,
+                annotationType,
+                startOffset,
+                endOffset,
+                annotationType === 'bookmark' ? null : value.slice(startOffset, endOffset),
+                `${annotation?.note ?? ''}`.trim().slice(0, 10_000) || null,
+                `${annotation?.color ?? ''}`.trim().slice(0, 20) || null,
+                normalizedBackupDateTime(annotation?.createdAt) ?? new Date().toISOString().slice(0, 19).replace('T', ' '),
+                normalizedBackupDateTime(annotation?.updatedAt) ?? new Date().toISOString().slice(0, 19).replace('T', ' '),
+              ],
+            )
+          }
+        }
 
         for (const [assetIndex, asset] of backupAssets.entries()) {
           const restoredAsset = await requireBackupAssetDataBase64(asset)

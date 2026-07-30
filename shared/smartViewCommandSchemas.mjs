@@ -23,6 +23,7 @@ const SMART_VIEW_FIELDS = new Set([
   'ocr_review',
   'favorite',
   'reviewed',
+  'reading_status',
   'source',
   'item_type',
 ])
@@ -35,10 +36,12 @@ const SMART_VIEW_OPERATORS = {
   ocr_review: new Set(['is']),
   favorite: new Set(['is']),
   reviewed: new Set(['is']),
+  reading_status: new Set(['is']),
   source: new Set(['contains']),
   item_type: new Set(['in']),
 }
 const SMART_VIEW_ITEM_TYPES = new Set(['text', 'image', 'gallery', 'mixed'])
+const SMART_VIEW_READING_STATUSES = new Set(['unread', 'reading', 'read'])
 
 function validateSmartViewCondition(value, index) {
   const source = objectOrEmpty(value, `智能集合条件 ${index + 1}`)
@@ -60,6 +63,8 @@ function validateSmartViewCondition(value, index) {
     }
   } else if (['ocr_review', 'favorite', 'reviewed'].includes(field)) {
     conditionValue = booleanValue(conditionValue, `智能集合条件 ${index + 1} 的值`, true)
+  } else if (field === 'reading_status') {
+    conditionValue = allowedValue(conditionValue, SMART_VIEW_READING_STATUSES, `智能集合条件 ${index + 1} 的阅读状态`, 'unread')
   } else {
     conditionValue = requiredString(conditionValue, `智能集合条件 ${index + 1} 的值`, 240)
   }
