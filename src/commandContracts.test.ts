@@ -81,6 +81,13 @@ describe('command contracts', () => {
   })
 
   it('validates shared query command schemas', () => {
+    expect(validateCommandPayload('load_items_for_groups', {
+      groupIds: [2],
+      includeDisabled: true,
+    })).toMatchObject({
+      groupIds: [2],
+      includeDisabled: true,
+    })
     expect(validateCommandPayload('global_search', { query: 'tag:vip', limit: 5 })).toMatchObject({
       query: 'tag:vip',
       limit: 5,

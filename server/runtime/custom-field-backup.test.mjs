@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createCustomFieldBackupMapper, restoreCustomFieldValuesFromBackup, restoreFieldSchemaFromBackup } from './custom-field-backup.mjs'
+import { mergeMaterialFieldSchemas, remapCustomFieldValues } from '../../shared/customFields.mjs'
 
 test('custom field backup remaps relation groups and material ids', () => {
   const groups = [
@@ -21,4 +22,26 @@ test('custom field backup remaps relation groups and material ids', () => {
   const restoredValues = restoreCustomFieldValuesFromBackup(backupValues, restoredSchema, new Map([['item-20', 220]]))
   assert.equal(restoredSchema.fields[0].relationGroupId, 102)
   assert.deepEqual(restoredValues, { links: [220] })
+})
+
+test('custom field merge remaps incompatible definitions that share an id', () => {
+  const merged = mergeMaterialFieldSchemas(
+    { fields: [{ id: 'status', name: '状态', type: 'number' }] },
+    { fields: [{ id: 'status', name: '负责人', type: 'text' }] },
+  )
+
+  assert.equal(merged.schema.fields.length, 2)
+  assert.equal(merged.schema.fields[0].id, 'status')
+  assert.equal(merged.schema.fields[1].id, 'status_merged')
+  assert.deepEqual(remapCustomFieldValues({ status: '张三' }, merged.idMap), { status_merged: '张三' })
+})
+
+test('custom field merge keeps compatible select options from both libraries', () => {
+  const merged = mergeMaterialFieldSchemas(
+    { fields: [{ id: 'level', name: '等级', type: 'single_select', options: ['高'] }] },
+    { fields: [{ id: 'other_level', name: '等级', type: 'single_select', options: ['低'] }] },
+  )
+
+  assert.deepEqual(merged.schema.fields[0].options, ['高', '低'])
+  assert.equal(merged.idMap.other_level, 'level')
 })

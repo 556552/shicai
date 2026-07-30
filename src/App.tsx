@@ -3216,7 +3216,7 @@ function App() {
   async function exportCurrentGroupCustomFields() {
     if (!selectedGroup) return
     await runAction(async () => {
-      const items = await materialBackend.loadItemsForGroups([selectedGroup.id])
+      const items = await materialBackend.loadItemsForGroups([selectedGroup.id], true)
       const fileName = `${selectedGroup.name}-自定义字段-${dateStamp()}.csv`
       downloadTextFileFromBrowser(fileName, exportCustomFieldCsv(items, selectedGroup.fieldSchema))
       setNotice(`已导出 ${items.length} 条素材：${fileName}`)

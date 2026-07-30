@@ -1598,7 +1598,9 @@ export function createMaterialsRepository(ctx) {
     },
 
     async load_items_for_groups(payload) {
-      return withConfiguredConn((conn) => loadItemsForGroups(conn, payload.groupIds))
+      return withConfiguredConn((conn) => loadItemsForGroups(conn, payload.groupIds, {
+        includeDisabled: payload.includeDisabled === true,
+      }))
     },
 
     async load_material_page(payload) {
@@ -1610,14 +1612,30 @@ export function createMaterialsRepository(ctx) {
     async update_item_custom_fields(payload, req) {
       const id = Number(payload.id)
       const revision = expectedRevision(payload.expectedRevision)
+      const requestId = normalizeClientRequestId(payload.requestId)
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const groupId = await itemGroupId(conn, id)
         const fieldSchema = await loadGroupFieldSchema(conn, groupId)
         const customFields = normalizeCustomFieldValues(fieldSchema, payload.customFields, { requireRequired: true })
+        const requestHash = requestId
+          ? mutationRequestHash({ id, customFields, revision })
+          : ''
         const before = await loadMaterialSnapshots(conn, [id])
         await conn.beginTransaction()
         try {
+          if (await mutationRequestAlreadyApplied(conn, {
+            requestId,
+            commandName: 'update_item_custom_fields',
+            requestHash,
+          })) {
+            await conn.commit()
+            return {
+              message: '自定义字段更新请求已处理',
+              revision: before[0]?.revision,
+              data: await appData(groupId),
+            }
+          }
           const [result] = await conn.execute(
             `UPDATE material_items
              SET custom_fields_json = ?, revision = revision + 1
@@ -1918,23 +1936,31 @@ export function createMaterialsRepository(ctx) {
         await conn.beginTransaction()
         try {
           const [sourceItemRows] = await conn.query(
-            `SELECT id, group_id FROM material_items WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
-            ids,
+            `SELECT id, group_id
+             FROM material_items
+             WHERE id IN (${placeholders}) AND deleted_at IS NULL${hasGroupId ? ' AND group_id = ?' : ''}`,
+            hasGroupId ? [...ids, groupId] : ids,
           )
+          if (!sourceItemRows.length) throw new Error('请先选择素材')
+          const selectedIds = sourceItemRows.map((row) => Number(row.id))
+          const selectedPlaceholders = selectedIds.map(() => '?').join(',')
+          const sourceGroupIds = [...new Set(sourceItemRows.map((row) => Number(row.group_id)))]
           await mergeGroupFieldSchema(
             conn,
             targetGroupId,
-            [...new Set(sourceItemRows.map((row) => Number(row.group_id)))],
-            sourceItemRows.map((row) => Number(row.id)),
+            sourceGroupIds,
+            selectedIds,
           )
           const [result] = await conn.query(
             `UPDATE material_items
              SET group_id = ?, revision = revision + 1
-             WHERE id IN (${placeholders}) AND deleted_at IS NULL${hasGroupId ? ' AND group_id = ?' : ''}`,
-            hasGroupId ? [targetGroupId, ...ids, groupId] : [targetGroupId, ...ids],
+             WHERE id IN (${selectedPlaceholders}) AND deleted_at IS NULL`,
+            [targetGroupId, ...selectedIds],
           )
           await syncMaterialGroupTags(conn, targetGroupId)
-          if (hasGroupId && groupId !== targetGroupId) await syncMaterialGroupTags(conn, groupId)
+          for (const sourceGroupId of sourceGroupIds) {
+            if (sourceGroupId !== targetGroupId) await syncMaterialGroupTags(conn, sourceGroupId)
+          }
           await writeOperationJournal(conn, {
             action: 'move_items',
             targetType: 'material_item',

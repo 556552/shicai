@@ -329,6 +329,7 @@ function validateGroupIdsPayload(payload) {
   return {
     ...source,
     groupIds: stringArray(source.groupIds, '素材库列表', 500).map((item) => positiveInteger(item, '素材库 ID')).filter(Boolean),
+    includeDisabled: booleanValue(source.includeDisabled, '包含停用素材', false),
   }
 }
 

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "npm run check:version && npm run check:commands && npm run check:structure && npm run check:backend-parity && npm run check:brand && npm run check:ui-system && npm run check:visual-acceptance && tsc -b && vite build && npm run check:document-import-artifact && npm run check:lazy-chunks && npm run check:performance",
     "lint": "eslint --cache --cache-location node_modules/.cache/eslint src tests server shared scripts *.config.ts",
-    "test": "vitest run src && node --test server/runtime/*.test.mjs",
+    "test": "vitest run --dir src && node --test server/runtime/*.test.mjs",
     "test:display": "vitest run src/displayEngine.test.ts src/displayRegression.test.ts src/CodeBlock.test.tsx src/MarkdownDisplay.test.tsx",
     "check:display": "npx tsc -b --noEmit && npm run test:display",
     "check:desktop": "npm run prepare:desktop-sidecar && node scripts/check-desktop-local.mjs",

@@ -437,8 +437,8 @@ export function useMaterialBackend() {
       callBackend<MaterialVersionEntry[]>('load_material_versions', { targetType: 'material_item', targetId, limit }),
     restoreMaterialVersion: (versionId: number, targetId: number, groupId: number | null) =>
       callBackend<MutationResult>('restore_material_version', { versionId, targetId, groupId }),
-    loadItemsForGroups: (groupIds: number[]) =>
-      callBackend<MaterialItem[]>('load_items_for_groups', { groupIds }),
+    loadItemsForGroups: (groupIds: number[], includeDisabled = false) =>
+      callBackend<MaterialItem[]>('load_items_for_groups', { groupIds, includeDisabled }),
     moveItems: (ids: number[], targetGroupId: number, groupId: number | null) =>
       callBackend<MutationResult>('move_items', { ids, targetGroupId, groupId }),
     mergeGroups: (sourceGroupIds: number[], targetGroupId: number, archiveSources = true) =>

@@ -1850,11 +1850,40 @@ async function createMaterialCustomFieldSchema(conn) {
   await conn.query('ALTER TABLE material_items ADD COLUMN custom_fields_json LONGTEXT NULL')
 }
 
+// 中文注释：不完整旧库也应能记录 v39；存在的表补列，缺失表留给后续完整建库路径处理。
+async function createMaterialCustomFieldSchemaCompatibility(conn) {
+  const addColumn = async (table, column) => {
+    await conn.query(`ALTER TABLE ${table} ADD COLUMN ${column} LONGTEXT NULL`).catch((error) => {
+      const message = `${error?.message ?? ''}`
+      if (error?.code === 'ER_DUP_FIELDNAME' || /duplicate column/i.test(message)) return
+      if (error?.code === 'ER_NO_SUCH_TABLE' || /no such table|doesn't exist/i.test(message)) return
+      throw error
+    })
+  }
+  await addColumn('material_groups', 'field_schema_json')
+  await addColumn('material_items', 'custom_fields_json')
+}
+
 // 中文注释：离线写入使用实体 revision 做乐观锁；独立列避免依赖数据库时间精度或客户端时钟。
 async function addOfflineEntityRevisions(conn) {
   await conn.query('ALTER TABLE material_items ADD COLUMN revision BIGINT UNSIGNED NOT NULL DEFAULT 1')
   await conn.query('ALTER TABLE quote_items ADD COLUMN revision BIGINT UNSIGNED NOT NULL DEFAULT 1')
   await conn.query('ALTER TABLE generation_history ADD COLUMN revision BIGINT UNSIGNED NOT NULL DEFAULT 1')
+}
+
+// 中文注释：保留已发布 v37 的原始实现；仅为不完整旧库或部分执行后的恢复路径提供幂等兼容。
+async function addOfflineEntityRevisionsCompatibility(conn) {
+  const addColumn = async (table) => {
+    await conn.query(`ALTER TABLE ${table} ADD COLUMN revision BIGINT UNSIGNED NOT NULL DEFAULT 1`).catch((error) => {
+      const message = `${error?.message ?? ''}`
+      if (error?.code === 'ER_DUP_FIELDNAME' || /duplicate column/i.test(message)) return
+      if (error?.code === 'ER_NO_SUCH_TABLE' || /no such table|doesn't exist/i.test(message)) return
+      throw error
+    })
+  }
+  await addColumn('material_items')
+  await addColumn('quote_items')
+  await addColumn('generation_history')
 }
 
 // 中文注释：智能集合只持久化规则，不复制素材；规则查询始终作用于当前素材和随机/复习统计。
@@ -1881,6 +1910,23 @@ async function addFullObjectVersionMetadata(conn) {
   await conn.query('ALTER TABLE data_versions ADD COLUMN source_device VARCHAR(500) NULL')
   await conn.query('UPDATE data_versions SET target_key = CAST(target_id AS CHAR) WHERE target_key IS NULL')
   await conn.query('ALTER TABLE data_versions ADD KEY idx_data_versions_key (target_type, target_key, created_at)')
+}
+
+// 中文注释：v40 的兼容路径允许精简旧库缺少版本表，并能继续完成曾被中断的部分列升级。
+async function addFullObjectVersionMetadataCompatibility(conn) {
+  const optionalQuery = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      const message = `${error?.message ?? ''}`
+      if (['ER_DUP_FIELDNAME', 'ER_DUP_KEYNAME'].includes(error?.code) || /duplicate column|already exists/i.test(message)) return
+      if (['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(error?.code) || /no such table|no such column|doesn't exist/i.test(message)) return
+      throw error
+    })
+  }
+  await optionalQuery('ALTER TABLE data_versions ADD COLUMN target_key VARCHAR(160) NULL')
+  await optionalQuery('ALTER TABLE data_versions ADD COLUMN target_label VARCHAR(160) NULL')
+  await optionalQuery('ALTER TABLE data_versions ADD COLUMN source_device VARCHAR(500) NULL')
+  await optionalQuery('UPDATE data_versions SET target_key = CAST(target_id AS CHAR) WHERE target_key IS NULL')
+  await optionalQuery('ALTER TABLE data_versions ADD KEY idx_data_versions_key (target_type, target_key, created_at)')
 }
 
 export const SCHEMA_MIGRATIONS = Object.freeze([
@@ -2144,6 +2190,8 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v37-20260730-r1',
     implementationHash: '0a0704993057e2704b5f9df25fd4c5afb9ae227a4804dbe5b789b46bb610bfa9',
     up: addOfflineEntityRevisions,
+    compatibilityHash: '7d632353257b15ac1b8554393bd17c922f372f6262f63fdd5d94f899b5a92fca',
+    compatibilityUp: addOfflineEntityRevisionsCompatibility,
   },
   {
     version: 38,
@@ -2158,6 +2206,8 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v39-20260730-r1',
     implementationHash: 'dace2be37075709576f3def5065a52df124279fdceefc0b816203de395ffd79f',
     up: createMaterialCustomFieldSchema,
+    compatibilityHash: '2dd8e4c1a0692b593877c7d1ee8438f94f912608c1b75070b66b3973b8333ec0',
+    compatibilityUp: createMaterialCustomFieldSchemaCompatibility,
   },
   {
     version: 40,
@@ -2165,6 +2215,8 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v40-20260730-r1',
     implementationHash: '478912acf91825fec728c90cb3c27b07c67f44508564504aa7e0b4d1f97b3711',
     up: addFullObjectVersionMetadata,
+    compatibilityHash: 'de6e82f8dd76c9ea3e2d83076e0ca1b79498fc16e4c74d2987ef466c714f4af5',
+    compatibilityUp: addFullObjectVersionMetadataCompatibility,
   },
 ].map((migration) => Object.freeze({
   ...migration,

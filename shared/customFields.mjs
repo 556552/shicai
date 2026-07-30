@@ -209,19 +209,26 @@ export function mergeMaterialFieldSchemas(targetValue, sourceValue) {
   const fields = [...target.fields]
   const idMap = {}
   for (const sourceField of source.fields) {
-    const sameId = fields.find((field) => field.id === sourceField.id)
-    if (sameId) {
+    const sameIdIndex = fields.findIndex((field) => field.id === sourceField.id)
+    const sameId = fields[sameIdIndex]
+    if (sameId && compatibleMaterialFields(sameId, sourceField)) {
+      fields[sameIdIndex] = mergeCompatibleMaterialFields(sameId, sourceField)
       idMap[sourceField.id] = sameId.id
       continue
     }
-    const compatible = fields.find((field) =>
-      field.name.toLocaleLowerCase() === sourceField.name.toLocaleLowerCase() && field.type === sourceField.type,
+    const compatibleIndex = fields.findIndex((field) =>
+      field.name.toLocaleLowerCase() === sourceField.name.toLocaleLowerCase() &&
+      compatibleMaterialFields(field, sourceField),
     )
+    const compatible = fields[compatibleIndex]
     if (compatible) {
+      fields[compatibleIndex] = mergeCompatibleMaterialFields(compatible, sourceField)
       idMap[sourceField.id] = compatible.id
       continue
     }
-    let field = sourceField
+    let field = sameId
+      ? { ...sourceField, id: nextMergedFieldId(sourceField.id, fields) }
+      : sourceField
     if (fields.some((entry) => entry.name.toLocaleLowerCase() === sourceField.name.toLocaleLowerCase())) {
       const baseName = `${sourceField.name}（合并）`.slice(0, 80)
       let name = baseName
@@ -243,6 +250,37 @@ export function mergeMaterialFieldSchemas(targetValue, sourceValue) {
     }),
     idMap,
   }
+}
+
+function compatibleMaterialFields(left, right) {
+  if (left.type !== right.type) return false
+  if (left.type === 'relation') {
+    return positiveInteger(left.relationGroupId) === positiveInteger(right.relationGroupId)
+  }
+  if (left.type === 'formula') {
+    return safeText(left.formula).trim() === safeText(right.formula).trim()
+  }
+  return true
+}
+
+function mergeCompatibleMaterialFields(target, source) {
+  return {
+    ...target,
+    options: [...new Set([...(target.options ?? []), ...(source.options ?? [])])].slice(0, 100),
+    importAliases: [...new Set([...(target.importAliases ?? []), ...(source.importAliases ?? [])])].slice(0, 30),
+  }
+}
+
+function nextMergedFieldId(sourceId, fields) {
+  const used = new Set(fields.map((field) => field.id))
+  const base = `${sourceId || 'field'}_merged`.slice(0, 64)
+  if (!used.has(base)) return base
+  for (let index = 2; index <= 9999; index += 1) {
+    const suffix = `_${index}`
+    const candidate = `${base.slice(0, 64 - suffix.length)}${suffix}`
+    if (!used.has(candidate)) return candidate
+  }
+  throw new Error('自定义字段冲突过多，无法生成唯一字段 ID')
 }
 
 export function remapCustomFieldValues(values, idMap) {

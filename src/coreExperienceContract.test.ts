@@ -93,10 +93,10 @@ describe('core experience contract', () => {
     expect(generatorEmptyGuideSource).toContain('还没有素材。可以先载入一组示例素材立即试用，或自己添加内容。')
     expect(generatorEmptyGuideSource).toContain('<span>载入示例素材</span>')
     expect(generatorEmptyGuideSource).toContain('添加第一批素材')
-    // 中文注释：导入任务 Sheet 首启只有一个明确主操作（导入文档），空态文案如实描述后续会发生什么。
-    expect(importTasksSheetSource).toContain('<span>导入文档</span>')
+    // 中文注释：导入任务 Sheet 首启只有一个明确主操作（新建导入），空态文案如实描述后续会发生什么。
+    expect(importTasksSheetSource).toContain('<span>新建导入</span>')
     expect(importTasksSheetSource).toContain('还没有导入任务')
-    expect(importTasksSheetSource).toContain('任务进度、报告和回滚入口会显示在这里')
+    expect(importTasksSheetSource).toContain('进度、报告、失败重试和回滚入口会显示在这里')
     expect(systemSettingsSource).toContain("dbConfig.driver === 'sqlite'")
     expect(systemSettingsSource).toContain("'SQLite 已连接'")
   })

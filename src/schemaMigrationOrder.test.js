@@ -94,6 +94,12 @@ describe('schema migration order', () => {
     expect(SCHEMA_MIGRATIONS.every((migration) => Object.isFrozen(migration.implementationDependencies))).toBe(true)
     expect(SCHEMA_MIGRATIONS.find(({ version }) => version === 29)?.compatibilityHash)
       .toBe('24e4827e54d4b02508d14a12c0a84383b88136346a22e940828f2b7ca973e14b')
+    expect(SCHEMA_MIGRATIONS.find(({ version }) => version === 37)?.compatibilityHash)
+      .toBe('7d632353257b15ac1b8554393bd17c922f372f6262f63fdd5d94f899b5a92fca')
+    expect(SCHEMA_MIGRATIONS.find(({ version }) => version === 39)?.compatibilityHash)
+      .toBe('2dd8e4c1a0692b593877c7d1ee8438f94f912608c1b75070b66b3973b8333ec0')
+    expect(SCHEMA_MIGRATIONS.find(({ version }) => version === 40)?.compatibilityHash)
+      .toBe('de6e82f8dd76c9ea3e2d83076e0ca1b79498fc16e4c74d2987ef466c714f4af5')
   })
 
   it('repairs soft-delete columns for existing background asset libraries', async () => {

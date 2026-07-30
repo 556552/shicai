@@ -11,6 +11,7 @@ import {
 
 const DEFAULT_MATERIAL_PAGE_SIZE = 200
 const MAX_MATERIAL_PAGE_SIZE = 500
+const CUSTOM_FIELD_SCAN_BATCH_SIZE = 500
 function materialLikePattern(value) {
   return `%${value.replace(/[\\%_]/g, (part) => `\\${part}`)}%`
 }
@@ -141,7 +142,7 @@ async function loadItemsForGroups(conn, groupIds, options = {}) {
     `
     SELECT ${MATERIAL_ITEM_SELECT_SQL}
     FROM material_items
-    WHERE group_id IN (${placeholders}) AND enabled = 1 AND deleted_at IS NULL
+    WHERE group_id IN (${placeholders})${options.includeDisabled === true ? '' : ' AND enabled = 1'} AND deleted_at IS NULL
       AND ${ACTIVE_MATERIAL_GROUP_EXISTS_SQL}
     ORDER BY group_id ASC, id DESC
     `,
@@ -363,51 +364,63 @@ async function loadMaterialPage(conn, filters = {}) {
       [Number(filters.groupId)],
     )
     const fieldSchema = normalizeMaterialFieldSchema(parseJsonObject(groupRows[0]?.field_schema_json))
-    const [allRows] = await conn.query(
-      `
-      SELECT
-        i.id,
-        i.revision,
-        i.group_id,
-        i.item_type,
-        i.title,
-        i.value,
-        i.tags_json,
-        i.enabled,
-        i.weight,
-        i.content_hash,
-        i.note,
-        i.favorite,
-        i.pinned,
-        i.source_meta_json,
-        i.custom_fields_json,
-        i.import_session_id,
-        (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
-        DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-        DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
-      FROM material_items i
-      ${where.sql}
-      ORDER BY ${materialOrderBy(where.sortMode)}
-      `,
-      where.params,
-    )
-    const items = allRows.map(mapMaterialItem)
-      .filter((item) => matchesCustomFieldFilters(item, fieldSchema, where.customFieldFilters))
     const customSort = where.customFieldSort?.fieldId
       ? where.customFieldSort
       : where.customFieldGroupBy
         ? { fieldId: where.customFieldGroupBy, direction: 'asc' }
         : null
-    if (customSort) {
-      items.sort((left, right) =>
-        compareMaterialCustomFields(left, right, fieldSchema, customSort) ||
-        Number(right.id) - Number(left.id),
+    const pageEnd = offset + limit
+    const retained = []
+    const pageIds = []
+    let matchedCount = 0
+    let scanOffset = 0
+    while (true) {
+      const [scanRows] = await conn.query(
+        `SELECT i.id, i.custom_fields_json
+         FROM material_items i
+         ${where.sql}
+         ORDER BY ${materialOrderBy(where.sortMode)}
+         LIMIT ${CUSTOM_FIELD_SCAN_BATCH_SIZE} OFFSET ${scanOffset}`,
+        where.params,
       )
+      const matches = scanRows
+        .map((row) => ({ id: Number(row.id), customFields: parseJsonObject(row.custom_fields_json) }))
+        .filter((item) => matchesCustomFieldFilters(item, fieldSchema, where.customFieldFilters))
+      if (customSort) {
+        matchedCount += matches.length
+        retained.push(...matches)
+        retained.sort((left, right) =>
+          compareMaterialCustomFields(left, right, fieldSchema, customSort) ||
+          Number(right.id) - Number(left.id),
+        )
+        if (retained.length > pageEnd) retained.length = pageEnd
+      } else {
+        for (const item of matches) {
+          if (matchedCount >= offset && pageIds.length < limit) pageIds.push(item.id)
+          matchedCount += 1
+        }
+      }
+      scanOffset += scanRows.length
+      if (scanRows.length < CUSTOM_FIELD_SCAN_BATCH_SIZE) break
     }
+    const orderedIds = customSort
+      ? retained.slice(offset, pageEnd).map((item) => item.id)
+      : pageIds
+    if (!orderedIds.length) return pagedResult([], matchedCount, limit, offset)
+    const placeholders = orderedIds.map(() => '?').join(',')
+    const [pageRows] = await conn.query(
+      `SELECT ${MATERIAL_ITEM_SELECT_SQL}
+       FROM material_items
+       WHERE id IN (${placeholders}) AND deleted_at IS NULL
+         AND ${ACTIVE_MATERIAL_GROUP_EXISTS_SQL}`,
+      orderedIds,
+    )
+    const rowsById = new Map(pageRows.map((row) => [Number(row.id), mapMaterialItem(row)]))
+    const items = orderedIds.map((id) => rowsById.get(id)).filter(Boolean)
     if (where.customFieldGroupBy) {
       for (const item of items) item.customFieldGroup = customFieldGroupLabel(item, fieldSchema, where.customFieldGroupBy)
     }
-    return pagedResult(items.slice(offset, offset + limit), items.length, limit, offset)
+    return pagedResult(items, matchedCount, limit, offset)
   }
   const [countRows] = await conn.query(
     `SELECT COUNT(*) AS count FROM material_items i ${where.sql}`,
