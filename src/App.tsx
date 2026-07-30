@@ -98,6 +98,7 @@ import { SystemSettingsLoadingDialog } from './modules/systemSettingsLoadingDial
 import type { SystemSettingsLevel } from './modules/systemSettingsDialog'
 import { DeferredDialogLoading } from './modules/deferredDialogLoading'
 import type { MaterialDetailMode } from './modules/materialDetailDialog'
+import { createMaterialSectionRandomActions } from './modules/materialSectionRandomActions'
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
 import { useQuoteSpotlightController } from './modules/useQuoteSpotlightController'
 import { useBackgroundLibrary } from './modules/useBackgroundLibrary'
@@ -3233,6 +3234,17 @@ function App() {
     if (!item) return
     void openMaterialDetailViewer(item, materialDetailTriggerRef.current)
   }
+  const materialSectionRandomActions = createMaterialSectionRandomActions({
+    browserMode,
+    applyData,
+    setNotice,
+    exportTextFile: fileBackend.exportTextFile,
+    saveGenerationHistory: generationBackend.saveGenerationHistory,
+    generateServerCandidateSelection: randomSelectionBackend.generateServerCandidateSelection,
+    loadMaterialDetail: materialBackend.getMaterialDetail,
+    openMaterialDetail: (item) => openMaterialDetailViewer(item, null),
+    openRandomMode: () => dispatchMaterialDetailVersion({ type: 'setMode', mode: 'random' }),
+  })
   async function loadMaterialDetailVersions(itemId = materialDetailViewer?.item.id) {
     if (!itemId) return
     dispatchMaterialDetailVersion({ type: 'loadStart' })
@@ -5101,6 +5113,10 @@ function App() {
   }
   async function applyHistoryRule(entry: GenerationHistory) {
     const snapshot = entry.ruleSnapshot
+    if (await materialSectionRandomActions.restoreHistoryRule(
+      entry,
+      [...currentItems, ...(data?.items ?? [])],
+    )) return
     const groupId = snapshot?.groupId ?? entry.groupId
     const knownGroupIds = new Set(data?.groups.map((group) => group.id) ?? [])
     const legacySourceScope: GenerationSourceScope | null = snapshot?.useMixedGroups
@@ -7574,6 +7590,10 @@ function App() {
             restoreVersionDisabledReason={materialVersionRestoreDisabledReason}
             onToggleDiagnostics={
               () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
+            onCopyText={copyResult}
+            onExportRandomFile={materialSectionRandomActions.exportFile}
+            onGenerateRandomServer={materialSectionRandomActions.generateServer}
+            onSaveRandomHistory={materialSectionRandomActions.saveHistory}
             onCopyDisplay={copyDisplayItem}
             onToggleExpanded={toggleMaterialDetailExpanded}
             onOpenImage={openImageViewer}

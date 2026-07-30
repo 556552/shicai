@@ -54,6 +54,23 @@ describe('command contracts', () => {
         filters: { tags: ['vip'], itemTypes: ['image'], groupIds: [3] },
       },
     })
+    expect(validateCommandPayload('generate_random_selection', {
+      candidates: [{
+        id: 'section-1',
+        value: '第一段',
+        weight: 1,
+        enabled: true,
+        uniqueKey: 'section-1',
+        itemType: 'text',
+        item: { id: 'section-1' },
+      }],
+      compact: true,
+      rule: { count: 200, allowRepeat: true, weightMode: 'equal', engine: 'server' },
+    })).toMatchObject({
+      compact: true,
+      candidates: [{ id: 'section-1', value: '第一段', item: { id: 'section-1' } }],
+      rule: { count: 200, allowRepeat: true, weightMode: 'equal' },
+    })
     expect(() => validateCommandPayload('generate_random_selection', { rule: { count: 100_001 } })).toThrow(/生成数量/)
     expect(() => validateCommandPayload('record_display_observation', {
       eventType: 'bad',

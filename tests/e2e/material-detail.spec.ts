@@ -72,6 +72,16 @@ const MERMAID_GALLERY = [
   'info.getDept()',
   '```',
 ].join('\n')
+const SECTIONED_DETAIL = [
+  '一、总体要求',
+  '这是用于验证正文大标题切分的总体说明。'.repeat(6),
+  '（一）执行原则',
+  '这一层属于总体要求下的子标题，不应在大标题模式中单独拆出。'.repeat(4),
+  '二、保障措施',
+  '这是用于验证随机候选展示的保障措施说明。'.repeat(7),
+  '三、验收要求',
+  '这是用于验证多条不重复随机生成的验收要求说明。'.repeat(7),
+].join('\n')
 
 async function expectOverlayOnTop(page: Page, selector: string) {
   const overlay = page.locator(selector)
@@ -101,7 +111,7 @@ function appData(itemCount = 4) {
       groupId: 1,
       itemType: 'text',
       title: null,
-      value: '这是一条用于验证详情弹窗完整阅读和一键编辑的长文本。'.repeat(12),
+      value: SECTIONED_DETAIL,
       tags: ['详情'],
       enabled: true,
       weight: 1,
@@ -240,6 +250,8 @@ function appData(itemCount = 4) {
 async function mockApp(page: Page, options: { failFirstDetail?: boolean; itemCount?: number } = {}) {
   const data = appData(options.itemCount)
   let detailRequests = 0
+  const historyRequests: Array<Record<string, unknown>> = []
+  const serverRandomRequests: Array<Record<string, unknown>> = []
   const backgroundPage = {
     items: [],
     total: 0,
@@ -285,9 +297,44 @@ async function mockApp(page: Page, options: { failFirstDetail?: boolean; itemCou
   await page.route('**/api/save_app_settings', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
   )
-  await page.route('**/api/save_generation_history', (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ historyId: 1, data }) }),
-  )
+  await page.route('**/api/save_generation_history', (route) => {
+    historyRequests.push(route.request().postDataJSON() as Record<string, unknown>)
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ historyId: historyRequests.length, data }),
+    })
+  })
+  await page.route('**/api/generate_random_selection', (route) => {
+    const payload = route.request().postDataJSON() as {
+      candidates?: Array<{ id?: string }>
+      rule?: { count?: number; seed?: string }
+    }
+    serverRandomRequests.push(payload as Record<string, unknown>)
+    const candidates = payload.candidates ?? []
+    const count = Math.max(1, Number(payload.rule?.count) || 1)
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        itemIds: Array.from({ length: count }, (_, index) => candidates[index % candidates.length]?.id),
+        meta: {
+          algorithm: 'weighted-v3',
+          generatedAt: new Date().toISOString(),
+          engine: 'server',
+          rng: payload.rule?.seed ? 'seeded' : 'crypto',
+          allowRepeat: true,
+          weightMode: 'equal',
+          fairnessMode: 'off',
+          excludeScope: 'itemId',
+          mixedMode: false,
+          candidateCount: candidates.length,
+          uniqueCandidateCount: candidates.length,
+          sourceGroupCount: 1,
+          diagnostics: {},
+        },
+        diagnostics: {},
+      }),
+    })
+  })
   await page.route('**/api/load_history_detail', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ text: '', payload: null, assets: [] }) }),
   )
@@ -336,6 +383,9 @@ async function mockApp(page: Page, options: { failFirstDetail?: boolean; itemCou
 
   return {
     detailRequestCount: () => detailRequests,
+    historyRequestCount: () => historyRequests.length,
+    lastHistoryRequest: () => historyRequests.at(-1),
+    serverRandomRequestCount: () => serverRandomRequests.length,
   }
 }
 
@@ -457,6 +507,96 @@ test('material detail closes from keyboard and overlay, then jumps to edit', asy
   await expect(page.locator('.material-editor-dialog')).toBeVisible()
   await expect(page.locator('.material-library-dialog')).toBeVisible()
   await expectOverlayOnTop(page, '.material-editor-overlay')
+})
+
+test('material detail splits major headings and generates selected sections inline', async ({ page }) => {
+  const api = await mockApp(page)
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').first().click()
+
+  const dialog = page.locator('.material-detail-dialog')
+  await dialog.getByRole('radio', { name: '随机' }).click()
+  const panel = dialog.getByRole('region', { name: '素材正文随机生成' })
+  await expect(panel).toBeVisible()
+  await expect(panel).toContainText('已识别 3 段')
+  await expect(panel.locator('.material-section-random-list article')).toHaveCount(3)
+  await expect(panel).toContainText('（一）执行原则')
+
+  await panel.getByLabel('正文随机生成条数').fill('2')
+  await panel.getByLabel('正文随机固定种子').fill('detail-section-seed')
+  await panel.getByRole('button', { name: '随机生成', exact: true }).click()
+
+  const results = panel.getByRole('region', { name: '正文随机结果' })
+  await expect(results).toBeVisible()
+  await expect(results.locator('.media-result-card')).toHaveCount(2)
+  await expect(results).toContainText('2 条')
+  await expect.poll(api.historyRequestCount).toBe(1)
+  expect(api.lastHistoryRequest()).toMatchObject({
+    groupId: 1,
+    countRequested: 2,
+    allowRepeat: false,
+    resultItemIds: [],
+    resultMeta: { engine: 'client' },
+    ruleSnapshot: {
+      sourceMeta: { source: 'material-detail-sections', materialId: 1 },
+    },
+  })
+  await expect(results).toContainText('已保存到生成历史 #1')
+
+  await panel.getByLabel('正文随机导出格式').selectOption('json')
+  const downloadPromise = page.waitForEvent('download')
+  await panel.getByRole('button', { name: '导出结果' }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toMatch(/^material-1-random-.+\.json$/)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mobileOverflow = await dialog.evaluate((element) => {
+    const body = element.querySelector('.material-detail-body') as HTMLElement
+    return {
+      dialog: element.scrollWidth - element.clientWidth,
+      body: body.scrollWidth - body.clientWidth,
+    }
+  })
+  expect(mobileOverflow.dialog).toBeLessThanOrEqual(2)
+  expect(mobileOverflow.body).toBeLessThanOrEqual(2)
+
+  await panel.getByLabel('正文切分方式').selectOption('all')
+  await expect(panel).toContainText('已识别 4 段')
+  await expect(results).toHaveCount(0)
+
+  await panel.getByLabel('正文切分方式').selectOption('major')
+  await panel.getByLabel('标题识别强度').selectOption('balanced')
+  await panel.getByLabel('正文随机生成条数').fill('3')
+  await panel.locator('.material-section-random-rule-editor').getByText('额外标题规则').click()
+  await panel.getByLabel('额外标题规则').fill('1|模块标题|^\\[模块(?:A|B)\\]$')
+  await dialog.getByRole('radio', { name: '预览' }).click()
+  await dialog.getByRole('radio', { name: '随机' }).click()
+  await expect(panel.getByLabel('正文切分方式')).toHaveValue('major')
+  await expect(panel.getByLabel('标题识别强度')).toHaveValue('balanced')
+  await expect(panel.getByLabel('正文随机生成条数')).toHaveValue('3')
+  await expect(panel.getByLabel('额外标题规则')).toHaveValue('1|模块标题|^\\[模块(?:A|B)\\]$')
+
+  await panel.getByRole('switch', { name: '允许重复' }).check()
+  await panel.getByLabel('正文随机生成条数').fill('200')
+  await panel.getByRole('button', { name: '随机生成', exact: true }).click()
+  await expect.poll(api.serverRandomRequestCount).toBe(1)
+  await expect(panel.getByRole('region', { name: '正文随机结果' })).toContainText('200 条 · 服务端随机')
+  await expect.poll(api.historyRequestCount).toBe(2)
+  expect(api.lastHistoryRequest()).toMatchObject({
+    countRequested: 200,
+    allowRepeat: true,
+    resultMeta: { engine: 'server' },
+  })
+  const expandedMobileOverflow = await dialog.evaluate((element) => {
+    const body = element.querySelector('.material-detail-body') as HTMLElement
+    return {
+      dialog: element.scrollWidth - element.clientWidth,
+      body: body.scrollWidth - body.clientWidth,
+    }
+  })
+  expect(expandedMobileOverflow.dialog).toBeLessThanOrEqual(2)
+  expect(expandedMobileOverflow.body).toBeLessThanOrEqual(2)
 })
 
 test('material detail retries failed asset loading and reopens from cache', async ({ page }) => {

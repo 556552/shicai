@@ -1482,6 +1482,44 @@
     width: 100%;
   }
 
+  .material-section-random-panel {
+    padding: 12px;
+  }
+
+  .material-section-random-toolbar,
+  .material-section-random-result-head {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .material-section-random-toolbar .button-row,
+  .material-section-random-result-head .button-row {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .material-section-random-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .material-section-random-actions {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .material-section-random-actions .native-action-button {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .material-section-random-results {
+    padding: 10px;
+  }
+
+  .material-section-random-result-head .native-menu {
+    flex: 1 1 76px;
+  }
+
   .material-version-panel {
     padding: 12px;
   }

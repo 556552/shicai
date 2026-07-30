@@ -38,6 +38,7 @@ import {
   validateMoveMaterialCategory,
   validateRenameMaterialCategory,
 } from './materialCategoryCommandSchemas.mjs'
+import { validateEphemeralRandomCandidates } from './randomCommandSchemas.mjs'
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
 const IMPORT_ITEM_STATUSES = new Set(['draft', 'rendered', 'compressed', 'uploaded', 'saved', 'skipped', 'failed', 'rolled_back'])
@@ -54,6 +55,7 @@ const QUOTE_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled', 'pinned'])
 const QUOTE_SPOTLIGHT_MODES = new Set(['daily', 'random', 'fixed'])
 const QUOTE_SPOTLIGHT_VISIBILITIES = new Set(['auto', 'compact', 'hidden'])
 const OUTPUT_FORMATS = new Set(['lines', 'comma', 'space', 'tab', 'table', 'template'])
+const MAX_GENERATION_RESULT_LENGTH = 5_000_000
 const MEMORY_REVIEW_STATUSES = new Set(['pending', 'reviewed', 'skipped', 'postponed'])
 const MEMORY_RATINGS = new Set(['again', 'hard', 'good', 'easy'])
 const MEMORY_LEECH_ACTIONS = new Set(['postpone', 'reset'])
@@ -133,6 +135,8 @@ function validateGenerateRandomSelection(payload) {
     recentHistoryLimit: source.recentHistoryLimit === undefined
       ? undefined
       : boundedInteger(source.recentHistoryLimit, '近期排除数量', 0, 50, 0),
+    candidates: validateEphemeralRandomCandidates(source.candidates),
+    compact: booleanValue(source.compact, '紧凑随机响应', false),
     rule: validateRandomRulePayload(source.rule),
     previous: {
       ...previous,
@@ -534,7 +538,7 @@ function validateSaveGenerationHistory(payload) {
     allowRepeat: booleanValue(source.allowRepeat, '允许重复', true),
     outputFormat: allowedValue(source.outputFormat, OUTPUT_FORMATS, '输出格式', 'lines'),
     includeIndex: booleanValue(source.includeIndex, '包含序号', false),
-    result: requiredText(source.result, '生成结果'),
+    result: requiredText(source.result, '生成结果', MAX_GENERATION_RESULT_LENGTH),
     resultItemIds: positiveIntegerArray(source.resultItemIds ?? [], '结果素材列表', MAX_ARRAY_LENGTH, 0),
     resultMeta: source.resultMeta == null ? source.resultMeta : objectOrEmpty(source.resultMeta, '结果媒体元信息'),
     ruleSnapshot: source.ruleSnapshot == null ? source.ruleSnapshot : objectOrEmpty(source.ruleSnapshot, '随机规则快照'),

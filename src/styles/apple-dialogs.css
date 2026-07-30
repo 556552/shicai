@@ -235,6 +235,253 @@
   overflow: visible;
 }
 
+.material-section-random-panel {
+  display: grid;
+  gap: 14px;
+  padding: 14px 16px 18px;
+}
+
+.material-section-random-toolbar,
+.material-section-random-actions,
+.material-section-random-result-head {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.material-section-random-toolbar > div:first-child,
+.material-section-random-result-head > div:first-child {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.material-section-random-toolbar small,
+.material-section-random-result-head small,
+.material-section-random-actions small {
+  color: var(--apple-text-secondary);
+}
+
+.material-section-random-controls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.material-section-random-controls > label {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.material-section-random-controls .native-menu,
+.material-section-random-controls .native-text-field {
+  width: 100%;
+}
+
+.material-section-random-actions {
+  justify-content: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
+}
+
+.material-section-random-rule-editor {
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
+}
+
+.material-section-random-rule-editor summary {
+  min-height: var(--apple-control-height);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.material-section-random-rule-editor summary::-webkit-details-marker {
+  display: none;
+}
+
+.material-section-random-rule-editor summary::before {
+  content: "›";
+  color: var(--apple-text-secondary);
+  font-size: 18px;
+  transform: rotate(0deg);
+  transition: transform 160ms ease;
+}
+
+.material-section-random-rule-editor[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.material-section-random-rule-editor summary small {
+  margin-left: auto;
+  color: var(--apple-text-secondary);
+}
+
+.material-section-random-rule-editor > div {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px;
+  border-top: 1px solid var(--apple-separator);
+}
+
+.material-section-random-rule-editor p {
+  margin: 10px 0 0;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.material-section-random-rule-editor .native-text-area {
+  width: 100%;
+  min-height: 104px;
+  resize: vertical;
+  font-family: var(--apple-mono);
+}
+
+.material-section-random-rule-errors {
+  display: grid;
+  gap: 3px;
+  color: var(--semantic-status-danger);
+  font-size: 12px;
+}
+
+.material-section-random-actions .native-action-button {
+  margin-left: auto;
+}
+
+.material-section-random-notice,
+.material-section-random-error {
+  padding: 9px 11px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text-secondary);
+  background: var(--apple-control);
+  overflow-wrap: anywhere;
+}
+
+.material-section-random-notice.high {
+  border-color: var(--semantic-status-success-border);
+  color: var(--semantic-status-success);
+  background: var(--semantic-status-success-bg);
+}
+
+.material-section-random-error {
+  border-color: var(--semantic-status-danger-border);
+  color: var(--semantic-status-danger);
+  background: var(--semantic-status-danger-bg);
+}
+
+.material-section-random-list {
+  display: grid;
+  gap: 8px;
+}
+
+.material-section-random-list article {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
+}
+
+.material-section-random-list article.selected {
+  border-color: color-mix(in srgb, var(--apple-accent) 45%, var(--apple-separator));
+}
+
+.material-section-random-list .native-checkbox {
+  width: 100%;
+  align-items: flex-start;
+}
+
+.material-section-random-list .native-checkbox > span {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.material-section-random-candidate {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.material-section-random-candidate strong,
+.material-section-random-candidate small,
+.material-section-random-candidate em {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.material-section-random-candidate small {
+  color: var(--apple-text-secondary);
+}
+
+.material-section-random-candidate em {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--apple-text-secondary);
+  font-style: normal;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.material-section-random-more {
+  padding: 8px 10px;
+  color: var(--apple-text-secondary);
+  text-align: center;
+}
+
+.material-section-random-results {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-control);
+}
+
+.material-section-random-results .text-result-preview {
+  border: 0;
+}
+
+.material-section-random-result-head .button-row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.material-section-random-result-head .native-menu {
+  min-width: 76px;
+}
+
+.material-section-random-save-status {
+  padding: 7px 9px;
+  border-radius: var(--apple-radius-control);
+  color: var(--semantic-status-success);
+  background: var(--semantic-status-success-bg);
+  overflow-wrap: anywhere;
+}
+
+.material-section-random-save-status.error {
+  color: var(--semantic-status-danger);
+  background: var(--semantic-status-danger-bg);
+}
+
+.material-section-random-empty {
+  min-height: 320px;
+  margin: 14px 16px;
+}
+
 .material-detail-header .button-row {
   flex-wrap: wrap;
   justify-content: flex-end;

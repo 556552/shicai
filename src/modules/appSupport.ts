@@ -396,6 +396,7 @@ export type GenerationRuleSnapshot = {
   groupId: number | null
   sourceLabel: string | null
   sourceScope?: GenerationSourceScope | null
+  sourceMeta?: Record<string, unknown>
 }
 
 export type ServerOpsStatus = {

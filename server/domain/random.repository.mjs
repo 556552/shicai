@@ -17,6 +17,10 @@ export function createRandomRepository(ctx) {
     async generate_random_selection(payload = {}) {
       if (!payload || typeof payload !== 'object') payload = {}
       const rule = normalizeRandomRulePayload(payload.rule)
+      if (Array.isArray(payload.candidates) && payload.candidates.length) {
+        const result = generateRandomSelection(rule, payload.candidates, normalizeRandomPreviousPayload(payload.previous))
+        return payload.compact ? compactRandomSelectionResult(result) : result
+      }
 
       return withConfiguredConn(async (conn) => {
         const requestedSource = await resolveRequestedSource(conn, payload)
@@ -48,7 +52,8 @@ export function createRandomRepository(ctx) {
           previous.selectedItemIds = [...new Set([...(previous.selectedItemIds ?? []), ...recentItemIds])]
         }
         previous.statsByItemId = await loadRandomItemStats(conn, items.map((item) => item.id))
-        return generateRandomSelection(rule, materialRandomCandidates(items), previous)
+        const result = generateRandomSelection(rule, materialRandomCandidates(items), previous)
+        return payload.compact ? compactRandomSelectionResult(result) : result
       })
     },
 
@@ -63,6 +68,14 @@ export function createRandomRepository(ctx) {
 
   return {
     ...randomCommands,
+  }
+}
+
+function compactRandomSelectionResult(result) {
+  return {
+    itemIds: result.itemIds,
+    meta: result.meta,
+    diagnostics: result.diagnostics,
   }
 }
 

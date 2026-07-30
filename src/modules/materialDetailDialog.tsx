@@ -7,9 +7,11 @@ import { MediaResultGrid } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
 import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeTable, NativeTextArea } from '../ui/native'
 import { DialogPortal } from '../ui/DialogPortal'
+import { MaterialSectionRandomPanel } from './materialSectionRandomPanel'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
-export type MaterialDetailMode = 'preview' | 'versions'
+type MaterialSectionRandomPanelProps = ComponentProps<typeof MaterialSectionRandomPanel>
+export type MaterialDetailMode = 'preview' | 'versions' | 'random'
 
 const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
   category: '分类',
@@ -59,6 +61,10 @@ export type MaterialDetailDialogProps = {
   onRestoreVersion: (version: MaterialVersionEntry) => void | Promise<void>
   restoreVersionDisabledReason: (version: MaterialVersionEntry) => string | null
   onToggleDiagnostics: () => void
+  onCopyText: (text: string) => void | Promise<void>
+  onExportRandomFile: MaterialSectionRandomPanelProps['onExportFile']
+  onGenerateRandomServer: MaterialSectionRandomPanelProps['onGenerateServer']
+  onSaveRandomHistory: MaterialSectionRandomPanelProps['onSaveHistory']
   onCopyDisplay: MediaResultGridProps['onCopyDisplay']
   onToggleExpanded: MediaResultGridProps['onToggleExpanded']
   onOpenImage: MediaResultGridProps['onOpenImage']
@@ -95,6 +101,10 @@ export function MaterialDetailDialog({
   onRestoreVersion,
   restoreVersionDisabledReason,
   onToggleDiagnostics,
+  onCopyText,
+  onExportRandomFile,
+  onGenerateRandomServer,
+  onSaveRandomHistory,
   onCopyDisplay,
   onToggleExpanded,
   onOpenImage,
@@ -154,6 +164,7 @@ export function MaterialDetailDialog({
               options={[
                 { value: 'preview', label: '预览' },
                 { value: 'versions', label: '版本', title: '查看版本历史' },
+                { value: 'random', label: '随机', title: '按正文标题切分并随机生成' },
               ]}
             />
             <NativeButton className="native-action-button" type="button" onClick={onEdit}>
@@ -218,6 +229,17 @@ export function MaterialDetailDialog({
               onSelectVersion={onSelectVersion}
               onRestoreVersion={onRestoreVersion}
               restoreVersionDisabledReason={restoreVersionDisabledReason}
+            />
+          ) : mode === 'random' ? (
+            <MaterialSectionRandomPanel
+              item={viewer.item}
+              displayConfig={displayConfig}
+              showDiagnostics={showDiagnostics}
+              onCopyDisplay={onCopyDisplay}
+              onCopyText={onCopyText}
+              onExportFile={onExportRandomFile}
+              onGenerateServer={onGenerateRandomServer}
+              onSaveHistory={onSaveRandomHistory}
             />
           ) : (
             <div className="material-detail-preview-stack native-dialog-body native-inspector-section-body">

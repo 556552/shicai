@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+import {
+  analyzeMaterialSections,
+  generateMaterialSectionSelection,
+  materialSectionExport,
+  parseMaterialSectionHeadingRules,
+  type MaterialSectionSplitOptions,
+} from './materialSectionRandom'
+
+const majorOptions: MaterialSectionSplitOptions = {
+  mode: 'major',
+  smartMode: 'conservative',
+  separator: '---',
+}
+
+describe('material section random', () => {
+  it('keeps nested Chinese headings inside their major section', () => {
+    const analysis = analyzeMaterialSections(
+      '一、总体要求\n正文一\n（一）执行原则\n原则正文\n二、保障措施\n正文二',
+      majorOptions,
+    )
+
+    expect(analysis.sections).toHaveLength(2)
+    expect(analysis.sections[0].text).toContain('（一）执行原则')
+    expect(analysis.sections[0].text).toContain('原则正文')
+    expect(analysis.sections[1].title).toBe('二、保障措施')
+    expect(analysis.headingLabel).toBe('中文大标题')
+  })
+
+  it('can expose every smart heading when requested', () => {
+    const analysis = analyzeMaterialSections(
+      '一、总体要求\n正文一\n（一）执行原则\n原则正文\n二、保障措施\n正文二',
+      { ...majorOptions, mode: 'all' },
+    )
+
+    expect(analysis.sections).toHaveLength(3)
+    expect(analysis.sections[1].title).toBe('（一）执行原则')
+  })
+
+  it('uses repeated markdown depth below a single document title', () => {
+    const analysis = analyzeMaterialSections(
+      '# 使用说明\n导言\n## 第一部分\n正文一\n### 注意事项\n说明\n## 第二部分\n正文二',
+      majorOptions,
+    )
+
+    expect(analysis.sections).toHaveLength(3)
+    expect(analysis.sections[0].reasonLabel).toBe('前置内容')
+    expect(analysis.sections[1].text).toContain('### 注意事项')
+    expect(analysis.sections[2].title).toBe('第二部分')
+    expect(analysis.headingLabel).toBe('Markdown H2')
+  })
+
+  it('does not split a long major section by character count', () => {
+    const longText = '这是需要保留在同一标题下的长正文。'.repeat(300)
+    const analysis = analyzeMaterialSections(
+      `一、第一部分\n${longText}\n二、第二部分\n正文二`,
+      majorOptions,
+    )
+
+    expect(analysis.sections).toHaveLength(2)
+    expect(analysis.sections[0].text).toContain(longText)
+  })
+
+  it('supports exact custom separators without splitting fenced code', () => {
+    const analysis = analyzeMaterialSections(
+      '第一段\n---\n```text\n---\n```\n第二段\n---\n第三段',
+      { ...majorOptions, mode: 'separator' },
+    )
+
+    expect(analysis.sections).toHaveLength(3)
+    expect(analysis.sections[1].text).toContain('```text\n---\n```')
+  })
+
+  it('adds configurable heading boundaries while protecting fenced code', () => {
+    const parsed = parseMaterialSectionHeadingRules('1|模块标题|^\\[模块(?:A|B)\\]$')
+    const analysis = analyzeMaterialSections(
+      '说明\n[模块A]\n正文一\n```text\n[模块B]\n```\n[模块B]\n正文二',
+      { ...majorOptions, customHeadingRules: parsed.rules },
+    )
+
+    expect(parsed.errors).toEqual([])
+    expect(analysis.sections).toHaveLength(3)
+    expect(analysis.sections[1].text).toContain('```text\n[模块B]\n```')
+    expect(analysis.sections[2].title).toBe('[模块B]')
+    expect(analysis.headingLabel).toBe('自定义 · 模块标题')
+  })
+
+  it('reports malformed configurable heading rules without executing them', () => {
+    const parsed = parseMaterialSectionHeadingRules('0|错误层级|^A\n1|无效正则|[')
+
+    expect(parsed.rules).toEqual([])
+    expect(parsed.errors).toHaveLength(2)
+  })
+
+  it('exports generated sections as text, JSON, and spreadsheet-safe CSV', () => {
+    const sections = analyzeMaterialSections(
+      '一、第一部分\n包含,逗号\n二、第二部分\n正文二',
+      majorOptions,
+    ).sections
+
+    expect(materialSectionExport(sections, 'txt', 7, '样例').content).toContain('\n\n---\n\n')
+    const json = JSON.parse(materialSectionExport(sections, 'json', 7, '样例').content) as {
+      results: unknown[]
+    }
+    expect(json.results).toHaveLength(2)
+    expect(materialSectionExport(sections, 'csv', 7, '样例').content).toContain('"一、第一部分')
+  })
+
+  it('uses the existing engine for deterministic no-repeat selections', () => {
+    const sections = analyzeMaterialSections(
+      '一、第一部分\n正文一\n二、第二部分\n正文二\n三、第三部分\n正文三',
+      majorOptions,
+    ).sections
+    const first = generateMaterialSectionSelection(sections, 2, false, 'fixed-seed')
+    const second = generateMaterialSectionSelection(sections, 2, false, 'fixed-seed')
+
+    expect(first.itemIds).toEqual(second.itemIds)
+    expect(new Set(first.itemIds).size).toBe(2)
+    expect(first.meta.engine).toBe('client')
+    expect(first.meta.weightMode).toBe('equal')
+  })
+})

@@ -24,7 +24,10 @@ export type DocumentSplitOptions = {
   sourceType?: DocumentSourceType
 }
 
-export type SmartSeparatorOptions = Partial<Pick<DocumentSplitOptions, 'separator' | 'minChars' | 'maxChars' | 'smartMode'>>
+export type SmartSeparatorOptions = Partial<Pick<DocumentSplitOptions, 'separator' | 'minChars' | 'maxChars' | 'smartMode'>> & {
+  // 标题分段场景可关闭按长度二次切分，默认保持既有导入行为。
+  splitLongBlocks?: boolean
+}
 export type SmartDocumentPreviewOptions = SmartSeparatorOptions & Pick<Partial<DocumentSplitOptions>, 'sourceType'>
 
 export type SmartSeparatorResult = {
@@ -198,7 +201,7 @@ export function smartInsertSeparators(
     reason: 'start',
     score: 100,
     lineNumber: 1,
-  }], minChars, maxChars)
+  }], minChars, maxChars, safeOptions.splitLongBlocks !== false)
   const blocks = blockDetails.map((block) => block.text)
   const separatorCount = Math.max(0, blocks.length - 1)
   const insertedCount = Math.max(0, separatorCount - countExistingSeparatorLines(normalized, separator))
@@ -719,9 +722,10 @@ function analyzeSmartSeparatorResult(
   return { confidence: 'high', warning: '', shortBlockCount }
 }
 
-function applySmartBlockSizeRules(parts: SmartTextPart[], minChars: number, maxChars: number) {
+function applySmartBlockSizeRules(parts: SmartTextPart[], minChars: number, maxChars: number, splitLongBlocks = true) {
   const merged = mergeShortSmartParts(parts, minChars)
-  return merged.flatMap((part) => splitSmartPartToLimit(part, maxChars)).map((part) => ({
+  const sized = splitLongBlocks ? merged.flatMap((part) => splitSmartPartToLimit(part, maxChars)) : merged
+  return sized.map((part) => ({
     ...part,
     reasonLabel: smartBoundaryReasonLabel(part.reason),
     confidence: smartBlockConfidence(part.score),

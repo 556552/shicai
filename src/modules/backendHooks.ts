@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { callBackend, type BackendRequestOptions } from '../backend'
 import type { ExtendedOutputFormat } from '../random'
-import type { RandomPreviousState, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
+import type { RandomCandidate, RandomPreviousState, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
 import type { MaterialGroupDisplayConfig } from '../displayEngine'
 import type { ResultPayloadMeta } from '../resultTypes'
 import type { BackgroundAsset, BackgroundAssetPage, BackgroundAssetPatch, BackgroundQueryPayload } from './backgrounds'
@@ -128,7 +128,7 @@ type DisplayObservationPayload = {
   createdAt: string
 }
 
-type SaveHistoryPayload = {
+export type SaveHistoryPayload = {
   groupId: number | null
   sourceLabel: string | null
   resultName?: string | null
@@ -143,6 +143,11 @@ type SaveHistoryPayload = {
   resultMeta: ResultPayloadMeta
   ruleSnapshot: GenerationRuleSnapshot
 }
+
+export type CompactRandomSelectionResult = Pick<
+  RandomSelectionResult<unknown>,
+  'itemIds' | 'meta' | 'diagnostics'
+>
 
 type MemoryExportResult = {
   fileName: string
@@ -517,6 +522,13 @@ export function useQuoteBackend() {
   }), [])
 }
 
+function requestServerRandomSelection<T>(
+  payload: object,
+  options?: BackendRequestOptions,
+) {
+  return callBackend<T>('generate_random_selection', { ...payload }, options)
+}
+
 export function useRandomSelectionBackend() {
   return useMemo(() => ({
     generateServerRandomSelection: (payload: {
@@ -526,6 +538,14 @@ export function useRandomSelectionBackend() {
       rule: RandomSelectionRule
       previous: RandomPreviousState
       recentHistoryLimit?: number
-    }, options?: BackendRequestOptions) => callBackend<RandomSelectionResult<MaterialItem>>('generate_random_selection', payload, options),
+    }, options?: BackendRequestOptions) => requestServerRandomSelection<RandomSelectionResult<MaterialItem>>(payload, options),
+    generateServerCandidateSelection: <T,>(payload: {
+      candidates: RandomCandidate<T>[]
+      rule: RandomSelectionRule
+      previous?: RandomPreviousState
+    }, options?: BackendRequestOptions) => requestServerRandomSelection<CompactRandomSelectionResult>(
+      { ...payload, compact: true },
+      options,
+    ),
   }), [])
 }
