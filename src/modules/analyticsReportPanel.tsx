@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { NativeButton, NativeSegmentedControl } from '../ui/native'
 import { useAnalyticsBackend } from './backendHooks'
 import type { AnalyticsReport } from './analyticsTypes'
+import { subscribeServerChanges } from '../serverEvents'
 
 type AnalyticsRange = '30' | '90' | '180'
 
@@ -84,6 +85,19 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
     }, 0)
     return () => {
       window.clearTimeout(loadTimer)
+    }
+  }, [canLoad, loadReport])
+
+  useEffect(() => {
+    if (!canLoad) return
+    let refreshTimer = 0
+    const unsubscribe = subscribeServerChanges(['analytics'], () => {
+      window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => void loadReport(), 150)
+    })
+    return () => {
+      unsubscribe()
+      window.clearTimeout(refreshTimer)
     }
   }, [canLoad, loadReport])
 

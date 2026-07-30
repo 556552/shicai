@@ -394,13 +394,14 @@ async function commitQueuedImportSession(session, commands) {
 }
 
 async function runImportQueueOnce(commands) {
-  if (importQueueRunning) return
+  if (importQueueRunning) return false
   importQueueRunning = true
   let session = null
   try {
     session = await claimQueuedImportSession()
-    if (!session) return
+    if (!session) return false
     await commitQueuedImportSession(session, commands)
+    return true
   } catch (error) {
     if (session?.id) {
       await withConfiguredConn((conn) => failRunningImportSession(conn, session.id, error, session.workerId)).catch((statusError) => {
@@ -408,6 +409,7 @@ async function runImportQueueOnce(commands) {
       })
     }
     console.error(`[import-queue] ${errorMessage(error)}`)
+    return Boolean(session)
   } finally {
     importQueueRunning = false
   }

@@ -12,9 +12,9 @@ import {
 import { LIBRARY_NOT_READY } from './readinessCopy'
 import { errorMessage } from './appSupport'
 import { automationBackend } from './backendHooks'
+import { CHANGE_EVENTS_FALLBACK_POLL_MS, subscribeServerChanges } from '../serverEvents'
 
 const AUTOMATION_STORAGE_KEY = 'random-token-studio-automation-center'
-const AUTOMATION_STATE_POLL_MS = 10_000
 
 export type AutomationTaskRunner = (task: AutomationTaskConfig) => Promise<string | void>
 
@@ -115,11 +115,15 @@ export function useAutomationCenter(
       }
     }
     void initialize()
+    const unsubscribe = subscribeServerChanges(['automation'], () => {
+      void refreshState().catch(() => undefined)
+    })
     const timer = window.setInterval(() => {
       void refreshState().catch(() => undefined)
-    }, AUTOMATION_STATE_POLL_MS)
+    }, CHANGE_EVENTS_FALLBACK_POLL_MS)
     return () => {
       cancelled = true
+      unsubscribe()
       window.clearInterval(timer)
     }
   }, [refreshState, statusOk])

@@ -109,6 +109,9 @@ npm run check:structure
 - `DOCUMENT_IMPORT_RANGE_CHUNK_BYTES`：PDF 按需分段读取块大小，默认 16 MiB，有效范围 64 KiB–16 MiB；低内存设备可主动调低。
 - `RTS_IMPORT_QUEUE_BATCH_LIMIT` / `RTS_IMPORT_QUEUE_BATCH_MAX_BYTES`：后台导入单批条数与暂存图片字节上限，默认 80 条 / 48 MiB，任一上限达到即提交当前批次。
 - `RTS_IMPORT_QUEUE_HEARTBEAT_MS` / `RTS_IMPORT_QUEUE_MAX_RETRIES` / `RTS_IMPORT_QUEUE_RETRY_BASE_MS` / `RTS_IMPORT_QUEUE_RETRY_MAX_MS`：导入任务心跳与瞬时故障指数退避参数，默认 10 秒、5 次、5 秒、10 分钟。
+- `RTS_CHANGE_EVENTS_ENABLED`：是否启用 `/api/events` SSE 资源变更通知，默认开启。
+- `RTS_CHANGE_EVENTS_HEARTBEAT_MS` / `RTS_CHANGE_EVENTS_REPLAY_LIMIT` / `RTS_CHANGE_EVENTS_MAX_CLIENTS`：SSE 心跳、内存重放事件数和单进程连接上限，默认 20 秒、200 条、200 个连接。
+- `VITE_CHANGE_EVENTS_ENABLED` / `VITE_CHANGE_EVENTS_FALLBACK_POLL_MS`：构建期前端 SSE 开关和全局一致性兜底刷新间隔，默认开启、5 分钟。修改后需重新构建前端。
 - `RTS_AUTOMATION_POLL_MS` / `RTS_AUTOMATION_STALE_MS`：持久化自动化调度器的轮询间隔和执行租约超时，默认 5 秒 / 15 分钟。
 - `RTS_AUTOMATION_RETRY_BASE_MS` / `RTS_AUTOMATION_RETRY_MAX_MS` / `RTS_AUTOMATION_RUN_HISTORY_DAYS`：自动化失败指数退避和运行流水保留策略，默认 1 分钟起、最长 1 小时、流水保留 90 天；单任务最大重试次数在自动化中心配置。
 - `AUTOMATION_BACKUP_DIR`：自动化中心生成的完整 ZIP 备份目录，默认 `server-data/automation-backups`，保留份数由任务配置控制。

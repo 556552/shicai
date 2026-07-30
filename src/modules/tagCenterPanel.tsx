@@ -19,6 +19,7 @@ import {
   NativeTextField,
   type NativeSelectOption,
 } from '../ui/native'
+import { subscribeServerChanges } from '../serverEvents'
 
 const tagSourceOptions: NativeSelectOption<TagCenterSource>[] = [
   { value: 'all', label: '全部来源' },
@@ -210,6 +211,22 @@ export function TagCenterPanel({
       void refreshRules()
     }, 0)
     return () => window.clearTimeout(timer)
+  }, [refreshRules, refreshTags, statusOk])
+
+  useEffect(() => {
+    if (!statusOk) return
+    let refreshTimer = 0
+    const unsubscribe = subscribeServerChanges(['tags'], () => {
+      window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => {
+        void refreshTags()
+        void refreshRules()
+      }, 100)
+    })
+    return () => {
+      unsubscribe()
+      window.clearTimeout(refreshTimer)
+    }
   }, [refreshRules, refreshTags, statusOk])
 
   async function refreshSuggestions(term: string) {

@@ -52,6 +52,7 @@ declare global {
 
 const API_BASE = import.meta.env.VITE_API_BASE?.replace(/\/$/, '') ?? ''
 const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
+const CLIENT_ID_KEY = 'random-token-studio-client-id'
 const RETRYABLE_REQUEST_TIMEOUT_MS = 45_000
 const NATIVE_TAURI_COMMANDS = new Set<BackendCommandName>(['export_text_file', 'import_text_file'])
 let accessToken = ''
@@ -59,15 +60,36 @@ let desktopApiBase = ''
 let desktopApiBasePromise: Promise<string> | null = null
 let desktopServiceGeneration = 0
 let desktopServiceListenerPromise: Promise<void> | null = null
+let clientId = ''
 const RETRYABLE_COMMANDS = new Set<BackendCommandName>(RETRYABLE_BACKEND_COMMAND_NAMES)
 
 function authorizedHeaders(extra: Record<string, string> = {}) {
-  const headers: Record<string, string> = { ...extra }
+  const headers: Record<string, string> = { 'x-client-id': backendClientId(), ...extra }
   const token = savedAccessToken()
   if (token) {
     headers['x-access-token'] = token
   }
   return headers
+}
+
+export function backendClientId() {
+  if (clientId) return clientId
+  try {
+    const saved = window.sessionStorage.getItem(CLIENT_ID_KEY)
+    if (saved && /^[A-Za-z0-9._:-]{8,80}$/.test(saved)) {
+      clientId = saved
+      return clientId
+    }
+  } catch {
+    // 浏览器禁用会话存储时，本次页面生命周期内仍复用同一标识。
+  }
+  clientId = globalThis.crypto?.randomUUID?.() ?? requestId()
+  try {
+    window.sessionStorage.setItem(CLIENT_ID_KEY, clientId)
+  } catch {
+    // 无持久化权限不影响 SSE 的同页去重。
+  }
+  return clientId
 }
 
 function parseDownloadFileName(disposition: string | null, fallback: string) {
@@ -305,6 +327,24 @@ export async function loadOpsStatusFromBrowser<T>() {
     throw new Error(friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, responseId))
   }
   return body as T
+}
+
+export async function openServerEventStream(signal: AbortSignal, lastEventId = 0) {
+  const response = await fetch(`${await resolveApiBase()}/api/events`, {
+    method: 'GET',
+    headers: authorizedHeaders({
+      accept: 'text/event-stream',
+      ...(lastEventId > 0 ? { 'last-event-id': String(lastEventId) } : {}),
+    }),
+    credentials: 'include',
+    cache: 'no-store',
+    signal,
+  })
+  if (!response.ok) throw await responseError(response)
+  if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+    throw new Error('服务器未返回有效的实时变更流')
+  }
+  return response.body
 }
 
 function runtimeApiBase() {

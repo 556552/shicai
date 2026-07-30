@@ -15,6 +15,10 @@ import { createAnalyticsCommands } from './domain/analytics.mjs'
 import { createAutomationCommands } from './domain/automation.mjs'
 import {
   AUTOMATION_POLL_MS,
+  CHANGE_EVENTS_ENABLED,
+  CHANGE_EVENTS_HEARTBEAT_MS,
+  CHANGE_EVENTS_MAX_CLIENTS,
+  CHANGE_EVENTS_REPLAY_LIMIT,
   HOST,
   IMPORT_QUEUE_POLL_MS,
   LOCAL_DESKTOP,
@@ -68,6 +72,7 @@ import { lanUrls, readJsonBody, readRawBody, sendBinary, sendJson, serveStatic }
 import { notifyOpenWebhook } from './runtime/open-capabilities.mjs'
 import { recordPerformancePayload } from './runtime/performance.mjs'
 import { runAutomationSchedulerOnce } from './runtime/automation-scheduler.mjs'
+import { createChangeEventBroker, requestChangeClientId } from './runtime/change-events.mjs'
 
 function mergeCommandDomains(domains) {
   const merged = {}
@@ -78,6 +83,17 @@ function mergeCommandDomains(domains) {
     }
   }
   return merged
+}
+
+function withChangeNotifications(commandTable, changeEvents) {
+  return Object.fromEntries(Object.entries(commandTable).map(([name, handler]) => [
+    name,
+    async (payload, req) => {
+      const result = await handler(payload, req)
+      changeEvents.publishCommand(name, payload, result, req)
+      return result
+    },
+  ]))
 }
 
 function requestHeaderAccessToken(req) {
@@ -93,6 +109,11 @@ function requireScopedAccess(req, res, command) {
 }
 
 const commandContext = strictDependencyContext(createServerCommandContext())
+const changeEvents = createChangeEventBroker({
+  heartbeatMs: CHANGE_EVENTS_HEARTBEAT_MS,
+  replayLimit: CHANGE_EVENTS_REPLAY_LIMIT,
+  maxClients: CHANGE_EVENTS_MAX_CLIENTS,
+})
 
 // Browser 后端按业务域组合命令，路由层仍只依赖扁平 commands 表。
 const commands = mergeCommandDomains({
@@ -109,6 +130,7 @@ const commands = mergeCommandDomains({
   analytics: createAnalyticsCommands(commandContext),
   automation: createAutomationCommands(commandContext),
 })
+const notifyingCommands = withChangeNotifications(commands, changeEvents)
 
 const server = http.createServer(async (req, res) => {
   const requestIdValue = requestId(req)
@@ -163,6 +185,21 @@ const server = http.createServer(async (req, res) => {
       if (await serveMediaAsset(req, res, url, { withConfiguredConn, sendJson, securityHeaders: SECURITY_HEADERS })) return
     }
 
+    if (url.pathname === '/api/events' && req.method === 'GET') {
+      if (!CHANGE_EVENTS_ENABLED) {
+        sendJson(res, 404, { error: '实时变更通知未启用' })
+        return
+      }
+      if (!requireScopedAccess(req, res, 'load_app_data')) return
+      if (!changeEvents.subscribe(req, res, {
+        corsOrigin: res.corsOrigin,
+        securityHeaders: SECURITY_HEADERS,
+      })) {
+        sendJson(res, 503, { error: '实时变更连接数已达上限' })
+      }
+      return
+    }
+
     if (url.pathname === '/api/health' && req.method === 'GET') {
       const proof = desktopServiceProof(url.searchParams.get('challenge'))
       sendJson(res, 200, {
@@ -198,6 +235,11 @@ const server = http.createServer(async (req, res) => {
         warningCount: backup.warningCount,
       })
       logAudit(req, 'download_backup_zip', requestIdValue)
+      changeEvents.publish({
+        command: 'download_backup_zip',
+        sourceClientId: requestChangeClientId(req),
+        resources: ['backups'],
+      })
       runBackgroundTask('open-webhook', () => notifyOpenWebhook('download_backup_zip', {
         actor: actorLabel(req),
         command: 'download_backup_zip',
@@ -232,13 +274,22 @@ const server = http.createServer(async (req, res) => {
       })
       // 中文注释：备份恢复是高风险写操作，此前成功也没有审计流水，这里与其他写命令对齐。
       logAudit(req, 'restore_backup_zip', requestIdValue)
+      changeEvents.publish({
+        command: 'restore_backup_zip',
+        sourceClientId: requestChangeClientId(req),
+        resources: [
+          'access', 'analytics', 'automation', 'backgrounds', 'backups', 'config-templates',
+          'history', 'imports', 'materials', 'memory', 'operations', 'quotes', 'random-stats',
+          'settings', 'tags', 'notifications',
+        ],
+      })
       sendJson(res, 200, result)
       return
     }
 
     if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
       const command = decodeURIComponent(url.pathname.slice('/api/'.length))
-      const handler = commands[command]
+      const handler = notifyingCommands[command]
       if (!handler) {
         sendJson(res, 404, { error: `未知接口：${command}` })
         return
@@ -326,18 +377,30 @@ if (resetGeneratedAccess) {
 }
 runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging)
 runBackgroundTask('import-repair', repairMissingImportMaterialAssetsOnce)
-runBackgroundTask('import-queue', () => runImportQueueOnce(commands))
-runBackgroundTask('automation-scheduler', () => runAutomationSchedulerOnce(commands, {
-  createBackupZip,
-  withConfiguredConn,
-  writeBackupStatus,
-}))
-const importQueueTimer = setInterval(() => runBackgroundTask('import-queue', () => runImportQueueOnce(commands)), IMPORT_QUEUE_POLL_MS)
-const automationTimer = setInterval(() => runBackgroundTask('automation-scheduler', () => runAutomationSchedulerOnce(commands, {
-  createBackupZip,
-  withConfiguredConn,
-  writeBackupStatus,
-})), AUTOMATION_POLL_MS)
+async function runImportQueueCycle() {
+  const changed = await runImportQueueOnce(notifyingCommands)
+  if (changed) changeEvents.publish({ command: 'import_queue', resources: ['imports'] })
+}
+
+async function writeNotifyingBackupStatus(status) {
+  const result = await writeBackupStatus(status)
+  changeEvents.publish({ command: 'automation_backup', resources: ['backups'] })
+  return result
+}
+
+async function runAutomationCycle() {
+  const changed = await runAutomationSchedulerOnce(notifyingCommands, {
+    createBackupZip,
+    withConfiguredConn,
+    writeBackupStatus: writeNotifyingBackupStatus,
+  })
+  if (changed) changeEvents.publish({ command: 'automation_scheduler', resources: ['automation'] })
+}
+
+runBackgroundTask('import-queue', runImportQueueCycle)
+runBackgroundTask('automation-scheduler', runAutomationCycle)
+const importQueueTimer = setInterval(() => runBackgroundTask('import-queue', runImportQueueCycle), IMPORT_QUEUE_POLL_MS)
+const automationTimer = setInterval(() => runBackgroundTask('automation-scheduler', runAutomationCycle), AUTOMATION_POLL_MS)
 const stagingCleanupTimer = setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
 let parentMonitorTimer = null
 let shuttingDown = false
@@ -348,6 +411,7 @@ function shutdown(reason, exitCode = 0) {
   clearInterval(importQueueTimer)
   clearInterval(automationTimer)
   clearInterval(stagingCleanupTimer)
+  changeEvents.close()
   if (parentMonitorTimer) clearInterval(parentMonitorTimer)
   console.log(`[server] 正在停止：${reason}`)
   const forceExitTimer = setTimeout(() => process.exit(exitCode), 3000)

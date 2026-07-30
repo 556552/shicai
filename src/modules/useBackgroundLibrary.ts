@@ -42,6 +42,7 @@ import {
   useLatestValueRef,
 } from './useAppEnvironment'
 import { buildResultAmbientVisual, resolveAmbientImagePalette } from './visualIdentity'
+import { subscribeServerChanges } from '../serverEvents'
 
 type BackgroundPageState = Pick<BackgroundAssetPage, 'total' | 'limit' | 'offset' | 'hasMore'>
 
@@ -384,6 +385,19 @@ export function useBackgroundLibrary({
     }, 0)
     return () => window.clearTimeout(timer)
   }, [personalizationActive, libraryOpen, loadAssets, query, statusOk])
+
+  useEffect(() => {
+    if (!statusOk || (!personalizationActive && !libraryOpen)) return
+    let refreshTimer = 0
+    const unsubscribe = subscribeServerChanges(['backgrounds'], () => {
+      window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => void loadAssets(true, { offset: 0, query }), 100)
+    })
+    return () => {
+      unsubscribe()
+      window.clearTimeout(refreshTimer)
+    }
+  }, [libraryOpen, loadAssets, personalizationActive, query, statusOk])
 
   useEffect(() => {
     if (!isResultFullscreen || !statusOk || !resultText) return

@@ -39,6 +39,7 @@ Node 是桌面、浏览器、局域网和云端共用的唯一业务实现源，
 - 语录库、固定语录、每日一句、标签筛选、导入导出、权重统计
 - 完整数据备份 / 恢复，保留标签、历史收藏和规则快照
 - 服务端请求 ID、访问日志、错误日志、日志轮转、数据库/磁盘/备份状态检查和可选 webhook 告警
+- 基于 SSE 的统一资源版本与局部失效通知，支持断线重放和低频一致性兜底
 
 ## 数据存储
 
@@ -150,3 +151,4 @@ cd src-tauri && cargo check
 - [服务器运维说明](docs/server-ops.md)
 - [手动云端部署手册](docs/manual-deployment.md)
 - [运维和接口契约](docs/operations.md)
+- [实时变更通知设计与接入](docs/realtime-change-notifications.md)

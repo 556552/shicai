@@ -1,0 +1,306 @@
+import { backendClientId, openServerEventStream } from './backend'
+
+export type ServerResourceChange = {
+  name: string
+  version: number
+  scope?: {
+    groupIds?: number[]
+  }
+}
+
+export type ServerInvalidation = {
+  command: string
+  eventId: number
+  occurredAt: string
+  reason: 'event' | 'snapshot' | 'restart'
+  resources: ServerResourceChange[]
+}
+
+export type ParsedSseEvent = {
+  data: string
+  event: string
+  id: string
+  retry?: number
+}
+
+type ChangeListener = {
+  resources: Set<string>
+  callback: (event: ServerInvalidation) => void
+}
+
+type InvalidationPayload = {
+  type?: string
+  eventId?: number
+  occurredAt?: string
+  command?: string
+  sourceClientId?: string
+  resources?: ServerResourceChange[]
+}
+
+type SnapshotPayload = {
+  type?: string
+  instanceId?: string
+  eventId?: number
+  versions?: Record<string, number>
+}
+
+const CHANGE_EVENTS_ENABLED = !/^(0|false|no)$/i.test(String(import.meta.env.VITE_CHANGE_EVENTS_ENABLED ?? '1'))
+const configuredFallbackPollMs = Number(import.meta.env.VITE_CHANGE_EVENTS_FALLBACK_POLL_MS)
+export const CHANGE_EVENTS_FALLBACK_POLL_MS = Number.isFinite(configuredFallbackPollMs) && configuredFallbackPollMs > 0
+  ? Math.max(60_000, Math.min(24 * 60 * 60_000, configuredFallbackPollMs))
+  : 5 * 60_000
+
+const listeners = new Set<ChangeListener>()
+const resourceVersions = new Map<string, number>()
+let enabled = false
+let streamGeneration = 0
+let streamController: AbortController | null = null
+let serverInstanceId = ''
+let lastEventId = 0
+
+function validVersion(value: unknown) {
+  const version = Math.floor(Number(value))
+  return Number.isSafeInteger(version) && version >= 0 ? version : null
+}
+
+function normalizeResources(resources: unknown): ServerResourceChange[] {
+  if (!Array.isArray(resources)) return []
+  return resources.flatMap((resource) => {
+    if (!resource || typeof resource !== 'object') return []
+    const source = resource as ServerResourceChange
+    const name = `${source.name ?? ''}`
+    const version = validVersion(source.version)
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(name) || version === null) return []
+    const groupIds = Array.isArray(source.scope?.groupIds)
+      ? source.scope.groupIds
+        .map((value) => Math.floor(Number(value)))
+        .filter((value) => Number.isSafeInteger(value) && value > 0)
+      : []
+    return [{
+      name,
+      version,
+      ...(groupIds.length ? { scope: { groupIds: [...new Set(groupIds)] } } : {}),
+    }]
+  })
+}
+
+function dispatch(event: ServerInvalidation) {
+  for (const listener of listeners) {
+    if (
+      event.resources.some((resource) =>
+        resource.name === '*'
+        || listener.resources.has('*')
+        || listener.resources.has(resource.name))
+    ) {
+      listener.callback(event)
+    }
+  }
+}
+
+function applySnapshot(payload: SnapshotPayload) {
+  const nextInstanceId = `${payload.instanceId ?? ''}`
+  if (!nextInstanceId || !payload.versions || typeof payload.versions !== 'object') return
+  const firstSnapshot = !serverInstanceId
+  const serverRestarted = Boolean(serverInstanceId && serverInstanceId !== nextInstanceId)
+  const changedResources: ServerResourceChange[] = []
+  for (const [name, rawVersion] of Object.entries(payload.versions)) {
+    const version = validVersion(rawVersion)
+    if (version === null || !/^[a-z][a-z0-9-]{0,63}$/.test(name)) continue
+    if (!firstSnapshot && version > (resourceVersions.get(name) ?? 0)) {
+      changedResources.push({ name, version })
+    }
+  }
+  resourceVersions.clear()
+  Object.entries(payload.versions).forEach(([name, rawVersion]) => {
+    const version = validVersion(rawVersion)
+    if (version !== null && /^[a-z][a-z0-9-]{0,63}$/.test(name)) resourceVersions.set(name, version)
+  })
+  serverInstanceId = nextInstanceId
+  const snapshotEventId = validVersion(payload.eventId)
+  if (snapshotEventId !== null) lastEventId = snapshotEventId
+  if (serverRestarted) {
+    dispatch({
+      command: '',
+      eventId: lastEventId,
+      occurredAt: new Date().toISOString(),
+      reason: 'restart',
+      resources: [{ name: '*', version: 0 }],
+    })
+  } else if (changedResources.length) {
+    dispatch({
+      command: '',
+      eventId: lastEventId,
+      occurredAt: new Date().toISOString(),
+      reason: 'snapshot',
+      resources: changedResources,
+    })
+  }
+}
+
+function applyInvalidation(payload: InvalidationPayload) {
+  const resources = normalizeResources(payload.resources)
+  const changedResources = resources.filter((resource) => resource.version > (resourceVersions.get(resource.name) ?? 0))
+  resources.forEach((resource) => resourceVersions.set(
+    resource.name,
+    Math.max(resource.version, resourceVersions.get(resource.name) ?? 0),
+  ))
+  const nextEventId = validVersion(payload.eventId)
+  if (nextEventId !== null) lastEventId = Math.max(lastEventId, nextEventId)
+  if (!changedResources.length || payload.sourceClientId === backendClientId()) return
+  dispatch({
+    command: `${payload.command ?? ''}`,
+    eventId: nextEventId ?? lastEventId,
+    occurredAt: `${payload.occurredAt ?? ''}` || new Date().toISOString(),
+    reason: 'event',
+    resources: changedResources,
+  })
+}
+
+function handleParsedEvent(event: ParsedSseEvent) {
+  if (event.id) {
+    const parsedId = validVersion(event.id)
+    if (parsedId !== null) lastEventId = Math.max(lastEventId, parsedId)
+  }
+  if (!event.data) return
+  let payload: unknown
+  try {
+    payload = JSON.parse(event.data)
+  } catch {
+    return
+  }
+  if (!payload || typeof payload !== 'object') return
+  if (event.event === 'snapshot') applySnapshot(payload)
+  else if (event.event === 'invalidate') applyInvalidation(payload)
+}
+
+export function createSseParser(onEvent: (event: ParsedSseEvent) => void) {
+  let buffer = ''
+  let eventName = ''
+  let eventId = ''
+  let retry: number | undefined
+  let dataLines: string[] = []
+
+  const dispatchEvent = () => {
+    if (dataLines.length) {
+      onEvent({
+        data: dataLines.join('\n'),
+        event: eventName || 'message',
+        id: eventId,
+        ...(retry !== undefined ? { retry } : {}),
+      })
+    }
+    eventName = ''
+    retry = undefined
+    dataLines = []
+  }
+
+  const processLine = (rawLine: string) => {
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+    if (!line) {
+      dispatchEvent()
+      return
+    }
+    if (line.startsWith(':')) return
+    const separator = line.indexOf(':')
+    const field = separator < 0 ? line : line.slice(0, separator)
+    const value = separator < 0 ? '' : line.slice(separator + 1).replace(/^ /, '')
+    if (field === 'event') eventName = value
+    else if (field === 'data') dataLines.push(value)
+    else if (field === 'id' && !value.includes('\0')) eventId = value
+    else if (field === 'retry' && /^\d+$/.test(value)) retry = Number(value)
+  }
+
+  return {
+    feed(chunk: string) {
+      buffer += chunk
+      let lineBreak = buffer.indexOf('\n')
+      while (lineBreak >= 0) {
+        processLine(buffer.slice(0, lineBreak))
+        buffer = buffer.slice(lineBreak + 1)
+        lineBreak = buffer.indexOf('\n')
+      }
+    },
+    finish() {
+      if (buffer) processLine(buffer)
+      buffer = ''
+      dispatchEvent()
+    },
+  }
+}
+
+async function readEventStream(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  const parser = createSseParser(handleParsedEvent)
+  try {
+    while (!signal.aborted) {
+      const result = await reader.read()
+      if (result.done) break
+      parser.feed(decoder.decode(result.value, { stream: true }))
+    }
+    parser.feed(decoder.decode())
+    parser.finish()
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+function reconnectDelay(attempt: number) {
+  return Math.min(30_000, 1000 * (2 ** Math.min(5, Math.max(0, attempt))))
+}
+
+function waitForReconnect(ms: number, generation: number) {
+  return new Promise<void>((resolve) => {
+    const timer = window.setTimeout(resolve, ms)
+    if (!enabled || generation !== streamGeneration) {
+      window.clearTimeout(timer)
+      resolve()
+    }
+  })
+}
+
+async function runEventStream(generation: number) {
+  let attempt = 0
+  while (enabled && generation === streamGeneration) {
+    const controller = new AbortController()
+    streamController = controller
+    try {
+      const body = await openServerEventStream(controller.signal, lastEventId)
+      attempt = 0
+      await readEventStream(body, controller.signal)
+    } catch {
+      if (controller.signal.aborted || !enabled || generation !== streamGeneration) return
+    } finally {
+      if (streamController === controller) streamController = null
+    }
+    attempt += 1
+    await waitForReconnect(reconnectDelay(attempt), generation)
+  }
+}
+
+export function setServerEventsEnabled(nextEnabled: boolean) {
+  const next = Boolean(nextEnabled && CHANGE_EVENTS_ENABLED)
+  if (enabled === next) return
+  enabled = next
+  streamGeneration += 1
+  streamController?.abort()
+  streamController = null
+  if (!enabled) {
+    serverInstanceId = ''
+    lastEventId = 0
+    resourceVersions.clear()
+    return
+  }
+  void runEventStream(streamGeneration)
+}
+
+export function subscribeServerChanges(
+  resources: readonly string[],
+  callback: (event: ServerInvalidation) => void,
+) {
+  const listener = { resources: new Set(resources), callback }
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}

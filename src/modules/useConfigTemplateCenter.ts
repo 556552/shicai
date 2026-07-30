@@ -19,6 +19,7 @@ import {
   type MutationResult,
 } from './appSupport'
 import type { ConfigTemplate, ConfigTemplateMutationResult, ConfigTemplateType } from './configTemplateTypes'
+import { subscribeServerChanges } from '../serverEvents'
 
 type ConfigTemplateBackend = {
   applyConfigTemplate: (id: number, targetGroupId: number | null, groupId: number | null) => Promise<MutationResult>
@@ -172,6 +173,13 @@ export function useConfigTemplateCenter({
     })
     return () => window.clearTimeout(refreshTimer)
   }, [refresh])
+
+  useEffect(() => {
+    if (!statusOk) return
+    return subscribeServerChanges(['config-templates'], () => {
+      void refresh()
+    })
+  }, [refresh, statusOk])
 
   function applyRandomConfig(config: Record<string, unknown>) {
     const knownGroupIds = new Set(groups.map((group) => group.id))

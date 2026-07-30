@@ -284,6 +284,13 @@ import { liveRegionRole } from './modules/a11yStatus'
 import { useExperiencePreferences } from './modules/useExperiencePreferences'
 import { IMPORT_REPORT_OVERSCAN, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
 import {
+  APP_DATA_CHANGE_RESOURCES,
+  IMPORT_CHANGE_RESOURCES,
+  OPS_CHANGE_RESOURCES,
+  useServerChangeRefresh,
+  useServerEventsEnabled,
+} from './modules/useServerChangeRefresh'
+import {
   mobileViewForWorkspace,
   readLocalStorageItem,
   readStoredWorkspaceModule,
@@ -1087,6 +1094,7 @@ function App() {
     }
   }, [accessBackend, browserMode])
   const loadInitialData = useCallback(() => appBackend.loadAppData(null), [appBackend])
+  useServerEventsEnabled(accessState === 'unlocked')
   const { libraryBootstrapError, bootstrapLibrary } = useLibraryBootstrap({
     accessUnlocked: accessState === 'unlocked',
     hasData: Boolean(data),
@@ -1338,13 +1346,12 @@ function App() {
     void showSystemNotification('蓍蔡复习提醒', summary.notificationText)
     return () => window.clearTimeout(timer)
   }, [data?.memory.summary])
-  useEffect(() => {
-    if (accessState !== 'unlocked' || !data?.status.ok) return
-    const timer = window.setInterval(() => {
-      void loadDataForGroup(selectedGroupId)
-    }, 60_000)
-    return () => window.clearInterval(timer)
-  }, [accessState, data?.status.ok, loadDataForGroup, selectedGroupId])
+  useServerChangeRefresh({
+    debounceMs: 120,
+    enabled: accessState === 'unlocked' && Boolean(data?.status.ok),
+    onRefresh: () => loadDataForGroup(selectedGroupId),
+    resources: APP_DATA_CHANGE_RESOURCES,
+  })
   useEffect(() => {
     if (accessState !== 'unlocked') return
     const timer = window.setTimeout(() => {
@@ -1363,6 +1370,16 @@ function App() {
     }, 0)
     return () => window.clearTimeout(timer)
   }, [accessState, data?.status.ok, opsBackend])
+  useServerChangeRefresh({
+    enabled: accessState === 'unlocked' && Boolean(data?.status.ok),
+    fallbackMs: 0,
+    onRefresh: () => Promise.all([
+      loadOpsStatusFromBrowser<ServerOpsStatus>().then(setOpsStatus),
+      opsBackend.loadRecycleBin(160).then(setRecycleBin),
+      opsBackend.loadOperationJournal(100).then(setOperationJournal),
+    ]).catch(() => undefined),
+    resources: OPS_CHANGE_RESOURCES,
+  })
   useEffect(() => {
     const hasConfirmDialog = Boolean(
       pendingDeleteGroup || pendingBatchDeleteIds.length || pendingClearGroup || confirmAction,
@@ -2148,12 +2165,15 @@ function App() {
     const timer = window.setTimeout(() => void refreshImportSessions({ silent: true }), delay)
     return () => window.clearTimeout(timer)
   }, [importSessionPollingNeeded, refreshImportSessions, statusOk])
-  useEffect(() => {
-    if (!statusOk || !importSessionPollingNeeded) return
-    const interval = hasLiveImportSession ? IMPORT_SESSION_POLL_MS : IMPORT_SESSION_IDLE_POLL_MS
-    const timer = window.setInterval(() => void refreshImportSessions({ silent: true }), interval)
-    return () => window.clearInterval(timer)
-  }, [hasLiveImportSession, importSessionPollingNeeded, refreshImportSessions, statusOk])
+  useServerChangeRefresh({
+    debounceMs: 80,
+    enabled: statusOk && importSessionPollingNeeded,
+    fallbackMs: hasLiveImportSession
+      ? Math.max(60_000, IMPORT_SESSION_POLL_MS)
+      : Math.max(180_000, IMPORT_SESSION_IDLE_POLL_MS),
+    onRefresh: () => refreshImportSessions({ silent: true }),
+    resources: IMPORT_CHANGE_RESOURCES,
+  })
   useEffect(() => {
     if (!statusOk) return
     const pendingSyncKeys = importSessions
