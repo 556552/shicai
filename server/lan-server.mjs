@@ -18,6 +18,7 @@ import { createSmartViewsCommands } from './domain/smartviews.mjs'
 import { createVersionsCommands } from './domain/versions.mjs'
 import { createReleaseCommands } from './domain/releases.mjs'
 import { createReadingCommands } from './domain/reading.mjs'
+import { createSourcesCommands } from './domain/sources.mjs'
 import {
   AUTOMATION_POLL_MS,
   CHANGE_EVENTS_ENABLED,
@@ -165,6 +166,7 @@ const commands = mergeCommandDomains({
   versions: createVersionsCommands(commandContext),
   releases: createReleaseCommands(commandContext),
   reading: createReadingCommands(commandContext),
+  sources: createSourcesCommands(commandContext),
 })
 const notifyingCommands = withChangeNotifications(commands, changeEvents)
 

@@ -268,6 +268,7 @@ export function sourceTags(item: DocumentPreviewItem) {
   const tags = item.kind === 'text' ? ['来源_文档'] : item.pageNumber ? ['来源_pdf'] : ['来源_图片']
   const sourceType = typeof item.sourceMeta?.sourceType === 'string' ? item.sourceMeta.sourceType : ''
   if (sourceType === 'url' || sourceType === 'html') tags.push('来源_网页')
+  if (sourceType === 'code-repository') tags.push('来源_代码仓库')
   if (sourceType === 'docx') tags.push('来源_docx')
   if (sourceType === 'epub') tags.push('来源_epub')
   if (sourceType === 'pdf-text' || sourceType === 'pdf-ocr') tags.push('来源_pdf')

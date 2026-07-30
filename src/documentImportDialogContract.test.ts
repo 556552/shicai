@@ -3,6 +3,7 @@ import dialogSource from './DocumentImportDialog.tsx?raw'
 import appSource from './App.tsx?raw'
 import pdfLoaderSource from './pdfDocumentLoader.ts?raw'
 import readerSource from './documentReaders.ts?raw'
+import backendHooksSource from './modules/backendHooks.ts?raw'
 import importPolicySource from '../server/runtime/import-policy.mjs?raw'
 
 describe('document import dialog contract', () => {
@@ -43,10 +44,18 @@ describe('document import dialog contract', () => {
 
   it('supports readable document files and server-fetched URLs through the same preview flow', () => {
     expect(dialogSource).toContain('readImportDocument(imported)')
-    expect(dialogSource).toContain("callBackend<FetchedWebDocument>('fetch_web_document'")
+    expect(dialogSource).toContain('sourceBackend.fetchWebDocument(requestedUrl)')
+    expect(backendHooksSource).toContain("callBackend<FetchedWebDocument>('fetch_web_document'")
     expect(dialogSource).toContain('readingDocumentBlocks(')
     expect(dialogSource).toContain('documentSnapshotMetadata(')
     expect(readerSource).toContain("sourceType: 'url'")
     expect(readerSource).toContain("storage: 'material_value'")
+  })
+
+  it('imports code repositories through the shared backend orchestration layer', () => {
+    expect(dialogSource).toContain('sourceBackend.snapshotCodeRepository({')
+    expect(backendHooksSource).toContain("callBackend<CodeRepositorySnapshotResult>('snapshot_code_repository'")
+    expect(dialogSource).toContain('<option value="symbol">按函数 / 类</option>')
+    expect(dialogSource).toContain('<option value="file">按文件</option>')
   })
 })

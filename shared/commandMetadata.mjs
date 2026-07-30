@@ -30,6 +30,7 @@ export const RETRYABLE_COMMAND_NAMES = [
   'load_import_session_detail',
   'pick_background_asset',
   'stage_import_item_asset',
+  'snapshot_code_repository',
   'load_operation_journal',
   'load_recycle_bin',
   'load_sync_conflict_snapshots',

@@ -20,9 +20,12 @@ const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
   author: '作者',
   capturedAt: '快照时间',
   category: '分类',
+  chunkKind: '代码块类型',
+  chunkStableKey: '代码块标识',
   contentSnapshot: '内容快照',
   cropRect: '裁剪范围',
   fileName: '文件名',
+  filePath: '仓库文件路径',
   imageCount: '图片数量',
   importSessionId: '导入任务 ID',
   fileModifiedAt: '文件时间',
@@ -30,6 +33,11 @@ const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
   pageNumber: '页码',
   pageSize: '页面尺寸',
   publishedAt: '发布时间',
+  repositoryCommit: '提交版本',
+  repositoryName: '仓库名称',
+  repositoryRef: '分支、标签或提交',
+  repositorySource: '仓库来源',
+  repositorySourceKind: '仓库来源类型',
   requestedUrl: '原始网址',
   savedAt: '保存时间',
   sliceMode: '切分方式',
@@ -37,10 +45,17 @@ const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
   sourceFileName: '文件名',
   sourceId: '来源 ID',
   sourceLabel: '来源',
+  sourceArtifact: '原始快照',
+  sourceSnapshotCapturedAt: '仓库快照时间',
+  sourceSnapshotId: '仓库快照 ID',
   sourceType: '来源类型',
   sourceUrl: '来源网址',
   sources: '图片来源',
   targetGroupId: '目标素材库 ID',
+  language: '代码语言',
+  startLine: '起始行',
+  endLine: '结束行',
+  symbolName: '函数或类',
   title: '标题',
   url: '链接',
 }
@@ -363,7 +378,7 @@ function MaterialMetaPanel({
 }
 
 function isSourceUrlDetail(key: string, value: string) {
-  return (key === 'sourceUrl' || key === 'requestedUrl' || key === 'url') && /^https?:\/\//i.test(value)
+  return (key === 'sourceUrl' || key === 'requestedUrl' || key === 'repositorySource' || key === 'url') && /^https?:\/\//i.test(value)
 }
 
 type MaterialVersionPanelProps = {

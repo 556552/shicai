@@ -7,6 +7,7 @@ export type DocumentSourceType =
   | 'epub'
   | 'html'
   | 'url'
+  | 'code-repository'
   | 'pdf-text'
   | 'pdf-ocr'
   | 'image-ocr'
@@ -336,6 +337,7 @@ function normalizeDocumentSourceType(sourceType: unknown): DocumentSourceType | 
     sourceType === 'epub' ||
     sourceType === 'html' ||
     sourceType === 'url' ||
+    sourceType === 'code-repository' ||
     sourceType === 'pdf-text' ||
     sourceType === 'pdf-ocr' ||
     sourceType === 'image-ocr'

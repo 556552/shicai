@@ -82,6 +82,8 @@ import type {
   ReadingStatus,
   ReadingWorkspace,
 } from './reading'
+import type { FetchedWebDocument } from '../documentReaders'
+import type { CodeRepositorySnapshotRequest, CodeRepositorySnapshotResult } from '../codeRepositoryImport'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
 
@@ -438,6 +440,15 @@ export function useImportBackend() {
       callBackend<ImportTaskSession>('update_import_session_priority', { sessionId, priority }),
     upsertImportItems: (sessionId: number, items: ImportItemDraftPayload[]) =>
       callBackend('upsert_import_items', { sessionId, items }),
+  }), [])
+}
+
+export function useSourceBackend() {
+  return useMemo(() => ({
+    fetchWebDocument: (url: string) =>
+      callBackend<FetchedWebDocument>('fetch_web_document', { url }),
+    snapshotCodeRepository: (payload: CodeRepositorySnapshotRequest) =>
+      callBackend<CodeRepositorySnapshotResult>('snapshot_code_repository', payload),
   }), [])
 }
 

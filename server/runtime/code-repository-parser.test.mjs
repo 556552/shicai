@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  diffCodeRepositoryManifests,
+  parseCodeRepositoryFiles,
+  repositoryFileAccepted,
+} from './code-repository-parser.mjs'
+
+test('code repository parser keeps file context and splits top-level classes and functions', () => {
+  const parsed = parseCodeRepositoryFiles([{
+    path: 'src/example.ts',
+    blobHash: 'abc',
+    content: `import { value } from './value'
+
+export class Example {
+  run() {
+    return value
+  }
+}
+
+export async function loadExample() {
+  return new Example()
+}
+
+export const label = 'kept as context'
+`,
+  }], { splitMode: 'symbol' })
+
+  assert.deepEqual(
+    parsed.chunks.filter((chunk) => chunk.symbolName).map((chunk) => [chunk.kind, chunk.symbolName]),
+    [['class', 'Example'], ['function', 'loadExample']],
+  )
+  assert.match(parsed.chunks[0].text, /import \{ value \}/)
+  assert.match(parsed.chunks.at(-1).text, /label = 'kept as context'/)
+  assert.ok(parsed.chunks.every((chunk) => chunk.filePath === 'src/example.ts'))
+})
+
+test('code repository parser supports top-level Python symbols without splitting class methods', () => {
+  const parsed = parseCodeRepositoryFiles([{
+    path: 'service.py',
+    content: `from pathlib import Path
+
+class Service:
+    def run(self):
+        return Path.cwd()
+
+async def load_service():
+    return Service()
+`,
+  }])
+
+  assert.deepEqual(
+    parsed.chunks.filter((chunk) => chunk.symbolName).map((chunk) => [chunk.kind, chunk.symbolName]),
+    [['class', 'Service'], ['function', 'load_service']],
+  )
+  assert.equal(parsed.chunks.some((chunk) => chunk.symbolName === 'run'), false)
+})
+
+test('code repository parser gives overloaded functions distinct stable identities', () => {
+  const parsed = parseCodeRepositoryFiles([{
+    path: 'math.cpp',
+    content: `int calculate(int value) {
+  return value;
+}
+
+double calculate(double value) {
+  return value;
+}
+`,
+  }])
+  const functions = parsed.chunks.filter((chunk) => chunk.symbolName === 'calculate')
+
+  assert.equal(functions.length, 2)
+  assert.equal(new Set(functions.map((chunk) => chunk.stableKey)).size, 2)
+})
+
+test('repository filters exclude dependency, generated, lock and binary-oriented paths by default', () => {
+  assert.equal(repositoryFileAccepted('src/main.ts'), true)
+  assert.equal(repositoryFileAccepted('node_modules/pkg/index.js'), false)
+  assert.equal(repositoryFileAccepted('dist/app.js'), false)
+  assert.equal(repositoryFileAccepted('package-lock.json'), false)
+  assert.equal(repositoryFileAccepted('assets/logo.png'), false)
+  assert.equal(repositoryFileAccepted('generated/api.ts', { excludeGlobs: ['generated/**'] }), false)
+  assert.equal(repositoryFileAccepted('generated/api.ts', { includeGenerated: true }), true)
+})
+
+test('repository manifest diff reports file and stable symbol changes', () => {
+  const previous = {
+    files: [
+      { path: 'removed.ts', contentHash: '1' },
+      { path: 'changed.ts', contentHash: '1' },
+    ],
+    chunks: [
+      { stableKey: 'removed', contentHash: '1', kind: 'function', symbolName: 'removed', filePath: 'removed.ts' },
+      { stableKey: 'changed', contentHash: '1', kind: 'function', symbolName: 'changed', filePath: 'changed.ts' },
+    ],
+  }
+  const current = {
+    files: [
+      { path: 'added.ts', contentHash: '2' },
+      { path: 'changed.ts', contentHash: '2' },
+    ],
+    chunks: [
+      { stableKey: 'added', contentHash: '2', kind: 'class', symbolName: 'Added', filePath: 'added.ts' },
+      { stableKey: 'changed', contentHash: '2', kind: 'function', symbolName: 'changed', filePath: 'changed.ts' },
+    ],
+  }
+
+  assert.deepEqual(diffCodeRepositoryManifests(previous, current).summary, {
+    addedFiles: 1,
+    removedFiles: 1,
+    changedFiles: 1,
+    addedSymbols: 1,
+    removedSymbols: 1,
+    changedSymbols: 1,
+  })
+})

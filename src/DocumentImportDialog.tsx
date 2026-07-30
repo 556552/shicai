@@ -11,6 +11,7 @@ import {
   ImagePlus,
   ListPlus,
   Globe2,
+  GitBranch,
   Maximize2,
   Minimize2,
   RefreshCw,
@@ -31,7 +32,11 @@ import {
   useRef,
   useState,
 } from 'react'
-import { callBackend, pickBrowserFiles } from './backend'
+import { pickBrowserFiles } from './backend'
+import {
+  codeRepositoryImportStatus,
+  codeRepositoryPreviewBlocks,
+} from './codeRepositoryImport'
 import './styles/apple-document-import.css'
 import {
   DEFAULT_DOCUMENT_SPLIT_OPTIONS,
@@ -54,7 +59,6 @@ import {
   documentSnapshotMetadata,
   readFetchedWebDocument,
   readImportDocument,
-  type FetchedWebDocument,
   type DocumentSourceMetadata,
   type ReadableImportDocument,
 } from './documentReaders'
@@ -75,6 +79,7 @@ import {
 } from './ui/native'
 import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
 import { liveRegionRole } from './modules/a11yStatus'
+import { useSourceBackend } from './modules/backendHooks'
 import { formatFileSize, MAX_IMAGES_PER_MATERIAL, type DocumentImportPolicy } from './modules/appSupport'
 import {
   cropOverlayStyleFor,
@@ -201,10 +206,14 @@ export function DocumentImportDialog({
   onNotice,
   onSaveDrafts,
 }: DocumentImportDialogProps) {
+  const sourceBackend = useSourceBackend()
   const [fileName, setFileName] = useState('')
   const [fileSize, setFileSize] = useState(0)
   const [textContent, setTextContent] = useState('')
   const [sourceUrlInput, setSourceUrlInput] = useState('')
+  const [repositorySourceInput, setRepositorySourceInput] = useState('')
+  const [repositoryRefInput, setRepositoryRefInput] = useState('HEAD')
+  const [repositorySplitMode, setRepositorySplitMode] = useState<'symbol' | 'file'>('symbol')
   const [documentMetadata, setDocumentMetadata] = useState<DocumentSourceMetadata | null>(null)
   const [readingMode, setReadingMode] = useState(false)
   const [splitOptions, setSplitOptions] = useState<DocumentSplitOptions>(DEFAULT_DOCUMENT_SPLIT_OPTIONS)
@@ -560,9 +569,70 @@ export function DocumentImportDialog({
     const jobId = startDocumentJob()
     try {
       setStatusText('正在安全读取网页内容')
-      const fetched = await callBackend<FetchedWebDocument>('fetch_web_document', { url: requestedUrl })
+      const fetched = await sourceBackend.fetchWebDocument(requestedUrl)
       if (!isCurrentDocumentJob(jobId)) return
       applyReadableDocument(readFetchedWebDocument(fetched), new Blob([fetched.html]).size)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      if (isCurrentDocumentJob(jobId)) setLoading(false)
+    }
+  }
+
+  async function loadCodeRepository() {
+    const source = repositorySourceInput.trim()
+    const ref = repositoryRefInput.trim() || 'HEAD'
+    if (!source) {
+      setStatusText('请输入 Git 仓库 HTTPS 地址或已允许的服务器本地路径')
+      return
+    }
+    setLoading(true)
+    const jobId = startDocumentJob()
+    try {
+      setStatusText('正在创建代码仓库只读快照并分析文件结构')
+      const result = await sourceBackend.snapshotCodeRepository({
+        source,
+        ref,
+        options: {
+          splitMode: repositorySplitMode,
+          includeGlobs: [],
+          excludeGlobs: [],
+          extensions: [],
+          maxChunkChars: 24000,
+          includeGenerated: false,
+        },
+        limits: {
+          maxFiles: 2000,
+          maxFileBytes: 1024 * 1024,
+          maxTotalBytes: 32 * 1024 * 1024,
+          maxArchiveBytes: 256 * 1024 * 1024,
+          maxChunks: 5000,
+          gitTimeoutMs: 90000,
+        },
+      })
+      if (!isCurrentDocumentJob(jobId)) return
+      const blocks = codeRepositoryPreviewBlocks(result)
+      if (!blocks.length) throw new Error('仓库中没有符合当前过滤规则的可导入代码')
+      orderCounterRef.current = 0
+      setFileName(result.snapshot.repositoryName)
+      setFileSize(result.snapshot.totalBytes)
+      setTextContent('')
+      setDocumentMetadata(null)
+      setReadingMode(false)
+      if (!replaceItems(blocks.map((block) => ({
+        id: block.id,
+        order: nextOrder(),
+        kind: 'text' as const,
+        title: block.title,
+        text: block.text,
+        images: [],
+        selected: true,
+        sourceLabel: block.sourceLabel,
+        targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
+        sourceMeta: block.sourceMeta,
+      })))) return
+      setStatusText(codeRepositoryImportStatus(result))
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -2305,6 +2375,38 @@ export function DocumentImportDialog({
             />
             <NativeButton className="native-action-button" disabled={disabled || loading || !sourceUrlInput.trim()} leadingIcon={<Globe2 size={17} />} onClick={loadUrlDocument}>
               导入网址
+            </NativeButton>
+            <NativeTextField
+              className="document-url-field"
+              value={repositorySourceInput}
+              onChange={(event) => setRepositorySourceInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                event.preventDefault()
+                void loadCodeRepository()
+              }}
+              placeholder="https://github.com/org/repo.git"
+              aria-label="代码仓库地址"
+              disabled={disabled || loading}
+            />
+            <NativeTextField
+              value={repositoryRefInput}
+              onChange={(event) => setRepositoryRefInput(event.target.value)}
+              placeholder="HEAD / main / tag"
+              aria-label="Git 分支、标签或提交"
+              disabled={disabled || loading}
+            />
+            <NativeMenu
+              value={repositorySplitMode}
+              onChange={(event) => setRepositorySplitMode(event.target.value === 'file' ? 'file' : 'symbol')}
+              aria-label="代码仓库拆分方式"
+              disabled={disabled || loading}
+            >
+              <option value="symbol">按函数 / 类</option>
+              <option value="file">按文件</option>
+            </NativeMenu>
+            <NativeButton className="native-action-button" disabled={disabled || loading || !repositorySourceInput.trim()} leadingIcon={<GitBranch size={17} />} onClick={() => void loadCodeRepository()}>
+              导入仓库
             </NativeButton>
             <NativeButton className="native-action-button" disabled={disabled || loading} leadingIcon={<ImagePlus size={17} />} onClick={appendPdfSourceFile}>
               追加 PDF

@@ -121,6 +121,10 @@ npm run check:structure
 - `MAX_ZIP_RESTORE_ENTRIES` / `MAX_ZIP_ENTRY_BYTES` / `MAX_ZIP_MANIFEST_BYTES`：ZIP 恢复的文件数量、单文件和 manifest 大小限制。
 - `OPEN_WEBHOOK_TIMEOUT_MS` / `OPEN_WEBHOOK_ALLOWED_HOSTS`：开放能力 webhook 的发送超时和可选主机允许列表。
 - `WEB_DOCUMENT_MAX_BYTES` / `WEB_DOCUMENT_FETCH_TIMEOUT_MS` / `WEB_DOCUMENT_MAX_REDIRECTS` / `WEB_DOCUMENT_ALLOWED_PORTS`：URL 文档导入的响应大小、超时、重定向次数和端口允许列表，默认 4 MiB、15 秒、5 次、80/443；服务端会拒绝本机、内网和保留地址。
+- `SOURCE_SNAPSHOT_DIR`：PPT、代码仓库和网页等来源的不可变快照根目录，默认 `server-data/source-snapshots`；Docker 完整备份会随 `server-data` 一并保存。
+- `SOURCE_CONVERSION_CONCURRENCY` / `SOURCE_CONVERSION_TIMEOUT_MS`：独立来源转换 Worker 的并发数和单任务总超时，默认 2 个 / 2 分钟。代码仓库还会在请求内限制文件数、正文大小、快照包大小和 Git 操作时间。
+- `CODE_REPOSITORY_ALLOWED_ROOTS`：允许导入的服务器本地 Git 仓库根目录，多个目录用逗号分隔，默认关闭本地路径导入。Docker 使用本地仓库时需同时将目录只读挂载进 app 容器。
+- `CODE_REPOSITORY_ALLOWED_HOSTS`：远程 Git 仓库域名允许列表，多个域名用逗号分隔；留空允许任意公网域名。远程地址仅支持无内嵌凭据的 HTTP/HTTPS，且会拒绝本机、内网、保留地址及非 80/443 端口；私有仓库可通过受控的服务器本地镜像导入。
 - `RTS_WEBHOOK_DELIVERY_POLL_MS` / `RTS_WEBHOOK_DELIVERY_BATCH_LIMIT`：Webhook 持久化队列轮询间隔与单轮投递上限，默认 1 秒 / 20 条。
 - `RTS_WEBHOOK_DELIVERY_MAX_ATTEMPTS` / `RTS_WEBHOOK_DELIVERY_RETRY_BASE_MS` / `RTS_WEBHOOK_DELIVERY_RETRY_MAX_MS`：Webhook 最大投递次数和指数退避范围，默认 8 次、5 秒起、最长 1 小时。
 - `RTS_WEBHOOK_DELIVERY_STALE_MS` / `RTS_WEBHOOK_DELIVERY_RETENTION_DAYS`：Webhook 执行租约超时与成功日志保留天数，默认 2 分钟 / 90 天；死信不会被成功日志清理任务删除。
