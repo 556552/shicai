@@ -41,6 +41,7 @@ describe('schema migration order', () => {
       { version: 33, name: 'persistent_automation_scheduler', fingerprint: 'schema-v33-20260730-r1' },
       { version: 34, name: 'memory_push_subscriptions', fingerprint: 'schema-v34-20260730-r1' },
       { version: 35, name: 'memory_push_subscription_time_zone', fingerprint: 'schema-v35-20260730-r1' },
+      { version: 38, name: 'smart_views', fingerprint: 'schema-v38-20260730-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -78,6 +79,7 @@ describe('schema migration order', () => {
       'd0bb8bc397cfbbf854549faade56c29bcbe6b5313f9b164b678ce70f01fcceab',
       '6999993f9e15f78ba88e2583d520993fd7b2df10c9193ffcb0c1d8fe2ec91110',
       '259fc0896f93f83679818a9dc8676a191366b323082fd893a9385b9ce22ee432',
+      '58a8ab91c00dcadc85d4e816dd04dde9407ff0d02a427710a2be7cfb52067c2e',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

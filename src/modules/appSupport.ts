@@ -48,6 +48,7 @@ import type {
   MemoryReview as MemoryReviewBase,
 } from './memoryTypes'
 import type { GenerationPreset, GenerationSourceScope } from './generationSource'
+import type { SmartViewRule } from './smartViews'
 import { MAX_COMPLEX_IMAGE_BATCH_ITEMS } from './importTaskSupport'
 import type { DisplayConfigFeedback } from './displayConfigSupport'
 import { normalizeNestedMarkdownFences } from '../markdownUtils'
@@ -1064,6 +1065,14 @@ export type BackupData = {
     createdAt: string
   }>
   presets?: GenerationPreset[]
+  smartViews?: Array<{
+    backupId?: string
+    name: string
+    description?: string
+    rule: Omit<SmartViewRule, 'groupIds'> & { groupBackupIds?: string[] }
+    createdAt?: string | null
+    updatedAt?: string | null
+  }>
   memoryPlans?: Array<Record<string, unknown>>
   memoryReviews?: Array<Record<string, unknown>>
   memoryReviewLogs?: Array<Record<string, unknown>>

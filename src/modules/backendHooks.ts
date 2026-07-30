@@ -63,6 +63,7 @@ import type {
 import type { AnalyticsReport } from './analyticsTypes'
 import type { AutomationState, AutomationTaskKind, AutomationTaskPatch } from './automationTypes'
 import type { WebPushConfig, WebPushSubscriptionPayload } from './memoryTypes'
+import type { SmartView, SmartViewDraft, SmartViewPreview, SmartViewRule } from './smartViews'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
 
@@ -445,6 +446,20 @@ export function useMaterialBackend() {
       callBackend<MutationResult>('update_item', { id, value, enabled, weight }),
     updateItemMeta: (id: number, patch: MaterialItemMetaPatch) =>
       callBackend<MutationResult>('update_item_meta', { id, ...patch }),
+  }), [])
+}
+
+export function useSmartViewBackend() {
+  return useMemo(() => ({
+    listSmartViews: () => callBackend<SmartView[]>('list_smart_views'),
+    previewSmartView: (rule: SmartViewRule, limit = 8) =>
+      callBackend<SmartViewPreview>('preview_smart_view', { rule, limit }),
+    loadSmartViewItems: (id: number, limit = 50_000) =>
+      callBackend<MaterialItem[]>('load_smart_view_items', { id, limit }),
+    saveSmartView: (draft: SmartViewDraft) =>
+      callBackend<SmartView>('save_smart_view', draft),
+    deleteSmartView: (id: number) =>
+      callBackend<{ deletedCount: number; message: string }>('delete_smart_view', { id }),
   }), [])
 }
 
