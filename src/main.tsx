@@ -4,6 +4,7 @@ import './pdfRuntimeCompat'
 import './index.css'
 import App from './App.tsx'
 import { NativeButton } from './ui/native'
+import { trackProductEvent } from './modules/backendHooks'
 
 const CURRENT_RUNTIME_CACHE = `random-token-studio-${import.meta.env.VITE_APP_BUILD_ID}`
 const isDesktopRuntime = '__TAURI_INTERNALS__' in window
@@ -28,11 +29,15 @@ function clearLegacyRuntimeCaches() {
 }
 
 window.addEventListener('error', (event) => {
-  if (event instanceof ErrorEvent) reportRuntimeError('window-error', event.error ?? event.message)
+  if (event instanceof ErrorEvent) {
+    reportRuntimeError('window-error', event.error ?? event.message)
+    trackProductEvent('client_error', { errorKind: 'window' })
+  }
 })
 
 window.addEventListener('unhandledrejection', (event) => {
   reportRuntimeError('unhandled-rejection', event.reason)
+  trackProductEvent('client_error', { errorKind: 'unhandled_rejection' })
 })
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -44,6 +49,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Application render error', error, info)
+    trackProductEvent('client_error', { errorKind: 'render' })
   }
 
   render() {

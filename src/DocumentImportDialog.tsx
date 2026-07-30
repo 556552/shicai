@@ -139,6 +139,7 @@ import {
 import { batchAnalyzeImageRectsWithWorker, batchSliceImageWithWorker } from './modules/importImageWorkerClient'
 import { ImagePreviewViewer } from './resultView'
 import type { ImageViewerState, PreviewImage } from './resultTypes'
+import { trackProductEvent } from './modules/backendHooks'
 
 type DocumentImportDialogProps = {
   disabled: boolean
@@ -249,6 +250,8 @@ export function DocumentImportDialog({
   const itemUrlsRef = useRef<string[]>([])
   const documentJobRef = useRef(0)
   const orderCounterRef = useRef(0)
+  const analyticsFlowIdRef = useRef(randomId())
+  const lastTrackedWorkflowStageRef = useRef(0)
 
   const selectedItems = useMemo(
     () => items.filter((item) => item.selected),
@@ -352,6 +355,24 @@ export function DocumentImportDialog({
     ? smartSplitPreview.result
     : null
   const smartSplitPreviewBlocks = activeSmartSplitPreview?.blockDetails.slice(0, 12) ?? []
+  useEffect(() => {
+    trackProductEvent('import_opened', {
+      correlationId: analyticsFlowIdRef.current,
+      step: 'opened',
+    })
+  }, [])
+  useEffect(() => {
+    const steps = ['opened', 'parsing', 'preview', 'saving'] as const
+    const previous = lastTrackedWorkflowStageRef.current
+    if (importWorkflowStage <= previous) return
+    for (let index = previous + 1; index <= importWorkflowStage; index += 1) {
+      trackProductEvent('import_stage', {
+        correlationId: analyticsFlowIdRef.current,
+        step: steps[index],
+      })
+    }
+    lastTrackedWorkflowStageRef.current = importWorkflowStage
+  }, [importWorkflowStage])
   useEffect(
     () => () => {
       pageUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
@@ -486,6 +507,10 @@ export function DocumentImportDialog({
         label: '导入文档',
       })
       if (!importedFiles.length) return
+      trackProductEvent('import_stage', {
+        correlationId: analyticsFlowIdRef.current,
+        step: 'reading',
+      })
       resetImportState()
       jobId = startDocumentJob()
       if (importedFiles.length > 1) {
@@ -526,6 +551,10 @@ export function DocumentImportDialog({
       return
     }
     setLoading(true)
+    trackProductEvent('import_stage', {
+      correlationId: analyticsFlowIdRef.current,
+      step: 'reading',
+    })
     resetImportState(false)
     setSourceUrlInput(requestedUrl)
     const jobId = startDocumentJob()
@@ -1629,7 +1658,14 @@ export function DocumentImportDialog({
       setStatusText('请先选择要加入的块')
       return
     }
-    if (onAddDrafts(drafts)) closeDialog()
+    trackProductEvent('import_stage', {
+      correlationId: analyticsFlowIdRef.current,
+      step: 'saving',
+    })
+    if (onAddDrafts(drafts)) {
+      completeAnalyticsImportFlow()
+      closeDialog('completed')
+    }
   }
 
   async function saveSelectedDirectly() {
@@ -1642,6 +1678,10 @@ export function DocumentImportDialog({
       setStatusText(`直接保存图片超过 ${formatFileSize(importPolicy.maxDirectSaveImageBytes)}，请分批保存`)
       return
     }
+    trackProductEvent('import_stage', {
+      correlationId: analyticsFlowIdRef.current,
+      step: 'saving',
+    })
     const result = await onSaveDrafts(drafts)
     if (!result) {
       setStatusText('保存未完成，请先确认目标素材库可用')
@@ -1674,7 +1714,8 @@ export function DocumentImportDialog({
       setStatusText(result.queuedCount
         ? `已暂存 ${result.queuedCount} 条并提交后台导入队列，最终结果可在导入报告查看`
         : `已保存 ${result.savedCount} 条，并记录导入报告`)
-      closeDialog()
+      completeAnalyticsImportFlow()
+      closeDialog('completed')
       return
     }
     setStatusText(result.cancelled
@@ -1752,7 +1793,19 @@ export function DocumentImportDialog({
     setDragStart(null)
   }
 
-  function closeDialog() {
+  function completeAnalyticsImportFlow() {
+    trackProductEvent('import_stage', {
+      correlationId: analyticsFlowIdRef.current,
+      step: 'completed',
+    })
+  }
+
+  function closeDialog(outcome: 'abandoned' | 'completed' = 'abandoned') {
+    trackProductEvent('import_closed', {
+      correlationId: analyticsFlowIdRef.current,
+      outcome,
+      step: outcome === 'completed' ? 'completed' : undefined,
+    })
     resetImportState()
     onClose()
   }
@@ -2219,7 +2272,7 @@ export function DocumentImportDialog({
               {importDisplaySize ? ` · ${formatFileSize(importDisplaySize)}` : ''}
             </p>
           </div>
-          <NativeButton autoFocus className="native-icon-action" disabled={loading} leadingIcon={<X size={20} />} onClick={closeDialog} title="关闭" />
+          <NativeButton autoFocus className="native-icon-action" disabled={loading} leadingIcon={<X size={20} />} onClick={() => closeDialog()} title="关闭" />
         </header>
 
         <ol className="document-import-stages" aria-label="导入进度">
@@ -3223,7 +3276,7 @@ export function DocumentImportDialog({
             {lastReport ? ` · 最近${lastReport.queuedCount ? '提交' : '保存'} ${(lastReport.queuedCount ?? lastReport.savedCount)}/${lastReport.totalCount}` : ''}
           </span>
           <div className="button-row">
-	            <NativeButton className="native-action-button" disabled={loading} onClick={closeDialog}>
+	            <NativeButton className="native-action-button" disabled={loading} onClick={() => closeDialog()}>
 	              取消
 	            </NativeButton>
 	            <NativeButton className="native-action-button danger-text" disabled={loading || !selectedItems.length} leadingIcon={<Trash2 size={17} />} onClick={removeSelectedItems} variant="danger">

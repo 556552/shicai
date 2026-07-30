@@ -81,6 +81,7 @@ declare global {
 
 const API_BASE = import.meta.env.VITE_API_BASE?.replace(/\/$/, '') ?? ''
 const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
+const ANALYTICS_ID_KEY = 'random-token-studio-analytics-id'
 const CLIENT_ID_KEY = 'random-token-studio-client-id'
 const RETRYABLE_REQUEST_TIMEOUT_MS = 45_000
 const NATIVE_TAURI_COMMANDS = new Set<BackendCommandName>(['export_text_file', 'import_text_file'])
@@ -89,11 +90,18 @@ let desktopApiBase = ''
 let desktopApiBasePromise: Promise<string> | null = null
 let desktopServiceGeneration = 0
 let desktopServiceListenerPromise: Promise<void> | null = null
+let analyticsId = ''
 let clientId = ''
 const RETRYABLE_COMMANDS = new Set<BackendCommandName>(RETRYABLE_BACKEND_COMMAND_NAMES)
 
 function authorizedHeaders(extra: Record<string, string> = {}) {
-  const headers: Record<string, string> = { 'x-client-id': backendClientId(), ...extra }
+  const requestClientId = backendClientId()
+  const headers: Record<string, string> = {
+    'x-analytics-id': backendAnalyticsId(),
+    'x-client-id': requestClientId,
+    'x-session-id': requestClientId,
+    ...extra,
+  }
   const token = savedAccessToken()
   if (token) {
     headers['x-access-token'] = token
@@ -119,6 +127,28 @@ export function backendClientId() {
     // 无持久化权限不影响 SSE 的同页去重。
   }
   return clientId
+}
+
+export function backendAnalyticsId() {
+  if (analyticsId) return analyticsId
+  try {
+    const saved = window.localStorage.getItem(ANALYTICS_ID_KEY) ?? window.localStorage.getItem(CLIENT_ID_KEY)
+    if (saved && /^[A-Za-z0-9._:-]{8,80}$/.test(saved)) {
+      analyticsId = saved
+      window.localStorage.setItem(ANALYTICS_ID_KEY, analyticsId)
+      window.localStorage.removeItem(CLIENT_ID_KEY)
+      return analyticsId
+    }
+  } catch {
+    // 浏览器禁用本地存储时，匿名留存会退化为本次页面生命周期。
+  }
+  analyticsId = globalThis.crypto?.randomUUID?.() ?? requestId()
+  try {
+    window.localStorage.setItem(ANALYTICS_ID_KEY, analyticsId)
+  } catch {
+    // 统计失败不能影响业务请求。
+  }
+  return analyticsId
 }
 
 function parseDownloadFileName(disposition: string | null, fallback: string) {

@@ -97,6 +97,11 @@
       "retryable": false
     },
     {
+      "name": "check_for_updates",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "check_import_capacity",
       "public": false,
       "retryable": false
@@ -123,6 +128,11 @@
     },
     {
       "name": "clear_history",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "clear_product_analytics",
       "public": false,
       "retryable": false
     },
@@ -222,6 +232,11 @@
       "retryable": false
     },
     {
+      "name": "delete_smart_view",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "delete_tag",
       "public": false,
       "retryable": false
@@ -317,6 +332,11 @@
       "retryable": true
     },
     {
+      "name": "list_smart_views",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "load_access_audit",
       "public": false,
       "retryable": true
@@ -392,6 +412,11 @@
       "retryable": true
     },
     {
+      "name": "load_object_versions",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "load_open_capabilities",
       "public": false,
       "retryable": true
@@ -413,6 +438,16 @@
     },
     {
       "name": "load_recycle_bin",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_release_center",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_smart_view_items",
       "public": false,
       "retryable": true
     },
@@ -482,7 +517,17 @@
       "retryable": false
     },
     {
+      "name": "prepare_release_update",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "preview_managed_backup",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "preview_smart_view",
       "public": false,
       "retryable": true
     },
@@ -493,6 +538,11 @@
     },
     {
       "name": "record_display_observation",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "record_product_event",
       "public": false,
       "retryable": false
     },
@@ -547,6 +597,11 @@
       "retryable": false
     },
     {
+      "name": "restore_object_version",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "restore_recycle_entry",
       "public": false,
       "retryable": false
@@ -585,6 +640,11 @@
       "name": "run_media_consistency_check",
       "public": false,
       "retryable": false
+    },
+    {
+      "name": "run_release_preflight",
+      "public": false,
+      "retryable": true
     },
     {
       "name": "save_access_mode",
@@ -637,7 +697,22 @@
       "retryable": false
     },
     {
+      "name": "save_product_analytics_settings",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "save_quote_spotlight_preference",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_release_policy",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "save_smart_view",
       "public": false,
       "retryable": false
     },
@@ -717,12 +792,12 @@
       "retryable": false
     },
     {
-      "name": "update_item_meta",
+      "name": "update_item_custom_fields",
       "public": false,
       "retryable": false
     },
     {
-      "name": "update_item_custom_fields",
+      "name": "update_item_meta",
       "public": false,
       "retryable": false
     },

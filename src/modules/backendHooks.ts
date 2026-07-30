@@ -60,7 +60,7 @@ import type {
   OpenCapabilitySettings,
   OpenWebhookTestResult,
 } from './openCapabilitiesTypes'
-import type { AnalyticsReport } from './analyticsTypes'
+import type { AnalyticsReport, ProductAnalyticsSettings } from './analyticsTypes'
 import type { AutomationState, AutomationTaskKind, AutomationTaskPatch } from './automationTypes'
 import type { WebPushConfig, WebPushSubscriptionPayload } from './memoryTypes'
 import type { SmartView, SmartViewDraft, SmartViewPreview, SmartViewRule } from './smartViews'
@@ -93,6 +93,35 @@ export function useReleaseBackend() {
     prepare: (client: ReleaseClientIdentity) =>
       callBackend<PreparedReleaseUpdate>('prepare_release_update', client),
   }), [])
+}
+
+export type ProductAnalyticsEvent =
+  | 'client_error'
+  | 'generation_copied'
+  | 'generation_reviewed'
+  | 'generation_shared'
+  | 'import_closed'
+  | 'import_opened'
+  | 'import_stage'
+  | 'scene_template_applied'
+
+export type ProductAnalyticsEventContext = {
+  correlationId?: string | number | null
+  errorKind?: string
+  featureKey?: string
+  outcome?: 'abandoned' | 'completed' | 'copied_fallback' | 'error' | 'ok' | 'shared'
+  step?: 'opened' | 'reading' | 'parsing' | 'preview' | 'saving' | 'queued' | 'completed'
+}
+
+/** 产品行为仅提交枚举值和随机关联编号，不携带素材正文、文件名、URL 或错误消息。 */
+export function trackProductEvent(event: ProductAnalyticsEvent, context: ProductAnalyticsEventContext = {}) {
+  void callBackend('record_product_event', {
+    event,
+    context: {
+      ...context,
+      correlationId: context.correlationId == null ? '' : String(context.correlationId),
+    },
+  }).catch(() => undefined)
 }
 
 // 中文注释：自动化中心不是 React 数据源，保留稳定对象供领域 hook 完成初始化迁移、配置更新和手动入队。
@@ -234,8 +263,12 @@ export function useOpenCapabilitiesBackend() {
 // 中文注释：统计报表属于浏览器服务聚合命令，前端只传时间范围。
 export function useAnalyticsBackend() {
   return useMemo(() => ({
+    clearProductAnalytics: () =>
+      callBackend<{ cleared: number; message: string }>('clear_product_analytics'),
     loadAnalyticsReport: (days = 90) =>
       callBackend<AnalyticsReport>('load_analytics_report', { days }),
+    saveProductAnalyticsSettings: (settings: Pick<ProductAnalyticsSettings, 'anonymous' | 'enabled' | 'retentionDays'>) =>
+      callBackend<{ settings: ProductAnalyticsSettings; message: string }>('save_product_analytics_settings', { settings }),
   }), [])
 }
 

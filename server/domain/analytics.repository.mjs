@@ -1,3 +1,10 @@
+import {
+  clearProductAnalyticsData,
+  loadProductBehaviorReport,
+  recordProductAnalyticsEvent,
+  saveProductAnalyticsSettings,
+} from '../runtime/product-analytics.mjs'
+
 const DEFAULT_RANGE_DAYS = 90
 const MAX_RANGE_DAYS = 365
 const MAX_RANKING_ROWS = 20
@@ -11,6 +18,21 @@ export function createAnalyticsRepository(ctx) {
     async load_analytics_report(payload = {}) {
       const rangeDays = normalizeRangeDays(payload?.days)
       return withConfiguredConn((conn) => loadAnalyticsReport(conn, rangeDays))
+    },
+
+    async record_product_event(payload, req) {
+      return recordProductAnalyticsEvent(payload, req)
+    },
+
+    async save_product_analytics_settings(payload) {
+      return {
+        settings: await saveProductAnalyticsSettings(payload.settings),
+        message: '产品行为统计设置已保存',
+      }
+    },
+
+    async clear_product_analytics() {
+      return clearProductAnalyticsData()
     },
   }
 }
@@ -28,6 +50,7 @@ async function loadAnalyticsReport(conn, rangeDays) {
     quoteClicks: await loadQuoteClicks(conn, rangeDays),
     historyFrequency: await loadHistoryFrequency(conn, rangeDays, todayKey),
     libraryPerformance: await loadLibraryPerformance(conn),
+    productAnalytics: await loadProductBehaviorReport(rangeDays),
   }
 }
 

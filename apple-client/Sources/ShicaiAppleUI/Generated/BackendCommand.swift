@@ -5,6 +5,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case access_status
     case add_complex_items
     case add_items
+    case add_items_with_fields
     case add_quotes
     case adjust_memory_weights
     case apply_auto_tag_rules
@@ -19,12 +20,14 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case batch_update_items
     case bookmark_save
     case cancel_import_session
+    case check_for_updates
     case check_import_capacity
     case cleanup_import_session_staging
     case cleanup_import_sessions
     case cleanup_unused_tags
     case clear_group_items
     case clear_history
+    case clear_product_analytics
     case clear_random_stats
     case commit_import_session
     case copy_config_template
@@ -44,6 +47,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case delete_preset
     case delete_quote
     case delete_quote_group
+    case delete_smart_view
     case delete_tag
     case enqueue_import_session
     case export_diagnostic_bundle
@@ -63,6 +67,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case list_background_assets
     case list_import_sessions
     case list_managed_backups
+    case list_smart_views
     case load_access_audit
     case load_analytics_report
     case load_app_data
@@ -78,11 +83,14 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_material_page
     case load_material_versions
     case load_memory_timeline
+    case load_object_versions
     case load_open_capabilities
     case load_operation_journal
     case load_quote_page
     case load_random_stats
     case load_recycle_bin
+    case load_release_center
+    case load_smart_view_items
     case load_sync_conflict_snapshots
     case load_tag_center
     case load_tag_suggestions
@@ -96,9 +104,12 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case pause_import_session
     case pick_background_asset
     case pick_quote_spotlight
+    case prepare_release_update
     case preview_managed_backup
+    case preview_smart_view
     case rate_memory_review
     case record_display_observation
+    case record_product_event
     case record_quote_click
     case register_web_push_subscription
     case rename_group
@@ -109,6 +120,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case restore_backup
     case restore_managed_backup
     case restore_material_version
+    case restore_object_version
     case restore_recycle_entry
     case retry_failed_import_items
     case retry_import_item
@@ -117,6 +129,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case rollback_import_session
     case run_automation_task
     case run_media_consistency_check
+    case run_release_preflight
     case save_access_mode
     case save_app_settings
     case save_auto_tag_rule
@@ -124,9 +137,13 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case save_config_template
     case save_generation_history
     case save_group_display_config
+    case save_group_field_schema
     case save_open_capabilities
     case save_preset
+    case save_product_analytics_settings
     case save_quote_spotlight_preference
+    case save_release_policy
+    case save_smart_view
     case snooze_memory_reminders
     case stage_import_item_asset
     case test_connection
@@ -142,6 +159,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case update_import_session
     case update_import_session_priority
     case update_item
+    case update_item_custom_fields
     case update_item_meta
     case update_memory_plan_note
     case update_memory_review_status
@@ -157,6 +175,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
 
     private static let retryableCommands: Set<Self> = [
         .access_status,
+        .check_for_updates,
         .create_import_session,
         .enqueue_import_session,
         .export_diagnostic_bundle,
@@ -167,6 +186,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .list_auto_tag_rules,
         .list_background_assets,
         .list_managed_backups,
+        .list_smart_views,
         .load_access_audit,
         .load_analytics_report,
         .load_app_data,
@@ -181,17 +201,22 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_material_page,
         .load_material_versions,
         .load_memory_timeline,
+        .load_object_versions,
         .load_open_capabilities,
         .load_operation_journal,
         .load_quote_page,
         .load_random_stats,
         .load_recycle_bin,
+        .load_release_center,
+        .load_smart_view_items,
         .load_sync_conflict_snapshots,
         .load_tag_center,
         .load_tag_suggestions,
         .load_webhook_deliveries,
         .pick_background_asset,
         .preview_managed_backup,
+        .preview_smart_view,
+        .run_release_preflight,
         .stage_import_item_asset,
         .test_connection,
         .upsert_import_items,

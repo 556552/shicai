@@ -1,21 +1,30 @@
 import {
+  Activity,
   BarChart3,
   Brain,
+  ClipboardCopy,
   Database,
+  FileInput,
+  Gauge,
   History,
+  LockKeyhole,
   MousePointerClick,
   Quote,
   RefreshCw,
+  Share2,
+  Sparkles,
   Tags,
   TrendingUp,
+  UserRoundCheck,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { NativeButton, NativeSegmentedControl } from '../ui/native'
+import { NativeButton, NativeSegmentedControl, NativeTextField } from '../ui/native'
 import { useAnalyticsBackend } from './backendHooks'
 import type { AnalyticsReport } from './analyticsTypes'
 import { subscribeServerChanges } from '../serverEvents'
 
 type AnalyticsRange = '30' | '90' | '180'
+type AnalyticsRetention = '90' | '180' | '365'
 
 type AnalyticsReportPanelProps = {
   busy: boolean
@@ -27,6 +36,11 @@ const rangeOptions: Array<{ label: string; value: AnalyticsRange }> = [
   { label: '90 天', value: '90' },
   { label: '180 天', value: '180' },
 ]
+const retentionOptions: Array<{ label: string; value: AnalyticsRetention }> = [
+  { label: '90 天', value: '90' },
+  { label: '180 天', value: '180' },
+  { label: '365 天', value: '365' },
+]
 
 const numberFormatter = new Intl.NumberFormat('zh-CN')
 
@@ -36,6 +50,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
   const [rangeDays, setRangeDays] = useState<AnalyticsRange>('90')
   const [report, setReport] = useState<AnalyticsReport | null>(null)
   const [loading, setLoading] = useState(false)
+  const [privacyBusy, setPrivacyBusy] = useState(false)
   const [error, setError] = useState('')
   const requestIdRef = useRef(0)
   const canLoad = statusOk
@@ -71,6 +86,50 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
       if (requestIdRef.current === requestId) setLoading(false)
     }
   }, [analyticsBackend, canLoad, rangeDays])
+
+  const savePrivacySettings = useCallback(async (patch: Partial<{
+    anonymous: boolean
+    enabled: boolean
+    retentionDays: number
+  }>) => {
+    const current = report?.productAnalytics.settings
+    if (!current || privacyBusy) return
+    setPrivacyBusy(true)
+    setError('')
+    try {
+      const result = await analyticsBackend.saveProductAnalyticsSettings({
+        anonymous: patch.anonymous ?? current.anonymous,
+        enabled: patch.enabled ?? current.enabled,
+        retentionDays: patch.retentionDays ?? current.retentionDays,
+      })
+      setReport((previous) => previous ? {
+        ...previous,
+        productAnalytics: {
+          ...previous.productAnalytics,
+          settings: result.settings,
+        },
+      } : previous)
+      await loadReport()
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : '统计隐私设置保存失败')
+    } finally {
+      setPrivacyBusy(false)
+    }
+  }, [analyticsBackend, loadReport, privacyBusy, report])
+
+  const clearBehaviorData = useCallback(async () => {
+    if (privacyBusy || !window.confirm('确认清空本机保存的产品行为统计？此操作不可撤销。')) return
+    setPrivacyBusy(true)
+    setError('')
+    try {
+      await analyticsBackend.clearProductAnalytics()
+      await loadReport()
+    } catch (clearError) {
+      setError(clearError instanceof Error ? clearError.message : '产品行为统计清空失败')
+    } finally {
+      setPrivacyBusy(false)
+    }
+  }, [analyticsBackend, loadReport, privacyBusy])
 
   useEffect(() => {
     const loadTimer = window.setTimeout(() => {
@@ -141,6 +200,186 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
         </div>
       ) : report && summary ? (
         <>
+          <section className="analytics-privacy-box" aria-label="产品行为统计隐私设置">
+            <span className="analytics-privacy-copy">
+              <LockKeyhole size={18} />
+              <span>
+                <strong>本地隐私统计</strong>
+                <small>事件只写入当前部署的数据目录；无远程上传通道，不记录素材正文、文件名、网址、IP 或错误内容。</small>
+              </span>
+            </span>
+            <div className="analytics-privacy-controls">
+              <label className="native-toggle">
+                <NativeTextField
+                  type="checkbox"
+                  checked={report.productAnalytics.settings.enabled}
+                  disabled={privacyBusy || report.productAnalytics.settings.environmentLocked}
+                  onChange={(event) => void savePrivacySettings({ enabled: event.target.checked })}
+                />
+                <span>允许产品行为统计</span>
+              </label>
+              <label className="native-toggle">
+                <NativeTextField
+                  type="checkbox"
+                  checked={report.productAnalytics.settings.anonymous}
+                  disabled={privacyBusy || !report.productAnalytics.settings.enabled}
+                  onChange={(event) => void savePrivacySettings({ anonymous: event.target.checked })}
+                />
+                <span>匿名化设备与会话标识</span>
+              </label>
+              <NativeSegmentedControl
+                label="本地保留时间"
+                onChange={(value) => void savePrivacySettings({ retentionDays: Number(value) })}
+                options={retentionOptions.map((option) => ({
+                  ...option,
+                  disabled: privacyBusy || !report.productAnalytics.settings.enabled,
+                }))}
+                value={String(report.productAnalytics.settings.retentionDays) as AnalyticsRetention}
+              />
+              <NativeButton
+                className="native-action-button danger-text"
+                type="button"
+                disabled={privacyBusy || report.productAnalytics.eventCount === 0}
+                onClick={() => void clearBehaviorData()}
+              >
+                清空行为数据
+              </NativeButton>
+            </div>
+            {report.productAnalytics.settings.environmentLocked ? (
+              <small className="analytics-privacy-managed">服务器已通过 PRODUCT_ANALYTICS_MODE=disabled 强制关闭统计。</small>
+            ) : null}
+          </section>
+
+          {report.productAnalytics.settings.enabled ? (
+            <>
+              <div className="analytics-summary-grid product-analytics-summary" aria-label="产品行为摘要">
+                <AnalyticsMetricCard
+                  icon={<UserRoundCheck size={18} />}
+                  label="首启生成完成率"
+                  value={formatRate(report.productAnalytics.onboarding.completionRate)}
+                  detail={`${formatNumber(report.productAnalytics.onboarding.completed)} / ${formatNumber(report.productAnalytics.onboarding.launched)} 个匿名设备`}
+                />
+                <AnalyticsMetricCard
+                  icon={<History size={18} />}
+                  label="7 日留存"
+                  value={formatRate(retentionRate(report, 7))}
+                  detail={retentionDetail(report, 7)}
+                />
+                <AnalyticsMetricCard
+                  icon={<History size={18} />}
+                  label="30 日留存"
+                  value={formatRate(retentionRate(report, 30))}
+                  detail={retentionDetail(report, 30)}
+                />
+                <AnalyticsMetricCard
+                  icon={<Activity size={18} />}
+                  label="请求错误率"
+                  value={formatRate(report.productAnalytics.reliability.errorRate)}
+                  detail={`服务端 ${formatNumber(report.productAnalytics.reliability.errorCount)} / ${formatNumber(report.productAnalytics.reliability.requestCount)} · 客户端 ${formatNumber(report.productAnalytics.reliability.clientErrorCount)}`}
+                />
+              </div>
+
+              <div className="analytics-report-grid product-analytics-grid">
+                <ReportSection icon={<UserRoundCheck size={18} />} title="首次启动 → 第一次生成">
+                  <CompactRows
+                    rows={[
+                      { label: '首次启动', count: report.productAnalytics.onboarding.launched },
+                      { label: '完成第一次生成', count: report.productAnalytics.onboarding.completed },
+                    ]}
+                    getCount={(row) => row.count}
+                    renderLabel={(row) => row.label}
+                    renderMeta={(row) => row.label === '首次启动'
+                      ? '按匿名设备去重'
+                      : `中位耗时 ${formatDurationMinutes(report.productAnalytics.onboarding.medianMinutesToGenerate)}`}
+                    renderValue={(row) => formatNumber(row.count)}
+                  />
+                </ReportSection>
+
+                <ReportSection icon={<FileInput size={18} />} title="导入漏斗与放弃步骤">
+                  <CompactRows
+                    rows={report.productAnalytics.importFunnel.stages}
+                    getCount={(row) => row.reached}
+                    renderLabel={(row) => importStepLabel(row.step)}
+                    renderMeta={(row) => row.abandoned
+                      ? `此步后放弃 ${formatNumber(row.abandoned)} 次`
+                      : '当前未观察到下一步流失'}
+                    renderValue={(row) => row.dropOffRate ? `流失 ${formatRate(row.dropOffRate)}` : formatNumber(row.reached)}
+                  />
+                </ReportSection>
+
+                <ReportSection icon={<Sparkles size={18} />} title="高级功能采用">
+                  <CompactRows
+                    rows={[...report.productAnalytics.advancedFeatures].sort((left, right) =>
+                      Number(right.unused) - Number(left.unused) || right.eventCount - left.eventCount)}
+                    getCount={(row) => row.eventCount}
+                    renderLabel={(row) => row.label}
+                    renderMeta={(row) => row.unused
+                      ? '当前统计周期无人使用'
+                      : `${formatNumber(row.actorCount)} 个匿名设备使用`}
+                    renderValue={(row) => row.unused ? '未采用' : `${formatNumber(row.eventCount)} 次`}
+                  />
+                </ReportSection>
+
+                <ReportSection icon={<Sparkles size={18} />} title="场景模板采用率">
+                  <div className="analytics-inline-metrics">
+                    <span><small>采用率</small><strong>{formatRate(report.productAnalytics.sceneTemplates.adoptionRate)}</strong></span>
+                    <span><small>采用设备</small><strong>{formatNumber(report.productAnalytics.sceneTemplates.adopterCount)}</strong></span>
+                    <span><small>应用次数</small><strong>{formatNumber(report.productAnalytics.sceneTemplates.applicationCount)}</strong></span>
+                  </div>
+                  <CompactRows
+                    rows={report.productAnalytics.sceneTemplates.byScene}
+                    getCount={(row) => row.count}
+                    renderLabel={(row) => row.sceneId}
+                    renderMeta={() => '内置或自定义场景标识'}
+                    renderValue={(row) => `${formatNumber(row.count)} 次`}
+                  />
+                </ReportSection>
+
+                <ReportSection icon={<Share2 size={18} />} title="生成后复制、分享、复习">
+                  <CompactRows
+                    rows={report.productAnalytics.postGeneration.actions}
+                    getCount={(row) => row.convertedGenerations}
+                    renderLabel={(row) => generationActionLabel(row.action)}
+                    renderMeta={(row) => `${formatNumber(row.actionCount)} 次操作 · ${formatNumber(row.convertedGenerations)} 个生成结果`}
+                    renderValue={(row) => formatRate(row.conversionRate)}
+                  />
+                </ReportSection>
+
+                <ReportSection icon={<Gauge size={18} />} title="错误率与性能分布">
+                  <div className="analytics-inline-metrics">
+                    <span><small>P50</small><strong>{formatMilliseconds(report.productAnalytics.reliability.p50Ms)}</strong></span>
+                    <span><small>P75</small><strong>{formatMilliseconds(report.productAnalytics.reliability.p75Ms)}</strong></span>
+                    <span><small>P95</small><strong>{formatMilliseconds(report.productAnalytics.reliability.p95Ms)}</strong></span>
+                  </div>
+                  <CompactRows
+                    rows={report.productAnalytics.reliability.durationBuckets}
+                    getCount={(row) => row.count}
+                    renderLabel={(row) => row.bucket}
+                    renderMeta={() => '服务端命令耗时'}
+                    renderValue={(row) => `${formatNumber(row.count)} 次`}
+                  />
+                  <CompactRows
+                    rows={report.productAnalytics.reliability.byCommand}
+                    getCount={(row) => row.count}
+                    renderLabel={(row) => row.command}
+                    renderMeta={(row) => `错误 ${formatNumber(row.errorCount)} · P75 ${formatMilliseconds(row.p75Ms)}`}
+                    renderValue={(row) => formatRate(row.errorRate)}
+                  />
+                </ReportSection>
+              </div>
+            </>
+          ) : (
+            <div className="analytics-empty-state">
+              <LockKeyhole size={18} />
+              <span>产品行为统计已关闭；素材与生成结果报表仍可在下方查看。</span>
+            </div>
+          )}
+
+          <div className="analytics-report-divider">
+            <ClipboardCopy size={16} />
+            <span>业务数据报表</span>
+          </div>
+
           <div className="analytics-summary-grid" aria-label="统计摘要">
             <AnalyticsMetricCard
               icon={<TrendingUp size={18} />}
@@ -407,6 +646,50 @@ function formatDateTime(value: string) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleString('zh-CN', { hour12: false })
+}
+
+function retentionRate(report: AnalyticsReport, day: number) {
+  return report.productAnalytics.retention.find((entry) => entry.day === day)?.rate ?? 0
+}
+
+function retentionDetail(report: AnalyticsReport, day: number) {
+  const retention = report.productAnalytics.retention.find((entry) => entry.day === day)
+  if (!retention?.cohortSize) return '尚无成熟 cohort'
+  return `${formatNumber(retention.retained)} / ${formatNumber(retention.cohortSize)} 个匿名设备`
+}
+
+function formatDurationMinutes(value: number | null) {
+  if (value === null) return '暂无'
+  if (value < 1) return '< 1 分钟'
+  if (value < 60) return `${value.toFixed(value < 10 ? 1 : 0)} 分钟`
+  return `${(value / 60).toFixed(1)} 小时`
+}
+
+function formatMilliseconds(value: number | null) {
+  if (value === null) return '暂无'
+  return value < 1000 ? `${formatNumber(value)} ms` : `${(value / 1000).toFixed(1)} s`
+}
+
+function importStepLabel(step: string) {
+  const labels: Record<string, string> = {
+    completed: '完成导入',
+    opened: '打开导入',
+    parsing: '解析文档',
+    preview: '查看拆分预览',
+    queued: '进入后台队列',
+    reading: '选择并读取来源',
+    saving: '确认保存',
+  }
+  return labels[step] ?? step
+}
+
+function generationActionLabel(action: string) {
+  const labels: Record<string, string> = {
+    copy: '复制生成结果',
+    review: '进入并完成复习',
+    share: '分享生成结果',
+  }
+  return labels[action] ?? action
 }
 
 function statusLabel(status: string | null) {

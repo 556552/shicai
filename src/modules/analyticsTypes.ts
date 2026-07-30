@@ -88,6 +88,83 @@ export type AnalyticsLibraryPerformance = {
   performanceScore: number
 }
 
+export type ProductAnalyticsSettings = {
+  anonymous: boolean
+  enabled: boolean
+  environmentLocked: boolean
+  retentionDays: number
+  storage: 'local'
+  uploadEnabled: false
+}
+
+export type ProductAnalyticsReport = {
+  activeActors: number
+  eventCount: number
+  settings: ProductAnalyticsSettings
+  onboarding: {
+    completed: number
+    completionRate: number
+    launched: number
+    medianMinutesToGenerate: number | null
+  }
+  importFunnel: {
+    completed: number
+    flows: number
+    stages: Array<{
+      abandoned: number
+      dropOffRate: number
+      reached: number
+      step: string
+    }>
+  }
+  advancedFeatures: Array<{
+    actorCount: number
+    eventCount: number
+    key: string
+    label: string
+    unused: boolean
+  }>
+  sceneTemplates: {
+    adopterCount: number
+    adoptionRate: number
+    applicationCount: number
+    byScene: Array<{ count: number; sceneId: string }>
+  }
+  retention: Array<{
+    cohortSize: number
+    day: number
+    rate: number
+    retained: number
+  }>
+  postGeneration: {
+    generations: number
+    linkedGenerations: number
+    actions: Array<{
+      action: string
+      actionCount: number
+      conversionRate: number
+      convertedGenerations: number
+    }>
+  }
+  reliability: {
+    requestCount: number
+    clientErrorCount: number
+    errorCount: number
+    errorRate: number
+    p50Ms: number | null
+    p75Ms: number | null
+    p95Ms: number | null
+    durationBuckets: Array<{ bucket: string; count: number }>
+    byCommand: Array<{
+      command: string
+      count: number
+      errorCount: number
+      errorRate: number
+      p75Ms: number | null
+    }>
+  }
+}
+
 export type AnalyticsReport = {
   generatedAt: string
   rangeDays: number
@@ -110,4 +187,5 @@ export type AnalyticsReport = {
     byGroup: AnalyticsHistoryGroup[]
   }
   libraryPerformance: AnalyticsLibraryPerformance[]
+  productAnalytics: ProductAnalyticsReport
 }

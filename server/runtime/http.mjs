@@ -26,7 +26,7 @@ function sendJson(res, statusCode, body) {
       ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
       ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
       'access-control-allow-methods': 'GET,POST,OPTIONS',
-      'access-control-allow-headers': 'content-type, last-event-id, x-access-token, x-client-id, x-request-id',
+      'access-control-allow-headers': 'content-type, last-event-id, x-access-token, x-analytics-id, x-client-id, x-request-id, x-session-id',
       'access-control-expose-headers': 'x-request-id',
       ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
       ...(res.extraHeaders ?? {}),

@@ -65,6 +65,7 @@ const READ_COMMANDS = new Set([
   'list_smart_views',
   'load_smart_view_items',
   'preview_smart_view',
+  'record_product_event',
   'load_operation_journal',
   'load_recycle_bin',
   'load_sync_conflict_snapshots',

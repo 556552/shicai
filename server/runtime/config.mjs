@@ -23,6 +23,8 @@ export const accessLogPath = path.join(logsDir, 'access.log')
 export const errorLogPath = path.join(logsDir, 'error.log')
 export const auditLogPath = path.join(logsDir, 'audit.log')
 export const performanceMetricsLogPath = path.join(logsDir, 'performance-metrics.log')
+export const productAnalyticsLogPath = path.join(logsDir, 'product-analytics.log')
+export const productAnalyticsSettingsPath = path.join(dataDir, 'product-analytics.json')
 export const backupStatePath = path.join(dataDir, 'backup-status.json')
 export const remoteBackupStatePath = path.join(dataDir, 'remote-backup-status.json')
 export const alertStatePath = path.join(dataDir, 'ops-alert-status.json')
@@ -120,6 +122,10 @@ export const PERFORMANCE_METRICS_ENABLED = !/^(0|false|no)$/i.test(process.env.P
 export const PERFORMANCE_METRICS_RETENTION_DAYS = readNumberEnv('PERFORMANCE_METRICS_RETENTION_DAYS', 14, { integer: true, min: 1, max: 90 })
 export const PERFORMANCE_METRICS_MIN_SAMPLES = readNumberEnv('PERFORMANCE_METRICS_MIN_SAMPLES', 20, { integer: true, min: 1, max: 10000 })
 export const PERFORMANCE_METRICS_POOR_RATE = readNumberEnv('PERFORMANCE_METRICS_POOR_RATE', 0.2, { min: 0.01, max: 1 })
+export const PRODUCT_ANALYTICS_MODE = `${process.env.PRODUCT_ANALYTICS_MODE ?? 'local'}`.trim().toLowerCase() === 'disabled'
+  ? 'disabled'
+  : 'local'
+export const PRODUCT_ANALYTICS_RETENTION_DAYS = readNumberEnv('PRODUCT_ANALYTICS_RETENTION_DAYS', 365, { integer: true, min: 60, max: 730 })
 export const BACKUP_REMOTE_DEST = `${process.env.BACKUP_REMOTE_DEST ?? ''}`.trim()
 export const APP_CURRENT_VERSION = `${process.env.APP_CURRENT_VERSION ?? ''}`.trim().slice(0, 64)
 export const APP_LATEST_VERSION = `${process.env.APP_LATEST_VERSION ?? ''}`.trim()

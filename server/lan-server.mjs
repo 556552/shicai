@@ -81,6 +81,7 @@ import { refreshReleaseCenterIfDue } from './runtime/release-center.mjs'
 import { createChangeEventBroker, requestChangeClientId } from './runtime/change-events.mjs'
 import { enqueueOpenWebhook, runWebhookDeliveryOnce } from './runtime/webhook-delivery.mjs'
 import { applyMemoryNotificationAction } from './runtime/memory-notifications.mjs'
+import { recordProductAnalyticsCommand } from './runtime/product-analytics.mjs'
 
 function mergeCommandDomains(domains) {
   const merged = {}
@@ -97,9 +98,30 @@ function withChangeNotifications(commandTable, changeEvents) {
   return Object.fromEntries(Object.entries(commandTable).map(([name, handler]) => [
     name,
     async (payload, req) => {
-      const result = await handler(payload, req)
-      changeEvents.publishCommand(name, payload, result, req)
-      return result
+      const startedAt = Date.now()
+      try {
+        const result = await handler(payload, req)
+        changeEvents.publishCommand(name, payload, result, req)
+        await recordProductAnalyticsCommand({
+          command: name,
+          durationMs: Date.now() - startedAt,
+          outcome: 'ok',
+          payload,
+          req,
+          result,
+        }).catch(() => undefined)
+        return result
+      } catch (error) {
+        await recordProductAnalyticsCommand({
+          command: name,
+          durationMs: Date.now() - startedAt,
+          outcome: 'error',
+          payload,
+          req,
+          result: null,
+        }).catch(() => undefined)
+        throw error
+      }
     },
   ]))
 }

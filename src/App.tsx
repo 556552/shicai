@@ -254,6 +254,7 @@ import {
   sameImportSessionSummaries,
   smartSeparatorNotice,
   timeValue,
+  trackProductEvent,
   uniqueTags,
   upsertImportSession,
   useAccessBackend,
@@ -5087,12 +5088,42 @@ function App() {
     })
   }
   async function copyResult(text = resultText) {
-    if (!text.trim()) return
+    if (!text.trim()) return false
     try {
       await navigator.clipboard.writeText(text)
       setNotice('已复制')
+      return true
     } catch {
-      setNotice(copyTextWithTemporaryTextarea(text) ? '已复制' : '剪贴板拒绝了复制请求')
+      const copied = copyTextWithTemporaryTextarea(text)
+      setNotice(copied ? '已复制' : '剪贴板拒绝了复制请求')
+      return copied
+    }
+  }
+  async function copyGeneratedResult(text = resultText, historyId = resultSource?.historyId) {
+    if (!await copyResult(text)) return
+    trackProductEvent('generation_copied', { correlationId: historyId })
+  }
+  async function shareGeneratedResult() {
+    if (!resultText.trim()) return
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ text: resultText, title: resultSetName || '生成结果' })
+        trackProductEvent('generation_shared', {
+          correlationId: resultSource?.historyId,
+          outcome: 'shared',
+        })
+        setNotice('已分享')
+        return
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+      }
+    }
+    if (await copyResult(resultText)) {
+      trackProductEvent('generation_shared', {
+        correlationId: resultSource?.historyId,
+        outcome: 'copied_fallback',
+      })
+      setNotice('当前环境不支持系统分享，已复制结果')
     }
   }
   async function exportResult(text = resultText) {
@@ -5439,7 +5470,7 @@ function App() {
   async function copyHistory(entry: GenerationHistory) {
     await runAction(async () => {
       const text = await loadHistoryResult(entry)
-      await copyResult(text)
+      await copyGeneratedResult(text, entry.id)
     })
   }
   async function exportHistory(entry: GenerationHistory) {
@@ -5663,6 +5694,7 @@ function App() {
     try {
       const result = await memoryBackend.rateMemoryReview(activeMemoryReview.id, rating, randomId(), selectedGroupId)
       applyData(result.data)
+      trackProductEvent('generation_reviewed', { correlationId: activeMemoryReview.historyId })
       closeMemoryReview()
       setMemoryActionNotice(result.message)
       setNotice(result.message)
@@ -6428,7 +6460,7 @@ function App() {
     statusMessage,
     statusOk,
     onCopyCurrentQuote: copyCurrentQuote,
-    onCopyResult: copyResult,
+    onCopyResult: copyGeneratedResult,
     onCreateStarterData: createStarterExampleData,
     onGenerate: generate,
     onOpenDocumentImport: openDocumentImportCommand,
@@ -6450,7 +6482,7 @@ function App() {
     resultText,
     selectedGroupId,
     statusOk,
-    onCopyResult: copyResult,
+    onCopyResult: copyGeneratedResult,
     onGenerate: generate,
     onOpenDocumentImport: openDocumentImportCommand,
     onOpenGlobalSearch: () => openGlobalSearchCommand(),
@@ -7356,12 +7388,13 @@ function App() {
                   {resultText ? (
                     <ResultActions
                       canPersist={statusOk && !busy && Boolean(resultText.trim())}
-                      onCopy={() => copyResult()}
+                      onCopy={() => copyGeneratedResult()}
                       onCreateLibrary={createMaterialLibraryFromResult}
                       onEdit={() => setResultEditMode(true)}
                       onExport={exportResult}
                       onFullscreen={openResultFullscreen}
                       onSave={saveCurrentResultSet}
+                      onShare={shareGeneratedResult}
                     />
                   ) : null}
                 </div>
@@ -7599,7 +7632,7 @@ function App() {
                 displayLabel: displayModeLabel(resultDisplayMode),
                 sourceLabel: resultSource?.label ?? '当前生成',
                 text: resultText,
-                onCopy: copyResult,
+                onCopy: copyGeneratedResult,
                 onExport: exportResult,
                 onFullscreen: openResultFullscreen,
               }}
@@ -7956,7 +7989,7 @@ function App() {
             statusOk={statusOk}
             visibleLimit={resultMediaVisibleLimit}
             onClose={() => { background.setLibraryOpen(false); setIsResultFullscreen(false) }}
-            onCopy={() => copyResult()}
+            onCopy={() => copyGeneratedResult()}
             onCopyDisplay={copyDisplayItem}
             onDensityChange={updateResultDensity}
             onDiagnosticsToggle={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
@@ -8090,7 +8123,7 @@ function App() {
             restoreVersionDisabledReason={materialVersionRestoreDisabledReason}
             onToggleDiagnostics={
               () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
-            onCopyText={copyResult}
+            onCopyText={async (text) => { await copyResult(text) }}
             onExportRandomFile={materialSectionRandomActions.exportFile}
             onGenerateRandomServer={materialSectionRandomActions.generateServer}
             onSaveRandomHistory={materialSectionRandomActions.saveHistory}

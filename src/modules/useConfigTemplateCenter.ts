@@ -22,6 +22,7 @@ import {
 import type { ConfigTemplate, ConfigTemplateMutationResult, ConfigTemplateType } from './configTemplateTypes'
 import { subscribeServerChanges } from '../serverEvents'
 import type { AutomationTaskKind, AutomationTaskPatch } from './automationTypes'
+import { trackProductEvent } from './backendHooks'
 import {
   nextSceneGroupName,
   normalizeSceneTemplatePackage,
@@ -348,6 +349,7 @@ export function useConfigTemplateCenter({
       applyData(displayed.data)
       updateActiveWorkspaceModule('generator')
       setMobileView('generator')
+      trackProductEvent('scene_template_applied', { featureKey: config.sceneId })
       setNotice(`场景模板包“${scene.name}”已应用；自动化参数已预设，任务保持原启用状态`)
     })
   }
