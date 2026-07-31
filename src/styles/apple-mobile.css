@@ -1872,6 +1872,22 @@
 }
 
 @media (max-width: 1024px) {
+  .history-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .history-row {
+    margin: 8px 0;
+    box-sizing: border-box;
+  }
+
+  .history-row pre {
+    max-height: 220px;
+  }
+
   .quote-manager-body {
     display: flex;
     flex-direction: column;
