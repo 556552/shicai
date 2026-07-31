@@ -1856,9 +1856,71 @@
 }
 
 @media (max-width: 780px) {
+  html, body, #root {
+    width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
+    margin: 0;
+    padding: 0;
+    background: var(--apple-surface);
+  }
+
   body .app-shell {
     padding-top: env(safe-area-inset-top, 0px);
     border-radius: 0;
+  }
+
+  .material-detail-overlay,
+  .document-import-overlay,
+  .import-report-overlay,
+  .confirm-overlay,
+  .material-editor-overlay,
+  .quote-manager-overlay,
+  .memory-study-overlay,
+  .native-dialog-overlay,
+  .native-sheet-overlay {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100vw;
+    height: 100dvh;
+    padding: 0;
+    margin: 0;
+    border-radius: 0;
+    background: var(--apple-surface);
+  }
+
+  .material-detail-dialog,
+  .document-import-dialog,
+  .import-report-dialog,
+  .material-editor-dialog,
+  .quote-manager,
+  .memory-study-panel,
+  .native-dialog,
+  .native-sheet {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--apple-surface);
+  }
+
+  .material-detail-header > div:first-child {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .material-detail-header > div:first-child small {
+    background: transparent;
+    border: 0;
+    color: var(--apple-text-secondary);
   }
 
   .media-result-card.has-media .media-result-content > pre {
