@@ -1207,19 +1207,35 @@
   }
 
   .material-library-dialog-overlay {
-    padding: 8px;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100vw;
+    height: 100dvh;
+    padding: 0;
+    margin: 0;
+    align-items: stretch;
   }
 
   .material-library-dialog {
-    width: 100%;
-    min-height: calc(100dvh - 16px);
-    max-height: calc(100dvh - 16px);
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: 0;
+    margin: 0;
+    box-sizing: border-box;
   }
 
   .material-library-dialog-header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: flex-start;
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
   }
 
   .material-library-dialog-header > .button-row {
