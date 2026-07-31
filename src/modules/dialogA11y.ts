@@ -17,7 +17,9 @@ export const DEFAULT_DIALOG_ROOT_SELECTORS = [
   '.background-library-backdrop',
   '.system-settings-overlay',
   '.native-dialog-overlay',
+  '.native-dialog',
   '.native-sheet-overlay',
+  '.native-sheet',
 ]
 
 export type DialogA11yOptions = {
