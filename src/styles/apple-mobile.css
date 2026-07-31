@@ -1460,11 +1460,16 @@
   .background-library-backdrop,
   .native-dialog-overlay,
   .native-sheet-overlay {
-    padding:
-      calc(8px + env(safe-area-inset-top))
-      calc(8px + env(safe-area-inset-right))
-      calc(8px + env(safe-area-inset-bottom))
-      calc(8px + env(safe-area-inset-left));
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100vw;
+    height: 100dvh;
+    padding: 0;
+    margin: 0;
+    align-items: stretch;
   }
 
   .document-import-overlay {
@@ -1473,10 +1478,13 @@
   }
 
   .document-import-dialog {
-    width: 100%;
-    height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
     min-height: 0;
+    border-radius: 0;
+    border: 0;
   }
 
   .document-import-header {
@@ -1826,8 +1834,12 @@
   .import-report-dialog,
   .memory-study-panel {
     min-height: 0;
-    height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: 0;
   }
 }
 
