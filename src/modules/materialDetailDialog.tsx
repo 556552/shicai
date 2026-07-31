@@ -15,8 +15,7 @@ const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPan
 const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
 const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
 
-type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
-type MaterialSectionRandomPanelProps = ComponentProps<typeof MaterialSectionRandomPanel>
+type MaterialSectionRandomPanelProps = Record<string, unknown>
 export type MaterialDetailMode = 'preview' | 'relations' | 'reading' | 'versions' | 'random'
 
 const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
