@@ -1872,6 +1872,28 @@
 }
 
 @media (max-width: 780px) {
+  .quote-manager-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .quote-group-panel {
+    border-right: 0;
+    border-bottom: 1px solid var(--apple-separator);
+    flex: 0 0 auto;
+    max-height: 35dvh;
+    overflow-y: auto;
+  }
+
+  .quote-editor-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
   html, body, #root {
     width: 100vw;
     height: 100dvh;
