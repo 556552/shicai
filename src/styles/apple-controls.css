@@ -88,7 +88,7 @@ select:focus,
     background var(--apple-motion-fast) var(--apple-ease),
     color var(--apple-motion-fast) var(--apple-ease),
     border-color var(--apple-motion-fast) var(--apple-ease),
-    transform var(--apple-motion-fast) var(--apple-spring, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    transform 200ms var(--apple-spring),
     box-shadow var(--apple-motion-fast) var(--apple-ease);
 }
 
@@ -104,6 +104,25 @@ select:focus,
 .memory-show-more:active:not(:disabled),
 .compact-toggle:active:not(:disabled) {
   transform: var(--apple-active-scale, scale(0.975));
+}
+
+/* Asymmetric press timing: instant press-down, spring release.
+   The 200ms spring transition above handles the release bounce;
+   the active state overrides to near-instant for tactile press feel. */
+.native-icon-action:active:not(:disabled),
+.native-action-button:active:not(:disabled),
+.generate-button:active:not(:disabled),
+.tab:active:not(:disabled),
+.load-more-button:active:not(:disabled),
+.result-expand-button:active:not(:disabled),
+.material-input-tabs button:active:not(:disabled),
+.result-density-toggle button:active:not(:disabled),
+.image-viewer-group-button:active:not(:disabled),
+.memory-show-more:active:not(:disabled),
+.compact-toggle:active:not(:disabled) {
+  transition-property: transform;
+  transition-duration: 50ms;
+  transition-timing-function: ease-out;
 }
 
 .native-icon-action {
@@ -331,4 +350,83 @@ select:focus,
 .check-option input,
 progress {
   accent-color: var(--apple-accent);
+}
+
+/* Progress bar — Apple-style thin track with accent fill. */
+.native-progress-bar {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-control);
+  overflow: hidden;
+}
+
+.native-progress-bar-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--apple-accent);
+  transform-origin: left;
+  transition: transform var(--apple-motion-standard) var(--apple-ease);
+}
+
+.native-progress-bar.indeterminate .native-progress-bar-fill {
+  width: 36%;
+  animation: native-progress-indeterminate 1.4s var(--apple-ease) infinite;
+}
+
+@keyframes native-progress-indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(380%); }
+}
+
+/* Stepper — Apple-style ± control with divider. */
+.native-stepper {
+  display: inline-flex;
+  align-items: center;
+  height: var(--apple-control-height);
+  border: 1px solid var(--apple-separator-strong);
+  border-radius: var(--apple-radius-control);
+  overflow: hidden;
+}
+
+.native-stepper-button {
+  width: var(--apple-control-height);
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--apple-accent);
+  background: var(--apple-surface);
+  transition:
+    background var(--apple-motion-fast) var(--apple-ease),
+    transform 200ms var(--apple-spring);
+}
+
+.native-stepper-button:hover:not(:disabled) {
+  background: var(--apple-control-hover);
+}
+
+.native-stepper-button:active:not(:disabled) {
+  transform: var(--apple-active-scale);
+  transition-property: transform;
+  transition-duration: 50ms;
+  transition-timing-function: ease-out;
+}
+
+.native-stepper-value {
+  min-width: var(--apple-control-height);
+  padding: 0 4px;
+  border-left: 1px solid var(--apple-separator);
+  border-right: 1px solid var(--apple-separator);
+  color: var(--apple-text);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: var(--apple-weight-medium);
+  text-align: center;
+  line-height: var(--apple-control-height);
 }

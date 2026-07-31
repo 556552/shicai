@@ -7,25 +7,32 @@ html {
   scrollbar-width: thin;
 }
 
-*::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
+/* Custom scrollbars for platforms without native overlay scrollbars.
+   macOS WebKit/Blink uses zero-width overlays natively — overriding them
+   would permanently occupy 10px and break the native feel. The standard
+   scrollbar-color/scrollbar-width properties (above) still tint the
+   native scrollbar on supporting browsers without changing geometry. */
+@supports not (font: -apple-system-body) {
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
 
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
-*::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
-  border-radius: var(--apple-radius-pill);
-  background: var(--apple-scrollbar);
-  background-clip: padding-box;
-}
+  *::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: var(--apple-radius-pill);
+    background: var(--apple-scrollbar);
+    background-clip: padding-box;
+  }
 
-*::-webkit-scrollbar-thumb:hover {
-  background: var(--apple-scrollbar-hover);
-  background-clip: padding-box;
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--apple-scrollbar-hover);
+    background-clip: padding-box;
+  }
 }
 
 button,
@@ -63,19 +70,10 @@ select,
   overscroll-behavior: contain;
 }
 
-.topbar,
-.result-header,
-.document-import-toolbar,
-.document-import-footer,
-.result-fullscreen-header,
-.quote-manager-header,
-.material-editor-header,
-.material-detail-header,
-.memory-rating-bar,
-.native-toolbar,
-.native-dialog-header,
-.native-sheet-header {
-  will-change: backdrop-filter;
+
+
+.card-hover-elevate:hover {
+  transform: translateY(-1px);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -127,26 +125,19 @@ select,
       transform var(--apple-motion-fast) var(--apple-ease);
   }
 
-  .group-row:hover,
-  .material-row:hover,
-  .history-row:hover,
-  .quote-item-row:hover,
-  .memory-review-row:hover,
-  .media-result-card:hover,
-  .text-result-card:hover,
-  .import-preview-row:hover,
-  .import-report-item:hover,
-  .smart-separator-list article:hover {
-    transform: translateY(-1px);
-  }
+  /* Apple-native hover: subtle background tint only, no positional shift.
+     The background transition is already declared in the row transition block above. */
 }
 
+/* Apple-standard selected row: translucent accent background with matching border-radius,
+   instead of a hard left-edge indicator (which reads as VS Code / Material). */
 .group-row.active,
 .material-row.active,
 .history-row.active,
 .quote-item-row.active,
 .memory-review-row.active {
-  box-shadow: inset 3px 0 0 var(--apple-accent);
+  background: var(--apple-selected-soft);
+  border-radius: var(--apple-radius-control);
 }
 
 @media (pointer: coarse) {
@@ -184,5 +175,57 @@ select,
 @keyframes apple-sheet-enter {
   from {
     transform: translateY(18px) scale(0.985);
+  }
+}
+
+@keyframes apple-pop-exit {
+  to {
+    opacity: 0;
+    transform: scale(0.97) translateY(8px);
+  }
+}
+
+@keyframes apple-sheet-exit {
+  to {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+}
+
+@keyframes apple-backdrop-exit {
+  to {
+    background: transparent;
+  }
+}
+
+/* Apply to dialogs/sheets via JS-toggled .closing class before removal from DOM. */
+@media (prefers-reduced-motion: no-preference) {
+  .native-dialog.closing,
+  .confirm-dialog.closing,
+  .memory-timeline-dialog.closing {
+    animation: apple-pop-exit var(--apple-motion-standard) var(--apple-ease) both;
+  }
+
+  .native-sheet.closing,
+  .document-import-dialog.closing,
+  .import-report-dialog.closing,
+  .material-detail-dialog.closing,
+  .material-editor-dialog.closing,
+  .quote-manager.closing,
+  .memory-study-panel.closing {
+    animation: apple-sheet-exit var(--apple-motion-standard) var(--apple-ease) both;
+  }
+
+  .native-dialog-overlay.closing,
+  .native-sheet-overlay.closing,
+  .document-import-overlay.closing,
+  .import-report-overlay.closing,
+  .confirm-overlay.closing,
+  .material-editor-overlay.closing,
+  .material-detail-overlay.closing,
+  .quote-manager-overlay.closing,
+  .memory-study-overlay.closing,
+  .result-fullscreen.closing {
+    animation: apple-backdrop-exit var(--apple-motion-fast) var(--apple-ease) both;
   }
 }
