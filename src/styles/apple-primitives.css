@@ -181,6 +181,26 @@ kbd,
   padding-left: 0;
 }
 
+/* Search clear button — macOS NSSearchField xmark.circle.fill. */
+.native-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--apple-text-tertiary);
+  background: transparent;
+  cursor: pointer;
+  transition: color var(--apple-motion-fast) var(--apple-ease);
+}
+
+.native-search-clear:hover {
+  color: var(--apple-text-secondary);
+}
+
 .native-menu {
   appearance: auto;
 }
@@ -422,6 +442,7 @@ kbd,
 
 /* macOS segmented recipe: neutral track with concentric corners (outer = control radius + inset). */
 .native-segmented {
+  position: relative;
   min-width: 0;
   display: inline-flex;
   align-items: center;
@@ -433,7 +454,23 @@ kbd,
   background: var(--apple-control);
 }
 
+/* Sliding thumb — animates between segments with spring physics. */
+.native-segmented-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-segment-thumb);
+  box-shadow: var(--apple-segment-thumb-shadow);
+  transition: transform 300ms var(--apple-spring-real, var(--apple-spring)), width 300ms var(--apple-spring-real, var(--apple-spring));
+  pointer-events: none;
+}
+
 .native-segmented-option {
+  position: relative;
+  z-index: 1;
   min-width: 0;
   min-height: var(--apple-control-height);
   display: inline-flex;
@@ -463,15 +500,17 @@ kbd,
   transform: scale(0.98);
 }
 
-/* Selected segment is a raised neutral thumb, never an accent fill — accent stays reserved for primary actions. */
+/* Selected segment is a raised neutral thumb, never an accent fill — accent stays reserved for primary actions.
+   Background is transparent because the sliding .native-segmented-thumb element provides the visual pill. */
 .native-segmented-option.active {
   color: var(--apple-text);
-  background: var(--apple-segment-thumb);
-  box-shadow: var(--apple-segment-thumb-shadow);
+  font-weight: var(--apple-weight-bold);
+  background: transparent;
+  box-shadow: none;
 }
 
 .native-segmented-option.active:hover:not(:disabled) {
-  background: var(--apple-segment-thumb);
+  background: transparent;
 }
 
 .native-select-field {
