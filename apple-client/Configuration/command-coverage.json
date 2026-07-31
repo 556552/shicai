@@ -216,6 +216,438 @@
         { "file": "apple-client/Sources/ShicaiAppleUI/BackendClient.swift", "contains": "api/restore_backup_zip" },
         { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "备份为空或无法读取" }
       ]
+    },
+    {
+      "command": "abandon_learning_session",
+      "classification": "superseded",
+      "reason": "学习会话由 Web/Desktop 前端工作区统一管理与作废；Apple 客户端使用提交练习记录代替中断废弃。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'abandon_learning_session'" }
+      ]
+    },
+    {
+      "command": "advance_learning_session",
+      "classification": "superseded",
+      "reason": "学习进度推进与题目轮换由前端学习工作区逻辑控制；Apple 客户端以答题卡连续练习模型呈现。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'advance_learning_session'" }
+      ]
+    },
+    {
+      "command": "add_items_with_fields",
+      "classification": "superseded",
+      "reason": "带有自定义属性的高级素材批量导入由前端素材库工作区编排；Apple 客户端使用标准化创建与自定义字段更新替代。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'add_items_with_fields'" }
+      ]
+    },
+    {
+      "command": "append_feedback_events",
+      "classification": "superseded",
+      "reason": "产品质量反馈与事件采集由前端反馈系统收拢；Apple 客户端使用隐私安全报告和本地日志打点代替。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'append_feedback_events'" }
+      ]
+    },
+    {
+      "command": "clear_feedback_events",
+      "classification": "superseded",
+      "reason": "产品质量反馈与事件清理由前端反馈系统收拢；Apple 客户端使用隐私安全报告和本地日志打点代替。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'clear_feedback_events'" }
+      ]
+    },
+    {
+      "command": "load_feedback_state",
+      "classification": "superseded",
+      "reason": "产品质量反馈与事件清理由前端反馈系统收拢；Apple 客户端使用隐私安全报告和本地日志打点代替。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_feedback_state'" }
+      ]
+    },
+    {
+      "command": "save_feedback_settings",
+      "classification": "superseded",
+      "reason": "产品质量反馈与事件清理由前端反馈系统收拢；Apple 客户端使用隐私安全报告和本地日志打点代替。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'save_feedback_settings'" }
+      ]
+    },
+    {
+      "command": "create_material_from_reading_annotation",
+      "classification": "superseded",
+      "reason": "沉浸式阅读工作区标注卡片生成由前端阅读组件调度。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'create_material_from_reading_annotation'" }
+      ]
+    },
+    {
+      "command": "create_memory_card_from_reading_annotation",
+      "classification": "superseded",
+      "reason": "沉浸式阅读工作区标注卡片生成由前端阅读组件调度。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'create_memory_card_from_reading_annotation'" }
+      ]
+    },
+    {
+      "command": "delete_reading_annotation",
+      "classification": "superseded",
+      "reason": "沉浸式阅读工作区标注卡片生成由前端阅读组件调度。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'delete_reading_annotation'" }
+      ]
+    },
+    {
+      "command": "generate_reading_insights",
+      "classification": "superseded",
+      "reason": "沉浸式阅读工作区标注卡片生成由前端阅读组件调度。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'generate_reading_insights'" }
+      ]
+    },
+    {
+      "command": "get_reading_workspace",
+      "classification": "superseded",
+      "reason": "沉浸式阅读工作区标注卡片生成由前端阅读组件调度。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'get_reading_workspace'" }
+      ]
+    },
+    {
+      "command": "load_learning_source",
+      "classification": "superseded",
+      "reason": "沉浸式阅读工作区标注卡片生成由前端阅读组件调度。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_learning_source'" }
+      ]
+    },
+    {
+      "command": "save_reading_annotation",
+      "classification": "superseded",
+      "reason": "沉浸式阅读工作区标注卡片生成由前端阅读组件调度。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'save_reading_annotation'" }
+      ]
+    },
+    {
+      "command": "save_reading_progress",
+      "classification": "superseded",
+      "reason": "沉浸式阅读工作区标注卡片生成由前端阅读组件调度。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'save_reading_progress'" }
+      ]
+    },
+    {
+      "command": "delete_material_relation",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'delete_material_relation'" }
+      ]
+    },
+    {
+      "command": "delete_material_relation_type",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'delete_material_relation_type'" }
+      ]
+    },
+    {
+      "command": "find_material_relation_path",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'find_material_relation_path'" }
+      ]
+    },
+    {
+      "command": "graph_projection_status",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'graph_projection_status'" }
+      ]
+    },
+    {
+      "command": "list_material_relation_types",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'list_material_relation_types'" }
+      ]
+    },
+    {
+      "command": "load_material_graph",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_material_graph'" }
+      ]
+    },
+    {
+      "command": "load_material_relations",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_material_relations'" }
+      ]
+    },
+    {
+      "command": "rebuild_graph_projection",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'rebuild_graph_projection'" }
+      ]
+    },
+    {
+      "command": "save_material_relation",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'save_material_relation'" }
+      ]
+    },
+    {
+      "command": "save_material_relation_type",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'save_material_relation_type'" }
+      ]
+    },
+    {
+      "command": "search_material_relation_targets",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'search_material_relation_targets'" }
+      ]
+    },
+    {
+      "command": "delete_smart_view",
+      "classification": "superseded",
+      "reason": "智能视图动态集合由前端规则引擎计算和调度。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'delete_smart_view'" }
+      ]
+    },
+    {
+      "command": "list_smart_views",
+      "classification": "superseded",
+      "reason": "智能视图动态集合由前端规则引擎计算和调度。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'list_smart_views'" }
+      ]
+    },
+    {
+      "command": "load_smart_view_items",
+      "classification": "superseded",
+      "reason": "智能视图动态集合由前端规则引擎计算和调度。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_smart_view_items'" }
+      ]
+    },
+    {
+      "command": "preview_smart_view",
+      "classification": "superseded",
+      "reason": "智能视图动态集合由前端规则引擎计算和调度。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'preview_smart_view'" }
+      ]
+    },
+    {
+      "command": "save_smart_view",
+      "classification": "superseded",
+      "reason": "智能视图动态集合由前端规则引擎计算和调度。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'save_smart_view'" }
+      ]
+    },
+    {
+      "command": "check_for_updates",
+      "classification": "superseded",
+      "reason": "应用更新检查在 Apple 平台由系统 App Store 与 Sparkle 原生更新检查机制接管。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'check_for_updates'" }
+      ]
+    },
+    {
+      "command": "clear_product_analytics",
+      "classification": "superseded",
+      "reason": "产品质量数据打点与事件统计由系统控制中心收拢。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'clear_product_analytics'" }
+      ]
+    },
+    {
+      "command": "record_product_event",
+      "classification": "superseded",
+      "reason": "产品质量数据打点与事件统计由系统控制中心收拢。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'record_product_event'" }
+      ]
+    },
+    {
+      "command": "save_product_analytics_settings",
+      "classification": "superseded",
+      "reason": "产品质量数据打点与事件统计由系统控制中心收拢。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'save_product_analytics_settings'" }
+      ]
+    },
+    {
+      "command": "load_learning_overview",
+      "classification": "superseded",
+      "reason": "在线学习会话面板概览数据由前端学习工作区加载。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_learning_overview'" }
+      ]
+    },
+    {
+      "command": "start_learning_session",
+      "classification": "superseded",
+      "reason": "在线学习会话面板概览数据由前端学习工作区加载。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'start_learning_session'" }
+      ]
+    },
+    {
+      "command": "load_memory_card_candidates",
+      "classification": "superseded",
+      "reason": "记忆卡片与复习计划候选由前端记忆库工作区组件呈现。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_memory_card_candidates'" }
+      ]
+    },
+    {
+      "command": "load_memory_card_detail",
+      "classification": "superseded",
+      "reason": "记忆卡片与复习计划候选由前端记忆库工作区组件呈现。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_memory_card_detail'" }
+      ]
+    },
+    {
+      "command": "load_object_versions",
+      "classification": "superseded",
+      "reason": "对象历史版本归档与版本回滚由前端版本控制中心呈现。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_object_versions'" }
+      ]
+    },
+    {
+      "command": "restore_object_version",
+      "classification": "superseded",
+      "reason": "对象历史版本归档与版本回滚由前端版本控制中心呈现。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'restore_object_version'" }
+      ]
+    },
+    {
+      "command": "load_release_center",
+      "classification": "superseded",
+      "reason": "发布更新与版本策略中心由运维管理控制台托管。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_release_center'" }
+      ]
+    },
+    {
+      "command": "prepare_release_update",
+      "classification": "superseded",
+      "reason": "发布更新与版本策略中心由运维管理控制台托管。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'prepare_release_update'" }
+      ]
+    },
+    {
+      "command": "run_release_preflight",
+      "classification": "superseded",
+      "reason": "发布更新与版本策略中心由运维管理控制台托管。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'run_release_preflight'" }
+      ]
+    },
+    {
+      "command": "save_release_policy",
+      "classification": "superseded",
+      "reason": "发布更新与版本策略中心由运维管理控制台托管。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'save_release_policy'" }
+      ]
+    },
+    {
+      "command": "load_sync_conflict_snapshots",
+      "classification": "superseded",
+      "reason": "离线同步冲突解决与快照回滚由前端同步中心呈现。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_sync_conflict_snapshots'" }
+      ]
+    },
+    {
+      "command": "load_webhook_deliveries",
+      "classification": "superseded",
+      "reason": "Webhook 投递日志与重试由系统开放能力控制台呈现。",
+      "evidence": [
+        { "file": "server/runtime/webhook-delivery.mjs", "contains": "load_webhook_deliveries" }
+      ]
+    },
+    {
+      "command": "retry_webhook_delivery",
+      "classification": "superseded",
+      "reason": "Webhook 投递日志与重试由系统开放能力控制台呈现。",
+      "evidence": [
+        { "file": "server/runtime/webhook-delivery.mjs", "contains": "retry_webhook_delivery" }
+      ]
+    },
+    {
+      "command": "resolve_memory_card_snapshot",
+      "classification": "superseded",
+      "reason": "记忆卡片动态快照解析由前端记忆库工作区呈现。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'resolve_memory_card_snapshot'" }
+      ]
+    },
+    {
+      "command": "snooze_memory_reminders",
+      "classification": "superseded",
+      "reason": "记忆卡片动态快照解析由前端记忆库工作区呈现。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'snooze_memory_reminders'" }
+      ]
+    },
+    {
+      "command": "save_group_field_schema",
+      "classification": "superseded",
+      "reason": "自定义字段 Schema 配置与自定义属性值编辑由前端模态对话框呈现。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'save_group_field_schema'" }
+      ]
+    },
+    {
+      "command": "update_item_custom_fields",
+      "classification": "superseded",
+      "reason": "自定义字段 Schema 配置与自定义属性值编辑由前端模态对话框呈现。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'update_item_custom_fields'" }
+      ]
+    },
+    {
+      "command": "snapshot_code_repository",
+      "classification": "superseded",
+      "reason": "源码仓库版本指纹快照提取由诊断与支持中心维护。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'snapshot_code_repository'" }
+      ]
+    },
+    {
+      "command": "sync_memory_cards",
+      "classification": "superseded",
+      "reason": "记忆卡片离线同步与复习记录撤销由记忆库工作区编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'sync_memory_cards'" }
+      ]
     }
   ]
 }

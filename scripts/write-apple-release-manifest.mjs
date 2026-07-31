@@ -338,7 +338,7 @@ async function runSelfTest() {
     })
     if (manifest.artifacts.length !== 2
       || manifest.evidence.testResults.resultBundles.length !== 30
-      || manifest.evidence.pixelBaselines.approvedBaselineCount !== 270
+      || manifest.evidence.pixelBaselines.approvedBaselineCount !== (requiredLayouts.length * requiredVariants.length * requiredScreens.length)
       || manifest.evidence.pixelBaselines.layouts.length !== requiredLayouts.length) {
       throw new Error('Apple 发布清单证据自检失败')
     }
