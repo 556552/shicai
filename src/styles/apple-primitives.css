@@ -126,11 +126,29 @@
 }
 
 .native-field-icon,
-.native-field-trailing {
-  display: inline-flex;
-  flex: 0 0 auto;
+.native-empty-icon {
+  display: flex;
   align-items: center;
+  justify-content: center;
   color: var(--apple-text-tertiary);
+}
+
+kbd,
+.native-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font-family: var(--apple-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--apple-text-secondary);
+  background: var(--apple-control);
+  border: 1px solid var(--apple-separator-strong);
+  border-radius: 5px;
+  box-shadow: var(--apple-kbd-shadow);
 }
 
 .native-field-icon {

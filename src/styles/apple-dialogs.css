@@ -9,8 +9,8 @@
   position: fixed;
   inset: 0;
   background: var(--apple-overlay);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  backdrop-filter: blur(18px) saturate(1.45);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
 }
 
 .document-import-overlay,
