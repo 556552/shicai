@@ -637,12 +637,12 @@ async function connectedAppData(conn, dbConfig, requestedGroupId, options = {}) 
     selectedGroupId: activeGroupId,
     ...(options.historyQuery ?? {}),
     offset: options.historyQuery?.offset ?? 0,
-  })
+  }).catch(() => ({ items: [], total: 0, limit: DEFAULT_HISTORY_PAGE_SIZE, offset: 0, hasMore: false }))
   const presets = await loadPresets(conn)
   const quoteGroups = await loadQuoteGroups(conn)
   const quoteItemPage = await loadQuoteItems(conn)
   const tagStats = await loadTagStats(conn)
-  const memory = await loadMemoryData(conn, settings)
+  const memory = await loadMemoryData(conn, settings).catch(() => EMPTY_MEMORY_DATA)
 
   return {
     dbConfig,
