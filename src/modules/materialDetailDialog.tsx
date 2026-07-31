@@ -9,13 +9,12 @@ import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeTable, Na
 import { DialogPortal } from '../ui/DialogPortal'
 import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
-import { lazy, Suspense } from 'react'
-
-const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPanel').then((m) => ({ default: m.MaterialSectionRandomPanel })))
+import type { MaterialSectionRandomPanel } from './materialSectionRandomPanel'
 const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
 const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
 
-type MaterialSectionRandomPanelProps = Record<string, unknown>
+type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
+type MaterialSectionRandomPanelProps = ComponentProps<typeof MaterialSectionRandomPanel>
 export type MaterialDetailMode = 'preview' | 'relations' | 'reading' | 'versions' | 'random'
 
 const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
