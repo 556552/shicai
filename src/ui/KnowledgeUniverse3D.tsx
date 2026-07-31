@@ -45,6 +45,7 @@ export function KnowledgeUniverse3D({
   links = DEFAULT_LINKS,
   onSelectNode,
 }: KnowledgeUniverse3DProps) {
+  void onSelectNode
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [rotX, setRotX] = useState(0.2)
   const [rotY, setRotY] = useState(0.3)
