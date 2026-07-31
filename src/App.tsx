@@ -117,12 +117,7 @@ import {
 import { TechnicalNoticeContent } from './modules/systemStatusNotice'
 import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } from './modules/generatorEmptyGuide'
 import { GenerationFeedbackPanel, GenerationIntentPanel } from './modules/feedbackPanels'
-import type {
-  FeedbackActionRequest,
-  FeedbackCheckInContext,
-  FeedbackLoop,
-  LearningConfidence,
-} from './modules/feedbackSystem'
+import type { FeedbackActionRequest, FeedbackCheckInContext, FeedbackLoop, LearningConfidence } from './modules/feedbackSystem'
 import { useFeedbackSystem } from './modules/useFeedbackSystem'
 import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
 import { WorkspaceTopbar } from './modules/workspaceTopbar'
@@ -130,22 +125,8 @@ import { ComplexMaterialEditorDialog } from './modules/complexMaterialEditorDial
 import { ResultActions } from './modules/resultActions'
 import { clipboardImageFiles, pasteBulkMaterial, pasteRichTextAtSelection } from './modules/materialRichPaste'
 import type { SensoryFeedbackKind } from './modules/sensoryFeedback'
-import {
-  DISPLAY_PRESETS,
-  displayCopyText,
-  displayModeLabel,
-  normalizeDisplayConfig,
-  type DisplayItem,
-  type MaterialGroupDisplayConfig,
-  type ResultDisplayMode,
-} from './displayEngine'
-import {
-  type ImageViewerState,
-  type PreviewImage,
-  type ResultDensity,
-  type ResultPayloadMeta,
-  resultDensityLabel,
-} from './resultTypes'
+import { DISPLAY_PRESETS, displayCopyText, displayModeLabel, normalizeDisplayConfig, type DisplayItem, type MaterialGroupDisplayConfig, type ResultDisplayMode } from './displayEngine'
+import { type ImageViewerState, type PreviewImage, type ResultDensity, type ResultPayloadMeta, resultDensityLabel } from './resultTypes'
 import {
   BrandTitle,
   buildAppCommandPaletteItems,
@@ -8124,12 +8105,7 @@ function App() {
           />
         ) : null}
         {widgetPreviewOpen ? (
-          <Suspense fallback={null}>
-            <AppleWidgetPreviewDialog
-              open={widgetPreviewOpen}
-              onClose={() => setWidgetPreviewOpen(false)}
-            />
-          </Suspense>
+          <AppleWidgetPreviewDialog open={widgetPreviewOpen} onClose={() => setWidgetPreviewOpen(false)} />
         ) : null}
         {feedbackCenterOpen ? (
           <FeedbackCenter

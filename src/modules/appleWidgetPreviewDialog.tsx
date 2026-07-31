@@ -40,6 +40,7 @@ export function AppleWidgetPreviewDialog({ open, onClose }: AppleWidgetPreviewDi
               <span>选择 Widget 挂件尺寸：</span>
             </label>
             <NativeSegmentedControl
+              label="Widget 尺寸选择"
               options={SIZE_OPTIONS}
               value={size}
               onChange={setSize}
