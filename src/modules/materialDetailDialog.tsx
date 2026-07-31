@@ -1,6 +1,6 @@
 import { GraduationCap, History, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, Star, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import type { MaterialDetailViewer, MaterialGroup, MaterialItem, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
 import { materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
 import { MediaResultGrid } from '../resultView'
