@@ -43,7 +43,7 @@
   overflow-wrap: anywhere;
   font: inherit;
   line-height: var(--apple-leading-reading);
-  color: var(--apple-text-primary);
+  color: var(--apple-text);
 }
 
 @media (max-width: 640px) {

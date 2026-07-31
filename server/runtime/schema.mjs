@@ -2170,7 +2170,7 @@ async function createMaterialRelationGraphSchema(conn) {
 
   // 旧“关系”自定义字段只保存素材 ID；迁移为通用 related 边，并保留原字段来源便于审计。
   const [groupRows] = await conn.query(
-    'SELECT id, field_schema_json FROM material_groups WHERE deleted_at IS NULL',
+    'SELECT id, field_schema_json FROM material_groups',
   )
   const relationFieldsByGroup = new Map()
   for (const group of groupRows) {
@@ -2182,10 +2182,15 @@ async function createMaterialRelationGraphSchema(conn) {
     if (fields.length) relationFieldsByGroup.set(Number(group.id), fields)
   }
   if (relationFieldsByGroup.size) {
+    const [columns] = await conn.query('PRAGMA table_info(material_items)')
+    const hasDeletedAt = Array.isArray(columns) && columns.some((col) => col.name === 'deleted_at')
+    const whereClause = hasDeletedAt
+      ? 'WHERE deleted_at IS NULL AND custom_fields_json IS NOT NULL'
+      : 'WHERE custom_fields_json IS NOT NULL'
     const [itemRows] = await conn.query(
       `SELECT id, group_id, custom_fields_json
        FROM material_items
-       WHERE deleted_at IS NULL AND custom_fields_json IS NOT NULL`,
+       ${whereClause}`,
     )
     const activeIds = new Set(itemRows.map((item) => Number(item.id)))
     for (const item of itemRows) {
@@ -2549,7 +2554,7 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     version: 46,
     name: 'material_relation_graph',
     fingerprint: 'schema-v46-20260730-r1',
-    implementationHash: '8b291320ee3e52c0405c266a55a6a1e8344b29c3a08305530b7abc5ec83d8638',
+    implementationHash: '2ed95dc1eea4842bb68f459a7af3d47cd4104a4f88510c402e0865de912f01f0',
     up: createMaterialRelationGraphSchema,
   },
 ].map((migration) => Object.freeze({

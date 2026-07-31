@@ -1699,7 +1699,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--apple-radius-control);
   color: var(--apple-accent);
   background: color-mix(in srgb, var(--apple-accent) 10%, transparent);
 }

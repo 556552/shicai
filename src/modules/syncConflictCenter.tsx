@@ -11,7 +11,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { callBackend } from '../backend'
+import { loadSyncConflictSnapshotsBackend } from './backendHooks'
 import {
   DialogPortal,
   NativeButton,
@@ -28,7 +28,6 @@ import {
   syncConflictFields,
   syncConflictValueText,
   type SyncConflictChoice,
-  type SyncConflictServerSnapshot,
   type SyncConflictSnapshot,
 } from './syncConflict'
 
@@ -104,7 +103,7 @@ export function SyncConflictCenter({
     const timer = window.setTimeout(() => {
       setLoadingSnapshots(true)
       setSnapshotError('')
-      callBackend<SyncConflictServerSnapshot[]>('load_sync_conflict_snapshots', { entries: requests })
+      loadSyncConflictSnapshotsBackend(requests)
         .then((result) => {
           if (cancelled) return
           setSnapshots(Object.fromEntries(result.map((entry) => [entry.entityKey, entry.snapshot])))
@@ -247,14 +246,14 @@ export function SyncConflictCenter({
                       checked={selectedIds.has(entry.id)}
                       onChange={() => toggleSelected(entry.id)}
                     />
-                    <button type="button" onClick={() => setActiveId(entry.id)}>
+                    <NativeButton className="sync-conflict-entry-main" type="button" onClick={() => setActiveId(entry.id)}>
                       <span>
                         <strong>{entry.description}</strong>
                         <em className={`sync-conflict-status ${entry.status}`}>{queueStatusLabel(entry.status)}</em>
                       </span>
                       <small>{entry.entityKey ?? `新增操作 · ${entry.itemCount ?? 1} 条`}</small>
                       {entry.errorMessage ? <small className="error">{entry.errorMessage}</small> : null}
-                    </button>
+                    </NativeButton>
                   </article>
                 ))}
               </aside>
@@ -358,7 +357,7 @@ function ConflictComparison({
             <small>{field.conflicting ? '双方均已修改' : field.serverChanged ? '仅服务器变化' : '本机修改'}</small>
           </span>
           {(['local', 'server', 'ancestor'] as const).map((choice) => (
-            <button
+            <NativeButton
               aria-pressed={choices[field.key] === choice}
               className={choices[field.key] === choice ? 'selected' : ''}
               key={choice}
@@ -366,7 +365,7 @@ function ConflictComparison({
               type="button"
             >
               {syncConflictValueText(field[choice])}
-            </button>
+            </NativeButton>
           ))}
         </div>
       ))}

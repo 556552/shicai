@@ -7,11 +7,13 @@ import { MediaResultGrid } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
 import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeTable, NativeTextArea } from '../ui/native'
 import { DialogPortal } from '../ui/DialogPortal'
-import { MaterialSectionRandomPanel } from './materialSectionRandomPanel'
 import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
-import { ReadingWorkspacePanel } from './readingWorkspace'
-import { MaterialRelationsPanel } from './materialRelationsPanel'
+import { lazy, Suspense } from 'react'
+
+const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPanel').then((m) => ({ default: m.MaterialSectionRandomPanel })))
+const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
+const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 type MaterialSectionRandomPanelProps = ComponentProps<typeof MaterialSectionRandomPanel>
@@ -133,10 +135,6 @@ export function MaterialDetailDialog({
   onRestoreVersion,
   restoreVersionDisabledReason,
   onToggleDiagnostics,
-  onCopyText,
-  onExportRandomFile,
-  onGenerateRandomServer,
-  onSaveRandomHistory,
   onCopyDisplay,
   onToggleExpanded,
   onOpenImage,
@@ -258,65 +256,58 @@ export function MaterialDetailDialog({
           ) : null}
           {viewer.loading ? (
             <div className="native-empty-state" role="status" aria-live="polite">正在读取素材详情...</div>
-          ) : mode === 'versions' ? (
-            <MaterialVersionPanel
-              versions={versions}
-              selectedVersionId={selectedVersionId}
-              loading={versionsLoading}
-              errorMessage={versionsErrorMessage}
-              restoringVersionId={restoringVersionId}
-              onReload={onReloadVersions}
-              onSelectVersion={onSelectVersion}
-              onRestoreVersion={onRestoreVersion}
-              restoreVersionDisabledReason={restoreVersionDisabledReason}
-            />
-          ) : mode === 'random' ? (
-            <MaterialSectionRandomPanel
-              item={viewer.item}
-              displayConfig={displayConfig}
-              showDiagnostics={showDiagnostics}
-              onCopyDisplay={onCopyDisplay}
-              onCopyText={onCopyText}
-              onExportFile={onExportRandomFile}
-              onGenerateServer={onGenerateRandomServer}
-              onSaveHistory={onSaveRandomHistory}
-            />
-          ) : mode === 'reading' ? (
-            <ReadingWorkspacePanel item={viewer.item} groups={groups} />
-          ) : mode === 'relations' ? (
-            <MaterialRelationsPanel
-              item={viewer.item}
-              groups={groups}
-              onOpenMaterial={onOpenRelatedMaterial}
-            />
           ) : (
-            <div className="material-detail-preview-stack native-dialog-body native-inspector-section-body">
-              <MaterialMetaPanel
-                viewer={viewer}
-                fieldSchema={fieldSchema}
-                noteDraft={noteDraft}
-                onNoteDraftChange={setNoteDraft}
-                onSaveNote={() => void onUpdateMeta({ note: noteDraft })}
-              />
-              {payload ? (
-                <MediaResultGrid
-                  payload={payload}
-                  assets={viewer.assets}
-                  visibleLimit={1}
-                  density="standard"
-                  displayMode="auto"
-                  displayConfig={displayConfig}
-                  displayConfigs={displayConfigs}
-                  expandedKeys={expandedKeys}
-                  showDiagnostics={showDiagnostics}
-                  onCopyDisplay={onCopyDisplay}
-                  onToggleExpanded={onToggleExpanded}
-                  fullscreen
-                  onOpenImage={onOpenImage}
+            <Suspense fallback={<div className="native-empty-state">正在加载面板组件...</div>}>
+              {mode === 'reading' ? (
+                <ReadingWorkspacePanel item={viewer.item} groups={groups} />
+              ) : mode === 'relations' ? (
+                <MaterialRelationsPanel
+                  item={viewer.item}
+                  groups={groups}
+                  onOpenMaterial={onOpenRelatedMaterial}
                 />
-	              ) : null}
-	            </div>
-	          )}
+              ) : mode === 'versions' ? (
+                <MaterialVersionPanel
+                  versions={versions}
+                  selectedVersionId={selectedVersionId}
+                  loading={versionsLoading}
+                  errorMessage={versionsErrorMessage}
+                  restoringVersionId={restoringVersionId}
+                  onReload={onReloadVersions}
+                  onSelectVersion={onSelectVersion}
+                  onRestoreVersion={onRestoreVersion}
+                  restoreVersionDisabledReason={restoreVersionDisabledReason}
+                />
+              ) : (
+                <div className="material-detail-preview-stack native-dialog-body native-inspector-section-body">
+                  <MaterialMetaPanel
+                    viewer={viewer}
+                    fieldSchema={fieldSchema}
+                    noteDraft={noteDraft}
+                    onNoteDraftChange={setNoteDraft}
+                    onSaveNote={() => void onUpdateMeta({ note: noteDraft })}
+                  />
+                  {payload ? (
+                    <MediaResultGrid
+                      payload={payload}
+                      assets={viewer.assets}
+                      visibleLimit={1}
+                      density="standard"
+                      displayMode="auto"
+                      displayConfig={displayConfig}
+                      displayConfigs={displayConfigs}
+                      expandedKeys={expandedKeys}
+                      showDiagnostics={showDiagnostics}
+                      onCopyDisplay={onCopyDisplay}
+                      onToggleExpanded={onToggleExpanded}
+                      fullscreen
+                      onOpenImage={onOpenImage}
+                    />
+                  ) : null}
+                </div>
+              )}
+            </Suspense>
+          )}
         </div>
       </div>
     </section>

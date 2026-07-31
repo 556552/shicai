@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { NativeButton } from '../ui/native'
 import { useLearningBackend } from './backendHooks'
 import type { LearningSourceReference as LearningSourceReferenceValue } from './learningTypes'
-import './learningSourceReference.css'
 
 export function LearningSourceReference({
   sessionId,

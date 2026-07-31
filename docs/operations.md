@@ -273,6 +273,16 @@ docker image prune -f
 - `33 persistent_automation_scheduler`：持久化自动化任务、运行状态和最近执行记录，使桌面与服务器共用同一套可恢复调度语义。
 - `34 memory_push_subscriptions`：保存设备级 Web Push 订阅与提醒游标，用于服务端发送记忆复习提醒，不随业务备份跨设备复制。
 - `35 memory_push_subscription_time_zone`：为每个 Web Push 订阅保存设备时区，避免多设备跨时区使用时互相覆盖提醒时间。
+- `36 reliable_webhook_delivery`：持久化 Webhook 交付日志、事件类型与重试队列。
+- `37 offline_entity_revisions`：为实体版本控制增加离线修订版本与冲突恢复字段。
+- `38 smart_views`：保存跨模块智能视图与筛选规则配置。
+- `39 material_custom_fields`：支持素材自定义字段架构与版本元数据。
+- `40 full_object_version_metadata`：为全局版本历史扩充完整的对象版本与变更审计元数据。
+- `41 atomic_memory_cards`：原子化记忆卡片与复习评估数据结构。
+- `42 material_reading_workspace`：素材阅读工作区进度、标注与衍生学习项持久化。
+- `43 learning_workspace`：学习工作区会话、复习卡片与导图数据表。
+- `44 adaptive_learning_review_schedule`：自适应学习复习计划与间隔重复算法参数。
+- `45 feedback_persistence`：持久化用户反馈与满意度评价。
 - `46 material_relation_graph`：创建可配置的素材关系类型、双向关系索引、Neo4j 事务投影队列与投影状态，并把旧关系型自定义字段回填为通用关系边。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。

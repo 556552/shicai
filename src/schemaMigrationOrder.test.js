@@ -94,12 +94,12 @@ describe('schema migration order', () => {
       '58a8ab91c00dcadc85d4e816dd04dde9407ff0d02a427710a2be7cfb52067c2e',
       'dace2be37075709576f3def5065a52df124279fdceefc0b816203de395ffd79f',
       '478912acf91825fec728c90cb3c27b07c67f44508564504aa7e0b4d1f97b3711',
-      '199c9c0f4039f344e6c4ac36c56d0f2bb8c137a031c72318e9d87bf53cf6d704',
+      '22451a64cd580ca5c9eb4621bdbfc60349807efb538eb26b16f03c8b300bf6ed',
       '55cb8c31933efa5cd2e2e8edaca6977c1552f4cae17579779af23bd8f3920ef6',
       'ae11bb119b2a06e45ed73b8e3e8f2c5a0b51d6ede0fa692b2cc9635c8237858e',
       '22c351abbc60e278a3f6311804b3b2b2a4a177ee0b6145a0bb6356f4104e110d',
       '3644c89045c02961fe161ab0fcd716f7727634932e5555b666b6cb42ecad9aa4',
-      '8b291320ee3e52c0405c266a55a6a1e8344b29c3a08305530b7abc5ec83d8638',
+      '2ed95dc1eea4842bb68f459a7af3d47cd4104a4f88510c402e0865de912f01f0',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

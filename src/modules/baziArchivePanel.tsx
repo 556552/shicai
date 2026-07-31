@@ -78,11 +78,11 @@ export function BaziArchivePanel({
             const selected = comparisonIds.includes(archive.id)
             return (
               <article key={archive.id}>
-                <button className="bazi-archive-main" type="button" onClick={() => onOpen(archive)}>
+                <NativeButton className="bazi-archive-main" type="button" onClick={() => onOpen(archive)}>
                   <strong>{archive.name}</strong>
                   <span>{archiveDate(archive)} · {archivePlace(archive)}</span>
                   <small>{archive.result.candidates.length} 组候选 · {pillarsKey(archive.result.candidates[0].pillars)}</small>
-                </button>
+                </NativeButton>
                 <NativeButton
                   aria-label={`${selected ? '取消比较' : '加入比较'} ${archive.name}`}
                   aria-pressed={selected}

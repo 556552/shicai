@@ -12,7 +12,7 @@ import {
   Volume2,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { NativeButton, NativeMenu, NativeSegmentedControl, NativeTextArea } from '../ui/native'
+import { NativeButton, NativeMenu, NativeSegmentedControl, NativeTextArea, NativeTextField } from '../ui/native'
 import type { MaterialGroup, MaterialItem } from './appSupport'
 import { useReadingBackend } from './backendHooks'
 import type { ReadingAnnotation, ReadingAnnotationType, ReadingStatus, ReadingWorkspace } from './reading'
@@ -25,7 +25,6 @@ import {
   stopReadingText,
   useReadingTts,
 } from './readingTts'
-import './readingWorkspace.css'
 
 type ReadingWorkspacePanelProps = {
   item: Pick<MaterialItem, 'id' | 'groupId' | 'title' | 'value'>
@@ -38,7 +37,7 @@ type SelectedTextRange = {
   excerpt: string
 }
 
-const DEFAULT_HIGHLIGHT_COLOR = '#ffe58f'
+const DEFAULT_HIGHLIGHT_COLOR = 'var(--apple-highlight-color)'
 const PROGRESS_SAVE_DELAY_MS = 650
 
 export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelProps) {
@@ -436,7 +435,7 @@ export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelPro
         {selection ? (
           <div className="reading-selection-tools" role="toolbar" aria-label="选中文本操作">
             <span title={selection.excerpt}>{selection.excerpt.slice(0, 90)}{selection.excerpt.length > 90 ? '…' : ''}</span>
-            <input
+            <NativeTextField
               className="reading-highlight-color"
               type="color"
               aria-label="高亮颜色"
@@ -549,11 +548,11 @@ export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelPro
           <div className="reading-annotation-list">
             {(workspace?.annotations ?? []).map((annotation) => (
               <article className="reading-annotation-row" key={annotation.id}>
-                <button type="button" onClick={() => scrollToReadingOffset(annotation.startOffset)}>
+                <NativeButton className="reading-annotation-content" type="button" onClick={() => scrollToReadingOffset(annotation.startOffset)}>
                   <strong>{readingAnnotationLabel(annotation.annotationType)}</strong>
                   <span>{annotation.excerpt || annotation.note || `位置 ${annotation.startOffset}`}</span>
                   {annotation.note && annotation.excerpt ? <small>{annotation.note}</small> : null}
-                </button>
+                </NativeButton>
                 <div className="reading-annotation-actions">
                   <NativeButton className="native-action-button" type="button" onClick={() => {
                     setEditingAnnotation(annotation)

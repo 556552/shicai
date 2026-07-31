@@ -222,11 +222,11 @@ function BirthplaceSearch({
       {showMatches ? (
         <div className="bazi-place-results" role="listbox" aria-label="出生地点搜索结果">
           {matches.length ? matches.map((place) => (
-            <button key={place.id} role="option" type="button" onClick={() => onSelect(place)}>
+            <NativeButton key={place.id} role="option" type="button" onClick={() => onSelect(place)}>
               <strong>{place.name}</strong>
               <span>{place.adminArea} · {place.country}</span>
               <small>{place.zoneId} · {place.longitude.toFixed(4)}°</small>
-            </button>
+            </NativeButton>
           )) : <p>默认离线目录中没有匹配地点，可在下方直接填写经纬度与时区。</p>}
         </div>
       ) : null}

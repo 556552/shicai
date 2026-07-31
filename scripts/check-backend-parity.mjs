@@ -249,7 +249,7 @@ assertSameSet(
   ]),
 )
 assert(configSource.includes('LOCAL_DESKTOP ? 0 : 4174'), '桌面 sidecar 必须使用操作系统分配端口')
-assert(desktopServiceSource.includes('.env(\"MOBILE_PORT\", \"0\")'), 'Rust sidecar 启动参数必须使用动态端口')
+assert(desktopServiceSource.includes('.env("MOBILE_PORT", "0")'), 'Rust sidecar 启动参数必须使用动态端口')
 assert(serverSource.includes('SHICAI_DESKTOP_READY '), 'Node 缺少桌面启动握手')
 assert(desktopServiceSource.includes('SHICAI_DESKTOP_READY '), 'Rust 缺少桌面启动握手解析')
 assert(desktopServiceSource.includes('SHICAI_SIDECAR_MAX_RESTARTS'), 'sidecar 缺少可配置崩溃保护')

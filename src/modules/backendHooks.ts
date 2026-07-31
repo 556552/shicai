@@ -57,6 +57,7 @@ import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, Tag
 import type { GlobalSearchResponse } from './globalSearchTypes'
 import type { ConfigTemplate, ConfigTemplateMutationResult, ConfigTemplateType } from './configTemplateTypes'
 import type { AccessAuditState, AccessModeMutationResult, AccessSessionMutationResult, AccessSessionRevokeMode } from './accessAuditTypes'
+import type { SyncConflictServerSnapshot } from './syncConflict'
 import type {
   IssueApiTokenResult,
   OpenCapabilitiesState,
@@ -897,3 +898,18 @@ export function useRandomSelectionBackend() {
     ),
   }), [])
 }
+
+export function loadSyncConflictSnapshotsBackend(entries: unknown[], options?: BackendRequestOptions) {
+  return callBackend<SyncConflictServerSnapshot[]>('load_sync_conflict_snapshots', { entries }, options)
+}
+
+export function dispatchOfflineMutationCommandBackend(
+  command: 'add_items' | 'add_quotes' | 'toggle_history_favorite' | 'update_item' | 'update_item_meta' | 'update_quote',
+  payload: Record<string, unknown>,
+  options?: BackendRequestOptions,
+): Promise<MutationResult> {
+  const invoker = callBackend as (cmd: string, p: unknown, opts?: BackendRequestOptions) => Promise<MutationResult>
+  return invoker(command, payload, options)
+}
+
+

@@ -46,7 +46,6 @@ import type {
   LearningSession,
   LearningStartSource,
 } from './learningTypes'
-import './learningWorkspace.css'
 
 type LearningWorkspaceTab = 'today' | 'practice' | 'progress' | 'methods'
 

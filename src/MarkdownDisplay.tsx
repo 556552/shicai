@@ -231,7 +231,7 @@ function MermaidDiagramReader({
   const [fullscreen, setFullscreen] = useState(false)
   const figureRef = useRef<HTMLElement | null>(null)
   const fullscreenButtonRef = useRef<HTMLButtonElement | null>(null)
-  const fullscreenPlaceholderHeightRef = useRef(0)
+  const [fullscreenPlaceholderHeight, setFullscreenPlaceholderHeight] = useState(0)
   const restoreFullscreenFocusRef = useRef(false)
   const activeState = state
   const closeFullscreen = useCallback(() => {
@@ -239,7 +239,7 @@ function MermaidDiagramReader({
     setFullscreen(false)
   }, [])
   const openFullscreen = useCallback(() => {
-    fullscreenPlaceholderHeightRef.current = Math.ceil(figureRef.current?.getBoundingClientRect().height ?? 0)
+    setFullscreenPlaceholderHeight(Math.ceil(figureRef.current?.getBoundingClientRect().height ?? 0))
     setFullscreen(true)
   }, [])
 
@@ -486,8 +486,8 @@ function MermaidDiagramReader({
     </figure>
   )
   if (!fullscreen) return diagram
-  const placeholderStyle = fullscreenPlaceholderHeightRef.current
-    ? { height: `${fullscreenPlaceholderHeightRef.current}px` } satisfies CSSProperties
+  const placeholderStyle = fullscreenPlaceholderHeight
+    ? { height: `${fullscreenPlaceholderHeight}px` } satisfies CSSProperties
     : undefined
   return (
     <>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { callBackend } from '../backend'
-import type { MutationResult, PwaInstallPromptEvent } from './appSupport'
+import { dispatchOfflineMutationCommandBackend } from './backendHooks'
+import type { PwaInstallPromptEvent } from './appSupport'
 import { errorMessage } from './appSupport'
 import {
   advanceOfflineEntityRevision,
@@ -276,7 +276,7 @@ export function useOfflineEditQueue({
         })
         await refresh()
         try {
-          const result = await callBackend<MutationResult>(entry.command, {
+          const result = await dispatchOfflineMutationCommandBackend(entry.command, {
             ...(payloads[entry.id] ?? entry.payload),
             requestId: entry.id,
             ...(expectedRevision ? { expectedRevision } : {}),
