@@ -39,6 +39,7 @@ test('uses the text result when legacy history has no result payload', () => {
   })
 
   assert.deepEqual(candidates.map((card) => card.answer), ['第一项', '第二项'])
+  assert.ok(candidates.every((card) => card.sourceRevision === null && card.sourceHash === null))
 })
 
 test('replaces the MySQL history uniqueness index atomically', async () => {

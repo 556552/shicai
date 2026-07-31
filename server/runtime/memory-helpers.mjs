@@ -505,6 +505,8 @@ function memoryCardCandidatesFromHistory(row) {
     itemKey: `text:${position}`,
     position,
     sourceItemId: null,
+    sourceRevision: null,
+    sourceHash: null,
     front: `${sourceName} · 第 ${position + 1} 项`,
     answer: memoryCardText(answer, 200_000),
     hint: '',
