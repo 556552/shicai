@@ -1015,12 +1015,15 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .module-nav-row:hover,
 .module-nav-row:focus-visible {
   background: var(--apple-surface-secondary);
+  border-radius: var(--apple-radius-control);
 }
 
 .module-nav-row.active {
   /* 中文注释：选中态用 selected 语义色（macOS 侧栏惯例）——比 accent 深一档，在选中底色上满足 WCAG 4.5:1。 */
   color: var(--apple-selected);
   background: var(--apple-selection-soft);
+  border-radius: var(--apple-radius-control);
+  box-shadow: var(--apple-hairline-highlight);
 }
 
 .material-panel {

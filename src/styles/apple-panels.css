@@ -72,15 +72,17 @@
 .system-status-notice.notice {
   position: fixed;
   z-index: var(--apple-z-toast);
-  top: calc(12px + env(safe-area-inset-top));
+  top: calc(14px + env(safe-area-inset-top));
   left: 50%;
   width: max-content;
   max-width: min(560px, calc(100vw - 36px));
-  align-items: flex-start;
+  align-items: center;
   margin: 0;
-  border: 1px solid;
-  background: var(--apple-surface-solid);
-  box-shadow: var(--apple-shadow-strong);
+  border: 1px solid var(--apple-functional-glass-border);
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-functional-glass);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: var(--apple-hairline-highlight), var(--apple-shadow-strong);
   transform: translateX(-50%);
   transform-origin: center top;
 }
