@@ -278,13 +278,6 @@ export function MaterialDetailDialog({
                 />
               ) : (
                 <div className="material-detail-preview-stack native-dialog-body native-inspector-section-body">
-                  <MaterialMetaPanel
-                    viewer={viewer}
-                    fieldSchema={fieldSchema}
-                    noteDraft={noteDraft}
-                    onNoteDraftChange={setNoteDraft}
-                    onSaveNote={() => void onUpdateMeta({ note: noteDraft })}
-                  />
                   {payload ? (
                     <MediaResultGrid
                       payload={payload}
@@ -302,6 +295,13 @@ export function MaterialDetailDialog({
                       onOpenImage={onOpenImage}
                     />
                   ) : null}
+                  <MaterialMetaPanel
+                    viewer={viewer}
+                    fieldSchema={fieldSchema}
+                    noteDraft={noteDraft}
+                    onNoteDraftChange={setNoteDraft}
+                    onSaveNote={() => void onUpdateMeta({ note: noteDraft })}
+                  />
                 </div>
               )}
             </Suspense>
@@ -346,9 +346,10 @@ function MaterialMetaPanel({
       </div>
       <NativeTextArea
         className="material-note-field"
+        rows={2}
         value={noteDraft}
         onChange={(event) => onNoteDraftChange(event.target.value)}
-        placeholder="素材备注"
+        placeholder="添加素材备注..."
       />
       {customFields.length ? (
         <NativeTable className="material-source-details">
