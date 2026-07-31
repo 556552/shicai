@@ -1871,7 +1871,7 @@
   }
 }
 
-@media (max-width: 780px) {
+@media (max-width: 1024px) {
   .quote-manager-body {
     display: flex;
     flex-direction: column;
@@ -1908,15 +1908,16 @@
     border-radius: 0;
   }
 
-  .material-detail-overlay,
-  .document-import-overlay,
-  .import-report-overlay,
-  .confirm-overlay,
-  .material-editor-overlay,
-  .quote-manager-overlay,
-  .memory-study-overlay,
-  .native-dialog-overlay,
-  .native-sheet-overlay {
+  body .material-library-dialog-overlay,
+  body .material-detail-overlay,
+  body .document-import-overlay,
+  body .import-report-overlay,
+  body .confirm-overlay,
+  body .material-editor-overlay,
+  body .quote-manager-overlay,
+  body .memory-study-overlay,
+  body .native-dialog-overlay,
+  body .native-sheet-overlay {
     position: fixed;
     top: 0;
     right: 0;
@@ -1930,17 +1931,19 @@
     background: var(--apple-surface);
   }
 
-  .material-detail-dialog,
-  .document-import-dialog,
-  .import-report-dialog,
-  .material-editor-dialog,
-  .quote-manager,
-  .memory-study-panel,
-  .native-dialog,
-  .native-sheet {
+  body .material-library-dialog,
+  body .material-detail-dialog,
+  body .document-import-dialog,
+  body .import-report-dialog,
+  body .material-editor-dialog,
+  body .quote-manager,
+  body .memory-study-panel,
+  body .native-dialog,
+  body .native-sheet {
     width: 100vw;
     max-width: 100vw;
     height: 100dvh;
+    min-height: 100dvh;
     max-height: 100dvh;
     margin: 0;
     padding: 0;
