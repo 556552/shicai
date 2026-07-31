@@ -6,8 +6,7 @@ body,
 }
 
 ::selection {
-  color: #ffffff;
-  background: var(--apple-accent);
+  background: rgba(0, 122, 255, 0.25);
 }
 
 .app-shell {
@@ -760,16 +759,20 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .command-palette-overlay {
   z-index: 1900;
+  align-items: flex-start;
+  padding-top: min(14vh, 120px);
 }
 
 .command-palette-dialog {
   width: min(680px, 100%);
+  border-radius: var(--apple-radius-overlay);
+  box-shadow: var(--apple-hairline-highlight), var(--apple-shadow-strong);
 }
 
 .command-palette-dialog .native-dialog-body {
   display: grid;
   gap: 10px;
-  padding: 10px;
+  padding: 12px;
 }
 
 .command-palette-search .native-search-field {
@@ -799,12 +802,18 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-text);
   background: transparent;
   text-align: left;
+  transition: background var(--apple-motion-fast) var(--apple-ease), transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .command-palette-row:hover,
-.command-palette-row:focus-visible,
-.command-palette-row.active {
+.command-palette-row:focus-visible {
   background: var(--apple-surface-secondary);
+}
+
+.command-palette-row.active {
+  color: var(--apple-selected);
+  background: var(--apple-selection-soft);
+  box-shadow: var(--apple-hairline-highlight);
 }
 
 .command-palette-row:disabled {
