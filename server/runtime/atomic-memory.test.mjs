@@ -30,6 +30,17 @@ test('creates one memory card candidate for every result occurrence', () => {
   assert.ok(candidates.every((card) => card.snapshot.item.assetIds.length === 2))
 })
 
+test('uses the text result when legacy history has no result payload', () => {
+  const candidates = memoryCardCandidatesFromHistory({
+    result_name: '旧记录',
+    count_requested: 2,
+    result: '第一项\n第二项',
+    result_payload: null,
+  })
+
+  assert.deepEqual(candidates.map((card) => card.answer), ['第一项', '第二项'])
+})
+
 test('replaces the MySQL history uniqueness index atomically', async () => {
   const queries = []
   await createAtomicMemoryCardSchema({

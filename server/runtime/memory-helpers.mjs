@@ -464,7 +464,7 @@ function fallbackMemoryResultItems(result, countRequested) {
 
 function memoryCardCandidatesFromHistory(row) {
   const payload = parseJsonObject(row.result_payload)
-  const sequence = Array.isArray(payload.sequence) ? payload.sequence : []
+  const sequence = Array.isArray(payload?.sequence) ? payload.sequence : []
   const sourceName = `${row.result_name ?? row.source_label ?? row.group_name ?? '生成结果'}`.trim()
   if (sequence.length && payload.items && typeof payload.items === 'object') {
     return sequence.map((sourceId, position) => {
