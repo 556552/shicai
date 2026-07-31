@@ -251,6 +251,11 @@
 
 .list-virtual-spacer {
   flex: 0 0 auto;
+  pointer-events: none;
+  background: transparent;
+  border: 0;
+  margin: 0;
+  padding: 0;
 }
 
 .status,

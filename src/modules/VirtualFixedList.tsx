@@ -100,11 +100,11 @@ function VirtualFixedListInner<Item>({
       className={enabled ? `${className} virtualized` : className}
       ref={containerRef}
     >
-      {visibleRange.before ? <div className={spacerClassName} style={{ height: visibleRange.before }} /> : null}
+      {visibleRange.before ? <div className={spacerClassName} aria-hidden="true" style={{ height: visibleRange.before, background: 'transparent' }} /> : null}
       {items.length
         ? items.slice(visibleRange.start, visibleRange.end).map((item, offset) => renderRow(item, visibleRange.start + offset))
         : emptyState ?? null}
-      {visibleRange.after ? <div className={spacerClassName} style={{ height: visibleRange.after }} /> : null}
+      {visibleRange.after ? <div className={spacerClassName} aria-hidden="true" style={{ height: visibleRange.after, background: 'transparent' }} /> : null}
       {footer}
     </div>
   )
