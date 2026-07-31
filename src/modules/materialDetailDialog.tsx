@@ -176,13 +176,12 @@ export function MaterialDetailDialog({
         <header className="material-detail-header native-dialog-header">
           <div>
             <span className="eyebrow">{materialTypeLabel(viewer.item)}</span>
-            <strong>
-              {viewer.item.title?.trim() || materialValuePreview(viewer.item.value)}
+            <strong title={viewer.item.title?.trim() || viewer.item.value}>
+              {viewer.item.title?.trim() || materialValuePreview(viewer.item.value).slice(0, 30)}
             </strong>
             <small>
               权重 {normalizedWeight(viewer.item.weight)}
-              {tags.length ? ` · ${tags.map(
-                (tag) => `#${tag}`).join(' ')}` : ''}
+              {tags.length ? ` · ${tags.map((tag) => `#${tag}`).join(' ')}` : ''}
             </small>
           </div>
           <div className="button-row">
