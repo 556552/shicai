@@ -201,6 +201,8 @@ select,
 .memory-summary-grid,
 .module-inspector-stats,
 .result-fullscreen-header,
+.tabular-nums,
+[data-tabular],
 input[type='number'] {
   font-variant-numeric: tabular-nums;
 }
@@ -244,4 +246,16 @@ samp,
   font-family: var(--apple-mono);
   font-variant-ligatures: none;
   font-variant-numeric: tabular-nums;
+}
+
+/* Tabular figures for counters, badges, and timestamps */
+.counter,
+.badge,
+.timestamp,
+.stats-number,
+.numeric-data,
+.memory-stage-pill,
+[data-numeric] {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
 }

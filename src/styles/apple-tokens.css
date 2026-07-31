@@ -106,9 +106,6 @@
   --apple-blue-soft: var(--semantic-status-info-bg);
   --apple-green-soft: var(--semantic-status-success-bg);
   --apple-yellow-soft: var(--semantic-status-warning-bg);
-  --apple-serif-font: "SF Pro Text", "PingFang SC", Georgia, serif;
-  --apple-success: var(--semantic-status-success-visual);
-  --apple-danger: var(--semantic-destructive);
   --apple-success: var(--semantic-status-success-visual);
   --apple-danger: var(--semantic-destructive);
   --apple-serif-font: "Songti SC", "STSong", "Georgia", serif;
@@ -118,10 +115,7 @@
   --apple-radius-small: var(--apple-radius-control);
   --apple-radius-medium: var(--apple-radius-panel);
   --apple-highlight-color: #ffe58f;
-  --apple-action-soft: var(--semantic-action-soft);
-  --apple-blue-soft: var(--semantic-status-info-bg);
-  --apple-green-soft: var(--semantic-status-success-bg);
-  --apple-yellow-soft: var(--semantic-status-warning-bg);
+  --apple-active-scale: scale(0.975);
   --apple-shadow: none;
   --apple-shadow-strong: var(--semantic-shadow-floating);
   --apple-focus-ring: 0 0 0 3.5px color-mix(in srgb, var(--semantic-focus-ring) 55%, transparent);
@@ -153,7 +147,13 @@
   --apple-motion-fast: 150ms;
   --apple-motion-standard: 240ms;
   --apple-motion-slow: 360ms;
-  --apple-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --apple-spring: cubic-bezier(0.25, 1, 0.5, 1);
+  --apple-spring-smooth: cubic-bezier(0.25, 1, 0.5, 1);
+  --apple-spring-bounce: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  --apple-hairline-highlight: inset 0 1px 0 0 rgba(255, 255, 255, 0.16);
+  --apple-button-shadow-primary: var(--apple-hairline-highlight), 0 1px 3.5px rgba(0, 0, 0, 0.14);
+  --apple-button-shadow-hover: var(--apple-hairline-highlight), 0 2px 6px rgba(0, 0, 0, 0.18);
+  --apple-button-shadow-generate: var(--apple-hairline-highlight), 0 2px 8px rgba(0, 109, 204, 0.28);
   /* Spacing scale - 4pt base on an 8pt rhythm. Single source for page padding, panel gaps and insets. */
   --apple-space-px: 1px;
   --apple-space-1: 4px;
@@ -229,7 +229,7 @@
     --semantic-text-primary: #f5f5f7;
     --semantic-text-secondary: #d1d1d6;
     --semantic-text-tertiary: #aeaeb2;
-    --semantic-text-inverse: #ffffff;
+    --semantic-text-inverse: #1d1d1f;
     --semantic-control: rgba(235, 235, 245, 0.11);
     --semantic-control-hover: rgba(235, 235, 245, 0.17);
     --semantic-control-active: rgba(235, 235, 245, 0.24);
@@ -296,7 +296,7 @@
   --semantic-text-primary: #f5f5f7;
   --semantic-text-secondary: #d1d1d6;
   --semantic-text-tertiary: #aeaeb2;
-  --semantic-text-inverse: #ffffff;
+  --semantic-text-inverse: #1d1d1f;
   --semantic-control: rgba(235, 235, 245, 0.11);
   --semantic-control-hover: rgba(235, 235, 245, 0.17);
   --semantic-control-active: rgba(235, 235, 245, 0.24);

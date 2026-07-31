@@ -88,8 +88,22 @@ select:focus,
     background var(--apple-motion-fast) var(--apple-ease),
     color var(--apple-motion-fast) var(--apple-ease),
     border-color var(--apple-motion-fast) var(--apple-ease),
-    transform var(--apple-motion-fast) var(--apple-ease),
+    transform var(--apple-motion-fast) var(--apple-spring, cubic-bezier(0.2, 0.8, 0.2, 1)),
     box-shadow var(--apple-motion-fast) var(--apple-ease);
+}
+
+.native-icon-action:active:not(:disabled),
+.native-action-button:active:not(:disabled),
+.generate-button:active:not(:disabled),
+.tab:active:not(:disabled),
+.load-more-button:active:not(:disabled),
+.result-expand-button:active:not(:disabled),
+.material-input-tabs button:active:not(:disabled),
+.result-density-toggle button:active:not(:disabled),
+.image-viewer-group-button:active:not(:disabled),
+.memory-show-more:active:not(:disabled),
+.compact-toggle:active:not(:disabled) {
+  transform: var(--apple-active-scale, scale(0.975));
 }
 
 .native-icon-action {
@@ -146,12 +160,14 @@ select:focus,
 .memory-rating.easy {
   color: var(--semantic-text-inverse);
   background: var(--apple-accent);
+  box-shadow: var(--apple-button-shadow-primary);
 }
 
 .native-action-button.primary:hover:not(:disabled),
 .native-icon-action.primary:hover:not(:disabled),
 .generate-button:hover:not(:disabled) {
   background: var(--apple-accent-hover);
+  box-shadow: var(--apple-button-shadow-hover);
 }
 
 .native-icon-action.danger:hover:not(:disabled),
@@ -175,8 +191,8 @@ select:focus,
 .generate-button {
   min-height: var(--apple-touch-height);
   font-size: 17px;
-  letter-spacing: 0;
-  box-shadow: none;
+  letter-spacing: -0.01em;
+  box-shadow: var(--apple-button-shadow-generate);
 }
 
 /* A disabled primary action must not look tappable or compete with the recovery path. */
@@ -185,6 +201,7 @@ select:focus,
   color: var(--apple-text-tertiary);
   border-color: var(--apple-separator);
   background: var(--apple-control);
+  box-shadow: none;
 }
 
 /* macOS segmented recipe: neutral track with concentric corners (outer = control radius + inset). */
@@ -195,6 +212,7 @@ select:focus,
   border: 1px solid var(--apple-separator);
   border-radius: calc(var(--apple-radius-control) + 4px);
   background: var(--apple-control);
+  transition: border-color var(--apple-motion-fast) var(--apple-ease);
 }
 
 .tab,
@@ -212,7 +230,7 @@ select:focus,
 .result-density-toggle button.active {
   color: var(--apple-text);
   background: var(--apple-segment-thumb);
-  box-shadow: var(--apple-segment-thumb-shadow);
+  box-shadow: var(--apple-segment-thumb-shadow), var(--apple-hairline-highlight);
 }
 
 .tab.active:hover,
