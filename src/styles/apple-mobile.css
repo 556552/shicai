@@ -50,16 +50,20 @@
   .ambient-workbench .workspace.inspector-sheet > .inspector-pane {
     position: fixed;
     z-index: 1200;
-    top: calc(8px + env(safe-area-inset-top));
-    right: calc(8px + env(safe-area-inset-right));
-    bottom: calc(var(--mobile-nav-height) + 8px + env(safe-area-inset-bottom));
-    left: calc(8px + env(safe-area-inset-left));
-    width: auto;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100vw;
+    height: 100dvh;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
     min-height: 0;
     display: flex;
+    flex-direction: column;
     overflow: hidden;
-    border: 1px solid var(--apple-separator);
-    border-radius: var(--apple-radius-panel);
+    border: 0;
+    border-radius: 0;
     background: var(--apple-surface-solid);
   }
 }
@@ -1832,5 +1836,23 @@
   .quote-manager-overlay > .quote-manager,
   .memory-study-overlay > .memory-study-panel {
     animation-name: apple-backdrop-enter;
+  }
+}
+
+@media (max-width: 780px) {
+  body .app-shell {
+    padding-top: env(safe-area-inset-top, 0px);
+    border-radius: 0;
+  }
+
+  .media-result-card.has-media .media-result-content > pre {
+    max-height: 140px;
+    overflow-y: auto;
+    background: transparent;
+  }
+
+  .media-result-images {
+    max-height: 45dvh;
+    overflow-y: auto;
   }
 }
