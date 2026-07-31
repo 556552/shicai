@@ -2514,7 +2514,7 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     version: 41,
     name: 'atomic_memory_cards',
     fingerprint: 'schema-v41-20260730-r1',
-    implementationHash: '199c9c0f4039f344e6c4ac36c56d0f2bb8c137a031c72318e9d87bf53cf6d704',
+    implementationHash: '22451a64cd580ca5c9eb4621bdbfc60349807efb538eb26b16f03c8b300bf6ed',
     up: createAtomicMemoryCardSchema,
   },
   {
