@@ -249,3 +249,44 @@
     height: min(68vh, 720px);
   }
 }
+
+/* Zen Focus Mode & Ambient Sound Capsule */
+.zen-focus-mode {
+  position: fixed;
+  inset: 0;
+  z-index: var(--apple-z-fullscreen);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: min(8vh, 64px) min(6vw, 48px);
+  background: var(--apple-surface);
+  backdrop-filter: blur(32px) saturate(1.8);
+}
+
+.zen-focus-mode .reading-document {
+  max-width: 820px;
+  width: 100%;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.ambient-audio-capsule {
+  position: fixed;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: calc(var(--apple-z-fullscreen) + 10);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border: 1px solid var(--apple-functional-glass-border);
+  border-radius: var(--apple-radius-pill);
+  color: var(--apple-text);
+  background: var(--apple-functional-glass);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: var(--apple-hairline-highlight), var(--apple-shadow-strong);
+  transform: translateX(-50%);
+  transition: transform var(--apple-motion-fast) var(--apple-ease);
+}
