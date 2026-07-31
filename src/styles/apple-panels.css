@@ -1583,3 +1583,83 @@
     color: #ffd66b;
   }
 }
+
+.inspiration-nebula-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--apple-functional-glass-border);
+  border-radius: var(--apple-radius-overlay);
+  background: var(--apple-functional-glass);
+  box-shadow: var(--apple-hairline-highlight), var(--apple-functional-glass-shadow);
+}
+
+.inspiration-nebula-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--apple-text);
+}
+
+.inspiration-sparkles-icon {
+  color: var(--apple-accent);
+}
+
+.inspiration-nebula-list {
+  display: grid;
+  gap: 6px;
+}
+
+.inspiration-match-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--apple-radius-control);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--apple-motion-fast) var(--apple-ease);
+}
+
+.inspiration-match-item:hover {
+  background: var(--apple-surface-secondary);
+}
+
+.inspiration-item-info {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.inspiration-item-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--apple-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inspiration-item-preview {
+  margin: 0;
+  font-size: 11px;
+  color: var(--apple-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inspiration-match-badge {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: var(--apple-radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--apple-accent);
+  background: color-mix(in srgb, var(--apple-accent) 12%, transparent);
+}
