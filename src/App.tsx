@@ -463,6 +463,7 @@ const loadSharedDialogs = () => import('./modules/dialogs')
 const ConfirmDialog = lazy(async () => ({ default: (await loadSharedDialogs()).ConfirmDialog }))
 const ImportPreviewDialog = lazy(async () => ({ default: (await loadSharedDialogs()).ImportPreviewDialog }))
 const SmartSeparatorPreviewDialog = lazy(async () => ({ default: (await loadSharedDialogs()).SmartSeparatorPreviewDialog }))
+const AppleWidgetPreviewDialog = lazy(async () => ({ default: (await import('./modules/appleWidgetPreviewDialog')).AppleWidgetPreviewDialog }))
 const CommandPaletteDialog = lazy(async () => ({ default: (await import('./modules/commandPaletteDialog')).CommandPaletteDialog }))
 const ImportReportDialog = lazy(async () => ({ default: (await import('./modules/importReportDialog')).ImportReportDialog }))
 const MaterialDetailDialog = lazy(async () => ({ default: (await import('./modules/materialDetailDialog')).MaterialDetailDialog }))
@@ -791,6 +792,7 @@ function App() {
     : MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT
   const [systemSettingsInitialLevel, setSystemSettingsInitialLevel] = useState<SystemSettingsLevel>('basic')
   const [commandPaletteOpen, setCommandPaletteOpen] = useReducer((open: boolean, next?: boolean) => next ?? !open, false)
+  const [widgetPreviewOpen, setWidgetPreviewOpen] = useState(false)
   const [conflictCenterOpen, setConflictCenterOpen] = useState(false)
   const [systemTagSearchTerm, setSystemTagSearchTerm] = useState('')
   const [openApiToken, setOpenApiToken] = useState(() => savedAccessToken())
@@ -5573,14 +5575,30 @@ function App() {
   }
   async function copyHistory(entry: GenerationHistory) {
     await runAction(async () => {
-      const text = await loadHistoryResult(entry)
-      await copyGeneratedResult(text, entry.id)
+      try {
+        const text = await loadHistoryResult(entry)
+        await copyGeneratedResult(text, entry.id)
+      } catch (error) {
+        if (errorMessage(error).includes('历史记录不存在')) {
+          setNotice('该历史记录已被删除或清空')
+          return
+        }
+        throw error
+      }
     })
   }
   async function exportHistory(entry: GenerationHistory) {
     await runAction(async () => {
-      const text = await loadHistoryResult(entry)
-      await exportResult(text)
+      try {
+        const text = await loadHistoryResult(entry)
+        await exportResult(text)
+      } catch (error) {
+        if (errorMessage(error).includes('历史记录不存在')) {
+          setNotice('该历史记录已被删除或清空')
+          return
+        }
+        throw error
+      }
     })
   }
   async function toggleHistoryFavorite(entry: GenerationHistory) {
@@ -6664,6 +6682,7 @@ function App() {
     materialGroups: materialLibraryGroups,
     memoryDueCount: data?.memory.dueReviews.length ?? 0,
     moduleOrder: workspaceModuleOrder,
+    onOpenWidgetPreview: () => setWidgetPreviewOpen(true),
     permissions: workspacePermissions,
     randomCandidateSummary,
     randomPoolError: randomPoolRisk.errors[0],
@@ -8103,6 +8122,14 @@ function App() {
             onClose={() => setCommandPaletteOpen(false)}
             onSearch={openGlobalSearchCommand}
           />
+        ) : null}
+        {widgetPreviewOpen ? (
+          <Suspense fallback={null}>
+            <AppleWidgetPreviewDialog
+              open={widgetPreviewOpen}
+              onClose={() => setWidgetPreviewOpen(false)}
+            />
+          </Suspense>
         ) : null}
         {feedbackCenterOpen ? (
           <FeedbackCenter

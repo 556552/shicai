@@ -20,6 +20,7 @@ export const DEFAULT_DIALOG_ROOT_SELECTORS = [
   '.native-dialog',
   '.native-sheet-overlay',
   '.native-sheet',
+  '.apple-widget-preview-dialog',
 ]
 
 export type DialogA11yOptions = {

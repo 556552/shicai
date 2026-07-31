@@ -44,6 +44,7 @@ export type BuildAppCommandPaletteItemsOptions = {
   materialGroups: CommandPaletteMaterialGroup[]
   memoryDueCount: number
   moduleOrder?: CommandWorkspaceModule[]
+  onOpenWidgetPreview?: () => void
   permissions?: ReadonlySet<string>
   randomCandidateSummary: string
   randomPoolError?: string
@@ -144,6 +145,16 @@ export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItems
       disabled: !options.statusOk || options.busy || Boolean(options.randomPoolError),
       disabledReason: blockedReason || options.randomPoolError,
       action: options.onGenerate,
+    },
+    {
+      id: 'widget-preview',
+      title: '桌面 Widget 挂件与 3D 星图测试工坊',
+      section: '高级',
+      description: '测试与预览 Small/Medium/Large 3 尺寸挂件及 3D 星图',
+      shortcut: '⌘W',
+      icon: <Sparkles size={17} />,
+      keywords: ['widget', '3d', '挂件', '预览', '测试', '星图'],
+      action: () => options.onOpenWidgetPreview?.(),
     },
     {
       id: 'copy-result',
