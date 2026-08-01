@@ -10,6 +10,7 @@ import { DialogPortal } from '../ui/DialogPortal'
 import { runUiAction } from '../ui/asyncAction'
 import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
+import { readableMarkdownTitle } from '../markdownUtils'
 import type { MaterialSectionRandomPanel } from './materialSectionRandomPanel'
 const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
 const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
@@ -142,6 +143,8 @@ export function MaterialDetailDialog({
 }: MaterialDetailDialogProps) {
   const tags = materialTags(viewer.item)
   const sourceNote = viewer.item.note ?? ''
+  const sourceTitle = viewer.item.title?.trim() || materialValuePreview(viewer.item.value).slice(0, 30)
+  const viewerTitle = viewer.item.itemType === 'mixed' ? readableMarkdownTitle(sourceTitle) : sourceTitle
   const [noteDraftState, setNoteDraftState] = useState(() => ({
     itemId: viewer.item.id,
     sourceNote,
@@ -177,8 +180,8 @@ export function MaterialDetailDialog({
         <header className="material-detail-header native-dialog-header">
           <div>
             <span className="eyebrow">{materialTypeLabel(viewer.item)}</span>
-            <strong title={viewer.item.title?.trim() || viewer.item.value}>
-              {viewer.item.title?.trim() || materialValuePreview(viewer.item.value).slice(0, 30)}
+            <strong title={viewerTitle}>
+              {viewerTitle}
             </strong>
             <small>
               权重 {normalizedWeight(viewer.item.weight)}

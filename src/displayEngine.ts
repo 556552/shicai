@@ -1,5 +1,5 @@
 import type { MaterialItemType } from './resultTypes'
-import { hasMathSignal, hasMermaidSignal } from './markdownUtils'
+import { hasMathSignal, hasMermaidSignal, readableMarkdownTitle } from './markdownUtils'
 
 export const DISPLAY_ALGORITHM_VERSION = 'display-v2.2'
 export const DISPLAY_CONFIG_VERSION = 5
@@ -1146,7 +1146,8 @@ function extractDisplayFields(
   config: Required<MaterialGroupDisplayConfig> = normalizeDisplayConfig(),
 ): DisplayField[] {
   if (!text.trim()) return []
-  if (kind === 'code' || kind === 'longText' || kind === 'plain' || kind === 'media') return []
+  // 图文正文经常包含 Markdown 标记；拆成字段会破坏完整阅读并把标记误显示为内容。
+  if (kind === 'code' || kind === 'longText' || kind === 'plain' || kind === 'media' || kind === 'mixed') return []
 
   const values =
     kind === 'table'
@@ -1174,6 +1175,9 @@ function displayTitle(
   itemType: MaterialItemType = 'text',
   assetCount = 0,
 ) {
+  const titleText = (value: string) => kind === 'mixed' || kind === 'longText'
+    ? readableMarkdownTitle(value)
+    : value
   const templatedTitle = renderDisplayTemplate(config.templates.title, {
     index: '',
     title: explicitTitle,
@@ -1181,8 +1185,8 @@ function displayTitle(
     fields,
     kind,
   })
-  if (templatedTitle) return clampText(templatedTitle, 120)
-  if (explicitTitle) return clampText(explicitTitle, 120)
+  if (templatedTitle) return clampText(titleText(templatedTitle), 120)
+  if (explicitTitle) return clampText(titleText(explicitTitle), 120)
   if (kind === 'media') return assetCount > 1 || itemType === 'gallery' ? `图片组 ${assetCount} 张` : '图片素材'
   if (kind === 'structured' || kind === 'table') {
     const id = fields.find((field) => field.label === '编号')?.value
@@ -1192,7 +1196,7 @@ function displayTitle(
   }
 
   const firstLine = firstMeaningfulLine(text)
-  return clampText(firstLine || '未命名素材', kind === 'plain' ? 120 : 100)
+  return clampText(titleText(firstLine) || '未命名素材', kind === 'plain' ? 120 : 100)
 }
 
 function displayBody(text: string, title: string, kind: DisplayKind, duplicateBody: boolean) {
@@ -1235,7 +1239,8 @@ function displaySummary(
       .slice(0, 3)
     return clampText(useful.join(' · '), 140)
   }
-  return clampText(firstMeaningfulLine(body || text), 140)
+  const summary = firstMeaningfulLine(body || text)
+  return clampText(kind === 'mixed' ? readableMarkdownTitle(summary) : summary, 140)
 }
 
 function displaySubtitle(kind: DisplayKind, metrics: TextMetrics, assetCount: number) {

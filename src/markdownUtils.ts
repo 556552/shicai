@@ -79,6 +79,21 @@ export function hasMathSignal(text: string) {
     /(^|[^\\$])\$(?![\s$])(?:\\.|[^$\n])+?\$/.test(source)
 }
 
+/** 仅生成展示标题，不修改素材中保存的 Markdown 原文。 */
+export function readableMarkdownTitle(text: string) {
+  return String(text ?? '')
+    .replace(/^\s{0,3}#{1,6}\s+/, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*/g, '')
+    .replace(/__(\S(?:.*?\S)?)__/g, '$1')
+    .replace(/~~(\S(?:.*?\S)?)~~/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\\([\\`*_[\]{}()#+\-.!>])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export function normalizeMathDelimiters(text: string) {
   const lines = String(text ?? '').split('\n')
   let fence = ''

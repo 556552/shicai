@@ -2,6 +2,7 @@ import { Check, X } from 'lucide-react'
 import { lazy, memo, Suspense, useMemo, useState, type KeyboardEvent } from 'react'
 import { materialCustomFieldEntries, renderMaterialFieldTemplate, type MaterialFieldSchema } from '../customFields'
 import type { DisplayMarkdownConfig } from '../displayEngine'
+import { readableMarkdownTitle } from '../markdownUtils'
 import { NativeButton, NativeTextField } from '../ui/native'
 import { runUiAction } from '../ui/asyncAction'
 import {
@@ -67,7 +68,9 @@ export const MaterialListRow = memo(function MaterialListRow({
     showCodeHeader: false,
     showLineNumbers: false,
   }), [markdownConfig])
-  const title = (item.title?.trim() || materialTypeLabel(item)).slice(0, 80)
+  const sourceTitle = item.title?.trim() || materialTypeLabel(item)
+  const displayTitle = item.itemType === 'mixed' ? readableMarkdownTitle(sourceTitle) : sourceTitle
+  const title = displayTitle.slice(0, 80)
 
   const openFromKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
@@ -114,7 +117,7 @@ export const MaterialListRow = memo(function MaterialListRow({
           onClick={(event) => runUiAction(() => onOpen(item, event.currentTarget))}
           onKeyDown={openFromKeyboard}
         >
-          {item.title ? <strong className="material-title">{item.title}</strong> : null}
+          {item.title ? <strong className="material-title">{displayTitle}</strong> : null}
           <div className="material-formatted-preview" aria-hidden="true" inert>
             <Suspense fallback={<div className="material-formatted-preview-loading">正在整理预览…</div>}>
               <LazyMarkdownDisplay source={previewSource} config={previewConfig} />

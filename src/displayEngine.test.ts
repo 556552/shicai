@@ -13,7 +13,7 @@ import {
   type DisplayInput,
 } from './displayEngine'
 import { DISPLAY_FIXTURES } from './displayFixtures'
-import { hasMermaidSignal, isStandaloneMermaidSource } from './markdownUtils'
+import { hasMermaidSignal, isStandaloneMermaidSource, readableMarkdownTitle } from './markdownUtils'
 
 const rendererSourceFiles = import.meta.glob<string>('./{resultView,MarkdownDisplay}.tsx', {
   query: '?raw',
@@ -177,6 +177,24 @@ describe('display engine', () => {
     expect(shouldRenderMarkdownDisplay('\\[x=\\frac{1}{2}\\]', 'plain')).toBe(true)
     expect(shouldRenderMarkdownDisplay('答案是 **B**', 'plain')).toBe(true)
     expect(shouldRenderMarkdownDisplay('<details><summary>说明</summary>内容</details>', 'plain')).toBe(true)
+  })
+
+  it('keeps mixed Markdown as one readable body instead of extracting broken fields', () => {
+    const source = [
+      '您好！这张图讲的是**图形推理**。',
+      '# 一、观察组成',
+      '> 先看图里有什么。',
+      '## 二、寻找规律',
+    ].join('\n')
+    const display = item(source, { itemType: 'mixed', assetCount: 1, title: source.split('\n')[0] })
+
+    expect(display.kind).toBe('mixed')
+    expect(display.fields).toEqual([])
+    expect(display.body).toBe(source)
+    expect(display.title).toBe('您好！这张图讲的是图形推理。')
+    expect(shouldRenderMarkdownDisplay(display.body, display.kind)).toBe(true)
+    expect(readableMarkdownTitle('## **图形推理** [详情](https://example.com)')).toBe('图形推理 详情')
+    expect(readableMarkdownTitle('build__value')).toBe('build__value')
   })
 
   it('migrates only the legacy Markdown default to the long-form rendering budget', () => {
