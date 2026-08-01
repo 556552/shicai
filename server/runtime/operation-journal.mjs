@@ -13,6 +13,8 @@ let versionWriteTick = 0
 
 function boundedJournalJson(value, preserve) {
   const serialized = jsonText(value)
+  // 缺省日志字段在数据库中保持 NULL，仅对实际 JSON 内容计算大小。
+  if (serialized === null) return null
   const byteLength = Buffer.byteLength(serialized)
   if (preserve || byteLength <= OPERATION_JOURNAL_JSON_MAX_BYTES) return serialized
   return JSON.stringify({ truncated: true, byteLength, valueType: Array.isArray(value) ? 'array' : typeof value })
