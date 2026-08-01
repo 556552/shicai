@@ -9,9 +9,12 @@ if (!buildInfo.buildId || !buildInfo.revision || !buildInfo.sourceFingerprint) {
 }
 
 const assetNames = await readdir(path.join(distDir, 'assets'))
-const importAssets = assetNames.filter((name) => /^(?:DocumentImportDialog|pdfDocumentLoader)-.*\.js$/.test(name))
+const importAssets = assetNames.filter((name) => /^(?:DocumentImportDialog|pdfDocumentLoader|pdfRenderWorker)-.*\.js$/.test(name))
 if (!importAssets.some((name) => name.startsWith('DocumentImportDialog-'))) {
   throw new Error('缺少文档导入独立构建产物')
+}
+if (!importAssets.some((name) => name.startsWith('pdfRenderWorker-'))) {
+  throw new Error('缺少 PDF 离屏渲染 Worker 构建产物')
 }
 
 const source = (await Promise.all(importAssets.map((name) => readFile(path.join(distDir, 'assets', name), 'utf8')))).join('\n')
@@ -19,6 +22,7 @@ for (const forbidden of ['104857600', '314572800', '545259520', '398458880']) {
   if (source.includes(forbidden)) throw new Error(`文档导入产物仍包含历史容量上限：${forbidden}`)
 }
 if (!source.includes('disableAutoFetch')) throw new Error('PDF 按需分段读取未进入构建产物')
+if (!source.includes('OffscreenCanvas')) throw new Error('PDF 离屏渲染未进入构建产物')
 
 const [composeSource, envExampleSource, operationsSource, policySource, appSupportSource] = await Promise.all([
   readFile('docker-compose.yml', 'utf8'),

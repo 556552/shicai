@@ -147,6 +147,7 @@ import { batchAnalyzeImageRectsWithWorker, batchSliceImageWithWorker } from './m
 import { ImagePreviewViewer } from './resultView'
 import type { ImageViewerState, PreviewImage } from './resultTypes'
 import { trackProductEvent } from './modules/backendHooks'
+import { extractPdfTextWithWorker, preparePdfRenderSource, releasePdfRenderSource, renderPdfPagesWithWorker } from './pdfRenderWorkerClient'
 
 type DocumentImportDialogProps = {
   disabled: boolean
@@ -258,6 +259,8 @@ export function DocumentImportDialog({
   const [pdfFullscreen, setPdfFullscreen] = useState(false)
   const [pdfViewScale, setPdfViewScale] = useState(DEFAULT_PDF_VIEW_SCALE)
   const pdfDocumentsRef = useRef<Map<string, PdfDocumentLike>>(new Map())
+  const pdfFilesRef = useRef<Map<string, File>>(new Map())
+  const pdfWorkerSourcesRef = useRef<Set<string>>(new Set())
   const pageUrlsRef = useRef<string[]>([])
   const itemUrlsRef = useRef<string[]>([])
   const documentJobRef = useRef(0)
@@ -393,6 +396,9 @@ export function DocumentImportDialog({
         void pdf.destroy?.()
       })
       pdfDocumentsRef.current.clear()
+      pdfFilesRef.current.clear()
+      pdfWorkerSourcesRef.current.forEach(releasePdfRenderSource)
+      pdfWorkerSourcesRef.current.clear()
     },
     [],
   )
@@ -454,7 +460,7 @@ export function DocumentImportDialog({
       return
     }
     const pdf = pdfDocumentsRef.current.get(sourceId)
-    if (!pdf) return
+    if (!pdf && !pdfWorkerSourcesRef.current.has(sourceId)) return
     const jobId = startDocumentJob()
     setLoading(true)
     setStatusText(`正在渲染 ${source.fileName} 第 ${pageNumber}/${source.pageCount} 页`)
@@ -498,7 +504,10 @@ export function DocumentImportDialog({
     revokePdfPages(source.pages)
     const pdf = pdfDocumentsRef.current.get(sourceId)
     pdfDocumentsRef.current.delete(sourceId)
+    pdfFilesRef.current.delete(sourceId)
     void pdf?.destroy?.()
+    pdfWorkerSourcesRef.current.delete(sourceId)
+    releasePdfRenderSource(sourceId)
     const nextSources = pdfSources.filter((entry) => entry.id !== sourceId)
     const nextPrimarySourceId = primaryPdfSourceId === sourceId ? nextSources[0]?.id ?? '' : primaryPdfSourceId
     setPdfSources(nextSources)
@@ -724,9 +733,22 @@ export function DocumentImportDialog({
   async function loadPdfFile(file: File, jobId: number, replaceExisting = true) {
     const name = file.name
     const pdfFileSize = file.size
-    const pdf = await loadPdfDocument(file, importPolicy.rangeChunkBytes)
+    const sourceId = randomId()
+    pdfFilesRef.current.set(sourceId, file)
+    const workerPageCount = await preparePdfRenderSource(sourceId, file, importPolicy.rangeChunkBytes).catch(() => null)
+    let pdf: PdfDocumentLike | null = null
+    if (workerPageCount) {
+      pdfWorkerSourcesRef.current.add(sourceId)
+    } else {
+      pdf = await loadPdfDocument(file, importPolicy.rangeChunkBytes)
+      pdfDocumentsRef.current.set(sourceId, pdf)
+    }
     if (!isCurrentDocumentJob(jobId)) {
-      await pdf.destroy?.()
+      pdfFilesRef.current.delete(sourceId)
+      pdfDocumentsRef.current.delete(sourceId)
+      pdfWorkerSourcesRef.current.delete(sourceId)
+      releasePdfRenderSource(sourceId)
+      await pdf?.destroy?.()
       return
     }
     if (replaceExisting) {
@@ -744,9 +766,7 @@ export function DocumentImportDialog({
         snapshotFormat: 'text',
       })
     }
-    const sourceId = randomId()
-    pdfDocumentsRef.current.set(sourceId, pdf)
-    const pageCount = pdf.numPages
+    const pageCount = workerPageCount ?? pdf?.numPages ?? 0
     const initialLimit = Math.min(PDF_INITIAL_RENDER_LIMIT, pdfRenderLimit, pageCount)
     const source: PdfSource = {
       id: sourceId,
@@ -775,13 +795,25 @@ export function DocumentImportDialog({
     if (!isCurrentDocumentJob(jobId)) {
       revokePdfPages(pages)
       pdfDocumentsRef.current.delete(sourceId)
-      await pdf.destroy?.()
+      pdfWorkerSourcesRef.current.delete(sourceId)
+      releasePdfRenderSource(sourceId)
+      pdfFilesRef.current.delete(sourceId)
+      await pdf?.destroy?.()
       return
     }
     replacePdfPages(pages, sourceId)
     if (replaceExisting) {
       setStatusText(`正在检查 ${name} 的文本层`)
-      const extracted = await extractPdfDocumentText(pdf, () => isCurrentDocumentJob(jobId))
+      let extracted
+      if (pdfWorkerSourcesRef.current.has(sourceId)) {
+        extracted = await extractPdfTextWithWorker(sourceId).catch(async () => {
+          const fallbackPdf = await ensureMainThreadPdfDocument(sourceId)
+          return extractPdfDocumentText(fallbackPdf, () => isCurrentDocumentJob(jobId))
+        })
+      } else {
+        const fallbackPdf = pdf ?? await ensureMainThreadPdfDocument(sourceId)
+        extracted = await extractPdfDocumentText(fallbackPdf, () => isCurrentDocumentJob(jobId))
+      }
       if (!isCurrentDocumentJob(jobId)) return
       const assessment = assessPdfTextLayer(extracted)
       if (extracted.textLength >= 20) {
@@ -900,7 +932,8 @@ export function DocumentImportDialog({
     const source = activePdfSource
     const pdf = source ? pdfDocumentsRef.current.get(source.id) : null
     const state = pdfState
-    if (!pdf || !state || !source) return
+    if ((!pdf && !source?.id) || !state || !source) return
+    if (!pdf && !pdfWorkerSourcesRef.current.has(source.id)) return
     const jobId = startDocumentJob()
     const start = clampPage(pageStart, state.pageCount)
     const end = clampPage(pageEnd, state.pageCount)
@@ -1903,6 +1936,9 @@ export function DocumentImportDialog({
       void pdf.destroy?.()
     })
     pdfDocumentsRef.current.clear()
+    pdfFilesRef.current.clear()
+    pdfWorkerSourcesRef.current.forEach(releasePdfRenderSource)
+    pdfWorkerSourcesRef.current.clear()
     orderCounterRef.current = 0
     setFileName('')
     setFileSize(0)
@@ -3429,7 +3465,7 @@ export function DocumentImportDialog({
 
   async function ensurePdfPagesForRange(source: PdfSource, fromPage: number, toPage: number, jobId: number) {
     const pdf = pdfDocumentsRef.current.get(source.id)
-    if (!pdf) throw new Error(`PDF 来源不可用：${source.fileName}`)
+    if (!pdf && !pdfWorkerSourcesRef.current.has(source.id)) throw new Error(`PDF 来源不可用：${source.fileName}`)
     const range = normalizePageRange(fromPage, toPage, source.pageCount)
     const pageNumbers = pageNumberRange(range.from, range.to)
     const pagesByNumber = new Map(source.pages.map((page) => [page.pageNumber, page]))
@@ -3459,7 +3495,7 @@ export function DocumentImportDialog({
   }
 
   async function renderPdfPages(
-    pdf: PdfDocumentLike,
+    pdf: PdfDocumentLike | null | undefined,
     sourceId: string,
     name: string,
     fromPage: number,
@@ -3471,7 +3507,7 @@ export function DocumentImportDialog({
   }
 
   async function renderPdfPageNumbers(
-    pdf: PdfDocumentLike,
+    pdf: PdfDocumentLike | null | undefined,
     sourceId: string,
     name: string,
     pageNumbers: number[],
@@ -3480,10 +3516,34 @@ export function DocumentImportDialog({
   ) {
     const pages: PdfPageImage[] = []
     try {
+      if (pdfWorkerSourcesRef.current.has(sourceId) && shouldContinue()) {
+        try {
+          const renderedPages = await renderPdfPagesWithWorker({
+            background: PDF_RENDER_BACKGROUND,
+            pageNumbers,
+            scale: renderScale,
+            sourceId,
+          }, onProgress)
+          if (!shouldContinue()) return []
+          return renderedPages.map((rendered) => pdfPageImageFromBlob(
+            rendered.blob,
+            rendered.width,
+            rendered.height,
+            sourceId,
+            name,
+            rendered.pageNumber,
+          ))
+        } catch {
+          // Worker 不支持特殊 PDF 时只对该来源降级，保留主线程兼容路径。
+          pdfWorkerSourcesRef.current.delete(sourceId)
+          releasePdfRenderSource(sourceId)
+        }
+      }
+      const fallbackPdf = pdf ?? await ensureMainThreadPdfDocument(sourceId)
       for (const pageNumber of pageNumbers) {
         if (!shouldContinue()) break
         onProgress?.(pageNumber)
-        const page = await renderPdfPageImage(pdf, sourceId, name, pageNumber)
+        const page = await renderPdfPageImage(fallbackPdf, sourceId, name, pageNumber)
         pages.push(page)
         await yieldToBrowser()
       }
@@ -3492,6 +3552,16 @@ export function DocumentImportDialog({
       revokePdfPages(pages)
       throw error
     }
+  }
+
+  async function ensureMainThreadPdfDocument(sourceId: string) {
+    const current = pdfDocumentsRef.current.get(sourceId)
+    if (current) return current
+    const file = pdfFilesRef.current.get(sourceId)
+    if (!file) throw new Error('PDF 来源文件已释放')
+    const pdf = await loadPdfDocument(file, importPolicy.rangeChunkBytes)
+    pdfDocumentsRef.current.set(sourceId, pdf)
+    return pdf
   }
 
   async function renderPdfPageImage(pdf: PdfDocumentLike, sourceId: string, name: string, pageNumber: number) {
@@ -3506,6 +3576,17 @@ export function DocumentImportDialog({
     context.fillRect(0, 0, canvas.width, canvas.height)
     await page.render({ background: PDF_RENDER_BACKGROUND, canvas, canvasContext: context, viewport }).promise
     const blob = await canvasToImageBlob(canvas, 'image/webp', 0.9)
+    return pdfPageImageFromBlob(blob, canvas.width, canvas.height, sourceId, name, pageNumber)
+  }
+
+  function pdfPageImageFromBlob(
+    blob: Blob,
+    width: number,
+    height: number,
+    sourceId: string,
+    name: string,
+    pageNumber: number,
+  ): PdfPageImage {
     const file = new File([blob], withImageExtension(`${safeBaseName(name)}-p${padNumber(pageNumber)}`, blob.type), {
       type: blob.type,
     })
@@ -3516,8 +3597,8 @@ export function DocumentImportDialog({
       file,
       pageNumber,
       previewUrl: trackPageUrl(URL.createObjectURL(file)),
-      width: canvas.width,
-      height: canvas.height,
+      width,
+      height,
     }
   }
 }

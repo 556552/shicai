@@ -17,7 +17,10 @@ describe('document import dialog contract', () => {
 
   it('keeps multi-PDF import append semantics independent from stale rendered state', () => {
     expect(dialogSource).toContain('loadPdfFile(file, jobId, !append && index === 0)')
-    expect(dialogSource).toContain('loadPdfDocument(file, importPolicy.rangeChunkBytes)')
+    expect(dialogSource).toContain('preparePdfRenderSource(sourceId, file, importPolicy.rangeChunkBytes)')
+    expect(dialogSource).toContain('renderPdfPagesWithWorker({')
+    expect(dialogSource).toContain('ensureMainThreadPdfDocument(sourceId)')
+    expect(dialogSource).toContain('extractPdfTextWithWorker(sourceId)')
     expect(dialogSource).toContain('replaceExisting = true')
     expect(dialogSource).toContain('replaceExisting ? [source] : [...current, source]')
     expect(dialogSource).not.toContain('!pdfSources.length')
@@ -40,6 +43,7 @@ describe('document import dialog contract', () => {
     expect(dialogSource).not.toMatch(/100\s*\*\s*1024\s*\*\s*1024|300\s*\*\s*1024\s*\*\s*1024/)
     expect(pdfLoaderSource).toContain('createFileRangeTransport')
     expect(pdfLoaderSource).toContain('disableAutoFetch: true')
+    expect(pdfLoaderSource).toContain('destroy: () => loadingTask.destroy()')
   })
 
   it('supports readable document files and server-fetched URLs through the same preview flow', () => {

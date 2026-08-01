@@ -87,7 +87,13 @@ export async function loadPdfDocument(source: File | ArrayBuffer, rangeChunkByte
     useSystemFonts: true,
     wasmUrl: pdfJsAssetUrl('wasm/'),
   })
-  return loadingTask.promise as unknown as Promise<PdfDocumentLike>
+  const document = await loadingTask.promise
+  return {
+    numPages: document.numPages,
+    getPage: (pageNumber) => document.getPage(pageNumber) as unknown as Promise<PdfPageLike>,
+    // PDFDocumentProxy 本身不负责终止 worker/range 传输，必须销毁 loading task。
+    destroy: () => loadingTask.destroy(),
+  } satisfies PdfDocumentLike
 }
 
 type PdfRangeTransportConstructor = typeof import('pdfjs-dist').PDFDataRangeTransport
