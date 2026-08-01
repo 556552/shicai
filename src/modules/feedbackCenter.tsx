@@ -326,7 +326,15 @@ export function FeedbackCenter({
 
   function beginTraining() {
     if (!title.trim() || !prediction.trim()) return
-    const loopId = onBeginTraining({ confidence, context, parentLoopId, prediction, signal, title })
+    const loopId = onBeginTraining({
+      confidence,
+      context,
+      loopId: activeRecord?.predictionEvent ? undefined : activeTrainingId ?? undefined,
+      parentLoopId,
+      prediction,
+      signal,
+      title,
+    })
     setActiveTrainingId(loopId)
     setTrainingStep(2)
   }
@@ -478,7 +486,7 @@ export function FeedbackCenter({
                     <NativeButton
                       aria-current={index === trainingStep ? 'step' : undefined}
                       className="feedback-training-step"
-                      disabled={index > trainingStep || Boolean(activeTrainingId && index < 2)}
+                      disabled={index > trainingStep || Boolean(activeRecord?.predictionEvent && index < 2)}
                       key={label}
                       type="button"
                       onClick={() => setTrainingStep(index)}
@@ -507,7 +515,7 @@ export function FeedbackCenter({
                     <div className="feedback-training-current-target"><CircleDot size={18} /><span><small>刚才捕捉到</small><strong>{title}</strong><p>{signal}</p></span></div>
                     <label><span>具体预测</span><NativeTextArea maxLength={500} placeholder="写下可观察、可对照的结果" rows={3} value={prediction} onChange={(event) => setPrediction(event.target.value)} /></label>
                     <label><span className="feedback-training-range-label"><span>我有多确定</span><strong>{confidence}%</strong></span><NativeTextField className="feedback-training-range" type="range" min={10} max={100} step={10} value={confidence} onChange={(event) => setConfidence(Number(event.target.value))} /></label>
-                    <div className="feedback-training-actions"><NativeButton className="native-action-button" type="button" onClick={() => setTrainingStep(0)}>上一步</NativeButton><NativeButton className="native-action-button primary" disabled={!settings.enabled || !prediction.trim()} type="button" onClick={beginTraining}><Target size={16} /><span>保存预测并开始行动</span></NativeButton></div>
+                    <div className="feedback-training-actions"><NativeButton className="native-action-button" disabled={Boolean(activeTrainingId)} type="button" onClick={() => setTrainingStep(0)}>上一步</NativeButton><NativeButton className="native-action-button primary" disabled={!settings.enabled || !prediction.trim()} type="button" onClick={beginTraining}><Target size={16} /><span>保存预测并开始行动</span></NativeButton></div>
                   </div>
                 ) : null}
 
@@ -590,7 +598,7 @@ export function FeedbackCenter({
                   <header><span><strong>训练记录</strong><small>{filteredRecords.length} 条符合条件 · 第 {safeHistoryPage}/{historyPageCount} 页</small></span></header>
                   {filteredRecords.length ? visibleRecords.map((record) => (
                     <NativeButton aria-pressed={selectedRecord?.id === record.id} className="feedback-training-record-button" key={record.id} type="button" onClick={() => setSelectedRecordId(record.id)}>
-                      <span><strong>{record.title}</strong><small>{formatFeedbackTime(record.createdAt)} · {FEEDBACK_TRAINING_CONTEXT_LABELS[record.context]}</small><small>信心 {record.confidence}% → {trainingResultLabel(record)}</small></span>
+                      <span><strong>{record.title}</strong><small>{formatFeedbackTime(record.createdAt)} · {FEEDBACK_TRAINING_CONTEXT_LABELS[record.context]}</small><small>{record.predictionEvent ? `信心 ${record.confidence}% → ${trainingResultLabel(record)}` : '来自 Apple Watch · 等待补充预测'}</small></span>
                       <i data-tone={recordStatusTone(record)}>{TRAINING_STATUS_LABELS[record.status]}</i>
                     </NativeButton>
                   )) : <NativeEmptyState description="调整搜索或筛选条件后再试。" icon={<History size={22} />} title="没有匹配的训练记录" />}

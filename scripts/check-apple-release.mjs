@@ -19,10 +19,13 @@ for (const required of [
   'ENABLE_HARDENED_RUNTIME: YES',
   'TARGETED_DEVICE_FAMILY: 1,2',
   'CODE_SIGN_ENTITLEMENTS: Configuration/ShicaiMac.entitlements',
+  'CODE_SIGN_ENTITLEMENTS: Configuration/ShicaiMobile.entitlements',
+  'CODE_SIGN_ENTITLEMENTS: Configuration/ShicaiWatch.entitlements',
+  'CODE_SIGN_ENTITLEMENTS: Configuration/ShicaiWatchWidget.entitlements',
 ]) {
   if (!projectSpec.includes(required)) throw new Error(`Apple 工程缺少发布设置：${required}`)
 }
-for (const required of ['notarytool', 'stapler', 'codesign', 'xcodebuild', 'xcodegen', 'APPLE_REQUIRE_PIXEL_BASELINES=1', 'verify-apple-archive.mjs', 'CURRENT_PROJECT_VERSION="$APPLE_BUILD_NUMBER"', 'IPA_VERIFY_ROOT', 'EXPORTED_MOBILE_APP/PrivacyInfo.xcprivacy', 'AppleNativeTestEvidence.tar.gz', 'apple-pixel-approval-manifest.json', 'APPLE_TEST_EVIDENCE_ROOT', 'APPLE_PIXEL_BASELINE_ROOT']) {
+for (const required of ['notarytool', 'stapler', 'codesign', 'xcodebuild', 'xcodegen', 'APPLE_REQUIRE_PIXEL_BASELINES=1', 'run-apple-watch-tests.mjs', 'verify-apple-archive.mjs', 'CURRENT_PROJECT_VERSION="$APPLE_BUILD_NUMBER"', 'IPA_VERIFY_ROOT', 'EXPORTED_MOBILE_APP/PrivacyInfo.xcprivacy', 'AppleNativeTestEvidence.tar.gz', 'apple-pixel-approval-manifest.json', 'APPLE_TEST_EVIDENCE_ROOT', 'APPLE_PIXEL_BASELINE_ROOT']) {
   if (!releaseScript.includes(required)) throw new Error(`Apple 发布脚本缺少：${required}`)
 }
 for (const architecture of ['arm64', 'x64']) {
@@ -40,6 +43,8 @@ for (const secret of [
   'APPLE_MAC_CERTIFICATE_P12',
   'APPLE_IOS_CERTIFICATE_P12',
   'APPLE_IOS_PROVISIONING_PROFILE',
+  'APPLE_WATCH_PROVISIONING_PROFILE',
+  'APPLE_WATCH_WIDGET_PROVISIONING_PROFILE',
   'APPLE_IOS_EXPORT_OPTIONS',
   'APPLE_NOTARY_KEY_P8',
 ]) {
@@ -49,7 +54,7 @@ for (const required of ['environment: apple-production', 'npm run release:apple'
   if (!releaseWorkflow.includes(required)) throw new Error(`Apple 原生发布工作流缺少：${required}`)
 }
 if (!releaseWorkflow.includes(`node-version: ${runtimeConfig.version}`)) throw new Error('Apple 原生发布 Node 版本与内嵌 runtime 不一致')
-for (const required of ['shicai-apple-release-v3', 'APPLE_BUILD_NUMBER', 'products:', 'deviceFamilies', 'testResults:', 'pixelBaselines:', 'resultBundles', 'approvedBaselineCount', 'requiredLayouts', 'requiredVariants', 'requiredScreens']) {
+for (const required of ['shicai-apple-release-v3', 'APPLE_BUILD_NUMBER', 'products:', 'deviceFamilies', 'embeddedWatchApp', 'testResults:', 'pixelBaselines:', 'resultBundles', 'approvedBaselineCount', 'requiredLayouts', 'requiredVariants', 'requiredScreens']) {
   if (!releaseManifestWriter.includes(required)) throw new Error(`Apple 发布清单缺少：${required}`)
 }
 

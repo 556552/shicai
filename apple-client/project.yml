@@ -4,6 +4,7 @@ options:
   deploymentTarget:
     macOS: "13.0"
     iOS: "16.0"
+    watchOS: "10.0"
   generateEmptyDirectories: true
 packages:
   ShicaiApplePackage:
@@ -65,6 +66,8 @@ targets:
     dependencies:
       - package: ShicaiApplePackage
         product: ShicaiAppleUI
+      - target: ShicaiWatch
+        embed: true
     info:
       path: Configuration/ShicaiMobile-Info.plist
       properties:
@@ -96,10 +99,70 @@ targets:
         SUPPORTS_MACCATALYST: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: Configuration/ShicaiMobile.entitlements
     scheme:
       testTargets:
         - ShicaiMobileTests
         - ShicaiMobileUITests
+  ShicaiWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: Sources/ShicaiWatch
+      - path: Resources
+    dependencies:
+      - package: ShicaiApplePackage
+        product: ShicaiFeedbackWatchCore
+      - target: ShicaiWatchWidget
+        embed: true
+    info:
+      path: Configuration/ShicaiWatch-Info.plist
+      properties:
+        CFBundleDisplayName: 蓍蔡反馈
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.lishihe.random-token-studio.mobile
+        CFBundleURLTypes:
+          - CFBundleURLName: com.lishihe.random-token-studio.feedback
+            CFBundleURLSchemes:
+              - shicai
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lishihe.random-token-studio.mobile.watch
+        PRODUCT_NAME: 蓍蔡反馈
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: Configuration/ShicaiWatch.entitlements
+        TARGETED_DEVICE_FAMILY: 4
+    scheme:
+      testTargets:
+        - ShicaiWatchTests
+        - ShicaiWatchUITests
+  ShicaiWatchWidget:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: Sources/ShicaiWatchWidget
+      - path: Resources/PrivacyInfo.xcprivacy
+    dependencies:
+      - package: ShicaiApplePackage
+        product: ShicaiFeedbackWatchCore
+    info:
+      path: Configuration/ShicaiWatchWidget-Info.plist
+      properties:
+        CFBundleDisplayName: 蓍蔡反馈
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lishihe.random-token-studio.mobile.watch.widget
+        PRODUCT_NAME: 蓍蔡反馈组件
+        CODE_SIGN_ENTITLEMENTS: Configuration/ShicaiWatchWidget.entitlements
+        SKIP_INSTALL: YES
   ShicaiMacTests:
     type: bundle.unit-test
     platform: macOS
@@ -122,6 +185,17 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+  ShicaiWatchTests:
+    type: bundle.unit-test
+    platform: watchOS
+    sources:
+      - path: Tests/ShicaiFeedbackWatchCoreTests
+    dependencies:
+      - package: ShicaiApplePackage
+        product: ShicaiFeedbackWatchCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
   ShicaiMacUITests:
     type: bundle.ui-testing
     platform: macOS
@@ -139,6 +213,16 @@ targets:
       - path: UITests
     dependencies:
       - target: ShicaiMobile
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  ShicaiWatchUITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources:
+      - path: WatchUITests
+    dependencies:
+      - target: ShicaiWatch
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

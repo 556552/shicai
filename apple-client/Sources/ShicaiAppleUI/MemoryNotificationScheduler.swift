@@ -23,15 +23,8 @@ public final class MemoryNotificationScheduler: NSObject, UNUserNotificationCent
     public func configure() {
         center.delegate = self
         center.setNotificationCategories([
-            UNNotificationCategory(
-                identifier: categoryIdentifier,
-                actions: [
-                    UNNotificationAction(identifier: "open-memory", title: "开始复习", options: [.foreground]),
-                    UNNotificationAction(identifier: "snooze-memory", title: "稍后提醒", options: []),
-                ],
-                intentIdentifiers: [],
-                options: []
-            ),
+            memoryNotificationCategory,
+            FeedbackNotificationScheduler.notificationCategory,
         ])
     }
 
@@ -137,6 +130,10 @@ public final class MemoryNotificationScheduler: NSObject, UNUserNotificationCent
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
+        if response.notification.request.content.categoryIdentifier == FeedbackNotificationScheduler.categoryIdentifier {
+            FeedbackNotificationScheduler.shared.handle(response, completionHandler: completionHandler)
+            return
+        }
         if response.actionIdentifier == "snooze-memory" {
             let userInfo = response.notification.request.content.userInfo
             let minutes = userInfo["snoozeMinutes"] as? Int ?? 120
@@ -156,6 +153,18 @@ public final class MemoryNotificationScheduler: NSObject, UNUserNotificationCent
             NotificationCenter.default.post(name: .shicaiOpenMemory, object: nil)
         }
         completionHandler()
+    }
+
+    private var memoryNotificationCategory: UNNotificationCategory {
+        UNNotificationCategory(
+            identifier: categoryIdentifier,
+            actions: [
+                UNNotificationAction(identifier: "open-memory", title: "开始复习", options: [.foreground]),
+                UNNotificationAction(identifier: "snooze-memory", title: "稍后提醒", options: []),
+            ],
+            intentIdentifiers: [],
+            options: []
+        )
     }
 
     private func nextPlan(_ snapshot: WorkspaceSnapshot, now: Date) -> (date: Date, count: Int, key: String)? {

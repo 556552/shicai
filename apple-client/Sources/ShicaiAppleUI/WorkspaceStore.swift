@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import CryptoKit
+import ShicaiFeedbackWatchCore
 
 @MainActor
 public final class WorkspaceStore: ObservableObject {
@@ -53,6 +54,8 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var backupArchiveData: Data?
     @Published public private(set) var materialVersions: [MaterialVersion] = []
     @Published public private(set) var memoryTimeline: [MemoryReview] = []
+    @Published public internal(set) var feedbackState = AppleFeedbackState.empty
+    @Published public var selectedFeedbackLoopID: String?
     @Published public private(set) var isBusy = false
     @Published public private(set) var errorMessage = ""
     @Published public internal(set) var serviceDescription = "正在连接…"
@@ -101,14 +104,31 @@ public final class WorkspaceStore: ObservableObject {
     private let activeImportTemplateDefaultsKey = "apple.activeImportTemplateID"
     private var memoryNotificationSyncTask: Task<Void, Never>?
     private var notificationObservers: Set<AnyCancellable> = []
+    #if os(iOS)
+    private let feedbackWatchBridge: FeedbackWatchBridge
+    #endif
 
     public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = .shared) {
         self.client = client
         self.desktopService = desktopService
+        #if os(iOS)
+        feedbackWatchBridge = FeedbackWatchBridge(client: client)
+        #endif
         MemoryNotificationScheduler.shared.configure()
         NotificationCenter.default.publisher(for: .shicaiOpenMemory)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.selectedSection = .memory }
+            .store(in: &notificationObservers)
+        NotificationCenter.default.publisher(for: .shicaiOpenFeedback)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notification in
+                self?.selectedFeedbackLoopID = notification.object as? String
+                self?.selectedSection = .feedback
+            }
+            .store(in: &notificationObservers)
+        NotificationCenter.default.publisher(for: .shicaiFeedbackDidChange)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in Task { await self?.loadFeedback() } }
             .store(in: &notificationObservers)
     }
 
@@ -207,6 +227,7 @@ public final class WorkspaceStore: ObservableObject {
             try await self.desktopService.start(client: self.client)
             #endif
             try await self.reload()
+            try await self.refreshFeedback()
         }
     }
 
@@ -217,11 +238,16 @@ public final class WorkspaceStore: ObservableObject {
             if !password.isEmpty { try await self.client.authenticate(password: password) }
             self.didInitializeGenerationSource = false
             try await self.reload()
+            try await self.refreshFeedback()
             if remember {
                 UserDefaults.standard.set(url.absoluteString, forKey: "apple.serviceURL")
                 try SecureCredentialStore.savePassword(password)
             }
         }
+        #if os(iOS)
+        feedbackWatchBridge.activate()
+        feedbackWatchBridge.refreshProjection()
+        #endif
     }
 
     public func reload(groupID: Int? = nil) async throws {
@@ -1089,6 +1115,112 @@ public final class WorkspaceStore: ObservableObject {
             exported = ExportedTextFile(result, defaultFileName: "memory-reviews.csv")
         }
         return exported
+    }
+
+    public func loadFeedback() async {
+        await perform { try await self.refreshFeedback() }
+    }
+
+    public func recordFeedbackPrediction(
+        for record: AppleFeedbackRecord? = nil,
+        context: FeedbackWatchContext,
+        title: String,
+        prediction: String,
+        confidence: Int
+    ) async {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanPrediction = prediction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty, !cleanPrediction.isEmpty else {
+            errorMessage = "请填写训练主题和行动前预测"
+            return
+        }
+        let loopID = record?.id ?? "apple-loop-\(UUID().uuidString.lowercased())"
+        let event = AppleFeedbackEventFactory.prediction(
+            loopID: loopID,
+            context: record?.context ?? context,
+            title: cleanTitle,
+            prediction: cleanPrediction,
+            confidence: confidence,
+            sensitiveMode: feedbackState.settings.sensitiveMode
+        )
+        await appendFeedbackEvent(event)
+    }
+
+    public func recordFeedbackOutcome(_ record: AppleFeedbackRecord, value: String, note: String) async {
+        guard ["achieved", "missed", "partial"].contains(value) else { return }
+        await appendFeedbackEvent(AppleFeedbackEventFactory.outcome(
+            record,
+            value: value,
+            note: note,
+            sensitiveMode: feedbackState.settings.sensitiveMode
+        ))
+    }
+
+    public func recordFeedbackCalibration(_ record: AppleFeedbackRecord, note: String) async {
+        guard !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            errorMessage = "请写下预测与结果之间最重要的偏差"
+            return
+        }
+        await appendFeedbackEvent(AppleFeedbackEventFactory.calibration(
+            record,
+            note: note,
+            sensitiveMode: feedbackState.settings.sensitiveMode
+        ))
+    }
+
+    public func recordFeedbackAdjustment(_ record: AppleFeedbackRecord, note: String, delayDays: Int) async {
+        guard !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            errorMessage = "请写下一次只改变的一件事"
+            return
+        }
+        await appendFeedbackEvent(AppleFeedbackEventFactory.adjustment(
+            record,
+            note: note,
+            delayDays: delayDays,
+            sensitiveMode: feedbackState.settings.sensitiveMode
+        ))
+    }
+
+    public func recordFeedbackVerification(_ record: AppleFeedbackRecord, value: String, note: String?) async {
+        guard ["effective", "ineffective", "partial"].contains(value) else { return }
+        await appendFeedbackEvent(AppleFeedbackEventFactory.verification(
+            record,
+            value: value,
+            note: note,
+            sensitiveMode: feedbackState.settings.sensitiveMode
+        ))
+    }
+
+    public func saveFeedbackPreferences(trainingReminders: Bool, sensitiveMode: Bool) async {
+        if trainingReminders, !feedbackState.settings.trainingReminders {
+            guard await FeedbackNotificationScheduler.shared.requestAuthorization() else {
+                errorMessage = "请在系统设置中允许蓍蔡发送通知"
+                return
+            }
+        }
+        await perform {
+            var settings = self.feedbackState.settings
+            settings.trainingReminders = trainingReminders
+            settings.sensitiveMode = sensitiveMode
+            _ = try await self.client.call(.save_feedback_settings, payload: .object(["settings": settings.payload]))
+            try await self.refreshFeedback()
+        }
+    }
+
+    private func appendFeedbackEvent(_ event: JSONValue) async {
+        await perform {
+            _ = try await self.client.call(.append_feedback_events, payload: .object(["events": .array([event])]))
+            try await self.refreshFeedback()
+        }
+    }
+
+    private func refreshFeedback() async throws {
+        let state = AppleFeedbackState(try await client.call(.load_feedback_state))
+        feedbackState = state
+        await FeedbackNotificationScheduler.shared.synchronize(state)
+        #if os(iOS)
+        feedbackWatchBridge.publish(state)
+        #endif
     }
 
     public func backfillMemoryPlans() async {

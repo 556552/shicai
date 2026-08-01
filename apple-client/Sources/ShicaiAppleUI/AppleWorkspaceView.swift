@@ -55,6 +55,7 @@ public struct AppleWorkspaceView: View {
             Task {
                 if section == .imports { await store.loadImports() }
                 if section == .backgrounds { await store.loadBackgrounds() }
+                if section == .feedback { await store.loadFeedback() }
             }
         }
         .alert("操作未完成", isPresented: Binding(
@@ -79,6 +80,7 @@ public struct AppleWorkspaceView: View {
         case .quotes: QuotesView()
         case .history: HistoryView()
         case .memory: MemoryView()
+        case .feedback: FeedbackAppleView()
         case .imports: ImportsView()
         case .backgrounds: BackgroundsView()
         case .bazi: BaziView()

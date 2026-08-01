@@ -11,6 +11,7 @@ export type FeedbackTrainingStrategyStatus = 'active' | 'archived'
 export type BeginFeedbackTrainingInput = {
   confidence: number
   context: FeedbackTrainingContext
+  loopId?: string
   parentLoopId?: string
   prediction: string
   signal?: string
@@ -32,7 +33,7 @@ export type FeedbackTrainingRecord = {
   outcome?: FeedbackTrainingOutcome
   parentLoopId?: string
   prediction: string
-  predictionEvent: FeedbackEvent
+  predictionEvent?: FeedbackEvent
   result?: string
   resultEvent?: FeedbackEvent
   revisions: Partial<Record<FeedbackTrainingRevisionStage, FeedbackEvent[]>>
@@ -132,8 +133,9 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
     const signalEvent = latestStageEvent(sorted, 'signal')
     const predictionEvents = stageEvents(sorted, 'prediction')
     const predictionEvent = latestStageEvent(sorted, 'prediction')
-    if (!predictionEvent) return []
-    const initialPredictionEvent = predictionEvents[0] ?? predictionEvent
+    if (!signalEvent && !predictionEvent) return []
+    const initialPredictionEvent = predictionEvents[0]
+    const anchorEvent = initialPredictionEvent ?? signalEvent ?? sorted[0]
     const resultEvents = stageEvents(sorted, 'result')
     const resultEvent = resultEvents.at(-1)
     const resultOutcomeEvent = [...resultEvents].reverse().find((event) => event.value in FEEDBACK_TRAINING_OUTCOME_LABELS)
@@ -146,11 +148,11 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
     const strategyStatus: FeedbackTrainingStrategyStatus | undefined = strategyEvent
       ? strategyEvent.meta?.strategyStatus === 'archived' ? 'archived' : 'active'
       : undefined
-    const context: FeedbackTrainingContext = initialPredictionEvent.context === 'learning' || initialPredictionEvent.context === 'life'
-      ? initialPredictionEvent.context
+    const context: FeedbackTrainingContext = anchorEvent.context === 'learning' || anchorEvent.context === 'life'
+      ? anchorEvent.context
       : 'work'
     const confidence = Math.max(0, Math.min(100, Math.round(
-      safeNumber(predictionEvent.meta?.confidence) ?? safeNumber(initialPredictionEvent.meta?.confidence) ?? 50,
+      safeNumber(predictionEvent?.meta?.confidence) ?? safeNumber(initialPredictionEvent?.meta?.confidence) ?? 50,
     )))
     const outcome = resultOutcomeEvent?.value as FeedbackTrainingOutcome | undefined
     const verificationValue = verificationEvent?.value as FeedbackTrainingVerification | undefined
@@ -170,14 +172,14 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       calibrationEvent,
       confidence,
       context,
-      createdAt: initialPredictionEvent.createdAt,
+      createdAt: anchorEvent.createdAt,
       durationMinutes: safeNumber(resultEvent?.meta?.durationMinutes) ?? safeNumber(resultOutcomeEvent?.meta?.durationMinutes),
       events: sorted,
       followUpAt: safeText(scheduledAdjustmentEvent?.meta?.followUpAt),
       id,
       outcome: outcome && outcome in FEEDBACK_TRAINING_OUTCOME_LABELS ? outcome : undefined,
-      parentLoopId: safeText(initialPredictionEvent.meta?.parentLoopId),
-      prediction: predictionEvent.note ?? '',
+      parentLoopId: safeText(initialPredictionEvent?.meta?.parentLoopId),
+      prediction: predictionEvent?.note ?? '',
       predictionEvent,
       result: resultEvent?.note,
       resultEvent,
@@ -187,12 +189,12 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
         prediction: predictionEvents,
         result: resultEvents,
       },
-      signal: signalEvent?.note ?? safeText(initialPredictionEvent.meta?.signal),
+      signal: signalEvent?.note ?? safeText(initialPredictionEvent?.meta?.signal),
       signalEvent,
       status,
       strategyEvent,
       strategyStatus,
-      title: safeText(predictionEvent.meta?.goal) ?? safeText(initialPredictionEvent.meta?.goal) ?? initialPredictionEvent.label,
+      title: safeText(predictionEvent?.meta?.goal) ?? safeText(initialPredictionEvent?.meta?.goal) ?? safeText(signalEvent?.meta?.goal) ?? signalEvent?.label ?? anchorEvent.label,
       verification: verificationEvent?.note,
       verificationEvent,
       verificationValue: verificationValue && verificationValue in FEEDBACK_TRAINING_VERIFICATION_LABELS
@@ -284,6 +286,7 @@ export function feedbackTrainingCapabilities(events: readonly FeedbackEvent[]): 
 }
 
 export function feedbackTrainingNextStage(record: FeedbackTrainingRecord) {
+  if (!record.predictionEvent) return 1
   if (record.status === 'recording') return 2
   if (record.status === 'calibrating') return 4
   if (record.status === 'adjusting') return 5

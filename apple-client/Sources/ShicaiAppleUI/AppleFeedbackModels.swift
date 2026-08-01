@@ -1,0 +1,351 @@
+import Foundation
+import ShicaiFeedbackWatchCore
+
+public struct AppleFeedbackSettings: Equatable, Sendable {
+    public var captureSystemNotices: Bool
+    public var coachEnabled: Bool
+    public var coachingMode: String
+    public var enabled: Bool
+    public var promptAfterGeneration: Bool
+    public var quietHoursEnd: Int
+    public var quietHoursStart: Int
+    public var retentionDays: Int
+    public var sensitiveMode: Bool
+    public var trainingReminders: Bool
+
+    init(_ value: JSONValue?) {
+        let source = value?.objectValue ?? [:]
+        captureSystemNotices = source.bool("captureSystemNotices", default: true)
+        coachEnabled = source.bool("coachEnabled", default: true)
+        coachingMode = source.string("coachingMode", default: "balanced")
+        enabled = source.bool("enabled", default: true)
+        promptAfterGeneration = source.bool("promptAfterGeneration", default: true)
+        quietHoursEnd = source.int("quietHoursEnd", default: 8)
+        quietHoursStart = source.int("quietHoursStart", default: 22)
+        retentionDays = source.int("retentionDays")
+        sensitiveMode = source.bool("sensitiveMode")
+        trainingReminders = source.bool("trainingReminders")
+    }
+
+    var payload: JSONValue {
+        .object([
+            "captureSystemNotices": .bool(captureSystemNotices),
+            "coachEnabled": .bool(coachEnabled),
+            "coachingMode": .string(coachingMode),
+            "enabled": .bool(enabled),
+            "promptAfterGeneration": .bool(promptAfterGeneration),
+            "quietHoursEnd": .number(Double(quietHoursEnd)),
+            "quietHoursStart": .number(Double(quietHoursStart)),
+            "retentionDays": .number(Double(retentionDays)),
+            "sensitiveMode": .bool(sensitiveMode),
+            "trainingReminders": .bool(trainingReminders),
+        ])
+    }
+}
+
+public struct AppleFeedbackEvent: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let context: FeedbackWatchContext
+    public let createdAt: String
+    public let label: String
+    public let loopID: String?
+    public let meta: [String: JSONValue]
+    public let note: String?
+    public let phase: String
+    public let value: String
+
+    init?(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        let id = source.string("id")
+        let createdAt = source.string("createdAt")
+        guard !id.isEmpty, feedbackDate(createdAt) != nil else { return nil }
+        self.id = id
+        context = FeedbackWatchContext(rawValue: source.string("context")) ?? .work
+        self.createdAt = createdAt
+        label = source.string("label")
+        loopID = source["loopId"]?.stringValue
+        meta = source.object("meta")
+        note = source["note"]?.stringValue
+        phase = source.string("phase", default: "reflection")
+        self.value = source.string("value")
+    }
+
+    var stage: String { meta.string("trainingStage") }
+}
+
+public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let context: FeedbackWatchContext
+    public let createdAt: String
+    public let title: String
+    public let events: [AppleFeedbackEvent]
+    public let signalEvent: AppleFeedbackEvent?
+    public let predictionEvent: AppleFeedbackEvent?
+    public let resultEvent: AppleFeedbackEvent?
+    public let calibrationEvent: AppleFeedbackEvent?
+    public let adjustmentEvent: AppleFeedbackEvent?
+    public let verificationEvent: AppleFeedbackEvent?
+
+    public var signal: String { signalEvent?.note ?? "" }
+    public var prediction: String { predictionEvent?.note ?? "" }
+    public var result: String { resultEvent?.note ?? "" }
+    public var calibration: String { calibrationEvent?.note ?? "" }
+    public var adjustment: String { adjustmentEvent?.note ?? "" }
+    public var verification: String { verificationEvent?.note ?? "" }
+    public var outcome: String { resultEvent?.value ?? "" }
+    public var verificationValue: String { verificationEvent?.value ?? "" }
+    public var followUpAt: String? { adjustmentEvent?.meta.string("followUpAt") }
+    public var confidence: Int { predictionEvent?.meta.int("confidence", default: 50) ?? 50 }
+
+    public var status: String {
+        if verificationEvent != nil { return "已验证" }
+        if adjustmentEvent != nil { return "待验证" }
+        if calibrationEvent != nil { return "待迁移" }
+        if resultEvent != nil { return "待校准" }
+        if predictionEvent != nil { return "进行中" }
+        return "待补充预测"
+    }
+
+    public func isDue(now: Date = Date()) -> Bool {
+        guard adjustmentEvent != nil, verificationEvent == nil,
+              let followUpAt, let date = feedbackDate(followUpAt) else { return false }
+        return date <= now
+    }
+}
+
+public struct AppleFeedbackState: Equatable, Sendable {
+    public let records: [AppleFeedbackRecord]
+    public var settings: AppleFeedbackSettings
+
+    public static let empty = AppleFeedbackState(records: [], settings: AppleFeedbackSettings(nil))
+
+    public init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        settings = AppleFeedbackSettings(source["settings"])
+        let events = source.array("events").compactMap(AppleFeedbackEvent.init)
+        let grouped = Dictionary(grouping: events.filter {
+            $0.meta.bool("training") && $0.loopID?.isEmpty == false
+        }, by: { $0.loopID ?? "" })
+        records = grouped.compactMap { loopID, rawEvents in
+            let sorted = rawEvents.sorted { feedbackTimestamp($0.createdAt) < feedbackTimestamp($1.createdAt) }
+            let signal = sorted.last(where: { $0.stage == "signal" })
+            let predictions = sorted.filter { $0.stage == "prediction" }
+            guard signal != nil || !predictions.isEmpty else { return nil }
+            let prediction = predictions.last
+            let firstPrediction = predictions.first
+            let context = firstPrediction?.context ?? signal?.context ?? .work
+            let title = [
+                prediction?.meta.string("goal"),
+                firstPrediction?.meta.string("goal"),
+                signal?.meta.string("goal"),
+            ].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first(where: { !$0.isEmpty }) ?? "待续接的反馈信号"
+            return AppleFeedbackRecord(
+                id: loopID,
+                context: context,
+                createdAt: signal?.createdAt ?? firstPrediction?.createdAt ?? sorted[0].createdAt,
+                title: title,
+                events: sorted,
+                signalEvent: signal,
+                predictionEvent: prediction,
+                resultEvent: sorted.last(where: { $0.stage == "result" }),
+                calibrationEvent: sorted.last(where: { $0.stage == "calibration" }),
+                adjustmentEvent: sorted.last(where: { $0.stage == "adjustment" }),
+                verificationEvent: sorted.last(where: { $0.stage == "verification" })
+            )
+        }.sorted { feedbackTimestamp($0.createdAt) > feedbackTimestamp($1.createdAt) }
+    }
+
+    private init(records: [AppleFeedbackRecord], settings: AppleFeedbackSettings) {
+        self.records = records
+        self.settings = settings
+    }
+
+    public func watchProjection(now: Date = Date()) -> FeedbackWatchProjection {
+        let verificationPrompts = records.filter { $0.isDue(now: now) }.map { record in
+            FeedbackWatchPrompt(
+                id: record.id,
+                kind: .verification,
+                context: record.context,
+                title: settings.sensitiveMode ? "私密训练" : record.title,
+                detail: settings.sensitiveMode ? "一个调整等待验证" : record.adjustment,
+                dueAt: record.followUpAt
+            )
+        }
+        let outcomePrompts = records.filter {
+            $0.predictionEvent != nil && $0.resultEvent == nil
+        }.map { record in
+            FeedbackWatchPrompt(
+                id: record.id,
+                kind: .outcome,
+                context: record.context,
+                title: settings.sensitiveMode ? "私密训练" : record.title,
+                detail: settings.sensitiveMode ? "记录真实结果" : record.prediction
+            )
+        }
+        return FeedbackWatchProjection(
+            prompts: verificationPrompts + outcomePrompts,
+            pendingCount: records.filter { $0.adjustmentEvent != nil && $0.verificationEvent == nil }.count,
+            sensitiveMode: settings.sensitiveMode,
+            updatedAt: now
+        )
+    }
+}
+
+enum AppleFeedbackEventFactory {
+    static func watchEvent(_ action: FeedbackWatchAction, state: AppleFeedbackState) throws -> JSONValue {
+        let privateMode = state.settings.sensitiveMode
+        switch action.kind {
+        case .signal:
+            guard let signal = FeedbackWatchSignalType(rawValue: action.value) else {
+                throw AppleFeedbackError("手表反馈信号无效")
+            }
+            return event(
+                id: action.id,
+                loopID: action.loopID,
+                context: action.context,
+                phase: "intent",
+                label: "反馈训练 · 捕捉信号",
+                value: "captured",
+                note: privateMode ? nil : action.note ?? signal.label,
+                createdAt: action.occurredAt,
+                meta: [
+                    "goal": .string(privateMode ? "私密训练" : "手表捕捉 · \(signal.label)"),
+                    "signalType": .string(signal.rawValue),
+                    "training": .bool(true),
+                    "trainingStage": .string("signal"),
+                    "watch": .bool(true),
+                ]
+            )
+        case .outcome:
+            guard ["achieved", "missed", "partial"].contains(action.value),
+                  let record = state.records.first(where: { $0.id == action.loopID }),
+                  record.predictionEvent != nil,
+                  record.resultEvent == nil else { throw AppleFeedbackError("这条训练已经无法记录结果") }
+            return event(
+                id: action.id,
+                loopID: action.loopID,
+                context: record.context,
+                phase: "outcome",
+                label: "反馈训练 · 真实结果",
+                value: action.value,
+                note: privateMode ? nil : action.note ?? outcomeLabel(action.value),
+                createdAt: action.occurredAt,
+                meta: ["training": .bool(true), "trainingStage": .string("result"), "watch": .bool(true)]
+            )
+        case .verification:
+            guard ["effective", "ineffective", "partial"].contains(action.value),
+                  let record = state.records.first(where: { $0.id == action.loopID }),
+                  record.adjustmentEvent != nil,
+                  record.verificationEvent == nil else { throw AppleFeedbackError("这条训练已经无法验证") }
+            return event(
+                id: action.id,
+                loopID: action.loopID,
+                context: record.context,
+                phase: "reflection",
+                label: "反馈训练 · 延迟验证",
+                value: action.value,
+                note: privateMode ? nil : action.note,
+                createdAt: action.occurredAt,
+                meta: ["training": .bool(true), "trainingStage": .string("verification"), "watch": .bool(true)]
+            )
+        }
+    }
+
+    static func prediction(loopID: String, context: FeedbackWatchContext, title: String, prediction: String, confidence: Int, sensitiveMode: Bool = false) -> JSONValue {
+        event(
+            loopID: loopID,
+            context: context,
+            phase: "intent",
+            label: "反馈训练 · 行动前预测",
+            value: "predicted",
+            note: sensitiveMode ? nil : prediction,
+            meta: [
+                "confidence": .number(Double(min(100, max(0, confidence)))),
+                "goal": .string(sensitiveMode ? "私密训练" : String(title.prefix(160))),
+                "training": .bool(true),
+                "trainingStage": .string("prediction"),
+            ]
+        )
+    }
+
+    static func outcome(_ record: AppleFeedbackRecord, value: String, note: String, sensitiveMode: Bool = false) -> JSONValue {
+        event(loopID: record.id, context: record.context, phase: "outcome", label: "反馈训练 · 真实结果", value: value, note: sensitiveMode ? nil : note, meta: trainingMeta("result"))
+    }
+
+    static func calibration(_ record: AppleFeedbackRecord, note: String, sensitiveMode: Bool = false) -> JSONValue {
+        event(loopID: record.id, context: record.context, phase: "assessment", label: "反馈训练 · 校准发现", value: "calibrated", note: sensitiveMode ? nil : note, meta: trainingMeta("calibration"))
+    }
+
+    static func adjustment(_ record: AppleFeedbackRecord, note: String, delayDays: Int, sensitiveMode: Bool = false) -> JSONValue {
+        var meta = trainingMeta("adjustment")
+        meta["followUpAt"] = .string(isoDate(Date().addingTimeInterval(Double(min(30, max(1, delayDays))) * 86_400)))
+        return event(loopID: record.id, context: record.context, phase: "action", label: "反馈训练 · 下一次调整", value: "adjusted", note: sensitiveMode ? nil : note, meta: meta)
+    }
+
+    static func verification(_ record: AppleFeedbackRecord, value: String, note: String?, sensitiveMode: Bool = false) -> JSONValue {
+        event(loopID: record.id, context: record.context, phase: "reflection", label: "反馈训练 · 延迟验证", value: value, note: sensitiveMode ? nil : note, meta: trainingMeta("verification"))
+    }
+
+    private static func event(
+        id: String = "apple-feedback-\(UUID().uuidString.lowercased())",
+        loopID: String,
+        context: FeedbackWatchContext,
+        phase: String,
+        label: String,
+        value: String,
+        note: String? = nil,
+        createdAt: String = isoDate(Date()),
+        meta: [String: JSONValue]
+    ) -> JSONValue {
+        var payload: [String: JSONValue] = [
+            "context": .string(context.rawValue),
+            "createdAt": .string(createdAt),
+            "id": .string(String(id.prefix(120))),
+            "label": .string(label),
+            "loopId": .string(String(loopID.prefix(120))),
+            "meta": .object(meta),
+            "phase": .string(phase),
+            "source": .string("explicit"),
+            "value": .string(value),
+        ]
+        if let note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            payload["note"] = .string(String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500)))
+        }
+        return .object(payload)
+    }
+
+    private static func trainingMeta(_ stage: String) -> [String: JSONValue] {
+        ["training": .bool(true), "trainingStage": .string(stage)]
+    }
+}
+
+struct AppleFeedbackError: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
+func feedbackDate(_ value: String) -> Date? {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+}
+
+private func feedbackTimestamp(_ value: String) -> TimeInterval {
+    feedbackDate(value)?.timeIntervalSince1970 ?? 0
+}
+
+private func isoDate(_ date: Date) -> String {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter.string(from: date)
+}
+
+private func outcomeLabel(_ value: String) -> String {
+    switch value {
+    case "achieved": return "已经达成"
+    case "missed": return "没有达成"
+    default: return "部分达成"
+    }
+}

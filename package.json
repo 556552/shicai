@@ -51,6 +51,7 @@
     "check:apple-archive-verifier": "node scripts/verify-apple-archive.mjs --self-test",
     "test:apple-native:macos": "node scripts/run-apple-macos-tests.mjs",
     "test:apple-native:simulators": "node scripts/run-apple-simulator-tests.mjs",
+    "test:apple-native:watch": "node scripts/run-apple-watch-tests.mjs",
     "review:apple-pixel-baselines": "node scripts/export-apple-pixel-baselines.mjs",
     "approve:apple-pixel-baselines": "node scripts/export-apple-pixel-baselines.mjs --approve",
     "release:apple": "bash scripts/build-apple-release.sh",

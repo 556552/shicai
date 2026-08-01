@@ -111,6 +111,11 @@ async function writeManifest(configuration) {
         buildNumber,
         minimumSystemVersion: '16.0',
         deviceFamilies: ['iPhone', 'iPad'],
+        embeddedWatchApp: {
+          bundleIdentifier: 'com.lishihe.random-token-studio.mobile.watch',
+          minimumSystemVersion: '10.0',
+          widgetBundleIdentifier: 'com.lishihe.random-token-studio.mobile.watch.widget',
+        },
       },
     },
     artifacts,
@@ -136,6 +141,7 @@ async function artifactRecord(outputDirectory, file, platform) {
 function validateTestResultMatrix(resultBundles) {
   const names = resultBundles.map((bundle) => path.basename(bundle))
   const expected = []
+  expected.push({ family: 'watch', layout: 'watch-feedback', variant: 'standard', exactName: 'watch-feedback-standard.xcresult' })
   for (const variant of requiredVariants) {
     expected.push({ family: 'macos', layout: 'window-1280x820', variant, exactName: `macos-${variant}.xcresult` })
     for (const layout of requiredLayouts.filter((value) => value.startsWith('iphone-'))) {
@@ -337,7 +343,7 @@ async function runSelfTest() {
       ...configuration,
     })
     if (manifest.artifacts.length !== 2
-      || manifest.evidence.testResults.resultBundles.length !== 30
+      || manifest.evidence.testResults.resultBundles.length !== 31
       || manifest.evidence.pixelBaselines.approvedBaselineCount !== (requiredLayouts.length * requiredVariants.length * requiredScreens.length)
       || manifest.evidence.pixelBaselines.layouts.length !== requiredLayouts.length) {
       throw new Error('Apple 发布清单证据自检失败')
@@ -362,6 +368,7 @@ async function runSelfTest() {
 }
 
 async function createResultFixtures(evidenceRoot) {
+  await createResultBundle(path.join(evidenceRoot, 'watch-feedback-standard.xcresult'))
   for (const variant of requiredVariants) {
     await createResultBundle(path.join(evidenceRoot, `macos-${variant}.xcresult`))
     for (const layout of requiredLayouts.filter((value) => value.startsWith('iphone-'))) {

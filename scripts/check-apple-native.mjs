@@ -37,6 +37,9 @@ for (const required of ['NavigationSplitView', 'fileImporter', 'BackendClient', 
 for (const required of ['@SceneStorage', 'ShicaiMacWindow', 'ShicaiMobileWindow', 'PrivacyDisclosureView']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 场景或隐私体验缺少：${required}`)
 }
+for (const required of ['FeedbackWatchStorage', 'WatchConnectivity', 'FeedbackComplication', 'FeedbackAppleView', '.append_feedback_events', '.load_feedback_state', '.save_feedback_settings']) {
+  if (!swiftSource.includes(required)) throw new Error(`Apple Watch 反馈闭环缺少：${required}`)
+}
 for (const required of ['@FocusedValue(\\.shicaiWorkspaceStore)', '.focusedValue(\\.shicaiWorkspaceStore, store)', 'ShicaiMacCommands']) {
   if (!macAppSource.includes(required)) throw new Error(`macOS 活动窗口菜单路由缺少：${required}`)
 }
@@ -108,12 +111,14 @@ if (swiftSource.includes('standardOutput = Pipe()') || swiftSource.includes('sta
 if (!swiftSource.includes('local-service.log')) throw new Error('Apple sidecar 缺少可轮转诊断日志')
 
 const projectSpec = await readFile(path.join(appleRoot, 'project.yml'), 'utf8')
-for (const required of ['ShicaiMac:', 'ShicaiMobile:', 'TARGETED_DEVICE_FAMILY: 1,2', 'UIApplicationSupportsMultipleScenes: true', 'NSAllowsLocalNetworking: true', 'ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon']) {
+for (const required of ['ShicaiMac:', 'ShicaiMobile:', 'ShicaiWatch:', 'ShicaiWatchWidget:', 'TARGETED_DEVICE_FAMILY: 1,2', 'TARGETED_DEVICE_FAMILY: 4', 'UIApplicationSupportsMultipleScenes: true', 'NSAllowsLocalNetworking: true', 'ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon']) {
   if (!projectSpec.includes(required)) throw new Error(`Apple 工程配置缺少：${required}`)
 }
 for (const [name, requiredValues] of [
   ['ShicaiMac-Info.plist', ['$(MARKETING_VERSION)', '$(CURRENT_PROJECT_VERSION)', 'LSMultipleInstancesProhibited']],
   ['ShicaiMobile-Info.plist', ['$(MARKETING_VERSION)', '$(CURRENT_PROJECT_VERSION)', 'NSAllowsLocalNetworking', 'UIApplicationSupportsMultipleScenes']],
+  ['ShicaiWatch-Info.plist', ['$(MARKETING_VERSION)', '$(CURRENT_PROJECT_VERSION)', 'WKCompanionAppBundleIdentifier']],
+  ['ShicaiWatchWidget-Info.plist', ['$(MARKETING_VERSION)', '$(CURRENT_PROJECT_VERSION)', 'com.apple.widgetkit-extension']],
 ]) {
   const plist = await readFile(path.join(appleRoot, 'Configuration', name), 'utf8')
   for (const required of requiredValues) {
@@ -124,9 +129,16 @@ for (const [name, requiredValues] of [
 const packageManifest = await readFile(path.join(appleRoot, 'Package.swift'), 'utf8')
 if (packageManifest.includes('unsafeFlags')) throw new Error('Apple Swift package 产品不得使用 unsafeFlags')
 if (!packageManifest.includes('swiftLanguageModes: [.v5]')) throw new Error('Apple Swift package 必须显式使用 Swift 5 语言模式')
+for (const required of ['.watchOS(.v10)', 'ShicaiFeedbackWatchCore', 'ShicaiFeedbackWatchCoreTests']) {
+  if (!packageManifest.includes(required)) throw new Error(`Apple Watch Swift Package 缺少：${required}`)
+}
 const simulatorRunner = await readFile(path.join(projectRoot, 'scripts', 'run-apple-simulator-tests.mjs'), 'utf8')
 for (const family of ['iPhone', 'iPad']) {
   if (!simulatorRunner.includes(family)) throw new Error(`Apple 模拟器测试缺少 ${family}`)
+}
+const watchRunner = await readFile(path.join(projectRoot, 'scripts', 'run-apple-watch-tests.mjs'), 'utf8')
+for (const required of ['Apple Watch', 'platform=watchOS Simulator', "scheme: 'ShicaiWatch'"]) {
+  if (!watchRunner.includes(required)) throw new Error(`Apple Watch 模拟器测试缺少：${required}`)
 }
 for (const layout of ['iphone-portrait', 'iphone-landscape', 'ipad-regular-landscape', 'ipad-compact-landscape']) {
   if (!simulatorRunner.includes(`'${layout}'`)) throw new Error(`Apple 模拟器视觉矩阵缺少 ${layout}`)

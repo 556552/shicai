@@ -1,15 +1,29 @@
 # 蓍蔡 Apple 原生客户端
 
-该目录提供 macOS、iPhone 与 iPad 的共享 SwiftUI 客户端。界面使用 Apple 系统控件，不嵌入现有 React 页面；业务数据继续通过项目现有命令 API 与 SQLite/MySQL 服务读写，避免形成第二套业务实现。
+该目录提供 macOS、iPhone、iPad 与 Apple Watch 的原生 SwiftUI 客户端。界面使用 Apple 系统控件，不嵌入现有 React 页面；业务数据继续通过项目现有命令 API 与 SQLite/MySQL 服务读写，避免形成第二套业务实现。
 
 ## 工程生成
 
 1. 安装并选择与 SDK 匹配的完整 Xcode。
 2. 安装 XcodeGen。
 3. 在本目录执行 `xcodegen generate`。
-4. 使用生成的 `ShicaiApple.xcodeproj` 构建 `ShicaiMac` 或 `ShicaiMobile` scheme。
+4. 使用生成的 `ShicaiApple.xcodeproj` 构建 `ShicaiMac`、`ShicaiMobile` 或 `ShicaiWatch` scheme。
 
 直接使用 Swift Package 时，可构建 `ShicaiMac` executable，并复用 `ShicaiAppleUI` library。macOS 调试默认从仓库的 `src-tauri/resources/local-service.mjs` 启动服务；归档构建会把独立 Node 运行时和服务 bundle 放入 App 资源目录。iPhone/iPad 在“设置”中连接部署好的 HTTPS 服务。
+
+## Apple Watch 反馈训练
+
+Watch 只保留三类极轻操作：捕捉“卡住、偏差、机会、意外”信号，标记预测的真实结果，以及回答调整“有效、部分有效、无效”。复杂的预测、校准、迁移和完整历史统一回到 iPhone、iPad、Mac 或 Web 的“反馈”中心完成。
+
+手表动作先写入最多 50 条的本地可靠队列，给予 5 秒撤销窗口；iPhone 在线时立即发送，离线时由 `WatchConnectivity` 后台转交。动作使用稳定事件 ID，服务端按 ID 幂等保存，只有收到确认后 Watch 才移除本地记录。iPhone 会把最近待回答问题、待验证数量和私密模式投影回 Watch 与表盘复杂功能；私密模式不把新记录正文或通知正文写入跨设备载荷。
+
+开发者账号必须为以下三个 Bundle ID 启用同一个 App Group `group.com.lishihe.random-token-studio.mobile.watch`，并分别准备 provisioning profile：
+
+- `com.lishihe.random-token-studio.mobile`
+- `com.lishihe.random-token-studio.mobile.watch`
+- `com.lishihe.random-token-studio.mobile.watch.widget`
+
+在 Xcode 中选择 `ShicaiMobile`，选一组已配对的 iPhone + Apple Watch 模拟器运行，即可自动安装手机 App、Watch App 和复杂功能。打开 Watch 的“反馈”，点击“捕捉反馈信号”；同步后在 iPhone 的侧栏点击“反馈”，该信号会显示为“待补充预测”。没有配对手表时，仍可直接在 iPhone“反馈”页完成整条训练链。
 
 macOS 与 iPad 的每个窗口创建独立 `WorkspaceStore`，导航状态通过 `SceneStorage` 按场景恢复；macOS 窗口只共享一个 `DesktopServiceController`，避免为同一数据库重复启动 sidecar。iOS 的嵌套 ATS、多窗口、启动和方向信息由 XcodeGen 生成正式 Info.plist，不依赖可能被 Xcode 忽略的自定义构建设置。
 
@@ -29,11 +43,13 @@ macOS 调试支持以下环境变量：
 
 ## 原生资源与隐私
 
-`npm run generate:apple-assets` 从项目矢量品牌标识生成 macOS、iPhone、iPad 和 App Store Marketing 的完整 AppIcon 槽位。macOS 保留品牌圆角透明区域，iOS/iPadOS 使用不透明底板并交由系统应用图标蒙版裁切；`npm run check:apple-assets` 会检查每张 PNG 的物理像素与 iOS alpha 通道。
+`npm run generate:apple-assets` 从项目矢量品牌标识生成 macOS、iPhone、iPad、Apple Watch 和 App Store Marketing 的完整 AppIcon 槽位。macOS 保留品牌圆角透明区域，其他平台使用不透明底板并交由系统应用图标蒙版裁切；`npm run check:apple-assets` 会检查每张 PNG 的物理像素与 alpha 通道。
 
-`Resources/PrivacyInfo.xcprivacy` 随两个 target 一起打包，当前只声明应用偏好设置所需的 `UserDefaults` 必需理由，不声明跟踪或开发者收集的数据。若发行方引入遥测、分析 SDK，或由发行方控制的服务收集用户数据，必须在送审前按实际数据流更新隐私清单与 App Store Connect 隐私标签。
+`Resources/PrivacyInfo.xcprivacy` 随各 App 与 Watch Widget 一起打包，当前只声明应用偏好设置所需的 `UserDefaults` 必需理由，不声明跟踪或开发者收集的数据。若发行方引入遥测、分析 SDK，或由发行方控制的服务收集用户数据，必须在送审前按实际数据流更新隐私清单与 App Store Connect 隐私标签。
 
 ## 原生 UI 与像素验收
+
+`npm run test:apple-native:watch` 验证 Apple Watch 首页到信号捕捉的点击路径，并在正式发布中保存独立测试证据。
 
 `npm run test:apple-native:macos` 和 `npm run test:apple-native:simulators` 默认在标准、深色两种外观下覆盖九个核心页面。模拟器矩阵分别固定 iPhone 竖屏、iPhone 横屏、iPad 常规横屏和 iPad 紧凑横屏；紧凑布局只在 DEBUG 测试进程中通过 SwiftUI 公开 `horizontalSizeClass` 注入，生产构建始终使用系统真实窗口环境。正式发布自动扩展为标准、深色、高对比度、减少透明度、减少动态效果和无障碍大字体六种变体；大字体使用 SwiftUI 公开 `dynamicTypeSize`，其他辅助外观通过测试进程启动首选项触发，不使用下划线私有 API。每个设备首个常规布局运行完整单元、UI、启动性能和系统无障碍审计，其余布局/外观只重跑视觉套件。每张页面元素截图都作为 `baseline-candidate__*.png` 写入 `.xcresult`；测试结果默认位于 `build/apple-test-results`。
 
@@ -56,11 +72,11 @@ macOS 调试支持以下环境变量：
 `apple-production` 环境需要配置以下 Base64 或文本 Secrets：
 
 - macOS：`APPLE_MAC_CERTIFICATE_P12`、`APPLE_MAC_CERTIFICATE_PASSWORD`、`APPLE_MAC_SIGNING_IDENTITY`。
-- iOS/iPadOS：`APPLE_IOS_CERTIFICATE_P12`、`APPLE_IOS_CERTIFICATE_PASSWORD`、`APPLE_IOS_PROVISIONING_PROFILE`、`APPLE_IOS_EXPORT_OPTIONS`。
+- iOS/iPadOS/watchOS：`APPLE_IOS_CERTIFICATE_P12`、`APPLE_IOS_CERTIFICATE_PASSWORD`、`APPLE_IOS_PROVISIONING_PROFILE`、`APPLE_WATCH_PROVISIONING_PROFILE`、`APPLE_WATCH_WIDGET_PROVISIONING_PROFILE`、`APPLE_IOS_EXPORT_OPTIONS`。
 - 公证：`APPLE_NOTARY_KEY_P8`、`APPLE_NOTARY_KEY_ID`、`APPLE_NOTARY_ISSUER_ID`。
 - 团队：`APPLE_DEVELOPMENT_TEAM`。
 
-五个文件型 Secret 必须保存原始文件的 Base64：两个 `.p12`、`.mobileprovision`、ExportOptions `.plist` 和 App Store Connect `.p8`。环境应启用 required reviewers，防止未经复核的签名发布。
+七个文件型 Secret 必须保存原始文件的 Base64：两个 `.p12`、三个 `.mobileprovision`、ExportOptions `.plist` 和 App Store Connect `.p8`。环境应启用 required reviewers，防止未经复核的签名发布。
 
 内嵌 Node 版本与两个官方压缩包 SHA-256 固定在 `Configuration/node-runtime.json`。发布阶段分别下载 arm64、x64 产物并用 `lipo` 合成通用 runtime；Node 只授予 V8 所需的 `com.apple.security.cs.allow-jit` Hardened Runtime 例外，不关闭 library validation 或可执行内存保护。任一校验和、架构、签名、公证状态或批准像素基线不满足，发布立即失败。`release-manifest.json` 的公证状态和提交 ID 直接来自 `notarytool --output-format json`，不使用硬编码成功值。
 

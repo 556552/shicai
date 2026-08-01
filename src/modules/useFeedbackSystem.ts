@@ -294,9 +294,9 @@ export function useFeedbackSystem() {
   }, [record])
 
   const beginFeedbackTraining = useCallback((input: BeginFeedbackTrainingInput) => {
-    const loopId = feedbackId('training')
+    const loopId = input.loopId?.trim().slice(0, 120) || feedbackId('training')
     const privateMode = state.settings.sensitiveMode
-    if (input.signal?.trim()) record({
+    if (!input.loopId && input.signal?.trim()) record({
       context: input.context,
       label: '反馈训练 · 捕捉信号',
       loopId,

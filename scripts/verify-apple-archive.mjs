@@ -60,7 +60,32 @@ async function verifyArchive(platform, archiveRoot) {
     if (![1, 2].every((family) => info.UIDeviceFamily?.includes(family))) throw new Error('iOS 归档没有同时支持 iPhone 与 iPad')
     if (info.UIApplicationSceneManifest?.UIApplicationSupportsMultipleScenes !== true) throw new Error('iOS 归档没有启用多窗口场景')
     if (info.NSAppTransportSecurity?.NSAllowsLocalNetworking !== true) throw new Error('iOS 归档缺少局域网 ATS 能力')
+    const watchRoot = await onlyBundle(path.join(appRoot, 'Watch'), '.app', 'iOS 归档必须内嵌一个 Apple Watch App')
+    const watchInfo = readPlist(path.join(watchRoot, 'Info.plist'))
+    assertEqual(watchInfo.CFBundleIdentifier, 'com.lishihe.random-token-studio.mobile.watch', 'watchOS Bundle ID')
+    assertEqual(watchInfo.WKCompanionAppBundleIdentifier, expectedBundleID, 'watchOS Companion Bundle ID')
+    assertEqual(watchInfo.MinimumOSVersion, '10.0', 'watchOS 最低系统版本')
+    if (!watchInfo.CFBundleSupportedPlatforms?.includes('WatchOS')) throw new Error('watchOS 归档平台声明错误')
+    await access(path.join(watchRoot, watchInfo.CFBundleExecutable))
+    await access(path.join(watchRoot, 'Assets.car'))
+    verifyPrivacy(readPlist(path.join(watchRoot, 'PrivacyInfo.xcprivacy')))
+    const widgetRoot = await onlyBundle(path.join(watchRoot, 'PlugIns'), '.appex', 'Apple Watch App 必须内嵌反馈复杂功能组件')
+    const widgetInfo = readPlist(path.join(widgetRoot, 'Info.plist'))
+    assertEqual(widgetInfo.CFBundleIdentifier, 'com.lishihe.random-token-studio.mobile.watch.widget', 'watchOS Widget Bundle ID')
+    assertEqual(widgetInfo.NSExtension?.NSExtensionPointIdentifier, 'com.apple.widgetkit-extension', 'watchOS Widget 扩展点')
+    await access(path.join(widgetRoot, widgetInfo.CFBundleExecutable))
+    verifyPrivacy(readPlist(path.join(widgetRoot, 'PrivacyInfo.xcprivacy')))
+    for (const executable of [watchInfo.CFBundleExecutable, widgetInfo.CFBundleExecutable]) {
+      await access(path.join(archiveRoot, 'dSYMs', `${executable}.app.dSYM`, 'Contents', 'Resources', 'DWARF', executable))
+        .catch(async () => access(path.join(archiveRoot, 'dSYMs', `${executable}.appex.dSYM`, 'Contents', 'Resources', 'DWARF', executable)))
+    }
   }
+}
+
+async function onlyBundle(root, extension, message) {
+  const names = (await readdir(root)).filter((name) => name.endsWith(extension))
+  if (names.length !== 1) throw new Error(`${message}：${root}`)
+  return path.join(root, names[0])
 }
 
 function readPlist(file) {
@@ -129,5 +154,35 @@ async function createFixture(platform, archiveRoot) {
       writeFile(path.join(resourcesRoot, 'local-service.mjs'), ''),
       writeFile(path.join(resourcesRoot, 'node-runtime'), ''),
     ])
+  } else {
+    const watchName = '蓍蔡反馈'
+    const watchRoot = path.join(appRoot, 'Watch', `${watchName}.app`)
+    const widgetName = '蓍蔡反馈组件'
+    const widgetRoot = path.join(watchRoot, 'PlugIns', `${widgetName}.appex`)
+    await Promise.all([mkdir(watchRoot, { recursive: true }), mkdir(widgetRoot, { recursive: true })])
+    await Promise.all([
+      writeFile(path.join(watchRoot, 'Info.plist'), JSON.stringify({
+        CFBundleExecutable: watchName,
+        CFBundleIdentifier: 'com.lishihe.random-token-studio.mobile.watch',
+        CFBundleSupportedPlatforms: ['WatchOS'],
+        MinimumOSVersion: '10.0',
+        WKCompanionAppBundleIdentifier: process.env.APPLE_IOS_BUNDLE_IDENTIFIER ?? 'com.lishihe.random-token-studio.mobile',
+      })),
+      writeFile(path.join(watchRoot, watchName), ''),
+      writeFile(path.join(watchRoot, 'Assets.car'), ''),
+      copyFile(path.join(projectRoot, 'apple-client', 'Resources', 'PrivacyInfo.xcprivacy'), path.join(watchRoot, 'PrivacyInfo.xcprivacy')),
+      writeFile(path.join(widgetRoot, 'Info.plist'), JSON.stringify({
+        CFBundleExecutable: widgetName,
+        CFBundleIdentifier: 'com.lishihe.random-token-studio.mobile.watch.widget',
+        NSExtension: { NSExtensionPointIdentifier: 'com.apple.widgetkit-extension' },
+      })),
+      writeFile(path.join(widgetRoot, widgetName), ''),
+      copyFile(path.join(projectRoot, 'apple-client', 'Resources', 'PrivacyInfo.xcprivacy'), path.join(widgetRoot, 'PrivacyInfo.xcprivacy')),
+    ])
+    for (const [bundleName, executable] of [[`${watchName}.app`, watchName], [`${widgetName}.appex`, widgetName]]) {
+      const dwarfRoot = path.join(archiveRoot, 'dSYMs', `${bundleName}.dSYM`, 'Contents', 'Resources', 'DWARF')
+      await mkdir(dwarfRoot, { recursive: true })
+      await writeFile(path.join(dwarfRoot, executable), '')
+    }
   }
 }

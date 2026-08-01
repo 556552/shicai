@@ -55,6 +55,13 @@ final class ShicaiAppleUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["记忆工具"].waitForExistence(timeout: 10))
     }
 
+    func testFeedbackTrainingHistoryAndContinuationAreReachable() {
+        launch(section: "feedback")
+        XCTAssertTrue(app.descendants(matching: .any)["feedback.overview"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["feedback.new-training"].exists)
+        XCTAssertTrue(app.staticTexts["训练历史"].exists)
+    }
+
     func testImportMediaWorkflowIsReachable() {
         launch(section: "imports")
         XCTAssertTrue(app.descendants(matching: .any)["导入"].waitForExistence(timeout: 10))

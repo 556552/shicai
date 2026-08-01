@@ -242,35 +242,11 @@
       ]
     },
     {
-      "command": "append_feedback_events",
-      "classification": "superseded",
-      "reason": "产品质量反馈与事件采集由前端反馈系统收拢；Apple 客户端使用隐私安全报告和本地日志打点代替。",
-      "evidence": [
-        { "file": "src/modules/backendHooks.ts", "contains": "'append_feedback_events'" }
-      ]
-    },
-    {
       "command": "clear_feedback_events",
       "classification": "superseded",
       "reason": "产品质量反馈与事件清理由前端反馈系统收拢；Apple 客户端使用隐私安全报告和本地日志打点代替。",
       "evidence": [
         { "file": "src/modules/backendHooks.ts", "contains": "'clear_feedback_events'" }
-      ]
-    },
-    {
-      "command": "load_feedback_state",
-      "classification": "superseded",
-      "reason": "产品质量反馈与事件清理由前端反馈系统收拢；Apple 客户端使用隐私安全报告和本地日志打点代替。",
-      "evidence": [
-        { "file": "src/modules/backendHooks.ts", "contains": "'load_feedback_state'" }
-      ]
-    },
-    {
-      "command": "save_feedback_settings",
-      "classification": "superseded",
-      "reason": "产品质量反馈与事件清理由前端反馈系统收拢；Apple 客户端使用隐私安全报告和本地日志打点代替。",
-      "evidence": [
-        { "file": "src/modules/backendHooks.ts", "contains": "'save_feedback_settings'" }
       ]
     },
     {

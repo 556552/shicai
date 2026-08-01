@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { activeFeedbackEvents, type FeedbackEvent } from './feedbackSystem'
 import {
   feedbackTrainingCapabilities,
+  feedbackTrainingNextStage,
   feedbackTrainingRecords,
   feedbackTrainingSummary,
   isFeedbackTrainingDue,
@@ -32,6 +33,33 @@ function trainingEvent(
 }
 
 describe('feedback training records', () => {
+  it('keeps an Apple Watch signal as a resumable cross-device draft', () => {
+    const signal = trainingEvent('watch-signal-1', 'signal', 'intent', 'captured', {
+      context: 'learning',
+      loopId: 'watch-loop-1',
+      meta: {
+        goal: '手表捕捉 · 卡住了',
+        signalType: 'blocked',
+        training: true,
+        trainingStage: 'signal',
+        watch: true,
+      },
+      note: '概念看懂了但还无法复述',
+    })
+
+    const record = feedbackTrainingRecords([signal])[0]
+    expect(record).toMatchObject({
+      context: 'learning',
+      id: 'watch-loop-1',
+      prediction: '',
+      signal: '概念看懂了但还无法复述',
+      status: 'recording',
+      title: '手表捕捉 · 卡住了',
+    })
+    expect(record.predictionEvent).toBeUndefined()
+    expect(feedbackTrainingNextStage(record)).toBe(1)
+  })
+
   it('rebuilds a complete, linked training record from immutable events', () => {
     const events = [
       trainingEvent('prediction', 'prediction', 'intent', 'predicted', {

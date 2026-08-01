@@ -6,6 +6,7 @@ public enum WorkspaceSection: String, CaseIterable, Identifiable, Sendable {
     case quotes
     case history
     case memory
+    case feedback
     case imports
     case backgrounds
     case bazi
@@ -20,6 +21,7 @@ public enum WorkspaceSection: String, CaseIterable, Identifiable, Sendable {
         case .quotes: return "语录"
         case .history: return "历史"
         case .memory: return "记忆"
+        case .feedback: return "反馈"
         case .imports: return "导入"
         case .backgrounds: return "背景"
         case .bazi: return "八字"
@@ -34,6 +36,7 @@ public enum WorkspaceSection: String, CaseIterable, Identifiable, Sendable {
         case .quotes: return "quote.bubble"
         case .history: return "clock.arrow.circlepath"
         case .memory: return "brain.head.profile"
+        case .feedback: return "scope"
         case .imports: return "square.and.arrow.down"
         case .backgrounds: return "photo.on.rectangle.angled"
         case .bazi: return "calendar"

@@ -64,6 +64,15 @@ extension WorkspaceStore {
             "enabled": .bool(true), "pinned": .bool(true), "weight": .number(1), "clickCount": .number(8),
         ]))
         serviceDescription = "原生验收数据"
+        feedbackState = AppleFeedbackState(.object([
+            "settings": .object(["enabled": .bool(true), "trainingReminders": .bool(true)]),
+            "events": .array([
+                fixtureFeedbackEvent(id: "fixture-prediction", stage: "prediction", phase: "intent", value: "predicted", note: "把任务拆成可独立验证的三步", createdAt: "2026-07-22T09:00:00.000Z", meta: ["goal": .string("验证实现路径"), "confidence": .number(70)]),
+                fixtureFeedbackEvent(id: "fixture-result", stage: "result", phase: "outcome", value: "partial", note: "前两步通过，发布验证仍需补齐", createdAt: "2026-07-22T10:00:00.000Z"),
+                fixtureFeedbackEvent(id: "fixture-calibration", stage: "calibration", phase: "assessment", value: "calibrated", note: "低估了签名环境的差异", createdAt: "2026-07-22T10:05:00.000Z"),
+                fixtureFeedbackEvent(id: "fixture-adjustment", stage: "adjustment", phase: "action", value: "adjusted", note: "下次先验证发布环境", createdAt: "2026-07-22T10:10:00.000Z", meta: ["followUpAt": .string("2026-07-23T10:10:00.000Z")]),
+            ]),
+        ]))
         importSessions = [ImportSession(.object([
             "id": .number(1), "sourceFileName": .string("apple-native.md"), "targetGroupName": .string("默认素材库"),
             "status": .string("completed"), "totalCount": .number(3), "savedCount": .number(3), "failedCount": .number(0),
@@ -92,6 +101,23 @@ private func fixtureMaterial(id: Int, value: String, createdAt: String) -> JSONV
         "title": .string("验收素材 \(id)"), "value": .string(value), "tags": .array([.string("native")]),
         "enabled": .bool(true), "favorite": .bool(id == 1), "pinned": .bool(false), "weight": .number(1),
         "updatedAt": .string(createdAt),
+    ])
+}
+
+private func fixtureFeedbackEvent(
+    id: String,
+    stage: String,
+    phase: String,
+    value: String,
+    note: String,
+    createdAt: String,
+    meta: [String: JSONValue] = [:]
+) -> JSONValue {
+    .object([
+        "id": .string(id), "loopId": .string("fixture-feedback-loop"), "context": .string("work"),
+        "phase": .string(phase), "source": .string("explicit"), "label": .string("反馈训练"),
+        "value": .string(value), "note": .string(note), "createdAt": .string(createdAt),
+        "meta": .object(meta.merging(["training": .bool(true), "trainingStage": .string(stage)]) { current, _ in current }),
     ])
 }
 #endif
