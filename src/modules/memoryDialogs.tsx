@@ -11,6 +11,7 @@ import { materialAssetImageSrc, memoryRatingLabel, memorySourceName } from './ap
 import { LEARNING_CONFIDENCE_DEFINITION, type LearningConfidence } from './feedbackSystem'
 import { MediaResultGrid } from '../resultView'
 import { DialogPortal, NativeButton, NativeTextArea, NativeTextField } from '../ui/native'
+import { runUiAction } from '../ui/asyncAction'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 
@@ -219,7 +220,7 @@ export function MemoryStudyDialog({
                     onChange={(event) => onNoteDraftChange(event.target.value)}
                     disabled={busy}
                   />
-                  <NativeButton className="native-action-button" type="button" onClick={onSaveNote} disabled={busy}>
+                  <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onSaveNote)} disabled={busy}>
                     <Check size={16} />
                     <span>保存备注</span>
                   </NativeButton>

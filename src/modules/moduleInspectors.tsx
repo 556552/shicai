@@ -32,6 +32,7 @@ import {
   type ResultDisplayMode,
 } from '../displayEngine'
 import { NativeButton, NativeInspectorSection, NativeMenu, NativeTextField } from '../ui/native'
+import { runUiAction } from '../ui/asyncAction'
 
 export type DisplayConfigInspectorPanelProps = {
   groupName: string
@@ -133,7 +134,7 @@ export function DisplayConfigInspectorPanel({
         <NativeButton
           className="native-action-button"
           type="button"
-          onClick={onSave}
+          onClick={() => runUiAction(onSave)}
           disabled={!statusOk || busy}
         >
           <Save size={16} />
@@ -828,7 +829,7 @@ export function MaterialsInspector({
             <Layers size={16} />
             <span>{selectedGroupId ? '打开当前库' : '请先创建素材库'}</span>
           </NativeButton>
-          <NativeButton className="native-action-button" type="button" onClick={onRefresh} disabled={busy}>
+          <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onRefresh)} disabled={busy}>
             <RefreshCw size={16} />
             <span>刷新</span>
           </NativeButton>
@@ -910,7 +911,7 @@ export function HistoryInspector({
               <Sparkles size={16} />
               <span>开始生成</span>
             </NativeButton>
-            <NativeButton className="native-action-button" type="button" onClick={onRefresh} disabled={busy}>
+            <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onRefresh)} disabled={busy}>
               <RefreshCw size={16} />
               <span>刷新历史</span>
             </NativeButton>
@@ -934,7 +935,7 @@ export function HistoryInspector({
           <strong>{sortLabel}</strong>
         </div>
         <div className="button-row stretch">
-          <NativeButton className="native-action-button" type="button" onClick={onExportFiltered} disabled={!selectedCount}>
+          <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onExportFiltered)} disabled={!selectedCount}>
             <Download size={16} />
             <span>导出筛选</span>
           </NativeButton>
@@ -950,13 +951,13 @@ export function HistoryInspector({
           <NativeButton
             className="native-action-button"
             type="button"
-            onClick={onLoadMore}
+            onClick={() => runUiAction(onLoadMore)}
             disabled={!hasMore || loadingMore}
           >
             <Plus size={16} />
             <span>{loadingMore ? '加载中' : '加载更多历史'}</span>
           </NativeButton>
-          <NativeButton className="native-action-button" type="button" onClick={onRefresh} disabled={busy}>
+          <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onRefresh)} disabled={busy}>
             <RefreshCw size={16} />
             <span>刷新历史</span>
           </NativeButton>
@@ -1007,11 +1008,11 @@ export function MemoryInspector({
               : '在主区域开启自动加入，或将已有历史批量转为记忆计划。'}
           </p>
           <div className="module-inspector-action-list">
-            <NativeButton className="native-action-button" type="button" onClick={onBackfillMemory} disabled={!statusOk || busy || historyCount === 0}>
+            <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onBackfillMemory)} disabled={!statusOk || busy || historyCount === 0}>
               <History size={16} />
               <span>{historyCount > 0 ? `加入 ${historyCount} 条历史` : '暂无历史可加入'}</span>
             </NativeButton>
-            <NativeButton className="native-action-button" type="button" onClick={onRequestNotificationPermission} disabled={!statusOk || busy}>
+            <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onRequestNotificationPermission)} disabled={!statusOk || busy}>
               <Clock3 size={16} />
               <span>设置复习通知</span>
             </NativeButton>
@@ -1041,11 +1042,11 @@ export function MemoryInspector({
           <strong>{memorySummary?.recallRate ?? 0}%</strong>
         </div>
         <div className="button-row stretch">
-          <NativeButton className="native-action-button" type="button" onClick={onRequestNotificationPermission} disabled={!statusOk || busy}>
+          <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onRequestNotificationPermission)} disabled={!statusOk || busy}>
             <Clock3 size={16} />
             <span>浏览器通知</span>
           </NativeButton>
-          <NativeButton className="native-action-button" type="button" onClick={onBackfillMemory} disabled={!statusOk || busy}>
+          <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onBackfillMemory)} disabled={!statusOk || busy}>
             <History size={16} />
             <span>旧历史加入学习</span>
           </NativeButton>
@@ -1054,11 +1055,11 @@ export function MemoryInspector({
 
       <NativeInspectorSection eyebrow="复习" title="操作">
         <div className="module-inspector-action-list">
-          <NativeButton className="native-action-button" type="button" onClick={onUndoLastReview} disabled={!statusOk || busy}>
+          <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onUndoLastReview)} disabled={!statusOk || busy}>
             <Undo2 size={16} />
             <span>撤销最近反馈</span>
           </NativeButton>
-          <NativeButton className="native-action-button" type="button" onClick={onRefresh} disabled={busy}>
+          <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onRefresh)} disabled={busy}>
             <RefreshCw size={16} />
             <span>刷新记忆</span>
           </NativeButton>

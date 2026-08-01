@@ -7,6 +7,7 @@ import { MediaResultGrid } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
 import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeTable, NativeTextArea } from '../ui/native'
 import { DialogPortal } from '../ui/DialogPortal'
+import { runUiAction } from '../ui/asyncAction'
 import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
 import type { MaterialSectionRandomPanel } from './materialSectionRandomPanel'
@@ -245,7 +246,7 @@ export function MaterialDetailDialog({
                 <strong>素材详情读取失败</strong>
                 <span>{viewer.errorMessage}</span>
               </div>
-              <NativeButton className="native-action-button" type="button" onClick={onRetry}>
+              <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onRetry)}>
                 <RefreshCw size={16} />
                 <span>重试</span>
               </NativeButton>
@@ -419,7 +420,7 @@ function MaterialVersionPanel({
           <strong>版本历史</strong>
           <small>{versions.length ? `${versions.length} 条变更记录` : '暂无变更记录'}</small>
         </div>
-        <NativeButton className="native-action-button" type="button" onClick={onReload} disabled={loading}>
+        <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onReload)} disabled={loading}>
           <RefreshCw size={16} />
           <span>{loading ? '读取中' : '刷新'}</span>
         </NativeButton>
@@ -431,7 +432,7 @@ function MaterialVersionPanel({
             <strong>版本读取失败</strong>
             <span>{errorMessage}</span>
           </div>
-          <NativeButton className="native-action-button" type="button" onClick={onReload}>
+          <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onReload)}>
             <RefreshCw size={16} />
             <span>重试</span>
           </NativeButton>
@@ -470,7 +471,7 @@ function MaterialVersionPanel({
                 <NativeButton
                   className="native-action-button"
                   type="button"
-                  onClick={() => onRestoreVersion(selectedVersion)}
+                  onClick={() => runUiAction(() => onRestoreVersion(selectedVersion))}
                   disabled={Boolean(restoreReason) || restoringVersionId === selectedVersion.id}
                   title={restoreReason || '恢复到这次变更前的内容'}
                 >

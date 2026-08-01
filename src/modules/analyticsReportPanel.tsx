@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NativeButton, NativeSegmentedControl, NativeTextField } from '../ui/native'
+import { runUiAction } from '../ui/asyncAction'
 import { useAnalyticsBackend } from './backendHooks'
 import type { AnalyticsReport, ProductAnalyticsReport, ProductAnalyticsSettings } from './analyticsTypes'
 import { subscribeServerChanges } from '../serverEvents'
@@ -237,7 +238,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
         <NativeButton
           className="native-action-button"
           type="button"
-          onClick={loadReport}
+          onClick={() => runUiAction(loadReport)}
           disabled={!canLoad || busy || loading}
         >
           <RefreshCw size={16} />

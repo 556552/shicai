@@ -26,6 +26,7 @@ import { OpenCapabilitiesPanel } from './openCapabilitiesPanel'
 import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from './openCapabilitiesTypes'
 import { AnalyticsReportPanel } from './analyticsReportPanel'
 import { DialogPortal, NativeButton, NativeSegmentedControl, NativeTextField } from '../ui/native'
+import { runUiAction } from '../ui/asyncAction'
 import type { OperationJournalQuery } from './backendHooks'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { workspaceModuleLabel, type WorkspaceModule } from './workspaceRegistry'
@@ -551,11 +552,11 @@ export function SystemSettingsDialog({
               </div>
 
               <div className="button-row stretch system-settings-actions">
-                <NativeButton className="native-action-button" onClick={onTestDb} disabled={busy}>
+                <NativeButton className="native-action-button" onClick={() => runUiAction(onTestDb)} disabled={busy}>
                   <RefreshCw size={17} />
                   <span>测试</span>
                 </NativeButton>
-                <NativeButton className="native-action-button primary" onClick={onInitializeDb} disabled={busy}>
+                <NativeButton className="native-action-button primary" onClick={() => runUiAction(onInitializeDb)} disabled={busy}>
                   <Database size={17} />
                   <span>保存并初始化</span>
                 </NativeButton>
@@ -579,7 +580,7 @@ export function SystemSettingsDialog({
                     label="主题模式"
                     value={themeMode}
                     options={THEME_SEGMENTED_OPTIONS}
-                    onChange={onThemeModeChange}
+                    onChange={(mode) => runUiAction(() => onThemeModeChange(mode))}
                   />
                 </section>
 

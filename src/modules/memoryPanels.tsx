@@ -33,6 +33,7 @@ import {
   NativeTextField
 } from '../ui/native'
 import { WorkspaceIcon } from './workspaceIdentity'
+import { runUiAction } from '../ui/asyncAction'
 
 function scrollMemoryPageToTop() {
   document.querySelector('.memory-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -151,7 +152,7 @@ export function MemoryDueReviewPanel({
           <span className="eyebrow">今日与逾期</span>
           <strong>{reviews.length} 条待处理</strong>
         </div>
-        <NativeButton className="native-icon-action" title="刷新" type="button" onClick={onRefresh} disabled={busy}>
+        <NativeButton className="native-icon-action" title="刷新" type="button" onClick={() => runUiAction(onRefresh)} disabled={busy}>
           <RefreshCw size={17} />
         </NativeButton>
       </div>
@@ -264,7 +265,7 @@ export function MemoryDueReviewPanel({
             title="当前没有到期复习"
             description="可以刷新数据，或在结果页选择条目加入复习后等待系统安排。"
             action={(
-              <NativeButton className="native-action-button" type="button" onClick={onRefresh} disabled={busy}>
+              <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onRefresh)} disabled={busy}>
                 <RefreshCw size={16} />
                 <span>刷新复习</span>
               </NativeButton>
@@ -582,19 +583,19 @@ export function MemorySettingsPanel({
           <Clock3 size={17} />
           <span>稍后提醒</span>
         </NativeButton>
-        <NativeButton className="native-action-button" onClick={onBackfillMemory} disabled={!statusOk || busy}>
+        <NativeButton className="native-action-button" onClick={() => runUiAction(onBackfillMemory)} disabled={!statusOk || busy}>
           <Clock3 size={17} />
           <span>旧历史加入学习</span>
         </NativeButton>
-        <NativeButton className="native-action-button" onClick={onUndoLastReview} disabled={!statusOk || busy}>
+        <NativeButton className="native-action-button" onClick={() => runUiAction(onUndoLastReview)} disabled={!statusOk || busy}>
           <Undo2 size={17} />
           <span>撤销最近反馈</span>
         </NativeButton>
-        <NativeButton className="native-action-button" onClick={onAdjustWeights} disabled={!statusOk || busy}>
+        <NativeButton className="native-action-button" onClick={() => runUiAction(onAdjustWeights)} disabled={!statusOk || busy}>
           <RotateCcw size={17} />
           <span>重算记忆权重</span>
         </NativeButton>
-        <NativeButton className="native-action-button" onClick={onExportReviews} disabled={!statusOk || busy}>
+        <NativeButton className="native-action-button" onClick={() => runUiAction(onExportReviews)} disabled={!statusOk || busy}>
           <Download size={17} />
           <span>导出复习结果</span>
         </NativeButton>
@@ -631,11 +632,11 @@ export function MemoryLeechPanel({
       </div>
       {reviews.length ? (
         <div className="button-row">
-          <NativeButton className="native-action-button" type="button" onClick={onBatchPostpone} disabled={busy}>
+          <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onBatchPostpone)} disabled={busy}>
             <Clock3 size={16} />
             <span>批量明日再练</span>
           </NativeButton>
-          <NativeButton className="native-action-button" type="button" onClick={onBatchReset} disabled={busy}>
+          <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onBatchReset)} disabled={busy}>
             <RotateCcw size={16} />
             <span>批量重置难记</span>
           </NativeButton>
