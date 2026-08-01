@@ -811,8 +811,28 @@ async function backfillMemoryPlans(conn) {
   return count
 }
 
+const MEMORY_DATA_CACHE_MS = 30_000
+let memoryDataCache = null
+
+function invalidateMemoryDataCache() {
+  memoryDataCache = null
+}
+
 async function loadMemoryData(conn, settings) {
   if (!settings.memoryEnabled) return EMPTY_MEMORY_DATA
+  const cacheKey = JSON.stringify(settings)
+  if (memoryDataCache?.key === cacheKey && memoryDataCache.expiresAt > Date.now()) {
+    return memoryDataCache.value
+  }
+  const value = loadMemoryDataUncached(conn, settings).catch((error) => {
+    if (memoryDataCache?.value === value) memoryDataCache = null
+    throw error
+  })
+  memoryDataCache = { expiresAt: Date.now() + MEMORY_DATA_CACHE_MS, key: cacheKey, value }
+  return value
+}
+
+async function loadMemoryDataUncached(conn, settings) {
   await atomizeLegacyMemoryPlans(conn)
   const limit = normalizeDailyReviewLimit(settings.memoryMaxDailyReviews)
   const notifyTime = normalizeNotifyTime(settings.memoryNotifyTime)
@@ -849,22 +869,43 @@ async function loadMemoryData(conn, settings) {
     pause.params,
   )
 
-  const [[totals]] = await conn.query(`
+  const pausePredicate = pause.sql ? pause.sql.replace(/^AND\s+/, '') : '1 = 1'
+  const [[planTotals]] = await conn.query(`
     SELECT
-      (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL) AS total_plans,
-      (SELECT COUNT(*) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status <> 'superseded') AS total_reviews,
-      (SELECT COUNT(*) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS reviewed_count,
-      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') ${pause.sql}) AS pending_count,
-      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW() ${pause.sql}) AS due_count,
-      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) < CURDATE() ${pause.sql}) AS overdue_count,
-      (SELECT COUNT(DISTINCT r.plan_id) FROM memory_reviews r INNER JOIN memory_plans p ON p.id = r.plan_id INNER JOIN generation_history h ON h.id = r.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND r.status IN ('pending', 'postponed') AND DATE(COALESCE(r.postponed_until, r.due_at)) = CURDATE() ${pause.sql}) AS today_due_count,
-      (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL AND p.lapse_count >= 5) AS leech_count,
-      (SELECT COUNT(*) FROM memory_plans p INNER JOIN generation_history h ON h.id = p.history_id WHERE p.enabled = 1 AND h.deleted_at IS NULL ${pause.sql ? `AND NOT (${pause.sql.replace(/^AND /, '')})` : 'AND 0 = 1'}) AS paused_count,
-      (SELECT COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS recall_rate,
-      (SELECT COALESCE(ROUND(100 * AVG(l.rating = 'again')), 0) FROM memory_review_logs l INNER JOIN generation_history h ON h.id = l.history_id WHERE l.undone = 0 AND h.deleted_at IS NULL) AS forget_rate,
+      COUNT(*) AS total_plans,
+      SUM(p.lapse_count >= 5) AS leech_count,
+      SUM(NOT (${pausePredicate})) AS paused_count
+    FROM memory_plans p
+    INNER JOIN generation_history h ON h.id = p.history_id
+    WHERE p.enabled = 1 AND h.deleted_at IS NULL
+  `, pause.params)
+  const [[reviewTotals]] = await conn.query(`
+    SELECT
+      SUM(r.status <> 'superseded') AS total_reviews,
+      COUNT(DISTINCT CASE WHEN r.status IN ('pending', 'postponed') AND ${pausePredicate} THEN r.plan_id END) AS pending_count,
+      COUNT(DISTINCT CASE WHEN r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW() AND ${pausePredicate} THEN r.plan_id END) AS due_count,
+      COUNT(DISTINCT CASE WHEN r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) < CURDATE() AND ${pausePredicate} THEN r.plan_id END) AS overdue_count,
+      COUNT(DISTINCT CASE WHEN r.status IN ('pending', 'postponed') AND DATE(COALESCE(r.postponed_until, r.due_at)) = CURDATE() AND ${pausePredicate} THEN r.plan_id END) AS today_due_count
+    FROM memory_reviews r
+    INNER JOIN memory_plans p ON p.id = r.plan_id
+    INNER JOIN generation_history h ON h.id = r.history_id
+    WHERE p.enabled = 1 AND h.deleted_at IS NULL
+  `, [...pause.params, ...pause.params, ...pause.params, ...pause.params])
+  const [[logTotals]] = await conn.query(`
+    SELECT
+      COUNT(*) AS reviewed_count,
+      COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) AS recall_rate,
+      COALESCE(ROUND(100 * AVG(l.rating = 'again')), 0) AS forget_rate
+    FROM memory_review_logs l
+    INNER JOIN generation_history h ON h.id = l.history_id
+    WHERE l.undone = 0 AND h.deleted_at IS NULL
+  `)
+  const [[clock]] = await conn.query(`
+    SELECT
       DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS notification_date,
       NOW() >= STR_TO_DATE(CONCAT(CURDATE(), ' ', ?), '%Y-%m-%d %H:%i') AS after_notify_time
-  `, [...pause.params, ...pause.params, ...pause.params, ...pause.params, ...pause.params, notifyTime])
+  `, [notifyTime])
+  const totals = { ...planTotals, ...reviewTotals, ...logTotals, ...clock }
 
   const [dayRows] = await conn.query(`
     SELECT
@@ -1018,6 +1059,7 @@ export {
   backfillMemoryPlans,
   createMemoryPlanForHistory,
   incrementMemoryCounter,
+  invalidateMemoryDataCache,
   loadMemoryCardCandidates,
   loadMemoryData,
   mapMemoryReview,

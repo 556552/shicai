@@ -66,7 +66,8 @@ export const WEB_DOCUMENT_ALLOWED_PORTS = new Set(
 export const MAX_ZIP_RESTORE_ENTRIES = readNumberEnv('MAX_ZIP_RESTORE_ENTRIES', 10000, { integer: true, min: 1, max: 100000 })
 export const MAX_ZIP_ENTRY_BYTES = readNumberEnv('MAX_ZIP_ENTRY_BYTES', MAX_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
 export const MAX_ZIP_MANIFEST_BYTES = readNumberEnv('MAX_ZIP_MANIFEST_BYTES', MAX_JSON_BODY_BYTES, { integer: true, min: 1024 * 1024 })
-export const MAX_APP_QUOTE_ITEMS = readNumberEnv('MAX_APP_QUOTE_ITEMS', 20000, { integer: true, min: 100, max: 1000000 })
+// 首屏只携带语录摘要窗口，完整数据继续通过 load_quote_page 分页读取。
+export const MAX_APP_QUOTE_ITEMS = readNumberEnv('MAX_APP_QUOTE_ITEMS', 500, { integer: true, min: 100, max: 1000000 })
 
 export function normalizePublicOrigin(value) {
   const text = `${value ?? ''}`.trim()
@@ -122,6 +123,9 @@ export const PERFORMANCE_METRICS_ENABLED = !/^(0|false|no)$/i.test(process.env.P
 export const PERFORMANCE_METRICS_RETENTION_DAYS = readNumberEnv('PERFORMANCE_METRICS_RETENTION_DAYS', 14, { integer: true, min: 1, max: 90 })
 export const PERFORMANCE_METRICS_MIN_SAMPLES = readNumberEnv('PERFORMANCE_METRICS_MIN_SAMPLES', 20, { integer: true, min: 1, max: 10000 })
 export const PERFORMANCE_METRICS_POOR_RATE = readNumberEnv('PERFORMANCE_METRICS_POOR_RATE', 0.2, { min: 0.01, max: 1 })
+export const OPERATION_JOURNAL_RETENTION_DAYS = readNumberEnv('OPERATION_JOURNAL_RETENTION_DAYS', 365, { integer: true, min: 30, max: 3650 })
+export const DATA_VERSION_RETENTION_DAYS = readNumberEnv('DATA_VERSION_RETENTION_DAYS', 365, { integer: true, min: 30, max: 3650 })
+export const OPERATION_JOURNAL_JSON_MAX_BYTES = readNumberEnv('OPERATION_JOURNAL_JSON_MAX_BYTES', 256 * 1024, { integer: true, min: 8192, max: 16 * 1024 * 1024 })
 export const PRODUCT_ANALYTICS_MODE = `${process.env.PRODUCT_ANALYTICS_MODE ?? 'local'}`.trim().toLowerCase() === 'disabled'
   ? 'disabled'
   : 'local'

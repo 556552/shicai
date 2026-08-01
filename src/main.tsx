@@ -1,12 +1,8 @@
 import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import './pdfRuntimeCompat'
-import './index.css'
-import App from './App.tsx'
-import { NativeButton } from './ui/native'
-import { trackProductEvent } from './modules/backendHooks'
+import AccessGate from './AccessGate'
+import { NativeButton } from './ui/NativeButton'
 
-const CURRENT_RUNTIME_CACHE = `random-token-studio-${import.meta.env.VITE_APP_BUILD_ID}`
 const isDesktopRuntime = '__TAURI_INTERNALS__' in window
 
 if (isDesktopRuntime) {
@@ -22,22 +18,27 @@ function clearLegacyRuntimeCaches() {
   if (!('caches' in window)) return
   caches.keys()
     .then((keys) => Promise.all(keys
-      .filter((key) => key.startsWith('random-token-studio-'))
-      .filter((key) => key !== CURRENT_RUNTIME_CACHE)
+      .filter((key) => /^random-token-studio-(?!shell-|assets-|runtime-)/.test(key))
       .map((key) => caches.delete(key))))
     .catch((error) => reportRuntimeError('cache-cleanup', error))
+}
+
+function trackClientError(errorKind: string) {
+  void import('./modules/backendHooks')
+    .then(({ trackProductEvent }) => trackProductEvent('client_error', { errorKind }))
+    .catch(() => undefined)
 }
 
 window.addEventListener('error', (event) => {
   if (event instanceof ErrorEvent) {
     reportRuntimeError('window-error', event.error ?? event.message)
-    trackProductEvent('client_error', { errorKind: 'window' })
+    trackClientError('window')
   }
 })
 
 window.addEventListener('unhandledrejection', (event) => {
   reportRuntimeError('unhandled-rejection', event.reason)
-  trackProductEvent('client_error', { errorKind: 'unhandled_rejection' })
+  trackClientError('unhandled_rejection')
 })
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -49,7 +50,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Application render error', error, info)
-    trackProductEvent('client_error', { errorKind: 'render' })
+    trackClientError('render')
   }
 
   render() {
@@ -61,12 +62,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
           <span>
             当前操作没有继续渲染成功，请刷新页面后重试。若问题重复出现，请带上最近操作路径排查。
           </span>
-          <NativeButton
-            className="native-action-button primary"
-            type="button"
-            onClick={
-              () => window.location.reload()}
-          >
+          <NativeButton className="app-error-button" type="button" onClick={() => window.location.reload()}>
             刷新页面
           </NativeButton>
         </section>
@@ -79,6 +75,14 @@ const rootElement = document.getElementById('root')
 if (!rootElement) throw new Error('应用根节点不存在')
 
 clearLegacyRuntimeCaches()
+
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault()
+  const reloadKey = `random-token-studio-preload-reload:${import.meta.env.VITE_APP_BUILD_ID}`
+  if (window.sessionStorage.getItem(reloadKey)) return
+  window.sessionStorage.setItem(reloadKey, '1')
+  window.location.reload()
+})
 
 const performanceReportUrl = import.meta.env.VITE_PERFORMANCE_REPORT_URL?.trim()
 if (import.meta.env.DEV || performanceReportUrl) {
@@ -96,7 +100,7 @@ if (import.meta.env.DEV || performanceReportUrl) {
 createRoot(rootElement).render(
   <StrictMode>
     <AppErrorBoundary>
-      <App />
+      <AccessGate desktop={isDesktopRuntime} />
     </AppErrorBoundary>
   </StrictMode>,
 )

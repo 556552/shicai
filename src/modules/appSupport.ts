@@ -63,6 +63,7 @@ import { MAX_COMPLEX_IMAGE_BATCH_ITEMS } from './importTaskSupport'
 import type { DisplayConfigFeedback } from './displayConfigSupport'
 import { normalizeNestedMarkdownFences } from '../markdownUtils'
 import type { MaterialRelationType } from './materialRelations'
+import { runImportImageWorker } from './importImageWorkerPool'
 
 export type {
   DisplayConfigFeedback,
@@ -1617,7 +1618,7 @@ export function materialRandomCandidates(items: MaterialItem[], groups?: Array<P
     value: safeText(item.value),
     weight: item.weight,
     enabled: item.enabled,
-    uniqueKey: safeText(item.contentHash) || `${safeText(item.itemType)}:${safeText(item.value)}`,
+    uniqueKey: safeText(item.contentHash) || `${item.groupId}:id:${item.id}`,
     tags: materialTags(item),
     itemType: item.itemType,
     customFields,
@@ -1857,46 +1858,22 @@ export function canvasHasTransparency(canvas: HTMLCanvasElement) {
 }
 
 export async function optimizeImageWithWorker(file: File) {
-  if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
-    return null
-  }
   try {
-    const worker = new Worker(new URL('../importWorker.ts', import.meta.url), { type: 'module' })
-    const result = await new Promise<{ blob: Blob; fileName: string; mimeType: string }>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        worker.terminate()
-        reject(new Error('图片压缩超时'))
-      }, 45_000)
-      worker.onmessage = (event: MessageEvent<{ type: string; blob?: Blob; fileName?: string; mimeType?: string; message?: string }>) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        if (event.data.type === 'error') {
-          reject(new Error(event.data.message || '图片压缩失败'))
-          return
-        }
-        if (event.data.type !== 'optimizedImage' || !event.data.blob) {
-          reject(new Error('图片压缩返回异常'))
-          return
-        }
-        resolve({
-          blob: event.data.blob,
-          fileName: event.data.fileName ?? file.name,
-          mimeType: event.data.mimeType ?? event.data.blob.type,
-        })
-      }
-      worker.onerror = (event) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        reject(event.error instanceof Error ? event.error : new Error(event.message || '图片压缩失败'))
-      }
-      worker.postMessage({
-        type: 'optimizeImage',
-        file,
-        maxDimension: IMAGE_OPTIMIZE_MAX_DIMENSION,
-        minBytes: IMAGE_OPTIMIZE_MIN_BYTES,
-        quality: IMAGE_OPTIMIZE_QUALITY,
-      })
-    })
+    const response = await runImportImageWorker({
+      type: 'optimizeImage',
+      file,
+      maxDimension: IMAGE_OPTIMIZE_MAX_DIMENSION,
+      minBytes: IMAGE_OPTIMIZE_MIN_BYTES,
+      quality: IMAGE_OPTIMIZE_QUALITY,
+    }, 45_000)
+    if (!response || response.type !== 'optimizedImage' || !(response.blob instanceof Blob)) {
+      throw new Error('图片压缩返回异常')
+    }
+    const result = {
+      blob: response.blob,
+      fileName: typeof response.fileName === 'string' ? response.fileName : file.name,
+      mimeType: typeof response.mimeType === 'string' ? response.mimeType : response.blob.type,
+    }
     return {
       fileName: result.fileName,
       mimeType: result.mimeType,
@@ -2087,33 +2064,15 @@ export function importClientItemId(index: number) {
 }
 
 export async function enrichImportItemsWithWorker<T extends Record<string, unknown>>(drafts: ComplexSaveDraft[], items: T[]) {
-  if (typeof Worker === 'undefined' || !globalThis.crypto?.subtle) return items
+  if (!globalThis.crypto?.subtle) return items
   try {
-    const worker = new Worker(new URL('../importWorker.ts', import.meta.url), { type: 'module' })
     const imageCount = drafts.reduce((sum, draft) => sum + draft.images.length, 0)
-    const result = await new Promise<Array<{ contentHash: string; originalSize: number }>>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        worker.terminate()
-        reject(new Error('导入分析超时'))
-      }, Math.max(30_000, imageCount * 3_000))
-      worker.onmessage = (event: MessageEvent<{ type: string; items: Array<{ contentHash: string; originalSize: number }> }>) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        resolve(event.data.items)
-      }
-      worker.onerror = (event) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        reject(event.error instanceof Error ? event.error : new Error(event.message || '导入分析失败'))
-      }
-      worker.postMessage({
-        type: 'analyzeDrafts',
-        drafts: drafts.map((draft) => ({
-          text: draft.text,
-          images: draft.images,
-        })),
-      })
-    })
+    const response = await runImportImageWorker({
+      type: 'analyzeDrafts',
+      drafts: drafts.map((draft) => ({ text: draft.text, images: draft.images })),
+    }, Math.max(30_000, imageCount * 3_000))
+    if (!response || response.type !== 'analyzedDrafts' || !Array.isArray(response.items)) return items
+    const result = response.items as Array<{ contentHash: string; originalSize: number }>
     return items.map((item, index) => ({
       ...item,
       contentHash: result[index]?.contentHash ?? item.contentHash,

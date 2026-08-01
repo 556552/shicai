@@ -550,7 +550,9 @@ async function loadMaterialSearchRows(conn, parsed, limit, withText, historyLike
         "COALESCE(mi.note, '')",
         'mg.name',
       ],
-      conn.driver === 'sqlite' ? null : 'title, value, tags_json, note',
+      conn.driver === 'sqlite'
+        ? { table: 'material_items_fts', rowId: 'mi.id' }
+        : 'title, value, tags_json, note',
       parsed.terms,
       historyLikePattern,
     )
@@ -591,7 +593,9 @@ async function loadQuoteSearchRows(conn, parsed, limit, withText, historyLikePat
   const textCondition = withText
     ? globalSearchTextCondition(
       ['qi.value', "COALESCE(qi.tags_json, '')", 'qg.name'],
-      conn.driver === 'sqlite' ? null : 'value, tags_json',
+      conn.driver === 'sqlite'
+        ? { table: 'quote_items_fts', rowId: 'qi.id' }
+        : 'value, tags_json',
       parsed.terms,
       historyLikePattern,
     )
@@ -632,7 +636,9 @@ async function loadHistorySearchRows(conn, parsed, limit, withText, historyLikeP
         'h.result',
         "COALESCE(h.rule_snapshot, '')",
       ],
-      conn.driver === 'sqlite' ? null : 'result_name, source_label, result, rule_snapshot',
+      conn.driver === 'sqlite'
+        ? { table: 'generation_history_fts', rowId: 'h.id' }
+        : 'result_name, source_label, result, rule_snapshot',
       parsed.terms,
       historyLikePattern,
     )
@@ -912,19 +918,35 @@ function addGlobalSearchTagFilters(conditions, params, column, parsed, historyLi
 
 function globalSearchTextCondition(columns, fulltextColumns, terms, historyLikePattern) {
   if (!terms.length) return null
+  if (fulltextColumns && typeof fulltextColumns === 'object') {
+    const query = terms.map(globalSearchFtsToken).filter(Boolean).join(' AND ')
+    if (query) {
+      return {
+        sql: `${fulltextColumns.rowId} IN (SELECT rowid FROM ${fulltextColumns.table} WHERE ${fulltextColumns.table} MATCH ?)`,
+        params: [query],
+      }
+    }
+    fulltextColumns = null
+  }
   const params = []
   const clauses = terms.map((term) => {
     const keyword = historyLikePattern(term)
-    const pieces = columns.map((column) => `LOWER(${column}) LIKE ? ESCAPE '\\\\'`)
-    params.push(...columns.map(() => keyword))
     const booleanQuery = fulltextColumns ? globalSearchBooleanQuery(term) : ''
     if (booleanQuery) {
-      pieces.push(`MATCH(${fulltextColumns}) AGAINST (? IN BOOLEAN MODE)`)
       params.push(booleanQuery)
+      return `MATCH(${fulltextColumns}) AGAINST (? IN BOOLEAN MODE)`
     }
+    const pieces = columns.map((column) => `LOWER(${column}) LIKE ? ESCAPE '\\\\'`)
+    params.push(...columns.map(() => keyword))
     return `(${pieces.join(' OR ')})`
   })
   return { sql: `(${clauses.join(' AND ')})`, params }
+}
+
+function globalSearchFtsToken(term) {
+  const value = normalizeGlobalSearchToken(term).replace(/["*:^(){}\u005b\u005d]+/g, ' ').trim()
+  if ([...value].length < 3) return ''
+  return `"${value.replaceAll('"', '""')}"`
 }
 
 function globalSearchBooleanQuery(term) {

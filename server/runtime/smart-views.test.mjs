@@ -96,7 +96,7 @@ test('executes the same dynamic collection query on SQLite with live activity da
     await conn.query(`CREATE TABLE material_items (
       id INTEGER PRIMARY KEY, revision INTEGER, group_id INTEGER, item_type TEXT, title TEXT, value TEXT,
       tags_json TEXT, enabled INTEGER, weight REAL, content_hash TEXT, note TEXT, favorite INTEGER,
-      pinned INTEGER, source_meta_json TEXT, import_session_id INTEGER, created_at TEXT, updated_at TEXT, deleted_at TEXT
+      pinned INTEGER, source_meta_json TEXT, custom_fields_json TEXT, import_session_id INTEGER, created_at TEXT, updated_at TEXT, deleted_at TEXT
     )`)
     await conn.query('CREATE TABLE random_item_stats (item_id INTEGER PRIMARY KEY, hit_count INTEGER, miss_rounds INTEGER, last_hit_at TEXT, last_hit_history_id INTEGER)')
     await conn.query('CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT)')
@@ -167,14 +167,8 @@ test('executes the same dynamic collection query on SQLite with live activity da
       (6, 1, 1, 'text', '素材 6', '6', '[]', 1, 1, 0, 0, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL),
       (7, 1, 1, 'text', '素材 7', '7', '[]', 1, 1, 0, 0, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL),
       (8, 1, 1, 'text', '素材 8', '8', '[]', 1, 1, 0, 0, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL)`)
-    const originalRandom = Math.random
-    Math.random = () => 0.5
-    try {
-      const sampled = await loadSmartViewItems(conn, { conditions: [] }, { limit: 3, randomCandidate: true })
-      assert.deepEqual(sampled.map((item) => item.id), [5, 6, 7])
-    } finally {
-      Math.random = originalRandom
-    }
+    const sampled = await loadSmartViewItems(conn, { conditions: [] }, { limit: 3, randomCandidate: true })
+    assert.deepEqual(sampled.map((item) => item.id), [1, 2, 3, 4, 5, 6, 7, 8])
   } finally {
     await conn.end()
     await rm(directory, { recursive: true, force: true })

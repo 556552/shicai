@@ -24,3 +24,25 @@ test('browser MySQL search keeps fulltext indexes while SQLite uses its portable
   assert.match(source, /MATCH\(value, tags_json\) AGAINST/)
   assert.match(source, /MATCH\(result_name, source_label, result, rule_snapshot\) AGAINST/)
 })
+
+test('SQLite search routes large text entities through FTS5 row ids', async () => {
+  const statements = []
+  const connection = {
+    driver: 'sqlite',
+    async query(sql) {
+      statements.push(sql)
+      return [[], []]
+    },
+  }
+  const repository = createAccessRepository({
+    historyLikePattern,
+    withConfiguredConn: (handler) => handler(connection),
+  })
+
+  await repository.global_search({ query: '全文搜索 关键词', limit: 8 })
+
+  const source = statements.join('\n')
+  assert.match(source, /material_items_fts MATCH \?/)
+  assert.match(source, /quote_items_fts MATCH \?/)
+  assert.match(source, /generation_history_fts MATCH \?/)
+})

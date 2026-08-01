@@ -6,6 +6,7 @@ export function createRandomRepository(ctx) {
     clearRandomStatsRows,
     generateRandomSelection,
     loadItems,
+    loadItemsByIds,
     loadItemsForGroups,
     loadRandomItemStats,
     loadRandomStatsRows,
@@ -29,21 +30,18 @@ export function createRandomRepository(ctx) {
         const requestedSource = await resolveRequestedSource(conn, payload)
         const requestedGroupIds = requestedSource.groupIds
         const requestedGroupId = requestedSource.groupId
-        const candidateLimit = randomCandidateLimit(rule)
         let items
         let resolvedGroupId = null
         if (requestedSource.smartViewId) {
           const smartViewRow = await loadSmartViewRow(conn, requestedSource.smartViewId)
           if (!smartViewRow) throw new Error('智能集合不存在或已被删除')
           items = await loadSmartViewItems(conn, mapSmartView(smartViewRow).rule, {
-            limit: candidateLimit,
             randomCandidate: true,
-            seed: rule.seed,
           })
           requestedGroupIds.push(...new Set(items.map((item) => item.groupId)))
         } else if (requestedSource.multi) {
           items = requestedGroupIds.length
-            ? await loadItemsForGroups(conn, requestedGroupIds, { limit: candidateLimit, randomCandidate: true, seed: rule.seed })
+            ? await loadItemsForGroups(conn, requestedGroupIds, { randomCandidate: true })
             : []
         } else {
           const settings = await loadSettings(conn)
@@ -51,7 +49,7 @@ export function createRandomRepository(ctx) {
             ? requestedGroupId
             : settings.defaultGroupId
           resolvedGroupId = groupId
-          items = await loadItems(conn, groupId, { limit: candidateLimit, randomCandidate: true, seed: rule.seed })
+          items = await loadItems(conn, groupId, { randomCandidate: true })
         }
         const previous = normalizeRandomPreviousPayload(payload.previous)
         const recentItemIds = await loadRecentHistoryItemIds(conn, {
@@ -78,7 +76,16 @@ export function createRandomRepository(ctx) {
           }
         }
         const result = generateRandomSelection(rule, materialRandomCandidates(items, schemas), previous)
-        return payload.compact ? compactRandomSelectionResult(result) : result
+        if (payload.compact) return compactRandomSelectionResult(result)
+        const selectedItems = await loadItemsByIds(conn, result.itemIds)
+        const selectedById = new Map(selectedItems.map((item) => [Number(item.id), item]))
+        return {
+          ...result,
+          selections: result.selections.map((selection) => ({
+            ...selection,
+            item: selectedById.get(Number(selection.id)) ?? selection.item,
+          })),
+        }
       })
     },
 
@@ -176,12 +183,6 @@ function normalizedGroupIds(value) {
   return Array.isArray(value)
     ? [...new Set(value.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
     : []
-}
-
-function randomCandidateLimit(rule) {
-  const count = Math.max(1, Math.floor(Number(rule?.count) || 1))
-  const fairnessMultiplier = rule?.fairness?.enabled ? 20 : 8
-  return Math.max(5_000, Math.min(200_000, count * fairnessMultiplier))
 }
 
 async function loadRecentHistoryItemIds(conn, { groupId, groupIds, limit, candidateIds }) {

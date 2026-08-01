@@ -10,13 +10,18 @@ export type RandomSource = () => number
 
 const DEFAULT_TEMPLATE = '{序号}. {内容}'
 const MAX_WEIGHTED_VALUE = 1_000_000
+const RANDOM_BUFFER_SIZE = 1024
+const randomBuffer = new Uint32Array(RANDOM_BUFFER_SIZE)
+let randomBufferIndex = RANDOM_BUFFER_SIZE
 
 export function randomFloat() {
   try {
     if (globalThis.crypto?.getRandomValues) {
-      const array = new Uint32Array(1)
-      globalThis.crypto.getRandomValues(array)
-      return array[0] / 0x100000000
+      if (randomBufferIndex >= randomBuffer.length) {
+        globalThis.crypto.getRandomValues(randomBuffer)
+        randomBufferIndex = 0
+      }
+      return randomBuffer[randomBufferIndex++] / 0x100000000
     }
   } catch {
     return Math.random()

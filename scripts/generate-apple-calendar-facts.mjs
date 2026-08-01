@@ -7,6 +7,7 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const resourceDirectory = path.join(projectRoot, 'apple-client', 'Sources', 'ShicaiAppleUI', 'Resources')
 const testResourceDirectory = path.join(projectRoot, 'apple-client', 'Tests', 'ShicaiAppleUITests', 'Resources')
 const factsPath = path.join(resourceDirectory, 'calendar-facts-v1.json')
+const webFactsPath = path.join(projectRoot, 'src', 'calendar', 'calendar-facts-v1.json')
 const fixtureSourcePath = path.join(projectRoot, 'fixtures', 'calendar', 'fixed-pillars.json')
 const fixtureTargetPath = path.join(testResourceDirectory, 'fixed-pillars.json')
 const jieNames = ['小寒', '立春', '惊蛰', '清明', '立夏', '芒种', '小暑', '立秋', '白露', '寒露', '立冬', '大雪']
@@ -42,10 +43,12 @@ const fixtureSource = await readFile(fixtureSourcePath, 'utf8')
 
 if (process.argv.includes('--check')) {
   await assertCurrent(factsPath, factsSource)
+  await assertCurrent(webFactsPath, factsSource)
   await assertCurrent(fixtureTargetPath, fixtureSource)
 } else {
   await Promise.all([
     writeGenerated(factsPath, factsSource),
+    writeGenerated(webFactsPath, factsSource),
     writeGenerated(fixtureTargetPath, fixtureSource),
   ])
 }

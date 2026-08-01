@@ -65,7 +65,11 @@ export function civilToInstants(
   validateCivilTime(time)
   if (!facts.hasTimeZone(zoneId)) throw calendarError('UNKNOWN_TIME_ZONE', `未知时区：${zoneId}`, { zoneId })
   const naive = naiveCivilToEpochNanoseconds(date, time)
-  const offsets = facts.getTimezoneOffsetCandidates(zoneId)
+  const candidateRange = {
+    start: naive - 370n * 24n * 3600n * NS_PER_SECOND,
+    end: naive + 370n * 24n * 3600n * NS_PER_SECOND,
+  }
+  const offsets = facts.getTimezoneOffsetCandidates(zoneId, candidateRange)
   if (!offsets.length || offsets.some((offset) => !Number.isInteger(offset))) {
     throw calendarError('DATA_PACK_INVALID', `时区 ${zoneId} 的候选偏移量无效。`, { zoneId }, false)
   }
@@ -85,7 +89,12 @@ function transitionInstantsEndingAt(
   zoneId: string,
   facts: CalendarFactProvider,
 ) {
-  return facts.getTimezoneTransitions(zoneId).flatMap((transition) => {
+  const naive = naiveCivilToEpochNanoseconds(date, time)
+  const searchRange = {
+    start: naive - 2n * 24n * 3600n * NS_PER_SECOND,
+    end: naive + 2n * 24n * 3600n * NS_PER_SECOND,
+  }
+  return facts.getTimezoneTransitions(zoneId, searchRange).flatMap((transition) => {
     if (typeof transition.instant !== 'bigint' ||
       !Number.isInteger(transition.offsetBeforeSeconds) ||
       !Number.isInteger(transition.offsetAfterSeconds)) {

@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { acceptedEncodingQuality, compressedFileVariant } from './http.mjs'
+
+test('content encoding negotiation respects explicit and wildcard quality values', () => {
+  assert.equal(acceptedEncodingQuality('gzip, br;q=0.8', 'gzip'), 1)
+  assert.equal(acceptedEncodingQuality('gzip;q=0, *;q=0.5', 'gzip'), 0)
+  assert.equal(acceptedEncodingQuality('gzip;q=0.4, *;q=0.7', 'br'), 0.7)
+  assert.equal(acceptedEncodingQuality('', 'br'), 0)
+})
+
+test('precompressed static assets select the highest accepted quality', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'random-token-http-'))
+  const filePath = path.join(directory, 'asset.js')
+  try {
+    await Promise.all([writeFile(filePath, ''), writeFile(`${filePath}.br`, ''), writeFile(`${filePath}.gz`, '')])
+    const selected = await compressedFileVariant({ headers: { 'accept-encoding': 'br;q=0.4, gzip;q=0.9' } }, filePath)
+    assert.deepEqual(selected, { encoding: 'gzip', filePath: `${filePath}.gz` })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('static serving never substitutes a different hashed build asset', async () => {
+  const source = await readFile(new URL('./http.mjs', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /resolveHashedAssetFallback|readdir\(assetsDir/)
+  assert.match(source, /x-app-build-mismatch/)
+})

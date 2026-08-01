@@ -12,9 +12,8 @@ export function createTagsRepository(ctx) {
     actorLabel,
     appData,
     normalizeTags,
-    rebuildTagIndex,
     sourceDeviceLabel,
-    syncItemTags,
+    syncItemTagsBatch,
     withConfiguredConn,
     writeDataVersion,
     writeOperationJournal,
@@ -39,7 +38,6 @@ export function createTagsRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
-          await rebuildTagIndex(conn)
           await assertTagExists(conn, name)
           if (await tagExists(conn, newName)) throw new Error(`标签已存在：#${newName}`)
           const affectedItems = await loadAffectedTagItems(conn, [name], normalizeTags)
@@ -75,7 +73,6 @@ export function createTagsRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
-          await rebuildTagIndex(conn)
           await assertTagExists(conn, sourceName)
           await conn.execute(
             `INSERT IGNORE INTO tags (name, color, group_name)
@@ -113,7 +110,6 @@ export function createTagsRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
-          await rebuildTagIndex(conn)
           await assertTagExists(conn, name)
           const affectedItems = await loadAffectedTagItems(conn, [name], normalizeTags)
           const changedItemCount = await rewriteAffectedItems(conn, affectedItems, (tags) =>
@@ -315,7 +311,7 @@ export function createTagsRepository(ctx) {
         await conn.beginTransaction()
         try {
           const rules = (await loadAutoTagRules(conn)).filter((rule) => rule.enabled && rule.targetTags.length)
-          const result = await applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags)
+          const result = await applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTagsBatch)
           await writeOperationJournal(conn, {
             action: 'apply_auto_tag_rules',
             targetType: 'tag',
@@ -340,6 +336,7 @@ export function createTagsRepository(ctx) {
 
   async function rewriteAffectedItems(conn, affectedItems, transformTags) {
     let changedItemCount = 0
+    const assignments = []
     for (const item of affectedItems) {
       const nextTags = transformTags(item.tags)
       const table = item.targetType === 'quote' ? 'quote_items' : 'material_items'
@@ -347,9 +344,10 @@ export function createTagsRepository(ctx) {
         JSON.stringify(nextTags),
         item.itemId,
       ])
-      await syncItemTags(conn, item.targetType, item.itemId, nextTags)
+      assignments.push({ targetType: item.targetType, itemId: item.itemId, tags: nextTags })
       changedItemCount += 1
     }
+    await syncItemTagsBatch(conn, assignments)
     return changedItemCount
   }
 }
@@ -423,9 +421,10 @@ async function loadAutoTagRules(conn) {
   return rows.map(autoTagRuleRow)
 }
 
-async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags) {
+async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTagsBatch) {
   let changedItemCount = 0
   let addedTagCount = 0
+  const assignments = []
   const targets = [
     {
       targetType: 'material',
@@ -465,11 +464,13 @@ async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags
         `UPDATE ${table} SET tags_json = ?, revision = revision + 1 WHERE id = ?`,
         [JSON.stringify(nextTags), row.id],
       )
-      await syncItemTags(conn, target.targetType, Number(row.id), nextTags)
+      assignments.push({ targetType: target.targetType, itemId: Number(row.id), tags: nextTags })
       changedItemCount += 1
       addedTagCount += nextTags.length - currentTags.length
     }
   }
+
+  await syncItemTagsBatch(conn, assignments)
 
   return { changedItemCount, addedTagCount, ruleCount: rules.length }
 }

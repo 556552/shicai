@@ -317,7 +317,7 @@ async function mockApp(page: Page, options: { failFirstDetail?: boolean; itemCou
       body: JSON.stringify({
         itemIds: Array.from({ length: count }, (_, index) => candidates[index % candidates.length]?.id),
         meta: {
-          algorithm: 'weighted-v3',
+          algorithm: 'weighted-v4',
           generatedAt: new Date().toISOString(),
           engine: 'server',
           rng: payload.rule?.seed ? 'seeded' : 'crypto',

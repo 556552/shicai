@@ -9,7 +9,7 @@ import {
 } from './random'
 import { customFieldValueMatches, normalizeCustomFieldFilters, type CustomFieldFilter, type CustomFieldValue } from './customFields'
 
-export const RANDOM_ENGINE_VERSION = 'weighted-v3'
+export const RANDOM_ENGINE_VERSION = 'weighted-v4'
 const MAX_RANDOM_SELECTION_COUNT = 10_000
 const MAX_RANDOM_WEIGHT = 1_000_000
 const MAX_RANDOM_POOL_SNAPSHOT = 10_000
@@ -350,7 +350,8 @@ function prepareRandomPool<T>(
       const value = candidateText(candidate.value)
       const baseWeight = baseCandidateWeight(candidate, normalizedRule, groupTotals)
       const groupRatio = groupRatioFor(normalizedRule, candidate.groupId)
-      const uniqueKey = candidateText(candidate.uniqueKey).trim() || `${candidateText(candidate.groupId) || 'none'}:${value}`
+      const uniqueKey = candidateText(candidate.uniqueKey).trim() ||
+        `${candidateText(candidate.groupId) || 'none'}:id:${candidateText(candidate.id)}`
       const fairnessMultiplier = fairnessMultiplierFor(
         candidate,
         uniqueKey,
@@ -519,10 +520,23 @@ function pickWithRepeat<T>(pool: PreparedCandidate<T>[], count: number, random: 
 function stableCandidateSort<T>(left: PreparedCandidate<T>, right: PreparedCandidate<T>) {
   return (
     (safeNumber(left.groupId) ?? 0) - (safeNumber(right.groupId) ?? 0) ||
-    left.uniqueKey.localeCompare(right.uniqueKey) ||
-    candidateText(left.id).localeCompare(candidateText(right.id)) ||
+    compareCodePoints(left.uniqueKey, right.uniqueKey) ||
+    compareCodePoints(candidateText(left.id), candidateText(right.id)) ||
     left.order - right.order
   )
+}
+
+function compareCodePoints(left: string, right: string) {
+  let leftIndex = 0
+  let rightIndex = 0
+  while (leftIndex < left.length && rightIndex < right.length) {
+    const leftPoint = left.codePointAt(leftIndex) ?? 0
+    const rightPoint = right.codePointAt(rightIndex) ?? 0
+    if (leftPoint !== rightPoint) return leftPoint - rightPoint
+    leftIndex += leftPoint > 0xffff ? 2 : 1
+    rightIndex += rightPoint > 0xffff ? 2 : 1
+  }
+  return (left.length - leftIndex) - (right.length - rightIndex)
 }
 
 function fingerprintPool<T>(pool: PreparedCandidate<T>[]) {

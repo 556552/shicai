@@ -71,6 +71,7 @@ export function createMaterialsRepository(ctx) {
     softDeleteRows,
     sourceDeviceLabel,
     syncItemTags,
+    syncItemTagsBatch,
     syncMaterialGroupTags,
     undoOperation,
     uniquePositiveIds,
@@ -1182,7 +1183,11 @@ export function createMaterialsRepository(ctx) {
             "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL AND (content_hash IS NULL OR content_hash = '')",
             [groupId],
           )
-          await syncMaterialGroupTags(conn, groupId)
+          await syncItemTagsBatch(conn, insertedIds.map((itemId, index) => ({
+            targetType: 'material',
+            itemId,
+            tags: extractTags(values[index]),
+          })))
           await writeOperationJournal(conn, {
             action: 'add_items',
             targetType: 'material_item',

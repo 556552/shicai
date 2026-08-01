@@ -44,8 +44,7 @@ export function createImportsRepository(ctx) {
     stat,
     stagedAssetToMaterialImage,
     writeImportStagingFile,
-    syncItemTags,
-    syncMaterialGroupTags,
+    syncItemTagsBatch,
     withConfiguredConn,
     writeImportAudit,
     writeOperationJournal,
@@ -744,7 +743,6 @@ export function createImportsRepository(ctx) {
         if (!rows.length) {
           return {
             message: '没有需要继续保存的导入项',
-            data: await appData(defaultGroupId),
             savedItems: [],
             skippedItems: [],
             failedItems: [],
@@ -779,7 +777,7 @@ export function createImportsRepository(ctx) {
         const savedItems = []
         const skippedItems = []
         const failedItems = []
-        const touchedGroups = new Set()
+        const pendingTagAssignments = []
         const writtenPaths = []
         let committed = false
         try {
@@ -913,16 +911,17 @@ export function createImportsRepository(ctx) {
                 )
                 itemWrittenPaths.push(...savedAssetPaths)
                 writtenPaths.push(...savedAssetPaths)
-                await syncItemTags(conn, 'material', itemId, tags)
               }
               await conn.execute(
                 "UPDATE import_items SET status = 'saved', material_item_id = ?, target_group_id = ?, error_message = NULL WHERE id = ?",
                 [itemId, targetGroupId, item.id],
               )
+              if (createdMaterialItem) {
+                pendingTagAssignments.push({ targetType: 'material', itemId, tags })
+              }
               // 中文注释：只有素材和附件全部保存成功后才写入本轮去重集合，避免失败项污染后续导入判断。
               seen.add(contentHash)
               seenByGroup.set(targetGroupId, seen)
-              touchedGroups.add(targetGroupId)
               savedItems.push({ clientItemId: item.clientItemId, materialItemId: itemId, status: 'saved', targetGroupId })
             } catch (error) {
               const message = errorMessage(error)
@@ -940,6 +939,7 @@ export function createImportsRepository(ctx) {
             }
           }
 
+          await syncItemTagsBatch(conn, pendingTagAssignments)
           const [countRows] = await conn.execute(
             `SELECT
                SUM(status = 'saved') AS saved_count,
@@ -1014,7 +1014,6 @@ export function createImportsRepository(ctx) {
               after: { itemIds: savedItems.map((item) => item.materialItemId).filter(Boolean) },
             })
           }
-          for (const groupId of touchedGroups) await syncMaterialGroupTags(conn, groupId)
           await conn.commit()
           committed = true
           if (savedItems.length) await Promise.resolve().then(() => clearMediaRuntimeCaches('material')).catch((error) => console.warn(`[import-session] 素材缓存清理失败：${errorMessage(error)}`))
@@ -1023,7 +1022,6 @@ export function createImportsRepository(ctx) {
             message: failedItems.length
               ? `已保存 ${savedItems.length} 条，跳过 ${skippedItems.length} 条，失败 ${failedItems.length} 条`
               : `已保存 ${savedItems.length} 条，跳过 ${skippedItems.length} 条`,
-            data: await appData(defaultGroupId),
             savedItems,
             skippedItems,
             failedItems,

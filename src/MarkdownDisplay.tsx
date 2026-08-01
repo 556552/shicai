@@ -1,5 +1,5 @@
 import { Code2, Minimize2, Minus, Network, Plus, Scan, StretchHorizontal } from 'lucide-react'
-import { Children, isValidElement, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Children, isValidElement, memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
@@ -13,6 +13,7 @@ import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
 import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters, normalizeNestedMarkdownFences } from './markdownUtils'
+import { segmentMarkdownSource } from './markdownSegmentation'
 import { useDialogA11y } from './modules/dialogA11y'
 import { DialogPortal } from './ui/DialogPortal'
 import { NativeButton } from './ui/NativeButton'
@@ -91,17 +92,20 @@ const MARKDOWN_SANITIZE_SCHEMA = {
 }
 
 let mermaidRenderQueue = Promise.resolve()
+let initializedMermaidTheme: MermaidTheme | null = null
+const mermaidThemeVariableCache = new Map<MermaidTheme, ReturnType<typeof readMermaidThemeVariables>>()
 
-export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
+export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
+  const deferredSource = useDeferredValue(source)
   const markdownConfig = useMemo(() => normalizeMarkdownConfig(config), [config])
   const markdownSource = useMemo(
     () => {
-      const normalizedSource = normalizeNestedMarkdownFences(source)
+      const normalizedSource = normalizeNestedMarkdownFences(deferredSource)
       return normalizeMathDelimiters(markdownConfig.renderMermaid && isStandaloneMermaidSource(normalizedSource)
         ? `\`\`\`mermaid\n${normalizedSource.trim()}\n\`\`\``
         : normalizedSource)
     },
-    [markdownConfig.renderMermaid, source],
+    [deferredSource, markdownConfig.renderMermaid],
   )
   const components = useMemo<Components>(() => ({
     a({ href, children }) {
@@ -160,29 +164,73 @@ export function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
       return <pre>{children}</pre>
     },
   }), [markdownConfig.highlightCode, markdownConfig.maxHighlightChars, markdownConfig.renderMermaid, markdownConfig.showCodeHeader, markdownConfig.showLineNumbers])
+  const segments = useMemo(() => segmentMarkdownSource(markdownSource), [markdownSource])
+  const [renderProgress, setRenderProgress] = useState(() => ({ source: markdownSource, count: 1 }))
+  const visibleSegmentCount = renderProgress.source === markdownSource ? renderProgress.count : 1
+
+  useEffect(() => {
+    if (segments.length <= 1) return
+    let cancelled = false
+    let idleId: number | null = null
+    let timerId: number | null = null
+    let revealed = 1
+    const revealNext = () => {
+      if (cancelled) return
+      revealed = Math.min(segments.length, revealed + 1)
+      setRenderProgress({ source: markdownSource, count: revealed })
+      if (revealed < segments.length) schedule()
+    }
+    const schedule = () => {
+      if (cancelled) return
+      if (typeof window.requestIdleCallback === 'function') idleId = window.requestIdleCallback(revealNext, { timeout: 250 })
+      else timerId = window.setTimeout(revealNext, 16)
+    }
+    schedule()
+    return () => {
+      cancelled = true
+      if (idleId !== null) window.cancelIdleCallback(idleId)
+      if (timerId !== null) window.clearTimeout(timerId)
+    }
+  }, [markdownSource, segments.length])
 
   return (
-    <div className="display-markdown">
-      <ReactMarkdown
-        components={components}
-        remarkPlugins={[
-          remarkGfm,
-          remarkBreaks,
-          [remarkMath, { singleDollarTextMath: true }],
-          [remarkNormalizeMermaidCodeBlocks, { enabled: markdownConfig.renderMermaid }],
-        ]}
-        rehypePlugins={[
-          rehypeRaw,
-          [rehypeSanitize, MARKDOWN_SANITIZE_SCHEMA],
-          [rehypeKatex, { output: 'htmlAndMathml', strict: 'ignore', throwOnError: false, trust: false }],
-        ]}
-        urlTransform={safeMarkdownUrl}
-      >
-        {markdownSource}
-      </ReactMarkdown>
+    <div className="display-markdown" aria-busy={visibleSegmentCount < segments.length || undefined}>
+      {segments.slice(0, visibleSegmentCount).map((segment, index) => (
+        <MarkdownSegment components={components} config={markdownConfig} key={`${index}-${segment.length}`} source={segment} />
+      ))}
     </div>
   )
-}
+}, (previous, next) => previous.source === next.source && JSON.stringify(previous.config) === JSON.stringify(next.config))
+
+const MarkdownSegment = memo(function MarkdownSegment({
+  components,
+  config,
+  source,
+}: {
+  components: Components
+  config: DisplayMarkdownConfig
+  source: string
+}) {
+  return (
+    <ReactMarkdown
+      components={components}
+      remarkPlugins={[
+        remarkGfm,
+        remarkBreaks,
+        [remarkMath, { singleDollarTextMath: true }],
+        [remarkNormalizeMermaidCodeBlocks, { enabled: config.renderMermaid }],
+      ]}
+      rehypePlugins={[
+        rehypeRaw,
+        [rehypeSanitize, MARKDOWN_SANITIZE_SCHEMA],
+        [rehypeKatex, { output: 'htmlAndMathml', strict: 'ignore', throwOnError: false, trust: false }],
+      ]}
+      urlTransform={safeMarkdownUrl}
+    >
+      {source}
+    </ReactMarkdown>
+  )
+})
 
 function mermaidDiagramMeta(source: string): MermaidDiagramMeta {
   const normalized = source.replace(/^\uFEFF/, '').replace(/^(?:\s*%%[^\n]*\n)*/, '').trimStart()
@@ -252,6 +300,8 @@ function MermaidDiagramReader({
   useEffect(() => {
     if (!canRenderMermaid) return
     let cancelled = false
+    let idleId: number | null = null
+    let delayTimer: number | null = null
 
     async function renderDiagram() {
       try {
@@ -269,9 +319,18 @@ function MermaidDiagramReader({
       }
     }
 
-    void renderDiagram()
+    const heavyDiagram = source.length > 12_000 || source.split('\n').length > 150
+    if (heavyDiagram && typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(() => { void renderDiagram() }, { timeout: 1500 })
+    } else if (heavyDiagram) {
+      delayTimer = window.setTimeout(() => { void renderDiagram() }, 32)
+    } else {
+      void renderDiagram()
+    }
     return () => {
       cancelled = true
+      if (idleId !== null) window.cancelIdleCallback(idleId)
+      if (delayTimer !== null) window.clearTimeout(delayTimer)
     }
   }, [canRenderMermaid, diagramId, renderKey, source, theme])
 
@@ -622,7 +681,10 @@ function useMermaidTheme(): MermaidTheme {
     const query = typeof window.matchMedia === 'function'
       ? window.matchMedia('(prefers-color-scheme: dark)')
       : null
-    const updateTheme = () => setTheme(resolveMermaidTheme())
+    const updateTheme = () => {
+      mermaidThemeVariableCache.clear()
+      setTheme(resolveMermaidTheme())
+    }
     const observer = new MutationObserver(updateTheme)
     updateTheme()
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
@@ -649,19 +711,22 @@ async function renderMermaidSvg(id: string, source: string, theme: MermaidTheme)
     import('dompurify'),
   ])
   const themeVariables = mermaidThemeVariables(theme)
-  mermaid.initialize({
-    ...MERMAID_RENDER_CONFIG,
-    fontFamily: themeVariables.fontFamily,
-    fontSize: 15,
-    theme: 'base',
-    themeVariables,
-    sequence: {
-      ...MERMAID_RENDER_CONFIG.sequence,
-      actorFontFamily: themeVariables.fontFamily,
-      messageFontFamily: themeVariables.fontFamily,
-      noteFontFamily: themeVariables.fontFamily,
-    },
-  })
+  if (initializedMermaidTheme !== theme) {
+    mermaid.initialize({
+      ...MERMAID_RENDER_CONFIG,
+      fontFamily: themeVariables.fontFamily,
+      fontSize: 15,
+      theme: 'base',
+      themeVariables,
+      sequence: {
+        ...MERMAID_RENDER_CONFIG.sequence,
+        actorFontFamily: themeVariables.fontFamily,
+        messageFontFamily: themeVariables.fontFamily,
+        noteFontFamily: themeVariables.fontFamily,
+      },
+    })
+    initializedMermaidTheme = theme
+  }
   const result = await mermaid.render(id, source)
   return DOMPurify.sanitize(result.svg, {
     USE_PROFILES: { svg: true, svgFilters: true },
@@ -683,9 +748,17 @@ function resolveMermaidTheme(): MermaidTheme {
 }
 
 function mermaidThemeVariables(theme: MermaidTheme) {
+  const cached = mermaidThemeVariableCache.get(theme)
+  if (cached) return cached
+  const variables = readMermaidThemeVariables(theme)
+  mermaidThemeVariableCache.set(theme, variables)
+  return variables
+}
+
+function readMermaidThemeVariables(theme: MermaidTheme) {
+  const styles = typeof document === 'undefined' ? null : getComputedStyle(document.documentElement)
   const token = (name: string, defaultValue = '') => {
-    if (typeof document === 'undefined') return defaultValue
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || defaultValue
+    return styles?.getPropertyValue(name).trim() || defaultValue
   }
 
   return {

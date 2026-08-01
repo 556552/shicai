@@ -1,4 +1,4 @@
-export type PerformanceMetricName = 'CLS' | 'FCP' | 'FRAME_DROP' | 'INP' | 'LCP' | 'LONG_TASK' | 'TTFB'
+export type PerformanceMetricName = 'CLS' | 'FCP' | 'FRAME_DROP' | 'INP' | 'LCP' | 'LOAF' | 'LONG_TASK' | 'TTFB'
 export type PerformanceMetricRating = 'good' | 'needs-improvement' | 'poor'
 
 export type PerformanceMetric = {
@@ -31,6 +31,7 @@ const THRESHOLDS: Record<PerformanceMetricName, readonly [number, number]> = {
   FRAME_DROP: [0.05, 0.15],
   INP: [200, 500],
   LCP: [2500, 4000],
+  LOAF: [50, 200],
   LONG_TASK: [200, 600],
   TTFB: [800, 1800],
 }
@@ -140,10 +141,13 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
     if (values.length) report('INP', values[Math.min(values.length - 1, Math.floor(values.length / 50))] ?? 0)
   })
 
-  let longTaskDuration = 0
   observe('longtask', (entries) => {
-    longTaskDuration += entries.reduce((total, entry) => total + entry.duration, 0)
-    report('LONG_TASK', longTaskDuration)
+    const longest = Math.max(0, ...entries.map((entry) => entry.duration))
+    if (longest) report('LONG_TASK', longest)
+  })
+  observe('long-animation-frame', (entries) => {
+    const longest = Math.max(0, ...entries.map((entry) => entry.duration))
+    if (longest) report('LOAF', longest)
   })
 
   // Measure jank against the device's own refresh cadence, so 60Hz and 120Hz screens share one stable score.
@@ -161,11 +165,11 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
       if (interval > 2 && interval < 100) frameIntervals.push(interval)
     }
     previousFrame = timestamp
-    if (frameIntervals.length < 120) {
-      frameHandle = window.requestAnimationFrame(measureFrame)
-      return
+    if (frameIntervals.length >= 120) {
+      report('FRAME_DROP', frameDropRatio(frameIntervals))
+      frameIntervals.splice(0, 60)
     }
-    report('FRAME_DROP', frameDropRatio(frameIntervals))
+    frameHandle = window.requestAnimationFrame(measureFrame)
   }
   frameHandle = window.requestAnimationFrame(measureFrame)
 
@@ -209,6 +213,7 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
   }
   const handlePageHide = () => flush('pagehide')
   const settledTimer = window.setTimeout(() => flush('settled'), 10_000)
+  const periodicTimer = window.setInterval(() => flush('settled'), 30_000)
   document.addEventListener('visibilitychange', handleVisibilityChange)
   window.addEventListener('pagehide', handlePageHide)
 
@@ -216,6 +221,7 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
     observers.forEach((observer) => observer.disconnect())
     window.cancelAnimationFrame(frameHandle)
     window.clearTimeout(settledTimer)
+    window.clearInterval(periodicTimer)
     document.removeEventListener('visibilitychange', handleVisibilityChange)
     window.removeEventListener('pagehide', handlePageHide)
     monitoringStarted = false

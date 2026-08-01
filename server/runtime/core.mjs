@@ -145,6 +145,7 @@ import {
   insertMaterialAssetsFromImages,
   itemGroupId,
   loadItems,
+  loadItemsByIds,
   loadItemsForGroups,
   loadMaterialItem,
   loadMaterialPage,
@@ -179,6 +180,7 @@ import {
   normalizeTags,
   rebuildTagIndex,
   syncItemTags,
+  syncItemTagsBatch,
   syncMaterialGroupTags,
   syncQuoteGroupTags,
   tagsJsonFromBackup,
@@ -223,7 +225,7 @@ function materialRandomCandidates(items, schemas = new Map()) {
     value: item.value,
     weight: item.weight,
     enabled: item.enabled,
-    uniqueKey: item.contentHash || `${item.itemType}:${item.value}`,
+    uniqueKey: item.contentHash || `${item.groupId}:id:${item.id}`,
     tags: Array.isArray(item.tags) ? item.tags : [],
     itemType: item.itemType,
     customFields,
@@ -571,53 +573,77 @@ async function loadRecycleBin(conn, limit = 80) {
   const [rows] = await conn.query(
     `
     SELECT * FROM (
-      SELECT 'material_group' AS target_type, g.id AS target_id, g.name AS label,
-        CONCAT(COUNT(i.id), ' 条素材') AS summary, g.deleted_by,
-        DATE_FORMAT(g.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
-      FROM material_groups g
-      LEFT JOIN material_items i ON i.group_id = g.id
-      WHERE g.deleted_at IS NOT NULL
-      GROUP BY g.id, g.name, g.deleted_by, g.deleted_at
+      SELECT * FROM (
+        SELECT 'material_group' AS target_type, g.id AS target_id, g.name AS label,
+          CONCAT(COUNT(i.id), ' 条素材') AS summary, g.deleted_by,
+          DATE_FORMAT(g.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
+        FROM material_groups g
+        LEFT JOIN material_items i ON i.group_id = g.id
+        WHERE g.deleted_at IS NOT NULL
+        GROUP BY g.id, g.name, g.deleted_by, g.deleted_at
+        ORDER BY g.deleted_at DESC
+        LIMIT ${safeLimit}
+      ) material_group_entries
       UNION ALL
-      SELECT 'material_item' AS target_type, i.id AS target_id,
-        COALESCE(i.title, SUBSTRING(i.value, 1, 80), '素材') AS label,
-        g.name AS summary, i.deleted_by,
-        DATE_FORMAT(i.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
-      FROM material_items i
-      LEFT JOIN material_groups g ON g.id = i.group_id
-      WHERE i.deleted_at IS NOT NULL
+      SELECT * FROM (
+        SELECT 'material_item' AS target_type, i.id AS target_id,
+          COALESCE(i.title, SUBSTRING(i.value, 1, 80), '素材') AS label,
+          g.name AS summary, i.deleted_by,
+          DATE_FORMAT(i.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
+        FROM material_items i
+        LEFT JOIN material_groups g ON g.id = i.group_id
+        WHERE i.deleted_at IS NOT NULL
+        ORDER BY i.deleted_at DESC
+        LIMIT ${safeLimit}
+      ) material_item_entries
       UNION ALL
-      SELECT 'quote_group' AS target_type, g.id AS target_id, g.name AS label,
-        CONCAT(COUNT(i.id), ' 条语录') AS summary, g.deleted_by,
-        DATE_FORMAT(g.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
-      FROM quote_groups g
-      LEFT JOIN quote_items i ON i.group_id = g.id
-      WHERE g.deleted_at IS NOT NULL
-      GROUP BY g.id, g.name, g.deleted_by, g.deleted_at
+      SELECT * FROM (
+        SELECT 'quote_group' AS target_type, g.id AS target_id, g.name AS label,
+          CONCAT(COUNT(i.id), ' 条语录') AS summary, g.deleted_by,
+          DATE_FORMAT(g.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
+        FROM quote_groups g
+        LEFT JOIN quote_items i ON i.group_id = g.id
+        WHERE g.deleted_at IS NOT NULL
+        GROUP BY g.id, g.name, g.deleted_by, g.deleted_at
+        ORDER BY g.deleted_at DESC
+        LIMIT ${safeLimit}
+      ) quote_group_entries
       UNION ALL
-      SELECT 'quote_item' AS target_type, q.id AS target_id, SUBSTRING(q.value, 1, 80) AS label,
-        g.name AS summary, q.deleted_by,
-        DATE_FORMAT(q.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
-      FROM quote_items q
-      LEFT JOIN quote_groups g ON g.id = q.group_id
-      WHERE q.deleted_at IS NOT NULL
+      SELECT * FROM (
+        SELECT 'quote_item' AS target_type, q.id AS target_id, SUBSTRING(q.value, 1, 80) AS label,
+          g.name AS summary, q.deleted_by,
+          DATE_FORMAT(q.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
+        FROM quote_items q
+        LEFT JOIN quote_groups g ON g.id = q.group_id
+        WHERE q.deleted_at IS NOT NULL
+        ORDER BY q.deleted_at DESC
+        LIMIT ${safeLimit}
+      ) quote_item_entries
       UNION ALL
-      SELECT 'history' AS target_type, h.id AS target_id,
-        COALESCE(h.source_label, g.name, '历史记录') AS label,
-        CONCAT(h.count_requested, ' 条 · ', DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s')) AS summary,
-        h.deleted_by,
-        DATE_FORMAT(h.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
-      FROM generation_history h
-      LEFT JOIN material_groups g ON g.id = h.group_id
-      WHERE h.deleted_at IS NOT NULL
+      SELECT * FROM (
+        SELECT 'history' AS target_type, h.id AS target_id,
+          COALESCE(h.source_label, g.name, '历史记录') AS label,
+          CONCAT(h.count_requested, ' 条 · ', DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s')) AS summary,
+          h.deleted_by,
+          DATE_FORMAT(h.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
+        FROM generation_history h
+        LEFT JOIN material_groups g ON g.id = h.group_id
+        WHERE h.deleted_at IS NOT NULL
+        ORDER BY h.deleted_at DESC
+        LIMIT ${safeLimit}
+      ) history_entries
       UNION ALL
-      SELECT 'background_asset' AS target_type, b.id AS target_id,
-        COALESCE(b.title, b.file_name, '背景图片') AS label,
-        CONCAT('背景图库 · ', COALESCE(b.motion_preset, 'soft')) AS summary,
-        b.deleted_by,
-        DATE_FORMAT(b.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
-      FROM background_assets b
-      WHERE b.deleted_at IS NOT NULL
+      SELECT * FROM (
+        SELECT 'background_asset' AS target_type, b.id AS target_id,
+          COALESCE(b.title, b.file_name, '背景图片') AS label,
+          CONCAT('背景图库 · ', COALESCE(b.motion_preset, 'soft')) AS summary,
+          b.deleted_by,
+          DATE_FORMAT(b.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
+        FROM background_assets b
+        WHERE b.deleted_at IS NOT NULL
+        ORDER BY b.deleted_at DESC
+        LIMIT ${safeLimit}
+      ) background_entries
     ) recycle_entries
     ORDER BY deleted_at DESC
     LIMIT ${safeLimit}
@@ -2456,6 +2482,7 @@ export function createServerCommandContext() {
   loadAccessAudit,
   loadDataDiagnostics,
   loadItems,
+  loadItemsByIds,
   loadItemsForGroups,
   loadMaterialItem,
   loadMaterialPage,
@@ -2541,6 +2568,7 @@ export function createServerCommandContext() {
   stagedAssetToMaterialImage,
   writeImportStagingFile,
   syncItemTags,
+  syncItemTagsBatch,
   syncMaterialGroupTags,
   syncQuoteGroupTags,
   syncRandomItemStats,

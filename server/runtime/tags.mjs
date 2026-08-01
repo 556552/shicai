@@ -51,29 +51,70 @@ function importSourceTags(sourceMeta) {
   return tags
 }
 
-async function tagId(conn, tag) {
-  await conn.execute('INSERT IGNORE INTO tags (name) VALUES (?)', [tag])
-  const [rows] = await conn.execute('SELECT id FROM tags WHERE name = ? LIMIT 1', [tag])
-  return Number(rows[0]?.id)
-}
+const TAG_WRITE_BATCH_SIZE = 250
 
-async function syncItemTags(conn, targetType, itemId, tags) {
-  const normalized = normalizeTags(tags)
-  await conn.execute('DELETE FROM item_tags WHERE target_type = ? AND item_id = ?', [
-    targetType,
-    itemId,
-  ])
-  for (const tag of normalized) {
-    const id = await tagId(conn, tag)
-    if (!id) continue
-    await conn.execute(
-      'INSERT IGNORE INTO item_tags (target_type, item_id, tag_id) VALUES (?, ?, ?)',
-      [targetType, itemId, id],
+async function syncItemTagsBatch(conn, assignments) {
+  const normalizedAssignments = assignments
+    .map((assignment) => ({
+      targetType: `${assignment.targetType ?? ''}`,
+      itemId: Number(assignment.itemId),
+      tags: normalizeTags(assignment.tags),
+    }))
+    .filter((assignment) => assignment.targetType && Number.isInteger(assignment.itemId) && assignment.itemId > 0)
+  if (!normalizedAssignments.length) return
+
+  const tagNames = [...new Set(normalizedAssignments.flatMap((assignment) => assignment.tags))]
+  for (let start = 0; start < tagNames.length; start += TAG_WRITE_BATCH_SIZE) {
+    await conn.query('INSERT IGNORE INTO tags (name) VALUES ?', [
+      tagNames.slice(start, start + TAG_WRITE_BATCH_SIZE).map((tag) => [tag]),
+    ])
+  }
+
+  const tagIds = new Map()
+  for (let start = 0; start < tagNames.length; start += TAG_WRITE_BATCH_SIZE) {
+    const batch = tagNames.slice(start, start + TAG_WRITE_BATCH_SIZE)
+    const [rows] = await conn.query(
+      `SELECT id, name FROM tags WHERE name IN (${batch.map(() => '?').join(',')})`,
+      batch,
+    )
+    for (const row of rows) tagIds.set(row.name, Number(row.id))
+  }
+
+  const idsByTargetType = new Map()
+  for (const assignment of normalizedAssignments) {
+    const ids = idsByTargetType.get(assignment.targetType) ?? new Set()
+    ids.add(assignment.itemId)
+    idsByTargetType.set(assignment.targetType, ids)
+  }
+  for (const [targetType, idSet] of idsByTargetType) {
+    const ids = [...idSet]
+    for (let start = 0; start < ids.length; start += TAG_WRITE_BATCH_SIZE) {
+      const batch = ids.slice(start, start + TAG_WRITE_BATCH_SIZE)
+      await conn.query(
+        `DELETE FROM item_tags WHERE target_type = ? AND item_id IN (${batch.map(() => '?').join(',')})`,
+        [targetType, ...batch],
+      )
+    }
+  }
+
+  const links = normalizedAssignments.flatMap((assignment) => assignment.tags.flatMap((tag) => {
+    const id = tagIds.get(tag)
+    return id ? [[assignment.targetType, assignment.itemId, id]] : []
+  }))
+  for (let start = 0; start < links.length; start += TAG_WRITE_BATCH_SIZE) {
+    await conn.query(
+      'INSERT IGNORE INTO item_tags (target_type, item_id, tag_id) VALUES ?',
+      [links.slice(start, start + TAG_WRITE_BATCH_SIZE)],
     )
   }
 }
 
+async function syncItemTags(conn, targetType, itemId, tags) {
+  await syncItemTagsBatch(conn, [{ targetType, itemId, tags }])
+}
+
 async function syncMaterialGroupTags(conn, groupId) {
+  // 先按组清理全部历史关联，避免软删除或空组遗留失效标签。
   await conn.execute(
     `DELETE FROM item_tags
      WHERE target_type = 'material'
@@ -84,14 +125,11 @@ async function syncMaterialGroupTags(conn, groupId) {
     'SELECT id, title, value, tags_json FROM material_items WHERE group_id = ? AND deleted_at IS NULL',
     [groupId],
   )
-  for (const row of rows) {
-    await syncItemTags(
-      conn,
-      'material',
-      Number(row.id),
-      normalizeTags(parseJsonStringArray(row.tags_json), row.title, row.value),
-    )
-  }
+  await syncItemTagsBatch(conn, rows.map((row) => ({
+    targetType: 'material',
+    itemId: Number(row.id),
+    tags: normalizeTags(parseJsonStringArray(row.tags_json), row.title, row.value),
+  })))
 }
 
 async function syncQuoteGroupTags(conn, groupId) {
@@ -105,14 +143,11 @@ async function syncQuoteGroupTags(conn, groupId) {
     'SELECT id, value, tags_json FROM quote_items WHERE group_id = ? AND deleted_at IS NULL',
     [groupId],
   )
-  for (const row of rows) {
-    await syncItemTags(
-      conn,
-      'quote',
-      Number(row.id),
-      normalizeTags(parseJsonStringArray(row.tags_json), row.value),
-    )
-  }
+  await syncItemTagsBatch(conn, rows.map((row) => ({
+    targetType: 'quote',
+    itemId: Number(row.id),
+    tags: normalizeTags(parseJsonStringArray(row.tags_json), row.value),
+  })))
 }
 
 async function rebuildTagIndex(conn) {
@@ -177,6 +212,7 @@ export {
   normalizeTags,
   rebuildTagIndex,
   syncItemTags,
+  syncItemTagsBatch,
   syncMaterialGroupTags,
   syncQuoteGroupTags,
   tagsJsonFromBackup,

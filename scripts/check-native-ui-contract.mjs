@@ -33,6 +33,8 @@ const ALLOWED_NON_APPLE_CSS = new Set([
 ])
 const ALLOWED_CSS_IMPORTS = new Map([
   ['src/main.tsx', new Set(["./index.css"])],
+  ['src/AccessGate.tsx', new Set(["./styles/apple-access-gate.css"])],
+  ['src/AuthenticatedApp.tsx', new Set(["./index.css"])],
   ['src/App.tsx', new Set(["./styles/apple-system.css"])],
   // Registered lazy workspaces may load only their matching design-system stylesheet.
   ['src/modules/baziWorkspace.tsx', new Set(["../styles/apple-bazi.css"])],
@@ -44,6 +46,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/quoteManagerDialog.tsx', new Set(["../styles/apple-quote-manager-enhancements.css"])],
   ['src/DocumentImportDialog.tsx', new Set(["./styles/apple-document-import.css"])],
   ['src/MarkdownDisplay.tsx', new Set(["./styles/apple-markdown.css"])],
+  ['src/modules/MobileWorkspaceNavigation.tsx', new Set(["../styles/apple-mobile.css"])],
 ])
 const VISUAL_ALGORITHM_FILES = new Set([
   'src/modules/visualIdentity.ts',

@@ -10,6 +10,7 @@ import {
 } from './workspaceRegistry'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { DialogPortal, MobileTabBar, NativeButton, NativeSheet } from '../ui/native'
+import '../styles/apple-mobile.css'
 
 const MOBILE_SHEET_ROOT_SELECTORS = ['.native-sheet-overlay']
 

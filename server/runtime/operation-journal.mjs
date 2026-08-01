@@ -1,6 +1,47 @@
 import { randomBytes } from 'node:crypto'
 import { jsonText } from '../utils/json.mjs'
 import { optionalLabel } from '../utils/names.mjs'
+import {
+  DATA_VERSION_RETENTION_DAYS,
+  OPERATION_JOURNAL_JSON_MAX_BYTES,
+  OPERATION_JOURNAL_RETENTION_DAYS,
+} from './config.mjs'
+
+const GOVERNANCE_CLEANUP_EVERY = 100
+let journalWriteTick = 0
+let versionWriteTick = 0
+
+function boundedJournalJson(value, preserve) {
+  const serialized = jsonText(value)
+  const byteLength = Buffer.byteLength(serialized)
+  if (preserve || byteLength <= OPERATION_JOURNAL_JSON_MAX_BYTES) return serialized
+  return JSON.stringify({ truncated: true, byteLength, valueType: Array.isArray(value) ? 'array' : typeof value })
+}
+
+async function cleanupOperationJournal(conn) {
+  journalWriteTick += 1
+  if (journalWriteTick < GOVERNANCE_CLEANUP_EVERY) return
+  journalWriteTick = 0
+  await conn.execute(
+    `DELETE FROM operation_journal
+     WHERE created_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)
+       AND (reversible = 0 OR status <> 'active')
+     LIMIT 500`,
+    [OPERATION_JOURNAL_RETENTION_DAYS],
+  )
+}
+
+async function cleanupDataVersions(conn) {
+  versionWriteTick += 1
+  if (versionWriteTick < GOVERNANCE_CLEANUP_EVERY) return
+  versionWriteTick = 0
+  await conn.execute(
+    `DELETE FROM data_versions
+     WHERE created_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)
+     LIMIT 500`,
+    [DATA_VERSION_RETENTION_DAYS],
+  )
+}
 
 function newOperationKey(action) {
   return `${action}-${Date.now().toString(36)}-${randomBytes(6).toString('hex')}`.slice(0, 80)
@@ -54,11 +95,12 @@ export async function writeOperationJournal(conn, entry) {
       reversible ? 1 : 0,
       entry.status ?? 'active',
       optionalLabel(entry.summary),
-      jsonText(entry.payload),
-      jsonText(entry.before),
-      jsonText(entry.after),
+      boundedJournalJson(entry.payload, false),
+      boundedJournalJson(entry.before, reversible),
+      boundedJournalJson(entry.after, reversible),
     ],
   )
+  await cleanupOperationJournal(conn)
   return operationKey
 }
 
@@ -96,4 +138,5 @@ export async function writeDataVersion(conn, targetType, targetId, action, befor
       jsonText(after),
     ],
   )
+  await cleanupDataVersions(conn)
 }

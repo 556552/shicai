@@ -1,5 +1,9 @@
 const BUILD_ID = new URL(self.location.href).searchParams.get('build') || 'runtime'
-const CACHE_NAME = `random-token-studio-${BUILD_ID}`
+const SHELL_CACHE_NAME = `random-token-studio-shell-${BUILD_ID}`
+const ASSET_CACHE_NAME = 'random-token-studio-assets-immutable-v1'
+const RUNTIME_CACHE_NAME = `random-token-studio-runtime-${BUILD_ID}`
+const MAX_ASSET_ENTRIES = 240
+const MAX_RUNTIME_ENTRIES = 80
 const SCOPE_URL = new URL(self.registration.scope)
 const scopePath = (path) => new URL(path, SCOPE_URL).pathname
 const CORE_ASSETS = [
@@ -34,10 +38,10 @@ const API_SNAPSHOT_COMMANDS = new Set([
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
-      .open(CACHE_NAME)
+      .open(SHELL_CACHE_NAME)
       .then((cache) =>
         Promise.all(
-          CORE_ASSETS.map((asset) =>
+          [INDEX_CACHE_PATH, ...CORE_ASSETS].map((asset) =>
             cache.add(asset).catch(() => undefined),
           ),
         ),
@@ -50,13 +54,15 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => key !== CACHE_NAME)
-            .map((key) => caches.delete(key)),
-        ),
-      ),
+      .then((keys) => {
+        const shellCaches = keys.filter((key) => key.startsWith('random-token-studio-shell-'))
+        const retainedShells = new Set(shellCaches.slice(-2))
+        retainedShells.add(SHELL_CACHE_NAME)
+        return Promise.all(keys
+          .filter((key) => key.startsWith('random-token-studio-'))
+          .filter((key) => key !== ASSET_CACHE_NAME && key !== RUNTIME_CACHE_NAME && !retainedShells.has(key))
+          .map((key) => caches.delete(key)))
+      }),
   )
   self.clients.claim()
 })
@@ -137,37 +143,60 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (request.mode === 'navigate' || url.pathname === SCOPE_URL.pathname || url.pathname.endsWith('.html')) {
-    event.respondWith(
-      fetch(request, { cache: 'no-store' })
-        .then((response) => {
-          if (response.ok) {
-            const clone = response.clone()
-            caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_CACHE_PATH, clone))
-          }
-          return response
-        })
-        .catch(() =>
-          caches.match(INDEX_CACHE_PATH).then((cached) => cached ?? Response.error()),
-        ),
-    )
+    event.respondWith(networkFirstShell(request))
     return
   }
 
-  event.respondWith(
-    fetch(request)
-        .then((response) => {
-          if (!response || response.status !== 200 || response.type === 'opaque') {
-            return response
-          }
-          const clone = response.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone))
-          return response
-        })
-        .catch(() =>
-          caches.match(request).then((cached) => cached ?? Response.error()),
-        ),
-  )
+  if (url.pathname.includes('/assets/')) {
+    event.respondWith(cacheFirst(request, ASSET_CACHE_NAME, MAX_ASSET_ENTRIES))
+    return
+  }
+  event.respondWith(staleWhileRevalidate(request, RUNTIME_CACHE_NAME, MAX_RUNTIME_ENTRIES))
 })
+
+async function networkFirstShell(request) {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 3000)
+  try {
+    const response = await fetch(request, { cache: 'no-store', signal: controller.signal })
+    if (response.ok) await (await caches.open(SHELL_CACHE_NAME)).put(INDEX_CACHE_PATH, response.clone())
+    return response
+  } catch {
+    return await caches.match(INDEX_CACHE_PATH) ?? Response.error()
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+async function trimCache(cache, maxEntries) {
+  const keys = await cache.keys()
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - maxEntries)).map((key) => cache.delete(key)))
+}
+
+async function cacheFirst(request, cacheName, maxEntries) {
+  const cache = await caches.open(cacheName)
+  const cached = await cache.match(request)
+  if (cached) return cached
+  const response = await fetch(request)
+  if (response.ok && response.type !== 'opaque') {
+    await cache.put(request, response.clone())
+    await trimCache(cache, maxEntries)
+  }
+  return response
+}
+
+async function staleWhileRevalidate(request, cacheName, maxEntries) {
+  const cache = await caches.open(cacheName)
+  const cached = await cache.match(request)
+  const update = fetch(request).then(async (response) => {
+    if (response.ok && response.type !== 'opaque') {
+      await cache.put(request, response.clone())
+      await trimCache(cache, maxEntries)
+    }
+    return response
+  }).catch(() => null)
+  return cached ?? await update ?? Response.error()
+}
 
 async function networkFirstApiSnapshot(request, command) {
   let response

@@ -7,16 +7,13 @@ import {
   FileText,
   ImagePlus,
   ListPlus,
-  Lock,
   Pencil,
   Plus,
   RefreshCw,
   Save,
-  Shuffle,
   Trash2,
   Upload,
   Undo2,
-  Unlock,
   X,
 } from 'lucide-react'
 import {
@@ -122,7 +119,7 @@ import { useFeedbackSystem } from './modules/useFeedbackSystem'
 import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
 import { WorkspaceTopbar } from './modules/workspaceTopbar'
 import { ComplexMaterialEditorDialog } from './modules/complexMaterialEditorDialog'
-import { ResultActions } from './modules/resultActions'
+import { ResultActions, ResultDraftEditor } from './modules/resultActions'
 import { clipboardImageFiles, pasteBulkMaterial, pasteRichTextAtSelection } from './modules/materialRichPaste'
 import type { SensoryFeedbackKind } from './modules/sensoryFeedback'
 import { DISPLAY_PRESETS, displayCopyText, displayModeLabel, normalizeDisplayConfig, type DisplayItem, type MaterialGroupDisplayConfig, type ResultDisplayMode } from './displayEngine'
@@ -147,7 +144,6 @@ import {
   MAX_COMPLEX_MATERIAL_ITEMS,
   MAX_IMAGES_PER_MATERIAL,
   MAX_GENERATION_COUNT,
-  MobileWorkspaceNavigation,
   MaterialsInspector,
   MEDIA_RESULT_PAGE_SIZE,
   MEMORY_NOTICE_KEY,
@@ -265,7 +261,6 @@ import {
   useRandomSelectionBackend,
   useSmartViewBackend,
   useTagBackend,
-  useButtonTitleAriaLabels,
   useDelayedRefreshKey,
   useDesktopMenuCommands,
   useDialogAutofocus,
@@ -441,6 +436,7 @@ function performSensoryFeedback(kind: SensoryFeedbackKind) {
 }
 
 const loadSharedDialogs = () => import('./modules/dialogs')
+const MobileWorkspaceNavigation = lazy(async () => ({ default: (await import('./modules/MobileWorkspaceNavigation')).MobileWorkspaceNavigation }))
 const ConfirmDialog = lazy(async () => ({ default: (await loadSharedDialogs()).ConfirmDialog }))
 const ImportPreviewDialog = lazy(async () => ({ default: (await loadSharedDialogs()).ImportPreviewDialog }))
 const SmartSeparatorPreviewDialog = lazy(async () => ({ default: (await loadSharedDialogs()).SmartSeparatorPreviewDialog }))
@@ -500,7 +496,7 @@ const SystemSettingsDialog = lazy(async () => {
   return { default: module.SystemSettingsDialog }
 })
 
-function App() {
+function App({ initialAccessUnlocked = false }: { initialAccessUnlocked?: boolean }) {
   const [data, setData] = useState<AppData | null>(null)
   const [dbConfig, setDbConfig] = useState<DbConfig>(DEFAULT_DB_CONFIG)
   const [opsStatus, setOpsStatus] = useState<ServerOpsStatus | null>(null)
@@ -793,7 +789,7 @@ function App() {
   )
   const [mobileView, setMobileView] = useState<MobileView>(() => mobileViewForWorkspace(activeWorkspaceModule))
   const [accessState, setAccessState] = useState<AccessState>(
-    isBrowserRuntime() ? 'checking' : 'unlocked',
+    initialAccessUnlocked || !isBrowserRuntime() ? 'unlocked' : 'checking',
   )
   const [accessPassword, setAccessPassword] = useState('')
   const [selectedPresetId, setSelectedPresetId] = useState<number | null>(null)
@@ -1127,7 +1123,7 @@ function App() {
     offlinePendingRef.current = offlineEditStats.total
   }, [offlineEditStats.total])
   useEffect(() => {
-    if (!browserMode) {
+    if (!browserMode || initialAccessUnlocked) {
       return
     }
 
@@ -1151,7 +1147,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [accessBackend, browserMode])
+  }, [accessBackend, browserMode, initialAccessUnlocked])
   const loadInitialData = useCallback(() => appBackend.loadAppData(null), [appBackend])
   useServerEventsEnabled(accessState === 'unlocked')
   const { libraryBootstrapError, bootstrapLibrary } = useLibraryBootstrap({
@@ -1168,7 +1164,6 @@ function App() {
     const timer = window.setTimeout(() => setHistorySearchQuery(historySearchTerm), 250)
     return () => window.clearTimeout(timer)
   }, [historySearchTerm])
-  useButtonTitleAriaLabels()
   useEffect(() => {
     if (complexDraftGroupRef.current === selectedGroupId) return
     complexDraftGroupRef.current = selectedGroupId
@@ -6906,11 +6901,11 @@ function App() {
         </div>
       ) : null}
 
-      <MobileWorkspaceNavigation
-        mobileView={mobileView}
-        onOpenSettings={openSystemSettingsCommand}
-        onOpenWorkspace={showMobileView}
-      />
+      {viewportWidthBucket < 1024 ? (
+        <Suspense fallback={null}>
+          <MobileWorkspaceNavigation mobileView={mobileView} onOpenSettings={openSystemSettingsCommand} onOpenWorkspace={showMobileView} />
+        </Suspense>
+      ) : null}
 
       <Workspace className={`${inspectorVisible ? 'inspector-visible' : 'inspector-hidden'} ${inspectorUsesSheet ? 'inspector-sheet' : ''}`}>
         <MaterialGroupPanel
@@ -7679,56 +7674,22 @@ function App() {
                         <span>创建素材库</span>
                       </NativeButton>
                     </div>
-                    {resultEditMode ? (
-                      <NativeTextArea
-                        className="result-text-editor"
-                        value={resultText}
-                        onChange={
-                          (event) => {
-                          const nextText = event.target.value
-                          setResultText(nextText)
-                          setResultCount(resultRows.length || parseResultForFullscreen(nextText, resultDisplayFormat, resultDisplayIncludeIndex).length)
-                        }}
-                      />
-                    ) : null}
-                    {resultEditMode && resultRows.length ? (
-                      <div className="result-row-editor">
-                        <div className="result-row-editor-actions">
-                          <NativeButton className="native-action-button" type="button" onClick={
-                            () => setAllResultRowLocks(true)}>
-                            <Lock size={16} />
-                            <span>全锁</span>
-                          </NativeButton>
-                          <NativeButton className="native-action-button" type="button" onClick={
-                            () => setAllResultRowLocks(false)}>
-                            <Unlock size={16} />
-                            <span>全解</span>
-                          </NativeButton>
-                          <NativeButton className="native-action-button" type="button" onClick={refillUnlockedResults} disabled={!statusOk || busy}>
-                            <Shuffle size={16} />
-                            <span>补抽</span>
-                          </NativeButton>
-                        </div>
-                        {resultRows.map((row, index) => (
-                          <div className={row.locked ? 'result-draft-row locked' : 'result-draft-row'} key={row.key}>
-                            <NativeButton className="native-icon-action" type="button" title={row.locked ? '解锁' : '锁定'} onClick={
-                              () => toggleResultRowLock(index)}>
-                              {row.locked ? <Lock size={16} /> : <Unlock size={16} />}
-                            </NativeButton>
-                            <span>{index + 1}</span>
-                            <NativeTextField
-                              value={row.value}
-                              onChange={
-                                (event) => editResultRowValue(index, event.target.value)}
-                            />
-                            <NativeButton className="native-icon-action" type="button" title="重抽这一条" onClick={
-                              () => void rerollResultRow(index)} disabled={!statusOk || busy || row.locked}>
-                              <RefreshCw size={16} />
-                            </NativeButton>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
+                    <ResultDraftEditor
+                      busy={busy}
+                      editMode={resultEditMode}
+                      resultText={resultText}
+                      rows={resultRows}
+                      statusOk={statusOk}
+                      onEditRowValue={editResultRowValue}
+                      onRefillUnlocked={refillUnlockedResults}
+                      onRerollRow={rerollResultRow}
+                      onResultTextChange={(nextText) => {
+                        setResultText(nextText)
+                        setResultCount(resultRows.length || parseResultForFullscreen(nextText, resultDisplayFormat, resultDisplayIncludeIndex).length)
+                      }}
+                      onSetAllRowLocks={setAllResultRowLocks}
+                      onToggleRowLock={toggleResultRowLock}
+                    />
                   </div>
                 ) : null}
 

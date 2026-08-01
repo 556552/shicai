@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { MarkdownDisplay } from './MarkdownDisplay'
+import { segmentMarkdownSource } from './markdownSegmentation'
 import { buildDisplayItem, normalizeDisplayConfig } from './displayEngine'
 
 const nodeFsSpecifier = 'node:fs'
@@ -11,6 +12,16 @@ const { readFileSync } = await import(/* @vite-ignore */ nodeFsSpecifier) as {
 const markdownStyles = readFileSync(new URL('./styles/apple-markdown.css', import.meta.url), 'utf8')
 
 describe('MarkdownDisplay', () => {
+  it('segments long documents at safe paragraph boundaries without splitting code fences', () => {
+    const fenced = `\`\`\`text\n${'x'.repeat(80)}\n\`\`\``
+    const source = `${'a'.repeat(70)}\n\n${fenced}\n\n${'b'.repeat(70)}`
+    const segments = segmentMarkdownSource(source, 64)
+
+    expect(segments.length).toBeGreaterThan(1)
+    expect(segments.join('')).toBe(source)
+    expect(segments.some((segment) => segment.includes(fenced))).toBe(true)
+  })
+
   it('routes fenced code blocks to CodeBlock and preserves punctuation languages', () => {
     const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
       source: '```c++\nint main() { return 0; }\n```',

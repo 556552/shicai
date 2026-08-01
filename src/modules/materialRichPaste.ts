@@ -74,6 +74,8 @@ export async function pasteBulkMaterial(
   options.onSwitchToComplex()
   options.onNotice(files.length
     ? `已同时粘贴 ${files.length} 张图片和文本，并切换为复杂素材`
+    : rich.htmlTooLarge
+      ? '富文本内容较大，已安全降级为纯文本粘贴，避免页面长时间无响应'
     : rich.mathCount
       ? `已保留 ${rich.mathCount} 处公式并切换为单条复杂素材`
       : preservePlainDocument
@@ -112,6 +114,8 @@ export async function pasteRichTextAtSelection(
     ? `已同时粘贴 ${files.length} 张图片和文本内容`
     : files.length
       ? `已粘贴 ${files.length} 张图片`
+      : rich.htmlTooLarge
+        ? '富文本内容较大，已安全降级为纯文本粘贴，避免页面长时间无响应'
       : rich.mathCount
         ? `已从富文本保留 ${rich.mathCount} 处公式和原始结构`
         : '已按 Markdown 保留粘贴内容的标题、列表、表格、链接和代码结构')

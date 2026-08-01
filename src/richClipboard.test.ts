@@ -44,4 +44,18 @@ describe('rich clipboard conversion', () => {
 
     expect(result).toEqual({ text: '普通文本', usedHtml: false, structured: false, mathCount: 0 })
   })
+
+  it('falls back before parsing rich HTML above the configured byte limit', () => {
+    const result = richClipboardResult({
+      getData: (type) => type === 'text/plain' ? '安全纯文本' : '<p>超大富文本</p>',
+    }, 8)
+
+    expect(result).toEqual({
+      text: '安全纯文本',
+      usedHtml: false,
+      structured: false,
+      mathCount: 0,
+      htmlTooLarge: true,
+    })
+  })
 })

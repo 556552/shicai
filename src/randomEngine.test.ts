@@ -268,7 +268,7 @@ describe('random engine', () => {
     )
 
     expect(result.values).toEqual(['123'])
-    expect(result.selections[0].uniqueKey).toBe('1:123')
+    expect(result.selections[0].uniqueKey).toBe('1:id:1')
   })
 
   it('uses safe defaults for missing rule and malformed previous state', () => {
@@ -320,7 +320,7 @@ describe('random engine', () => {
 
     expect(result.itemIds).toEqual(['Symbol(runtime-id)'])
     expect(result.selections[0].groupId).toBeNull()
-    expect(result.selections[0].uniqueKey).toBe('Symbol(runtime-group):D')
+    expect(result.selections[0].uniqueKey).toBe('Symbol(runtime-group):id:Symbol(runtime-id)')
     expect(result.meta.poolSnapshot.items[0].groupId).toBeNull()
   })
 

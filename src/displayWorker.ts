@@ -5,10 +5,13 @@ import {
 } from './displayEngine'
 
 type DisplayWorkerRequest = {
+  type?: 'render'
   jobId: number
   inputs: DisplayInput[]
   batchSize?: number
 }
+
+type DisplayWorkerCancelRequest = { type: 'cancel'; jobId: number }
 
 type DisplayWorkerResponse = {
   jobId: number
@@ -19,17 +22,28 @@ type DisplayWorkerResponse = {
 }
 
 const ctx = self as unknown as {
-  onmessage: ((event: MessageEvent<DisplayWorkerRequest>) => void) | null
+  onmessage: ((event: MessageEvent<DisplayWorkerRequest | DisplayWorkerCancelRequest>) => void) | null
   postMessage: (message: DisplayWorkerResponse) => void
 }
 
-ctx.onmessage = (event: MessageEvent<DisplayWorkerRequest>) => {
+const cancelledJobs = new Set<number>()
+
+ctx.onmessage = (event: MessageEvent<DisplayWorkerRequest | DisplayWorkerCancelRequest>) => {
   const request = event.data && typeof event.data === 'object' ? event.data : {} as DisplayWorkerRequest
   const jobId = normalizeWorkerNumber(request.jobId, 0)
+  if (request.type === 'cancel') {
+    cancelledJobs.add(jobId)
+    return
+  }
+  void renderDisplayItems(request, jobId)
+}
+
+async function renderDisplayItems(request: DisplayWorkerRequest, jobId: number) {
   const inputs = Array.isArray(request.inputs) ? request.inputs : []
   const batchSize = Math.min(500, Math.max(1, normalizeWorkerNumber(request.batchSize, 100)))
   try {
     for (let start = 0; start < inputs.length; start += batchSize) {
+      if (cancelledJobs.has(jobId)) return
       const slice = inputs.slice(start, start + batchSize)
       ctx.postMessage({
         jobId,
@@ -37,6 +51,7 @@ ctx.onmessage = (event: MessageEvent<DisplayWorkerRequest>) => {
         items: slice.map(buildDisplayItem),
         done: start + batchSize >= inputs.length,
       } satisfies DisplayWorkerResponse)
+      await new Promise((resolve) => setTimeout(resolve, 0))
     }
     if (!inputs.length) {
       ctx.postMessage({ jobId, start: 0, items: [], done: true } satisfies DisplayWorkerResponse)
@@ -49,6 +64,8 @@ ctx.onmessage = (event: MessageEvent<DisplayWorkerRequest>) => {
       done: true,
       error: error instanceof Error ? error.message : safeWorkerText(error) || 'display worker failed',
     } satisfies DisplayWorkerResponse)
+  } finally {
+    cancelledJobs.delete(jobId)
   }
 }
 

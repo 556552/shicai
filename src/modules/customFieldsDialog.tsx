@@ -2,10 +2,10 @@ import { Download, Plus, Save, Trash2, Upload, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { CustomFieldColumnTarget, CustomFieldImportEntry, CustomFieldTable } from '../customFieldImport'
 import { mapCustomFieldRows, readCustomFieldTable, suggestCustomFieldMappings } from '../customFieldImport'
-import type { CustomFieldDefinition, CustomFieldValue, MaterialFieldSchema } from '../customFields'
-import { createCustomFieldId, displayCustomFieldValue, materialCustomFieldValue, normalizeCustomFieldValues, normalizeMaterialFieldSchema } from '../customFields'
+import type { CustomFieldDefinition, MaterialFieldSchema } from '../customFields'
+import { createCustomFieldId, normalizeMaterialFieldSchema } from '../customFields'
 import { DialogPortal, NativeButton, NativeCheckbox, NativeMenu, NativeTextArea, NativeTextField } from '../ui/native'
-import type { MaterialGroup, MaterialItem } from './appSupport'
+import type { MaterialGroup } from './appSupport'
 
 const FIELD_TYPES: Array<{ value: CustomFieldDefinition['type']; label: string }> = [
   { value: 'text', label: '单行文字' },
@@ -149,24 +149,6 @@ export function CustomFieldManagerDialog({ group, groups, busy, onClose, onSave,
       </section>
     </DialogPortal>
   )
-}
-
-export function CustomFieldValuesEditor({ schema: schemaValue, item, values, onChange }: {
-  schema: MaterialFieldSchema
-  item: Pick<MaterialItem, 'id' | 'title' | 'value' | 'itemType'>
-  values: Record<string, CustomFieldValue>
-  onChange: (values: Record<string, CustomFieldValue>) => void
-}) {
-  const schema = normalizeMaterialFieldSchema(schemaValue)
-  const normalized = normalizeCustomFieldValues(schema, values)
-  return <div className="custom-field-values-editor">{schema.fields.map((field) => {
-    const value = field.type === 'formula' ? materialCustomFieldValue({ ...item, customFields: normalized }, field, schema) : normalized[field.id] ?? ''
-    const update = (next: CustomFieldValue) => onChange(normalizeCustomFieldValues(schema, { ...normalized, [field.id]: next }))
-    if (field.type === 'boolean') {
-      return <div className="custom-field-value-control" key={field.id}><span>{field.name}{field.required ? ' *' : ''}</span><NativeCheckbox checked={value === true} label="是" onChange={(event) => update(event.target.checked)} /></div>
-    }
-    return <label key={field.id}><span>{field.name}{field.required ? ' *' : ''}</span>{field.type === 'textarea' ? <NativeTextArea value={String(value ?? '')} onChange={(event) => update(event.target.value)} /> : field.type === 'single_select' ? <NativeMenu value={String(value ?? '')} onChange={(event) => update(event.target.value)}><option value="">未选择</option>{(field.options ?? []).map((option) => <option key={option}>{option}</option>)}</NativeMenu> : field.type === 'multi_select' ? <NativeTextField value={Array.isArray(value) ? value.join(', ') : ''} placeholder={(field.options ?? []).join('、')} onChange={(event) => update(splitValues(event.target.value))} /> : field.type === 'formula' ? <output>{displayCustomFieldValue(value)}</output> : <NativeTextField type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : field.type === 'url' || field.type === 'image' ? 'url' : 'text'} value={String(value ?? '')} onChange={(event) => update(field.type === 'number' ? (event.target.value === '' ? null : Number(event.target.value)) : event.target.value)} />}</label>
-  })}</div>
 }
 
 function createField(): CustomFieldDefinition {

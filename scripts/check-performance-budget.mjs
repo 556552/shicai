@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 
@@ -19,6 +19,26 @@ const resources = await Promise.all(assetPaths.map(async (assetPath) => {
   const [metadata, content] = await Promise.all([stat(filePath), readFile(filePath)])
   return { assetPath, bytes: metadata.size, gzipBytes: gzipSync(content).byteLength }
 }))
+const assetRoot = path.join(distRoot, 'assets')
+const assetNames = await readdir(assetRoot, { recursive: true })
+const assetReport = (await Promise.all(assetNames
+  .filter((name) => !/\.(?:br|gz)$/.test(name))
+  .map(async (name) => {
+    const metadata = await stat(path.join(assetRoot, name))
+    return metadata.isFile() ? { path: `assets/${name}`, bytes: metadata.size } : null
+  })))
+  .filter(Boolean)
+  .sort((left, right) => right.bytes - left.bytes || left.path.localeCompare(right.path))
+const assetTotalBytes = assetReport.reduce((sum, item) => sum + item.bytes, 0)
+const blockingFontAssets = (await Promise.all(assetReport
+  .filter((item) => item.path.endsWith('.css'))
+  .map(async (item) => /font-display\s*:\s*block/i.test(await readFile(path.join(distRoot, item.path), 'utf8')) ? item.path : null)))
+  .filter(Boolean)
+await writeFile(path.join(distRoot, 'bundle-report.json'), `${JSON.stringify({
+  generatedAt: new Date().toISOString(),
+  assetTotalBytes,
+  assets: assetReport,
+}, null, 2)}\n`)
 const totals = resources.reduce((result, resource) => ({
   bytes: result.bytes + resource.bytes,
   gzipBytes: result.gzipBytes + resource.gzipBytes,
@@ -33,7 +53,12 @@ const checks = [
   ['首屏总大小', totals.bytes, budget.initialTotalBytes],
   ['首屏总 gzip', totals.gzipBytes, budget.initialTotalGzipBytes],
   ['首屏请求数', resources.length, budget.initialRequestCount],
+  ['产物总大小', assetTotalBytes, budget.assetTotalBytes],
+  ['单产物大小', assetReport[0]?.bytes ?? 0, budget.singleAssetBytes],
+  ['匿名 chunk 大小', Math.max(0, ...assetReport.filter((item) => /\/chunk-[^/]+\.js$/.test(item.path)).map((item) => item.bytes)), budget.anonymousChunkBytes],
 ]
 const failures = checks.filter(([, actual, maximum]) => actual > maximum)
 for (const [label, actual, maximum] of checks) console.log(`${label}: ${actual} / ${maximum}`)
 if (failures.length) throw new Error(`性能预算超限：${failures.map(([label]) => label).join('、')}`)
+console.log(`阻塞字体样式: ${blockingFontAssets.length} / 0`)
+if (blockingFontAssets.length) throw new Error(`存在 font-display:block：${blockingFontAssets.join('、')}`)

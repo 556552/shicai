@@ -967,8 +967,24 @@ async function notifyOpsAlerts(status) {
   await writeFile(alertStatePath, `${JSON.stringify({ key, sentAtMs: now }, null, 2)}\n`).catch(() => undefined)
 }
 
+let cachedPublicHealth = null
+let publicHealthPromise = null
+const PUBLIC_HEALTH_CACHE_MS = 5000
+
+async function cachedPublicHealthStatusSource() {
+  const now = Date.now()
+  if (cachedPublicHealth && now - cachedPublicHealth.createdAt < PUBLIC_HEALTH_CACHE_MS) return cachedPublicHealth.status
+  publicHealthPromise ??= publicHealthStatusSource()
+    .then((status) => {
+      cachedPublicHealth = { createdAt: Date.now(), status }
+      return status
+    })
+    .finally(() => { publicHealthPromise = null })
+  return publicHealthPromise
+}
+
 async function publicHealthStatus(sourceStatus = null) {
-  const status = sourceStatus ?? await publicHealthStatusSource()
+  const status = sourceStatus ?? await cachedPublicHealthStatusSource()
   return {
     // Capacity warnings stay visible in checks and ops alerts without failing proxy liveness.
     ok: Boolean(status.database?.ok && status.migration?.ok),

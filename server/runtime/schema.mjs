@@ -1707,6 +1707,70 @@ async function restoreSqliteInlineIndexes(conn) {
   }
 }
 
+async function addGovernanceRetentionIndexes(conn) {
+  const addIndex = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      const message = `${error?.message ?? ''}`
+      if (error?.code === 'ER_DUP_KEYNAME' || error?.code === 'ER_NO_SUCH_TABLE' || /no such table/i.test(message)) return
+      throw error
+    })
+  }
+  await addIndex('ALTER TABLE operation_journal ADD KEY idx_operation_created (created_at, id)')
+  await addIndex('ALTER TABLE data_versions ADD KEY idx_data_versions_created (created_at, id)')
+}
+
+async function createSqliteFullTextSearch(conn) {
+  if (conn.driver !== 'sqlite') return
+  const definitions = [
+    {
+      source: 'material_items',
+      fts: 'material_items_fts',
+      columns: ['title', 'value', 'tags_json', 'note'],
+    },
+    {
+      source: 'quote_items',
+      fts: 'quote_items_fts',
+      columns: ['value', 'tags_json'],
+    },
+    {
+      source: 'generation_history',
+      fts: 'generation_history_fts',
+      columns: ['result_name', 'source_label', 'result', 'rule_snapshot'],
+    },
+  ]
+  for (const definition of definitions) {
+    const [tables] = await conn.query(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
+      [definition.source],
+    )
+    if (!tables.length) continue
+    const columns = definition.columns.join(', ')
+    const newColumns = definition.columns.map((column) => `new.${column}`).join(', ')
+    const oldColumns = definition.columns.map((column) => `old.${column}`).join(', ')
+    await conn.query(
+      `CREATE VIRTUAL TABLE IF NOT EXISTS ${definition.fts}
+       USING fts5(${columns}, content='${definition.source}', content_rowid='id', tokenize='trigram case_sensitive 0')`,
+    )
+    await conn.query(
+      `CREATE TRIGGER IF NOT EXISTS ${definition.fts}_insert AFTER INSERT ON ${definition.source} BEGIN
+         INSERT INTO ${definition.fts}(rowid, ${columns}) VALUES (new.id, ${newColumns});
+       END`,
+    )
+    await conn.query(
+      `CREATE TRIGGER IF NOT EXISTS ${definition.fts}_delete AFTER DELETE ON ${definition.source} BEGIN
+         INSERT INTO ${definition.fts}(${definition.fts}, rowid, ${columns}) VALUES ('delete', old.id, ${oldColumns});
+       END`,
+    )
+    await conn.query(
+      `CREATE TRIGGER IF NOT EXISTS ${definition.fts}_update AFTER UPDATE ON ${definition.source} BEGIN
+         INSERT INTO ${definition.fts}(${definition.fts}, rowid, ${columns}) VALUES ('delete', old.id, ${oldColumns});
+         INSERT INTO ${definition.fts}(rowid, ${columns}) VALUES (new.id, ${newColumns});
+       END`,
+    )
+    await conn.query(`INSERT INTO ${definition.fts}(${definition.fts}) VALUES ('rebuild')`)
+  }
+}
+
 // 中文注释：任务配置、租约、重试游标与运行流水统一落库，服务进程重启后可继续调度。
 async function createAutomationSchedulerSchema(conn) {
   await conn.query(`
@@ -2556,6 +2620,20 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v46-20260730-r1',
     implementationHash: '2ed95dc1eea4842bb68f459a7af3d47cd4104a4f88510c402e0865de912f01f0',
     up: createMaterialRelationGraphSchema,
+  },
+  {
+    version: 47,
+    name: 'governance_retention_indexes',
+    fingerprint: 'schema-v47-20260801-r1',
+    implementationHash: 'cca95c8a6a27106bd0d63d2d084a0bad76da6d6dc188cf42d647a097a99a8d81',
+    up: addGovernanceRetentionIndexes,
+  },
+  {
+    version: 48,
+    name: 'sqlite_full_text_search',
+    fingerprint: 'schema-v48-20260801-r1',
+    implementationHash: 'b843c9d3cbae58e5971062f0f1db81543b15e0938ae4dbe7d287ed480d9606a9',
+    up: createSqliteFullTextSearch,
   },
 ].map((migration) => Object.freeze({
   ...migration,

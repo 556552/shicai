@@ -64,8 +64,8 @@ export async function extractPdfDocumentText(
 
 export async function loadPdfDocument(source: File | ArrayBuffer, rangeChunkBytes = 16 * 1024 * 1024) {
   ensurePdfRuntimeCompatibility()
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  const workerUrl = new URL('pdfjs-dist/legacy/build/pdf.worker.mjs', import.meta.url)
+  const pdfjs = await import('pdfjs-dist')
+  const workerUrl = new URL('pdfjs-dist/build/pdf.worker.mjs', import.meta.url)
   workerUrl.searchParams.set('v', PDF_WORKER_CACHE_VERSION)
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl.toString()
   const normalizedRangeChunkBytes = normalizeRangeChunkBytes(rangeChunkBytes)
@@ -82,7 +82,7 @@ export async function loadPdfDocument(source: File | ArrayBuffer, rangeChunkByte
     iccUrl: pdfJsAssetUrl('iccs/'),
     ...documentSource,
     isImageDecoderSupported: false,
-    isOffscreenCanvasSupported: false,
+    isOffscreenCanvasSupported: typeof OffscreenCanvas !== 'undefined',
     standardFontDataUrl: pdfJsAssetUrl('standard_fonts/'),
     useSystemFonts: true,
     wasmUrl: pdfJsAssetUrl('wasm/'),
@@ -90,7 +90,7 @@ export async function loadPdfDocument(source: File | ArrayBuffer, rangeChunkByte
   return loadingTask.promise as unknown as Promise<PdfDocumentLike>
 }
 
-type PdfRangeTransportConstructor = typeof import('pdfjs-dist/legacy/build/pdf.mjs').PDFDataRangeTransport
+type PdfRangeTransportConstructor = typeof import('pdfjs-dist').PDFDataRangeTransport
 
 async function createFileRangeTransport(Transport: PdfRangeTransportConstructor, file: File, rangeChunkBytes: number) {
   const initialData = new Uint8Array(await file.slice(0, Math.min(file.size, rangeChunkBytes)).arrayBuffer())

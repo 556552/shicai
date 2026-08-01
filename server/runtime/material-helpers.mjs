@@ -107,6 +107,20 @@ const MATERIAL_ITEM_SELECT_SQL = `
       DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
 `
 
+const MATERIAL_RANDOM_CANDIDATE_SELECT_SQL = `
+      id,
+      revision,
+      group_id,
+      item_type,
+      title,
+      value,
+      tags_json,
+      enabled,
+      weight,
+      content_hash,
+      custom_fields_json
+`
+
 const ACTIVE_MATERIAL_GROUP_EXISTS_SQL = `
       EXISTS (SELECT 1 FROM material_groups g WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0)
 `
@@ -152,79 +166,41 @@ async function loadItemsForGroups(conn, groupIds, options = {}) {
   return rows.map(mapMaterialItem)
 }
 
-async function loadRandomCandidateItems(conn, baseClause, params, options = {}) {
-  const limit = normalizedRandomCandidateLimit(options.limit)
+async function loadRandomCandidateItems(conn, baseClause, params) {
   const activeClause = `${baseClause} AND enabled = 1 AND deleted_at IS NULL AND ${ACTIVE_MATERIAL_GROUP_EXISTS_SQL}`
-  const [statsRows] = await conn.query(
-    `
-    SELECT COUNT(*) AS total
-    FROM material_items
-    WHERE ${activeClause}
-    `,
-    params,
-  )
-  const total = Number(statsRows[0]?.total ?? 0)
-  if (!total) return []
-  if (total <= limit) {
+  const items = []
+  const batchSize = 5000
+  let afterId = 0
+  while (true) {
     const [rows] = await conn.query(
       `
-      SELECT ${MATERIAL_ITEM_SELECT_SQL}
+      SELECT ${MATERIAL_RANDOM_CANDIDATE_SELECT_SQL}
       FROM material_items
-      WHERE ${activeClause}
+      WHERE ${activeClause} AND id > ?
       ORDER BY id ASC
-      LIMIT ${limit}
+      LIMIT ${batchSize}
       `,
-      params,
+      [...params, afterId],
     )
-    return rows.map(mapMaterialItem)
+    if (!rows.length) break
+    items.push(...rows.map(mapMaterialItem))
+    afterId = Number(rows.at(-1)?.id ?? afterId)
+    if (rows.length < batchSize) break
   }
-  const offset = randomCandidateOffset(total, options.seed, `${baseClause}|${params.join(',')}|${limit}`)
+  return items
+}
+
+async function loadItemsByIds(conn, ids) {
+  const itemIds = uniquePositiveIds(ids)
+  if (!itemIds.length) return []
   const [rows] = await conn.query(
-    `
-    SELECT * FROM (
-      SELECT ${MATERIAL_ITEM_SELECT_SQL}
-      FROM material_items
-      WHERE ${activeClause}
-      ORDER BY id ASC
-      LIMIT ${limit} OFFSET ${offset}
-    ) upper_candidates
-    UNION ALL
-    SELECT * FROM (
-      SELECT ${MATERIAL_ITEM_SELECT_SQL}
-      FROM material_items
-      WHERE ${activeClause}
-      ORDER BY id ASC
-      LIMIT ${limit}
-    ) lower_candidates
-    LIMIT ${limit}
-    `,
-    [...params, ...params],
+    `SELECT ${MATERIAL_ITEM_SELECT_SQL}
+     FROM material_items
+     WHERE id IN (${itemIds.map(() => '?').join(',')}) AND deleted_at IS NULL`,
+    itemIds,
   )
-  return rows.map(mapMaterialItem)
-}
-
-function randomCandidateOffset(total, seed, salt) {
-  const span = Math.max(1, Math.floor(Number(total) || 0))
-  const normalizedSeed = `${seed ?? ''}`.trim()
-  if (normalizedSeed) {
-    return hashCandidateSeed(`${normalizedSeed}|${salt}`) % span
-  }
-  return Math.floor(Math.random() * span)
-}
-
-function hashCandidateSeed(seed) {
-  let hash = 0x811c9dc5
-  for (let index = 0; index < seed.length; index += 1) {
-    hash ^= seed.charCodeAt(index)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return hash >>> 0
-}
-
-function normalizedRandomCandidateLimit(value) {
-  const limit = Number(value)
-  if (!Number.isFinite(limit) || limit <= 0) return 50_000
-  return Math.min(200_000, Math.max(1_000, Math.floor(limit)))
+  const items = new Map(rows.map((row) => [Number(row.id), mapMaterialItem(row)]))
+  return itemIds.map((id) => items.get(id)).filter(Boolean)
 }
 
 function normalizeMaterialQuery(payload = {}) {
@@ -730,6 +706,7 @@ export {
   insertMaterialAssetsFromImages,
   itemGroupId,
   loadItems,
+  loadItemsByIds,
   loadItemsForGroups,
   loadMaterialItem,
   loadMaterialPage,
@@ -742,7 +719,6 @@ export {
   materialValue,
   optionalTitle,
   pagedResult,
-  randomCandidateOffset,
   resolveActiveGroupId,
   uniquePositiveIds,
   withAssetSourceMeta,

@@ -16,6 +16,7 @@ const DEFINITIONS = Object.freeze({
   FRAME_DROP: { unit: 'score', good: 0.05, poor: 0.15, maximum: 1 },
   INP: { unit: 'millisecond', good: 200, poor: 500, maximum: 600000 },
   LCP: { unit: 'millisecond', good: 2500, poor: 4000, maximum: 600000 },
+  LOAF: { unit: 'millisecond', good: 50, poor: 200, maximum: 600000 },
   LONG_TASK: { unit: 'millisecond', good: 200, poor: 600, maximum: 600000 },
   TTFB: { unit: 'millisecond', good: 800, poor: 1800, maximum: 600000 },
 })

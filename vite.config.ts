@@ -1,6 +1,7 @@
-import { cpSync, mkdirSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -46,6 +47,55 @@ function emitBuildIdentity(): Plugin {
   }
 }
 
+function precompressStaticAssets(): Plugin {
+  let outDir = ''
+  const compressible = /\.(?:css|html|js|json|mjs|svg|wasm)$/i
+  return {
+    name: 'precompress-static-assets',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir)
+    },
+    closeBundle() {
+      const pending = [outDir]
+      while (pending.length) {
+        const directory = pending.pop()
+        if (!directory) continue
+        for (const entry of readdirSync(directory)) {
+          const filePath = join(directory, entry)
+          if (statSync(filePath).isDirectory()) {
+            pending.push(filePath)
+            continue
+          }
+          if (!compressible.test(filePath) || /\.(?:br|gz)$/i.test(filePath)) continue
+          const content = readFileSync(filePath)
+          if (content.byteLength < 1024) continue
+          writeFileSync(`${filePath}.br`, brotliCompressSync(content, {
+            params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11 },
+          }))
+          writeFileSync(`${filePath}.gz`, gzipSync(content, { level: 9 }))
+        }
+      }
+    },
+  }
+}
+
+function normalizeFontLoading(): Plugin {
+  return {
+    name: 'normalize-font-loading',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      // KaTeX is pulled through a nested CSS @import, which bypasses normal module transform hooks.
+      // Normalize final CSS assets so formulas never hide text while large font files are loading.
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'asset' || !output.fileName.endsWith('.css')) continue
+        const source = typeof output.source === 'string' ? output.source : Buffer.from(output.source).toString('utf8')
+        output.source = source.replace(/font-display\s*:\s*block/gi, 'font-display:swap')
+      }
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   base: './',
@@ -68,5 +118,5 @@ export default defineConfig({
   define: {
     'import.meta.env.VITE_APP_BUILD_ID': JSON.stringify(buildIdentity.buildId),
   },
-  plugins: [react(), copyPdfJsAssets(), emitBuildIdentity()],
+  plugins: [react(), normalizeFontLoading(), copyPdfJsAssets(), emitBuildIdentity(), precompressStaticAssets()],
 })

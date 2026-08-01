@@ -12,7 +12,7 @@ import {
 import type { DesktopMenuHandlers } from './desktopMenuBridge'
 
 // 中文注释：视口宽度桶的默认断点，覆盖 App 布局当前用到的 1440/1680 两档；调用方可按需传入其他断点。
-const DEFAULT_VIEWPORT_WIDTH_BREAKPOINTS: readonly number[] = [1440, 1680]
+const DEFAULT_VIEWPORT_WIDTH_BREAKPOINTS: readonly number[] = [1024, 1440, 1680]
 
 // 中文注释：把像素宽度折算成"已达到的最大断点"（均未达到时为 0），供桶化比较使用。
 function viewportWidthBucket(width: number, breakpoints: readonly number[]) {
@@ -68,35 +68,6 @@ export function useFullscreenBackgroundRuntime() {
   }, [])
 
   return [environment, viewportFallback] as const
-}
-
-export function useButtonTitleAriaLabels() {
-  useEffect(() => {
-    const sync = (root: ParentNode = document) => {
-      root.querySelectorAll<HTMLButtonElement>('button[title]:not([aria-label])').forEach((button) => {
-        const title = button.getAttribute('title')?.trim()
-        if (title) button.setAttribute('aria-label', title)
-      })
-    }
-    sync()
-    const observer = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
-        if (mutation.type === 'attributes') {
-          const target = mutation.target
-          if (target instanceof HTMLButtonElement) {
-            const title = target.getAttribute('title')?.trim()
-            if (title && !target.getAttribute('aria-label')) target.setAttribute('aria-label', title)
-          }
-          return
-        }
-        mutation.addedNodes.forEach((node) => {
-          if (node instanceof HTMLElement) sync(node)
-        })
-      })
-    })
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['title'] })
-    return () => observer.disconnect()
-  }, [])
 }
 
 export function useDesktopMenuCommands({

@@ -26,6 +26,8 @@ export const NativeButton = forwardRef<HTMLButtonElement, NativeButtonProps>(fun
   trailingIcon,
   type = 'button',
   variant = 'plain',
+  'aria-label': ariaLabel,
+  title,
   ...props
 }, ref) {
   const rootClassName = shouldUseNativeButtonBase(className)
@@ -33,7 +35,7 @@ export const NativeButton = forwardRef<HTMLButtonElement, NativeButtonProps>(fun
     : className
 
   return (
-    <button aria-busy={busy || undefined} className={rootClassName} data-loading={busy || undefined} disabled={disabled || busy} ref={ref} type={type} {...props}>
+    <button aria-busy={busy || undefined} aria-label={ariaLabel ?? title} className={rootClassName} data-loading={busy || undefined} disabled={disabled || busy} ref={ref} title={title} type={type} {...props}>
       {busy ? <span className="native-button-spinner" aria-hidden="true" /> : leadingIcon ? <span className="native-button-icon">{leadingIcon}</span> : null}
       {busy || leadingIcon || trailingIcon ? (
         children ? <span className="native-button-label">{children}</span> : null

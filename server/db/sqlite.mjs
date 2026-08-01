@@ -1,8 +1,12 @@
 import { mkdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
+import { Worker } from 'node:worker_threads'
 import path from 'node:path'
 
 const warnedUnsupportedSqlite = new Set()
+const translatedSqlCache = new Map()
+const SQLITE_TRANSLATION_CACHE_LIMIT = 1000
+const SQLITE_STATEMENT_CACHE_LIMIT = 500
 function warnUnsupportedSqlite(statement, reason) {
   const normalized = `${statement ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 160)
   const key = `${reason}::${normalized}`
@@ -133,7 +137,10 @@ function alterIndexSql(sql) {
 }
 
 export function translateMysqlSql(source) {
-  let sql = `${source ?? ''}`.trim().replace(/;\s*$/, '')
+  const cacheKey = `${source ?? ''}`
+  const cached = translatedSqlCache.get(cacheKey)
+  if (cached !== undefined) return cached
+  let sql = cacheKey.trim().replace(/;\s*$/, '')
   if (!sql) return ''
   if (/^SET\s+TRANSACTION\s+ISOLATION\s+LEVEL\b/i.test(sql)) return ''
   if (/^START\s+TRANSACTION(?:\s+WITH\s+CONSISTENT\s+SNAPSHOT)?$/i.test(sql)) return 'BEGIN'
@@ -160,6 +167,10 @@ export function translateMysqlSql(source) {
     const [, table, where, limit] = limitedDelete
     return `DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${where} LIMIT ${limit})`
   }
+  translatedSqlCache.set(cacheKey, sql)
+  if (translatedSqlCache.size > SQLITE_TRANSLATION_CACHE_LIMIT) {
+    translatedSqlCache.delete(translatedSqlCache.keys().next().value)
+  }
   return sql
 }
 
@@ -176,6 +187,7 @@ export class SqliteConnection {
     this.databasePath = databasePath
     this.driver = 'sqlite'
     this.closed = false
+    this.statementCache = new Map()
     // 中文注释：WAL 下 synchronous=NORMAL 是官方推荐组合（掉电最多丢最后一笔事务、不会坏库）；
     // 默认 2MB 页缓存/零 mmap 让大库永远冷读，放大到 64MB 缓存 + 256MB mmap + 内存临时表。
     database.exec(
@@ -249,14 +261,23 @@ export class SqliteConnection {
         this.database.exec(sql)
         return [{ affectedRows: 0, changedRows: 0, insertId: 0 }, []]
       }
-      const statement = this.database.prepare(sql)
+      let statement = this.statementCache.get(sql)
+      if (!statement) {
+        statement = this.database.prepare(sql)
+        this.statementCache.set(sql, statement)
+        if (this.statementCache.size > SQLITE_STATEMENT_CACHE_LIMIT) {
+          this.statementCache.delete(this.statementCache.keys().next().value)
+        }
+      }
       const values = Array.isArray(queryParams) ? queryParams.map((value) => value === undefined ? null : value) : []
       if (/^(?:SELECT|WITH|PRAGMA|EXPLAIN)\b/i.test(sql)) return [resultRows(statement.all(...values)), []]
       const result = statement.run(...values)
       return [{
         affectedRows: Number(result.changes ?? 0),
         changedRows: Number(result.changes ?? 0),
-        insertId: Number(result.lastInsertRowid ?? 0),
+        insertId: bulkRows.length
+          ? Math.max(0, Number(result.lastInsertRowid ?? 0) - Number(result.changes ?? 0) + 1)
+          : Number(result.lastInsertRowid ?? 0),
       }, []]
     } catch (error) {
       error.sqliteSql = sql
@@ -279,6 +300,7 @@ export class SqliteConnection {
   close() {
     if (this.closed) return
     this.closed = true
+    this.statementCache.clear()
     this.database.close()
   }
 }
@@ -290,9 +312,128 @@ export async function createSqliteConnection(config) {
   return new SqliteConnection(new DatabaseSync(databasePath), databasePath)
 }
 
-export function createSqlitePool(config) {
+export function createSqliteWorkerConnection(config) {
+  const worker = new Worker(new URL('./sqlite-worker.mjs', import.meta.url), {
+    workerData: { path: path.resolve(config.path) },
+  })
+  const pending = new Map()
+  let requestId = 0
+  let closed = false
+  let fatalError = null
+  worker.unref()
+
+  const rejectPending = (error) => {
+    fatalError = error
+    for (const request of pending.values()) request.reject(error)
+    pending.clear()
+    worker.unref()
+  }
+  worker.on('message', (message) => {
+    const request = pending.get(message?.id)
+    if (!request) return
+    pending.delete(message.id)
+    if (!pending.size) worker.unref()
+    if (message.ok) request.resolve(restoreWorkerBuffers(message.result))
+    else {
+      const error = new Error(message.error?.message ?? 'SQLite Worker 执行失败')
+      Object.assign(error, message.error ?? {})
+      request.reject(error)
+    }
+  })
+  worker.on('error', rejectPending)
+  worker.on('exit', (code) => {
+    if (!closed && code !== 0) rejectPending(new Error(`SQLite Worker 异常退出：${code}`))
+  })
+
+  const call = (method, args = []) => {
+    if (closed) return Promise.reject(new Error('SQLite Worker 已关闭'))
+    if (fatalError) return Promise.reject(fatalError)
+    requestId += 1
+    return new Promise((resolve, reject) => {
+      worker.ref()
+      pending.set(requestId, { resolve, reject })
+      worker.postMessage({ id: requestId, method, args })
+    })
+  }
+
   return {
-    async getConnection() { return createSqliteConnection(config) },
-    async end() {},
+    driver: 'sqlite',
+    databasePath: path.resolve(config.path),
+    query: (source, params = []) => call('query', [source, params]),
+    execute: (source, params = []) => call('query', [source, params]),
+    beginTransaction: () => call('beginTransaction'),
+    commit: () => call('commit'),
+    rollback: () => call('rollback'),
+    release() {},
+    async end() {
+      if (closed) return
+      await call('close').catch(() => undefined)
+      closed = true
+      await worker.terminate()
+      rejectPending(new Error('SQLite Worker 已关闭'))
+    },
+  }
+}
+
+function restoreWorkerBuffers(value) {
+  if (value instanceof Uint8Array && !Buffer.isBuffer(value)) return Buffer.from(value)
+  if (Array.isArray(value)) return value.map(restoreWorkerBuffers)
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, restoreWorkerBuffers(entry)]))
+  }
+  return value
+}
+
+export function createSqlitePool(config) {
+  let connectionPromise = null
+  let leased = false
+  let closing = false
+  const waiters = []
+
+  const connection = () => {
+    connectionPromise ??= Promise.resolve(createSqliteWorkerConnection(config))
+    return connectionPromise
+  }
+  const releaseLease = () => {
+    const next = waiters.shift()
+    if (next) next()
+    else leased = false
+  }
+  const acquire = async () => {
+    if (closing) throw new Error('SQLite 连接池已关闭')
+    if (leased) await new Promise((resolve) => waiters.push(resolve))
+    else leased = true
+    try {
+      const conn = await connection()
+      let released = false
+      return {
+        driver: conn.driver,
+        databasePath: conn.databasePath,
+        query: conn.query,
+        execute: conn.execute,
+        beginTransaction: conn.beginTransaction,
+        commit: conn.commit,
+        rollback: conn.rollback,
+        release() {
+          if (released) return
+          released = true
+          releaseLease()
+        },
+        end() { this.release() },
+      }
+    } catch (error) {
+      releaseLease()
+      throw error
+    }
+  }
+
+  return {
+    getConnection: acquire,
+    async end() {
+      closing = true
+      if (leased) await new Promise((resolve) => waiters.push(resolve))
+      await (await connectionPromise)?.end()
+      connectionPromise = null
+    },
   }
 }

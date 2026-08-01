@@ -1,14 +1,17 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomFillSync } from 'node:crypto'
 import { safeOptionalNumber as safeNumber } from './utils/numbers.mjs'
 import { isPlainObject as isRecord } from './utils/validation.mjs'
 import { customFieldValueMatches, normalizeCustomFieldFilters } from '../shared/customFields.mjs'
 
-export const RANDOM_ENGINE_VERSION = 'weighted-v3'
+export const RANDOM_ENGINE_VERSION = 'weighted-v4'
 
 const DEFAULT_RANDOM_RULE = { count: 1, allowRepeat: false }
 const MAX_RANDOM_SELECTION_COUNT = 10_000
 const MAX_RANDOM_WEIGHT = 1_000_000
 const MAX_RANDOM_POOL_SNAPSHOT = 10_000
+const RANDOM_BUFFER_SIZE = 1024
+const randomBuffer = new Uint32Array(RANDOM_BUFFER_SIZE)
+let randomBufferIndex = RANDOM_BUFFER_SIZE
 
 export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates = [], previous = {}) {
   const normalizedRule = normalizeRule(rule)
@@ -61,9 +64,11 @@ export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates =
 function randomFloat() {
   try {
     if (globalThis.crypto?.getRandomValues) {
-      const array = new Uint32Array(1)
-      globalThis.crypto.getRandomValues(array)
-      return array[0] / 0x100000000
+      if (randomBufferIndex >= randomBuffer.length) {
+        randomFillSync(randomBuffer)
+        randomBufferIndex = 0
+      }
+      return randomBuffer[randomBufferIndex++] / 0x100000000
     }
   } catch {
     return randomBytes(4).readUInt32BE(0) / 0x100000000
@@ -189,7 +194,8 @@ function prepareRandomPool(rule, candidates, previous) {
       const value = candidateText(candidate.value)
       const baseWeight = baseCandidateWeight(candidate, rule, groupTotals)
       const groupRatio = groupRatioFor(rule, candidate.groupId)
-      const uniqueKey = candidateText(candidate.uniqueKey).trim() || `${candidateText(candidate.groupId) || 'none'}:${value}`
+      const uniqueKey = candidateText(candidate.uniqueKey).trim() ||
+        `${candidateText(candidate.groupId) || 'none'}:id:${candidateText(candidate.id)}`
       const fairnessMultiplier = fairnessMultiplierFor(
         candidate,
         uniqueKey,
@@ -416,10 +422,23 @@ function pickWithRepeat(pool, count, random) {
 function stableCandidateSort(left, right) {
   return (
     (safeNumber(left.groupId) ?? 0) - (safeNumber(right.groupId) ?? 0) ||
-    left.uniqueKey.localeCompare(right.uniqueKey) ||
-    candidateText(left.id).localeCompare(candidateText(right.id)) ||
+    compareCodePoints(left.uniqueKey, right.uniqueKey) ||
+    compareCodePoints(candidateText(left.id), candidateText(right.id)) ||
     left.order - right.order
   )
+}
+
+function compareCodePoints(left, right) {
+  let leftIndex = 0
+  let rightIndex = 0
+  while (leftIndex < left.length && rightIndex < right.length) {
+    const leftPoint = left.codePointAt(leftIndex) ?? 0
+    const rightPoint = right.codePointAt(rightIndex) ?? 0
+    if (leftPoint !== rightPoint) return leftPoint - rightPoint
+    leftIndex += leftPoint > 0xffff ? 2 : 1
+    rightIndex += rightPoint > 0xffff ? 2 : 1
+  }
+  return (left.length - leftIndex) - (right.length - rightIndex)
 }
 
 function fingerprintPool(pool) {

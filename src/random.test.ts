@@ -201,9 +201,10 @@ describe('result formatting', () => {
 describe('browser random candidate SQL', () => {
   it('avoids full-table random sorting for large material pools', () => {
     expect(browserMaterialHelpers).toContain('async function loadRandomCandidateItems')
-    expect(browserMaterialHelpers).toContain('randomCandidateOffset(total, options.seed')
-    expect(browserMaterialHelpers).toContain('Math.random() * span')
-    expect(browserMaterialHelpers).toContain('LIMIT ${limit} OFFSET ${offset}')
+    expect(browserMaterialHelpers).toContain('MATERIAL_RANDOM_CANDIDATE_SELECT_SQL')
+    expect(browserMaterialHelpers).toContain('AND id > ?')
+    expect(browserMaterialHelpers).toContain('LIMIT ${batchSize}')
+    expect(browserMaterialHelpers).not.toContain('function randomCandidateOffset')
     expect(browserMaterialHelpers).not.toContain('ORDER BY RAND')
   })
 

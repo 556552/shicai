@@ -70,7 +70,7 @@ export function createQuotesRepository(ctx) {
     softDeleteRows,
     sourceDeviceLabel,
     syncItemTags,
-    syncQuoteGroupTags,
+    syncItemTagsBatch,
     withConfiguredConn,
     writeDataVersion,
     writeOperationJournal,
@@ -347,7 +347,11 @@ export function createQuotesRepository(ctx) {
           insertedIds = firstId
             ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
             : []
-          await syncQuoteGroupTags(conn, groupId)
+          await syncItemTagsBatch(conn, insertedIds.map((itemId, index) => ({
+            targetType: 'quote',
+            itemId,
+            tags: extractTags(values[index]),
+          })))
           const insertedQuotes = await loadQuoteSnapshots(conn, insertedIds)
           for (const quote of insertedQuotes) {
             await writeDataVersion(conn, 'quote_item', quote.id, 'add_quotes', null, quote, null, actor, {

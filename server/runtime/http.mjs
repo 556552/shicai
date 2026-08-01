@@ -1,16 +1,32 @@
 import { createReadStream } from 'node:fs'
-import { readdir, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { gzip } from 'node:zlib'
 import { httpError } from '../utils/errors.mjs'
 import { isPathInside } from '../utils/paths.mjs'
 import {
-  HASHED_ASSET_PATH_PATTERN,
   MAX_JSON_BODY_BYTES,
   SECURITY_HEADERS,
   distDir,
   mimeTypes,
 } from './config.mjs'
+
+const MIN_COMPRESSIBLE_JSON_BYTES = 8 * 1024
+
+function acceptedEncodingQuality(header, targetEncoding) {
+  let wildcardQuality = 0
+  for (const rawEntry of `${header ?? ''}`.toLowerCase().split(',')) {
+    const [name, ...parameters] = rawEntry.trim().split(';')
+    if (!name) continue
+    const qualityParameter = parameters.find((value) => value.trim().startsWith('q='))
+    const parsedQuality = qualityParameter ? Number(qualityParameter.trim().slice(2)) : 1
+    const quality = Number.isFinite(parsedQuality) ? Math.max(0, Math.min(1, parsedQuality)) : 0
+    if (name === targetEncoding) return quality
+    if (name === '*') wildcardQuality = quality
+  }
+  return wildcardQuality
+}
 
 function sendJson(res, statusCode, body) {
   if (res.destroyed || res.writableEnded) return
@@ -19,7 +35,7 @@ function sendJson(res, statusCode, body) {
     return
   }
   try {
-    res.writeHead(statusCode, {
+    const headers = {
       ...SECURITY_HEADERS,
       'content-type': 'application/json;charset=utf-8',
       'cache-control': 'no-store',
@@ -30,12 +46,31 @@ function sendJson(res, statusCode, body) {
       'access-control-expose-headers': 'x-request-id',
       ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
       ...(res.extraHeaders ?? {}),
-    })
+    }
     const responseBody =
       body && typeof body === 'object' && !Array.isArray(body)
         ? { ...body, requestId: res.requestId }
         : body
-    res.end(JSON.stringify(responseBody))
+    const payload = Buffer.from(JSON.stringify(responseBody))
+    const shouldCompress =
+      !res.skipDynamicCompression &&
+      payload.length >= MIN_COMPRESSIBLE_JSON_BYTES &&
+      acceptedEncodingQuality(res.requestAcceptEncoding, 'gzip') > 0
+    if (!shouldCompress) {
+      res.writeHead(statusCode, { ...headers, 'content-length': payload.length })
+      res.end(payload)
+      return
+    }
+    gzip(payload, { level: 6 }, (error, compressed) => {
+      if (res.destroyed || res.writableEnded) return
+      const responsePayload = error ? payload : compressed
+      res.writeHead(statusCode, {
+        ...headers,
+        ...(error ? {} : { 'content-encoding': 'gzip', vary: 'Accept-Encoding' }),
+        'content-length': responsePayload.length,
+      })
+      res.end(responsePayload)
+    })
   } catch (error) {
     if (!res.destroyed) res.destroy(error instanceof Error ? error : undefined)
   }
@@ -119,35 +154,20 @@ async function readRawBody(req, limitBytes) {
   return readLimitedBody(req, limitBytes)
 }
 
-async function resolveHashedAssetFallback(normalized) {
-  const match = normalized.match(HASHED_ASSET_PATH_PATTERN)
-  if (!match) return null
-
-  const [, prefix, extension] = match
-  const assetsDir = path.join(distDir, 'assets')
-  let entries
-  try {
-    entries = await readdir(assetsDir, { withFileTypes: true })
-  } catch {
-    return null
-  }
-
-  const candidates = []
-  for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.startsWith(prefix) || !entry.name.endsWith(`.${extension}`)) {
-      continue
-    }
-    const candidatePath = path.join(assetsDir, entry.name)
+async function compressedFileVariant(req, filePath) {
+  const candidates = [['br', '.br'], ['gzip', '.gz']]
+    .map(([encoding, suffix]) => ({ encoding, suffix, quality: acceptedEncodingQuality(req.headers['accept-encoding'], encoding) }))
+    .filter((candidate) => candidate.quality > 0)
+    .sort((left, right) => right.quality - left.quality || (left.encoding === 'br' ? -1 : 1))
+  for (const { encoding, suffix } of candidates) {
+    const candidate = `${filePath}${suffix}`
     try {
-      const candidateStat = await stat(candidatePath)
-      if (candidateStat.isFile()) candidates.push({ filePath: candidatePath, mtimeMs: candidateStat.mtimeMs })
+      if ((await stat(candidate)).isFile()) return { encoding, filePath: candidate }
     } catch {
-      // A rebuild can replace files while the LAN server is running.
+      // 预压缩文件是可选产物；不存在时回退原文件。
     }
   }
-
-  candidates.sort((left, right) => right.mtimeMs - left.mtimeMs)
-  return candidates[0]?.filePath ?? null
+  return { encoding: '', filePath }
 }
 
 async function serveStatic(req, res) {
@@ -162,24 +182,13 @@ async function serveStatic(req, res) {
     return
   }
 
-  let actualFilePath = filePath
-  let usedHashedAssetFallback = false
   try {
-    let fileStat
-    try {
-      fileStat = await stat(actualFilePath)
-      if (!fileStat.isFile()) throw new Error('not a file')
-    } catch (error) {
-      const fallbackPath = normalized.startsWith('assets/') ? await resolveHashedAssetFallback(normalized) : null
-      if (!fallbackPath) throw error
-      actualFilePath = fallbackPath
-      usedHashedAssetFallback = true
-      fileStat = await stat(actualFilePath)
-      if (!fileStat.isFile()) throw new Error('not a file', { cause: error })
-    }
+    const fileStat = await stat(filePath)
+    if (!fileStat.isFile()) throw new Error('not a file')
+    const selected = await compressedFileVariant(req, filePath)
 
     const cacheControl =
-      usedHashedAssetFallback || normalized === 'index.html' || normalized === 'sw.js' || normalized === 'build-info.json'
+      normalized === 'index.html' || normalized === 'sw.js' || normalized === 'build-info.json'
         ? 'no-store'
         : normalized.startsWith('assets/')
           ? 'public, max-age=31536000, immutable'
@@ -187,20 +196,23 @@ async function serveStatic(req, res) {
 
     res.writeHead(200, {
       ...SECURITY_HEADERS,
-      'content-type': mimeTypes.get(path.extname(actualFilePath)) ?? 'application/octet-stream',
+      'content-type': mimeTypes.get(path.extname(filePath)) ?? 'application/octet-stream',
       'cache-control': cacheControl,
+      ...(selected.encoding ? { 'content-encoding': selected.encoding, vary: 'Accept-Encoding' } : {}),
+      ...(normalized.startsWith('assets/') ? { 'x-app-build-id': process.env.APP_BUILD_ID ?? '' } : {}),
     })
     if (req.method === 'HEAD') {
       res.end()
       return
     }
-    pipeFileResponse(actualFilePath, res)
+    pipeFileResponse(selected.filePath, res)
   } catch {
     if (normalized.startsWith('assets/')) {
       res.writeHead(404, {
         ...SECURITY_HEADERS,
         'content-type': 'text/plain;charset=utf-8',
         'cache-control': 'no-store',
+        'x-app-build-mismatch': '1',
       })
       res.end('Not Found')
       return
@@ -240,6 +252,8 @@ function lanUrls(port) {
 }
 
 export {
+  acceptedEncodingQuality,
+  compressedFileVariant,
   lanUrls,
   readJsonBody,
   readRawBody,

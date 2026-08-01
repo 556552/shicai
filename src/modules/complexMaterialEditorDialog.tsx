@@ -10,7 +10,7 @@ import { DialogPortal, NativeButton, NativeEmptyState, NativeTextArea, NativeTex
 import type { MaterialAsset, PreviewImage } from '../resultTypes'
 import type { StateUpdate } from './appStateHelpers'
 import type { CustomFieldValue, MaterialFieldSchema } from '../customFields'
-import { CustomFieldValuesEditor } from './customFieldsDialog'
+import { CustomFieldValuesEditor } from './customFieldValuesEditor'
 import {
   type ConfirmAction,
   formatFileSize,

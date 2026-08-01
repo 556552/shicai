@@ -89,6 +89,7 @@ import { refreshReleaseCenterIfDue } from './runtime/release-center.mjs'
 import { createChangeEventBroker, requestChangeClientId } from './runtime/change-events.mjs'
 import { enqueueOpenWebhook, runWebhookDeliveryOnce } from './runtime/webhook-delivery.mjs'
 import { applyMemoryNotificationAction } from './runtime/memory-notifications.mjs'
+import { invalidateMemoryDataCache } from './runtime/memory-helpers.mjs'
 import { recordProductAnalyticsCommand } from './runtime/product-analytics.mjs'
 
 function mergeCommandDomains(domains) {
@@ -108,6 +109,7 @@ function withChangeNotifications(commandTable, changeEvents) {
     async (payload, req) => {
       const startedAt = Date.now()
       try {
+        if (/(?:memory|history|restore|initialize|app_settings)/.test(name)) invalidateMemoryDataCache()
         const result = await handler(payload, req)
         changeEvents.publishCommand(name, payload, result, req)
         await recordProductAnalyticsCommand({
@@ -118,6 +120,7 @@ function withChangeNotifications(commandTable, changeEvents) {
           req,
           result,
         }).catch(() => undefined)
+        if (/^(?:cancel|create|enqueue|pause|retry|resume|stage|update|upsert)_import/.test(name)) wakeImportQueue()
         return result
       } catch (error) {
         await recordProductAnalyticsCommand({
@@ -195,6 +198,8 @@ const server = http.createServer(async (req, res) => {
   let auditedCommand = ''
   res.requestId = requestIdValue
   res.corsOrigin = responseCorsOrigin(req)
+  res.requestAcceptEncoding = req.headers['accept-encoding']
+  res.skipDynamicCompression = /^(?:::ffff:)?127\.|^::1$/.test(`${req.socket.remoteAddress ?? ''}`)
   logAccess(req, res, requestIdValue, startedAtMs)
 
   if (req.method === 'OPTIONS') {
@@ -440,6 +445,33 @@ runBackgroundTask('import-repair', repairMissingImportMaterialAssetsOnce)
 async function runImportQueueCycle() {
   const changed = await runImportQueueOnce(notifyingCommands)
   if (changed) changeEvents.publish({ command: 'import_queue', resources: ['imports'] })
+  return changed
+}
+
+let shuttingDown = false
+let importQueueTimer = null
+let importQueueIdleDelay = IMPORT_QUEUE_POLL_MS
+
+function scheduleImportQueue(delayMs = importQueueIdleDelay) {
+  if (shuttingDown) return
+  if (importQueueTimer) clearTimeout(importQueueTimer)
+  importQueueTimer = setTimeout(async () => {
+    importQueueTimer = null
+    try {
+      const changed = await runImportQueueCycle()
+      importQueueIdleDelay = changed ? 50 : Math.min(60_000, Math.max(IMPORT_QUEUE_POLL_MS, importQueueIdleDelay * 2))
+    } catch (error) {
+      console.error(`[import-queue] ${errorMessage(error)}`)
+      importQueueIdleDelay = Math.min(60_000, Math.max(IMPORT_QUEUE_POLL_MS, importQueueIdleDelay * 2))
+    }
+    scheduleImportQueue(importQueueIdleDelay)
+  }, Math.max(0, delayMs))
+  importQueueTimer.unref?.()
+}
+
+function wakeImportQueue() {
+  importQueueIdleDelay = IMPORT_QUEUE_POLL_MS
+  scheduleImportQueue(0)
 }
 
 async function writeNotifyingBackupStatus(status) {
@@ -457,7 +489,7 @@ async function runAutomationCycle() {
   if (changed) changeEvents.publish({ command: 'automation_scheduler', resources: ['automation'] })
 }
 
-runBackgroundTask('import-queue', runImportQueueCycle)
+scheduleImportQueue(0)
 runBackgroundTask('automation-scheduler', runAutomationCycle)
 runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce)
 runBackgroundTask('release-update-check', refreshReleaseCenterIfDue)
@@ -467,7 +499,6 @@ if (neo4jGraphEnabled()) {
     await runGraphProjectionOnce()
   })
 }
-const importQueueTimer = setInterval(() => runBackgroundTask('import-queue', runImportQueueCycle), IMPORT_QUEUE_POLL_MS)
 const automationTimer = setInterval(() => runBackgroundTask('automation-scheduler', runAutomationCycle), AUTOMATION_POLL_MS)
 const webhookDeliveryTimer = setInterval(() => runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce), WEBHOOK_DELIVERY_POLL_MS)
 const releaseUpdateTimer = setInterval(() => runBackgroundTask('release-update-check', refreshReleaseCenterIfDue), RELEASE_UPDATE_POLL_MS)
@@ -476,12 +507,11 @@ const graphProjectionTimer = neo4jGraphEnabled()
   : null
 const stagingCleanupTimer = setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
 let parentMonitorTimer = null
-let shuttingDown = false
 
 function shutdown(reason, exitCode = 0) {
   if (shuttingDown) return
   shuttingDown = true
-  clearInterval(importQueueTimer)
+  if (importQueueTimer) clearTimeout(importQueueTimer)
   clearInterval(automationTimer)
   clearInterval(webhookDeliveryTimer)
   clearInterval(releaseUpdateTimer)

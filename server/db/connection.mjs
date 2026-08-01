@@ -1,7 +1,7 @@
 import mysql from 'mysql2/promise'
 import { errorMessage } from '../utils/errors.mjs'
 import { DB_POOL_CONNECTION_LIMIT, readDbConfig, validateDbConfig } from './config.mjs'
-import { createSqliteConnection, createSqlitePool } from './sqlite.mjs'
+import { createSqliteConnection, createSqlitePool, createSqliteWorkerConnection } from './sqlite.mjs'
 
 function mysqlConnectionOptions(config, includeDatabase = true) {
   validateDbConfig(config)
@@ -33,7 +33,7 @@ export function createMysqlPool(config) {
 export async function createDatabaseConnection(config, includeDatabase = true) {
   validateDbConfig(config)
   return config.driver === 'sqlite'
-    ? createSqliteConnection(config)
+    ? createSqliteWorkerConnection(config)
     : createMysqlConnection(config, includeDatabase)
 }
 

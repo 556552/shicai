@@ -1,5 +1,4 @@
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
-import { randomCandidateOffset } from './material-helpers.mjs'
 
 const SMART_VIEW_FIELDS = new Set([
   'created_at',
@@ -296,6 +295,7 @@ function mapSmartViewMaterial(row) {
     favorite: Number(row.favorite ?? 0) !== 0,
     pinned: Number(row.pinned ?? 0) !== 0,
     sourceMeta: parseJsonObject(row.source_meta_json),
+    customFields: parseJsonObject(row.custom_fields_json),
     importSessionId: row.import_session_id ? Number(row.import_session_id) : null,
     assetCount: Number(row.asset_count ?? 0),
     createdAt: row.created_at,
@@ -305,42 +305,30 @@ function mapSmartViewMaterial(row) {
 
 const SMART_VIEW_MATERIAL_SELECT_SQL = `
        i.id, i.revision, i.group_id, i.item_type, i.title, i.value, i.tags_json, i.enabled, i.weight,
-       i.content_hash, i.note, i.favorite, i.pinned, i.source_meta_json, i.import_session_id,
+       i.content_hash, i.note, i.favorite, i.pinned, i.source_meta_json, i.custom_fields_json, i.import_session_id,
        (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
        DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
        DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+`
+
+const SMART_VIEW_RANDOM_CANDIDATE_SELECT_SQL = `
+       i.id, i.revision, i.group_id, i.item_type, i.title, i.value, i.tags_json, i.enabled, i.weight,
+       i.content_hash, i.custom_fields_json
 `
 
 export async function loadSmartViewItems(conn, rule, options = {}) {
   const where = smartViewWhereClause(rule)
   const limit = Math.min(200_000, Math.max(1, Math.floor(Number(options.limit) || 50_000)))
   if (options.randomCandidate === true) {
-    const total = await countSmartViewItems(conn, where.rule)
-    if (total > limit) {
-      const offset = randomCandidateOffset(total, options.seed, `${where.sql}|${where.params.join(',')}|${limit}`)
-      const [rows] = await conn.query(
-        `SELECT * FROM (
-           SELECT ${SMART_VIEW_MATERIAL_SELECT_SQL}
-           FROM material_items i
-           LEFT JOIN random_item_stats rs ON rs.item_id = i.id
-           WHERE ${where.sql}
-           ORDER BY i.id ASC
-           LIMIT ${limit} OFFSET ${offset}
-         ) upper_candidates
-         UNION ALL
-         SELECT * FROM (
-           SELECT ${SMART_VIEW_MATERIAL_SELECT_SQL}
-           FROM material_items i
-           LEFT JOIN random_item_stats rs ON rs.item_id = i.id
-           WHERE ${where.sql}
-           ORDER BY i.id ASC
-           LIMIT ${limit}
-         ) lower_candidates
-         LIMIT ${limit}`,
-        [...where.params, ...where.params],
-      )
-      return rows.map(mapSmartViewMaterial)
-    }
+    const [rows] = await conn.query(
+      `SELECT ${SMART_VIEW_RANDOM_CANDIDATE_SELECT_SQL}
+       FROM material_items i
+       LEFT JOIN random_item_stats rs ON rs.item_id = i.id
+       WHERE ${where.sql}
+       ORDER BY i.id ASC`,
+      where.params,
+    )
+    return rows.map(mapSmartViewMaterial)
   }
   const [rows] = await conn.query(
     `SELECT ${SMART_VIEW_MATERIAL_SELECT_SQL}

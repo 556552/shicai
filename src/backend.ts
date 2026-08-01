@@ -76,6 +76,7 @@ export const BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES =
 declare global {
   interface Window {
     __TAURI_INTERNALS__?: unknown
+    __RTS_ACCESS_TOKEN__?: string
   }
 }
 
@@ -240,16 +241,19 @@ export function backendResourceUrl(path: unknown) {
 }
 
 export function savedAccessToken() {
+  accessToken ||= window.__RTS_ACCESS_TOKEN__ ?? ''
   return accessToken
 }
 
 export function saveAccessToken(token: string) {
   accessToken = token
+  window.__RTS_ACCESS_TOKEN__ = token
   removeLocalStorageItem(ACCESS_TOKEN_KEY)
 }
 
 export function clearAccessToken() {
   accessToken = ''
+  window.__RTS_ACCESS_TOKEN__ = ''
   removeLocalStorageItem(ACCESS_TOKEN_KEY)
 }
 

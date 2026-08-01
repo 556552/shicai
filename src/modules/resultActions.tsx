@@ -1,5 +1,5 @@
 import { Brain, Copy, Download, ListPlus, Lock, Maximize2, MoreHorizontal, Pencil, RefreshCw, Save, Share2, Shuffle, Unlock } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NativeButton, NativePopover, NativeTextArea, NativeTextField } from '../ui/native'
 import type { ResultDraftRow } from './appStateHelpers'
 
@@ -95,14 +95,55 @@ export function ResultDraftEditor({
   onSetAllRowLocks,
   onToggleRowLock,
 }: ResultDraftEditorProps) {
+  const [draftText, setDraftText] = useState(resultText)
+  const committedTextRef = useRef(resultText)
+  const draftTextRef = useRef(resultText)
+  const commitTimerRef = useRef<number | null>(null)
+  const composingRef = useRef(false)
+  const commitText = (value: string) => {
+    if (commitTimerRef.current !== null) window.clearTimeout(commitTimerRef.current)
+    commitTimerRef.current = null
+    if (value === committedTextRef.current) return
+    committedTextRef.current = value
+    onResultTextChange(value)
+  }
+  const updateDraftText = (value: string) => {
+    draftTextRef.current = value
+    setDraftText(value)
+    if (composingRef.current) return
+    if (commitTimerRef.current !== null) window.clearTimeout(commitTimerRef.current)
+    // 结果长文本就地响应输入，短防抖后再同步 App，避免每键触发全树渲染与全文解析。
+    commitTimerRef.current = window.setTimeout(() => commitText(value), 180)
+  }
+
+  useEffect(() => {
+    if (resultText === committedTextRef.current) return
+    committedTextRef.current = resultText
+    draftTextRef.current = resultText
+    const timer = window.setTimeout(() => setDraftText(resultText), 0)
+    return () => window.clearTimeout(timer)
+  }, [resultText])
+  useEffect(() => () => {
+    if (commitTimerRef.current !== null) window.clearTimeout(commitTimerRef.current)
+  }, [])
+
   return (
     <>
       {editMode ? (
         <NativeTextArea
           className="result-text-editor"
-          value={resultText}
-          onChange={
-            (event) => onResultTextChange(event.target.value)}
+          value={draftText}
+          onBlur={() => commitText(draftTextRef.current)}
+          onChange={(event) => updateDraftText(event.target.value)}
+          onCompositionStart={() => {
+            composingRef.current = true
+            if (commitTimerRef.current !== null) window.clearTimeout(commitTimerRef.current)
+          }}
+          onCompositionEnd={(event) => {
+            composingRef.current = false
+            updateDraftText(event.currentTarget.value)
+            commitText(event.currentTarget.value)
+          }}
         />
       ) : null}
       {editMode && rows.length ? (

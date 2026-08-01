@@ -1,3 +1,5 @@
+import { runImportImageWorker } from './importImageWorkerPool'
+
 type WorkerCropRect = {
   x: number
   y: number
@@ -13,54 +15,21 @@ export async function batchAnalyzeImageRectsWithWorker(
   trim: boolean,
 ) {
   if (!rects.length) return []
-  if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
-    return null
-  }
   try {
-    const worker = new Worker(new URL('../importWorker.ts', import.meta.url), { type: 'module' })
-    return await new Promise<Array<{ darkRatio: number; trimRect: WorkerCropRect; sourceIndex: number }>>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        worker.terminate()
-        reject(new Error('图片批量采样超时'))
-      }, Math.max(30_000, rects.length * 500))
-      worker.onmessage = (event: MessageEvent<{
-        type: string
-        analyses?: Array<{ darkRatio?: number; trimRect?: WorkerCropRect; sourceIndex?: number }>
-        message?: string
-      }>) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        if (event.data.type === 'error') {
-          reject(new Error(event.data.message || '图片批量采样失败'))
-          return
-        }
-        if (event.data.type !== 'batchImageRectAnalysis' || !Array.isArray(event.data.analyses)) {
-          reject(new Error('图片批量采样返回异常'))
-          return
-        }
-        const analyses = event.data.analyses.map((analysis, index) => ({
-          darkRatio: analysis.darkRatio,
-          trimRect: analysis.trimRect,
-          sourceIndex: analysis.sourceIndex ?? index,
-        }))
-        if (analyses.some((analysis) => typeof analysis.darkRatio !== 'number' || !analysis.trimRect)) {
-          reject(new Error('图片批量采样数据异常'))
-          return
-        }
-        resolve(analyses as Array<{ darkRatio: number; trimRect: WorkerCropRect; sourceIndex: number }>)
-      }
-      worker.onerror = (event) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        reject(event.error instanceof Error ? event.error : new Error(event.message || '图片批量采样失败'))
-      }
-      worker.postMessage({
-        type: 'batchAnalyzeImageRects',
-        file,
-        rects,
-        trim,
-      })
-    })
+    const response = await runImportImageWorker({ type: 'batchAnalyzeImageRects', file, rects, trim }, Math.max(30_000, rects.length * 500))
+    if (!response || response.type !== 'batchImageRectAnalysis' || !Array.isArray(response.analyses)) {
+      throw new Error('图片批量采样返回异常')
+    }
+    const analyses = (response.analyses as Array<{ darkRatio?: number; trimRect?: WorkerCropRect; sourceIndex?: number }>)
+      .map((analysis, index) => ({
+        darkRatio: analysis.darkRatio,
+        trimRect: analysis.trimRect,
+        sourceIndex: analysis.sourceIndex ?? index,
+      }))
+    if (analyses.some((analysis) => typeof analysis.darkRatio !== 'number' || !analysis.trimRect)) {
+      throw new Error('图片批量采样数据异常')
+    }
+    return analyses as Array<{ darkRatio: number; trimRect: WorkerCropRect; sourceIndex: number }>
   } catch {
     return null
   }
@@ -77,57 +46,21 @@ export async function batchSliceImageWithWorker(
   fileNames?: string[],
 ) {
   if (!rects.length) return []
-  if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
-    return null
-  }
   try {
-    const worker = new Worker(new URL('../importWorker.ts', import.meta.url), { type: 'module' })
-    const result = await new Promise<Array<{ blob: Blob; fileName: string; mimeType: string; rect: WorkerCropRect; sourceIndex: number }>>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        worker.terminate()
-        reject(new Error('图片批量切片超时'))
-      }, Math.max(45_000, rects.length * 5_000))
-      worker.onmessage = (event: MessageEvent<{
-        type: string
-        slices?: Array<{ blob?: Blob; fileName?: string; mimeType?: string; rect?: WorkerCropRect; sourceIndex?: number }>
-        message?: string
-      }>) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        if (event.data.type === 'error') {
-          reject(new Error(event.data.message || '图片批量切片失败'))
-          return
-        }
-        if (event.data.type !== 'batchSlicedImage' || !Array.isArray(event.data.slices)) {
-          reject(new Error('图片批量切片返回异常'))
-          return
-        }
-        resolve(event.data.slices.filter((slice) => slice.blob).map((slice) => ({
-          blob: slice.blob as Blob,
-          fileName: slice.fileName ?? fileNamePrefix,
-          mimeType: slice.mimeType ?? (slice.blob as Blob).type,
-          rect: slice.rect ?? rects[slice.sourceIndex ?? 0],
-          sourceIndex: slice.sourceIndex ?? 0,
-        })))
-      }
-      worker.onerror = (event) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        reject(event.error instanceof Error ? event.error : new Error(event.message || '图片批量切片失败'))
-      }
-      worker.postMessage({
-        type: 'batchSliceImage',
-        file,
-        rects,
-        fileNamePrefix,
-        fileNames,
-        mimeType,
-        quality,
-        trim,
-        skipBlank,
-        blankDarkRatio: 0.006,
-      })
-    })
+    const response = await runImportImageWorker({
+      type: 'batchSliceImage', file, rects, fileNamePrefix, fileNames, mimeType, quality, trim, skipBlank, blankDarkRatio: 0.006,
+    }, Math.max(45_000, rects.length * 5_000))
+    if (!response || response.type !== 'batchSlicedImage' || !Array.isArray(response.slices)) {
+      throw new Error('图片批量切片返回异常')
+    }
+    const result = (response.slices as Array<{ blob?: Blob; fileName?: string; mimeType?: string; rect?: WorkerCropRect; sourceIndex?: number }>)
+      .filter((slice) => slice.blob).map((slice) => ({
+        blob: slice.blob as Blob,
+        fileName: slice.fileName ?? fileNamePrefix,
+        mimeType: slice.mimeType ?? (slice.blob as Blob).type,
+        rect: slice.rect ?? rects[slice.sourceIndex ?? 0],
+        sourceIndex: slice.sourceIndex ?? 0,
+      }))
     return result.map((slice) => ({
       file: new File([slice.blob], withImageExtension(slice.fileName, slice.mimeType), { type: slice.mimeType }),
       rect: slice.rect,

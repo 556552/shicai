@@ -196,7 +196,7 @@ describe('app support random helpers', () => {
     expect(materialTags({ tags: [unsafeValue, '保留'], value: '#题目' } as never)).toContain('题目')
     expect(quoteTags(null as never)).toEqual([])
     expect(materialRandomCandidates(null as never)).toEqual([])
-    expect(materialRandomCandidates([null, { id: 1, groupId: 1, itemType: unsafeValue, value: unsafeValue }] as never)[0]?.uniqueKey).toBe(':')
+    expect(materialRandomCandidates([null, { id: 1, groupId: 1, itemType: unsafeValue, value: unsafeValue }] as never)[0]?.uniqueKey).toBe('1:id:1')
     expect(materialsTextForGroup(null as never, 1)).toBe('')
     expect(materialsTextForGroup([null, { groupId: 1, itemType: 'text', value: unsafeValue }] as never, 1)).toBe('')
     expect(materialTypeLabel(null as never)).toBe('文本')

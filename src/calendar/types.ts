@@ -147,7 +147,7 @@ export type TimezoneTransitionFact = {
 
 export type CalendarFactProvider = {
   getSolarTerms: (solarYear: number) => SolarTermFact[]
-  getTimezoneOffsetCandidates: (zoneId: string) => number[]
+  getTimezoneOffsetCandidates: (zoneId: string, range?: InstantRange) => number[]
   getTimezoneOffsetSeconds: (zoneId: string, instant: EpochNanoseconds) => number
   getTimezoneTransitions: (zoneId: string, range?: InstantRange) => TimezoneTransitionFact[]
   getDataVersion: () => EngineSnapshot

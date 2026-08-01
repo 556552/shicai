@@ -1,4 +1,5 @@
-import { inflateRawSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { crc32 as nativeCrc32, inflateRaw, inflateRawSync } from 'node:zlib'
 import { imageExtension, sha256 } from '../media/assets.mjs'
 import { safeZipPath } from '../utils/paths.mjs'
 import {
@@ -13,23 +14,12 @@ function backupAssetArchivePath(asset, content) {
   return `assets/${hash}${imageExtension(asset.mime_type)}`
 }
 
-const crcTable = new Uint32Array(256)
 const MAX_ZIP_ENTRY_COUNT = 0xffff
 const MAX_ZIP_UINT32 = 0xffffffff
-for (let index = 0; index < 256; index += 1) {
-  let value = index
-  for (let bit = 0; bit < 8; bit += 1) {
-    value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
-  }
-  crcTable[index] = value >>> 0
-}
+const inflateRawAsync = promisify(inflateRaw)
 
 function crc32(buffer) {
-  let crc = 0xffffffff
-  for (const byte of buffer) {
-    crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8)
-  }
-  return (crc ^ 0xffffffff) >>> 0
+  return nativeCrc32(buffer) >>> 0
 }
 
 function zipDateTime(date = new Date()) {
@@ -173,7 +163,7 @@ function indexZipArchive(buffer) {
   return { entries, totalUncompressed }
 }
 
-function readZipEntry(buffer, entry, options = {}) {
+function compressedZipEntry(buffer, entry, options = {}) {
   if (!entry) return null
   const maxBytes = Math.max(1, Number(options.maxBytes) || MAX_ZIP_ENTRY_BYTES)
   if (entry.uncompressedSize > maxBytes) throw new Error(`备份 ZIP 单个文件过大：${entry.name}`)
@@ -196,17 +186,40 @@ function readZipEntry(buffer, entry, options = {}) {
   const dataOffset = entry.localOffset + 30 + localNameLength + localExtraLength
   assertZipRange(buffer, entry.localOffset + 30, localNameLength + localExtraLength, '备份 ZIP 文件头损坏')
   assertZipRange(buffer, dataOffset, entry.compressedSize, `备份 ZIP 内容损坏：${entry.name}`)
-  const compressed = buffer.subarray(dataOffset, dataOffset + entry.compressedSize)
-  const content =
-    entry.method === 0
-      ? compressed
-      : entry.method === 8
-        ? inflateRawSync(compressed, { maxOutputLength: Math.max(1, Math.min(entry.uncompressedSize, maxBytes)) })
-        : null
+  return {
+    compressed: buffer.subarray(dataOffset, dataOffset + entry.compressedSize),
+    maxBytes,
+  }
+}
+
+function validatedZipContent(entry, content) {
   if (!content) throw new Error(`不支持的 ZIP 压缩方式：${entry.method}`)
   if (content.length !== entry.uncompressedSize) throw new Error(`ZIP 文件大小校验失败：${entry.name}`)
   if (crc32(content) !== entry.expectedChecksum) throw new Error(`ZIP 文件 CRC 校验失败：${entry.name}`)
   return content
+}
+
+function readZipEntry(buffer, entry, options = {}) {
+  const payload = compressedZipEntry(buffer, entry, options)
+  if (!payload) return null
+  const content =
+    entry.method === 0
+      ? payload.compressed
+      : entry.method === 8
+        ? inflateRawSync(payload.compressed, { maxOutputLength: Math.max(1, Math.min(entry.uncompressedSize, payload.maxBytes)) })
+        : null
+  return validatedZipContent(entry, content)
+}
+
+async function readZipEntryAsync(buffer, entry, options = {}) {
+  const payload = compressedZipEntry(buffer, entry, options)
+  if (!payload) return null
+  const content = entry.method === 0
+    ? payload.compressed
+    : entry.method === 8
+      ? await inflateRawAsync(payload.compressed, { maxOutputLength: Math.max(1, Math.min(entry.uncompressedSize, payload.maxBytes)) })
+      : null
+  return validatedZipContent(entry, content)
 }
 
 function openZipArchive(buffer) {
@@ -216,6 +229,9 @@ function openZipArchive(buffer) {
     totalUncompressed: index.totalUncompressed,
     readFile(name, options) {
       return readZipEntry(buffer, index.entries.get(safeZipPath(name)), options)
+    },
+    readFileAsync(name, options) {
+      return readZipEntryAsync(buffer, index.entries.get(safeZipPath(name)), options)
     },
   }
 }
@@ -273,7 +289,7 @@ function inspectBackupZip(buffer) {
 async function restoreBackupZip(conn, buffer, options = {}) {
   if (typeof options.restoreBackupData !== 'function') throw new Error('备份数据恢复器未配置')
   const archive = openZipArchive(buffer)
-  const manifest = archive.readFile('manifest.json', { maxBytes: MAX_ZIP_MANIFEST_BYTES })
+  const manifest = await archive.readFileAsync('manifest.json', { maxBytes: MAX_ZIP_MANIFEST_BYTES })
   if (!manifest) throw new Error('备份 ZIP 缺少 manifest.json')
   let backup
   try {
@@ -287,7 +303,7 @@ async function restoreBackupZip(conn, buffer, options = {}) {
   const defaultGroupId = await options.restoreBackupData(conn, backup, {
     readAssetBase64: async (asset) => {
       const assetPath = safeZipPath(asset.assetPath)
-      const content = archive.readFile(assetPath)
+      const content = await archive.readFileAsync(assetPath)
       if (!content) throw new Error('备份 ZIP 缺少图片文件：' + assetPath)
       return content.toString('base64')
     },

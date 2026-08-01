@@ -5,5 +5,8 @@
   "entryCssGzipBytes": 47000,
   "initialTotalBytes": 1150000,
   "initialTotalGzipBytes": 315000,
-  "initialRequestCount": 5
+  "initialRequestCount": 5,
+  "assetTotalBytes": 15000000,
+  "singleAssetBytes": 2500000,
+  "anonymousChunkBytes": 700000
 }

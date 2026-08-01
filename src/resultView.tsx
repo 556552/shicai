@@ -41,8 +41,8 @@ import {
   normalizeDisplayWorkerResponse,
   setDisplayCacheEntry,
   trimDisplayCache,
-  type DisplayWorkerResponse,
 } from './displayRuntime'
+import { subscribeDisplayWorker } from './displayWorkerClient'
 import { materialAssetImageSrc } from './modules/appSupport'
 import type { ImagePreviewViewerProps } from './modules/resultViewImageViewer'
 import { ResultDocumentItem } from './resultDocumentView'
@@ -521,16 +521,8 @@ function useDisplayItems(inputs: DisplayInput[]) {
     }
 
     let cancelled = false
-    const jobId = Date.now()
     let workerTimeoutId: number | null = null
-
-    let worker: Worker
-    try {
-      worker = new Worker(new URL('./displayWorker.ts', import.meta.url), { type: 'module' })
-    } catch {
-      window.setTimeout(() => setWorkerItems(null), 0)
-      return
-    }
+    let jobId = 0
 
     const clearWorkerTimeout = () => {
       if (workerTimeoutId === null) return
@@ -541,22 +533,23 @@ function useDisplayItems(inputs: DisplayInput[]) {
     workerTimeoutId = window.setTimeout(() => {
       if (cancelled) return
       cancelled = true
-      worker.terminate()
+      subscription.cancel()
       setWorkerItems(null)
     }, Math.max(DISPLAY_WORKER_TIMEOUT_MS, displayWorkerTimeoutMs(inputs)))
 
-    worker.onmessage = (event: MessageEvent<DisplayWorkerResponse>) => {
+    const subscription = subscribeDisplayWorker(inputKey, inputs, DISPLAY_WORKER_BATCH_SIZE, {
+      onMessage: (workerMessage) => {
       if (cancelled) return
-      const message = normalizeDisplayWorkerResponse(event.data, jobId, inputs.length)
+      const message = normalizeDisplayWorkerResponse(workerMessage, jobId, inputs.length)
       if (!message) {
         clearWorkerTimeout()
-        worker.terminate()
+        subscription.cancel()
         setWorkerItems(null)
         return
       }
       if (message.error) {
         clearWorkerTimeout()
-        worker.terminate()
+        subscription.cancel()
         setWorkerItems(null)
         return
       }
@@ -575,26 +568,20 @@ function useDisplayItems(inputs: DisplayInput[]) {
       })
       if (message.done) {
         clearWorkerTimeout()
-        worker.terminate()
+        subscription.cancel()
       }
-    }
-    worker.onerror = () => {
-      clearWorkerTimeout()
-      worker.terminate()
-      if (!cancelled) setWorkerItems(null)
-    }
-    try {
-      worker.postMessage({ jobId, inputs, batchSize: DISPLAY_WORKER_BATCH_SIZE })
-    } catch {
-      clearWorkerTimeout()
-      worker.terminate()
-      window.setTimeout(() => setWorkerItems(null), 0)
-    }
+      },
+      onError: () => {
+        clearWorkerTimeout()
+        if (!cancelled) setWorkerItems(null)
+      },
+    })
+    jobId = subscription.jobId
 
     return () => {
       cancelled = true
       clearWorkerTimeout()
-      worker.terminate()
+      subscription.cancel()
     }
   }, [displayCache, initialWorkerItems, inputKey, inputs, workerEnabled])
 
@@ -613,7 +600,8 @@ function useDisplayItems(inputs: DisplayInput[]) {
 }
 
 function shouldUseDisplayWorker(inputs: DisplayInput[]) {
-  if (inputs.length <= DISPLAY_WORKER_THRESHOLD) return false
+  const textChars = inputs.reduce((total, input) => total + `${input.text ?? ''}`.length, 0)
+  if (inputs.length <= DISPLAY_WORKER_THRESHOLD && textChars <= 64 * 1024) return false
   if (typeof window === 'undefined' || typeof Worker === 'undefined') return false
   return inputs.some((input) => normalizeDisplayConfig(input.config).featureFlags.worker)
 }

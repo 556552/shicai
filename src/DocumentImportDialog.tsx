@@ -82,6 +82,7 @@ import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
 import { liveRegionRole } from './modules/a11yStatus'
 import { useSourceBackend } from './modules/backendHooks'
 import { formatFileSize, MAX_IMAGES_PER_MATERIAL, type DocumentImportPolicy } from './modules/appSupport'
+import { runImportImageWorker } from './modules/importImageWorkerPool'
 import {
   cropOverlayStyleFor,
   cropPreviewFrameStyleFor,
@@ -226,7 +227,8 @@ export function DocumentImportDialog({
   const [activePdfSourceId, setActivePdfSourceId] = useState('')
   const [primaryPdfSourceId, setPrimaryPdfSourceId] = useState('')
   const [comparisonPdfSourceId, setComparisonPdfSourceId] = useState('')
-  const [dragStart, setDragStart] = useState<{ sourceId: string; x: number; y: number } | null>(null)
+  const dragStartRef = useRef<{ sourceId: string; x: number; y: number } | null>(null)
+  const dragRectRef = useRef<CropRect | null>(null)
   const [draggedItemImage, setDraggedItemImage] = useState<{ itemId: string; imageIndex: number } | null>(null)
   const [activePdfGalleryItemId, setActivePdfGalleryItemId] = useState('')
   const [autoSliceHeight, setAutoSliceHeight] = useState(DEFAULT_AUTO_SLICE_HEIGHT)
@@ -445,7 +447,8 @@ export function DocumentImportDialog({
     const renderedPage = source.pages.find((page) => page.pageNumber === pageNumber)
     setActivePdfSourceId(sourceId)
     setCropRectForSource(sourceId, null)
-    setDragStart(null)
+    dragStartRef.current = null
+    dragRectRef.current = null
     if (renderedPage) {
       setActivePageIdForSource(sourceId, renderedPage.id)
       return
@@ -503,7 +506,8 @@ export function DocumentImportDialog({
     if (primaryPdfSourceId === sourceId) setPrimaryPdfSourceId(nextPrimarySourceId)
     if (comparisonPdfSourceId === sourceId) setComparisonPdfSourceId(nextSources.find((entry) => entry.id !== nextPrimarySourceId)?.id ?? '')
     if (!nextSources.length) setPdfFullscreen(false)
-    setDragStart(null)
+    dragStartRef.current = null
+    dragRectRef.current = null
     setStatusText(nextSources.length ? `已移除 PDF 来源：${source.fileName}` : '已移除所有 PDF 来源，可继续选择文档')
   }
 
@@ -1848,20 +1852,30 @@ export function DocumentImportDialog({
     setActivePdfSourceId(page.sourceId)
     setActivePageIdForSource(page.sourceId, page.id)
     const point = imagePoint(event, image, page)
-    setDragStart({ sourceId: page.sourceId, ...point })
-    setCropRectForSource(page.sourceId, { x: point.x, y: point.y, width: 1, height: 1 })
+    dragStartRef.current = { sourceId: page.sourceId, ...point }
+    dragRectRef.current = { x: point.x, y: point.y, width: 1, height: 1 }
+    setCropRectForSource(page.sourceId, dragRectRef.current)
   }
 
   function handleCropPointerMove(event: ReactPointerEvent<HTMLDivElement>, page: PdfPageImage) {
+    const dragStart = dragStartRef.current
     if (!dragStart || dragStart.sourceId !== page.sourceId) return
     const image = event.currentTarget.querySelector('img')
     if (!image) return
     const point = imagePoint(event, image, page)
-    setCropRectForSource(page.sourceId, normalizeCropRect(dragStart, point, page))
+    const rect = normalizeCropRect(dragStart, point, page)
+    dragRectRef.current = rect
+    const overlay = event.currentTarget.querySelector<HTMLElement>('.pdf-crop-rect')
+    const style = cropOverlayStyleFor(page, rect)
+    if (overlay && style) Object.assign(overlay.style, style)
   }
 
   function handleCropPointerUp() {
-    setDragStart(null)
+    const dragStart = dragStartRef.current
+    const rect = dragRectRef.current
+    if (dragStart && rect) setCropRectForSource(dragStart.sourceId, rect)
+    dragStartRef.current = null
+    dragRectRef.current = null
   }
 
   function completeAnalyticsImportFlow() {
@@ -1905,7 +1919,8 @@ export function DocumentImportDialog({
     setActivePdfSourceId('')
     setPrimaryPdfSourceId('')
     setComparisonPdfSourceId('')
-    setDragStart(null)
+    dragStartRef.current = null
+    dragRectRef.current = null
     setDraggedItemImage(null)
     setActivePdfGalleryItemId('')
     setPdfFullscreen(false)
@@ -2753,7 +2768,8 @@ export function DocumentImportDialog({
                       () => {
                       setActivePdfSourceId(source.id)
                       setPrimaryPdfSourceId(source.id)
-                      setDragStart(null)
+                      dragStartRef.current = null
+                      dragRectRef.current = null
                     }}>
                       <strong>{source.fileName}</strong>
                       <span>{source.pageCount} 页 · 已渲染 {source.pages.length}</span>
@@ -3464,12 +3480,12 @@ export function DocumentImportDialog({
   ) {
     const pages: PdfPageImage[] = []
     try {
-      for (const [index, pageNumber] of pageNumbers.entries()) {
+      for (const pageNumber of pageNumbers) {
         if (!shouldContinue()) break
         onProgress?.(pageNumber)
         const page = await renderPdfPageImage(pdf, sourceId, name, pageNumber)
         pages.push(page)
-        if ((index + 1) % 2 === 0) await yieldToBrowser()
+        await yieldToBrowser()
       }
       return pages
     } catch (error) {
@@ -3554,47 +3570,16 @@ async function cropImageFileWithWorker(
   mimeType: ImageOutputFormat,
   quality: number,
 ) {
-  if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
-    return null
-  }
   try {
-    const worker = new Worker(new URL('./importWorker.ts', import.meta.url), { type: 'module' })
-    const result = await new Promise<{ blob: Blob; fileName: string; mimeType: string }>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        worker.terminate()
-        reject(new Error('图片裁剪超时'))
-      }, 45_000)
-      worker.onmessage = (event: MessageEvent<{ type: string; blob?: Blob; fileName?: string; mimeType?: string; message?: string }>) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        if (event.data.type === 'error') {
-          reject(new Error(event.data.message || '图片裁剪失败'))
-          return
-        }
-        if (event.data.type !== 'croppedImage' || !event.data.blob) {
-          reject(new Error('图片裁剪返回异常'))
-          return
-        }
-        resolve({
-          blob: event.data.blob,
-          fileName: event.data.fileName ?? fileName,
-          mimeType: event.data.mimeType ?? event.data.blob.type,
-        })
-      }
-      worker.onerror = (event) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        reject(event.error instanceof Error ? event.error : new Error(event.message || '图片裁剪失败'))
-      }
-      worker.postMessage({
-        type: 'cropImage',
-        file,
-        rect,
-        fileName,
-        mimeType,
-        quality,
-      })
-    })
+    const response = await runImportImageWorker({ type: 'cropImage', file, rect, fileName, mimeType, quality }, 45_000)
+    if (!response || response.type !== 'croppedImage' || !(response.blob instanceof Blob)) {
+      throw new Error('图片裁剪返回异常')
+    }
+    const result = {
+      blob: response.blob,
+      fileName: typeof response.fileName === 'string' ? response.fileName : fileName,
+      mimeType: typeof response.mimeType === 'string' ? response.mimeType : response.blob.type,
+    }
     return new File([result.blob], withImageExtension(result.fileName, result.mimeType), {
       type: result.mimeType,
     })
@@ -3619,44 +3604,12 @@ async function imageRectAnalysis(file: File, fallbackUrl: string, rect: CropRect
 }
 
 async function analyzeImageRectWithWorker(file: File, rect: CropRect, trim: boolean) {
-  if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
-    return null
-  }
   try {
-    const worker = new Worker(new URL('./importWorker.ts', import.meta.url), { type: 'module' })
-    return await new Promise<{ darkRatio: number; trimRect: CropRect }>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        worker.terminate()
-        reject(new Error('图片采样超时'))
-      }, 30_000)
-      worker.onmessage = (event: MessageEvent<{ type: string; darkRatio?: number; trimRect?: CropRect; message?: string }>) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        if (event.data.type === 'error') {
-          reject(new Error(event.data.message || '图片采样失败'))
-          return
-        }
-        if (event.data.type !== 'imageRectAnalysis' || typeof event.data.darkRatio !== 'number' || !event.data.trimRect) {
-          reject(new Error('图片采样返回异常'))
-          return
-        }
-        resolve({
-          darkRatio: event.data.darkRatio,
-          trimRect: event.data.trimRect,
-        })
-      }
-      worker.onerror = (event) => {
-        window.clearTimeout(timer)
-        worker.terminate()
-        reject(event.error instanceof Error ? event.error : new Error(event.message || '图片采样失败'))
-      }
-      worker.postMessage({
-        type: 'analyzeImageRect',
-        file,
-        rect,
-        trim,
-      })
-    })
+    const response = await runImportImageWorker({ type: 'analyzeImageRect', file, rect, trim }, 30_000)
+    if (!response || response.type !== 'imageRectAnalysis' || typeof response.darkRatio !== 'number' || !response.trimRect) {
+      throw new Error('图片采样返回异常')
+    }
+    return { darkRatio: response.darkRatio, trimRect: response.trimRect as CropRect }
   } catch {
     return null
   }

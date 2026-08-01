@@ -50,6 +50,20 @@ export async function frontendSourceFingerprint(projectRoot) {
   return hash.digest('hex')
 }
 
+async function frontendSourceMetadataFingerprint(projectRoot) {
+  const paths = await existingFilePaths(projectRoot)
+  if (!paths.length) return null
+  const hash = createHash('sha256')
+  for (const relativePath of paths) {
+    const metadata = await stat(path.join(projectRoot, relativePath))
+    hash.update(relativePath)
+    hash.update('\0')
+    hash.update(`${metadata.size}:${metadata.mtimeMs}`)
+    hash.update('\0')
+  }
+  return hash.digest('hex')
+}
+
 function gitRevision(projectRoot) {
   try {
     return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: projectRoot, encoding: 'utf8' }).trim()
@@ -60,9 +74,19 @@ function gitRevision(projectRoot) {
 
 export async function createFrontendBuildIdentity(projectRoot, env = process.env) {
   const revision = `${env.APP_RELEASE_SHA ?? ''}`.trim() || gitRevision(projectRoot) || 'development'
-  const sourceFingerprint = await frontendSourceFingerprint(projectRoot)
+  const [sourceFingerprint, sourceMetadataFingerprint] = await Promise.all([
+    frontendSourceFingerprint(projectRoot),
+    frontendSourceMetadataFingerprint(projectRoot),
+  ])
   const buildId = `${revision.slice(0, 12)}-${(sourceFingerprint ?? revision).slice(0, 12)}`
-  return Object.freeze({ schemaVersion: 1, buildId, revision, sourceFingerprint, builtAt: new Date().toISOString() })
+  return Object.freeze({
+    schemaVersion: 2,
+    buildId,
+    revision,
+    sourceFingerprint,
+    sourceMetadataFingerprint,
+    builtAt: new Date().toISOString(),
+  })
 }
 
 export async function assertCurrentFrontendBuild({ projectRoot, distDir, env = process.env }) {
@@ -82,8 +106,14 @@ export async function assertCurrentFrontendBuild({ projectRoot, distDir, env = p
 
   // 只有源码工作区才校验内容指纹；生产镜像不携带 src，使用 release SHA 校验。
   if (await isDirectory(path.join(projectRoot, 'src')) && await isFile(path.join(projectRoot, 'vite.config.ts'))) {
-    const currentFingerprint = await frontendSourceFingerprint(projectRoot)
-    if (!buildInfo.sourceFingerprint || currentFingerprint !== buildInfo.sourceFingerprint) {
+    const metadataFingerprint = await frontendSourceMetadataFingerprint(projectRoot)
+    const metadataMatches = Boolean(
+      buildInfo.sourceMetadataFingerprint && metadataFingerprint === buildInfo.sourceMetadataFingerprint,
+    )
+    const contentMatches = metadataMatches || (
+      buildInfo.sourceFingerprint && await frontendSourceFingerprint(projectRoot) === buildInfo.sourceFingerprint
+    )
+    if (!contentMatches) {
       throw new Error('前端源码已更新，dist 仍是旧版；请运行 npm run build 后再启动服务')
     }
   }
