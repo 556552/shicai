@@ -79,10 +79,10 @@ import {
 import { createImageViewerState } from './imageViewerNavigation'
 import {
   AppShell,
+  BufferedTextArea,
   ContentPane,
   InspectorPane,
   NativeButton,
-  NativeTextArea,
   NativeTextField,
   Workspace
 } from './ui/native'
@@ -3332,7 +3332,8 @@ function App() {
       return
     }
 
-    const lines = parseMaterialLines(bulkInput)
+    const inputValue = bulkTextareaRef.current?.value ?? bulkInput
+    const lines = parseMaterialLines(inputValue)
     if (!lines.length) {
       setNotice('没有可保存的素材')
       focusAfterStateUpdate(bulkTextareaRef.current)
@@ -3376,7 +3377,7 @@ function App() {
           values: insertedItems.map((item) => item.value),
         })
       }
-      bulkInputSnapshotRef.current = bulkInput
+      bulkInputSnapshotRef.current = inputValue
       applyData(result.data)
       setNotice(formatSaveNotice(insertedItems.length || valuesToSave.length, duplicateValues))
       focusAfterStateUpdate(bulkTextareaRef.current)
@@ -3420,7 +3421,7 @@ function App() {
   }
   async function handleBulkMaterialPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     await pasteBulkMaterial(event, {
-      currentValue: bulkInput,
+      currentValue: bulkTextareaRef.current?.value ?? bulkInput,
       onImages: addComplexImages,
       onRichText: (pasted) => {
         setBulkInput('')
@@ -3432,7 +3433,7 @@ function App() {
     })
   }
   function handleComplexTextPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    void pasteRichTextAtSelection(event, { currentValue: complexText, imagePrefix: 'pasted-image', targetRef: complexTextAreaRef, update: setComplexText, onImages: addComplexImages, onNotice: setNotice })
+    void pasteRichTextAtSelection(event, { currentValue: complexTextAreaRef.current?.value ?? complexText, imagePrefix: 'pasted-image', targetRef: complexTextAreaRef, update: setComplexText, onImages: addComplexImages, onNotice: setNotice })
   }
   function closeComplexMaterialEditor() {
     setComplexEditorItem(null)
@@ -3711,7 +3712,7 @@ function App() {
     })
   }
   function addCurrentComplexDraft() {
-    const text = complexText.trim()
+    const text = (complexTextAreaRef.current?.value ?? complexText).trim()
     if (!text && !complexImages.length) {
       setNotice('请输入文本或选择图片')
       focusAfterStateUpdate(complexTextAreaRef.current)
@@ -3738,7 +3739,8 @@ function App() {
     focusAfterStateUpdate(complexTextAreaRef.current)
   }
   function smartSeparateComplexText() {
-    if (!complexText.trim()) {
+    const sourceText = complexTextAreaRef.current?.value ?? complexText
+    if (!sourceText.trim()) {
       setNotice('请输入需要智能分隔的文本')
       focusAfterStateUpdate(complexTextAreaRef.current)
       return
@@ -3748,7 +3750,7 @@ function App() {
       ...smartSeparatorSettings,
       separator: complexSeparator,
     })
-    setSmartSeparatorPreview(createSmartSeparatorPreview(complexText, settings))
+    setSmartSeparatorPreview(createSmartSeparatorPreview(sourceText, settings))
   }
   function updateSmartSeparatorPreview(partial: Partial<SmartSeparatorSettings>) {
     setSmartSeparatorPreview((current) => {
@@ -3789,7 +3791,7 @@ function App() {
       return
     }
 
-    const blocks = complexText
+    const blocks = (complexTextAreaRef.current?.value ?? complexText)
       .split(separator)
       .map((block) => block.trim())
       .filter(Boolean)
@@ -4200,7 +4202,7 @@ function App() {
     await runAction(async () => {
       const result = await materialBackend.batchDeleteItems(lastSave.itemIds, lastSave.groupId)
       setLastSave(null)
-      bulkInputSnapshotRef.current = bulkInput
+      bulkInputSnapshotRef.current = bulkTextareaRef.current?.value ?? bulkInput
       applyData(result.data)
       setNotice(`已撤回上次保存，删除 ${lastSave.itemIds.length} 条素材`)
     })
@@ -6955,12 +6957,11 @@ function App() {
 
             {materialInputMode === 'lines' ? (
               <>
-                <NativeTextArea
+                <BufferedTextArea
                   ref={bulkTextareaRef}
                   value={bulkInput}
                   onPaste={(event) => { void handleBulkMaterialPaste(event) }}
-                  onChange={
-                    (event) => setBulkInput(event.target.value)}
+                  onValueChange={setBulkInput}
                   aria-label="按行添加素材，每行一条"
                   placeholder="每行输入一条素材"
                   spellCheck={false}
@@ -7022,13 +7023,12 @@ function App() {
                     <span>文本内容</span>
                     <em>{complexTextSummary}</em>
                   </div>
-                  <NativeTextArea
+                  <BufferedTextArea
                     ref={complexTextAreaRef}
                     className="code-textarea"
                     value={complexText}
                     onPaste={handleComplexTextPaste}
-                    onChange={
-                      (event) => setComplexText(event.target.value)}
+                    onValueChange={setComplexText}
                     onKeyDown={handleComplexTextKeyDown}
                     placeholder="输入任意格式、多行文本；这里的内容可以作为一条完整素材"
                     spellCheck={false}

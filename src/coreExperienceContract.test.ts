@@ -64,6 +64,7 @@ describe('core experience contract', () => {
       expect(source).toContain('<BufferedSearchField')
     }
     expect(randomPanelsSource.match(/<BufferedTextField/g)?.length).toBeGreaterThanOrEqual(12)
+    expect(appSource.match(/<BufferedTextArea/g)).toHaveLength(2)
   })
 
   it('keeps generation and system settings progressively disclosed', () => {
