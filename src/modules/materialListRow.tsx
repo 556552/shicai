@@ -1,5 +1,5 @@
 import { Check, X } from 'lucide-react'
-import { lazy, memo, Suspense, useMemo, type KeyboardEvent } from 'react'
+import { lazy, memo, Suspense, useMemo, useState, type KeyboardEvent } from 'react'
 import { materialCustomFieldEntries, renderMaterialFieldTemplate, type MaterialFieldSchema } from '../customFields'
 import type { DisplayMarkdownConfig } from '../displayEngine'
 import { NativeButton, NativeTextField } from '../ui/native'
@@ -20,8 +20,6 @@ const LazyMarkdownDisplay = lazy(() =>
 
 export type MaterialListRowProps = {
   editing: boolean
-  editingValue: string
-  editingWeight: number
   fieldSchema?: MaterialFieldSchema
   item: MaterialItem
   markdownConfig?: DisplayMarkdownConfig
@@ -32,18 +30,14 @@ export type MaterialListRowProps = {
   onFavorite: (item: MaterialItem) => unknown
   onOpen: (item: MaterialItem, trigger: HTMLElement) => unknown
   onPin: (item: MaterialItem) => unknown
-  onSave: (item: MaterialItem) => unknown
+  onSave: (item: MaterialItem, value: string, weight: number) => unknown
   onSelect: (itemId: number) => unknown
   onToggle: (item: MaterialItem) => unknown
-  onValueChange: (value: string) => unknown
-  onWeightChange: (weight: number) => unknown
 }
 
 /** 虚拟素材列表的独立渲染边界，避免 App 的无关状态变化重算每一行。 */
 export const MaterialListRow = memo(function MaterialListRow({
   editing,
-  editingValue,
-  editingWeight,
   fieldSchema,
   item,
   markdownConfig,
@@ -57,9 +51,9 @@ export const MaterialListRow = memo(function MaterialListRow({
   onSave,
   onSelect,
   onToggle,
-  onValueChange,
-  onWeightChange,
 }: MaterialListRowProps) {
+  const [draftValue, setDraftValue] = useState(item.value)
+  const [draftWeight, setDraftWeight] = useState(() => normalizedWeight(item.weight))
   const tags = useMemo(() => materialTags(item), [item])
   const previewSource = useMemo(
     () => fieldSchema?.displayTemplate
@@ -102,10 +96,10 @@ export const MaterialListRow = memo(function MaterialListRow({
       {editing ? (
         <NativeTextField
           className="native-inline-input material-edit"
-          value={editingValue}
-          onChange={(event) => { onValueChange(event.target.value) }}
+          value={draftValue}
+          onChange={(event) => setDraftValue(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') runUiAction(() => onSave(item))
+            if (event.key === 'Enter') runUiAction(() => onSave(item, draftValue, draftWeight))
             if (event.key === 'Escape') onCancelEdit()
           }}
           autoFocus
@@ -150,8 +144,8 @@ export const MaterialListRow = memo(function MaterialListRow({
           type="number"
           min={0}
           step={0.1}
-          value={editingWeight}
-          onChange={(event) => { onWeightChange(Number(event.target.value)) }}
+          value={draftWeight}
+          onChange={(event) => setDraftWeight(Number(event.target.value))}
           title="权重"
         />
       ) : null}
@@ -159,7 +153,7 @@ export const MaterialListRow = memo(function MaterialListRow({
       <div className="row-actions">
         {editing ? (
           <>
-            <NativeButton className="native-icon-action compact" title="保存" onClick={() => onSave(item)}>
+            <NativeButton className="native-icon-action compact" title="保存" onClick={() => onSave(item, draftValue, draftWeight)}>
               <Check size={15} />
             </NativeButton>
             <NativeButton className="native-icon-action compact" title="取消" onClick={onCancelEdit}>

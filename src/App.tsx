@@ -615,8 +615,6 @@ function App() {
   const [materialPageLoading, setMaterialPageLoading] = useState(false)
   const [materialReloadKey, setMaterialReloadKey] = useState(0)
   const [editingItemId, setEditingItemId] = useState<number | null>(null)
-  const [editingValue, setEditingValue] = useState('')
-  const [editingWeight, setEditingWeight] = useState(1)
   const [complexEditorCustomFields, setComplexEditorCustomFields] = useState<Record<string, CustomFieldValue>>({})
   const {
     selectedItemIds,
@@ -1155,8 +1153,6 @@ function App() {
     setMaterialLibraryDialogOpen(false)
     setSelectedItemIds(new Set())
     setEditingItemId(null)
-    setEditingValue('')
-    setEditingWeight(1)
     setMoveTargetGroupId(null)
     setBatchTagValue('')
     setMaterialInputMode('lines')
@@ -3593,8 +3589,6 @@ function App() {
       return
     }
     setEditingItemId(item.id)
-    setEditingValue(item.value)
-    setEditingWeight(normalizedWeight(item.weight))
   }
   function handleMaterialDetailKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
     if (event.key === 'Escape') {
@@ -4347,12 +4341,12 @@ function App() {
   function importText() {
     openDocumentImport()
   }
-  async function saveItem(id: number, enabled: boolean) {
-    if (!editingValue.trim()) return
+  async function saveItem(id: number, enabled: boolean, draftValue: string, draftWeight: number) {
+    if (!draftValue.trim()) return
     const item = currentItems.find((current) => current.id === id)
     if (!item) return
-    const value = editingValue
-    const weight = normalizedWeight(editingWeight)
+    const value = draftValue
+    const weight = normalizedWeight(draftWeight)
     await offlineEdits.runMutation({
       target: 'material',
       command: 'update_item',
@@ -4364,14 +4358,10 @@ function App() {
     }, async (requestId) => {
       const result = await materialBackend.updateItem(id, value, enabled, weight, item.revision, requestId)
       setEditingItemId(null)
-      setEditingValue('')
-      setEditingWeight(1)
       applyData(result.data)
       setNotice(result.message)
     }, () => {
       setEditingItemId(null)
-      setEditingValue('')
-      setEditingWeight(1)
       patchOfflineMaterialItem(id, { value, enabled, weight })
     })
   }
@@ -6693,16 +6683,14 @@ function App() {
     (item: MaterialItem) => updateMaterialMeta(item, { pinned: !item.pinned }),
   )
   const deleteMaterialListRow = useStableEvent((item: MaterialItem) => requestDeleteItem(item))
-  const saveMaterialListRow = useStableEvent((item: MaterialItem) => saveItem(item.id, item.enabled))
+  const saveMaterialListRow = useStableEvent(
+    (item: MaterialItem, value: string, weight: number) => saveItem(item.id, item.enabled, value, weight),
+  )
   const cancelMaterialListEdit = useStableEvent(() => setEditingItemId(null))
-  const changeMaterialListValue = useStableEvent((value: string) => setEditingValue(value))
-  const changeMaterialListWeight = useStableEvent((weight: number) => setEditingWeight(weight))
   const renderMaterialListRow = useCallback((item: MaterialItem) => (
     <MaterialListRow
-      key={item.id}
+      key={`${item.id}:${item.revision}:${editingItemId === item.id ? 'edit' : 'view'}`}
       editing={editingItemId === item.id}
-      editingValue={editingValue}
-      editingWeight={editingWeight}
       fieldSchema={selectedGroup?.fieldSchema}
       item={item}
       markdownConfig={activeResultDisplayConfig?.markdown}
@@ -6716,19 +6704,13 @@ function App() {
       onSave={saveMaterialListRow}
       onSelect={selectMaterialListRow}
       onToggle={toggleMaterialListRow}
-      onValueChange={changeMaterialListValue}
-      onWeightChange={changeMaterialListWeight}
     />
   ), [
     activeResultDisplayConfig?.markdown,
     cancelMaterialListEdit,
-    changeMaterialListValue,
-    changeMaterialListWeight,
     deleteMaterialListRow,
     editMaterialListRow,
     editingItemId,
-    editingValue,
-    editingWeight,
     favoriteMaterialListRow,
     openMaterialListRow,
     pinMaterialListRow,

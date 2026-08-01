@@ -99,6 +99,8 @@ describe('core experience contract', () => {
     expect(materialPanelsSource).toContain('export function MaterialRowActions')
     expect(appSource).toContain('<MaterialListRow')
     expect(materialListRowSource).toContain('<MaterialRowActions')
+    expect(materialListRowSource).toContain('useState(item.value)')
+    expect(appSource).not.toContain('setEditingValue')
     expect(resultViewSource).toContain("compactContent ? 'compact-content' : ''")
     expect(resultViewSource).toContain('!rawTextAlreadyVisible')
   })
