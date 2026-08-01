@@ -72,7 +72,7 @@ export function NativeSegmentedControl<T extends string>({
   const fallbackTabIndex = enabledIndexes[0]
 
   return (
-    <div className={nativeClassNames('native-segmented', className)} role="radiogroup" aria-label={label}>
+    <div className={nativeClassNames('native-segmented', className)} role="radiogroup" aria-orientation="horizontal" aria-label={label}>
       {options.map((option, index) => {
         const selected = option.value === value
         // One tab stop: the checked option, or the first enabled option when selection is out of range.

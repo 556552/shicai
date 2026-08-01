@@ -35,7 +35,7 @@ export function ImportTasksSheet({ statusOk, tasks, onClose, onOpenDocumentImpor
             disabled={!statusOk || tasks.busy}
           >
             <FileText size={16} />
-            <span>导入文档</span>
+            <span>新建导入</span>
           </NativeButton>
         </div>
         {empty ? (

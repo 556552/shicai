@@ -18,7 +18,7 @@ export const DEFAULT_DIALOG_ROOT_SELECTORS = [
   '.system-settings-overlay',
   '.native-dialog-overlay',
   '.native-dialog',
-  '.native-sheet',
+  '.native-sheet-overlay',
   '.apple-widget-preview-dialog',
 ]
 
@@ -71,7 +71,7 @@ export function useDialogA11y({
       // 中文注释：局部全屏等嵌套弹层出现后，宿主弹层不再处理 Escape 与 Tab。
       if (findTopDialogRoot(rootSelectors) !== root) return
       // A nested menu is a temporary focus scope and handles Escape/Tab itself.
-      if (event.target instanceof Element && event.target.closest('.native-context-menu')) return
+      if (document.querySelector('.native-context-menu')) return
 
       if (event.key === 'Escape' && !event.isComposing) {
         if (root.dataset.dialogBusy === 'true') return

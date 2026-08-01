@@ -11,6 +11,7 @@ export type NativeButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: NativeButtonVariant
 }
 
+/* 中文注释：业务按钮已有完整类名时避免重复叠加基础外观；图标按钮仍复用原生底座。 */
 function shouldUseNativeButtonBase(className: string | undefined) {
   return !className || /\bnative-icon-button\b/.test(className)
 }

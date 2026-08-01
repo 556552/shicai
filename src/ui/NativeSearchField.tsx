@@ -7,7 +7,6 @@ import {
   type ChangeEvent,
   type InputHTMLAttributes,
   type KeyboardEvent,
-  type MutableRefObject,
 } from 'react'
 import { NativeTextField } from './NativeTextField'
 import { nativeClassNames } from './nativeClassNames'
@@ -19,6 +18,8 @@ export type NativeSearchFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>,
 }
 
 function dispatchNativeInputValue(input: HTMLInputElement, value: string) {
+  // Use the native setter so React's value tracker observes the synthetic input event.
+  // eslint-disable-next-line @typescript-eslint/unbound-method
   const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
   valueSetter?.call(input, value)
   input.dispatchEvent(new Event('input', { bubbles: true }))
@@ -41,7 +42,7 @@ export const NativeSearchField = forwardRef<HTMLInputElement, NativeSearchFieldP
   const setInputRef = useCallback((node: HTMLInputElement | null) => {
     inputRef.current = node
     if (typeof ref === 'function') ref(node)
-    else if (ref) (ref as MutableRefObject<HTMLInputElement | null>).current = node
+    else if (ref) ref.current = node
   }, [ref])
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {

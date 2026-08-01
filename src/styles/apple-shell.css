@@ -6,7 +6,7 @@ body,
 }
 
 ::selection {
-  background: rgba(0, 122, 255, 0.25);
+  background: var(--apple-text-selection);
 }
 
 .app-shell {

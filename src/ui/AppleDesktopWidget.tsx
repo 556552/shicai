@@ -24,6 +24,7 @@ export function AppleDesktopWidget({
   onComplete,
 }: AppleDesktopWidgetProps) {
   const [isFlipped, setIsFlipped] = useState(false)
+  const progress = Math.min(100, Math.max(0, progressPercentage))
 
   return (
     <div
@@ -45,7 +46,7 @@ export function AppleDesktopWidget({
               type="button"
               className="apple-widget-btn"
               onClick={onRefresh}
-              aria-label="Refresh card"
+              aria-label="刷新卡片"
             >
               <RefreshCw size={12} />
             </button>
@@ -64,10 +65,10 @@ export function AppleDesktopWidget({
         <div className="apple-widget-progress">
           <div
             className="apple-widget-progress-bar"
-            style={{ width: `${progressPercentage}%` }}
+            style={{ width: `${progress}%` }}
           />
         </div>
-        <span className="apple-widget-badge tabular-nums">{progressPercentage}% 复习</span>
+        <span className="apple-widget-badge tabular-nums">{progress}% 复习</span>
         {onComplete ? (
           <button
             type="button"

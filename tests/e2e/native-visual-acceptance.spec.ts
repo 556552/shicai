@@ -467,7 +467,7 @@ test.describe('native visual acceptance', () => {
     // 中文注释：IA 减法后导入任务住进素材库工具栏 Sheet——文档导入从 Sheet 内的主操作进入。
     await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
     await page.locator('[data-import-tasks-trigger]').click()
-    await page.locator('.import-tasks-sheet').getByRole('button', { name: '导入文档', exact: true }).click()
+    await page.locator('.import-tasks-sheet').getByRole('button', { name: '新建导入', exact: true }).click()
 
     const dialog = page.getByRole('dialog', { name: '文档导入拆分' })
     await expect(dialog).toBeVisible()
@@ -1026,7 +1026,7 @@ test.describe('native visual acceptance', () => {
     await page.locator('[data-import-tasks-trigger]').click()
     const importTasksSheet = page.locator('.import-tasks-sheet')
     await expect(importTasksSheet).toBeVisible()
-    const importTrigger = importTasksSheet.getByRole('button', { name: '导入文档', exact: true })
+    const importTrigger = importTasksSheet.getByRole('button', { name: '新建导入', exact: true })
     await importTrigger.click()
     const importDialog = page.locator('.document-import-overlay')
     await expect(importDialog).toBeVisible()

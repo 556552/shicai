@@ -50,7 +50,7 @@ export function Workspace({ children, className, ...props }: WorkspaceProps) {
 
 export function LibrarySidebar({ children, className, ...props }: PaneProps) {
   return (
-    <aside className={nativeClassNames('library-sidebar', className)} {...props}>
+    <aside className={nativeClassNames('library-sidebar', className)} aria-label="侧栏导航" {...props}>
       {children}
     </aside>
   )
@@ -66,7 +66,7 @@ export function ContentPane({ children, className, ...props }: PaneProps) {
 
 export function InspectorPane({ children, className, ...props }: PaneProps) {
   return (
-    <aside className={nativeClassNames('native-panel side-panel inspector-pane', className)} {...props}>
+    <aside className={nativeClassNames('native-panel side-panel inspector-pane', className)} aria-label="检查器" {...props}>
       {children}
     </aside>
   )

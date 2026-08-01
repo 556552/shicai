@@ -1,5 +1,5 @@
 import { Layers, RotateCcw } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { nativeClassNames } from './nativeClassNames'
 
 export type UniverseNode = {
@@ -28,7 +28,7 @@ const DEFAULT_NODES: UniverseNode[] = [
   { id: '1', label: '周易卦象', x: -120, y: 80, z: 50, color: '#0071e3', radius: 6 },
   { id: '2', label: '量子力学不确定性', x: 140, y: -60, z: -40, color: '#34c759', radius: 5 },
   { id: '3', label: '生态系统平衡', x: 60, y: 110, z: 80, color: '#af52de', radius: 6 },
-  { id: '4', label: '记忆曲级算法', x: -80, y: -100, z: -90, color: '#ff9500', radius: 4 },
+  { id: '4', label: '记忆曲线算法', x: -80, y: -100, z: -90, color: '#ff9500', radius: 4 },
   { id: '5', label: '卡片盒笔记法', x: 100, y: 40, z: 110, color: '#ff2d55', radius: 5 },
 ]
 
@@ -45,43 +45,63 @@ export function KnowledgeUniverse3D({
   links = DEFAULT_LINKS,
   onSelectNode,
 }: KnowledgeUniverse3DProps) {
-  void onSelectNode
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [rotX, setRotX] = useState(0.2)
-  const [rotY, setRotY] = useState(0.3)
+  const rotationRef = useRef({ x: 0.2, y: 0.3 })
   const isDraggingRef = useRef(false)
-  const lastMouseRef = useRef({ x: 0, y: 0 })
+  const didDragRef = useRef(false)
+  const lastPointerRef = useRef({ x: 0, y: 0 })
+  const requestRenderRef = useRef<() => void>(() => undefined)
+  const projectedNodesRef = useRef<Array<UniverseNode & { px: number; py: number; pr: number; z1: number }>>([])
 
   useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
+    const mountedCanvas = canvasRef.current
+    if (!mountedCanvas) return
+    const mountedContext = mountedCanvas.getContext('2d')
+    if (!mountedContext) return
+    // Stable non-null aliases keep the animation callbacks independent from ref lifecycle narrowing.
+    const canvasElement: HTMLCanvasElement = mountedCanvas
+    const ctx: CanvasRenderingContext2D = mountedContext
 
-    let animId: number
+    let animId = 0
+    let renderWidth = 720
+    let renderHeight = 420
+    let renderScale = 1
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    function resizeCanvas() {
+      const rect = canvasElement.getBoundingClientRect()
+      renderWidth = Math.max(1, rect.width)
+      renderHeight = Math.max(1, rect.height)
+      renderScale = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
+      const backingWidth = Math.round(renderWidth * renderScale)
+      const backingHeight = Math.round(renderHeight * renderScale)
+      if (canvasElement.width !== backingWidth) canvasElement.width = backingWidth
+      if (canvasElement.height !== backingHeight) canvasElement.height = backingHeight
+    }
 
     function render() {
-      if (!canvas || !ctx) return
-      const width = canvas.width
-      const height = canvas.height
+      ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0)
+      const width = renderWidth
+      const height = renderHeight
       const cx = width / 2
       const cy = height / 2
       const fov = 400
 
       ctx.clearRect(0, 0, width, height)
+      const rotation = rotationRef.current
 
       // Project 3D to 2D
       const projected = nodes.map((node) => {
         // Rotate Y
-        const cosY = Math.cos(rotY)
-        const sinY = Math.sin(rotY)
-        let x1 = node.x * cosY - node.z * sinY
+        const cosY = Math.cos(rotation.y)
+        const sinY = Math.sin(rotation.y)
+        const x1 = node.x * cosY - node.z * sinY
         let z1 = node.z * cosY + node.x * sinY
 
         // Rotate X
-        const cosX = Math.cos(rotX)
-        const sinX = Math.sin(rotX)
-        let y1 = node.y * cosX - z1 * sinX
+        const cosX = Math.cos(rotation.x)
+        const sinX = Math.sin(rotation.x)
+        const y1 = node.y * cosX - z1 * sinX
         z1 = z1 * cosX + node.y * sinX
 
         const scale = fov / (fov + z1 + 300)
@@ -89,8 +109,9 @@ export function KnowledgeUniverse3D({
         const py = cy + y1 * scale
         const pr = (node.radius || 5) * scale
 
-        return { ...node, px, py, pr, scale, z1 }
+        return { ...node, px, py, pr, z1 }
       })
+      projectedNodesRef.current = projected
 
       // Draw links
       ctx.lineWidth = 1
@@ -127,16 +148,42 @@ export function KnowledgeUniverse3D({
           ctx.fillText(node.label, node.px + node.pr + 6, node.py + 4)
         })
 
-      setRotY((prev) => prev + 0.002)
-      animId = requestAnimationFrame(render)
+      if (!reduceMotion) {
+        rotationRef.current.y += 0.002
+        animId = requestAnimationFrame(render)
+      }
     }
 
+    resizeCanvas()
+    const resizeObserver = new ResizeObserver(() => {
+      resizeCanvas()
+      if (reduceMotion) render()
+    })
+    resizeObserver.observe(canvasElement)
+    requestRenderRef.current = reduceMotion ? render : () => undefined
     render()
 
     return () => {
+      resizeObserver.disconnect()
       cancelAnimationFrame(animId)
+      requestRenderRef.current = () => undefined
     }
-  }, [nodes, links, rotX, rotY])
+  }, [nodes, links])
+
+  function finishPointerInteraction(pointerId: number, clientX: number, clientY: number) {
+    const canvas = canvasRef.current
+    if (!canvas || !isDraggingRef.current) return
+    isDraggingRef.current = false
+    if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId)
+    if (didDragRef.current || !onSelectNode) return
+    const rect = canvas.getBoundingClientRect()
+    const x = clientX - rect.left
+    const y = clientY - rect.top
+    const hit = projectedNodesRef.current.find((node) => Math.hypot(node.px - x, node.py - y) <= Math.max(12, node.pr + 6))
+    if (!hit) return
+    const selectedNode = nodes.find((node) => node.id === hit.id)
+    if (selectedNode) onSelectNode(selectedNode)
+  }
 
   return (
     <div className={nativeClassNames('knowledge-universe-3d', className)}>
@@ -149,8 +196,8 @@ export function KnowledgeUniverse3D({
           type="button"
           className="universe-reset-btn"
           onClick={() => {
-            setRotX(0.2)
-            setRotY(0.3)
+            rotationRef.current = { x: 0.2, y: 0.3 }
+            requestRenderRef.current()
           }}
         >
           <RotateCcw size={13} />
@@ -163,23 +210,27 @@ export function KnowledgeUniverse3D({
         width={720}
         height={420}
         className="knowledge-universe-canvas"
-        onMouseDown={(e) => {
+        aria-label="3D 知识星空图谱，可拖动旋转并点选节点"
+        onPointerDown={(event) => {
           isDraggingRef.current = true
-          lastMouseRef.current = { x: e.clientX, y: e.clientY }
+          didDragRef.current = false
+          lastPointerRef.current = { x: event.clientX, y: event.clientY }
+          event.currentTarget.setPointerCapture(event.pointerId)
         }}
-        onMouseMove={(e) => {
+        onPointerMove={(event) => {
           if (!isDraggingRef.current) return
-          const dx = e.clientX - lastMouseRef.current.x
-          const dy = e.clientY - lastMouseRef.current.y
-          setRotY((prev) => prev + dx * 0.005)
-          setRotX((prev) => prev + dy * 0.005)
-          lastMouseRef.current = { x: e.clientX, y: e.clientY }
+          const dx = event.clientX - lastPointerRef.current.x
+          const dy = event.clientY - lastPointerRef.current.y
+          if (Math.abs(dx) + Math.abs(dy) > 1) didDragRef.current = true
+          rotationRef.current.y += dx * 0.005
+          rotationRef.current.x += dy * 0.005
+          lastPointerRef.current = { x: event.clientX, y: event.clientY }
+          requestRenderRef.current()
         }}
-        onMouseUp={() => {
+        onPointerUp={(event) => finishPointerInteraction(event.pointerId, event.clientX, event.clientY)}
+        onPointerCancel={(event) => {
           isDraggingRef.current = false
-        }}
-        onMouseLeave={() => {
-          isDraggingRef.current = false
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
         }}
       />
     </div>

@@ -8,6 +8,8 @@ export interface NativeStepperProps {
   step?: number
   disabled?: boolean
   className?: string
+  decrementLabel?: string
+  incrementLabel?: string
   onChange: (value: number) => void
   'aria-label'?: string
 }
@@ -20,6 +22,8 @@ export function NativeStepper({
   max = Infinity,
   step = 1,
   disabled,
+  decrementLabel = '减少',
+  incrementLabel = '增加',
   onChange,
   ...rest
 }: NativeStepperProps) {
@@ -31,7 +35,7 @@ export function NativeStepper({
         type="button"
         className="native-stepper-button"
         disabled={disabled || atMin}
-        aria-label="Decrease"
+        aria-label={decrementLabel}
         onClick={() => onChange(Math.max(min, value - step))}
       >
         <Minus size={14} />
@@ -41,7 +45,7 @@ export function NativeStepper({
         type="button"
         className="native-stepper-button"
         disabled={disabled || atMax}
-        aria-label="Increase"
+        aria-label={incrementLabel}
         onClick={() => onChange(Math.min(max, value + step))}
       >
         <Plus size={14} />

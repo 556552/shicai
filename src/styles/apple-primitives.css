@@ -274,91 +274,6 @@ kbd,
   min-width: 0;
 }
 
-.native-progress-bar {
-  width: 100%;
-  height: 6px;
-  overflow: hidden;
-  border-radius: var(--apple-radius-pill);
-  background: var(--apple-control);
-}
-
-.native-progress-bar-fill {
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--apple-accent);
-  transform-origin: left center;
-  transition: transform var(--apple-motion-standard) var(--apple-ease);
-}
-
-.native-progress-bar.indeterminate .native-progress-bar-fill {
-  width: 42%;
-  animation: native-progress-indeterminate 1200ms var(--apple-ease) infinite;
-  transform: none;
-}
-
-@keyframes native-progress-indeterminate {
-  from {
-    transform: translateX(-120%);
-  }
-
-  to {
-    transform: translateX(240%);
-  }
-}
-
-.native-stepper {
-  min-width: 0;
-  min-height: var(--apple-control-height);
-  display: inline-grid;
-  grid-template-columns: var(--apple-control-height) minmax(32px, auto) var(--apple-control-height);
-  align-items: stretch;
-  overflow: hidden;
-  border: 1px solid var(--apple-separator);
-  border-radius: calc(var(--apple-radius-control) + 2px);
-  background: var(--apple-control);
-}
-
-.native-stepper-button,
-.native-stepper-value {
-  min-width: 0;
-  min-height: var(--apple-control-height);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.native-stepper-button {
-  padding: 0;
-  color: var(--apple-text);
-  background: transparent;
-  transition:
-    background var(--apple-motion-fast) var(--apple-ease),
-    color var(--apple-motion-fast) var(--apple-ease),
-    transform var(--apple-motion-fast) var(--apple-ease);
-}
-
-.native-stepper-button:hover:not(:disabled) {
-  background: var(--apple-control-hover);
-}
-
-.native-stepper-button:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
-.native-stepper-button:disabled {
-  color: var(--apple-text-tertiary);
-}
-
-.native-stepper-value {
-  padding: 0 8px;
-  border-inline: 1px solid var(--apple-separator);
-  color: var(--apple-text-secondary);
-  background: var(--apple-surface-secondary);
-  font-size: 12px;
-  font-weight: var(--apple-weight-semibold);
-}
-
 .native-popover-anchor {
   position: relative;
   display: inline-flex;
@@ -539,20 +454,6 @@ kbd,
   background: var(--apple-control);
 }
 
-/* Sliding thumb — animates between segments with spring physics. */
-.native-segmented-thumb {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 0;
-  z-index: 0;
-  border-radius: var(--apple-radius-control);
-  background: var(--apple-segment-thumb);
-  box-shadow: var(--apple-segment-thumb-shadow);
-  transition: transform 300ms var(--apple-spring-real, var(--apple-spring)), width 300ms var(--apple-spring-real, var(--apple-spring));
-  pointer-events: none;
-}
-
 .native-segmented-option {
   position: relative;
   z-index: 1;
@@ -590,21 +491,11 @@ kbd,
   color: var(--apple-text);
   background: var(--apple-segment-thumb);
   box-shadow: var(--apple-segment-thumb-shadow);
+  font-weight: var(--apple-weight-bold);
 }
 
 .native-segmented-option.active:hover:not(:disabled) {
   background: var(--apple-segment-thumb);
-}
-
-/* When the sliding JS thumb is present, the option itself becomes transparent
-   so the animated thumb shows through underneath. */
-.native-segmented-thumb ~ .native-segmented-option.active {
-  background: transparent;
-  box-shadow: none;
-}
-
-.native-segmented-thumb ~ .native-segmented-option.active:hover:not(:disabled) {
-  background: transparent;
 }
 
 .native-select-field {

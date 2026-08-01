@@ -56,6 +56,5 @@ body {
 }
 
 ::selection {
-  color: #ffffff;
-  background: var(--apple-accent, #006dcc);
+  background: var(--apple-text-selection);
 }

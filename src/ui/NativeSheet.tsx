@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { type HTMLAttributes, type ReactNode, useEffect, useRef } from 'react'
+import { type HTMLAttributes, type ReactNode, useEffect, useEffectEvent, useId, useRef } from 'react'
 import { nativeClassNames } from './nativeClassNames'
 import { NativeIconButton } from './NativeIconButton'
 
@@ -22,6 +22,7 @@ function isTopModalElement(container: HTMLElement) {
 function useFocusTrap(onClose: (() => void) | undefined) {
   const containerRef = useRef<HTMLDivElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
+  const close = useEffectEvent(() => onClose?.())
 
   useEffect(() => {
     previousFocusRef.current = document.activeElement as HTMLElement | null
@@ -38,7 +39,7 @@ function useFocusTrap(onClose: (() => void) | undefined) {
       if (!isTopModalElement(container)) return
       if (event.key === 'Escape') {
         event.stopPropagation()
-        onClose?.()
+        close()
         return
       }
       if (event.key !== 'Tab' || !container) return
@@ -66,7 +67,7 @@ function useFocusTrap(onClose: (() => void) | undefined) {
       document.removeEventListener('keydown', handleKeyDown, true)
       previousFocusRef.current?.focus()
     }
-  }, [onClose])
+  }, [])
 
   return containerRef
 }
@@ -82,23 +83,30 @@ export function NativeSheet({
   title,
   ...props
 }: NativeSheetProps) {
+  const descriptionId = useId()
   const containerRef = useFocusTrap(onClose)
+  const hasDescription = Boolean(description)
 
   return (
-    <section className={nativeClassNames('native-sheet-overlay', overlayClassName)} data-dialog-root onClick={(e) => { if (e.target === e.currentTarget) onClose?.() }}>
+    <section
+      className={nativeClassNames('native-sheet-overlay', overlayClassName)}
+      data-dialog-root
+      ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      aria-describedby={hasDescription ? descriptionId : undefined}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose?.() }}
+    >
       <div
         className={nativeClassNames('native-sheet', className)}
-        ref={containerRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={label}
         {...props}
       >
         {title || description || onClose ? (
           <header className="native-sheet-header">
             <div>
-              {title ? <strong>{title}</strong> : null}
-              {description ? <p>{description}</p> : null}
+              {title ? <h2 className="native-sheet-title">{title}</h2> : null}
+              {description ? <p id={descriptionId}>{description}</p> : null}
             </div>
             {onClose ? <NativeIconButton icon={<X size={18} />} label="关闭" onClick={onClose} /> : null}
           </header>
