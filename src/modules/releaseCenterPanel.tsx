@@ -25,9 +25,68 @@ const DEFER_OPTIONS = [
   { value: '30', label: '延迟 30 天' },
 ]
 
+const DEFAULT_RELEASE_POLICY: ReleasePolicy = {
+  automaticCheck: false,
+  checkIntervalMinutes: 1440,
+  channel: 'stable',
+  autoBackup: true,
+  autoRollback: true,
+  deferDays: 0,
+  backupRetentionCount: 10,
+  backupIncludeMedia: true,
+}
+
 function clientPlatform() {
   if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) return 'desktop'
   return 'web'
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
+function fallbackReleaseCenterState(
+  client: { clientPlatform: string; clientVersion: string },
+  currentVersion: string | undefined,
+): ReleaseCenterState {
+  return {
+    policy: DEFAULT_RELEASE_POLICY,
+    currentVersion: currentVersion ?? client.clientVersion,
+    currentChannel: 'stable',
+    clientPlatform: client.clientPlatform,
+    release: null,
+    update: {
+      detected: false,
+      available: false,
+      deferred: false,
+      deferredUntil: null,
+      message: '更新中心暂未返回可用配置',
+    },
+    compatibility: {
+      status: 'unknown',
+      clientVersion: client.clientVersion,
+      cloudVersion: '',
+      message: '等待更新中心返回兼容信息',
+    },
+    check: {
+      configured: false,
+      source: 'none',
+      manifestUrlConfigured: false,
+      checkedAt: null,
+      error: null,
+    },
+  }
+}
+
+function releaseCenterStateOrFallback(
+  value: unknown,
+  client: { clientPlatform: string; clientVersion: string },
+  currentVersion: string | undefined,
+) {
+  const record = isRecord(value) ? value : null
+  return isRecord(record?.policy) && isRecord(record?.update) && isRecord(record?.compatibility) && isRecord(record?.check)
+    ? value as ReleaseCenterState
+    : fallbackReleaseCenterState(client, currentVersion)
 }
 
 function statusLabel(status: ReleasePreflight['checks'][number]['status']) {
@@ -66,8 +125,9 @@ export function ReleaseCenterPanel({ busy, currentVersion }: { busy: boolean; cu
     void backend.load(client)
       .then((value) => {
         if (!active) return
-        setCenter(value)
-        setPolicy(value.policy)
+        const next = releaseCenterStateOrFallback(value, client, currentVersion)
+        setCenter(next)
+        setPolicy(next.policy)
       })
       .catch((error) => {
         if (active) setMessage(error instanceof Error ? error.message : '更新中心载入失败')
@@ -78,14 +138,15 @@ export function ReleaseCenterPanel({ busy, currentVersion }: { busy: boolean; cu
     return () => {
       active = false
     }
-  }, [backend, client])
+  }, [backend, client, currentVersion])
 
   function applyCenter(value: ReleaseCenterState) {
-    setCenter(value)
-    setPolicy(value.policy)
+    const next = releaseCenterStateOrFallback(value, client, currentVersion)
+    setCenter(next)
+    setPolicy(next.policy)
     setPreflight(null)
     setPrepared(null)
-    setMessage(value.update.message)
+    setMessage(next.update.message)
   }
 
   function patchPolicy(patch: Partial<ReleasePolicy>) {
@@ -213,8 +274,9 @@ export function ReleaseCenterPanel({ busy, currentVersion }: { busy: boolean; cu
           className="native-action-button"
           type="button"
           onClick={() => void run(() => backend.preflight(client), (value) => {
-            setCenter(value.center)
-            setPolicy(value.center.policy)
+            const nextCenter = releaseCenterStateOrFallback(value.center, client, currentVersion)
+            setCenter(nextCenter)
+            setPolicy(nextCenter.policy)
             setPreflight(value.preflight)
             setPrepared(null)
             setMessage(value.preflight.ok ? '数据迁移预检通过' : '预检发现阻断项')
@@ -228,8 +290,9 @@ export function ReleaseCenterPanel({ busy, currentVersion }: { busy: boolean; cu
           className="native-action-button primary"
           type="button"
           onClick={() => void run(() => backend.prepare(client), (value) => {
-            setCenter(value.center)
-            setPolicy(value.center.policy)
+            const nextCenter = releaseCenterStateOrFallback(value.center, client, currentVersion)
+            setCenter(nextCenter)
+            setPolicy(nextCenter.policy)
             setPreflight(value.preflight)
             setPrepared(value)
             setMessage(value.message)

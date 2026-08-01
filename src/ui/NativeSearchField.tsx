@@ -1,24 +1,97 @@
-import { Search } from 'lucide-react'
-import { forwardRef, type InputHTMLAttributes } from 'react'
+import { Search, XCircle } from 'lucide-react'
+import {
+  forwardRef,
+  useCallback,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type InputHTMLAttributes,
+  type KeyboardEvent,
+  type MutableRefObject,
+} from 'react'
 import { NativeTextField } from './NativeTextField'
 import { nativeClassNames } from './nativeClassNames'
 
 export type NativeSearchFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & {
   fieldClassName?: string
+  /** Optional value callback for callers that do not want to synthesize input events. */
+  onValueChange?: (value: string) => void
+}
+
+function dispatchNativeInputValue(input: HTMLInputElement, value: string) {
+  const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+  valueSetter?.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
 export const NativeSearchField = forwardRef<HTMLInputElement, NativeSearchFieldProps>(function NativeSearchField({
   className,
   fieldClassName,
+  onChange,
+  onValueChange,
+  value,
+  onKeyDown,
   ...props
 }, ref) {
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const [uncontrolledValue, setUncontrolledValue] = useState('')
+  const currentValue = value ?? uncontrolledValue
+  const hasValue = String(currentValue ?? '').length > 0
+
+  const setInputRef = useCallback((node: HTMLInputElement | null) => {
+    inputRef.current = node
+    if (typeof ref === 'function') ref(node)
+    else if (ref) (ref as MutableRefObject<HTMLInputElement | null>).current = node
+  }, [ref])
+
+  function handleChange(event: ChangeEvent<HTMLInputElement>) {
+    if (value === undefined) setUncontrolledValue(event.currentTarget.value)
+    onValueChange?.(event.currentTarget.value)
+    onChange?.(event)
+  }
+
+  function handleClear() {
+    const input = inputRef.current
+    if (value === undefined) setUncontrolledValue('')
+    if (onValueChange) onValueChange('')
+    else if (input) dispatchNativeInputValue(input, '')
+    input?.focus()
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    // macOS HIG: Escape clears the search field when it has content.
+    if (event.key === 'Escape' && hasValue) {
+      event.preventDefault()
+      event.stopPropagation()
+      handleClear()
+      return
+    }
+    onKeyDown?.(event)
+  }
+
   return (
     <NativeTextField
       className={nativeClassNames('native-search-input', className)}
       fieldClassName={nativeClassNames('native-search-field', fieldClassName)}
       leadingIcon={<Search size={16} />}
-      ref={ref}
+      trailing={
+        hasValue ? (
+          <button
+            type="button"
+            className="native-search-clear"
+            aria-label="清除搜索"
+            onClick={handleClear}
+            tabIndex={-1}
+          >
+            <XCircle size={14} />
+          </button>
+        ) : undefined
+      }
+      ref={setInputRef}
       type="search"
+      value={value}
+      onChange={handleChange}
+      onKeyDown={handleKeyDown}
       {...props}
     />
   )

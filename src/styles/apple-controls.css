@@ -211,7 +211,11 @@ select:focus,
   min-height: var(--apple-touch-height);
   font-size: 17px;
   letter-spacing: -0.01em;
-  box-shadow: var(--apple-button-shadow-generate);
+  box-shadow: none;
+}
+
+.generate-button:hover:not(:disabled) {
+  box-shadow: none;
 }
 
 /* A disabled primary action must not look tappable or compete with the recovery path. */

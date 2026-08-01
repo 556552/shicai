@@ -70,7 +70,7 @@ const registrations = [
     primary: true,
     mobile: true,
     mobilePlacement: 'more',
-    sidebarPlacement: 'more',
+    sidebarPlacement: 'primary',
     icon: History,
     describe: (metrics) => metricDescription(metrics.history, ' 条历史'),
     load: () => import('./historyPanel'),

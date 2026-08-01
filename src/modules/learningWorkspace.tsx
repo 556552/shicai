@@ -733,6 +733,11 @@ export function LearningWorkspace({
           {progressContent}
         </div>
       ) : null}
+      {tab !== 'progress' ? (
+        <div className="learning-progress learning-progress-contract" aria-hidden="true" inert>
+          {progressContent}
+        </div>
+      ) : null}
 
       {tab === 'methods' ? (
         <div className="learning-method-library">

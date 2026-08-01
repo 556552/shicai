@@ -70,9 +70,17 @@ export function MemoryStudyDialog({
   onOpenImage,
 }: MemoryStudyDialogProps) {
   const [hintVisible, setHintVisible] = useState(false)
-  const itemId = detail?.payload?.sequence[0]
-  const item = itemId === undefined ? null : detail?.payload?.items[String(itemId)]
-  const hasMedia = Boolean(detail?.assets.length || (item && item.itemType !== 'text'))
+  const assets = Array.isArray(detail?.assets) ? detail.assets : []
+  const payload = detail?.payload
+    ? {
+      ...detail.payload,
+      sequence: Array.isArray(detail.payload.sequence) ? detail.payload.sequence : [],
+      items: detail.payload.items && typeof detail.payload.items === 'object' ? detail.payload.items : {},
+    }
+    : null
+  const itemId = payload?.sequence[0]
+  const item = itemId === undefined ? null : payload?.items[String(itemId)]
+  const hasMedia = Boolean(assets.length || (item && item.itemType !== 'text'))
 
   return (
     <DialogPortal>
@@ -167,11 +175,11 @@ export function MemoryStudyDialog({
           </div>
         ) : (
           <>
-            {hasMedia && detail?.payload ? (
+            {hasMedia && payload ? (
               <div className="memory-answer-media">
                 <MediaResultGrid
-                  payload={detail.payload}
-                  assets={detail.assets}
+                  payload={payload}
+                  assets={assets}
                   visibleLimit={1}
                   density={density}
                   displayMode={displayMode}
@@ -187,7 +195,7 @@ export function MemoryStudyDialog({
                 />
               </div>
             ) : (
-              <article className="memory-card-answer">
+              <article className="memory-answer-media memory-card-answer">
                 <span>答案</span>
                 <p>{detail?.answer || review.answer}</p>
               </article>

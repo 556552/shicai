@@ -19,7 +19,8 @@ export { NativeInspectorSection, type NativeInspectorSectionProps } from './Nati
 export { NativeList, NativeListRow, type NativeListProps, type NativeListRowProps } from './NativeList'
 export { NativeMenu, type NativeMenuProps } from './NativeMenu'
 export { NativePopover, type NativePopoverProps } from './NativePopover'
-export type { NativeContextMenuProps } from './NativeContextMenu'
+export { NativeContextMenu, type NativeContextMenuProps } from './NativeContextMenu'
+export { NativeProgressBar, type NativeProgressBarProps } from './NativeProgressBar'
 export { NativeSearchField, type NativeSearchFieldProps } from './NativeSearchField'
 export {
   NativeSegmentedControl,
@@ -29,6 +30,7 @@ export {
 export { NativeSelectField, type NativeSelectFieldProps, type NativeSelectOption } from './NativeSelectField'
 export { NativeSheet, type NativeSheetProps } from './NativeSheet'
 export { NativeSidebar, NativeSidebarRow, NativeSidebarSection, type NativeSidebarProps, type NativeSidebarRowProps, type NativeSidebarSectionProps } from './NativeSidebar'
+export { NativeStepper, type NativeStepperProps } from './NativeStepper'
 export { NativeSwitch, type NativeSwitchProps } from './NativeSwitch'
 export { NativeTable, type NativeTableProps } from './NativeTable'
 export { NativeTextArea, NativeTextField, type NativeTextAreaProps, type NativeTextFieldProps } from './NativeTextField'

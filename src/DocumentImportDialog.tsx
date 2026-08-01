@@ -2326,7 +2326,7 @@ export function DocumentImportDialog({
         className={pdfFullscreen ? 'document-import-overlay pdf-fullscreen-open' : 'document-import-overlay'}
         role="dialog"
         aria-modal="true"
-        aria-label="统一文档导入中心"
+        aria-label="文档导入拆分"
         aria-busy={loading}
         data-dialog-busy={loading ? 'true' : undefined}
         onMouseDown={(event) => {

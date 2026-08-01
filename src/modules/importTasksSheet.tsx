@@ -1,4 +1,5 @@
 import { FileText } from 'lucide-react'
+import type { MouseEvent as ReactMouseEvent } from 'react'
 import { DialogPortal, NativeButton, NativeEmptyState, NativeSheet } from '../ui/native'
 import { ImportTaskPanel, type ImportTaskPanelProps } from './importTaskPanel'
 
@@ -6,7 +7,7 @@ export type ImportTasksSheetProps = {
   statusOk: boolean
   tasks: ImportTaskPanelProps
   onClose: () => void
-  onOpenDocumentImport: () => void
+  onOpenDocumentImport: (event: ReactMouseEvent<HTMLButtonElement>) => void
 }
 
 /**
@@ -28,12 +29,13 @@ export function ImportTasksSheet({ statusOk, tasks, onClose, onOpenDocumentImpor
         <div className="import-tasks-sheet-actions">
           <NativeButton
             className="native-action-button primary"
+            data-document-import-trigger
             type="button"
             onClick={onOpenDocumentImport}
             disabled={!statusOk || tasks.busy}
           >
             <FileText size={16} />
-            <span>新建导入</span>
+            <span>导入文档</span>
           </NativeButton>
         </div>
         {empty ? (

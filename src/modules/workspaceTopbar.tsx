@@ -18,6 +18,8 @@ import {
   lazy,
   type Ref,
   type SetStateAction,
+  useEffect,
+  useRef,
 } from 'react'
 import { AppToolbar, NativeButton, NativePopover } from '../ui/native'
 import type { QuoteSpotlightProps } from './QuoteSpotlight'
@@ -81,6 +83,27 @@ export function WorkspaceTopbar({
   statusNotice,
   statusOk,
 }: WorkspaceTopbarProps) {
+  const moreAnchorRef = useRef<HTMLSpanElement | null>(null)
+
+  useEffect(() => {
+    if (!moreOpen) return
+    const handlePointerDown = (event: PointerEvent) => {
+      if (moreAnchorRef.current?.contains(event.target as Node)) return
+      setMoreOpen(false)
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      event.preventDefault()
+      setMoreOpen(false)
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [moreOpen, setMoreOpen])
+
   return (
     <AppToolbar>
       <div className="topbar-context">
@@ -106,16 +129,6 @@ export function WorkspaceTopbar({
           <CommandIcon size={18} />
         </NativeButton>
         <NativeButton
-          className="native-icon-action feedback-topbar-action"
-          data-topbar-primary-action
-          title={`反馈中心：今日闭环 ${feedback.closedToday}，待确认 ${feedback.pendingCount}`}
-          aria-label={`打开反馈中心，${feedback.pendingCount} 项待确认`}
-          onClick={feedback.onOpen}
-        >
-          <MessageCircleHeart size={18} />
-          {feedback.pendingCount ? <small>{feedback.pendingCount > 99 ? '99+' : feedback.pendingCount}</small> : null}
-        </NativeButton>
-        <NativeButton
           className="native-icon-action"
           data-topbar-primary-action
           ref={inspectorTriggerRef}
@@ -129,9 +142,7 @@ export function WorkspaceTopbar({
         </NativeButton>
         <span
           className="topbar-more-anchor"
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false)
-          }}
+          ref={moreAnchorRef}
         >
           <NativePopover
             open={moreOpen}
@@ -159,6 +170,10 @@ export function WorkspaceTopbar({
               </NativeButton>
               <NativeButton onClick={() => { setMoreOpen(false); onOpenQuoteManager() }} disabled={!statusOk || busy}>
                 <BookOpen size={17} /><span>语录管理</span>
+              </NativeButton>
+              <NativeButton onClick={() => { setMoreOpen(false); feedback.onOpen() }} disabled={busy}>
+                <MessageCircleHeart size={17} /><span>反馈中心</span>
+                {feedback.pendingCount ? <small className="topbar-menu-badge">{feedback.pendingCount > 99 ? '99+' : feedback.pendingCount}</small> : null}
               </NativeButton>
               {quoteSpotlight.visibility === 'hidden' ? (
                 <NativeButton onClick={() => { setMoreOpen(false); quoteSpotlight.onVisibilityChange('auto') }}>

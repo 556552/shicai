@@ -18,7 +18,6 @@ export const DEFAULT_DIALOG_ROOT_SELECTORS = [
   '.system-settings-overlay',
   '.native-dialog-overlay',
   '.native-dialog',
-  '.native-sheet-overlay',
   '.native-sheet',
   '.apple-widget-preview-dialog',
 ]

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { type HTMLAttributes, type ReactNode, useEffect, useId, useRef } from 'react'
+import { type HTMLAttributes, type ReactNode, useEffect, useRef } from 'react'
 import { nativeClassNames } from './nativeClassNames'
 import { NativeIconButton } from './NativeIconButton'
 
@@ -10,6 +10,12 @@ export type NativeSheetProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   onClose?: () => void
   overlayClassName?: string
   title?: ReactNode
+}
+
+function isTopModalElement(container: HTMLElement) {
+  const modals = Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"]'))
+    .filter((element) => element.getClientRects().length > 0)
+  return modals.at(-1) === container
 }
 
 /** Focus-trap utility: cycles Tab/Shift-Tab within the container and handles Escape to close. */
@@ -28,6 +34,8 @@ function useFocusTrap(onClose: (() => void) | undefined) {
     firstFocusable?.focus()
 
     function handleKeyDown(event: KeyboardEvent) {
+      if (!container) return
+      if (!isTopModalElement(container)) return
       if (event.key === 'Escape') {
         event.stopPropagation()
         onClose?.()
@@ -74,31 +82,25 @@ export function NativeSheet({
   title,
   ...props
 }: NativeSheetProps) {
-  const titleId = useId()
-  const descId = useId()
   const containerRef = useFocusTrap(onClose)
-  const hasTitle = !!title
-  const hasDescription = !!description
 
   return (
     <section className={nativeClassNames('native-sheet-overlay', overlayClassName)} data-dialog-root onClick={(e) => { if (e.target === e.currentTarget) onClose?.() }}>
       <div
-        className={nativeClassNames('native-sheet', 'native-sheet-overlay', className)}
+        className={nativeClassNames('native-sheet', className)}
         ref={containerRef}
         role="dialog"
         aria-modal="true"
-        aria-label={!hasTitle ? label : undefined}
-        aria-labelledby={hasTitle ? titleId : undefined}
-        aria-describedby={hasDescription ? descId : undefined}
+        aria-label={label}
         {...props}
       >
         {title || description || onClose ? (
           <header className="native-sheet-header">
             <div>
-              {title ? <h2 id={titleId} className="native-sheet-title">{title}</h2> : null}
-              {description ? <p id={descId}>{description}</p> : null}
+              {title ? <strong>{title}</strong> : null}
+              {description ? <p>{description}</p> : null}
             </div>
-            {onClose ? <NativeIconButton icon={<X size={18} />} label="Close" onClick={onClose} /> : null}
+            {onClose ? <NativeIconButton icon={<X size={18} />} label="关闭" onClick={onClose} /> : null}
           </header>
         ) : null}
         <div className="native-sheet-body">{children}</div>

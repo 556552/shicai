@@ -905,6 +905,7 @@ function App() {
   const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
   const materialDetailDialogRef = useRef<HTMLDivElement | null>(null)
   const documentImportTriggerRef = useRef<HTMLElement | null>(null)
+  const documentImportRestoreRef = useRef<HTMLElement | null>(null)
   const documentImportTriggerRegionRef = useRef<'inspector' | 'main' | null>(null)
   const materialLibraryTriggerRef = useRef<HTMLElement | null>(null)
   const inspectorTriggerRef = useRef<HTMLButtonElement | null>(null)
@@ -975,9 +976,32 @@ function App() {
       : documentImportTriggerRef.current?.closest('.workspace-module-page') ? 'main' : null
     setDocumentImportOpen(true)
   }, [setDocumentImportOpen])
+  const resolveDocumentImportFocusTarget = useCallback(() => {
+    const trigger = documentImportTriggerRef.current
+    if (trigger?.isConnected && !trigger.matches(':disabled') && trigger.getClientRects().length) return trigger
+    const triggerRegion = documentImportTriggerRegionRef.current === 'inspector'
+      ? '.module-inspector [data-document-import-trigger]'
+      : documentImportTriggerRegionRef.current === 'main'
+        ? '.workspace-module-page [data-document-import-trigger]'
+        : '.import-tasks-sheet [data-document-import-trigger]'
+    const replacementTrigger = document.querySelector<HTMLElement>(`${triggerRegion}:not(:disabled)`)
+    if (replacementTrigger?.getClientRects().length) return replacementTrigger
+    return document.querySelector<HTMLElement>(
+      '.import-tasks-sheet [data-document-import-trigger]:not(:disabled), .workspace-module-page .native-action-button.primary:not(:disabled), .workspace-module-page .generate-button:not(:disabled), [data-workspace-page-title], [data-workspace-module], [data-app-focus-root]',
+    )
+  }, [])
   const closeDocumentImport = useCallback(() => {
+    documentImportRestoreRef.current = documentImportTriggerRef.current
     setDocumentImportOpen(false)
   }, [setDocumentImportOpen])
+  useEffect(() => {
+    if (documentImportOpen) return
+    if (!documentImportRestoreRef.current && !documentImportTriggerRegionRef.current) return
+    documentImportRestoreRef.current = null
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => focusAfterStateUpdate(resolveDocumentImportFocusTarget()))
+    })
+  }, [documentImportOpen, focusAfterStateUpdate, resolveDocumentImportFocusTarget])
   const resolveDialogRestoreFocusTarget = useCallback((root: HTMLElement) => {
     if (root.classList.contains('background-library-backdrop')) {
       const trigger = backgroundLibraryTriggerRef.current
@@ -990,17 +1014,8 @@ function App() {
       return document.querySelector<HTMLElement>('.material-library-page .native-action-button:not(:disabled), [data-app-focus-root]')
     }
     if (!root.classList.contains('document-import-overlay')) return undefined
-    const trigger = documentImportTriggerRef.current
-    if (trigger?.isConnected && !trigger.matches(':disabled') && trigger.getClientRects().length) return trigger
-    const triggerRegion = documentImportTriggerRegionRef.current === 'inspector'
-      ? '.module-inspector [data-document-import-trigger]'
-      : '.workspace-module-page [data-document-import-trigger]'
-    const replacementTrigger = document.querySelector<HTMLElement>(`${triggerRegion}:not(:disabled)`)
-    if (replacementTrigger?.getClientRects().length) return replacementTrigger
-    return document.querySelector<HTMLElement>(
-      '.workspace-module-page .native-action-button.primary:not(:disabled), .workspace-module-page .generate-button:not(:disabled), [data-workspace-page-title], [data-workspace-module], [data-app-focus-root]',
-    )
-  }, [backgroundLibraryTriggerRef])
+    return resolveDocumentImportFocusTarget()
+  }, [resolveDocumentImportFocusTarget])
   const applyData = useCallback((next: AppData, loadRequestId?: number) => {
     // 定时/联网刷新可能与切库或写操作交叠，只允许仍为最新的读取覆盖界面。
     if (loadRequestId !== undefined && loadRequestId !== dataLoadRequestRef.current) return false

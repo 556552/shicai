@@ -20,7 +20,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NativeButton, NativeSegmentedControl, NativeTextField } from '../ui/native'
 import { useAnalyticsBackend } from './backendHooks'
-import type { AnalyticsReport } from './analyticsTypes'
+import type { AnalyticsReport, ProductAnalyticsReport, ProductAnalyticsSettings } from './analyticsTypes'
 import { subscribeServerChanges } from '../serverEvents'
 
 type AnalyticsRange = '30' | '90' | '180'
@@ -43,6 +43,63 @@ const retentionOptions: Array<{ label: string; value: AnalyticsRetention }> = [
 ]
 
 const numberFormatter = new Intl.NumberFormat('zh-CN')
+
+const DEFAULT_PRODUCT_ANALYTICS_SETTINGS: ProductAnalyticsSettings = {
+  anonymous: true,
+  enabled: false,
+  environmentLocked: false,
+  retentionDays: 180,
+  storage: 'local',
+  uploadEnabled: false,
+}
+
+function createEmptyProductAnalytics(settings: ProductAnalyticsSettings = DEFAULT_PRODUCT_ANALYTICS_SETTINGS): ProductAnalyticsReport {
+  return {
+    activeActors: 0,
+    eventCount: 0,
+    settings,
+    onboarding: {
+      completed: 0,
+      completionRate: 0,
+      launched: 0,
+      medianMinutesToGenerate: null,
+    },
+    importFunnel: {
+      completed: 0,
+      flows: 0,
+      stages: [],
+    },
+    advancedFeatures: [],
+    sceneTemplates: {
+      adopterCount: 0,
+      adoptionRate: 0,
+      applicationCount: 0,
+      byScene: [],
+    },
+    retention: [],
+    postGeneration: {
+      generations: 0,
+      linkedGenerations: 0,
+      actions: [],
+    },
+    reliability: {
+      requestCount: 0,
+      clientErrorCount: 0,
+      errorCount: 0,
+      errorRate: 0,
+      p50Ms: null,
+      p75Ms: null,
+      p95Ms: null,
+      durationBuckets: [],
+      byCommand: [],
+    },
+  }
+}
+
+function normalizeAnalyticsReport(value: AnalyticsReport): AnalyticsReport {
+  const report = value as AnalyticsReport & { productAnalytics?: ProductAnalyticsReport }
+  return report.productAnalytics ? value : { ...value, productAnalytics: createEmptyProductAnalytics() }
+}
 
 // 中文注释：统计面板只读取聚合结果，图表绘制保持轻量，避免引入额外图表依赖。
 export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelProps) {
@@ -77,7 +134,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
     setError('')
     try {
       const nextReport = await analyticsBackend.loadAnalyticsReport(Number(rangeDays))
-      if (requestIdRef.current === requestId) setReport(nextReport)
+      if (requestIdRef.current === requestId) setReport(normalizeAnalyticsReport(nextReport))
     } catch (loadError) {
       if (requestIdRef.current === requestId) {
         setError(loadError instanceof Error ? loadError.message : '统计报表加载失败')

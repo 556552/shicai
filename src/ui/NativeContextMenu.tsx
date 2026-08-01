@@ -57,16 +57,20 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
       const current = items.indexOf(document.activeElement as HTMLButtonElement)
       if (event.key === 'Escape') {
         event.preventDefault()
+        event.stopImmediatePropagation()
         closeAndRestoreFocus()
       } else if (event.key === 'Tab') {
         event.preventDefault()
+        event.stopImmediatePropagation()
         closeAndRestoreFocus()
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
+        event.stopImmediatePropagation()
         const offset = event.key === 'ArrowDown' ? 1 : -1
         items[(current + offset + items.length) % items.length]?.focus()
       } else if (event.key === 'Home' || event.key === 'End') {
         event.preventDefault()
+        event.stopImmediatePropagation()
         items[event.key === 'Home' ? 0 : items.length - 1]?.focus()
       }
     }

@@ -86,8 +86,8 @@
   gap: 10px;
   padding: 14px 16px;
   border-radius: var(--apple-radius-control);
-  color: var(--semantic-module-memory);
-  background: var(--semantic-module-memory-soft);
+  color: var(--apple-accent);
+  background: var(--apple-action-soft);
 }
 
 .learning-today-summary span,
@@ -129,7 +129,7 @@
 
 .learning-scheduled-reviews > header > div {
   gap: 9px;
-  color: var(--semantic-module-memory);
+  color: var(--apple-accent);
 }
 
 .learning-scheduled-reviews > header span,
@@ -167,7 +167,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 18px;
-  color: var(--semantic-module-memory);
+  color: var(--apple-accent);
 }
 
 .learning-source-field {
@@ -199,8 +199,8 @@
   gap: 12px;
   padding: 14px;
   border-radius: var(--apple-radius-control);
-  color: var(--semantic-module-memory);
-  background: var(--semantic-module-memory-soft);
+  color: var(--apple-accent);
+  background: var(--apple-action-soft);
 }
 
 .learning-method-preview span {
@@ -217,7 +217,7 @@
 }
 
 .learning-method-preview .learning-recommendation-reason {
-  color: var(--semantic-module-memory);
+  color: var(--apple-accent);
 }
 
 .learning-method-preview ol {
@@ -298,15 +298,15 @@
 }
 
 .learning-method-card.selected {
-  border-color: color-mix(in srgb, var(--semantic-module-memory) 55%, var(--apple-separator));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--semantic-module-memory) 18%, transparent);
+  border-color: color-mix(in srgb, var(--apple-accent) 55%, var(--apple-separator));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--apple-accent) 18%, transparent);
 }
 
 .learning-method-card-head {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  color: var(--semantic-module-memory);
+  color: var(--apple-accent);
   font-size: var(--apple-type-caption);
 }
 
@@ -367,7 +367,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--semantic-module-memory);
+  background: var(--apple-accent);
   transition: width 180ms ease;
 }
 
@@ -377,7 +377,7 @@
 }
 
 .learning-session article > span {
-  color: var(--semantic-module-memory);
+  color: var(--apple-accent);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -421,6 +421,19 @@
 
 .learning-progress {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.learning-progress-contract {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+.learning-progress > .memory-settings {
+  display: grid;
 }
 
 .learning-progress-hero,
@@ -593,8 +606,8 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  color: var(--semantic-module-memory);
-  background: var(--semantic-module-memory-soft);
+  color: var(--apple-accent);
+  background: var(--apple-action-soft);
   font-weight: 700;
 }
 

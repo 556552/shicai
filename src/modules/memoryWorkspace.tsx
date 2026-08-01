@@ -98,7 +98,7 @@ export function MemoryWorkspace({
   const { orderedReviews, moveReview } = useMemoryReviewOrder(data?.dueReviews ?? [])
 
   return (
-    <div className="tab-page memory-page workspace-module-page memory-workspace-page">
+    <div className="tab-page memory-page workspace-module-page workspace-module-memory memory-workspace-page">
       <WorkspacePageOverview
         module="memory"
         className="memory-module-header"
