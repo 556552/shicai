@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest'
+import { activeFeedbackEvents, type FeedbackEvent } from './feedbackSystem'
+import {
+  feedbackTrainingCapabilities,
+  feedbackTrainingRecords,
+  feedbackTrainingSummary,
+  isFeedbackTrainingDue,
+  type FeedbackTrainingStage,
+} from './feedbackTraining'
+
+const NOW = new Date('2026-08-01T08:00:00.000Z')
+
+function trainingEvent(
+  id: string,
+  stage: FeedbackTrainingStage,
+  phase: FeedbackEvent['phase'],
+  value: string,
+  options: Partial<FeedbackEvent> = {},
+): FeedbackEvent {
+  return {
+    context: 'work',
+    createdAt: NOW.toISOString(),
+    id,
+    label: id,
+    loopId: 'training:1',
+    meta: { training: true, trainingStage: stage },
+    phase,
+    source: 'explicit',
+    value,
+    ...options,
+  }
+}
+
+describe('feedback training records', () => {
+  it('rebuilds a complete, linked training record from immutable events', () => {
+    const events = [
+      trainingEvent('prediction', 'prediction', 'intent', 'predicted', {
+        meta: {
+          confidence: 70,
+          goal: '完成报告提纲',
+          parentLoopId: 'training:previous',
+          training: true,
+          trainingStage: 'prediction',
+        },
+        note: '30 分钟内完成并明确下一步',
+      }),
+      trainingEvent('result', 'result', 'outcome', 'partial', {
+        createdAt: '2026-08-01T08:42:00.000Z',
+        meta: { durationMinutes: 42, training: true, trainingStage: 'result' },
+        note: '提纲完成，下一步仍不清晰',
+      }),
+      trainingEvent('calibration', 'calibration', 'assessment', 'calibrated', {
+        createdAt: '2026-08-01T08:43:00.000Z',
+        note: '低估了澄清下一步的时间',
+      }),
+      trainingEvent('adjustment', 'adjustment', 'action', 'adjusted', {
+        createdAt: '2026-08-01T08:44:00.000Z',
+        meta: {
+          followUpAt: '2026-08-02T08:44:00.000Z',
+          training: true,
+          trainingStage: 'adjustment',
+        },
+        note: '开始前先写完成标准',
+      }),
+    ]
+
+    const record = feedbackTrainingRecords(events)[0]
+    expect(record).toMatchObject({
+      adjustment: '开始前先写完成标准',
+      calibration: '低估了澄清下一步的时间',
+      confidence: 70,
+      durationMinutes: 42,
+      outcome: 'partial',
+      parentLoopId: 'training:previous',
+      status: 'pending',
+      title: '完成报告提纲',
+    })
+    expect(isFeedbackTrainingDue(record, new Date('2026-08-02T08:43:00.000Z'))).toBe(false)
+    expect(isFeedbackTrainingDue(record, new Date('2026-08-02T08:45:00.000Z'))).toBe(true)
+  })
+
+  it('derives capability evidence and verified adjustment effectiveness without a total score', () => {
+    const events = [
+      trainingEvent('prediction', 'prediction', 'intent', 'predicted', {
+        meta: { confidence: 80, goal: '复述原则', training: true, trainingStage: 'prediction' },
+        note: '能够复述五条原则',
+      }),
+      trainingEvent('result', 'result', 'outcome', 'achieved', { note: '完整复述五条原则' }),
+      trainingEvent('calibration', 'calibration', 'assessment', 'calibrated', { note: '判断基本准确' }),
+      trainingEvent('adjustment', 'adjustment', 'action', 'adjusted', {
+        meta: { followUpAt: '2026-08-02T08:00:00.000Z', training: true, trainingStage: 'adjustment' },
+        note: '三天后再次闭卷复述',
+      }),
+      trainingEvent('verification', 'verification', 'reflection', 'effective', {
+        createdAt: '2026-08-04T08:00:00.000Z',
+        note: '三天后仍可完整复述',
+      }),
+    ]
+
+    const summary = feedbackTrainingSummary(events, new Date('2026-08-04T09:00:00.000Z'))
+    const capabilities = feedbackTrainingCapabilities(events)
+    expect(summary).toMatchObject({ effectiveRate: 1, pendingCount: 0, verifiedCount: 1 })
+    expect(capabilities.map((item) => item.id)).toEqual(['calibration', 'result', 'adjustment', 'verification'])
+    expect(capabilities.every((item) => item.sampleCount === 1)).toBe(true)
+    expect(capabilities.find((item) => item.id === 'verification')?.value).toBe(1)
+  })
+
+  it('hides all content in a deleted loop while retaining the content-free tombstone for sync', () => {
+    const prediction = trainingEvent('prediction', 'prediction', 'intent', 'predicted', {
+      note: '包含应当删除的内容',
+    })
+    const tombstone: FeedbackEvent = {
+      context: 'system',
+      createdAt: '2026-08-01T09:00:00.000Z',
+      id: 'deletion',
+      label: '删除反馈训练记录',
+      loopId: 'training:1',
+      meta: { deleted: true, training: true },
+      phase: 'action',
+      source: 'explicit',
+      value: 'training-deleted',
+    }
+
+    expect(feedbackTrainingRecords([prediction, tombstone])).toEqual([])
+    expect(activeFeedbackEvents([prediction, tombstone])).toEqual([])
+  })
+})

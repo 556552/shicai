@@ -7938,21 +7938,7 @@ function App() {
           <AppleWidgetPreviewDialog open={widgetPreviewOpen} onClose={() => setWidgetPreviewOpen(false)} />
         ) : null}
         {feedbackCenterOpen ? (
-          <FeedbackCenter
-            events={feedback.events}
-            insights={feedback.insights}
-            onAction={followFeedbackAction}
-            onAssess={assessFeedbackLoop}
-            onCheckIn={recordFeedbackCheckIn}
-            onClear={clearFeedbackData}
-            onClose={() => setFeedbackCenterOpen(false)}
-            onExport={exportFeedbackData}
-            onOpenHistory={openFeedbackHistory}
-            onReflect={reflectFeedbackLoop}
-            onSettingsChange={(patch) => feedback.updateSettings(patch)}
-            pending={feedback.pending}
-            settings={feedback.settings}
-            summary={feedback.summary}
+          <FeedbackCenter events={feedback.events} insights={feedback.insights} onAction={followFeedbackAction} onAssess={assessFeedbackLoop} onBeginTraining={feedback.beginFeedbackTraining} onCheckIn={recordFeedbackCheckIn} onClear={clearFeedbackData} onClose={() => setFeedbackCenterOpen(false)} onDeleteTraining={feedback.deleteFeedbackTraining} onExport={exportFeedbackData} onOpenHistory={openFeedbackHistory} onRecordTrainingAdjustment={feedback.recordFeedbackTrainingAdjustment} onRecordTrainingCalibration={feedback.recordFeedbackTrainingCalibration} onRecordTrainingOutcome={feedback.recordFeedbackTrainingOutcome} onReflect={reflectFeedbackLoop} onSettingsChange={(patch) => feedback.updateSettings(patch)} onVerifyTraining={feedback.verifyFeedbackTraining} pending={feedback.pending} settings={feedback.settings} summary={feedback.summary}
           />
         ) : null}
 

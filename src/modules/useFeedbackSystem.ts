@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  activeFeedbackEvents,
   appendFeedbackEvent,
   createFeedbackEvent,
+  FEEDBACK_EVENT_LIMIT,
   feedbackId,
   feedbackInsights,
   feedbackLoops,
@@ -19,6 +21,12 @@ import {
   type FeedbackSettings,
   type LearningConfidence,
 } from './feedbackSystem'
+import type {
+  BeginFeedbackTrainingInput,
+  FeedbackTrainingContext,
+  FeedbackTrainingOutcome,
+  FeedbackTrainingVerification,
+} from './feedbackTraining'
 import { useFeedbackBackend } from './backendHooks'
 
 export type BeginGenerationFeedbackInput = {
@@ -238,6 +246,126 @@ export function useFeedbackSystem() {
     })
   }, [record])
 
+  const beginFeedbackTraining = useCallback((input: BeginFeedbackTrainingInput) => {
+    const loopId = feedbackId('training')
+    record({
+      context: input.context,
+      label: '反馈训练 · 行动前预测',
+      loopId,
+      meta: {
+        confidence: Math.max(0, Math.min(100, Math.round(input.confidence))),
+        goal: input.title.trim().slice(0, 160),
+        parentLoopId: input.parentLoopId?.slice(0, 120) || null,
+        training: true,
+        trainingStage: 'prediction',
+      },
+      note: input.prediction.trim().slice(0, 500),
+      phase: 'intent',
+      source: 'explicit',
+      value: 'predicted',
+    })
+    return loopId
+  }, [record])
+
+  const recordFeedbackTrainingOutcome = useCallback((
+    loopId: string,
+    context: FeedbackTrainingContext,
+    value: FeedbackTrainingOutcome,
+    note: string,
+    durationMinutes?: number,
+  ) => {
+    record({
+      context,
+      label: '反馈训练 · 真实结果',
+      loopId,
+      meta: {
+        durationMinutes: Number.isFinite(durationMinutes) ? Math.max(0, Number(durationMinutes)) : null,
+        training: true,
+        trainingStage: 'result',
+      },
+      note: note.trim().slice(0, 500),
+      phase: 'outcome',
+      source: 'explicit',
+      value,
+    })
+  }, [record])
+
+  const recordFeedbackTrainingCalibration = useCallback((
+    loopId: string,
+    context: FeedbackTrainingContext,
+    note: string,
+  ) => {
+    record({
+      context,
+      label: '反馈训练 · 校准发现',
+      loopId,
+      meta: { training: true, trainingStage: 'calibration' },
+      note: note.trim().slice(0, 500),
+      phase: 'assessment',
+      source: 'explicit',
+      value: 'calibrated',
+    })
+  }, [record])
+
+  const recordFeedbackTrainingAdjustment = useCallback((
+    loopId: string,
+    context: FeedbackTrainingContext,
+    note: string,
+    delayDays: number,
+  ) => {
+    const normalizedDelay = [1, 3, 7, 14].includes(delayDays) ? delayDays : 1
+    record({
+      context,
+      label: '反馈训练 · 下一次调整',
+      loopId,
+      meta: {
+        followUpAt: new Date(Date.now() + normalizedDelay * 24 * 60 * 60 * 1000).toISOString(),
+        training: true,
+        trainingStage: 'adjustment',
+      },
+      note: note.trim().slice(0, 500),
+      phase: 'action',
+      source: 'explicit',
+      value: 'adjusted',
+    })
+    setSummaryNow(new Date())
+  }, [record])
+
+  const verifyFeedbackTraining = useCallback((
+    loopId: string,
+    context: FeedbackTrainingContext,
+    value: FeedbackTrainingVerification,
+    note?: string,
+  ) => {
+    record({
+      context,
+      label: '反馈训练 · 延迟验证',
+      loopId,
+      meta: { training: true, trainingStage: 'verification' },
+      note: note?.trim().slice(0, 500) || undefined,
+      phase: 'reflection',
+      source: 'explicit',
+      value,
+    })
+    setSummaryNow(new Date())
+  }, [record])
+
+  const deleteFeedbackTraining = useCallback((loopId: string) => {
+    const deletion = createFeedbackEvent({
+      context: 'system',
+      label: '删除反馈训练记录',
+      loopId,
+      meta: { deleted: true, training: true },
+      phase: 'action',
+      source: 'explicit',
+      value: 'training-deleted',
+    })
+    setState((current) => ({
+      ...current,
+      events: [...current.events.filter((event) => event.loopId !== loopId), deletion].slice(-FEEDBACK_EVENT_LIMIT),
+    }))
+  }, [])
+
   const recordSystemNotice = useCallback((message: string) => {
     const normalized = message.trim()
     if (!normalized || !state.settings.enabled || !state.settings.captureSystemNotices) return
@@ -283,23 +411,33 @@ export function useFeedbackSystem() {
 
   return {
     assessGeneration,
+    beginFeedbackTraining,
     beginLearningReview,
     beginGeneration,
     clear,
     completeLearningReview,
+    deleteFeedbackTraining,
     events: state.events,
-    exportPayload: () => JSON.stringify({ exportedAt: new Date().toISOString(), ...state }, null, 2),
+    exportPayload: () => JSON.stringify({
+      exportedAt: new Date().toISOString(),
+      ...state,
+      events: activeFeedbackEvents(state.events),
+    }, null, 2),
     insights,
     linkGenerationHistory,
     loops,
     pending,
     recordCheckIn,
     recordFeedbackAction,
+    recordFeedbackTrainingAdjustment,
+    recordFeedbackTrainingCalibration,
+    recordFeedbackTrainingOutcome,
     recordGenerationOutcome,
     recordSystemNotice,
     reflectOnLoop,
     settings: state.settings,
     summary,
     updateSettings,
+    verifyFeedbackTraining,
   }
 }

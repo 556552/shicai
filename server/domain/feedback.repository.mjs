@@ -94,6 +94,18 @@ export function createFeedbackRepository(ctx) {
               [event.id],
             )
             if (existingRows.length) continue
+            const deletesLoop = Boolean(event.loopId && event.meta?.deleted === true)
+            if (event.loopId && !deletesLoop) {
+              const [deletedRows] = await conn.execute(
+                "SELECT event_uid FROM feedback_events WHERE loop_uid = ? AND value = 'training-deleted' LIMIT 1",
+                [event.loopId],
+              )
+              if (deletedRows.length) continue
+            }
+            if (deletesLoop) {
+              // 中文注释：墓碑先清除远端原文，并阻止离线设备稍后把已删除闭环重新同步回来。
+              await conn.execute('DELETE FROM feedback_events WHERE loop_uid = ?', [event.loopId])
+            }
             const [result] = await conn.execute(
               `INSERT INTO feedback_events
                 (event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at)

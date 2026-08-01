@@ -1,0 +1,249 @@
+import { activeFeedbackEvents, type FeedbackEvent } from './feedbackSystem'
+
+export type FeedbackTrainingContext = 'learning' | 'life' | 'work'
+export type FeedbackTrainingOutcome = 'achieved' | 'missed' | 'partial'
+export type FeedbackTrainingVerification = 'effective' | 'ineffective' | 'partial' | 'skipped'
+export type FeedbackTrainingStatus = 'adjusting' | 'calibrating' | 'pending' | 'recording' | 'verified'
+export type FeedbackTrainingStage = 'adjustment' | 'calibration' | 'prediction' | 'result' | 'verification'
+
+export type BeginFeedbackTrainingInput = {
+  confidence: number
+  context: FeedbackTrainingContext
+  parentLoopId?: string
+  prediction: string
+  title: string
+}
+
+export type FeedbackTrainingRecord = {
+  adjustment?: string
+  adjustmentEvent?: FeedbackEvent
+  calibration?: string
+  calibrationEvent?: FeedbackEvent
+  confidence: number
+  context: FeedbackTrainingContext
+  createdAt: string
+  durationMinutes?: number
+  events: FeedbackEvent[]
+  followUpAt?: string
+  id: string
+  outcome?: FeedbackTrainingOutcome
+  parentLoopId?: string
+  prediction: string
+  predictionEvent: FeedbackEvent
+  result?: string
+  resultEvent?: FeedbackEvent
+  status: FeedbackTrainingStatus
+  title: string
+  verification?: string
+  verificationEvent?: FeedbackEvent
+  verificationValue?: FeedbackTrainingVerification
+}
+
+export type FeedbackTrainingSummary = {
+  effectiveRate: number
+  pendingCount: number
+  sevenDayCount: number
+  todayCount: number
+  verifiedCount: number
+}
+
+export type FeedbackTrainingCapability = {
+  detail: string
+  id: 'adjustment' | 'calibration' | 'result' | 'verification'
+  label: string
+  sampleCount: number
+  value: number
+}
+
+export const FEEDBACK_TRAINING_CONTEXT_LABELS: Readonly<Record<FeedbackTrainingContext, string>> = Object.freeze({
+  learning: '学习',
+  life: '生活',
+  work: '工作',
+})
+
+export const FEEDBACK_TRAINING_OUTCOME_LABELS: Readonly<Record<FeedbackTrainingOutcome, string>> = Object.freeze({
+  achieved: '已经达成',
+  missed: '没有达成',
+  partial: '部分达成',
+})
+
+export const FEEDBACK_TRAINING_VERIFICATION_LABELS: Readonly<Record<FeedbackTrainingVerification, string>> = Object.freeze({
+  effective: '有效',
+  ineffective: '没有明显效果',
+  partial: '部分有效',
+  skipped: '跳过验证',
+})
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function safeNumber(value: unknown) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+function safeText(value: unknown) {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+function trainingStage(event: FeedbackEvent) {
+  return safeText(event.meta?.trainingStage) as FeedbackTrainingStage | undefined
+}
+
+function latestStageEvent(events: FeedbackEvent[], stage: FeedbackTrainingStage) {
+  return [...events].reverse().find((event) => trainingStage(event) === stage)
+}
+
+function localDayKey(value: string | Date) {
+  const date = typeof value === 'string' ? new Date(value) : value
+  if (!Number.isFinite(date.getTime())) return ''
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`
+}
+
+/** 中文注释：训练记录从不可变反馈事件派生，跨设备合并时不会覆盖另一端已经完成的步骤。 */
+export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): FeedbackTrainingRecord[] {
+  const grouped = new Map<string, FeedbackEvent[]>()
+  activeFeedbackEvents(events).forEach((event) => {
+    if (!event.loopId || event.meta?.training !== true) return
+    const current = grouped.get(event.loopId) ?? []
+    current.push(event)
+    grouped.set(event.loopId, current)
+  })
+
+  return [...grouped.entries()].flatMap(([id, rawEvents]) => {
+    const sorted = [...rawEvents].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+    const predictionEvent = latestStageEvent(sorted, 'prediction')
+    if (!predictionEvent) return []
+    const resultEvent = latestStageEvent(sorted, 'result')
+    const calibrationEvent = latestStageEvent(sorted, 'calibration')
+    const adjustmentEvent = latestStageEvent(sorted, 'adjustment')
+    const verificationEvent = latestStageEvent(sorted, 'verification')
+    const context: FeedbackTrainingContext = predictionEvent.context === 'learning' || predictionEvent.context === 'life'
+      ? predictionEvent.context
+      : 'work'
+    const confidence = Math.max(0, Math.min(100, Math.round(safeNumber(predictionEvent.meta?.confidence) ?? 50)))
+    const outcome = resultEvent?.value as FeedbackTrainingOutcome | undefined
+    const verificationValue = verificationEvent?.value as FeedbackTrainingVerification | undefined
+    const status: FeedbackTrainingStatus = verificationEvent
+      ? 'verified'
+      : adjustmentEvent
+        ? 'pending'
+        : calibrationEvent
+          ? 'adjusting'
+          : resultEvent
+            ? 'calibrating'
+            : 'recording'
+    return [{
+      adjustment: adjustmentEvent?.note,
+      adjustmentEvent,
+      calibration: calibrationEvent?.note,
+      calibrationEvent,
+      confidence,
+      context,
+      createdAt: predictionEvent.createdAt,
+      durationMinutes: safeNumber(resultEvent?.meta?.durationMinutes),
+      events: sorted,
+      followUpAt: safeText(adjustmentEvent?.meta?.followUpAt),
+      id,
+      outcome: outcome && outcome in FEEDBACK_TRAINING_OUTCOME_LABELS ? outcome : undefined,
+      parentLoopId: safeText(predictionEvent.meta?.parentLoopId),
+      prediction: predictionEvent.note ?? '',
+      predictionEvent,
+      result: resultEvent?.note,
+      resultEvent,
+      status,
+      title: safeText(predictionEvent.meta?.goal) ?? predictionEvent.label,
+      verification: verificationEvent?.note,
+      verificationEvent,
+      verificationValue: verificationValue && verificationValue in FEEDBACK_TRAINING_VERIFICATION_LABELS
+        ? verificationValue
+        : undefined,
+    }]
+  }).sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+}
+
+export function isFeedbackTrainingDue(record: FeedbackTrainingRecord, now = new Date()) {
+  if (record.status !== 'pending') return false
+  const followUpTime = Date.parse(record.followUpAt ?? '')
+  return !Number.isFinite(followUpTime) || followUpTime <= now.getTime()
+}
+
+export function feedbackTrainingSummary(
+  events: readonly FeedbackEvent[],
+  now = new Date(),
+): FeedbackTrainingSummary {
+  const records = feedbackTrainingRecords(events)
+  const sevenDayStart = now.getTime() - 7 * DAY_MS
+  const sevenDayRecords = records.filter((record) => Date.parse(record.createdAt) >= sevenDayStart)
+  const verified = records.filter((record) => record.status === 'verified')
+  const effective = verified.filter((record) => record.verificationValue === 'effective')
+  return {
+    effectiveRate: verified.length ? effective.length / verified.length : 0,
+    pendingCount: records.filter((record) => record.status === 'pending').length,
+    sevenDayCount: sevenDayRecords.length,
+    todayCount: records.filter((record) => localDayKey(record.createdAt) === localDayKey(now)).length,
+    verifiedCount: verified.length,
+  }
+}
+
+export function feedbackTrainingDailyCounts(events: readonly FeedbackEvent[], now = new Date()) {
+  const records = feedbackTrainingRecords(events)
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (6 - index))
+    const key = localDayKey(date)
+    return {
+      count: records.filter((record) => localDayKey(record.createdAt) === key).length,
+      key,
+      label: new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(date).replace('周', ''),
+    }
+  })
+}
+
+export function feedbackTrainingCapabilities(events: readonly FeedbackEvent[]): FeedbackTrainingCapability[] {
+  const records = feedbackTrainingRecords(events)
+  const withOutcome = records.filter((record) => record.outcome)
+  const calibrationScores = withOutcome.map((record) => {
+    const actual = record.outcome === 'achieved' ? 100 : record.outcome === 'partial' ? 50 : 0
+    return Math.max(0, 100 - Math.abs(record.confidence - actual))
+  })
+  const averageCalibration = calibrationScores.length
+    ? calibrationScores.reduce((total, value) => total + value, 0) / calibrationScores.length
+    : 0
+  const adjusted = records.filter((record) => record.adjustmentEvent)
+  const verified = records.filter((record) => record.verificationEvent)
+  return [
+    {
+      detail: withOutcome.length ? '预测信心与真实结果的接近程度' : '完成一次预测与结果对照后开始计算',
+      id: 'calibration',
+      label: '预测校准',
+      sampleCount: withOutcome.length,
+      value: averageCalibration / 100,
+    },
+    {
+      detail: '开始训练后是否留下可观察的真实结果',
+      id: 'result',
+      label: '结果记录',
+      sampleCount: records.length,
+      value: records.length ? withOutcome.length / records.length : 0,
+    },
+    {
+      detail: '记录结果后是否形成一个明确的小调整',
+      id: 'adjustment',
+      label: '行动转化',
+      sampleCount: withOutcome.length,
+      value: withOutcome.length ? adjusted.length / withOutcome.length : 0,
+    },
+    {
+      detail: '已经安排的调整是否得到后续验证',
+      id: 'verification',
+      label: '延迟验证',
+      sampleCount: adjusted.length,
+      value: adjusted.length ? verified.length / adjusted.length : 0,
+    },
+  ]
+}
+
+export function feedbackTrainingNextStage(record: FeedbackTrainingRecord) {
+  if (record.status === 'recording') return 2
+  if (record.status === 'calibrating') return 3
+  if (record.status === 'adjusting') return 4
+  return 0
+}

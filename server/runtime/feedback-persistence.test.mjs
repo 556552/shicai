@@ -118,3 +118,53 @@ test('backup round trip keeps feedback and adaptive learning evidence linked', a
     await connection.end()
   }
 })
+
+test('feedback training deletion redacts the loop and rejects stale offline events', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const repository = createFeedbackRepository({
+      withConfiguredConn: (handler) => handler(connection),
+    })
+    const prediction = {
+      context: 'work',
+      createdAt: '2026-08-01T08:00:00.000Z',
+      id: 'event:training-prediction',
+      label: '反馈训练 · 行动前预测',
+      loopId: 'training:delete-test',
+      meta: { goal: '私密目标', training: true, trainingStage: 'prediction' },
+      note: '私密预测内容',
+      phase: 'intent',
+      source: 'explicit',
+      value: 'predicted',
+    }
+    const deletion = {
+      context: 'system',
+      createdAt: '2026-08-01T09:00:00.000Z',
+      id: 'event:training-deletion',
+      label: '删除反馈训练记录',
+      loopId: 'training:delete-test',
+      meta: { deleted: true, training: true },
+      phase: 'action',
+      source: 'explicit',
+      value: 'training-deleted',
+    }
+
+    assert.deepEqual(await repository.append_feedback_events({ events: [prediction] }), { savedCount: 1 })
+    assert.deepEqual(await repository.append_feedback_events({ events: [deletion] }), { savedCount: 1 })
+    assert.deepEqual(await repository.append_feedback_events({ events: [deletion] }), { savedCount: 0 })
+    let state = await repository.load_feedback_state()
+    assert.equal(state.events.length, 1)
+    assert.equal(state.events[0].id, deletion.id)
+    assert.equal(state.events[0].note, undefined)
+
+    assert.deepEqual(await repository.append_feedback_events({ events: [{
+      ...prediction,
+      id: 'event:training-prediction-from-offline-device',
+    }] }), { savedCount: 0 })
+    state = await repository.load_feedback_state()
+    assert.deepEqual(state.events.map((event) => event.id), [deletion.id])
+  } finally {
+    await connection.end()
+  }
+})

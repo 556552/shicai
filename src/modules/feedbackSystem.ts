@@ -409,13 +409,21 @@ export function appendFeedbackEvent(state: FeedbackState, event: FeedbackEvent, 
   return { ...state, events }
 }
 
+/** 中文注释：删除记录以墓碑事件跨设备传播；所有派生视图统一隐藏对应闭环及其原始内容。 */
+export function activeFeedbackEvents(events: readonly FeedbackEvent[]) {
+  const deletedLoopIds = new Set(events
+    .filter((event) => event.loopId && event.meta?.deleted === true)
+    .map((event) => event.loopId as string))
+  return events.filter((event) => !event.loopId || !deletedLoopIds.has(event.loopId))
+}
+
 function validDateMeta(value: unknown) {
   return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined
 }
 
 export function feedbackLoops(events: readonly FeedbackEvent[]): FeedbackLoop[] {
   const grouped = new Map<string, FeedbackEvent[]>()
-  events.forEach((event) => {
+  activeFeedbackEvents(events).forEach((event) => {
     if (!event.loopId) return
     const current = grouped.get(event.loopId) ?? []
     current.push(event)
@@ -467,7 +475,7 @@ export function generationFollowUpAt(value: string, now = new Date()) {
 
 export function latestFeedbackCheckIns(events: readonly FeedbackEvent[]) {
   const latest: Partial<Record<FeedbackCheckInContext, FeedbackEvent>> = {}
-  for (const event of events) {
+  for (const event of activeFeedbackEvents(events)) {
     if (
       event.meta?.checkIn !== true
       || (event.context !== 'learning' && event.context !== 'life' && event.context !== 'work')
@@ -510,7 +518,7 @@ function mostCommon(values: string[]) {
 
 export function feedbackInsights(events: readonly FeedbackEvent[], now = new Date()): FeedbackInsight[] {
   const recentStart = now.getTime() - 30 * DAY_MS
-  const recent = events.filter((event) => Date.parse(event.createdAt) >= recentStart)
+  const recent = activeFeedbackEvents(events).filter((event) => Date.parse(event.createdAt) >= recentStart)
   const assessments = recent.filter((event) => event.phase === 'assessment')
   const positive = assessments.filter((event) => event.value === 'adopted' || event.value === 'inspired')
   const reasons = assessments.map((event) => event.reason).filter((reason): reason is string => Boolean(reason))
