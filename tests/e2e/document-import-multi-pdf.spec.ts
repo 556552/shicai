@@ -405,6 +405,33 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   await expect(dialog.getByText(/1 块/).first()).toBeVisible()
 })
 
+test('renders the complete selected page range beyond the internal batch size', async ({ page }) => {
+  await mockApp(page)
+  await page.addInitScript(() => window.localStorage.setItem('random-token-studio-workspace-module', 'materials'))
+  await page.goto('/')
+
+  await page.locator('[data-import-tasks-trigger]').click()
+  await page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档|新建导入/ }).click()
+  const dialog = page.getByRole('dialog', { name: /文档导入拆分/ })
+  const chooser = page.waitForEvent('filechooser')
+  await dialog.getByRole('button', { name: /选择文档/ }).first().click()
+  await (await chooser).setFiles({
+    name: 'range-pages.pdf',
+    mimeType: 'application/pdf',
+    buffer: tinyPdfBuffer('Range page', 14),
+  })
+
+  await expect(dialog.locator('.pdf-source-tab')).toContainText('range-pages.pdf', { timeout: 20_000 })
+  await dialog.getByLabel('起始页').fill('2')
+  await dialog.getByLabel('结束页').fill('14')
+  await dialog.getByRole('button', { name: '渲染页码', exact: true }).click()
+
+  const pageStrip = dialog.locator('.pdf-source-pane.active .pdf-page-strip')
+  await expect(pageStrip.locator('.pdf-page-thumb:not(.pending)')).toHaveCount(13, { timeout: 20_000 })
+  await expect(pageStrip.getByRole('button', { name: '选择第 14 页' })).toBeVisible()
+  await expect(dialog.getByText(/range-pages\.pdf 已渲染第 2-14 页，共 13 页/)).toBeVisible()
+})
+
 test('can add each PDF source current full page into the active multi-image material', async ({ page }) => {
   await mockApp(page)
   await page.addInitScript(() => {

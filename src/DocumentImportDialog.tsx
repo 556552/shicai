@@ -889,23 +889,35 @@ export function DocumentImportDialog({
     const start = clampPage(pageStart, state.pageCount)
     const end = clampPage(pageEnd, state.pageCount)
     const from = Math.min(start, end)
-    const requestedTo = Math.max(start, end)
-    const to = Math.min(requestedTo, from + pdfRenderLimit - 1)
-    if (requestedTo > to) {
-      setStatusText(`一次最多渲染 ${pdfRenderLimit} 页，已自动截取第 ${from}-${to} 页；请分批处理后续页面`)
-    }
+    const to = Math.max(start, end)
+    const pages: PdfPageImage[] = []
     setLoading(true)
     try {
-      const pages = await renderPdfPages(pdf, source.id, state.fileName, from, to, () => isCurrentDocumentJob(jobId), (pageNumber) => {
-        setStatusText(`正在渲染 ${state.fileName} 第 ${pageNumber}/${to} 页`)
-      })
-      if (!isCurrentDocumentJob(jobId)) {
-        revokePdfPages(pages)
-        return
+      // 中文注释：按设备合适的批次处理完整页码范围，避免大范围渲染卡住界面或被静默截断。
+      for (let batchFrom = from; batchFrom <= to; batchFrom += pdfRenderLimit) {
+        const batchTo = Math.min(to, batchFrom + pdfRenderLimit - 1)
+        setStatusText(`正在渲染 ${state.fileName} 第 ${batchFrom}-${batchTo} 页`)
+        const renderedPages = await renderPdfPages(
+          pdf,
+          source.id,
+          state.fileName,
+          batchFrom,
+          batchTo,
+          () => isCurrentDocumentJob(jobId),
+          (pageNumber) => setStatusText(`正在渲染 ${state.fileName} 第 ${pageNumber}/${to} 页`),
+        )
+        if (!isCurrentDocumentJob(jobId)) {
+          revokePdfPages(renderedPages)
+          revokePdfPages(pages)
+          return
+        }
+        pages.push(...renderedPages)
+        await yieldToBrowser()
       }
       replacePdfPages(pages, source.id)
       setStatusText(`${state.fileName} 已渲染第 ${from}-${to} 页，共 ${pages.length} 页`)
     } catch (error) {
+      revokePdfPages(pages)
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {

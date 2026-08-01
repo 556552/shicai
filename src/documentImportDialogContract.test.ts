@@ -38,6 +38,14 @@ describe('document import dialog contract', () => {
     expect(appSource).toContain('saveDocumentDraftBatches(drafts, MAX_COMPLEX_MATERIAL_ITEMS')
   })
 
+  it('renders the complete requested PDF page range in bounded batches', () => {
+    expect(dialogSource).toContain('for (let batchFrom = from; batchFrom <= to; batchFrom += pdfRenderLimit)')
+    expect(dialogSource).toContain('const batchTo = Math.min(to, batchFrom + pdfRenderLimit - 1)')
+    expect(dialogSource).toContain('pages.push(...renderedPages)')
+    expect(dialogSource).not.toContain('const to = Math.min(requestedTo, from + pdfRenderLimit - 1)')
+    expect(dialogSource).not.toContain('已自动截取第')
+  })
+
   it('keeps document file size unlimited by default while preserving optional deployment limits', () => {
     expect(importPolicySource).toContain("optionalPositiveLimit(env, 'DOCUMENT_IMPORT_MAX_FILE_BYTES')")
     expect(importPolicySource).toContain("optionalPositiveLimit(env, 'DOCUMENT_IMPORT_MAX_TOTAL_BYTES')")
