@@ -80,7 +80,9 @@ declare global {
   }
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE?.replace(/\/$/, '') ?? ''
+const runtimeEnvironment = import.meta.env as unknown as Record<string, unknown>
+const configuredApiBase = runtimeEnvironment.VITE_API_BASE
+const API_BASE = typeof configuredApiBase === 'string' ? configuredApiBase.replace(/\/$/, '') : ''
 const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
 const ANALYTICS_ID_KEY = 'random-token-studio-analytics-id'
 const CLIENT_ID_KEY = 'random-token-studio-client-id'
@@ -209,18 +211,46 @@ function removeLocalStorageItem(key: string) {
   }
 }
 
+type ErrorResponseFields = {
+  code?: unknown
+  details?: unknown
+  message: string
+  requestId: string
+}
+
+async function readJsonBody(response: Response): Promise<unknown> {
+  try {
+    return await (response.json() as Promise<unknown>)
+  } catch {
+    return null
+  }
+}
+
+function errorResponseFields(body: unknown): ErrorResponseFields {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { message: '服务请求失败', requestId: '' }
+  }
+  const record = body as Record<string, unknown>
+  return {
+    code: record.code,
+    details: record.details,
+    message: typeof record.error === 'string' ? record.error : '服务请求失败',
+    requestId: typeof record.requestId === 'string' ? record.requestId : '',
+  }
+}
+
 async function responseError(response: Response) {
-  const body = await response.json().catch(() => null)
+  const fields = errorResponseFields(await readJsonBody(response))
   if (response.status === 401) {
     clearAccessToken()
   }
-  const id = response.headers.get('x-request-id') ?? body?.requestId ?? ''
+  const id = response.headers.get('x-request-id') ?? fields.requestId
   return new BackendResponseError(
-    friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, id),
+    friendlyErrorMessage(fields.message, response.status, id),
     {
       status: response.status,
-      code: body?.code,
-      details: body?.details,
+      code: fields.code,
+      details: fields.details,
     },
   )
 }
@@ -268,7 +298,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
   const validatedPayload = validateCommandPayload(command, payload)
   assertBackendRequestActive(options.signal)
   if (isTauriRuntime() && NATIVE_TAURI_COMMANDS.has(command)) {
-    return validateCommandResponse(command, await invoke<T>(command, validatedPayload))
+    return validateCommandResponse<T>(command, await invoke<T>(command, validatedPayload))
   }
   if (
     isBrowserRuntime()
@@ -277,7 +307,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     && !navigator.onLine
   ) {
     const cached = await readOfflineSnapshot<T>(command, validatedPayload)
-    if (cached !== null) return validateCommandResponse(command, cached, 'offline-snapshot')
+    if (cached !== null) return validateCommandResponse<T>(command, cached, 'offline-snapshot')
   }
   const id = requestId()
   const retryable = RETRYABLE_COMMANDS.has(command)
@@ -308,7 +338,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
       }
       if (isBrowserRuntime() && isOfflineSnapshotCommand(command)) {
         const cached = await readOfflineSnapshot<T>(command, validatedPayload).catch(() => null)
-        if (cached !== null) return validateCommandResponse(command, cached, 'offline-snapshot')
+        if (cached !== null) return validateCommandResponse<T>(command, cached, 'offline-snapshot')
       }
       const errorText = error instanceof Error ? `${error.name}: ${error.message}` : ''
       throw new Error(friendlyErrorMessage(errorText, undefined, id), {
@@ -318,8 +348,9 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
       timeout?.cleanup()
     }
 
-    const body = await response.json().catch(() => null)
+    const body = await readJsonBody(response)
     if (!response.ok) {
+      const fields = errorResponseFields(body)
       if (response.status === 401) {
         clearAccessToken()
         if (isTauriRuntime() && attempt < maxAttempts) {
@@ -332,18 +363,18 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
         await sleep(350 * attempt)
         continue
       }
-      const responseId = response.headers.get('x-request-id') ?? body?.requestId ?? id
+      const responseId = (response.headers.get('x-request-id') ?? fields.requestId) || id
       throw new BackendResponseError(
-        friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, responseId),
+        friendlyErrorMessage(fields.message, response.status, responseId),
         {
           status: response.status,
-          code: body?.code,
-          details: body?.details,
+          code: fields.code,
+          details: fields.details,
         },
       )
     }
     // 中文注释：核心命令的响应结构在此做轻量校验（见 responseContracts.ts），未注册命令保持 as T 透传。
-    const validated = validateCommandResponse(command, body as T, response.headers.get('x-request-id') ?? id)
+    const validated = validateCommandResponse<T>(command, body, response.headers.get('x-request-id') ?? id)
     if (isBrowserRuntime() && isOfflineSnapshotCommand(command)) {
       await cacheOfflineSnapshot(command, validatedPayload, validated).catch(() => undefined)
     }
@@ -394,13 +425,14 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
     credentials: 'include',
     body: content,
   })
-  const body = await response.json().catch(() => null)
+  const body = await readJsonBody(response)
   if (!response.ok) {
     if (response.status === 401) {
       clearAccessToken()
     }
-    const responseId = response.headers.get('x-request-id') ?? body?.requestId ?? id
-    throw new Error(friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, responseId))
+    const fields = errorResponseFields(body)
+    const responseId = (response.headers.get('x-request-id') ?? fields.requestId) || id
+    throw new Error(friendlyErrorMessage(fields.message, response.status, responseId))
   }
   return body as T
 }
@@ -412,13 +444,14 @@ export async function loadOpsStatusFromBrowser<T>() {
     headers: authorizedHeaders({ 'x-request-id': id }),
     credentials: 'include',
   })
-  const body = await response.json().catch(() => null)
+  const body = await readJsonBody(response)
   if (!response.ok) {
     if (response.status === 401) {
       clearAccessToken()
     }
-    const responseId = response.headers.get('x-request-id') ?? body?.requestId ?? id
-    throw new Error(friendlyErrorMessage(body?.error ?? '服务请求失败', response.status, responseId))
+    const fields = errorResponseFields(body)
+    const responseId = (response.headers.get('x-request-id') ?? fields.requestId) || id
+    throw new Error(friendlyErrorMessage(fields.message, response.status, responseId))
   }
   return body as T
 }
@@ -537,7 +570,7 @@ export async function pickBrowserFiles(
   accept = '',
   options: BrowserFileReadOptions = {},
 ): Promise<File[]> {
-  return openFilesFromBrowser(accept, async (file) => file, true, options)
+  return openFilesFromBrowser(accept, (file) => Promise.resolve(file), true, options)
 }
 
 function pickFileFromBrowser<T>(
@@ -604,7 +637,7 @@ function openFilesFromBrowser<T>(
       scheduleCancelCheck()
     }
 
-    input.addEventListener('change', async () => {
+    const readSelectedFiles = async () => {
       if (cancelTimer !== null) {
         window.clearTimeout(cancelTimer)
         cancelTimer = null
@@ -625,7 +658,8 @@ function openFilesFromBrowser<T>(
       } catch (error) {
         fail(error)
       }
-    })
+    }
+    input.addEventListener('change', () => { void readSelectedFiles() })
     input.addEventListener('cancel', scheduleCancelCheck)
 
     document.body.appendChild(input)

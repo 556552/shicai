@@ -69,11 +69,11 @@ const RESPONSE_CONTRACTS: Partial<Record<string, ResponseContract>> = {
  * 校验命令响应；命令未注册时原样返回。
  * 校验失败抛出带命令名、失败字段和请求 ID 的错误，便于区分“服务坏了”与“前端逻辑错了”。
  */
-export function validateCommandResponse<T>(command: string, body: T, requestIdValue = ''): T {
+export function validateCommandResponse<T>(command: string, body: unknown, requestIdValue = ''): T {
   const contract = RESPONSE_CONTRACTS[command]
-  if (!contract) return body
+  if (!contract) return body as T
   const failedField = findInvalidResponseField(contract, body)
-  if (failedField === null) return body
+  if (failedField === null) return body as T
   const suffix = requestIdValue ? `（请求 ID：${requestIdValue}）` : ''
   throw new Error(
     `服务响应格式异常：${command} 返回的 ${contract.label} 缺少有效的 ${failedField} 字段，请确认服务版本后重试${suffix}`,
