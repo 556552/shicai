@@ -696,17 +696,17 @@ export function compareDisplayAlgorithms(
 }
 
 function withDisplayConfigOverrides(input: DisplayInput, overrides: MaterialGroupDisplayConfig): DisplayInput {
-  const source = input && typeof input === 'object' ? input : {} as DisplayInput
+  const source: unknown = input
   return {
     id: safeText(safeRecordValue(source, 'id')),
     index: normalizeCount(safeRecordValue(source, 'index'), 0),
-    title: safeRecordValue(source, 'title') as DisplayInput['title'],
-    text: safeRecordValue(source, 'text') as DisplayInput['text'],
-    itemType: safeRecordValue(source, 'itemType') as DisplayInput['itemType'],
-    assetCount: safeRecordValue(source, 'assetCount') as DisplayInput['assetCount'],
+    title: safeRecordValue<DisplayInput['title']>(source, 'title'),
+    text: safeRecordValue<DisplayInput['text']>(source, 'text'),
+    itemType: safeRecordValue<DisplayInput['itemType']>(source, 'itemType'),
+    assetCount: safeRecordValue<DisplayInput['assetCount']>(source, 'assetCount'),
     missing: Boolean(safeRecordValue(source, 'missing')),
     config: mergeDisplayConfig(
-      safeRecordValue(source, 'config') as MaterialGroupDisplayConfig | null | undefined,
+      safeRecordValue<MaterialGroupDisplayConfig | null>(source, 'config'),
       overrides,
     ),
   }
@@ -1574,7 +1574,7 @@ function splitConfiguredFields(
 
 function splitJsonFields(text: string, config: Required<MaterialGroupDisplayConfig>) {
   try {
-    const parsed = JSON.parse(text)
+    const parsed = JSON.parse(text) as unknown
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return []
     const source = parsed as Record<string, unknown>
     if (config.fieldMappings.length) {

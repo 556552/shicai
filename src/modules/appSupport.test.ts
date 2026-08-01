@@ -147,7 +147,7 @@ describe('app support random helpers', () => {
       maxChars: unsafeValue,
       minChars: unsafeValue,
       separator: unsafeValue,
-    } as never).maxChars).toBe(1600)
+    }).maxChars).toBe(1600)
     expect(displayConfigStringList([unsafeValue, ' 可用 '], 5)).toEqual(['可用'])
     expect(displayConfigStringList(['可用'], Symbol('bad-limit') as never)).toEqual([])
     const mappings = normalizeEditableFieldMappings([

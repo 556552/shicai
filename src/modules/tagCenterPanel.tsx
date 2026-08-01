@@ -29,19 +29,19 @@ const tagSourceOptions: NativeSelectOption<TagCenterSource>[] = [
   { value: 'unused', label: '未使用' },
 ]
 
-const autoTagSourceOptions: NativeSelectOption<AutoTagSource>[] = [
+const autoTagSourceOptions = [
   { value: 'all', label: '全部' },
   { value: 'material', label: '素材' },
   { value: 'quote', label: '语录' },
-]
+] satisfies NativeSelectOption<AutoTagSource>[]
 
-const autoTagMatchModeOptions: NativeSelectOption<AutoTagMatchMode>[] = [
+const autoTagMatchModeOptions = [
   { value: 'contains', label: '包含' },
   { value: 'starts_with', label: '开头' },
   { value: 'ends_with', label: '结尾' },
   { value: 'equals', label: '等于' },
   { value: 'tagless', label: '无标签' },
-]
+] satisfies NativeSelectOption<AutoTagMatchMode>[]
 const DEFAULT_TAG_COLOR = `#${['5f', '6b', 'ff'].join('')}`
 
 const DEFAULT_RULE_DRAFT: AutoTagRuleDraft = {

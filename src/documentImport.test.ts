@@ -21,11 +21,11 @@ const baseOptions: DocumentSplitOptions = {
 describe('document import splitting', () => {
   it('keeps already queued counts when an unlimited document save batch fails', async () => {
     const batches: number[][] = []
-    const result = await saveDocumentDraftBatches([1, 2, 3, 4, 5], 2, async (batch) => {
+    const result = await saveDocumentDraftBatches([1, 2, 3, 4, 5], 2, (batch) => {
       batches.push(batch)
-      return batches.length === 1
+      return Promise.resolve(batches.length === 1
         ? { ok: true, savedCount: 0, queuedCount: 2 }
-        : { ok: false, savedCount: 0, failedMessage: 'failed' }
+        : { ok: false, savedCount: 0, failedMessage: 'failed' })
     })
 
     expect(batches).toEqual([[1, 2], [3, 4]])
@@ -35,9 +35,9 @@ describe('document import splitting', () => {
   it('saves beyond the legacy single-task item count without truncation', async () => {
     const batchSizes: number[] = []
     const drafts = Array.from({ length: 2501 }, (_, index) => index)
-    const result = await saveDocumentDraftBatches(drafts, 2500, async (batch) => {
+    const result = await saveDocumentDraftBatches(drafts, 2500, (batch) => {
       batchSizes.push(batch.length)
-      return { ok: true, savedCount: 0, queuedCount: batch.length }
+      return Promise.resolve({ ok: true, savedCount: 0, queuedCount: batch.length })
     })
 
     expect(batchSizes).toEqual([2500, 1])

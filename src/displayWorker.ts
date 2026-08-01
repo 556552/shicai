@@ -80,9 +80,7 @@ function normalizeWorkerNumber(value: unknown, fallback: number) {
 
 function safeWorkerText(value: unknown) {
   if (value === null || value === undefined) return ''
-  try {
-    return String(value)
-  } catch {
-    return ''
-  }
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint'
+    ? String(value)
+    : ''
 }

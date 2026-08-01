@@ -292,10 +292,12 @@ async function trimOfflineSnapshots(db: IDBDatabase) {
   await transactionDone(transaction)
 }
 
-function requestResult<T>(request: IDBRequest<T>) {
+type IndexedDbRequestValue = EventTarget & Pick<IDBRequest<unknown>, 'error' | 'result'>
+
+function requestResult<T>(request: IndexedDbRequestValue) {
   return new Promise<T>((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('IndexedDB 操作失败'))
+    request.addEventListener('success', () => resolve(request.result as T), { once: true })
+    request.addEventListener('error', () => reject(request.error ?? new Error('IndexedDB 操作失败')), { once: true })
   })
 }
 
@@ -309,7 +311,11 @@ function transactionDone(transaction: IDBTransaction) {
 
 function sortQueueRecords<T>(records: T[]) {
   return [...records].sort((left, right) =>
-    `${(left as { createdAt?: unknown }).createdAt ?? ''}`.localeCompare(
-      `${(right as { createdAt?: unknown }).createdAt ?? ''}`,
-    ))
+    queueRecordCreatedAt(left).localeCompare(queueRecordCreatedAt(right)))
+}
+
+function queueRecordCreatedAt(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return ''
+  const createdAt = (value as { createdAt?: unknown }).createdAt
+  return typeof createdAt === 'string' ? createdAt : ''
 }

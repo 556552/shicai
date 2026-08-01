@@ -1,12 +1,14 @@
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { forwardRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { nativeClassNames } from './nativeClassNames'
+import { runUiAction } from './asyncAction'
 
 export type NativeButtonVariant = 'plain' | 'primary' | 'secondary' | 'danger'
 
-export type NativeButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+export type NativeButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & {
   busy?: boolean
   busyLabel?: string
   leadingIcon?: ReactNode
+  onClick?: (event: MouseEvent<HTMLButtonElement>) => unknown
   trailingIcon?: ReactNode
   variant?: NativeButtonVariant
 }
@@ -23,6 +25,7 @@ export const NativeButton = forwardRef<HTMLButtonElement, NativeButtonProps>(fun
   className,
   disabled,
   leadingIcon,
+  onClick,
   trailingIcon,
   type = 'button',
   variant = 'plain',
@@ -34,8 +37,14 @@ export const NativeButton = forwardRef<HTMLButtonElement, NativeButtonProps>(fun
     ? nativeClassNames('native-button', `native-button-${variant}`, className)
     : className
 
+  const handleClick = onClick
+      ? (event: MouseEvent<HTMLButtonElement>) => {
+        runUiAction(() => onClick(event))
+      }
+    : undefined
+
   return (
-    <button aria-busy={busy || undefined} aria-label={ariaLabel ?? title} className={rootClassName} data-loading={busy || undefined} disabled={disabled || busy} ref={ref} title={title} type={type} {...props}>
+    <button aria-busy={busy || undefined} aria-label={ariaLabel ?? title} className={rootClassName} data-loading={busy || undefined} disabled={disabled || busy} onClick={handleClick} ref={ref} title={title} type={type} {...props}>
       {busy ? <span className="native-button-spinner" aria-hidden="true" /> : leadingIcon ? <span className="native-button-icon">{leadingIcon}</span> : null}
       {busy || leadingIcon || trailingIcon ? (
         children ? <span className="native-button-label">{children}</span> : null

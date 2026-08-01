@@ -15,11 +15,11 @@ import {
 import { DISPLAY_FIXTURES } from './displayFixtures'
 import { hasMermaidSignal, isStandaloneMermaidSource } from './markdownUtils'
 
-const rendererSourceFiles = import.meta.glob('./{resultView,MarkdownDisplay}.tsx', {
+const rendererSourceFiles = import.meta.glob<string>('./{resultView,MarkdownDisplay}.tsx', {
   query: '?raw',
   import: 'default',
   eager: true,
-}) as Record<string, string>
+})
 
 const item = (text: string, extra: Partial<DisplayInput> = {}) =>
   buildDisplayItem({

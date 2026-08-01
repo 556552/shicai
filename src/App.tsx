@@ -87,6 +87,7 @@ import {
   NativeTextField,
   Workspace
 } from './ui/native'
+import { runUiAction } from './ui/asyncAction'
 import { useDialogA11y } from './modules/dialogA11y'
 import { LIBRARY_NOT_READY_NOTICE, LIBRARY_READY } from './modules/readinessCopy'
 import { useLibraryBootstrap } from './modules/useLibraryBootstrap'
@@ -384,7 +385,7 @@ import type {
   LearningStartSource,
 } from './modules'
 import { generationSourceGroupIds, generationSourceName, normalizeGenerationSourceScope } from './modules/generationSource'
-import { findCustomField, materialCustomFieldEntries, parseCustomFieldFilterText, parseCustomFieldQuotaText, renderMaterialFieldTemplate, type CustomFieldFilter, type CustomFieldValue, type MaterialFieldSchema } from './customFields'
+import { findCustomField, materialCustomFieldEntries, parseCustomFieldFilterText, parseCustomFieldQuotaText, renderMaterialFieldTemplate, type CustomFieldValue, type MaterialFieldSchema } from './customFields'
 import { exportCustomFieldCsv, type CustomFieldImportEntry } from './customFieldImport'
 
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
@@ -490,6 +491,14 @@ const SystemSettingsDialog = lazy(async () => {
   const module = await loadSystemSettingsDialog()
   return { default: module.SystemSettingsDialog }
 })
+
+function uiAction<Arguments extends unknown[]>(action: (...arguments_: Arguments) => unknown) {
+  return (...arguments_: Arguments) => runUiAction(() => action(...arguments_))
+}
+
+function randomQuotaSeedValue(rule: RandomQuotaRule) {
+  return rule.scope === 'custom' ? JSON.stringify(rule.value) : String(rule.value)
+}
 
 function App() {
   const [data, setData] = useState<AppData | null>(null)
@@ -651,6 +660,7 @@ function App() {
   const [generationSourceScope, setGenerationSourceScope] = useState<GenerationSourceScope | null>(null)
   const [smartViews, setSmartViews] = useState<SmartView[]>([])
   const isSmartViewSource = generationSourceScope?.kind === 'smartView'
+  const smartViewSourceId = isSmartViewSource ? generationSourceScope.smartViewId : null
   const useMixedGroups = generationSourceScope !== null && generationSourceScope.kind !== 'group'
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
   const {
@@ -1004,7 +1014,7 @@ function App() {
     }
     if (!root.classList.contains('document-import-overlay')) return undefined
     return resolveDocumentImportFocusTarget()
-  }, [resolveDocumentImportFocusTarget])
+  }, [backgroundLibraryTriggerRef, resolveDocumentImportFocusTarget])
   const applyData = useCallback((next: AppData | null | undefined, loadRequestId?: number) => {
     // 增量写响应不再回传完整 AppData；其失效事件会通过统一订阅触发当前视图重载。
     if (!next) return false
@@ -1852,7 +1862,7 @@ function App() {
     if (recentHistoryExcludeCount > 0 && !serverReady) warnings.push('最近 N 次排除需要服务端历史，离线时只会排除本次会话结果')
 
     if (isSmartViewSource) {
-      const view = smartViews.find((entry) => entry.id === generationSourceScope.smartViewId)
+      const view = smartViews.find((entry) => entry.id === smartViewSourceId)
       const availableCount = view?.itemCount ?? 0
       if (!view) errors.push('智能集合不存在或已被删除')
       else if (!availableCount) errors.push('当前智能集合没有可用素材')
@@ -1917,8 +1927,8 @@ function App() {
     randomRuleForInspection,
     recentHistoryExcludeCount,
     generationSourceScope?.kind,
-    generationSourceScope?.kind === 'smartView' ? generationSourceScope.smartViewId : null,
     isSmartViewSource,
+    smartViewSourceId,
     smartViews,
     useMixedGroups,
   ])
@@ -1944,6 +1954,7 @@ function App() {
       ).uniqueCandidateCount,
     [
       enabledItems,
+      data?.groups,
       excludePreviousResult,
       groupRatios,
       lastGeneratedItemIds,
@@ -4688,10 +4699,10 @@ function App() {
   }
 
   function quotaFilters(rule: RandomQuotaRule): RandomCandidateFilters {
-    if (rule.scope === 'group') return { groupIds: [Number(rule.value)] }
-    if (rule.scope === 'type') return { itemTypes: [String(rule.value)] }
-    if (rule.scope === 'custom') return { customFields: [rule.value as CustomFieldFilter] }
-    return { tags: [String(rule.value)] }
+    if (rule.scope === 'group') return { groupIds: [rule.value] }
+    if (rule.scope === 'type') return { itemTypes: [rule.value] }
+    if (rule.scope === 'custom') return { customFields: [rule.value] }
+    return { tags: [rule.value] }
   }
 
   function appendPreviousSelections(
@@ -4790,7 +4801,7 @@ function App() {
       const batch = await drawRandomBatch({
         count: quotaCount,
         filters: quotaFilters(rule),
-        seed: seed ? `${seed}:${rule.scope}:${rule.value}` : undefined,
+        seed: seed ? `${seed}:${rule.scope}:${randomQuotaSeedValue(rule)}` : undefined,
         previous: rollingPrevious,
         signal,
       })
@@ -5041,7 +5052,7 @@ function App() {
       const replacement = resultDraftRowsFromSelections(drawn.selections)[0]
       if (!replacement) throw new Error('没有可替换的素材')
       const nextRows = resultRows.map((row, rowIndex) => rowIndex === index ? replacement : row)
-      await applyDraftRows(nextRows, { ...drawn.meta, filters: randomBaseFilters } as ResultPayloadMeta, '当前结果：已重抽')
+      await applyDraftRows(nextRows, { ...drawn.meta, filters: randomBaseFilters }, '当前结果：已重抽')
       setNotice(`已重抽第 ${index + 1} 条`)
     })
   }
@@ -6722,7 +6733,7 @@ function App() {
           onFixedQuoteChange: changeFixedQuote,
           onManage: () => setQuoteManagerOpen(true),
           onModeChange: changeQuoteSpotlightMode,
-          onNext: refreshQuote,
+          onNext: uiAction(refreshQuote),
           onOpenCurrentQuote: recordCurrentQuoteClick,
           onSelectGroup: selectQuoteGroup,
           onVisibilityChange: (visibility) => updateQuoteSpotlightPreference({ visibility }),
@@ -6831,7 +6842,7 @@ function App() {
               onGlobalSearchQueryChange={globalSearch.setQuery}
               onSaveGlobalSearch={globalSearch.saveCurrentSearch}
               onRemoveSavedGlobalSearch={globalSearch.removeSavedSearch}
-              onOpenGlobalSearchResult={openGlobalSearchResult}
+              onOpenGlobalSearchResult={uiAction(openGlobalSearchResult)}
             />
           )}
           footer={(
@@ -7332,8 +7343,7 @@ function App() {
                     <NativeTextField
                       type="checkbox"
                       checked={item.enabled}
-                      onChange={
-                        () => toggleItem(item)}
+                      onChange={uiAction(() => toggleItem(item))}
                     />
                     <span />
                   </label>
@@ -7485,7 +7495,7 @@ function App() {
                   smartViews={smartViews}
                   statusOk={statusOk}
                   onDeleteSmartView={deleteSmartView}
-                  onGenerate={generate}
+                  onGenerate={uiAction(generate)}
                   onPreviewSmartView={previewSmartView}
                   onSaveSmartView={saveSmartView}
                   onScopeChange={changeGenerationSource}
@@ -7531,7 +7541,7 @@ function App() {
                       onCreateLibrary={createMaterialLibraryFromResult}
                       onEdit={() => setResultEditMode(true)}
                       onExport={exportResult}
-                      onFullscreen={openResultFullscreen}
+                      onFullscreen={uiAction(openResultFullscreen)}
                       onManageMemory={openMemoryCardManager}
                       onSave={saveCurrentResultSet}
                       onShare={shareGeneratedResult}
@@ -7582,7 +7592,7 @@ function App() {
                       rows={resultRows}
                       statusOk={statusOk}
                       onEditRowValue={editResultRowValue}
-                      onRefillUnlocked={refillUnlockedResults}
+                      onRefillUnlocked={uiAction(refillUnlockedResults)}
                       onRerollRow={rerollResultRow}
                       onResultTextChange={(nextText) => {
                         setResultText(nextText)
@@ -7606,8 +7616,8 @@ function App() {
                       displayConfigs={groupDisplayConfigs}
                       expandedKeys={expandedResultKeys}
                       showDiagnostics={effectiveDisplayDiagnosticsVisible}
-                      onFeedback={reportDisplayProblem}
-                      onCopyDisplay={copyDisplayItem}
+                      onFeedback={uiAction(reportDisplayProblem)}
+                      onCopyDisplay={uiAction(copyDisplayItem)}
                       onToggleExpanded={toggleResultExpanded}
                       onOpenImage={openImageViewer}
                     />
@@ -7627,8 +7637,8 @@ function App() {
                       displayConfig={activeResultDisplayConfig}
                       expandedKeys={expandedResultKeys}
                       showDiagnostics={effectiveDisplayDiagnosticsVisible}
-                      onFeedback={reportDisplayProblem}
-                      onCopyDisplay={copyDisplayItem}
+                      onFeedback={uiAction(reportDisplayProblem)}
+                      onCopyDisplay={uiAction(copyDisplayItem)}
                       onToggleExpanded={toggleResultExpanded}
                       emptyText={generatorEmptyGuideText(
                         libraryMaterialTotalCount === 0,
@@ -7678,7 +7688,7 @@ function App() {
                 onDateFilterChange={setHistoryDateFilter}
                 onSortModeChange={setHistorySortMode}
                 onFavoriteOnlyChange={setHistoryFavoriteOnly}
-                onExportFiltered={exportFilteredHistory}
+                onExportFiltered={uiAction(exportFilteredHistory)}
                 onClearHistory={requestClearHistory}
                 onToggleFavorite={toggleHistoryFavorite}
                 onApplyRule={applyHistoryRule}
@@ -7749,9 +7759,9 @@ function App() {
                 displayLabel: displayModeLabel(resultDisplayMode),
                 sourceLabel: resultSource?.label ?? '当前生成',
                 text: resultText,
-                onCopy: copyGeneratedResult,
-                onExport: exportResult,
-                onFullscreen: openResultFullscreen,
+                onCopy: uiAction(copyGeneratedResult),
+                onExport: uiAction(exportResult),
+                onFullscreen: uiAction(openResultFullscreen),
               }}
               pool={{
                 availableCount: randomPoolRisk.availableCount,
@@ -7863,8 +7873,8 @@ function App() {
                 selectedMixedGroupIds: effectiveSelectedMixedGroupIds,
                 groupRatios,
                 groupQuotas,
-                onUseMixedGroupsChange: updateGenerationMixedMode,
-                onMixedGroupSelectionChange: updateCustomGenerationGroup,
+                onUseMixedGroupsChange: uiAction(updateGenerationMixedMode),
+                onMixedGroupSelectionChange: uiAction(updateCustomGenerationGroup),
                 onGroupRatioChange: (groupId, ratio) => setGroupRatios((current) => ({ ...current, [groupId]: ratio })),
                 onGroupQuotaChange: (groupId, count) => setGroupQuotas((current) => ({ ...current, [groupId]: count })),
               }}
@@ -8127,17 +8137,17 @@ function App() {
             statusOk={statusOk}
             visibleLimit={resultMediaVisibleLimit}
             onClose={() => { background.setLibraryOpen(false); setIsResultFullscreen(false) }}
-            onCopy={() => copyGeneratedResult()}
-            onCopyDisplay={copyDisplayItem}
+            onCopy={uiAction(copyGeneratedResult)}
+            onCopyDisplay={uiAction(copyDisplayItem)}
             onDensityChange={updateResultDensity}
             onDiagnosticsToggle={() => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
             onDisplayModeChange={updateResultDisplayMode}
-            onExport={exportResult}
-            onFeedback={reportDisplayProblem}
+            onExport={uiAction(exportResult)}
+            onFeedback={uiAction(reportDisplayProblem)}
             onLoadMore={loadMoreResults}
             onOpenBackgroundLibrary={background.openLibrary}
             onOpenImage={openImageViewer}
-            onPickBackground={() => background.pick(true)}
+            onPickBackground={uiAction(() => background.pick(true))}
             onToggleExpanded={toggleResultExpanded}
             onToggleMotion={() => background.updateMotion(!background.motionEnabled)}
           />
@@ -8155,11 +8165,10 @@ function App() {
           uploading={background.uploading}
           onClose={
             () => background.setLibraryOpen(false)}
-          onRefresh={
-            () => background.loadAssets()}
+          onRefresh={uiAction(() => background.loadAssets())}
           onQueryChange={background.updateQuery}
           onLoadMore={background.loadMore}
-          onUpload={background.uploadFiles}
+          onUpload={uiAction(background.uploadFiles)}
           onSelect={
             (asset) => {
             background.setFullscreenBackground(asset)
@@ -8167,7 +8176,7 @@ function App() {
           }}
           onViewDetail={
             (asset) => background.setDetailAsset(asset)}
-          onUpdate={background.updateAsset}
+          onUpdate={uiAction(background.updateAsset)}
           onDelete={background.requestDelete}
         />
       ) : null}
@@ -8264,10 +8273,10 @@ function App() {
             onToggleDiagnostics={
               () => updateDisplayDiagnosticsVisible(!displayDiagnosticsVisible)}
             onCopyText={async (text) => { await copyResult(text) }}
-            onExportRandomFile={materialSectionRandomActions.exportFile}
+            onExportRandomFile={uiAction(materialSectionRandomActions.exportFile)}
             onGenerateRandomServer={materialSectionRandomActions.generateServer}
             onSaveRandomHistory={materialSectionRandomActions.saveHistory}
-            onCopyDisplay={copyDisplayItem}
+            onCopyDisplay={uiAction(copyDisplayItem)}
             onToggleExpanded={toggleMaterialDetailExpanded}
             onOpenImage={openImageViewer}
             fieldSchema={data?.groups.find((group) => group.id === materialDetailViewer.item.groupId)?.fieldSchema ?? { version: 1, fields: [] }}
@@ -8324,14 +8333,14 @@ function App() {
             onCleanupScopeChange: setImportCleanupScope,
             onCleanup: cleanupImportSessions,
             onRefresh: () => void refreshImportSessions(),
-            onPriorityChange: updateImportSessionPriority,
-            onResume: resumeImportSession,
-            onPause: pauseImportSession,
-            onCancel: cancelImportSession,
-            onRetryFailed: retryFailedImportSession,
+            onPriorityChange: uiAction(updateImportSessionPriority),
+            onResume: uiAction(resumeImportSession),
+            onPause: uiAction(pauseImportSession),
+            onCancel: uiAction(cancelImportSession),
+            onRetryFailed: uiAction(retryFailedImportSession),
             onOpenReport: (session) => void openImportSessionReport(session),
-            onOpenTargetGroup: openImportTargetGroup,
-            onRollback: rollbackImportSession,
+            onOpenTargetGroup: uiAction(openImportTargetGroup),
+            onRollback: uiAction(rollbackImportSession),
           }}
           onClose={() => setImportTasksSheetOpen(false)}
           onOpenDocumentImport={openDocumentImport}
@@ -8369,7 +8378,7 @@ function App() {
           onImportQuotes={importQuotes}
           onNewGroupNameChange={setNewQuoteGroupName}
           onQuoteInputChange={setQuoteInput}
-          onRefreshQuote={refreshQuote}
+          onRefreshQuote={uiAction(refreshQuote)}
           onRenameGroup={renameQuoteGroup}
           onRenameGroupValueChange={setRenameQuoteGroupValue}
           onRequestDeleteGroup={requestDeleteQuoteGroup}
@@ -8420,7 +8429,7 @@ function App() {
               setImportPreview(
                 (current) => (current ? { ...current, strategy } : current))
             }
-            onConfirm={confirmImportPreview}
+            onConfirm={uiAction(confirmImportPreview)}
         />
       ) : null}
 
@@ -8434,7 +8443,7 @@ function App() {
             busy={busy}
             onCancel={
               () => setPendingDeleteGroup(null)}
-            onConfirm={confirmDeleteGroup}
+            onConfirm={uiAction(confirmDeleteGroup)}
         />
       ) : null}
 
@@ -8448,7 +8457,7 @@ function App() {
             busy={busy}
             onCancel={
               () => setPendingBatchDeleteIds([])}
-            onConfirm={confirmBatchDeleteItems}
+            onConfirm={uiAction(confirmBatchDeleteItems)}
         />
       ) : null}
 
@@ -8462,7 +8471,7 @@ function App() {
             busy={busy}
             onCancel={
               () => setPendingClearGroup(null)}
-            onConfirm={confirmClearGroupItems}
+            onConfirm={uiAction(confirmClearGroupItems)}
         />
       ) : null}
 
@@ -8476,7 +8485,7 @@ function App() {
             busy={busy}
             onCancel={
               cancelRequestedAction}
-            onConfirm={confirmRequestedAction}
+            onConfirm={uiAction(confirmRequestedAction)}
         />
       ) : null}
 
@@ -8535,8 +8544,8 @@ function App() {
             onRate={rateMemoryReview}
             onMaster={masterActiveMemoryReview}
             onResolveSnapshot={resolveActiveMemorySnapshot}
-            onFeedback={reportDisplayProblem}
-            onCopyDisplay={copyDisplayItem}
+            onFeedback={uiAction(reportDisplayProblem)}
+            onCopyDisplay={uiAction(copyDisplayItem)}
             onToggleExpanded={toggleResultExpanded}
             onOpenImage={openImageViewer}
         />

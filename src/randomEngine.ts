@@ -264,7 +264,7 @@ export function generateRandomSelection<T>(
 
 function normalizeRule(rule: RandomSelectionRule = DEFAULT_RANDOM_RULE): NormalizedRandomSelectionRule {
   const safeRule = isRecord(rule) ? rule : DEFAULT_RANDOM_RULE
-  const fairness = normalizeFairness(safeRule.fairness as RandomFairnessRule)
+  const fairness = normalizeFairness(safeRule.fairness)
   const weightMode: RandomWeightMode = RANDOM_WEIGHT_MODES.has(safeRule.weightMode as RandomWeightMode)
     ? safeRule.weightMode as RandomWeightMode
     : 'item'

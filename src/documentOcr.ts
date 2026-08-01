@@ -17,7 +17,7 @@ export type DocumentOcrProviderConfig = {
 }
 
 export type DocumentOcrProviderConfigDraft = Partial<Omit<DocumentOcrProviderConfig, 'type'>> & {
-  type?: DocumentOcrProviderType | 'external' | 'http' | 'local' | string
+  type?: DocumentOcrProviderType | 'external' | 'http' | 'local' | (string & Record<never, never>)
 }
 
 export type DocumentOcrItemLike = {
@@ -472,7 +472,7 @@ function safeText(value: unknown) {
 }
 
 function safeOcrItem(item: unknown): DocumentOcrItemLike {
-  return item && typeof item === 'object' && !Array.isArray(item) ? item as DocumentOcrItemLike : {}
+  return item && typeof item === 'object' && !Array.isArray(item) ? item : {}
 }
 
 function sourceMetaOcr(sourceMeta: unknown) {

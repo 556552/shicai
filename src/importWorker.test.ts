@@ -105,14 +105,14 @@ describe('import worker runtime guards', () => {
 
     expect(createImageBitmap).toHaveBeenCalledTimes(1)
     expect(close).toHaveBeenCalledTimes(1)
-    expect(messages).toEqual([{
-      type: 'batchImageRectAnalysis',
-      analyses: expect.arrayContaining([
-        expect.objectContaining({ sourceIndex: 0, darkRatio: 1 }),
-        expect.objectContaining({ sourceIndex: 249, darkRatio: 1 }),
-      ]),
-    }])
-    expect((messages[0] as { analyses: unknown[] }).analyses).toHaveLength(250)
+    expect(messages).toHaveLength(1)
+    const message = messages[0] as { analyses: unknown[]; type: string }
+    expect(message.type).toBe('batchImageRectAnalysis')
+    expect(message.analyses).toEqual(expect.arrayContaining([
+      expect.objectContaining({ sourceIndex: 0, darkRatio: 1 }),
+      expect.objectContaining({ sourceIndex: 249, darkRatio: 1 }),
+    ]))
+    expect(message.analyses).toHaveLength(250)
   })
 })
 

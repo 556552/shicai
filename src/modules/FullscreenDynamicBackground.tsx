@@ -401,12 +401,12 @@ export function FullscreenDynamicBackground({
       ...backgroundPaletteStyle(asset?.palette),
       ...appleAmbientPaletteStyle(effectiveAppleAmbientPalette),
       ...backgroundRenderProfileStyle(renderProfile),
-    }) as CSSProperties,
+    }),
     [asset?.palette, effectiveAppleAmbientPalette, renderProfile],
   )
   const fallbackImageStyle = useMemo(
     () => (quality === 'static' || renderProfile.reducedMotion
-      ? { opacity: resolvedRenderStyle === 'appleAmbient' ? 0.06 : 0.84 } as CSSProperties
+      ? { opacity: resolvedRenderStyle === 'appleAmbient' ? 0.06 : 0.84 }
       : undefined),
     [quality, renderProfile.reducedMotion, resolvedRenderStyle],
   )

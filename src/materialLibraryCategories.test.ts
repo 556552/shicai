@@ -9,7 +9,7 @@ import {
 import type { MaterialCategory, MaterialGroup } from './modules/appSupport'
 
 function group(id: number, categoryId: number | null): MaterialGroup {
-  return { id, categoryId, name: `素材库 ${id}`, displayConfig: {} as never, createdAt: '', updatedAt: '', itemCount: 0 }
+  return { id, categoryId, name: `素材库 ${id}`, displayConfig: {}, createdAt: '', updatedAt: '', itemCount: 0 }
 }
 
 describe('material library categories', () => {

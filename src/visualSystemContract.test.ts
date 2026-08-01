@@ -10,7 +10,9 @@ import workspaceSource from './modules/workspaceShell.tsx?raw'
 
 // Keep test-only file access out of the browser type surface used by the application build.
 const nodeFsSpecifier = 'node:fs'
-const { readFileSync } = await import(/* @vite-ignore */ nodeFsSpecifier)
+const { readFileSync } = await import(/* @vite-ignore */ nodeFsSpecifier) as unknown as {
+  readFileSync: (path: URL, encoding: 'utf8') => string
+}
 const identityStyles = readFileSync(new URL('./styles/apple-identity.css', import.meta.url), 'utf8')
 const panelStyles = readFileSync(new URL('./styles/apple-panels.css', import.meta.url), 'utf8')
 const resultStyles = readFileSync(new URL('./styles/apple-results.css', import.meta.url), 'utf8')

@@ -4,6 +4,20 @@ import AccessGate from './AccessGate'
 import { NativeButton } from './ui/NativeButton'
 
 const isDesktopRuntime = '__TAURI_INTERNALS__' in window
+const runtimeEnvironment = import.meta.env as unknown as Record<string, unknown>
+
+function runtimeString(name: string, fallback = '') {
+  const value = runtimeEnvironment[name]
+  return typeof value === 'string' ? value : fallback
+}
+
+const appBuildId = runtimeString('VITE_APP_BUILD_ID')
+const basePath = runtimeString('BASE_URL', '/')
+const offlineSnapshotLimit = runtimeString('VITE_OFFLINE_SNAPSHOT_LIMIT', '120')
+const performanceRelease = runtimeString('VITE_APP_RELEASE').trim()
+const performanceReportUrl = runtimeString('VITE_PERFORMANCE_REPORT_URL').trim()
+const performanceSampleRate = runtimeEnvironment.VITE_PERFORMANCE_SAMPLE_RATE
+const developmentMode = runtimeEnvironment.DEV === true
 
 if (isDesktopRuntime) {
   document.documentElement.dataset.runtime = 'desktop'
@@ -78,21 +92,20 @@ clearLegacyRuntimeCaches()
 
 window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault()
-  const reloadKey = `random-token-studio-preload-reload:${import.meta.env.VITE_APP_BUILD_ID}`
+  const reloadKey = `random-token-studio-preload-reload:${appBuildId}`
   if (window.sessionStorage.getItem(reloadKey)) return
   window.sessionStorage.setItem(reloadKey, '1')
   window.location.reload()
 })
 
-const performanceReportUrl = import.meta.env.VITE_PERFORMANCE_REPORT_URL?.trim()
-if (import.meta.env.DEV || performanceReportUrl) {
+if (developmentMode || performanceReportUrl) {
   void import('./performanceMonitoring').then(({ startPerformanceMonitoring }) => {
     startPerformanceMonitoring({
       endpoint: performanceReportUrl,
-      release: import.meta.env.VITE_APP_RELEASE?.trim(),
-      sampleRate: import.meta.env.DEV
+      release: performanceRelease,
+      sampleRate: developmentMode
         ? 1
-        : import.meta.env.VITE_PERFORMANCE_SAMPLE_RATE,
+        : performanceSampleRate,
     })
   }).catch(() => undefined)
 }
@@ -117,10 +130,10 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
       .catch((error) => reportRuntimeError('service-worker-cleanup', error))
   } else {
     window.addEventListener('load', () => {
-      const baseUrl = new URL(import.meta.env.BASE_URL, window.location.href)
+      const baseUrl = new URL(basePath, window.location.href)
       const workerUrl = new URL('sw.js', baseUrl)
-      workerUrl.searchParams.set('build', import.meta.env.VITE_APP_BUILD_ID)
-      workerUrl.searchParams.set('snapshots', import.meta.env.VITE_OFFLINE_SNAPSHOT_LIMIT ?? '120')
+      workerUrl.searchParams.set('build', appBuildId)
+      workerUrl.searchParams.set('snapshots', offlineSnapshotLimit)
       navigator.serviceWorker
         .register(workerUrl.toString(), {
           scope: baseUrl.pathname,

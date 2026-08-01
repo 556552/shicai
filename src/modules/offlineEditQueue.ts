@@ -130,7 +130,7 @@ export async function appendOfflineEditQueue(
       compacted: result.compacted,
     }
   } catch (error) {
-    if (`${error instanceof Error ? error.message : error}`.includes('离线队列已满')) {
+    if (safePrimitiveText(error instanceof Error ? error.message : error).includes('离线队列已满')) {
       throw new OfflineEditQueueCapacityError(maxEntries)
     }
     throw error
@@ -191,7 +191,7 @@ export function isOfflineConflictError(error: unknown) {
   const source = error as { status?: unknown; code?: unknown; message?: unknown }
   return Number(source.status) === 409
     || source.code === 'REVISION_CONFLICT'
-    || /数据已在其他设备更新|revision.*conflict/i.test(`${source.message ?? ''}`)
+    || /数据已在其他设备更新|revision.*conflict/i.test(safePrimitiveText(source.message))
 }
 
 export function offlineConflictRevision(error: unknown) {
@@ -305,13 +305,19 @@ function offlineEditCommand(value: unknown): value is OfflineEditCommand {
     'update_item',
     'update_item_meta',
     'update_quote',
-  ].includes(`${value ?? ''}`)
+  ].includes(safePrimitiveText(value))
 }
 
 function offlineEditTarget(value: unknown): OfflineEditTarget | null {
-  return ['material', 'quote', 'history', 'settings', 'tag'].includes(`${value ?? ''}`)
+  return ['material', 'quote', 'history', 'settings', 'tag'].includes(safePrimitiveText(value))
     ? value as OfflineEditTarget
     : null
+}
+
+function safePrimitiveText(value: unknown) {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint'
+    ? String(value)
+    : ''
 }
 
 function commandTarget(command: OfflineEditCommand): OfflineEditTarget {

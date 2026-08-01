@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { buildImportPreviewRows, importAcceptedCount, type ImportPreviewState } from './importPreview'
 import { IMPORT_PREVIEW_FIXTURES } from './importFixtures'
-// @ts-expect-error Server domain modules do not expose TypeScript declarations.
 import { createImportsRepository } from '../server/domain/imports.repository.mjs'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
 import materialHelpersSource from '../server/runtime/material-helpers.mjs?raw'
-// @ts-expect-error Server runtime modules do not expose TypeScript declarations.
 import { strictDependencyContext } from '../server/runtime/dependency-context.mjs'
 
 function materialRetryPayload(preview: ImportPreviewState) {
@@ -70,15 +68,15 @@ describe('failed import recovery regression', () => {
 
   it('commits an empty leased import session without requiring a context request id normalizer', async () => {
     const connection = {
-      async query(sql: string) {
-        if (sql.includes('FROM import_items')) return [[]]
-        return [[]]
+      query(sql: string) {
+        if (sql.includes('FROM import_items')) return Promise.resolve([[]])
+        return Promise.resolve([[]])
       },
     }
     const repository = createImportsRepository({
       actorLabel: () => 'test',
-      appData: async () => ({ ok: true }),
-      loadImportSession: async () => ({
+      appData: () => Promise.resolve({ ok: true }),
+      loadImportSession: () => Promise.resolve({
         id: 12,
         sessionKey: 'import-session-12',
         status: 'running',
@@ -102,7 +100,7 @@ describe('failed import recovery regression', () => {
   it('rejects direct commits that do not own the background queue lease', async () => {
     const repository = createImportsRepository({
       actorLabel: () => 'test',
-      loadImportSession: async () => ({
+      loadImportSession: () => Promise.resolve({
         id: 13,
         sessionKey: 'import-session-13',
         status: 'running',
@@ -118,12 +116,13 @@ describe('failed import recovery regression', () => {
     let updateCalled = false
     const current = { id: 14, status: 'queued', preparedCount: 3, uploadedCount: 3 }
     const repository = createImportsRepository({
-      loadImportSession: async () => current,
-      normalizeImportStatus: (value: unknown, fallback: string) => `${value ?? fallback}`,
+      loadImportSession: () => Promise.resolve(current),
+      normalizeImportStatus: (value: unknown, fallback: string) =>
+        typeof value === 'string' ? value : fallback,
       withConfiguredConn: async (handler: (conn: object) => Promise<unknown>) => handler({
-        async execute() {
+        execute() {
           updateCalled = true
-          return [{ affectedRows: 1 }]
+          return Promise.resolve([{ affectedRows: 1 }])
         },
       }),
     })
@@ -139,9 +138,10 @@ describe('failed import recovery regression', () => {
   it.each(['running', 'cancelled'])('retains %s task staging files for recovery', async (status) => {
     let removed = false
     const repository = createImportsRepository({
-      loadImportSession: async () => ({ id: 15, status }),
-      removeImportSessionStaging: async () => {
+      loadImportSession: () => Promise.resolve({ id: 15, status }),
+      removeImportSessionStaging: () => {
         removed = true
+        return Promise.resolve()
       },
       withConfiguredConn: async (handler: (conn: object) => Promise<unknown>) => handler({}),
     })
@@ -153,12 +153,12 @@ describe('failed import recovery regression', () => {
   it('keeps the import item preview limit literal for MySQL prepared statements', async () => {
     const captured: Array<{ sql: string; params: unknown[] }> = []
     const connection = {
-      async query() {
-        return [[{ id: 7, total_count: 0 }]]
+      query() {
+        return Promise.resolve([[{ id: 7, total_count: 0 }]])
       },
-      async execute(sql: string, params: unknown[]) {
+      execute(sql: string, params: unknown[]) {
         captured.push({ sql, params })
-        return [[]]
+        return Promise.resolve([[]])
       },
     }
     const repository = createImportsRepository({
@@ -183,25 +183,25 @@ describe('failed import recovery regression', () => {
 
   it('refuses to enqueue image imports whose staging file disappeared', async () => {
     const connection = {
-      async beginTransaction() {},
-      async commit() {},
-      async rollback() {},
-      async execute(sql: string) {
-        if (sql.includes('FOR UPDATE')) return [[{ status: 'preparing' }]]
+      beginTransaction: () => Promise.resolve(),
+      commit: () => Promise.resolve(),
+      rollback: () => Promise.resolve(),
+      execute(sql: string) {
+        if (sql.includes('FOR UPDATE')) return Promise.resolve([[{ status: 'preparing' }]])
         if (sql.includes('SELECT ii.*')) {
-          return [[{ client_item_id: 'image-1', item_type: 'image', asset_count: 1 }]]
+          return Promise.resolve([[{ client_item_id: 'image-1', item_type: 'image', asset_count: 1 }]])
         }
         if (sql.includes('FROM import_item_assets')) {
-          return [[{
+          return Promise.resolve([[{
             client_item_id: 'image-1',
             file_name: 'page-1.webp',
             file_size: 1024,
             staging_file_path: 'uploads/import-staging/session/image-1.webp',
             thumbnail_size: 0,
             thumbnail_staging_file_path: null,
-          }]]
+          }]])
         }
-        return [{ affectedRows: 1 }]
+        return Promise.resolve([{ affectedRows: 1 }])
       },
     }
     const repository = createImportsRepository({
@@ -210,12 +210,10 @@ describe('failed import recovery regression', () => {
         itemType: row.item_type,
         sourceMeta: { imageCount: 1 },
       }),
-      loadImportSession: async () => ({ id: 19, status: 'preparing', totalCount: 1 }),
+      loadImportSession: () => Promise.resolve({ id: 19, status: 'preparing', totalCount: 1 }),
       numberOrZero: (value: unknown) => Number(value) || 0,
       resolveImportStagingPath: (value: string) => value,
-      stat: async () => {
-        throw Object.assign(new Error('missing'), { code: 'ENOENT' })
-      },
+      stat: () => Promise.reject(Object.assign(new Error('missing'), { code: 'ENOENT' })),
       withConfiguredConn: async (handler: (conn: typeof connection) => Promise<unknown>) => handler(connection),
     })
 

@@ -38,19 +38,19 @@ export type MaterialSectionRandomActionDependencies = {
 
 export function createMaterialSectionRandomActions(dependencies: MaterialSectionRandomActionDependencies) {
   return {
-    async saveHistory(request: MaterialSectionHistorySaveRequest) {
+    saveHistory: async (request: MaterialSectionHistorySaveRequest) => {
       const saved = await dependencies.saveGenerationHistory(materialSectionHistoryPayload(request))
       dependencies.applyData(saved.data)
       return saved.historyId
     },
-    async generateServer(request: MaterialSectionServerRandomRequest): Promise<MaterialSectionServerRandomResult> {
+    generateServer: async (request: MaterialSectionServerRandomRequest): Promise<MaterialSectionServerRandomResult> => {
       return dependencies.generateServerCandidateSelection({
         candidates: request.candidates,
         rule: request.rule,
         previous: {},
       })
     },
-    async exportFile(file: MaterialSectionExport) {
+    exportFile: async (file: MaterialSectionExport) => {
       if (dependencies.browserMode) {
         downloadTextFileFromBrowser(file.fileName, file.content)
         dependencies.setNotice(`已下载：${file.fileName}`)
@@ -60,7 +60,7 @@ export function createMaterialSectionRandomActions(dependencies: MaterialSection
       if (!exportedPath) throw new Error('已取消导出')
       dependencies.setNotice(`已导出：${exportedPath}`)
     },
-    async restoreHistoryRule(entry: GenerationHistory, availableItems: MaterialItem[]) {
+    restoreHistoryRule: async (entry: GenerationHistory, availableItems: MaterialItem[]) => {
       const snapshot = entry.ruleSnapshot
       const source = snapshot?.sourceMeta
       if (source?.source !== 'material-detail-sections') return false

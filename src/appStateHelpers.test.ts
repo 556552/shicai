@@ -56,9 +56,9 @@ describe('result draft media hydration', () => {
 
   it('propagates cancellation from an in-flight media request', async () => {
     const controller = new AbortController()
-    const loadMaterialDetail = vi.fn(async () => {
+    const loadMaterialDetail = vi.fn(() => {
       controller.abort()
-      throw new Error('transport interrupted')
+      return Promise.reject(new Error('transport interrupted'))
     })
 
     await expect(hydrateResultDraftMedia({

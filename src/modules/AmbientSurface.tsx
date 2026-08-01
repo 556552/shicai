@@ -1,4 +1,4 @@
-import type { CSSProperties, HTMLAttributes, ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode } from 'react'
 import type { AmbientIntensity, AmbientVisual } from './visualIdentity'
 import { ambientVisualStyle } from './visualIdentity'
 
@@ -25,7 +25,7 @@ export function AmbientSurface({
   const mergedStyle = {
     ...ambientVisualStyle(visual),
     ...style,
-  } as CSSProperties
+  }
   const classes = ['ambient-surface', `ambient-${intensity}`, className].filter(Boolean).join(' ')
 
   return (

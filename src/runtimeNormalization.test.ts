@@ -65,7 +65,7 @@ describe('runtime normalization guards', () => {
       autoSliceHeight: unsafeValue,
       titleTemplate: unsafeValue,
       version: unsafeValue,
-    } as never)
+    })
 
     expect(preset?.name).toBe('文档拆分预设')
     expect(preset?.splitOptions.mode).toBe('auto')

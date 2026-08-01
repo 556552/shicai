@@ -97,12 +97,16 @@ export async function hydrateResultDraftMedia({
   return { payload, assets }
 }
 
-export type RandomQuotaRule = {
-  scope: 'group' | 'tag' | 'type' | 'custom'
-  value: string | number | import('../customFields').CustomFieldFilter
+type RandomQuotaRuleBase = {
   count: number
   label: string
 }
+
+export type RandomQuotaRule = RandomQuotaRuleBase & (
+  | { scope: 'group'; value: number }
+  | { scope: 'tag' | 'type'; value: string }
+  | { scope: 'custom'; value: import('../customFields').CustomFieldFilter }
+)
 
 export type AdvancedRandomState = {
   groupQuotas: Record<number, number>
@@ -303,7 +307,7 @@ export function materialDetailVersionStateReducer(
 
 export function objectStateReducer<State extends object>(state: State, action: ObjectStateAction<State>): State {
   const currentValue = state[action.key]
-  const nextValue = applyStateUpdate(currentValue, action.value as StateUpdate<typeof currentValue>)
+  const nextValue = applyStateUpdate(currentValue, action.value)
   if (Object.is(currentValue, nextValue)) return state
   return { ...state, [action.key]: nextValue }
 }

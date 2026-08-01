@@ -25,7 +25,7 @@ describe('display runtime guards', () => {
     const input = Object.create(null, {
       text: { get: () => { throw new Error('bad text') } },
       config: { get: () => { throw new Error('bad config') } },
-    })
+    }) as unknown as object
 
     expect(() => displayCacheKey(input)).not.toThrow()
     expect(() => displayInputsCacheKey([input])).not.toThrow()

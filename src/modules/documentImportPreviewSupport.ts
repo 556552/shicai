@@ -363,7 +363,7 @@ function writeLocalStorageItem(key: string, value: string) {
 export function writeImportReport(report: ImportReport) {
   try {
     const current: unknown = JSON.parse(window.localStorage.getItem(IMPORT_REPORTS_KEY) ?? '[]')
-    const reports = Array.isArray(current) ? current : []
+    const reports = Array.isArray(current) ? current as unknown[] : []
     writeLocalStorageItem(IMPORT_REPORTS_KEY, JSON.stringify([report, ...reports].slice(0, 80)))
   } catch {
     writeLocalStorageItem(IMPORT_REPORTS_KEY, JSON.stringify([report]))

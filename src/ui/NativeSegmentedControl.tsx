@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { nativeClassNames } from './nativeClassNames'
+import { runUiAction } from './asyncAction'
 
 export type NativeSegmentedOption<T extends string> = {
   disabled?: boolean
@@ -12,7 +13,7 @@ export type NativeSegmentedOption<T extends string> = {
 export type NativeSegmentedControlProps<T extends string> = {
   className?: string
   label: string
-  onChange: (value: T) => void
+  onChange: (value: T) => unknown
   options: NativeSegmentedOption<T>[]
   value: T
 }
@@ -37,7 +38,7 @@ export function NativeSegmentedControl<T extends string>({
     if (index === undefined) return
     const option = options[index]
     if (!option || option.disabled) return
-    onChange(option.value)
+    runUiAction(() => onChange(option.value))
     buttonsRef.current[index]?.focus()
   }
 
@@ -84,7 +85,7 @@ export function NativeSegmentedControl<T extends string>({
             data-testid={option.testId}
             disabled={option.disabled}
             key={option.value}
-            onClick={() => onChange(option.value)}
+            onClick={() => runUiAction(() => onChange(option.value))}
             onKeyDown={(event) => handleKeyDown(event, index)}
             ref={(node) => { buttonsRef.current[index] = node }}
             role="radio"

@@ -544,7 +544,7 @@ export function DocumentImportDialog({
         return
       }
       if (isSupportedImageImport(imported.name, imported.type)) {
-        await loadImageFile(imported, jobId)
+        loadImageFile(imported, jobId)
         return
       }
       const document = await readImportDocument(imported)
@@ -667,7 +667,7 @@ export function DocumentImportDialog({
         : `已读取 ${document.fileName}，可继续调整拆分规则`)
   }
 
-  async function loadImageFile(source: File, documentJobId: number) {
+  function loadImageFile(source: File, documentJobId: number) {
     const mimeType = normalizedImageMimeType(source.name, source.type)
     const file = source.type === mimeType ? source : new File([source], source.name, { type: mimeType })
     const item = imageFileToPreviewItem(file, source.name)
@@ -938,7 +938,7 @@ export function DocumentImportDialog({
     appendPreviewItems(next, `已加入 ${next.length} 个整页图片素材`)
   }
 
-  async function addSourceCurrentPageToCurrentGallery(sourceId: string) {
+  function addSourceCurrentPageToCurrentGallery(sourceId: string) {
     const source = pdfSources.find((entry) => entry.id === sourceId)
     if (!source) return setStatusText('PDF 来源不存在，请重新选择文档')
     const page = source.pages.find((entry) => entry.id === source.activePageId) ?? source.pages[0] ?? null
@@ -1727,7 +1727,7 @@ export function DocumentImportDialog({
     setStatusText(`已按关键词分发 ${changed} 个块到 ${targetGroupNames.get(targetGroupId) ?? `素材库 ${targetGroupId}`}`)
   }
 
-  async function addSelectedToDrafts() {
+  function addSelectedToDrafts() {
     const drafts = selectedDrafts()
     if (!drafts.length) {
       setStatusText('请先选择要加入的块')

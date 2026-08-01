@@ -152,7 +152,7 @@ function safeMeasuredHeight(measuredHeights: unknown, index: number) {
   const getter = safeRecordValue(measuredHeights, 'get')
   if (typeof getter !== 'function') return undefined
   try {
-    return getter.call(measuredHeights, index)
+    return Reflect.apply(getter, measuredHeights, [index]) as unknown
   } catch {
     return undefined
   }

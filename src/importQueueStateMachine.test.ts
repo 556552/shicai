@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error Server runtime modules do not expose TypeScript declarations.
 import { completeImportSessionIfIdle, failRunningImportSession, importBatchClientIds, importQueueFailurePolicy, recoverKnownImportFailures, shouldRecoverImportWorker } from '../server/runtime/import-queue.mjs'
 import appSource from './App.tsx?raw'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
@@ -11,9 +10,9 @@ describe('import queue state machine', () => {
   it('completes a claimed session only when no unfinished item remains', async () => {
     const calls: Array<{ sql: string; params: unknown[] }> = []
     const conn = {
-      async execute(sql: string, params: unknown[]) {
+      execute(sql: string, params: unknown[]) {
         calls.push({ sql, params })
-        return [{ affectedRows: 1 }]
+        return Promise.resolve([{ affectedRows: 1 }])
       },
     }
 
@@ -29,10 +28,10 @@ describe('import queue state machine', () => {
   it('requeues transient queue failures with bounded backoff', async () => {
     const calls: Array<{ sql: string; params: unknown[] }> = []
     const conn = {
-      async execute(sql: string, params: unknown[]) {
+      execute(sql: string, params: unknown[]) {
         calls.push({ sql, params })
-        if (sql.includes('SELECT retry_count')) return [[{ retry_count: 0 }]]
-        return [{ affectedRows: 1 }]
+        if (sql.includes('SELECT retry_count')) return Promise.resolve([[{ retry_count: 0 }]])
+        return Promise.resolve([{ affectedRows: 1 }])
       },
     }
 
@@ -66,13 +65,13 @@ describe('import queue state machine', () => {
   it('automatically requeues the known old dependency failure only through an audited repair', async () => {
     const calls: Array<{ sql: string; params: unknown[] }> = []
     const conn = {
-      async beginTransaction() {},
-      async commit() {},
-      async rollback() {},
-      async execute(sql: string, params: unknown[]) {
+      beginTransaction: () => Promise.resolve(),
+      commit: () => Promise.resolve(),
+      rollback: () => Promise.resolve(),
+      execute(sql: string, params: unknown[]) {
         calls.push({ sql, params })
-        if (sql.includes('FROM import_sessions s')) return [[{ id: 42 }]]
-        return [{ affectedRows: 1 }]
+        if (sql.includes('FROM import_sessions s')) return Promise.resolve([[{ id: 42 }]])
+        return Promise.resolve([{ affectedRows: 1 }])
       },
     }
 

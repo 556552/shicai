@@ -17,7 +17,7 @@ function getAudioContext(): AudioContext {
     audioCtx = new AudioContextClass()
   }
   if (audioCtx.state === 'suspended') {
-    audioCtx.resume()
+    void audioCtx.resume().catch(() => undefined)
   }
   return audioCtx
 }

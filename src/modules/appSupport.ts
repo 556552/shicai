@@ -683,7 +683,7 @@ export type AccessFailureRecord = {
 }
 
 export type DataQualityIssue = {
-  severity: 'critical' | 'warning' | 'info' | string
+  severity: 'critical' | 'warning' | 'info' | (string & Record<never, never>)
   code: string
   label: string
   count: number
@@ -691,7 +691,7 @@ export type DataQualityIssue = {
 }
 
 export type DuplicateContentGroup = {
-  source: 'material' | 'quote' | string
+  source: 'material' | 'quote' | (string & Record<never, never>)
   duplicateKey: string
   itemCount: number
   groupCount: number
@@ -776,7 +776,7 @@ export type OperationJournalEntry = {
   targetType: string
   actorLabel: string | null
   reversible: boolean
-  status: 'active' | 'undone' | string
+  status: 'active' | 'undone' | (string & Record<never, never>)
   summary: string | null
   createdAt: string
   undoneAt: string | null
@@ -1266,7 +1266,7 @@ export function readSmartSeparatorSettings(): SmartSeparatorSettings {
   try {
     const raw: unknown = JSON.parse(readLocalStorageItem(SMART_SEPARATOR_SETTINGS_KEY) ?? '{}')
     return normalizeSmartSeparatorSettings(raw && typeof raw === 'object' && !Array.isArray(raw)
-      ? raw as Partial<SmartSeparatorSettings>
+      ? raw
       : {})
   } catch {
     return normalizeSmartSeparatorSettings({})

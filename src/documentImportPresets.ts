@@ -38,7 +38,7 @@ export const DEFAULT_DOCUMENT_IMPORT_PRESET_CONFIG: DocumentImportPresetConfig =
 export function readDocumentImportPresets(): DocumentImportPreset[] {
   if (typeof window === 'undefined') return []
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(DOCUMENT_IMPORT_PRESETS_KEY) ?? '[]')
+    const parsed = JSON.parse(window.localStorage.getItem(DOCUMENT_IMPORT_PRESETS_KEY) ?? '[]') as unknown
     if (!Array.isArray(parsed)) return []
     return parsed.map(normalizeDocumentImportPreset).filter((preset): preset is DocumentImportPreset => Boolean(preset))
   } catch {
@@ -136,11 +136,9 @@ function safeGet(value: unknown, key: string) {
 
 function safeText(value: unknown) {
   if (value === null || value === undefined) return ''
-  try {
-    return String(value)
-  } catch {
-    return ''
-  }
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint'
+    ? String(value)
+    : ''
 }
 
 function safeNumber(value: unknown) {
