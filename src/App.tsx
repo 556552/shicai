@@ -34,7 +34,6 @@ import './styles/apple-system.css'
 import {
   assertBackendRequestActive,
   BROWSER_BACKUP_RESTORE_MAX_BYTES,
-  clearAccessToken,
   downloadBackupZipFromBrowser,
   downloadTextFileFromBrowser,
   isBrowserRuntime,
@@ -109,9 +108,7 @@ import { useQuoteSpotlightController } from './modules/useQuoteSpotlightControll
 import { useBackgroundLibrary } from './modules/useBackgroundLibrary'
 import {
   cacheOfflineAppDataSnapshot,
-  hasOfflineAppDataSnapshot,
 } from './modules/offlineDatabase'
-import { TechnicalNoticeContent } from './modules/systemStatusNotice'
 import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } from './modules/generatorEmptyGuide'
 import { GenerationFeedbackPanel, GenerationIntentPanel } from './modules/feedbackPanels'
 import type { FeedbackActionRequest, FeedbackCheckInContext, FeedbackLoop, LearningConfidence } from './modules/feedbackSystem'
@@ -125,7 +122,6 @@ import type { SensoryFeedbackKind } from './modules/sensoryFeedback'
 import { DISPLAY_PRESETS, displayCopyText, displayModeLabel, normalizeDisplayConfig, type DisplayItem, type MaterialGroupDisplayConfig, type ResultDisplayMode } from './displayEngine'
 import { type ImageViewerState, type PreviewImage, type ResultDensity, type ResultPayloadMeta, resultDensityLabel } from './resultTypes'
 import {
-  BrandTitle,
   buildAppCommandPaletteItems,
   COMPACT_RESULT_PAGE_SIZE,
   DEFAULT_DB_CONFIG,
@@ -274,7 +270,6 @@ import {
 } from './modules'
 import { useBrowserConnectivity, useOfflineEditQueue } from './modules/useOfflineEditQueue'
 import { useLatestSaveQueue } from './modules/latestSaveQueue'
-import { liveRegionRole } from './modules/a11yStatus'
 import { useExperiencePreferences } from './modules/useExperiencePreferences'
 import { IMPORT_REPORT_OVERSCAN, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
 import { APP_DATA_CHANGE_RESOURCES, IMPORT_CHANGE_RESOURCES, OPS_CHANGE_RESOURCES, useServerChangeRefresh, useServerEventsEnabled } from './modules/useServerChangeRefresh'
@@ -326,7 +321,6 @@ import {
 } from './modules/userExperience'
 
 import type {
-  AccessState,
   AppData,
   AppSettings,
   BackupData,
@@ -496,7 +490,7 @@ const SystemSettingsDialog = lazy(async () => {
   return { default: module.SystemSettingsDialog }
 })
 
-function App({ initialAccessUnlocked = false }: { initialAccessUnlocked?: boolean }) {
+function App() {
   const [data, setData] = useState<AppData | null>(null)
   const [dbConfig, setDbConfig] = useState<DbConfig>(DEFAULT_DB_CONFIG)
   const [opsStatus, setOpsStatus] = useState<ServerOpsStatus | null>(null)
@@ -788,10 +782,6 @@ function App({ initialAccessUnlocked = false }: { initialAccessUnlocked?: boolea
     readStoredNumberSet(HISTORY_FAVORITES_KEY),
   )
   const [mobileView, setMobileView] = useState<MobileView>(() => mobileViewForWorkspace(activeWorkspaceModule))
-  const [accessState, setAccessState] = useState<AccessState>(
-    initialAccessUnlocked || !isBrowserRuntime() ? 'unlocked' : 'checking',
-  )
-  const [accessPassword, setAccessPassword] = useState('')
   const [selectedPresetId, setSelectedPresetId] = useState<number | null>(null)
   const [presetName, setPresetName] = useState('')
   const [memoryTimeline, setMemoryTimeline] = useState<MemoryReview[]>([])
@@ -908,6 +898,8 @@ function App({ initialAccessUnlocked = false }: { initialAccessUnlocked?: boolea
   const generationCancelRequestedRef = useRef(false)
   const generationAbortControllerRef = useRef<AbortController | null>(null)
   const browserMode = isBrowserRuntime()
+  // 中文注释：只有 AccessGate 验证成功或确认存在离线快照后才会加载本组件，鉴权状态保持单一来源。
+  const accessUnlocked = true
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
   const themeMode = normalizeThemeMode(data?.settings.theme)
   const {
@@ -1107,7 +1099,7 @@ function App({ initialAccessUnlocked = false }: { initialAccessUnlocked?: boolea
     setNotice,
   })
   const offlineEdits = useOfflineEditQueue({
-    accessUnlocked: accessState === 'unlocked',
+    accessUnlocked,
     browserMode,
     clearUploadProgress: () => setUploadProgress(null),
     isOnline,
@@ -1122,36 +1114,10 @@ function App({ initialAccessUnlocked = false }: { initialAccessUnlocked?: boolea
   useEffect(() => {
     offlinePendingRef.current = offlineEditStats.total
   }, [offlineEditStats.total])
-  useEffect(() => {
-    if (!browserMode || initialAccessUnlocked) {
-      return
-    }
-
-    let cancelled = false
-    accessBackend.loadAccessStatus()
-      .then((status) => {
-        if (cancelled) return
-        setAccessState(!status.required || status.authenticated ? 'unlocked' : 'locked')
-      })
-      .catch(async (error) => {
-        if (cancelled) return
-        if (!navigator.onLine && await hasOfflineAppDataSnapshot()) {
-          setAccessState('unlocked')
-          setNotice('网络不可用，已载入本机离线快照')
-          return
-        }
-        clearAccessToken()
-        setAccessState('locked')
-        setNotice(errorMessage(error))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [accessBackend, browserMode, initialAccessUnlocked])
   const loadInitialData = useCallback(() => appBackend.loadAppData(null), [appBackend])
-  useServerEventsEnabled(accessState === 'unlocked')
+  useServerEventsEnabled(accessUnlocked)
   const { libraryBootstrapError, bootstrapLibrary } = useLibraryBootstrap({
-    accessUnlocked: accessState === 'unlocked',
+    accessUnlocked,
     hasData: Boolean(data),
     load: loadInitialData,
     applyData,
@@ -1440,12 +1406,11 @@ function App({ initialAccessUnlocked = false }: { initialAccessUnlocked?: boolea
   }, [])
   useServerChangeRefresh({
     debounceMs: 120,
-    enabled: accessState === 'unlocked' && Boolean(data?.status.ok),
+    enabled: accessUnlocked && Boolean(data?.status.ok),
     onRefresh: () => loadDataForGroup(selectedGroupId),
     resources: APP_DATA_CHANGE_RESOURCES,
   })
   useEffect(() => {
-    if (accessState !== 'unlocked') return
     const timer = window.setTimeout(() => {
       loadOpsStatusFromBrowser<ServerOpsStatus>()
         .then(async (status) => {
@@ -1461,9 +1426,9 @@ function App({ initialAccessUnlocked = false }: { initialAccessUnlocked?: boolea
         .catch(() => undefined)
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [accessState, data?.status.ok, opsBackend])
+  }, [data?.status.ok, opsBackend])
   useServerChangeRefresh({
-    enabled: accessState === 'unlocked' && Boolean(data?.status.ok),
+    enabled: accessUnlocked && Boolean(data?.status.ok),
     fallbackMs: 0,
     onRefresh: () => Promise.all([
       loadOpsStatusFromBrowser<ServerOpsStatus>().then(setOpsStatus),
@@ -5472,19 +5437,6 @@ function App({ initialAccessUnlocked = false }: { initialAccessUnlocked?: boolea
       onConfirm: clearHistory,
     })
   }
-  async function verifyAccess() {
-    if (!accessPassword.trim()) {
-      setNotice('请输入手机访问密码')
-      return
-    }
-    await runAction(async () => {
-      const result = await accessBackend.verifyAccess(accessPassword)
-      saveAccessToken(result.token)
-      setAccessPassword('')
-      setAccessState('unlocked')
-      setNotice(result.message)
-    })
-  }
   function applyPreset(preset: GenerationPreset) {
     setSelectedPresetId(preset.id)
     setPresetName(preset.name)
@@ -6660,10 +6612,7 @@ function App({ initialAccessUnlocked = false }: { initialAccessUnlocked?: boolea
     }
   }
 
-  const workspacePermissions = useMemo<ReadonlySet<string>>(
-    () => accessState === 'unlocked' ? new Set(['*']) : new Set(),
-    [accessState],
-  )
+  const workspacePermissions = useMemo<ReadonlySet<string>>(() => new Set(['*']), [])
   // 中文注释：命令条目仅在面板打开时构建（关闭态渲染零成本）；打开期间每次渲染重建，disabled 等状态始终取最新值。
   const commandPaletteItems = !commandPaletteOpen ? [] : buildAppCommandPaletteItems({
     busy,
@@ -6700,7 +6649,7 @@ function App({ initialAccessUnlocked = false }: { initialAccessUnlocked?: boolea
   })
 
   useCommandPaletteShortcuts({
-    accessUnlocked: accessState === 'unlocked',
+    accessUnlocked,
     busy,
     canGenerate: statusOk && !randomPoolRisk.errors[0],
     moduleOrder: workspaceModuleOrder,
@@ -6724,57 +6673,6 @@ function App({ initialAccessUnlocked = false }: { initialAccessUnlocked?: boolea
     onOpenSettings: openSystemSettingsCommand,
     onToggleInspector: toggleInspector,
   })
-
-  if (browserMode && accessState !== 'unlocked') {
-    return (
-      <AppShell className="access-shell" aria-busy={busy || accessState === 'checking'}>
-        <div className="access-poem-stage" aria-label="蓍蔡题诗">
-          <p className="access-poem-line">六合茫茫皆一算，乾坤往往总三爻。</p>
-          <p className="access-poem-line">残灯卦影侵罗幕，宿雨蓍香冷画桥。</p>
-          <span className="access-poem-divider" aria-hidden="true" />
-          <p className="access-poem-line access-poem-line-featured">穷蓍蔡以像告，考爻彖以情言。</p>
-          <p className="access-poem-line">欲问灵心谁解得，春云无字过青霄。</p>
-        </div>
-        <section className="access-card">
-          <div className="access-card-head">
-            <span className="eyebrow">手机访问</span>
-            <BrandTitle />
-            <p>
-              {accessState === 'checking'
-                ? '正在检查访问状态'
-                : '请输入电脑终端首次显示的配对码或已配置的访问密码'}
-            </p>
-          </div>
-
-          {accessState === 'locked' ? (
-            <>
-              <NativeTextField
-                type="password"
-                value={accessPassword}
-                onChange={
-                  (event) => setAccessPassword(event.target.value)}
-                onKeyDown={
-                  (event) => {
-                  if (event.key === 'Enter') void verifyAccess()
-                }}
-                aria-label="配对码或访问密码"
-                autoComplete="current-password"
-                placeholder="配对码或访问密码"
-                autoFocus
-              />
-              <NativeButton className="generate-button" onClick={verifyAccess} disabled={busy}>
-                <ArrowRight size={18} />
-                <span>进入</span>
-              </NativeButton>
-              <small className="access-pairing-help">配对码仅显示一次；忘记时可在电脑运行 npm run mobile:reset-access 后重启服务。</small>
-            </>
-          ) : null}
-
-          {notice ? <div className="access-notice" role={liveRegionRole(notice)} aria-live="polite"><TechnicalNoticeContent key={notice} message={notice} /></div> : null}
-        </section>
-      </AppShell>
-    )
-  }
 
   return (
     <AppShell

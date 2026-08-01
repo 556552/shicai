@@ -7,7 +7,7 @@ const runtimeEnvironment = import.meta.env as unknown as Record<string, unknown>
 const configuredApiBase = runtimeEnvironment.VITE_API_BASE
 const API_BASE = typeof configuredApiBase === 'string' ? configuredApiBase.replace(/\/$/, '') : ''
 
-type GateState = 'checking' | 'locked' | 'unlocked' | 'fallback'
+type GateState = 'checking' | 'locked' | 'unlocked'
 
 async function accessRequest<T>(command: 'access_status' | 'verify_access', payload: Record<string, unknown>) {
   const response = await fetch(`${API_BASE}/api/${command}`, {
@@ -82,9 +82,13 @@ export default function AccessGate({ desktop }: { desktop: boolean }) {
       .then((status) => {
         if (!cancelled) setState(!status.required || status.authenticated ? 'unlocked' : 'locked')
       })
-      .catch(() => {
-        // 网络不可用时加载主体，由既有离线快照恢复流程决定是否可以进入。
-        if (!cancelled) setState('fallback')
+      .catch(async () => {
+        // 中文注释：服务不可达时只允许已有离线快照的设备进入，避免把普通网络错误误判为已授权。
+        const { hasOfflineAppDataSnapshot } = await import('./modules/offlineDatabase')
+        const canOpenOffline = await hasOfflineAppDataSnapshot().catch(() => false)
+        if (cancelled) return
+        setState(canOpenOffline ? 'unlocked' : 'locked')
+        if (!canOpenOffline) setError('暂时无法连接服务，且本机没有可用的离线快照')
       })
       .finally(() => {
         if (!cancelled) setBusy(false)
@@ -106,10 +110,10 @@ export default function AccessGate({ desktop }: { desktop: boolean }) {
     }
   }
 
-  if (state === 'unlocked' || state === 'fallback') {
+  if (state === 'unlocked') {
     return (
       <Suspense fallback={<GateCard busy error="" />}>
-        <AuthenticatedApp initialAccessUnlocked={state === 'unlocked'} />
+        <AuthenticatedApp />
       </Suspense>
     )
   }
