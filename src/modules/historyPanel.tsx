@@ -10,9 +10,9 @@ import { HISTORY_VIRTUAL_ROW_HEIGHT, HISTORY_VIRTUAL_THRESHOLD, IMPORT_REPORT_OV
 import { VirtualFixedList } from './VirtualFixedList'
 import {
   NativeButton,
+  BufferedSearchField,
   NativeEmptyState,
   NativeMenu,
-  NativeSearchField,
   NativeTextField
 } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
@@ -159,11 +159,10 @@ export function HistoryPanel({
       ) : (
         <>
           <div className="history-tools">
-        <NativeSearchField
+        <BufferedSearchField
           fieldClassName="search-box"
           value={searchTerm}
-          onChange={
-            (event) => onSearchTermChange(event.target.value)}
+          onValueChange={onSearchTermChange}
           placeholder="搜索历史"
         />
         <NativeMenu

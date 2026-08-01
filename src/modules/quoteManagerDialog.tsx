@@ -1,6 +1,6 @@
 import { Check, Download, MoreHorizontal, Pencil, Pin, Plus, Quote, RefreshCw, Save, Shuffle, Trash2, Upload, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
-import { DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeSearchField, NativeTextArea, NativeTextField } from '../ui/native'
+import { BufferedSearchField, DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeTextArea, NativeTextField } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import '../styles/apple-quote-manager-enhancements.css'
 import {
@@ -402,10 +402,10 @@ export function QuoteManagerDialog({
               </details>
 
               <div className="list-tools quote-list-tools">
-                <NativeSearchField
+                <BufferedSearchField
                   fieldClassName="search-box"
                   value={quoteSearchTerm}
-                  onChange={(event) => onSearchTermChange(event.target.value)}
+                  onValueChange={onSearchTermChange}
                   placeholder="搜索语录"
                 />
                 <NativeMenu

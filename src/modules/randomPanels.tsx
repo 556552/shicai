@@ -1,5 +1,5 @@
 import { BarChart3, Download, RotateCcw, Save, Trash2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { memo, useState, type ReactNode } from 'react'
 import type { ExtendedOutputFormat } from '../random'
 import { normalizeRandomWeight, type RandomExcludeScope, type RandomFairnessMode, type RandomWeightMode } from '../randomEngine'
 import {
@@ -14,6 +14,7 @@ import {
 } from './appSupport'
 import type { GenerationPreset } from './generationSource'
 import {
+  BufferedTextField,
   NativeButton,
   NativeMenu,
   NativeSegmentedControl,
@@ -205,7 +206,7 @@ export type GenerationPresetPanelProps = {
   management?: boolean
 }
 
-export function GenerationPresetPanel({
+function GenerationPresetPanelInner({
   presets,
   selectedPresetId,
   selectedPreset,
@@ -243,10 +244,9 @@ export function GenerationPresetPanel({
         <>
           <label>
             <span>预设名称</span>
-            <NativeTextField
+            <BufferedTextField
               value={presetName}
-              onChange={
-                (event) => onPresetNameChange(event.target.value)}
+              onValueChange={onPresetNameChange}
               placeholder="例如：常用 100 条"
             />
           </label>
@@ -270,6 +270,8 @@ export function GenerationPresetPanel({
   )
 }
 
+export const GenerationPresetPanel = memo(GenerationPresetPanelInner)
+
 export type GenerationBasicsPanelProps = {
   generationCount: number
   outputFormat: ExtendedOutputFormat
@@ -279,7 +281,7 @@ export type GenerationBasicsPanelProps = {
   onOutputTemplateChange: (value: string) => void
 }
 
-export function GenerationBasicsPanel({
+function GenerationBasicsPanelInner({
   generationCount,
   outputFormat,
   outputTemplate,
@@ -292,14 +294,13 @@ export function GenerationBasicsPanel({
       <div className="form-grid">
         <label>
           <span>生成数量</span>
-          <NativeTextField
+          <BufferedTextField
             data-testid="generation-count"
             type="number"
             min={1}
             max={MAX_GENERATION_COUNT}
             value={generationCount}
-            onChange={
-              (event) => onGenerationCountChange(Number(event.target.value))}
+            onValueChange={(value) => onGenerationCountChange(Number(value))}
           />
         </label>
         <label>
@@ -322,10 +323,9 @@ export function GenerationBasicsPanel({
       {outputFormat === 'template' ? (
         <label className="template-box">
           <span>输出模板</span>
-          <NativeTextField
+          <BufferedTextField
             value={outputTemplate}
-            onChange={
-              (event) => onOutputTemplateChange(event.target.value)}
+            onValueChange={onOutputTemplateChange}
             placeholder="{序号}. {内容}"
           />
         </label>
@@ -333,6 +333,8 @@ export function GenerationBasicsPanel({
     </>
   )
 }
+
+export const GenerationBasicsPanel = memo(GenerationBasicsPanelInner)
 
 export type RandomRulePanelProps = {
   randomSeed: string
@@ -374,7 +376,7 @@ export type RandomRulePanelProps = {
   onRandomMaxBoostChange: (value: number) => void
 }
 
-export function RandomRulePanel({
+function RandomRulePanelInner({
   randomSeed,
   randomWeightMode,
   useMixedGroups,
@@ -417,11 +419,10 @@ export function RandomRulePanel({
     <div className="rule-panel">
       <label>
         <span>固定随机种子</span>
-        <NativeTextField
+        <BufferedTextField
           data-testid="generation-fixed-seed"
           value={randomSeed}
-          onChange={
-            (event) => onRandomSeedChange(event.target.value)}
+          onValueChange={onRandomSeedChange}
           placeholder="留空则每次随机"
         />
       </label>
@@ -514,65 +515,60 @@ export function RandomRulePanel({
       </label>
       <label>
         <span>自定义字段过滤</span>
-        <NativeTextField value={randomCustomFieldFilterText} onChange={(event) => onRandomCustomFieldFilterTextChange(event.target.value)} placeholder="难度=困难, 耗时<=30" />
+        <BufferedTextField value={randomCustomFieldFilterText} onValueChange={onRandomCustomFieldFilterTextChange} placeholder="难度=困难, 耗时<=30" />
       </label>
       <label>
         <span>标签配额</span>
-        <NativeTextField
+        <BufferedTextField
           value={randomTagQuotaText}
-          onChange={
-            (event) => onRandomTagQuotaTextChange(event.target.value)}
+          onValueChange={onRandomTagQuotaTextChange}
           placeholder="重点=2, 示例=1"
         />
       </label>
       <label>
         <span>类型配额</span>
-        <NativeTextField
+        <BufferedTextField
           value={randomTypeQuotaText}
-          onChange={
-            (event) => onRandomTypeQuotaTextChange(event.target.value)}
+          onValueChange={onRandomTypeQuotaTextChange}
           placeholder="text=3, image=1"
         />
       </label>
       <label>
         <span>自定义字段配额</span>
-        <NativeTextField value={randomCustomFieldQuotaText} onChange={(event) => onRandomCustomFieldQuotaTextChange(event.target.value)} placeholder="难度=困难:2" />
+        <BufferedTextField value={randomCustomFieldQuotaText} onValueChange={onRandomCustomFieldQuotaTextChange} placeholder="难度=困难:2" />
       </label>
       <label>
         <span>最近 N 次排除</span>
-        <NativeTextField
+        <BufferedTextField
           type="number"
           min={0}
           max={50}
           value={recentHistoryExcludeCount}
-          onChange={
-            (event) => onRecentHistoryExcludeCountChange(Number(event.target.value))}
+          onValueChange={(value) => onRecentHistoryExcludeCountChange(Number(value))}
         />
       </label>
       {randomFairnessMode === 'cooldown' || randomFairnessMode === 'decay' || randomFairnessMode === 'balanced' ? (
         <label>
           <span>冷却轮数</span>
-          <NativeTextField
+          <BufferedTextField
             type="number"
             min={0}
             max={50}
             value={randomCooldownRounds}
-            onChange={
-              (event) => onRandomCooldownRoundsChange(Number(event.target.value))}
+            onValueChange={(value) => onRandomCooldownRoundsChange(Number(value))}
           />
         </label>
       ) : null}
       {randomFairnessMode === 'decay' || randomFairnessMode === 'balanced' ? (
         <label>
           <span>近期降权</span>
-          <NativeTextField
+          <BufferedTextField
             type="number"
             min={0}
             max={0.95}
             step={0.05}
             value={randomRecentPenalty}
-            onChange={
-              (event) => onRandomRecentPenaltyChange(Number(event.target.value))}
+            onValueChange={(value) => onRandomRecentPenaltyChange(Number(value))}
           />
         </label>
       ) : null}
@@ -580,37 +576,34 @@ export function RandomRulePanel({
         <>
           <label>
             <span>保底轮数</span>
-            <NativeTextField
+            <BufferedTextField
               type="number"
               min={1}
               max={200}
               value={randomPityAfterMisses}
-              onChange={
-                (event) => onRandomPityAfterMissesChange(Number(event.target.value))}
+              onValueChange={(value) => onRandomPityAfterMissesChange(Number(value))}
             />
           </label>
           <label>
             <span>未中提升</span>
-            <NativeTextField
+            <BufferedTextField
               type="number"
               min={0}
               max={10}
               step={0.1}
               value={randomLongMissedBoost}
-              onChange={
-                (event) => onRandomLongMissedBoostChange(Number(event.target.value))}
+              onValueChange={(value) => onRandomLongMissedBoostChange(Number(value))}
             />
           </label>
           <label>
             <span>提升上限</span>
-            <NativeTextField
+            <BufferedTextField
               type="number"
               min={1}
               max={20}
               step={0.5}
               value={randomMaxBoost}
-              onChange={
-                (event) => onRandomMaxBoostChange(Number(event.target.value))}
+              onValueChange={(value) => onRandomMaxBoostChange(Number(value))}
             />
           </label>
         </>
@@ -619,6 +612,8 @@ export function RandomRulePanel({
     </div>
   )
 }
+
+export const RandomRulePanel = memo(RandomRulePanelInner)
 
 export type RandomStatsPanelProps = {
   rows: RandomStatsRow[]
@@ -630,7 +625,7 @@ export type RandomStatsPanelProps = {
   onExport: () => void | Promise<void>
 }
 
-export function RandomStatsPanel({
+function RandomStatsPanelInner({
   rows,
   loading,
   disabled,
@@ -694,6 +689,8 @@ export function RandomStatsPanel({
   )
 }
 
+export const RandomStatsPanel = memo(RandomStatsPanelInner)
+
 export type RandomPoolStatusPanelProps = {
   availableCount: number
   uniqueCount: number
@@ -702,7 +699,7 @@ export type RandomPoolStatusPanelProps = {
   errors: string[]
 }
 
-export function RandomPoolStatusPanel({
+function RandomPoolStatusPanelInner({
   availableCount,
   uniqueCount,
   quotaSummary,
@@ -729,6 +726,8 @@ export function RandomPoolStatusPanel({
   )
 }
 
+export const RandomPoolStatusPanel = memo(RandomPoolStatusPanelInner)
+
 export type RandomSimulationPanelProps = {
   rows: RandomSimulationRow[]
   running: boolean
@@ -736,7 +735,7 @@ export type RandomSimulationPanelProps = {
   onRun: (iterations: number) => void | Promise<void>
 }
 
-export function RandomSimulationPanel({
+function RandomSimulationPanelInner({
   rows,
   running,
   disabled,
@@ -788,6 +787,8 @@ export function RandomSimulationPanel({
   )
 }
 
+export const RandomSimulationPanel = memo(RandomSimulationPanelInner)
+
 export type RandomFairnessAnalysisPanelProps = {
   groupRatios: Record<number, number>
   pityAfterMisses: number
@@ -796,7 +797,7 @@ export type RandomFairnessAnalysisPanelProps = {
   weightMode: RandomWeightMode
 }
 
-export function RandomFairnessAnalysisPanel({
+function RandomFairnessAnalysisPanelInner({
   groupRatios,
   pityAfterMisses,
   rows,
@@ -927,6 +928,8 @@ export function RandomFairnessAnalysisPanel({
   )
 }
 
+export const RandomFairnessAnalysisPanel = memo(RandomFairnessAnalysisPanelInner)
+
 export type MixedGroupsPanelProps = {
   groups: MaterialGroup[]
   useMixedGroups: boolean
@@ -939,7 +942,7 @@ export type MixedGroupsPanelProps = {
   onGroupQuotaChange: (groupId: number, count: number) => void
 }
 
-export function MixedGroupsPanel({
+function MixedGroupsPanelInner({
   groups,
   useMixedGroups,
   selectedMixedGroupIds,
@@ -976,22 +979,20 @@ export function MixedGroupsPanel({
                 />
                 {group.name}
               </span>
-              <NativeTextField
+              <BufferedTextField
                 type="number"
                 min={0}
                 step={0.1}
                 value={groupRatios[group.id] ?? 1}
-                onChange={
-                  (event) => onGroupRatioChange(group.id, Number(event.target.value))}
+                onValueChange={(value) => onGroupRatioChange(group.id, Number(value))}
               />
-              <NativeTextField
+              <BufferedTextField
                 type="number"
                 min={0}
                 step={1}
                 value={groupQuotas[group.id] ?? 0}
                 title="素材库配额"
-                onChange={
-                  (event) => onGroupQuotaChange(group.id, Number(event.target.value))}
+                onValueChange={(value) => onGroupQuotaChange(group.id, Number(value))}
               />
             </label>
           ))}
@@ -1001,6 +1002,8 @@ export function MixedGroupsPanel({
   )
 }
 
+export const MixedGroupsPanel = memo(MixedGroupsPanelInner)
+
 export type GenerationOptionsPanelProps = {
   allowRepeat: boolean
   includeIndex: boolean
@@ -1008,7 +1011,7 @@ export type GenerationOptionsPanelProps = {
   onIncludeIndexChange: (value: boolean) => void
 }
 
-export function GenerationOptionsPanel({
+function GenerationOptionsPanelInner({
   allowRepeat,
   includeIndex,
   onAllowRepeatChange,
@@ -1037,3 +1040,5 @@ export function GenerationOptionsPanel({
     </div>
   )
 }
+
+export const GenerationOptionsPanel = memo(GenerationOptionsPanelInner)

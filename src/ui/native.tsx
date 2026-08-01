@@ -10,6 +10,8 @@ export {
 export { CategoryOutline, type CategoryOutlineProps } from './CategoryOutline'
 export type { CategoryOutlineNode } from './categoryOutlineModel'
 export { NativeButton, type NativeButtonProps, type NativeButtonVariant } from './NativeButton'
+export { BufferedSearchField, type BufferedSearchFieldProps } from './BufferedSearchField'
+export { BufferedTextField, type BufferedTextFieldProps } from './BufferedTextField'
 export { NativeCheckbox, type NativeCheckboxProps } from './NativeCheckbox'
 export { DialogPortal, type DialogPortalProps } from './DialogPortal'
 export { NativeDialog, type NativeDialogProps } from './NativeDialog'

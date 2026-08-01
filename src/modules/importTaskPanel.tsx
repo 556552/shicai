@@ -9,10 +9,10 @@ import {
   type ImportTaskSession,
 } from './appSupport'
 import {
+  BufferedSearchField,
   NativeButton,
   NativeEmptyState,
   NativeMenu,
-  NativeSearchField
 } from '../ui/native'
 
 export type ImportTaskPanelProps = {
@@ -63,11 +63,10 @@ export function ImportTaskPanel({
       <div className="import-task-panel-head">
         <strong>导入任务</strong>
         <small>活动 {runningCount} · 最近 {recentCount}</small>
-        <NativeSearchField
+        <BufferedSearchField
           fieldClassName="search-box compact-search"
           value={searchTerm}
-          onChange={
-            (event) => onSearchTermChange(event.target.value)}
+          onValueChange={onSearchTermChange}
           placeholder="搜索任务、来源、页码"
           disabled={busy}
         />

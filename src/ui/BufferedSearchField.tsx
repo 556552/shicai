@@ -1,0 +1,52 @@
+import {
+  forwardRef,
+  type FocusEvent,
+  type KeyboardEvent,
+} from 'react'
+import { NativeSearchField, type NativeSearchFieldProps } from './NativeSearchField'
+import { useBufferedInputValue } from './useBufferedInputValue'
+
+export type BufferedSearchFieldProps = Omit<
+  NativeSearchFieldProps,
+  'onBlur' | 'onChange' | 'onCompositionEnd' | 'onCompositionStart' | 'onValueChange' | 'value'
+> & {
+  commitDelayMs?: number
+  onBlur?: (event: FocusEvent<HTMLInputElement>) => void
+  onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
+  onValueChange: (value: string) => void
+  value: string
+}
+
+/**
+ * 搜索草稿在输入组件内即时更新，停顿或失焦后才提交到上层。
+ * 这样中文输入法组合过程和连续敲字不会逐键触发 App 级数据筛选与整树渲染。
+ */
+export const BufferedSearchField = forwardRef<HTMLInputElement, BufferedSearchFieldProps>(function BufferedSearchField({
+  commitDelayMs = 180,
+  onBlur,
+  onKeyDown,
+  onValueChange,
+  value,
+  ...props
+}, ref) {
+  const buffered = useBufferedInputValue({ commitDelayMs, onCommit: onValueChange, value })
+
+  return (
+    <NativeSearchField
+      {...props}
+      ref={ref}
+      value={buffered.draft}
+      onValueChange={buffered.update}
+      onBlur={(event) => {
+        buffered.commit()
+        onBlur?.(event)
+      }}
+      onCompositionStart={buffered.startComposition}
+      onCompositionEnd={(event) => buffered.finishComposition(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') buffered.commit()
+        onKeyDown?.(event)
+      }}
+    />
+  )
+})

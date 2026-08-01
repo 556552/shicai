@@ -3,6 +3,8 @@ import appSource from './App.tsx?raw'
 import commandPaletteDialogSource from './modules/commandPaletteDialog.tsx?raw'
 import generatorEmptyGuideSource from './modules/generatorEmptyGuide.tsx?raw'
 import generatorInspectorSource from './modules/generatorInspector.tsx?raw'
+import historyPanelSource from './modules/historyPanel.tsx?raw'
+import importTaskPanelSource from './modules/importTaskPanel.tsx?raw'
 import importTasksSheetSource from './modules/importTasksSheet.tsx?raw'
 import materialWorkspaceSource from './modules/materialLibraryWorkspace.tsx?raw'
 import materialListRowSource from './modules/materialListRow.tsx?raw'
@@ -13,6 +15,8 @@ import quoteSpotlightSource from './modules/QuoteSpotlight.tsx?raw'
 import systemSettingsSource from './modules/systemSettingsDialog.tsx?raw'
 import workspaceShellSource from './modules/workspaceShell.tsx?raw'
 import workspaceTopbarSource from './modules/workspaceTopbar.tsx?raw'
+import bufferedSearchSource from './ui/BufferedSearchField.tsx?raw'
+import bufferedInputSource from './ui/useBufferedInputValue.ts?raw'
 import resultViewSource from './resultView.tsx?raw'
 import {
   DEFAULT_WORKSPACE_MODULE_ORDER,
@@ -52,6 +56,16 @@ describe('core experience contract', () => {
     expect(workspaceShellSource).toContain('onOpenGlobalSearchResult(item)')
   })
 
+  it('buffers App-owned search terms across high-frequency workspaces', () => {
+    expect(bufferedInputSource).toContain('composingRef.current')
+    expect(bufferedInputSource).toContain('window.setTimeout(() => commit(nextValue)')
+    expect(bufferedSearchSource).toContain('useBufferedInputValue')
+    for (const source of [workspaceShellSource, materialPanelsSource, historyPanelSource, quoteManagerDialogSource, importTaskPanelSource]) {
+      expect(source).toContain('<BufferedSearchField')
+    }
+    expect(randomPanelsSource.match(/<BufferedTextField/g)?.length).toBeGreaterThanOrEqual(12)
+  })
+
   it('keeps generation and system settings progressively disclosed', () => {
     expect(randomPanelsSource).toContain('data-settings-level={level}')
     expect(randomPanelsSource).toContain("{ value: 'basic', label: '基础' }")
@@ -62,6 +76,7 @@ describe('core experience contract', () => {
     expect(systemSettingsSource).toContain("settingsLevel === 'basic'")
     expect(systemSettingsSource).toContain("settingsLevel === 'personalization'")
     expect(systemSettingsSource).toContain("settingsLevel === 'advanced'")
+    expect(randomPanelsSource.match(/memo\([A-Z][A-Za-z]+PanelInner\)/g)).toHaveLength(9)
   })
 
   it('keeps low-frequency management views outside the startup component', () => {

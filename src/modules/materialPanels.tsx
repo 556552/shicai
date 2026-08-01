@@ -10,11 +10,11 @@ import type {
 } from './appSupport'
 import {
   DialogPortal,
+  BufferedSearchField,
   LibrarySidebar,
   NativeButton,
   NativeMenu,
   NativePopover,
-  NativeSearchField,
   NativeSelectField,
   NativeTextField,
   type NativeSelectOption
@@ -309,11 +309,10 @@ export function MaterialToolsPanel({
   return (
     <>
       <div className="list-tools">
-        <NativeSearchField
+        <BufferedSearchField
           fieldClassName="search-box"
           value={searchTerm}
-          onChange={
-            (event) => onSearchTermChange(event.target.value)}
+          onValueChange={onSearchTermChange}
           placeholder="搜索素材"
         />
         <span className="material-tools-anchor" onBlur={(event) => {

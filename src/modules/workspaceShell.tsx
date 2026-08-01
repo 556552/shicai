@@ -1,6 +1,6 @@
 import { ArrowRight, ChevronRight, Command, History, Layers, Quote, Save, Settings, Tags, Upload, X } from 'lucide-react'
 import { useState, type Ref } from 'react'
-import { NativeButton, NativeSearchField } from '../ui/native'
+import { BufferedSearchField, NativeButton } from '../ui/native'
 import type { GlobalSearchKind, GlobalSearchResponse, GlobalSearchResult, SavedGlobalSearch } from './globalSearchTypes'
 import type { RecentOpenEntry } from './userExperience'
 import { WorkspaceIcon, type WorkspaceIconSize } from './workspaceIdentity'
@@ -108,11 +108,11 @@ export function WorkspaceNavigation({
     <nav className="workspace-module-nav" aria-label="工作区模块">
       <div className="global-search-panel" aria-label="全局搜索">
         <div className="global-search-field-row">
-          <NativeSearchField
+          <BufferedSearchField
             aria-label="全局搜索"
             ref={globalSearchInputRef}
             value={globalSearchQuery}
-            onChange={(event) => onGlobalSearchQueryChange(event.target.value)}
+            onValueChange={onGlobalSearchQueryChange}
             placeholder="搜索素材、历史、标签"
           />
           <NativeButton
