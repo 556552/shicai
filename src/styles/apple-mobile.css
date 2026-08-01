@@ -177,6 +177,11 @@
     overflow: visible;
   }
 
+  /* 搜索视图由侧栏承载；收起语录行可保证搜索框始终位于吸顶栏下方。 */
+  .ambient-workbench.mobile-view-groups .topbar .quote-widget {
+    display: none;
+  }
+
   .topbar .quote-widget-icon {
     display: none;
   }
@@ -561,22 +566,33 @@
   }
 
   .ambient-workbench.mobile-view-history .workspace {
-    grid-template-rows: clamp(560px, 75dvh, 680px) max-content;
+    grid-template-rows: max-content max-content;
   }
 
   .ambient-workbench.mobile-view-history .content-pane,
   .ambient-workbench.mobile-view-history .history-page {
-    height: 100%;
+    height: auto;
     min-height: 0;
-    overflow: hidden;
+    overflow: visible;
   }
 
   .ambient-workbench.mobile-view-history .history-list {
-    flex: 1 1 auto;
     min-height: 0;
-    overflow: auto;
+  }
+
+  .ambient-workbench.mobile-view-history .history-list:not(.virtualized) {
+    overflow: visible;
+  }
+
+  .ambient-workbench.mobile-view-history .history-list.virtualized {
+    height: min(68dvh, 640px);
+    overflow-y: auto;
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior-y: auto;
+  }
+
+  .ambient-workbench.mobile-view-history .history-row pre {
+    max-height: none;
+    overflow: visible;
   }
 
   .ambient-workbench.mobile-view-bazi .workspace {

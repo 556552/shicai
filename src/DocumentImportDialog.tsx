@@ -216,6 +216,7 @@ export function DocumentImportDialog({
   const [repositorySourceInput, setRepositorySourceInput] = useState('')
   const [repositoryRefInput, setRepositoryRefInput] = useState('HEAD')
   const [repositorySplitMode, setRepositorySplitMode] = useState<'symbol' | 'file'>('symbol')
+  const [advancedSourcesOpen, setAdvancedSourcesOpen] = useState(false)
   const [documentMetadata, setDocumentMetadata] = useState<DocumentSourceMetadata | null>(null)
   const [readingMode, setReadingMode] = useState(false)
   const [splitOptions, setSplitOptions] = useState<DocumentSplitOptions>(DEFAULT_DOCUMENT_SPLIT_OPTIONS)
@@ -2329,9 +2330,16 @@ export function DocumentImportDialog({
         onPageThumbClick={handlePdfPageThumbClick}
         onAddCurrentPage={(sourceId) => { void addSourceCurrentPageToCurrentGallery(sourceId) }}
         source={source}
+        sourceLabel={pdfSourceDisplayName(source)}
         viewScale={pdfViewScale}
       />
     )
+  }
+
+  function pdfSourceDisplayName(source: PdfSource) {
+    const sameNameSources = pdfSources.filter((entry) => entry.fileName === source.fileName)
+    if (sameNameSources.length < 2) return source.fileName
+    return `${source.fileName} · 来源 ${sameNameSources.findIndex((entry) => entry.id === source.id) + 1}`
   }
 
   return (
@@ -2391,44 +2399,60 @@ export function DocumentImportDialog({
             <NativeButton className="native-action-button" disabled={disabled || loading || !sourceUrlInput.trim()} leadingIcon={<Globe2 size={17} />} onClick={loadUrlDocument}>
               导入网址
             </NativeButton>
-            <NativeTextField
-              className="document-url-field"
-              value={repositorySourceInput}
-              onChange={(event) => setRepositorySourceInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-                event.preventDefault()
-                void loadCodeRepository()
-              }}
-              placeholder="https://github.com/org/repo.git"
-              aria-label="代码仓库地址"
-              disabled={disabled || loading}
-            />
-            <NativeTextField
-              value={repositoryRefInput}
-              onChange={(event) => setRepositoryRefInput(event.target.value)}
-              placeholder="HEAD / main / tag"
-              aria-label="Git 分支、标签或提交"
-              disabled={disabled || loading}
-            />
-            <NativeMenu
-              value={repositorySplitMode}
-              onChange={(event) => setRepositorySplitMode(event.target.value === 'file' ? 'file' : 'symbol')}
-              aria-label="代码仓库拆分方式"
-              disabled={disabled || loading}
+            <NativeButton
+              className={advancedSourcesOpen ? 'native-action-button active' : 'native-action-button'}
+              aria-expanded={advancedSourcesOpen}
+              leadingIcon={advancedSourcesOpen ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
+              onClick={() => setAdvancedSourcesOpen((current) => !current)}
             >
-              <option value="symbol">按函数 / 类</option>
-              <option value="file">按文件</option>
-            </NativeMenu>
-            <NativeButton className="native-action-button" disabled={disabled || loading || !repositorySourceInput.trim()} leadingIcon={<GitBranch size={17} />} onClick={() => void loadCodeRepository()}>
-              导入仓库
+              更多来源
             </NativeButton>
-            <NativeButton className="native-action-button" disabled={disabled || loading} leadingIcon={<ImagePlus size={17} />} onClick={appendPdfSourceFile}>
-              追加 PDF
-            </NativeButton>
-            <NativeButton className="native-action-button" disabled={disabled || loading || !textContent.trim()} leadingIcon={<ListPlus size={17} />} onClick={rebuildTextPreview}>
-              重新拆分
-            </NativeButton>
+            {advancedSourcesOpen ? (
+              <>
+                <NativeTextField
+                  className="document-url-field"
+                  value={repositorySourceInput}
+                  onChange={(event) => setRepositorySourceInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                    event.preventDefault()
+                    void loadCodeRepository()
+                  }}
+                  placeholder="https://github.com/org/repo.git"
+                  aria-label="代码仓库地址"
+                  disabled={disabled || loading}
+                />
+                <NativeTextField
+                  value={repositoryRefInput}
+                  onChange={(event) => setRepositoryRefInput(event.target.value)}
+                  placeholder="HEAD / main / tag"
+                  aria-label="Git 分支、标签或提交"
+                  disabled={disabled || loading}
+                />
+                <NativeMenu
+                  value={repositorySplitMode}
+                  onChange={(event) => setRepositorySplitMode(event.target.value === 'file' ? 'file' : 'symbol')}
+                  aria-label="代码仓库拆分方式"
+                  disabled={disabled || loading}
+                >
+                  <option value="symbol">按函数 / 类</option>
+                  <option value="file">按文件</option>
+                </NativeMenu>
+                <NativeButton className="native-action-button" disabled={disabled || loading || !repositorySourceInput.trim()} leadingIcon={<GitBranch size={17} />} onClick={() => void loadCodeRepository()}>
+                  导入仓库
+                </NativeButton>
+              </>
+            ) : null}
+            {pdfSources.length ? (
+              <NativeButton className="native-action-button" disabled={disabled || loading} leadingIcon={<ImagePlus size={17} />} onClick={appendPdfSourceFile}>
+                追加 PDF
+              </NativeButton>
+            ) : null}
+            {textContent.trim() ? (
+              <NativeButton className="native-action-button" disabled={disabled || loading} leadingIcon={<ListPlus size={17} />} onClick={rebuildTextPreview}>
+                重新拆分
+              </NativeButton>
+            ) : null}
           </div>
           <div className="document-toolbar-status" aria-live="polite">
             <span>{items.length} 块</span>
@@ -2770,7 +2794,7 @@ export function DocumentImportDialog({
                       dragStartRef.current = null
                       dragRectRef.current = null
                     }}>
-                      <strong>{source.fileName}</strong>
+                      <strong>{pdfSourceDisplayName(source)}</strong>
                       <span>{source.pageCount} 页 · 已渲染 {source.pages.length}</span>
                     </NativeButton>
                     <NativeButton className="native-icon-action compact danger" title="移除 PDF 来源" disabled={loading} onClick={
@@ -2791,7 +2815,7 @@ export function DocumentImportDialog({
                       {pdfSources.filter(
                         (source) => source.id !== primaryPdfSource?.id).map(
                         (source) => (
-                        <option key={source.id} value={source.id}>{source.fileName}</option>
+                        <option key={source.id} value={source.id}>{pdfSourceDisplayName(source)}</option>
                       ))}
                     </NativeMenu>
                   </label>
@@ -3041,13 +3065,22 @@ export function DocumentImportDialog({
             )}
           </section>
 
-          <aside className="document-import-inspector" aria-label="导入设置">
+          <aside className={items.length || pdfSources.length ? 'document-import-inspector' : 'document-import-inspector empty'} aria-label="导入设置">
             <div className="document-import-section-head">
               <div>
                 <strong>导入设置</strong>
                 <small>{isPdfImportMode ? 'PDF 图片保存、页码分发和输出预设' : '拆分、分发和输出预设'}</small>
               </div>
             </div>
+
+            {!items.length && pdfSources.length === 0 ? (
+              <NativeEmptyState
+                className="document-inspector-empty-state"
+                icon={<Upload size={22} />}
+                title="先选择导入来源"
+                description="读取文档、网页或仓库后，再显示与当前内容匹配的拆分、分发和输出设置。"
+              />
+            ) : null}
 
             {!isPdfImportMode ? (
               <section className="document-inspector-section">

@@ -11,6 +11,7 @@ import {
   Search,
   Settings,
   Sun,
+  X,
 } from 'lucide-react'
 import {
   type ComponentProps,
@@ -42,6 +43,7 @@ export type WorkspaceTopbarProps = {
   }
   inspectorTriggerRef: Ref<HTMLButtonElement>
   inspectorVisible: boolean
+  globalSearchOpen: boolean
   module: WorkspaceModule
   moreOpen: boolean
   onInstallPwa: () => void | Promise<unknown>
@@ -66,6 +68,7 @@ export function WorkspaceTopbar({
   feedback,
   inspectorTriggerRef,
   inspectorVisible,
+  globalSearchOpen,
   module,
   moreOpen,
   onInstallPwa,
@@ -122,8 +125,15 @@ export function WorkspaceTopbar({
         <QuoteSpotlight {...quoteSpotlight} />
       ) : null}
       <div className="topbar-actions" role="toolbar" aria-label="全局操作">
-        <NativeButton className="native-icon-action" data-topbar-primary-action title="全局搜索" aria-label="全局搜索" onClick={onOpenGlobalSearch}>
-          <Search size={18} />
+        <NativeButton
+          className={globalSearchOpen ? 'native-icon-action active' : 'native-icon-action'}
+          data-topbar-primary-action
+          title={globalSearchOpen ? '关闭全局搜索' : '全局搜索'}
+          aria-label={globalSearchOpen ? '关闭全局搜索' : '全局搜索'}
+          aria-pressed={globalSearchOpen}
+          onClick={onOpenGlobalSearch}
+        >
+          {globalSearchOpen ? <X size={18} /> : <Search size={18} />}
         </NativeButton>
         <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title="命令面板" aria-label="命令面板" onClick={onOpenCommandPalette}>
           <CommandIcon size={18} />

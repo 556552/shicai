@@ -108,9 +108,11 @@ export function estimateImportItems(items: DocumentPreviewItem[]) {
   const imageCount = items.reduce((sum, item) => sum + item.images.length, 0)
   const imageItemCount = items.filter((item) => item.images.length).length
   const textCount = items.length - imageItemCount
-  const estimatedRequestBytes = Math.round(imageBytes * 1.35)
+  const textBytes = new TextEncoder().encode(items.map((item) => `${item.title}\n${item.text}\n${item.sourceLabel}`).join('\n')).byteLength
+  // 图片会以 multipart/base64 等形式传输，文本则按 UTF-8 加上每条记录的少量结构开销估算。
+  const estimatedRequestBytes = Math.round(imageBytes * 1.35) + textBytes + items.length * 256
   const estimatedBatches = Math.max(1, Math.ceil(estimatedRequestBytes / (48 * 1024 * 1024)))
-  return { imageBytes, imageCount, imageItemCount, textCount, estimatedRequestBytes, estimatedBatches }
+  return { imageBytes, imageCount, imageItemCount, textBytes, textCount, estimatedRequestBytes, estimatedBatches }
 }
 
 export function duplicatePreviewKeys(items: DocumentPreviewItem[]) {

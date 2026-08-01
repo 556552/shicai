@@ -11,12 +11,12 @@ import { runUiAction } from '../ui/asyncAction'
 import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
 import { readableMarkdownTitle } from '../markdownUtils'
-import type { MaterialSectionRandomPanel } from './materialSectionRandomPanel'
 const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
 const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
+const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPanel').then((m) => ({ default: m.MaterialSectionRandomPanel })))
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
-type MaterialSectionRandomPanelProps = ComponentProps<typeof MaterialSectionRandomPanel>
+type MaterialSectionRandomPanelProps = ComponentProps<typeof import('./materialSectionRandomPanel').MaterialSectionRandomPanel>
 export type MaterialDetailMode = 'preview' | 'relations' | 'reading' | 'versions' | 'random'
 
 const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
@@ -62,6 +62,20 @@ const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
   title: '标题',
   url: '链接',
 }
+
+const MATERIAL_SOURCE_TECHNICAL_KEYS = new Set([
+  'chunkStableKey',
+  'contentSnapshot',
+  'filePath',
+  'importSessionId',
+  'repositoryCommit',
+  'repositoryRef',
+  'repositorySourceKind',
+  'sourceArtifact',
+  'sourceId',
+  'sourceSnapshotId',
+  'targetGroupId',
+])
 
 export type MaterialDetailDialogProps = {
   viewer: MaterialDetailViewer
@@ -135,6 +149,10 @@ export function MaterialDetailDialog({
   onRestoreVersion,
   restoreVersionDisabledReason,
   onToggleDiagnostics,
+  onCopyText,
+  onExportRandomFile,
+  onGenerateRandomServer,
+  onSaveRandomHistory,
   onCopyDisplay,
   onToggleExpanded,
   onOpenImage,
@@ -279,6 +297,17 @@ export function MaterialDetailDialog({
                   onRestoreVersion={onRestoreVersion}
                   restoreVersionDisabledReason={restoreVersionDisabledReason}
                 />
+              ) : mode === 'random' ? (
+                <MaterialSectionRandomPanel
+                  item={viewer.item}
+                  displayConfig={displayConfig}
+                  showDiagnostics={showDiagnostics}
+                  onCopyDisplay={onCopyDisplay}
+                  onCopyText={onCopyText}
+                  onExportFile={onExportRandomFile}
+                  onGenerateServer={onGenerateRandomServer}
+                  onSaveHistory={onSaveRandomHistory}
+                />
               ) : (
                 <div className="material-detail-preview-stack native-dialog-body native-inspector-section-body">
                   {payload ? (
@@ -332,6 +361,8 @@ function MaterialMetaPanel({
   onSaveNote,
 }: MaterialMetaPanelProps) {
   const details = materialSourceDetails(viewer.item)
+  const primaryDetails = details.filter((entry) => !MATERIAL_SOURCE_TECHNICAL_KEYS.has(entry.key))
+  const technicalDetails = details.filter((entry) => MATERIAL_SOURCE_TECHNICAL_KEYS.has(entry.key))
   const customFields = materialCustomFieldEntries(viewer.item, fieldSchema)
   const noteChanged = noteDraft !== (viewer.item.note ?? '')
 
@@ -367,22 +398,36 @@ function MaterialMetaPanel({
         </NativeTable>
       ) : null}
       {details.length ? (
-        <NativeTable className="material-source-details">
-          <tbody>
-            {details.map((entry) => (
-              <tr key={`${entry.key}:${entry.value}`}>
-                <th scope="row">{materialSourceDetailLabel(entry.key)}</th>
-                <td>{isSourceUrlDetail(entry.key, entry.value) ? (
-                  <a href={entry.value} target="_blank" rel="noreferrer">{entry.value}</a>
-                ) : entry.value}</td>
-              </tr>
-            ))}
-          </tbody>
-        </NativeTable>
+        <>
+          {primaryDetails.length ? <MaterialSourceDetailsTable details={primaryDetails} /> : null}
+          {technicalDetails.length ? (
+            <details className="material-source-technical-details">
+              <summary>技术详情 · {technicalDetails.length} 项</summary>
+              <MaterialSourceDetailsTable details={technicalDetails} />
+            </details>
+          ) : null}
+        </>
       ) : (
         <small className="material-source-empty">暂无导入来源元数据</small>
       )}
     </section>
+  )
+}
+
+function MaterialSourceDetailsTable({ details }: { details: ReturnType<typeof materialSourceDetails> }) {
+  return (
+    <NativeTable className="material-source-details">
+      <tbody>
+        {details.map((entry) => (
+          <tr key={`${entry.key}:${entry.value}`}>
+            <th scope="row">{materialSourceDetailLabel(entry.key)}</th>
+            <td>{isSourceUrlDetail(entry.key, entry.value) ? (
+              <a href={entry.value} target="_blank" rel="noreferrer">{entry.value}</a>
+            ) : entry.value}</td>
+          </tr>
+        ))}
+      </tbody>
+    </NativeTable>
   )
 }
 

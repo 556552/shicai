@@ -6,6 +6,7 @@ import {
   preloadWorkspaceModule,
   registeredMobileWorkspaceModules,
   type WorkspaceModule,
+  type WorkspaceModuleMetrics,
   workspaceRegistration,
 } from './workspaceRegistry'
 import { WorkspaceIcon } from './workspaceIdentity'
@@ -24,10 +25,12 @@ function mobileMoreTrigger() {
 
 export function MobileWorkspaceNavigation({
   mobileView,
+  metrics,
   onOpenSettings,
   onOpenWorkspace,
 }: {
   mobileView: MobileView
+  metrics: WorkspaceModuleMetrics
   onOpenSettings: () => void
   onOpenWorkspace: (module: WorkspaceModule) => void
 }) {
@@ -113,7 +116,7 @@ export function MobileWorkspaceNavigation({
                   <WorkspaceIcon module={module} size="page" />
                   <span>
                     <strong>{workspaceRegistration(module).label}</strong>
-                    <small>{workspaceRegistration(module).describe({})}</small>
+                    <small>{workspaceRegistration(module).describe(metrics)}</small>
                   </span>
                 </NativeButton>
               ))}

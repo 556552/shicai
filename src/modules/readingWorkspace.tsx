@@ -21,6 +21,7 @@ import {
   pauseReadingText,
   playReadingText,
   readingSpeechVoices,
+  recommendedReadingSpeechVoices,
   resumeReadingText,
   stopReadingText,
   useReadingTts,
@@ -61,6 +62,7 @@ export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelPro
   const [speechRate, setSpeechRate] = useState(tts.rate)
   const [voiceUri, setVoiceUri] = useState(tts.voiceUri)
   const [voices, setVoices] = useState(() => readingSpeechVoices())
+  const [showAllVoices, setShowAllVoices] = useState(false)
 
   const loadWorkspace = useCallback(async () => {
     try {
@@ -186,6 +188,15 @@ export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelPro
     () => annotatedTextSegments(item.value, workspace?.annotations ?? []),
     [item.value, workspace?.annotations],
   )
+  const recommendedVoices = useMemo(
+    () => recommendedReadingSpeechVoices(
+      voices,
+      document.documentElement.lang || navigator.language || 'zh-CN',
+      voiceUri,
+    ),
+    [voiceUri, voices],
+  )
+  const visibleVoices = showAllVoices ? voices : recommendedVoices
 
   function runAction(action: () => Promise<void>) {
     setWorking(true)
@@ -506,8 +517,13 @@ export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelPro
                   onChange={(event) => updateSpeechConfig(speechRate, event.target.value)}
                 >
                   <option value="">自动选择声音</option>
-                  {voices.map((voice) => <option value={voice.voiceURI} key={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}
+                  {visibleVoices.map((voice) => <option value={voice.voiceURI} key={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}
                 </NativeMenu>
+                {voices.length > recommendedVoices.length ? (
+                  <NativeButton className="native-action-button compact" type="button" aria-expanded={showAllVoices} onClick={() => setShowAllVoices((current) => !current)}>
+                    {showAllVoices ? '收起声音' : `全部 ${voices.length} 个声音`}
+                  </NativeButton>
+                ) : null}
               </div>
             </>
           ) : <small>当前系统或浏览器未提供语音合成功能。</small>}

@@ -364,7 +364,7 @@ export function MemorySettingsPanel({
         <label className="native-toggle">
           <NativeTextField
             type="checkbox"
-            checked={settings?.memoryAutoAddHistory ?? true}
+            checked={settings?.memoryAutoAddHistory ?? false}
             onChange={
               (event) => void onPersistSettings({ memoryAutoAddHistory: event.target.checked })}
           />

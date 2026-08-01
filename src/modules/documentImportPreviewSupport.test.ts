@@ -7,6 +7,7 @@ import {
 } from './documentImportCropGeometry'
 import {
   duplicatePreviewKeys,
+  estimateImportItems,
   gallerySourceMeta,
   matchesPreviewFilter,
   normalizePageRange,
@@ -69,6 +70,15 @@ describe('document import preview support', () => {
     expect(matchesPreviewFilter(first, 'duplicate', '标题', keys)).toBe(true)
     expect(matchesPreviewFilter(second, 'selected', '', keys)).toBe(false)
     expect(matchesPreviewFilter(first, 'all', '不存在', keys)).toBe(false)
+  })
+
+  it('includes UTF-8 text and request structure in import size estimates', () => {
+    const estimate = estimateImportItems([
+      previewItem({ title: '中文标题', text: '四个文本块不应显示为零字节' }),
+    ])
+
+    expect(estimate.textBytes).toBeGreaterThan(0)
+    expect(estimate.estimatedRequestBytes).toBeGreaterThan(estimate.textBytes)
   })
 
   it('renders configurable titles and resolves target groups by priority', () => {

@@ -1,4 +1,4 @@
-import { type HTMLAttributes, type ReactNode } from 'react'
+import { type HTMLAttributes, type ReactNode, type Ref } from 'react'
 import { SiteComplianceFooter } from '../modules/siteCompliance'
 import { nativeClassNames } from './nativeClassNames'
 
@@ -6,7 +6,9 @@ type AppShellProps = HTMLAttributes<HTMLElement>
 
 type AppToolbarProps = HTMLAttributes<HTMLElement>
 
-type WorkspaceProps = HTMLAttributes<HTMLElement>
+type WorkspaceProps = HTMLAttributes<HTMLElement> & {
+  ref?: Ref<HTMLElement>
+}
 
 type PaneProps = HTMLAttributes<HTMLElement>
 
@@ -40,9 +42,9 @@ export function AppToolbar({ children, className, ...props }: AppToolbarProps) {
   )
 }
 
-export function Workspace({ children, className, ...props }: WorkspaceProps) {
+export function Workspace({ children, className, ref, ...props }: WorkspaceProps) {
   return (
-    <section className={nativeClassNames('workspace app-workspace', className)} {...props}>
+    <section ref={ref} className={nativeClassNames('workspace app-workspace', className)} {...props}>
       {children}
     </section>
   )

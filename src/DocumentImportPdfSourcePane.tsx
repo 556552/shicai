@@ -39,6 +39,7 @@ type DocumentImportPdfSourcePaneProps = {
   onPageThumbClick: (event: ReactMouseEvent<HTMLButtonElement>) => void
   onAddCurrentPage: (sourceId: string) => void
   source: PdfSourcePaneSource
+  sourceLabel?: string
   viewScale: number
 }
 
@@ -56,6 +57,7 @@ export function DocumentImportPdfSourcePane({
   onPageThumbClick,
   onAddCurrentPage,
   source,
+  sourceLabel = source.fileName,
   viewScale,
 }: DocumentImportPdfSourcePaneProps) {
   const sourcePage = currentPageForPdfSource(source)
@@ -64,7 +66,7 @@ export function DocumentImportPdfSourcePane({
   const sourceZoomWidth = `${Math.round(viewScale * 100)}%`
   return (
     <div className={active ? 'pdf-source-pane active' : 'pdf-source-pane'} key={source.id}>
-      <div className="pdf-page-strip compact" aria-label={`${source.fileName} 页码缩略图`}>
+      <div className="pdf-page-strip compact" aria-label={`${sourceLabel} 页码缩略图`}>
         {sourcePageNumbers.map((pageNumber) => {
           const renderedPage = renderedPagesByNumber.get(pageNumber)
           const isActivePage = renderedPage?.id === sourcePage?.id
@@ -78,11 +80,11 @@ export function DocumentImportPdfSourcePane({
               disabled={loading && !renderedPage}
               key={`${source.id}-${pageNumber}`}
               onClick={onPageThumbClick}
-              title={`${source.fileName} 第 ${pageNumber} 页`}
+              title={`${sourceLabel} 第 ${pageNumber} 页`}
               type="button"
             >
               {renderedPage ? (
-                <img src={renderedPage.previewUrl} alt={`${source.fileName} 第 ${pageNumber} 页`} loading="lazy" />
+                <img src={renderedPage.previewUrl} alt={`${sourceLabel} 第 ${pageNumber} 页`} loading="lazy" />
               ) : (
                 <em className="pdf-page-thumb-placeholder">第 {pageNumber} 页</em>
               )}
@@ -95,15 +97,15 @@ export function DocumentImportPdfSourcePane({
       <div className="pdf-source-pane-actions">
         <div className="pdf-source-pane-current">
           <span>当前页</span>
-          <strong>{sourcePage ? `${source.fileName} · 第 ${sourcePage.pageNumber} 页` : `${source.fileName} · 未渲染`}</strong>
+          <strong>{sourcePage ? `${sourceLabel} · 第 ${sourcePage.pageNumber} 页` : `${sourceLabel} · 未渲染`}</strong>
         </div>
         <NativeButton
-          aria-label={sourcePage ? `加入 ${source.fileName} 第 ${sourcePage.pageNumber} 页到当前素材` : `请先渲染 ${source.fileName} 当前页`}
+          aria-label={sourcePage ? `加入 ${sourceLabel} 第 ${sourcePage.pageNumber} 页到当前素材` : `请先渲染 ${sourceLabel} 当前页`}
           className="native-action-button"
           disabled={loading || !sourcePage}
           leadingIcon={<ImagePlus size={16} />}
           onClick={() => onAddCurrentPage(source.id)}
-          title={sourcePage ? `将 ${source.fileName} 第 ${sourcePage.pageNumber} 页整页加入当前素材` : `请先渲染 ${source.fileName} 当前页`}
+          title={sourcePage ? `将 ${sourceLabel} 第 ${sourcePage.pageNumber} 页整页加入当前素材` : `请先渲染 ${sourceLabel} 当前页`}
         >
           当前页加入当前素材
         </NativeButton>

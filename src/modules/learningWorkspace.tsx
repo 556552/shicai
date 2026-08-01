@@ -21,6 +21,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   NativeButton,
   NativeEmptyState,
+  NativeMenu,
   NativeSegmentedControl,
   NativeSelectField,
   NativeTextArea,
@@ -309,6 +310,7 @@ export function LearningWorkspace({
   const [customTemplates, setCustomTemplates] = useState<ConfigTemplate[]>([])
   const [methodEditor, setMethodEditor] = useState<{ template: ConfigTemplate | null } | null>(null)
   const [methodQuery, setMethodQuery] = useState('')
+  const [methodPickerQuery, setMethodPickerQuery] = useState('')
   const [expandedMethodCategories, setExpandedMethodCategories] = useState<Set<string>>(() => new Set())
   const [pendingDeleteTemplateId, setPendingDeleteTemplateId] = useState<number | null>(null)
   const [source, setSource] = useState<LearningStartSource>({
@@ -346,6 +348,16 @@ export function LearningWorkspace({
     () => [recommendedMethod, ...availableMethods.filter((method) => method.id !== recommendedMethod.id)].slice(0, 6),
     [availableMethods, recommendedMethod],
   )
+  const methodPickerGroups = useMemo(() => {
+    const query = methodPickerQuery.trim().toLocaleLowerCase()
+    return Object.entries(LEARNING_METHOD_CATEGORY_LABELS).map(([category, label]) => ({
+      category,
+      label,
+      methods: availableMethods.filter((method) => method.category === category && method.id !== selectedMethod.id && method.id !== recommendedMethod.id && (!query
+        || `${method.name} ${method.summary} ${method.suitableFor}`.toLocaleLowerCase().includes(query))),
+    })).filter((group) => group.methods.length)
+  }, [availableMethods, methodPickerQuery, recommendedMethod.id, selectedMethod.id])
+  const methodPickerMatchCount = methodPickerGroups.reduce((sum, group) => sum + group.methods.length, 0)
 
   useEffect(() => {
     let active = true
@@ -393,9 +405,18 @@ export function LearningWorkspace({
   }) {
     return runAction(async () => {
       const result = await templateBackend.saveConfigTemplate('learning', input.name, input.description || null, input.config, null)
-      setCustomTemplates(result.templates.filter((template) => template.templateType === 'learning'))
+      const learningTemplates = result.templates.filter((template) => template.templateType === 'learning')
+      const savedTemplate = [...learningTemplates].reverse().find((template) => template.name === input.name)
+      const savedMethod = savedTemplate ? learningMethodFromTemplate(savedTemplate) : null
+      setCustomTemplates(learningTemplates)
       setMethodEditor(null)
-      setMessage('自定义学习方法已保存')
+      setMethodQuery(input.name)
+      if (savedMethod) {
+        setSelectedMethodId(savedMethod.id)
+        setExpandedMethodCategories((current) => new Set(current).add(savedMethod.category))
+      }
+      setTab('methods')
+      setMessage('自定义学习方法已保存并定位')
     })
   }
 
@@ -650,12 +671,36 @@ export function LearningWorkspace({
                 />
               </label>
               <div className="learning-builder-grid">
-                <NativeSelectField<string>
-                  label="学习方法"
-                  value={selectedMethod.id}
-                  onChange={(value) => chooseMethod(availableMethods.find((method) => method.id === value) ?? learningMethodById(value))}
-                  options={availableMethods.map((method) => ({ value: method.id, label: method.name }))}
-                />
+                <label className="learning-method-picker">
+                  <span>学习方法</span>
+                  <NativeTextField
+                    aria-label="筛选学习方法"
+                    leadingIcon={<Search size={15} />}
+                    value={methodPickerQuery}
+                    onChange={(event) => setMethodPickerQuery(event.target.value)}
+                    placeholder="搜索名称、用途或场景"
+                  />
+                  <NativeMenu
+                    aria-label="选择学习方法"
+                    value={selectedMethod.id}
+                    onChange={(event) => {
+                      const method = availableMethods.find((item) => item.id === event.target.value) ?? learningMethodById(event.target.value)
+                      chooseMethod(method)
+                      setMethodPickerQuery('')
+                    }}
+                  >
+                    <optgroup label="当前与推荐">
+                      <option value={selectedMethod.id}>当前：{selectedMethod.name}</option>
+                      {recommendedMethod.id !== selectedMethod.id ? <option value={recommendedMethod.id}>推荐：{recommendedMethod.name}</option> : null}
+                    </optgroup>
+                    {methodPickerGroups.map((group) => (
+                      <optgroup label={group.label} key={group.category}>
+                        {group.methods.map((method) => <option value={method.id} key={method.id}>{method.name}</option>)}
+                      </optgroup>
+                    ))}
+                  </NativeMenu>
+                  <small>{methodPickerQuery.trim() ? `匹配 ${methodPickerMatchCount} 种方法` : `${availableMethods.length} 种方法，按分类浏览`}</small>
+                </label>
                 <NativeSelectField<LearningGoal>
                   label="学习目标"
                   value={goal}

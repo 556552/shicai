@@ -1,5 +1,5 @@
-import { BookmarkPlus, Copy, Download, KeyRound, Save, Send, Terminal, Upload, Webhook } from 'lucide-react'
-import { useMemo } from 'react'
+import { BookmarkPlus, Copy, Download, Eye, EyeOff, KeyRound, Save, Send, Terminal, Upload, Webhook } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { NativeButton, NativeSwitch, NativeTextArea, NativeTextField } from '../ui/native'
 import { bookmarkletCode, cliExamples, normalizeOpenCapabilitySettings } from './openCapabilities'
 import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from './openCapabilitiesTypes'
@@ -45,11 +45,14 @@ export function OpenCapabilitiesPanel({
   onSettingsChange,
   onTestWebhook,
 }: OpenCapabilitiesPanelProps) {
+  const [secretsVisible, setSecretsVisible] = useState(false)
   const normalized = normalizeOpenCapabilitySettings(settings)
   const apiBase = browserAddress || 'http://127.0.0.1:4174'
-  const tokenLabel = apiToken || '<API_TOKEN>'
+  const tokenLabel = secretsVisible ? apiToken || '<API_TOKEN>' : maskedSecret(apiToken, '<API_TOKEN>')
   const cliText = useMemo(() => cliExamples(apiBase, apiToken), [apiBase, apiToken])
+  const visibleCliText = useMemo(() => cliExamples(apiBase, secretsVisible ? apiToken : '<API_TOKEN>'), [apiBase, apiToken, secretsVisible])
   const bookmarklet = useMemo(() => bookmarkletCode(apiBase, bookmarkToken || '<BOOKMARK_TOKEN>'), [apiBase, bookmarkToken])
+  const visibleBookmarklet = useMemo(() => bookmarkletCode(apiBase, secretsVisible ? bookmarkToken : '<BOOKMARK_TOKEN>'), [apiBase, bookmarkToken, secretsVisible])
   const tokenReady = browserMode && statusOk && Boolean(apiToken)
   const bookmarkReady = browserMode && statusOk && Boolean(bookmarkToken)
   const serverReady = browserMode && statusOk
@@ -80,6 +83,16 @@ export function OpenCapabilitiesPanel({
           </div>
           <div className="open-capability-token">
             <NativeTextField value={tokenLabel} readOnly />
+            <NativeButton
+              className="native-icon-action"
+              type="button"
+              title={secretsVisible ? '隐藏令牌' : '显示令牌'}
+              aria-label={secretsVisible ? '隐藏令牌' : '显示令牌'}
+              aria-pressed={secretsVisible}
+              onClick={() => setSecretsVisible((current) => !current)}
+            >
+              {secretsVisible ? <EyeOff size={16} /> : <Eye size={16} />}
+            </NativeButton>
             <NativeButton className="native-action-button" type="button" onClick={onIssueApiToken} disabled={!serverReady || busy}>
               <KeyRound size={16} />
               <span>签发</span>
@@ -116,6 +129,7 @@ export function OpenCapabilitiesPanel({
             <label>
               <span>签名密钥</span>
               <NativeTextField
+                type="password"
                 disabled={!serverReady || busy}
                 placeholder={normalized.webhook.secretConfigured ? '已设置，输入新密钥可替换' : '可选，使用 HMAC SHA-256'}
                 value={normalized.webhook.secret}
@@ -156,7 +170,7 @@ export function OpenCapabilitiesPanel({
             <span>复制</span>
           </NativeButton>
         </div>
-        <NativeTextArea value={cliText} readOnly rows={5} />
+        <NativeTextArea value={visibleCliText} readOnly rows={5} />
       </div>
 
       <div className="open-capability-block">
@@ -168,7 +182,7 @@ export function OpenCapabilitiesPanel({
             <span>复制</span>
           </NativeButton>
         </div>
-        <NativeTextArea value={bookmarklet} readOnly rows={3} />
+        <NativeTextArea value={visibleBookmarklet} readOnly rows={3} />
       </div>
 
       <div className="open-capability-block">
@@ -195,4 +209,9 @@ export function OpenCapabilitiesPanel({
       </div>
     </section>
   )
+}
+
+function maskedSecret(value: string, fallback: string) {
+  if (!value) return fallback
+  return `••••••••${value.slice(-4)}`
 }

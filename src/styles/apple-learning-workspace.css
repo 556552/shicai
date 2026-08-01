@@ -183,6 +183,18 @@
   gap: 12px;
 }
 
+.learning-method-picker {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-subheadline);
+}
+
+.learning-method-picker > small {
+  color: var(--apple-text-tertiary);
+}
+
 .learning-duration {
   display: grid;
   gap: 8px;

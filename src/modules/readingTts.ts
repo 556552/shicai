@@ -40,6 +40,28 @@ export function readingSpeechVoices() {
   return window.speechSynthesis.getVoices()
 }
 
+export function recommendedReadingSpeechVoices(
+  voices: SpeechSynthesisVoice[],
+  language: string,
+  selectedVoiceUri = '',
+  limit = 12,
+) {
+  const normalizedLanguage = language.toLocaleLowerCase()
+  const primaryLanguage = normalizedLanguage.split('-')[0]
+  return [...voices]
+    .sort((left, right) => voicePriority(left) - voicePriority(right) || left.name.localeCompare(right.name))
+    .slice(0, Math.max(1, limit))
+
+  function voicePriority(voice: SpeechSynthesisVoice) {
+    if (voice.voiceURI === selectedVoiceUri) return -1
+    const voiceLanguage = voice.lang.toLocaleLowerCase()
+    if (voiceLanguage === normalizedLanguage) return 0
+    if (voiceLanguage.split('-')[0] === primaryLanguage) return 1
+    if (voice.default) return 2
+    return 3
+  }
+}
+
 export function playReadingText(options: {
   itemId: number
   text: string

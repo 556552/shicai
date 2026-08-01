@@ -635,7 +635,7 @@ function App() {
     setMoveNewGroupName,
   } = useMaterialBatchState()
   const [lastSave, setLastSave] = useState<LastSave | null>(null)
-  const [generationCount, setGenerationCount] = useState(100)
+  const [generationCount, setGenerationCount] = useState(1)
   const [generationProgress, setGenerationProgress] = useState<{
     current: number
     detail: string
@@ -844,6 +844,7 @@ function App() {
   const quoteInputRef = useRef<HTMLTextAreaElement | null>(null)
   const systemSettingsTriggerRef = useRef<HTMLButtonElement | null>(null)
   const globalSearchInputRef = useRef<HTMLInputElement | null>(null)
+  const workspaceScrollRef = useRef<HTMLElement | null>(null)
   const loadedMaterialQueryKeyRef = useRef('')
   const loadedHistoryQueryKeyRef = useRef('')
   const offlinePendingRef = useRef(0)
@@ -930,6 +931,13 @@ function App() {
   const toggleInspector = useCallback(() => {
     updateInspectorModePreference(activeWorkspaceModule, inspectorVisible ? 'closed' : 'open')
   }, [activeWorkspaceModule, inspectorVisible, updateInspectorModePreference])
+
+  useEffect(() => {
+    if (viewportWidthBucket >= 781) return
+    // 中文注释：移动端多个工作区复用同一个滚动容器；切换视图时回到顶部，避免搜索框等首屏入口被上一页滚动位置裁掉。
+    const frame = window.requestAnimationFrame(() => workspaceScrollRef.current?.scrollTo({ left: 0, top: 0 }))
+    return () => window.cancelAnimationFrame(frame)
+  }, [mobileView, viewportWidthBucket])
 
   useInspectorKeyboardControls({
     closeInspector,
@@ -3118,7 +3126,14 @@ function App() {
       setNotice('这个导入任务没有记录目标素材库，请打开报告查看详情')
       return
     }
-    const opened = groupId === selectedGroupId ? await loadDataForGroup(groupId) : await selectGroup(groupId)
+    setImportTasksSheetOpen(false)
+    setImportTaskSearch('')
+    setSearchTerm('')
+    setMaterialSearchQuery('')
+    setMaterialStatusFilter('all')
+    setMaterialTypeFilter('all')
+    setMaterialWeightFilter('all')
+    const opened = await openMaterialLibrary(groupId)
     if (!opened) return
     setNotice(`已打开${session.targetGroupName ?? `素材库 ${groupId}`}，可查看本次导入的 ${session.savedCount} 条素材`)
   }
@@ -4870,6 +4885,17 @@ function App() {
       setNotice(randomPoolRisk.errors[0])
       return
     }
+    const dailyReviewLimit = data?.settings.memoryMaxDailyReviews ?? 50
+    if (data?.settings.memoryEnabled && data.settings.memoryAutoAddHistory && count >= dailyReviewLimit) {
+      const confirmed = await requestConfirm({
+        eyebrow: '批量加入学习计划',
+        title: `本次将生成 ${count} 条结果`,
+        description: `当前已启用“生成后自动加入”，保存历史时最多会创建 ${count} 张学习卡；每日复习上限为 ${dailyReviewLimit} 张。是否继续？`,
+        confirmText: '继续生成并加入',
+        onConfirm: () => true,
+      })
+      if (!confirmed) return
+    }
     generationCancelRequestedRef.current = false
     const generationController = new AbortController()
     generationAbortControllerRef.current = generationController
@@ -6426,6 +6452,11 @@ function App() {
   }
 
   function openGlobalSearchCommand(query = '') {
+    if (viewportWidthBucket < 781 && mobileView === 'groups' && !query.trim()) {
+      globalSearchInputRef.current?.blur()
+      setMobileView(mobileViewForWorkspace(activeWorkspaceModule))
+      return
+    }
     setMaterialLibraryDialogOpen(false)
     background.setLibraryOpen(false)
     setMobileView('groups')
@@ -6558,7 +6589,7 @@ function App() {
     setNotice(`已打开标签中心：${result.title}`)
   }
   async function openMaterialLibrary(groupId: number, event?: ReactMouseEvent<HTMLElement>) {
-    if (!statusOk || busy) return
+    if (!statusOk || busy) return false
     materialLibraryTriggerRef.current = event?.currentTarget ?? (document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null)
@@ -6570,7 +6601,7 @@ function App() {
       : await loadDataForGroup(groupId)
     if (!loaded) {
       if (bulkInputReloadGroupRef.current === groupId) bulkInputReloadGroupRef.current = null
-      return
+      return false
     }
     setMaterialLibraryDialogOpen(true)
     const group = materialLibraryGroups.find((item) => item.id === groupId)
@@ -6582,6 +6613,7 @@ function App() {
       module: 'materials',
       groupId,
     })
+    return true
   }
 
   function openRecentEntry(entry: RecentOpenEntry) {
@@ -6637,7 +6669,7 @@ function App() {
     onGenerate: generate,
     onOpenDocumentImport: openDocumentImportCommand,
     onOpenGlobalSearch: () => openGlobalSearchCommand(),
-    onOpenMaterialLibrary: openMaterialLibrary,
+    onOpenMaterialLibrary: async (groupId) => { await openMaterialLibrary(groupId) },
     onOpenPersonalizationSettings: openSystemSettingsPersonalization,
     onOpenQuoteManager: () => setQuoteManagerOpen(true),
     onOpenSystemSettings: openSystemSettingsCommand,
@@ -6658,7 +6690,7 @@ function App() {
     onGenerate: generate,
     onOpenDocumentImport: openDocumentImportCommand,
     onOpenGlobalSearch: () => openGlobalSearchCommand(),
-    onOpenMaterialLibrary: openMaterialLibrary,
+    onOpenMaterialLibrary: async (groupId) => { await openMaterialLibrary(groupId) },
     onOpenWorkspace: openWorkspaceModule,
     onToggleThemeMode: toggleThemeMode,
     onTogglePalette: () => setCommandPaletteOpen(),
@@ -6741,10 +6773,11 @@ function App() {
         }}
         inspectorTriggerRef={inspectorTriggerRef}
         inspectorVisible={inspectorVisible}
+        globalSearchOpen={viewportWidthBucket < 781 && mobileView === 'groups'}
         module={activeWorkspaceModule}
         moreOpen={topbarMoreOpen}
         resolvedThemeMode={resolvedThemeMode}
-        selectedGroupName={selectedGroup?.name ?? null}
+        selectedGroupName={activeWorkspaceModule === 'generator' ? generationSourceLabel : selectedGroup?.name ?? null}
         setMoreOpen={setTopbarMoreOpen}
         statusOk={statusOk}
         statusNotice={{
@@ -6850,11 +6883,21 @@ function App() {
 
       {viewportWidthBucket < 1024 ? (
         <Suspense fallback={null}>
-          <MobileWorkspaceNavigation mobileView={mobileView} onOpenSettings={openSystemSettingsCommand} onOpenWorkspace={showMobileView} />
+          <MobileWorkspaceNavigation
+            mobileView={mobileView}
+            metrics={{
+              history: data?.historyPage?.total ?? selectedHistory.length,
+              materials: libraryMaterialTotalCount,
+              memory: data?.memory.dueReviews.length ?? 0,
+              random: randomCandidateSummary,
+            }}
+            onOpenSettings={openSystemSettingsCommand}
+            onOpenWorkspace={showMobileView}
+          />
         </Suspense>
       ) : null}
 
-      <Workspace className={`${inspectorVisible ? 'inspector-visible' : 'inspector-hidden'} ${inspectorUsesSheet ? 'inspector-sheet' : ''}`}>
+      <Workspace ref={workspaceScrollRef} className={`${inspectorVisible ? 'inspector-visible' : 'inspector-hidden'} ${inspectorUsesSheet ? 'inspector-sheet' : ''}`}>
         <MaterialGroupPanel
           navigation={(
             <WorkspaceNavigation
@@ -6912,7 +6955,7 @@ function App() {
                   onDeleteCategory={requestDeleteMaterialCategory}
                   onDeleteGroup={setPendingDeleteGroup}
                   onOpenBackgrounds={openSystemSettingsPersonalization}
-                  onOpenGroup={openMaterialLibrary}
+                  onOpenGroup={async (groupId, event) => { await openMaterialLibrary(groupId, event) }}
                   onOpenImportTasks={() => setImportTasksSheetOpen(true)}
                   onRenameCategory={renameMaterialCategory}
                   onMoveCategory={moveMaterialCategory}

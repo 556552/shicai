@@ -12,7 +12,7 @@ export const DEFAULT_SETTINGS = {
   theme: 'system',
   language: 'zh-CN',
   memoryEnabled: true,
-  memoryAutoAddHistory: true,
+  memoryAutoAddHistory: false,
   memoryNotifyTime: '19:00',
   memoryWebPushEnabled: false,
   memoryDesktopNotificationsEnabled: false,
