@@ -10,6 +10,7 @@ export type {
   DataDiagnostics,
   DbConfig,
   MediaConsistencyReport,
+  InvalidationMutationResult,
   MutationResult,
   OperationJournalEntry,
   RecycleEntry,

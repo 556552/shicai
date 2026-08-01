@@ -11,6 +11,7 @@ import { loadTagStats } from './tags.mjs'
 import { EMPTY_MEMORY_DATA, loadMemoryData } from './memory-helpers.mjs'
 import { publicDocumentImportPolicy } from './import-policy.mjs'
 import { normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
+import { invalidationResponseRequested } from './command-response-mode.mjs'
 
 const DISPLAY_CONFIG_VERSION = 5
 const DEFAULT_MARKDOWN_RENDER_CHARS = 500000
@@ -677,6 +678,8 @@ async function connectedAppData(conn, dbConfig, requestedGroupId, options = {}) 
 }
 
 async function appData(requestedGroupId, options = {}) {
+  // 中文注释：增量写响应由命令失效事件驱动客户端重载，跳过这次最昂贵且会被立即丢弃的全量聚合查询。
+  if (invalidationResponseRequested()) return undefined
   const dbConfig = await readPublicDbConfig()
   try {
     return await withConfiguredConn((conn) => connectedAppData(conn, dbConfig, requestedGroupId, options))

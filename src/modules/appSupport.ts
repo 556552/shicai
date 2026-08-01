@@ -839,6 +839,14 @@ export type MutationResult = {
   createdCategoryId?: number
   revision?: number
   data: AppData
+  response?: {
+    mode: 'invalidation'
+    change: unknown
+  }
+}
+
+export type InvalidationMutationResult = Omit<MutationResult, 'data'> & {
+  data?: AppData
 }
 
 export type LastSave = {

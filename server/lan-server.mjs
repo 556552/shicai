@@ -91,6 +91,11 @@ import { enqueueOpenWebhook, runWebhookDeliveryOnce } from './runtime/webhook-de
 import { applyMemoryNotificationAction } from './runtime/memory-notifications.mjs'
 import { invalidateMemoryDataCache } from './runtime/memory-helpers.mjs'
 import { recordProductAnalyticsCommand } from './runtime/product-analytics.mjs'
+import {
+  invalidationResponse,
+  requestedCommandResponseMode,
+  withCommandResponseMode,
+} from './runtime/command-response-mode.mjs'
 
 function mergeCommandDomains(domains) {
   const merged = {}
@@ -111,7 +116,7 @@ function withChangeNotifications(commandTable, changeEvents) {
       try {
         if (/(?:memory|history|restore|initialize|app_settings)/.test(name)) invalidateMemoryDataCache()
         const result = await handler(payload, req)
-        changeEvents.publishCommand(name, payload, result, req)
+        const change = changeEvents.publishCommand(name, payload, result, req)
         await recordProductAnalyticsCommand({
           command: name,
           durationMs: Date.now() - startedAt,
@@ -121,7 +126,7 @@ function withChangeNotifications(commandTable, changeEvents) {
           result,
         }).catch(() => undefined)
         if (/^(?:cancel|create|enqueue|pause|retry|resume|stage|update|upsert)_import/.test(name)) wakeImportQueue()
-        return result
+        return invalidationResponse(result, change)
       } catch (error) {
         await recordProductAnalyticsCommand({
           command: name,
@@ -368,7 +373,10 @@ const server = http.createServer(async (req, res) => {
       assertCommandWritable(command, req, accessToken)
 
       const payload = validateCommandPayload(command, await readJsonBody(req))
-      const result = await handler(payload, req)
+      const result = await withCommandResponseMode(
+        requestedCommandResponseMode(req),
+        () => handler(payload, req),
+      )
       if (command === 'verify_access' && result?.token) {
         setAccessCookie(res, result.token, req)
       }

@@ -59,7 +59,9 @@ function renderArray(name, values) {
 function renderGeneratedFile({
   browserCommands,
   frontendCommands,
+  invalidationResponseCommands,
   publicCommands,
+  readCommands,
   retryableCommands,
   tauriCommands,
 }) {
@@ -71,13 +73,17 @@ function renderGeneratedFile({
     renderArray('FRONTEND_COMMAND_NAMES', frontendCommands) + '\n' +
     renderArray('BROWSER_COMMAND_NAMES', browserCommands) + '\n' +
     renderArray('TAURI_COMMAND_NAMES', tauriCommands) + '\n' +
+    renderArray('READ_BACKEND_COMMAND_NAMES', readCommands) + '\n' +
     renderArray('RETRYABLE_BACKEND_COMMAND_NAMES', retryableCommands) + '\n' +
+    renderArray('INVALIDATION_RESPONSE_BACKEND_COMMAND_NAMES', invalidationResponseCommands) + '\n' +
     renderArray('PUBLIC_BACKEND_COMMAND_NAMES', publicCommands) + '\n' +
     `export type BackendCommandName = typeof BACKEND_COMMAND_NAMES[number]\n` +
     `export type FrontendCommandName = typeof FRONTEND_COMMAND_NAMES[number]\n` +
     `export type BrowserCommandName = typeof BROWSER_COMMAND_NAMES[number]\n` +
     `export type TauriCommandName = typeof TAURI_COMMAND_NAMES[number]\n` +
+    `export type ReadBackendCommandName = typeof READ_BACKEND_COMMAND_NAMES[number]\n` +
     `export type RetryableBackendCommandName = typeof RETRYABLE_BACKEND_COMMAND_NAMES[number]\n` +
+    `export type InvalidationResponseBackendCommandName = typeof INVALIDATION_RESPONSE_BACKEND_COMMAND_NAMES[number]\n` +
     `export type PublicBackendCommandName = typeof PUBLIC_BACKEND_COMMAND_NAMES[number]\n\n` +
     `const BACKEND_COMMAND_NAME_SET = new Set<string>(BACKEND_COMMAND_NAMES)\n\n` +
     `export function isBackendCommandName(value: string): value is BackendCommandName {\n` +
@@ -96,7 +102,7 @@ function assertKnownCommands(label, values, knownCommands) {
   throw new Error(`${label} 未注册：${unknown.join(', ')}`)
 }
 
-function assertContract({ browserCommands, frontendCommands, publicCommands, retryableCommands, tauriCommands }) {
+function assertContract({ browserCommands, frontendCommands, invalidationResponseCommands, publicCommands, readCommands, retryableCommands, tauriCommands }) {
   const backendCommands = new Set([...browserCommands, ...tauriCommands])
   assertNonEmpty('浏览器命令', browserCommands)
   assertNonEmpty('Tauri 命令', tauriCommands)
@@ -108,6 +114,8 @@ function assertContract({ browserCommands, frontendCommands, publicCommands, ret
     throw new Error(`命令缺少后端注册：${missing.join(', ')}`)
   }
   assertKnownCommands('可重试命令', retryableCommands, backendCommands)
+  assertKnownCommands('读取命令', readCommands, backendCommands)
+  assertKnownCommands('失效响应命令', invalidationResponseCommands, backendCommands)
   assertKnownCommands('公开命令', publicCommands, backendCommands)
 }
 
@@ -115,16 +123,20 @@ const frontendCommands = sorted(extractFrontendCommands())
 const browserCommands = sorted(await extractBrowserCommands())
 const tauriCommands = sorted(extractTauriCommands())
 const retryableCommands = sorted(extractStringSet(read('shared/commandMetadata.mjs'), 'RETRYABLE_COMMAND_NAMES'))
+const readCommands = sorted(extractStringSet(read('shared/commandMetadata.mjs'), 'READ_COMMAND_NAMES'))
+const invalidationResponseCommands = sorted(extractStringSet(read('shared/commandMetadata.mjs'), 'INVALIDATION_RESPONSE_COMMAND_NAMES'))
 const publicCommands = sorted(extractStringSet(read('server/runtime/access.mjs'), 'PUBLIC_COMMANDS'))
 const generated = renderGeneratedFile({
   browserCommands,
   frontendCommands,
+  invalidationResponseCommands,
   publicCommands,
+  readCommands,
   retryableCommands,
   tauriCommands,
 })
 
-assertContract({ browserCommands, frontendCommands, publicCommands, retryableCommands, tauriCommands })
+assertContract({ browserCommands, frontendCommands, invalidationResponseCommands, publicCommands, readCommands, retryableCommands, tauriCommands })
 
 if (process.argv.includes('--check')) {
   const current = readFileSync(outputPath, 'utf8')

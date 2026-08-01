@@ -340,6 +340,7 @@ import type {
   ImportSessionStatus,
   ImportTaskItem,
   ImportTaskSession,
+  InvalidationMutationResult,
   LastSave,
   MaterialCategory,
   MaterialDetail,
@@ -1004,7 +1005,9 @@ function App() {
     if (!root.classList.contains('document-import-overlay')) return undefined
     return resolveDocumentImportFocusTarget()
   }, [resolveDocumentImportFocusTarget])
-  const applyData = useCallback((next: AppData, loadRequestId?: number) => {
+  const applyData = useCallback((next: AppData | null | undefined, loadRequestId?: number) => {
+    // 增量写响应不再回传完整 AppData；其失效事件会通过统一订阅触发当前视图重载。
+    if (!next) return false
     // 定时/联网刷新可能与切库或写操作交叠，只允许仍为最新的读取覆盖界面。
     if (loadRequestId !== undefined && loadRequestId !== dataLoadRequestRef.current) return false
     if (loadRequestId === undefined) dataLoadRequestRef.current += 1
@@ -2853,7 +2856,7 @@ function App() {
           priority: rule.priority,
         }
         const result = await tagBackend.saveAutoTagRule(draft, selectedGroupId)
-        latestData = result.data
+        if (result.data) latestData = result.data
       }
       if (latestData) applyData(latestData)
       await templateCenter.refresh()
@@ -4270,7 +4273,7 @@ function App() {
       return
     }
     await runAction(async () => {
-      let result: MutationResult | null = null
+      let result: MutationResult | InvalidationMutationResult | null = null
       let updatedCount = 0
       if (preview.target === 'materials') {
         if (selectedGroupId === null) throw new Error('请先选择素材库')

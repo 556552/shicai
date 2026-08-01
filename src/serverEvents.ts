@@ -1,4 +1,5 @@
 import { backendClientId, openServerEventStream } from './backend'
+import { subscribeBackendInvalidations } from './backendInvalidations'
 
 export type ServerResourceChange = {
   name: string
@@ -34,7 +35,7 @@ type InvalidationPayload = {
   occurredAt?: string
   command?: string
   sourceClientId?: string
-  resources?: ServerResourceChange[]
+  resources?: unknown
 }
 
 type SnapshotPayload = {
@@ -137,7 +138,7 @@ function applySnapshot(payload: SnapshotPayload) {
   }
 }
 
-function applyInvalidation(payload: InvalidationPayload) {
+function applyInvalidation(payload: InvalidationPayload, includeSourceClient = false) {
   const resources = normalizeResources(payload.resources)
   const changedResources = resources.filter((resource) => resource.version > (resourceVersions.get(resource.name) ?? 0))
   resources.forEach((resource) => resourceVersions.set(
@@ -146,7 +147,7 @@ function applyInvalidation(payload: InvalidationPayload) {
   ))
   const nextEventId = validVersion(payload.eventId)
   if (nextEventId !== null) lastEventId = Math.max(lastEventId, nextEventId)
-  if (!changedResources.length || payload.sourceClientId === backendClientId()) return
+  if (!changedResources.length || (!includeSourceClient && payload.sourceClientId === backendClientId())) return
   dispatch({
     command: `${payload.command ?? ''}`,
     eventId: nextEventId ?? lastEventId,
@@ -155,6 +156,9 @@ function applyInvalidation(payload: InvalidationPayload) {
     resources: changedResources,
   })
 }
+
+// 中文注释：V2 写响应直接携带同一资源失效事件；即使 SSE 尚未连上，也会走完全相同的刷新链路。
+subscribeBackendInvalidations((payload) => applyInvalidation(payload, true))
 
 function handleParsedEvent(event: ParsedSseEvent) {
   if (event.id) {

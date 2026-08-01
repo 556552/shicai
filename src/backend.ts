@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import {
+  INVALIDATION_RESPONSE_BACKEND_COMMAND_NAMES,
   RETRYABLE_BACKEND_COMMAND_NAMES,
   type BackendCommandName,
 } from './contracts/generatedCommands'
@@ -10,6 +11,7 @@ import {
   isOfflineSnapshotCommand,
   readOfflineSnapshot,
 } from './modules/offlineDatabase'
+import { publishBackendInvalidation, type BackendInvalidationPayload } from './backendInvalidations'
 
 type Payload = Record<string, unknown>
 
@@ -96,6 +98,7 @@ let desktopServiceListenerPromise: Promise<void> | null = null
 let analyticsId = ''
 let clientId = ''
 const RETRYABLE_COMMANDS = new Set<BackendCommandName>(RETRYABLE_BACKEND_COMMAND_NAMES)
+const INVALIDATION_RESPONSE_COMMANDS = new Set<BackendCommandName>(INVALIDATION_RESPONSE_BACKEND_COMMAND_NAMES)
 
 function authorizedHeaders(extra: Record<string, string> = {}) {
   const requestClientId = backendClientId()
@@ -239,6 +242,16 @@ function errorResponseFields(body: unknown): ErrorResponseFields {
   }
 }
 
+function responseInvalidation(body: unknown): BackendInvalidationPayload | null {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null
+  const response = (body as Record<string, unknown>).response
+  if (!response || typeof response !== 'object' || Array.isArray(response)) return null
+  const responseRecord = response as Record<string, unknown>
+  const change = responseRecord.change
+  if (responseRecord.mode !== 'invalidation' || !change || typeof change !== 'object' || Array.isArray(change)) return null
+  return change
+}
+
 async function responseError(response: Response) {
   const fields = errorResponseFields(await readJsonBody(response))
   if (response.status === 401) {
@@ -311,6 +324,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
   }
   const id = requestId()
   const retryable = RETRYABLE_COMMANDS.has(command)
+  const invalidationResponse = INVALIDATION_RESPONSE_COMMANDS.has(command)
   const maxAttempts = retryable ? 3 : 1
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -324,6 +338,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
         headers: authorizedHeaders({
           'content-type': 'application/json',
           'x-request-id': id,
+          ...(invalidationResponse ? { 'x-response-mode': 'invalidation' } : {}),
         }),
         credentials: 'include',
         body: JSON.stringify(validatedPayload),
@@ -375,6 +390,8 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     }
     // 中文注释：核心命令的响应结构在此做轻量校验（见 responseContracts.ts），未注册命令保持 as T 透传。
     const validated = validateCommandResponse<T>(command, body, response.headers.get('x-request-id') ?? id)
+    const invalidation = responseInvalidation(body)
+    if (invalidation) publishBackendInvalidation(invalidation)
     if (isBrowserRuntime() && isOfflineSnapshotCommand(command)) {
       await cacheOfflineSnapshot(command, validatedPayload, validated).catch(() => undefined)
     }

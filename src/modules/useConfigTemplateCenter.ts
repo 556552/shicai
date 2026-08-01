@@ -14,6 +14,7 @@ import {
   normalizedWeight,
   type AppData,
   type ComplexMaterialPayload,
+  type InvalidationMutationResult,
   type MaterialItem,
   type MaterialGroup,
   type MobileView,
@@ -87,7 +88,7 @@ type RandomTemplateContext = {
 type SceneTemplateBackend = {
   addComplexItems: (groupId: number, entries: ComplexMaterialPayload[], autoDeduplicate?: boolean) => Promise<MutationResult>
   createGroup: (name: string) => Promise<MutationResult>
-  saveGroupDisplayConfig: (id: number, displayConfig: MaterialGroupDisplayConfig) => Promise<MutationResult>
+  saveGroupDisplayConfig: (id: number, displayConfig: MaterialGroupDisplayConfig) => Promise<InvalidationMutationResult>
   updateAutomationTask: (kind: AutomationTaskKind, patch: AutomationTaskPatch) => Promise<unknown>
 }
 
@@ -107,7 +108,7 @@ type UseConfigTemplateCenterParams = {
   setNotice: (message: string) => void
   statusOk: boolean
   updateActiveWorkspaceModule: (module: 'generator' | 'memory') => void
-  applyData: (data: AppData) => void
+  applyData: (data: AppData | null | undefined) => void
 }
 
 const TEMPLATE_OUTPUT_FORMATS = new Set<ExtendedOutputFormat>(['lines', 'comma', 'space', 'tab', 'table', 'template'])

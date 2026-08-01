@@ -24,6 +24,7 @@ import type {
   ImportResult,
   ImportSessionStatus,
   ImportTaskSession,
+  InvalidationMutationResult,
   MaterialDetail,
   MaterialItemMetaPatch,
   MaterialItem,
@@ -406,23 +407,23 @@ export function useTagBackend() {
     loadTagSuggestions: (searchTerm: string, limit = 40) =>
       callBackend<TagCenterEntry[]>('load_tag_suggestions', { searchTerm, limit }),
     renameTag: (name: string, newName: string, groupId: number | null) =>
-      callBackend<MutationResult>('rename_tag', { name, newName, groupId }),
+      callBackend<InvalidationMutationResult>('rename_tag', { name, newName, groupId }),
     mergeTags: (sourceName: string, targetName: string, groupId: number | null) =>
-      callBackend<MutationResult>('merge_tags', { sourceName, targetName, groupId }),
+      callBackend<InvalidationMutationResult>('merge_tags', { sourceName, targetName, groupId }),
     deleteTag: (name: string, groupId: number | null) =>
-      callBackend<MutationResult>('delete_tag', { name, groupId }),
+      callBackend<InvalidationMutationResult>('delete_tag', { name, groupId }),
     updateTagMeta: (name: string, color: string | null, groupName: string | null, groupId: number | null) =>
-      callBackend<MutationResult>('update_tag_meta', { name, color, groupName, groupId }),
+      callBackend<InvalidationMutationResult>('update_tag_meta', { name, color, groupName, groupId }),
     cleanupUnusedTags: (groupId: number | null) =>
-      callBackend<MutationResult>('cleanup_unused_tags', { groupId }),
+      callBackend<InvalidationMutationResult>('cleanup_unused_tags', { groupId }),
     listAutoTagRules: () =>
       callBackend<AutoTagRule[]>('list_auto_tag_rules'),
     saveAutoTagRule: (rule: AutoTagRuleDraft, groupId: number | null) =>
-      callBackend<MutationResult>('save_auto_tag_rule', { ...rule, groupId }),
+      callBackend<InvalidationMutationResult>('save_auto_tag_rule', { ...rule, groupId }),
     deleteAutoTagRule: (id: number, groupId: number | null) =>
-      callBackend<MutationResult>('delete_auto_tag_rule', { id, groupId }),
+      callBackend<InvalidationMutationResult>('delete_auto_tag_rule', { id, groupId }),
     applyAutoTagRules: (groupId: number | null) =>
-      callBackend<MutationResult>('apply_auto_tag_rules', { groupId }),
+      callBackend<InvalidationMutationResult>('apply_auto_tag_rules', { groupId }),
   }), [])
 }
 
@@ -500,35 +501,35 @@ export function useMaterialBackend() {
     }>, autoDeduplicate = true) =>
       callBackend<MutationResult>('add_items_with_fields', { groupId, entries, autoDeduplicate }),
     batchDeleteItems: (ids: number[], groupId: number | null) =>
-      callBackend<MutationResult>('batch_delete_items', { ids, groupId }),
+      callBackend<InvalidationMutationResult>('batch_delete_items', { ids, groupId }),
     batchUpdateItems: (ids: number[], enabled: boolean, groupId: number | null) =>
-      callBackend<MutationResult>('batch_update_items', { ids, enabled, groupId }),
+      callBackend<InvalidationMutationResult>('batch_update_items', { ids, enabled, groupId }),
     batchReplaceItems: (ids: number[], groupId: number | null, findText: string, replaceText: string) =>
-      callBackend<MutationResult>('batch_replace_items', { ids, groupId, findText, replaceText }),
+      callBackend<InvalidationMutationResult>('batch_replace_items', { ids, groupId, findText, replaceText }),
     batchUpdateItemWeights: (ids: number[], groupId: number | null, weight: number) =>
-      callBackend<MutationResult>('batch_update_item_weights', { ids, groupId, weight }),
+      callBackend<InvalidationMutationResult>('batch_update_item_weights', { ids, groupId, weight }),
     clearGroupItems: (groupId: number) =>
-      callBackend<MutationResult>('clear_group_items', { groupId }),
+      callBackend<InvalidationMutationResult>('clear_group_items', { groupId }),
     createGroup: (name: string, categoryId?: number | null) =>
       callBackend<MutationResult>('create_group', { name, categoryId: categoryId ?? null }),
     createMaterialCategory: (name: string, parentId: number | null = null) =>
       callBackend<MutationResult>('create_material_category', { name, parentId }),
     renameMaterialCategory: (id: number, name: string) =>
-      callBackend<MutationResult>('rename_material_category', { id, name }),
+      callBackend<InvalidationMutationResult>('rename_material_category', { id, name }),
     moveMaterialCategory: (id: number, parentId: number | null, beforeCategoryId: number | null = null) =>
-      callBackend<MutationResult>('move_material_category', { id, parentId, beforeCategoryId }),
+      callBackend<InvalidationMutationResult>('move_material_category', { id, parentId, beforeCategoryId }),
     deleteMaterialCategory: (id: number, strategy: 'promote' | 'subtree' = 'promote', targetCategoryId?: number | null) =>
-      callBackend<MutationResult>('delete_material_category', { id, strategy, ...(targetCategoryId === undefined ? {} : { targetCategoryId }) }),
+      callBackend<InvalidationMutationResult>('delete_material_category', { id, strategy, ...(targetCategoryId === undefined ? {} : { targetCategoryId }) }),
     assignGroupsToCategory: (groupIds: number[], categoryId: number | null) =>
-      callBackend<MutationResult>('assign_groups_to_category', { groupIds, categoryId }),
+      callBackend<InvalidationMutationResult>('assign_groups_to_category', { groupIds, categoryId }),
     copyGroup: (id: number, name?: string) =>
-      callBackend<MutationResult>('copy_group', { id, name }),
+      callBackend<InvalidationMutationResult>('copy_group', { id, name }),
     deleteGroup: (id: number) =>
-      callBackend<MutationResult>('delete_group', { id }),
+      callBackend<InvalidationMutationResult>('delete_group', { id }),
     archiveGroup: (id: number, archived = true) =>
-      callBackend<MutationResult>('archive_group', { id, archived }),
+      callBackend<InvalidationMutationResult>('archive_group', { id, archived }),
     deleteItem: (id: number) =>
-      callBackend<MutationResult>('delete_item', { id }),
+      callBackend<InvalidationMutationResult>('delete_item', { id }),
     getMaterialDetail: (id: number, options?: BackendRequestOptions) =>
       callBackend<MaterialDetail>('get_material_detail', { id }, options),
     loadMaterialPage: (query: MaterialQueryPayload) =>
@@ -540,17 +541,17 @@ export function useMaterialBackend() {
     loadItemsForGroups: (groupIds: number[], includeDisabled = false) =>
       callBackend<MaterialItem[]>('load_items_for_groups', { groupIds, includeDisabled }),
     moveItems: (ids: number[], targetGroupId: number, groupId: number | null) =>
-      callBackend<MutationResult>('move_items', { ids, targetGroupId, groupId }),
+      callBackend<InvalidationMutationResult>('move_items', { ids, targetGroupId, groupId }),
     mergeGroups: (sourceGroupIds: number[], targetGroupId: number, archiveSources = true) =>
-      callBackend<MutationResult>('merge_groups', { sourceGroupIds, targetGroupId, archiveSources }),
+      callBackend<InvalidationMutationResult>('merge_groups', { sourceGroupIds, targetGroupId, archiveSources }),
     moveItemsToNewGroup: (ids: number[], groupId: number | null, name: string) =>
-      callBackend<MutationResult>('move_items_to_new_group', { ids, groupId, name }),
+      callBackend<InvalidationMutationResult>('move_items_to_new_group', { ids, groupId, name }),
     renameGroup: (id: number, name: string) =>
-      callBackend<MutationResult>('rename_group', { id, name }),
+      callBackend<InvalidationMutationResult>('rename_group', { id, name }),
     saveGroupDisplayConfig: (id: number, displayConfig: MaterialGroupDisplayConfig) =>
-      callBackend<MutationResult>('save_group_display_config', { id, displayConfig }),
+      callBackend<InvalidationMutationResult>('save_group_display_config', { id, displayConfig }),
     saveGroupFieldSchema: (id: number, fieldSchema: MaterialFieldSchema) =>
-      callBackend<MutationResult>('save_group_field_schema', { id, fieldSchema }),
+      callBackend<InvalidationMutationResult>('save_group_field_schema', { id, fieldSchema }),
     updateComplexItem: (payload: Record<string, unknown>) =>
       callBackend<MutationResult>('update_complex_item', payload),
     updateItem: (
@@ -560,7 +561,7 @@ export function useMaterialBackend() {
       weight: number,
       expectedRevision?: number,
       requestId?: string,
-    ) => callBackend<MutationResult>('update_item', {
+    ) => callBackend<InvalidationMutationResult>('update_item', {
       id,
       value,
       enabled,
@@ -573,7 +574,7 @@ export function useMaterialBackend() {
       patch: MaterialItemMetaPatch,
       expectedRevision?: number,
       requestId?: string,
-    ) => callBackend<MutationResult>('update_item_meta', {
+    ) => callBackend<InvalidationMutationResult>('update_item_meta', {
       id,
       ...patch,
       ...(expectedRevision ? { expectedRevision } : {}),
@@ -584,7 +585,7 @@ export function useMaterialBackend() {
       customFields: Record<string, CustomFieldValue>,
       expectedRevision?: number,
       requestId?: string,
-    ) => callBackend<MutationResult>('update_item_custom_fields', {
+    ) => callBackend<InvalidationMutationResult>('update_item_custom_fields', {
       id,
       customFields,
       ...(expectedRevision ? { expectedRevision } : {}),
@@ -724,7 +725,7 @@ export function useGenerationBackend() {
     clearRandomStats: (groupId?: number | null) =>
       callBackend<RandomStatsMutationResult>('clear_random_stats', { groupId: groupId ?? undefined }),
     deletePreset: (id: number, groupId: number | null) =>
-      callBackend<MutationResult>('delete_preset', { id, groupId }),
+      callBackend<InvalidationMutationResult>('delete_preset', { id, groupId }),
     loadRandomStats: (groupId?: number | null) =>
       callBackend<RandomStatsRow[]>('load_random_stats', { groupId: groupId ?? undefined }),
     saveGenerationHistory: (payload: SaveHistoryPayload, options?: BackendRequestOptions) =>
@@ -760,7 +761,7 @@ export function useHistoryBackend() {
       groupId: number | null,
       expectedRevision?: number,
       requestId?: string,
-    ) => callBackend<MutationResult>('toggle_history_favorite', {
+    ) => callBackend<InvalidationMutationResult>('toggle_history_favorite', {
       id,
       favorite,
       groupId,
@@ -829,7 +830,7 @@ export function useQuoteBackend() {
     createQuoteGroup: (name: string, materialGroupId: number | null) =>
       callBackend<MutationResult>('create_quote_group', { name, materialGroupId }),
     deleteQuote: (id: number, materialGroupId: number | null) =>
-      callBackend<MutationResult>('delete_quote', { id, materialGroupId }),
+      callBackend<InvalidationMutationResult>('delete_quote', { id, materialGroupId }),
     deleteQuoteGroup: (id: number, materialGroupId: number | null) =>
       callBackend<MutationResult>('delete_quote_group', { id, materialGroupId }),
     exportQuoteGroup: (groupId: number) =>
@@ -846,7 +847,7 @@ export function useQuoteBackend() {
     recordQuoteClick: (id: number) =>
       callBackend<QuoteClickResult>('record_quote_click', { id }),
     renameQuoteGroup: (id: number, name: string, materialGroupId: number | null) =>
-      callBackend<MutationResult>('rename_quote_group', { id, name, materialGroupId }),
+      callBackend<InvalidationMutationResult>('rename_quote_group', { id, name, materialGroupId }),
     saveSpotlightPreference: (preference: QuoteSpotlightPreference) =>
       callBackend<QuoteSpotlightPreference>('save_quote_spotlight_preference', { preference }),
     updateQuote: (
@@ -858,7 +859,7 @@ export function useQuoteBackend() {
       materialGroupId: number | null,
       expectedRevision?: number,
       requestId?: string,
-    ) => callBackend<MutationResult>('update_quote', {
+    ) => callBackend<InvalidationMutationResult>('update_quote', {
       id,
       value,
       enabled,
@@ -911,5 +912,3 @@ export function dispatchOfflineMutationCommandBackend(
   const invoker = callBackend as (cmd: string, p: unknown, opts?: BackendRequestOptions) => Promise<MutationResult>
   return invoker(command, payload, options)
 }
-
-
