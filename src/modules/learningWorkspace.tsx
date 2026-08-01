@@ -11,6 +11,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Search,
   Target,
   Trash2,
   TrendingUp,
@@ -88,6 +89,7 @@ const resultOptions = [
   { value: 0.75, label: '基本完成' },
   { value: 1, label: '掌握' },
 ]
+const METHOD_PREVIEW_LIMIT = 12
 
 function learningErrorLabel(value: string) {
   return LEARNING_ERROR_LABELS[value as Exclude<LearningErrorType, ''>] ?? value
@@ -96,6 +98,7 @@ function learningErrorLabel(value: string) {
 function methodEvidenceLabel(method: LearningMethod) {
   if (method.evidence === 'core') return '核心方法'
   if (method.evidence === 'strong') return '效果稳定'
+  if (method.evidence === 'conditional') return '条件方法'
   return '辅助方法'
 }
 
@@ -305,6 +308,8 @@ export function LearningWorkspace({
   const [selectedMethodId, setSelectedMethodId] = useState('active-recall')
   const [customTemplates, setCustomTemplates] = useState<ConfigTemplate[]>([])
   const [methodEditor, setMethodEditor] = useState<{ template: ConfigTemplate | null } | null>(null)
+  const [methodQuery, setMethodQuery] = useState('')
+  const [expandedMethodCategories, setExpandedMethodCategories] = useState<Set<string>>(() => new Set())
   const [pendingDeleteTemplateId, setPendingDeleteTemplateId] = useState<number | null>(null)
   const [source, setSource] = useState<LearningStartSource>({
     sourceType: 'manual',
@@ -512,14 +517,25 @@ export function LearningWorkspace({
     })
   }
 
-  const methodsByCategory = useMemo(
-    () => Object.entries(LEARNING_METHOD_CATEGORY_LABELS).map(([category, label]) => ({
+  const methodsByCategory = useMemo(() => {
+    const query = methodQuery.trim().toLocaleLowerCase()
+    return Object.entries(LEARNING_METHOD_CATEGORY_LABELS).map(([category, label]) => ({
       category,
       label,
-      methods: availableMethods.filter((method) => method.category === category),
-    })),
-    [availableMethods],
-  )
+      methods: availableMethods.filter((method) => method.category === category && (!query
+        || `${method.name} ${method.summary} ${method.suitableFor}`.toLocaleLowerCase().includes(query))),
+    }))
+  }, [availableMethods, methodQuery])
+  const matchingMethodCount = methodsByCategory.reduce((sum, group) => sum + group.methods.length, 0)
+
+  function toggleMethodCategory(category: string) {
+    setExpandedMethodCategories((current) => {
+      const next = new Set(current)
+      if (next.has(category)) next.delete(category)
+      else next.add(category)
+      return next
+    })
+  }
   const activeSession = overview?.activeSession ?? null
   const dueLearningReviews = overview?.dueReviews ?? []
   const stats = overview?.stats
@@ -761,34 +777,61 @@ export function LearningWorkspace({
               onSave={saveCustomMethod}
             />
           ) : null}
-          {methodsByCategory.map((group) => (
-            <section key={group.category}>
-              <div className="learning-method-section-title"><strong>{group.label}</strong><small>{group.methods.length} 种方法</small></div>
-              <div className="learning-method-grid">
-                {group.methods.map((method) => {
-                  const template = customTemplateByMethodId.get(method.id)
-                  return (
-                    <LearningMethodCard
-                      method={method}
-                      selected={method.id === selectedMethod.id}
-                      onUse={() => chooseMethod(method)}
-                      actions={template ? (
-                        <>
-                          <NativeButton className="native-icon-action" type="button" title="编辑方法" onClick={() => setMethodEditor({ template })}><Pencil size={15} /></NativeButton>
-                          <NativeButton className="native-icon-action" type="button" title="复制方法" onClick={() => copyCustomMethod(template)}><Copy size={15} /></NativeButton>
-                          <NativeButton className="native-icon-action danger" type="button" title={pendingDeleteTemplateId === template.id ? '确认删除方法' : '删除方法'} onClick={() => deleteCustomMethod(template)}>
-                            <Trash2 size={15} />
-                            {pendingDeleteTemplateId === template.id ? <span>确认</span> : null}
-                          </NativeButton>
-                        </>
-                      ) : undefined}
-                      key={method.id}
-                    />
-                  )
-                })}
-              </div>
-            </section>
-          ))}
+          <div className="learning-method-toolbar">
+            <NativeTextField
+              aria-label="搜索学习方法"
+              fieldClassName="learning-method-search"
+              leadingIcon={<Search size={16} />}
+              value={methodQuery}
+              onChange={(event) => setMethodQuery(event.target.value)}
+              placeholder="搜索名称、用途或适用场景"
+            />
+            <small>{methodQuery.trim() ? `找到 ${matchingMethodCount} 种方法` : `共 ${availableMethods.length} 种方法`}</small>
+          </div>
+          {!matchingMethodCount ? (
+            <NativeEmptyState
+              icon={<Search size={22} />}
+              title="没有找到相关方法"
+              description="尝试搜索“记忆、阅读、编程、同伴、专注”等更宽泛的关键词。"
+            />
+          ) : null}
+          {methodsByCategory.filter((group) => group.methods.length).map((group) => {
+            const expanded = Boolean(methodQuery.trim()) || expandedMethodCategories.has(group.category)
+            const visibleMethods = expanded ? group.methods : group.methods.slice(0, METHOD_PREVIEW_LIMIT)
+            return (
+              <section key={group.category}>
+                <div className="learning-method-section-title"><strong>{group.label}</strong><small>{group.methods.length} 种方法</small></div>
+                <div className="learning-method-grid">
+                  {visibleMethods.map((method) => {
+                    const template = customTemplateByMethodId.get(method.id)
+                    return (
+                      <LearningMethodCard
+                        method={method}
+                        selected={method.id === selectedMethod.id}
+                        onUse={() => chooseMethod(method)}
+                        actions={template ? (
+                          <>
+                            <NativeButton className="native-icon-action" type="button" title="编辑方法" onClick={() => setMethodEditor({ template })}><Pencil size={15} /></NativeButton>
+                            <NativeButton className="native-icon-action" type="button" title="复制方法" onClick={() => copyCustomMethod(template)}><Copy size={15} /></NativeButton>
+                            <NativeButton className="native-icon-action danger" type="button" title={pendingDeleteTemplateId === template.id ? '确认删除方法' : '删除方法'} onClick={() => deleteCustomMethod(template)}>
+                              <Trash2 size={15} />
+                              {pendingDeleteTemplateId === template.id ? <span>确认</span> : null}
+                            </NativeButton>
+                          </>
+                        ) : undefined}
+                        key={method.id}
+                      />
+                    )
+                  })}
+                </div>
+                {!methodQuery.trim() && group.methods.length > METHOD_PREVIEW_LIMIT ? (
+                  <NativeButton className="native-action-button learning-method-expand" type="button" onClick={() => toggleMethodCategory(group.category)}>
+                    {expanded ? '收起本分类' : `查看全部 ${group.methods.length} 种`}
+                  </NativeButton>
+                ) : null}
+              </section>
+            )
+          })}
         </div>
       ) : null}
     </div>

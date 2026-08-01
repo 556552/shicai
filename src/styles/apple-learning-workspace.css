@@ -539,6 +539,26 @@
   padding: 10px 0;
 }
 
+.learning-method-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.learning-method-search {
+  width: min(100%, 520px);
+}
+
+.learning-method-toolbar > small {
+  flex: 0 0 auto;
+  color: var(--apple-text-secondary);
+}
+
+.learning-method-expand {
+  justify-self: center;
+}
+
 .learning-method-editor {
   display: grid;
   gap: 18px;
@@ -659,6 +679,15 @@
   .learning-method-library > header {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .learning-method-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .learning-method-search {
+    width: 100%;
   }
 
   .learning-method-editor-grid,

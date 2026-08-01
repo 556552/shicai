@@ -1,0 +1,238 @@
+memory	主动回忆 Active Recall	核心型	不看资料，主动回忆答案
+memory	检索练习 Retrieval Practice	核心型	通过提问、默写、口述强化记忆
+memory	练习测试 Practice Testing	核心型	用低压力测验促进学习，不只是评分
+memory	间隔学习 Spaced Practice	核心型	将学习分散到不同时间
+memory	间隔重复 Spaced Repetition	核心型	根据遗忘情况安排卡片复习
+memory	累积复习 Cumulative Review	核心型	新旧内容持续混合复习
+memory	延迟复习 Delayed Review	核心型	隔一段时间再检验是否真正掌握
+memory	生成效应 Generation Effect	核心型	自己生成答案比直接阅读更容易记住
+memory	先测后学 Pretesting	条件型	学习前先尝试回答，暴露知识缺口
+memory	超额学习 Overlearning	条件型	掌握后继续练习，提升自动化程度
+memory	自由回忆 Free Recall	核心型	学完后写出所有还能想起的内容
+memory	Blurting 倾泻回忆法	条件型	合上资料，快速写出记忆内容，再对照
+memory	Leitner 盒子法	条件型	按答题表现把卡片分箱复习
+memory	FSRS 类自适应复习	核心型	根据反馈预测遗忘并动态排期
+memory	睡前回顾	辅助型	睡前进行短时提取，配合正常睡眠巩固
+memory	睡后再测	辅助型	第二天检查是否形成延迟记忆
+understanding	自我解释 Self-Explanation	核心型	解释每一步为什么成立
+understanding	费曼学习法	条件型	用简单语言讲给外行，发现解释漏洞
+understanding	精细加工 Elaboration	核心型	把新知识与已有知识连接
+understanding	精细提问 Elaborative Interrogation	核心型	持续追问“为什么、怎么知道”
+understanding	苏格拉底提问	条件型	用连续问题检查前提、证据和结论
+understanding	具体例子 Concrete Examples	核心型	用案例理解抽象概念
+understanding	正例与反例	核心型	同时学习“是什么”和“不是什么”
+understanding	类比学习 Analogical Learning	条件型	用熟悉结构理解陌生结构
+understanding	对比案例 Contrasting Cases	核心型	比较相似案例，发现关键差异
+understanding	多重表征	核心型	同一概念用文字、公式、图表表达
+understanding	双重编码 Dual Coding	核心型	结合语言信息和有意义图像
+understanding	概念映射 Concept Mapping	条件型	表达概念及关系
+understanding	知识结构图	条件型	按章节、依赖、层级组织知识
+understanding	分块 Chunking	核心型	将零散信息组合成有意义单元
+understanding	图式构建 Schema Building	核心型	形成可复用的知识框架
+understanding	先行组织者 Advance Organizer	条件型	学习前先提供整体框架
+understanding	由具体到抽象	核心型	从实例归纳概念、规则和公式
+understanding	由抽象到具体	核心型	将概念应用到具体案例
+understanding	多角度解释	条件型	从定义、机制、例子、反例解释
+understanding	边界条件分析	条件型	分析某个规律什么时候不成立
+understanding	知识压缩	条件型	将长内容压缩成模型、公式或规则
+understanding	一句话总结	辅助型	强迫提取核心观点
+understanding	结构化摘要	条件型	按问题、证据、结论组织摘要
+understanding	教给别人 Teach-back	核心型	通过教学暴露理解缺口
+practice	刻意练习 Deliberate Practice	核心型	针对薄弱子技能练习并获得反馈
+practice	掌握学习 Mastery Learning	核心型	达到标准后再进入下一阶段
+practice	完整例题 Worked Examples	核心型	初学者先学习完整解题过程
+practice	例题—练习配对	核心型	看一个例题，做一个相似题
+practice	完成问题 Completion Problems	条件型	给部分步骤，用户补完剩余步骤
+practice	支架渐隐 Fading	核心型	随熟练度逐渐移除提示
+practice	模仿—练习—独立完成	核心型	从观察专家到独立完成
+practice	阻塞练习 Blocked Practice	条件型	初学阶段集中练习同一技能
+practice	交错练习 Interleaving	核心型	混合不同题型，练习识别与选择策略
+practice	变式练习	核心型	改变条件、数据和问法，检查迁移
+practice	多样化练习 Variable Practice	核心型	在不同环境和条件下练习同一技能
+practice	随机练习 Random Practice	条件型	打乱任务顺序，提高真实应用能力
+practice	整体练习 Whole Practice	条件型	完整完成一项任务
+practice	分解练习 Part Practice	条件型	单独练习复杂技能的组成部分
+practice	整体—部分—整体	核心型	先整体体验，再专项训练，最后整合
+practice	心理演练 Mental Practice	条件型	在脑中模拟动作、表达或步骤
+practice	模拟训练 Simulation	核心型	在接近真实的环境中练习
+practice	情境练习 Contextual Practice	核心型	在真实使用情境中完成任务
+practice	错误分析 Error Analysis	核心型	分析错误产生在哪个环节
+practice	错题重做	核心型	延迟后从头独立完成错题
+practice	变式错题	核心型	围绕同一错误生成不同题目
+practice	即时反馈	核心型	练习后尽快得到正确信息
+practice	延迟反馈	条件型	需要自主检查时适度延迟答案
+practice	示范与模仿 Modeling	核心型	观察专家如何完成任务
+practice	认知学徒制	条件型	示范、指导、支架、渐隐、反思
+practice	案例学习 Case-Based Learning	条件型	通过真实案例学习判断与决策
+practice	项目学习 Project-Based Learning	条件型	用完整作品整合多项能力
+practice	问题学习 Problem-Based Learning	条件型	围绕复杂问题探索知识
+practice	探究学习 Inquiry Learning	条件型	提出问题、收集证据、形成解释
+practice	引导式发现	条件型	在明确支架下进行探索
+practice	迁移练习 Transfer Practice	核心型	把知识用于不同于训练题的新情境
+reading	目的阅读	核心型	阅读前明确要解决的问题
+reading	预览 Preview	核心型	先看标题、目录、摘要和图表
+reading	预测 Predict	条件型	阅读前预测内容和结论
+reading	激活先验知识	核心型	回忆与主题有关的既有知识
+reading	自我提问	核心型	阅读过程中提出问题
+reading	澄清 Clarify	核心型	标记并解决不理解的词句
+reading	推断 Infer	核心型	根据证据推断隐含信息
+reading	释义 Paraphrase	核心型	用自己的话改述原文
+reading	总结 Summarize	条件型	提炼主旨、证据和结论
+reading	主旨提取	核心型	找出段落和全文中心
+reading	结构分析	核心型	识别因果、比较、论证、时间顺序
+reading	论证分析	条件型	区分主张、理由、证据和反例
+reading	连接阅读	条件型	建立文内、跨文本和现实联系
+reading	可视化阅读	条件型	把文字转化为图示或心理图像
+reading	互惠教学 Reciprocal Teaching	条件型	预测、提问、澄清、总结轮流进行
+reading	SQ3R	条件型	浏览、提问、阅读、复述、复习
+reading	PQ4R	条件型	预览、提问、阅读、反思、复述、复习
+reading	KWL	条件型	已知什么、想知道什么、学到什么
+reading	精读 Intensive Reading	条件型	逐句分析重要文本
+reading	泛读 Extensive Reading	条件型	大量阅读适合难度的内容
+reading	多文本比较	条件型	比较多个来源的观点和证据
+reading	批判性阅读	条件型	检查来源、偏差、论证和证据质量
+reading	阅读后自由回忆	核心型	合上文本后写出核心内容
+reading	阅读后问题生成	核心型	自己为材料设计问题
+notes	康奈尔笔记	条件型	线索区、笔记区、总结区
+notes	大纲笔记	条件型	用层级表达内容结构
+notes	思维导图	条件型	表达中心主题和分支
+notes	概念图	条件型	表达有名称的概念关系
+notes	流程图	条件型	表达步骤、判断和路径
+notes	表格笔记 Charting	条件型	对比多对象、多维度信息
+notes	矩阵笔记	条件型	比较理论、人物、事件和方法
+notes	句子笔记	辅助型	连续记录重要观点
+notes	卡片笔记	条件型	每张卡只记录一个相对完整观点
+notes	Zettelkasten 卡片盒	条件型	原子笔记、链接和永久笔记
+notes	文献笔记	条件型	记录来源、观点、证据和引用
+notes	常青笔记 Evergreen Notes	条件型	持续修订可复用知识
+notes	渐进式总结	辅助型	多轮压缩重要内容
+notes	问题驱动笔记	核心型	围绕问题而不是原文顺序记录
+notes	双栏笔记	条件型	左侧材料、右侧解释或反思
+notes	图文笔记 Sketchnoting	条件型	关键词、图示和空间布局结合
+notes	学习日志	核心型	记录学习、困难和下一步
+notes	错题本	核心型	保存错误原因和正确策略
+notes	易错点清单	核心型	提炼重复出现的错误模式
+notes	知识清单	辅助型	管理已学、待学和待复习内容
+notes	提问卡片	核心型	把笔记改造成可检索的问题
+notes	一页纸总结	条件型	将一个主题压缩到一页
+notes	公式表／模式表	条件型	组织需快速识别的规则
+notes	决策日志	条件型	记录判断、理由和结果
+planning	目标设定	核心型	明确学习结果和期限
+planning	诊断测试	核心型	判断真实起点
+planning	学习计划	核心型	分配内容、时间和方法
+planning	计划—监控—评价	核心型	管理完整学习循环
+planning	掌握度自评	条件型	主观评估熟悉程度
+planning	信心评分	核心型	回答后记录有多大把握
+planning	信心—正确率校准	核心型	发现“以为会但实际不会”
+planning	延迟学习判断	条件型	隔一段时间再判断是否掌握
+planning	学习方法复盘	核心型	判断某方法是否真的有效
+planning	考试复盘 Exam Wrapper	核心型	分析准备、错误和改进方案
+planning	学习后复盘	核心型	学到了什么、哪里卡住、下一步
+planning	行动后复盘 AAR	核心型	预期、实际、原因、改进
+planning	反思日志	条件型	记录认知和策略变化
+planning	错误归因	核心型	区分知识、策略、注意和执行问题
+planning	薄弱点地图	核心型	展示知识点掌握和依赖关系
+planning	成功标准	核心型	明确怎样才算真正掌握
+planning	自我提问清单	核心型	用固定问题监控理解
+planning	检查清单 Checklist	条件型	减少遗漏和操作错误
+planning	实施意图	条件型	“如果到某时间，就开始某任务”
+planning	WOOP	条件型	愿望、结果、障碍、计划
+planning	学习合同	条件型	明确目标、方法、时间和承诺
+planning	每周回顾	核心型	调整下一周学习重点
+mnemonic	记忆宫殿／地点法	条件型	记忆有顺序的信息
+mnemonic	关键词法 Keyword Method	条件型	外语词汇和术语
+mnemonic	挂钩法 Pegword	条件型	将项目挂接到固定序列
+mnemonic	数字—形状法	条件型	数字与形象建立联系
+mnemonic	数字—韵律法	条件型	用押韵词连接数字
+mnemonic	首字母缩略词	辅助型	记忆并列项目
+mnemonic	首字句口诀	辅助型	将首字组成句子
+mnemonic	韵律与节奏	条件型	记忆规则、诗文和语音
+mnemonic	故事串联法	条件型	把多个项目编成故事
+mnemonic	联想链	条件型	逐项建立夸张联系
+mnemonic	视觉意象	条件型	将抽象信息转成图像
+mnemonic	谐音联想	条件型	记忆读音、名称和外语词汇
+mnemonic	分类记忆	核心型	按意义、类别组织信息
+mnemonic	层级记忆	核心型	按上位、下位关系组织
+mnemonic	路线记忆	条件型	按固定路线回忆步骤
+mnemonic	手势编码	条件型	动作、语言和程序性知识
+mnemonic	位置编码	条件型	借助空间位置保存信息
+mnemonic	口诀法	条件型	记忆固定规则和顺序
+social	教别人 Teach to Learn	核心型	通过讲解检查理解
+social	同伴教学 Peer Instruction	条件型	先独立作答，再讨论和重答
+social	同伴辅导 Peer Tutoring	条件型	学习者互相指导
+social	学习伙伴	辅助型	监督、讨论和反馈
+social	合作学习	条件型	分工完成共同学习目标
+social	拼图法 Jigsaw	条件型	每人掌握一部分并互相教授
+social	小组讨论	条件型	比较观点和解释
+social	苏格拉底研讨	条件型	围绕文本和证据深入讨论
+social	辩论学习	条件型	构建论点、反驳和证据
+social	案例研讨	条件型	围绕真实案例进行决策
+social	角色扮演	条件型	练习沟通、判断和情境技能
+social	模拟法庭／会议	条件型	练习复杂社会和专业技能
+social	学习社区	辅助型	长期交流和共同积累
+social	导师制 Mentoring	条件型	获得方向、示范和反馈
+social	专家点评	核心型	获得高质量针对性反馈
+social	作品互评	条件型	根据标准评价他人作品
+social	共同解释	条件型	多人协作形成完整解释
+social	提问接力	条件型	学习者轮流提出和回答问题
+language	可理解输入	核心型	接触略高于当前水平的语言
+language	大量阅读	核心型	提升词汇、语感和阅读流利度
+language	大量听力	核心型	建立语音和意义连接
+language	精读	条件型	分析词汇、语法和表达
+language	精听	条件型	逐句识别语音和含义
+language	跟读 Shadowing	条件型	训练语音、节奏和听说协调
+language	听写 Dictation	条件型	检查语音辨识和拼写
+language	复述 Retelling	核心型	用目标语言重新表达内容
+language	输出练习	核心型	写作和口语生成
+language	对话练习	核心型	在交互中练习理解和表达
+language	纠正性反馈	核心型	及时纠正影响理解的错误
+language	最小对立体	条件型	辨别容易混淆的语音
+language	词块学习	核心型	学习可直接使用的固定搭配
+language	句子采集 Sentence Mining	条件型	从真实语境收集代表性句子
+language	关键词助记	条件型	记忆外语词汇
+language	双向翻译	条件型	检查理解和表达差距
+language	看图描述	条件型	练习主动生成语言
+language	情境表演	条件型	练习真实交流场景
+language	分级阅读	核心型	控制难度并持续扩大输入
+language	发音录音对比	条件型	对比自己的发音和示范
+stem	完整推导例题	核心型	理解每一步推导依据
+stem	例题—练习配对	核心型	从示范过渡到独立解题
+stem	混合题型练习	核心型	训练识别题型和策略选择
+stem	变式题	核心型	检查是否理解底层原理
+stem	一题多解	条件型	比较不同策略
+stem	多题一解	条件型	识别可迁移的共同结构
+stem	错误解法分析	核心型	找出错误推理发生的位置
+stem	空白纸证明	核心型	从头重建定理或证明
+stem	公式推导	核心型	理解公式来源而非只背结果
+stem	单位与量纲检查	核心型	验证科学和工程计算
+stem	估算与边界检查	核心型	判断答案是否合理
+stem	图形—公式转换	核心型	建立多重表征
+stem	实验预测	核心型	实验前先预测结果和理由
+stem	证据—结论分析	核心型	区分观察、推断和结论
+stem	橡皮鸭调试	条件型	向对象逐步解释代码逻辑
+stem	代码临摹	条件型	初学阶段熟悉语法和结构
+stem	Code Kata	条件型	重复练习小型编程技能
+stem	调试学习	核心型	阅读错误、定位原因、验证修复
+stem	代码阅读	核心型	预测代码行为并验证
+stem	从零重写	条件型	检查是否真正掌握实现
+stem	小项目学习	核心型	综合应用多个知识点
+stem	测试驱动练习	条件型	用可验证结果指导实现
+stem	方案对比	核心型	比较正确性、复杂度和维护性
+support	番茄工作法	辅助型	通过工作与休息周期维持专注
+support	时间盒 Timeboxing	辅助型	为任务预留明确时间
+support	深度工作时段	辅助型	安排无干扰的高认知任务
+support	单任务学习	核心支持	避免同时处理多个高负荷任务
+support	任务分解	辅助型	把大任务拆成可执行动作
+support	两分钟启动	辅助型	降低开始阻力
+support	固定学习触发器	辅助型	建立稳定的开始线索
+support	环境设计	辅助型	减少手机、通知和噪声干扰
+support	网站／应用阻断	辅助型	限制分心来源
+support	学习仪式	辅助型	建立稳定的进入状态过程
+support	定时休息	核心支持	避免持续疲劳
+support	主动休息	辅助型	走动、伸展、短时放松
+support	睡眠管理	核心支持	支持编码、巩固和第二天学习
+support	运动	核心支持	改善健康、情绪和学习状态
+support	学习预算	辅助型	按精力而不只是时间分配任务
+support	高精力时段匹配	辅助型	把难任务安排在状态较好时
+support	批量处理	辅助型	集中处理整理、标注等低切换任务
+support	每日最重要任务	辅助型	控制学习重点数量

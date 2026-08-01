@@ -627,6 +627,19 @@ test('learning method editor creates an executable personal method', async ({ pa
   await expect(page.getByText('我的深度学习法', { exact: true })).toBeVisible()
 })
 
+test('learning method catalog makes specialized methods searchable', async ({ page }, testInfo) => {
+  const navigation = testInfo.project.name.startsWith('webkit-mobile')
+    ? page.locator('.mobile-nav')
+    : page.locator('.workspace-module-nav')
+  await navigation.getByRole('button', { name: /学习/ }).click()
+  await page.getByRole('radio', { name: '方法', exact: true }).click()
+  await expect(page.getByText(/共 \d+ 种方法/)).toBeVisible()
+  await page.getByRole('textbox', { name: '搜索学习方法' }).fill('橡皮鸭调试')
+  await expect(page.getByText('橡皮鸭调试', { exact: true })).toBeVisible()
+  await expect(page.getByText('向对象逐步解释代码逻辑', { exact: true })).toBeVisible()
+  await expect(page.getByText('条件方法', { exact: true })).toBeVisible()
+})
+
 test('learning session reveals its source on demand and records hint usage', async ({ page }, testInfo) => {
   let advancePayload: Record<string, unknown> | null = null
   const activeSession = {

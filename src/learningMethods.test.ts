@@ -1,21 +1,41 @@
 import { describe, expect, it } from 'vitest'
 import {
   BUILT_IN_LEARNING_METHODS,
+  learningMethodNameKey,
   learningMethodFromTemplate,
   recommendLearningMethod,
 } from './modules/learningMethods'
+import {
+  LEARNING_METHOD_CATALOG,
+  LEARNING_METHOD_CATALOG_NAMES,
+} from './modules/learningMethodCatalog'
 import type { ConfigTemplate } from './modules/configTemplateTypes'
 
 describe('learning methods', () => {
   it('keeps every built-in method executable and uniquely addressable', () => {
     const ids = BUILT_IN_LEARNING_METHODS.map((method) => method.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(BUILT_IN_LEARNING_METHODS.length).toBeGreaterThanOrEqual(12)
+    expect(BUILT_IN_LEARNING_METHODS.length).toBeGreaterThanOrEqual(238)
     for (const method of BUILT_IN_LEARNING_METHODS) {
       expect(method.steps.length).toBeGreaterThanOrEqual(3)
       expect(new Set(method.steps.map((step) => step.key)).size).toBe(method.steps.length)
       expect(method.defaultMinutes).toBeGreaterThan(0)
     }
+  })
+
+  it('keeps the complete useful-method catalog executable and discoverable without duplicate cards', () => {
+    expect(LEARNING_METHOD_CATALOG).toHaveLength(238)
+    expect(LEARNING_METHOD_CATALOG_NAMES).toEqual(expect.arrayContaining([
+      '记忆宫殿／地点法',
+      '同伴教学 Peer Instruction',
+      '跟读 Shadowing',
+      '橡皮鸭调试',
+      '番茄工作法',
+    ]))
+    expect(LEARNING_METHOD_CATALOG.some((method) => method.evidence === 'conditional')).toBe(true)
+    expect(LEARNING_METHOD_CATALOG.every((method) => method.steps.length >= 3)).toBe(true)
+    const visibleKeys = BUILT_IN_LEARNING_METHODS.map((method) => learningMethodNameKey(method.name))
+    expect(new Set(visibleKeys).size).toBe(visibleKeys.length)
   })
 
   it('loads portable learning templates without trusting malformed steps', () => {

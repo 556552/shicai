@@ -42,7 +42,7 @@ export type LearningMethod = {
   suitableFor: string
   defaultGoal: LearningGoal
   defaultMinutes: number
-  evidence: 'core' | 'strong' | 'supporting'
+  evidence: 'core' | 'strong' | 'conditional' | 'supporting'
   steps: LearningStep[]
 }
 

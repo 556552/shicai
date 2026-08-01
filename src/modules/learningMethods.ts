@@ -6,6 +6,7 @@ import type {
   LearningSourceType,
 } from './learningTypes'
 import type { ConfigTemplate } from './configTemplateTypes'
+import { LEARNING_METHOD_CATALOG } from './learningMethodCatalog'
 
 function method(
   id: string,
@@ -21,7 +22,7 @@ function method(
   return { id, version: 1, name, category, summary, suitableFor, defaultGoal, defaultMinutes, evidence, steps }
 }
 
-export const BUILT_IN_LEARNING_METHODS: readonly LearningMethod[] = Object.freeze([
+export const FEATURED_LEARNING_METHODS: readonly LearningMethod[] = Object.freeze([
   method('active-recall', '主动回忆', 'memory', '先尝试想起，再对照来源反馈。', '事实、术语、概念与几乎所有需要长期保持的内容', 'remember', 15, 'core', [
     { key: 'recall', action: 'recall', title: '先回忆', prompt: '不要查看原文，写下你现在能够想起的内容。' },
     { key: 'compare', action: 'compare', title: '对照来源', prompt: '查看原始内容，标记遗漏、混淆和不准确之处。' },
@@ -166,6 +167,31 @@ export const BUILT_IN_LEARNING_METHODS: readonly LearningMethod[] = Object.freez
   ]),
 ])
 
+export function learningMethodNameKey(value: string) {
+  const acronym = value.match(/\b[A-Z][A-Z0-9]{1,}\b/i)?.[0]
+  if (acronym && /\d|^(?:AAR|FSRS|KWL|PQ4R|SQ3R|WOOP)$/i.test(acronym)) return acronym.toLocaleLowerCase()
+  const chinese = value.match(/\p{Script=Han}+/gu)?.join('') ?? ''
+  return chinese || value.toLocaleLowerCase().replace(/[^a-z0-9]+/g, '')
+}
+
+const featuredMethodKeys = new Set(FEATURED_LEARNING_METHODS.map((item) => learningMethodNameKey(item.name)))
+
+function supplementalCatalogMethods() {
+  const methodKeys = new Set(featuredMethodKeys)
+  return LEARNING_METHOD_CATALOG.filter((item) => {
+    const key = learningMethodNameKey(item.name)
+    if (methodKeys.has(key)) return false
+    methodKeys.add(key)
+    return true
+  })
+}
+
+/** 精选方法保留经过产品打磨的步骤，其余目录项由通用动作模板生成并自动去重。 */
+export const BUILT_IN_LEARNING_METHODS: readonly LearningMethod[] = Object.freeze([
+  ...FEATURED_LEARNING_METHODS,
+  ...supplementalCatalogMethods(),
+])
+
 export const LEARNING_METHOD_CATEGORY_LABELS: Record<LearningMethodCategory, string> = {
   memory: '记忆复习',
   understanding: '理解加工',
@@ -236,7 +262,7 @@ export function recommendLearningMethod(input: {
 
 const METHOD_CATEGORIES = new Set(Object.keys(LEARNING_METHOD_CATEGORY_LABELS))
 const METHOD_GOALS = new Set(Object.keys(LEARNING_GOAL_LABELS))
-const METHOD_EVIDENCE = new Set(['core', 'strong', 'supporting'])
+const METHOD_EVIDENCE = new Set(['core', 'strong', 'conditional', 'supporting'])
 const METHOD_ACTIONS = new Set(['read', 'recall', 'answer', 'explain', 'compare', 'solve', 'create', 'reflect', 'feedback', 'schedule'])
 
 function templateString(value: unknown, fallback: string) {
