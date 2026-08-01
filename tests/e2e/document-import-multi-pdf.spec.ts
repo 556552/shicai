@@ -264,7 +264,7 @@ test('imports and queues a 391 MB PDF through range reads', async ({ page, brows
     await page.goto('/')
     // 中文注释：IA 减法后文档导入从素材库工具栏的导入任务 Sheet 进入。
     await page.locator('[data-import-tasks-trigger]').click()
-    await page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档/ }).click()
+    await page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档|新建导入/ }).click()
     const dialog = page.getByRole('dialog', { name: /文档导入拆分/ })
     const chooser = page.waitForEvent('filechooser')
     await dialog.getByRole('button', { name: /选择文档/ }).first().click()
@@ -274,6 +274,8 @@ test('imports and queues a 391 MB PDF through range reads', async ({ page, brows
     const renderedPage = dialog.locator('.pdf-source-pane.active .pdf-crop-frame img').first()
     await expect(renderedPage).toBeVisible({ timeout: 30_000 })
     await expectImageHasVisibleInk(renderedPage)
+    // 中文注释：即使 PDF 含有文本层，也不应自动生成已勾选的文本素材干扰多图单条保存。
+    await expect(dialog.locator('.document-preview-item')).toHaveCount(0)
     await dialog.getByRole('button', { name: '整页加入', exact: true }).click()
     await expect(dialog.locator('.document-preview-item')).toHaveCount(1)
     await dialog.getByRole('button', { name: '直接保存', exact: true }).click()
@@ -299,7 +301,7 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
 
   // 中文注释：IA 减法后文档导入从素材库工具栏的导入任务 Sheet 进入。
   await page.locator('[data-import-tasks-trigger]').click()
-  const importButton = page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档/ })
+  const importButton = page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档|新建导入/ })
   await expect(importButton).toBeEnabled()
   await importButton.click()
 
@@ -412,7 +414,7 @@ test('can add each PDF source current full page into the active multi-image mate
 
   // 中文注释：IA 减法后文档导入从素材库工具栏的导入任务 Sheet 进入。
   await page.locator('[data-import-tasks-trigger]').click()
-  await page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档/ }).click()
+  await page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档|新建导入/ }).click()
 
   const dialog = page.getByRole('dialog', { name: /文档导入拆分/ })
   await expect(dialog).toBeVisible()
@@ -445,4 +447,7 @@ test('can add each PDF source current full page into the active multi-image mate
   await expect(dialog.locator('.document-preview-item')).toHaveCount(1)
   await expect(dialog.locator('.document-gallery-editor-item')).toHaveCount(2)
   await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('2/2000 张')
+  await expect(dialog.getByText('待保存 1 条')).toBeVisible()
+  await dialog.getByRole('button', { name: '直接保存', exact: true }).click()
+  await expect(page.getByText('已从文档直接保存 1 条素材')).toBeVisible()
 })

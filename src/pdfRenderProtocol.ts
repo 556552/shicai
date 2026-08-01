@@ -5,13 +5,6 @@ export type PdfRenderWorkerPage = {
   width: number
 }
 
-export type PdfRenderWorkerText = {
-  content: string
-  extractedTextPages: number
-  pageCount: number
-  textLength: number
-}
-
 export type PdfRenderWorkerRequest =
   | {
       file: File
@@ -31,11 +24,6 @@ export type PdfRenderWorkerRequest =
       type: 'render'
     }
   | {
-      requestId: number
-      sourceId: string
-      type: 'extractText'
-    }
-  | {
       sourceId: string
       type: 'release'
     }
@@ -44,5 +32,4 @@ export type PdfRenderWorkerResponse =
   | { pageCount: number; requestId: number; type: 'registered' }
   | { pageNumber: number; requestId: number; type: 'progress' }
   | { pages: PdfRenderWorkerPage[]; requestId: number; type: 'rendered' }
-  | { requestId: number; text: PdfRenderWorkerText; type: 'textExtracted' }
   | { error: string; requestId: number; type: 'error' }

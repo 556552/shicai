@@ -34,14 +34,6 @@ async function handleRequest(request: PdfRenderWorkerRequest) {
     }
     const document = documents.get(request.sourceId)
     if (!document) throw new Error('PDF 渲染源已释放')
-    if (request.type === 'extractText') {
-      workerScope.postMessage({
-        requestId: request.requestId,
-        text: await extractDocumentText(document.proxy),
-        type: 'textExtracted',
-      })
-      return
-    }
     const pages: PdfRenderWorkerPage[] = []
     for (const pageNumber of request.pageNumbers) {
       workerScope.postMessage({ pageNumber, requestId: request.requestId, type: 'progress' })
@@ -74,30 +66,6 @@ async function handleRequest(request: PdfRenderWorkerRequest) {
       requestId: request.requestId,
       type: 'error',
     })
-  }
-}
-
-async function extractDocumentText(document: PdfDocument['proxy']) {
-  const pages: string[] = []
-  let extractedTextPages = 0
-  for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
-    const page = await document.getPage(pageNumber)
-    const textContent = await page.getTextContent()
-    const text = textContent.items
-      .map((item) => 'str' in item ? `${item.str}${item.hasEOL ? '\n' : ' '}` : '')
-      .join('')
-      .replace(/[ \t]+\n/g, '\n')
-      .replace(/[ \t]{2,}/g, ' ')
-      .trim()
-    if (text) extractedTextPages += 1
-    pages.push(text)
-  }
-  const content = pages.join('\n\f\n').trim()
-  return {
-    content,
-    extractedTextPages,
-    pageCount: document.numPages,
-    textLength: content.replace(/\s/g, '').length,
   }
 }
 

@@ -69,8 +69,7 @@ import {
   type DocumentImportPreset,
   type ImageOutputFormat,
 } from './documentImportPresets'
-import { extractPdfDocumentText, loadPdfDocument, type PdfDocumentLike } from './pdfDocumentLoader'
-import { assessPdfTextLayer } from './documentOcr'
+import { loadPdfDocument, type PdfDocumentLike } from './pdfDocumentLoader'
 import {
   DialogPortal,
   NativeButton,
@@ -147,7 +146,7 @@ import { batchAnalyzeImageRectsWithWorker, batchSliceImageWithWorker } from './m
 import { ImagePreviewViewer } from './resultView'
 import type { ImageViewerState, PreviewImage } from './resultTypes'
 import { trackProductEvent } from './modules/backendHooks'
-import { extractPdfTextWithWorker, preparePdfRenderSource, releasePdfRenderSource, renderPdfPagesWithWorker } from './pdfRenderWorkerClient'
+import { preparePdfRenderSource, releasePdfRenderSource, renderPdfPagesWithWorker } from './pdfRenderWorkerClient'
 
 type DocumentImportDialogProps = {
   disabled: boolean
@@ -802,56 +801,8 @@ export function DocumentImportDialog({
       return
     }
     replacePdfPages(pages, sourceId)
-    if (replaceExisting) {
-      setStatusText(`正在检查 ${name} 的文本层`)
-      let extracted
-      if (pdfWorkerSourcesRef.current.has(sourceId)) {
-        extracted = await extractPdfTextWithWorker(sourceId).catch(async () => {
-          const fallbackPdf = await ensureMainThreadPdfDocument(sourceId)
-          return extractPdfDocumentText(fallbackPdf, () => isCurrentDocumentJob(jobId))
-        })
-      } else {
-        const fallbackPdf = pdf ?? await ensureMainThreadPdfDocument(sourceId)
-        extracted = await extractPdfDocumentText(fallbackPdf, () => isCurrentDocumentJob(jobId))
-      }
-      if (!isCurrentDocumentJob(jobId)) return
-      const assessment = assessPdfTextLayer(extracted)
-      if (extracted.textLength >= 20) {
-        const metadata: DocumentSourceMetadata = {
-          sourceType: 'pdf-text',
-          sourceFileName: name,
-          sourceUrl: null,
-          author: null,
-          publishedAt: file.lastModified ? new Date(file.lastModified).toISOString() : null,
-          fileModifiedAt: file.lastModified ? new Date(file.lastModified).toISOString() : null,
-          capturedAt: new Date().toISOString(),
-          title: safeBaseName(name),
-          snapshotFormat: 'text',
-        }
-        const nextOptions: DocumentSplitOptions = {
-          ...splitOptions,
-          mode: 'page',
-          sourceType: 'pdf-text',
-        }
-        setDocumentMetadata(metadata)
-        setTextContent(extracted.content)
-        setReadingMode(false)
-        setSplitOptions(nextOptions)
-        const preview = previewTextSplit(extracted.content, name, nextOptions)
-        replaceItems(textBlocksToItems(preview.blocks, metadata))
-        setStatusText(
-          `${name} 已提取 ${extracted.extractedTextPages}/${pageCount} 页文本并生成预览；` +
-          `${assessment.reason}，仍可切换到页面图片`,
-        )
-        return
-      }
-      setDocumentMetadata((current) => current ? { ...current, sourceType: 'pdf-ocr' } : current)
-      setStatusText(
-        `${name} 没有可用文本层，已按扫描 PDF 页面图片处理；OCR 本次未启用，可整页加入、裁剪或切片`,
-      )
-      return
-    }
-    setStatusText(`已追加 ${name}，已渲染前 ${pages.length} 页，可整页加入、裁剪或切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`)
+    // 中文注释：PDF 导入只进入页面图片工作台，避免文本层自动拆分污染当前多图素材的单条保存语义。
+    setStatusText(`${replaceExisting ? '已导入' : '已追加'} ${name}，已渲染前 ${pages.length} 页，可整页加入、裁剪或切片${pageCount > initialLimit ? '，大文件建议分批渲染' : ''}`)
   }
 
   function rebuildTextPreview() {

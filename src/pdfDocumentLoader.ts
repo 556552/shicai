@@ -9,9 +9,6 @@ export type PdfViewportLike = {
 
 export type PdfPageLike = {
   getViewport: (params: { scale: number }) => PdfViewportLike
-  getTextContent?: () => Promise<{
-    items: Array<{ str?: string; hasEOL?: boolean }>
-  }>
   render: (params: {
     background?: string
     canvas: HTMLCanvasElement
@@ -24,42 +21,6 @@ export type PdfDocumentLike = {
   numPages: number
   getPage: (pageNumber: number) => Promise<PdfPageLike>
   destroy?: () => Promise<void>
-}
-
-export type PdfTextExtraction = {
-  content: string
-  extractedTextPages: number
-  pageCount: number
-  textLength: number
-}
-
-export async function extractPdfDocumentText(
-  pdf: PdfDocumentLike,
-  isActive: () => boolean = () => true,
-): Promise<PdfTextExtraction> {
-  const pages: string[] = []
-  let extractedTextPages = 0
-  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-    if (!isActive()) break
-    const page = await pdf.getPage(pageNumber)
-    const textContent = await page.getTextContent?.()
-    const text = (textContent?.items ?? [])
-      .map((item) => `${item.str ?? ''}${item.hasEOL ? '\n' : ' '}`)
-      .join('')
-      .replace(/[ \t]+\n/g, '\n')
-      .replace(/[ \t]{2,}/g, ' ')
-      .trim()
-    if (text) extractedTextPages += 1
-    pages.push(text)
-    if (pageNumber % 8 === 0) await new Promise((resolve) => setTimeout(resolve, 0))
-  }
-  const content = pages.join('\n\f\n').trim()
-  return {
-    content,
-    extractedTextPages,
-    pageCount: pdf.numPages,
-    textLength: content.replace(/\s/g, '').length,
-  }
 }
 
 export async function loadPdfDocument(source: File | ArrayBuffer, rangeChunkBytes = 16 * 1024 * 1024) {

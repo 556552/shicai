@@ -2,7 +2,6 @@ import type {
   PdfRenderWorkerPage,
   PdfRenderWorkerRequest,
   PdfRenderWorkerResponse,
-  PdfRenderWorkerText,
 } from './pdfRenderProtocol'
 
 type PendingRequest = {
@@ -57,7 +56,6 @@ function pdfWorker() {
     pending.delete(response.requestId)
     if (response.type === 'error') request.reject(new Error(response.error))
     else if (response.type === 'registered') request.resolve(response.pageCount)
-    else if (response.type === 'textExtracted') request.resolve(response.text)
     else request.resolve(response.pages)
     scheduleWorkerTermination()
   })
@@ -92,11 +90,6 @@ export async function preparePdfRenderSource(sourceId: string, file: File, range
     scheduleWorkerTermination()
     throw error
   }
-}
-
-export function extractPdfTextWithWorker(sourceId: string) {
-  if (!registeredSources.has(sourceId)) return Promise.reject(new Error('PDF 渲染源尚未准备'))
-  return callWorker<PdfRenderWorkerText>({ sourceId, type: 'extractText' })
 }
 
 export function renderPdfPagesWithWorker(
