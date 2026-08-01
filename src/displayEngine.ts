@@ -1,7 +1,7 @@
 import type { MaterialItemType } from './resultTypes'
 import { hasMathSignal, hasMermaidSignal, readableMarkdownTitle } from './markdownUtils'
 
-export const DISPLAY_ALGORITHM_VERSION = 'display-v2.2'
+export const DISPLAY_ALGORITHM_VERSION = 'display-v2.3'
 export const DISPLAY_CONFIG_VERSION = 5
 export const DEFAULT_MARKDOWN_RENDER_CHARS = 500000
 export const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS = 20000

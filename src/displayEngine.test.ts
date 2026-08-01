@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DISPLAY_ALGORITHM_VERSION,
   buildPendingDisplayItem,
   buildDisplayItem,
   compareDisplayAlgorithms,
@@ -195,6 +196,27 @@ describe('display engine', () => {
     expect(shouldRenderMarkdownDisplay(display.body, display.kind)).toBe(true)
     expect(readableMarkdownTitle('## **图形推理** [详情](https://example.com)')).toBe('图形推理 详情')
     expect(readableMarkdownTitle('build__value')).toBe('build__value')
+  })
+
+  it('reflows legacy text items with image assets without rewriting stored data', () => {
+    const source = '您好！这张图讲的是**图形推理**。\n# 一、观察组成\n> 先看图里有什么。'
+
+    for (const itemType of ['text', 'mixed'] as const) {
+      const display = item(source, {
+        itemType,
+        assetCount: 1,
+        title: '您好！这张图讲的是**图形推理',
+        config: { version: 4, presetId: 'media', markdown: { maxRenderChars: 30000 } },
+      })
+
+      expect(display.kind).toBe('mixed')
+      expect(display.fields).toEqual([])
+      expect(display.body).toBe(source)
+      expect(display.rawText).toBe(source)
+      expect(display.title).toBe('您好！这张图讲的是图形推理')
+      expect(display.diagnostics.algorithmVersion).toBe(DISPLAY_ALGORITHM_VERSION)
+      expect(shouldRenderMarkdownDisplay(display.body, display.kind)).toBe(true)
+    }
   })
 
   it('migrates only the legacy Markdown default to the long-form rendering budget', () => {
