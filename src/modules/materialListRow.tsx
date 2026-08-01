@@ -1,0 +1,181 @@
+import { Check, X } from 'lucide-react'
+import { lazy, memo, Suspense, useMemo, type KeyboardEvent } from 'react'
+import { materialCustomFieldEntries, renderMaterialFieldTemplate, type MaterialFieldSchema } from '../customFields'
+import type { DisplayMarkdownConfig } from '../displayEngine'
+import { NativeButton, NativeTextField } from '../ui/native'
+import { runUiAction } from '../ui/asyncAction'
+import {
+  materialListFormattedPreview,
+  materialSourceLabel,
+  materialTags,
+  materialTypeLabel,
+  normalizedWeight,
+  type MaterialItem,
+} from './appSupport'
+import { MaterialRowActions } from './materialPanels'
+
+const LazyMarkdownDisplay = lazy(() =>
+  import('../MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),
+)
+
+export type MaterialListRowProps = {
+  editing: boolean
+  editingValue: string
+  editingWeight: number
+  fieldSchema?: MaterialFieldSchema
+  item: MaterialItem
+  markdownConfig?: DisplayMarkdownConfig
+  selected: boolean
+  onCancelEdit: () => unknown
+  onDelete: (item: MaterialItem) => unknown
+  onEdit: (item: MaterialItem) => unknown
+  onFavorite: (item: MaterialItem) => unknown
+  onOpen: (item: MaterialItem, trigger: HTMLElement) => unknown
+  onPin: (item: MaterialItem) => unknown
+  onSave: (item: MaterialItem) => unknown
+  onSelect: (itemId: number) => unknown
+  onToggle: (item: MaterialItem) => unknown
+  onValueChange: (value: string) => unknown
+  onWeightChange: (weight: number) => unknown
+}
+
+/** 虚拟素材列表的独立渲染边界，避免 App 的无关状态变化重算每一行。 */
+export const MaterialListRow = memo(function MaterialListRow({
+  editing,
+  editingValue,
+  editingWeight,
+  fieldSchema,
+  item,
+  markdownConfig,
+  selected,
+  onCancelEdit,
+  onDelete,
+  onEdit,
+  onFavorite,
+  onOpen,
+  onPin,
+  onSave,
+  onSelect,
+  onToggle,
+  onValueChange,
+  onWeightChange,
+}: MaterialListRowProps) {
+  const tags = useMemo(() => materialTags(item), [item])
+  const previewSource = useMemo(
+    () => fieldSchema?.displayTemplate
+      ? renderMaterialFieldTemplate(fieldSchema.displayTemplate, item, fieldSchema)
+      : materialListFormattedPreview(item),
+    [fieldSchema, item],
+  )
+  const previewConfig = useMemo<DisplayMarkdownConfig>(() => ({
+    ...markdownConfig,
+    highlightCode: false,
+    showCodeHeader: false,
+    showLineNumbers: false,
+  }), [markdownConfig])
+  const title = (item.title?.trim() || materialTypeLabel(item)).slice(0, 80)
+
+  const openFromKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    runUiAction(() => onOpen(item, event.currentTarget))
+  }
+
+  return (
+    <div className={`${item.enabled ? 'material-row' : 'material-row muted'}${editing ? ' editing' : ''}`}>
+      <label className="select-box" title="选择素材">
+        <NativeTextField
+          type="checkbox"
+          checked={selected}
+          onChange={() => runUiAction(() => onSelect(item.id))}
+        />
+      </label>
+      <label className="native-switch" title="是否参与随机">
+        <NativeTextField
+          type="checkbox"
+          checked={item.enabled}
+          onChange={() => runUiAction(() => onToggle(item))}
+        />
+        <span />
+      </label>
+
+      {editing ? (
+        <NativeTextField
+          className="native-inline-input material-edit"
+          value={editingValue}
+          onChange={(event) => { onValueChange(event.target.value) }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') runUiAction(() => onSave(item))
+            if (event.key === 'Escape') onCancelEdit()
+          }}
+          autoFocus
+        />
+      ) : (
+        <div
+          className="material-display material-display-button"
+          role="button"
+          tabIndex={0}
+          title={`${title} · 点击查看完整内容`}
+          aria-label={`查看素材详情：${title}`}
+          onClick={(event) => runUiAction(() => onOpen(item, event.currentTarget))}
+          onKeyDown={openFromKeyboard}
+        >
+          {item.title ? <strong className="material-title">{item.title}</strong> : null}
+          <div className="material-formatted-preview" aria-hidden="true" inert>
+            <Suspense fallback={<div className="material-formatted-preview-loading">正在整理预览…</div>}>
+              <LazyMarkdownDisplay source={previewSource} config={previewConfig} />
+            </Suspense>
+          </div>
+          <small>
+            {materialTypeLabel(item)}
+            {item.assetCount ? ` · ${item.assetCount} 张图片` : ''} · 权重 {normalizedWeight(item.weight)}
+            {tags.length ? ` · ${tags.map((tag) => `#${tag}`).join(' ')}` : ''}
+            {` · ${materialSourceLabel(item)}`}
+          </small>
+          {item.note?.trim() ? <small className="material-note-line">{item.note.trim()}</small> : null}
+          {fieldSchema?.fields.length ? (
+            <div className="material-custom-field-line">
+              {item.customFieldGroup ? <span>分组：{item.customFieldGroup}</span> : null}
+              {materialCustomFieldEntries(item, fieldSchema, { listOnly: true }).map(({ field, value }) => (
+                <span key={field.id}>{field.name}：{Array.isArray(value) ? value.join('、') : typeof value === 'boolean' ? (value ? '是' : '否') : String(value ?? '')}</span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {editing ? (
+        <NativeTextField
+          className="native-inline-input weight-edit"
+          type="number"
+          min={0}
+          step={0.1}
+          value={editingWeight}
+          onChange={(event) => { onWeightChange(Number(event.target.value)) }}
+          title="权重"
+        />
+      ) : null}
+
+      <div className="row-actions">
+        {editing ? (
+          <>
+            <NativeButton className="native-icon-action compact" title="保存" onClick={() => onSave(item)}>
+              <Check size={15} />
+            </NativeButton>
+            <NativeButton className="native-icon-action compact" title="取消" onClick={onCancelEdit}>
+              <X size={15} />
+            </NativeButton>
+          </>
+        ) : (
+          <MaterialRowActions
+            item={item}
+            onEdit={() => runUiAction(() => onEdit(item))}
+            onFavorite={() => runUiAction(() => onFavorite(item))}
+            onPin={() => runUiAction(() => onPin(item))}
+            onDelete={() => runUiAction(() => onDelete(item))}
+          />
+        )}
+      </div>
+    </div>
+  )
+})

@@ -30,13 +30,29 @@ const assetReport = (await Promise.all(assetNames
   .filter(Boolean)
   .sort((left, right) => right.bytes - left.bytes || left.path.localeCompare(right.path))
 const assetTotalBytes = assetReport.reduce((sum, item) => sum + item.bytes, 0)
+const distNames = await readdir(distRoot, { recursive: true })
+const distReport = (await Promise.all(distNames
+  .filter((name) => name !== 'bundle-report.json' && !/\.(?:br|gz)$/.test(name))
+  .map(async (name) => {
+    const metadata = await stat(path.join(distRoot, name))
+    return metadata.isFile() ? { path: name, bytes: metadata.size } : null
+  })))
+  .filter(Boolean)
+  .sort((left, right) => right.bytes - left.bytes || left.path.localeCompare(right.path))
+const distTotalBytes = distReport.reduce((sum, item) => sum + item.bytes, 0)
+const pdfJsAssetBytes = distReport
+  .filter((item) => item.path.startsWith('pdfjs/'))
+  .reduce((sum, item) => sum + item.bytes, 0)
 const blockingFontAssets = (await Promise.all(assetReport
   .filter((item) => item.path.endsWith('.css'))
   .map(async (item) => /font-display\s*:\s*block/i.test(await readFile(path.join(distRoot, item.path), 'utf8')) ? item.path : null)))
   .filter(Boolean)
 await writeFile(path.join(distRoot, 'bundle-report.json'), `${JSON.stringify({
   generatedAt: new Date().toISOString(),
+  distTotalBytes,
+  distFileCount: distReport.length,
   assetTotalBytes,
+  pdfJsAssetBytes,
   assets: assetReport,
 }, null, 2)}\n`)
 const totals = resources.reduce((result, resource) => ({
@@ -53,7 +69,10 @@ const checks = [
   ['首屏总大小', totals.bytes, budget.initialTotalBytes],
   ['首屏总 gzip', totals.gzipBytes, budget.initialTotalGzipBytes],
   ['首屏请求数', resources.length, budget.initialRequestCount],
+  ['产物总大小（含 PDF 运行时）', distTotalBytes, budget.distTotalBytes],
+  ['产物文件数', distReport.length, budget.distFileCount],
   ['产物总大小', assetTotalBytes, budget.assetTotalBytes],
+  ['PDF 运行时大小', pdfJsAssetBytes, budget.pdfJsAssetBytes],
   ['单产物大小', assetReport[0]?.bytes ?? 0, budget.singleAssetBytes],
   ['匿名 chunk 大小', Math.max(0, ...assetReport.filter((item) => /\/chunk-[^/]+\.js$/.test(item.path)).map((item) => item.bytes)), budget.anonymousChunkBytes],
 ]

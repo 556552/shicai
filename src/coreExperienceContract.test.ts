@@ -5,6 +5,7 @@ import generatorEmptyGuideSource from './modules/generatorEmptyGuide.tsx?raw'
 import generatorInspectorSource from './modules/generatorInspector.tsx?raw'
 import importTasksSheetSource from './modules/importTasksSheet.tsx?raw'
 import materialWorkspaceSource from './modules/materialLibraryWorkspace.tsx?raw'
+import materialListRowSource from './modules/materialListRow.tsx?raw'
 import materialPanelsSource from './modules/materialPanels.tsx?raw'
 import randomPanelsSource from './modules/randomPanels.tsx?raw'
 import quoteManagerDialogSource from './modules/quoteManagerDialog.tsx?raw'
@@ -81,7 +82,8 @@ describe('core experience contract', () => {
     expect(appSource).toContain('className="material-add-disclosure"')
     expect(materialPanelsSource).toContain('筛选与库操作')
     expect(materialPanelsSource).toContain('export function MaterialRowActions')
-    expect(appSource).toContain('<MaterialRowActions')
+    expect(appSource).toContain('<MaterialListRow')
+    expect(materialListRowSource).toContain('<MaterialRowActions')
     expect(resultViewSource).toContain("compactContent ? 'compact-content' : ''")
     expect(resultViewSource).toContain('!rawTextAlreadyVisible')
   })

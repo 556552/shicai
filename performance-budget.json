@@ -6,7 +6,10 @@
   "initialTotalBytes": 1150000,
   "initialTotalGzipBytes": 315000,
   "initialRequestCount": 5,
+  "distTotalBytes": 16500000,
+  "distFileCount": 550,
   "assetTotalBytes": 15000000,
+  "pdfJsAssetBytes": 3700000,
   "singleAssetBytes": 2500000,
   "anonymousChunkBytes": 700000
 }

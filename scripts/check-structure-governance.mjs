@@ -7,7 +7,7 @@ const ROOT = process.cwd()
 const fileBudgets = [
   {
     file: 'src/App.tsx',
-    maxLines: 9000,
+    maxLines: 8300,
     guidance: '新增工作区、弹层或 Inspector UI 应优先放到 src/modules 或 src/ui。',
   },
   {
@@ -40,7 +40,7 @@ const fileBudgets = [
 const physicalFileBudgets = [
   {
     file: 'src/App.tsx',
-    maxLines: 8700,
+    maxLines: 8500,
     guidance: 'App 物理体积已接近上限，新增工作区流程应拆到领域 hook 或 modules 组件。棘轮预算：每次抽离后同步下调，不允许回涨。',
   },
   {

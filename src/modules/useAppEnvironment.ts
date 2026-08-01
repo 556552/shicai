@@ -1,4 +1,4 @@
-import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react'
+import { type Dispatch, type RefObject, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react'
 import { focusableElements } from './appSupport'
 import {
   listenBackgroundRenderEnvironmentChange,
@@ -172,6 +172,17 @@ export function useLatestValueRef<T>(value: T) {
     ref.current = value
   }, [value])
   return ref
+}
+
+/** 保持回调引用稳定，同时在事件触发时调用最新实现。 */
+export function useStableEvent<Arguments extends unknown[], Result>(
+  handler: (...arguments_: Arguments) => Result,
+) {
+  const handlerRef = useLatestValueRef(handler)
+  return useCallback(
+    (...arguments_: Arguments) => handlerRef.current(...arguments_),
+    [handlerRef],
+  )
 }
 
 export function useCloseWhenInactive(active: boolean, open: boolean, setOpen: Dispatch<SetStateAction<boolean>>) {

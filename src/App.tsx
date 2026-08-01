@@ -1,6 +1,5 @@
 import {
   Brain,
-  Check,
   ArrowRight,
   ChevronDown,
   ChevronRight,
@@ -196,7 +195,6 @@ import {
   matchesWeight,
   materialDetailCacheKey,
   materialImagePayloads,
-  materialListFormattedPreview,
   MaterialGroupPanel,
   MaterialLibraryDialog,
   materialEntriesFromMarkdown,
@@ -205,7 +203,6 @@ import {
   materialSourceLabel,
   materialSourceSearchText,
   materialTags,
-  MaterialRowActions,
   MaterialToolsPanel,
   materialTypeLabel,
   materialsTextForGroup,
@@ -262,6 +259,7 @@ import {
   useDesktopMenuCommands,
   useDialogAutofocus,
   useInspectorKeyboardControls,
+  useStableEvent,
   useViewportWidth,
   validateDisplayConfigDraft,
   validateMaterialImages,
@@ -269,6 +267,7 @@ import {
   writeStoredBoolean,
   writeStoredNumberSet,
 } from './modules'
+import { MaterialListRow } from './modules/materialListRow'
 import { useBrowserConnectivity, useOfflineEditQueue } from './modules/useOfflineEditQueue'
 import { useLatestSaveQueue } from './modules/latestSaveQueue'
 import { useExperiencePreferences } from './modules/useExperiencePreferences'
@@ -385,16 +384,13 @@ import type {
   LearningStartSource,
 } from './modules'
 import { generationSourceGroupIds, generationSourceName, normalizeGenerationSourceScope } from './modules/generationSource'
-import { findCustomField, materialCustomFieldEntries, parseCustomFieldFilterText, parseCustomFieldQuotaText, renderMaterialFieldTemplate, type CustomFieldValue, type MaterialFieldSchema } from './customFields'
+import { findCustomField, parseCustomFieldFilterText, parseCustomFieldQuotaText, renderMaterialFieldTemplate, type CustomFieldValue, type MaterialFieldSchema } from './customFields'
 import { exportCustomFieldCsv, type CustomFieldImportEntry } from './customFieldImport'
 
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
 const MATERIAL_LIST_VIEWPORT_BREAKPOINTS = [781] as const
 const DocumentImportDialog = lazy(() =>
   import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
-)
-const LazyMarkdownDisplay = lazy(() =>
-  import('./MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),
 )
 const loadResultView = () => import('./resultView')
 const LazyImagePreviewViewer = lazy(() =>
@@ -409,10 +405,6 @@ const FeedbackCenter = lazy(async () => ({
 
 function ImagePreviewViewer(props: ComponentProps<(typeof import('./modules/resultViewImageViewer'))['ImagePreviewViewer']>) {
   return <Suspense fallback={null}><LazyImagePreviewViewer {...props} /></Suspense>
-}
-
-function MarkdownDisplay(props: ComponentProps<(typeof import('./MarkdownDisplay'))['MarkdownDisplay']>) {
-  return <Suspense fallback={<div className="material-formatted-preview-loading">正在整理预览…</div>}><LazyMarkdownDisplay {...props} /></Suspense>
 }
 
 function LoadMoreButton(props: ComponentProps<(typeof import('./resultView'))['LoadMoreButton']>) {
@@ -6688,6 +6680,65 @@ function App() {
     onToggleInspector: toggleInspector,
   })
 
+  const openMaterialListRow = useStableEvent(
+    (item: MaterialItem, trigger: HTMLElement) => openMaterialDetailViewer(item, trigger),
+  )
+  const selectMaterialListRow = useStableEvent((itemId: number) => toggleSelectItem(itemId))
+  const toggleMaterialListRow = useStableEvent((item: MaterialItem) => toggleItem(item))
+  const editMaterialListRow = useStableEvent((item: MaterialItem) => beginMaterialEdit(item))
+  const favoriteMaterialListRow = useStableEvent(
+    (item: MaterialItem) => updateMaterialMeta(item, { favorite: !item.favorite }),
+  )
+  const pinMaterialListRow = useStableEvent(
+    (item: MaterialItem) => updateMaterialMeta(item, { pinned: !item.pinned }),
+  )
+  const deleteMaterialListRow = useStableEvent((item: MaterialItem) => requestDeleteItem(item))
+  const saveMaterialListRow = useStableEvent((item: MaterialItem) => saveItem(item.id, item.enabled))
+  const cancelMaterialListEdit = useStableEvent(() => setEditingItemId(null))
+  const changeMaterialListValue = useStableEvent((value: string) => setEditingValue(value))
+  const changeMaterialListWeight = useStableEvent((weight: number) => setEditingWeight(weight))
+  const renderMaterialListRow = useCallback((item: MaterialItem) => (
+    <MaterialListRow
+      key={item.id}
+      editing={editingItemId === item.id}
+      editingValue={editingValue}
+      editingWeight={editingWeight}
+      fieldSchema={selectedGroup?.fieldSchema}
+      item={item}
+      markdownConfig={activeResultDisplayConfig?.markdown}
+      selected={selectedItemIds.has(item.id)}
+      onCancelEdit={cancelMaterialListEdit}
+      onDelete={deleteMaterialListRow}
+      onEdit={editMaterialListRow}
+      onFavorite={favoriteMaterialListRow}
+      onOpen={openMaterialListRow}
+      onPin={pinMaterialListRow}
+      onSave={saveMaterialListRow}
+      onSelect={selectMaterialListRow}
+      onToggle={toggleMaterialListRow}
+      onValueChange={changeMaterialListValue}
+      onWeightChange={changeMaterialListWeight}
+    />
+  ), [
+    activeResultDisplayConfig?.markdown,
+    cancelMaterialListEdit,
+    changeMaterialListValue,
+    changeMaterialListWeight,
+    deleteMaterialListRow,
+    editMaterialListRow,
+    editingItemId,
+    editingValue,
+    editingWeight,
+    favoriteMaterialListRow,
+    openMaterialListRow,
+    pinMaterialListRow,
+    saveMaterialListRow,
+    selectedGroup?.fieldSchema,
+    selectedItemIds,
+    selectMaterialListRow,
+    toggleMaterialListRow,
+  ])
+
   return (
     <AppShell
       className={`ambient-workbench workspace-module-${activeWorkspaceModule} mobile-view-${mobileView} ${data ? 'app-ready' : 'app-loading'} ${busy ? 'app-busy' : ''}`}
@@ -7325,140 +7376,7 @@ function App() {
                 }}
               />
             )}
-            renderRow={
-              (item) => (
-                <div
-                  className={`${item.enabled ? 'material-row' : 'material-row muted'}${editingItemId === item.id ? ' editing' : ''}`}
-                  key={item.id}
-                >
-                  <label className="select-box" title="选择素材">
-                    <NativeTextField
-                      type="checkbox"
-                      checked={selectedItemIds.has(item.id)}
-                      onChange={
-                        () => toggleSelectItem(item.id)}
-                    />
-                  </label>
-                  <label className="native-switch" title="是否参与随机">
-                    <NativeTextField
-                      type="checkbox"
-                      checked={item.enabled}
-                      onChange={uiAction(() => toggleItem(item))}
-                    />
-                    <span />
-                  </label>
-
-                  {editingItemId === item.id ? (
-                    <NativeTextField
-                      className="native-inline-input material-edit"
-                      value={editingValue}
-                      onChange={
-                        (event) => setEditingValue(event.target.value)}
-                      onKeyDown={
-                        (event) => {
-                        if (event.key === 'Enter') void saveItem(item.id, item.enabled)
-                        if (event.key === 'Escape') setEditingItemId(null)
-                      }}
-                      autoFocus
-                    />
-                  ) : (
-                    <div
-                      className="material-display material-display-button"
-                      role="button"
-                      tabIndex={0}
-                      title={`${(item.title?.trim() || materialTypeLabel(item)).slice(0, 80)} · 点击查看完整内容`}
-                      aria-label={`查看素材详情：${(item.title?.trim() || materialTypeLabel(item)).slice(0, 80)}`}
-                      onClick={
-                        (event) => void openMaterialDetailViewer(item, event.currentTarget)}
-                      onKeyDown={
-                        (event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault()
-                          void openMaterialDetailViewer(item, event.currentTarget)
-                        }
-                      }}
-                    >
-                      {item.title ? <strong className="material-title">{item.title}</strong> : null}
-                      <div className="material-formatted-preview" aria-hidden="true" inert>
-                        <MarkdownDisplay
-                          source={selectedGroup?.fieldSchema?.displayTemplate
-                            ? renderMaterialFieldTemplate(selectedGroup.fieldSchema.displayTemplate, item, selectedGroup.fieldSchema)
-                            : materialListFormattedPreview(item)}
-                          config={{
-                            ...activeResultDisplayConfig?.markdown,
-                            highlightCode: false,
-                            showCodeHeader: false,
-                            showLineNumbers: false,
-                          }}
-                        />
-                      </div>
-                      <small>
-                        {materialTypeLabel(item)}
-                        {item.assetCount ? ` · ${item.assetCount} 张图片` : ''} · 权重{' '}
-                        {normalizedWeight(item.weight)}
-	                        {materialTags(item).length
-	                          ? ` · ${materialTags(item).map(
-	                            (tag) => `#${tag}`).join(' ')}`
-	                          : ''}
-	                        {` · ${materialSourceLabel(item)}`}
-	                      </small>
-	                      {item.note?.trim() ? <small className="material-note-line">{item.note.trim()}</small> : null}
-	                      {selectedGroup?.fieldSchema?.fields.length ? (
-	                        <div className="material-custom-field-line">
-	                          {item.customFieldGroup ? <span>分组：{item.customFieldGroup}</span> : null}
-	                          {materialCustomFieldEntries(item, selectedGroup.fieldSchema, { listOnly: true }).map(({ field, value }) => (
-	                            <span key={field.id}>{field.name}：{Array.isArray(value) ? value.join('、') : typeof value === 'boolean' ? (value ? '是' : '否') : String(value ?? '')}</span>
-	                          ))}
-	                        </div>
-	                      ) : null}
-	                    </div>
-	                  )}
-
-                  {editingItemId === item.id ? (
-                    <NativeTextField
-                      className="native-inline-input weight-edit"
-                      type="number"
-                      min={0}
-                      step={0.1}
-                      value={editingWeight}
-                      onChange={
-                        (event) => setEditingWeight(Number(event.target.value))}
-                      title="权重"
-                    />
-                  ) : null}
-
-                  <div className="row-actions">
-                    {editingItemId === item.id ? (
-                      <>
-                        <NativeButton
-                          className="native-icon-action compact"
-                          title="保存"
-                          onClick={
-                            () => saveItem(item.id, item.enabled)}
-                        >
-                          <Check size={15} />
-                        </NativeButton>
-                        <NativeButton
-                          className="native-icon-action compact"
-                          title="取消"
-                          onClick={
-                            () => setEditingItemId(null)}
-                        >
-                          <X size={15} />
-                        </NativeButton>
-                      </>
-                    ) : (
-                        <MaterialRowActions
-                          item={item}
-                          onEdit={() => beginMaterialEdit(item)}
-                          onFavorite={() => void updateMaterialMeta(item, { favorite: !item.favorite })}
-                          onPin={() => void updateMaterialMeta(item, { pinned: !item.pinned })}
-                          onDelete={() => requestDeleteItem(item)}
-                        />
-                    )}
-                  </div>
-                </div>
-              )}
+            renderRow={renderMaterialListRow}
             footer={data?.materialPage?.hasMore ? (
               <NativeButton className="load-more-button" onClick={loadMoreMaterials} disabled={materialPageLoading}>
                 {materialPageLoading
