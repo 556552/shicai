@@ -3,6 +3,7 @@ export type FeedbackCheckInContext = Exclude<FeedbackContext, 'generation' | 'sy
 export type FeedbackPhase = 'action' | 'assessment' | 'intent' | 'outcome' | 'reflection'
 export type FeedbackSource = 'explicit' | 'system'
 export type LearningConfidence = 'high' | 'low' | 'medium'
+export type FeedbackCoachingMode = 'active' | 'balanced' | 'gentle'
 
 export type FeedbackAction = {
   id: string
@@ -48,9 +49,15 @@ export type FeedbackEvent = {
 
 export type FeedbackSettings = {
   captureSystemNotices: boolean
+  coachEnabled: boolean
+  coachingMode: FeedbackCoachingMode
   enabled: boolean
   promptAfterGeneration: boolean
+  quietHoursEnd: number
+  quietHoursStart: number
   retentionDays: number
+  sensitiveMode: boolean
+  trainingReminders: boolean
 }
 
 export type FeedbackState = {
@@ -92,7 +99,8 @@ export type FeedbackInsight = {
 }
 
 export const FEEDBACK_STORAGE_KEY = 'random-token-studio:feedback:v1'
-export const FEEDBACK_EVENT_LIMIT = 800
+// 中文注释：本地缓存覆盖普通用户多年的训练量；服务端仍是跨设备长期历史的事实来源。
+export const FEEDBACK_EVENT_LIMIT = 20_000
 export const GENERATION_FOLLOW_UP_DELAY_DAYS: Readonly<Record<string, number>> = Object.freeze({
   adopted: 3,
   inspired: 2,
@@ -101,9 +109,15 @@ export const GENERATION_FOLLOW_UP_DELAY_DAYS: Readonly<Record<string, number>> =
 
 export const FEEDBACK_DEFAULT_SETTINGS: FeedbackSettings = Object.freeze({
   captureSystemNotices: true,
+  coachEnabled: true,
+  coachingMode: 'balanced',
   enabled: true,
   promptAfterGeneration: true,
-  retentionDays: 180,
+  quietHoursEnd: 8,
+  quietHoursStart: 22,
+  retentionDays: 0,
+  sensitiveMode: false,
+  trainingReminders: false,
 })
 
 export const GENERATION_INTENT_DEFINITION: FeedbackDefinition = Object.freeze({
@@ -313,24 +327,41 @@ function normalizeFeedbackEvent(value: unknown): FeedbackEvent | null {
 export function normalizeFeedbackSettings(value: unknown): FeedbackSettings {
   const record = safeRecord(value)
   const retentionDays = Number(record?.retentionDays)
+  const coachingMode = record?.coachingMode
   return {
     captureSystemNotices: typeof record?.captureSystemNotices === 'boolean'
       ? record.captureSystemNotices
       : FEEDBACK_DEFAULT_SETTINGS.captureSystemNotices,
+    coachEnabled: typeof record?.coachEnabled === 'boolean'
+      ? record.coachEnabled
+      : FEEDBACK_DEFAULT_SETTINGS.coachEnabled,
+    coachingMode: coachingMode === 'active' || coachingMode === 'gentle' ? coachingMode : 'balanced',
     enabled: typeof record?.enabled === 'boolean' ? record.enabled : FEEDBACK_DEFAULT_SETTINGS.enabled,
     promptAfterGeneration: typeof record?.promptAfterGeneration === 'boolean'
       ? record.promptAfterGeneration
       : FEEDBACK_DEFAULT_SETTINGS.promptAfterGeneration,
-    retentionDays: [30, 90, 180, 365].includes(retentionDays)
+    quietHoursEnd: Number.isInteger(Number(record?.quietHoursEnd))
+      ? Math.max(0, Math.min(23, Number(record?.quietHoursEnd)))
+      : FEEDBACK_DEFAULT_SETTINGS.quietHoursEnd,
+    quietHoursStart: Number.isInteger(Number(record?.quietHoursStart))
+      ? Math.max(0, Math.min(23, Number(record?.quietHoursStart)))
+      : FEEDBACK_DEFAULT_SETTINGS.quietHoursStart,
+    retentionDays: [0, 30, 90, 180, 365, 1095].includes(retentionDays)
       ? retentionDays
       : FEEDBACK_DEFAULT_SETTINGS.retentionDays,
+    sensitiveMode: typeof record?.sensitiveMode === 'boolean'
+      ? record.sensitiveMode
+      : FEEDBACK_DEFAULT_SETTINGS.sensitiveMode,
+    trainingReminders: typeof record?.trainingReminders === 'boolean'
+      ? record.trainingReminders
+      : FEEDBACK_DEFAULT_SETTINGS.trainingReminders,
   }
 }
 
 export function normalizeFeedbackState(value: unknown, now = new Date()): FeedbackState {
   const record = safeRecord(value)
   const settings = normalizeFeedbackSettings(record?.settings)
-  const oldest = now.getTime() - settings.retentionDays * DAY_MS
+  const oldest = settings.retentionDays ? now.getTime() - settings.retentionDays * DAY_MS : Number.NEGATIVE_INFINITY
   const events = Array.isArray(record?.events)
     ? record.events
       .map(normalizeFeedbackEvent)
@@ -402,7 +433,9 @@ export function createFeedbackEvent(
 
 export function appendFeedbackEvent(state: FeedbackState, event: FeedbackEvent, now = new Date()): FeedbackState {
   if (!state.settings.enabled) return state
-  const oldest = now.getTime() - state.settings.retentionDays * DAY_MS
+  const oldest = state.settings.retentionDays
+    ? now.getTime() - state.settings.retentionDays * DAY_MS
+    : Number.NEGATIVE_INFINITY
   const events = [...state.events, event]
     .filter((item) => Date.parse(item.createdAt) >= oldest)
     .slice(-FEEDBACK_EVENT_LIMIT)

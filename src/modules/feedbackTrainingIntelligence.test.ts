@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest'
+import type { FeedbackEvent } from './feedbackSystem'
+import { feedbackTrainingRecords } from './feedbackTraining'
+import {
+  feedbackTrainingCoach,
+  feedbackTrainingGrowth,
+  feedbackTrainingStageVersions,
+  feedbackTrainingStrategies,
+} from './feedbackTrainingIntelligence'
+
+function trainingEvent(
+  id: string,
+  loopId: string,
+  stage: string,
+  createdAt: string,
+  options: Partial<FeedbackEvent> = {},
+): FeedbackEvent {
+  return {
+    context: 'work',
+    createdAt,
+    id,
+    label: `训练 ${stage}`,
+    loopId,
+    meta: { training: true, trainingStage: stage, ...options.meta },
+    note: options.note,
+    phase: options.phase ?? 'reflection',
+    source: 'explicit',
+    value: options.value ?? stage,
+  }
+}
+
+describe('feedback training intelligence', () => {
+  it('derives reusable strategies and counts verified transfer from parent lineage', () => {
+    const events = [
+      trainingEvent('source-prediction', 'source', 'prediction', '2026-07-01T08:00:00.000Z', {
+        meta: { confidence: 70, goal: '先确认完成标准' }, note: '我预计可以按时完成', phase: 'intent', value: 'predicted',
+      }),
+      trainingEvent('source-result', 'source', 'result', '2026-07-01T09:00:00.000Z', { note: '按时完成', phase: 'outcome', value: 'achieved' }),
+      trainingEvent('source-calibration', 'source', 'calibration', '2026-07-01T09:05:00.000Z', { note: '标准清晰降低了返工', phase: 'assessment' }),
+      trainingEvent('source-adjustment', 'source', 'adjustment', '2026-07-01T09:10:00.000Z', {
+        meta: { followUpAt: '2026-07-02T09:10:00.000Z' }, note: '开始前先写一句完成标准', phase: 'action',
+      }),
+      trainingEvent('source-verification', 'source', 'verification', '2026-07-02T09:10:00.000Z', { note: '返工减少', value: 'effective' }),
+      trainingEvent('child-prediction', 'child', 'prediction', '2026-07-08T08:00:00.000Z', {
+        meta: { confidence: 80, goal: '迁移到会议准备', parentLoopId: 'source' }, note: '会议会更聚焦', phase: 'intent', value: 'predicted',
+      }),
+      trainingEvent('child-result', 'child', 'result', '2026-07-08T10:00:00.000Z', { note: '讨论时间缩短', phase: 'outcome', value: 'achieved' }),
+      trainingEvent('child-calibration', 'child', 'calibration', '2026-07-08T10:05:00.000Z', { note: '策略可迁移', phase: 'assessment' }),
+      trainingEvent('child-adjustment', 'child', 'adjustment', '2026-07-08T10:10:00.000Z', {
+        meta: { followUpAt: '2026-07-09T10:10:00.000Z' }, note: '继续使用', phase: 'action',
+      }),
+      trainingEvent('child-verification', 'child', 'verification', '2026-07-09T10:10:00.000Z', { note: '仍然有效', value: 'partial' }),
+    ]
+
+    const source = feedbackTrainingStrategies(events).find((strategy) => strategy.id === 'source')
+    expect(source).toMatchObject({ usageCount: 1, verifiedTransferCount: 1, archived: false })
+    expect(feedbackTrainingGrowth(events, new Date('2026-07-10T00:00:00.000Z')).northStarRate).toBe(0.5)
+  })
+
+  it('keeps revision versions and uses the latest value without overwriting history', () => {
+    const events = [
+      trainingEvent('prediction-v1', 'revision', 'prediction', '2026-08-01T08:00:00.000Z', {
+        meta: { confidence: 60, goal: '版本测试' }, note: '第一版预测', phase: 'intent', value: 'predicted',
+      }),
+      trainingEvent('prediction-v2', 'revision', 'prediction', '2026-08-01T09:00:00.000Z', {
+        meta: { revision: true }, note: '第二版预测', phase: 'intent', value: 'revised',
+      }),
+    ]
+    const record = feedbackTrainingRecords(events)[0]
+    expect(record.prediction).toBe('第二版预测')
+    expect(record.confidence).toBe(60)
+    expect(feedbackTrainingStageVersions(record, 'prediction')).toEqual([
+      expect.objectContaining({ version: 2, note: '第二版预测' }),
+      expect.objectContaining({ version: 1, note: '第一版预测' }),
+    ])
+  })
+
+  it('prioritizes due verification and cites the records supporting the coaching prompt', () => {
+    const events = [
+      trainingEvent('prediction', 'due', 'prediction', '2026-08-01T08:00:00.000Z', {
+        meta: { confidence: 70, goal: '到期验证' }, note: '预计调整有效', phase: 'intent', value: 'predicted',
+      }),
+      trainingEvent('result', 'due', 'result', '2026-08-01T09:00:00.000Z', { note: '获得结果', phase: 'outcome', value: 'partial' }),
+      trainingEvent('calibration', 'due', 'calibration', '2026-08-01T09:05:00.000Z', { note: '需要改变', phase: 'assessment' }),
+      trainingEvent('adjustment', 'due', 'adjustment', '2026-08-01T09:10:00.000Z', {
+        meta: { followUpAt: '2026-08-02T09:10:00.000Z' }, note: '先做最小步骤', phase: 'action',
+      }),
+    ]
+    const insight = feedbackTrainingCoach(events, new Date('2026-08-03T09:00:00.000Z'))[0]
+    expect(insight.action).toBe('verify')
+    expect(insight.evidence[0]).toMatchObject({ id: 'due', value: '先做最小步骤' })
+    expect(insight.confidence).toBeGreaterThan(0)
+  })
+})

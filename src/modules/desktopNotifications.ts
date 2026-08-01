@@ -4,6 +4,7 @@ import type { MemoryData, WebPushConfig, WebPushSubscriptionPayload } from './me
 
 const DESKTOP_MEMORY_NOTIFICATION_ID = 29_001
 const DESKTOP_MEMORY_SNOOZE_ID = 29_002
+const DESKTOP_FEEDBACK_NOTIFICATION_ID = 29_003
 const DESKTOP_MEMORY_ACTION_TYPE = 'memory-review-actions'
 export const DESKTOP_OPEN_MEMORY_EVENT = 'shicai:open-memory'
 let desktopActionListenerReady = false
@@ -41,6 +42,52 @@ export async function showSystemNotification(title: string, body: string) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return false
   new Notification(title, { body })
   return true
+}
+
+function feedbackQuietAdjustedDate(date: Date, quietHoursStart: number, quietHoursEnd: number) {
+  if (quietHoursStart === quietHoursEnd) return date
+  const hour = date.getHours()
+  const insideQuiet = quietHoursStart > quietHoursEnd
+    ? hour >= quietHoursStart || hour < quietHoursEnd
+    : hour >= quietHoursStart && hour < quietHoursEnd
+  if (!insideQuiet) return date
+  const adjusted = new Date(date)
+  adjusted.setHours(quietHoursEnd, 0, 0, 0)
+  if (quietHoursStart > quietHoursEnd && hour >= quietHoursStart) adjusted.setDate(adjusted.getDate() + 1)
+  return adjusted
+}
+
+/** 中文注释：桌面端登记真实系统日程；浏览器端由应用可见时的轻量检查补充提醒。 */
+export async function syncFeedbackTrainingNotification(options: {
+  count: number
+  dueAt?: string
+  enabled: boolean
+  quietHoursEnd: number
+  quietHoursStart: number
+}) {
+  if (!isTauriRuntime()) return false
+  try {
+    const { cancel, isPermissionGranted, Schedule, sendNotification } = await import('@tauri-apps/plugin-notification')
+    await cancel([DESKTOP_FEEDBACK_NOTIFICATION_ID])
+    if (!options.enabled || !options.dueAt || !await isPermissionGranted()) return false
+    const parsed = new Date(options.dueAt)
+    if (!Number.isFinite(parsed.getTime())) return false
+    const scheduled = feedbackQuietAdjustedDate(
+      new Date(Math.max(Date.now() + 5_000, parsed.getTime())),
+      options.quietHoursStart,
+      options.quietHoursEnd,
+    )
+    sendNotification({
+      id: DESKTOP_FEEDBACK_NOTIFICATION_ID,
+      title: '蓍蔡反馈训练',
+      body: options.count > 1 ? `${options.count} 个调整等待回到真实行动中验证` : '一个调整已经可以验证',
+      schedule: Schedule.at(scheduled),
+      extra: { kind: 'feedback-training-reminder' },
+    })
+    return true
+  } catch {
+    return false
+  }
 }
 
 function applicationServerKey(value: string) {

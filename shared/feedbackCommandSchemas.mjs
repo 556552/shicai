@@ -12,7 +12,8 @@ import {
 const FEEDBACK_CONTEXTS = new Set(['generation', 'learning', 'life', 'system', 'work'])
 const FEEDBACK_PHASES = new Set(['action', 'assessment', 'intent', 'outcome', 'reflection'])
 const FEEDBACK_SOURCES = new Set(['explicit', 'system'])
-const FEEDBACK_RETENTION_DAYS = new Set([30, 90, 180, 365])
+const FEEDBACK_COACHING_MODES = new Set(['active', 'balanced', 'gentle'])
+const FEEDBACK_RETENTION_DAYS = new Set([0, 30, 90, 180, 365, 1095])
 const MAX_FEEDBACK_EVENTS_PER_SYNC = 200
 const MAX_FEEDBACK_META_FIELDS = 24
 
@@ -51,13 +52,19 @@ function feedbackEvent(value) {
 
 function feedbackSettings(value) {
   const source = plainObject(value, '反馈设置')
-  const retentionDays = boundedInteger(source.retentionDays, '反馈保留天数', 30, 365, 180)
+  const retentionDays = boundedInteger(source.retentionDays, '反馈保留天数', 0, 1095, 0)
   if (!FEEDBACK_RETENTION_DAYS.has(retentionDays)) throw new Error('反馈保留天数不支持')
   return {
     captureSystemNotices: booleanValue(source.captureSystemNotices, '保留系统回应', true),
+    coachEnabled: booleanValue(source.coachEnabled, '启用反馈教练', true),
+    coachingMode: allowedValue(source.coachingMode, FEEDBACK_COACHING_MODES, '教练强度', 'balanced'),
     enabled: booleanValue(source.enabled, '启用反馈层', true),
     promptAfterGeneration: booleanValue(source.promptAfterGeneration, '生成后提示反馈', true),
+    quietHoursEnd: boundedInteger(source.quietHoursEnd, '安静时段结束', 0, 23, 8),
+    quietHoursStart: boundedInteger(source.quietHoursStart, '安静时段开始', 0, 23, 22),
     retentionDays,
+    sensitiveMode: booleanValue(source.sensitiveMode, '反馈敏感模式', false),
+    trainingReminders: booleanValue(source.trainingReminders, '反馈训练提醒', false),
   }
 }
 

@@ -1,0 +1,326 @@
+import type { FeedbackEvent } from './feedbackSystem'
+import {
+  feedbackTrainingCapabilities,
+  feedbackTrainingRecords,
+  isFeedbackTrainingDue,
+  type FeedbackTrainingContext,
+  type FeedbackTrainingRecord,
+  type FeedbackTrainingRevisionStage,
+  type FeedbackTrainingVerification,
+} from './feedbackTraining'
+
+export type FeedbackTrainingStrategy = {
+  archived: boolean
+  context: FeedbackTrainingContext
+  createdAt: string
+  evidence: string
+  id: string
+  sourceRecord: FeedbackTrainingRecord
+  text: string
+  usageCount: number
+  verifiedTransferCount: number
+}
+
+export type FeedbackTrainingCoachAction = 'continue' | 'start' | 'transfer' | 'verify'
+
+export type FeedbackTrainingCoachInsight = {
+  action: FeedbackTrainingCoachAction
+  confidence: number
+  evidence: Array<{ id: string; label: string; value: string }>
+  id: string
+  observation: string
+  prompt: string
+  title: string
+}
+
+export type FeedbackTrainingCurriculumUnit = {
+  description: string
+  id: 'calibrate' | 'capture' | 'evidence' | 'transfer'
+  label: string
+  practice: string
+  status: 'completed' | 'current' | 'next'
+  week: number
+}
+
+export type FeedbackTrainingGrowth = {
+  adjustmentRate: number
+  calibration: number
+  feedbackLatencyHours?: number
+  northStarRate: number
+  resultRate: number
+  sampleCount: number
+  transferRate: number
+  verificationRate: number
+  weeklyCalibration: Array<{ key: string; label: string; sampleCount: number; value?: number }>
+}
+
+export type FeedbackTrainingStageVersion = {
+  createdAt: string
+  eventId: string
+  note?: string
+  version: number
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function clampRate(value: number) {
+  return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0))
+}
+
+function median(values: number[]) {
+  if (!values.length) return undefined
+  const sorted = [...values].sort((left, right) => left - right)
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
+}
+
+function outcomeCalibration(record: FeedbackTrainingRecord) {
+  if (!record.outcome) return undefined
+  const actual = record.outcome === 'achieved' ? 100 : record.outcome === 'partial' ? 50 : 0
+  return clampRate((100 - Math.abs(record.confidence - actual)) / 100)
+}
+
+function evidenceValue(record: FeedbackTrainingRecord, preferred: 'adjustment' | 'calibration' | 'prediction' | 'result') {
+  return record[preferred] || record.adjustment || record.calibration || record.result || record.prediction || '敏感内容未保存'
+}
+
+function coachEvidence(records: FeedbackTrainingRecord[], preferred: 'adjustment' | 'calibration' | 'prediction' | 'result') {
+  return records.slice(0, 3).map((record) => ({
+    id: record.id,
+    label: record.title,
+    value: evidenceValue(record, preferred),
+  }))
+}
+
+function insightConfidence(sampleCount: number) {
+  return clampRate(0.42 + Math.min(0.5, sampleCount * 0.07))
+}
+
+/** 中文注释：策略库只沉淀经过验证或用户主动收藏的调整，并用后续训练链计算真实迁移。 */
+export function feedbackTrainingStrategies(events: readonly FeedbackEvent[]): FeedbackTrainingStrategy[] {
+  const records = feedbackTrainingRecords(events)
+  return records.flatMap((record) => {
+    const isVerifiedCandidate = record.verificationValue === 'effective' || record.verificationValue === 'partial'
+    if (!record.adjustment || (!isVerifiedCandidate && !record.strategyEvent)) return []
+    const children = records.filter((candidate) => candidate.parentLoopId === record.id)
+    return [{
+      archived: record.strategyStatus === 'archived',
+      context: record.context,
+      createdAt: record.strategyEvent?.createdAt ?? record.verificationEvent?.createdAt ?? record.createdAt,
+      evidence: record.verification || (record.verificationValue ? '已完成延迟验证' : '由用户主动保存'),
+      id: record.id,
+      sourceRecord: record,
+      text: record.adjustment,
+      usageCount: children.length,
+      verifiedTransferCount: children.filter((child) =>
+        child.verificationValue === 'effective' || child.verificationValue === 'partial').length,
+    }]
+  }).sort((left, right) => {
+    if (left.archived !== right.archived) return Number(left.archived) - Number(right.archived)
+    return Date.parse(right.createdAt) - Date.parse(left.createdAt)
+  })
+}
+
+export function feedbackTrainingGrowth(
+  events: readonly FeedbackEvent[],
+  now = new Date(),
+): FeedbackTrainingGrowth {
+  const records = feedbackTrainingRecords(events)
+  const capabilities = feedbackTrainingCapabilities(events)
+  const withResult = records.filter((record) => record.resultEvent)
+  const withAdjustment = records.filter((record) => record.adjustmentEvent)
+  const verified = records.filter((record) => record.verificationEvent)
+  const strategies = feedbackTrainingStrategies(events).filter((strategy) => !strategy.archived)
+  const recentStrategies = strategies.filter((strategy) => Date.parse(strategy.createdAt) >= now.getTime() - 30 * DAY_MS)
+  const latency = withResult.map((record) =>
+    Math.max(0, Date.parse(record.resultEvent?.createdAt ?? record.createdAt) - Date.parse(record.createdAt)) / (60 * 60 * 1000))
+  const transferredStrategies = strategies.filter((strategy) => strategy.usageCount > 0)
+  const verifiedTransfers = recentStrategies.filter((strategy) => strategy.verifiedTransferCount > 0)
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7 * 11)
+  const weeklyCalibration = Array.from({ length: 12 }, (_, index) => {
+    const weekStart = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index * 7)
+    const weekEnd = new Date(weekStart.getTime() + 7 * DAY_MS)
+    const values = records
+      .filter((record) => {
+        const time = Date.parse(record.createdAt)
+        return time >= weekStart.getTime() && time < weekEnd.getTime()
+      })
+      .map(outcomeCalibration)
+      .filter((value): value is number => value !== undefined)
+    return {
+      key: weekStart.toISOString().slice(0, 10),
+      label: `${weekStart.getMonth() + 1}/${weekStart.getDate()}`,
+      sampleCount: values.length,
+      value: values.length ? values.reduce((total, value) => total + value, 0) / values.length : undefined,
+    }
+  })
+  return {
+    adjustmentRate: withResult.length ? withAdjustment.length / withResult.length : 0,
+    calibration: capabilities.find((item) => item.id === 'calibration')?.value ?? 0,
+    feedbackLatencyHours: median(latency),
+    northStarRate: recentStrategies.length ? verifiedTransfers.length / recentStrategies.length : 0,
+    resultRate: records.length ? withResult.length / records.length : 0,
+    sampleCount: records.length,
+    transferRate: strategies.length ? transferredStrategies.length / strategies.length : 0,
+    verificationRate: withAdjustment.length ? verified.length / withAdjustment.length : 0,
+    weeklyCalibration,
+  }
+}
+
+/** 中文注释：教练只引用可追溯事件生成观察与问题，不推断人格，也不把小样本包装成确定结论。 */
+export function feedbackTrainingCoach(
+  events: readonly FeedbackEvent[],
+  now = new Date(),
+): FeedbackTrainingCoachInsight[] {
+  const records = feedbackTrainingRecords(events)
+  const growth = feedbackTrainingGrowth(events, now)
+  const strategies = feedbackTrainingStrategies(events).filter((strategy) => !strategy.archived)
+  const due = records.filter((record) => isFeedbackTrainingDue(record, now))
+  const incomplete = records.filter((record) => ['recording', 'calibrating', 'adjusting'].includes(record.status))
+  const insights: FeedbackTrainingCoachInsight[] = []
+
+  if (due.length) insights.push({
+    action: 'verify',
+    confidence: insightConfidence(due.length),
+    evidence: coachEvidence(due, 'adjustment'),
+    id: 'due-verification',
+    observation: `${due.length} 个调整已经到达验证时间；先回到真实行动，才能判断改变是否有效。`,
+    prompt: '哪一个调整已经产生了可观察的变化？',
+    title: '现在最有价值的是验证，而不是继续记录',
+  })
+
+  if (incomplete.length) insights.push({
+    action: 'continue',
+    confidence: insightConfidence(incomplete.length),
+    evidence: coachEvidence(incomplete, 'prediction'),
+    id: 'close-open-loops',
+    observation: `${incomplete.length} 条训练停在结果、校准或调整之前。完成旧闭环比开启更多训练更能形成反馈。`,
+    prompt: '哪一条训练现在最容易补上一个真实结果？',
+    title: '先完成一条已经开始的证据链',
+  })
+
+  if (records.length < 3) insights.push({
+    action: 'start',
+    confidence: insightConfidence(records.length),
+    evidence: coachEvidence(records, 'prediction'),
+    id: 'build-baseline',
+    observation: records.length
+      ? '目前样本很少，还不足以判断稳定模式。'
+      : '目前还没有主动训练证据。',
+    prompt: '接下来 24 小时内，哪件事最适合先写预测、再看结果？',
+    title: '先建立三次行动前预测基线',
+  })
+
+  if (records.length >= 3 && growth.resultRate < 0.7) {
+    const missing = records.filter((record) => !record.resultEvent)
+    insights.push({
+      action: 'continue',
+      confidence: insightConfidence(records.length),
+      evidence: coachEvidence(missing, 'prediction'),
+      id: 'result-capture',
+      observation: `已有 ${Math.round(growth.resultRate * 100)}% 的训练留下真实结果；缺少结果时，预测无法被校准。`,
+      prompt: '今天结束前，能为哪条预测补上一句可观察事实？',
+      title: '把反馈从“想过”推进到“有证据”',
+    })
+  }
+
+  if (growth.feedbackLatencyHours !== undefined && growth.feedbackLatencyHours > 24) {
+    const slow = records.filter((record) => record.resultEvent).sort((left, right) => {
+      const leftLatency = Date.parse(left.resultEvent?.createdAt ?? left.createdAt) - Date.parse(left.createdAt)
+      const rightLatency = Date.parse(right.resultEvent?.createdAt ?? right.createdAt) - Date.parse(right.createdAt)
+      return rightLatency - leftLatency
+    })
+    insights.push({
+      action: 'start',
+      confidence: insightConfidence(slow.length),
+      evidence: coachEvidence(slow, 'result'),
+      id: 'feedback-latency',
+      observation: `预测到结果记录的中位延迟约为 ${growth.feedbackLatencyHours.toFixed(1)} 小时，较长延迟会增加回忆偏差。`,
+      prompt: '能否把下一次结果记录放在行动结束后的十分钟内？',
+      title: '缩短反馈延迟，比写得更多更重要',
+    })
+  }
+
+  if (records.length >= 5 && growth.calibration < 0.65) {
+    const lowest = records.filter((record) => record.outcome).sort((left, right) =>
+      (outcomeCalibration(left) ?? 1) - (outcomeCalibration(right) ?? 1))
+    insights.push({
+      action: 'start',
+      confidence: insightConfidence(lowest.length),
+      evidence: coachEvidence(lowest, 'calibration'),
+      id: 'confidence-calibration',
+      observation: `当前预测校准度约为 ${Math.round(growth.calibration * 100)}%；高低置信度与实际结果仍有明显差距。`,
+      prompt: '下一次给出置信度前，你能列出一个支持证据和一个反证吗？',
+      title: '训练置信度，而不是追求每次猜对',
+    })
+  }
+
+  if (strategies.length && growth.transferRate < 0.5) {
+    insights.push({
+      action: 'transfer',
+      confidence: insightConfidence(strategies.length),
+      evidence: strategies.slice(0, 3).map((strategy) => ({
+        id: strategy.id,
+        label: strategy.sourceRecord.title,
+        value: strategy.text,
+      })),
+      id: 'strategy-transfer',
+      observation: `${strategies.length} 条可复用策略中，${strategies.filter((strategy) => strategy.usageCount > 0).length} 条已进入新场景。`,
+      prompt: '哪条已验证策略可以在本周另一个场景复用？',
+      title: '把一次有效调整变成可迁移能力',
+    })
+  }
+
+  if (!insights.length) insights.push({
+    action: 'start',
+    confidence: insightConfidence(records.length),
+    evidence: coachEvidence(records, 'adjustment'),
+    id: 'maintain-loop',
+    observation: '近期训练链较完整，目前没有比继续一次小而真实的闭环更重要的异常。',
+    prompt: '今天哪一个判断值得在行动前留下预测？',
+    title: '保持一次只改变一个变量',
+  })
+
+  return insights.slice(0, 3)
+}
+
+export function feedbackTrainingCurriculum(events: readonly FeedbackEvent[]): FeedbackTrainingCurriculumUnit[] {
+  const records = feedbackTrainingRecords(events)
+  const strategies = feedbackTrainingStrategies(events)
+  const completed = [
+    records.length >= 3,
+    records.filter((record) => record.resultEvent).length >= 5,
+    records.filter((record) => record.calibrationEvent && record.adjustmentEvent).length >= 6,
+    strategies.some((strategy) => strategy.verifiedTransferCount > 0),
+  ]
+  const currentIndex = Math.min(3, Math.max(0, completed.findIndex((value) => !value)))
+  const definitions: Array<Omit<FeedbackTrainingCurriculumUnit, 'status'>> = [
+    { week: 1, id: 'capture', label: '更早捕捉', description: '建立行动前预测习惯，缩短反馈延迟。', practice: '每天选择一个即将发生的场景，写下可验证预测。' },
+    { week: 2, id: 'evidence', label: '看见事实', description: '区分真实结果与主观解释。', practice: '行动结束十分钟内，只写一句可观察事实。' },
+    { week: 3, id: 'calibrate', label: '校准判断', description: '比较置信度与结果，把差距变成小调整。', practice: '为预测补充一个支持证据和一个反证。' },
+    { week: 4, id: 'transfer', label: '迁移策略', description: '把有效调整带到新场景并再次验证。', practice: '从策略库选择一条，在不同场景开启新一轮。' },
+  ]
+  return definitions.map((unit, index) => ({
+    ...unit,
+    status: completed[index] ? 'completed' : index === currentIndex ? 'current' : 'next',
+  }))
+}
+
+export function feedbackTrainingStageVersions(
+  record: FeedbackTrainingRecord,
+  stage: FeedbackTrainingRevisionStage,
+): FeedbackTrainingStageVersion[] {
+  return (record.revisions[stage] ?? []).map((event, index) => ({
+    createdAt: event.createdAt,
+    eventId: event.id,
+    note: event.note,
+    version: index + 1,
+  })).reverse()
+}
+
+export function feedbackTrainingVerificationLabel(value?: FeedbackTrainingVerification) {
+  if (value === 'effective') return '有效'
+  if (value === 'partial') return '部分有效'
+  if (value === 'ineffective') return '没有明显效果'
+  return value === 'skipped' ? '跳过验证' : '尚未验证'
+}

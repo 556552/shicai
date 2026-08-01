@@ -2140,6 +2140,24 @@ async function createFeedbackPersistenceSchema(conn) {
   `)
 }
 
+async function upgradeFeedbackTrainingSystem(conn) {
+  const preferenceColumns = [
+    'coach_enabled TINYINT(1) NOT NULL DEFAULT 1',
+    "coaching_mode VARCHAR(20) NOT NULL DEFAULT 'balanced'",
+    'training_reminders TINYINT(1) NOT NULL DEFAULT 0',
+    'quiet_hours_start TINYINT UNSIGNED NOT NULL DEFAULT 22',
+    'quiet_hours_end TINYINT UNSIGNED NOT NULL DEFAULT 8',
+    'sensitive_mode TINYINT(1) NOT NULL DEFAULT 0',
+  ]
+  for (const definition of preferenceColumns) {
+    await conn.query(`ALTER TABLE feedback_preferences ADD COLUMN ${definition}`).catch((error) => {
+      const message = `${error?.message ?? ''}`
+      if (error?.code === 'ER_DUP_FIELDNAME' || /duplicate column|already exists/i.test(message)) return
+      throw error
+    })
+  }
+}
+
 // 中文注释：SQL 表是关系事实源；图投影队列只承接可丢弃、可重建的 Neo4j 加速数据。
 async function createMaterialRelationGraphSchema(conn) {
   await conn.query(`
@@ -2634,6 +2652,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v48-20260801-r1',
     implementationHash: 'b843c9d3cbae58e5971062f0f1db81543b15e0938ae4dbe7d287ed480d9606a9',
     up: createSqliteFullTextSearch,
+  },
+  {
+    version: 49,
+    name: 'feedback_training_intelligence',
+    fingerprint: 'schema-v49-20260802-r1',
+    implementationHash: '5bc306b6d191958a6bf10c011c345ee4bdb28e9a7cc7048be2847b94cf58aa7c',
+    up: upgradeFeedbackTrainingSystem,
   },
 ].map((migration) => Object.freeze({
   ...migration,

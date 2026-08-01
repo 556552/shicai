@@ -1054,7 +1054,8 @@ async function collectBackupData(conn, options = {}) {
     ORDER BY id ASC
   `)
   const [feedbackPreferenceRows] = await conn.query(`
-    SELECT enabled, prompt_after_generation, capture_system_notices, retention_days,
+    SELECT enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
+      training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days,
       DATE_FORMAT(events_cleared_at, '%Y-%m-%d %H:%i:%s') AS events_cleared_at
     FROM feedback_preferences
     WHERE id = 1
@@ -1525,7 +1526,13 @@ async function collectBackupData(conn, options = {}) {
     enabled: Number(feedbackPreferenceRows[0].enabled) !== 0,
     promptAfterGeneration: Number(feedbackPreferenceRows[0].prompt_after_generation) !== 0,
     captureSystemNotices: Number(feedbackPreferenceRows[0].capture_system_notices) !== 0,
-    retentionDays: Number(feedbackPreferenceRows[0].retention_days ?? 180),
+    coachEnabled: Number(feedbackPreferenceRows[0].coach_enabled) !== 0,
+    coachingMode: feedbackPreferenceRows[0].coaching_mode ?? 'balanced',
+    trainingReminders: Number(feedbackPreferenceRows[0].training_reminders) !== 0,
+    quietHoursStart: Number(feedbackPreferenceRows[0].quiet_hours_start ?? 22),
+    quietHoursEnd: Number(feedbackPreferenceRows[0].quiet_hours_end ?? 8),
+    sensitiveMode: Number(feedbackPreferenceRows[0].sensitive_mode) !== 0,
+    retentionDays: Number(feedbackPreferenceRows[0].retention_days ?? 0),
     eventsClearedAt: feedbackPreferenceRows[0].events_cleared_at,
   } : null
   const feedbackEvents = feedbackEventRows.map((event) => {
@@ -2355,19 +2362,32 @@ async function restoreBackupData(conn, backup, options = {}) {
     const feedbackRestoredAt = new Date().toISOString().slice(0, 23).replace('T', ' ')
     await conn.execute(
       `INSERT INTO feedback_preferences
-        (id, enabled, prompt_after_generation, capture_system_notices, retention_days, events_cleared_at)
-       VALUES (1, ?, ?, ?, ?, ?)`,
+        (id, enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
+         training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days, events_cleared_at)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         preferences.enabled === false ? 0 : 1,
         preferences.promptAfterGeneration === false ? 0 : 1,
         preferences.captureSystemNotices === false ? 0 : 1,
-        [30, 90, 180, 365].includes(Number(preferences.retentionDays))
+        preferences.coachEnabled === false ? 0 : 1,
+        ['active', 'balanced', 'gentle'].includes(preferences.coachingMode)
+          ? preferences.coachingMode
+          : 'balanced',
+        preferences.trainingReminders ? 1 : 0,
+        Number.isInteger(Number(preferences.quietHoursStart))
+          ? Math.max(0, Math.min(23, Number(preferences.quietHoursStart)))
+          : 22,
+        Number.isInteger(Number(preferences.quietHoursEnd))
+          ? Math.max(0, Math.min(23, Number(preferences.quietHoursEnd)))
+          : 8,
+        preferences.sensitiveMode ? 1 : 0,
+        [0, 30, 90, 180, 365, 1095].includes(Number(preferences.retentionDays))
           ? Number(preferences.retentionDays)
-          : 180,
+          : 0,
         feedbackRestoredAt,
       ],
     )
-    for (const event of (Array.isArray(backup.feedbackEvents) ? backup.feedbackEvents : []).slice(-800)) {
+    for (const event of (Array.isArray(backup.feedbackEvents) ? backup.feedbackEvents : []).slice(-20_000)) {
       const meta = event.meta && typeof event.meta === 'object' && !Array.isArray(event.meta)
         ? { ...event.meta }
         : {}

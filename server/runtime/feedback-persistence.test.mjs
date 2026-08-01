@@ -33,15 +33,24 @@ test('feedback state persists privacy-safe events and preferences idempotently',
     await repository.save_feedback_settings({
       settings: {
         captureSystemNotices: false,
+        coachEnabled: false,
+        coachingMode: 'gentle',
         enabled: true,
         promptAfterGeneration: false,
+        quietHoursEnd: 7,
+        quietHoursStart: 21,
         retentionDays: 90,
+        sensitiveMode: true,
+        trainingReminders: true,
       },
     })
 
     const state = await repository.load_feedback_state()
     assert.equal(state.settingsConfigured, true)
     assert.equal(state.settings.retentionDays, 90)
+    assert.equal(state.settings.coachingMode, 'gentle')
+    assert.equal(state.settings.trainingReminders, true)
+    assert.equal(state.settings.sensitiveMode, true)
     assert.equal(state.events.length, 1)
     assert.equal(state.events[0].id, event.id)
     assert.equal(state.events[0].createdAt, event.createdAt)

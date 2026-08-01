@@ -7,13 +7,18 @@ import {
   CheckCircle2,
   CircleDot,
   Download,
+  GitCompareArrows,
   HeartPulse,
   History,
+  LibraryBig,
   LineChart,
+  LockKeyhole,
+  MessageCircleQuestion,
   RotateCcw,
   ShieldCheck,
   Sparkles,
   Target,
+  TrendingUp,
   Trash2,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -47,9 +52,18 @@ import {
   type FeedbackTrainingContext,
   type FeedbackTrainingOutcome,
   type FeedbackTrainingRecord,
+  type FeedbackTrainingRevisionStage,
   type FeedbackTrainingStatus,
+  type FeedbackTrainingStrategyStatus,
   type FeedbackTrainingVerification,
 } from './feedbackTraining'
+import {
+  feedbackTrainingCoach,
+  feedbackTrainingCurriculum,
+  feedbackTrainingGrowth,
+  feedbackTrainingStageVersions,
+  feedbackTrainingStrategies,
+} from './feedbackTrainingIntelligence'
 import {
   DialogPortal,
   NativeButton,
@@ -63,7 +77,7 @@ import {
   NativeTextField,
 } from '../ui/native'
 
-type FeedbackCenterView = 'capability' | 'history' | 'review' | 'settings' | 'train'
+type FeedbackCenterView = 'capability' | 'coach' | 'history' | 'review' | 'settings' | 'strategy' | 'train'
 
 export type FeedbackCenterProps = {
   events: readonly FeedbackEvent[]
@@ -76,6 +90,7 @@ export type FeedbackCenterProps = {
   onClose: () => void
   onDeleteTraining: (loopId: string) => void
   onExport: () => void
+  onEnableTrainingReminders: () => Promise<boolean>
   onOpenHistory: (loop: FeedbackLoop) => void | Promise<void>
   onRecordTrainingAdjustment: (loopId: string, context: FeedbackTrainingContext, note: string, delayDays: number) => void
   onRecordTrainingCalibration: (loopId: string, context: FeedbackTrainingContext, note: string) => void
@@ -87,6 +102,8 @@ export type FeedbackCenterProps = {
     durationMinutes?: number,
   ) => void
   onReflect: (loopId: string, value: string, note?: string) => void
+  onReviseTraining: (loopId: string, context: FeedbackTrainingContext, stage: FeedbackTrainingRevisionStage, note: string) => void
+  onSetTrainingStrategy: (loopId: string, context: FeedbackTrainingContext, status: FeedbackTrainingStrategyStatus) => void
   onSettingsChange: (patch: Partial<FeedbackSettings>) => void
   onVerifyTraining: (
     loopId: string,
@@ -99,7 +116,7 @@ export type FeedbackCenterProps = {
   summary: FeedbackSummary
 }
 
-const TRAINING_STEP_LABELS = ['预测', '行动', '结果', '校准', '调整'] as const
+const TRAINING_STEP_LABELS = ['捕捉', '预测', '行动', '证据', '校准', '迁移'] as const
 const TRAINING_STATUS_LABELS: Readonly<Record<FeedbackTrainingStatus, string>> = Object.freeze({
   adjusting: '待写调整',
   calibrating: '待校准',
@@ -154,6 +171,10 @@ function trainingResultLabel(record: FeedbackTrainingRecord) {
   return record.outcome ? FEEDBACK_TRAINING_OUTCOME_LABELS[record.outcome] : '尚未记录结果'
 }
 
+function privateAwareText(event: FeedbackEvent | undefined, value: string | undefined, empty: string) {
+  return value || (event ? '内容未保存（敏感模式）' : empty)
+}
+
 type VerificationEditorProps = {
   onVerify: (value: FeedbackTrainingVerification, note?: string) => void
   record: FeedbackTrainingRecord
@@ -204,12 +225,15 @@ export function FeedbackCenter({
   onClear,
   onClose,
   onDeleteTraining,
+  onEnableTrainingReminders,
   onExport,
   onOpenHistory,
   onRecordTrainingAdjustment,
   onRecordTrainingCalibration,
   onRecordTrainingOutcome,
   onReflect,
+  onReviseTraining,
+  onSetTrainingStrategy,
   onSettingsChange,
   onVerifyTraining,
   pending,
@@ -220,6 +244,7 @@ export function FeedbackCenter({
   const [trainingStep, setTrainingStep] = useState(0)
   const [title, setTitle] = useState('')
   const [context, setContext] = useState<FeedbackTrainingContext>('work')
+  const [signal, setSignal] = useState('')
   const [prediction, setPrediction] = useState('')
   const [confidence, setConfidence] = useState(70)
   const [result, setResult] = useState('')
@@ -232,19 +257,31 @@ export function FeedbackCenter({
   const [historySearch, setHistorySearch] = useState('')
   const [historyContext, setHistoryContext] = useState<'all' | FeedbackTrainingContext>('all')
   const [historyStatus, setHistoryStatus] = useState<'all' | FeedbackTrainingStatus>('all')
+  const [historyPage, setHistoryPage] = useState(1)
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null)
   const [reflectionNotes, setReflectionNotes] = useState<Record<string, string>>({})
+  const [revisionStage, setRevisionStage] = useState<FeedbackTrainingRevisionStage>('adjustment')
+  const [revisionNote, setRevisionNote] = useState('')
+  const [reminderMessage, setReminderMessage] = useState('')
 
   const records = useMemo(() => feedbackTrainingRecords(events), [events])
   const trainingSummary = useMemo(() => feedbackTrainingSummary(events), [events])
   const capabilities = useMemo(() => feedbackTrainingCapabilities(events), [events])
+  const coachInsights = useMemo(() => feedbackTrainingCoach(events), [events])
+  const visibleCoachInsights = coachInsights.slice(0, settings.coachingMode === 'gentle' ? 1 : settings.coachingMode === 'balanced' ? 2 : 3)
+  const curriculum = useMemo(() => feedbackTrainingCurriculum(events), [events])
+  const currentCurriculum = curriculum.find((unit) => unit.status === 'current') ?? curriculum.at(-1)
+  const growth = useMemo(() => feedbackTrainingGrowth(events), [events])
+  const strategies = useMemo(() => feedbackTrainingStrategies(events), [events])
   const dailyCounts = useMemo(() => feedbackTrainingDailyCounts(events), [events])
   const maxDailyCount = Math.max(1, ...dailyCounts.map((item) => item.count))
   const activeRecord = records.find((record) => record.id === activeTrainingId)
   const selectedRecord = records.find((record) => record.id === selectedRecordId) ?? records[0]
+  const selectedStrategy = selectedRecord ? strategies.find((strategy) => strategy.id === selectedRecord.id) : undefined
+  const selectedVersions = selectedRecord ? feedbackTrainingStageVersions(selectedRecord, revisionStage) : []
   const filteredRecords = records.filter((record) => {
     const query = historySearch.trim().toLocaleLowerCase('zh-CN')
-    const textMatches = !query || [record.title, record.prediction, record.result, record.calibration, record.adjustment, record.verification]
+    const textMatches = !query || [record.title, record.signal, record.prediction, record.result, record.calibration, record.adjustment, record.verification]
       .filter(Boolean)
       .join(' ')
       .toLocaleLowerCase('zh-CN')
@@ -253,6 +290,10 @@ export function FeedbackCenter({
       && (historyContext === 'all' || record.context === historyContext)
       && (historyStatus === 'all' || record.status === historyStatus)
   })
+  const historyPageSize = 12
+  const historyPageCount = Math.max(1, Math.ceil(filteredRecords.length / historyPageSize))
+  const safeHistoryPage = Math.min(historyPage, historyPageCount)
+  const visibleRecords = filteredRecords.slice((safeHistoryPage - 1) * historyPageSize, safeHistoryPage * historyPageSize)
   const dueTrainingRecords = records.filter((record) => isFeedbackTrainingDue(record))
   const recentEvents = activeFeedbackEvents(events)
     .filter((event) => event.meta?.training !== true && event.value !== 'history-linked')
@@ -271,6 +312,7 @@ export function FeedbackCenter({
     setTrainingStep(0)
     setTitle('')
     setContext('work')
+    setSignal('')
     setPrediction('')
     setConfidence(70)
     setResult('')
@@ -284,15 +326,16 @@ export function FeedbackCenter({
 
   function beginTraining() {
     if (!title.trim() || !prediction.trim()) return
-    const loopId = onBeginTraining({ confidence, context, parentLoopId, prediction, title })
+    const loopId = onBeginTraining({ confidence, context, parentLoopId, prediction, signal, title })
     setActiveTrainingId(loopId)
-    setTrainingStep(1)
+    setTrainingStep(2)
   }
 
   function resumeTraining(record: FeedbackTrainingRecord) {
     setActiveTrainingId(record.id)
     setTitle(record.title)
     setContext(record.context)
+    setSignal(record.signal ?? '')
     setPrediction(record.prediction)
     setConfidence(record.confidence)
     setResult(record.result ?? '')
@@ -308,6 +351,7 @@ export function FeedbackCenter({
   function repeatTraining(record: FeedbackTrainingRecord) {
     resetTraining()
     setTitle(record.title)
+    setSignal(record.signal ?? '')
     setContext(record.context)
     setPrediction(record.adjustment ? `应用“${record.adjustment}”后，我预计：` : '')
     setParentLoopId(record.id)
@@ -324,13 +368,13 @@ export function FeedbackCenter({
       result,
       Number.isFinite(parsedDuration) && parsedDuration >= 0 ? parsedDuration : undefined,
     )
-    setTrainingStep(3)
+    setTrainingStep(4)
   }
 
   function saveCalibration() {
     if (!activeTrainingId || !calibration.trim()) return
     onRecordTrainingCalibration(activeTrainingId, activeRecord?.context ?? context, calibration)
-    setTrainingStep(4)
+    setTrainingStep(5)
   }
 
   function saveAdjustment() {
@@ -338,6 +382,35 @@ export function FeedbackCenter({
     onRecordTrainingAdjustment(activeTrainingId, activeRecord?.context ?? context, adjustment, delayDays)
     setSelectedRecordId(activeTrainingId)
     setView('history')
+  }
+
+  function saveRevision(record: FeedbackTrainingRecord) {
+    if (!revisionNote.trim()) return
+    onReviseTraining(record.id, record.context, revisionStage, revisionNote)
+    setRevisionNote('')
+  }
+
+  async function enableReminders() {
+    const granted = await onEnableTrainingReminders()
+    setReminderMessage(granted ? '训练提醒已开启' : '系统通知未授权或不可用')
+  }
+
+  function followCoachAction(action: 'continue' | 'start' | 'transfer' | 'verify', recordId?: string) {
+    if (action === 'verify') {
+      setView('review')
+      return
+    }
+    if (action === 'transfer') {
+      setView('strategy')
+      return
+    }
+    const record = recordId ? records.find((item) => item.id === recordId) : undefined
+    if (action === 'continue' && record) {
+      resumeTraining(record)
+      return
+    }
+    resetTraining()
+    setView('train')
   }
 
   function deleteTraining(record: FeedbackTrainingRecord) {
@@ -349,8 +422,8 @@ export function FeedbackCenter({
   const summaryItems = [
     ['今日训练', trainingSummary.todayCount],
     ['待验证', trainingSummary.pendingCount],
-    ['7 日训练', trainingSummary.sevenDayCount],
-    ['有效调整', `${Math.round(trainingSummary.effectiveRate * 100)}%`],
+    ['反馈延迟', growth.feedbackLatencyHours === undefined ? '—' : `${growth.feedbackLatencyHours.toFixed(1)}h`],
+    ['迁移有效', `${Math.round(growth.northStarRate * 100)}%`],
   ]
 
   return (
@@ -379,6 +452,8 @@ export function FeedbackCenter({
           options={[
             { label: '训练', value: 'train' },
             { label: '历史', value: 'history' },
+            { label: '教练', value: 'coach' },
+            { label: '策略', value: 'strategy' },
             { label: '回顾', value: 'review' },
             { label: '能力', value: 'capability' },
             { label: '设置', value: 'settings' },
@@ -403,7 +478,7 @@ export function FeedbackCenter({
                     <NativeButton
                       aria-current={index === trainingStep ? 'step' : undefined}
                       className="feedback-training-step"
-                      disabled={index > trainingStep}
+                      disabled={index > trainingStep || Boolean(activeTrainingId && index < 2)}
                       key={label}
                       type="button"
                       onClick={() => setTrainingStep(index)}
@@ -416,36 +491,45 @@ export function FeedbackCenter({
                 {trainingStep === 0 ? (
                   <div className="feedback-training-form">
                     {parentLoopId ? <p className="feedback-training-lineage"><RotateCcw size={15} />正在把上一轮调整带入新训练</p> : null}
-                    <span><strong>行动前，你预计会发生什么？</strong><small>先记录预测，行动后才有可以校准的基线。</small></span>
+                    <span><strong>什么信号让你觉得值得停下来观察？</strong><small>先捕捉触发反馈的时刻，不急着解释原因。</small></span>
                     <div className="feedback-training-field-row">
                       <label><span>场景</span><NativeMenu value={context} onChange={(event) => setContext(event.target.value as FeedbackTrainingContext)}><option value="work">工作</option><option value="learning">学习</option><option value="life">生活</option></NativeMenu></label>
                       <label className="feedback-training-field-grow"><span>这次行动</span><NativeTextField maxLength={160} placeholder="例如：30 分钟完成报告提纲" value={title} onChange={(event) => setTitle(event.target.value)} /></label>
                     </div>
-                    <label><span>具体预测</span><NativeTextArea maxLength={500} placeholder="写下可观察、可对照的结果" rows={3} value={prediction} onChange={(event) => setPrediction(event.target.value)} /></label>
-                    <label><span className="feedback-training-range-label"><span>我有多确定</span><strong>{confidence}%</strong></span><NativeTextField className="feedback-training-range" type="range" min={10} max={100} step={10} value={confidence} onChange={(event) => setConfidence(Number(event.target.value))} /></label>
-                    <div className="feedback-training-actions"><NativeButton className="native-action-button primary" disabled={!settings.enabled || !title.trim() || !prediction.trim()} type="button" onClick={beginTraining}><Target size={16} /><span>保存预测并开始行动</span></NativeButton></div>
+                    <label><span>捕捉到的信号</span><NativeTextArea maxLength={500} placeholder="例如：我发现自己准备直接开始，但还没有写清完成标准" rows={3} value={signal} onChange={(event) => setSignal(event.target.value)} /></label>
+                    <div className="feedback-training-actions"><NativeButton className="native-action-button primary" disabled={!settings.enabled || !title.trim() || !signal.trim()} type="button" onClick={() => setTrainingStep(1)}><ArrowRight size={16} /><span>继续写下预测</span></NativeButton></div>
                   </div>
                 ) : null}
 
                 {trainingStep === 1 ? (
                   <div className="feedback-training-form">
-                    <span><strong>保持目标，先去行动</strong><small>系统不会连续打断；完成或决定停止时，再回来记录事实。</small></span>
-                    <div className="feedback-training-current-target"><CircleDot size={18} /><span><small>当前目标</small><strong>{activeRecord?.title ?? title}</strong><p>{activeRecord?.prediction ?? prediction}</p></span></div>
-                    <div className="feedback-training-actions"><NativeButton className="native-action-button primary" type="button" onClick={() => setTrainingStep(2)}><CheckCircle2 size={16} /><span>行动结束，记录结果</span></NativeButton></div>
+                    <span><strong>行动前，你预计会发生什么？</strong><small>写下可观察结果与置信度，避免事后用新结论覆盖原判断。</small></span>
+                    <div className="feedback-training-current-target"><CircleDot size={18} /><span><small>刚才捕捉到</small><strong>{title}</strong><p>{signal}</p></span></div>
+                    <label><span>具体预测</span><NativeTextArea maxLength={500} placeholder="写下可观察、可对照的结果" rows={3} value={prediction} onChange={(event) => setPrediction(event.target.value)} /></label>
+                    <label><span className="feedback-training-range-label"><span>我有多确定</span><strong>{confidence}%</strong></span><NativeTextField className="feedback-training-range" type="range" min={10} max={100} step={10} value={confidence} onChange={(event) => setConfidence(Number(event.target.value))} /></label>
+                    <div className="feedback-training-actions"><NativeButton className="native-action-button" type="button" onClick={() => setTrainingStep(0)}>上一步</NativeButton><NativeButton className="native-action-button primary" disabled={!settings.enabled || !prediction.trim()} type="button" onClick={beginTraining}><Target size={16} /><span>保存预测并开始行动</span></NativeButton></div>
                   </div>
                 ) : null}
 
                 {trainingStep === 2 ? (
                   <div className="feedback-training-form">
-                    <span><strong>实际发生了什么？</strong><small>记录可观察事实，不评价自己的人格。</small></span>
-                    <NativeSegmentedControl label="真实结果" value={outcome} onChange={setOutcome} options={Object.entries(FEEDBACK_TRAINING_OUTCOME_LABELS).map(([value, label]) => ({ label, value: value as FeedbackTrainingOutcome }))} />
-                    <NativeTextArea aria-label="真实结果事实" maxLength={500} placeholder="例如：用了 42 分钟，提纲完成，下一步仍不够清晰" rows={3} value={result} onChange={(event) => setResult(event.target.value)} />
-                    <label className="feedback-training-duration"><span>实际用时（分钟，可选）</span><NativeTextField inputMode="decimal" min={0} type="number" value={duration} onChange={(event) => setDuration(event.target.value)} /></label>
-                    <div className="feedback-training-actions"><NativeButton className="native-action-button" type="button" onClick={() => setTrainingStep(1)}>上一步</NativeButton><NativeButton className="native-action-button primary" disabled={!result.trim()} type="button" onClick={saveTrainingResult}>保存结果并校准</NativeButton></div>
+                    <span><strong>保持目标，先去行动</strong><small>系统不会连续打断；完成或决定停止时，再回来记录事实。</small></span>
+                    <div className="feedback-training-current-target"><CircleDot size={18} /><span><small>当前目标</small><strong>{activeRecord?.title ?? title}</strong><p>{activeRecord?.prediction ?? prediction}</p></span></div>
+                    <div className="feedback-training-actions"><NativeButton className="native-action-button primary" type="button" onClick={() => setTrainingStep(3)}><CheckCircle2 size={16} /><span>行动结束，记录证据</span></NativeButton></div>
                   </div>
                 ) : null}
 
                 {trainingStep === 3 ? (
+                  <div className="feedback-training-form">
+                    <span><strong>实际发生了什么？</strong><small>记录可观察事实，不评价自己的人格。</small></span>
+                    <NativeSegmentedControl label="真实结果" value={outcome} onChange={setOutcome} options={Object.entries(FEEDBACK_TRAINING_OUTCOME_LABELS).map(([value, label]) => ({ label, value: value as FeedbackTrainingOutcome }))} />
+                    <NativeTextArea aria-label="真实结果事实" maxLength={500} placeholder="例如：用了 42 分钟，提纲完成，下一步仍不够清晰" rows={3} value={result} onChange={(event) => setResult(event.target.value)} />
+                    <label className="feedback-training-duration"><span>实际用时（分钟，可选）</span><NativeTextField inputMode="decimal" min={0} type="number" value={duration} onChange={(event) => setDuration(event.target.value)} /></label>
+                    <div className="feedback-training-actions"><NativeButton className="native-action-button" type="button" onClick={() => setTrainingStep(2)}>上一步</NativeButton><NativeButton className="native-action-button primary" disabled={!result.trim()} type="button" onClick={saveTrainingResult}>保存证据并校准</NativeButton></div>
+                  </div>
+                ) : null}
+
+                {trainingStep === 4 ? (
                   <div className="feedback-training-form">
                     <span><strong>预测和真实结果之间，最重要的差距是什么？</strong><small>系统保留事实对照，原因由你判断。</small></span>
                     <div className="feedback-training-comparison"><span><small>预测 · {activeRecord?.confidence ?? confidence}%</small><strong>{activeRecord?.prediction ?? prediction}</strong></span><ArrowRight size={18} /><span><small>真实结果 · {activeRecord?.outcome ? FEEDBACK_TRAINING_OUTCOME_LABELS[activeRecord.outcome] : FEEDBACK_TRAINING_OUTCOME_LABELS[outcome]}</small><strong>{activeRecord?.result ?? result}</strong></span></div>
@@ -454,9 +538,9 @@ export function FeedbackCenter({
                   </div>
                 ) : null}
 
-                {trainingStep === 4 ? (
+                {trainingStep === 5 ? (
                   <div className="feedback-training-form">
-                    <span><strong>下一次只调整一件事</strong><small>调整越少，下一轮反馈越能说明问题。</small></span>
+                    <span><strong>把发现迁移成下一次行动</strong><small>只调整一个可控制变量，并在真实场景延迟验证。</small></span>
                     <NativeTextArea aria-label="下一次调整" maxLength={500} placeholder="例如：开始前先写出完成标准，再开始计时" rows={3} value={adjustment} onChange={(event) => setAdjustment(event.target.value)} />
                     <label className="feedback-training-duration"><span>多久后验证</span><NativeMenu value={delayDays} onChange={(event) => setDelayDays(Number(event.target.value))}><option value={1}>明天</option><option value={3}>3 天后</option><option value={7}>7 天后</option><option value={14}>14 天后</option></NativeMenu></label>
                     <div className="feedback-training-actions"><NativeButton className="native-action-button primary" disabled={!adjustment.trim()} type="button" onClick={saveAdjustment}>完成闭环并安排验证</NativeButton></div>
@@ -496,20 +580,21 @@ export function FeedbackCenter({
         {view === 'history' ? (
           <div className="feedback-history-view">
             <div className="feedback-history-toolbar">
-              <NativeSearchField aria-label="搜索反馈训练历史" placeholder="搜索目标、结果或调整" value={historySearch} onValueChange={setHistorySearch} />
-              <NativeMenu aria-label="筛选场景" value={historyContext} onChange={(event) => setHistoryContext(event.target.value as typeof historyContext)}><option value="all">全部场景</option><option value="work">工作</option><option value="learning">学习</option><option value="life">生活</option></NativeMenu>
-              <NativeMenu aria-label="筛选状态" value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value as typeof historyStatus)}><option value="all">全部状态</option><option value="recording">进行中</option><option value="calibrating">待校准</option><option value="adjusting">待写调整</option><option value="pending">待验证</option><option value="verified">已验证</option></NativeMenu>
+              <NativeSearchField aria-label="搜索反馈训练历史" placeholder="搜索目标、结果或调整" value={historySearch} onValueChange={(value) => { setHistorySearch(value); setHistoryPage(1) }} />
+              <NativeMenu aria-label="筛选场景" value={historyContext} onChange={(event) => { setHistoryContext(event.target.value as typeof historyContext); setHistoryPage(1) }}><option value="all">全部场景</option><option value="work">工作</option><option value="learning">学习</option><option value="life">生活</option></NativeMenu>
+              <NativeMenu aria-label="筛选状态" value={historyStatus} onChange={(event) => { setHistoryStatus(event.target.value as typeof historyStatus); setHistoryPage(1) }}><option value="all">全部状态</option><option value="recording">进行中</option><option value="calibrating">待校准</option><option value="adjusting">待写调整</option><option value="pending">待验证</option><option value="verified">已验证</option></NativeMenu>
             </div>
             {records.length ? (
               <div className="feedback-history-layout">
                 <section className="feedback-history-list" aria-label="反馈训练历史记录">
-                  <header><span><strong>训练记录</strong><small>{filteredRecords.length} 条符合条件</small></span></header>
-                  {filteredRecords.length ? filteredRecords.map((record) => (
+                  <header><span><strong>训练记录</strong><small>{filteredRecords.length} 条符合条件 · 第 {safeHistoryPage}/{historyPageCount} 页</small></span></header>
+                  {filteredRecords.length ? visibleRecords.map((record) => (
                     <NativeButton aria-pressed={selectedRecord?.id === record.id} className="feedback-training-record-button" key={record.id} type="button" onClick={() => setSelectedRecordId(record.id)}>
                       <span><strong>{record.title}</strong><small>{formatFeedbackTime(record.createdAt)} · {FEEDBACK_TRAINING_CONTEXT_LABELS[record.context]}</small><small>信心 {record.confidence}% → {trainingResultLabel(record)}</small></span>
                       <i data-tone={recordStatusTone(record)}>{TRAINING_STATUS_LABELS[record.status]}</i>
                     </NativeButton>
                   )) : <NativeEmptyState description="调整搜索或筛选条件后再试。" icon={<History size={22} />} title="没有匹配的训练记录" />}
+                  {historyPageCount > 1 ? <div className="feedback-history-pagination"><NativeButton className="native-action-button" disabled={safeHistoryPage <= 1} type="button" onClick={() => setHistoryPage((page) => Math.max(1, page - 1))}>上一页</NativeButton><span>{safeHistoryPage} / {historyPageCount}</span><NativeButton className="native-action-button" disabled={safeHistoryPage >= historyPageCount} type="button" onClick={() => setHistoryPage((page) => Math.min(historyPageCount, page + 1))}>下一页</NativeButton></div> : null}
                 </section>
 
                 {selectedRecord ? (
@@ -519,17 +604,29 @@ export function FeedbackCenter({
                       <div><span className="feedback-training-status" data-tone={recordStatusTone(selectedRecord)}>{TRAINING_STATUS_LABELS[selectedRecord.status]}</span><NativeButton className="native-action-button danger-text" type="button" onClick={() => deleteTraining(selectedRecord)}><Trash2 size={14} /><span>删除</span></NativeButton></div>
                     </header>
                     <div className="feedback-history-events">
-                      <span><i>1</i><span><small>行动前预测 · 信心 {selectedRecord.confidence}%</small><strong>{selectedRecord.prediction}</strong></span></span>
-                      <span><i>2</i><span><small>真实结果 · {trainingResultLabel(selectedRecord)}{selectedRecord.durationMinutes === undefined ? '' : ` · ${selectedRecord.durationMinutes} 分钟`}</small><strong>{selectedRecord.result ?? '等待记录真实结果'}</strong></span></span>
-                      <span><i>3</i><span><small>校准发现</small><strong>{selectedRecord.calibration ?? '等待比较预测与真实结果'}</strong></span></span>
-                      <span><i>4</i><span><small>下一次调整</small><strong>{selectedRecord.adjustment ?? '等待写下一个可控制的调整'}</strong></span></span>
-                      <span data-complete={Boolean(selectedRecord.verificationEvent)}><i>5</i><span><small>延迟验证{selectedRecord.followUpAt ? ` · ${formatFeedbackTime(selectedRecord.followUpAt)}` : ''}</small><strong>{selectedRecord.verificationEvent ? `${FEEDBACK_TRAINING_VERIFICATION_LABELS[selectedRecord.verificationValue ?? 'skipped']} · ${selectedRecord.verification ?? '已完成验证'}` : '等待回到真实行动中验证'}</strong></span></span>
+                      <span><i>1</i><span><small>捕捉信号</small><strong>{privateAwareText(selectedRecord.signalEvent, selectedRecord.signal, '旧记录未单独保存信号')}</strong></span></span>
+                      <span><i>2</i><span><small>行动前预测 · 信心 {selectedRecord.confidence}%</small><strong>{privateAwareText(selectedRecord.predictionEvent, selectedRecord.prediction, '等待记录行动前预测')}</strong></span></span>
+                      <span><i>3</i><span><small>真实证据 · {trainingResultLabel(selectedRecord)}{selectedRecord.durationMinutes === undefined ? '' : ` · ${selectedRecord.durationMinutes} 分钟`}</small><strong>{privateAwareText(selectedRecord.resultEvent, selectedRecord.result, '等待记录真实结果')}</strong></span></span>
+                      <span><i>4</i><span><small>校准发现</small><strong>{privateAwareText(selectedRecord.calibrationEvent, selectedRecord.calibration, '等待比较预测与真实结果')}</strong></span></span>
+                      <span><i>5</i><span><small>迁移调整</small><strong>{privateAwareText(selectedRecord.adjustmentEvent, selectedRecord.adjustment, '等待写下一个可控制的调整')}</strong></span></span>
+                      <span data-complete={Boolean(selectedRecord.verificationEvent)}><i>6</i><span><small>延迟验证{selectedRecord.followUpAt ? ` · ${formatFeedbackTime(selectedRecord.followUpAt)}` : ''}</small><strong>{selectedRecord.verificationEvent ? `${FEEDBACK_TRAINING_VERIFICATION_LABELS[selectedRecord.verificationValue ?? 'skipped']} · ${privateAwareText(selectedRecord.verificationEvent, selectedRecord.verification, '已完成验证')}` : '等待回到真实行动中验证'}</strong></span></span>
                     </div>
                     {selectedRecord.parentLoopId ? <p className="feedback-training-lineage"><RotateCcw size={15} />这次训练承接了上一轮调整</p> : null}
+                    <section className="feedback-version-editor">
+                      <header><span><GitCompareArrows size={16} /><span><strong>版本与修订</strong><small>新增版本，不覆盖当时的原始判断</small></span></span><small>{selectedVersions.length} 个版本</small></header>
+                      <div className="feedback-version-form">
+                        <NativeMenu aria-label="选择修订阶段" value={revisionStage} onChange={(event) => { setRevisionStage(event.target.value as FeedbackTrainingRevisionStage); setRevisionNote('') }}><option value="prediction">行动前预测</option><option value="calibration">校准发现</option><option value="adjustment">迁移调整</option></NativeMenu>
+                        <NativeTextArea aria-label="修订内容" maxLength={500} placeholder="补充新的理解；原版本会继续保留" rows={2} value={revisionNote} onChange={(event) => setRevisionNote(event.target.value)} />
+                        <NativeButton className="native-action-button" disabled={!revisionNote.trim() || settings.sensitiveMode} type="button" onClick={() => saveRevision(selectedRecord)}>保存新版本</NativeButton>
+                      </div>
+                      {settings.sensitiveMode ? <small className="feedback-version-private"><LockKeyhole size={13} />敏感模式下不保存正文修订</small> : null}
+                      {selectedVersions.length ? <div className="feedback-version-list">{selectedVersions.slice(0, 4).map((version) => <span key={version.eventId}><i>v{version.version}</i><span><strong>{version.note || '内容未保存（敏感模式）'}</strong><small>{formatFeedbackTime(version.createdAt)}</small></span></span>)}</div> : <small>这个阶段还没有历史版本。</small>}
+                    </section>
                     {selectedRecord.status === 'pending' ? <VerificationEditor record={selectedRecord} onVerify={(value, note) => onVerifyTraining(selectedRecord.id, selectedRecord.context, value, note)} /> : null}
                     <div className="feedback-training-actions">
                       {selectedRecord.status !== 'pending' && selectedRecord.status !== 'verified' ? <NativeButton className="native-action-button primary" type="button" onClick={() => resumeTraining(selectedRecord)}>继续训练</NativeButton> : null}
                       {selectedRecord.adjustment ? <NativeButton className="native-action-button" type="button" onClick={() => repeatTraining(selectedRecord)}><RotateCcw size={15} /><span>把调整带入下一轮</span></NativeButton> : null}
+                      {selectedRecord.adjustment ? <NativeButton className="native-action-button" type="button" onClick={() => onSetTrainingStrategy(selectedRecord.id, selectedRecord.context, selectedStrategy?.archived ? 'active' : selectedStrategy ? 'archived' : 'active')}><LibraryBig size={15} /><span>{selectedStrategy?.archived ? '恢复策略' : selectedStrategy ? '归档策略' : '保存为策略'}</span></NativeButton> : null}
                     </div>
                   </article>
                 ) : null}
@@ -542,6 +639,49 @@ export function FeedbackCenter({
                 <div className="feedback-timeline">{recentEvents.map((event) => <span key={event.id}><i data-context={event.context}>{contextIcon(event.context)}</i><span><strong>{event.label}</strong><small>{formatFeedbackTime(event.createdAt)} · {event.source === 'system' ? '系统回应' : '主动记录'}</small></span></span>)}</div>
               </section>
             ) : null}
+          </div>
+        ) : null}
+
+        {view === 'coach' ? (
+          <div className="feedback-coach-view">
+            <section className="feedback-coach-hero">
+              <span className="feedback-coach-icon"><MessageCircleQuestion size={22} /></span>
+              <span><small>当前训练重点 · 第 {currentCurriculum?.week ?? 1} 周</small><strong>{currentCurriculum?.label ?? '建立反馈基线'}</strong><p>{currentCurriculum?.practice ?? '选择一个即将发生的场景，先写预测，再看结果。'}</p></span>
+              <NativeButton className="native-action-button primary" type="button" onClick={() => followCoachAction('start')}>开始今日练习</NativeButton>
+            </section>
+            <section className="feedback-curriculum" aria-label="四周反馈训练课程">
+              {curriculum.map((unit) => <article data-status={unit.status} key={unit.id}><span><i>{unit.status === 'completed' ? <CheckCircle2 size={15} /> : unit.week}</i><span><small>第 {unit.week} 周</small><strong>{unit.label}</strong></span></span><p>{unit.description}</p></article>)}
+            </section>
+            <section className="feedback-center-section">
+              <header><span><Sparkles size={18} /><strong>证据型教练</strong></span><small>每条观察都可以回到原始记录；样本越少，置信度越保守</small></header>
+              <div className="feedback-coach-insights">
+                {settings.coachEnabled ? visibleCoachInsights.map((insight) => (
+                  <article key={insight.id}>
+                    <header><span><strong>{insight.title}</strong><small>证据置信度 {Math.round(insight.confidence * 100)}%</small></span><NativeButton className="native-action-button" type="button" onClick={() => followCoachAction(insight.action, insight.evidence[0]?.id)}>{insight.action === 'verify' ? '去验证' : insight.action === 'transfer' ? '打开策略库' : insight.action === 'continue' ? '继续训练' : '开始练习'}</NativeButton></header>
+                    <p>{insight.observation}</p>
+                    <blockquote>{insight.prompt}</blockquote>
+                    {insight.evidence.length ? <details><summary>查看引用的 {insight.evidence.length} 条证据</summary><div>{insight.evidence.map((evidence) => <NativeButton className="feedback-coach-evidence" key={evidence.id} type="button" onClick={() => { setSelectedRecordId(evidence.id); setView('history') }}><span><strong>{evidence.label}</strong><small>{evidence.value}</small></span><ArrowRight size={14} /></NativeButton>)}</div></details> : <small>当前样本不足，先把这条建议当作起点而不是结论。</small>}
+                  </article>
+                )) : <NativeEmptyState description="教练不会分析或推断你的训练模式；历史、课程与能力指标仍可正常使用。" icon={<ShieldCheck size={22} />} title="证据型教练已关闭" />}
+              </div>
+            </section>
+          </div>
+        ) : null}
+
+        {view === 'strategy' ? (
+          <div className="feedback-strategy-view">
+            <section className="feedback-strategy-hero">
+              <span><small>北极星指标</small><strong>{Math.round(growth.northStarRate * 100)}%</strong></span>
+              <div><strong>30 天内，在新场景再次验证有效的策略比例</strong><p>策略不是收藏夹：只有完成真实复用与延迟验证，才计入迁移。</p></div>
+            </section>
+            {strategies.length ? <div className="feedback-strategy-list">{strategies.map((strategy) => (
+              <article data-archived={strategy.archived} key={strategy.id}>
+                <header><span><small>{FEEDBACK_TRAINING_CONTEXT_LABELS[strategy.context]} · {strategy.archived ? '已归档' : '可复用'}</small><strong>{strategy.text}</strong></span><LibraryBig size={18} /></header>
+                <p>{strategy.evidence}</p>
+                <dl><div><dt>复用</dt><dd>{strategy.usageCount} 次</dd></div><div><dt>迁移验证</dt><dd>{strategy.verifiedTransferCount} 次</dd></div><div><dt>来源</dt><dd>{strategy.sourceRecord.title}</dd></div></dl>
+                <div className="feedback-training-actions"><NativeButton className="native-action-button primary" disabled={strategy.archived} type="button" onClick={() => repeatTraining(strategy.sourceRecord)}><RotateCcw size={15} /><span>带入新场景</span></NativeButton><NativeButton className="native-action-button" type="button" onClick={() => onSetTrainingStrategy(strategy.id, strategy.context, strategy.archived ? 'active' : 'archived')}>{strategy.archived ? '恢复' : '归档'}</NativeButton><NativeButton className="feedback-inline-action" type="button" onClick={() => { setSelectedRecordId(strategy.id); setView('history') }}>查看证据<ArrowRight size={14} /></NativeButton></div>
+              </article>
+            ))}</div> : <NativeEmptyState description="完成延迟验证并确认调整有效后，策略会自动沉淀；也可以在历史记录中主动保存。" icon={<LibraryBig size={22} />} title="还没有经过验证的个人策略" />}
           </div>
         ) : null}
 
@@ -578,8 +718,18 @@ export function FeedbackCenter({
 
         {view === 'capability' ? (
           <div className="feedback-capability-view">
+            <section className="feedback-growth-metrics" aria-label="反馈训练行为指标">
+              <span><small>反馈延迟</small><strong>{growth.feedbackLatencyHours === undefined ? '样本不足' : `${growth.feedbackLatencyHours.toFixed(1)} 小时`}</strong></span>
+              <span><small>证据完成率</small><strong>{Math.round(growth.resultRate * 100)}%</strong></span>
+              <span><small>调整形成率</small><strong>{Math.round(growth.adjustmentRate * 100)}%</strong></span>
+              <span><small>策略迁移率</small><strong>{Math.round(growth.transferRate * 100)}%</strong></span>
+            </section>
             <section className="feedback-capability-grid">
               {capabilities.map((capability) => <article key={capability.id}><span><strong>{capability.label}</strong><small>{capability.sampleCount ? `${capability.sampleCount} 次证据` : '等待数据'}</small></span><strong>{Math.round(capability.value * 100)}%</strong><NativeProgressBar aria-label={`${capability.label} ${Math.round(capability.value * 100)}%`} value={capability.value} /><p>{capability.detail}</p></article>)}
+            </section>
+            <section className="feedback-calibration-trend">
+              <header><span><TrendingUp size={18} /><span><strong>12 周判断校准</strong><small>只显示有预测与真实结果对照的周；空白代表样本不足</small></span></span></header>
+              <div aria-label="最近十二周判断校准趋势">{growth.weeklyCalibration.map((week) => <span key={week.key}><i style={{ height: week.value === undefined ? '4px' : `${Math.max(8, week.value * 100)}%` }} data-empty={week.value === undefined}></i><small>{week.label}</small><strong>{week.value === undefined ? '—' : Math.round(week.value * 100)}</strong></span>)}</div>
             </section>
             <section className="feedback-capability-explanation"><LineChart size={20} /><span><strong>能力不是总分</strong><p>每项能力只使用对应阶段的真实记录计算。数据不足时保持空白，不根据一次结果定义你的能力上限。</p></span></section>
           </div>
@@ -593,10 +743,16 @@ export function FeedbackCenter({
                 <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.enabled} onChange={(event) => onSettingsChange({ enabled: event.target.checked })} /><span>启用反馈层</span></label>
                 <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.promptAfterGeneration} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ promptAfterGeneration: event.target.checked })} /><span>生成后显示轻反馈</span></label>
                 <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.captureSystemNotices} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ captureSystemNotices: event.target.checked })} /><span>保留最近系统回应</span></label>
-                <label><span>反馈保留时间</span><NativeMenu value={settings.retentionDays} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ retentionDays: Number(event.target.value) })}><option value={30}>30 天</option><option value={90}>90 天</option><option value={180}>180 天</option><option value={365}>365 天</option></NativeMenu></label>
+                <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.coachEnabled} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ coachEnabled: event.target.checked })} /><span>启用证据型教练</span></label>
+                <label><span>教练介入强度</span><NativeMenu value={settings.coachingMode} disabled={!settings.enabled || !settings.coachEnabled} onChange={(event) => onSettingsChange({ coachingMode: event.target.value as FeedbackSettings['coachingMode'] })}><option value="gentle">轻柔 · 仅关键节点</option><option value="balanced">平衡 · 每日一个重点</option><option value="active">积极 · 主动提示模式</option></NativeMenu></label>
+                <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.trainingReminders} disabled={!settings.enabled} onChange={(event) => event.target.checked ? void enableReminders() : onSettingsChange({ trainingReminders: false })} /><span>到期验证系统提醒</span></label>
+                <div className="feedback-quiet-hours"><label><span>安静时段开始</span><NativeMenu value={settings.quietHoursStart} disabled={!settings.enabled || !settings.trainingReminders} onChange={(event) => onSettingsChange({ quietHoursStart: Number(event.target.value) })}>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00</option>)}</NativeMenu></label><label><span>安静时段结束</span><NativeMenu value={settings.quietHoursEnd} disabled={!settings.enabled || !settings.trainingReminders} onChange={(event) => onSettingsChange({ quietHoursEnd: Number(event.target.value) })}>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00</option>)}</NativeMenu></label></div>
+                {reminderMessage ? <small className="feedback-settings-message">{reminderMessage}</small> : null}
+                <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.sensitiveMode} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ sensitiveMode: event.target.checked })} /><span>今后的敏感训练：仅保存结构，不保存正文</span></label>
+                <label><span>反馈保留时间</span><NativeMenu value={settings.retentionDays} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ retentionDays: Number(event.target.value) })}><option value={0}>长期保留（推荐）</option><option value={30}>30 天</option><option value={90}>90 天</option><option value={180}>180 天</option><option value={365}>1 年</option><option value={1095}>3 年</option></NativeMenu></label>
               </div>
             </section>
-            <section className="feedback-capability-explanation"><ShieldCheck size={20} /><span><strong>删除会跨设备生效</strong><p>单条训练删除后，服务端清除该闭环原文并保留不含内容的删除标记，防止离线设备把旧记录重新同步回来。导出文件不会包含已删除记录。</p></span></section>
+            <section className="feedback-capability-explanation"><ShieldCheck size={20} /><span><strong>你拥有并控制全部训练数据</strong><p>单条删除会跨设备清除原文并阻止离线数据复活；导出包含版本与关联关系，但不包含已删除记录。教练观察只引用可追溯证据，不进行人格判断。</p></span></section>
           </div>
         ) : null}
       </NativeSheet>

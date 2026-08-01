@@ -25,8 +25,17 @@ import type {
   BeginFeedbackTrainingInput,
   FeedbackTrainingContext,
   FeedbackTrainingOutcome,
+  FeedbackTrainingRevisionStage,
+  FeedbackTrainingStrategyStatus,
   FeedbackTrainingVerification,
 } from './feedbackTraining'
+import { feedbackTrainingRecords, isFeedbackTrainingDue } from './feedbackTraining'
+import {
+  requestSystemNotificationPermission,
+  showSystemNotification,
+  syncFeedbackTrainingNotification,
+} from './desktopNotifications'
+import { isTauriRuntime } from '../backend'
 import { useFeedbackBackend } from './backendHooks'
 
 export type BeginGenerationFeedbackInput = {
@@ -101,8 +110,13 @@ export function useFeedbackSystem() {
     const current = new Date()
     const nextMidnight = new Date(current)
     nextMidnight.setHours(24, 0, 0, 50)
-    const nextFollowUp = pendingFeedbackLoops(state.events)
-      .map((loop) => Date.parse(loop.followUpAt ?? ''))
+    const nextFollowUp = [
+      ...pendingFeedbackLoops(state.events).map((loop) => loop.followUpAt),
+      ...feedbackTrainingRecords(state.events)
+        .filter((record) => record.status === 'pending')
+        .map((record) => record.followUpAt),
+    ]
+      .map((value) => Date.parse(value ?? ''))
       .filter((time) => Number.isFinite(time) && time > current.getTime())
       .sort((left, right) => left - right)[0]
     const refreshAt = Math.min(nextMidnight.getTime(), nextFollowUp ?? Number.POSITIVE_INFINITY)
@@ -113,6 +127,39 @@ export function useFeedbackSystem() {
     )
     return () => window.clearTimeout(timer)
   }, [state.events, summaryNow])
+
+  useEffect(() => {
+    const records = feedbackTrainingRecords(state.events).filter((record) => record.status === 'pending')
+    const dueAt = records
+      .map((record) => record.followUpAt)
+      .filter((value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)))
+      .sort((left, right) => Date.parse(left) - Date.parse(right))[0]
+    void syncFeedbackTrainingNotification({
+      count: records.length,
+      dueAt,
+      enabled: state.settings.enabled && state.settings.trainingReminders,
+      quietHoursEnd: state.settings.quietHoursEnd,
+      quietHoursStart: state.settings.quietHoursStart,
+    })
+  }, [state.events, state.settings.enabled, state.settings.quietHoursEnd, state.settings.quietHoursStart, state.settings.trainingReminders])
+
+  useEffect(() => {
+    if (isTauriRuntime() || !state.settings.enabled || !state.settings.trainingReminders) return
+    const now = new Date()
+    const insideQuiet = state.settings.quietHoursStart > state.settings.quietHoursEnd
+      ? now.getHours() >= state.settings.quietHoursStart || now.getHours() < state.settings.quietHoursEnd
+      : now.getHours() >= state.settings.quietHoursStart && now.getHours() < state.settings.quietHoursEnd
+    if (insideQuiet) return
+    const due = feedbackTrainingRecords(state.events).filter((record) => isFeedbackTrainingDue(record, now))
+    if (!due.length) return
+    const noticeKey = `random-token-studio:feedback-reminder:${now.toISOString().slice(0, 10)}:${due.map((record) => record.id).join(',')}`
+    if (window.localStorage.getItem(noticeKey)) return
+    window.localStorage.setItem(noticeKey, 'shown')
+    void showSystemNotification(
+      '蓍蔡反馈训练',
+      due.length > 1 ? `${due.length} 个调整等待回到真实行动中验证` : '一个调整已经可以验证',
+    )
+  }, [state.events, state.settings.enabled, state.settings.quietHoursEnd, state.settings.quietHoursStart, state.settings.trainingReminders, summaryNow])
 
   const record = useCallback((event: Omit<FeedbackEvent, 'createdAt' | 'id'>) => {
     setState((current) => appendFeedbackEvent(current, createFeedbackEvent(event)))
@@ -248,24 +295,35 @@ export function useFeedbackSystem() {
 
   const beginFeedbackTraining = useCallback((input: BeginFeedbackTrainingInput) => {
     const loopId = feedbackId('training')
+    const privateMode = state.settings.sensitiveMode
+    if (input.signal?.trim()) record({
+      context: input.context,
+      label: '反馈训练 · 捕捉信号',
+      loopId,
+      meta: { training: true, trainingStage: 'signal' },
+      note: privateMode ? undefined : input.signal.trim().slice(0, 500),
+      phase: 'intent',
+      source: 'explicit',
+      value: 'captured',
+    })
     record({
       context: input.context,
       label: '反馈训练 · 行动前预测',
       loopId,
       meta: {
         confidence: Math.max(0, Math.min(100, Math.round(input.confidence))),
-        goal: input.title.trim().slice(0, 160),
+        goal: privateMode ? '私密训练' : input.title.trim().slice(0, 160),
         parentLoopId: input.parentLoopId?.slice(0, 120) || null,
         training: true,
         trainingStage: 'prediction',
       },
-      note: input.prediction.trim().slice(0, 500),
+      note: privateMode ? undefined : input.prediction.trim().slice(0, 500),
       phase: 'intent',
       source: 'explicit',
       value: 'predicted',
     })
     return loopId
-  }, [record])
+  }, [record, state.settings.sensitiveMode])
 
   const recordFeedbackTrainingOutcome = useCallback((
     loopId: string,
@@ -283,12 +341,12 @@ export function useFeedbackSystem() {
         training: true,
         trainingStage: 'result',
       },
-      note: note.trim().slice(0, 500),
+      note: state.settings.sensitiveMode ? undefined : note.trim().slice(0, 500),
       phase: 'outcome',
       source: 'explicit',
       value,
     })
-  }, [record])
+  }, [record, state.settings.sensitiveMode])
 
   const recordFeedbackTrainingCalibration = useCallback((
     loopId: string,
@@ -300,12 +358,12 @@ export function useFeedbackSystem() {
       label: '反馈训练 · 校准发现',
       loopId,
       meta: { training: true, trainingStage: 'calibration' },
-      note: note.trim().slice(0, 500),
+      note: state.settings.sensitiveMode ? undefined : note.trim().slice(0, 500),
       phase: 'assessment',
       source: 'explicit',
       value: 'calibrated',
     })
-  }, [record])
+  }, [record, state.settings.sensitiveMode])
 
   const recordFeedbackTrainingAdjustment = useCallback((
     loopId: string,
@@ -323,13 +381,13 @@ export function useFeedbackSystem() {
         training: true,
         trainingStage: 'adjustment',
       },
-      note: note.trim().slice(0, 500),
+      note: state.settings.sensitiveMode ? undefined : note.trim().slice(0, 500),
       phase: 'action',
       source: 'explicit',
       value: 'adjusted',
     })
     setSummaryNow(new Date())
-  }, [record])
+  }, [record, state.settings.sensitiveMode])
 
   const verifyFeedbackTraining = useCallback((
     loopId: string,
@@ -342,12 +400,58 @@ export function useFeedbackSystem() {
       label: '反馈训练 · 延迟验证',
       loopId,
       meta: { training: true, trainingStage: 'verification' },
-      note: note?.trim().slice(0, 500) || undefined,
+      note: state.settings.sensitiveMode ? undefined : note?.trim().slice(0, 500) || undefined,
       phase: 'reflection',
       source: 'explicit',
       value,
     })
     setSummaryNow(new Date())
+  }, [record, state.settings.sensitiveMode])
+
+  const reviseFeedbackTraining = useCallback((
+    loopId: string,
+    context: FeedbackTrainingContext,
+    stage: FeedbackTrainingRevisionStage,
+    note: string,
+  ) => {
+    const labels: Record<FeedbackTrainingRevisionStage, string> = {
+      adjustment: '下一次调整',
+      calibration: '校准发现',
+      prediction: '行动前预测',
+      result: '真实结果',
+    }
+    const phases: Record<FeedbackTrainingRevisionStage, FeedbackEvent['phase']> = {
+      adjustment: 'action',
+      calibration: 'assessment',
+      prediction: 'intent',
+      result: 'outcome',
+    }
+    record({
+      context,
+      label: `反馈训练 · 修订${labels[stage]}`,
+      loopId,
+      meta: { revision: true, training: true, trainingStage: stage },
+      note: state.settings.sensitiveMode ? undefined : note.trim().slice(0, 500),
+      phase: phases[stage],
+      source: 'explicit',
+      value: 'revised',
+    })
+  }, [record, state.settings.sensitiveMode])
+
+  const setFeedbackTrainingStrategy = useCallback((
+    loopId: string,
+    context: FeedbackTrainingContext,
+    status: FeedbackTrainingStrategyStatus,
+  ) => {
+    record({
+      context,
+      label: status === 'active' ? '保存到个人策略库' : '归档个人策略',
+      loopId,
+      meta: { strategyStatus: status, training: true, trainingStage: 'strategy' },
+      phase: 'action',
+      source: 'explicit',
+      value: status === 'active' ? 'strategy-saved' : 'strategy-archived',
+    })
   }, [record])
 
   const deleteFeedbackTraining = useCallback((loopId: string) => {
@@ -398,6 +502,12 @@ export function useFeedbackSystem() {
     }))
   }, [])
 
+  const enableFeedbackTrainingReminders = useCallback(async () => {
+    const granted = await requestSystemNotificationPermission()
+    if (granted) updateSettings({ trainingReminders: true })
+    return granted
+  }, [updateSettings])
+
   const clear = useCallback(() => {
     syncedEventIdsRef.current.clear()
     setState((current) => ({ ...current, events: [] }))
@@ -406,7 +516,18 @@ export function useFeedbackSystem() {
 
   const loops = useMemo(() => feedbackLoops(state.events), [state.events])
   const pending = useMemo(() => pendingFeedbackLoops(state.events), [state.events])
-  const summary = useMemo(() => feedbackSummary(state.events, summaryNow), [state.events, summaryNow])
+  const summary = useMemo(() => {
+    const base = feedbackSummary(state.events, summaryNow)
+    const training = feedbackTrainingRecords(state.events)
+    const trainingPending = training.filter((record) => record.status === 'pending')
+    const trainingDue = trainingPending.filter((record) => isFeedbackTrainingDue(record, summaryNow)).length
+    return {
+      ...base,
+      dueCount: base.dueCount + trainingDue,
+      pendingCount: base.pendingCount + trainingPending.length,
+      scheduledCount: base.scheduledCount + trainingPending.length - trainingDue,
+    }
+  }, [state.events, summaryNow])
   const insights = useMemo(() => feedbackInsights(state.events), [state.events])
 
   return {
@@ -417,6 +538,7 @@ export function useFeedbackSystem() {
     clear,
     completeLearningReview,
     deleteFeedbackTraining,
+    enableFeedbackTrainingReminders,
     events: state.events,
     exportPayload: () => JSON.stringify({
       exportedAt: new Date().toISOString(),
@@ -432,10 +554,12 @@ export function useFeedbackSystem() {
     recordFeedbackTrainingAdjustment,
     recordFeedbackTrainingCalibration,
     recordFeedbackTrainingOutcome,
+    reviseFeedbackTraining,
     recordGenerationOutcome,
     recordSystemNotice,
     reflectOnLoop,
     settings: state.settings,
+    setFeedbackTrainingStrategy,
     summary,
     updateSettings,
     verifyFeedbackTraining,
