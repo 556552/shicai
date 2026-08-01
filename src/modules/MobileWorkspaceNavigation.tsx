@@ -97,6 +97,7 @@ export function MobileWorkspaceNavigation({
           <NativeSheet
             className="mobile-more-sheet"
             label="更多工作区"
+            overlayClassName="mobile-more-sheet-overlay"
             title="更多"
             description="工具与低频工作区"
             onClose={closeMore}

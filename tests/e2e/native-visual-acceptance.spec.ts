@@ -1244,9 +1244,11 @@ test.describe('native visual acceptance', () => {
   })
 
   test('mobile and dark mode keep safe-area and native material constraints', async ({ page }) => {
-    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 390, height: 844 })
     await openApp(page)
+    // 中文注释：桌面 WebKit 的 env(safe-area-inset-*) 恒为 0，通过可覆盖变量模拟灵动岛 iPhone 的真实安全区。
+    await page.addStyleTag({ content: ':root { --apple-safe-area-top: 59px; --apple-safe-area-bottom: 34px; }' })
 
     const mobileNav = page.locator('.mobile-nav')
     await expect(mobileNav).toBeVisible()
@@ -1259,6 +1261,20 @@ test.describe('native visual acceptance', () => {
     await moreTrigger.click()
     const moreSheet = page.getByRole('dialog', { name: '更多工作区' })
     await expect(moreSheet).toBeVisible()
+    const moreSheetIssues = await moreSheet.evaluate((overlay) => {
+      const issues: string[] = []
+      const sheet = overlay.querySelector<HTMLElement>('.mobile-more-sheet')
+      const header = sheet?.querySelector<HTMLElement>('.native-sheet-header')
+      if (!sheet || !header) return ['mobile more sheet regions missing']
+      const sheetRect = sheet.getBoundingClientRect()
+      const headerRect = header.getBoundingClientRect()
+      if (sheetRect.height >= window.innerHeight - 8) issues.push('mobile more sheet unnecessarily fills the viewport')
+      if (sheetRect.top < 67) issues.push('mobile more sheet enters the simulated top safe area')
+      if (Math.abs(sheetRect.bottom - window.innerHeight) > 1) issues.push('mobile more sheet is not bottom aligned')
+      if (headerRect.top < sheetRect.top - 1) issues.push('mobile more sheet header escapes its surface')
+      return issues
+    })
+    expect(moreSheetIssues).toEqual([])
     // 中文注释：「更多」承载历史与历法——导入任务与背景库分别住进素材库工具栏和设置个性化。
     await expect(moreSheet.locator('[data-mobile-more-module]')).toHaveCount(2)
     await page.keyboard.press('Escape')
@@ -1272,16 +1288,31 @@ test.describe('native visual acceptance', () => {
       const issues: string[] = []
       const nav = document.querySelector<HTMLElement>('.mobile-nav')
       const topbarActions = document.querySelector<HTMLElement>('.topbar-actions')
+      const topbar = document.querySelector<HTMLElement>('.topbar')
+      const topbarContext = document.querySelector<HTMLElement>('.topbar-context')
       const appShell = document.querySelector<HTMLElement>('.app-shell')
+      const navButtons = [...document.querySelectorAll<HTMLElement>('.mobile-nav-item')]
       const navStyle = nav ? getComputedStyle(nav) : null
       const topbarActionsStyle = topbarActions ? getComputedStyle(topbarActions) : null
+      const topbarStyle = topbar ? getComputedStyle(topbar) : null
       const shellStyle = appShell ? getComputedStyle(appShell) : null
+      const navButtonWidths = navButtons.map((button) => button.getBoundingClientRect().width)
 
       if (!nav || nav.getBoundingClientRect().bottom > window.innerHeight + 1) issues.push('mobile nav exceeds viewport')
       if (nav && (nav.getBoundingClientRect().left < 7 || nav.getBoundingClientRect().right > window.innerWidth - 7)) issues.push('mobile nav is not a floating functional layer')
+      if (navButtonWidths.length && Math.max(...navButtonWidths) - Math.min(...navButtonWidths) > 1) issues.push('mobile nav items are not evenly distributed')
+      if (nav && navButtons.length) {
+        const navRect = nav.getBoundingClientRect()
+        const lastRect = navButtons.at(-1)?.getBoundingClientRect()
+        if (!lastRect || navRect.right - lastRect.right > 7) issues.push('mobile nav leaves trailing empty space')
+      }
       if (!navStyle?.paddingBottom.includes('px')) issues.push('mobile nav safe-area padding not computed')
       if (navStyle?.borderRadius !== '18px') issues.push(`mobile nav radius is not overlay scale: ${navStyle?.borderRadius}`)
       if (!navStyle?.backdropFilter.includes('blur')) issues.push('mobile nav material missing blur')
+      if (!topbar || Math.abs(topbar.getBoundingClientRect().top) > 1) issues.push('topbar does not start at the viewport edge')
+      if (!topbarStyle || Math.abs(Number.parseFloat(topbarStyle.paddingTop) - 67) > 1) issues.push('topbar does not own exactly one top safe-area inset')
+      if (!topbarContext || topbarContext.getBoundingClientRect().top < 66) issues.push('topbar content enters the simulated safe area')
+      if (!appShell || Math.abs(appShell.getBoundingClientRect().top) > 1 || Number.parseFloat(shellStyle?.paddingTop ?? '') > 1) issues.push('app shell duplicates the top safe-area inset')
       if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('horizontal overflow on mobile')
       if (!topbarActionsStyle?.backdropFilter.includes('blur')) issues.push('dark topbar functional layer missing blur')
       if (shellStyle?.backgroundColor === 'rgb(255, 255, 255)') issues.push('dark mode shell stayed pure white')
@@ -1294,6 +1325,22 @@ test.describe('native visual acceptance', () => {
     await expect(page.locator('.workspace-module-materials')).toBeVisible()
     await page.locator('[data-material-group-id] .material-library-card-main').first().click()
     await expect(page.locator('.material-library-dialog-overlay')).toBeVisible()
+    await page.locator('.material-library-dialog .material-display-button').first().click()
+    const materialDetail = page.locator('.material-detail-dialog')
+    await expect(materialDetail).toBeVisible()
+    const materialDetailIssues = await materialDetail.evaluate((dialog) => {
+      const issues: string[] = []
+      const header = dialog.querySelector<HTMLElement>('.material-detail-header')
+      const content = header?.firstElementChild as HTMLElement | null
+      if (!header || !content) return ['mobile material detail header missing']
+      if (Math.abs(dialog.getBoundingClientRect().top) > 1) issues.push('mobile material detail does not start at the viewport edge')
+      if (Math.abs(Number.parseFloat(getComputedStyle(header).paddingTop) - 67) > 1) issues.push('mobile material detail does not own exactly one top safe-area inset')
+      if (content.getBoundingClientRect().top < 66) issues.push('mobile material detail content enters the simulated safe area')
+      return issues
+    })
+    expect(materialDetailIssues).toEqual([])
+    await materialDetail.getByTitle('关闭').click()
+    await expect(materialDetail).toBeHidden()
     await expect(page.locator('.material-filter-field').first()).toBeHidden()
     await page.getByRole('button', { name: '筛选与库操作', exact: true }).click()
 

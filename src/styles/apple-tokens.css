@@ -100,6 +100,11 @@
   --apple-red: var(--semantic-destructive);
   --apple-control-height: 34px;
   --apple-touch-height: 44px;
+  /* 安全区通过变量统一暴露，便于全屏层复用并在回归测试中模拟真实 iPhone。 */
+  --apple-safe-area-top: env(safe-area-inset-top, 0px);
+  --apple-safe-area-right: env(safe-area-inset-right, 0px);
+  --apple-safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --apple-safe-area-left: env(safe-area-inset-left, 0px);
   --mobile-nav-height: 0px;
   --apple-radius-control: 8px;
   --apple-radius-panel: 14px;
