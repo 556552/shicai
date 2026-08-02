@@ -192,7 +192,8 @@ describe('display engine', () => {
 
     expect(display.kind).toBe('mixed')
     expect(display.fields).toEqual([])
-    expect(display.body).toBe(source)
+    expect(display.body).toBe('# 一、观察组成\n> 先看图里有什么。\n## 二、寻找规律')
+    expect(display.rawText).toBe(source)
     expect(display.title).toBe('您好！这张图讲的是图形推理。')
     expect(shouldRenderMarkdownDisplay(display.body, display.kind)).toBe(true)
     expect(readableMarkdownTitle('## **图形推理** [详情](https://example.com)')).toBe('图形推理 详情')
@@ -230,6 +231,34 @@ describe('display engine', () => {
 
     expect(config).toMatchObject({ enabled: true, autoDetect: true, maxRenderChars: 500000 })
     expect(shouldRenderMarkdownDisplay(source, 'mixed', config)).toBe(true)
+  })
+
+  it('keeps legacy mixed Markdown while removing only its repeated title line', () => {
+    const source = [
+      '您好！ 😊',
+      '',
+      '# **黑白球图形的对称性**',
+      '',
+      '我继续按照您喜欢的方式讲解。',
+    ].join('\n')
+    const legacyMarkdownConfig = { enabled: false, autoDetect: false, maxRenderChars: 1000 }
+    const display = item(source, {
+      itemType: 'mixed',
+      assetCount: 1,
+      title: '您好！😊',
+      config: { markdown: legacyMarkdownConfig },
+    })
+
+    expect(display.kind).toBe('mixed')
+    expect(display.fields).toEqual([])
+    expect(display.duplicateBody).toBe(true)
+    expect(display.body).toBe('# **黑白球图形的对称性**\n\n我继续按照您喜欢的方式讲解。')
+    expect(display.rawText).toBe(source)
+    expect(shouldRenderMarkdownDisplay(
+      display.body,
+      display.kind,
+      richTextPreviewMarkdownConfig(legacyMarkdownConfig),
+    )).toBe(true)
   })
 
   it('migrates only the legacy Markdown default to the long-form rendering budget', () => {

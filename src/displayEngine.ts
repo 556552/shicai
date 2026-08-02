@@ -1,7 +1,7 @@
 import type { MaterialItemType } from './resultTypes'
 import { hasMathSignal, hasMermaidSignal, readableMarkdownTitle } from './markdownUtils'
 
-export const DISPLAY_ALGORITHM_VERSION = 'display-v2.3'
+export const DISPLAY_ALGORITHM_VERSION = 'display-v2.4'
 export const DISPLAY_CONFIG_VERSION = 5
 export const DEFAULT_MARKDOWN_RENDER_CHARS = 500000
 export const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS = 20000
@@ -1216,12 +1216,13 @@ function displayBody(text: string, title: string, kind: DisplayKind, duplicateBo
   if (kind === 'table' || kind === 'code') return normalized
 
   const firstLineEnd = normalized.indexOf('\n')
-  if (duplicateBody && kind === 'longText') {
+  // 图文正文只去掉与卡片标题重复的首行，后续 Markdown 与说明文字必须完整保留。
+  if (duplicateBody && (kind === 'longText' || kind === 'mixed')) {
     return firstLineEnd >= 0 ? normalized.slice(firstLineEnd + 1).trim() : ''
   }
   if (duplicateBody) return ''
   const firstLine = firstLineEnd >= 0 ? normalized.slice(0, firstLineEnd) : normalized
-  if (normalizeInline(firstLine) === normalizeInline(title)) {
+  if (isMatchingDisplayTitle(firstLine, title)) {
     return firstLineEnd >= 0 ? normalized.slice(firstLineEnd + 1).trim() : ''
   }
   return normalized
@@ -1522,12 +1523,18 @@ function isDuplicateBody(title: string, text: string, kind: DisplayKind) {
   if (!title || !text.trim()) return false
   if (kind === 'structured') return true
   if (kind === 'code' || kind === 'table') return false
-  if (kind === 'longText') {
+  if (kind === 'longText' || kind === 'mixed') {
     const lines = firstMeaningfulLines(text, 2)
-    return lines.length > 1 && normalizeInline(lines[0]) === normalizeInline(title)
+    return lines.length > (kind === 'longText' ? 1 : 0) && isMatchingDisplayTitle(lines[0], title)
   }
   const firstLine = firstMeaningfulLine(text)
-  return normalizeInline(firstLine) === normalizeInline(title) || textSimilarity(title, text) > 0.72
+  return isMatchingDisplayTitle(firstLine, title) || textSimilarity(title, text) > 0.72
+}
+
+function isMatchingDisplayTitle(left: unknown, right: unknown) {
+  const normalizedTitle = (value: unknown) => normalizeInline(readableMarkdownTitle(safeText(value))).replace(/\s+/g, '')
+  const normalizedLeft = normalizedTitle(left)
+  return Boolean(normalizedLeft) && normalizedLeft === normalizedTitle(right)
 }
 
 function splitTableFields(

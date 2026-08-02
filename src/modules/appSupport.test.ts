@@ -23,6 +23,7 @@ import {
   materialListFormattedPreview,
   materialListPreview,
   materialListTooltip,
+  materialPayloadFromItem,
   materialRandomCandidates,
   materialsTextForGroup,
   materialTags,
@@ -231,6 +232,24 @@ describe('app support random helpers', () => {
     ]
 
     expect(materialsTextForGroup(items as never, 1)).toBe('第一条文字\n第二条文字')
+  })
+
+  it('keeps legacy mixed text and image references unchanged in detail payloads', () => {
+    const source = '您好！ 😊\n\n# **黑白球图形的对称性**'
+    const payload = materialPayloadFromItem({
+      id: 3,
+      groupId: 1,
+      itemType: 'mixed',
+      title: '您好！😊',
+      value: source,
+    } as never, [{ id: 8, itemId: 3 }] as never)
+
+    expect(payload.items['3']).toMatchObject({
+      itemType: 'mixed',
+      title: '您好！😊',
+      text: source,
+      assetIds: [8],
+    })
   })
 
   it('keeps full import report items when list refresh returns only a preview window', () => {
