@@ -316,9 +316,10 @@ export function MaterialDetailDialog({
                       assets={viewer.assets}
                       visibleLimit={1}
                       density="standard"
-                      displayMode="auto"
+                      displayMode="card"
                       displayConfig={displayConfig}
                       displayConfigs={displayConfigs}
+                      richTextPreview
                       expandedKeys={expandedKeys}
                       showDiagnostics={showDiagnostics}
                       onCopyDisplay={onCopyDisplay}

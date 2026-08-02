@@ -19,6 +19,7 @@ import {
   buildPendingDisplayItem,
   displayModeLabel,
   normalizeDisplayConfig,
+  richTextPreviewMarkdownConfig,
   resolveResultDisplayMode,
   shouldRenderMarkdownDisplay,
   visibleRawText,
@@ -186,6 +187,7 @@ export function MediaResultGrid({
   displayMode = 'auto',
   displayConfig = null,
   displayConfigs = new Map<number, MaterialGroupDisplayConfig>(),
+  richTextPreview = false,
   expandedKeys = new Set<string>(),
   fullscreen = false,
   showMediaDetails = true,
@@ -202,6 +204,7 @@ export function MediaResultGrid({
   displayMode?: ResultDisplayMode
   displayConfig?: MaterialGroupDisplayConfig | null
   displayConfigs?: Map<number, MaterialGroupDisplayConfig>
+  richTextPreview?: boolean
   expandedKeys?: Set<string>
   fullscreen?: boolean
   showMediaDetails?: boolean
@@ -329,8 +332,10 @@ export function MediaResultGrid({
   const virtualRows = virtualEnabled ? chunkResultRows(visibleModels, virtualColumns) : []
   const renderModel = (model: typeof entryModels[number]) => {
     const cardKey = `media-${model.index}`
-    const isExpanded = expandedKeys.has(cardKey)
+    // 素材详情应始终展示排版后的图文；原始文本仍由复制和编辑入口保留。
+    const isExpanded = !richTextPreview && expandedKeys.has(cardKey)
     const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, model.display)
+    const itemMarkdownConfig = normalizeDisplayConfig(model.displayInput.config).markdown
 
     return (
       <ResultDisplayCard
@@ -339,7 +344,9 @@ export function MediaResultGrid({
         mode={itemMode}
         isExpanded={isExpanded}
         readerConfig={displayConfig?.reader}
-        markdownConfig={normalizeDisplayConfig(model.displayInput.config).markdown}
+        markdownConfig={richTextPreview && model.display.kind === 'mixed'
+          ? richTextPreviewMarkdownConfig(itemMarkdownConfig)
+          : itemMarkdownConfig}
         safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
         showDiagnostics={showDiagnostics}
         onFeedback={

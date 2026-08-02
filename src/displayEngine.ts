@@ -1002,6 +1002,16 @@ export function normalizeMarkdownConfig(value: unknown, migrateLegacyDefault = f
   }
 }
 
+export function richTextPreviewMarkdownConfig(value?: DisplayMarkdownConfig | null) {
+  const markdown = normalizeMarkdownConfig(value)
+  return {
+    ...markdown,
+    enabled: true,
+    autoDetect: true,
+    maxRenderChars: Math.max(markdown.maxRenderChars, DEFAULT_MARKDOWN_RENDER_CHARS),
+  }
+}
+
 function normalizeFeatureFlags(value: unknown): DisplayFeatureFlags {
   const source = value && typeof value === 'object' && !Array.isArray(value)
     ? value as Partial<DisplayFeatureFlags>

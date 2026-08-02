@@ -8,6 +8,7 @@ import {
   displayModeLabel,
   normalizeDisplayConfig,
   resolveResultDisplayMode,
+  richTextPreviewMarkdownConfig,
   shouldRenderMarkdownDisplay,
   summarizeDisplayQuality,
   visibleRawText,
@@ -217,6 +218,18 @@ describe('display engine', () => {
       expect(display.diagnostics.algorithmVersion).toBe(DISPLAY_ALGORITHM_VERSION)
       expect(shouldRenderMarkdownDisplay(display.body, display.kind)).toBe(true)
     }
+  })
+
+  it('renders mixed material detail Markdown despite legacy display restrictions', () => {
+    const config = richTextPreviewMarkdownConfig({
+      enabled: false,
+      autoDetect: false,
+      maxRenderChars: 1000,
+    })
+    const source = '# **黑白球图形的对称性**\n\n完整图文说明。'
+
+    expect(config).toMatchObject({ enabled: true, autoDetect: true, maxRenderChars: 500000 })
+    expect(shouldRenderMarkdownDisplay(source, 'mixed', config)).toBe(true)
   })
 
   it('migrates only the legacy Markdown default to the long-form rendering budget', () => {
