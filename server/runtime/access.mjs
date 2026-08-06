@@ -1,5 +1,6 @@
-import { appendFile, mkdir, readFile, rename, stat } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, readdir, rename, stat, unlink } from 'node:fs/promises'
 import { createHash, createHmac, pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
+import path from 'node:path'
 import { errorMessage } from '../utils/errors.mjs'
 import { ensurePrivateFileMode, writePrivateTextFileAtomic } from '../utils/private-files.mjs'
 import {
@@ -16,6 +17,9 @@ import {
   ACCESS_READ_ONLY_DEFAULT,
   ACCESS_SESSION_HISTORY_LIMIT,
   ACCESS_TOKEN_TTL_MS,
+  LOG_ARCHIVE_MAX_BYTES,
+  LOG_ARCHIVE_MAX_FILES,
+  LOG_RETENTION_DAYS,
   MAX_LOG_BYTES,
   PUBLIC_ORIGIN,
   TRUST_PROXY_HEADERS,
@@ -23,7 +27,6 @@ import {
   accessPath,
   auditLogPath,
   errorLogPath,
-  logsDir,
 } from './config.mjs'
 
 const sessionTokens = new Map()
@@ -33,6 +36,8 @@ const accessPasswordVerifications = new Map()
 const WEAK_ACCESS_PASSWORD_PLACEHOLDERS = new Set(['change-this-mobile-access-password'])
 const ACCESS_PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 let accessConfig = null
+const logWriteQueues = new Map()
+const logRetentionChecked = new Set()
 let activeAccessPasswordVerifications = 0
 let accessConfigWriteQueue = Promise.resolve()
 
@@ -656,22 +661,84 @@ function desktopServiceProof(challenge) {
   return createHmac('sha256', Buffer.from(secret, 'hex')).update(value).digest('hex')
 }
 
-async function appendJsonLog(filePath, entry, { required = false } = {}) {
-  try {
-    await mkdir(logsDir, { recursive: true })
-    await rotateLogIfNeeded(filePath)
-    await appendFile(filePath, `${JSON.stringify(entry)}\n`)
-  } catch (error) {
-    if (required) throw error
-    // 日志失败不能影响主流程。
-  }
+function appendJsonLog(filePath, entry, options = {}) {
+  const previous = logWriteQueues.get(filePath) ?? Promise.resolve()
+  const pending = previous.catch(() => undefined).then(async () => {
+    try {
+      await mkdir(path.dirname(filePath), { recursive: true })
+      if (!logRetentionChecked.has(filePath)) {
+        await cleanupRotatedLogs(filePath, options)
+        logRetentionChecked.add(filePath)
+      }
+      await rotateLogIfNeeded(filePath, options)
+      await appendFile(filePath, `${JSON.stringify(entry)}\n`)
+    } catch (error) {
+      if (options.required) throw error
+      // 日志失败不能影响主流程。
+    }
+  })
+  logWriteQueues.set(filePath, pending)
+  void pending.finally(() => {
+    if (logWriteQueues.get(filePath) === pending) logWriteQueues.delete(filePath)
+  }).catch(() => undefined)
+  return pending
 }
 
-async function rotateLogIfNeeded(filePath) {
+async function rotateLogIfNeeded(filePath, options = {}) {
   const fileStat = await stat(filePath).catch(() => null)
-  if (!fileStat || fileStat.size < MAX_LOG_BYTES) return
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  await rename(filePath, `${filePath}.${stamp}`).catch(() => undefined)
+  if (!fileStat || fileStat.size < Number(options.maxBytes ?? MAX_LOG_BYTES)) return
+  const stamp = `${new Date().toISOString().replace(/[:.]/g, '-')}.${process.pid}.${randomBytes(3).toString('hex')}`
+  await rename(filePath, `${filePath}.${stamp}`).catch((error) => {
+    if (error?.code !== 'ENOENT') throw error
+  })
+  await cleanupRotatedLogs(filePath, options)
+}
+
+async function cleanupRotatedLogs(filePath, options = {}) {
+  const directory = path.dirname(filePath)
+  const baseName = path.basename(filePath)
+  const retentionDays = Math.max(1, Number(options.retentionDays ?? LOG_RETENTION_DAYS))
+  const maxFiles = Math.max(1, Number(options.archiveMaxFiles ?? LOG_ARCHIVE_MAX_FILES))
+  const maxBytes = Math.max(1024 * 1024, Number(options.archiveMaxBytes ?? LOG_ARCHIVE_MAX_BYTES))
+  const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000
+  const names = await readdir(directory).catch(() => [])
+  const archives = (await Promise.all(names
+    .filter((name) => name.startsWith(`${baseName}.`))
+    .map(async (name) => {
+      const target = path.join(directory, name)
+      const fileStat = await stat(target).catch(() => null)
+      return fileStat?.isFile() ? { target, modifiedAt: fileStat.mtimeMs, size: fileStat.size } : null
+    })))
+    .filter(Boolean)
+    .sort((left, right) => right.modifiedAt - left.modifiedAt)
+  let keptBytes = 0
+  await Promise.all(archives.map(async (archive, index) => {
+    keptBytes += archive.size
+    if (archive.modifiedAt >= cutoff && index < maxFiles && keptBytes <= maxBytes) return
+    await unlink(archive.target).catch(() => undefined)
+  }))
+}
+
+async function readJsonLogLines(filePath, options = {}) {
+  const directory = path.dirname(filePath)
+  const baseName = path.basename(filePath)
+  const retentionDays = Math.max(1, Number(options.retentionDays ?? LOG_RETENTION_DAYS))
+  const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000
+  const names = await readdir(directory).catch(() => [])
+  const targets = (await Promise.all(names
+    .filter((name) => name === baseName || name.startsWith(`${baseName}.`))
+    .map(async (name) => {
+      const target = path.join(directory, name)
+      const fileStat = await stat(target).catch(() => null)
+      return fileStat?.isFile() && fileStat.mtimeMs >= cutoff
+        ? { target, modifiedAt: fileStat.mtimeMs }
+        : null
+    })))
+    .filter(Boolean)
+    .sort((left, right) => left.modifiedAt - right.modifiedAt)
+    .slice(-Math.max(1, Number(options.maxFiles ?? LOG_ARCHIVE_MAX_FILES) + 1))
+  const contents = await Promise.all(targets.map(({ target }) => readFile(target, 'utf8').catch(() => '')))
+  return contents.join('\n').split(/\r?\n/).filter(Boolean).slice(-Math.max(1, Number(options.maxLines ?? 10_000)))
 }
 
 function logAccess(req, res, requestIdValue, startedAtMs) {
@@ -799,6 +866,7 @@ export {
   commandAllowedInReadOnly,
   desktopServiceProof,
   issueAccessToken,
+  readJsonLogLines,
   loadAccessAudit,
   logAccess,
   logAudit,

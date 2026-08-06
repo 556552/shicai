@@ -384,25 +384,50 @@ function restoreWorkerBuffers(value) {
   return value
 }
 
-export function createSqlitePool(config) {
+export function createSqlitePool(config, options = {}) {
   let connectionPromise = null
   let leased = false
   let closing = false
   const waiters = []
+  const acquireTimeoutMs = Math.max(1, Number(options.acquireTimeoutMs) || 15_000)
+  const queueLimit = Math.max(1, Number(options.queueLimit) || 200)
 
   const connection = () => {
     connectionPromise ??= Promise.resolve(createSqliteWorkerConnection(config))
     return connectionPromise
   }
   const releaseLease = () => {
-    const next = waiters.shift()
-    if (next) next()
-    else leased = false
+    let next
+    while ((next = waiters.shift())) {
+      if (!next.active) continue
+      next.active = false
+      clearTimeout(next.timeoutId)
+      next.resolve()
+      return
+    }
+    leased = false
   }
   const acquire = async () => {
     if (closing) throw new Error('SQLite 连接池已关闭')
-    if (leased) await new Promise((resolve) => waiters.push(resolve))
-    else leased = true
+    if (leased) {
+      if (waiters.filter((waiter) => waiter.active).length >= queueLimit) {
+        const error = new Error('SQLite 连接池等待队列已满')
+        error.code = 'DB_CONNECTION_QUEUE_FULL'
+        throw error
+      }
+      await new Promise((resolve, reject) => {
+        const waiter = { active: true, resolve, reject, timeoutId: null }
+        waiter.timeoutId = setTimeout(() => {
+          if (!waiter.active) return
+          waiter.active = false
+          const error = new Error(`SQLite 连接池等待超过 ${acquireTimeoutMs}ms`)
+          error.code = 'DB_CONNECTION_ACQUIRE_TIMEOUT'
+          reject(error)
+        }, acquireTimeoutMs)
+        waiter.timeoutId.unref?.()
+        waiters.push(waiter)
+      })
+    } else leased = true
     try {
       const conn = await connection()
       let released = false
@@ -431,7 +456,9 @@ export function createSqlitePool(config) {
     getConnection: acquire,
     async end() {
       closing = true
-      if (leased) await new Promise((resolve) => waiters.push(resolve))
+      if (leased) {
+        await new Promise((resolve) => waiters.push({ active: true, resolve, timeoutId: null }))
+      }
       await (await connectionPromise)?.end()
       connectionPromise = null
     },

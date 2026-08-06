@@ -52,6 +52,7 @@ export function createAccessRepository(ctx) {
     writeOperationJournal,
     writeDbConfig,
   } = ctx
+  let databaseInitializationQueue = Promise.resolve()
 
   const accessCommands = {
     async access_status(_payload, req) {
@@ -356,10 +357,15 @@ export function createAccessRepository(ctx) {
 
   const appConfigCommands = {
     async initialize_database(payload) {
-      const config = await mergeStoredPassword(payload.config)
-      await ensureDatabase(config)
-      await writeDbConfig(config)
-      return appData(null)
+      const pendingInitialization = databaseInitializationQueue.catch(() => undefined).then(async () => {
+        const config = await mergeStoredPassword(payload.config)
+        await ensureDatabase(config)
+        await writeDbConfig(config)
+        return appData(null)
+      })
+      // 中文注释：数据库初始化包含建库、迁移与配置切换，必须作为整体串行，避免并发请求后完成者覆盖先完成者。
+      databaseInitializationQueue = pendingInitialization.catch(() => undefined)
+      return pendingInitialization
     },
 
     async test_connection(payload) {

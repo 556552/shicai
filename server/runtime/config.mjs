@@ -32,6 +32,12 @@ export const openCapabilitiesPath = path.join(dataDir, 'open-capabilities.json')
 export const releaseCenterStatePath = path.join(dataDir, 'release-center.json')
 export const backupDir = process.env.BACKUP_DIR ?? path.join(projectRoot, 'backups')
 export const MAX_LOG_BYTES = 10 * 1024 * 1024
+export const LOG_RETENTION_DAYS = readNumberEnv('LOG_RETENTION_DAYS', 30, { integer: true, min: 1, max: 3650 })
+export const LOG_ARCHIVE_MAX_FILES = readNumberEnv('LOG_ARCHIVE_MAX_FILES', 60, { integer: true, min: 1, max: 10000 })
+export const LOG_ARCHIVE_MAX_BYTES = readNumberEnv('LOG_ARCHIVE_MAX_BYTES', 512 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
+export const HTTP_HEADERS_TIMEOUT_MS = readNumberEnv('HTTP_HEADERS_TIMEOUT_MS', 15_000, { integer: true, min: 1000, max: 120_000 })
+export const HTTP_REQUEST_TIMEOUT_MS = readNumberEnv('HTTP_REQUEST_TIMEOUT_MS', 5 * 60_000, { integer: true, min: 10_000, max: 60 * 60_000 })
+export const HTTP_KEEP_ALIVE_TIMEOUT_MS = readNumberEnv('HTTP_KEEP_ALIVE_TIMEOUT_MS', 5_000, { integer: true, min: 1000, max: 120_000 })
 
 export const IMPORT_DISK_WATERMARK_BYTES = readNumberEnv('IMPORT_DISK_WATERMARK_BYTES', 512 * 1024 * 1024, { min: 0 })
 export const IMPORT_LIBRARY_QUOTA_BYTES = readNumberEnv('IMPORT_LIBRARY_QUOTA_BYTES', 0, { min: 0 })

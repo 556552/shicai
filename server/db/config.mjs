@@ -3,16 +3,24 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readNumberEnv } from '../utils/numbers.mjs'
-import { ensurePrivateFileMode, writePrivateTextFile } from '../utils/private-files.mjs'
+import { ensurePrivateFileMode, writePrivateTextFileAtomic } from '../utils/private-files.mjs'
 
 const dbDir = path.dirname(fileURLToPath(import.meta.url))
 
 export const DB_PROJECT_ROOT = path.resolve(process.env.APP_RESOURCE_ROOT || path.resolve(dbDir, '..', '..'))
 export const DB_DATA_DIR = path.resolve(process.env.APP_DATA_DIR || path.join(DB_PROJECT_ROOT, 'server-data'))
 export const DB_CONFIG_PATH = path.join(DB_DATA_DIR, 'database-config.json')
+export const DB_CONFIG_BACKUP_PATH = `${DB_CONFIG_PATH}.bak`
 export const LEGACY_MYSQL_CONFIG_PATH = path.join(DB_DATA_DIR, 'mysql-config.json')
 export const DEFAULT_SQLITE_PATH = path.join(DB_DATA_DIR, 'random-token-studio.sqlite3')
 export const DB_POOL_CONNECTION_LIMIT = readNumberEnv('DB_POOL_CONNECTION_LIMIT', 10, { integer: true, min: 1, max: 100 })
+export const DB_POOL_QUEUE_LIMIT = readNumberEnv('DB_POOL_QUEUE_LIMIT', 200, { integer: true, min: 1, max: 10000 })
+export const DB_CONNECT_TIMEOUT_MS = readNumberEnv('DB_CONNECT_TIMEOUT_MS', 10_000, { integer: true, min: 500, max: 120_000 })
+export const DB_QUERY_TIMEOUT_MS = readNumberEnv('DB_QUERY_TIMEOUT_MS', 45_000, { integer: true, min: 1000, max: 10 * 60_000 })
+export const DB_ACQUIRE_TIMEOUT_MS = readNumberEnv('DB_ACQUIRE_TIMEOUT_MS', 15_000, { integer: true, min: 500, max: 120_000 })
+
+let dbConfigWriteQueue = Promise.resolve()
+let dbConfigBackupWarningShown = false
 
 export const DEFAULT_MYSQL_DB_CONFIG = {
   driver: 'mysql',
@@ -52,8 +60,11 @@ export function readDbEnvOverrides() {
       const passwordPath = process.env.DB_PASSWORD_FILE.trim()
       overrides.password = readFileSync(passwordPath, 'utf8').trim()
       chmodSync(passwordPath, 0o600)
-    } catch {
-      // 初始化容器会先创建密码文件；非 Docker 环境缺失文件时继续使用原有默认值。
+    } catch (error) {
+      // 中文注释：显式声明密码文件意味着运维方要求使用该凭据；读取失败必须阻止误连空密码数据库。
+      const credentialError = new Error(`无法读取 DB_PASSWORD_FILE：${error?.message ?? error}`, { cause: error })
+      credentialError.code = 'DB_PASSWORD_FILE_UNAVAILABLE'
+      throw credentialError
     }
   }
   if (process.env.DB_NAME?.trim()) overrides.database = process.env.DB_NAME.trim()
@@ -67,23 +78,73 @@ export function defaultDbConfig(overrides = readDbEnvOverrides()) {
 
 export async function readDbConfig() {
   const envOverrides = readDbEnvOverrides()
+  return readDbConfigCandidates([
+    { configPath: DB_CONFIG_PATH },
+    { configPath: DB_CONFIG_BACKUP_PATH, backup: true },
+    { configPath: LEGACY_MYSQL_CONFIG_PATH, legacyMysql: true },
+  ], envOverrides)
+}
+
+export async function readDbConfigCandidates(candidates, envOverrides = {}) {
   const envDefaults = defaultDbConfig(envOverrides)
-  for (const configPath of [DB_CONFIG_PATH, LEGACY_MYSQL_CONFIG_PATH]) {
+  const failures = []
+  let foundStoredConfig = false
+  for (const candidate of candidates) {
+    const configPath = candidate.configPath
     try {
       const content = await readFile(configPath, 'utf8')
+      foundStoredConfig = true
       await ensurePrivateFileMode(configPath)
       const stored = JSON.parse(content)
-      const storedDriver = configPath === LEGACY_MYSQL_CONFIG_PATH ? 'mysql' : stored.driver
-      return defaultDbConfig({ ...stored, ...(storedDriver ? { driver: storedDriver } : {}), ...envOverrides })
-    } catch {
-      // Try the current file first, then the legacy MySQL-only file.
+      const storedDriver = candidate.legacyMysql ? 'mysql' : stored.driver
+      const resolved = defaultDbConfig({ ...stored, ...(storedDriver ? { driver: storedDriver } : {}), ...envOverrides })
+      validateDbConfig(resolved)
+      if (candidate.backup && !dbConfigBackupWarningShown) {
+        dbConfigBackupWarningShown = true
+        console.warn('[database-config] 主配置不可用，已使用上一份有效配置')
+      }
+      return resolved
+    } catch (error) {
+      if (error?.code === 'ENOENT') continue
+      foundStoredConfig = true
+      failures.push(`${path.basename(configPath)}：${error?.message ?? error}`)
     }
   }
+  if (foundStoredConfig) {
+    const error = new Error(`数据库配置不可用，已拒绝回退到默认数据库（${failures.join('；')}）`)
+    error.code = 'DB_CONFIG_INVALID'
+    throw error
+  }
+  validateDbConfig(envDefaults)
   return envDefaults
 }
 
 export async function writeDbConfig(config) {
-  await writePrivateTextFile(DB_CONFIG_PATH, `${JSON.stringify(config, null, 2)}\n`)
+  validateDbConfig(config)
+  const pendingWrite = dbConfigWriteQueue.catch(() => undefined).then(async () => {
+    let existing = null
+    try {
+      existing = await readFile(DB_CONFIG_PATH, 'utf8')
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+    }
+    if (existing !== null) {
+      let validExisting = false
+      try {
+        const parsed = JSON.parse(existing)
+        validateDbConfig(defaultDbConfig(parsed))
+        validExisting = true
+      } catch {
+        // 中文注释：损坏的主配置允许被显式初始化修复，但绝不能覆盖上一份有效备份。
+      }
+      if (validExisting) {
+        await writePrivateTextFileAtomic(DB_CONFIG_BACKUP_PATH, existing.endsWith('\n') ? existing : `${existing}\n`)
+      }
+    }
+    await writePrivateTextFileAtomic(DB_CONFIG_PATH, `${JSON.stringify(config, null, 2)}\n`)
+  })
+  dbConfigWriteQueue = pendingWrite.catch(() => undefined)
+  return pendingWrite
 }
 
 export function publicDbConfig(config) {
@@ -109,6 +170,7 @@ export function sameConnection(left, right) {
 }
 
 export async function mergeStoredPassword(config) {
+  if (config?.driver === 'sqlite' || config?.password) return config
   const saved = await readDbConfig()
   if (!config?.password && saved.password && sameConnection(config, saved)) {
     return {

@@ -89,6 +89,8 @@ const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
 const ANALYTICS_ID_KEY = 'random-token-studio-analytics-id'
 const CLIENT_ID_KEY = 'random-token-studio-client-id'
 const RETRYABLE_REQUEST_TIMEOUT_MS = 45_000
+const MUTATION_REQUEST_TIMEOUT_MS = 3 * 60_000
+const LARGE_TRANSFER_TIMEOUT_MS = 10 * 60_000
 const NATIVE_TAURI_COMMANDS = new Set<BackendCommandName>(['export_text_file', 'import_text_file'])
 let accessToken = ''
 let desktopApiBase = ''
@@ -175,12 +177,17 @@ function sleep(ms: number) {
 
 function requestTimeoutSignal(ms: number, externalSignal?: AbortSignal) {
   const controller = new AbortController()
-  const timeoutId = window.setTimeout(() => controller.abort(), ms)
+  let didTimeout = false
+  const timeoutId = window.setTimeout(() => {
+    didTimeout = true
+    controller.abort()
+  }, ms)
   const abortFromExternal = () => controller.abort(externalSignal?.reason)
   if (externalSignal?.aborted) abortFromExternal()
   else externalSignal?.addEventListener('abort', abortFromExternal, { once: true })
   return {
     signal: controller.signal,
+    timedOut: () => didTimeout,
     cleanup: () => {
       window.clearTimeout(timeoutId)
       externalSignal?.removeEventListener('abort', abortFromExternal)
@@ -224,7 +231,8 @@ type ErrorResponseFields = {
 async function readJsonBody(response: Response): Promise<unknown> {
   try {
     return await (response.json() as Promise<unknown>)
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
     return null
   }
 }
@@ -329,7 +337,11 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     let response: Response
-    const timeout = retryable ? requestTimeoutSignal(RETRYABLE_REQUEST_TIMEOUT_MS, options.signal) : null
+    let body: unknown
+    const timeout = requestTimeoutSignal(
+      retryable ? RETRYABLE_REQUEST_TIMEOUT_MS : MUTATION_REQUEST_TIMEOUT_MS,
+      options.signal,
+    )
     try {
       const apiBase = await resolveApiBase()
       assertBackendRequestActive(options.signal)
@@ -342,10 +354,17 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
         }),
         credentials: 'include',
         body: JSON.stringify(validatedPayload),
-        signal: timeout?.signal ?? options.signal,
+        signal: timeout.signal,
       })
+      // 中文注释：截止时间必须覆盖响应体读取；只限制 fetch 响应头会让半开连接永久卡住 JSON 解析。
+      body = await readJsonBody(response)
     } catch (error) {
       assertBackendRequestActive(options.signal)
+      if (!retryable && timeout.timedOut()) {
+        throw new Error(`等待服务器确认操作结果超时；操作可能已经完成，请先刷新数据后再决定是否重试（请求 ID：${id}）`, {
+          cause: error,
+        })
+      }
       if (attempt < maxAttempts) {
         if (isTauriRuntime()) invalidateDesktopServiceConnection()
         await sleep(350 * attempt)
@@ -360,10 +379,9 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
         cause: error,
       })
     } finally {
-      timeout?.cleanup()
+      timeout.cleanup()
     }
 
-    const body = await readJsonBody(response)
     if (!response.ok) {
       const fields = errorResponseFields(body)
       if (response.status === 401) {
@@ -402,20 +420,29 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
 
 export async function downloadBackupZipFromBrowser() {
   const id = requestId()
-  const response = await fetch(`${await resolveApiBase()}/api/download_backup_zip`, {
-    method: 'GET',
-    headers: authorizedHeaders({ 'x-request-id': id }),
-    credentials: 'include',
-  })
-  if (!response.ok) {
-    throw await responseError(response)
+  const timeout = requestTimeoutSignal(LARGE_TRANSFER_TIMEOUT_MS)
+  let response: Response
+  let blob: Blob
+  try {
+    response = await fetch(`${await resolveApiBase()}/api/download_backup_zip`, {
+      method: 'GET',
+      headers: authorizedHeaders({ 'x-request-id': id }),
+      credentials: 'include',
+      signal: timeout.signal,
+    })
+    if (!response.ok) throw await responseError(response)
+    blob = await response.blob()
+  } catch (error) {
+    if (timeout.timedOut()) {
+      throw new Error(`备份下载超时，请检查网络后重试（请求 ID：${id}）`, {
+        cause: error,
+      })
+    }
+    throw error
+  } finally {
+    timeout.cleanup()
   }
-
-  const blob = await response.blob()
-  const fileName = parseDownloadFileName(
-    response.headers.get('content-disposition'),
-    'random-token-backup.zip',
-  )
+  const fileName = parseDownloadFileName(response.headers.get('content-disposition'), 'random-token-backup.zip')
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
@@ -433,16 +460,31 @@ export async function downloadBackupZipFromBrowser() {
 
 export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
   const id = requestId()
-  const response = await fetch(`${await resolveApiBase()}/api/restore_backup_zip`, {
-    method: 'POST',
-    headers: authorizedHeaders({
-      'content-type': 'application/zip',
-      'x-request-id': id,
-    }),
-    credentials: 'include',
-    body: content,
-  })
-  const body = await readJsonBody(response)
+  const timeout = requestTimeoutSignal(LARGE_TRANSFER_TIMEOUT_MS)
+  let response: Response
+  let body: unknown
+  try {
+    response = await fetch(`${await resolveApiBase()}/api/restore_backup_zip`, {
+      method: 'POST',
+      headers: authorizedHeaders({
+        'content-type': 'application/zip',
+        'x-request-id': id,
+      }),
+      credentials: 'include',
+      body: content,
+      signal: timeout.signal,
+    })
+    body = await readJsonBody(response)
+  } catch (error) {
+    if (timeout.timedOut()) {
+      throw new Error(`等待备份恢复结果超时；恢复可能已经完成，请先刷新数据后再决定是否重试（请求 ID：${id}）`, {
+        cause: error,
+      })
+    }
+    throw error
+  } finally {
+    timeout.cleanup()
+  }
   if (!response.ok) {
     if (response.status === 401) {
       clearAccessToken()
@@ -456,12 +498,20 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
 
 export async function loadOpsStatusFromBrowser<T>() {
   const id = requestId()
-  const response = await fetch(`${await resolveApiBase()}/api/ops_status`, {
-    method: 'GET',
-    headers: authorizedHeaders({ 'x-request-id': id }),
-    credentials: 'include',
-  })
-  const body = await readJsonBody(response)
+  const timeout = requestTimeoutSignal(RETRYABLE_REQUEST_TIMEOUT_MS)
+  let response: Response
+  let body: unknown
+  try {
+    response = await fetch(`${await resolveApiBase()}/api/ops_status`, {
+      method: 'GET',
+      headers: authorizedHeaders({ 'x-request-id': id }),
+      credentials: 'include',
+      signal: timeout.signal,
+    })
+    body = await readJsonBody(response)
+  } finally {
+    timeout.cleanup()
+  }
   if (!response.ok) {
     if (response.status === 401) {
       clearAccessToken()

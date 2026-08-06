@@ -49,6 +49,10 @@ curl -fsS http://<服务器IP或域名>/api/health
 
 如需主动告警，可配置 `OPS_ALERT_WEBHOOK_URL`。服务健康检查发现异常时会按 `OPS_ALERT_MIN_INTERVAL_MS` 做频控后发送 JSON 告警，请求超时可通过 `OPS_ALERT_TIMEOUT_MS` 配置（默认 5 秒）。
 
+数据库连接默认限制为：建连 10 秒、获取连接 15 秒、单条查询 45 秒、连接池等待队列 200。可分别通过 `DB_CONNECT_TIMEOUT_MS`、`DB_ACQUIRE_TIMEOUT_MS`、`DB_QUERY_TIMEOUT_MS`、`DB_POOL_QUEUE_LIMIT` 调整。显式配置 `DB_PASSWORD_FILE` 后文件缺失或不可读会阻止启动，避免回退空密码；数据库配置损坏会使用上一份有效备份，没有有效备份时拒绝切换到默认空库。
+
+HTTP 请求头、完整请求和空闲长连接默认分别限制为 15 秒、5 分钟和 5 秒，可通过 `HTTP_HEADERS_TIMEOUT_MS`、`HTTP_REQUEST_TIMEOUT_MS`、`HTTP_KEEP_ALIVE_TIMEOUT_MS` 调整。备份下载和恢复的客户端截止时间为 10 分钟。
+
 ## 日志
 
 浏览器服务会写入：
@@ -69,7 +73,9 @@ grep '<请求ID>' server-data/logs/access.log
 
 访问日志包含请求方法、路径、状态码、耗时、IP 和 User-Agent。错误日志包含错误信息和堆栈。审计日志记录写操作命令、请求 ID、IP 和 User-Agent。告警历史记录 webhook 发送成功或失败。
 
-单个日志文件超过 10MB 会自动轮转为带时间戳的归档文件，避免长期运行时日志无限增长。
+单个日志文件超过 10MB 会自动轮转为带时间戳的归档文件。归档默认保留 30 天、每类最多 60 个且总计不超过 512MB；可通过 `LOG_RETENTION_DAYS`、`LOG_ARCHIVE_MAX_FILES`、`LOG_ARCHIVE_MAX_BYTES` 调整。日志写入和轮转按文件串行执行，避免并发轮转覆盖归档。
+
+媒体一致性巡检会同时检查引用缺失、孤儿文件、文件大小和可用的 SHA-256 内容摘要；内容校验失败应从可信备份恢复或重新上传，不能只按文件大小判断正常。
 
 ## 备份
 

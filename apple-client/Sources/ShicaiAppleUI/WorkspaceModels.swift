@@ -760,6 +760,7 @@ public struct MediaConsistencyReport: Sendable {
     public let missingCount: Int
     public let orphanCount: Int
     public let sizeMismatchCount: Int
+    public let hashMismatchCount: Int
     public let checkedAt: String
 
     init(_ value: JSONValue) {
@@ -770,6 +771,7 @@ public struct MediaConsistencyReport: Sendable {
         missingCount = source.int("missingCount")
         orphanCount = source.int("orphanCount")
         sizeMismatchCount = source.int("sizeMismatchCount")
+        hashMismatchCount = source.int("hashMismatchCount")
         checkedAt = source.string("checkedAt")
     }
 }

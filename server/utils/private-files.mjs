@@ -4,6 +4,19 @@ import path from 'node:path'
 
 const PRIVATE_FILE_MODE = 0o600
 
+async function syncDirectory(directory) {
+  let handle
+  try {
+    handle = await open(directory, 'r')
+    await handle.sync()
+  } catch (error) {
+    // Windows 和部分网络文件系统不支持目录 fsync；文件本身仍已完整同步并原子替换。
+    if (!['EACCES', 'EINVAL', 'EISDIR', 'ENOTSUP', 'EPERM'].includes(error?.code)) throw error
+  } finally {
+    if (handle) await handle.close().catch(() => undefined)
+  }
+}
+
 export async function ensurePrivateFileMode(filePath) {
   await chmod(filePath, PRIVATE_FILE_MODE)
 }
@@ -15,6 +28,10 @@ export async function writePrivateTextFile(filePath, content) {
 }
 
 export async function writePrivateTextFileAtomic(filePath, content) {
+  return writePrivateFileAtomic(filePath, content)
+}
+
+export async function writePrivateFileAtomic(filePath, content) {
   const directory = path.dirname(filePath)
   const temporaryPath = path.join(
     directory,
@@ -30,9 +47,10 @@ export async function writePrivateTextFileAtomic(filePath, content) {
     } finally {
       await handle.close()
     }
-    // 中文注释：同目录 rename 保证读者只会看到旧配置或完整新配置，不会看到半写文件。
+    // 中文注释：同目录 rename 保证读者只会看到旧文件或完整新文件，不会看到半写内容。
     await rename(temporaryPath, filePath)
     await ensurePrivateFileMode(filePath)
+    await syncDirectory(directory)
   } finally {
     await unlink(temporaryPath).catch(() => undefined)
   }

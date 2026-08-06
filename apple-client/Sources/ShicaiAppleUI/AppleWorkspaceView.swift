@@ -2545,6 +2545,7 @@ private struct GovernanceView: View {
                         LabeledContent("缺失文件", value: report.missingCount.formatted())
                         LabeledContent("孤立文件", value: report.orphanCount.formatted())
                         LabeledContent("大小不符", value: report.sizeMismatchCount.formatted())
+                        LabeledContent("内容不符", value: report.hashMismatchCount.formatted())
                         if !report.checkedAt.isEmpty { Text(report.checkedAt).font(.caption).foregroundStyle(.secondary) }
                     } else {
                         Text("尚未在本次会话执行媒体巡检").foregroundStyle(.secondary)

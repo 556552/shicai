@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { readFile, readdir, unlink } from 'node:fs/promises'
 import path from 'node:path'
-import { appendJsonLog } from './access.mjs'
+import { appendJsonLog, readJsonLogLines } from './access.mjs'
 import {
   PRODUCT_ANALYTICS_MODE,
   PRODUCT_ANALYTICS_RETENTION_DAYS,
@@ -220,7 +220,7 @@ async function appendProductEvent(event, req, settings) {
     time: new Date().toISOString(),
     version: 1,
   }
-  await appendJsonLog(productAnalyticsLogPath, entry, { required: true })
+  await appendJsonLog(productAnalyticsLogPath, entry, { required: true, retentionDays: settings.retentionDays })
   return entry
 }
 
@@ -278,18 +278,11 @@ function parsedProductEvent(line) {
 
 async function readProductEvents(retentionDays, now = new Date()) {
   const cutoff = now.getTime() - retentionDays * DAY_MS
-  const baseName = path.basename(productAnalyticsLogPath)
-  const names = await readdir(logsDir).catch(() => [])
-  const targets = names
-    .filter((name) => name === baseName || name.startsWith(`${baseName}.`))
-    .sort()
-    .slice(-24)
-  const lines = await Promise.all(targets.map((name) =>
-    readFile(path.join(logsDir, name), 'utf8').catch(() => '')))
+  const lines = await readJsonLogLines(productAnalyticsLogPath, {
+    maxLines: MAX_EVENT_ROWS,
+    retentionDays,
+  })
   return lines
-    .join('')
-    .split(/\r?\n/)
-    .slice(-MAX_EVENT_ROWS)
     .map(parsedProductEvent)
     .filter((entry) => entry && Date.parse(entry.time) >= cutoff)
 }

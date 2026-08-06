@@ -32,6 +32,9 @@ import {
   CHANGE_EVENTS_MAX_CLIENTS,
   CHANGE_EVENTS_REPLAY_LIMIT,
   HOST,
+  HTTP_HEADERS_TIMEOUT_MS,
+  HTTP_KEEP_ALIVE_TIMEOUT_MS,
+  HTTP_REQUEST_TIMEOUT_MS,
   IMPORT_QUEUE_POLL_MS,
   LOCAL_DESKTOP,
   MAX_PERFORMANCE_METRICS_BODY_BYTES,
@@ -96,6 +99,11 @@ import {
   requestedCommandResponseMode,
   withCommandResponseMode,
 } from './runtime/command-response-mode.mjs'
+import { publicHttpError } from './utils/errors.mjs'
+import { maintenanceBarrier } from './runtime/maintenance-barrier.mjs'
+import { inspectBackupZip } from './runtime/backup-zip.mjs'
+
+const EXCLUSIVE_COMMANDS = new Set(['initialize_database', 'restore_backup', 'restore_managed_backup'])
 
 function mergeCommandDomains(domains) {
   const merged = {}
@@ -239,7 +247,9 @@ const server = http.createServer(async (req, res) => {
 
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/media/')) {
       if (!requireScopedAccess(req, res, 'serve_media_asset')) return
-      if (await serveMediaAsset(req, res, url, { withConfiguredConn, sendJson, securityHeaders: SECURITY_HEADERS })) return
+      if (await maintenanceBarrier.runShared(
+        () => serveMediaAsset(req, res, url, { withConfiguredConn, sendJson, securityHeaders: SECURITY_HEADERS }),
+      )) return
     }
 
     if (url.pathname === '/api/events' && req.method === 'GET') {
@@ -275,7 +285,7 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/ops_status' && req.method === 'GET') {
       if (!requireScopedAccess(req, res, 'ops_status')) return
-      const status = await opsStatus()
+      const status = await maintenanceBarrier.runShared(opsStatus)
       runBackgroundTask('ops-alert', () => notifyOpsAlerts(status))
       sendJson(res, 200, status)
       return
@@ -283,7 +293,9 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/memory_notification_action' && req.method === 'POST') {
       const payload = await readJsonBody(req, 4096)
-      const result = await withConfiguredConn((conn) => applyMemoryNotificationAction(conn, payload))
+      const result = await maintenanceBarrier.runShared(
+        () => withConfiguredConn((conn) => applyMemoryNotificationAction(conn, payload)),
+      )
       logAudit(req, 'memory_notification_action', requestIdValue)
       changeEvents.publish({ command: 'memory_notification_action', resources: ['memory', 'settings', 'notifications'] })
       sendJson(res, 200, result)
@@ -293,23 +305,26 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/download_backup_zip' && req.method === 'GET') {
       if (!requireScopedAccess(req, res, 'download_backup_zip')) return
       auditedCommand = 'download_backup_zip'
-      const backup = await withConfiguredConn((conn) => createBackupZip(conn))
-      await writeBackupStatus({
-        kind: 'zip',
-        successfulAt: new Date().toISOString(),
-        assetBytes: backup.assetBytes,
-        warningCount: backup.warningCount,
-      })
-      logAudit(req, 'download_backup_zip', requestIdValue)
-      changeEvents.publish({
-        command: 'download_backup_zip',
-        sourceClientId: requestChangeClientId(req),
-        resources: ['backups'],
-      })
-      await enqueueOpenWebhook('download_backup_zip', {
-        actor: actorLabel(req),
-        command: 'download_backup_zip',
-        requestId: requestIdValue,
+      const backup = await maintenanceBarrier.runShared(async () => {
+        const created = await withConfiguredConn((conn) => createBackupZip(conn))
+        await writeBackupStatus({
+          kind: 'zip',
+          successfulAt: new Date().toISOString(),
+          assetBytes: created.assetBytes,
+          warningCount: created.warningCount,
+        })
+        logAudit(req, 'download_backup_zip', requestIdValue)
+        changeEvents.publish({
+          command: 'download_backup_zip',
+          sourceClientId: requestChangeClientId(req),
+          resources: ['backups'],
+        })
+        await enqueueOpenWebhook('download_backup_zip', {
+          actor: actorLabel(req),
+          command: 'download_backup_zip',
+          requestId: requestIdValue,
+        })
+        return created
       })
       const fileName = `random-token-backup-${new Date().toISOString().slice(0, 10)}.zip`
       sendBinary(res, 200, backup.buffer, {
@@ -330,14 +345,16 @@ const server = http.createServer(async (req, res) => {
       }
       auditedCommand = 'restore_backup_zip'
       const body = await readRawBody(req, MAX_ZIP_RESTORE_BYTES)
-      const result = await withConfiguredConn(async (conn) => {
+      // 中文注释：先在维护窗口外完成 ZIP 目录、CRC、大小和 manifest 校验，缩短全局写入冻结时间。
+      await inspectBackupZip(body)
+      const result = await maintenanceBarrier.runExclusive(() => withConfiguredConn(async (conn) => {
         const restored = await restoreBackupZip(conn, body)
         await writeRestoreOperationJournal(conn, { actorLabel: actorLabel(req), backup: restored.backup, source: 'zip' })
         return {
           message: '完整备份已恢复',
           data: await appData(restored.defaultGroupId),
         }
-      })
+      }))
       // 中文注释：备份恢复是高风险写操作，此前成功也没有审计流水，这里与其他写命令对齐。
       logAudit(req, 'restore_backup_zip', requestIdValue)
       changeEvents.publish({
@@ -373,19 +390,25 @@ const server = http.createServer(async (req, res) => {
       assertCommandWritable(command, req, accessToken)
 
       const payload = validateCommandPayload(command, await readJsonBody(req))
-      const result = await withCommandResponseMode(
-        requestedCommandResponseMode(req),
-        () => handler(payload, req),
-      )
-      if (command === 'verify_access' && result?.token) {
-        setAccessCookie(res, result.token, req)
+      const executeCommand = async () => {
+        const result = await withCommandResponseMode(
+          requestedCommandResponseMode(req),
+          () => handler(payload, req),
+        )
+        if (command === 'verify_access' && result?.token) {
+          setAccessCookie(res, result.token, req)
+        }
+        logAudit(req, command, requestIdValue)
+        await enqueueOpenWebhook(command, {
+          actor: actorLabel(req, payload),
+          command,
+          requestId: requestIdValue,
+        })
+        return result
       }
-      logAudit(req, command, requestIdValue)
-      await enqueueOpenWebhook(command, {
-        actor: actorLabel(req, payload),
-        command,
-        requestId: requestIdValue,
-      })
+      const result = EXCLUSIVE_COMMANDS.has(command)
+        ? await maintenanceBarrier.runExclusive(executeCommand)
+        : await maintenanceBarrier.runShared(executeCommand)
       sendJson(res, 200, result)
       return
     }
@@ -397,6 +420,7 @@ const server = http.createServer(async (req, res) => {
 
     sendJson(res, 405, { error: '不支持的请求方式' })
   } catch (error) {
+    const responseError = publicHttpError(error)
     logError(error, req, requestIdValue)
     // 中文注释：失败的写操作同样计入审计流水（status=error），过滤规则与成功路径一致；
     // 鉴权/只读拦截发生在命令定位之前，不产生审计条目，由访问日志与失败计数覆盖。
@@ -404,20 +428,25 @@ const server = http.createServer(async (req, res) => {
       logAudit(req, auditedCommand, requestIdValue, {
         status: 'error',
         error: errorMessage(error),
-        httpStatus: error.statusCode ?? 400,
+        httpStatus: responseError.statusCode,
       })
     }
-    sendJson(res, error.statusCode ?? 400, {
-      error: errorMessage(error),
-      ...(error.code ? { code: error.code } : {}),
-      ...(error.details ? { details: error.details } : {}),
+    sendJson(res, responseError.statusCode, {
+      error: responseError.message,
+      ...(responseError.code ? { code: responseError.code } : {}),
+      ...(responseError.details ? { details: responseError.details } : {}),
     })
   }
 })
 
+// 中文注释：显式限制慢请求占用；恢复上传保留可配置的较长窗口，空闲连接则尽快释放。
+server.headersTimeout = Math.min(HTTP_HEADERS_TIMEOUT_MS, HTTP_REQUEST_TIMEOUT_MS)
+server.requestTimeout = HTTP_REQUEST_TIMEOUT_MS
+server.keepAliveTimeout = HTTP_KEEP_ALIVE_TIMEOUT_MS
+
 function runBackgroundTask(label, task) {
   Promise.resolve()
-    .then(task)
+    .then(() => maintenanceBarrier.runShared(task, { skipIfBusy: true }))
     .catch((error) => {
       console.error(`[${label}] ${errorMessage(error)}`)
     })
@@ -452,7 +481,10 @@ runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging)
 runBackgroundTask('import-repair', repairMissingImportMaterialAssetsOnce)
 runBackgroundTask('memory-plan-migration', () => withConfiguredConn(migrateLegacyMemoryPlans))
 async function runImportQueueCycle() {
-  const changed = await runImportQueueOnce(notifyingCommands)
+  const changed = await maintenanceBarrier.runShared(
+    () => runImportQueueOnce(notifyingCommands),
+    { skipIfBusy: true },
+  )
   if (changed) changeEvents.publish({ command: 'import_queue', resources: ['imports'] })
   return changed
 }

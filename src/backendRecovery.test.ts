@@ -27,6 +27,7 @@ describe('desktop backend request recovery', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
@@ -57,5 +58,29 @@ describe('desktop backend request recovery', () => {
       'old-token',
       'new-token',
     ])
+  })
+
+  it('keeps the retry deadline active while reading a stalled response body', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('window', { setTimeout, clearTimeout })
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      const stream = new ReadableStream({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => {
+            controller.error(new DOMException('timeout', 'AbortError'))
+          }, { once: true })
+        },
+      })
+      return Promise.resolve(new Response(stream, {
+        headers: { 'content-type': 'application/json' },
+        status: 200,
+      }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const request = expect(callBackend('load_config_templates')).rejects.toThrow('请求超时')
+    await vi.runAllTimersAsync()
+    await request
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 })

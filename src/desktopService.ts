@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 
 const STARTUP_ATTEMPTS = 20
 const RECONNECT_ATTEMPTS = 3
+const DESKTOP_PROBE_TIMEOUT_MS = 5_000
 
 type DesktopService = {
   accessToken: string
@@ -26,6 +27,21 @@ function recordString(value: unknown, key: string) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return ''
   const entry = (value as Record<string, unknown>)[key]
   return typeof entry === 'string' ? entry : ''
+}
+
+export async function fetchDesktopJson(url: string, init: RequestInit = {}) {
+  const controller = new AbortController()
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), DESKTOP_PROBE_TIMEOUT_MS)
+  try {
+    const response = await fetch(url, { ...init, signal: controller.signal })
+    const body: unknown = await response.json().catch((error) => {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error
+      return null
+    })
+    return { body, response }
+  } finally {
+    globalThis.clearTimeout(timeoutId)
+  }
 }
 
 export async function createDesktopServiceProof(secret: string, challenge: string) {
@@ -79,23 +95,21 @@ export async function resolveDesktopService(): Promise<DesktopService> {
     for (let attempt = 1; attempt <= STARTUP_ATTEMPTS; attempt += 1) {
       try {
         const challenge = requestId()
-        const response = await fetch(`${baseUrl}/api/health?challenge=${encodeURIComponent(challenge)}`, {
+        const health = await fetchDesktopJson(`${baseUrl}/api/health?challenge=${encodeURIComponent(challenge)}`, {
           cache: 'no-store',
           redirect: 'error',
         })
-        const healthBody: unknown = await response.json().catch(() => null)
-        const desktopProof = recordString(healthBody, 'desktopProof')
-        if (response.ok && desktopProof === await createDesktopServiceProof(accessPassword, challenge)) {
+        const desktopProof = recordString(health.body, 'desktopProof')
+        if (health.response.ok && desktopProof === await createDesktopServiceProof(accessPassword, challenge)) {
           const id = requestId()
-          const authentication = await fetch(`${baseUrl}/api/verify_access`, {
+          const authentication = await fetchDesktopJson(`${baseUrl}/api/verify_access`, {
             method: 'POST',
             headers: { 'content-type': 'application/json', 'x-request-id': id },
             body: JSON.stringify({ password: accessPassword }),
             redirect: 'error',
           })
-          const body: unknown = await authentication.json().catch(() => null)
-          const token = recordString(body, 'token')
-          if (!authentication.ok || !token) throw new Error('桌面本地服务认证失败')
+          const token = recordString(authentication.body, 'token')
+          if (!authentication.response.ok || !token) throw new Error('桌面本地服务认证失败')
           return { accessToken: token, baseUrl, generation: Number(status.generation ?? 0) }
         }
       } catch (error) {

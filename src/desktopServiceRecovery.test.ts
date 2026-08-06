@@ -8,7 +8,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: invokeMock,
 }))
 
-import { createDesktopServiceProof, resolveDesktopService } from './desktopService'
+import { createDesktopServiceProof, fetchDesktopJson, resolveDesktopService } from './desktopService'
 
 describe('desktop service recovery', () => {
   beforeEach(() => {
@@ -17,6 +17,7 @@ describe('desktop service recovery', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
@@ -55,5 +56,16 @@ describe('desktop service recovery', () => {
       'restart_local_service',
       'local_service_status',
     ])
+  })
+
+  it('abandons stalled probes instead of waiting forever', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn((_input: string | URL | Request, init?: RequestInit) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('timeout', 'AbortError')), { once: true })
+    })))
+
+    const probe = expect(fetchDesktopJson('http://127.0.0.1:43128/api/health')).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(5_000)
+    await probe
   })
 })

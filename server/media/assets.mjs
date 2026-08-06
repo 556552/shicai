@@ -1,10 +1,11 @@
 import { createReadStream } from 'node:fs'
-import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, unlink } from 'node:fs/promises'
 import { createHash, randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseJsonObject } from '../utils/json.mjs'
 import { isPathInside } from '../utils/paths.mjs'
+import { writePrivateFileAtomic } from '../utils/private-files.mjs'
 import {
   cachedMediaAssetRow,
   getCachedAssetDataUrl,
@@ -170,10 +171,19 @@ export async function saveMaterialAsset(itemId, image, sortOrder) {
     : null
   const absoluteDir = path.join(materialUploadDir, dateFolder)
   const absolutePath = path.join(absoluteDir, fileName)
+  const absoluteThumbnailPath = thumbnailFileName ? path.join(absoluteDir, thumbnailFileName) : null
   await mkdir(absoluteDir, { recursive: true })
-  await writeFile(absolutePath, image.buffer)
-  if (image.thumbnail && thumbnailFileName) {
-    await writeFile(path.join(absoluteDir, thumbnailFileName), image.thumbnail.buffer)
+  const completedPaths = []
+  try {
+    await writePrivateFileAtomic(absolutePath, image.buffer)
+    completedPaths.push(absolutePath)
+    if (image.thumbnail && absoluteThumbnailPath) {
+      await writePrivateFileAtomic(absoluteThumbnailPath, image.thumbnail.buffer)
+      completedPaths.push(absoluteThumbnailPath)
+    }
+  } catch (error) {
+    await Promise.all(completedPaths.map((completedPath) => unlink(completedPath).catch(() => undefined)))
+    throw error
   }
   return {
     itemId,
@@ -201,10 +211,20 @@ export async function saveBackgroundAsset(image) {
     ? path.posix.join('uploads', 'backgrounds', dateFolder, thumbnailFileName)
     : null
   const absoluteDir = path.join(backgroundUploadDir, dateFolder)
+  const absolutePath = path.join(absoluteDir, fileName)
+  const absoluteThumbnailPath = thumbnailFileName ? path.join(absoluteDir, thumbnailFileName) : null
   await mkdir(absoluteDir, { recursive: true })
-  await writeFile(path.join(absoluteDir, fileName), image.buffer)
-  if (image.thumbnail && thumbnailFileName) {
-    await writeFile(path.join(absoluteDir, thumbnailFileName), image.thumbnail.buffer)
+  const completedPaths = []
+  try {
+    await writePrivateFileAtomic(absolutePath, image.buffer)
+    completedPaths.push(absolutePath)
+    if (image.thumbnail && absoluteThumbnailPath) {
+      await writePrivateFileAtomic(absoluteThumbnailPath, image.thumbnail.buffer)
+      completedPaths.push(absoluteThumbnailPath)
+    }
+  } catch (error) {
+    await Promise.all(completedPaths.map((completedPath) => unlink(completedPath).catch(() => undefined)))
+    throw error
   }
   return {
     fileName: image.fileName,

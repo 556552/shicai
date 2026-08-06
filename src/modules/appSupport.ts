@@ -555,6 +555,7 @@ export type ServerOpsStatus = {
     missingCount: number
     orphanCount: number
     sizeMismatchCount?: number
+    hashMismatchCount?: number
     createdAt: string | null
     message?: string
     missingFiles?: Array<{ filePath: string; fileSize: number; referenceCount?: number }>
@@ -789,9 +790,11 @@ export type MediaConsistencyReport = {
   missingCount: number
   orphanCount: number
   sizeMismatchCount: number
+  hashMismatchCount: number
   missingFiles?: Array<{ filePath: string; fileSize: number; referenceCount?: number }>
   orphanFiles?: Array<{ filePath: string; fileSize: number; modifiedAt?: string }>
   sizeMismatches?: Array<{ filePath: string; fileSize: number; diskSize?: number; referenceCount?: number }>
+  hashMismatches?: Array<{ filePath: string; fileSize: number; actualHash?: string; referenceCount?: number }>
   checkedAt?: string
 }
 

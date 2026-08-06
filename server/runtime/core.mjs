@@ -1585,24 +1585,31 @@ async function collectBackupData(conn, options = {}) {
 }
 
 async function restoreBackupData(conn, backup, options = {}) {
-  if (!backup || !Array.isArray(backup.groups)) {
+  if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !Array.isArray(backup.groups)) {
     throw new Error('备份文件格式不正确')
   }
+  const collectionFields = [
+    'backgroundAssets', 'categories', 'feedbackEvents', 'groups', 'history', 'learningAttempts',
+    'learningSessions', 'memoryCards', 'memoryPlans', 'memoryReviewLogs', 'memoryReviews', 'presets',
+    'quoteGroups', 'smartViews',
+  ]
+  for (const field of collectionFields) {
+    if (backup[field] !== undefined && !Array.isArray(backup[field])) {
+      throw new Error(`备份字段 ${field} 格式不正确`)
+    }
+  }
+  for (const group of backup.groups) {
+    if (!group || typeof group !== 'object' || Array.isArray(group) || (group.items !== undefined && !Array.isArray(group.items))) {
+      throw new Error('备份素材库结构不正确')
+    }
+  }
+  for (const group of Array.isArray(backup.quoteGroups) ? backup.quoteGroups : []) {
+    if (!group || typeof group !== 'object' || Array.isArray(group) || (group.items !== undefined && !Array.isArray(group.items))) {
+      throw new Error('备份语录库结构不正确')
+    }
+  }
+  const restoreFallbackDateTime = new Date().toISOString().slice(0, 19).replace('T', ' ')
 
-  const [oldAssetRows] = await conn.query(`
-    SELECT file_path FROM material_assets
-    UNION
-    SELECT thumbnail_path AS file_path FROM material_assets WHERE thumbnail_path IS NOT NULL
-    UNION
-    SELECT file_path FROM generation_history_assets
-    UNION
-    SELECT thumbnail_path AS file_path FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
-    UNION
-    SELECT file_path FROM background_assets
-    UNION
-    SELECT thumbnail_path AS file_path FROM background_assets WHERE thumbnail_path IS NOT NULL
-  `)
-  const oldFilePaths = oldAssetRows.map((row) => row.file_path)
   const writtenPaths = []
   const readAssetBase64 = options.readAssetBase64 ?? (async () => null)
   const backupAssetDataBase64 = async (asset) => {
@@ -1636,6 +1643,33 @@ async function restoreBackupData(conn, backup, options = {}) {
       asset: thumbnailDataBase64 ? { ...asset, thumbnailDataBase64 } : asset,
     }
   }
+
+  const assetsToValidate = [
+    ...backup.groups.flatMap((group) => (group.items ?? []).flatMap((item) => item?.assets ?? [])),
+    ...(backup.backgroundAssets ?? []),
+    ...(backup.history ?? []).flatMap((entry) => entry?.media?.items?.flatMap((item) => item?.assets ?? []) ?? []),
+    ...(backup.memoryCards ?? []).flatMap((card) => card?.mediaAssets ?? []),
+  ]
+  for (const asset of assetsToValidate) {
+    const restoredAsset = await requireBackupAssetDataBase64(asset)
+    decodeBackupImage(restoredAsset.asset, restoredAsset.dataBase64)
+  }
+
+  // 中文注释：结构、图片格式、大小与哈希全部通过后才读取旧清单并开启破坏性事务。
+  const [oldAssetRows] = await conn.query(`
+    SELECT file_path FROM material_assets
+    UNION
+    SELECT thumbnail_path AS file_path FROM material_assets WHERE thumbnail_path IS NOT NULL
+    UNION
+    SELECT file_path FROM generation_history_assets
+    UNION
+    SELECT thumbnail_path AS file_path FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
+    UNION
+    SELECT file_path FROM background_assets
+    UNION
+    SELECT thumbnail_path AS file_path FROM background_assets WHERE thumbnail_path IS NOT NULL
+  `)
+  const oldFilePaths = oldAssetRows.map((row) => row.file_path)
 
   let committed = false
   await conn.beginTransaction()
@@ -2190,17 +2224,17 @@ async function restoreBackupData(conn, backup, options = {}) {
           historyId,
           cardId,
           plan.enabled === false ? 0 : 1,
-          plan.state || 'learning',
+          allowedValue(plan.state, ['learning', 'relearning', 'review'], 'learning'),
           Number(plan.difficulty) || 5,
           Number(plan.stabilityDays) || 1,
           normalizeDesiredRetention(plan.desiredRetention),
           Number(plan.reviewCount) || 0,
           Number(plan.lapseCount) || 0,
-          plan.lastReviewedAt || null,
-          plan.dueAt || null,
+          normalizedBackupDateTime(plan.lastReviewedAt),
+          normalizedBackupDateTime(plan.dueAt),
           plan.algorithmVersion || MEMORY_ALGORITHM_VERSION,
-          plan.createdAt || new Date().toISOString().slice(0, 19).replace('T', ' '),
-          plan.updatedAt || new Date().toISOString().slice(0, 19).replace('T', ' '),
+          normalizedBackupDateTime(plan.createdAt) ?? restoreFallbackDateTime,
+          normalizedBackupDateTime(plan.updatedAt) ?? restoreFallbackDateTime,
         ],
       )
       planKeyToId.set(`${plan.backupId ?? ''}`.trim(), Number(planResult.insertId))
@@ -2220,12 +2254,12 @@ async function restoreBackupData(conn, backup, options = {}) {
           Number(review.stage) || 1,
           Number(review.intervalMinutes) || 10,
           review.intervalLabel || memoryIntervalLabel(Number(review.intervalMinutes) || 10),
-          review.dueAt,
-          review.status || 'pending',
-          review.reviewedAt || null,
-          review.postponedUntil || null,
-          review.createdAt || review.dueAt,
-          review.updatedAt || review.dueAt,
+          normalizedBackupDateTime(review.dueAt) ?? restoreFallbackDateTime,
+          allowedValue(review.status, ['pending', 'postponed', 'reviewed', 'skipped', 'superseded'], 'pending'),
+          normalizedBackupDateTime(review.reviewedAt),
+          normalizedBackupDateTime(review.postponedUntil),
+          normalizedBackupDateTime(review.createdAt) ?? normalizedBackupDateTime(review.dueAt) ?? restoreFallbackDateTime,
+          normalizedBackupDateTime(review.updatedAt) ?? normalizedBackupDateTime(review.dueAt) ?? restoreFallbackDateTime,
         ],
       )
       reviewKeyToId.set(`${review.backupId ?? ''}`.trim(), Number(reviewResult.insertId))
@@ -2251,20 +2285,20 @@ async function restoreBackupData(conn, backup, options = {}) {
             ? reviewKeyToId.get(`${log.nextReviewBackupId}`.trim()) ?? null
             : null,
           historyId,
-          log.rating,
+          allowedValue(log.rating, ['again', 'hard', 'good', 'easy'], 'again'),
           Number(log.elapsedDays) || 0,
-          log.previousState,
+          allowedValue(log.previousState, ['learning', 'relearning', 'review'], 'learning'),
           Number(log.previousDifficulty) || 5,
           Number(log.previousStabilityDays) || 1,
           Number(log.previousReviewCount) || 0,
           Number(log.previousLapseCount) || 0,
-          log.previousDueAt || null,
-          log.nextState,
+          normalizedBackupDateTime(log.previousDueAt),
+          allowedValue(log.nextState, ['learning', 'relearning', 'review'], 'learning'),
           Number(log.nextDifficulty) || 5,
           Number(log.nextStabilityDays) || 1,
-          log.nextDueAt,
+          normalizedBackupDateTime(log.nextDueAt) ?? restoreFallbackDateTime,
           log.undone ? 1 : 0,
-          log.reviewedAt,
+          normalizedBackupDateTime(log.reviewedAt) ?? restoreFallbackDateTime,
         ],
       )
     }

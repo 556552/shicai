@@ -1,7 +1,64 @@
 import mysql from 'mysql2/promise'
 import { errorMessage } from '../utils/errors.mjs'
-import { DB_POOL_CONNECTION_LIMIT, readDbConfig, validateDbConfig } from './config.mjs'
+import {
+  DB_ACQUIRE_TIMEOUT_MS,
+  DB_CONNECT_TIMEOUT_MS,
+  DB_POOL_CONNECTION_LIMIT,
+  DB_POOL_QUEUE_LIMIT,
+  DB_QUERY_TIMEOUT_MS,
+  readDbConfig,
+  validateDbConfig,
+} from './config.mjs'
 import { createSqliteConnection, createSqlitePool, createSqliteWorkerConnection } from './sqlite.mjs'
+
+const MYSQL_TIMEOUT_WRAPPED = Symbol('mysql-timeout-wrapped')
+
+function mysqlStatementWithTimeout(statement) {
+  if (typeof statement === 'string') return { sql: statement, timeout: DB_QUERY_TIMEOUT_MS }
+  return statement && typeof statement === 'object'
+    ? { ...statement, timeout: statement.timeout ?? DB_QUERY_TIMEOUT_MS }
+    : statement
+}
+
+function withMysqlCommandTimeouts(conn) {
+  if (!conn || conn[MYSQL_TIMEOUT_WRAPPED]) return conn
+  const query = conn.query.bind(conn)
+  const execute = conn.execute.bind(conn)
+  conn.query = (statement, values) => query(mysqlStatementWithTimeout(statement), values)
+  conn.execute = (statement, values) => execute(mysqlStatementWithTimeout(statement), values)
+  Object.defineProperty(conn, MYSQL_TIMEOUT_WRAPPED, { value: true })
+  return conn
+}
+
+function acquireMysqlConnection(originalGetConnection) {
+  let expired = false
+  const pending = originalGetConnection()
+  return new Promise((resolve, reject) => {
+    const timeoutId = setTimeout(() => {
+      expired = true
+      const error = new Error(`数据库连接池等待超过 ${DB_ACQUIRE_TIMEOUT_MS}ms`)
+      error.code = 'DB_CONNECTION_ACQUIRE_TIMEOUT'
+      reject(error)
+    }, DB_ACQUIRE_TIMEOUT_MS)
+    timeoutId.unref?.()
+    pending.then((conn) => {
+      clearTimeout(timeoutId)
+      if (expired) {
+        conn.release()
+        return
+      }
+      resolve(withMysqlCommandTimeouts(conn))
+    }, (error) => {
+      clearTimeout(timeoutId)
+      if (!expired) {
+        if (!error?.code && /queue limit/i.test(`${error?.message ?? error}`)) {
+          error.code = 'DB_CONNECTION_QUEUE_FULL'
+        }
+        reject(error)
+      }
+    })
+  })
+}
 
 function mysqlConnectionOptions(config, includeDatabase = true) {
   validateDbConfig(config)
@@ -13,21 +70,25 @@ function mysqlConnectionOptions(config, includeDatabase = true) {
     database: includeDatabase ? config.database.trim() : undefined,
     charset: 'utf8mb4',
     dateStrings: true,
+    connectTimeout: DB_CONNECT_TIMEOUT_MS,
   }
 }
 
 export async function createMysqlConnection(config, includeDatabase = true) {
-  return mysql.createConnection(mysqlConnectionOptions(config, includeDatabase))
+  return withMysqlCommandTimeouts(await mysql.createConnection(mysqlConnectionOptions(config, includeDatabase)))
 }
 
 export function createMysqlPool(config) {
-  return mysql.createPool({
+  const pool = mysql.createPool({
     ...mysqlConnectionOptions(config),
     waitForConnections: true,
     connectionLimit: DB_POOL_CONNECTION_LIMIT,
-    queueLimit: 0,
+    queueLimit: DB_POOL_QUEUE_LIMIT,
     enableKeepAlive: true,
   })
+  const originalGetConnection = pool.getConnection.bind(pool)
+  pool.getConnection = () => acquireMysqlConnection(originalGetConnection)
+  return pool
 }
 
 export async function createDatabaseConnection(config, includeDatabase = true) {
@@ -39,7 +100,9 @@ export async function createDatabaseConnection(config, includeDatabase = true) {
 
 export function createDatabasePool(config) {
   validateDbConfig(config)
-  return config.driver === 'sqlite' ? createSqlitePool(config) : createMysqlPool(config)
+  return config.driver === 'sqlite'
+    ? createSqlitePool(config, { acquireTimeoutMs: DB_ACQUIRE_TIMEOUT_MS, queueLimit: DB_POOL_QUEUE_LIMIT })
+    : createMysqlPool(config)
 }
 
 export async function testMysqlConnection(config) {

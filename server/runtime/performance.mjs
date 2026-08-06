@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
-import { appendJsonLog } from './access.mjs'
+import { appendJsonLog, readJsonLogLines } from './access.mjs'
 import {
   PERFORMANCE_METRICS_ENABLED,
   PERFORMANCE_METRICS_MIN_SAMPLES,
@@ -100,7 +99,10 @@ export async function recordPerformancePayload(payload, receivedAt = new Date())
   if (!PERFORMANCE_METRICS_ENABLED) throw httpError('性能指标接收未启用', 404)
   const normalized = normalizePerformancePayload(payload, receivedAt)
   // 性能采集是业务数据写入，失败时必须让调用方知道，不能像普通诊断日志一样静默忽略。
-  await appendJsonLog(performanceMetricsLogPath, normalized, { required: true })
+  await appendJsonLog(performanceMetricsLogPath, normalized, {
+    required: true,
+    retentionDays: PERFORMANCE_METRICS_RETENTION_DAYS,
+  })
   return { accepted: normalized.metrics.length, capturedAt: normalized.capturedAt }
 }
 
@@ -200,8 +202,11 @@ export function summarizePerformanceEntries(entries, {
 export async function performanceStatus(now = new Date()) {
   if (!PERFORMANCE_METRICS_ENABLED) return summarizePerformanceEntries([], { enabled: false })
   const cutoff = now.getTime() - PERFORMANCE_METRICS_RETENTION_DAYS * 24 * 60 * 60 * 1000
-  const entries = await readFile(performanceMetricsLogPath, 'utf8')
-    .then((content) => content.trim().split(/\r?\n/).slice(-10000)
+  const entries = await readJsonLogLines(performanceMetricsLogPath, {
+    maxLines: 10_000,
+    retentionDays: PERFORMANCE_METRICS_RETENTION_DAYS,
+  })
+    .then((lines) => lines
       .flatMap((line) => {
         try {
           const entry = JSON.parse(line)

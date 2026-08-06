@@ -1,4 +1,5 @@
 import { mkdir, readFile, readdir, stat, statfs, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { databaseHealth } from '../db/connection.mjs'
 import { errorMessage } from '../utils/errors.mjs'
@@ -423,19 +424,20 @@ async function scanDiskFiles(rootDir) {
 
 async function runMediaConsistencyCheck(conn) {
   const [referenceRows] = await conn.query(`
-    SELECT file_path, MAX(file_size) AS file_size, COUNT(*) AS reference_count
+    SELECT file_path, MAX(file_size) AS file_size, MAX(content_hash) AS content_hash,
+      MAX(hash_source_name) AS hash_source_name, COUNT(*) AS reference_count
     FROM (
-      SELECT file_path, file_size FROM material_assets
+      SELECT file_path, file_size, content_hash, NULL AS hash_source_name FROM material_assets
       UNION ALL
-      SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM material_assets WHERE thumbnail_path IS NOT NULL
+      SELECT thumbnail_path AS file_path, thumbnail_size AS file_size, NULL AS content_hash, NULL AS hash_source_name FROM material_assets WHERE thumbnail_path IS NOT NULL
       UNION ALL
-      SELECT file_path, file_size FROM generation_history_assets
+      SELECT file_path, file_size, NULL AS content_hash, file_name AS hash_source_name FROM generation_history_assets
       UNION ALL
-      SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
+      SELECT thumbnail_path AS file_path, thumbnail_size AS file_size, NULL AS content_hash, NULL AS hash_source_name FROM generation_history_assets WHERE thumbnail_path IS NOT NULL
       UNION ALL
-      SELECT file_path, file_size FROM background_assets
+      SELECT file_path, file_size, content_hash, NULL AS hash_source_name FROM background_assets
       UNION ALL
-      SELECT thumbnail_path AS file_path, thumbnail_size AS file_size FROM background_assets WHERE thumbnail_path IS NOT NULL
+      SELECT thumbnail_path AS file_path, thumbnail_size AS file_size, NULL AS content_hash, NULL AS hash_source_name FROM background_assets WHERE thumbnail_path IS NOT NULL
     ) refs
     GROUP BY file_path
   `)
@@ -445,6 +447,8 @@ async function runMediaConsistencyCheck(conn) {
       {
         filePath: row.file_path,
         fileSize: Number(row.file_size ?? 0),
+        contentHash: `${row.content_hash ?? ''}`.trim().toLowerCase(),
+        contentHashPrefix: /^([a-f0-9]{24})-/i.exec(`${row.hash_source_name ?? ''}`)?.[1]?.toLowerCase() ?? '',
         referenceCount: Number(row.reference_count ?? 0),
       },
     ]),
@@ -456,6 +460,7 @@ async function runMediaConsistencyCheck(conn) {
   const diskByPath = new Map(diskFiles.map((file) => [file.path, file]))
   const missingFiles = []
   const sizeMismatches = []
+  const hashMismatches = []
   for (const reference of references.values()) {
     const diskFile = diskByPath.get(reference.filePath)
     if (!diskFile) {
@@ -467,6 +472,20 @@ async function runMediaConsistencyCheck(conn) {
         ...reference,
         diskSize: diskFile.sizeBytes,
       })
+      continue
+    }
+    if (reference.contentHash || reference.contentHashPrefix) {
+      const content = await readFile(path.join(dataDir, diskFile.path)).catch(() => null)
+      const actualHash = content ? createHash('sha256').update(content).digest('hex') : ''
+      if (
+        (reference.contentHash && actualHash !== reference.contentHash)
+        || (reference.contentHashPrefix && !actualHash.startsWith(reference.contentHashPrefix))
+      ) {
+        hashMismatches.push({
+          ...reference,
+          actualHash,
+        })
+      }
     }
   }
   const orphanFiles = diskFiles
@@ -476,7 +495,7 @@ async function runMediaConsistencyCheck(conn) {
       fileSize: file.sizeBytes,
       modifiedAt: file.modifiedAt,
     }))
-  const status = missingFiles.length || orphanFiles.length || sizeMismatches.length ? 'warning' : 'ok'
+  const status = missingFiles.length || orphanFiles.length || sizeMismatches.length || hashMismatches.length ? 'warning' : 'ok'
   const report = {
     status,
     referencedFileCount: references.size,
@@ -484,9 +503,11 @@ async function runMediaConsistencyCheck(conn) {
     missingCount: missingFiles.length,
     orphanCount: orphanFiles.length,
     sizeMismatchCount: sizeMismatches.length,
+    hashMismatchCount: hashMismatches.length,
     missingFiles: missingFiles.slice(0, 200),
     orphanFiles: orphanFiles.slice(0, 200),
     sizeMismatches: sizeMismatches.slice(0, 200),
+    hashMismatches: hashMismatches.slice(0, 200),
     checkedAt: new Date().toISOString(),
   }
   await conn.execute(
@@ -524,6 +545,7 @@ async function latestMediaConsistencyReport() {
           missingCount: 0,
           orphanCount: 0,
           sizeMismatchCount: 0,
+          hashMismatchCount: 0,
           createdAt: null,
         }
       }
@@ -536,6 +558,7 @@ async function latestMediaConsistencyReport() {
         missingCount: Number(rows[0].missing_count ?? 0),
         orphanCount: Number(rows[0].orphan_count ?? 0),
         sizeMismatchCount: Number(parsed.sizeMismatchCount ?? 0),
+        hashMismatchCount: Number(parsed.hashMismatchCount ?? 0),
         createdAt: rows[0].created_at,
         missingFiles: Array.isArray(parsed.missingFiles) ? parsed.missingFiles.slice(0, 20) : [],
         orphanFiles: Array.isArray(parsed.orphanFiles) ? parsed.orphanFiles.slice(0, 20) : [],
@@ -636,6 +659,7 @@ async function latestMediaReportForDiagnostics(conn) {
       missingCount: 0,
       orphanCount: 0,
       sizeMismatchCount: 0,
+      hashMismatchCount: 0,
       checkedAt: null,
     }
   }
@@ -647,10 +671,12 @@ async function latestMediaReportForDiagnostics(conn) {
     missingCount: numberValue(rows[0].missing_count),
     orphanCount: numberValue(rows[0].orphan_count),
     sizeMismatchCount: numberValue(parsed.sizeMismatchCount),
+    hashMismatchCount: numberValue(parsed.hashMismatchCount),
     checkedAt: rows[0].created_at,
     missingFiles: Array.isArray(parsed.missingFiles) ? parsed.missingFiles.slice(0, 20) : [],
     orphanFiles: Array.isArray(parsed.orphanFiles) ? parsed.orphanFiles.slice(0, 20) : [],
     sizeMismatches: Array.isArray(parsed.sizeMismatches) ? parsed.sizeMismatches.slice(0, 20) : [],
+    hashMismatches: Array.isArray(parsed.hashMismatches) ? parsed.hashMismatches.slice(0, 20) : [],
   }
 }
 
@@ -790,6 +816,7 @@ async function loadDataQualityReport(conn) {
     qualityIssue('warning', 'duplicate_content', '重复素材/语录', duplicates.totalGroups, '在重复检测报告中合并或删除重复项'),
     qualityIssue('critical', 'missing_media', '缺失媒体文件', media.missingCount, '从备份恢复文件，或删除失效媒体引用'),
     qualityIssue('warning', 'media_size_mismatch', '媒体大小异常', media.sizeMismatchCount, '重新上传文件或重新生成缩略图'),
+    qualityIssue('critical', 'media_hash_mismatch', '媒体内容校验失败', media.hashMismatchCount, '从可信备份恢复或重新上传原文件'),
     qualityIssue('info', 'recycle_entries', '回收站条目', recycleCounts.total_count, '确认后恢复或保留，避免误删长期未处理'),
     qualityIssue('warning', 'access_failures', '访问失败记录', accessFailures.length, '检查是否有异常来源或密码输入错误'),
   ].filter((issue) => issue.count > 0)

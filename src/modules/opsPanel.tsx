@@ -31,7 +31,7 @@ type ObjectVersionTargetFilter = 'all' | 'material_item' | 'material_group' | 'q
 type RecycleTargetFilter = 'all' | 'material_group' | 'material_item' | 'quote_group' | 'quote_item' | 'history'
 type OperationStatusFilter = 'all' | 'reversible' | 'active' | 'undone' | 'blocked'
 type OperationTimeFilter = 'all' | 'today' | '24h' | '7d' | '30d'
-type MediaIssueFilter = 'all' | 'missing' | 'orphan' | 'size'
+type MediaIssueFilter = 'all' | 'hash' | 'missing' | 'orphan' | 'size'
 
 type MediaIssue = {
   detail: string
@@ -281,13 +281,22 @@ function mediaIssues(report: MediaConsistencyReport | null): MediaIssue[] {
     sizeBytes: file.diskSize ?? file.fileSize,
     type: 'size' as const,
   }))
-  return [...missing, ...orphan, ...size]
+  const hash = (report.hashMismatches ?? []).map((file) => ({
+    detail: '文件内容与保存时的 SHA-256 校验不一致',
+    id: `hash:${file.filePath}`,
+    label: file.filePath,
+    referenceCount: file.referenceCount,
+    sizeBytes: file.fileSize,
+    type: 'hash' as const,
+  }))
+  return [...missing, ...orphan, ...size, ...hash]
 }
 
 function mediaIssueTypeLabel(type: MediaIssue['type']) {
   if (type === 'missing') return '缺失'
   if (type === 'orphan') return '孤儿'
-  return '大小异常'
+  if (type === 'size') return '大小异常'
+  return '内容异常'
 }
 
 function clampPolicyNumber(value: number, fallback: number, min: number, max: number) {
@@ -1025,6 +1034,7 @@ export function OpsGovernancePanel({
                       { label: '缺失', value: 'missing' },
                       { label: '孤儿', value: 'orphan' },
                       { label: '大小异常', value: 'size' },
+                      { label: '内容异常', value: 'hash' },
                     ]}
                     value={mediaFilter}
                   />
@@ -1076,6 +1086,7 @@ export function OpsGovernancePanel({
                         <span>缺失 {dataDiagnostics.media.missingCount} 个：优先从最近备份恢复 uploads 文件；确认素材已废弃时再删除引用。</span>
                         <span>孤儿 {dataDiagnostics.media.orphanCount} 个：确认没有业务引用后，可在维护窗口清理磁盘文件。</span>
                         <span>大小异常 {dataDiagnostics.media.sizeMismatchCount} 个：重新上传原图或重新生成缩略图后再巡检。</span>
+                        <span>内容异常 {dataDiagnostics.media.hashMismatchCount} 个：从可信备份恢复或重新上传原文件后再巡检。</span>
                       </div>
 
                       {filteredDuplicateGroups.length ? (
@@ -1360,6 +1371,7 @@ export function OpsGovernancePanel({
                     <span>缺失 {mediaConsistencyReport?.missingCount ?? 0}</span>
                     <span>孤儿 {mediaConsistencyReport?.orphanCount ?? 0}</span>
                     <span>大小异常 {mediaConsistencyReport?.sizeMismatchCount ?? 0}</span>
+                    <span>内容异常 {mediaConsistencyReport?.hashMismatchCount ?? 0}</span>
                   </div>
                   {filteredMediaIssues.length ? (
                     <div className="governance-list">
