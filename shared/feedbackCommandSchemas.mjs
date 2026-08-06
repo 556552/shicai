@@ -95,7 +95,10 @@ export const FEEDBACK_COMMAND_PAYLOAD_SCHEMAS = {
   },
   clear_feedback_events: () => ({}),
   issue_feedback_watch_token: () => ({}),
-  load_feedback_state: () => ({}),
+  load_feedback_state: (payload) => {
+    const source = plainObject(payload)
+    return { afterId: boundedInteger(source.afterId, '反馈同步游标', 0, Number.MAX_SAFE_INTEGER, 0) }
+  },
   save_feedback_settings: (payload) => {
     const source = plainObject(payload)
     return { settings: feedbackSettings(source.settings) }

@@ -66,6 +66,43 @@ test('feedback state persists privacy-safe events and preferences idempotently',
   }
 })
 
+test('feedback synchronization returns only events after the durable cursor and detects resets', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const repository = createFeedbackRepository({
+      withConfiguredConn: (handler) => handler(connection),
+    })
+    const event = (id, createdAt) => ({
+      context: 'work',
+      createdAt,
+      id,
+      label: '增量同步测试',
+      phase: 'outcome',
+      source: 'explicit',
+      value: 'ok',
+    })
+    await repository.append_feedback_events({ events: [event('event:cursor-1', '2026-08-01T08:00:00.000Z')] })
+    const initial = await repository.load_feedback_state({ afterId: 0 })
+    assert.ok(initial.cursor > 0)
+    assert.deepEqual(initial.events.map((entry) => entry.id), ['event:cursor-1'])
+
+    await repository.append_feedback_events({ events: [event('event:cursor-2', '2026-08-01T09:00:00.000Z')] })
+    const incremental = await repository.load_feedback_state({ afterId: initial.cursor })
+    assert.deepEqual(incremental.events.map((entry) => entry.id), ['event:cursor-2'])
+    assert.ok(incremental.cursor > initial.cursor)
+    assert.equal(incremental.reset, false)
+
+    await repository.clear_feedback_events()
+    const reset = await repository.load_feedback_state({ afterId: incremental.cursor })
+    assert.equal(reset.reset, true)
+    assert.equal(reset.cursor, 0)
+    assert.deepEqual(reset.events, [])
+  } finally {
+    await connection.end()
+  }
+})
+
 test('backup round trip keeps feedback and adaptive learning evidence linked', async () => {
   const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   try {

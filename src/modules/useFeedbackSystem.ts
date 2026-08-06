@@ -44,6 +44,39 @@ export type BeginGenerationFeedbackInput = {
   sourceLabel: string
 }
 
+const FEEDBACK_SYNC_STORAGE_KEY = 'random-token-studio:feedback-sync:v1'
+
+type FeedbackSyncMetadata = {
+  cursor: number
+  initialized: boolean
+  pendingIds: string[]
+}
+
+function readFeedbackSyncMetadata(): FeedbackSyncMetadata {
+  if (typeof window === 'undefined') return { cursor: 0, initialized: false, pendingIds: [] }
+  try {
+    const value = JSON.parse(window.localStorage.getItem(FEEDBACK_SYNC_STORAGE_KEY) ?? '{}')
+    return {
+      cursor: Math.max(0, Number(value.cursor) || 0),
+      initialized: value.initialized === true,
+      pendingIds: Array.isArray(value.pendingIds)
+        ? value.pendingIds.map((entry: unknown) => `${entry}`).slice(-FEEDBACK_EVENT_LIMIT)
+        : [],
+    }
+  } catch {
+    return { cursor: 0, initialized: false, pendingIds: [] }
+  }
+}
+
+function writeFeedbackSyncMetadata(metadata: FeedbackSyncMetadata) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(FEEDBACK_SYNC_STORAGE_KEY, JSON.stringify(metadata))
+  } catch {
+    // 中文注释：同步元数据只是性能游标，写入失败时下次退回完整校对，不影响反馈事件本身。
+  }
+}
+
 /** 中文注释：统一反馈层仅持久化结构化信号，不保存生成正文、素材正文或访问凭据。 */
 export function useFeedbackSystem() {
   const backend = useFeedbackBackend()
@@ -53,20 +86,47 @@ export function useFeedbackSystem() {
   const [summaryNow, setSummaryNow] = useState(() => new Date())
   const [remoteReady, setRemoteReady] = useState(false)
   const lastSystemNoticeRef = useRef({ message: '', recordedAt: 0 })
-  const syncedEventIdsRef = useRef(new Set<string>())
+  const syncMetadataRef = useRef(readFeedbackSyncMetadata())
+  const syncedEventIdsRef = useRef(new Set(
+    syncMetadataRef.current.initialized
+      ? state.events
+        .map((event) => event.id)
+        .filter((id) => !syncMetadataRef.current.pendingIds.includes(id))
+      : [],
+  ))
+  const syncedSettingsRef = useRef('')
 
   useEffect(() => {
     writeFeedbackState(state, typeof window === 'undefined' ? undefined : window.localStorage)
-  }, [state])
+    if (!remoteReady) return
+    syncMetadataRef.current.pendingIds = state.events
+      .map((event) => event.id)
+      .filter((id) => !syncedEventIdsRef.current.has(id))
+    writeFeedbackSyncMetadata(syncMetadataRef.current)
+  }, [remoteReady, state])
 
   useEffect(() => {
     let active = true
     const hydrate = async () => {
       try {
-        const remote = await backend.loadState()
-        if (!active) return
-        syncedEventIdsRef.current = new Set(remote.events.map((event) => event.id))
-        setState((current) => mergeFeedbackStates(current, remote, remote.settingsConfigured))
+        let cursor = syncMetadataRef.current.initialized ? syncMetadataRef.current.cursor : 0
+        let hasMore = false
+        do {
+          const remote = await backend.loadState(cursor)
+          if (!active) return
+          if (remote.reset) {
+            syncedEventIdsRef.current.clear()
+            cursor = 0
+          }
+          remote.events.forEach((event) => syncedEventIdsRef.current.add(event.id))
+          syncedSettingsRef.current = remote.settingsConfigured ? JSON.stringify(remote.settings) : ''
+          setState((current) => mergeFeedbackStates(current, remote, remote.settingsConfigured))
+          cursor = remote.cursor
+          hasMore = remote.hasMore
+        } while (hasMore)
+        syncMetadataRef.current.cursor = cursor
+        syncMetadataRef.current.initialized = true
+        writeFeedbackSyncMetadata(syncMetadataRef.current)
       } catch {
         // 中文注释：服务暂时不可用时继续使用本地反馈；后续写入或重新打开应用会再次同步。
       } finally {
@@ -96,8 +156,16 @@ export function useFeedbackSystem() {
           await backend.appendEvents(chunk)
           if (!active) return
           chunk.forEach((event) => syncedEventIdsRef.current.add(event.id))
+          syncMetadataRef.current.pendingIds = state.events
+            .map((event) => event.id)
+            .filter((id) => !syncedEventIdsRef.current.has(id))
+          writeFeedbackSyncMetadata(syncMetadataRef.current)
         }
-        await backend.saveSettings(state.settings)
+        const serializedSettings = JSON.stringify(state.settings)
+        if (serializedSettings !== syncedSettingsRef.current) {
+          await backend.saveSettings(state.settings)
+          if (active) syncedSettingsRef.current = serializedSettings
+        }
       } catch {
         // 中文注释：本地状态仍是事实来源；网络或服务恢复后，下次状态变化会重试未同步事件。
       }
@@ -529,6 +597,8 @@ export function useFeedbackSystem() {
 
   const clear = useCallback(() => {
     syncedEventIdsRef.current.clear()
+    syncMetadataRef.current = { cursor: 0, initialized: false, pendingIds: [] }
+    writeFeedbackSyncMetadata(syncMetadataRef.current)
     setState((current) => ({ ...current, events: [] }))
     void backend.clearEvents().catch(() => undefined)
   }, [backend])

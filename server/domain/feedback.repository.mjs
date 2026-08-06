@@ -72,7 +72,7 @@ function feedbackSettingsFromRow(row) {
   }
 }
 
-async function loadFeedbackState(conn) {
+async function loadFeedbackState(conn, options = {}) {
   const [preferenceRows] = await conn.query(
     `SELECT enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
        training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days, events_cleared_at
@@ -80,15 +80,34 @@ async function loadFeedbackState(conn) {
      WHERE id = 1
      LIMIT 1`,
   )
-  const [eventRows] = await conn.query(
-    `SELECT event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at
-     FROM feedback_events
-     ORDER BY created_at DESC, id DESC
-     LIMIT 20000`,
-  )
+  const [cursorRows] = await conn.query('SELECT COALESCE(MAX(id), 0) AS cursor FROM feedback_events')
+  const currentCursor = Number(cursorRows[0]?.cursor ?? 0)
+  const afterId = Math.max(0, Number(options.afterId) || 0)
+  const incremental = afterId > 0 && afterId <= currentCursor
+  const reset = afterId > currentCursor
+  const [eventRows] = incremental
+    ? await conn.execute(
+        `SELECT id, event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at
+         FROM feedback_events
+         WHERE id > ?
+         ORDER BY id ASC
+         LIMIT 20000`,
+        [afterId],
+      )
+    : await conn.query(
+        `SELECT id, event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at
+         FROM feedback_events
+         ORDER BY id DESC
+         LIMIT 20000`,
+      )
+  const orderedRows = incremental ? eventRows : eventRows.reverse()
+  const pageCursor = Number(orderedRows.at(-1)?.id ?? currentCursor)
   return {
     clearedAt: feedbackDateTime(preferenceRows[0]?.events_cleared_at),
-    events: eventRows.reverse().map(feedbackEventFromRow),
+    cursor: incremental && pageCursor < currentCursor ? pageCursor : currentCursor,
+    events: orderedRows.map(feedbackEventFromRow),
+    hasMore: incremental && pageCursor < currentCursor,
+    reset,
     settings: feedbackSettingsFromRow(preferenceRows[0]),
     settingsConfigured: Boolean(preferenceRows[0]),
     version: 1,
@@ -222,29 +241,52 @@ function watchEvent(action, state) {
 }
 
 async function appendFeedbackEvents(conn, events, clearedAt) {
-  let savedCount = 0
-  for (const event of events) {
-    if (Number.isFinite(clearedAt) && Date.parse(event.createdAt) <= clearedAt) continue
-    const [existingRows] = await conn.execute(
-      'SELECT event_uid FROM feedback_events WHERE event_uid = ? LIMIT 1',
-      [event.id],
-    )
-    if (existingRows.length) continue
-    const deletesLoop = Boolean(event.loopId && event.meta?.deleted === true)
-    if (event.loopId && !deletesLoop) {
-      const [deletedRows] = await conn.execute(
-        "SELECT event_uid FROM feedback_events WHERE loop_uid = ? AND value = 'training-deleted' LIMIT 1",
-        [event.loopId],
+  const eligibleEvents = events.filter((event) =>
+    !Number.isFinite(clearedAt) || Date.parse(event.createdAt) > clearedAt)
+  if (!eligibleEvents.length) return 0
+  const [existingRows] = await conn.query(
+    `SELECT event_uid FROM feedback_events
+     WHERE event_uid IN (${eligibleEvents.map(() => '?').join(',')})`,
+    eligibleEvents.map((event) => event.id),
+  )
+  const existingIds = new Set(existingRows.map((row) => `${row.event_uid}`))
+  const loopIds = [...new Set(eligibleEvents.map((event) => event.loopId).filter(Boolean))]
+  const [deletedRows] = loopIds.length
+    ? await conn.query(
+        `SELECT DISTINCT loop_uid FROM feedback_events
+         WHERE value = 'training-deleted' AND loop_uid IN (${loopIds.map(() => '?').join(',')})`,
+        loopIds,
       )
-      if (deletedRows.length) continue
+    : [[]]
+  const deletedLoops = new Set(deletedRows.map((row) => `${row.loop_uid}`))
+  const latestDeletionByLoop = new Map()
+  for (const event of eligibleEvents) {
+    if (event.loopId && event.meta?.deleted === true && !existingIds.has(event.id)) {
+      latestDeletionByLoop.set(event.loopId, event)
     }
-    if (deletesLoop) await conn.execute('DELETE FROM feedback_events WHERE loop_uid = ?', [event.loopId])
-    const [result] = await conn.execute(
-      `INSERT INTO feedback_events
-        (event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE event_uid = VALUES(event_uid)`,
-      [
+  }
+  const pendingDeletionLoops = [...latestDeletionByLoop.keys()]
+  if (pendingDeletionLoops.length) {
+    // 中文注释：墓碑批量清除远端原文，并阻止离线设备稍后把已删除闭环重新同步回来。
+    await conn.query(
+      `DELETE FROM feedback_events WHERE loop_uid IN (${pendingDeletionLoops.map(() => '?').join(',')})`,
+      pendingDeletionLoops,
+    )
+  }
+  const eventsToInsert = eligibleEvents.filter((event) => {
+    if (existingIds.has(event.id)) return false
+    if (event.loopId && event.meta?.deleted === true) {
+      return latestDeletionByLoop.get(event.loopId)?.id === event.id
+    }
+    return !event.loopId || (!deletedLoops.has(event.loopId) && !latestDeletionByLoop.has(event.loopId))
+  })
+  if (!eventsToInsert.length) return 0
+  await conn.query(
+    `INSERT INTO feedback_events
+      (event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at)
+     VALUES ${eventsToInsert.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}
+     ON DUPLICATE KEY UPDATE event_uid = VALUES(event_uid)`,
+    eventsToInsert.flatMap((event) => [
         event.id,
         event.context,
         event.phase,
@@ -256,11 +298,9 @@ async function appendFeedbackEvents(conn, events, clearedAt) {
         event.note ?? null,
         JSON.stringify(event.meta ?? {}),
         databaseDateTime(event.createdAt),
-      ],
-    )
-    if (Number(result.affectedRows ?? 0) > 0) savedCount += 1
-  }
-  return savedCount
+      ]),
+  )
+  return eventsToInsert.length
 }
 
 export function createFeedbackRepository(ctx) {
@@ -321,8 +361,8 @@ export function createFeedbackRepository(ctx) {
       })
     },
 
-    async load_feedback_state() {
-      return withConfiguredConn(loadFeedbackState)
+    async load_feedback_state(payload) {
+      return withConfiguredConn((conn) => loadFeedbackState(conn, payload))
     },
 
     async save_feedback_settings(payload) {

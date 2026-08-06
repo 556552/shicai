@@ -1420,6 +1420,7 @@ function App() {
     resources: APP_DATA_CHANGE_RESOURCES,
   })
   useEffect(() => {
+    if (!mysqlSettingsOpen) return
     const timer = window.setTimeout(() => {
       loadOpsStatusFromBrowser<ServerOpsStatus>()
         .then(async (status) => {
@@ -1435,9 +1436,9 @@ function App() {
         .catch(() => undefined)
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [data?.status.ok, opsBackend])
+  }, [data?.status.ok, mysqlSettingsOpen, opsBackend])
   useServerChangeRefresh({
-    enabled: accessUnlocked && Boolean(data?.status.ok),
+    enabled: mysqlSettingsOpen && accessUnlocked && Boolean(data?.status.ok),
     fallbackMs: 0,
     onRefresh: () => Promise.all([
       loadOpsStatusFromBrowser<ServerOpsStatus>().then(setOpsStatus),
@@ -2044,11 +2045,12 @@ function App() {
   }, [data?.memory.dueReviews, data?.memory.upcomingReviews])
   const statusOk = data?.status.ok ?? false
   const statusMessage = data?.status.message ?? '正在读取配置'
+  const smartViewGroupKey = data?.groups.map((group) => group.id).join(',') ?? ''
   const activeGenerationFeedbackLoop = activeGenerationFeedbackLoopId
     ? feedback.loops.find((loop) => loop.id === activeGenerationFeedbackLoopId)
     : undefined
   useEffect(() => {
-    if (!browserMode || !statusOk) return
+    if (!browserMode || !mysqlSettingsOpen || !statusOk) return
     let cancelled = false
     openCapabilitiesBackend.loadOpenCapabilities()
       .then((result) => {
@@ -2060,7 +2062,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [browserMode, openCapabilitiesBackend, statusOk])
+  }, [browserMode, mysqlSettingsOpen, openCapabilitiesBackend, statusOk])
   useEffect(() => {
     if (!statusOk) return
     let cancelled = false
@@ -2074,8 +2076,9 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [data?.groups, smartViewBackend, statusOk])
+  }, [smartViewBackend, smartViewGroupKey, statusOk])
   const templateCenter = useConfigTemplateCenter({
+    active: mysqlSettingsOpen,
     activeGroupDisplayConfig,
     backend: configTemplateBackend,
     currentRandomConfig: () => ({
@@ -2176,7 +2179,8 @@ function App() {
     () => importSessionOcrQuality(importReportSession?.items ?? []),
     [importReportSession],
   )
-  const refreshImportSessions = useCallback(async (options: { silent?: boolean } = {}) => {
+  const importSessionItemsNeeded = importTasksSheetOpen || Boolean(importReportSession)
+  const refreshImportSessions = useCallback(async (options: { includeItems?: boolean; silent?: boolean } = {}) => {
     if (!statusOk) return
     const failures = importSessionFailureRef.current
     if (
@@ -2190,6 +2194,7 @@ function App() {
       const sessions = await importBackend.listImportSessions(
         importTaskSearch.trim() ? 100 : 30,
         importTaskSearch,
+        options.includeItems ?? importSessionItemsNeeded,
       )
       importSessionFailureRef.current = { count: 0, lastAt: 0 }
       // 中文注释：轮询结果与现有列表摘要一致时复用旧引用，触发 React bailout 避免整树重渲染。
@@ -2202,7 +2207,7 @@ function App() {
       }
       if (!options.silent || failures.count === 0) setNotice(errorMessage(error))
     }
-  }, [importBackend, importTaskSearch, statusOk])
+  }, [importBackend, importSessionItemsNeeded, importTaskSearch, statusOk])
   async function rollbackImportSession(session: ImportTaskSession) {
     await runAction(async () => {
       const result = await importBackend.rollbackImportSession(session.id)
@@ -2317,9 +2322,12 @@ function App() {
       return () => window.clearTimeout(timer)
     }
     const delay = importSessionPollingNeeded ? 0 : 800
-    const timer = window.setTimeout(() => void refreshImportSessions({ silent: true }), delay)
+    const timer = window.setTimeout(() => void refreshImportSessions({
+      includeItems: importSessionItemsNeeded,
+      silent: true,
+    }), delay)
     return () => window.clearTimeout(timer)
-  }, [importSessionPollingNeeded, refreshImportSessions, statusOk])
+  }, [importSessionItemsNeeded, importSessionPollingNeeded, refreshImportSessions, statusOk])
   useServerChangeRefresh({
     debounceMs: 80,
     enabled: statusOk && importSessionPollingNeeded,
