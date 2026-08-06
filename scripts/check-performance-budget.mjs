@@ -98,8 +98,9 @@ await writeFile(path.join(distRoot, 'bundle-report.json'), `${JSON.stringify({
   distFileCount: distReport.length,
   assetTotalBytes,
   pdfJsAssetBytes,
-  gate: gateResources.map(({ content: _content, ...resource }) => resource),
-  authenticatedApplication: applicationResources.map(({ content: _content, ...resource }) => resource),
+  gate: gateResources.map(({ assetPath, bytes, gzipBytes }) => ({ assetPath, bytes, gzipBytes })),
+  authenticatedApplication: applicationResources
+    .map(({ assetPath, bytes, gzipBytes }) => ({ assetPath, bytes, gzipBytes })),
   assets: assetReport,
 }, null, 2)}\n`)
 function resourceTotals(resources) {

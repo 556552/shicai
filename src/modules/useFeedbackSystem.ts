@@ -55,12 +55,15 @@ type FeedbackSyncMetadata = {
 function readFeedbackSyncMetadata(): FeedbackSyncMetadata {
   if (typeof window === 'undefined') return { cursor: 0, initialized: false, pendingIds: [] }
   try {
-    const value = JSON.parse(window.localStorage.getItem(FEEDBACK_SYNC_STORAGE_KEY) ?? '{}')
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(FEEDBACK_SYNC_STORAGE_KEY) ?? '{}')
+    const value = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : {}
     return {
       cursor: Math.max(0, Number(value.cursor) || 0),
       initialized: value.initialized === true,
       pendingIds: Array.isArray(value.pendingIds)
-        ? value.pendingIds.map((entry: unknown) => `${entry}`).slice(-FEEDBACK_EVENT_LIMIT)
+        ? value.pendingIds.map((entry) => String(entry)).slice(-FEEDBACK_EVENT_LIMIT)
         : [],
     }
   } catch {
@@ -86,14 +89,18 @@ export function useFeedbackSystem() {
   const [summaryNow, setSummaryNow] = useState(() => new Date())
   const [remoteReady, setRemoteReady] = useState(false)
   const lastSystemNoticeRef = useRef({ message: '', recordedAt: 0 })
-  const syncMetadataRef = useRef(readFeedbackSyncMetadata())
-  const syncedEventIdsRef = useRef(new Set(
-    syncMetadataRef.current.initialized
+  const [initialSync] = useState(() => {
+    const metadata = readFeedbackSyncMetadata()
+    return { metadata, syncedEventIds: new Set(
+      metadata.initialized
       ? state.events
         .map((event) => event.id)
-        .filter((id) => !syncMetadataRef.current.pendingIds.includes(id))
+        .filter((id) => !metadata.pendingIds.includes(id))
       : [],
-  ))
+    ) }
+  })
+  const syncMetadataRef = useRef(initialSync.metadata)
+  const syncedEventIdsRef = useRef(initialSync.syncedEventIds)
   const syncedSettingsRef = useRef('')
 
   useEffect(() => {
