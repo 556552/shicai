@@ -89,7 +89,7 @@ import { refreshReleaseCenterIfDue } from './runtime/release-center.mjs'
 import { createChangeEventBroker, requestChangeClientId } from './runtime/change-events.mjs'
 import { enqueueOpenWebhook, runWebhookDeliveryOnce } from './runtime/webhook-delivery.mjs'
 import { applyMemoryNotificationAction } from './runtime/memory-notifications.mjs'
-import { invalidateMemoryDataCache } from './runtime/memory-helpers.mjs'
+import { invalidateMemoryDataCache, migrateLegacyMemoryPlans } from './runtime/memory-helpers.mjs'
 import { recordProductAnalyticsCommand } from './runtime/product-analytics.mjs'
 import {
   invalidationResponse,
@@ -450,6 +450,7 @@ if (resetGeneratedAccess) {
 }
 runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging)
 runBackgroundTask('import-repair', repairMissingImportMaterialAssetsOnce)
+runBackgroundTask('memory-plan-migration', () => withConfiguredConn(migrateLegacyMemoryPlans))
 async function runImportQueueCycle() {
   const changed = await runImportQueueOnce(notifyingCommands)
   if (changed) changeEvents.publish({ command: 'import_queue', resources: ['imports'] })
