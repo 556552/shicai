@@ -1,7 +1,6 @@
 import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import AccessGate from './AccessGate'
-import { NativeButton } from './ui/NativeButton'
 
 const isDesktopRuntime = '__TAURI_INTERNALS__' in window
 const runtimeEnvironment = import.meta.env as unknown as Record<string, unknown>
@@ -15,7 +14,11 @@ const appBuildId = runtimeString('VITE_APP_BUILD_ID')
 const basePath = runtimeString('BASE_URL', '/')
 const offlineSnapshotLimit = runtimeString('VITE_OFFLINE_SNAPSHOT_LIMIT', '120')
 const performanceRelease = runtimeString('VITE_APP_RELEASE').trim()
-const performanceReportUrl = runtimeString('VITE_PERFORMANCE_REPORT_URL').trim()
+// 中文注释：Web 形态默认向同源端点低比例上报真实体验；桌面自定义协议没有同源 HTTP 端点，保持显式配置。
+const performanceReportUrl = runtimeString(
+  'VITE_PERFORMANCE_REPORT_URL',
+  isDesktopRuntime ? '' : './api/performance_metrics',
+).trim()
 const performanceSampleRate = runtimeEnvironment.VITE_PERFORMANCE_SAMPLE_RATE
 const developmentMode = runtimeEnvironment.DEV === true
 
@@ -76,9 +79,9 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
           <span>
             当前操作没有继续渲染成功，请刷新页面后重试。若问题重复出现，请带上最近操作路径排查。
           </span>
-          <NativeButton className="app-error-button" type="button" onClick={() => window.location.reload()}>
+          <button className="app-error-button" type="button" onClick={() => window.location.reload()}>
             刷新页面
-          </NativeButton>
+          </button>
         </section>
       </main>
     )

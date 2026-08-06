@@ -1179,6 +1179,7 @@ function validateListImportSessions(payload) {
   const source = plainObject(payload)
   return {
     ...source,
+    includeItems: booleanValue(source.includeItems, '包含导入项预览', true),
     limit: boundedInteger(source.limit, '导入任务数量', 1, 200, 80),
     searchTerm: limitedSearchText(source.searchTerm, '导入任务搜索'),
   }

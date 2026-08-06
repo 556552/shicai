@@ -711,10 +711,11 @@ async function syncMemoryCardsForHistory(conn, historyId, cardDrafts, settingsOr
 
 async function atomizeLegacyMemoryPlans(conn) {
   const [legacyPlans] = await conn.query(
-    `SELECT id, history_id
-     FROM memory_plans
-     WHERE card_id IS NULL
-     ORDER BY id ASC
+    `SELECT p.id, p.history_id
+     FROM memory_plans p
+     INNER JOIN generation_history h ON h.id = p.history_id AND h.deleted_at IS NULL
+     WHERE p.card_id IS NULL
+     ORDER BY p.id ASC
      LIMIT ${MEMORY_BACKFILL_BATCH_SIZE}`,
   )
   for (const legacy of legacyPlans) {
@@ -833,7 +834,6 @@ async function loadMemoryData(conn, settings) {
 }
 
 async function loadMemoryDataUncached(conn, settings) {
-  await atomizeLegacyMemoryPlans(conn)
   const limit = normalizeDailyReviewLimit(settings.memoryMaxDailyReviews)
   const notifyTime = normalizeNotifyTime(settings.memoryNotifyTime)
   const pause = memoryPauseSql(settings)
@@ -1062,6 +1062,7 @@ export {
   invalidateMemoryDataCache,
   loadMemoryCardCandidates,
   loadMemoryData,
+  atomizeLegacyMemoryPlans as migrateLegacyMemoryPlans,
   mapMemoryReview,
   memoryIntervalLabel,
   memoryCardCandidatesFromHistory,

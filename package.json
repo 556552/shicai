@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run check:version && npm run check:commands && npm run check:structure && npm run check:backend-parity && npm run check:brand && npm run check:ui-system && npm run check:visual-acceptance && tsc -b && vite build && npm run check:document-import-artifact && npm run check:lazy-chunks && npm run check:performance",
+    "build": "npm run check:version && npm run check:commands && npm run check:secrets && npm run check:structure && npm run check:backend-parity && npm run check:brand && npm run check:ui-system && npm run check:visual-acceptance && tsc -b && vite build && npm run check:document-import-artifact && npm run check:lazy-chunks && npm run check:performance",
     "lint": "eslint --cache --cache-location node_modules/.cache/eslint src tests server shared scripts *.config.ts",
     "test": "vitest run --dir src && node --test server/runtime/*.test.mjs",
     "test:display": "vitest run src/displayEngine.test.ts src/displayRegression.test.ts src/CodeBlock.test.tsx src/MarkdownDisplay.test.tsx",
@@ -41,6 +41,7 @@
     "prepare:desktop-sidecar": "node scripts/prepare-desktop-sidecar.mjs",
     "generate:commands": "node scripts/generate-command-types.mjs",
     "check:commands": "node scripts/generate-command-types.mjs --check",
+    "check:secrets": "node scripts/check-tracked-secrets.mjs",
     "generate:apple-contract": "node scripts/generate-apple-command-contract.mjs && node scripts/generate-apple-calendar-facts.mjs",
     "generate:apple-assets": "node scripts/generate-apple-assets.mjs",
     "check:apple-assets": "node scripts/generate-apple-assets.mjs --check",

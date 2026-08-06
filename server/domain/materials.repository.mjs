@@ -5,6 +5,7 @@ import {
 } from '../runtime/idempotency.mjs'
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
+import { invalidateMaterialCustomFieldIndex } from '../runtime/custom-field-index.mjs'
 import {
   mergeMaterialFieldSchemas,
   normalizeCustomFieldValues,
@@ -241,6 +242,7 @@ export function createMaterialsRepository(ctx) {
       'UPDATE material_groups SET field_schema_json = ? WHERE id = ?',
       [JSON.stringify(targetSchema), targetGroupId],
     )
+    await invalidateMaterialCustomFieldIndex(conn, targetGroupId)
     return targetSchema
   }
 
@@ -378,7 +380,8 @@ export function createMaterialsRepository(ctx) {
           await conn.execute(
             `UPDATE material_items
              SET item_type = ?, title = ?, value = ?, tags_json = ?, enabled = ?, weight = ?,
-                 content_hash = ?, note = ?, favorite = ?, pinned = ?, source_meta_json = ?, custom_fields_json = ?
+                 content_hash = ?, note = ?, favorite = ?, pinned = ?, source_meta_json = ?, custom_fields_json = ?,
+                 revision = revision + 1
              WHERE id = ? AND deleted_at IS NULL`,
             [
               `${snapshot.itemType ?? 'text'}`.slice(0, 20),
@@ -1013,6 +1016,7 @@ export function createMaterialsRepository(ctx) {
             'UPDATE material_groups SET field_schema_json = ? WHERE id = ?',
             [JSON.stringify(fieldSchema), id],
           )
+          await invalidateMaterialCustomFieldIndex(conn, id)
           await writeOperationJournal(conn, {
             action: 'save_group_field_schema',
             targetType: 'material_group',

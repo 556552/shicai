@@ -150,14 +150,14 @@ describe('failed import recovery regression', () => {
     expect(removed).toBe(false)
   })
 
-  it('keeps the import item preview limit literal for MySQL prepared statements', async () => {
+  it('loads all import item previews in one bounded window query', async () => {
     const captured: Array<{ sql: string; params: unknown[] }> = []
     const connection = {
-      query() {
-        return Promise.resolve([[{ id: 7, total_count: 0 }]])
-      },
-      execute(sql: string, params: unknown[]) {
+      query(sql: string, params: unknown[] = []) {
         captured.push({ sql, params })
+        if (sql.includes('FROM import_sessions')) {
+          return Promise.resolve([[{ id: 7, total_count: 0 }, { id: 8, total_count: 0 }]])
+        }
         return Promise.resolve([[]])
       },
     }
@@ -173,12 +173,12 @@ describe('failed import recovery regression', () => {
 
     await repository.list_import_sessions({ limit: 30, searchTerm: '' })
 
-    expect(captured).toHaveLength(1)
-    const previewQuery = captured[0]
+    expect(captured).toHaveLength(2)
+    const previewQuery = captured[1]
     if (!previewQuery) throw new Error('missing import session preview query')
-    expect(previewQuery.sql).not.toMatch(/\bLIMIT\s+\?/)
-    expect(previewQuery.sql).toMatch(/\bLIMIT\s+\d+\s*$/)
-    expect(previewQuery.params).toEqual([7])
+    expect(previewQuery.sql).toMatch(/ROW_NUMBER\(\) OVER/)
+    expect(previewQuery.sql).toMatch(/preview_rank <= \d+/)
+    expect(previewQuery.params).toEqual([7, 8])
   })
 
   it('refuses to enqueue image imports whose staging file disappeared', async () => {

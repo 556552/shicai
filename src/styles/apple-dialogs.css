@@ -1592,10 +1592,13 @@
 
 .material-library-dialog .complex-draft-row {
   grid-template-columns: auto minmax(0, 1fr) auto;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 58px;
 }
 
 .material-library-dialog .complex-draft-row.expanded {
   align-items: start;
+  content-visibility: visible;
 }
 
 .material-library-dialog .complex-draft-summary,

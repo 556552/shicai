@@ -5,6 +5,7 @@ import { deletedAtSelect, pagedResult, uniquePositiveIds } from './material-help
 
 const DEFAULT_HISTORY_PAGE_SIZE = 100
 const MAX_HISTORY_PAGE_SIZE = 300
+const HISTORY_ASSET_INSERT_BATCH_SIZE = 500
 function normalizeHistoryQuery(payload = {}) {
   const groupFilter = `${payload.groupFilter ?? 'all'}`.trim() || 'all'
   const selectedGroupId = payload.selectedGroupId === null || payload.selectedGroupId === undefined
@@ -334,17 +335,32 @@ async function createHistoryMediaSnapshot(conn, historyId, resultItemIds, result
     uniqueIds,
   )
   const assetsByItem = new Map()
-  for (const row of assetRows) {
-    const itemId = Number(row.item_id)
-    const [insert] = await conn.execute(
-      `INSERT INTO generation_history_assets
-        (history_id, source_item_id, file_name, file_path, mime_type, file_size,
-         thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      historyAssetInsertValues(historyId, itemId, row),
-    )
+  if (assetRows.length) {
+    // 中文注释：历史快照资产一次批量落库，再按历史 ID 回读主键，避免图文结果按图片数放大数据库 RTT。
+    for (let offset = 0; offset < assetRows.length; offset += HISTORY_ASSET_INSERT_BATCH_SIZE) {
+      await conn.query(
+        `INSERT INTO generation_history_assets
+          (history_id, source_item_id, file_name, file_path, mime_type, file_size,
+           thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+         VALUES ?`,
+        [assetRows.slice(offset, offset + HISTORY_ASSET_INSERT_BATCH_SIZE)
+          .map((row) => historyAssetInsertValues(historyId, Number(row.item_id), row))],
+      )
+    }
+  }
+  const [insertedAssetRows] = assetRows.length
+    ? await conn.execute(
+        `SELECT id, source_item_id
+         FROM generation_history_assets
+         WHERE history_id = ?
+         ORDER BY source_item_id ASC, sort_order ASC, id ASC`,
+        [historyId],
+      )
+    : [[]]
+  for (const row of insertedAssetRows) {
+    const itemId = Number(row.source_item_id)
     const current = assetsByItem.get(itemId) ?? []
-    current.push(Number(insert.insertId))
+    current.push(Number(row.id))
     assetsByItem.set(itemId, current)
   }
 

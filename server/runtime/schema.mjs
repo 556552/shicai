@@ -2158,6 +2158,43 @@ async function upgradeFeedbackTrainingSystem(conn) {
   }
 }
 
+// 中文注释：自定义字段保持产品级动态 Schema，同时把搜索与可检索值投影到通用类型化索引，
+// 避免每次搜索、筛选、排序和分组都重复扫描并解析 material_items 的大字段。
+async function createMaterialCustomFieldIndexSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_custom_field_index_state (
+      material_id BIGINT UNSIGNED NOT NULL,
+      group_id BIGINT UNSIGNED NOT NULL,
+      material_revision BIGINT UNSIGNED NOT NULL,
+      search_text LONGTEXT NOT NULL,
+      indexed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (material_id),
+      KEY idx_custom_field_index_state_group (group_id, material_id),
+      CONSTRAINT fk_custom_field_index_state_material
+        FOREIGN KEY (material_id)
+        REFERENCES material_items(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_custom_field_index (
+      material_id BIGINT UNSIGNED NOT NULL,
+      group_id BIGINT UNSIGNED NOT NULL,
+      field_id VARCHAR(80) NOT NULL,
+      ordinal INT UNSIGNED NOT NULL DEFAULT 0,
+      normalized_text VARCHAR(1000) NOT NULL,
+      value_number DOUBLE NULL,
+      PRIMARY KEY (material_id, field_id, ordinal),
+      KEY idx_custom_field_text (group_id, field_id, normalized_text(191), material_id),
+      KEY idx_custom_field_number (group_id, field_id, value_number, material_id),
+      CONSTRAINT fk_custom_field_index_material
+        FOREIGN KEY (material_id)
+        REFERENCES material_items(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 // 中文注释：SQL 表是关系事实源；图投影队列只承接可丢弃、可重建的 Neo4j 加速数据。
 async function createMaterialRelationGraphSchema(conn) {
   await conn.query(`
@@ -2659,6 +2696,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v49-20260802-r1',
     implementationHash: '5bc306b6d191958a6bf10c011c345ee4bdb28e9a7cc7048be2847b94cf58aa7c',
     up: upgradeFeedbackTrainingSystem,
+  },
+  {
+    version: 50,
+    name: 'material_custom_field_query_index',
+    fingerprint: 'schema-v50-20260806-r1',
+    implementationHash: '53e7032c8aff40f3226f786848db9ade241b462cedb8760974b7299e76c6fd18',
+    up: createMaterialCustomFieldIndexSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

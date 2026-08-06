@@ -93,6 +93,7 @@ type SceneTemplateBackend = {
 }
 
 type UseConfigTemplateCenterParams = {
+  active: boolean
   activeGroupDisplayConfig: MaterialGroupDisplayConfig | null
   backend: ConfigTemplateBackend
   currentRandomConfig: () => Record<string, unknown>
@@ -152,6 +153,7 @@ function templateNumberList(value: unknown) {
 
 // 中文注释：模板中心编排从 App 拆出，避免 App 继续增加状态和副作用预算。
 export function useConfigTemplateCenter({
+  active,
   activeGroupDisplayConfig,
   backend,
   currentRandomConfig,
@@ -186,18 +188,19 @@ export function useConfigTemplateCenter({
   }, [backend, setNotice, statusOk])
 
   useEffect(() => {
+    if (!active) return
     const refreshTimer = window.setTimeout(() => {
       void refresh()
     })
     return () => window.clearTimeout(refreshTimer)
-  }, [refresh])
+  }, [active, refresh])
 
   useEffect(() => {
-    if (!statusOk) return
+    if (!active || !statusOk) return
     return subscribeServerChanges(['config-templates'], () => {
       void refresh()
     })
-  }, [refresh, statusOk])
+  }, [active, refresh, statusOk])
 
   function applyRandomConfig(config: Record<string, unknown>, additionalGroupId?: number) {
     const knownGroupIds = new Set(groups.map((group) => group.id))

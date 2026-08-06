@@ -172,29 +172,47 @@ export function createImportsRepository(ctx) {
         )
         const sessions = sessionRows.map(importSessionFromRow)
         if (!sessions.length) return []
+        if (payload.includeItems === false) {
+          return sessions.map((session) => ({
+            ...session,
+            items: [],
+            itemsPartial: session.totalCount > 0,
+            itemPreviewCount: 0,
+          }))
+        }
         const ids = sessions.map((session) => session.id)
         const itemsBySession = new Map()
-        for (const sessionId of ids) {
-          // MySQL rejects mysql2's numeric LIMIT marker with ER_WRONG_ARGUMENTS.
-          const [itemRows] = await conn.execute(
-            `SELECT
-               *,
-               DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-               DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
-             FROM import_items
-             WHERE session_id = ?
-             ORDER BY
-               CASE
-                 WHEN status = 'failed' THEN 0
-                 WHEN status IN ('draft', 'rendered', 'compressed', 'uploaded') THEN 1
-                 ELSE 2
-               END,
-               sort_order ASC,
-               id ASC
-             LIMIT ${IMPORT_SESSION_LIST_ITEM_LIMIT}`,
-            [sessionId],
-          )
-          itemsBySession.set(sessionId, itemRows.map(importItemFromRow))
+        // 中文注释：窗口函数一次取回所有任务的前 N 条预览，避免任务列表产生 1+N 次数据库往返。
+        const [itemRows] = await conn.query(
+          `SELECT *
+           FROM (
+             SELECT
+               ii.*,
+               DATE_FORMAT(ii.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+               DATE_FORMAT(ii.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
+               ROW_NUMBER() OVER (
+                 PARTITION BY ii.session_id
+                 ORDER BY
+                   CASE
+                     WHEN ii.status = 'failed' THEN 0
+                     WHEN ii.status IN ('draft', 'rendered', 'compressed', 'uploaded') THEN 1
+                     ELSE 2
+                   END,
+                   ii.sort_order ASC,
+                   ii.id ASC
+               ) AS preview_rank
+             FROM import_items ii
+             WHERE ii.session_id IN (${ids.map(() => '?').join(',')})
+           ) ranked_items
+           WHERE preview_rank <= ${IMPORT_SESSION_LIST_ITEM_LIMIT}
+           ORDER BY session_id ASC, preview_rank ASC`,
+          ids,
+        )
+        for (const row of itemRows) {
+          const sessionId = Number(row.session_id)
+          const items = itemsBySession.get(sessionId) ?? []
+          items.push(importItemFromRow(row))
+          itemsBySession.set(sessionId, items)
         }
         return sessions.map((session) => ({
           ...session,

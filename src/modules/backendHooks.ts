@@ -439,8 +439,8 @@ export function useImportBackend() {
       callBackend<ImportTaskSession>('create_import_session', payload),
     enqueueImportSession: (sessionId: number, priority?: number) =>
       callBackend<ImportTaskSession>('enqueue_import_session', { sessionId, priority }),
-    listImportSessions: (limit: number, searchTerm: string) =>
-      callBackend<ImportTaskSession[]>('list_import_sessions', { limit, searchTerm }),
+    listImportSessions: (limit: number, searchTerm: string, includeItems = true) =>
+      callBackend<ImportTaskSession[]>('list_import_sessions', { includeItems, limit, searchTerm }),
     loadImportSessionDetail: (id: number) =>
       callBackend<ImportTaskSession>('load_import_session_detail', { id }),
     pauseImportSession: (sessionId: number) =>
@@ -704,6 +704,9 @@ export function useLearningBackend() {
 
 export type RemoteFeedbackState = FeedbackState & {
   clearedAt: string | null
+  cursor: number
+  hasMore: boolean
+  reset: boolean
   settingsConfigured: boolean
 }
 
@@ -713,8 +716,8 @@ export function useFeedbackBackend() {
       callBackend<{ savedCount: number }>('append_feedback_events', { events }),
     clearEvents: () =>
       callBackend<{ clearedAt: string; deletedCount: number }>('clear_feedback_events'),
-    loadState: () =>
-      callBackend<RemoteFeedbackState>('load_feedback_state'),
+    loadState: (afterId = 0) =>
+      callBackend<RemoteFeedbackState>('load_feedback_state', { afterId }),
     saveSettings: (settings: FeedbackSettings) =>
       callBackend<{ settings: FeedbackSettings }>('save_feedback_settings', { settings }),
   }), [])

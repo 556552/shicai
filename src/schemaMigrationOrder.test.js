@@ -54,6 +54,8 @@ describe('schema migration order', () => {
       { version: 46, name: 'material_relation_graph', fingerprint: 'schema-v46-20260730-r1' },
       { version: 47, name: 'governance_retention_indexes', fingerprint: 'schema-v47-20260801-r1' },
       { version: 48, name: 'sqlite_full_text_search', fingerprint: 'schema-v48-20260801-r1' },
+      { version: 49, name: 'feedback_training_intelligence', fingerprint: 'schema-v49-20260802-r1' },
+      { version: 50, name: 'material_custom_field_query_index', fingerprint: 'schema-v50-20260806-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -104,6 +106,8 @@ describe('schema migration order', () => {
       '2ed95dc1eea4842bb68f459a7af3d47cd4104a4f88510c402e0865de912f01f0',
       'cca95c8a6a27106bd0d63d2d084a0bad76da6d6dc188cf42d647a097a99a8d81',
       'b843c9d3cbae58e5971062f0f1db81543b15e0938ae4dbe7d287ed480d9606a9',
+      '5bc306b6d191958a6bf10c011c345ee4bdb28e9a7cc7048be2847b94cf58aa7c',
+      '53e7032c8aff40f3226f786848db9ade241b462cedb8760974b7299e76c6fd18',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

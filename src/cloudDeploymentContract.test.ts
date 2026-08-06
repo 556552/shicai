@@ -85,8 +85,8 @@ describe('cloud deployment contract', () => {
     expect(caddyfile).toContain('Strict-Transport-Security "{$HSTS_HEADER:max-age=31536000}"')
   })
 
-  it('keeps privacy-safe performance reporting opt-in and release-aware', () => {
-    expect(composeFile).toContain('VITE_PERFORMANCE_REPORT_URL: ${VITE_PERFORMANCE_REPORT_URL:-}')
+  it('keeps privacy-safe performance reporting enabled for the same-origin endpoint and release-aware', () => {
+    expect(composeFile).toContain('VITE_PERFORMANCE_REPORT_URL: ${VITE_PERFORMANCE_REPORT_URL:-./api/performance_metrics}')
     expect(composeFile).toContain('VITE_PERFORMANCE_SAMPLE_RATE: ${VITE_PERFORMANCE_SAMPLE_RATE:-0.1}')
     expect(dockerfile).toContain('ENV VITE_APP_RELEASE=${APP_RELEASE_SHA}')
   })

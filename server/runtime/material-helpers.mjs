@@ -2,16 +2,14 @@ import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.m
 import { pageLimit, pageOffset, safeNumber } from '../utils/numbers.mjs'
 import { assetStoredPaths, removeMaterialFiles, saveMaterialAsset } from '../media/assets.mjs'
 import {
-  compareMaterialCustomFields,
   customFieldGroupLabel,
-  matchesCustomFieldFilters,
   normalizeCustomFieldFilters,
   normalizeMaterialFieldSchema,
 } from '../../shared/customFields.mjs'
+import { customFieldIndexQuery, syncMaterialCustomFieldIndex } from './custom-field-index.mjs'
 
 const DEFAULT_MATERIAL_PAGE_SIZE = 200
 const MAX_MATERIAL_PAGE_SIZE = 500
-const CUSTOM_FIELD_SCAN_BATCH_SIZE = 500
 function materialLikePattern(value) {
   return `%${value.replace(/[\\%_]/g, (part) => `\\${part}`)}%`
 }
@@ -238,7 +236,7 @@ function materialOrderBy(sortMode) {
   return `${prefix}i.updated_at DESC, i.id DESC`
 }
 
-function materialWhereClause(filters = {}) {
+function materialWhereClause(filters = {}, options = {}) {
   const query = normalizeMaterialQuery(filters)
   const conditions = [
     'i.deleted_at IS NULL',
@@ -293,23 +291,42 @@ function materialWhereClause(filters = {}) {
     const keyword = materialLikePattern(query.searchTerm)
     const tagKeyword = materialLikePattern(query.searchTerm.replace(/^#/, ''))
     const searchImportSessionId = materialImportSessionIdFromText(query.searchTerm)
-    conditions.push(`(
-      LOWER(i.value) LIKE ? ESCAPE '\\\\'
-      OR LOWER(COALESCE(i.title, '')) LIKE ? ESCAPE '\\\\'
-      OR LOWER(i.item_type) LIKE ? ESCAPE '\\\\'
-      OR LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
-      OR LOWER(COALESCE(i.custom_fields_json, '')) LIKE ? ESCAPE '\\\\'
-      OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\\\'
-      ${searchImportSessionId ? 'OR i.import_session_id = ?' : ''}
-      OR EXISTS (
-        SELECT 1
-        FROM item_tags it
-        INNER JOIN tags t ON t.id = it.tag_id
-        WHERE it.target_type = 'material' AND it.item_id = i.id AND t.name LIKE ? ESCAPE '\\\\'
-      )
-    )`)
-    params.push(keyword, keyword, keyword, keyword, keyword, keyword, tagKeyword)
-    if (searchImportSessionId) params.splice(params.length - 1, 0, searchImportSessionId)
+    if (options.indexedSearch) {
+      conditions.push(`(
+        EXISTS (
+          SELECT 1 FROM material_custom_field_index_state search_index
+          WHERE search_index.material_id = i.id AND search_index.search_text LIKE ? ESCAPE '\\\\'
+        )
+        ${searchImportSessionId ? 'OR i.import_session_id = ?' : ''}
+        OR EXISTS (
+          SELECT 1
+          FROM item_tags it
+          INNER JOIN tags t ON t.id = it.tag_id
+          WHERE it.target_type = 'material' AND it.item_id = i.id AND t.name LIKE ? ESCAPE '\\\\'
+        )
+      )`)
+      params.push(keyword)
+      if (searchImportSessionId) params.push(searchImportSessionId)
+      params.push(tagKeyword)
+    } else {
+      conditions.push(`(
+        LOWER(i.value) LIKE ? ESCAPE '\\\\'
+        OR LOWER(COALESCE(i.title, '')) LIKE ? ESCAPE '\\\\'
+        OR LOWER(i.item_type) LIKE ? ESCAPE '\\\\'
+        OR LOWER(COALESCE(i.source_meta_json, '')) LIKE ? ESCAPE '\\\\'
+        OR LOWER(COALESCE(i.custom_fields_json, '')) LIKE ? ESCAPE '\\\\'
+        OR CAST(COALESCE(i.import_session_id, 0) AS CHAR) LIKE ? ESCAPE '\\\\'
+        ${searchImportSessionId ? 'OR i.import_session_id = ?' : ''}
+        OR EXISTS (
+          SELECT 1
+          FROM item_tags it
+          INNER JOIN tags t ON t.id = it.tag_id
+          WHERE it.target_type = 'material' AND it.item_id = i.id AND t.name LIKE ? ESCAPE '\\\\'
+        )
+      )`)
+      params.push(keyword, keyword, keyword, keyword, keyword, keyword, tagKeyword)
+      if (searchImportSessionId) params.splice(params.length - 1, 0, searchImportSessionId)
+    }
   }
 
   return {
@@ -326,7 +343,9 @@ function materialWhereClause(filters = {}) {
 }
 
 async function loadMaterialPage(conn, filters = {}) {
-  const where = materialWhereClause(filters)
+  const normalizedQuery = normalizeMaterialQuery(filters)
+  if (normalizedQuery.searchTerm) await syncMaterialCustomFieldIndex(conn, normalizedQuery.groupId)
+  const where = materialWhereClause(filters, { indexedSearch: Boolean(normalizedQuery.searchTerm) })
   const limit = where.limit
   const offset = where.offset
   const hasCustomQuery = Boolean(
@@ -345,43 +364,24 @@ async function loadMaterialPage(conn, filters = {}) {
       : where.customFieldGroupBy
         ? { fieldId: where.customFieldGroupBy, direction: 'asc' }
         : null
-    const pageEnd = offset + limit
-    const retained = []
-    const pageIds = []
-    let matchedCount = 0
-    let scanOffset = 0
-    while (true) {
-      const [scanRows] = await conn.query(
-        `SELECT i.id, i.custom_fields_json
-         FROM material_items i
-         ${where.sql}
-         ORDER BY ${materialOrderBy(where.sortMode)}
-         LIMIT ${CUSTOM_FIELD_SCAN_BATCH_SIZE} OFFSET ${scanOffset}`,
-        where.params,
-      )
-      const matches = scanRows
-        .map((row) => ({ id: Number(row.id), customFields: parseJsonObject(row.custom_fields_json) }))
-        .filter((item) => matchesCustomFieldFilters(item, fieldSchema, where.customFieldFilters))
-      if (customSort) {
-        matchedCount += matches.length
-        retained.push(...matches)
-        retained.sort((left, right) =>
-          compareMaterialCustomFields(left, right, fieldSchema, customSort) ||
-          Number(right.id) - Number(left.id),
-        )
-        if (retained.length > pageEnd) retained.length = pageEnd
-      } else {
-        for (const item of matches) {
-          if (matchedCount >= offset && pageIds.length < limit) pageIds.push(item.id)
-          matchedCount += 1
-        }
-      }
-      scanOffset += scanRows.length
-      if (scanRows.length < CUSTOM_FIELD_SCAN_BATCH_SIZE) break
-    }
-    const orderedIds = customSort
-      ? retained.slice(offset, pageEnd).map((item) => item.id)
-      : pageIds
+    if (!normalizedQuery.searchTerm) await syncMaterialCustomFieldIndex(conn, filters.groupId)
+    const indexedQuery = customFieldIndexQuery(fieldSchema, where.customFieldFilters, customSort)
+    const filterSuffix = indexedQuery.filterSql ? ` AND ${indexedQuery.filterSql}` : ''
+    const [countRows] = await conn.query(
+      `SELECT COUNT(*) AS count FROM material_items i ${where.sql}${filterSuffix}`,
+      [...where.params, ...indexedQuery.params],
+    )
+    const matchedCount = Number(countRows[0]?.count ?? 0)
+    const [idRows] = await conn.query(
+      `SELECT i.id
+       FROM material_items i
+       ${indexedQuery.sortJoin}
+       ${where.sql}${filterSuffix}
+       ORDER BY ${indexedQuery.sortOrder || materialOrderBy(where.sortMode)}
+       LIMIT ${limit} OFFSET ${offset}`,
+      [...indexedQuery.sortParams, ...where.params, ...indexedQuery.params],
+    )
+    const orderedIds = idRows.map((row) => Number(row.id))
     if (!orderedIds.length) return pagedResult([], matchedCount, limit, offset)
     const placeholders = orderedIds.map(() => '?').join(',')
     const [pageRows] = await conn.query(

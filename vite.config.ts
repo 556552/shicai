@@ -107,7 +107,16 @@ export default defineConfig({
         // HTTP/2 下并行请求无额外 RTT，首屏请求数预算同步 3→5（performance-budget.json）。
         codeSplitting: {
           groups: [
-            { name: 'react-vendor', test: /node_modules\/(react|react-dom|scheduler)\//, tags: ['$initial'] },
+            // Vite 预加载助手也归入已必需的 React 运行时，避免共享业务块反向成为登录壳依赖。
+            { name: 'react-vendor', test: /(?:node_modules\/(?:react|react-dom|scheduler)\/|vite\/preload-helper)/, tags: ['$initial'] },
+            // 中文注释：跨首屏和懒加载模块统一聚合 Lucide，避免共享图标被拆成数十个微型请求。
+            { name: 'icon-vendor', test: /node_modules\/lucide-react\// },
+            // 中文注释：这些模块均属于解锁后首屏依赖闭包，合并可减少 HTTP/2 调度与模块解析开销；
+            // 大型功能模块仍保持独立懒加载，不把 PDF、Markdown、设置中心等代码带回首屏。
+            {
+              name: 'app-shared',
+              test: /src\/(?:modules\/(?:a11yStatus|backgroundColorPipeline|backgrounds|codeBlockUtils|customFieldImport|feedbackSystem|feedbackTraining|generationSource|materialSectionRandomPreferences|moduleInspectors|quoteSpotlightPreferences|workspaceIdentity|workspaceRegistry)|(?:VirtualFixedList|customFields|documentImportPresets|imageViewerNavigation|resultTypes|userExperience))\.(?:ts|tsx)$/,
+            },
             { name: 'schemas', test: /shared\/commandSchemas/, tags: ['$initial'] },
             { name: 'initial-deps', tags: ['$initial'] },
           ],

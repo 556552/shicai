@@ -623,27 +623,46 @@ async function quoteGroupId(conn, quoteId) {
   return Number(rows[0].group_id)
 }
 
-async function connectedAppData(conn, dbConfig, requestedGroupId, options = {}) {
-  const settings = await loadSettings(conn)
-  const activeGroupId = await resolveActiveGroupId(conn, requestedGroupId, settings)
-  const categories = await loadMaterialCategories(conn)
-  const groups = await loadGroups(conn)
-  const materialPage = await loadMaterialPage(conn, {
-    ...(options.materialQuery ?? {}),
-    groupId: activeGroupId,
-    offset: options.materialQuery?.offset ?? 0,
+async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
+  const { settings, activeGroupId } = await withConfiguredConn(async (conn) => {
+    const loadedSettings = await loadSettings(conn)
+    return {
+      settings: loadedSettings,
+      activeGroupId: await resolveActiveGroupId(conn, requestedGroupId, loadedSettings),
+    }
   })
-  const historyPage = await loadHistoryPage(conn, {
-    groupFilter: 'current',
-    selectedGroupId: activeGroupId,
-    ...(options.historyQuery ?? {}),
-    offset: options.historyQuery?.offset ?? 0,
-  }).catch(() => ({ items: [], total: 0, limit: DEFAULT_HISTORY_PAGE_SIZE, offset: 0, hasMore: false }))
-  const presets = await loadPresets(conn)
-  const quoteGroups = await loadQuoteGroups(conn)
-  const quoteItemPage = await loadQuoteItems(conn)
-  const tagStats = await loadTagStats(conn)
-  const memory = await loadMemoryData(conn, settings).catch(() => EMPTY_MEMORY_DATA)
+  // 中文注释：这些聚合块彼此独立；MySQL 使用池内并行连接消除网络 RTT 串行放大，
+  // SQLite 的单连接池会保持原有串行语义，不改变桌面事务行为。
+  const [
+    categories,
+    groups,
+    materialPage,
+    historyPage,
+    presets,
+    quoteGroups,
+    quoteItemPage,
+    tagStats,
+    memory,
+  ] = await Promise.all([
+    withConfiguredConn(loadMaterialCategories),
+    withConfiguredConn(loadGroups),
+    withConfiguredConn((conn) => loadMaterialPage(conn, {
+      ...(options.materialQuery ?? {}),
+      groupId: activeGroupId,
+      offset: options.materialQuery?.offset ?? 0,
+    })),
+    withConfiguredConn((conn) => loadHistoryPage(conn, {
+      groupFilter: 'current',
+      selectedGroupId: activeGroupId,
+      ...(options.historyQuery ?? {}),
+      offset: options.historyQuery?.offset ?? 0,
+    })).catch(() => ({ items: [], total: 0, limit: DEFAULT_HISTORY_PAGE_SIZE, offset: 0, hasMore: false })),
+    withConfiguredConn(loadPresets),
+    withConfiguredConn(loadQuoteGroups),
+    withConfiguredConn(loadQuoteItems),
+    withConfiguredConn(loadTagStats),
+    withConfiguredConn((conn) => loadMemoryData(conn, settings)).catch(() => EMPTY_MEMORY_DATA),
+  ])
 
   return {
     dbConfig,
@@ -682,7 +701,7 @@ async function appData(requestedGroupId, options = {}) {
   if (invalidationResponseRequested()) return undefined
   const dbConfig = await readPublicDbConfig()
   try {
-    return await withConfiguredConn((conn) => connectedAppData(conn, dbConfig, requestedGroupId, options))
+    return await connectedAppData(dbConfig, requestedGroupId, options)
   } catch (error) {
     return {
       dbConfig,

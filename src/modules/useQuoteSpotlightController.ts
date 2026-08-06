@@ -49,6 +49,10 @@ export function useQuoteSpotlightController({
   setSelectedGroupId,
 }: QuoteSpotlightControllerOptions) {
   const recentQuoteIdsRef = useRef<number[]>([])
+  const automaticSelectionRef = useRef<{
+    key: string
+    promise: Promise<{ fixedMissing: boolean; quote: QuoteItem | null }>
+  } | null>(null)
 
   const cacheQuote = useCallback((quote: QuoteItem) => {
     void loadQuoteSpotlightSelection().then(({ cache }) => {
@@ -79,14 +83,29 @@ export function useQuoteSpotlightController({
     }
 
     let cancelled = false
-    void loadQuoteSpotlightSelection().then(({ resolve }) => resolve({
-      enabledItems: enabledQuoteItems,
-      fixedQuoteId: preference.fixedQuoteId,
-      groupId: selectedGroupId,
-      mode: preference.mode,
-      pickQuote,
-      recentIds: recentQuoteIdsRef.current,
-    })).then(({ fixedMissing, quote }) => {
+    const selectionKey = JSON.stringify([
+      selectedGroupId,
+      preference.mode,
+      preference.fixedQuoteId,
+      preference.mode === 'daily' ? new Date().toLocaleDateString('en-CA') : '',
+      recentQuoteIdsRef.current,
+      enabledQuoteItems.map((item) => item.id),
+    ])
+    // React 严格模式会重放 Effect；相同选择上下文复用同一请求，避免重复抽取并保持结果一致。
+    if (automaticSelectionRef.current?.key !== selectionKey) {
+      automaticSelectionRef.current = {
+        key: selectionKey,
+        promise: loadQuoteSpotlightSelection().then(({ resolve }) => resolve({
+          enabledItems: enabledQuoteItems,
+          fixedQuoteId: preference.fixedQuoteId,
+          groupId: selectedGroupId,
+          mode: preference.mode,
+          pickQuote,
+          recentIds: recentQuoteIdsRef.current,
+        })),
+      }
+    }
+    void automaticSelectionRef.current.promise.then(({ fixedMissing, quote }) => {
       if (quote) cacheQuote(quote)
       if (fixedMissing) updatePreference({ fixedQuoteId: null, mode: 'daily' })
       if (!cancelled) setCurrentQuoteId(quote?.id ?? null)
@@ -125,6 +144,7 @@ export function useQuoteSpotlightController({
 
   function selectGroup(groupId: number | null) {
     recentQuoteIdsRef.current = []
+    automaticSelectionRef.current = null
     setPreference((current) => {
       return { ...current, selectedGroupId: groupId, updatedAt: new Date().toISOString() }
     })

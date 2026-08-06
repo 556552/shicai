@@ -95,6 +95,7 @@ test('moving items applies the source-group predicate before field remapping', a
     execute: async (sql) => {
       if (sql.includes('SELECT field_schema_json')) return [[{ field_schema_json: '{"fields":[]}' }], []]
       if (sql.includes('UPDATE material_groups SET field_schema_json')) return [{ affectedRows: 1 }, []]
+      if (sql.includes('DELETE FROM material_custom_field_index_state')) return [{ affectedRows: 0 }, []]
       throw new Error(`unexpected execute: ${sql}`)
     },
     query: async (sql, params) => {
