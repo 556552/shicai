@@ -17,3 +17,7 @@ export function runUiAction(action: () => unknown) {
     reportUiActionError(error)
   }
 }
+
+export function uiAction<Arguments extends unknown[]>(action: (...arguments_: Arguments) => unknown) {
+  return (...arguments_: Arguments) => runUiAction(() => action(...arguments_))
+}

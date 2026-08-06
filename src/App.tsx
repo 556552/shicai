@@ -86,7 +86,7 @@ import {
   NativeTextField,
   Workspace
 } from './ui/native'
-import { runUiAction } from './ui/asyncAction'
+import { uiAction } from './ui/asyncAction'
 import { useDialogA11y } from './modules/dialogA11y'
 import { LIBRARY_NOT_READY_NOTICE, LIBRARY_READY } from './modules/readinessCopy'
 import { useLibraryBootstrap } from './modules/useLibraryBootstrap'
@@ -118,7 +118,7 @@ import { WorkspaceTopbar } from './modules/workspaceTopbar'
 import { ComplexMaterialEditorDialog } from './modules/complexMaterialEditorDialog'
 import { ResultActions, ResultDraftEditor } from './modules/resultActions'
 import { clipboardImageFiles, pasteBulkMaterial, pasteRichTextAtSelection } from './modules/materialRichPaste'
-import type { SensoryFeedbackKind } from './modules/sensoryFeedback'
+import { performSensoryFeedback } from './modules/sensoryFeedback'
 import { DISPLAY_PRESETS, displayCopyText, displayModeLabel, normalizeDisplayConfig, type DisplayItem, type MaterialGroupDisplayConfig, type ResultDisplayMode } from './displayEngine'
 import { type ImageViewerState, type PreviewImage, type ResultDensity, type ResultPayloadMeta, resultDensityLabel } from './resultTypes'
 import {
@@ -419,10 +419,6 @@ function TextResultPreview(props: ComponentProps<(typeof import('./resultView'))
   return <Suspense fallback={null}><LazyTextResultPreview {...props} /></Suspense>
 }
 
-function performSensoryFeedback(kind: SensoryFeedbackKind) {
-  void import('./modules/sensoryFeedback').then((module) => module.performSensoryFeedback(kind))
-}
-
 const loadSharedDialogs = () => import('./modules/dialogs')
 const MobileWorkspaceNavigation = lazy(async () => ({ default: (await import('./modules/MobileWorkspaceNavigation')).MobileWorkspaceNavigation }))
 const ConfirmDialog = lazy(async () => ({ default: (await loadSharedDialogs()).ConfirmDialog }))
@@ -483,10 +479,6 @@ const SystemSettingsDialog = lazy(async () => {
   const module = await loadSystemSettingsDialog()
   return { default: module.SystemSettingsDialog }
 })
-
-function uiAction<Arguments extends unknown[]>(action: (...arguments_: Arguments) => unknown) {
-  return (...arguments_: Arguments) => runUiAction(() => action(...arguments_))
-}
 
 function randomQuotaSeedValue(rule: RandomQuotaRule) {
   return rule.scope === 'custom' ? JSON.stringify(rule.value) : String(rule.value)
