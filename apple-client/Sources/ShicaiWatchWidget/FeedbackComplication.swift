@@ -1,3 +1,4 @@
+import AppIntents
 import ShicaiFeedbackWatchCore
 import SwiftUI
 import WidgetKit
@@ -29,20 +30,43 @@ struct FeedbackComplicationView: View {
     var body: some View {
         switch family {
         case .accessoryCircular:
-            ZStack {
-                AccessoryWidgetBackground()
-                VStack(spacing: 0) {
-                    Image(systemName: entry.projection.primaryPrompt == nil ? "waveform.path.ecg" : "checkmark.circle")
-                    Text("\(entry.projection.pendingCount)").font(.caption2.bold()).monospacedDigit()
+            if entry.projection.primaryPrompt == nil {
+                Button(intent: CaptureCurrentFeedbackSignalIntent(signal: .deviation)) {
+                    circularContent
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("捕捉一个偏差信号")
+            } else {
+                circularContent
             }
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 2) {
-                Label("反馈", systemImage: "scope").font(.headline)
-                Text(entry.projection.primaryPrompt?.title ?? "捕捉一个信号").font(.caption).lineLimit(2)
+            if entry.projection.primaryPrompt == nil {
+                Button(intent: CaptureCurrentFeedbackSignalIntent(signal: .deviation)) {
+                    rectangularContent
+                }
+                .buttonStyle(.plain)
+            } else {
+                rectangularContent
             }
         default:
-            Text("反馈 \(entry.projection.pendingCount)")
+            Text(entry.projection.dueCount > 0 ? "待验证 \(entry.projection.dueCount)" : "捕捉反馈")
+        }
+    }
+
+    private var circularContent: some View {
+        ZStack {
+            AccessoryWidgetBackground()
+            VStack(spacing: 0) {
+                Image(systemName: entry.projection.primaryPrompt == nil ? "waveform.path.ecg" : "checkmark.circle")
+                Text("\(entry.projection.dueCount)").font(.caption2.bold()).monospacedDigit()
+            }
+        }
+    }
+
+    private var rectangularContent: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label("反馈", systemImage: "scope").font(.headline)
+            Text(entry.projection.primaryPrompt?.title ?? "一键捕捉偏差").font(.caption).lineLimit(2)
         }
     }
 }

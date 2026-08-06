@@ -1,5 +1,7 @@
+import ShicaiFeedbackWatchCore
 import SwiftUI
 import UserNotifications
+import WidgetKit
 
 @main
 struct ShicaiWatchApp: App {
@@ -26,6 +28,9 @@ private final class WatchFeedbackNotificationDelegate: NSObject, UNUserNotificat
         let category = UNNotificationCategory(
             identifier: "shicai.feedback-verification-actions",
             actions: [
+                UNNotificationAction(identifier: "verify-feedback-effective", title: "有效"),
+                UNNotificationAction(identifier: "verify-feedback-partial", title: "部分有效"),
+                UNNotificationAction(identifier: "verify-feedback-ineffective", title: "无效"),
                 UNNotificationAction(identifier: "open-feedback", title: "打开验证", options: [.foreground]),
                 UNNotificationAction(identifier: "snooze-feedback", title: "稍后提醒"),
             ],
@@ -48,6 +53,29 @@ private final class WatchFeedbackNotificationDelegate: NSObject, UNUserNotificat
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
+        let values = [
+            "verify-feedback-effective": "effective",
+            "verify-feedback-partial": "partial",
+            "verify-feedback-ineffective": "ineffective",
+        ]
+        if let value = values[response.actionIdentifier],
+           let loopID = response.notification.request.content.userInfo["loopId"] as? String {
+            let context = FeedbackWatchContext(
+                rawValue: response.notification.request.content.userInfo["context"] as? String ?? ""
+            ) ?? .work
+            let action = FeedbackWatchAction(
+                id: "watch-notification-\(loopID)-\(value)",
+                kind: .verification,
+                loopID: loopID,
+                context: context,
+                value: value
+            )
+            _ = FeedbackWatchStorage.tryEnqueue(action)
+            WidgetCenter.shared.reloadAllTimelines()
+            NotificationCenter.default.post(name: .shicaiWatchFeedbackActionQueued, object: nil)
+            completionHandler()
+            return
+        }
         guard response.actionIdentifier == "snooze-feedback" else {
             completionHandler()
             return

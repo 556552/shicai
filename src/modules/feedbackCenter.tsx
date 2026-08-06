@@ -101,6 +101,11 @@ export type FeedbackCenterProps = {
     note: string,
     durationMinutes?: number,
   ) => void
+  onRateTrainingExperience: (
+    target: 'coach' | 'reminder',
+    value: 'helpful' | 'partial' | 'unhelpful',
+    reason?: string,
+  ) => void
   onReflect: (loopId: string, value: string, note?: string) => void
   onReviseTraining: (loopId: string, context: FeedbackTrainingContext, stage: FeedbackTrainingRevisionStage, note: string) => void
   onSetTrainingStrategy: (loopId: string, context: FeedbackTrainingContext, status: FeedbackTrainingStrategyStatus) => void
@@ -231,6 +236,7 @@ export function FeedbackCenter({
   onRecordTrainingAdjustment,
   onRecordTrainingCalibration,
   onRecordTrainingOutcome,
+  onRateTrainingExperience,
   onReflect,
   onReviseTraining,
   onSetTrainingStrategy,
@@ -403,7 +409,11 @@ export function FeedbackCenter({
     setReminderMessage(granted ? '训练提醒已开启' : '系统通知未授权或不可用')
   }
 
-  function followCoachAction(action: 'continue' | 'start' | 'transfer' | 'verify', recordId?: string) {
+  function followCoachAction(action: 'continue' | 'settings' | 'start' | 'transfer' | 'verify', recordId?: string) {
+    if (action === 'settings') {
+      setView('settings')
+      return
+    }
     if (action === 'verify') {
       setView('review')
       return
@@ -614,7 +624,7 @@ export function FeedbackCenter({
                     <div className="feedback-history-events">
                       <span><i>1</i><span><small>捕捉信号</small><strong>{privateAwareText(selectedRecord.signalEvent, selectedRecord.signal, '旧记录未单独保存信号')}</strong></span></span>
                       <span><i>2</i><span><small>行动前预测 · 信心 {selectedRecord.confidence}%</small><strong>{privateAwareText(selectedRecord.predictionEvent, selectedRecord.prediction, '等待记录行动前预测')}</strong></span></span>
-                      <span><i>3</i><span><small>真实证据 · {trainingResultLabel(selectedRecord)}{selectedRecord.durationMinutes === undefined ? '' : ` · ${selectedRecord.durationMinutes} 分钟`}</small><strong>{privateAwareText(selectedRecord.resultEvent, selectedRecord.result, '等待记录真实结果')}</strong></span></span>
+                      <span><i>3</i><span><small>{selectedRecord.outcomeMarkerEvent && !selectedRecord.resultEvent ? 'Apple Watch 结果标记 · 待补充证据' : '真实证据'} · {trainingResultLabel(selectedRecord)}{selectedRecord.durationMinutes === undefined ? '' : ` · ${selectedRecord.durationMinutes} 分钟`}</small><strong>{privateAwareText(selectedRecord.resultEvent, selectedRecord.result, selectedRecord.outcomeMarkerEvent ? '手表只完成了结果标记，请补充一句可观察事实' : '等待记录真实结果')}</strong></span></span>
                       <span><i>4</i><span><small>校准发现</small><strong>{privateAwareText(selectedRecord.calibrationEvent, selectedRecord.calibration, '等待比较预测与真实结果')}</strong></span></span>
                       <span><i>5</i><span><small>迁移调整</small><strong>{privateAwareText(selectedRecord.adjustmentEvent, selectedRecord.adjustment, '等待写下一个可控制的调整')}</strong></span></span>
                       <span data-complete={Boolean(selectedRecord.verificationEvent)}><i>6</i><span><small>延迟验证{selectedRecord.followUpAt ? ` · ${formatFeedbackTime(selectedRecord.followUpAt)}` : ''}</small><strong>{selectedRecord.verificationEvent ? `${FEEDBACK_TRAINING_VERIFICATION_LABELS[selectedRecord.verificationValue ?? 'skipped']} · ${privateAwareText(selectedRecord.verificationEvent, selectedRecord.verification, '已完成验证')}` : '等待回到真实行动中验证'}</strong></span></span>
@@ -665,7 +675,7 @@ export function FeedbackCenter({
               <div className="feedback-coach-insights">
                 {settings.coachEnabled ? visibleCoachInsights.map((insight) => (
                   <article key={insight.id}>
-                    <header><span><strong>{insight.title}</strong><small>证据置信度 {Math.round(insight.confidence * 100)}%</small></span><NativeButton className="native-action-button" type="button" onClick={() => followCoachAction(insight.action, insight.evidence[0]?.id)}>{insight.action === 'verify' ? '去验证' : insight.action === 'transfer' ? '打开策略库' : insight.action === 'continue' ? '继续训练' : '开始练习'}</NativeButton></header>
+                    <header><span><strong>{insight.title}</strong><small>证据置信度 {Math.round(insight.confidence * 100)}%</small></span><NativeButton className="native-action-button" type="button" onClick={() => followCoachAction(insight.action, insight.evidence[0]?.id)}>{insight.action === 'verify' ? '去验证' : insight.action === 'transfer' ? '打开策略库' : insight.action === 'settings' ? '调整设置' : insight.action === 'continue' ? '继续训练' : '开始练习'}</NativeButton></header>
                     <p>{insight.observation}</p>
                     <blockquote>{insight.prompt}</blockquote>
                     {insight.evidence.length ? <details><summary>查看引用的 {insight.evidence.length} 条证据</summary><div>{insight.evidence.map((evidence) => <NativeButton className="feedback-coach-evidence" key={evidence.id} type="button" onClick={() => { setSelectedRecordId(evidence.id); setView('history') }}><span><strong>{evidence.label}</strong><small>{evidence.value}</small></span><ArrowRight size={14} /></NativeButton>)}</div></details> : <small>当前样本不足，先把这条建议当作起点而不是结论。</small>}
@@ -733,7 +743,7 @@ export function FeedbackCenter({
               <span><small>策略迁移率</small><strong>{Math.round(growth.transferRate * 100)}%</strong></span>
             </section>
             <section className="feedback-capability-grid">
-              {capabilities.map((capability) => <article key={capability.id}><span><strong>{capability.label}</strong><small>{capability.sampleCount ? `${capability.sampleCount} 次证据` : '等待数据'}</small></span><strong>{Math.round(capability.value * 100)}%</strong><NativeProgressBar aria-label={`${capability.label} ${Math.round(capability.value * 100)}%`} value={capability.value} /><p>{capability.detail}</p></article>)}
+              {capabilities.map((capability) => <article key={capability.id}><span><strong>{capability.label}</strong><small>{capability.reliable ? `${capability.sampleCount} 次证据` : `样本不足 ${capability.sampleCount}/${capability.minimumSampleCount}`}</small></span><strong>{capability.reliable ? `${Math.round(capability.value * 100)}%` : '—'}</strong><NativeProgressBar aria-label={capability.reliable ? `${capability.label} ${Math.round(capability.value * 100)}%` : `${capability.label}样本不足`} value={capability.reliable ? capability.value : 0} /><p>{capability.detail}</p></article>)}
             </section>
             <section className="feedback-calibration-trend">
               <header><span><TrendingUp size={18} /><span><strong>12 周判断校准</strong><small>只显示有预测与真实结果对照的周；空白代表样本不足</small></span></span></header>
@@ -758,6 +768,13 @@ export function FeedbackCenter({
                 {reminderMessage ? <small className="feedback-settings-message">{reminderMessage}</small> : null}
                 <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.sensitiveMode} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ sensitiveMode: event.target.checked })} /><span>今后的敏感训练：仅保存结构，不保存正文</span></label>
                 <label><span>反馈保留时间</span><NativeMenu value={settings.retentionDays} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ retentionDays: Number(event.target.value) })}><option value={0}>长期保留（推荐）</option><option value={30}>30 天</option><option value={90}>90 天</option><option value={180}>180 天</option><option value={365}>1 年</option><option value={1095}>3 年</option></NativeMenu></label>
+              </div>
+            </section>
+            <section className="feedback-center-section">
+              <header><span><MessageCircleQuestion size={18} /><strong>训练系统也接受反馈</strong></span><small>你的评价会成为可追踪事件，用于降低打扰与改进提示方式</small></header>
+              <div className="feedback-check-in-grid">
+                <article className="feedback-check-in-card"><span className="feedback-check-in-title"><CalendarClock size={18} /><span><strong>最近的验证提醒</strong><small>时机是否适合你？</small></span></span><div className="feedback-option-row" role="group" aria-label="评价验证提醒"><NativeButton className="feedback-option" type="button" onClick={() => onRateTrainingExperience('reminder', 'helpful', 'on-time')}>时机正好</NativeButton><NativeButton className="feedback-option" type="button" onClick={() => onRateTrainingExperience('reminder', 'unhelpful', 'too-early')}>太早</NativeButton><NativeButton className="feedback-option" type="button" onClick={() => onRateTrainingExperience('reminder', 'unhelpful', 'too-late')}>太晚</NativeButton></div></article>
+                <article className="feedback-check-in-card"><span className="feedback-check-in-title"><Sparkles size={18} /><span><strong>最近的教练建议</strong><small>是否帮助你采取下一步？</small></span></span><div className="feedback-option-row" role="group" aria-label="评价教练建议"><NativeButton className="feedback-option" type="button" onClick={() => onRateTrainingExperience('coach', 'helpful', 'actionable')}>有帮助</NativeButton><NativeButton className="feedback-option" type="button" onClick={() => onRateTrainingExperience('coach', 'partial', 'too-complex')}>太复杂</NativeButton><NativeButton className="feedback-option" type="button" onClick={() => onRateTrainingExperience('coach', 'unhelpful', 'not-relevant')}>没帮助</NativeButton></div></article>
               </div>
             </section>
             <section className="feedback-capability-explanation"><ShieldCheck size={20} /><span><strong>你拥有并控制全部训练数据</strong><p>单条删除会跨设备清除原文并阻止离线数据复活；导出包含版本与关联关系，但不包含已删除记录。教练观察只引用可追溯证据，不进行人格判断。</p></span></section>

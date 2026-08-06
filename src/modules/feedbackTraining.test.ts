@@ -107,6 +107,26 @@ describe('feedback training records', () => {
     expect(isFeedbackTrainingDue(record, new Date('2026-08-02T08:45:00.000Z'))).toBe(true)
   })
 
+  it('keeps a Watch outcome marker at the evidence step until a full result is recorded', () => {
+    const events = [
+      trainingEvent('prediction', 'prediction', 'intent', 'predicted', {
+        meta: { confidence: 70, goal: '结果标记', training: true, trainingStage: 'prediction' },
+        note: '预计部分完成',
+      }),
+      trainingEvent('marker', 'result_marker', 'outcome', 'partial', {
+        createdAt: '2026-08-01T08:30:00.000Z',
+        meta: { quickMarker: true, training: true, trainingStage: 'result_marker', watch: true },
+      }),
+    ]
+    const record = feedbackTrainingRecords(events)[0]
+    expect(record.outcome).toBe('partial')
+    expect(record.outcomeMarkerEvent?.id).toBe('marker')
+    expect(record.resultEvent).toBeUndefined()
+    expect(record.status).toBe('recording')
+    expect(feedbackTrainingNextStage(record)).toBe(2)
+    expect(feedbackTrainingCapabilities(events).find((item) => item.id === 'calibration')?.sampleCount).toBe(0)
+  })
+
   it('derives capability evidence and verified adjustment effectiveness without a total score', () => {
     const events = [
       trainingEvent('prediction', 'prediction', 'intent', 'predicted', {
@@ -130,6 +150,7 @@ describe('feedback training records', () => {
     expect(summary).toMatchObject({ effectiveRate: 1, pendingCount: 0, verifiedCount: 1 })
     expect(capabilities.map((item) => item.id)).toEqual(['calibration', 'result', 'adjustment', 'verification'])
     expect(capabilities.every((item) => item.sampleCount === 1)).toBe(true)
+    expect(capabilities.every((item) => item.reliable === false)).toBe(true)
     expect(capabilities.find((item) => item.id === 'verification')?.value).toBe(1)
   })
 

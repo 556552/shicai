@@ -10,6 +10,13 @@ const DEFAULT_FEEDBACK_SETTINGS = Object.freeze({
   sensitiveMode: false,
   trainingReminders: false,
 })
+const FEEDBACK_WATCH_TOKEN_TTL_MS = Math.max(
+  5 * 60 * 1000,
+  Math.min(7 * 24 * 60 * 60 * 1000, Number(process.env.FEEDBACK_WATCH_TOKEN_TTL_MS) || 12 * 60 * 60 * 1000),
+)
+const FEEDBACK_WATCH_OUTCOMES = new Set(['achieved', 'missed', 'partial'])
+const FEEDBACK_WATCH_SIGNALS = new Set(['blocked', 'deviation', 'opportunity', 'surprise'])
+const FEEDBACK_WATCH_VERIFICATIONS = new Set(['effective', 'ineffective', 'partial'])
 
 function parseJsonObject(value) {
   try {
@@ -88,8 +95,176 @@ async function loadFeedbackState(conn) {
   }
 }
 
+function feedbackTrainingRecords(events) {
+  const grouped = new Map()
+  for (const event of events) {
+    if (!event.loopId || event.meta?.training !== true) continue
+    const current = grouped.get(event.loopId) ?? []
+    current.push(event)
+    grouped.set(event.loopId, current)
+  }
+  return new Map([...grouped.entries()].map(([id, rawEvents]) => {
+    const events = [...rawEvents].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+    const stage = (name) => [...events].reverse().find((event) => event.meta?.trainingStage === name)
+    const predictions = events.filter((event) => event.meta?.trainingStage === 'prediction')
+    const signal = stage('signal')
+    const prediction = stage('prediction')
+    const firstPrediction = predictions[0]
+    const context = firstPrediction?.context ?? signal?.context ?? 'work'
+    return [id, {
+      adjustment: stage('adjustment'),
+      context,
+      events,
+      id,
+      outcomeMarker: stage('result_marker'),
+      prediction,
+      result: stage('result'),
+      signal,
+      title: prediction?.meta?.goal || firstPrediction?.meta?.goal || signal?.meta?.goal || '待续接的反馈信号',
+      verification: stage('verification'),
+    }]
+  }))
+}
+
+function watchProjection(state, now = new Date()) {
+  const records = [...feedbackTrainingRecords(state.events).values()]
+  const sensitiveMode = Boolean(state.settings.sensitiveMode)
+  const pendingVerification = records.flatMap((record) => {
+    const dueAt = record.adjustment?.meta?.followUpAt
+    if (!record.adjustment || record.verification || !Number.isFinite(Date.parse(dueAt ?? ''))) return []
+    return [{ record, dueAt, due: Date.parse(dueAt) <= now.getTime() }]
+  }).sort((left, right) => Date.parse(left.dueAt) - Date.parse(right.dueAt))
+  const verificationPrompts = pendingVerification.filter((item) => item.due).map(({ record, dueAt }) => ({
+    id: record.id,
+    kind: 'verification',
+    context: record.context,
+    title: sensitiveMode ? '私密训练' : `${record.title}`.slice(0, 80),
+    detail: sensitiveMode ? '一个调整等待验证' : `${record.adjustment.note ?? ''}`.slice(0, 180),
+    dueAt,
+  }))
+  const outcomePrompts = records.filter((record) =>
+    record.prediction && !record.outcomeMarker && !record.result).sort((left, right) =>
+    Date.parse(left.prediction.createdAt) - Date.parse(right.prediction.createdAt)).map((record) => ({
+    id: record.id,
+    kind: 'outcome',
+    context: record.context,
+    title: sensitiveMode ? '私密训练' : `${record.title}`.slice(0, 80),
+    detail: sensitiveMode ? '标记真实结果' : `${record.prediction.note ?? ''}`.slice(0, 180),
+  }))
+  const prompts = [...verificationPrompts, ...outcomePrompts].slice(0, 6)
+  return {
+    prompts,
+    dueCount: verificationPrompts.length,
+    upcomingCount: pendingVerification.filter((item) => !item.due).length,
+    pendingCount: verificationPrompts.length + outcomePrompts.length,
+    sensitiveMode,
+    updatedAt: now.toISOString(),
+  }
+}
+
+function watchEvent(action, state) {
+  const records = feedbackTrainingRecords(state.events)
+  const record = records.get(action.loopId)
+  const privateMode = Boolean(state.settings.sensitiveMode)
+  const base = {
+    context: action.context,
+    createdAt: action.occurredAt,
+    id: action.id,
+    loopId: action.loopId,
+    source: 'explicit',
+  }
+  if (action.kind === 'signal') {
+    if (!FEEDBACK_WATCH_SIGNALS.has(action.value)) return { message: '这条手表信号无法识别', terminal: true }
+    const labels = { blocked: '卡住了', deviation: '出现偏差', opportunity: '发现机会', surprise: '意外结果' }
+    return { event: {
+      ...base,
+      label: '反馈训练 · 捕捉信号',
+      meta: {
+        goal: privateMode ? '私密训练' : `手表捕捉 · ${labels[action.value]}`,
+        signalType: action.value,
+        training: true,
+        trainingStage: 'signal',
+        watch: true,
+      },
+      note: privateMode ? undefined : action.note ?? labels[action.value],
+      phase: 'intent',
+      value: 'captured',
+    } }
+  }
+  if (action.kind === 'outcome') {
+    if (!FEEDBACK_WATCH_OUTCOMES.has(action.value)) return { message: '这条结果标记无法识别', terminal: true }
+    if (!record?.prediction || record.result || record.outcomeMarker) {
+      return { message: '这条训练已在其他设备记录结果', terminal: true }
+    }
+    return { event: {
+      ...base,
+      context: record.context,
+      label: '反馈训练 · 手表结果标记',
+      meta: { quickMarker: true, training: true, trainingStage: 'result_marker', watch: true },
+      note: privateMode ? undefined : action.note,
+      phase: 'outcome',
+      value: action.value,
+    } }
+  }
+  if (!FEEDBACK_WATCH_VERIFICATIONS.has(action.value)) return { message: '这条验证结果无法识别', terminal: true }
+  if (!record?.adjustment || record.verification) {
+    return { message: '这条训练已在其他设备完成验证', terminal: true }
+  }
+  return { event: {
+    ...base,
+    context: record.context,
+    label: '反馈训练 · 延迟验证',
+    meta: { training: true, trainingStage: 'verification', watch: true },
+    note: privateMode ? undefined : action.note,
+    phase: 'reflection',
+    value: action.value,
+  } }
+}
+
+async function appendFeedbackEvents(conn, events, clearedAt) {
+  let savedCount = 0
+  for (const event of events) {
+    if (Number.isFinite(clearedAt) && Date.parse(event.createdAt) <= clearedAt) continue
+    const [existingRows] = await conn.execute(
+      'SELECT event_uid FROM feedback_events WHERE event_uid = ? LIMIT 1',
+      [event.id],
+    )
+    if (existingRows.length) continue
+    const deletesLoop = Boolean(event.loopId && event.meta?.deleted === true)
+    if (event.loopId && !deletesLoop) {
+      const [deletedRows] = await conn.execute(
+        "SELECT event_uid FROM feedback_events WHERE loop_uid = ? AND value = 'training-deleted' LIMIT 1",
+        [event.loopId],
+      )
+      if (deletedRows.length) continue
+    }
+    if (deletesLoop) await conn.execute('DELETE FROM feedback_events WHERE loop_uid = ?', [event.loopId])
+    const [result] = await conn.execute(
+      `INSERT INTO feedback_events
+        (event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE event_uid = VALUES(event_uid)`,
+      [
+        event.id,
+        event.context,
+        event.phase,
+        event.source,
+        event.loopId ?? null,
+        event.label,
+        event.value,
+        event.reason ?? null,
+        event.note ?? null,
+        JSON.stringify(event.meta ?? {}),
+        databaseDateTime(event.createdAt),
+      ],
+    )
+    if (Number(result.affectedRows ?? 0) > 0) savedCount += 1
+  }
+  return savedCount
+}
+
 export function createFeedbackRepository(ctx) {
-  const { withConfiguredConn } = ctx
+  const { issueAccessToken, withConfiguredConn } = ctx
 
   return {
     async append_feedback_events(payload) {
@@ -101,47 +276,7 @@ export function createFeedbackRepository(ctx) {
             'SELECT events_cleared_at FROM feedback_preferences WHERE id = 1 LIMIT 1',
           )
           const clearedAt = Date.parse(feedbackDateTime(preferenceRows[0]?.events_cleared_at) ?? '')
-          let savedCount = 0
-          for (const event of payload.events) {
-            if (Number.isFinite(clearedAt) && Date.parse(event.createdAt) <= clearedAt) continue
-            const [existingRows] = await conn.execute(
-              'SELECT event_uid FROM feedback_events WHERE event_uid = ? LIMIT 1',
-              [event.id],
-            )
-            if (existingRows.length) continue
-            const deletesLoop = Boolean(event.loopId && event.meta?.deleted === true)
-            if (event.loopId && !deletesLoop) {
-              const [deletedRows] = await conn.execute(
-                "SELECT event_uid FROM feedback_events WHERE loop_uid = ? AND value = 'training-deleted' LIMIT 1",
-                [event.loopId],
-              )
-              if (deletedRows.length) continue
-            }
-            if (deletesLoop) {
-              // 中文注释：墓碑先清除远端原文，并阻止离线设备稍后把已删除闭环重新同步回来。
-              await conn.execute('DELETE FROM feedback_events WHERE loop_uid = ?', [event.loopId])
-            }
-            const [result] = await conn.execute(
-              `INSERT INTO feedback_events
-                (event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON DUPLICATE KEY UPDATE event_uid = VALUES(event_uid)`,
-              [
-                event.id,
-                event.context,
-                event.phase,
-                event.source,
-                event.loopId ?? null,
-                event.label,
-                event.value,
-                event.reason ?? null,
-                event.note ?? null,
-                JSON.stringify(event.meta ?? {}),
-                databaseDateTime(event.createdAt),
-              ],
-            )
-            if (Number(result.affectedRows ?? 0) > 0) savedCount += 1
-          }
+          const savedCount = await appendFeedbackEvents(conn, payload.events, clearedAt)
           await conn.commit()
           return { savedCount }
         } catch (error) {
@@ -149,6 +284,20 @@ export function createFeedbackRepository(ctx) {
           throw error
         }
       })
+    },
+
+    async issue_feedback_watch_token(_payload, req) {
+      const token = issueAccessToken(req, {
+        allowedCommands: ['sync_feedback_watch_actions'],
+        replaceScope: true,
+        scope: 'feedback-watch',
+        ttlMs: FEEDBACK_WATCH_TOKEN_TTL_MS,
+        writable: true,
+      })
+      return {
+        token,
+        expiresAt: new Date(Date.now() + FEEDBACK_WATCH_TOKEN_TTL_MS).toISOString(),
+      }
     },
 
     async clear_feedback_events() {
@@ -214,6 +363,63 @@ export function createFeedbackRepository(ctx) {
           await conn.execute('DELETE FROM feedback_events WHERE created_at < ?', [cutoff])
         }
         return { settings }
+      })
+    },
+
+    async sync_feedback_watch_actions(payload) {
+      return withConfiguredConn(async (conn) => {
+        if (!payload.actions.length) {
+          const state = await loadFeedbackState(conn)
+          return {
+            acknowledgedActionIds: [],
+            terminalActionIds: [],
+            terminalErrors: [],
+            projection: watchProjection(state),
+            state,
+          }
+        }
+        await conn.beginTransaction()
+        try {
+          // 中文注释：同一批动作在一份状态快照上按时间顺序归并，避免逐条加载造成乱序和多次往返。
+          await conn.query('SELECT id FROM feedback_preferences WHERE id = 1 FOR UPDATE')
+          const state = await loadFeedbackState(conn)
+          const clearedAt = Date.parse(state.clearedAt ?? '')
+          const acknowledgedActionIds = []
+          const terminalErrors = []
+          const sortedActions = [...payload.actions].sort((left, right) =>
+            Date.parse(left.occurredAt) - Date.parse(right.occurredAt))
+          for (const action of sortedActions) {
+            if (state.events.some((event) => event.id === action.id)) {
+              acknowledgedActionIds.push(action.id)
+              continue
+            }
+            if (Number.isFinite(clearedAt) && Date.parse(action.occurredAt) <= clearedAt) {
+              terminalErrors.push({ id: action.id, message: '这条离线记录早于最近一次清空操作，已停止重试' })
+              continue
+            }
+            const converted = watchEvent(action, state)
+            if (!converted.event) {
+              terminalErrors.push({ id: action.id, message: converted.message })
+              continue
+            }
+            state.events.push(converted.event)
+            acknowledgedActionIds.push(action.id)
+          }
+          const events = state.events.filter((event) => acknowledgedActionIds.includes(event.id))
+          await appendFeedbackEvents(conn, events, clearedAt)
+          const updated = await loadFeedbackState(conn)
+          await conn.commit()
+          return {
+            acknowledgedActionIds,
+            terminalActionIds: terminalErrors.map((error) => error.id),
+            terminalErrors,
+            projection: watchProjection(updated),
+            state: updated,
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
       })
     },
   }

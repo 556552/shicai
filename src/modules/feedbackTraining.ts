@@ -4,7 +4,7 @@ export type FeedbackTrainingContext = 'learning' | 'life' | 'work'
 export type FeedbackTrainingOutcome = 'achieved' | 'missed' | 'partial'
 export type FeedbackTrainingVerification = 'effective' | 'ineffective' | 'partial' | 'skipped'
 export type FeedbackTrainingStatus = 'adjusting' | 'calibrating' | 'pending' | 'recording' | 'verified'
-export type FeedbackTrainingStage = 'adjustment' | 'calibration' | 'prediction' | 'result' | 'signal' | 'strategy' | 'verification'
+export type FeedbackTrainingStage = 'adjustment' | 'calibration' | 'prediction' | 'result' | 'result_marker' | 'signal' | 'strategy' | 'verification'
 export type FeedbackTrainingRevisionStage = 'adjustment' | 'calibration' | 'prediction' | 'result'
 export type FeedbackTrainingStrategyStatus = 'active' | 'archived'
 
@@ -31,6 +31,7 @@ export type FeedbackTrainingRecord = {
   followUpAt?: string
   id: string
   outcome?: FeedbackTrainingOutcome
+  outcomeMarkerEvent?: FeedbackEvent
   parentLoopId?: string
   prediction: string
   predictionEvent?: FeedbackEvent
@@ -60,6 +61,8 @@ export type FeedbackTrainingCapability = {
   detail: string
   id: 'adjustment' | 'calibration' | 'result' | 'verification'
   label: string
+  minimumSampleCount: number
+  reliable: boolean
   sampleCount: number
   value: number
 }
@@ -138,7 +141,10 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
     const anchorEvent = initialPredictionEvent ?? signalEvent ?? sorted[0]
     const resultEvents = stageEvents(sorted, 'result')
     const resultEvent = resultEvents.at(-1)
+    const outcomeMarkerEvent = latestStageEvent(sorted, 'result_marker')
+    const markerOutcome = outcomeMarkerEvent?.value
     const resultOutcomeEvent = [...resultEvents].reverse().find((event) => event.value in FEEDBACK_TRAINING_OUTCOME_LABELS)
+      ?? (markerOutcome && markerOutcome in FEEDBACK_TRAINING_OUTCOME_LABELS ? outcomeMarkerEvent : undefined)
     const calibrationEvent = latestStageEvent(sorted, 'calibration')
     const adjustmentEvents = stageEvents(sorted, 'adjustment')
     const adjustmentEvent = adjustmentEvents.at(-1)
@@ -178,6 +184,7 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       followUpAt: safeText(scheduledAdjustmentEvent?.meta?.followUpAt),
       id,
       outcome: outcome && outcome in FEEDBACK_TRAINING_OUTCOME_LABELS ? outcome : undefined,
+      outcomeMarkerEvent,
       parentLoopId: safeText(initialPredictionEvent?.meta?.parentLoopId),
       prediction: predictionEvent?.note ?? '',
       predictionEvent,
@@ -243,7 +250,7 @@ export function feedbackTrainingDailyCounts(events: readonly FeedbackEvent[], no
 
 export function feedbackTrainingCapabilities(events: readonly FeedbackEvent[]): FeedbackTrainingCapability[] {
   const records = feedbackTrainingRecords(events)
-  const withOutcome = records.filter((record) => record.outcome)
+  const withOutcome = records.filter((record) => record.outcome && record.resultEvent)
   const calibrationScores = withOutcome.map((record) => {
     const actual = record.outcome === 'achieved' ? 100 : record.outcome === 'partial' ? 50 : 0
     return Math.max(0, 100 - Math.abs(record.confidence - actual))
@@ -253,7 +260,7 @@ export function feedbackTrainingCapabilities(events: readonly FeedbackEvent[]): 
     : 0
   const adjusted = records.filter((record) => record.adjustmentEvent)
   const verified = records.filter((record) => record.verificationEvent)
-  return [
+  const capabilities: Array<Omit<FeedbackTrainingCapability, 'minimumSampleCount' | 'reliable'>> = [
     {
       detail: withOutcome.length ? '预测信心与真实结果的接近程度' : '完成一次预测与结果对照后开始计算',
       id: 'calibration',
@@ -283,6 +290,11 @@ export function feedbackTrainingCapabilities(events: readonly FeedbackEvent[]): 
       value: adjusted.length ? verified.length / adjusted.length : 0,
     },
   ]
+  return capabilities.map((capability) => ({
+    ...capability,
+    minimumSampleCount: 10,
+    reliable: capability.sampleCount >= 10,
+  }))
 }
 
 export function feedbackTrainingNextStage(record: FeedbackTrainingRecord) {

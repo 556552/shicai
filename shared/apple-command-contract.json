@@ -377,6 +377,11 @@
       "retryable": false
     },
     {
+      "name": "issue_feedback_watch_token",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "list_auto_tag_rules",
       "public": false,
       "retryable": true
@@ -878,6 +883,11 @@
     },
     {
       "name": "start_learning_session",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "sync_feedback_watch_actions",
       "public": false,
       "retryable": false
     },

@@ -4,6 +4,13 @@ import UserNotifications
 extension Notification.Name {
     static let shicaiOpenFeedback = Notification.Name("shicai.open-feedback")
     static let shicaiFeedbackDidChange = Notification.Name("shicai.feedback-did-change")
+    static let shicaiFeedbackVerificationAction = Notification.Name("shicai.feedback-verification-action")
+}
+
+struct FeedbackNotificationVerificationAction: Sendable {
+    let actionID: String
+    let loopID: String
+    let value: String
 }
 
 /// Schedules one truthful verification prompt; Apple Watch receives the same actionable category through iPhone forwarding.
@@ -21,6 +28,9 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
         UNNotificationCategory(
             identifier: categoryIdentifier,
             actions: [
+                UNNotificationAction(identifier: "verify-feedback-effective", title: "有效", options: []),
+                UNNotificationAction(identifier: "verify-feedback-partial", title: "部分有效", options: []),
+                UNNotificationAction(identifier: "verify-feedback-ineffective", title: "无效", options: []),
                 UNNotificationAction(identifier: "open-feedback", title: "打开验证", options: [.foreground]),
                 UNNotificationAction(identifier: "snooze-feedback", title: "今晚再问", options: []),
             ],
@@ -85,6 +95,23 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
             return
         }
         let loopID = response.notification.request.content.userInfo["loopId"] as? String
+        let verificationValues = [
+            "verify-feedback-effective": "effective",
+            "verify-feedback-partial": "partial",
+            "verify-feedback-ineffective": "ineffective",
+        ]
+        if let loopID, let value = verificationValues[response.actionIdentifier] {
+            NotificationCenter.default.post(
+                name: .shicaiFeedbackVerificationAction,
+                object: FeedbackNotificationVerificationAction(
+                    actionID: "iphone-notification-\(response.notification.request.identifier)-\(loopID)-\(value)",
+                    loopID: loopID,
+                    value: value
+                )
+            )
+            completionHandler()
+            return
+        }
         if response.actionIdentifier == "snooze-feedback" {
             let content = response.notification.request.content.mutableCopy() as? UNMutableNotificationContent
                 ?? UNMutableNotificationContent()
@@ -126,6 +153,7 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
         content.threadIdentifier = "feedback-verification"
         content.userInfo = [
             "kind": "feedback-verification",
+            "context": record.context.rawValue,
             "loopId": record.id,
             "quietHoursEnd": quietHoursEnd,
             "quietHoursStart": quietHoursStart,

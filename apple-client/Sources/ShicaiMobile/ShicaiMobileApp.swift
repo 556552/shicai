@@ -1,4 +1,5 @@
 import ShicaiAppleUI
+import ShicaiFeedbackWatchCore
 import SwiftUI
 
 @main
@@ -16,6 +17,15 @@ private struct ShicaiMobileWindow: View {
     var body: some View {
         workspace
             .environmentObject(store)
+            .onContinueUserActivity(FeedbackWatchHandoff.activityType) { activity in
+                store.openFeedback(loopID: activity.userInfo?[FeedbackWatchHandoff.loopIDKey] as? String)
+            }
+            .onOpenURL { url in
+                guard url.scheme == "shicai", url.host == "feedback" else { return }
+                let loopID = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first(where: { $0.name == "loopId" })?.value
+                store.openFeedback(loopID: loopID)
+            }
     }
 
     @ViewBuilder

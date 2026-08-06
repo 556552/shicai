@@ -16,7 +16,7 @@ function trainingEvent(
   options: Partial<FeedbackEvent> = {},
 ): FeedbackEvent {
   return {
-    context: 'work',
+    context: options.context ?? 'work',
     createdAt,
     id,
     label: `训练 ${stage}`,
@@ -42,7 +42,7 @@ describe('feedback training intelligence', () => {
       }),
       trainingEvent('source-verification', 'source', 'verification', '2026-07-02T09:10:00.000Z', { note: '返工减少', value: 'effective' }),
       trainingEvent('child-prediction', 'child', 'prediction', '2026-07-08T08:00:00.000Z', {
-        meta: { confidence: 80, goal: '迁移到会议准备', parentLoopId: 'source' }, note: '会议会更聚焦', phase: 'intent', value: 'predicted',
+        context: 'learning', meta: { confidence: 80, goal: '迁移到会议准备', parentLoopId: 'source' }, note: '会议会更聚焦', phase: 'intent', value: 'predicted',
       }),
       trainingEvent('child-result', 'child', 'result', '2026-07-08T10:00:00.000Z', { note: '讨论时间缩短', phase: 'outcome', value: 'achieved' }),
       trainingEvent('child-calibration', 'child', 'calibration', '2026-07-08T10:05:00.000Z', { note: '策略可迁移', phase: 'assessment' }),
@@ -90,5 +90,21 @@ describe('feedback training intelligence', () => {
     expect(insight.action).toBe('verify')
     expect(insight.evidence[0]).toMatchObject({ id: 'due', value: '先做最小步骤' })
     expect(insight.confidence).toBeGreaterThan(0)
+  })
+
+  it('uses feedback about the system to reduce reminder friction', () => {
+    const experiences: FeedbackEvent[] = ['too-early', 'too-late'].map((reason, index) => ({
+      context: 'system',
+      createdAt: `2026-08-0${index + 1}T08:00:00.000Z`,
+      id: `experience-${index}`,
+      label: '评价反馈提醒',
+      meta: { experienceTarget: 'reminder', reason, trainingExperience: true },
+      phase: 'assessment',
+      source: 'explicit',
+      value: 'unhelpful',
+    }))
+    const insight = feedbackTrainingCoach(experiences)[0]
+    expect(insight).toMatchObject({ action: 'settings', id: 'reminder-meta-feedback' })
+    expect(insight.observation).toContain('2 次提醒评价')
   })
 })

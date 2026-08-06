@@ -164,33 +164,113 @@ public struct FeedbackWatchPrompt: Codable, Hashable, Identifiable, Sendable {
 
 public struct FeedbackWatchProjection: Codable, Equatable, Sendable {
     public let prompts: [FeedbackWatchPrompt]
+    public let dueCount: Int
     public let pendingCount: Int
     public let sensitiveMode: Bool
+    public let upcomingCount: Int
     public let updatedAt: String
 
     public init(
         prompts: [FeedbackWatchPrompt] = [],
+        dueCount: Int = 0,
         pendingCount: Int = 0,
         sensitiveMode: Bool = false,
+        upcomingCount: Int = 0,
         updatedAt: Date = Date()
     ) {
         self.prompts = Array(prompts.prefix(6))
+        self.dueCount = max(0, dueCount)
         self.pendingCount = max(0, pendingCount)
         self.sensitiveMode = sensitiveMode
+        self.upcomingCount = max(0, upcomingCount)
         self.updatedAt = ISO8601DateFormatter().string(from: updatedAt)
     }
 
     public var primaryPrompt: FeedbackWatchPrompt? {
         prompts.first(where: { $0.kind == .verification }) ?? prompts.first
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case dueCount, pendingCount, prompts, sensitiveMode, upcomingCount, updatedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        prompts = Array(try values.decodeIfPresent([FeedbackWatchPrompt].self, forKey: .prompts)?.prefix(6) ?? [])
+        pendingCount = max(0, try values.decodeIfPresent(Int.self, forKey: .pendingCount) ?? 0)
+        dueCount = max(0, try values.decodeIfPresent(Int.self, forKey: .dueCount) ?? pendingCount)
+        sensitiveMode = try values.decodeIfPresent(Bool.self, forKey: .sensitiveMode) ?? false
+        upcomingCount = max(0, try values.decodeIfPresent(Int.self, forKey: .upcomingCount) ?? 0)
+        updatedAt = try values.decodeIfPresent(String.self, forKey: .updatedAt) ?? ISO8601DateFormatter().string(from: Date())
+    }
+}
+
+public enum FeedbackWatchSyncPhase: String, Codable, Sendable {
+    case savedOnWatch
+    case sendingToPhone
+    case waitingForServer
+    case synced
+
+    public var label: String {
+        switch self {
+        case .savedOnWatch: return "已保存在手表"
+        case .sendingToPhone: return "正在发送到 iPhone"
+        case .waitingForServer: return "等待服务器确认"
+        case .synced: return "已同步"
+        }
+    }
+}
+
+public struct FeedbackWatchRemoteConfiguration: Codable, Equatable, Sendable {
+    public let baseURL: String
+    public let expiresAt: String
+    public let token: String
+
+    public init(baseURL: String, token: String, expiresAt: String) {
+        self.baseURL = String(baseURL.prefix(2_000))
+        self.token = String(token.prefix(500))
+        self.expiresAt = String(expiresAt.prefix(40))
+    }
+
+    public var isUsable: Bool {
+        guard let url = URL(string: baseURL), url.scheme?.lowercased() == "https" else { return false }
+        return isUnexpired
+    }
+
+    public var isUnexpired: Bool {
+        guard !token.isEmpty,
+              let expiry = Self.dateFormatterWithFractionalSeconds.date(from: expiresAt)
+                ?? Self.dateFormatter.date(from: expiresAt) else { return false }
+        return expiry.timeIntervalSinceNow > 60
+    }
+
+    private static let dateFormatter = ISO8601DateFormatter()
+    private static let dateFormatterWithFractionalSeconds: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+}
+
+public enum FeedbackWatchHandoff {
+    public static let activityType = "com.lishihe.random-token-studio.feedback-training"
+    public static let loopIDKey = "feedbackLoopId"
 }
 
 public enum FeedbackWatchMessage {
     public static let action = "feedback-action"
+    public static let actionBatch = "feedback-action-batch"
     public static let acknowledgement = "feedback-acknowledgement"
+    public static let openFeedback = "feedback-open-on-phone"
     public static let projection = "feedback-projection"
+    public static let remoteConfiguration = "feedback-remote-configuration"
     public static let typeKey = "type"
     public static let actionKey = "action"
+    public static let actionsKey = "actions"
     public static let actionIDsKey = "actionIds"
+    public static let terminalActionIDsKey = "terminalActionIds"
+    public static let terminalMessageKey = "terminalMessage"
+    public static let loopIDKey = "loopId"
     public static let projectionKey = "projection"
+    public static let remoteConfigurationKey = "remoteConfiguration"
 }

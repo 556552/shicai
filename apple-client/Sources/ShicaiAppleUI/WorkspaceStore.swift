@@ -130,6 +130,13 @@ public final class WorkspaceStore: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in Task { await self?.loadFeedback() } }
             .store(in: &notificationObservers)
+        NotificationCenter.default.publisher(for: .shicaiFeedbackVerificationAction)
+            .receive(on: RunLoop.main)
+            .compactMap { $0.object as? FeedbackNotificationVerificationAction }
+            .sink { [weak self] action in
+                Task { await self?.recordFeedbackVerification(action) }
+            }
+            .store(in: &notificationObservers)
     }
 
     public var filteredMaterials: [MaterialItem] {
@@ -1148,6 +1155,10 @@ public final class WorkspaceStore: ObservableObject {
 
     public func recordFeedbackOutcome(_ record: AppleFeedbackRecord, value: String, note: String) async {
         guard ["achieved", "missed", "partial"].contains(value) else { return }
+        guard feedbackState.settings.sensitiveMode || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            errorMessage = "请补充一句可观察的真实结果；手表标记不能代替证据"
+            return
+        }
         await appendFeedbackEvent(AppleFeedbackEventFactory.outcome(
             record,
             value: value,
@@ -1183,12 +1194,49 @@ public final class WorkspaceStore: ObservableObject {
 
     public func recordFeedbackVerification(_ record: AppleFeedbackRecord, value: String, note: String?) async {
         guard ["effective", "ineffective", "partial"].contains(value) else { return }
-        await appendFeedbackEvent(AppleFeedbackEventFactory.verification(
-            record,
+        await syncFeedbackAction(FeedbackWatchAction(
+            kind: .verification,
+            loopID: record.id,
+            context: record.context,
             value: value,
-            note: note,
-            sensitiveMode: feedbackState.settings.sensitiveMode
+            note: feedbackState.settings.sensitiveMode ? nil : note
         ))
+    }
+
+    public func openFeedback(loopID: String?) {
+        selectedFeedbackLoopID = loopID?.trimmingCharacters(in: .whitespacesAndNewlines)
+        selectedSection = .feedback
+    }
+
+    private func recordFeedbackVerification(_ action: FeedbackNotificationVerificationAction) async {
+        guard ["effective", "ineffective", "partial"].contains(action.value) else { return }
+        let record = feedbackState.records.first(where: { $0.id == action.loopID })
+        let context = record?.context ?? .work
+        await syncFeedbackAction(FeedbackWatchAction(
+            id: action.actionID,
+            kind: .verification,
+            loopID: action.loopID,
+            context: context,
+            value: action.value
+        ))
+    }
+
+    private func syncFeedbackAction(_ action: FeedbackWatchAction) async {
+        var actionPayload: [String: JSONValue] = [
+            "context": .string(action.context.rawValue),
+            "id": .string(action.id),
+            "kind": .string(action.kind.rawValue),
+            "loopId": .string(action.loopID),
+            "occurredAt": .string(action.occurredAt),
+            "value": .string(action.value),
+        ]
+        if let note = action.note { actionPayload["note"] = .string(note) }
+        await perform {
+            let result = try await self.client.call(.sync_feedback_watch_actions, payload: .object([
+                "actions": .array([.object(actionPayload)]),
+            ]))
+            await self.applyFeedbackState(AppleFeedbackState(result["state"] ?? .emptyObject))
+        }
     }
 
     public func saveFeedbackPreferences(trainingReminders: Bool, sensitiveMode: Bool) async {
@@ -1207,6 +1255,16 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
+    public func rateFeedbackExperience(target: String, value: String, reason: String?) async {
+        guard ["coach", "reminder"].contains(target),
+              ["helpful", "partial", "unhelpful"].contains(value) else { return }
+        await appendFeedbackEvent(AppleFeedbackEventFactory.experience(
+            target: target,
+            value: value,
+            reason: reason
+        ))
+    }
+
     private func appendFeedbackEvent(_ event: JSONValue) async {
         await perform {
             _ = try await self.client.call(.append_feedback_events, payload: .object(["events": .array([event])]))
@@ -1216,7 +1274,14 @@ public final class WorkspaceStore: ObservableObject {
 
     private func refreshFeedback() async throws {
         let state = AppleFeedbackState(try await client.call(.load_feedback_state))
+        await applyFeedbackState(state)
+    }
+
+    private func applyFeedbackState(_ state: AppleFeedbackState) async {
         feedbackState = state
+        #if canImport(CoreSpotlight)
+        FeedbackSpotlightIndexer.synchronize(state)
+        #endif
         await FeedbackNotificationScheduler.shared.synchronize(state)
         #if os(iOS)
         feedbackWatchBridge.publish(state)

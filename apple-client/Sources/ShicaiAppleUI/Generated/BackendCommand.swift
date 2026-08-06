@@ -76,6 +76,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case import_text_file
     case initialize_database
     case issue_api_token
+    case issue_feedback_watch_token
     case list_auto_tag_rules
     case list_background_assets
     case list_import_sessions
@@ -177,6 +178,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case snooze_memory_reminders
     case stage_import_item_asset
     case start_learning_session
+    case sync_feedback_watch_actions
     case sync_memory_cards
     case test_connection
     case test_open_webhook

@@ -21,7 +21,7 @@ export type FeedbackTrainingStrategy = {
   verifiedTransferCount: number
 }
 
-export type FeedbackTrainingCoachAction = 'continue' | 'start' | 'transfer' | 'verify'
+export type FeedbackTrainingCoachAction = 'continue' | 'settings' | 'start' | 'transfer' | 'verify'
 
 export type FeedbackTrainingCoachInsight = {
   action: FeedbackTrainingCoachAction
@@ -75,7 +75,7 @@ function median(values: number[]) {
 }
 
 function outcomeCalibration(record: FeedbackTrainingRecord) {
-  if (!record.outcome) return undefined
+  if (!record.outcome || !record.resultEvent) return undefined
   const actual = record.outcome === 'achieved' ? 100 : record.outcome === 'partial' ? 50 : 0
   return clampRate((100 - Math.abs(record.confidence - actual)) / 100)
 }
@@ -113,7 +113,8 @@ export function feedbackTrainingStrategies(events: readonly FeedbackEvent[]): Fe
       text: record.adjustment,
       usageCount: children.length,
       verifiedTransferCount: children.filter((child) =>
-        child.verificationValue === 'effective' || child.verificationValue === 'partial').length,
+        child.context !== record.context
+          && (child.verificationValue === 'effective' || child.verificationValue === 'partial')).length,
     }]
   }).sort((left, right) => {
     if (left.archived !== right.archived) return Number(left.archived) - Number(right.archived)
@@ -151,7 +152,8 @@ export function feedbackTrainingGrowth(
       key: weekStart.toISOString().slice(0, 10),
       label: `${weekStart.getMonth() + 1}/${weekStart.getDate()}`,
       sampleCount: values.length,
-      value: values.length ? values.reduce((total, value) => total + value, 0) / values.length : undefined,
+      // 中文注释：单周少于三个预测—结果对照时隐藏比例，避免把偶然波动包装成趋势。
+      value: values.length >= 3 ? values.reduce((total, value) => total + value, 0) / values.length : undefined,
     }
   })
   return {
@@ -187,6 +189,30 @@ export function feedbackTrainingCoach(
     observation: `${due.length} 个调整已经到达验证时间；先回到真实行动，才能判断改变是否有效。`,
     prompt: '哪一个调整已经产生了可观察的变化？',
     title: '现在最有价值的是验证，而不是继续记录',
+  })
+
+  const recentExperience = events.filter((event) => event.meta?.trainingExperience === true).slice(-6)
+  const reminderFriction = recentExperience.filter((event) =>
+    event.meta?.experienceTarget === 'reminder' && event.value !== 'helpful')
+  const coachFriction = recentExperience.filter((event) =>
+    event.meta?.experienceTarget === 'coach' && event.value !== 'helpful')
+  if (reminderFriction.length >= 2) insights.push({
+    action: 'settings',
+    confidence: insightConfidence(reminderFriction.length),
+    evidence: [],
+    id: 'reminder-meta-feedback',
+    observation: `最近 ${reminderFriction.length} 次提醒评价显示时机不合适；系统将这类反馈视为降低打扰的依据。`,
+    prompt: '是否调整安静时段，或暂时降低验证提醒频率？',
+    title: '先修正提醒时机，再增加训练频率',
+  })
+  if (coachFriction.length >= 2) insights.push({
+    action: 'settings',
+    confidence: insightConfidence(coachFriction.length),
+    evidence: [],
+    id: 'coach-meta-feedback',
+    observation: `最近 ${coachFriction.length} 次教练评价认为建议过重或不够相关。`,
+    prompt: '是否将教练强度改为“轻柔”，只保留关键节点？',
+    title: '让教练退后一步',
   })
 
   if (incomplete.length) insights.push({
@@ -241,7 +267,7 @@ export function feedbackTrainingCoach(
     })
   }
 
-  if (records.length >= 5 && growth.calibration < 0.65) {
+  if (records.length >= 10 && growth.calibration < 0.65) {
     const lowest = records.filter((record) => record.outcome).sort((left, right) =>
       (outcomeCalibration(left) ?? 1) - (outcomeCalibration(right) ?? 1))
     insights.push({

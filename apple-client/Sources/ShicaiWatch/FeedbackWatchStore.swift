@@ -4,34 +4,58 @@ import WatchConnectivity
 import WidgetKit
 import WatchKit
 
+extension Notification.Name {
+    static let shicaiWatchFeedbackActionQueued = Notification.Name("shicai.watch-feedback-action-queued")
+}
+
 @MainActor
 final class FeedbackWatchStore: NSObject, ObservableObject {
     @Published private(set) var projection = FeedbackWatchStorage.projection()
     @Published private(set) var pendingCount = FeedbackWatchStorage.pendingActions().count
     @Published private(set) var lastAction: FeedbackWatchAction?
     @Published private(set) var status = "正在连接 iPhone…"
+    @Published private(set) var syncPhase: FeedbackWatchSyncPhase = .savedOnWatch
     @Published var context: FeedbackWatchContext {
-        didSet { FeedbackWatchStorage.sharedDefaults.set(context.rawValue, forKey: Self.contextKey) }
+        didSet { FeedbackWatchStorage.saveCurrentContext(context) }
     }
 
-    private static let contextKey = "feedback.watch.context.v1"
+    private let remoteClient = FeedbackWatchRemoteClient()
     private let session: WCSession?
+    private var currentHandoffActivity: NSUserActivity?
+    private var flushTask: Task<Void, Never>?
+    private var notificationObserver: NSObjectProtocol?
     private var undoTask: Task<Void, Never>?
 
     override init() {
-        let savedContext = FeedbackWatchStorage.sharedDefaults.string(forKey: Self.contextKey)
-        context = FeedbackWatchContext(rawValue: savedContext ?? "") ?? .work
+        context = FeedbackWatchStorage.currentContext()
         session = WCSession.isSupported() ? .default : nil
         super.init()
+        notificationObserver = NotificationCenter.default.addObserver(
+            forName: .shicaiWatchFeedbackActionQueued,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.refreshPendingCount()
+                self?.flush()
+            }
+        }
+    }
+
+    deinit {
+        if let notificationObserver { NotificationCenter.default.removeObserver(notificationObserver) }
     }
 
     func activate() {
+        refreshPendingCount()
         guard let session else {
-            status = "此设备不支持同步"
+            status = "此设备不支持 iPhone 回退同步"
+            flush()
             return
         }
         session.delegate = self
         session.activate()
+        flush()
     }
 
     func capture(_ signal: FeedbackWatchSignalType) {
@@ -54,16 +78,45 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
         FeedbackWatchStorage.remove([lastAction.id])
         self.lastAction = nil
         refreshPendingCount()
+        syncPhase = pendingCount == 0 ? .synced : .savedOnWatch
         status = "已撤销"
         WKInterfaceDevice.current().play(.directionDown)
     }
 
+    func continueOnIPhone(_ prompt: FeedbackWatchPrompt) {
+        let activity = NSUserActivity(activityType: FeedbackWatchHandoff.activityType)
+        activity.title = "继续反馈训练"
+        activity.userInfo = [FeedbackWatchHandoff.loopIDKey: prompt.id]
+        activity.isEligibleForHandoff = true
+        activity.becomeCurrent()
+        currentHandoffActivity?.invalidate()
+        currentHandoffActivity = activity
+        status = "已准备在 iPhone 继续"
+        if let session, session.isReachable {
+            session.sendMessage([
+                FeedbackWatchMessage.typeKey: FeedbackWatchMessage.openFeedback,
+                FeedbackWatchMessage.loopIDKey: prompt.id,
+            ], replyHandler: nil, errorHandler: nil)
+        }
+    }
+
     private func submit(_ action: FeedbackWatchAction) {
-        FeedbackWatchStorage.enqueue(action)
-        lastAction = action
-        refreshPendingCount()
-        status = "已保存在手表"
-        WKInterfaceDevice.current().play(.success)
+        switch FeedbackWatchStorage.tryEnqueue(action) {
+        case .accepted, .duplicate:
+            lastAction = action
+            refreshPendingCount()
+            syncPhase = .savedOnWatch
+            status = syncPhase.label
+            WKInterfaceDevice.current().play(.success)
+        case .full(let limit):
+            status = "已有 \(limit) 条未同步，请先连接网络"
+            WKInterfaceDevice.current().play(.failure)
+            return
+        case .storageUnavailable:
+            status = "保存失败，请释放手表空间后重试"
+            WKInterfaceDevice.current().play(.failure)
+            return
+        }
         undoTask?.cancel()
         undoTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -74,48 +127,124 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
     }
 
     private func flush() {
-        guard let session, session.activationState == .activated else { return }
-        for action in FeedbackWatchStorage.actionsReadyForTransfer() {
-            let message: [String: Any] = [
-                FeedbackWatchMessage.typeKey: FeedbackWatchMessage.action,
-                FeedbackWatchMessage.actionKey: action.dictionary,
-            ]
-            if session.isReachable {
-                session.sendMessage(message) { [weak self] reply in
-                    Task { @MainActor in self?.consume(reply) }
-                } errorHandler: { [weak self] _ in
-                    Task { @MainActor in self?.transfer(message, actionID: action.id) }
+        guard flushTask == nil else { return }
+        flushTask = Task { [weak self] in
+            await self?.performFlush()
+            self?.flushTask = nil
+        }
+    }
+
+    private func performFlush() async {
+        let actions = FeedbackWatchStorage.actionsReadyForTransfer()
+        guard !actions.isEmpty else {
+            refreshPendingCount()
+            if pendingCount == 0 {
+                syncPhase = .synced
+                status = syncPhase.label
+            }
+            return
+        }
+
+        actions.forEach { FeedbackWatchStorage.markTransferAttempt($0.id) }
+        if let configuration = FeedbackWatchRemoteCredentialStore.load(), configuration.isUsable {
+            syncPhase = .waitingForServer
+            status = "正在通过网络同步"
+            do {
+                consume(try await remoteClient.sync(actions, configuration: configuration))
+                return
+            } catch let error as FeedbackWatchRemoteError {
+                if case .rejected(let code, _) = error, code == 401 || code == 403 {
+                    FeedbackWatchRemoteCredentialStore.clear()
                 }
-            } else {
-                transfer(message, actionID: action.id)
+                status = "独立连接暂不可用，改由 iPhone 同步"
+            } catch {
+                status = "网络暂不可用，改由 iPhone 同步"
+            }
+        }
+
+        guard let session, session.activationState == .activated else {
+            syncPhase = .savedOnWatch
+            status = "已离线保存"
+            return
+        }
+        let message: [String: Any] = [
+            FeedbackWatchMessage.typeKey: FeedbackWatchMessage.actionBatch,
+            FeedbackWatchMessage.actionsKey: actions.map(\.dictionary),
+        ]
+        syncPhase = .sendingToPhone
+        status = syncPhase.label
+        if session.isReachable, let reply = await send(message, through: session) {
+            consume(reply)
+            return
+        }
+        session.transferUserInfo(message)
+        syncPhase = .waitingForServer
+        status = "iPhone 收到后将自动同步"
+    }
+
+    private func send(_ message: [String: Any], through session: WCSession) async -> [String: Any]? {
+        await withCheckedContinuation { continuation in
+            session.sendMessage(message) { reply in
+                continuation.resume(returning: reply)
+            } errorHandler: { _ in
+                continuation.resume(returning: nil)
             }
         }
     }
 
-    private func transfer(_ message: [String: Any], actionID: String) {
-        guard let session, session.activationState == .activated else { return }
-        FeedbackWatchStorage.markTransferAttempt(actionID)
-        session.transferUserInfo(message)
-        status = "等待 iPhone 同步"
+    private func consume(_ result: FeedbackWatchSyncResult) {
+        if let projection = result.projection { save(projection) }
+        finishSync(
+            acknowledgedActionIDs: result.acknowledgedActionIDs,
+            terminalActionIDs: result.terminalActionIDs,
+            terminalMessage: result.terminalMessage
+        )
     }
 
     private func consume(_ message: [String: Any]) {
+        if let data = message[FeedbackWatchMessage.remoteConfigurationKey] as? Data,
+           let configuration = try? JSONDecoder().decode(FeedbackWatchRemoteConfiguration.self, from: data) {
+            _ = FeedbackWatchRemoteCredentialStore.save(configuration)
+        }
         if let data = message[FeedbackWatchMessage.projectionKey] as? Data,
            let projection = try? JSONDecoder().decode(FeedbackWatchProjection.self, from: data) {
-            self.projection = projection
-            FeedbackWatchStorage.saveProjection(projection)
-            WidgetCenter.shared.reloadAllTimelines()
+            save(projection)
         }
         if message[FeedbackWatchMessage.typeKey] as? String == "feedback-error" {
+            syncPhase = .savedOnWatch
             status = message["message"] as? String ?? "同步失败，稍后重试"
             return
         }
-        guard message[FeedbackWatchMessage.typeKey] as? String == FeedbackWatchMessage.acknowledgement,
-              let actionIDs = message[FeedbackWatchMessage.actionIDsKey] as? [String] else { return }
-        FeedbackWatchStorage.remove(actionIDs)
-        if let lastAction, actionIDs.contains(lastAction.id) { self.lastAction = nil }
+        guard message[FeedbackWatchMessage.typeKey] as? String == FeedbackWatchMessage.acknowledgement else { return }
+        finishSync(
+            acknowledgedActionIDs: message[FeedbackWatchMessage.actionIDsKey] as? [String] ?? [],
+            terminalActionIDs: message[FeedbackWatchMessage.terminalActionIDsKey] as? [String] ?? [],
+            terminalMessage: message[FeedbackWatchMessage.terminalMessageKey] as? String
+        )
+    }
+
+    private func save(_ projection: FeedbackWatchProjection) {
+        self.projection = projection
+        FeedbackWatchStorage.saveProjection(projection)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private func finishSync(
+        acknowledgedActionIDs: [String],
+        terminalActionIDs: [String],
+        terminalMessage: String?
+    ) {
+        let completed = Set(acknowledgedActionIDs + terminalActionIDs)
+        FeedbackWatchStorage.remove(completed)
+        if let lastAction, completed.contains(lastAction.id) { self.lastAction = nil }
         refreshPendingCount()
-        status = pendingCount == 0 ? "已同步" : "还有 \(pendingCount) 条待同步"
+        if let terminalMessage {
+            status = terminalMessage
+            WKInterfaceDevice.current().play(.notification)
+        } else {
+            status = pendingCount == 0 ? "已安全同步" : "还有 \(pendingCount) 条等待同步"
+        }
+        syncPhase = pendingCount == 0 ? .synced : .savedOnWatch
     }
 
     private func refreshPendingCount() {
@@ -139,7 +268,7 @@ extension FeedbackWatchStore: WCSessionDelegate {
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         Task { @MainActor [weak self] in
             self?.status = session.isReachable ? "iPhone 在线" : "离线保存中"
-            if session.isReachable { self?.flush() }
+            self?.flush()
         }
     }
 

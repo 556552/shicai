@@ -19,9 +19,37 @@ struct WatchHomeView: View {
                     Label("\(store.pendingCount) 条等待同步", systemImage: "icloud.and.arrow.up")
                         .foregroundStyle(.orange)
                 }
-                Text(store.status).font(.caption2).foregroundStyle(.secondary)
+                if store.projection.dueCount > 0 {
+                    Label("\(store.projection.dueCount) 条现在可验证", systemImage: "checkmark.circle.badge.questionmark")
+                        .foregroundStyle(.orange)
+                }
+                if store.projection.upcomingCount > 0 {
+                    Label("\(store.projection.upcomingCount) 条稍后验证", systemImage: "clock")
+                        .foregroundStyle(.secondary)
+                }
+                Label(store.status, systemImage: syncImage)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
             .navigationTitle("反馈")
+            .userActivity(
+                FeedbackWatchHandoff.activityType,
+                isActive: store.projection.primaryPrompt != nil
+            ) { activity in
+                activity.title = "继续反馈训练"
+                if let prompt = store.projection.primaryPrompt {
+                    activity.userInfo = [FeedbackWatchHandoff.loopIDKey: prompt.id]
+                }
+            }
+        }
+    }
+
+    private var syncImage: String {
+        switch store.syncPhase {
+        case .savedOnWatch: return "applewatch"
+        case .sendingToPhone: return "iphone.radiowaves.left.and.right"
+        case .waitingForServer: return "icloud.and.arrow.up"
+        case .synced: return "checkmark.icloud"
         }
     }
 }
@@ -45,8 +73,18 @@ private struct PromptCard: View {
                 Button(answer.0) { store.answer(prompt, value: answer.1) }
                     .tint(answer.1 == "effective" || answer.1 == "achieved" ? .green : .accentColor)
             }
+            Button {
+                store.continueOnIPhone(prompt)
+            } label: {
+                Label("在 iPhone 继续", systemImage: "iphone")
+            }
+            .accessibilityHint("打开这条训练的完整记录与证据输入")
         } header: {
-            Text(prompt.kind == .verification ? "这个调整有效吗？" : "结果如何？")
+            Text(prompt.kind == .verification ? "这个调整有效吗？" : "先标记结果")
+        } footer: {
+            if prompt.kind == .outcome {
+                Text("手表只保存结果标记，事实证据回到 iPhone 补充。")
+            }
         }
     }
 }

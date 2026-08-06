@@ -48,4 +48,52 @@ final class FeedbackAppleModelsTests: XCTestCase {
         XCTAssertNil(event["note"])
         XCTAssertEqual(event["meta"]?["goal"]?.stringValue, "私密训练")
     }
+
+    func testWatchOutcomeIsOnlyAMarkerUntilIPhoneAddsObservableEvidence() throws {
+        let prediction: JSONValue = .object([
+            "context": .string("work"),
+            "createdAt": .string("2026-08-01T08:00:00.000Z"),
+            "id": .string("prediction"),
+            "label": .string("反馈训练 · 行动前预测"),
+            "loopId": .string("marker-loop"),
+            "meta": .object([
+                "confidence": .number(70),
+                "goal": .string("验证结果证据"),
+                "training": .bool(true),
+                "trainingStage": .string("prediction"),
+            ]),
+            "note": .string("预计可以完成"),
+            "phase": .string("intent"),
+            "source": .string("explicit"),
+            "value": .string("predicted"),
+        ])
+        let initial = AppleFeedbackState(.object(["events": .array([prediction])]))
+        let marker = try AppleFeedbackEventFactory.watchEvent(FeedbackWatchAction(
+            id: "watch-marker",
+            kind: .outcome,
+            loopID: "marker-loop",
+            context: .work,
+            value: "partial"
+        ), state: initial)
+        XCTAssertEqual(marker["meta"]?["trainingStage"]?.stringValue, "result_marker")
+
+        let marked = AppleFeedbackState(.object(["events": .array([prediction, marker])]))
+        let record = try XCTUnwrap(marked.records.first)
+        XCTAssertTrue(record.hasQuickOutcomeMarker)
+        XCTAssertEqual(record.status, "待补充结果证据")
+        XCTAssertEqual(record.outcome, "partial")
+        XCTAssertNil(marked.watchProjection().primaryPrompt)
+    }
+
+    func testTrainingExperienceRemainsInTraceableHistoryWithoutCreatingALoop() {
+        let experience = AppleFeedbackEventFactory.experience(
+            target: "reminder",
+            value: "unhelpful",
+            reason: "too-early"
+        )
+        let state = AppleFeedbackState(.object(["events": .array([experience])]))
+        XCTAssertTrue(state.records.isEmpty)
+        XCTAssertEqual(state.experiences.count, 1)
+        XCTAssertEqual(state.experiences[0].meta.string("reason"), "too-early")
+    }
 }

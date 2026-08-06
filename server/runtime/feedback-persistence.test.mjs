@@ -177,3 +177,70 @@ test('feedback training deletion redacts the loop and rejects stale offline even
     await connection.end()
   }
 })
+
+test('Watch batches are transactional, idempotent and retire obsolete actions', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const issued = []
+    const repository = createFeedbackRepository({
+      issueAccessToken: (_req, options) => {
+        issued.push(options)
+        return 'watch-scoped-token'
+      },
+      withConfiguredConn: (handler) => handler(connection),
+    })
+    await repository.append_feedback_events({ events: [{
+      context: 'work',
+      createdAt: '2026-08-01T08:00:00.000Z',
+      id: 'watch-batch-prediction',
+      label: '反馈训练 · 行动前预测',
+      loopId: 'watch-batch-loop',
+      meta: { confidence: 70, goal: '批量同步', training: true, trainingStage: 'prediction' },
+      note: '预计可以完成',
+      phase: 'intent',
+      source: 'explicit',
+      value: 'predicted',
+    }] })
+
+    const first = await repository.sync_feedback_watch_actions({ actions: [{
+      context: 'work',
+      id: 'watch-answer-first',
+      kind: 'outcome',
+      loopId: 'watch-batch-loop',
+      occurredAt: '2026-08-01T09:00:00.000Z',
+      value: 'partial',
+    }, {
+      context: 'work',
+      id: 'watch-answer-stale',
+      kind: 'outcome',
+      loopId: 'watch-batch-loop',
+      occurredAt: '2026-08-01T09:00:01.000Z',
+      value: 'achieved',
+    }] })
+
+    assert.deepEqual(first.acknowledgedActionIds, ['watch-answer-first'])
+    assert.deepEqual(first.terminalActionIds, ['watch-answer-stale'])
+    assert.equal(first.terminalErrors[0].message, '这条训练已在其他设备记录结果')
+    assert.equal(first.state.events.filter((event) => event.meta.trainingStage === 'result_marker').length, 1)
+    assert.equal(first.projection.prompts.length, 0)
+
+    const replay = await repository.sync_feedback_watch_actions({ actions: [{
+      context: 'work',
+      id: 'watch-answer-first',
+      kind: 'outcome',
+      loopId: 'watch-batch-loop',
+      occurredAt: '2026-08-01T09:00:00.000Z',
+      value: 'partial',
+    }] })
+    assert.deepEqual(replay.acknowledgedActionIds, ['watch-answer-first'])
+    assert.equal(replay.state.events.filter((event) => event.id === 'watch-answer-first').length, 1)
+
+    const token = await repository.issue_feedback_watch_token({}, {})
+    assert.equal(token.token, 'watch-scoped-token')
+    assert.deepEqual(issued[0].allowedCommands, ['sync_feedback_watch_actions'])
+    assert.equal(issued[0].scope, 'feedback-watch')
+  } finally {
+    await connection.end()
+  }
+})

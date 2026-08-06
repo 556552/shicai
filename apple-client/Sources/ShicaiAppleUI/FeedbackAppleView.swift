@@ -21,6 +21,7 @@ struct FeedbackAppleView: View {
                     overview
                     NewFeedbackTrainingCard()
                     preferences
+                    experienceFeedback
                     if orderedRecords.isEmpty {
                         EmptyState(
                             title: "还没有反馈训练",
@@ -62,8 +63,10 @@ struct FeedbackAppleView: View {
                 FeedbackMetric(value: "\(records.count)", label: "全部闭环")
                 FeedbackMetric(value: "\(records.filter { $0.verificationEvent == nil }.count)", label: "进行中")
                 FeedbackMetric(
-                    value: verified.isEmpty ? "—" : "\(Int((Double(effective.count) / Double(verified.count) * 100).rounded()))%",
-                    label: "调整有效率"
+                    value: verified.count < 10
+                        ? "\(verified.count)/10"
+                        : "\(Int((Double(effective.count) / Double(verified.count) * 100).rounded()))%",
+                    label: verified.count < 10 ? "有效率样本" : "调整有效率"
                 )
                 Spacer()
                 Image(systemName: "applewatch.radiowaves.left.and.right")
@@ -95,6 +98,51 @@ struct FeedbackAppleView: View {
             }
             .padding(.top, 6)
         }
+    }
+
+    private var experienceFeedback: some View {
+        GroupBox("训练系统也接受反馈") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("这些评价会进入同一份可追踪历史，用来改进提醒时机与教练复杂度。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("最近的验证提醒")
+                    HStack {
+                        experienceButton("时机正好", target: "reminder", value: "helpful", reason: "on-time")
+                        experienceButton("太早", target: "reminder", value: "unhelpful", reason: "too-early")
+                        experienceButton("太晚", target: "reminder", value: "unhelpful", reason: "too-late")
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("最近的教练建议")
+                    HStack {
+                        experienceButton("有帮助", target: "coach", value: "helpful", reason: "actionable")
+                        experienceButton("太复杂", target: "coach", value: "partial", reason: "too-complex")
+                        experienceButton("没帮助", target: "coach", value: "unhelpful", reason: "not-relevant")
+                    }
+                }
+                if let latest = store.feedbackState.experiences.last {
+                    Text("已记录最近评价：\(latest.label) · \(latest.value)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.top, 6)
+        }
+    }
+
+    private func experienceButton(
+        _ label: String,
+        target: String,
+        value: String,
+        reason: String
+    ) -> some View {
+        Button(label) {
+            Task { await store.rateFeedbackExperience(target: target, value: value, reason: reason) }
+        }
+        .buttonStyle(.bordered)
+        .disabled(store.isBusy)
     }
 }
 
@@ -170,6 +218,7 @@ private struct FeedbackRecordCard: View {
     init(record: AppleFeedbackRecord) {
         self.record = record
         _title = State(initialValue: record.title)
+        _outcome = State(initialValue: record.outcome.isEmpty ? "partial" : record.outcome)
     }
 
     var body: some View {
@@ -188,6 +237,9 @@ private struct FeedbackRecordCard: View {
                 if let predictionEvent = record.predictionEvent {
                     LabeledContent("行动前预测", value: predictionEvent.note ?? "私密内容")
                     LabeledContent("预测信心", value: "\(record.confidence)%")
+                }
+                if record.hasQuickOutcomeMarker {
+                    LabeledContent("手表结果标记", value: quickOutcomeLabel)
                 }
                 if !record.result.isEmpty { LabeledContent("真实结果", value: record.result) }
                 if !record.calibration.isEmpty { LabeledContent("校准发现", value: record.calibration) }
@@ -215,6 +267,11 @@ private struct FeedbackRecordCard: View {
             .disabled(store.isBusy || prediction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } else if record.resultEvent == nil {
             Text("记录真实结果").font(.headline)
+            if record.hasQuickOutcomeMarker {
+                Label("手表已标记“\(quickOutcomeLabel)”，请补充可观察事实后再进入校准。", systemImage: "applewatch")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Picker("结果", selection: $outcome) {
                 Text("已达成").tag("achieved")
                 Text("部分达成").tag("partial")
@@ -222,7 +279,8 @@ private struct FeedbackRecordCard: View {
             }.pickerStyle(.segmented)
             TextField("实际发生了什么？", text: $result, axis: .vertical).lineLimit(2...4)
             Button("保存结果") { Task { await store.recordFeedbackOutcome(record, value: outcome, note: result) } }
-                .buttonStyle(.borderedProminent).disabled(store.isBusy)
+                .buttonStyle(.borderedProminent)
+                .disabled(store.isBusy || (!store.feedbackState.settings.sensitiveMode && result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
         } else if record.calibrationEvent == nil {
             Text("校准预测").font(.headline)
             TextField("预测与现实之间，最重要的偏差是什么？", text: $calibration, axis: .vertical).lineLimit(2...4)
@@ -265,6 +323,14 @@ private struct FeedbackRecordCard: View {
         case "effective": return "验证完成：有效"
         case "partial": return "验证完成：部分有效"
         default: return "验证完成：无效"
+        }
+    }
+
+    private var quickOutcomeLabel: String {
+        switch record.outcome {
+        case "achieved": return "已经达成"
+        case "missed": return "没有达成"
+        default: return "部分达成"
         }
     }
 

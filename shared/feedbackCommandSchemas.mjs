@@ -14,7 +14,10 @@ const FEEDBACK_PHASES = new Set(['action', 'assessment', 'intent', 'outcome', 'r
 const FEEDBACK_SOURCES = new Set(['explicit', 'system'])
 const FEEDBACK_COACHING_MODES = new Set(['active', 'balanced', 'gentle'])
 const FEEDBACK_RETENTION_DAYS = new Set([0, 30, 90, 180, 365, 1095])
+const FEEDBACK_WATCH_ACTION_KINDS = new Set(['outcome', 'signal', 'verification'])
+const FEEDBACK_WATCH_CONTEXTS = new Set(['learning', 'life', 'work'])
 const MAX_FEEDBACK_EVENTS_PER_SYNC = 200
+const MAX_FEEDBACK_WATCH_ACTIONS_PER_SYNC = 200
 const MAX_FEEDBACK_META_FIELDS = 24
 
 function feedbackMeta(value) {
@@ -68,6 +71,21 @@ function feedbackSettings(value) {
   }
 }
 
+function feedbackWatchAction(value) {
+  const source = plainObject(value, '手表反馈动作')
+  const occurredAt = requiredString(source.occurredAt, '手表反馈时间', 40)
+  if (!Number.isFinite(Date.parse(occurredAt))) throw new Error('手表反馈时间不正确')
+  return {
+    id: requiredString(source.id, '手表动作 ID', 120),
+    kind: allowedValue(source.kind, FEEDBACK_WATCH_ACTION_KINDS, '手表动作类型', 'signal'),
+    loopId: requiredString(source.loopId, '反馈闭环 ID', 120),
+    context: allowedValue(source.context, FEEDBACK_WATCH_CONTEXTS, '反馈场景', 'work'),
+    value: requiredString(source.value, '手表反馈值', 120),
+    note: optionalString(source.note, '手表反馈备注', 500),
+    occurredAt,
+  }
+}
+
 export const FEEDBACK_COMMAND_PAYLOAD_SCHEMAS = {
   append_feedback_events: (payload) => {
     const source = plainObject(payload)
@@ -76,9 +94,17 @@ export const FEEDBACK_COMMAND_PAYLOAD_SCHEMAS = {
     }
   },
   clear_feedback_events: () => ({}),
+  issue_feedback_watch_token: () => ({}),
   load_feedback_state: () => ({}),
   save_feedback_settings: (payload) => {
     const source = plainObject(payload)
     return { settings: feedbackSettings(source.settings) }
+  },
+  sync_feedback_watch_actions: (payload) => {
+    const source = plainObject(payload)
+    return {
+      actions: objectArray(source.actions, '手表反馈动作', MAX_FEEDBACK_WATCH_ACTIONS_PER_SYNC)
+        .map(feedbackWatchAction),
+    }
   },
 }

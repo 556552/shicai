@@ -81,6 +81,7 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
     public let events: [AppleFeedbackEvent]
     public let signalEvent: AppleFeedbackEvent?
     public let predictionEvent: AppleFeedbackEvent?
+    public let outcomeMarkerEvent: AppleFeedbackEvent?
     public let resultEvent: AppleFeedbackEvent?
     public let calibrationEvent: AppleFeedbackEvent?
     public let adjustmentEvent: AppleFeedbackEvent?
@@ -92,7 +93,8 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
     public var calibration: String { calibrationEvent?.note ?? "" }
     public var adjustment: String { adjustmentEvent?.note ?? "" }
     public var verification: String { verificationEvent?.note ?? "" }
-    public var outcome: String { resultEvent?.value ?? "" }
+    public var outcome: String { resultEvent?.value ?? outcomeMarkerEvent?.value ?? "" }
+    public var hasQuickOutcomeMarker: Bool { outcomeMarkerEvent != nil && resultEvent == nil }
     public var verificationValue: String { verificationEvent?.value ?? "" }
     public var followUpAt: String? { adjustmentEvent?.meta.string("followUpAt") }
     public var confidence: Int { predictionEvent?.meta.int("confidence", default: 50) ?? 50 }
@@ -102,6 +104,7 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
         if adjustmentEvent != nil { return "待验证" }
         if calibrationEvent != nil { return "待迁移" }
         if resultEvent != nil { return "待校准" }
+        if outcomeMarkerEvent != nil { return "待补充结果证据" }
         if predictionEvent != nil { return "进行中" }
         return "待补充预测"
     }
@@ -114,15 +117,17 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
 }
 
 public struct AppleFeedbackState: Equatable, Sendable {
+    public let experiences: [AppleFeedbackEvent]
     public let records: [AppleFeedbackRecord]
     public var settings: AppleFeedbackSettings
 
-    public static let empty = AppleFeedbackState(records: [], settings: AppleFeedbackSettings(nil))
+    public static let empty = AppleFeedbackState(experiences: [], records: [], settings: AppleFeedbackSettings(nil))
 
     public init(_ value: JSONValue) {
         let source = value.objectValue ?? [:]
         settings = AppleFeedbackSettings(source["settings"])
         let events = source.array("events").compactMap(AppleFeedbackEvent.init)
+        experiences = events.filter { $0.meta.bool("trainingExperience") }
         let grouped = Dictionary(grouping: events.filter {
             $0.meta.bool("training") && $0.loopID?.isEmpty == false
         }, by: { $0.loopID ?? "" })
@@ -148,6 +153,7 @@ public struct AppleFeedbackState: Equatable, Sendable {
                 events: sorted,
                 signalEvent: signal,
                 predictionEvent: prediction,
+                outcomeMarkerEvent: sorted.last(where: { $0.stage == "result_marker" }),
                 resultEvent: sorted.last(where: { $0.stage == "result" }),
                 calibrationEvent: sorted.last(where: { $0.stage == "calibration" }),
                 adjustmentEvent: sorted.last(where: { $0.stage == "adjustment" }),
@@ -156,13 +162,23 @@ public struct AppleFeedbackState: Equatable, Sendable {
         }.sorted { feedbackTimestamp($0.createdAt) > feedbackTimestamp($1.createdAt) }
     }
 
-    private init(records: [AppleFeedbackRecord], settings: AppleFeedbackSettings) {
+    private init(
+        experiences: [AppleFeedbackEvent],
+        records: [AppleFeedbackRecord],
+        settings: AppleFeedbackSettings
+    ) {
+        self.experiences = experiences
         self.records = records
         self.settings = settings
     }
 
     public func watchProjection(now: Date = Date()) -> FeedbackWatchProjection {
-        let verificationPrompts = records.filter { $0.isDue(now: now) }.map { record in
+        let pendingVerification = records.filter {
+            $0.adjustmentEvent != nil && $0.verificationEvent == nil
+        }.sorted {
+            feedbackTimestamp($0.followUpAt ?? "") < feedbackTimestamp($1.followUpAt ?? "")
+        }
+        let verificationPrompts = pendingVerification.filter { $0.isDue(now: now) }.map { record in
             FeedbackWatchPrompt(
                 id: record.id,
                 kind: .verification,
@@ -173,7 +189,9 @@ public struct AppleFeedbackState: Equatable, Sendable {
             )
         }
         let outcomePrompts = records.filter {
-            $0.predictionEvent != nil && $0.resultEvent == nil
+            $0.predictionEvent != nil && $0.resultEvent == nil && $0.outcomeMarkerEvent == nil
+        }.sorted {
+            feedbackTimestamp($0.createdAt) < feedbackTimestamp($1.createdAt)
         }.map { record in
             FeedbackWatchPrompt(
                 id: record.id,
@@ -185,8 +203,10 @@ public struct AppleFeedbackState: Equatable, Sendable {
         }
         return FeedbackWatchProjection(
             prompts: verificationPrompts + outcomePrompts,
-            pendingCount: records.filter { $0.adjustmentEvent != nil && $0.verificationEvent == nil }.count,
+            dueCount: verificationPrompts.count,
+            pendingCount: verificationPrompts.count + outcomePrompts.count,
             sensitiveMode: settings.sensitiveMode,
+            upcomingCount: pendingVerification.count - verificationPrompts.count,
             updatedAt: now
         )
     }
@@ -221,17 +241,23 @@ enum AppleFeedbackEventFactory {
             guard ["achieved", "missed", "partial"].contains(action.value),
                   let record = state.records.first(where: { $0.id == action.loopID }),
                   record.predictionEvent != nil,
-                  record.resultEvent == nil else { throw AppleFeedbackError("这条训练已经无法记录结果") }
+                  record.resultEvent == nil,
+                  record.outcomeMarkerEvent == nil else { throw AppleFeedbackError("这条训练已经无法记录结果") }
             return event(
                 id: action.id,
                 loopID: action.loopID,
                 context: record.context,
                 phase: "outcome",
-                label: "反馈训练 · 真实结果",
+                label: "反馈训练 · 手表结果标记",
                 value: action.value,
-                note: privateMode ? nil : action.note ?? outcomeLabel(action.value),
+                note: privateMode ? nil : action.note,
                 createdAt: action.occurredAt,
-                meta: ["training": .bool(true), "trainingStage": .string("result"), "watch": .bool(true)]
+                meta: [
+                    "quickMarker": .bool(true),
+                    "training": .bool(true),
+                    "trainingStage": .string("result_marker"),
+                    "watch": .bool(true),
+                ]
             )
         case .verification:
             guard ["effective", "ineffective", "partial"].contains(action.value),
@@ -283,8 +309,22 @@ enum AppleFeedbackEventFactory {
         return event(loopID: record.id, context: record.context, phase: "action", label: "反馈训练 · 下一次调整", value: "adjusted", note: sensitiveMode ? nil : note, meta: meta)
     }
 
-    static func verification(_ record: AppleFeedbackRecord, value: String, note: String?, sensitiveMode: Bool = false) -> JSONValue {
-        event(loopID: record.id, context: record.context, phase: "reflection", label: "反馈训练 · 延迟验证", value: value, note: sensitiveMode ? nil : note, meta: trainingMeta("verification"))
+    static func experience(target: String, value: String, reason: String?) -> JSONValue {
+        var meta: [String: JSONValue] = [
+            "experienceTarget": .string(String(target.prefix(40))),
+            "trainingExperience": .bool(true),
+        ]
+        if let reason, !reason.isEmpty { meta["reason"] = .string(String(reason.prefix(120))) }
+        return .object([
+            "context": .string("system"),
+            "createdAt": .string(isoDate(Date())),
+            "id": .string("apple-feedback-experience-\(UUID().uuidString.lowercased())"),
+            "label": .string(target == "reminder" ? "评价反馈提醒" : "评价证据型教练"),
+            "meta": .object(meta),
+            "phase": .string("assessment"),
+            "source": .string("explicit"),
+            "value": .string(value),
+        ])
     }
 
     private static func event(
@@ -340,12 +380,4 @@ private func isoDate(_ date: Date) -> String {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     return formatter.string(from: date)
-}
-
-private func outcomeLabel(_ value: String) -> String {
-    switch value {
-    case "achieved": return "已经达成"
-    case "missed": return "没有达成"
-    default: return "部分达成"
-    }
 }

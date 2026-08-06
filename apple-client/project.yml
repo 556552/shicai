@@ -66,6 +66,8 @@ targets:
     dependencies:
       - package: ShicaiApplePackage
         product: ShicaiAppleUI
+      - package: ShicaiApplePackage
+        product: ShicaiFeedbackWatchCore
       - target: ShicaiWatch
         embed: true
     info:
@@ -75,6 +77,12 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: com.lishihe.random-token-studio.feedback
+            CFBundleURLSchemes:
+              - shicai
+        NSUserActivityTypes:
+          - com.lishihe.random-token-studio.feedback-training
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: 蓍蔡需要连接您配置的素材数据服务。
@@ -124,6 +132,9 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.lishihe.random-token-studio.mobile
+        WKRunsIndependentlyOfCompanionApp: true
+        NSUserActivityTypes:
+          - com.lishihe.random-token-studio.feedback-training
         CFBundleURLTypes:
           - CFBundleURLName: com.lishihe.random-token-studio.feedback
             CFBundleURLSchemes:

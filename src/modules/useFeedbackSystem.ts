@@ -454,6 +454,25 @@ export function useFeedbackSystem() {
     })
   }, [record])
 
+  const rateFeedbackTrainingExperience = useCallback((
+    target: 'coach' | 'reminder',
+    value: 'helpful' | 'partial' | 'unhelpful',
+    reason?: string,
+  ) => {
+    record({
+      context: 'system',
+      label: target === 'reminder' ? '评价反馈提醒' : '评价证据型教练',
+      meta: {
+        experienceTarget: target,
+        reason: reason?.slice(0, 120) || null,
+        trainingExperience: true,
+      },
+      phase: 'assessment',
+      source: 'explicit',
+      value,
+    })
+  }, [record])
+
   const deleteFeedbackTraining = useCallback((loopId: string) => {
     const deletion = createFeedbackEvent({
       context: 'system',
@@ -554,6 +573,7 @@ export function useFeedbackSystem() {
     recordFeedbackTrainingAdjustment,
     recordFeedbackTrainingCalibration,
     recordFeedbackTrainingOutcome,
+    rateFeedbackTrainingExperience,
     reviseFeedbackTraining,
     recordGenerationOutcome,
     recordSystemNotice,
