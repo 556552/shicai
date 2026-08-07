@@ -38,6 +38,7 @@ const ACCESS_PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 let accessConfig = null
 const logWriteQueues = new Map()
 const logRetentionChecked = new Set()
+let logArchiveSequence = 0
 let activeAccessPasswordVerifications = 0
 let accessConfigWriteQueue = Promise.resolve()
 
@@ -687,7 +688,9 @@ function appendJsonLog(filePath, entry, options = {}) {
 async function rotateLogIfNeeded(filePath, options = {}) {
   const fileStat = await stat(filePath).catch(() => null)
   if (!fileStat || fileStat.size < Number(options.maxBytes ?? MAX_LOG_BYTES)) return
-  const stamp = `${new Date().toISOString().replace(/[:.]/g, '-')}.${process.pid}.${randomBytes(3).toString('hex')}`
+  logArchiveSequence = (logArchiveSequence + 1) % 1_000_000
+  const sequence = `${logArchiveSequence}`.padStart(6, '0')
+  const stamp = `${new Date().toISOString().replace(/[:.]/g, '-')}.${process.pid}.${sequence}.${randomBytes(3).toString('hex')}`
   await rename(filePath, `${filePath}.${stamp}`).catch((error) => {
     if (error?.code !== 'ENOENT') throw error
   })
@@ -707,10 +710,11 @@ async function cleanupRotatedLogs(filePath, options = {}) {
     .map(async (name) => {
       const target = path.join(directory, name)
       const fileStat = await stat(target).catch(() => null)
-      return fileStat?.isFile() ? { target, modifiedAt: fileStat.mtimeMs, size: fileStat.size } : null
+      return fileStat?.isFile() ? { name, target, modifiedAt: fileStat.mtimeMs, size: fileStat.size } : null
     })))
     .filter(Boolean)
-    .sort((left, right) => right.modifiedAt - left.modifiedAt)
+    // 同一毫秒内可能连续轮转多次；序号化文件名为修改时间相同时提供稳定顺序。
+    .sort((left, right) => right.modifiedAt - left.modifiedAt || right.name.localeCompare(left.name))
   let keptBytes = 0
   await Promise.all(archives.map(async (archive, index) => {
     keptBytes += archive.size
@@ -731,11 +735,11 @@ async function readJsonLogLines(filePath, options = {}) {
       const target = path.join(directory, name)
       const fileStat = await stat(target).catch(() => null)
       return fileStat?.isFile() && fileStat.mtimeMs >= cutoff
-        ? { target, modifiedAt: fileStat.mtimeMs }
+        ? { name, target, modifiedAt: fileStat.mtimeMs }
         : null
     })))
     .filter(Boolean)
-    .sort((left, right) => left.modifiedAt - right.modifiedAt)
+    .sort((left, right) => left.modifiedAt - right.modifiedAt || left.name.localeCompare(right.name))
     .slice(-Math.max(1, Number(options.maxFiles ?? LOG_ARCHIVE_MAX_FILES) + 1))
   const contents = await Promise.all(targets.map(({ target }) => readFile(target, 'utf8').catch(() => '')))
   return contents.join('\n').split(/\r?\n/).filter(Boolean).slice(-Math.max(1, Number(options.maxLines ?? 10_000)))
