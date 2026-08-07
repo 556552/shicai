@@ -1,12 +1,41 @@
 import { execFileSync } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 
 const projectRoot = path.resolve(import.meta.dirname, '..')
-const trackedFiles = execFileSync('git', ['ls-files', '-z'], { cwd: projectRoot })
-  .toString('utf8')
-  .split('\0')
-  .filter(Boolean)
+const excludedDirectories = new Set([
+  '.build', '.claude', '.git', '.idea', 'coverage', 'dist', 'node_modules', 'playwright-report', 'server-data', 'target', 'test-results',
+])
+
+function excludedFile(name) {
+  return name === '.DS_Store' || name.endsWith('.log') || (name.startsWith('.env') && name !== '.env.example')
+}
+
+async function sourceFiles(directory, prefix = '') {
+  const files = []
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.isDirectory() && excludedDirectories.has(entry.name)) continue
+    if (entry.isFile() && excludedFile(entry.name)) continue
+    const relativePath = path.join(prefix, entry.name)
+    if (entry.isDirectory()) files.push(...await sourceFiles(path.join(directory, entry.name), relativePath))
+    else if (entry.isFile()) files.push(relativePath)
+  }
+  return files
+}
+
+function gitTrackedFiles() {
+  try {
+    return execFileSync('git', ['ls-files', '-z'], { cwd: projectRoot, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString('utf8')
+      .split('\0')
+      .filter(Boolean)
+  } catch {
+    // 中文注释：Docker 发布上下文不包含 Git 元数据，回退扫描源码并跳过依赖与构建产物。
+    return null
+  }
+}
+
+const trackedFiles = gitTrackedFiles() ?? await sourceFiles(projectRoot)
 const patterns = [
   /\bsk-[A-Za-z0-9_-]{20,}\b/g,
   /\b(?:ghp|github_pat)_[A-Za-z0-9_]{20,}\b/g,
