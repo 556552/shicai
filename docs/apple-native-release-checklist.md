@@ -6,7 +6,7 @@
 
 - [ ] `npm run check:backend-parity` 通过。
 - [ ] `npm run check:apple-native:release` 在匹配 SDK 的完整 Xcode 上通过。
-- [ ] macOS、iPhone、iPad scheme 的 Release build 与单元测试通过。
+- [ ] macOS、iPhone、iPad、Apple Watch 与 Watch Widget scheme 的 Release build、单元测试和 Watch UI 测试通过。
 - [ ] 本次 `CURRENT_PROJECT_VERSION` 为正整数且未在 App Store Connect 使用过，Archive 与发布清单中的版本/构建号一致。
 - [ ] `npm run check:apple-assets` 通过，所有 AppIcon 槽位像素正确，iOS/iPadOS 图标不含 alpha 通道。
 - [ ] Archive 中包含有效 `PrivacyInfo.xcprivacy`，声明与本次发行的真实数据流、SDK 和 App Store Connect 隐私标签一致。
@@ -49,5 +49,10 @@
 - [ ] Intel macOS（若仍在支持矩阵）。
 - [ ] 小屏 iPhone、主流 iPhone、最大尺寸 iPhone。
 - [ ] 11 英寸与 13 英寸 iPad，多任务和外接键盘。
+- [ ] TestFlight 在配对 iPhone 与 Apple Watch 上完成首次安装、升级、卸载后重装和组件添加。
+- [ ] Apple Watch 41/42 mm 与 45/46/49 mm 尺寸完成轻量捕捉、结果标记、通知动作、Handoff、Siri、快捷指令和表盘复杂功能验收。
+- [ ] 飞行模式、iPhone 关机或不可达、Watch 独立 Wi-Fi/蜂窝、服务器重启、令牌过期/撤销、低电量模式和后台通知动作全部通过。
+- [ ] Watch App、表盘 App Intent 与通知动作并发写入不会丢失；重复点击、跨设备同时完成和清空历史后离线重放均得到确定终止状态。
+- [ ] 同步诊断中的待同步、重试、最早记录和最近成功时间与服务端历史一致，最长离线恢复演练不少于 24 小时。
 
 发布负责人：__________  复核人：__________  提交 SHA：__________  日期：__________

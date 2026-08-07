@@ -719,6 +719,7 @@ public struct AccessSession: Identifiable, Hashable, Sendable {
     public let writable: Bool
     public let ip: String
     public let userAgent: String
+    public let scope: String
     public let lastSeenAt: String
     public let expiresAt: String
 
@@ -729,6 +730,7 @@ public struct AccessSession: Identifiable, Hashable, Sendable {
         writable = source.bool("writable", default: true)
         ip = source.string("lastIp", default: source.string("ip"))
         userAgent = source.string("lastUserAgent", default: source.string("userAgent"))
+        scope = source.string("scope", default: "session")
         lastSeenAt = source.string("lastSeenAt")
         expiresAt = source.string("expiresAt")
     }

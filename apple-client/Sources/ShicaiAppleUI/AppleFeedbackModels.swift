@@ -98,6 +98,10 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
     public var verificationValue: String { verificationEvent?.value ?? "" }
     public var followUpAt: String? { adjustmentEvent?.meta.string("followUpAt") }
     public var confidence: Int { predictionEvent?.meta.int("confidence", default: 50) ?? 50 }
+    public var experimentCondition: String? { predictionEvent?.meta["experimentCondition"]?.stringValue }
+    public var experimentID: String? { predictionEvent?.meta["experimentId"]?.stringValue }
+    public var metricName: String? { predictionEvent?.meta["metricName"]?.stringValue }
+    public var metricValue: Double? { resultEvent?.meta["metricValue"]?.doubleValue }
 
     public var status: String {
         if verificationEvent != nil { return "已验证" }
@@ -201,10 +205,25 @@ public struct AppleFeedbackState: Equatable, Sendable {
                 detail: settings.sensitiveMode ? "记录真实结果" : record.prediction
             )
         }
+        let reminderRecord = pendingVerification.first { record in
+            record.followUpAt.flatMap(feedbackDate) != nil
+        }
         return FeedbackWatchProjection(
             prompts: verificationPrompts + outcomePrompts,
             dueCount: verificationPrompts.count,
             pendingCount: verificationPrompts.count + outcomePrompts.count,
+            quietHoursEnd: settings.quietHoursEnd,
+            quietHoursStart: settings.quietHoursStart,
+            reminderPrompt: reminderRecord.map { record in
+                FeedbackWatchPrompt(
+                    id: record.id,
+                    kind: .verification,
+                    context: record.context,
+                    title: settings.sensitiveMode ? "私密训练" : record.title,
+                    detail: settings.sensitiveMode ? "一个调整等待验证" : record.adjustment,
+                    dueAt: record.followUpAt
+                )
+            },
             sensitiveMode: settings.sensitiveMode,
             upcomingCount: pendingVerification.count - verificationPrompts.count,
             updatedAt: now
@@ -278,25 +297,43 @@ enum AppleFeedbackEventFactory {
         }
     }
 
-    static func prediction(loopID: String, context: FeedbackWatchContext, title: String, prediction: String, confidence: Int, sensitiveMode: Bool = false) -> JSONValue {
-        event(
+    static func prediction(
+        loopID: String,
+        context: FeedbackWatchContext,
+        title: String,
+        prediction: String,
+        confidence: Int,
+        experimentID: String? = nil,
+        experimentCondition: String? = nil,
+        metricName: String? = nil,
+        sensitiveMode: Bool = false
+    ) -> JSONValue {
+        var meta: [String: JSONValue] = [
+            "confidence": .number(Double(min(100, max(0, confidence)))),
+            "goal": .string(sensitiveMode ? "私密训练" : String(title.prefix(160))),
+            "training": .bool(true),
+            "trainingStage": .string("prediction"),
+        ]
+        if !sensitiveMode, let experimentID, !experimentID.isEmpty {
+            meta["experimentId"] = .string(String(experimentID.prefix(120)))
+            meta["experimentCondition"] = .string(experimentCondition == "intervention" ? "intervention" : "baseline")
+            if let metricName, !metricName.isEmpty { meta["metricName"] = .string(String(metricName.prefix(80))) }
+        }
+        return event(
             loopID: loopID,
             context: context,
             phase: "intent",
             label: "反馈训练 · 行动前预测",
             value: "predicted",
             note: sensitiveMode ? nil : prediction,
-            meta: [
-                "confidence": .number(Double(min(100, max(0, confidence)))),
-                "goal": .string(sensitiveMode ? "私密训练" : String(title.prefix(160))),
-                "training": .bool(true),
-                "trainingStage": .string("prediction"),
-            ]
+            meta: meta
         )
     }
 
-    static func outcome(_ record: AppleFeedbackRecord, value: String, note: String, sensitiveMode: Bool = false) -> JSONValue {
-        event(loopID: record.id, context: record.context, phase: "outcome", label: "反馈训练 · 真实结果", value: value, note: sensitiveMode ? nil : note, meta: trainingMeta("result"))
+    static func outcome(_ record: AppleFeedbackRecord, value: String, note: String, metricValue: Double? = nil, sensitiveMode: Bool = false) -> JSONValue {
+        var meta = trainingMeta("result")
+        if let metricValue, metricValue.isFinite { meta["metricValue"] = .number(metricValue) }
+        return event(loopID: record.id, context: record.context, phase: "outcome", label: "反馈训练 · 真实结果", value: value, note: sensitiveMode ? nil : note, meta: meta)
     }
 
     static func calibration(_ record: AppleFeedbackRecord, note: String, sensitiveMode: Bool = false) -> JSONValue {

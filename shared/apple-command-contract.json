@@ -297,6 +297,11 @@
       "retryable": true
     },
     {
+      "name": "export_feedback_archive",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "export_memory_reviews",
       "public": false,
       "retryable": true
@@ -360,6 +365,11 @@
       "name": "graph_projection_status",
       "public": false,
       "retryable": true
+    },
+    {
+      "name": "import_feedback_archive",
+      "public": false,
+      "retryable": false
     },
     {
       "name": "import_text_file",

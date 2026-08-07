@@ -1315,7 +1315,8 @@ export function OpsGovernancePanel({
                           {filteredAccessSessions.map((session) => (
                             <article className="governance-row" key={session.id}>
                               <div className="governance-row-main">
-                                <strong>{session.current ? '当前会话' : session.lastIp || session.ip || '未知来源'}</strong>
+                                <strong>{session.current ? '当前会话' : session.scope === 'feedback-watch' ? 'Apple Watch 反馈连接' : session.lastIp || session.ip || '未知来源'}</strong>
+                                <small>权限范围 {session.scope === 'feedback-watch' ? '仅反馈同步，可随时撤销' : session.scope || '普通会话'}</small>
                                 <small>创建 {session.createdIp || session.ip || '未知 IP'} · {session.createdAt.slice(0, 16)}</small>
                                 <small>最近 {session.lastIp || session.ip || '未知 IP'} · {session.lastSeenAt.slice(0, 16)} · 过期 {session.expiresAt.slice(0, 16)}</small>
                                 <small>{compactAuditText(session.lastUserAgent || session.userAgent || session.createdUserAgent || '未知浏览器')}</small>

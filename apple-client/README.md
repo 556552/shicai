@@ -15,7 +15,7 @@
 
 Watch 只保留三类极轻操作：捕捉“卡住、偏差、机会、意外”信号，标记预测的真实结果，以及回答调整“有效、部分有效、无效”。复杂的预测、校准、迁移和完整历史统一回到 iPhone、iPad、Mac 或 Web 的“反馈”中心完成。
 
-手表动作先写入最多 50 条的本地可靠队列，给予 5 秒撤销窗口；iPhone 在线时立即发送，离线时由 `WatchConnectivity` 后台转交。动作使用稳定事件 ID，服务端按 ID 幂等保存，只有收到确认后 Watch 才移除本地记录。iPhone 会把最近待回答问题、待验证数量和私密模式投影回 Watch 与表盘复杂功能；私密模式不把新记录正文或通知正文写入跨设备载荷。
+手表动作先写入 App Group 中由 `NSFileCoordinator` 保护的原子队列，默认最多 500 条、上限 5000 条，并给予 5 秒撤销窗口。表盘、Siri 与快捷指令会先尝试使用 Keychain 中的短时受限凭据直接通过 HTTPS 同步；失败后保留队列，并由 Watch App 自动重试或通过 `WatchConnectivity` 后台转交。动作使用稳定事件 ID，服务端按 ID 幂等保存，只有收到确认后 Watch 才移除本地记录。iPhone 会把最近待回答问题、下一次提醒、待验证数量、安静时段和私密模式投影回 Watch；私密模式不把新记录正文或通知正文写入跨设备载荷。
 
 开发者账号必须为以下三个 Bundle ID 启用同一个 App Group `group.com.lishihe.random-token-studio.mobile.watch`，并分别准备 provisioning profile：
 
@@ -24,6 +24,8 @@ Watch 只保留三类极轻操作：捕捉“卡住、偏差、机会、意外�
 - `com.lishihe.random-token-studio.mobile.watch.widget`
 
 在 Xcode 中选择 `ShicaiMobile`，选一组已配对的 iPhone + Apple Watch 模拟器运行，即可自动安装手机 App、Watch App 和复杂功能。打开 Watch 的“反馈”，点击“捕捉反馈信号”；同步后在 iPhone 的侧栏点击“反馈”，该信号会显示为“待补充预测”。没有配对手表时，仍可直接在 iPhone“反馈”页完成整条训练链。
+
+Watch 的“同步诊断”会显示待同步数量、重试次数、最早待同步记录与最近成功时间，并提供立即重试和撤销本地独立连接。iPhone/iPad/Mac 的“治理 → 访问控制”会把 `feedback-watch` 会话标记为 Apple Watch 反馈连接，可单独撤销；短时凭据被撤销或过期后，Watch 自动回退到配对 iPhone。反馈中心支持版本化 JSON 专项导入导出，默认合并，替换模式必须显式选择。
 
 macOS 与 iPad 的每个窗口创建独立 `WorkspaceStore`，导航状态通过 `SceneStorage` 按场景恢复；macOS 窗口只共享一个 `DesktopServiceController`，避免为同一数据库重复启动 sidecar。iOS 的嵌套 ATS、多窗口、启动和方向信息由 XcodeGen 生成正式 Info.plist，不依赖可能被 Xcode 忽略的自定义构建设置。
 

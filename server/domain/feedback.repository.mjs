@@ -72,6 +72,40 @@ function feedbackSettingsFromRow(row) {
   }
 }
 
+async function persistFeedbackSettings(conn, value) {
+  const settings = { ...DEFAULT_FEEDBACK_SETTINGS, ...value }
+  await conn.execute(
+    `INSERT INTO feedback_preferences
+      (id, enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
+       training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       enabled = VALUES(enabled),
+       prompt_after_generation = VALUES(prompt_after_generation),
+       capture_system_notices = VALUES(capture_system_notices),
+       coach_enabled = VALUES(coach_enabled),
+       coaching_mode = VALUES(coaching_mode),
+       training_reminders = VALUES(training_reminders),
+       quiet_hours_start = VALUES(quiet_hours_start),
+       quiet_hours_end = VALUES(quiet_hours_end),
+       sensitive_mode = VALUES(sensitive_mode),
+       retention_days = VALUES(retention_days)`,
+    [
+      settings.enabled ? 1 : 0,
+      settings.promptAfterGeneration ? 1 : 0,
+      settings.captureSystemNotices ? 1 : 0,
+      settings.coachEnabled ? 1 : 0,
+      settings.coachingMode,
+      settings.trainingReminders ? 1 : 0,
+      settings.quietHoursStart,
+      settings.quietHoursEnd,
+      settings.sensitiveMode ? 1 : 0,
+      settings.retentionDays,
+    ],
+  )
+  return settings
+}
+
 async function loadFeedbackState(conn, options = {}) {
   const [preferenceRows] = await conn.query(
     `SELECT enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
@@ -171,11 +205,22 @@ function watchProjection(state, now = new Date()) {
     detail: sensitiveMode ? '标记真实结果' : `${record.prediction.note ?? ''}`.slice(0, 180),
   }))
   const prompts = [...verificationPrompts, ...outcomePrompts].slice(0, 6)
+  const nextReminder = pendingVerification[0]
   return {
     prompts,
     dueCount: verificationPrompts.length,
     upcomingCount: pendingVerification.filter((item) => !item.due).length,
     pendingCount: verificationPrompts.length + outcomePrompts.length,
+    quietHoursEnd: state.settings.quietHoursEnd,
+    quietHoursStart: state.settings.quietHoursStart,
+    reminderPrompt: nextReminder ? {
+      id: nextReminder.record.id,
+      kind: 'verification',
+      context: nextReminder.record.context,
+      title: sensitiveMode ? '私密训练' : `${nextReminder.record.title}`.slice(0, 80),
+      detail: sensitiveMode ? '一个调整等待验证' : `${nextReminder.record.adjustment.note ?? ''}`.slice(0, 180),
+      dueAt: nextReminder.dueAt,
+    } : null,
     sensitiveMode,
     updatedAt: now.toISOString(),
   }
@@ -361,42 +406,59 @@ export function createFeedbackRepository(ctx) {
       })
     },
 
+    async export_feedback_archive() {
+      return withConfiguredConn(async (conn) => {
+        const state = await loadFeedbackState(conn)
+        return {
+          archive: {
+            exportedAt: new Date().toISOString(),
+            events: state.events,
+            settings: state.settings,
+            version: 1,
+          },
+          eventCount: state.events.length,
+        }
+      })
+    },
+
+    async import_feedback_archive(payload) {
+      return withConfiguredConn(async (conn) => {
+        await conn.beginTransaction()
+        try {
+          await conn.query('INSERT INTO feedback_preferences (id, retention_days) VALUES (1, 0) ON DUPLICATE KEY UPDATE id = VALUES(id)')
+          await conn.query('SELECT id FROM feedback_preferences WHERE id = 1 FOR UPDATE')
+          if (payload.mode === 'replace') {
+            await conn.query('DELETE FROM feedback_events')
+            await conn.query('UPDATE feedback_preferences SET events_cleared_at = NULL WHERE id = 1')
+          }
+          if (payload.archive.settings) await persistFeedbackSettings(conn, payload.archive.settings)
+          const [rows] = await conn.query('SELECT events_cleared_at FROM feedback_preferences WHERE id = 1 LIMIT 1')
+          const clearedAt = payload.mode === 'replace'
+            ? Number.NaN
+            : Date.parse(feedbackDateTime(rows[0]?.events_cleared_at) ?? '')
+          const savedCount = await appendFeedbackEvents(conn, payload.archive.events, clearedAt)
+          const state = await loadFeedbackState(conn)
+          await conn.commit()
+          return {
+            importedCount: savedCount,
+            mode: payload.mode,
+            skippedCount: Math.max(0, payload.archive.events.length - savedCount),
+            state,
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
+      })
+    },
+
     async load_feedback_state(payload) {
       return withConfiguredConn((conn) => loadFeedbackState(conn, payload))
     },
 
     async save_feedback_settings(payload) {
       return withConfiguredConn(async (conn) => {
-        const settings = { ...DEFAULT_FEEDBACK_SETTINGS, ...payload.settings }
-        await conn.execute(
-          `INSERT INTO feedback_preferences
-            (id, enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
-             training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days)
-           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE
-             enabled = VALUES(enabled),
-             prompt_after_generation = VALUES(prompt_after_generation),
-             capture_system_notices = VALUES(capture_system_notices),
-             coach_enabled = VALUES(coach_enabled),
-             coaching_mode = VALUES(coaching_mode),
-             training_reminders = VALUES(training_reminders),
-             quiet_hours_start = VALUES(quiet_hours_start),
-             quiet_hours_end = VALUES(quiet_hours_end),
-             sensitive_mode = VALUES(sensitive_mode),
-             retention_days = VALUES(retention_days)`,
-          [
-            settings.enabled ? 1 : 0,
-            settings.promptAfterGeneration ? 1 : 0,
-            settings.captureSystemNotices ? 1 : 0,
-            settings.coachEnabled ? 1 : 0,
-            settings.coachingMode,
-            settings.trainingReminders ? 1 : 0,
-            settings.quietHoursStart,
-            settings.quietHoursEnd,
-            settings.sensitiveMode ? 1 : 0,
-            settings.retentionDays,
-          ],
-        )
+        const settings = await persistFeedbackSettings(conn, payload.settings)
         if (settings.retentionDays > 0) {
           const cutoff = new Date(Date.now() - settings.retentionDays * 24 * 60 * 60 * 1_000)
             .toISOString().slice(0, 19).replace('T', ' ')
@@ -421,6 +483,8 @@ export function createFeedbackRepository(ctx) {
         await conn.beginTransaction()
         try {
           // 中文注释：同一批动作在一份状态快照上按时间顺序归并，避免逐条加载造成乱序和多次往返。
+          // 首次使用时先建立哨兵行，否则 MySQL 的等值 FOR UPDATE 查询不会锁住一条不存在的记录。
+          await conn.query('INSERT INTO feedback_preferences (id, retention_days) VALUES (1, 0) ON DUPLICATE KEY UPDATE id = VALUES(id)')
           await conn.query('SELECT id FROM feedback_preferences WHERE id = 1 FOR UPDATE')
           const state = await loadFeedbackState(conn)
           const clearedAt = Date.parse(state.clearedAt ?? '')

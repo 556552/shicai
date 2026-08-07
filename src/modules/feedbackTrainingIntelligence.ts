@@ -61,6 +61,33 @@ export type FeedbackTrainingStageVersion = {
   version: number
 }
 
+export type FeedbackTrainingInterval = {
+  high: number
+  low: number
+  sampleCount: number
+  value: number
+}
+
+export type FeedbackTrainingPersonalBaseline = {
+  baseline: FeedbackTrainingInterval
+  delta: number
+  recent: FeedbackTrainingInterval
+  reliable: boolean
+}
+
+export type FeedbackTrainingExperiment = {
+  baselineCount: number
+  baselineMean?: number
+  confidenceHigh?: number
+  confidenceLow?: number
+  delta?: number
+  id: string
+  interventionCount: number
+  interventionMean?: number
+  metricName: string
+  reliable: boolean
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
 function clampRate(value: number) {
@@ -94,6 +121,104 @@ function coachEvidence(records: FeedbackTrainingRecord[], preferred: 'adjustment
 
 function insightConfidence(sampleCount: number) {
   return clampRate(0.42 + Math.min(0.5, sampleCount * 0.07))
+}
+
+function wilsonInterval(successes: number, total: number): FeedbackTrainingInterval {
+  if (!total) return { high: 0, low: 0, sampleCount: 0, value: 0 }
+  const z = 1.96
+  const value = successes / total
+  const denominator = 1 + z * z / total
+  const center = (value + z * z / (2 * total)) / denominator
+  const margin = z * Math.sqrt((value * (1 - value) + z * z / (4 * total)) / total) / denominator
+  return {
+    high: clampRate(center + margin),
+    low: clampRate(center - margin),
+    sampleCount: total,
+    value: clampRate(value),
+  }
+}
+
+/** 中文注释：区间用于表达不确定性；部分有效按半次成功计入，不把小样本包装成确定结论。 */
+export function feedbackTrainingEffectInterval(events: readonly FeedbackEvent[]): FeedbackTrainingInterval {
+  const verified = feedbackTrainingRecords(events).filter((record) => record.verificationEvent)
+  const successes = verified.reduce((total, record) =>
+    total + (record.verificationValue === 'effective' ? 1 : record.verificationValue === 'partial' ? 0.5 : 0), 0)
+  return wilsonInterval(successes, verified.length)
+}
+
+export function feedbackTrainingPersonalBaseline(events: readonly FeedbackEvent[]): FeedbackTrainingPersonalBaseline {
+  const verified = feedbackTrainingRecords(events)
+    .filter((record) => record.verificationEvent)
+    .sort((left, right) => Date.parse(left.verificationEvent?.createdAt ?? left.createdAt)
+      - Date.parse(right.verificationEvent?.createdAt ?? right.createdAt))
+  const split = Math.floor(verified.length / 2)
+  const score = (records: FeedbackTrainingRecord[]) => records.reduce((total, record) =>
+    total + (record.verificationValue === 'effective' ? 1 : record.verificationValue === 'partial' ? 0.5 : 0), 0)
+  const baselineRecords = verified.slice(0, split)
+  const recentRecords = verified.slice(split)
+  const baseline = wilsonInterval(score(baselineRecords), baselineRecords.length)
+  const recent = wilsonInterval(score(recentRecords), recentRecords.length)
+  return {
+    baseline,
+    delta: recent.value - baseline.value,
+    recent,
+    reliable: baseline.sampleCount >= 5 && recent.sampleCount >= 5,
+  }
+}
+
+export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): FeedbackTrainingExperiment[] {
+  const grouped = new Map<string, FeedbackTrainingRecord[]>()
+  feedbackTrainingRecords(events).forEach((record) => {
+    if (!record.experimentId || record.metricValue === undefined || !record.experimentCondition) return
+    grouped.set(record.experimentId, [...(grouped.get(record.experimentId) ?? []), record])
+  })
+  const mean = (values: number[]) => values.length
+    ? values.reduce((total, value) => total + value, 0) / values.length
+    : undefined
+  const variance = (values: number[], average: number) => values.length > 1
+    ? values.reduce((total, value) => total + (value - average) ** 2, 0) / (values.length - 1)
+    : 0
+  const critical95 = (degreesOfFreedom: number) => {
+    if (degreesOfFreedom <= 2) return 4.303
+    if (degreesOfFreedom <= 3) return 3.182
+    if (degreesOfFreedom <= 4) return 2.776
+    if (degreesOfFreedom <= 5) return 2.571
+    if (degreesOfFreedom <= 6) return 2.447
+    if (degreesOfFreedom <= 8) return 2.306
+    if (degreesOfFreedom <= 12) return 2.179
+    if (degreesOfFreedom <= 20) return 2.086
+    if (degreesOfFreedom <= 30) return 2.042
+    return degreesOfFreedom <= 60 ? 2 : 1.96
+  }
+  return [...grouped.entries()].map(([id, records]) => {
+    const baseline = records.filter((record) => record.experimentCondition === 'baseline').map((record) => record.metricValue ?? 0)
+    const intervention = records.filter((record) => record.experimentCondition === 'intervention').map((record) => record.metricValue ?? 0)
+    const baselineMean = mean(baseline)
+    const interventionMean = mean(intervention)
+    const delta = baselineMean === undefined || interventionMean === undefined ? undefined : interventionMean - baselineMean
+    const baselineError = baselineMean === undefined ? 0 : variance(baseline, baselineMean) / Math.max(1, baseline.length)
+    const interventionError = interventionMean === undefined ? 0 : variance(intervention, interventionMean) / Math.max(1, intervention.length)
+    const standardError = baselineMean === undefined || interventionMean === undefined
+      ? undefined
+      : Math.sqrt(baselineError + interventionError)
+    const degreesOfFreedom = baseline.length < 2 || intervention.length < 2
+      ? 1
+      : (baselineError + interventionError) ** 2
+        / (baselineError ** 2 / (baseline.length - 1) + interventionError ** 2 / (intervention.length - 1) || 1)
+    const margin = standardError === undefined ? undefined : critical95(degreesOfFreedom) * standardError
+    return {
+      baselineCount: baseline.length,
+      baselineMean,
+      confidenceHigh: delta === undefined || margin === undefined ? undefined : delta + margin,
+      confidenceLow: delta === undefined || margin === undefined ? undefined : delta - margin,
+      delta,
+      id,
+      interventionCount: intervention.length,
+      interventionMean,
+      metricName: records.find((record) => record.metricName)?.metricName ?? '量化指标',
+      reliable: baseline.length >= 3 && intervention.length >= 3,
+    }
+  }).sort((left, right) => left.id.localeCompare(right.id, 'zh-CN'))
 }
 
 /** 中文注释：策略库只沉淀经过验证或用户主动收藏的调整，并用后续训练链计算真实迁移。 */

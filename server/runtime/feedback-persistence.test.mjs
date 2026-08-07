@@ -261,6 +261,8 @@ test('Watch batches are transactional, idempotent and retire obsolete actions', 
     assert.equal(first.terminalErrors[0].message, '这条训练已在其他设备记录结果')
     assert.equal(first.state.events.filter((event) => event.meta.trainingStage === 'result_marker').length, 1)
     assert.equal(first.projection.prompts.length, 0)
+    const [preferenceRows] = await connection.query('SELECT id FROM feedback_preferences WHERE id = 1')
+    assert.equal(preferenceRows.length, 1, '首次 Watch 同步必须建立可锁定的并发哨兵行')
 
     const replay = await repository.sync_feedback_watch_actions({ actions: [{
       context: 'work',
@@ -277,6 +279,45 @@ test('Watch batches are transactional, idempotent and retire obsolete actions', 
     assert.equal(token.token, 'watch-scoped-token')
     assert.deepEqual(issued[0].allowedCommands, ['sync_feedback_watch_actions'])
     assert.equal(issued[0].scope, 'feedback-watch')
+  } finally {
+    await connection.end()
+  }
+})
+
+test('feedback archive supports replace migration and idempotent merge', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const repository = createFeedbackRepository({
+      issueAccessToken: () => 'unused',
+      withConfiguredConn: (handler) => handler(connection),
+    })
+    const event = {
+      context: 'work',
+      createdAt: '2026-08-02T08:00:00.000Z',
+      id: 'archive-event-1',
+      label: '反馈训练 · 行动前预测',
+      loopId: 'archive-loop-1',
+      meta: { confidence: 60, goal: '归档迁移', training: true, trainingStage: 'prediction' },
+      note: '预计完成',
+      phase: 'intent',
+      source: 'explicit',
+      value: 'predicted',
+    }
+    await repository.append_feedback_events({ events: [event] })
+    const exported = await repository.export_feedback_archive()
+    assert.equal(exported.archive.version, 1)
+    assert.equal(exported.eventCount, 1)
+
+    await repository.clear_feedback_events()
+    const replaced = await repository.import_feedback_archive({ archive: exported.archive, mode: 'replace' })
+    assert.equal(replaced.importedCount, 1)
+    assert.equal(replaced.state.events[0].id, event.id)
+
+    const merged = await repository.import_feedback_archive({ archive: exported.archive, mode: 'merge' })
+    assert.equal(merged.importedCount, 0)
+    assert.equal(merged.skippedCount, 1)
+    assert.equal(merged.state.events.length, 1)
   } finally {
     await connection.end()
   }

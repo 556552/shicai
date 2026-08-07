@@ -1133,7 +1133,10 @@ public final class WorkspaceStore: ObservableObject {
         context: FeedbackWatchContext,
         title: String,
         prediction: String,
-        confidence: Int
+        confidence: Int,
+        experimentID: String? = nil,
+        experimentCondition: String? = nil,
+        metricName: String? = nil
     ) async {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanPrediction = prediction.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1148,12 +1151,20 @@ public final class WorkspaceStore: ObservableObject {
             title: cleanTitle,
             prediction: cleanPrediction,
             confidence: confidence,
+            experimentID: experimentID?.trimmingCharacters(in: .whitespacesAndNewlines),
+            experimentCondition: experimentCondition,
+            metricName: metricName?.trimmingCharacters(in: .whitespacesAndNewlines),
             sensitiveMode: feedbackState.settings.sensitiveMode
         )
         await appendFeedbackEvent(event)
     }
 
-    public func recordFeedbackOutcome(_ record: AppleFeedbackRecord, value: String, note: String) async {
+    public func recordFeedbackOutcome(
+        _ record: AppleFeedbackRecord,
+        value: String,
+        note: String,
+        metricValue: Double? = nil
+    ) async {
         guard ["achieved", "missed", "partial"].contains(value) else { return }
         guard feedbackState.settings.sensitiveMode || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             errorMessage = "请补充一句可观察的真实结果；手表标记不能代替证据"
@@ -1163,6 +1174,7 @@ public final class WorkspaceStore: ObservableObject {
             record,
             value: value,
             note: note,
+            metricValue: metricValue,
             sensitiveMode: feedbackState.settings.sensitiveMode
         ))
     }
@@ -1263,6 +1275,36 @@ public final class WorkspaceStore: ObservableObject {
             value: value,
             reason: reason
         ))
+    }
+
+    public func exportFeedbackArchive() async -> Data? {
+        guard !isBusy else { return nil }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let result = try await client.call(.export_feedback_archive)
+            guard let archive = result["archive"] else { throw BackendClientError.invalidResponse }
+            return try JSONEncoder().encode(archive)
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
+    public func importFeedbackArchive(_ data: Data, replace: Bool) async {
+        guard !isBusy else { return }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let archive = try JSONDecoder().decode(JSONValue.self, from: data)
+            let result = try await client.call(.import_feedback_archive, payload: .object([
+                "archive": archive,
+                "mode": .string(replace ? "replace" : "merge"),
+            ]))
+            await applyFeedbackState(AppleFeedbackState(result["state"] ?? .emptyObject))
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func appendFeedbackEvent(_ event: JSONValue) async {

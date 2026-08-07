@@ -2,9 +2,11 @@ import ShicaiFeedbackWatchCore
 import SwiftUI
 import UserNotifications
 import WidgetKit
+import WatchKit
 
 @main
 struct ShicaiWatchApp: App {
+    @WKExtensionDelegateAdaptor(FeedbackWatchExtensionDelegate.self) private var extensionDelegate
     @StateObject private var store = FeedbackWatchStore()
 
     init() {
@@ -17,6 +19,37 @@ struct ShicaiWatchApp: App {
                 .environmentObject(store)
                 .task { store.activate() }
         }
+    }
+}
+
+final class FeedbackWatchExtensionDelegate: NSObject, WKExtensionDelegate {
+    func applicationDidFinishLaunching() {
+        scheduleRefresh()
+    }
+
+    func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
+        for task in backgroundTasks {
+            guard let refreshTask = task as? WKApplicationRefreshBackgroundTask else {
+                task.setTaskCompletedWithSnapshot(false)
+                continue
+            }
+            Task {
+                _ = await FeedbackWatchDirectOutboxSync.shared.synchronize()
+                WidgetCenter.shared.reloadAllTimelines()
+                NotificationCenter.default.post(name: .shicaiFeedbackWatchSyncRequested, object: nil)
+                scheduleRefresh()
+                refreshTask.setTaskCompletedWithSnapshot(false)
+            }
+        }
+    }
+
+    private func scheduleRefresh() {
+        guard !FeedbackWatchStorage.pendingActions().isEmpty else { return }
+        WKExtension.shared().scheduleBackgroundRefresh(
+            withPreferredDate: Date().addingTimeInterval(15 * 60),
+            userInfo: nil,
+            scheduledCompletion: { _ in }
+        )
     }
 }
 
@@ -72,7 +105,16 @@ private final class WatchFeedbackNotificationDelegate: NSObject, UNUserNotificat
             )
             _ = FeedbackWatchStorage.tryEnqueue(action)
             WidgetCenter.shared.reloadAllTimelines()
-            NotificationCenter.default.post(name: .shicaiWatchFeedbackActionQueued, object: nil)
+            NotificationCenter.default.post(name: .shicaiFeedbackWatchSyncRequested, object: nil)
+            completionHandler()
+            return
+        }
+        if response.actionIdentifier == "open-feedback"
+            || response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            NotificationCenter.default.post(
+                name: .shicaiFeedbackWatchOpenRequested,
+                object: response.notification.request.content.userInfo["loopId"] as? String
+            )
             completionHandler()
             return
         }

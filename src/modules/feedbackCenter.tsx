@@ -20,8 +20,9 @@ import {
   Target,
   TrendingUp,
   Trash2,
+  Upload,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   CHECK_IN_DEFINITIONS,
   GENERATION_ASSESSMENT_DEFINITION,
@@ -50,6 +51,7 @@ import {
   isFeedbackTrainingDue,
   type BeginFeedbackTrainingInput,
   type FeedbackTrainingContext,
+  type FeedbackTrainingExperimentCondition,
   type FeedbackTrainingOutcome,
   type FeedbackTrainingRecord,
   type FeedbackTrainingRevisionStage,
@@ -61,6 +63,9 @@ import {
   feedbackTrainingCoach,
   feedbackTrainingCurriculum,
   feedbackTrainingGrowth,
+  feedbackTrainingEffectInterval,
+  feedbackTrainingExperiments,
+  feedbackTrainingPersonalBaseline,
   feedbackTrainingStageVersions,
   feedbackTrainingStrategies,
 } from './feedbackTrainingIntelligence'
@@ -90,6 +95,7 @@ export type FeedbackCenterProps = {
   onClose: () => void
   onDeleteTraining: (loopId: string) => void
   onExport: () => void
+  onImport: (text: string, mode: 'merge' | 'replace') => Promise<{ importedCount: number; skippedCount: number }>
   onEnableTrainingReminders: () => Promise<boolean>
   onOpenHistory: (loop: FeedbackLoop) => void | Promise<void>
   onRecordTrainingAdjustment: (loopId: string, context: FeedbackTrainingContext, note: string, delayDays: number) => void
@@ -100,6 +106,7 @@ export type FeedbackCenterProps = {
     value: FeedbackTrainingOutcome,
     note: string,
     durationMinutes?: number,
+    metricValue?: number,
   ) => void
   onRateTrainingExperience: (
     target: 'coach' | 'reminder',
@@ -232,6 +239,7 @@ export function FeedbackCenter({
   onDeleteTraining,
   onEnableTrainingReminders,
   onExport,
+  onImport,
   onOpenHistory,
   onRecordTrainingAdjustment,
   onRecordTrainingCalibration,
@@ -256,6 +264,10 @@ export function FeedbackCenter({
   const [result, setResult] = useState('')
   const [outcome, setOutcome] = useState<FeedbackTrainingOutcome>('partial')
   const [duration, setDuration] = useState('')
+  const [experimentCondition, setExperimentCondition] = useState<FeedbackTrainingExperimentCondition>('baseline')
+  const [experimentId, setExperimentId] = useState('')
+  const [metricName, setMetricName] = useState('')
+  const [metricValue, setMetricValue] = useState('')
   const [calibration, setCalibration] = useState('')
   const [adjustment, setAdjustment] = useState('')
   const [delayDays, setDelayDays] = useState(1)
@@ -269,10 +281,14 @@ export function FeedbackCenter({
   const [revisionStage, setRevisionStage] = useState<FeedbackTrainingRevisionStage>('adjustment')
   const [revisionNote, setRevisionNote] = useState('')
   const [reminderMessage, setReminderMessage] = useState('')
+  const importInputRef = useRef<HTMLInputElement>(null)
 
   const records = useMemo(() => feedbackTrainingRecords(events), [events])
   const trainingSummary = useMemo(() => feedbackTrainingSummary(events), [events])
   const capabilities = useMemo(() => feedbackTrainingCapabilities(events), [events])
+  const effectInterval = useMemo(() => feedbackTrainingEffectInterval(events), [events])
+  const experiments = useMemo(() => feedbackTrainingExperiments(events), [events])
+  const personalBaseline = useMemo(() => feedbackTrainingPersonalBaseline(events), [events])
   const coachInsights = useMemo(() => feedbackTrainingCoach(events), [events])
   const visibleCoachInsights = coachInsights.slice(0, settings.coachingMode === 'gentle' ? 1 : settings.coachingMode === 'balanced' ? 2 : 3)
   const curriculum = useMemo(() => feedbackTrainingCurriculum(events), [events])
@@ -324,6 +340,10 @@ export function FeedbackCenter({
     setResult('')
     setOutcome('partial')
     setDuration('')
+    setExperimentCondition('baseline')
+    setExperimentId('')
+    setMetricName('')
+    setMetricValue('')
     setCalibration('')
     setAdjustment('')
     setDelayDays(1)
@@ -335,9 +355,12 @@ export function FeedbackCenter({
     const loopId = onBeginTraining({
       confidence,
       context,
+      experimentCondition: experimentId.trim() ? experimentCondition : undefined,
+      experimentId: experimentId.trim() || undefined,
       loopId: activeRecord?.predictionEvent ? undefined : activeTrainingId ?? undefined,
       parentLoopId,
       prediction,
+      metricName: experimentId.trim() ? metricName.trim() || undefined : undefined,
       signal,
       title,
     })
@@ -355,6 +378,10 @@ export function FeedbackCenter({
     setResult(record.result ?? '')
     setOutcome(record.outcome ?? 'partial')
     setDuration(record.durationMinutes === undefined ? '' : String(record.durationMinutes))
+    setExperimentCondition(record.experimentCondition ?? 'baseline')
+    setExperimentId(record.experimentId ?? '')
+    setMetricName(record.metricName ?? '')
+    setMetricValue(record.metricValue === undefined ? '' : String(record.metricValue))
     setCalibration(record.calibration ?? '')
     setAdjustment(record.adjustment ?? '')
     setParentLoopId(record.parentLoopId)
@@ -375,12 +402,14 @@ export function FeedbackCenter({
   function saveTrainingResult() {
     if (!activeTrainingId || !result.trim()) return
     const parsedDuration = Number(duration)
+    const parsedMetric = Number(metricValue)
     onRecordTrainingOutcome(
       activeTrainingId,
       activeRecord?.context ?? context,
       outcome,
       result,
       Number.isFinite(parsedDuration) && parsedDuration >= 0 ? parsedDuration : undefined,
+      metricValue.trim() && Number.isFinite(parsedMetric) ? parsedMetric : undefined,
     )
     setTrainingStep(4)
   }
@@ -457,6 +486,27 @@ export function FeedbackCenter({
             <NativeButton className="native-action-button" type="button" onClick={onExport} disabled={!events.length}>
               <Download size={16} /><span>导出反馈</span>
             </NativeButton>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (!file) return
+                const mode = window.confirm('是否用归档替换现有反馈？选择“取消”将安全合并并保留现有记录。')
+                  ? 'replace'
+                  : 'merge'
+                void file.text()
+                  .then((text) => onImport(text, mode))
+                  .then((result) => setReminderMessage(`已导入 ${result.importedCount} 条，跳过 ${result.skippedCount} 条重复或失效记录`))
+                  .catch((error: unknown) => setReminderMessage(error instanceof Error ? error.message : '反馈归档导入失败'))
+              }}
+            />
+            <NativeButton className="native-action-button" type="button" onClick={() => importInputRef.current?.click()}>
+              <Upload size={16} /><span>导入反馈</span>
+            </NativeButton>
             <NativeButton className="native-action-button danger-text" type="button" onClick={onClear} disabled={!events.length}>
               <Trash2 size={16} /><span>清空反馈</span>
             </NativeButton>
@@ -525,6 +575,15 @@ export function FeedbackCenter({
                     <div className="feedback-training-current-target"><CircleDot size={18} /><span><small>刚才捕捉到</small><strong>{title}</strong><p>{signal}</p></span></div>
                     <label><span>具体预测</span><NativeTextArea maxLength={500} placeholder="写下可观察、可对照的结果" rows={3} value={prediction} onChange={(event) => setPrediction(event.target.value)} /></label>
                     <label><span className="feedback-training-range-label"><span>我有多确定</span><strong>{confidence}%</strong></span><NativeTextField className="feedback-training-range" type="range" min={10} max={100} step={10} value={confidence} onChange={(event) => setConfidence(Number(event.target.value))} /></label>
+                    <details>
+                      <summary>个人 N-of-1 对照实验（可选）</summary>
+                      <div className="feedback-training-field-row">
+                        <label className="feedback-training-field-grow"><span>实验名称</span><NativeTextField maxLength={120} placeholder="例如：先写完成标准" value={experimentId} onChange={(event) => setExperimentId(event.target.value)} /></label>
+                        <label><span>本轮条件</span><NativeMenu value={experimentCondition} onChange={(event) => setExperimentCondition(event.target.value as FeedbackTrainingExperimentCondition)}><option value="baseline">A · 原方法</option><option value="intervention">B · 新调整</option></NativeMenu></label>
+                        <label><span>量化指标</span><NativeTextField maxLength={80} placeholder="例如：用时分钟" value={metricName} onChange={(event) => setMetricName(event.target.value)} /></label>
+                      </div>
+                      <small>同名实验至少记录 3 次 A 和 3 次 B 后，系统才显示方向与置信区间。</small>
+                    </details>
                     <div className="feedback-training-actions"><NativeButton className="native-action-button" disabled={Boolean(activeTrainingId)} type="button" onClick={() => setTrainingStep(0)}>上一步</NativeButton><NativeButton className="native-action-button primary" disabled={!settings.enabled || !prediction.trim()} type="button" onClick={beginTraining}><Target size={16} /><span>保存预测并开始行动</span></NativeButton></div>
                   </div>
                 ) : null}
@@ -543,7 +602,8 @@ export function FeedbackCenter({
                     <NativeSegmentedControl label="真实结果" value={outcome} onChange={setOutcome} options={Object.entries(FEEDBACK_TRAINING_OUTCOME_LABELS).map(([value, label]) => ({ label, value: value as FeedbackTrainingOutcome }))} />
                     <NativeTextArea aria-label="真实结果事实" maxLength={500} placeholder="例如：用了 42 分钟，提纲完成，下一步仍不够清晰" rows={3} value={result} onChange={(event) => setResult(event.target.value)} />
                     <label className="feedback-training-duration"><span>实际用时（分钟，可选）</span><NativeTextField inputMode="decimal" min={0} type="number" value={duration} onChange={(event) => setDuration(event.target.value)} /></label>
-                    <div className="feedback-training-actions"><NativeButton className="native-action-button" type="button" onClick={() => setTrainingStep(2)}>上一步</NativeButton><NativeButton className="native-action-button primary" disabled={!result.trim()} type="button" onClick={saveTrainingResult}>保存证据并校准</NativeButton></div>
+                    {experimentId.trim() ? <label className="feedback-training-duration"><span>{metricName.trim() || '实验指标'}（本轮实测值）</span><NativeTextField inputMode="decimal" type="number" value={metricValue} onChange={(event) => setMetricValue(event.target.value)} /></label> : null}
+                    <div className="feedback-training-actions"><NativeButton className="native-action-button" type="button" onClick={() => setTrainingStep(2)}>上一步</NativeButton><NativeButton className="native-action-button primary" disabled={!result.trim() || Boolean(experimentId.trim() && !metricValue.trim())} type="button" onClick={saveTrainingResult}>保存证据并校准</NativeButton></div>
                   </div>
                 ) : null}
 
@@ -744,6 +804,17 @@ export function FeedbackCenter({
             </section>
             <section className="feedback-capability-grid">
               {capabilities.map((capability) => <article key={capability.id}><span><strong>{capability.label}</strong><small>{capability.reliable ? `${capability.sampleCount} 次证据` : `样本不足 ${capability.sampleCount}/${capability.minimumSampleCount}`}</small></span><strong>{capability.reliable ? `${Math.round(capability.value * 100)}%` : '—'}</strong><NativeProgressBar aria-label={capability.reliable ? `${capability.label} ${Math.round(capability.value * 100)}%` : `${capability.label}样本不足`} value={capability.reliable ? capability.value : 0} /><p>{capability.detail}</p></article>)}
+            </section>
+            <section className="feedback-center-section">
+              <header><span><GitCompareArrows size={18} /><strong>个人基线与不确定性</strong></span><small>使用 95% Wilson 区间，部分有效按半次成功计算</small></header>
+              <div className="feedback-insight-list">
+                <article data-tone="neutral"><strong>调整效果区间</strong><small>{effectInterval.sampleCount < 10 ? `样本不足 ${effectInterval.sampleCount}/10，暂不下结论` : `${Math.round(effectInterval.value * 100)}%，95% 区间 ${Math.round(effectInterval.low * 100)}%–${Math.round(effectInterval.high * 100)}%`}</small></article>
+                <article data-tone={personalBaseline.reliable && personalBaseline.delta > 0 ? 'positive' : 'neutral'}><strong>近期相对个人基线</strong><small>{personalBaseline.reliable ? `${personalBaseline.delta >= 0 ? '+' : ''}${Math.round(personalBaseline.delta * 100)} 个百分点；基线 ${Math.round(personalBaseline.baseline.value * 100)}%，近期 ${Math.round(personalBaseline.recent.value * 100)}%` : `前后阶段各需 5 次验证，目前 ${personalBaseline.baseline.sampleCount}/${personalBaseline.recent.sampleCount}`}</small></article>
+              </div>
+            </section>
+            <section className="feedback-center-section">
+              <header><span><LineChart size={18} /><strong>N-of-1 对照实验</strong></span><small>A/B 各至少 3 次并尽量交替执行；使用 Welch t 区间，差值为 B 减 A，不自动宣称因果</small></header>
+              {experiments.length ? <div className="feedback-insight-list">{experiments.map((experiment) => <article data-tone={experiment.reliable ? 'positive' : 'neutral'} key={experiment.id}><strong>{experiment.id} · {experiment.metricName}</strong><small>{experiment.reliable && experiment.delta !== undefined ? `A ${experiment.baselineMean?.toFixed(2)}，B ${experiment.interventionMean?.toFixed(2)}，差值 ${experiment.delta >= 0 ? '+' : ''}${experiment.delta.toFixed(2)}（95% 区间 ${experiment.confidenceLow?.toFixed(2)}–${experiment.confidenceHigh?.toFixed(2)}）` : `继续采样：A ${experiment.baselineCount}/3，B ${experiment.interventionCount}/3`}</small></article>)}</div> : <NativeEmptyState description="在训练预测中展开“个人 N-of-1 对照实验”，用同名实验分别记录 A 原方法与 B 新调整。" icon={<GitCompareArrows size={22} />} title="还没有对照实验" />}
             </section>
             <section className="feedback-calibration-trend">
               <header><span><TrendingUp size={18} /><span><strong>12 周判断校准</strong><small>只显示有预测与真实结果对照的周；空白代表样本不足</small></span></span></header>

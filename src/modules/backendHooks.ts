@@ -710,12 +710,26 @@ export type RemoteFeedbackState = FeedbackState & {
   settingsConfigured: boolean
 }
 
+export type FeedbackArchive = {
+  exportedAt?: string
+  events: FeedbackEvent[]
+  settings?: FeedbackSettings
+  version: 1
+}
+
 export function useFeedbackBackend() {
   return useMemo(() => ({
     appendEvents: (events: FeedbackEvent[]) =>
       callBackend<{ savedCount: number }>('append_feedback_events', { events }),
     clearEvents: () =>
       callBackend<{ clearedAt: string; deletedCount: number }>('clear_feedback_events'),
+    exportArchive: () =>
+      callBackend<{ archive: FeedbackArchive; eventCount: number }>('export_feedback_archive'),
+    importArchive: (archive: FeedbackArchive, mode: 'merge' | 'replace') =>
+      callBackend<{ importedCount: number; skippedCount: number; state: RemoteFeedbackState }>(
+        'import_feedback_archive',
+        { archive, mode },
+      ),
     loadState: (afterId = 0) =>
       callBackend<RemoteFeedbackState>('load_feedback_state', { afterId }),
     saveSettings: (settings: FeedbackSettings) =>

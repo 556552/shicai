@@ -2525,12 +2525,14 @@ private struct GovernanceView: View {
                         ForEach(audit.sessions) { session in
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
-                                    Text(session.current ? "当前会话" : session.ip).font(.headline)
+                                    Text(session.current ? "当前会话" : session.scope == "feedback-watch" ? "Apple Watch 反馈连接" : session.ip).font(.headline)
                                     Spacer()
                                     if session.current { Text("当前").foregroundStyle(.secondary) }
                                     else { Button("登出", role: .destructive) { Task { await store.revokeAccessSession(session) } } }
                                 }
                                 Text(session.userAgent).lineLimit(2).foregroundStyle(.secondary)
+                                Text(session.scope == "feedback-watch" ? "仅允许反馈同步，可随时撤销" : "权限范围：\(session.scope)")
+                                    .font(.caption).foregroundStyle(.secondary)
                                 Text("最近活动 \(session.lastSeenAt) · 到期 \(session.expiresAt)")
                                     .font(.caption).foregroundStyle(.secondary)
                             }.padding(.vertical, 3)

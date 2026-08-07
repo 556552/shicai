@@ -3,6 +3,7 @@ import { activeFeedbackEvents, type FeedbackEvent } from './feedbackSystem'
 export type FeedbackTrainingContext = 'learning' | 'life' | 'work'
 export type FeedbackTrainingOutcome = 'achieved' | 'missed' | 'partial'
 export type FeedbackTrainingVerification = 'effective' | 'ineffective' | 'partial' | 'skipped'
+export type FeedbackTrainingExperimentCondition = 'baseline' | 'intervention'
 export type FeedbackTrainingStatus = 'adjusting' | 'calibrating' | 'pending' | 'recording' | 'verified'
 export type FeedbackTrainingStage = 'adjustment' | 'calibration' | 'prediction' | 'result' | 'result_marker' | 'signal' | 'strategy' | 'verification'
 export type FeedbackTrainingRevisionStage = 'adjustment' | 'calibration' | 'prediction' | 'result'
@@ -11,6 +12,9 @@ export type FeedbackTrainingStrategyStatus = 'active' | 'archived'
 export type BeginFeedbackTrainingInput = {
   confidence: number
   context: FeedbackTrainingContext
+  experimentCondition?: FeedbackTrainingExperimentCondition
+  experimentId?: string
+  metricName?: string
   loopId?: string
   parentLoopId?: string
   prediction: string
@@ -30,6 +34,10 @@ export type FeedbackTrainingRecord = {
   events: FeedbackEvent[]
   followUpAt?: string
   id: string
+  experimentCondition?: FeedbackTrainingExperimentCondition
+  experimentId?: string
+  metricName?: string
+  metricValue?: number
   outcome?: FeedbackTrainingOutcome
   outcomeMarkerEvent?: FeedbackEvent
   parentLoopId?: string
@@ -162,6 +170,9 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
     )))
     const outcome = resultOutcomeEvent?.value as FeedbackTrainingOutcome | undefined
     const verificationValue = verificationEvent?.value as FeedbackTrainingVerification | undefined
+    const experimentCondition: FeedbackTrainingExperimentCondition | undefined = initialPredictionEvent?.meta?.experimentCondition === 'baseline'
+      ? 'baseline'
+      : initialPredictionEvent?.meta?.experimentCondition === 'intervention' ? 'intervention' : undefined
     const status: FeedbackTrainingStatus = verificationEvent
       ? 'verified'
       : adjustmentEvent
@@ -183,6 +194,10 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       events: sorted,
       followUpAt: safeText(scheduledAdjustmentEvent?.meta?.followUpAt),
       id,
+      experimentCondition,
+      experimentId: safeText(initialPredictionEvent?.meta?.experimentId),
+      metricName: safeText(initialPredictionEvent?.meta?.metricName),
+      metricValue: safeNumber(resultEvent?.meta?.metricValue),
       outcome: outcome && outcome in FEEDBACK_TRAINING_OUTCOME_LABELS ? outcome : undefined,
       outcomeMarkerEvent,
       parentLoopId: safeText(initialPredictionEvent?.meta?.parentLoopId),

@@ -1,12 +1,23 @@
 import Foundation
 
+public struct FeedbackWatchOutboxDiagnostics: Equatable, Sendable {
+    public let lastAttemptAt: String?
+    public let lastSuccessfulSyncAt: String?
+    public let oldestPendingAt: String?
+    public let pendingCount: Int
+    public let retryCount: Int
+}
+
 public enum FeedbackWatchStorage {
     public static let suiteName = "group.com.lishihe.random-token-studio.mobile.watch"
     private static let actionsKey = "feedback.watch.pending-actions.v1"
     private static let attemptsKey = "feedback.watch.transfer-attempts.v1"
     private static let contextKey = "feedback.watch.context.v1"
+    private static let lastSuccessfulSyncKey = "feedback.watch.last-successful-sync.v1"
     private static let maximumPendingActionsKey = "feedback.watch.maximum-pending-actions.v1"
+    private static let outboxFileName = "feedback-watch-outbox-v2.json"
     private static let projectionKey = "feedback.watch.projection.v1"
+    private static let processLock = NSLock()
 
     public enum EnqueueResult: Equatable, Sendable {
         case accepted
@@ -20,9 +31,12 @@ public enum FeedbackWatchStorage {
         let lastAttemptAt: TimeInterval
     }
 
-    public static var sharedDefaults: UserDefaults {
-        UserDefaults(suiteName: suiteName) ?? .standard
+    private struct OutboxState: Codable {
+        var actions: [FeedbackWatchAction]
+        var attempts: [String: TransferAttempt]
     }
+
+    public static let sharedDefaults = UserDefaults(suiteName: suiteName) ?? .standard
 
     public static func currentContext(defaults: UserDefaults = sharedDefaults) -> FeedbackWatchContext {
         FeedbackWatchContext(rawValue: defaults.string(forKey: contextKey) ?? "") ?? .work
@@ -46,6 +60,16 @@ public enum FeedbackWatchStorage {
         _ action: FeedbackWatchAction,
         defaults: UserDefaults = sharedDefaults
     ) -> EnqueueResult {
+        if defaults === sharedDefaults {
+            return updateSharedOutbox { state in
+                if state.actions.contains(where: { $0.id == action.id }) { return .duplicate }
+                let configuredLimit = defaults.integer(forKey: maximumPendingActionsKey)
+                let limit = configuredLimit > 0 ? min(5_000, configuredLimit) : 500
+                guard state.actions.count < limit else { return .full(limit: limit) }
+                state.actions.append(action)
+                return .accepted
+            } ?? .storageUnavailable
+        }
         var actions = pendingActions(defaults: defaults)
         if actions.contains(where: { $0.id == action.id }) { return .duplicate }
         let configuredLimit = defaults.integer(forKey: maximumPendingActionsKey)
@@ -56,6 +80,7 @@ public enum FeedbackWatchStorage {
     }
 
     public static func pendingActions(defaults: UserDefaults = sharedDefaults) -> [FeedbackWatchAction] {
+        if defaults === sharedDefaults, let state = readSharedOutbox() { return state.actions }
         guard let data = defaults.data(forKey: actionsKey),
               let actions = try? JSONDecoder().decode([FeedbackWatchAction].self, from: data) else { return [] }
         return actions
@@ -67,8 +92,10 @@ public enum FeedbackWatchStorage {
         maximumCooldown: TimeInterval = 15 * 60,
         defaults: UserDefaults = sharedDefaults
     ) -> [FeedbackWatchAction] {
-        let attempts = transferAttempts(defaults: defaults)
-        return pendingActions(defaults: defaults).filter { action in
+        let state = defaults === sharedDefaults ? readSharedOutbox() : nil
+        let attempts = state?.attempts ?? transferAttempts(defaults: defaults)
+        let actions = state?.actions ?? pendingActions(defaults: defaults)
+        return actions.filter { action in
             guard let previous = attempts[action.id] else { return true }
             let exponent = min(6, max(0, previous.count - 1))
             let cooldown = min(maximumCooldown, minimumCooldown * pow(2, Double(exponent)))
@@ -81,6 +108,15 @@ public enum FeedbackWatchStorage {
         at date: Date = Date(),
         defaults: UserDefaults = sharedDefaults
     ) {
+        if defaults === sharedDefaults {
+            _ = updateSharedOutbox { state in
+                state.attempts[actionID] = TransferAttempt(
+                    count: min(100, (state.attempts[actionID]?.count ?? 0) + 1),
+                    lastAttemptAt: date.timeIntervalSince1970
+                )
+            }
+            return
+        }
         var attempts = transferAttempts(defaults: defaults)
         attempts[actionID] = TransferAttempt(
             count: min(100, (attempts[actionID]?.count ?? 0) + 1),
@@ -92,6 +128,13 @@ public enum FeedbackWatchStorage {
     public static func remove(_ actionIDs: some Sequence<String>, defaults: UserDefaults = sharedDefaults) {
         let ids = Set(actionIDs)
         guard !ids.isEmpty else { return }
+        if defaults === sharedDefaults {
+            _ = updateSharedOutbox { state in
+                state.actions.removeAll { ids.contains($0.id) }
+                ids.forEach { state.attempts.removeValue(forKey: $0) }
+            }
+            return
+        }
         _ = save(pendingActions(defaults: defaults).filter { !ids.contains($0.id) }, defaults: defaults)
         var attempts = transferAttempts(defaults: defaults)
         ids.forEach { attempts.removeValue(forKey: $0) }
@@ -112,9 +155,39 @@ public enum FeedbackWatchStorage {
     }
 
     public static func reset(defaults: UserDefaults = sharedDefaults) {
+        if defaults === sharedDefaults { _ = updateSharedOutbox { $0 = OutboxState(actions: [], attempts: [:]) } }
         defaults.removeObject(forKey: actionsKey)
         defaults.removeObject(forKey: attemptsKey)
+        defaults.removeObject(forKey: lastSuccessfulSyncKey)
         defaults.removeObject(forKey: projectionKey)
+    }
+
+    public static func markSyncCompleted(at date: Date = Date(), defaults: UserDefaults = sharedDefaults) {
+        defaults.set(date.timeIntervalSince1970, forKey: lastSuccessfulSyncKey)
+    }
+
+    public static func resetTransferCooldowns(defaults: UserDefaults = sharedDefaults) {
+        if defaults === sharedDefaults {
+            _ = updateSharedOutbox { $0.attempts.removeAll() }
+        } else {
+            defaults.removeObject(forKey: attemptsKey)
+        }
+    }
+
+    public static func diagnostics(defaults: UserDefaults = sharedDefaults) -> FeedbackWatchOutboxDiagnostics {
+        let state = defaults === sharedDefaults ? readSharedOutbox() : nil
+        let actions = state?.actions ?? pendingActions(defaults: defaults)
+        let attempts = state?.attempts ?? transferAttempts(defaults: defaults)
+        let iso = ISO8601DateFormatter()
+        let lastAttempt = attempts.values.map(\.lastAttemptAt).max().map { iso.string(from: Date(timeIntervalSince1970: $0)) }
+        let lastSuccess = defaults.double(forKey: lastSuccessfulSyncKey)
+        return FeedbackWatchOutboxDiagnostics(
+            lastAttemptAt: lastAttempt,
+            lastSuccessfulSyncAt: lastSuccess > 0 ? iso.string(from: Date(timeIntervalSince1970: lastSuccess)) : nil,
+            oldestPendingAt: actions.min(by: { $0.occurredAt < $1.occurredAt })?.occurredAt,
+            pendingCount: actions.count,
+            retryCount: attempts.values.reduce(0) { $0 + $1.count }
+        )
     }
 
     @discardableResult
@@ -138,5 +211,65 @@ public enum FeedbackWatchStorage {
     private static func saveTransferAttempts(_ attempts: [String: TransferAttempt], defaults: UserDefaults) {
         guard let data = try? JSONEncoder().encode(attempts) else { return }
         defaults.set(data, forKey: attemptsKey)
+    }
+
+    /// App Group 文件配合 NSFileCoordinator，使 Watch App、组件和 App Intent 的读改写成为一个原子操作。
+    private static var sharedOutboxURL: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suiteName)?
+            .appendingPathComponent(outboxFileName, isDirectory: false)
+    }
+
+    private static func legacyOutbox() -> OutboxState {
+        let actions = sharedDefaults.data(forKey: actionsKey)
+            .flatMap { try? JSONDecoder().decode([FeedbackWatchAction].self, from: $0) } ?? []
+        return OutboxState(actions: actions, attempts: transferAttempts(defaults: sharedDefaults))
+    }
+
+    private static func decodeOutbox(at url: URL) -> OutboxState {
+        guard let data = try? Data(contentsOf: url),
+              let state = try? JSONDecoder().decode(OutboxState.self, from: data) else { return legacyOutbox() }
+        return state
+    }
+
+    private static func readSharedOutbox() -> OutboxState? {
+        guard let url = sharedOutboxURL else { return nil }
+        processLock.lock()
+        defer { processLock.unlock() }
+        var state: OutboxState?
+        var error: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url.deletingLastPathComponent(), options: [], error: &error) { directory in
+            state = decodeOutbox(at: directory.appendingPathComponent(outboxFileName, isDirectory: false))
+        }
+        return error == nil ? state : nil
+    }
+
+    private static func updateSharedOutbox<Result>(
+        _ update: (inout OutboxState) -> Result
+    ) -> Result? {
+        guard let url = sharedOutboxURL else { return nil }
+        processLock.lock()
+        defer { processLock.unlock() }
+        var result: Result?
+        var writeSucceeded = false
+        var error: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url.deletingLastPathComponent(), options: .forMerging, error: &error) { directory in
+            let coordinatedURL = directory.appendingPathComponent(outboxFileName, isDirectory: false)
+            var state = decodeOutbox(at: coordinatedURL)
+            result = update(&state)
+            guard let data = try? JSONEncoder().encode(state) else { return }
+            do {
+                try FileManager.default.createDirectory(
+                    at: coordinatedURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                try data.write(to: coordinatedURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                sharedDefaults.removeObject(forKey: actionsKey)
+                sharedDefaults.removeObject(forKey: attemptsKey)
+                writeSucceeded = true
+            } catch {
+                writeSucceeded = false
+            }
+        }
+        return error == nil && writeSucceeded ? result : nil
     }
 }

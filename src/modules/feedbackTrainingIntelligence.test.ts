@@ -3,7 +3,10 @@ import type { FeedbackEvent } from './feedbackSystem'
 import { feedbackTrainingRecords } from './feedbackTraining'
 import {
   feedbackTrainingCoach,
+  feedbackTrainingEffectInterval,
+  feedbackTrainingExperiments,
   feedbackTrainingGrowth,
+  feedbackTrainingPersonalBaseline,
   feedbackTrainingStageVersions,
   feedbackTrainingStrategies,
 } from './feedbackTrainingIntelligence'
@@ -106,5 +109,44 @@ describe('feedback training intelligence', () => {
     const insight = feedbackTrainingCoach(experiences)[0]
     expect(insight).toMatchObject({ action: 'settings', id: 'reminder-meta-feedback' })
     expect(insight.observation).toContain('2 次提醒评价')
+  })
+
+  it('reports uncertainty, personal baseline and N-of-1 evidence without small-sample overclaiming', () => {
+    const verified = Array.from({ length: 10 }, (_, index) => {
+      const loopId = `baseline-${index}`
+      return [
+        trainingEvent(`prediction-${index}`, loopId, 'prediction', `2026-07-${String(index + 1).padStart(2, '0')}T08:00:00.000Z`, {
+          meta: { confidence: 60, goal: `基线 ${index}` }, phase: 'intent', value: 'predicted',
+        }),
+        trainingEvent(`verification-${index}`, loopId, 'verification', `2026-07-${String(index + 1).padStart(2, '0')}T09:00:00.000Z`, {
+          value: index < 5 ? 'ineffective' : 'effective',
+        }),
+      ]
+    }).flat()
+    const experiment = [10, 11, 12, 7, 8, 9].flatMap((metricValue, index) => {
+      const loopId = `experiment-${index}`
+      const condition = index < 3 ? 'baseline' : 'intervention'
+      return [
+        trainingEvent(`experiment-prediction-${index}`, loopId, 'prediction', `2026-08-0${index + 1}T08:00:00.000Z`, {
+          meta: { confidence: 60, experimentCondition: condition, experimentId: '先写完成标准', goal: '个人实验', metricName: '用时分钟' },
+          phase: 'intent', value: 'predicted',
+        }),
+        trainingEvent(`experiment-result-${index}`, loopId, 'result', `2026-08-0${index + 1}T09:00:00.000Z`, {
+          meta: { metricValue }, note: '完成', phase: 'outcome', value: 'achieved',
+        }),
+      ]
+    })
+
+    const interval = feedbackTrainingEffectInterval(verified)
+    expect(interval).toMatchObject({ sampleCount: 10, value: 0.5 })
+    expect(interval.low).toBeLessThan(interval.value)
+    expect(interval.high).toBeGreaterThan(interval.value)
+    expect(feedbackTrainingPersonalBaseline(verified)).toMatchObject({ reliable: true, delta: 1 })
+    expect(feedbackTrainingExperiments(experiment)[0]).toMatchObject({
+      baselineCount: 3,
+      delta: -3,
+      interventionCount: 3,
+      reliable: true,
+    })
   })
 })

@@ -36,7 +36,7 @@ import {
   syncFeedbackTrainingNotification,
 } from './desktopNotifications'
 import { isTauriRuntime } from '../backend'
-import { useFeedbackBackend } from './backendHooks'
+import { useFeedbackBackend, type FeedbackArchive } from './backendHooks'
 
 export type BeginGenerationFeedbackInput = {
   goal?: string
@@ -387,7 +387,10 @@ export function useFeedbackSystem() {
       loopId,
       meta: {
         confidence: Math.max(0, Math.min(100, Math.round(input.confidence))),
+        experimentCondition: privateMode ? null : input.experimentCondition ?? null,
+        experimentId: privateMode ? null : input.experimentId?.trim().slice(0, 120) || null,
         goal: privateMode ? '私密训练' : input.title.trim().slice(0, 160),
+        metricName: privateMode ? null : input.metricName?.trim().slice(0, 80) || null,
         parentLoopId: input.parentLoopId?.slice(0, 120) || null,
         training: true,
         trainingStage: 'prediction',
@@ -406,6 +409,7 @@ export function useFeedbackSystem() {
     value: FeedbackTrainingOutcome,
     note: string,
     durationMinutes?: number,
+    metricValue?: number,
   ) => {
     record({
       context,
@@ -413,6 +417,7 @@ export function useFeedbackSystem() {
       loopId,
       meta: {
         durationMinutes: Number.isFinite(durationMinutes) ? Math.max(0, Number(durationMinutes)) : null,
+        metricValue: Number.isFinite(metricValue) ? Number(metricValue) : null,
         training: true,
         trainingStage: 'result',
       },
@@ -610,6 +615,33 @@ export function useFeedbackSystem() {
     void backend.clearEvents().catch(() => undefined)
   }, [backend])
 
+  const importPayload = useCallback(async (text: string, mode: 'merge' | 'replace' = 'merge') => {
+    const parsed: unknown = JSON.parse(text)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('反馈归档格式不正确')
+    const source = parsed as Record<string, unknown>
+    if (!Array.isArray(source.events)) throw new Error('反馈归档缺少事件记录')
+    const normalized = normalizeFeedbackState(source)
+    const archive: FeedbackArchive = {
+      exportedAt: typeof source.exportedAt === 'string' ? source.exportedAt : undefined,
+      events: activeFeedbackEvents(normalized.events),
+      settings: source.settings && typeof source.settings === 'object' && !Array.isArray(source.settings)
+        ? normalized.settings
+        : undefined,
+      version: 1,
+    }
+    const result = await backend.importArchive(archive, mode)
+    const next = normalizeFeedbackState(result.state)
+    syncedEventIdsRef.current = new Set(next.events.map((event) => event.id))
+    syncMetadataRef.current = {
+      cursor: Math.max(0, Number(result.state.cursor) || 0),
+      initialized: true,
+      pendingIds: [],
+    }
+    writeFeedbackSyncMetadata(syncMetadataRef.current)
+    setState(next)
+    return { importedCount: result.importedCount, skippedCount: result.skippedCount }
+  }, [backend])
+
   const loops = useMemo(() => feedbackLoops(state.events), [state.events])
   const pending = useMemo(() => pendingFeedbackLoops(state.events), [state.events])
   const summary = useMemo(() => {
@@ -640,8 +672,10 @@ export function useFeedbackSystem() {
       exportedAt: new Date().toISOString(),
       ...state,
       events: activeFeedbackEvents(state.events),
+      version: 1,
     }, null, 2),
     insights,
+    importPayload,
     linkGenerationHistory,
     loops,
     pending,

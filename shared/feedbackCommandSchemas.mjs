@@ -17,6 +17,7 @@ const FEEDBACK_RETENTION_DAYS = new Set([0, 30, 90, 180, 365, 1095])
 const FEEDBACK_WATCH_ACTION_KINDS = new Set(['outcome', 'signal', 'verification'])
 const FEEDBACK_WATCH_CONTEXTS = new Set(['learning', 'life', 'work'])
 const MAX_FEEDBACK_EVENTS_PER_SYNC = 200
+const MAX_FEEDBACK_EVENTS_PER_ARCHIVE = 20_000
 const MAX_FEEDBACK_WATCH_ACTIONS_PER_SYNC = 200
 const MAX_FEEDBACK_META_FIELDS = 24
 
@@ -94,6 +95,19 @@ export const FEEDBACK_COMMAND_PAYLOAD_SCHEMAS = {
     }
   },
   clear_feedback_events: () => ({}),
+  export_feedback_archive: () => ({}),
+  import_feedback_archive: (payload) => {
+    const source = plainObject(payload)
+    const archive = plainObject(source.archive, '反馈训练归档')
+    return {
+      archive: {
+        events: objectArray(archive.events, '反馈训练归档事件', MAX_FEEDBACK_EVENTS_PER_ARCHIVE).map(feedbackEvent),
+        settings: archive.settings === undefined ? undefined : feedbackSettings(archive.settings),
+        version: boundedInteger(archive.version, '反馈训练归档版本', 1, 1, 1),
+      },
+      mode: allowedValue(source.mode, new Set(['merge', 'replace']), '反馈训练导入模式', 'merge'),
+    }
+  },
   issue_feedback_watch_token: () => ({}),
   load_feedback_state: (payload) => {
     const source = plainObject(payload)

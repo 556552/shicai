@@ -7,7 +7,7 @@ struct WatchHomeView: View {
     var body: some View {
         NavigationStack {
             List {
-                if let prompt = store.projection.primaryPrompt {
+                if let prompt = store.primaryPrompt {
                     PromptCard(prompt: prompt)
                 }
                 NavigationLink {
@@ -30,14 +30,27 @@ struct WatchHomeView: View {
                 Label(store.status, systemImage: syncImage)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                DisclosureGroup("同步诊断") {
+                    LabeledContent("待同步", value: store.diagnostics.pendingCount.formatted())
+                    LabeledContent("重试次数", value: store.diagnostics.retryCount.formatted())
+                    if let value = store.diagnostics.oldestPendingAt {
+                        Text("最早记录 \(value)").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    if let value = store.diagnostics.lastSuccessfulSyncAt {
+                        Text("最近成功 \(value)").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Button("立即重试") { store.retryNow() }
+                        .disabled(store.pendingCount == 0)
+                    Button("撤销独立连接", role: .destructive) { store.clearDirectConnection() }
+                }
             }
             .navigationTitle("反馈")
             .userActivity(
                 FeedbackWatchHandoff.activityType,
-                isActive: store.projection.primaryPrompt != nil
+                isActive: store.primaryPrompt != nil
             ) { activity in
                 activity.title = "继续反馈训练"
-                if let prompt = store.projection.primaryPrompt {
+                if let prompt = store.primaryPrompt {
                     activity.userInfo = [FeedbackWatchHandoff.loopIDKey: prompt.id]
                 }
             }

@@ -1,5 +1,10 @@
 import Foundation
 
+public extension Notification.Name {
+    static let shicaiFeedbackWatchOpenRequested = Notification.Name("shicai.feedback-watch-open-requested")
+    static let shicaiFeedbackWatchSyncRequested = Notification.Name("shicai.feedback-watch-sync-requested")
+}
+
 public enum FeedbackWatchContext: String, CaseIterable, Codable, Sendable {
     case learning
     case life
@@ -166,6 +171,9 @@ public struct FeedbackWatchProjection: Codable, Equatable, Sendable {
     public let prompts: [FeedbackWatchPrompt]
     public let dueCount: Int
     public let pendingCount: Int
+    public let quietHoursEnd: Int
+    public let quietHoursStart: Int
+    public let reminderPrompt: FeedbackWatchPrompt?
     public let sensitiveMode: Bool
     public let upcomingCount: Int
     public let updatedAt: String
@@ -174,6 +182,9 @@ public struct FeedbackWatchProjection: Codable, Equatable, Sendable {
         prompts: [FeedbackWatchPrompt] = [],
         dueCount: Int = 0,
         pendingCount: Int = 0,
+        quietHoursEnd: Int = 8,
+        quietHoursStart: Int = 22,
+        reminderPrompt: FeedbackWatchPrompt? = nil,
         sensitiveMode: Bool = false,
         upcomingCount: Int = 0,
         updatedAt: Date = Date()
@@ -181,6 +192,9 @@ public struct FeedbackWatchProjection: Codable, Equatable, Sendable {
         self.prompts = Array(prompts.prefix(6))
         self.dueCount = max(0, dueCount)
         self.pendingCount = max(0, pendingCount)
+        self.quietHoursEnd = min(23, max(0, quietHoursEnd))
+        self.quietHoursStart = min(23, max(0, quietHoursStart))
+        self.reminderPrompt = reminderPrompt
         self.sensitiveMode = sensitiveMode
         self.upcomingCount = max(0, upcomingCount)
         self.updatedAt = ISO8601DateFormatter().string(from: updatedAt)
@@ -191,7 +205,7 @@ public struct FeedbackWatchProjection: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case dueCount, pendingCount, prompts, sensitiveMode, upcomingCount, updatedAt
+        case dueCount, pendingCount, prompts, quietHoursEnd, quietHoursStart, reminderPrompt, sensitiveMode, upcomingCount, updatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -199,6 +213,9 @@ public struct FeedbackWatchProjection: Codable, Equatable, Sendable {
         prompts = Array(try values.decodeIfPresent([FeedbackWatchPrompt].self, forKey: .prompts)?.prefix(6) ?? [])
         pendingCount = max(0, try values.decodeIfPresent(Int.self, forKey: .pendingCount) ?? 0)
         dueCount = max(0, try values.decodeIfPresent(Int.self, forKey: .dueCount) ?? pendingCount)
+        quietHoursEnd = min(23, max(0, try values.decodeIfPresent(Int.self, forKey: .quietHoursEnd) ?? 8))
+        quietHoursStart = min(23, max(0, try values.decodeIfPresent(Int.self, forKey: .quietHoursStart) ?? 22))
+        reminderPrompt = try values.decodeIfPresent(FeedbackWatchPrompt.self, forKey: .reminderPrompt)
         sensitiveMode = try values.decodeIfPresent(Bool.self, forKey: .sensitiveMode) ?? false
         upcomingCount = max(0, try values.decodeIfPresent(Int.self, forKey: .upcomingCount) ?? 0)
         updatedAt = try values.decodeIfPresent(String.self, forKey: .updatedAt) ?? ISO8601DateFormatter().string(from: Date())

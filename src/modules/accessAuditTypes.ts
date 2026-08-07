@@ -8,6 +8,7 @@ export type AccessSessionEntry = {
   createdUserAgent?: string
   lastIp?: string
   lastUserAgent?: string
+  scope?: string
   createdAt: string
   lastSeenAt: string
   expiresAt: string

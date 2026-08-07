@@ -60,6 +60,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case delete_tag
     case enqueue_import_session
     case export_diagnostic_bundle
+    case export_feedback_archive
     case export_memory_reviews
     case export_quote_group
     case export_text_file
@@ -73,6 +74,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case get_web_push_config
     case global_search
     case graph_projection_status
+    case import_feedback_archive
     case import_text_file
     case initialize_database
     case issue_api_token

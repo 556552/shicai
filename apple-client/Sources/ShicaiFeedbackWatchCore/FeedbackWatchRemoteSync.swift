@@ -162,7 +162,36 @@ public actor FeedbackWatchRemoteClient {
     }
 }
 
-private final class FeedbackWatchSameOriginRedirectDelegate: NSObject, URLSessionTaskDelegate {
+/// Reused by App Intents and watchOS background refresh so queued work can sync without opening the UI.
+public actor FeedbackWatchDirectOutboxSync {
+    public static let shared = FeedbackWatchDirectOutboxSync()
+    private let client = FeedbackWatchRemoteClient()
+
+    public func synchronize() async -> Set<String> {
+        let actions = FeedbackWatchStorage.actionsReadyForTransfer()
+        guard !actions.isEmpty,
+              let configuration = FeedbackWatchRemoteCredentialStore.load(),
+              configuration.isUsable else { return [] }
+        actions.forEach { FeedbackWatchStorage.markTransferAttempt($0.id) }
+        do {
+            let result = try await client.sync(actions, configuration: configuration)
+            let completed = Set(result.acknowledgedActionIDs + result.terminalActionIDs)
+            FeedbackWatchStorage.remove(completed)
+            if let projection = result.projection { FeedbackWatchStorage.saveProjection(projection) }
+            if !completed.isEmpty { FeedbackWatchStorage.markSyncCompleted() }
+            return completed
+        } catch let error as FeedbackWatchRemoteError {
+            if case .rejected(let status, _) = error, status == 401 || status == 403 {
+                FeedbackWatchRemoteCredentialStore.clear()
+            }
+            return []
+        } catch {
+            return []
+        }
+    }
+}
+
+final class FeedbackWatchSameOriginRedirectDelegate: NSObject, URLSessionTaskDelegate {
     private let origin: URL
 
     init(origin: URL) {
@@ -179,7 +208,7 @@ private final class FeedbackWatchSameOriginRedirectDelegate: NSObject, URLSessio
         completionHandler(request.url.map { Self.sameOrigin($0, origin) } == true ? request : nil)
     }
 
-    private static func sameOrigin(_ candidate: URL, _ expected: URL) -> Bool {
+    static func sameOrigin(_ candidate: URL, _ expected: URL) -> Bool {
         func port(_ url: URL) -> Int? {
             url.port ?? (url.scheme?.lowercased() == "https" ? 443 : nil)
         }

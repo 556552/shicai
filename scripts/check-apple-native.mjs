@@ -18,6 +18,7 @@ const verificationSwiftFiles = [
   ...swiftFiles,
   ...await sourceFiles(path.join(appleRoot, 'Tests'), '.swift'),
   ...await sourceFiles(path.join(appleRoot, 'UITests'), '.swift'),
+  ...await sourceFiles(path.join(appleRoot, 'WatchUITests'), '.swift'),
 ]
 if (!swiftFiles.length) throw new Error('Apple 原生客户端缺少 Swift 源码')
 const swiftSource = (await Promise.all(swiftFiles.map((file) => readFile(file, 'utf8')))).join('\n')
@@ -39,6 +40,9 @@ for (const required of ['@SceneStorage', 'ShicaiMacWindow', 'ShicaiMobileWindow'
 }
 for (const required of ['FeedbackWatchStorage', 'WatchConnectivity', 'FeedbackComplication', 'FeedbackAppleView', '.append_feedback_events', '.load_feedback_state', '.save_feedback_settings']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple Watch 反馈闭环缺少：${required}`)
+}
+for (const required of ['NSFileCoordinator', 'FeedbackWatchIntentSync', 'FeedbackWatchLocalReminderScheduler', 'FeedbackWatchOutboxDiagnostics', '.export_feedback_archive', '.import_feedback_archive', 'N-of-1']) {
+  if (!swiftSource.includes(required)) throw new Error(`Apple Watch 生产反馈闭环缺少：${required}`)
 }
 for (const required of ['@FocusedValue(\\.shicaiWorkspaceStore)', '.focusedValue(\\.shicaiWorkspaceStore, store)', 'ShicaiMacCommands']) {
   if (!macAppSource.includes(required)) throw new Error(`macOS 活动窗口菜单路由缺少：${required}`)

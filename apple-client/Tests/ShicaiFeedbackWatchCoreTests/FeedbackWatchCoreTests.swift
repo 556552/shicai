@@ -90,4 +90,63 @@ final class FeedbackWatchCoreTests: XCTestCase {
             expiresAt: future
         ).isUsable)
     }
+
+    func testOutboxDiagnosticsAndManualRetryPreservePendingAction() {
+        let action = FeedbackWatchAction(
+            id: "diagnostic-action",
+            kind: .signal,
+            loopID: "diagnostic-loop",
+            context: .work,
+            value: FeedbackWatchSignalType.blocked.rawValue,
+            occurredAt: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+        XCTAssertEqual(FeedbackWatchStorage.tryEnqueue(action, defaults: defaults), .accepted)
+        FeedbackWatchStorage.markTransferAttempt(action.id, at: Date(timeIntervalSince1970: 1_700_000_100), defaults: defaults)
+        let diagnostics = FeedbackWatchStorage.diagnostics(defaults: defaults)
+        XCTAssertEqual(diagnostics.pendingCount, 1)
+        XCTAssertEqual(diagnostics.retryCount, 1)
+        XCTAssertEqual(diagnostics.oldestPendingAt, action.occurredAt)
+
+        FeedbackWatchStorage.resetTransferCooldowns(defaults: defaults)
+        XCTAssertEqual(FeedbackWatchStorage.actionsReadyForTransfer(defaults: defaults), [action])
+    }
+
+    func testProjectionCarriesIndependentReminderPolicy() throws {
+        let reminder = FeedbackWatchPrompt(
+            id: "reminder-loop",
+            kind: .verification,
+            context: .life,
+            title: "晚间复盘",
+            detail: "验证调整",
+            dueAt: "2026-08-08T12:00:00.000Z"
+        )
+        let projection = FeedbackWatchProjection(
+            quietHoursEnd: 7,
+            quietHoursStart: 21,
+            reminderPrompt: reminder
+        )
+        let decoded = try JSONDecoder().decode(
+            FeedbackWatchProjection.self,
+            from: JSONEncoder().encode(projection)
+        )
+        XCTAssertEqual(decoded.reminderPrompt, reminder)
+        XCTAssertEqual(decoded.quietHoursStart, 21)
+        XCTAssertEqual(decoded.quietHoursEnd, 7)
+    }
+
+    func testDirectSyncRedirectPolicyRejectsTokenExfiltration() throws {
+        let origin = try XCTUnwrap(URL(string: "https://feedback.example.com"))
+        XCTAssertTrue(FeedbackWatchSameOriginRedirectDelegate.sameOrigin(
+            try XCTUnwrap(URL(string: "https://feedback.example.com/api/next")),
+            origin
+        ))
+        XCTAssertFalse(FeedbackWatchSameOriginRedirectDelegate.sameOrigin(
+            try XCTUnwrap(URL(string: "https://attacker.example/api/next")),
+            origin
+        ))
+        XCTAssertFalse(FeedbackWatchSameOriginRedirectDelegate.sameOrigin(
+            try XCTUnwrap(URL(string: "http://feedback.example.com/api/next")),
+            origin
+        ))
+    }
 }

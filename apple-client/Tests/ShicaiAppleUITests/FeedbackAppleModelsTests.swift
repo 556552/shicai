@@ -96,4 +96,26 @@ final class FeedbackAppleModelsTests: XCTestCase {
         XCTAssertEqual(state.experiences.count, 1)
         XCTAssertEqual(state.experiences[0].meta.string("reason"), "too-early")
     }
+
+    func testPersonalExperimentMetadataRemainsAttachedToTheEvidenceChain() throws {
+        let prediction = AppleFeedbackEventFactory.prediction(
+            loopID: "experiment-loop",
+            context: .work,
+            title: "先写完成标准",
+            prediction: "预计用时下降",
+            confidence: 70,
+            experimentID: "完成标准实验",
+            experimentCondition: "intervention",
+            metricName: "用时分钟"
+        )
+        let initial = AppleFeedbackState(.object(["events": .array([prediction])]))
+        let record = try XCTUnwrap(initial.records.first)
+        let result = AppleFeedbackEventFactory.outcome(record, value: "achieved", note: "实际完成", metricValue: 18)
+        let completed = AppleFeedbackState(.object(["events": .array([prediction, result])]))
+        let completedRecord = try XCTUnwrap(completed.records.first)
+        XCTAssertEqual(completedRecord.experimentID, "完成标准实验")
+        XCTAssertEqual(completedRecord.experimentCondition, "intervention")
+        XCTAssertEqual(completedRecord.metricName, "用时分钟")
+        XCTAssertEqual(completedRecord.metricValue, 18)
+    }
 }
