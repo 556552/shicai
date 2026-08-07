@@ -1,7 +1,7 @@
 import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import AccessGate from './AccessGate'
-import { NativeButton } from './ui/native'
+import { NativeBoundaryButton } from './ui/NativeBoundaryControls'
 
 const isDesktopRuntime = '__TAURI_INTERNALS__' in window
 const runtimeEnvironment = import.meta.env as unknown as Record<string, unknown>
@@ -80,9 +80,9 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
           <span>
             当前操作没有继续渲染成功，请刷新页面后重试。若问题重复出现，请带上最近操作路径排查。
           </span>
-          <NativeButton className="app-error-button" type="button" onClick={() => window.location.reload()}>
+          <NativeBoundaryButton className="app-error-button" type="button" onClick={() => window.location.reload()}>
             刷新页面
-          </NativeButton>
+          </NativeBoundaryButton>
         </section>
       </main>
     )
