@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
+import { NativeButton, NativeTextField } from './ui/native'
 import './styles/apple-access-gate.css'
 
 const AuthenticatedApp = lazy(() => import('./AuthenticatedApp'))
@@ -49,7 +50,7 @@ function GateCard({ busy, error, onSubmit }: {
         <p>{busy ? '正在检查访问状态' : '请输入电脑终端首次显示的配对码或已配置的访问密码'}</p>
         {onSubmit ? (
           <>
-            <input
+            <NativeTextField
               className="native-input access-gate-input"
               type="password"
               value={password}
@@ -59,7 +60,7 @@ function GateCard({ busy, error, onSubmit }: {
               placeholder="配对码或访问密码"
               autoFocus
             />
-            <button className="access-gate-submit" type="submit" disabled={busy || !password.trim()}>进入</button>
+            <NativeButton className="access-gate-submit" type="submit" disabled={busy || !password.trim()}>进入</NativeButton>
             <em>配对码仅显示一次；忘记时可在电脑运行 npm run mobile:reset-access 后重启服务。</em>
           </>
         ) : null}
