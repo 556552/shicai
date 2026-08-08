@@ -88,6 +88,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_access_audit
     case load_analytics_report
     case load_app_data
+    case load_app_resources
     case load_automation_state
     case load_config_templates
     case load_data_diagnostics
@@ -230,6 +231,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_access_audit,
         .load_analytics_report,
         .load_app_data,
+        .load_app_resources,
         .load_config_templates,
         .load_data_diagnostics,
         .load_feedback_state,

@@ -624,6 +624,15 @@
       "evidence": [
         { "file": "src/modules/backendHooks.ts", "contains": "'sync_memory_cards'" }
       ]
+    },
+    {
+      "command": "load_app_resources",
+      "classification": "superseded",
+      "reason": "资源级 SSE 增量刷新由 Web 客户端使用；Apple 客户端继续通过兼容的完整工作区快照同步。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_app_resources'" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "client.call(.load_app_data" }
+      ]
     }
   ]
 }

@@ -158,7 +158,6 @@ import {
   complexDraftTooltip,
   copyTextWithTemporaryTextarea,
   createSmartSeparatorPreview,
-  csvCell,
   dateStamp,
   defaultOpenCapabilitySettings,
   editableDisplayConfig,
@@ -272,7 +271,8 @@ import { useBrowserConnectivity, useOfflineEditQueue } from './modules/useOfflin
 import { useLatestSaveQueue } from './modules/latestSaveQueue'
 import { useExperiencePreferences } from './modules/useExperiencePreferences'
 import { IMPORT_REPORT_OVERSCAN, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
-import { APP_DATA_CHANGE_RESOURCES, IMPORT_CHANGE_RESOURCES, OPS_CHANGE_RESOURCES, useServerChangeRefresh, useServerEventsEnabled } from './modules/useServerChangeRefresh'
+import { IMPORT_CHANGE_RESOURCES, OPS_CHANGE_RESOURCES, useServerChangeRefresh, useServerEventsEnabled } from './modules/useServerChangeRefresh'
+import { randomStatsCsv, useAppDataResourceSync } from './modules/useAppDataResourceSync'
 import {
   mobileViewForWorkspace,
   readLocalStorageItem,
@@ -1405,12 +1405,6 @@ function App() {
     window.addEventListener(DESKTOP_OPEN_MEMORY_EVENT, openMemory)
     return () => window.removeEventListener(DESKTOP_OPEN_MEMORY_EVENT, openMemory)
   }, [])
-  useServerChangeRefresh({
-    debounceMs: 120,
-    enabled: accessUnlocked && Boolean(data?.status.ok),
-    onRefresh: () => loadDataForGroup(selectedGroupId),
-    resources: APP_DATA_CHANGE_RESOURCES,
-  })
   useEffect(() => {
     if (!mysqlSettingsOpen) return
     const timer = window.setTimeout(() => {
@@ -1649,6 +1643,14 @@ function App() {
     historySortMode,
     selectedGroupId,
   ])
+  const { applyRandomStats, loadRandomStats } = useAppDataResourceSync({
+    browserMode, enabled: accessUnlocked && Boolean(data?.status.ok), historyQueryPayload, materialQueryPayload, selectedGroupId,
+    loaders: { loadAppResources: appBackend.loadAppResources, loadFullAppData: () => loadDataForGroup(selectedGroupId), loadRandomStats: () => generationBackend.loadRandomStats(selectedGroupId), loadSmartViews: () => smartViewBackend.listSmartViews() },
+    refs: { bulkInputGroup: bulkInputGroupRef, bulkInputReloadGroup: bulkInputReloadGroupRef, bulkInputSnapshot: bulkInputSnapshotRef, dataLoadRequest: dataLoadRequestRef,
+      setBulkInputGroup: (value) => { bulkInputGroupRef.current = value }, setBulkInputReloadGroup: (value) => { bulkInputReloadGroupRef.current = value }, setBulkInputSnapshot: (value) => { bulkInputSnapshotRef.current = value },
+      setLoadedHistoryQueryKey: (value) => { loadedHistoryQueryKeyRef.current = value }, setLoadedMaterialQueryKey: (value) => { loadedMaterialQueryKeyRef.current = value } },
+    setters: { setAllowRepeat, setAutoDeduplicate, setBulkInput, setData, setGenerationSourceScope, setGroupQuotas, setGroupRatios, setIncludeIndex, setNotice, setOutputFormat, setRandomStatsLoading, setRandomStatsRows, setResultDensity, setResultDisplayMode, setSelectedGroupId, setSelectedItemIds, setSelectedMixedGroupIds, setSelectedQuoteGroupId, setSmartViews },
+  })
   const selectedHistory = useMemo(() => {
     if (data?.historyPage) return data.history
     const date = historyDateFilter.trim()
@@ -5227,43 +5229,6 @@ function App() {
       }
     })
   }
-  function randomStatsCsv(rows: RandomStatsRow[]) {
-    const csvRows = [
-      ['素材ID', '素材库ID', '类型', '标题', '内容', '启用', '权重', '唯一键', '命中次数', '未中轮数', '最近历史ID', '最近命中', '更新时间'],
-      ...rows.map((row) => [
-        row.itemId,
-        row.groupId,
-        row.itemType,
-        row.title ?? '',
-        row.value,
-        row.enabled ? '是' : '否',
-        row.weight,
-        row.uniqueKey,
-        row.hitCount,
-        row.missRounds,
-        row.lastHitHistoryId ?? '',
-        row.lastHitAt ?? '',
-        row.updatedAt ?? '',
-      ]),
-    ]
-    return csvRows.map((row) => row.map(csvCell).join(',')).join('\n')
-  }
-  async function loadRandomStats() {
-    if (!statusOk) {
-      setNotice(LIBRARY_NOT_READY_NOTICE)
-      return
-    }
-    setRandomStatsLoading(true)
-    try {
-      const rows = await generationBackend.loadRandomStats(selectedGroupId)
-      setRandomStatsRows(rows)
-      setNotice(`已刷新随机统计：${rows.length} 条`)
-    } catch (error) {
-      setNotice(errorMessage(error))
-    } finally {
-      setRandomStatsLoading(false)
-    }
-  }
   async function exportRandomStats() {
     if (!randomStatsRows.length) {
       setNotice('没有可导出的随机统计')
@@ -5296,7 +5261,7 @@ function App() {
         await runAction(async () => {
           const result = await generationBackend.clearRandomStats(scope === 'current' ? selectedGroupId : undefined)
           const rows = await generationBackend.loadRandomStats(selectedGroupId)
-          setRandomStatsRows(rows)
+          applyRandomStats(rows)
           setNotice(`${result.message}：${result.deletedCount} 条`)
         })
       },

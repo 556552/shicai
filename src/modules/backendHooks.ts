@@ -9,6 +9,8 @@ import type {
   AccessStatus,
   AccessVerification,
   AppData,
+  AppDataResourceRequest,
+  AppDataResourceResponse,
   AppSettings,
   BackupData,
   ComplexMaterialPayload,
@@ -310,6 +312,8 @@ export function useAppBackend() {
       callBackend<AppData>('initialize_database', { config }),
     loadAppData: (groupId: number | null) =>
       callBackend<AppData>('load_app_data', { groupId }),
+    loadAppResources: (request: AppDataResourceRequest) =>
+      callBackend<AppDataResourceResponse>('load_app_resources', request),
     globalSearch: (query: string, limit = 8) =>
       callBackend<GlobalSearchResponse>('global_search', { query, limit }),
     saveAppSettings: (settings: AppSettings) =>

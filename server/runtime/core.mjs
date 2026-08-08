@@ -134,6 +134,7 @@ import {
 import { writeDataVersion, writeOperationJournal, writeRestoreOperationJournal } from './operation-journal.mjs'
 import {
   appData,
+  appResources,
   loadPresets,
   normalizeGroupDisplayConfig,
   quoteGroupExists,
@@ -2490,6 +2491,7 @@ export function createServerCommandContext() {
   assertCommandWritable,
   adaptiveMemoryOutcome,
   appData,
+  appResources,
   assertAccessNotLocked,
   assetStoredPaths,
   backfillMemoryPlans,
@@ -2657,6 +2659,7 @@ export {
   assertCommandWritable,
   actorLabel,
   appData,
+  appResources,
   cleanupExpiredImportStaging,
   createBackupZip,
   distDir,

@@ -30,6 +30,7 @@ export { BrandTitle } from './BrandTitle'
 export type {
   AccessState,
   AppData,
+  AppDataResourceName,
   AppSettings,
   ConfirmAction,
   MaterialQueryPayload,

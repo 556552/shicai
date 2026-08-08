@@ -437,6 +437,11 @@
       "retryable": true
     },
     {
+      "name": "load_app_resources",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "load_automation_state",
       "public": false,
       "retryable": false

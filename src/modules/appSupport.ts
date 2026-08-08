@@ -947,6 +947,26 @@ export type QuotePageQuery = {
   limit?: number
   offset?: number
 }
+export type AppDataResourceName = 'history' | 'materials' | 'memory' | 'quotes' | 'settings' | 'tags'
+export type AppDataResourceResponse = {
+  resources: {
+    history?: Pick<AppData, 'history' | 'historyPage'>
+    materials?: Pick<AppData, 'activeGroupId' | 'categories' | 'groups'> & Partial<Pick<AppData, 'items' | 'materialPage'>>
+    memory?: Pick<AppData, 'memory'>
+    quotes?: Pick<AppData, 'quoteGroups' | 'quoteItems' | 'quoteItemsTotal' | 'quoteItemsTruncated'>
+    settings?: Pick<AppData, 'presets' | 'settings'>
+    tags?: Pick<AppData, 'tagStats'>
+  }
+  versions: Partial<Record<AppDataResourceName, number>>
+}
+export type AppDataResourceRequest = {
+  resources: AppDataResourceName[]
+  versions: Partial<Record<AppDataResourceName, number>>
+  groupId: number | null
+  includeMaterialPage?: boolean
+  materialQuery?: MaterialQueryPayload
+  historyQuery?: HistoryQueryPayload
+}
 export type PwaInstallPromptEvent = Event & {
   prompt: () => Promise<void>
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>

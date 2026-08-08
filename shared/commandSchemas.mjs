@@ -45,21 +45,17 @@ import { RELEASE_COMMAND_PAYLOAD_SCHEMAS } from './releaseCommandSchemas.mjs'
 import { SMART_VIEW_COMMAND_PAYLOAD_SCHEMAS } from './smartViewCommandSchemas.mjs'
 import { validateEphemeralRandomCandidates } from './randomCommandSchemas.mjs'
 import { normalizeCustomFieldFilters } from './customFields.mjs'
-import { CUSTOM_FIELD_COMMAND_PAYLOAD_SCHEMAS, validateCustomFieldQuery } from './customFieldCommandSchemas.mjs'
+import { CUSTOM_FIELD_COMMAND_PAYLOAD_SCHEMAS } from './customFieldCommandSchemas.mjs'
 import { SYNC_CONFLICT_COMMAND_PAYLOAD_SCHEMAS } from './syncConflictCommandSchemas.mjs'
 import { READING_COMMAND_PAYLOAD_SCHEMAS } from './readingCommandSchemas.mjs'
 import { SOURCE_COMMAND_PAYLOAD_SCHEMAS } from './sourceCommandSchemas.mjs'
 import { LEARNING_COMMAND_PAYLOAD_SCHEMAS } from './learningCommandSchemas.mjs'
 import { FEEDBACK_COMMAND_PAYLOAD_SCHEMAS } from './feedbackCommandSchemas.mjs'
 import { MATERIAL_RELATION_COMMAND_PAYLOAD_SCHEMAS } from './materialRelationCommandSchemas.mjs'
+import { validateAppResources, validateHistoryPage, validateMaterialPage } from './appResourceCommandSchemas.mjs'
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
 const IMPORT_ITEM_STATUSES = new Set(['draft', 'rendered', 'compressed', 'uploaded', 'saved', 'skipped', 'failed', 'rolled_back'])
-const MATERIAL_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled', 'favorite', 'pinned'])
-const MATERIAL_TYPE_FILTERS = new Set(['all', 'text', 'image', 'gallery', 'mixed', 'multiline'])
-const MATERIAL_WEIGHT_FILTERS = new Set(['all', 'zero', 'positive', 'heavy'])
-const MATERIAL_SORT_MODES = new Set(['updated_desc', 'created_desc', 'weight_desc', 'weight_asc', 'type_asc'])
-const HISTORY_SORT_MODES = new Set(['newest', 'oldest', 'count_desc', 'length_desc'])
 const BACKGROUND_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled'])
 const BACKGROUND_MOTION_FILTERS = new Set(['all', 'still', 'slow', 'soft'])
 const BACKGROUND_SORT_MODES = new Set(['updated_desc', 'created_desc', 'weight_desc', 'weight_asc', 'title_asc'])
@@ -262,41 +258,6 @@ function validateGlobalSearch(payload) {
     ...source,
     query: limitedSearchText(source.query, '全局搜索内容'),
     limit: boundedInteger(source.limit, '搜索数量', 1, 50, 8),
-  }
-}
-
-function validateMaterialPage(payload) {
-  const source = plainObject(payload)
-  const page = validateLimitOffset(source, { defaultLimit: 120, maxLimit: 500 })
-  return {
-    ...source,
-    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
-    searchTerm: limitedSearchText(source.searchTerm),
-    statusFilter: allowedValue(source.statusFilter, MATERIAL_STATUS_FILTERS, '素材状态', 'all'),
-    typeFilter: allowedValue(source.typeFilter, MATERIAL_TYPE_FILTERS, '素材类型', 'all'),
-    weightFilter: allowedValue(source.weightFilter, MATERIAL_WEIGHT_FILTERS, '权重过滤', 'all'),
-    tagFilter: optionalString(source.tagFilter, '标签过滤', 120) ?? '',
-    sourceFilter: optionalString(source.sourceFilter, '来源过滤', 120) ?? '',
-    sortMode: allowedValue(source.sortMode, MATERIAL_SORT_MODES, '素材排序', 'updated_desc'),
-    ...validateCustomFieldQuery(source),
-    ...page,
-  }
-}
-
-function validateHistoryPage(payload) {
-  const source = plainObject(payload)
-  const page = validateLimitOffset(source, { defaultLimit: 80, maxLimit: 300 })
-  return {
-    ...source,
-    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
-    selectedGroupId: nullablePositiveInteger(source.selectedGroupId, '当前素材库 ID'),
-    groupFilter: optionalString(source.groupFilter, '历史素材库过滤', 40) ?? 'current',
-    searchTerm: limitedSearchText(source.searchTerm),
-    date: optionalString(source.date, '历史日期', 32) ?? '',
-    beforeDate: optionalString(source.beforeDate, '历史分页日期', 32),
-    favoriteOnly: source.favoriteOnly === true,
-    sortMode: allowedValue(source.sortMode, HISTORY_SORT_MODES, '历史排序', 'newest'),
-    ...page,
   }
 }
 
@@ -1296,6 +1257,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   load_access_audit: emptyPayload,
   load_analytics_report: validateAnalyticsReport,
   load_app_data: validateGroupIdPayload,
+  load_app_resources: validateAppResources,
   load_config_templates: emptyPayload,
   load_data_diagnostics: validateDataDiagnostics,
   load_history: validateHistoryPage,

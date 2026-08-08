@@ -49,9 +49,24 @@ function mockRequest(headers = {}) {
 
 test('changeResourcesForCommand maps writes to granular resources and group scope', () => {
   const changes = changeResourcesForCommand('update_item', { groupId: 8 })
-  assert.deepEqual(changes.map((change) => change.name).sort(), ['analytics', 'materials'])
+  assert.deepEqual(changes.map((change) => change.name).sort(), ['analytics', 'materials', 'smart-views', 'tags'])
   assert.deepEqual(changes[0].scope, { groupIds: [8] })
   assert.deepEqual(changeResourcesForCommand('load_app_data', { groupId: 8 }), [])
+})
+
+test('changeResourcesForCommand includes cross-resource data dependencies', () => {
+  assert.deepEqual(
+    changeResourcesForCommand('save_generation_history', { groupId: 2 }).map((change) => change.name).sort(),
+    ['analytics', 'history', 'memory', 'random-stats'],
+  )
+  assert.deepEqual(
+    changeResourcesForCommand('update_quote', { materialGroupId: 2 }).map((change) => change.name).sort(),
+    ['analytics', 'quotes', 'tags'],
+  )
+  assert.deepEqual(
+    changeResourcesForCommand('rename_tag', { groupId: 2 }).map((change) => change.name).sort(),
+    ['analytics', 'materials', 'quotes', 'smart-views', 'tags'],
+  )
 })
 
 test('change event broker sends snapshot, versions and replayable invalidations', () => {

@@ -34,6 +34,19 @@ describe('core command response contracts', () => {
     expect(validateCommandResponse('unknown_command', null)).toBe(null)
   })
 
+  it('validates incremental application resource responses', () => {
+    const body = {
+      resources: { tags: { tagStats: [] } },
+      versions: { tags: 7 },
+    }
+
+    expect(validateCommandResponse('load_app_resources', body)).toBe(body)
+    expect(() => validateCommandResponse('load_app_resources', { resources: [] }))
+      .toThrowError(/load_app_resources.*resources/)
+    expect(() => validateCommandResponse('load_app_resources', { resources: {}, versions: [] }))
+      .toThrowError(/load_app_resources.*versions/)
+  })
+
   it('rejects malformed core responses with command, field and request id', () => {
     expect(() => validateCommandResponse('load_app_data', null, 'req-1'))
       .toThrowError(/load_app_data.*整体结构.*req-1/)

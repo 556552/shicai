@@ -1,0 +1,139 @@
+import { useEffect, useRef } from 'react'
+import type { ServerInvalidation } from '../serverEvents'
+import { CHANGE_EVENTS_FALLBACK_POLL_MS, subscribeServerChanges } from '../serverEvents'
+import { APP_DATA_CHANGE_RESOURCES } from './useServerChangeRefresh'
+
+export type AppResourceRefreshEntry = {
+  groupIds: number[] | null
+  name: string
+  version: number
+}
+
+type AppResourceRefreshOptions = {
+  debounceMs?: number
+  enabled: boolean
+  fallbackMs?: number
+  onFullRefresh: () => Promise<unknown>
+  onResourceRefresh: (
+    resources: AppResourceRefreshEntry[],
+    isCurrent: (name: string, version: number) => boolean,
+  ) => Promise<unknown>
+}
+
+function mergeGroupIds(current: number[] | null | undefined, next: number[] | null) {
+  if (current === null || next === null) return null
+  return [...new Set([...(current ?? []), ...next])]
+}
+
+export function mergeAppResourceRefreshEvent(
+  pending: Map<string, AppResourceRefreshEntry>,
+  latestVersions: Map<string, number>,
+  event: ServerInvalidation,
+) {
+  if (event.reason === 'restart' || event.resources.some((resource) => resource.name === '*')) return false
+  for (const resource of event.resources) {
+    const current = pending.get(resource.name)
+    const groupIds = resource.scope?.groupIds?.length ? resource.scope.groupIds : null
+    latestVersions.set(resource.name, Math.max(resource.version, latestVersions.get(resource.name) ?? 0))
+    pending.set(resource.name, {
+      groupIds: mergeGroupIds(current?.groupIds, groupIds),
+      name: resource.name,
+      version: Math.max(resource.version, current?.version ?? 0),
+    })
+  }
+  return true
+}
+
+export function isAppResourceRefreshCurrent(
+  latestVersions: Map<string, number>,
+  fullPending: boolean,
+  name: string,
+  version: number,
+) {
+  return !fullPending && (latestVersions.get(name) ?? version) <= version
+}
+
+export function useAppResourceRefresh({
+  debounceMs = 120,
+  enabled,
+  fallbackMs = CHANGE_EVENTS_FALLBACK_POLL_MS,
+  onFullRefresh,
+  onResourceRefresh,
+}: AppResourceRefreshOptions) {
+  const fullRefreshRef = useRef(onFullRefresh)
+  const resourceRefreshRef = useRef(onResourceRefresh)
+  useEffect(() => {
+    fullRefreshRef.current = onFullRefresh
+    resourceRefreshRef.current = onResourceRefresh
+  }, [onFullRefresh, onResourceRefresh])
+
+  useEffect(() => {
+    if (!enabled) return
+    const latestVersions = new Map<string, number>()
+    const pending = new Map<string, AppResourceRefreshEntry>()
+    let disposed = false
+    let fullPending = false
+    let running = false
+    let refreshTimer = 0
+
+    const flush = async () => {
+      if (running || disposed) return
+      running = true
+      try {
+        while (!disposed && (fullPending || pending.size)) {
+          if (fullPending) {
+            fullPending = false
+            pending.clear()
+            await fullRefreshRef.current()
+            continue
+          }
+          const resources = [...pending.values()]
+          pending.clear()
+          try {
+            await resourceRefreshRef.current(
+              resources,
+              (name, version) => !disposed
+                && isAppResourceRefreshCurrent(latestVersions, fullPending, name, version),
+            )
+          } catch {
+            // 局部协议不可用、旧服务或临时错误时回到完整快照，优先保证最终一致性。
+            fullPending = true
+          }
+        }
+      } finally {
+        running = false
+      }
+    }
+
+    const schedule = () => {
+      if (refreshTimer || disposed) return
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = 0
+        void flush()
+      }, debounceMs)
+    }
+
+    const queueFullRefresh = () => {
+      fullPending = true
+      pending.clear()
+      schedule()
+    }
+
+    const queueResources = (event: ServerInvalidation) => {
+      if (!mergeAppResourceRefreshEvent(pending, latestVersions, event)) {
+        queueFullRefresh()
+        return
+      }
+      schedule()
+    }
+
+    const unsubscribe = subscribeServerChanges(APP_DATA_CHANGE_RESOURCES, queueResources)
+    const fallbackTimer = fallbackMs > 0 ? window.setInterval(queueFullRefresh, fallbackMs) : 0
+    return () => {
+      disposed = true
+      unsubscribe()
+      window.clearTimeout(refreshTimer)
+      window.clearInterval(fallbackTimer)
+    }
+  }, [debounceMs, enabled, fallbackMs])
+}

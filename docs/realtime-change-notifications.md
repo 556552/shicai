@@ -28,7 +28,7 @@ MySQL binlog、Redis Pub/Sub、NATS 等可把跨进程变更分发给各 SSE 节
        │
        ├── SSE /api/events ──► 共享前端连接
        │                          │
-       │                          ├── materials/history/... ─► 应用数据刷新
+       │                          ├── materials/history/... ─► 批量资源读取与局部合并
        │                          ├── imports ───────────────► 导入任务刷新
        │                          ├── automation ────────────► 自动化状态刷新
        │                          └── 独立面板资源 ──────────► 对应面板刷新
@@ -40,7 +40,9 @@ MySQL binlog、Redis Pub/Sub、NATS 等可把跨进程变更分发给各 SSE 节
 
 服务端成功完成写命令后，根据命令所属业务域发布一个 `invalidate` 事件。后台导入和自动化任务也走同一发布入口。事件只表示“某资源的服务端版本已变化”，业务数据仍由已有 API 返回，避免把权限逻辑和大型响应复制进推送层。
 
-前端所有页面共享一个 SSE 连接。各功能只订阅自己关心的资源；同一事件影响多个资源时会先短暂合并，避免重复读取。发起写入的页面通过 `x-client-id` 忽略自己的通知，因为正常命令响应已经返回最新状态；其他标签页、手机和后台任务仍会收到更新。
+前端所有页面共享一个 SSE 连接。各功能只订阅自己关心的资源；同一事件影响多个资源时会先短暂合并，避免重复读取。应用启动数据域通过 `load_app_resources` 一次读取所需资源并局部合并，素材作用域未覆盖当前素材库时只更新目录和统计，不读取当前素材页。历史、素材、记忆、语录、设置和标签的小范围变化不再重复执行完整 `load_app_data`。
+
+写命令的 HTTP 响应会携带同一失效事件，使发起页面在 SSE 尚未连接时也能刷新；随后收到的同版本 SSE 事件会被版本表去重。其他标签页、手机和后台任务仍通过 SSE 收到更新。
 
 ## 事件协议
 
@@ -63,7 +65,7 @@ data: {"type":"invalidate","eventId":13,"command":"add_items","sourceClientId":"
 - `instanceId`：区分服务重启；发生变化时客户端执行一次安全的全域失效。
 - `resources[].version`：资源域版本，客户端只处理比本地更新的版本。
 - `scope.groupIds`：可选提示，为后续更细的分组缓存预留；不作为安全边界。
-- `sourceClientId`：仅用于抑制发起页面的重复刷新，不包含用户身份。
+- `sourceClientId`：用于抑制发起页面收到的重复 SSE 事件；HTTP 写响应携带的本地失效事件仍会执行，不包含用户身份。
 
 事件不携带素材内容、访问令牌或其他敏感业务数据。
 
@@ -72,6 +74,7 @@ data: {"type":"invalidate","eventId":13,"command":"add_items","sourceClientId":"
 - 服务端保留最近 200 条事件，客户端重连时携带 `Last-Event-ID`。
 - 超出重放窗口时，版本快照会触发对应资源失效。
 - 服务重启后 `instanceId` 改变，客户端执行一次全域失效。
+- 局部协议不可用、读取失败或响应不符合契约时，客户端自动回退到完整 `load_app_data`；并发中的旧资源版本不会覆盖新状态。
 - 默认 20 秒发送注释心跳，避免空闲连接被代理回收。
 - 慢客户端写缓冲满时主动断开，由重连快照恢复，避免服务端无限积压。
 - 仍保留默认 5 分钟的全局兜底刷新；导入任务在 SSE 不可用时采用更短的专用兜底间隔。
@@ -80,7 +83,7 @@ data: {"type":"invalidate","eventId":13,"command":"add_items","sourceClientId":"
 ## 接入新资源
 
 1. 在 `server/runtime/change-events.mjs` 的命令资源规则中登记新业务域；未登记的新写命令至少会失效 `operations`。
-2. 在前端功能模块中调用 `subscribeServerChanges`，或使用 `useServerChangeRefresh` 完成合并和兜底刷新。
+2. 应用启动数据域登记到 `load_app_resources` 和 `useAppResourceRefresh`；独立功能模块使用 `subscribeServerChanges` 或 `useServerChangeRefresh` 完成合并和兜底刷新。
 3. 写操作必须在事务完成后发布，失败或回滚不能递增版本。
 4. 推送只用于失效通知，不在事件中加入完整业务对象。
 

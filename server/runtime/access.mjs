@@ -51,6 +51,7 @@ const READ_COMMANDS = new Set([
   'load_history',
   'load_history_page',
   'load_app_data',
+  'load_app_resources',
   'load_config_templates',
   'load_history_detail',
   'load_history_result',

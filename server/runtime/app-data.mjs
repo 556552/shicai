@@ -19,6 +19,9 @@ const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS = 20000
 const DISPLAY_FEEDBACK_WINDOW_DAYS = 7
 const DISPLAY_LOW_QUALITY_SCORE = 75
 const DISPLAY_PRESET_IDS = new Set(['default', 'exam', 'workflow', 'knowledge', 'quote', 'longform', 'media', 'table', 'code'])
+const APP_DATA_RESOURCES = new Set(['history', 'materials', 'memory', 'quotes', 'settings', 'tags'])
+// 中文注释：单批最多占用 3 条连接，既并行缩短延迟，也避免局部刷新挤满共享连接池。
+const APP_RESOURCE_LOAD_CONCURRENCY = 3
 const DEFAULT_GROUP_DISPLAY_CONFIG = {
   version: DISPLAY_CONFIG_VERSION,
   presetId: 'default',
@@ -696,6 +699,106 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
   }
 }
 
+function pageMeta(page) {
+  return {
+    total: page.total,
+    limit: page.limit,
+    offset: page.offset,
+    hasMore: page.hasMore,
+  }
+}
+
+async function runResourceLoaders(resources, load) {
+  const queue = [...resources]
+  const result = {}
+  const workers = Array.from({ length: Math.min(APP_RESOURCE_LOAD_CONCURRENCY, queue.length) }, async () => {
+    while (queue.length) {
+      const resource = queue.shift()
+      result[resource] = await load(resource)
+    }
+  })
+  await Promise.all(workers)
+  return result
+}
+
+async function appResources(requestedGroupId, options = {}) {
+  const resources = [...new Set(options.resources ?? [])].filter((resource) => APP_DATA_RESOURCES.has(resource))
+  if (!resources.length) return { resources: {}, versions: {} }
+  const needsSettings = resources.some((resource) => ['materials', 'memory', 'settings'].includes(resource))
+  const needsActiveGroup = resources.some((resource) => ['history', 'materials'].includes(resource))
+  let settings = DEFAULT_SETTINGS
+  let activeGroupId = requestedGroupId ?? null
+  if (needsSettings || needsActiveGroup) {
+    const context = await withConfiguredConn(async (conn) => {
+      const loadedSettings = await loadSettings(conn)
+      return {
+        settings: loadedSettings,
+        activeGroupId: needsActiveGroup
+          ? await resolveActiveGroupId(conn, requestedGroupId, loadedSettings)
+          : requestedGroupId ?? null,
+      }
+    })
+    settings = context.settings
+    activeGroupId = context.activeGroupId
+  }
+
+  const data = await runResourceLoaders(resources, async (resource) => {
+    if (resource === 'materials') {
+      return withConfiguredConn(async (conn) => {
+        const categories = await loadMaterialCategories(conn)
+        const groups = await loadGroups(conn)
+        if (options.includeMaterialPage === false) return { categories, groups, activeGroupId }
+        const materialPage = await loadMaterialPage(conn, {
+          ...(options.materialQuery ?? {}),
+          groupId: activeGroupId,
+          offset: options.materialQuery?.offset ?? 0,
+        })
+        return {
+          categories,
+          groups,
+          activeGroupId,
+          items: materialPage.items,
+          materialPage: pageMeta(materialPage),
+        }
+      })
+    }
+    if (resource === 'history') {
+      return withConfiguredConn(async (conn) => {
+        const historyQuery = options.historyQuery ?? {}
+        const historyPage = await loadHistoryPage(conn, {
+          ...historyQuery,
+          groupFilter: historyQuery.groupFilter ?? 'current',
+          selectedGroupId: (historyQuery.groupFilter ?? 'current') === 'current'
+            ? activeGroupId
+            : historyQuery.selectedGroupId,
+          offset: historyQuery.offset ?? 0,
+        })
+        return { history: historyPage.items, historyPage: pageMeta(historyPage) }
+      })
+    }
+    if (resource === 'quotes') {
+      return withConfiguredConn(async (conn) => {
+        const quoteGroups = await loadQuoteGroups(conn)
+        const quoteItemPage = await loadQuoteItems(conn)
+        return {
+          quoteGroups,
+          quoteItems: quoteItemPage.items,
+          quoteItemsTotal: quoteGroups.reduce((total, group) => total + group.itemCount, 0),
+          quoteItemsTruncated: quoteItemPage.truncated,
+        }
+      })
+    }
+    if (resource === 'tags') {
+      return withConfiguredConn(async (conn) => ({ tagStats: await loadTagStats(conn) }))
+    }
+    if (resource === 'memory') {
+      return withConfiguredConn(async (conn) => ({ memory: await loadMemoryData(conn, settings) }))
+    }
+    return withConfiguredConn(async (conn) => ({ settings, presets: await loadPresets(conn) }))
+  })
+  return { resources: data, versions: options.versions ?? {} }
+}
+
 async function appData(requestedGroupId, options = {}) {
   // 中文注释：增量写响应由命令失效事件驱动客户端重载，跳过这次最昂贵且会被立即丢弃的全量聚合查询。
   if (invalidationResponseRequested()) return undefined
@@ -728,6 +831,7 @@ async function appData(requestedGroupId, options = {}) {
 
 export {
   appData,
+  appResources,
   loadMaterialCategories,
   loadGroups,
   loadPresets,

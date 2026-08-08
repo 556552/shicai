@@ -1,0 +1,74 @@
+import {
+  allowedValue,
+  limitedSearchText,
+  nullablePositiveInteger,
+  objectOrEmpty,
+  optionalString,
+  plainObject,
+  stringArray,
+  validateLimitOffset,
+} from './commandSchemaUtils.mjs'
+import { validateCustomFieldQuery } from './customFieldCommandSchemas.mjs'
+
+const APP_DATA_RESOURCES = new Set(['history', 'materials', 'memory', 'quotes', 'settings', 'tags'])
+const MATERIAL_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled', 'favorite', 'pinned'])
+const MATERIAL_TYPE_FILTERS = new Set(['all', 'text', 'image', 'gallery', 'mixed', 'multiline'])
+const MATERIAL_WEIGHT_FILTERS = new Set(['all', 'zero', 'positive', 'heavy'])
+const MATERIAL_SORT_MODES = new Set(['updated_desc', 'created_desc', 'weight_desc', 'weight_asc', 'type_asc'])
+const HISTORY_SORT_MODES = new Set(['newest', 'oldest', 'count_desc', 'length_desc'])
+
+export function validateMaterialPage(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+    searchTerm: limitedSearchText(source.searchTerm),
+    statusFilter: allowedValue(source.statusFilter, MATERIAL_STATUS_FILTERS, '素材状态', 'all'),
+    typeFilter: allowedValue(source.typeFilter, MATERIAL_TYPE_FILTERS, '素材类型', 'all'),
+    weightFilter: allowedValue(source.weightFilter, MATERIAL_WEIGHT_FILTERS, '权重过滤', 'all'),
+    tagFilter: optionalString(source.tagFilter, '标签过滤', 120) ?? '',
+    sourceFilter: optionalString(source.sourceFilter, '来源过滤', 120) ?? '',
+    sortMode: allowedValue(source.sortMode, MATERIAL_SORT_MODES, '素材排序', 'updated_desc'),
+    ...validateCustomFieldQuery(source),
+    ...validateLimitOffset(source, { defaultLimit: 120, maxLimit: 500 }),
+  }
+}
+
+export function validateHistoryPage(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+    selectedGroupId: nullablePositiveInteger(source.selectedGroupId, '当前素材库 ID'),
+    groupFilter: optionalString(source.groupFilter, '历史素材库过滤', 40) ?? 'current',
+    searchTerm: limitedSearchText(source.searchTerm),
+    date: optionalString(source.date, '历史日期', 32) ?? '',
+    beforeDate: optionalString(source.beforeDate, '历史分页日期', 32),
+    favoriteOnly: source.favoriteOnly === true,
+    sortMode: allowedValue(source.sortMode, HISTORY_SORT_MODES, '历史排序', 'newest'),
+    ...validateLimitOffset(source, { defaultLimit: 80, maxLimit: 300 }),
+  }
+}
+
+export function validateAppResources(payload) {
+  const source = plainObject(payload)
+  const resources = [...new Set(stringArray(source.resources, '应用资源', APP_DATA_RESOURCES.size))]
+  if (!resources.length) throw new Error('应用资源不能为空')
+  for (const resource of resources) {
+    if (!APP_DATA_RESOURCES.has(resource)) throw new Error(`应用资源不支持：${resource}`)
+  }
+  const versionSource = objectOrEmpty(source.versions, '资源版本')
+  const versions = Object.fromEntries(resources.flatMap((resource) => {
+    const version = Number(versionSource[resource])
+    return Number.isSafeInteger(version) && version >= 0 ? [[resource, version]] : []
+  }))
+  return {
+    ...source,
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+    resources,
+    versions,
+    includeMaterialPage: source.includeMaterialPage !== false,
+    ...(source.materialQuery === undefined ? {} : { materialQuery: validateMaterialPage(source.materialQuery) }),
+    ...(source.historyQuery === undefined ? {} : { historyQuery: validateHistoryPage(source.historyQuery) }),
+  }
+}

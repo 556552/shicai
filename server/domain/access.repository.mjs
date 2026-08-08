@@ -19,6 +19,7 @@ export function createAccessRepository(ctx) {
     MEMORY_ALGORITHM_VERSION,
     actorLabel,
     appData,
+    appResources,
     assertAccessNotLocked,
     clearAccessFailures,
     ensureDatabase,
@@ -213,6 +214,10 @@ export function createAccessRepository(ctx) {
         materialQuery: payload.materialQuery,
         historyQuery: payload.historyQuery,
       })
+    },
+
+    async load_app_resources(payload) {
+      return appResources(payload.groupId ?? null, payload)
     },
 
     async global_search(payload) {

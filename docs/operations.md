@@ -34,6 +34,7 @@ npx playwright install chromium
 
 - `POST /api/verify_access`：手机访问密码换取访问 token。
 - `POST /api/load_app_data`：读取应用数据。
+- `POST /api/load_app_resources`：按版本批量读取历史、素材、记忆、语录、设置或标签资源；局部协议异常时客户端回退完整应用数据。
 - `POST /api/{command}`：执行素材、历史、预设、记忆和语录操作。
 - `GET /api/download_backup_zip`：下载完整备份 ZIP。
 - `POST /api/restore_backup_zip`：恢复完整备份 ZIP。

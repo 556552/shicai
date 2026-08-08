@@ -81,6 +81,23 @@ describe('command contracts', () => {
   })
 
   it('validates shared query command schemas', () => {
+    expect(validateCommandPayload('load_app_resources', {
+      resources: ['materials', 'tags', 'materials'],
+      versions: { materials: 12, tags: 4, history: 99 },
+      groupId: 2,
+      includeMaterialPage: false,
+      materialQuery: { groupId: 2, limit: 80 },
+      historyQuery: { groupFilter: 'current', limit: 30 },
+    })).toMatchObject({
+      resources: ['materials', 'tags'],
+      versions: { materials: 12, tags: 4 },
+      groupId: 2,
+      includeMaterialPage: false,
+      materialQuery: { groupId: 2, limit: 80, offset: 0 },
+      historyQuery: { groupFilter: 'current', limit: 30, offset: 0 },
+    })
+    expect(() => validateCommandPayload('load_app_resources', { resources: [] })).toThrow(/应用资源不能为空/)
+    expect(() => validateCommandPayload('load_app_resources', { resources: ['operations'] })).toThrow(/应用资源不支持/)
     expect(validateCommandPayload('load_items_for_groups', {
       groupIds: [2],
       includeDisabled: true,

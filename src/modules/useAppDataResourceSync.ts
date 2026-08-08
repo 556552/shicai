@@ -1,0 +1,320 @@
+import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import { cacheOfflineAppDataSnapshot } from './offlineDatabase'
+import { normalizeGenerationSourceScope, type GenerationSourceScope } from './generationSource'
+import { historyQueryKey, materialQueryKey } from './appStateHelpers'
+import { LIBRARY_NOT_READY_NOTICE } from './readinessCopy'
+import {
+  SAMPLE_TEXT,
+  csvCell,
+  errorMessage,
+  materialsTextForGroup,
+  type AppData,
+  type AppDataResourceName,
+  type AppDataResourceRequest,
+  type AppDataResourceResponse,
+  type AppSettings,
+  type HistoryQueryPayload,
+  type MaterialQueryPayload,
+  type RandomStatsRow,
+} from './appSupport'
+import type { SmartView } from './smartViews'
+import { useAppResourceRefresh, type AppResourceRefreshEntry } from './useAppResourceRefresh'
+
+type StateSetter<T> = Dispatch<SetStateAction<T>>
+type MutableValue<T> = { current: T }
+
+type ResourceSyncOptions = {
+  browserMode: boolean
+  enabled: boolean
+  historyQueryPayload: HistoryQueryPayload
+  materialQueryPayload: MaterialQueryPayload
+  selectedGroupId: number | null
+  loaders: {
+    loadAppResources: (request: AppDataResourceRequest) => Promise<AppDataResourceResponse>
+    loadFullAppData: () => Promise<unknown>
+    loadRandomStats: () => Promise<RandomStatsRow[]>
+    loadSmartViews: () => Promise<SmartView[]>
+  }
+  refs: {
+    bulkInputGroup: MutableValue<number | null>
+    bulkInputReloadGroup: MutableValue<number | null>
+    bulkInputSnapshot: MutableValue<string>
+    dataLoadRequest: MutableValue<number>
+    setBulkInputGroup: (value: number | null) => void
+    setBulkInputReloadGroup: (value: number | null) => void
+    setBulkInputSnapshot: (value: string) => void
+    setLoadedHistoryQueryKey: (value: string) => void
+    setLoadedMaterialQueryKey: (value: string) => void
+  }
+  setters: {
+    setAllowRepeat: StateSetter<boolean>
+    setAutoDeduplicate: StateSetter<boolean>
+    setBulkInput: StateSetter<string>
+    setData: StateSetter<AppData | null>
+    setGenerationSourceScope: StateSetter<GenerationSourceScope | null>
+    setGroupQuotas: StateSetter<Record<number, number>>
+    setGroupRatios: StateSetter<Record<number, number>>
+    setIncludeIndex: StateSetter<boolean>
+    setNotice: StateSetter<string>
+    setOutputFormat: StateSetter<AppSettings['defaultOutputFormat']>
+    setRandomStatsLoading: StateSetter<boolean>
+    setRandomStatsRows: StateSetter<RandomStatsRow[]>
+    setResultDensity: StateSetter<AppSettings['resultDensity']>
+    setResultDisplayMode: StateSetter<AppSettings['resultDisplayMode']>
+    setSelectedGroupId: StateSetter<number | null>
+    setSelectedItemIds: StateSetter<Set<number>>
+    setSelectedMixedGroupIds: StateSetter<Set<number>>
+    setSelectedQuoteGroupId: StateSetter<number | null>
+    setSmartViews: StateSetter<SmartView[]>
+  }
+}
+
+const APP_DATA_RESOURCE_NAMES = new Set<AppDataResourceName>([
+  'history',
+  'materials',
+  'memory',
+  'quotes',
+  'settings',
+  'tags',
+])
+
+export function useAppDataResourceSync(options: ResourceSyncOptions) {
+  const { browserMode, enabled, historyQueryPayload, loaders, materialQueryPayload, refs, selectedGroupId, setters } = options
+  const randomStatsLoadedRef = useRef(false)
+  const viewRef = useRef({ historyQueryKey: '', materialQueryKey: '', selectedGroupId: null as number | null })
+  useEffect(() => {
+    viewRef.current = {
+      historyQueryKey: historyQueryKey(historyQueryPayload),
+      materialQueryKey: materialQueryKey(materialQueryPayload),
+      selectedGroupId,
+    }
+  }, [historyQueryPayload, materialQueryPayload, selectedGroupId])
+
+  const applyRandomStats = (rows: RandomStatsRow[]) => {
+    randomStatsLoadedRef.current = true
+    setters.setRandomStatsRows(rows)
+  }
+
+  async function refreshResources(
+    resources: AppResourceRefreshEntry[],
+    isCurrent: (name: string, version: number) => boolean,
+  ) {
+    const requiresFullRefresh = resources.some((resource) => resource.name === 'access')
+    const appResources = resources.filter((resource): resource is AppResourceRefreshEntry & { name: AppDataResourceName } =>
+      APP_DATA_RESOURCE_NAMES.has(resource.name as AppDataResourceName),
+    )
+    const materialResource = appResources.find((resource) => resource.name === 'materials')
+    const includeMaterialPage = !materialResource
+      || materialResource.groupIds === null
+      || selectedGroupId === null
+      || materialResource.groupIds.includes(selectedGroupId)
+    const smartViewResource = resources.find((resource) => resource.name === 'smart-views')
+    const randomStatsResource = resources.find((resource) => resource.name === 'random-stats')
+    const appDataRequestId = refs.dataLoadRequest.current
+    const requestedHistoryQueryKey = historyQueryKey(historyQueryPayload)
+    const requestedMaterialQueryKey = materialQueryKey(materialQueryPayload)
+    const resourceRequest = requiresFullRefresh
+      ? loaders.loadFullAppData().then(() => null)
+      : appResources.length
+        ? loaders.loadAppResources({
+            resources: appResources.map((resource) => resource.name),
+            versions: Object.fromEntries(appResources.map((resource) => [resource.name, resource.version])),
+            groupId: selectedGroupId,
+            includeMaterialPage,
+            materialQuery: materialQueryPayload,
+            historyQuery: historyQueryPayload,
+          })
+        : null
+    const [response, refreshedSmartViews, refreshedRandomStats] = await Promise.all([
+      resourceRequest,
+      smartViewResource ? loaders.loadSmartViews() : null,
+      randomStatsResource && randomStatsLoadedRef.current ? loaders.loadRandomStats() : null,
+    ])
+
+    if (requiresFullRefresh) {
+      if (smartViewResource && refreshedSmartViews && isCurrent('smart-views', smartViewResource.version)) {
+        setters.setSmartViews(refreshedSmartViews)
+      }
+      if (randomStatsResource && refreshedRandomStats && isCurrent('random-stats', randomStatsResource.version)) {
+        applyRandomStats(refreshedRandomStats)
+      }
+      return
+    }
+
+    const currentVersion = (name: AppDataResourceName) => {
+      const resource = appResources.find((entry) => entry.name === name)
+      return resource && isCurrent(name, resource.version)
+    }
+    const fullDataStillCurrent = refs.dataLoadRequest.current === appDataRequestId
+    const latestView = viewRef.current
+    const materialResponsePatch = fullDataStillCurrent && currentVersion('materials')
+      ? response?.resources.materials
+      : undefined
+    const materialPageStillCurrent = latestView.selectedGroupId === selectedGroupId
+      && latestView.materialQueryKey === requestedMaterialQueryKey
+    const currentSelectedGroupId = latestView.selectedGroupId
+    const materialsPatch = materialResponsePatch && !materialPageStillCurrent
+      ? {
+          activeGroupId: currentSelectedGroupId !== null
+            && materialResponsePatch.groups.some((group) => group.id === currentSelectedGroupId)
+            ? currentSelectedGroupId
+            : materialResponsePatch.activeGroupId,
+          categories: materialResponsePatch.categories,
+          groups: materialResponsePatch.groups,
+        }
+      : materialResponsePatch
+    const historyPatch = fullDataStillCurrent
+      && latestView.historyQueryKey === requestedHistoryQueryKey
+      && currentVersion('history')
+      ? response?.resources.history
+      : undefined
+    const quotesPatch = fullDataStillCurrent && currentVersion('quotes') ? response?.resources.quotes : undefined
+    const tagsPatch = fullDataStillCurrent && currentVersion('tags') ? response?.resources.tags : undefined
+    const memoryPatch = fullDataStillCurrent && currentVersion('memory') ? response?.resources.memory : undefined
+    const settingsPatch = fullDataStillCurrent && currentVersion('settings') ? response?.resources.settings : undefined
+    if (materialsPatch || historyPatch || quotesPatch || tagsPatch || memoryPatch || settingsPatch) {
+      setters.setData((current) => {
+        if (!current) return current
+        let next = current
+        if (materialsPatch) {
+          next = {
+            ...next,
+            ...materialsPatch,
+            items: materialsPatch.items ?? next.items,
+            materialPage: materialsPatch.materialPage ?? next.materialPage,
+          }
+        }
+        if (historyPatch) next = { ...next, ...historyPatch }
+        if (quotesPatch) next = { ...next, ...quotesPatch }
+        if (tagsPatch) next = { ...next, ...tagsPatch }
+        if (memoryPatch) next = { ...next, ...memoryPatch }
+        if (settingsPatch) next = { ...next, ...settingsPatch }
+        if (browserMode) void cacheOfflineAppDataSnapshot(next)
+        return next
+      })
+    }
+
+    if (materialsPatch) {
+      const nextActiveGroupId = materialsPatch.activeGroupId
+      setters.setSelectedGroupId(nextActiveGroupId)
+      setters.setGenerationSourceScope((current) => normalizeGenerationSourceScope(
+        current,
+        materialsPatch.groups,
+        materialsPatch.categories ?? [],
+        nextActiveGroupId,
+      ))
+      setters.setGroupRatios((current) => {
+        const next = { ...current }
+        materialsPatch.groups.forEach((group) => { next[group.id] ??= 1 })
+        return next
+      })
+      setters.setGroupQuotas((current) => {
+        const knownIds = new Set(materialsPatch.groups.map((group) => group.id))
+        return Object.fromEntries(Object.entries(current)
+          .map(([groupId, count]) => [Number(groupId), count] as const)
+          .filter(([groupId, count]) => knownIds.has(groupId) && count > 0))
+      })
+      setters.setSelectedMixedGroupIds((current) => {
+        const knownIds = new Set(materialsPatch.groups.map((group) => group.id))
+        return new Set([...current].filter((id) => knownIds.has(id)))
+      })
+      if (materialsPatch.items && materialsPatch.materialPage) {
+        refs.setLoadedMaterialQueryKey(materialQueryKey({
+          ...materialQueryPayload,
+          groupId: nextActiveGroupId,
+        }))
+        const visibleItemIds = new Set(materialsPatch.items.map((item) => item.id))
+        setters.setSelectedItemIds((current) => new Set([...current].filter((id) => visibleItemIds.has(id))))
+        const groupChanged = refs.bulkInputGroup.current !== nextActiveGroupId
+        const shouldReloadBulkInput = refs.bulkInputReloadGroup.current === nextActiveGroupId
+        const nextBulkInput = materialsTextForGroup(materialsPatch.items, nextActiveGroupId)
+        if (shouldReloadBulkInput) refs.setBulkInputReloadGroup(null)
+        refs.setBulkInputGroup(nextActiveGroupId)
+        setters.setBulkInput((current) => {
+          if (!shouldReloadBulkInput && !groupChanged && current !== refs.bulkInputSnapshot.current && current !== SAMPLE_TEXT) {
+            return current
+          }
+          refs.setBulkInputSnapshot(nextBulkInput)
+          return nextBulkInput
+        })
+      }
+    }
+    if (historyPatch) refs.setLoadedHistoryQueryKey(historyQueryKey(historyQueryPayload))
+    if (quotesPatch) {
+      setters.setSelectedQuoteGroupId((current) => current && quotesPatch.quoteGroups.some((group) => group.id === current)
+        ? current
+        : quotesPatch.quoteGroups[0]?.id ?? null)
+    }
+    if (settingsPatch) {
+      setters.setAutoDeduplicate(settingsPatch.settings.autoDeduplicate)
+      setters.setAllowRepeat(settingsPatch.settings.defaultAllowRepeat)
+      setters.setIncludeIndex(settingsPatch.settings.includeIndex)
+      setters.setOutputFormat(settingsPatch.settings.defaultOutputFormat)
+      setters.setResultDisplayMode(settingsPatch.settings.resultDisplayMode ?? 'auto')
+      setters.setResultDensity(settingsPatch.settings.resultDensity ?? 'standard')
+    }
+    if (smartViewResource && refreshedSmartViews && isCurrent('smart-views', smartViewResource.version)) {
+      setters.setSmartViews(refreshedSmartViews)
+    }
+    if (randomStatsResource && refreshedRandomStats && isCurrent('random-stats', randomStatsResource.version)) {
+      applyRandomStats(refreshedRandomStats)
+    }
+  }
+
+  const refreshFullState = async () => {
+    const [result, smartViews, randomStats] = await Promise.all([
+      loaders.loadFullAppData(),
+      loaders.loadSmartViews().catch(() => null),
+      randomStatsLoadedRef.current ? loaders.loadRandomStats().catch(() => null) : null,
+    ])
+    if (smartViews) setters.setSmartViews(smartViews)
+    if (randomStats) applyRandomStats(randomStats)
+    return result
+  }
+
+  useAppResourceRefresh({
+    enabled,
+    onFullRefresh: refreshFullState,
+    onResourceRefresh: refreshResources,
+  })
+
+  const loadRandomStats = async () => {
+    if (!enabled) {
+      setters.setNotice(LIBRARY_NOT_READY_NOTICE)
+      return
+    }
+    setters.setRandomStatsLoading(true)
+    try {
+      const rows = await loaders.loadRandomStats()
+      applyRandomStats(rows)
+      setters.setNotice(`已刷新随机统计：${rows.length} 条`)
+    } catch (error) {
+      setters.setNotice(errorMessage(error))
+    } finally {
+      setters.setRandomStatsLoading(false)
+    }
+  }
+  return { applyRandomStats, loadRandomStats }
+}
+
+export function randomStatsCsv(rows: RandomStatsRow[]) {
+  const csvRows = [
+    ['素材ID', '素材库ID', '类型', '标题', '内容', '启用', '权重', '唯一键', '命中次数', '未中轮数', '最近历史ID', '最近命中', '更新时间'],
+    ...rows.map((row) => [
+      row.itemId,
+      row.groupId,
+      row.itemType,
+      row.title ?? '',
+      row.value,
+      row.enabled ? '是' : '否',
+      row.weight,
+      row.uniqueKey,
+      row.hitCount,
+      row.missRounds,
+      row.lastHitHistoryId ?? '',
+      row.lastHitAt ?? '',
+      row.updatedAt ?? '',
+    ]),
+  ]
+  return csvRows.map((row) => row.map(csvCell).join(',')).join('\n')
+}

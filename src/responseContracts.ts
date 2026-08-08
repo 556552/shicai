@@ -3,7 +3,7 @@
 // 代理错误页、旧版服务或字段缺失会以更深层的运行时错误暴露、难以定位。
 // 这里按「存量渐进治理」的方式先覆盖 AppData 这类核心响应；
 // 未注册的命令保持原样透传，后续命令按需在注册表登记即可。
-import type { AppData } from './modules/appSupport'
+import type { AppData, AppDataResourceResponse } from './modules/appSupport'
 
 export type ResponseFieldCheck = (value: unknown) => boolean
 
@@ -58,9 +58,18 @@ const APP_DATA_CONTRACT: ResponseContract = {
   } satisfies Partial<Record<keyof AppData, ResponseFieldCheck>>,
 }
 
+const APP_DATA_RESOURCES_CONTRACT: ResponseContract = {
+  label: 'AppDataResourceResponse',
+  fields: {
+    resources: isRecordValue,
+    versions: isRecordValue,
+  } satisfies Record<keyof AppDataResourceResponse, ResponseFieldCheck>,
+}
+
 // 中文注释：响应校验注册表。渐进接入：先覆盖返回 AppData 的核心命令，避免一次性给全部命令建模。
 const RESPONSE_CONTRACTS: Partial<Record<string, ResponseContract>> = {
   load_app_data: APP_DATA_CONTRACT,
+  load_app_resources: APP_DATA_RESOURCES_CONTRACT,
   initialize_database: APP_DATA_CONTRACT,
   save_app_settings: APP_DATA_CONTRACT,
 }

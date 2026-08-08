@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import type { ServerInvalidation } from '../serverEvents'
+import {
+  isAppResourceRefreshCurrent,
+  mergeAppResourceRefreshEvent,
+  type AppResourceRefreshEntry,
+} from './useAppResourceRefresh'
+
+function invalidation(resources: ServerInvalidation['resources'], reason: ServerInvalidation['reason'] = 'event'): ServerInvalidation {
+  return {
+    command: 'test',
+    eventId: 1,
+    occurredAt: '2026-08-08T00:00:00.000Z',
+    reason,
+    resources,
+  }
+}
+
+describe('application resource refresh coordination', () => {
+  it('batches resources, merges group scopes and keeps the newest version', () => {
+    const pending = new Map<string, AppResourceRefreshEntry>()
+    const latestVersions = new Map<string, number>()
+
+    expect(mergeAppResourceRefreshEvent(pending, latestVersions, invalidation([
+      { name: 'materials', scope: { groupIds: [2] }, version: 4 },
+      { name: 'tags', version: 3 },
+    ]))).toBe(true)
+    mergeAppResourceRefreshEvent(pending, latestVersions, invalidation([
+      { name: 'materials', scope: { groupIds: [3, 2] }, version: 6 },
+    ]))
+
+    expect([...pending.values()]).toEqual([
+      { groupIds: [2, 3], name: 'materials', version: 6 },
+      { groupIds: null, name: 'tags', version: 3 },
+    ])
+    expect(isAppResourceRefreshCurrent(latestVersions, false, 'materials', 4)).toBe(false)
+    expect(isAppResourceRefreshCurrent(latestVersions, false, 'materials', 6)).toBe(true)
+    expect(isAppResourceRefreshCurrent(latestVersions, true, 'materials', 6)).toBe(false)
+  })
+
+  it('upgrades a scoped change to global and requests a full refresh after restart', () => {
+    const pending = new Map<string, AppResourceRefreshEntry>()
+    const latestVersions = new Map<string, number>()
+    mergeAppResourceRefreshEvent(pending, latestVersions, invalidation([
+      { name: 'materials', scope: { groupIds: [2] }, version: 4 },
+    ]))
+    mergeAppResourceRefreshEvent(pending, latestVersions, invalidation([
+      { name: 'materials', version: 5 },
+    ]))
+
+    expect(pending.get('materials')?.groupIds).toBe(null)
+    expect(mergeAppResourceRefreshEvent(pending, latestVersions, invalidation([], 'restart'))).toBe(false)
+    expect(mergeAppResourceRefreshEvent(pending, latestVersions, invalidation([
+      { name: '*', version: 9 },
+    ]))).toBe(false)
+  })
+})

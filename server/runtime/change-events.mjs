@@ -91,6 +91,7 @@ export function changeResourcesForCommand(command, payload = {}, result = undefi
   }
   if (/^(?:apply_auto_tag_rules|merge_tags|rename_tag|delete_tag|update_tag_meta)$/.test(name)) {
     resourceNames.add('materials')
+    resourceNames.add('quotes')
   }
   if (/^(?:adjust_memory_weights|batch_handle_memory_leeches)$/.test(name)) {
     resourceNames.add('materials')
@@ -98,10 +99,21 @@ export function changeResourcesForCommand(command, payload = {}, result = undefi
   if (/^(?:commit_import_session|rollback_import_session)$/.test(name)) {
     resourceNames.add('materials')
   }
-  if (name === 'save_generation_history') resourceNames.add('random-stats')
+  if (/^(?:clear_history|delete_history|save_generation_history)$/.test(name)) {
+    resourceNames.add('memory')
+    resourceNames.add('random-stats')
+  }
   if (name === 'record_display_observation') resourceNames.add('analytics')
-  if (name === 'save_access_mode') resourceNames.add('settings')
+  if (/^(?:save_access_mode|save_app_settings)$/.test(name)) resourceNames.add('settings')
+  if (name === 'save_app_settings') resourceNames.add('memory')
   if (name === 'register_web_push_subscription') resourceNames.add('automation')
+
+  // 素材和语录写入会同步标签索引；素材变化还会改变智能集合计数。
+  if (resourceNames.has('materials')) {
+    resourceNames.add('smart-views')
+    resourceNames.add('tags')
+  }
+  if (resourceNames.has('quotes')) resourceNames.add('tags')
 
   // 未登记的新写命令至少失效运维视图，避免扩展命令静默绕过通知链路。
   if (!resourceNames.size) resourceNames.add('operations')
