@@ -362,13 +362,13 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   async function cropActivePageIntoCurrentMaterial(buttonName: string) {
     const frame = dialog.locator('.pdf-source-pane.active .pdf-crop-frame').first()
     await expect(frame).toBeVisible()
+    await frame.scrollIntoViewIfNeeded()
     const box = await frame.boundingBox()
     if (!box) throw new Error('PDF crop frame is not visible')
-    await frame.dragTo(frame, {
-      sourcePosition: { x: box.width * 0.18, y: box.height * 0.22 },
-      targetPosition: { x: box.width * 0.82, y: box.height * 0.58 },
-      force: true,
-    })
+    await page.mouse.move(box.x + box.width * 0.18, box.y + box.height * 0.22)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.82, box.y + box.height * 0.58, { steps: 4 })
+    await page.mouse.up()
     const cropPanel = dialog.locator('.pdf-crop-selection-panel')
     await expect(cropPanel).toBeVisible()
     await cropPanel.getByRole('button', { name: buttonName, exact: true }).click()
@@ -461,15 +461,14 @@ test('can add each PDF source current full page into the active multi-image mate
   const secondSourceSlice = sourcePanes.nth(1).getByRole('button', { name: /加入 slice-b\.pdf 第 1 页到当前素材/ })
   await expect(firstSourceSlice).toBeEnabled()
   await expect(secondSourceSlice).toBeEnabled()
-  await sourcePanes.nth(1).getByRole('button', { name: '选择第 1 页' }).click()
-  await expect(sourcePanes.nth(1)).toHaveClass(/active/)
-
   await firstSourceSlice.click()
   await expect(dialog.locator('.document-preview-item')).toHaveCount(1)
   await expect(dialog.locator('.document-preview-item')).toContainText('slice-a')
   await expect(dialog.locator('.document-preview-item')).not.toContainText('slice-b')
   await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('1/2000 张')
 
+  await sourcePanes.nth(1).getByRole('button', { name: '选择第 1 页' }).click()
+  await expect(sourcePanes.nth(1)).toHaveClass(/active/)
   await secondSourceSlice.click()
   await expect(dialog.locator('.document-preview-item')).toHaveCount(1)
   await expect(dialog.locator('.document-gallery-editor-item')).toHaveCount(2)

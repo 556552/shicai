@@ -179,6 +179,7 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
       ...baseAppData(),
       groups: [{ ...baseAppData().groups[0], name: '恢复素材库', itemCount: 1, enabledCount: 1 }],
       items: [restoredItem],
+      materialPage: { total: 1, limit: 120, offset: 0, hasMore: false },
     }
     route.fulfill({
       contentType: 'application/json',
@@ -222,39 +223,41 @@ async function openGovernanceApp(page: Page) {
   await expect(page.locator('.app-error-fallback')).toHaveCount(0)
 }
 
-test('import preview keeps state after failed save and succeeds on retry', async ({ page }) => {
+async function openFirstMaterialLibrary(page: Page) {
+  const library = page.locator('[data-material-group-id]:visible .material-library-card-main').first()
+  await expect(library).toBeVisible()
+  await library.click()
+}
+
+test('material input keeps state after failed save and succeeds on retry', async ({ page }) => {
   const api = await mockApp(page, { failFirstImport: true })
   await openGovernanceApp(page)
 
-  await page.getByRole('button', { name: /打开当前库/ }).click()
+  await openFirstMaterialLibrary(page)
   const libraryDialog = page.locator('.material-library-dialog')
   await expect(libraryDialog).toBeVisible()
-  const [chooser] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    libraryDialog.getByRole('button', { name: '导入' }).click(),
-  ])
-  await chooser.setFiles({
-    name: 'materials.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('导入新增素材\n既有素材'),
-  })
-
-  await expect(page.locator('.import-preview-dialog')).toBeVisible()
-  await page.getByRole('button', { name: /确认处理/ }).click()
+  await libraryDialog.getByText('添加素材', { exact: true }).click()
+  const input = libraryDialog.getByRole('textbox', { name: '按行添加素材，每行一条' })
+  await input.fill('导入新增素材\n既有素材')
+  await libraryDialog.getByRole('button', { name: '保存素材', exact: true }).click()
   await expect(page.getByText('导入写入失败')).toBeVisible()
-  await expect(page.locator('.import-preview-dialog')).toBeVisible()
+  await expect(input).toHaveValue('导入新增素材\n既有素材')
 
-  await page.getByRole('button', { name: /确认处理/ }).click()
-  await expect(page.locator('.import-preview-dialog')).toBeHidden()
+  await libraryDialog.getByRole('button', { name: '保存素材', exact: true }).click()
   expect(api.addItemsAttempts()).toBe(2)
   await expect(page.getByText('导入新增素材').first()).toBeVisible()
 })
 
-test('backup restore confirms overwrite and refreshes app data', async ({ page }) => {
+test('backup restore confirms overwrite and refreshes app data', async ({ page }, testInfo) => {
   await mockApp(page)
   await openGovernanceApp(page)
 
-  await page.getByLabel('打开设置').click()
+  if (testInfo.project.name.startsWith('webkit-mobile')) {
+    await page.locator('.mobile-nav').getByRole('button', { name: '更多', exact: true }).click()
+    await page.getByRole('dialog', { name: '更多工作区' }).getByRole('button', { name: /设置/ }).click()
+  } else {
+    await page.getByLabel('打开设置').click()
+  }
   const settingsDialog = page.getByRole('dialog', { name: '系统设置' })
   await expect(settingsDialog).toBeVisible()
   // 中文注释：设置层级切换是 WAI-ARIA radiogroup（NativeSegmentedControl），按 radio 角色定位。
@@ -274,10 +277,14 @@ test('backup restore confirms overwrite and refreshes app data', async ({ page }
   await restoreResponse
 
   await page.getByRole('button', { name: '关闭系统设置' }).click()
-  await expect(page.getByText('恢复素材库').first()).toBeVisible()
-  await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
-  await page.getByRole('button', { name: /打开当前库/ }).click()
-  await expect(page.getByRole('button', { name: '查看素材详情：恢复后的素材' })).toBeVisible()
+  if (testInfo.project.name.startsWith('webkit-mobile')) {
+    await page.locator('.mobile-nav').getByRole('button', { name: '素材', exact: true }).click()
+  } else {
+    await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
+  }
+  await expect(page.locator('[data-material-group-id]:visible').first()).toContainText('恢复素材库')
+  await openFirstMaterialLibrary(page)
+  await expect(page.locator('.material-library-dialog')).toContainText('恢复后的素材')
 })
 
 test('mobile viewport can switch to generator and complete generation', async ({ page }) => {
@@ -287,11 +294,8 @@ test('mobile viewport can switch to generator and complete generation', async ({
 
   await expect(page.locator('.mobile-nav')).toBeVisible()
   await page.locator('.mobile-nav').getByRole('button', { name: /生成/ }).click()
-  await expect(page.locator('.generator-page')).toBeVisible()
-
-  await page.getByPlaceholder('留空则每次随机').fill('mobile-critical')
-  await page.locator('.generator-page label').filter({ hasText: '生成数量' }).locator('input').fill('1')
-  await page.locator('.generator-page .generate-button').click()
+  await expect(page.locator('.generator-workspace-page')).toBeVisible()
+  await page.getByTestId('generation-submit').click()
   await expect(page.locator('.generator-workspace-page .result-header strong')).toContainText('1 条')
   await expect(page.locator('.generator-workspace-page .media-result-card').first()).toContainText(/既有素材|移动端关键路径素材/)
 

@@ -441,7 +441,14 @@ async function waitForSession(client, sessionId, acceptedStatuses, timeoutMs) {
   const deadline = Date.now() + timeoutMs
   let latest
   while (Date.now() < deadline) {
-    latest = await client.post('load_import_session_detail', { sessionId })
+    try {
+      latest = await client.post('load_import_session_detail', { sessionId })
+    } catch (error) {
+      // SQLite intentionally applies bounded backpressure while a large import owns its single connection.
+      if (Date.now() + 1000 >= deadline) throw error
+      await sleep(250)
+      continue
+    }
     if (acceptedStatuses.has(latest.status)) return latest
     if (latest.status === 'failed' && !acceptedStatuses.has('failed')) {
       throw new Error(`Import ${sessionId} failed: ${latest.errorMessage}`)

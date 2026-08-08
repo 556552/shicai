@@ -225,6 +225,7 @@ test('display engine renders robust result modes', async ({ page }) => {
   const generatorPage = inspector.locator('.generator-page')
   const closeInspector = inspector.getByRole('button', { name: '关闭检查器' })
   await expect(generatorPage).toBeVisible()
+  await generatorPage.getByText('生成数量', { exact: true }).locator('..').locator('input').fill('6')
   const modeSelect = generatorPage.locator('.result-display-mode select')
   await closeInspector.click()
   await page.getByTestId('generation-submit').click()

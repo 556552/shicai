@@ -486,7 +486,7 @@ export function FeedbackCenter({
             <NativeButton className="native-action-button" type="button" onClick={onExport} disabled={!events.length}>
               <Download size={16} /><span>导出反馈</span>
             </NativeButton>
-            <input
+            <NativeTextField
               ref={importInputRef}
               type="file"
               accept="application/json,.json"

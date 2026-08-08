@@ -1144,6 +1144,8 @@
   width: 100%;
   max-width: none;
   overflow: hidden;
+  /* Cropping owns the drag gesture; otherwise touch browsers may scroll the sheet mid-selection. */
+  touch-action: none;
 }
 
 .pdf-crop-zoom-shell .pdf-crop-frame img {
@@ -1512,14 +1514,24 @@
     overflow-x: auto;
   }
 
+  .pdf-dual-editor {
+    grid-auto-rows: max-content;
+    align-content: start;
+  }
+
   .pdf-fullscreen-dialog .pdf-dual-editor {
     grid-template-columns: minmax(0, 1fr);
     overflow-x: hidden;
     overflow-y: auto;
   }
 
+  .document-import-dialog:not(.pdf-fullscreen-dialog) .pdf-source-pane {
+    min-height: 480px;
+  }
+
   .pdf-fullscreen-dialog .pdf-source-pane {
-    min-height: 360px;
+    /* 窄屏双来源改为纵向滚动，每个来源仍保留足够的可操作裁切画布。 */
+    min-height: 420px;
   }
 
   .pdf-fullscreen-dialog .document-pdf-workbench > .pdf-slice-actions {

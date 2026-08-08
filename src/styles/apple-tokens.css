@@ -29,10 +29,10 @@
   --semantic-action-primary: #006dcc;
   --semantic-action-hover: #0077ed;
   --semantic-action-pressed: #006edb;
-  --semantic-action-on-soft: #0068c9;
+  --semantic-action-on-soft: #0060b9;
   --semantic-action-soft: rgba(0, 113, 227, 0.11);
   --semantic-focus-ring: #006dcc;
-  --semantic-selected: #0077ed;
+  --semantic-selected: #0060b9;
   --semantic-selected-bg: rgba(0, 113, 227, 0.12);
   --semantic-reading-accent: #5856d6;
   --semantic-destructive: #c7001a;

@@ -395,13 +395,13 @@ test.describe('native visual acceptance', () => {
     })
     await page.goto('/', { waitUntil: 'domcontentloaded' })
 
-    const accessShell = page.locator('.access-shell')
-    const accessHelp = page.locator('.access-pairing-help')
+    const accessShell = page.locator('.access-gate-shell')
+    const accessHelp = page.locator('.access-gate-card em')
     await expect(accessShell).toBeVisible({ timeout: 15_000 })
     await accessShell.evaluate((shell) => shell.scrollTo({ top: 0 }))
     const accessIssues = await accessShell.evaluate((shell) => {
-      const poem = shell.querySelector<HTMLElement>('.access-poem-stage')
-      const card = shell.querySelector<HTMLElement>('.access-card')
+      const poem = shell.querySelector<HTMLElement>('.access-gate-poem')
+      const card = shell.querySelector<HTMLElement>('.access-gate-card')
       const issues: string[] = []
       if (!poem || !card) return ['access regions missing']
       if (poem.getBoundingClientRect().top < -1) issues.push('access poem starts outside the viewport')
@@ -1017,7 +1017,7 @@ test.describe('native visual acceptance', () => {
     expect(mobileIssues).toEqual([])
   })
 
-  test('sheet and library dialogs keep focus trap, Escape, busy blocking and native material', async ({ page }) => {
+  test('sheet and library dialogs keep focus trap, Escape, busy blocking and native material', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 820 })
     await openApp(page)
 
@@ -1127,14 +1127,21 @@ test.describe('native visual acceptance', () => {
     })
     expect(backgroundScrollIssues).toEqual([])
     const backgroundCard = backgroundDialog.locator('[data-background-asset-id]').first()
-    await backgroundCard.focus()
-    await page.keyboard.press('Shift+F10')
+    const backgroundMenuTrigger = testInfo.project.name.startsWith('webkit-mobile')
+      ? backgroundCard.getByTitle('更多背景操作')
+      : backgroundCard
+    if (testInfo.project.name.startsWith('webkit-mobile')) {
+      await backgroundMenuTrigger.click()
+    } else {
+      await backgroundMenuTrigger.focus()
+      await page.keyboard.press('Shift+F10')
+    }
     const backgroundMenu = page.getByRole('menu', { name: '安静纸色 操作' })
     await expect(backgroundMenu.getByRole('menuitem', { name: '查看详情' })).toBeFocused()
     await page.keyboard.press('ArrowDown')
     await expect(backgroundMenu.getByRole('menuitem', { name: '设为当前背景' })).toBeFocused()
     await page.keyboard.press('Escape')
-    await expect(backgroundCard).toBeFocused()
+    await expect(backgroundMenuTrigger).toBeFocused()
     await page.keyboard.press('Tab')
     await expect.poll(async () => backgroundDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
     await page.keyboard.press('Escape')

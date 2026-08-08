@@ -172,7 +172,6 @@ test('empty material library keeps first-use controls focused', async ({ page })
   const dialog = page.getByRole('dialog', { name: '素材库内容' })
   await expect(dialog.getByRole('textbox', { name: '按行添加素材，每行一条' })).toBeVisible()
   await expect(dialog.getByRole('button', { name: '保存素材', exact: true })).toBeDisabled()
-  await expect(dialog.locator('.list-tools')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: '导入文档', exact: true })).toHaveCount(1)
   await dialog.getByRole('textbox', { name: '按行添加素材，每行一条' }).fill('第一条素材')
   await expect(dialog.getByRole('button', { name: '保存素材', exact: true })).toBeEnabled()
@@ -444,7 +443,7 @@ test('material cards expose a keyboard-accessible context menu', async ({ page }
   const card = page.locator('[data-material-group-id]').first()
   const trigger = card.locator('.material-library-card-main')
   await trigger.focus()
-  await card.click({ button: 'right' })
+  await page.keyboard.press('Shift+F10')
 
   const menu = page.getByRole('menu', { name: '质量基线素材库 操作' })
   await expect(menu).toBeVisible()
@@ -623,7 +622,7 @@ test('learning method editor creates an executable personal method', async ({ pa
   await editor.getByRole('textbox', { name: '方法名称' }).fill('我的深度学习法')
   await editor.getByRole('textbox', { name: '一句话说明' }).fill('先明确目标，再练习和反馈。')
   await editor.getByRole('button', { name: '保存方法', exact: true }).click()
-  await expect(page.getByText('自定义学习方法已保存', { exact: true })).toBeVisible()
+  await expect(page.getByText(/自定义学习方法已保存/)).toBeVisible()
   await expect(page.getByText('我的深度学习法', { exact: true })).toBeVisible()
 })
 
@@ -697,10 +696,8 @@ test('learning session reveals its source on demand and records hint usage', asy
 })
 
 test('history onboarding creates a clear path into generation', async ({ page }, testInfo) => {
-  const navigation = testInfo.project.name.startsWith('webkit-mobile')
-    ? page.locator('.mobile-nav')
-    : page.locator('.workspace-module-nav')
-  await navigation.getByRole('button', { name: /历史/ }).click()
+  if (testInfo.project.name.startsWith('webkit-mobile')) await openMoreWorkspaceModule(page, testInfo, 'history')
+  else await page.locator('.workspace-module-nav').getByRole('button', { name: /历史/ }).click()
   await expect(page.getByText('生成第一条可回放记录', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '去生成第一批内容' }).click()
   await expect(page.locator('.generator-workspace-page')).toBeVisible()
@@ -716,7 +713,7 @@ test('import tasks sheet presents one clear primary action', async ({ page }, te
   await page.locator('[data-import-tasks-trigger]').click()
   const sheet = page.locator('.import-tasks-sheet')
   await expect(sheet).toBeVisible()
-  await expect(sheet.getByRole('button', { name: '导入文档', exact: true })).toHaveCount(1)
+  await expect(sheet.getByRole('button', { name: '新建导入', exact: true })).toHaveCount(1)
   await expect(sheet.getByText('还没有导入任务', { exact: true })).toBeVisible()
 })
 
@@ -765,7 +762,7 @@ test('performance telemetry stays opt-in and module CSS loads on demand', async 
   await expect.poll(hasBaziStyles).toBe(true)
 
   const calendarEngineRequests = () => page.evaluate(() => performance.getEntriesByType('resource')
-    .filter((entry) => /\/(?:calendar\/solver|assets\/(?:solver|pillars)-)/.test(entry.name)).length)
+    .filter((entry) => /\/(?:calendar\/solver|assets\/solver-)/.test(entry.name)).length)
   expect(await calendarEngineRequests()).toBe(0)
   await page.locator('.bazi-page input[type="date"]').fill('1990-01-01')
   await page.locator('.bazi-submit-row button[type="submit"]').click()

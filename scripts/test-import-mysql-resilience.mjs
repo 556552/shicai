@@ -6,6 +6,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import mysql from 'mysql2/promise'
+import { prepareIsolatedRuntimeRoot } from './import-test-runtime.mjs'
 
 const projectRoot = path.resolve(import.meta.dirname, '..')
 const root = await mkdtemp(path.join(os.tmpdir(), 'random-token-mysql-resilience-'))
@@ -25,6 +26,7 @@ let desktop
 
 async function main() {
   try {
+  await prepareIsolatedRuntimeRoot(root, 'mysql-resilience')
   admin = await mysql.createConnection({ host: mysqlHost, port: mysqlPort, user: mysqlUser, password: mysqlPassword })
   await admin.query(`CREATE DATABASE \`${databaseName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`)
   const baselineConnections = await connectedThreads(admin)
@@ -169,6 +171,7 @@ async function startService({ port, databasePort, localDesktop, entry = path.joi
     cwd: projectRoot,
     env: {
       ...process.env,
+      APP_RESOURCE_ROOT: root,
       MOBILE_HOST: '127.0.0.1',
       MOBILE_PORT: String(port),
       MOBILE_ACCESS_PASSWORD: password,

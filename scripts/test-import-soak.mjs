@@ -6,6 +6,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { prepareIsolatedRuntimeRoot } from './import-test-runtime.mjs'
 
 const projectRoot = path.resolve(import.meta.dirname, '..')
 const root = await mkdtemp(path.join(os.tmpdir(), 'random-token-import-soak-'))
@@ -17,6 +18,7 @@ const report = { startedAt: new Date().toISOString(), requestedDurationMs: durat
 let service
 
 try {
+  await prepareIsolatedRuntimeRoot(root, 'import-soak')
   service = await startService()
   const group = await service.post('create_group', { name: `持续导入 ${Date.now()}` })
   const groupId = Number(group.data.activeGroupId)
@@ -123,6 +125,7 @@ async function startService() {
     cwd: projectRoot,
     env: {
       ...process.env,
+      APP_RESOURCE_ROOT: root,
       MOBILE_HOST: '127.0.0.1',
       MOBILE_PORT: String(port),
       MOBILE_ACCESS_PASSWORD: password,
