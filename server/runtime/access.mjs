@@ -714,8 +714,8 @@ async function cleanupRotatedLogs(filePath, options = {}) {
       return fileStat?.isFile() ? { name, target, modifiedAt: fileStat.mtimeMs, size: fileStat.size } : null
     })))
     .filter(Boolean)
-    // 同一毫秒内可能连续轮转多次；序号化文件名为修改时间相同时提供稳定顺序。
-    .sort((left, right) => right.modifiedAt - left.modifiedAt || right.name.localeCompare(left.name))
+    // 归档名包含时间和递增序号，不依赖文件系统时间精度判断新旧。
+    .sort((left, right) => right.name.localeCompare(left.name))
   let keptBytes = 0
   await Promise.all(archives.map(async (archive, index) => {
     keptBytes += archive.size
@@ -740,7 +740,12 @@ async function readJsonLogLines(filePath, options = {}) {
         : null
     })))
     .filter(Boolean)
-    .sort((left, right) => left.modifiedAt - right.modifiedAt || left.name.localeCompare(right.name))
+    // 活动文件必然晚于所有归档；Docker 文件系统中的 mtime 不能稳定表达快速轮转顺序。
+    .sort((left, right) => {
+      if (left.name === baseName) return 1
+      if (right.name === baseName) return -1
+      return left.name.localeCompare(right.name)
+    })
     .slice(-Math.max(1, Number(options.maxFiles ?? LOG_ARCHIVE_MAX_FILES) + 1))
   const contents = await Promise.all(targets.map(({ target }) => readFile(target, 'utf8').catch(() => '')))
   return contents.join('\n').split(/\r?\n/).filter(Boolean).slice(-Math.max(1, Number(options.maxLines ?? 10_000)))
