@@ -549,8 +549,20 @@
 }
 
 .feedback-center-tabs {
-  width: min(560px, 100%);
+  width: min(720px, 100%);
+  min-height: calc(var(--apple-control-height) + 10px);
   justify-self: center;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+
+.feedback-center-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.feedback-center-tabs .native-segmented-option {
+  min-width: 82px;
 }
 
 .feedback-training-view,
@@ -1704,7 +1716,7 @@
   }
 
   .feedback-center-tabs .native-segmented-option {
-    min-width: 0;
+    min-width: 72px;
     padding-inline: 6px;
   }
 

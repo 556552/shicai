@@ -10,6 +10,7 @@ import {
   GitCompareArrows,
   HeartPulse,
   History,
+  Inbox,
   LibraryBig,
   LineChart,
   LockKeyhole,
@@ -21,6 +22,7 @@ import {
   TrendingUp,
   Trash2,
   Upload,
+  Waypoints,
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import {
@@ -69,6 +71,14 @@ import {
   feedbackTrainingStageVersions,
   feedbackTrainingStrategies,
 } from './feedbackTrainingIntelligence'
+import {
+  FEEDBACK_SURFACE_MANIFESTS,
+  feedbackInbox,
+  feedbackNotificationDecision,
+  feedbackPlatformMetrics,
+  feedbackTrajectories,
+  type FeedbackInboxItem,
+} from './feedbackPlatform'
 import {
   DialogPortal,
   NativeButton,
@@ -290,6 +300,7 @@ export function FeedbackCenter({
   const [reminderMessage, setReminderMessage] = useState('')
   const [archivePassword, setArchivePassword] = useState('')
   const importInputRef = useRef<HTMLInputElement>(null)
+  const generationPendingRef = useRef<HTMLElement>(null)
 
   const records = useMemo(() => feedbackTrainingRecords(events), [events])
   const trainingSummary = useMemo(() => feedbackTrainingSummary(events), [events])
@@ -331,6 +342,11 @@ export function FeedbackCenter({
     .reverse()
   const latestCheckIns = latestFeedbackCheckIns(events)
   const now = new Date()
+  const inboxItems = feedbackInbox(events, now)
+  const dueInboxItems = inboxItems.filter((item) => item.due)
+  const trajectories = useMemo(() => feedbackTrajectories(events), [events])
+  const platformMetrics = useMemo(() => feedbackPlatformMetrics(events), [events])
+  const notificationDecision = feedbackNotificationDecision(events, settings, now)
   const sortedPending = [...pending].sort((left, right) => {
     const dueDelta = Number(isFeedbackLoopDue(right, now)) - Number(isFeedbackLoopDue(left, now))
     if (dueDelta) return dueDelta
@@ -489,6 +505,22 @@ export function FeedbackCenter({
     if (activeTrainingId === record.id) resetTraining()
   }
 
+  function openInboxItem(item: FeedbackInboxItem) {
+    if (item.source === 'generation') {
+      setView('review')
+      window.requestAnimationFrame(() => generationPendingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+      return
+    }
+    const record = records.find((candidate) => candidate.id === item.loopId)
+    if (!record) return
+    if (item.stage === 'verification') {
+      setSelectedRecordId(record.id)
+      setView('history')
+      return
+    }
+    resumeTraining(record)
+  }
+
   const summaryItems = [
     ['今日训练', trainingSummary.todayCount],
     ['待验证', trainingSummary.pendingCount],
@@ -543,10 +575,10 @@ export function FeedbackCenter({
           onChange={setView}
           options={[
             { label: '训练', value: 'train' },
+            { label: '收件箱', value: 'review' },
             { label: '历史', value: 'history' },
             { label: '教练', value: 'coach' },
             { label: '策略', value: 'strategy' },
-            { label: '回顾', value: 'review' },
             { label: '能力', value: 'capability' },
             { label: '设置', value: 'settings' },
           ]}
@@ -745,6 +777,27 @@ export function FeedbackCenter({
                 <div className="feedback-timeline">{recentEvents.map((event) => <span key={event.id}><i data-context={event.context}>{contextIcon(event.context)}</i><span><strong>{event.label}</strong><small>{formatFeedbackTime(event.createdAt)} · {event.source === 'system' ? '系统回应' : '主动记录'}</small></span></span>)}</div>
               </section>
             ) : null}
+            <section className="feedback-center-section">
+              <header><span><Waypoints size={18} /><strong>变化轨迹</strong></span><small>从意图、信号、结果到调整与验证，所有结论都能回到原始事件</small></header>
+              {trajectories.length ? (
+                <div className="feedback-insight-list">
+                  {trajectories.slice(0, 30).map((trajectory) => (
+                    <article data-tone={trajectory.status === 'verified' ? 'positive' : trajectory.status === 'open' ? 'warning' : 'neutral'} key={trajectory.id}>
+                      <strong>{trajectory.title}</strong>
+                      <small>{formatFeedbackTime(trajectory.updatedAt)} · {trajectory.status === 'verified' ? '已验证' : trajectory.status === 'closed' ? '已闭环' : '进行中'} · {trajectory.points.length} 个事实节点</small>
+                      <details>
+                        <summary>查看完整证据链</summary>
+                        <div className="feedback-history-events">
+                          {trajectory.points.map((point, index) => (
+                            <span key={point.eventId}><i>{index + 1}</i><span><small>{point.stage} · {formatFeedbackTime(point.at)}</small><strong>{point.detail}</strong></span></span>
+                          ))}
+                        </div>
+                      </details>
+                    </article>
+                  ))}
+                </div>
+              ) : <NativeEmptyState description="开始一次训练或生成反馈后，系统会自动建立变化轨迹。" icon={<Waypoints size={22} />} title="还没有变化轨迹" />}
+            </section>
           </div>
         ) : null}
 
@@ -793,6 +846,32 @@ export function FeedbackCenter({
 
         {view === 'review' ? (
           <div className="feedback-review-view">
+            <section className="feedback-growth-metrics" aria-label="反馈闭环指标">
+              <span><small>统一待处理</small><strong>{dueInboxItems.length}</strong></span>
+              <span><small>闭环完成率</small><strong>{Math.round(platformMetrics.closedLoopRate * 100)}%</strong></span>
+              <span><small>调整转化率</small><strong>{Math.round(platformMetrics.actionableRate * 100)}%</strong></span>
+              <span><small>验证改善率</small><strong>{Math.round(platformMetrics.verifiedImprovementRate * 100)}%</strong></span>
+            </section>
+            <section className="feedback-center-section">
+              <header><span><Inbox size={18} /><strong>反馈收件箱</strong></span><small>学习、工作、生活与生成反馈在同一处继续，不复制原始数据</small></header>
+              {inboxItems.length ? (
+                <div className="feedback-pending-list">
+                  {inboxItems.slice(0, 30).map((item) => (
+                    <article className="feedback-pending-card" key={item.id}>
+                      <span>
+                        <strong>{item.title}</strong>
+                        <small>{item.subtitle}</small>
+                        <small className="feedback-follow-up-time"><CalendarClock size={13} />{item.due ? '现在可以处理' : `计划 ${formatFeedbackTime(item.dueAt ?? '')} 验证`}</small>
+                      </span>
+                      <NativeButton className={item.due ? 'native-action-button primary' : 'native-action-button'} type="button" onClick={() => openInboxItem(item)}>
+                        <span>{item.stage === 'outcome' ? '记录结果' : item.stage === 'calibration' ? '完成校准' : item.stage === 'adjustment' ? '写下调整' : item.stage === 'assessment' ? '评价结果' : '去验证'}</span><ArrowRight size={14} />
+                      </NativeButton>
+                    </article>
+                  ))}
+                </div>
+              ) : <NativeEmptyState description="新的真实结果、待调整事项和到期验证会自动汇总到这里。" icon={<Inbox size={22} />} title="所有反馈都已闭环" />}
+            </section>
+            <section className="feedback-capability-explanation"><ShieldCheck size={20} /><span><strong>收件箱不是第二套任务系统</strong><p>它完全从不可变反馈事件实时派生；处理原始闭环后会自动消失，离线设备重连也不会制造重复事项。</p></span></section>
             <section className="feedback-review-grid">
               <article className="feedback-review-chart">
                 <header><span><small>过去 7 天</small><strong>反馈训练节奏</strong></span></header>
@@ -810,7 +889,7 @@ export function FeedbackCenter({
               {dueTrainingRecords.length ? <div className="feedback-pending-list">{dueTrainingRecords.map((record) => <article className="feedback-pending-card" key={record.id}><span><strong>{record.title}</strong><small>{record.adjustment}</small></span><VerificationEditor record={record} onVerify={(value, note) => onVerifyTraining(record.id, record.context, value, note)} /></article>)}</div> : <NativeEmptyState description="完成训练并安排验证后，到期调整会出现在这里。" icon={<CheckCircle2 size={22} />} title="验证已经处理完毕" />}
             </section>
 
-            <section className="feedback-center-section">
+            <section className="feedback-center-section" ref={generationPendingRef}>
               <header><span><CheckCircle2 size={18} /><strong>生成结果待闭环</strong></span><small>{pending.length ? '确认真实结果，系统才知道什么真正有用' : '当前没有待确认事项'}</small></header>
               {pending.length ? <div className="feedback-pending-list">{sortedPending.slice(0, 12).map((loop) => <article className="feedback-pending-card" key={loop.id}><span><strong>{loopTitle(loop)}</strong><small>{formatFeedbackTime(loop.createdAt)} · {loop.assessment ? feedbackOptionLabel(GENERATION_ASSESSMENT_DEFINITION, loop.assessment.value) : '尚未评价结果'}</small><small className="feedback-follow-up-time"><CalendarClock size={13} />{followUpLabel(loop, now)}</small></span><div className="feedback-pending-actions">{loop.assessment ? <NativeTextArea aria-label={`${loopTitle(loop)}的复盘备注`} className="feedback-reflection-note" maxLength={500} placeholder="可选：后来发生了什么，或下一次怎样调整" rows={2} value={reflectionNotes[loop.id] ?? ''} onChange={(event) => setReflectionNotes((current) => ({ ...current, [loop.id]: event.target.value }))} /> : null}<div className="feedback-pending-toolbar">{loop.historyId ? <NativeButton className="native-action-button" type="button" onClick={() => void onOpenHistory(loop)}><History size={15} /><span>查看原结果</span></NativeButton> : null}<div className="feedback-option-row" role="group" aria-label={`${loopTitle(loop)}的后续结果`}>{(loop.assessment ? REFLECTION_DEFINITION : GENERATION_ASSESSMENT_DEFINITION).options.map((option) => <NativeButton className="feedback-option" data-tone={option.tone ?? 'neutral'} key={option.value} type="button" onClick={() => loop.assessment ? onReflect(loop.id, option.value, reflectionNotes[loop.id]) : onAssess(loop.id, option.value)}>{option.label}</NativeButton>)}</div></div></div></article>)}</div> : <NativeEmptyState description="采用、启发或稍后处理的结果会出现在这里。" icon={<CheckCircle2 size={22} />} title="所有生成事项都已闭环" />}
             </section>
@@ -867,6 +946,26 @@ export function FeedbackCenter({
                 {reminderMessage ? <small className="feedback-settings-message">{reminderMessage}</small> : null}
                 <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.sensitiveMode} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ sensitiveMode: event.target.checked })} /><span>今后的敏感训练：仅保存结构，不保存正文</span></label>
                 <label><span>反馈保留时间</span><NativeMenu value={settings.retentionDays} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ retentionDays: Number(event.target.value) })}><option value={0}>长期保留（推荐）</option><option value={30}>30 天</option><option value={90}>90 天</option><option value={180}>180 天</option><option value={365}>1 年</option><option value={1095}>3 年</option></NativeMenu></label>
+              </div>
+            </section>
+            <section className="feedback-center-section">
+              <header><span><Waypoints size={18} /><strong>系统反馈覆盖面</strong></span><small>各模块只声明高价值时刻，统一复用捕捉、同步、隐私与验证能力</small></header>
+              <div className="feedback-insight-list">
+                {FEEDBACK_SURFACE_MANIFESTS.map((manifest) => (
+                  <article data-tone="neutral" key={manifest.id}>
+                    <strong>{manifest.label}</strong>
+                    <small>{manifest.description} · {manifest.moments.length} 个反馈时刻</small>
+                  </article>
+                ))}
+              </div>
+            </section>
+            <section className="feedback-center-section">
+              <header><span><CalendarClock size={18} /><strong>通知决策</strong></span><small>提醒必须可行动，并受到安静时段和介入强度约束</small></header>
+              <div className="feedback-insight-list">
+                <article data-tone={notificationDecision.allowed ? 'positive' : 'neutral'}>
+                  <strong>{notificationDecision.allowed ? '当前允许一次反馈提醒' : '当前保持安静'}</strong>
+                  <small>每日提醒预算 {notificationDecision.budget} 次 · {notificationDecision.reason === 'quiet-hours' ? '正在安静时段' : notificationDecision.reason === 'disabled' ? '提醒未开启' : notificationDecision.reason === 'empty' ? '没有可行动的到期事项' : notificationDecision.next?.title}</small>
+                </article>
               </div>
             </section>
             <section className="feedback-center-section">
