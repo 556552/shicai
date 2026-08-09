@@ -63,6 +63,35 @@ async function createResourceChangeEventSchema(conn) {
   `)
 }
 
+async function createMaterialSourceArtifactSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_source_artifacts (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      item_id BIGINT UNSIGNED NOT NULL,
+      revision BIGINT UNSIGNED NOT NULL,
+      schema_version INT UNSIGNED NOT NULL DEFAULT 1,
+      source_kind VARCHAR(32) NOT NULL,
+      primary_mime_type VARCHAR(200) NOT NULL,
+      manifest_sha256 CHAR(64) NOT NULL,
+      byte_length BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      captured_at DATETIME(3) NULL,
+      artifact_json LONGTEXT NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_material_source_artifact_revision (item_id, revision),
+      KEY idx_material_source_artifacts_item (item_id, id),
+      CONSTRAINT fk_material_source_artifacts_item
+        FOREIGN KEY (item_id)
+        REFERENCES material_items(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query('ALTER TABLE import_items ADD COLUMN source_artifact_json LONGTEXT NULL').catch((error) => {
+    if (error?.code === 'ER_DUP_FIELDNAME' || error?.code === 'ER_NO_SUCH_TABLE' || /no such table:\s*import_items/i.test(`${error?.message ?? ''}`)) return
+    throw error
+  })
+}
+
 async function createFormalTagSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS tags (
@@ -2900,6 +2929,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v57-20260809-r1',
     implementationHash: 'e7670efc9c0e3fce96f5868b5a8cc783f152612eb2944174c9d981fda0480cd4',
     up: createResourceChangeEventSchema,
+  },
+  {
+    version: 58,
+    name: 'lossless_material_source_artifacts',
+    fingerprint: 'schema-v58-20260810-r1',
+    implementationHash: '9d491b70f21b56a117fdc1faccb6fb8b3e5759c483fa8da9173ee5cd9487ab4b',
+    up: createMaterialSourceArtifactSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

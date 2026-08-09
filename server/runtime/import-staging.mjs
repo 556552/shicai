@@ -6,6 +6,7 @@ import { formatBytes } from '../utils/numbers.mjs'
 import { isPathInside, safePathSegment } from '../utils/paths.mjs'
 import { MAX_IMAGE_BYTES, imageExtension, materialUploadDir, sha256 } from '../media/assets.mjs'
 import { insertMaterialAssetsFromImageIterable } from './material-helpers.mjs'
+import { parseSourceArtifactJson } from './source-artifacts.mjs'
 import { syncItemTags } from './tags.mjs'
 import { withConfiguredConn } from './schema.mjs'
 import {
@@ -141,6 +142,7 @@ function importItemFromRow(row, options = {}) {
   }
   if (options.includeTextContent) {
     item.textContent = row.text_content ?? row.text_preview ?? ''
+    item.sourceArtifact = parseSourceArtifactJson(row.source_artifact_json)
   }
   return item
 }

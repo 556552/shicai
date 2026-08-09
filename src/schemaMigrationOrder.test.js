@@ -63,6 +63,7 @@ describe('schema migration order', () => {
       { version: 55, name: 'feedback_adaptive_policy', fingerprint: 'schema-v55-20260809-r1' },
       { version: 56, name: 'feedback_research_governance', fingerprint: 'schema-v56-20260809-r1' },
       { version: 57, name: 'shared_resource_change_events', fingerprint: 'schema-v57-20260809-r1' },
+      { version: 58, name: 'lossless_material_source_artifacts', fingerprint: 'schema-v58-20260810-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -122,6 +123,7 @@ describe('schema migration order', () => {
       'c6b792bc417c6ab602169ba8d0a8c34d3c847f63916f91de18f5915faf489cf0',
       '098acac3ae298f573bb3e25784bc84537c028a881bc20f141c39da399ce64d85',
       'e7670efc9c0e3fce96f5868b5a8cc783f152612eb2944174c9d981fda0480cd4',
+      '9d491b70f21b56a117fdc1faccb6fb8b3e5759c483fa8da9173ee5cd9487ab4b',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

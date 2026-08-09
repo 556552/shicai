@@ -1,4 +1,4 @@
-import { GraduationCap, History, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, Star, X } from 'lucide-react'
+import { Copy, GraduationCap, History, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, ShieldCheck, Star, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
 import { lazy, Suspense, useState } from 'react'
 import type { MaterialDetailViewer, MaterialGroup, MaterialItem, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
@@ -11,6 +11,7 @@ import { runUiAction } from '../ui/asyncAction'
 import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
 import { readableMarkdownTitle } from '../markdownUtils'
+import { sourceArtifactCanonicalText, sourceArtifactOriginalText } from '../sourceArtifact'
 const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
 const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
 const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPanel').then((m) => ({ default: m.MaterialSectionRandomPanel })))
@@ -322,7 +323,9 @@ export function MaterialDetailDialog({
                       richTextPreview
                       expandedKeys={expandedKeys}
                       showDiagnostics={showDiagnostics}
-                      onCopyDisplay={onCopyDisplay}
+                      onCopyDisplay={(display) => void onCopyText(viewer.sourceArtifact
+                        ? sourceArtifactCanonicalText(viewer.sourceArtifact)
+                        : display.rawText)}
                       onToggleExpanded={onToggleExpanded}
                       fullscreen
                       onOpenImage={onOpenImage}
@@ -334,6 +337,7 @@ export function MaterialDetailDialog({
                     noteDraft={noteDraft}
                     onNoteDraftChange={setNoteDraft}
                     onSaveNote={() => void onUpdateMeta({ note: noteDraft })}
+                    onCopyText={onCopyText}
                   />
                 </div>
               )}
@@ -352,6 +356,7 @@ type MaterialMetaPanelProps = {
   noteDraft: string
   onNoteDraftChange: (value: string) => void
   onSaveNote: () => void
+  onCopyText: (text: string) => void | Promise<void>
 }
 
 function MaterialMetaPanel({
@@ -360,6 +365,7 @@ function MaterialMetaPanel({
   noteDraft,
   onNoteDraftChange,
   onSaveNote,
+  onCopyText,
 }: MaterialMetaPanelProps) {
   const details = materialSourceDetails(viewer.item)
   const primaryDetails = details.filter((entry) => !MATERIAL_SOURCE_TECHNICAL_KEYS.has(entry.key))
@@ -411,6 +417,29 @@ function MaterialMetaPanel({
       ) : (
         <small className="material-source-empty">暂无导入来源元数据</small>
       )}
+      {viewer.sourceArtifact ? (
+        <details className="material-source-technical-details">
+          <summary><ShieldCheck size={15} aria-hidden="true" /> {viewer.sourceArtifact.integrityVerified === false ? '来源快照校验异常' : '无损来源快照已校验'} · 修订 {viewer.sourceArtifact.revision}</summary>
+          <NativeTable className="material-source-details">
+            <tbody>
+              <tr><th scope="row">完整性哈希</th><td>{viewer.sourceArtifact.manifestSha256}</td></tr>
+              <tr><th scope="row">原始格式</th><td>{viewer.sourceArtifact.parts.filter((part) => part.role === 'original').map((part) => part.mimeType).join('、') || '手动正文'}</td></tr>
+              <tr><th scope="row">快照大小</th><td>{viewer.sourceArtifact.byteLength.toLocaleString()} 字节</td></tr>
+              <tr><th scope="row">采集时间</th><td>{viewer.sourceArtifact.capturedAt || viewer.sourceArtifact.createdAt}</td></tr>
+            </tbody>
+          </NativeTable>
+          <div className="button-row">
+            <NativeButton className="native-action-button" type="button" onClick={() => void onCopyText(sourceArtifactCanonicalText(viewer.sourceArtifact))}>
+              <Copy size={15} aria-hidden="true" /><span>复制无损正文</span>
+            </NativeButton>
+            {sourceArtifactOriginalText(viewer.sourceArtifact, 'text/html') ? (
+              <NativeButton className="native-action-button" type="button" onClick={() => void onCopyText(sourceArtifactOriginalText(viewer.sourceArtifact, 'text/html'))}>
+                <Copy size={15} aria-hidden="true" /><span>复制原始 HTML</span>
+              </NativeButton>
+            ) : null}
+          </div>
+        </details>
+      ) : null}
     </section>
   )
 }

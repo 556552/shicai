@@ -54,6 +54,7 @@ import type {
   RecycleEntry,
   SaveGenerationHistoryResult,
 } from './appSupport'
+import type { SourceArtifactDraft } from '../sourceArtifact'
 import type { GenerationSourceScope } from './generationSource'
 import type { QuoteSpotlightMode, QuoteSpotlightPreference } from './quoteSpotlightPreferences'
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
@@ -196,6 +197,7 @@ type ImportItemDraftPayload = {
   textPreview: string
   tags: string[]
   sourceMeta: Record<string, unknown>
+  sourceArtifact?: SourceArtifactDraft
   originalSize: number
   compressedSize: number
   sortOrder: number

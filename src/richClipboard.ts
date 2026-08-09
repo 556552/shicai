@@ -13,7 +13,7 @@ type ClipboardTextSource = Pick<DataTransfer, 'getData'>
 
 const STRUCTURED_HTML_PATTERN = /<(?:article|aside|blockquote|br|details|div|figure|figcaption|h[1-6]|hr|img|li|math|ol|p|pre|section|summary|table|ul)\b/i
 const MATH_CLASS_PATTERN = /\b(?:katex(?:-display|-mathml)?|MathJax|mathjax)\b/i
-const DEFAULT_MAX_RICH_HTML_BYTES = 1.5 * 1024 * 1024
+const DEFAULT_MAX_RICH_HTML_BYTES = 8 * 1024 * 1024
 export const MAX_RICH_HTML_BYTES = Math.max(
   64 * 1024,
   Number(import.meta.env.VITE_RICH_PASTE_MAX_HTML_BYTES) || DEFAULT_MAX_RICH_HTML_BYTES,

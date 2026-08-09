@@ -51,20 +51,21 @@ describe('display engine', () => {
 
     expect(display.kind).toBe('plain')
     expect(display.duplicateBody).toBe(true)
-    expect(display.body).toBe('')
+    expect(display.body).toBe('知识库')
     expect(visibleRawText(display)).toBe('知识库')
   })
 
   it('extracts structured Chinese business fields', () => {
-    const display = item(
-      '33 知识库 管理事故案例、模板、法规、风险源、MSDS 新增知识、分类、查询、引用 形成知识资料库 支撑业务复用和学习',
-    )
+    const source = '33 知识库 管理事故案例、模板、法规、风险源、MSDS 新增知识、分类、查询、引用 形成知识资料库 支撑业务复用和学习'
+    const display = item(source)
 
     expect(display.kind).toBe('structured')
     expect(display.title).toBe('33 知识库')
     expect(display.fields.map((field) => field.label)).toContain('编号')
     expect(display.fields.map((field) => field.label)).toContain('动作')
     expect(display.duplicateBody).toBe(true)
+    expect(display.body).toBe(source)
+    expect(displayCopyText(display)).toBe(source)
   })
 
   it('recognizes tabular data without forcing business field labels', () => {
@@ -127,7 +128,7 @@ describe('display engine', () => {
     })
     const display = item('9 风险管理 登记风险 形成风险台账', { config })
 
-    expect(config.version).toBe(5)
+    expect(config.version).toBe(6)
     expect(config.presetId).toBe('workflow')
     expect(display.title).toBe('9 风险管理')
     expect(displayCopyText(display, config)).toBe('9 风险管理 - 登记风险 -> 形成风险台账')
@@ -192,7 +193,7 @@ describe('display engine', () => {
 
     expect(display.kind).toBe('mixed')
     expect(display.fields).toEqual([])
-    expect(display.body).toBe('# 一、观察组成\n> 先看图里有什么。\n## 二、寻找规律')
+    expect(display.body).toBe(source)
     expect(display.rawText).toBe(source)
     expect(display.title).toBe('您好！这张图讲的是图形推理。')
     expect(shouldRenderMarkdownDisplay(display.body, display.kind)).toBe(true)
@@ -229,7 +230,7 @@ describe('display engine', () => {
     })
     const source = '# **黑白球图形的对称性**\n\n完整图文说明。'
 
-    expect(config).toMatchObject({ enabled: true, autoDetect: true, maxRenderChars: 500000 })
+    expect(config).toMatchObject({ enabled: true, autoDetect: true, maxRenderChars: 8 * 1024 * 1024 })
     expect(shouldRenderMarkdownDisplay(source, 'mixed', config)).toBe(true)
   })
 
@@ -252,7 +253,7 @@ describe('display engine', () => {
     expect(display.kind).toBe('mixed')
     expect(display.fields).toEqual([])
     expect(display.duplicateBody).toBe(true)
-    expect(display.body).toBe('# **黑白球图形的对称性**\n\n我继续按照您喜欢的方式讲解。')
+    expect(display.body).toBe(source)
     expect(display.rawText).toBe(source)
     expect(shouldRenderMarkdownDisplay(
       display.body,
@@ -262,8 +263,9 @@ describe('display engine', () => {
   })
 
   it('migrates only the legacy Markdown default to the long-form rendering budget', () => {
-    expect(normalizeDisplayConfig({ version: 4, markdown: { maxRenderChars: 30000 } }).markdown.maxRenderChars).toBe(500000)
-    expect(normalizeDisplayConfig({ version: 5, markdown: { maxRenderChars: 30000 } }).markdown.maxRenderChars).toBe(30000)
+    expect(normalizeDisplayConfig({ version: 4, markdown: { maxRenderChars: 30000 } }).markdown.maxRenderChars).toBe(8 * 1024 * 1024)
+    expect(normalizeDisplayConfig({ version: 5, markdown: { maxRenderChars: 500000 } }).markdown.maxRenderChars).toBe(8 * 1024 * 1024)
+    expect(normalizeDisplayConfig({ version: 6, markdown: { maxRenderChars: 30000 } }).markdown.maxRenderChars).toBe(30000)
     expect(normalizeDisplayConfig({
       defaultMode: 'document',
       markdown: { highlightCode: false, showLineNumbers: false, showCodeHeader: false, maxHighlightChars: 1200 },

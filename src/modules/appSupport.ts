@@ -18,6 +18,7 @@ import type {
 } from '../customFields'
 import { materialCustomFieldValue, normalizeMaterialFieldSchema } from '../customFields'
 import type { ExtendedOutputFormat } from '../random'
+import type { SourceArtifactDraft } from '../sourceArtifact'
 import type {
   RandomCandidate,
   RandomExcludeScope,
@@ -259,6 +260,15 @@ export type MaterialItem = {
 export type MaterialDetail = {
   item: MaterialItem
   assets: MaterialAsset[]
+  sourceArtifact?: MaterialSourceArtifact | null
+}
+
+export type MaterialSourceArtifact = SourceArtifactDraft & {
+  revision: number
+  manifestSha256: string
+  byteLength: number
+  createdAt: string
+  integrityVerified?: boolean
 }
 
 export type MaterialDetailViewer = MaterialDetail & {
@@ -871,15 +881,17 @@ export type ComplexMaterialDraft = {
   pageNumber?: number
   targetGroupId?: number
   sourceMeta?: Record<string, unknown>
+  sourceArtifact?: SourceArtifactDraft
 }
 
-export type ComplexSaveDraft = Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags' | 'sourceLabel' | 'pageNumber' | 'targetGroupId' | 'sourceMeta'>
+export type ComplexSaveDraft = Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags' | 'sourceLabel' | 'pageNumber' | 'targetGroupId' | 'sourceMeta' | 'sourceArtifact'>
 
 export type ComplexMaterialPayload = {
   title: string
   text: string
   tags?: string[]
   sourceMeta?: Record<string, unknown>
+  sourceArtifact?: SourceArtifactDraft
   customFields?: Record<string, CustomFieldValue>
   images: Array<{
     fileName: string
@@ -1093,6 +1105,8 @@ export type BackupData = {
       enabled?: boolean
       weight?: number
       contentHash?: string | null
+      sourceMeta?: Record<string, unknown> | null
+      sourceArtifacts?: MaterialSourceArtifact[]
       customFields?: Record<string, CustomFieldValue>
       assets?: BackupAssetData[]
     }>
@@ -1928,9 +1942,9 @@ export type BinaryImageUpload = {
   thumbnailBlob?: Blob
 }
 
-export async function optimizedImageBinaryUpload(file: File): Promise<BinaryImageUpload> {
+export async function optimizedImageBinaryUpload(file: File, options: { preserveOriginal?: boolean } = {}): Promise<BinaryImageUpload> {
   const thumbnail = await imageThumbnailBlob(file)
-  if (file.type === 'image/gif' || file.size < IMAGE_OPTIMIZE_MIN_BYTES) {
+  if (options.preserveOriginal || file.type === 'image/gif' || file.size < IMAGE_OPTIMIZE_MIN_BYTES) {
     return {
       fileName: file.name,
       mimeType: file.type,
@@ -1997,8 +2011,8 @@ export async function imageThumbnailUpload(file: File) {
     : null
 }
 
-export async function optimizedImageUpload(file: File): Promise<ComplexMaterialPayload['images'][number]> {
-  const image = await optimizedImageBinaryUpload(file)
+export async function optimizedImageUpload(file: File, options?: { preserveOriginal?: boolean }): Promise<ComplexMaterialPayload['images'][number]> {
+  const image = await optimizedImageBinaryUpload(file, options)
   return {
     fileName: image.fileName,
     mimeType: image.mimeType,
@@ -2038,7 +2052,7 @@ export async function materialImagePayloads(
   const images: ComplexMaterialPayload['images'] = []
   for (const [index, file] of files.entries()) {
     if (isCancelled?.()) break
-    images.push(await optimizedImageUpload(file))
+    images.push(await optimizedImageUpload(file, { preserveOriginal: true }))
     onProgress?.(index + 1, files.length, file.name)
     if ((index + 1) % 4 === 0) await yieldToMainThread()
   }
@@ -2080,7 +2094,8 @@ export function estimateComplexDrafts(drafts: ComplexSaveDraft[]) {
     (sum, draft) => sum + draft.images.reduce((total, file) => total + file.size, 0),
     0,
   )
-  const textBytes = drafts.reduce((sum, draft) => sum + draft.text.length * 4 + draft.title.length * 2, 0)
+  const textBytes = drafts.reduce((sum, draft) => sum + draft.text.length * 4 + draft.title.length * 2
+    + (draft.sourceArtifact ? JSON.stringify(draft.sourceArtifact).length * 2 : 0), 0)
   return {
     imageBytes,
     requestBytes: Math.round(imageBytes * 1.35 + textBytes),

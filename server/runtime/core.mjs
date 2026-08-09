@@ -109,6 +109,7 @@ import {
   writeImportStagingFile, writeImportStagingFileFromPath, writeImportAudit,
 } from './import-staging.mjs'
 import { runImportQueueOnce } from './import-queue.mjs'
+import { loadMaterialSourceArtifactsForBackup, losslessBackupMaterialValue, restoreMaterialSourceArtifactBackup } from './source-artifacts.mjs'
 import { updateAutomationTask } from './automation-scheduler.mjs'
 import { getWebPushPublicConfig, registerWebPushSubscription, unregisterWebPushSubscription } from './memory-notifications.mjs'
 import { MAX_RANDOM_WEIGHT, normalizedWeight, remapRuleSnapshotGroupIds } from './backup-data-helpers.mjs'
@@ -1120,6 +1121,7 @@ async function collectBackupData(conn, options = {}) {
       }]
   }))
   const assetsByItemId = new Map()
+  const sourceArtifactsByItemId = await loadMaterialSourceArtifactsForBackup(conn)
   const readingStateByItemId = new Map(readingStateRows.map((state) => [Number(state.item_id), state]))
   const readingAnnotationsByItemId = new Map()
   for (const annotation of readingAnnotationRows) {
@@ -1230,6 +1232,7 @@ async function collectBackupData(conn, options = {}) {
       favorite: Number(item.favorite ?? 0) !== 0,
       pinned: Number(item.pinned ?? 0) !== 0,
       sourceMeta: parseJsonObject(item.source_meta_json),
+      sourceArtifacts: sourceArtifactsByItemId.get(itemId) ?? [],
       customFields: customFieldBackup.valuesForItem(item),
       assets: assetsByItemId.get(itemId) ?? [],
       ...((readingState || readingAnnotations.length) ? {
@@ -1753,12 +1756,7 @@ async function restoreBackupData(conn, backup, options = {}) {
       const items = Array.isArray(group.items) ? group.items : []
       for (const [itemIndex, item] of items.entries()) {
         const backupAssets = Array.isArray(item.assets) ? item.assets : []
-        const value =
-          `${item.value ?? ''}`.trim() ||
-          backupAssets
-            .map((asset) => `${asset?.fileName ?? ''}`.trim())
-            .filter(Boolean)
-            .join('\n')
+        const value = losslessBackupMaterialValue(item.value, backupAssets)
         if (!value && !backupAssets.length && backup.includesMedia !== false) continue // 不含媒体的备份仍保留条目元数据。
 
         const itemType = `${item.itemType ?? 'text'}`.trim() || 'text'
@@ -1857,6 +1855,7 @@ async function restoreBackupData(conn, backup, options = {}) {
             materialAssetInsertValues(savedAsset),
           )
         }
+        await restoreMaterialSourceArtifactBackup(conn, itemId, item.sourceArtifacts, value)
       }
     }
 

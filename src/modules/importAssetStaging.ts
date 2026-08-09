@@ -38,7 +38,7 @@ export async function stageImportDraftAssets(options: {
       if (options.isCancelled()) return
       try {
         const file = options.files[assetIndex]
-        const image = await optimizedImageBinaryUpload(file)
+        const image = await optimizedImageBinaryUpload(file, { preserveOriginal: true })
         if (options.isCancelled()) return
         await options.stageAsset({
           sessionId: options.sessionId,

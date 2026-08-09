@@ -1,6 +1,7 @@
 import type { ClipboardEvent } from 'react'
 import { hasMathSignal } from '../markdownUtils'
 import type { RichClipboardResult } from '../richClipboard'
+import { captureClipboardSourceArtifact, withCanonicalSourceText, type SourceArtifactDraft } from '../sourceArtifact'
 import { dateStamp, imageFileExtension } from './appSupport'
 
 type TextAreaRef = { current: HTMLTextAreaElement | null }
@@ -9,6 +10,7 @@ type BulkMaterialPasteOptions = {
   currentValue: string
   onImages: (files: File[]) => void
   onRichText: (text: string) => void
+  onSourceArtifact?: (artifact: SourceArtifactDraft) => void
   onSwitchToComplex: () => void
   onNotice: (message: string) => void
   onFocusComplex: () => void
@@ -21,6 +23,7 @@ type RichTextPasteOptions = {
   update: (value: string) => void
   onImages: (files: File[]) => void
   onNotice: (message: string) => void
+  onSourceArtifact?: (artifact: SourceArtifactDraft) => void
 }
 
 export function clipboardImageFiles(event: ClipboardEvent, prefix: string) {
@@ -32,7 +35,7 @@ export function clipboardImageFiles(event: ClipboardEvent, prefix: string) {
     if (seen.has(key)) return
     seen.add(key)
     const fileName = file.name || `${prefix}-${dateStamp()}-${index + 1}${imageFileExtension(file.type)}`
-    files.push(new File([file], fileName, { type: file.type, lastModified: Date.now() }))
+    files.push(new File([file], fileName, { type: file.type, lastModified: file.lastModified || Date.now() }))
   }
   const clipboardFiles = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
   if (clipboardFiles.length) clipboardFiles.forEach(appendFile)
@@ -54,14 +57,18 @@ export async function pasteBulkMaterial(
   const preservePlainDocument = !html && pastedDocumentNeedsSingleMaterial(plainText)
   const hasText = Boolean(html || plainText)
   if (files.length && !hasText) {
+    const sourceArtifact = captureClipboardSourceArtifact(event.clipboardData, files)
     event.preventDefault()
     event.stopPropagation()
     options.onImages(files)
+    const artifact = withCanonicalSourceText(await sourceArtifact, '', files)
+    if (artifact) options.onSourceArtifact?.(artifact)
     options.onSwitchToComplex()
     options.onNotice(`已粘贴 ${files.length} 张图片并切换为复杂素材`)
     return true
   }
   if (!files.length && !html && !preservePlainDocument) return false
+  const sourceArtifact = captureClipboardSourceArtifact(event.clipboardData, files)
   event.preventDefault()
   event.stopPropagation()
   if (files.length) options.onImages(files)
@@ -69,8 +76,10 @@ export async function pasteBulkMaterial(
     ? await convertPastedRichText(html, plainText)
     : { text: plainText, usedHtml: false, structured: false, mathCount: 0 }
   const pastedText = rich.usedHtml ? rich.text : plainText
-  const pasted = replaceTextareaSelection(options.currentValue, textarea, pastedText).value.trim()
+  const pasted = replaceTextareaSelection(options.currentValue, textarea, pastedText).value
   options.onRichText(pasted)
+  const artifact = withCanonicalSourceText(await sourceArtifact, pasted, files)
+  if (artifact) options.onSourceArtifact?.(artifact)
   options.onSwitchToComplex()
   options.onNotice(files.length
     ? `已同时粘贴 ${files.length} 张图片和文本，并切换为复杂素材`
@@ -95,6 +104,7 @@ export async function pasteRichTextAtSelection(
   const html = event.clipboardData.getData('text/html')
   const plainText = event.clipboardData.getData('text/plain')
   if (!files.length && !html) return false
+  const sourceArtifact = captureClipboardSourceArtifact(event.clipboardData, files)
   event.preventDefault()
   event.stopPropagation()
   if (files.length) options.onImages(files)
@@ -106,6 +116,8 @@ export async function pasteRichTextAtSelection(
     ? replaceTextareaSelection(options.currentValue, textarea, pastedText)
     : null
   if (insertion) options.update(insertion.value)
+  const artifact = withCanonicalSourceText(await sourceArtifact, insertion?.value ?? options.currentValue, files)
+  if (artifact) options.onSourceArtifact?.(artifact)
   window.requestAnimationFrame(() => {
     options.targetRef.current?.focus()
     if (insertion) options.targetRef.current?.setSelectionRange(insertion.cursor, insertion.cursor)
@@ -124,9 +136,15 @@ export async function pasteRichTextAtSelection(
 
 export function pastedDocumentNeedsSingleMaterial(text: string) {
   const source = `${text ?? ''}`
+  // 带边界空白、缩进或制表符的文本通常是代码/预格式内容，按行拆分会造成不可逆损失。
+  if (source !== source.trim() || /\t/.test(source)) return true
   if (!source.includes('\n')) return false
+  if (/\n[\t ]*\n/.test(source)) return true
   if (hasMathSignal(source)) return true
   if (/(^|\n)\s{0,3}(?:#{1,6}\s|```|>|\|.+\||[-*+]\s+\[[ xX]\])/.test(source)) return true
+  const lines = source.split(/\r\n|\r|\n/)
+  if (lines.filter((line) => /^\s*(?:[-*+]\s+|\d+[.)]\s+)/.test(line)).length >= 2) return true
+  if (lines.filter((line) => /^(?:\s+\S|\s*(?:import|export|const|let|var|function|class|interface|type|def|from|package|public|private)\b|\s*[{}[\]();])/i.test(line)).length >= 2) return true
   const isolatedValues = source.match(/(^|\n)\s*(?:\d+(?:\.\d+)?|[a-zA-Z]\d*)\s*(?=\n|$)/g)?.length ?? 0
   return isolatedValues >= 2 && /(?:公式|基期量|增长率|分子|分母|所以|于是|先算)/.test(source)
 }

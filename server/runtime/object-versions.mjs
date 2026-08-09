@@ -1,4 +1,5 @@
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
+import { insertMaterialSourceArtifact } from './source-artifacts.mjs'
 
 export const OBJECT_VERSION_TARGET_TYPES = Object.freeze([
   'material_item',
@@ -428,6 +429,12 @@ export async function restoreObjectVersionSnapshot(conn, version, snapshot, serv
   if (targetType === 'material_item') {
     if (Number(snapshot.id) !== targetId) throw new Error('版本快照和当前素材不一致')
     removedAssets = await restoreMaterialSnapshot(conn, targetId, snapshot, services)
+    const [restoredAssets] = await conn.execute(
+      `SELECT file_name, mime_type, file_size, content_hash, sort_order
+       FROM material_assets WHERE item_id = ? ORDER BY sort_order ASC, id ASC`,
+      [targetId],
+    )
+    await insertMaterialSourceArtifact(conn, targetId, null, `${snapshot.value ?? ''}`, restoredAssets)
   } else if (targetType === 'material_group') {
     if (Number(snapshot.id) !== targetId) throw new Error('版本快照和当前素材库不一致')
     await conn.execute(

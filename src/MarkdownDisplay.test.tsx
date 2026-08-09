@@ -30,7 +30,7 @@ describe('MarkdownDisplay', () => {
 
     expect(html).toContain('display-code-block')
     expect(html).toContain('display-code-language">c++')
-    expect(html).toContain('display-code-lines')
+    expect(html).not.toContain('display-code-lines')
     expect(html).toContain('int main()')
   })
 
@@ -301,7 +301,7 @@ describe('MarkdownDisplay', () => {
     }))
 
     expect(display.rawText).toBe(source)
-    expect(normalized.markdown.maxRenderChars).toBe(500000)
+    expect(normalized.markdown.maxRenderChars).toBe(8 * 1024 * 1024)
     expect(html).toContain('class="katex-display"')
     expect(html).toContain('<mfrac>')
     expect(html).toContain('<strong>B</strong>')

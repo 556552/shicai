@@ -183,6 +183,25 @@ describe('command contracts', () => {
       enabled: true,
       weight: 1_000_000,
     })
+    expect(validateCommandPayload('update_item', {
+      id: 7,
+      value: '  A\r\n\tB  ',
+      enabled: true,
+      weight: 1,
+    }).value).toBe('  A\r\n\tB  ')
+    const sourceArtifact = {
+      schemaVersion: 1,
+      sourceKind: 'clipboard',
+      captureMode: 'paste-event',
+      capturedAt: '2026-08-10T00:00:00.000Z',
+      primaryMimeType: 'text/plain',
+      parts: [{ mimeType: 'text/plain', role: 'original', encoding: 'utf-16le-code-units', dataBase64: 'QQA=', byteLength: 2, sha256: '' }],
+      files: [],
+    }
+    expect(validateCommandPayload('upsert_import_items', {
+      sessionId: 3,
+      items: [{ clientItemId: 'item-1', targetGroupId: 2, text: '  A  ', sourceArtifact }],
+    })).toMatchObject({ items: [{ text: '  A  ', sourceArtifact }] })
     expect(validateCommandPayload('batch_replace_items', {
       ids: [8],
       groupId: null,

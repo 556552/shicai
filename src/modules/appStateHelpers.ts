@@ -4,6 +4,7 @@ import type { ResultDisplayMode } from '../displayEngine'
 import type { ExtendedOutputFormat } from '../random'
 import type { RandomSelection } from '../randomEngine'
 import type { MaterialAsset, MediaHistoryPayload, ResultDensity, ResultPayloadMeta } from '../resultTypes'
+import type { SourceArtifactDraft } from '../sourceArtifact'
 import {
   MEDIA_RESULT_PAGE_SIZE,
   SAMPLE_TEXT,
@@ -153,6 +154,7 @@ export type MaterialComposerState = {
   bulkInput: string
   complexTitle: string
   complexText: string
+  complexSourceArtifact: SourceArtifactDraft | null
   smartSeparatorSettings: SmartSeparatorSettings
   complexSeparator: string
   smartSeparatorPreview: SmartSeparatorPreviewState | null
@@ -253,6 +255,7 @@ export function createDefaultMaterialComposerState(): MaterialComposerState {
     bulkInput: SAMPLE_TEXT,
     complexTitle: '',
     complexText: '',
+    complexSourceArtifact: null,
     smartSeparatorSettings,
     complexSeparator: smartSeparatorSettings.separator,
     smartSeparatorPreview: null,
@@ -467,6 +470,8 @@ export function useMaterialComposerState() {
     updateObjectState(dispatchMaterialComposerState, 'complexTitle', value), [])
   const setComplexText = useCallback((value: StateUpdate<MaterialComposerState['complexText']>) =>
     updateObjectState(dispatchMaterialComposerState, 'complexText', value), [])
+  const setComplexSourceArtifact = useCallback((value: StateUpdate<MaterialComposerState['complexSourceArtifact']>) =>
+    updateObjectState(dispatchMaterialComposerState, 'complexSourceArtifact', value), [])
   const setSmartSeparatorSettings = useCallback((value: StateUpdate<MaterialComposerState['smartSeparatorSettings']>) =>
     updateObjectState(dispatchMaterialComposerState, 'smartSeparatorSettings', value), [])
   const setComplexSeparator = useCallback((value: StateUpdate<MaterialComposerState['complexSeparator']>) =>
@@ -490,6 +495,7 @@ export function useMaterialComposerState() {
     setBulkInput,
     setComplexTitle,
     setComplexText,
+    setComplexSourceArtifact,
     setSmartSeparatorSettings,
     setComplexSeparator,
     setSmartSeparatorPreview,

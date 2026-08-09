@@ -1,0 +1,260 @@
+import { createHash } from 'node:crypto'
+
+const SOURCE_ARTIFACT_SCHEMA_VERSION = 1
+const MAX_SOURCE_PARTS = 512
+const MAX_CANONICAL_TEXT_CODE_UNITS = 8 * 1024 * 1024
+
+export async function insertMaterialSourceArtifact(conn, itemId, source, canonicalText, assets = []) {
+  const artifact = normalizeSourceArtifact(source, canonicalText, assets)
+  const artifactJson = JSON.stringify(artifact)
+  const manifestSha256 = sha256(artifactJson)
+  const byteLength = artifact.parts.reduce((total, part) => total + part.byteLength, 0)
+    + artifact.files.reduce((total, file) => total + file.byteLength, 0)
+  const [revisionRows] = await conn.execute(
+    'SELECT COALESCE(MAX(revision), 0) + 1 AS next_revision FROM material_source_artifacts WHERE item_id = ?',
+    [itemId],
+  )
+  const revision = Math.max(1, Number(revisionRows[0]?.next_revision) || 1)
+  await conn.execute(
+    `INSERT INTO material_source_artifacts
+      (item_id, revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
+       byte_length, captured_at, artifact_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      itemId,
+      revision,
+      artifact.schemaVersion,
+      artifact.sourceKind,
+      artifact.primaryMimeType,
+      manifestSha256,
+      byteLength,
+      sqlDateText(artifact.capturedAt),
+      artifactJson,
+    ],
+  )
+  return { ...artifact, revision, manifestSha256, byteLength }
+}
+
+export async function loadLatestMaterialSourceArtifact(conn, itemId) {
+  const [rows] = await conn.execute(
+    `SELECT revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
+       byte_length, captured_at, artifact_json, created_at
+     FROM material_source_artifacts
+     WHERE item_id = ?
+     ORDER BY revision DESC, id DESC
+     LIMIT 1`,
+    [itemId],
+  )
+  if (!rows.length) return null
+  const row = rows[0]
+  const artifactJson = typeof row.artifact_json === 'string' ? row.artifact_json : JSON.stringify(row.artifact_json)
+  const artifact = parseSourceArtifactJson(artifactJson)
+  if (!artifact) return null
+  return {
+    ...artifact,
+    revision: Number(row.revision),
+    manifestSha256: row.manifest_sha256,
+    byteLength: Number(row.byte_length ?? 0),
+    integrityVerified: sha256(artifactJson) === row.manifest_sha256,
+    createdAt: row.created_at,
+  }
+}
+
+export async function loadMaterialSourceArtifactsForBackup(conn) {
+  const [rows] = await conn.query(
+    `SELECT a.item_id, a.revision, a.manifest_sha256, a.byte_length, a.artifact_json, a.created_at
+     FROM material_source_artifacts a
+     INNER JOIN material_items i ON i.id = a.item_id
+     INNER JOIN material_groups g ON g.id = i.group_id
+     WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
+     ORDER BY a.item_id ASC, a.revision ASC, a.id ASC`,
+  )
+  const artifactsByItemId = new Map()
+  for (const row of rows) {
+    const artifactJson = typeof row.artifact_json === 'string' ? row.artifact_json : JSON.stringify(row.artifact_json)
+    if (row.manifest_sha256 && sha256(artifactJson) !== row.manifest_sha256) {
+      throw new Error(`素材 ${row.item_id} 的原始来源快照完整性校验失败`)
+    }
+    const artifact = parseSourceArtifactJson(artifactJson)
+    if (!artifact) throw new Error(`素材 ${row.item_id} 的原始来源快照无法解析`)
+    const itemId = Number(row.item_id)
+    const current = artifactsByItemId.get(itemId) ?? []
+    current.push({
+      ...artifact,
+      revision: Number(row.revision),
+      manifestSha256: row.manifest_sha256,
+      byteLength: Number(row.byte_length ?? 0),
+      createdAt: row.created_at,
+    })
+    artifactsByItemId.set(itemId, current)
+  }
+  return artifactsByItemId
+}
+
+export function losslessBackupMaterialValue(value, assets = []) {
+  const source = `${value ?? ''}`
+  if (source.trim()) return source
+  return assets.map((asset) => `${asset?.fileName ?? ''}`.trim()).filter(Boolean).join('\n')
+}
+
+export async function restoreMaterialSourceArtifactBackup(conn, itemId, sourceArtifacts, canonicalText) {
+  const [assets] = await conn.execute(
+    `SELECT file_name, mime_type, file_size, content_hash, sort_order
+     FROM material_assets WHERE item_id = ? ORDER BY sort_order ASC, id ASC`,
+    [itemId],
+  )
+  const artifacts = Array.isArray(sourceArtifacts) ? sourceArtifacts : []
+  if (!artifacts.length) {
+    await insertMaterialSourceArtifact(conn, itemId, null, canonicalText, assets)
+    return
+  }
+  for (const artifact of artifacts) {
+    await insertMaterialSourceArtifact(conn, itemId, artifact, sourceArtifactCanonicalText(artifact), assets)
+  }
+}
+
+export function parseSourceArtifactJson(value) {
+  if (!value) return null
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+export function sourceArtifactCanonicalText(artifact) {
+  const part = artifact?.parts?.find((entry) => entry?.role === 'canonical')
+  if (!part?.dataBase64) return ''
+  const bytes = Buffer.from(`${part.dataBase64}`, 'base64')
+  return bytes.byteLength % 2 ? '' : bytes.toString('utf16le')
+}
+
+export function sourceArtifactPreferredCanonicalText(source, fallback = '') {
+  const canonical = Array.isArray(source?.parts)
+    ? source.parts.find((part) => part?.role === 'canonical')
+    : null
+  if (!canonical) return `${fallback ?? ''}`
+  const part = normalizeTextPart(canonical, 'canonical')
+  const text = Buffer.from(part.dataBase64, 'base64').toString('utf16le')
+  if (text.length > MAX_CANONICAL_TEXT_CODE_UNITS) throw new Error('素材原始正文过大')
+  return text
+}
+
+export function normalizeSourceArtifact(source, canonicalText, assets = []) {
+  const input = source && typeof source === 'object' && !Array.isArray(source) ? source : {}
+  const sourceParts = Array.isArray(input.parts) ? input.parts : []
+  if (sourceParts.length > MAX_SOURCE_PARTS) throw new Error(`原始来源片段不能超过 ${MAX_SOURCE_PARTS} 个`)
+  const originalParts = sourceParts
+    .filter((part) => part?.role !== 'canonical')
+    .map(normalizeTextPart)
+  const sourceCanonical = sourceParts.find((part) => part?.role === 'canonical')
+  const canonicalPart = sourceCanonical
+    ? normalizeTextPart(sourceCanonical, 'canonical')
+    : textPart('text/markdown', `${canonicalText ?? ''}`, 'canonical')
+  const assetByOrder = new Map(assets.map((asset, index) => [
+    Number.isFinite(Number(asset.sortOrder ?? asset.sort_order)) ? Number(asset.sortOrder ?? asset.sort_order) : index,
+    asset,
+  ]))
+  const sourceFiles = Array.isArray(input.files) && input.files.length
+    ? input.files
+    : assets.map((asset, index) => ({ sortOrder: asset.sortOrder ?? asset.sort_order ?? index }))
+  if (sourceFiles.length > 2000) throw new Error('原始来源文件不能超过 2000 个')
+  const files = sourceFiles.map((file, index) => {
+    const sortOrder = Number.isFinite(Number(file?.sortOrder)) ? Number(file.sortOrder) : index
+    const asset = assetByOrder.get(sortOrder)
+    const sourceHash = normalizedHash(file?.sha256)
+    const storedHash = normalizedHash(asset?.contentHash ?? asset?.content_hash)
+    const sourceByteLength = Math.max(0, Number(file?.byteLength) || 0)
+    const storedByteLength = Math.max(0, Number(asset?.fileSize ?? asset?.file_size) || 0)
+    if (sourceHash && storedHash && sourceHash !== storedHash) {
+      throw new Error(`原始来源文件完整性校验失败：${limitedText(file?.fileName, 255) || sortOrder + 1}`)
+    }
+    if (asset && sourceByteLength && storedByteLength !== sourceByteLength) {
+      throw new Error(`原始来源文件长度校验失败：${limitedText(file?.fileName, 255) || sortOrder + 1}`)
+    }
+    return {
+      sortOrder,
+      // 文件字节用落盘资产校验，但来源名称仍保留剪贴板提供的原始码元。
+      fileName: limitedRawText(file?.fileName ?? asset?.fileName ?? asset?.file_name, 255),
+      mimeType: limitedText(file?.mimeType ?? asset?.mimeType ?? asset?.mime_type, 120) || 'application/octet-stream',
+      byteLength: storedByteLength || sourceByteLength,
+      lastModified: Math.max(0, Number(file?.lastModified) || 0),
+      sha256: storedHash || sourceHash,
+    }
+  })
+  return {
+    schemaVersion: SOURCE_ARTIFACT_SCHEMA_VERSION,
+    sourceKind: ['clipboard', 'manual-edit', 'import'].includes(input.sourceKind) ? input.sourceKind : 'manual-edit',
+    captureMode: ['paste-event', 'manual-edit', 'import'].includes(input.captureMode) ? input.captureMode : 'manual-edit',
+    capturedAt: validDateText(input.capturedAt) ?? new Date().toISOString(),
+    primaryMimeType: 'text/markdown',
+    parts: [canonicalPart, ...originalParts],
+    files,
+  }
+}
+
+function normalizeTextPart(part, role = 'original') {
+  if (!part || typeof part !== 'object' || Array.isArray(part)) throw new Error('原始来源片段格式不正确')
+  const mimeType = limitedText(part.mimeType, 200)
+  if (!mimeType) throw new Error('原始来源片段缺少 MIME 类型')
+  const dataBase64 = `${part.dataBase64 ?? ''}`
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(dataBase64)) {
+    throw new Error(`原始来源片段编码不正确：${mimeType}`)
+  }
+  const bytes = Buffer.from(dataBase64, 'base64')
+  if (bytes.byteLength % 2) throw new Error(`原始来源片段长度不正确：${mimeType}`)
+  const digest = sha256(bytes)
+  if (part.sha256 && normalizedHash(part.sha256) !== digest) throw new Error(`原始来源片段完整性校验失败：${mimeType}`)
+  if (part.byteLength !== undefined && Number(part.byteLength) !== bytes.byteLength) {
+    throw new Error(`原始来源片段长度校验失败：${mimeType}`)
+  }
+  return {
+    mimeType,
+    role,
+    encoding: 'utf-16le-code-units',
+    dataBase64: bytes.toString('base64'),
+    byteLength: bytes.byteLength,
+    sha256: digest,
+  }
+}
+
+function textPart(mimeType, value, role) {
+  const bytes = Buffer.from(value, 'utf16le')
+  return {
+    mimeType,
+    role,
+    encoding: 'utf-16le-code-units',
+    dataBase64: bytes.toString('base64'),
+    byteLength: bytes.byteLength,
+    sha256: sha256(bytes),
+  }
+}
+
+function limitedText(value, length) {
+  return `${value ?? ''}`.trim().slice(0, length)
+}
+
+function limitedRawText(value, length) {
+  return `${value ?? ''}`.slice(0, length)
+}
+
+function normalizedHash(value) {
+  const hash = `${value ?? ''}`.trim().toLowerCase()
+  return /^[a-f0-9]{64}$/.test(hash) ? hash : ''
+}
+
+function validDateText(value) {
+  if (!value) return null
+  const date = new Date(value)
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null
+}
+
+function sqlDateText(value) {
+  const iso = validDateText(value)
+  return iso ? iso.slice(0, 23).replace('T', ' ') : null
+}
+
+function sha256(value) {
+  return createHash('sha256').update(value).digest('hex')
+}

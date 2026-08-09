@@ -1,5 +1,6 @@
 import { normalizeClientRequestId } from '../runtime/idempotency.mjs'
 import { BINARY_IMPORT_FILES } from '../runtime/import-binary.mjs'
+import { insertMaterialSourceArtifact, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
 
 export function createImportsRepository(ctx) {
   const {
@@ -784,7 +785,7 @@ export function createImportsRepository(ctx) {
           : ''
         params.push(...requestedClientIds)
         const [rows] = await conn.query(
-          `SELECT ${importItemSummarySelect()}, text_content,
+          `SELECT ${importItemSummarySelect()}, text_content, source_artifact_json,
              DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
              DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
            FROM import_items
@@ -875,7 +876,7 @@ export function createImportsRepository(ctx) {
                   stagingFilePath: asset.stagingFilePath,
                 })),
               }))
-              const text = `${item.textContent ?? item.textPreview ?? ''}`.trim()
+              const text = sourceArtifactPreferredCanonicalText(item.sourceArtifact, item.textContent ?? item.textPreview ?? '')
               if (!text && !imageDescriptors.length) {
                 await conn.execute(
                   "UPDATE import_items SET status = 'skipped', error_message = NULL WHERE id = ?",
@@ -957,7 +958,7 @@ export function createImportsRepository(ctx) {
                 async function* stagedImages() {
                   for (const asset of stagedAssets) yield stagedAssetToMaterialImage(asset)
                 }
-                const { writtenPaths: savedAssetPaths } = await insertMaterialAssetsFromImageIterable(
+                const { assets, writtenPaths: savedAssetPaths } = await insertMaterialAssetsFromImageIterable(
                   conn,
                   itemId,
                   stagedImages(),
@@ -965,6 +966,7 @@ export function createImportsRepository(ctx) {
                 )
                 itemWrittenPaths.push(...savedAssetPaths)
                 writtenPaths.push(...savedAssetPaths)
+                await insertMaterialSourceArtifact(conn, itemId, item.sourceArtifact, text, assets)
               }
               await conn.execute(
                 "UPDATE import_items SET status = 'saved', material_item_id = ?, target_group_id = ?, error_message = NULL WHERE id = ?",
@@ -1113,7 +1115,7 @@ export function createImportsRepository(ctx) {
             throw new Error('导入任务已经进入队列，不能覆盖导入明细')
           }
           const values = items.map((item, index) => {
-            const textContent = `${item.text ?? item.textPreview ?? ''}`.trim()
+            const textContent = `${item.text ?? item.textPreview ?? ''}`
             const textPreview = importTextPreview(item.textPreview || textContent)
             return [
               sessionId,
@@ -1126,6 +1128,7 @@ export function createImportsRepository(ctx) {
               textContent || null,
               JSON.stringify(normalizeTags(item.tags)),
               jsonText(item.sourceMeta),
+              jsonText(item.sourceArtifact),
               `${item.contentHash ?? ''}`.trim().slice(0, 64) || null,
               `${item.perceptualHash ?? ''}`.trim().slice(0, 80) || null,
               numberOrZero(item.imageWidth) || null,
@@ -1143,7 +1146,7 @@ export function createImportsRepository(ctx) {
             await conn.query(
               `INSERT INTO import_items
                 (session_id, client_item_id, target_group_id, status, item_type, title, text_preview, text_content, tags_json,
-                 source_meta_json, content_hash, perceptual_hash, image_width, image_height, original_size,
+                 source_meta_json, source_artifact_json, content_hash, perceptual_hash, image_width, image_height, original_size,
                  compressed_size, staging_file_path, material_item_id, error_message, retry_count, sort_order)
                VALUES ?
                ON DUPLICATE KEY UPDATE
@@ -1155,6 +1158,7 @@ export function createImportsRepository(ctx) {
                  text_content = VALUES(text_content),
                  tags_json = VALUES(tags_json),
                  source_meta_json = VALUES(source_meta_json),
+                 source_artifact_json = VALUES(source_artifact_json),
                  content_hash = VALUES(content_hash),
                  perceptual_hash = VALUES(perceptual_hash),
                  image_width = VALUES(image_width),

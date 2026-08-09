@@ -13,7 +13,6 @@ import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
 import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters, normalizeNestedMarkdownFences } from './markdownUtils'
-import { segmentMarkdownSource } from './markdownSegmentation'
 import { useDialogA11y } from './modules/dialogA11y'
 import { DialogPortal } from './ui/DialogPortal'
 import { NativeButton } from './ui/NativeButton'
@@ -164,40 +163,9 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }:
       return <pre>{children}</pre>
     },
   }), [markdownConfig.highlightCode, markdownConfig.maxHighlightChars, markdownConfig.renderMermaid, markdownConfig.showCodeHeader, markdownConfig.showLineNumbers])
-  const segments = useMemo(() => segmentMarkdownSource(markdownSource), [markdownSource])
-  const [renderProgress, setRenderProgress] = useState(() => ({ source: markdownSource, count: 1 }))
-  const visibleSegmentCount = renderProgress.source === markdownSource ? renderProgress.count : 1
-
-  useEffect(() => {
-    if (segments.length <= 1) return
-    let cancelled = false
-    let idleId: number | null = null
-    let timerId: number | null = null
-    let revealed = 1
-    const revealNext = () => {
-      if (cancelled) return
-      revealed = Math.min(segments.length, revealed + 1)
-      setRenderProgress({ source: markdownSource, count: revealed })
-      if (revealed < segments.length) schedule()
-    }
-    const schedule = () => {
-      if (cancelled) return
-      if (typeof window.requestIdleCallback === 'function') idleId = window.requestIdleCallback(revealNext, { timeout: 250 })
-      else timerId = window.setTimeout(revealNext, 16)
-    }
-    schedule()
-    return () => {
-      cancelled = true
-      if (idleId !== null) window.cancelIdleCallback(idleId)
-      if (timerId !== null) window.clearTimeout(timerId)
-    }
-  }, [markdownSource, segments.length])
-
   return (
-    <div className="display-markdown" aria-busy={visibleSegmentCount < segments.length || undefined}>
-      {segments.slice(0, visibleSegmentCount).map((segment, index) => (
-        <MarkdownSegment components={components} config={markdownConfig} key={`${index}-${segment.length}`} source={segment} />
-      ))}
+    <div className="display-markdown">
+      <MarkdownSegment components={components} config={markdownConfig} source={markdownSource} />
     </div>
   )
 }, (previous, next) => previous.source === next.source && JSON.stringify(previous.config) === JSON.stringify(next.config))
@@ -215,7 +183,7 @@ const MarkdownSegment = memo(function MarkdownSegment({
     <ReactMarkdown
       components={components}
       remarkPlugins={[
-        remarkGfm,
+        [remarkGfm, { singleTilde: false }],
         remarkBreaks,
         [remarkMath, { singleDollarTextMath: true }],
         [remarkNormalizeMermaidCodeBlocks, { enabled: config.renderMermaid }],

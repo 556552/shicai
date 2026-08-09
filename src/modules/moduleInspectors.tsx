@@ -649,9 +649,9 @@ export function DisplayConfigInspectorPanel({
           <NativeTextField
             type="number"
             min={1000}
-            max={2000000}
+            max={8388608}
             step={10000}
-            value={config.markdown?.maxRenderChars ?? 500000}
+            value={config.markdown?.maxRenderChars ?? 8388608}
             onChange={
               (event) =>
               onUpdateConfig(

@@ -6,6 +6,7 @@ import {
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
 import { invalidateMaterialCustomFieldIndex } from '../runtime/custom-field-index.mjs'
+import { insertMaterialSourceArtifact, loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
 import {
   mergeMaterialFieldSchemas,
   normalizeCustomFieldValues,
@@ -417,6 +418,12 @@ export function createMaterialsRepository(ctx) {
               [targetId, ...removedAssets.map((asset) => Number(asset.id))],
             )
           }
+          const [restoredAssets] = await conn.execute(
+            `SELECT file_name, mime_type, file_size, content_hash, sort_order
+             FROM material_assets WHERE item_id = ? ORDER BY sort_order ASC, id ASC`,
+            [targetId],
+          )
+          await insertMaterialSourceArtifact(conn, targetId, null, value, restoredAssets)
           await syncItemTags(conn, 'material', targetId, tags)
           const after = await loadMaterialSnapshots(conn, [targetId])
           await writeDataVersion(conn, 'material_item', targetId, 'restore_material_version', before[0] ?? null, after[0] ?? null, null, actor, {
@@ -819,6 +826,34 @@ export function createMaterialsRepository(ctx) {
                   Number(asset.thumbnail_size ?? 0),
                   Number(asset.sort_order ?? 0),
                 ])],
+              )
+            }
+            const [sourceArtifacts] = await conn.execute(
+              `SELECT revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
+                      byte_length, captured_at, artifact_json, created_at
+               FROM material_source_artifacts
+               WHERE item_id = ?
+               ORDER BY revision ASC, id ASC`,
+              [item.id],
+            )
+            for (const artifact of sourceArtifacts) {
+              await conn.execute(
+                `INSERT INTO material_source_artifacts
+                  (item_id, revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
+                   byte_length, captured_at, artifact_json, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                  newItemId,
+                  artifact.revision,
+                  artifact.schema_version,
+                  artifact.source_kind,
+                  artifact.primary_mime_type,
+                  artifact.manifest_sha256,
+                  artifact.byte_length,
+                  artifact.captured_at,
+                  artifact.artifact_json,
+                  artifact.created_at,
+                ],
               )
             }
           }
@@ -1233,8 +1268,8 @@ export function createMaterialsRepository(ctx) {
         const normalized = []
         let skipped = 0
         for (const entry of entries) {
-          const value = `${entry?.value ?? ''}`.trim()
-          if (!value) continue
+          const value = `${entry?.value ?? ''}`
+          if (!value.trim()) continue
           if (payload.autoDeduplicate !== false && seen.has(value)) {
             skipped += 1
             continue
@@ -1273,6 +1308,9 @@ export function createMaterialsRepository(ctx) {
           const insertedIds = firstId
             ? Array.from({ length: Number(result.affectedRows ?? normalized.length) }, (_entry, index) => firstId + index)
             : []
+          for (const [index, itemId] of insertedIds.entries()) {
+            await insertMaterialSourceArtifact(conn, itemId, null, normalized[index]?.value ?? '')
+          }
           await syncMaterialGroupTags(conn, groupId)
           await writeOperationJournal(conn, {
             action: 'add_items_with_fields',
@@ -1332,7 +1370,7 @@ export function createMaterialsRepository(ctx) {
           const duplicateTitles = []
 
           for (const [requestIndex, entry] of entries.entries()) {
-            const text = `${entry?.text ?? ''}`.trim()
+            const text = sourceArtifactPreferredCanonicalText(entry?.sourceArtifact, entry?.text ?? '')
             const images = Array.isArray(entry?.images) ? entry.images.map(decodeImageUpload) : []
             if (!text && !images.length) continue
             if (images.length > MAX_IMAGES_PER_MATERIAL) {
@@ -1354,7 +1392,7 @@ export function createMaterialsRepository(ctx) {
               continue
             }
             seen.add(contentHash)
-            normalizedEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, sourceMeta, customFields, images })
+            normalizedEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, sourceMeta, sourceArtifact: entry?.sourceArtifact, customFields, images })
           }
 
           const requestHash = requestId
@@ -1429,6 +1467,7 @@ export function createMaterialsRepository(ctx) {
                 [assets.map(materialAssetInsertValues)],
               )
             }
+            await insertMaterialSourceArtifact(conn, itemId, entry.sourceArtifact, entry.value, assets)
           }
           await writeOperationJournal(conn, {
             action: 'add_complex_items',
@@ -1472,13 +1511,17 @@ export function createMaterialsRepository(ctx) {
           [id],
         )
         const assets = rows.map((row) => mediaAssetFromRow(row, 'material'))
-        return { item, assets }
+        const sourceArtifact = await loadLatestMaterialSourceArtifact(conn, id)
+        if (sourceArtifact?.integrityVerified && item.itemType !== 'image' && item.itemType !== 'gallery') {
+          item.value = sourceArtifactCanonicalText(sourceArtifact)
+        }
+        return { item, assets, sourceArtifact }
       })
     },
 
     async update_complex_item(payload, req) {
       const id = Number(payload.id)
-      const text = `${payload.text ?? ''}`.trim()
+      const text = sourceArtifactPreferredCanonicalText(payload.sourceArtifact, payload.text ?? '')
       const enabled = payload.enabled ? 1 : 0
       const weight = normalizedWeight(payload.weight ?? 1)
       const keepAssetIds = [...new Set((payload.keepAssetIds ?? []).map(Number).filter((value) => value > 0))]
@@ -1582,6 +1625,14 @@ export function createMaterialsRepository(ctx) {
              WHERE id = ? AND deleted_at IS NULL`,
             [itemType, title, value, JSON.stringify(nextTags), enabled, weight, contentHash, JSON.stringify(customFields), id],
           )
+          const [currentAssets] = await conn.execute(
+            `SELECT file_name, mime_type, file_size, content_hash, sort_order
+             FROM material_assets
+             WHERE item_id = ?
+             ORDER BY sort_order ASC, id ASC`,
+            [id],
+          )
+          await insertMaterialSourceArtifact(conn, id, payload.sourceArtifact, value, currentAssets)
           await syncItemTags(conn, 'material', id, nextTags)
           const after = await loadMaterialSnapshots(conn, [id])
           await writeDataVersion(conn, 'material_item', id, 'update_complex_item', before[0] ?? null, after[0] ?? null, null, actor, {
@@ -1684,7 +1735,8 @@ export function createMaterialsRepository(ctx) {
 
     async update_item(payload, req) {
       const id = Number(payload.id)
-      const value = nonEmptyName(payload.value, '素材内容')
+      const value = sourceArtifactPreferredCanonicalText(payload.sourceArtifact, payload.value ?? '')
+      if (!value.trim()) throw new Error('素材内容不能为空')
       const enabled = payload.enabled ? 1 : 0
       const weight = normalizedWeight(payload.weight ?? 1)
       const revision = expectedRevision(payload.expectedRevision)
@@ -1728,6 +1780,7 @@ export function createMaterialsRepository(ctx) {
             throw revisionConflict('素材', currentRows[0].revision)
           }
           await syncItemTags(conn, 'material', id, nextTags)
+          await insertMaterialSourceArtifact(conn, id, payload.sourceArtifact, value)
           const after = await loadMaterialSnapshots(conn, [id])
           await writeDataVersion(conn, 'material_item', id, 'update_item', before[0] ?? null, after[0] ?? null, null, actor, {
             sourceDevice: sourceDeviceLabel(req, payload),

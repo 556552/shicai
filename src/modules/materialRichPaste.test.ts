@@ -168,4 +168,41 @@ describe('material rich paste', () => {
     expect(paste.prevented()).toBe(true)
     expect(paste.stopped()).toBe(true)
   })
+
+  it('keeps a plain multi-paragraph response as one complex material', async () => {
+    const target = textarea('')
+    const paste = pasteEvent(target, { text: '第一段。\n\n第二段。  \n' })
+    const onRichText = vi.fn()
+
+    await pasteBulkMaterial(paste.event, {
+      currentValue: '',
+      onImages: vi.fn(),
+      onRichText,
+      onSwitchToComplex: vi.fn(),
+      onNotice: vi.fn(),
+      onFocusComplex: vi.fn(),
+    })
+
+    expect(onRichText).toHaveBeenCalledWith('第一段。\n\n第二段。  \n')
+    expect(paste.prevented()).toBe(true)
+  })
+
+  it('keeps copied plain code as one complex material even without fences', async () => {
+    const source = 'function trap(height) {\n  return height.reduce((sum, value) => sum + value, 0)\n}'
+    const target = textarea('')
+    const paste = pasteEvent(target, { text: source })
+    const onRichText = vi.fn()
+
+    await pasteBulkMaterial(paste.event, {
+      currentValue: '',
+      onImages: vi.fn(),
+      onRichText,
+      onSwitchToComplex: vi.fn(),
+      onNotice: vi.fn(),
+      onFocusComplex: vi.fn(),
+    })
+
+    expect(onRichText).toHaveBeenCalledWith(source)
+    expect(paste.prevented()).toBe(true)
+  })
 })

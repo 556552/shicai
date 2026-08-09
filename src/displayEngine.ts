@@ -2,8 +2,8 @@ import type { MaterialItemType } from './resultTypes'
 import { hasMathSignal, hasMermaidSignal, readableMarkdownTitle } from './markdownUtils'
 
 export const DISPLAY_ALGORITHM_VERSION = 'display-v2.4'
-export const DISPLAY_CONFIG_VERSION = 5
-export const DEFAULT_MARKDOWN_RENDER_CHARS = 500000
+export const DISPLAY_CONFIG_VERSION = 6
+export const DEFAULT_MARKDOWN_RENDER_CHARS = 8 * 1024 * 1024
 export const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS = 20000
 const DISPLAY_REGEX_MAX_PATTERN_CHARS = 240
 const DISPLAY_REGEX_MAX_INPUT_CHARS = 12000
@@ -379,7 +379,7 @@ function buildDisplayItemInternal(input: DisplayInput): DisplayItem {
     return buildMissingItem(source)
   }
 
-  const rawText = normalizeLineBreaks(source.text)
+  const rawText = safeText(source.text)
   const title = normalizeInline(source.title)
   const config = normalizeDisplayConfig(source.config)
   const metrics = analyzeText(rawText)
@@ -433,7 +433,7 @@ function buildDisplayItemInternal(input: DisplayInput): DisplayItem {
 
 export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
   const source = input && typeof input === 'object' ? input : {} as DisplayInput
-  const rawText = normalizeLineBreaks(safeRecordValue(source, 'text')).trim()
+  const rawText = safeText(safeRecordValue(source, 'text'))
   const title = normalizeInline(safeRecordValue(source, 'title')) || clampText(firstMeaningfulLine(rawText) || '正在排版', 80)
   const quality: DisplayQuality = {
     score: 70,
@@ -460,7 +460,7 @@ export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
     subtitle: '异步排版中',
     summary: clampText(firstMeaningfulLine(rawText), 140),
     fields: [],
-    body: '',
+    body: rawText,
     rawText,
     duplicateBody: false,
     complexity: 1,
@@ -494,12 +494,12 @@ function buildFallbackDisplayItem(input: unknown): DisplayItem {
   const index = normalizeCount(safeRecordValue(input, 'index'), 0)
   if (safeRecordValue(input, 'missing')) return buildMissingItem({ id, index, missing: true })
 
-  const rawText = normalizeLineBreaks(safeRecordValue(input, 'text'))
+  const rawText = safeText(safeRecordValue(input, 'text'))
   const title = clampText(
     normalizeInline(safeRecordValue(input, 'title')) || firstMeaningfulLine(rawText) || '未命名素材',
     120,
   )
-  const body = rawText.trim()
+  const body = rawText
   const lineCount = countMeaningfulTextLines(body)
   const overflowRisk = body.length > 420
   const quality: DisplayQuality = {
@@ -763,6 +763,7 @@ export function shouldRenderMarkdownDisplay(
   if (markdown.renderMermaid && hasMermaidSignal(normalized)) return true
   if (hasMathSignal(normalized)) return true
   if (!markdown.autoDetect) return false
+  if (kind === 'plain' || kind === 'longText' || kind === 'mixed') return true
   return hasMarkdownSignal(normalized) || (kind === 'code' && hasFencedCodeBlock(normalized))
 }
 
@@ -776,9 +777,7 @@ export function displayCopyText(item: DisplayItem, config?: MaterialGroupDisplay
     kind: item.kind,
   })
   if (templated) return templated
-  if (item.fields.length) {
-    return item.fields.map((field) => `${field.label}: ${field.value}`).join('\n')
-  }
+  // 派生字段只服务于排版；默认复制始终返回原文，避免结构识别改变用户保存的内容。
   return visibleRawText(item)
 }
 
@@ -985,8 +984,8 @@ export function normalizeMarkdownConfig(value: unknown, migrateLegacyDefault = f
     ? value as Partial<DisplayMarkdownConfig>
     : {}
   const configuredRenderChars = Math.floor(safeNumber(source.maxRenderChars) ?? DEFAULT_MARKDOWN_RENDER_CHARS)
-  // v4 的 30000 是系统旧默认值，升级时自动放宽，避免历史素材库继续截断长篇富文本。
-  const maxRenderChars = migrateLegacyDefault && configuredRenderChars === 30000
+  // v4/v5 的历史默认值随配置升级自动放宽，用户显式设置的其他上限保持不变。
+  const maxRenderChars = migrateLegacyDefault && (configuredRenderChars === 30000 || configuredRenderChars === 500000)
     ? DEFAULT_MARKDOWN_RENDER_CHARS
     : configuredRenderChars
   const maxHighlightChars = Math.floor(safeNumber(source.maxHighlightChars) ?? DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS)
@@ -994,9 +993,9 @@ export function normalizeMarkdownConfig(value: unknown, migrateLegacyDefault = f
     enabled: source.enabled !== false,
     autoDetect: source.autoDetect !== false,
     renderMermaid: source.renderMermaid !== false,
-    maxRenderChars: Math.max(1000, Math.min(2000000, maxRenderChars)),
+    maxRenderChars: Math.max(1000, Math.min(DEFAULT_MARKDOWN_RENDER_CHARS, maxRenderChars)),
     highlightCode: source.highlightCode !== false,
-    showLineNumbers: source.showLineNumbers !== false,
+    showLineNumbers: source.showLineNumbers === true,
     showCodeHeader: source.showCodeHeader !== false,
     maxHighlightChars: Math.max(500, Math.min(100000, maxHighlightChars)),
   }
@@ -1210,22 +1209,11 @@ function displayTitle(
 }
 
 function displayBody(text: string, title: string, kind: DisplayKind, duplicateBody: boolean) {
-  const normalized = normalizeLineBreaks(text).trim()
-  if (kind === 'structured') return ''
-  if (!normalized) return ''
-  if (kind === 'table' || kind === 'code') return normalized
-
-  const firstLineEnd = normalized.indexOf('\n')
-  // 图文正文只去掉与卡片标题重复的首行，后续 Markdown 与说明文字必须完整保留。
-  if (duplicateBody && (kind === 'longText' || kind === 'mixed')) {
-    return firstLineEnd >= 0 ? normalized.slice(firstLineEnd + 1).trim() : ''
-  }
-  if (duplicateBody) return ''
-  const firstLine = firstLineEnd >= 0 ? normalized.slice(0, firstLineEnd) : normalized
-  if (isMatchingDisplayTitle(firstLine, title)) {
-    return firstLineEnd >= 0 ? normalized.slice(firstLineEnd + 1).trim() : ''
-  }
-  return normalized
+  void title
+  void kind
+  void duplicateBody
+  // 标题、字段和摘要都是展示派生值，正文必须保留完整原始文本。
+  return text
 }
 
 function displaySummary(

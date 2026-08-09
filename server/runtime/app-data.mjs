@@ -13,8 +13,8 @@ import { publicDocumentImportPolicy } from './import-policy.mjs'
 import { normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
 import { invalidationResponseRequested } from './command-response-mode.mjs'
 
-const DISPLAY_CONFIG_VERSION = 5
-const DEFAULT_MARKDOWN_RENDER_CHARS = 500000
+const DISPLAY_CONFIG_VERSION = 6
+const DEFAULT_MARKDOWN_RENDER_CHARS = 8 * 1024 * 1024
 const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS = 20000
 const DISPLAY_FEEDBACK_WINDOW_DAYS = 7
 const DISPLAY_LOW_QUALITY_SCORE = 75
@@ -51,7 +51,7 @@ const DEFAULT_GROUP_DISPLAY_CONFIG = {
     renderMermaid: true,
     maxRenderChars: DEFAULT_MARKDOWN_RENDER_CHARS,
     highlightCode: true,
-    showLineNumbers: true,
+    showLineNumbers: false,
     showCodeHeader: true,
     maxHighlightChars: DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS,
   },
@@ -159,8 +159,8 @@ function normalizeReaderConfig(value) {
 function normalizeMarkdownConfig(value, migrateLegacyDefault = false) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   const configuredRenderChars = Math.floor(safeNumber(source.maxRenderChars) ?? DEFAULT_MARKDOWN_RENDER_CHARS)
-  // v4 的旧默认值随显示配置升级，用户显式设置的其他上限保持不变。
-  const maxRenderChars = migrateLegacyDefault && configuredRenderChars === 30000
+  // v4/v5 的历史默认值随显示配置升级，用户显式设置的其他上限保持不变。
+  const maxRenderChars = migrateLegacyDefault && (configuredRenderChars === 30000 || configuredRenderChars === 500000)
     ? DEFAULT_MARKDOWN_RENDER_CHARS
     : configuredRenderChars
   const maxHighlightChars = Math.floor(safeNumber(source.maxHighlightChars) ?? DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS)
@@ -168,9 +168,9 @@ function normalizeMarkdownConfig(value, migrateLegacyDefault = false) {
     enabled: source.enabled !== false,
     autoDetect: source.autoDetect !== false,
     renderMermaid: source.renderMermaid !== false,
-    maxRenderChars: Math.max(1000, Math.min(2000000, maxRenderChars)),
+    maxRenderChars: Math.max(1000, Math.min(DEFAULT_MARKDOWN_RENDER_CHARS, maxRenderChars)),
     highlightCode: source.highlightCode !== false,
-    showLineNumbers: source.showLineNumbers !== false,
+    showLineNumbers: source.showLineNumbers === true,
     showCodeHeader: source.showCodeHeader !== false,
     maxHighlightChars: Math.max(500, Math.min(100000, maxHighlightChars)),
   }

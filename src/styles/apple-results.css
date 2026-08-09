@@ -524,7 +524,7 @@
 
 .media-result-grid.mode-document,
 .text-result-preview.mode-document .text-result-list {
-  --result-document-max-width: 760px;
+  --result-document-max-width: 640px;
   display: block;
   padding: 22px clamp(16px, 4vw, 34px) 48px;
 }
@@ -668,55 +668,56 @@
 .display-markdown {
   max-height: 520px;
   overflow: auto;
-  display: grid;
-  gap: 10px;
+  display: block;
   color: var(--apple-text);
-  font-size: var(--apple-type-body);
-  line-height: var(--apple-leading-reading);
-  overflow-wrap: anywhere;
+  font-size: 16px;
+  line-height: 1.625;
+  overflow-wrap: break-word;
 }
 
 .mode-document .display-markdown {
   max-height: none;
   overflow: visible;
   display: block;
-  font-size: 15px;
-  line-height: 1.62;
+  font-size: 16px;
+  line-height: 1.625;
   overflow-wrap: break-word;
 }
 
-.mode-document .display-markdown > * + * {
-  margin-top: 13px;
+.mode-document .display-markdown > * + *,
+.display-markdown > * + * {
+  margin-top: 1em;
 }
 
 .mode-document .display-markdown h1,
 .mode-document .display-markdown h2,
 .mode-document .display-markdown h3,
 .mode-document .display-markdown h4 {
-  margin-top: 22px;
-  line-height: 1.36;
-  letter-spacing: -0.01em;
+  margin-top: 1.5em;
+  line-height: 1.333;
+  letter-spacing: -0.012em;
+  font-weight: 600;
 }
 
-.mode-document .display-markdown h1 { font-size: 1.42em; }
-.mode-document .display-markdown h2 { font-size: 1.24em; }
-.mode-document .display-markdown h3 { font-size: 1.1em; }
+.mode-document .display-markdown h1 { font-size: 1.5em; }
+.mode-document .display-markdown h2 { font-size: 1.25em; }
+.mode-document .display-markdown h3 { font-size: 1.125em; }
 .mode-document .display-markdown h4 { font-size: 1em; }
 
 .mode-document .display-markdown p,
 .mode-document .display-markdown ul,
 .mode-document .display-markdown ol,
 .mode-document .display-markdown blockquote {
-  margin-top: 13px;
+  margin-top: 1em;
 }
 
 .mode-document .display-markdown ul,
 .mode-document .display-markdown ol {
-  padding-left: 23px;
+  padding-left: 1.625em;
 }
 
 .mode-document .display-markdown li + li {
-  margin-top: 6px;
+  margin-top: 0.25em;
 }
 
 .mode-document .display-markdown > :first-child {
@@ -732,9 +733,15 @@
 .display-markdown h3,
 .display-markdown h4 {
   color: var(--apple-text);
-  font-size: 16px;
-  line-height: 1.35;
+  line-height: 1.333;
+  letter-spacing: -0.012em;
+  font-weight: 600;
 }
+
+.display-markdown h1 { font-size: 1.5em; }
+.display-markdown h2 { font-size: 1.25em; }
+.display-markdown h3 { font-size: 1.125em; }
+.display-markdown h4 { font-size: 1em; }
 
 .display-markdown p,
 .display-markdown ul,
@@ -745,14 +752,12 @@
 
 .display-markdown ul,
 .display-markdown ol {
-  padding-left: 20px;
+  padding-left: 1.625em;
 }
 
 .display-markdown blockquote {
-  padding: 8px 10px;
-  border-left: 3px solid var(--apple-accent);
-  border-radius: var(--apple-radius-control);
-  background: var(--apple-control);
+  padding: 0 0 0 1em;
+  border-left: 2px solid var(--apple-separator-strong);
   color: var(--apple-text-secondary);
 }
 
@@ -789,7 +794,7 @@
   margin: 0;
   overflow: hidden;
   border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-control);
+  border-radius: 10px;
   background: var(--apple-bg-elevated);
 }
 
@@ -799,12 +804,12 @@
 }
 
 .display-code-header {
-  min-height: 34px;
+  min-height: 36px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 0 8px 0 10px;
+  padding: 0 8px 0 14px;
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
 }
@@ -813,7 +818,7 @@
   min-width: 0;
   color: var(--apple-text-secondary);
   font-family: var(--apple-mono);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -896,14 +901,14 @@
   max-height: none;
   margin: 0;
   overflow: visible;
-  padding: 10px 12px;
+  padding: 14px 16px;
   border: 0;
   border-radius: 0;
   background: transparent !important;
   color: var(--apple-text);
   font-family: var(--apple-mono);
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: 13.5px;
+  line-height: 1.5;
   white-space: pre;
 }
 
@@ -927,7 +932,7 @@
 
 .display-markdown th,
 .display-markdown td {
-  padding: 7px 9px;
+  padding: 8px 12px;
   border: 1px solid var(--apple-separator);
   text-align: left;
   vertical-align: top;
@@ -941,6 +946,15 @@
 
 .display-markdown a {
   color: var(--apple-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.material-detail-preview-stack .display-markdown {
+  width: min(100%, 640px);
+  max-height: none;
+  margin-inline: auto;
+  overflow: visible;
 }
 
 .result-display-mode.native-select-field label {

@@ -124,6 +124,7 @@ import { clipboardImageFiles, pasteBulkMaterial, pasteRichTextAtSelection } from
 import { performSensoryFeedback } from './modules/sensoryFeedback'
 import { DISPLAY_PRESETS, displayCopyText, displayModeLabel, normalizeDisplayConfig, type DisplayItem, type MaterialGroupDisplayConfig, type ResultDisplayMode } from './displayEngine'
 import { type ImageViewerState, type PreviewImage, type ResultDensity, type ResultPayloadMeta, resultDensityLabel } from './resultTypes'
+import { mergeSourceArtifacts, withCanonicalSourceText } from './sourceArtifact'
 import {
   buildAppCommandPaletteItems,
   COMPACT_RESULT_PAGE_SIZE,
@@ -541,10 +542,9 @@ function App() {
     setMaterialInputMode,
     bulkInput,
     setBulkInput,
-    complexTitle,
-    setComplexTitle,
-    complexText,
-    setComplexText,
+    complexTitle, setComplexTitle,
+    complexText, setComplexText,
+    complexSourceArtifact, setComplexSourceArtifact,
     smartSeparatorSettings,
     setSmartSeparatorSettings,
     complexSeparator,
@@ -1150,6 +1150,7 @@ function App() {
     complexDraftGroupRef.current = selectedGroupId
     setComplexTitle('')
     setComplexText('')
+    setComplexSourceArtifact(null)
     setComplexImages([])
     setComplexDrafts([])
     setExpandedComplexDraftIds(new Set())
@@ -1160,7 +1161,7 @@ function App() {
     setCustomFieldSortKey('')
     setCustomFieldGroupBy('')
     setCustomFieldsDialogOpen(false)
-  }, [selectedGroupId, setComplexEditorItem, setComplexDrafts, setComplexImages, setComplexText, setComplexTitle, setExpandedComplexDraftIds, setIsDraggingImages])
+  }, [selectedGroupId, setComplexEditorItem, setComplexDrafts, setComplexImages, setComplexSourceArtifact, setComplexText, setComplexTitle, setExpandedComplexDraftIds, setIsDraggingImages])
   const closeMaterialLibraryDialog = useCallback(() => {
     if (busy) return
     setMaterialLibraryDialogOpen(false)
@@ -1171,11 +1172,12 @@ function App() {
     setMaterialInputMode('lines')
     setComplexTitle('')
     setComplexText('')
+    setComplexSourceArtifact(null)
     setComplexImages([])
     setComplexDrafts([])
     setExpandedComplexDraftIds(new Set())
     setIsDraggingImages(false)
-  }, [busy, setBatchTagValue, setComplexDrafts, setComplexImages, setComplexText, setComplexTitle, setExpandedComplexDraftIds, setIsDraggingImages, setMaterialInputMode, setMoveTargetGroupId, setSelectedItemIds])
+  }, [busy, setBatchTagValue, setComplexDrafts, setComplexImages, setComplexSourceArtifact, setComplexText, setComplexTitle, setExpandedComplexDraftIds, setIsDraggingImages, setMaterialInputMode, setMoveTargetGroupId, setSelectedItemIds])
   const closeTopDialog = useCallback((root: HTMLElement) => {
     if (root.classList.contains('sync-conflict-overlay')) {
       setConflictCenterOpen(false)
@@ -3502,20 +3504,24 @@ function App() {
     setNotice(`已粘贴 ${files.length} 张图片`)
   }
   async function handleBulkMaterialPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    let mergedText = ''
     await pasteBulkMaterial(event, {
       currentValue: bulkTextareaRef.current?.value ?? bulkInput,
       onImages: addComplexImages,
       onRichText: (pasted) => {
+        const current = complexTextAreaRef.current?.value ?? complexText
+        mergedText = current ? `${current}\n\n${pasted}` : pasted
         setBulkInput('')
-        setComplexText((current) => [current.trim(), pasted].filter(Boolean).join('\n\n'))
+        setComplexText(mergedText)
       },
+      onSourceArtifact: (artifact) => setComplexSourceArtifact((current) => mergeSourceArtifacts(current, withCanonicalSourceText(artifact, mergedText) ?? artifact)),
       onSwitchToComplex: () => setMaterialInputMode('complex'),
       onNotice: setNotice,
       onFocusComplex: () => window.requestAnimationFrame(() => focusAfterStateUpdate(complexTextAreaRef.current)),
     })
   }
   function handleComplexTextPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    void pasteRichTextAtSelection(event, { currentValue: complexTextAreaRef.current?.value ?? complexText, imagePrefix: 'pasted-image', targetRef: complexTextAreaRef, update: setComplexText, onImages: addComplexImages, onNotice: setNotice })
+    void pasteRichTextAtSelection(event, { currentValue: complexTextAreaRef.current?.value ?? complexText, imagePrefix: 'pasted-image', targetRef: complexTextAreaRef, update: setComplexText, onImages: addComplexImages, onNotice: setNotice, onSourceArtifact: (artifact) => setComplexSourceArtifact((current) => mergeSourceArtifacts(current, artifact)) })
   }
   function closeComplexMaterialEditor() {
     setComplexEditorItem(null)
@@ -3555,17 +3561,16 @@ function App() {
     materialDetailTriggerRef.current = trigger
     resetMaterialDetailVersionState()
     const cacheKey = materialDetailCacheKey(item)
-    const cached = item.assetCount > 0 ? materialDetailCacheRef.current.get(cacheKey) : null
+    const cached = materialDetailCacheRef.current.get(cacheKey)
     if (cached) {
       setMaterialDetailViewer({ ...cached, loading: false, errorMessage: undefined })
       setMaterialDetailExpandedKeys(new Set())
       return
     }
 
-    const loading = item.assetCount > 0
-    setMaterialDetailViewer({ item, assets: [], loading, errorMessage: undefined })
+    // 纯文本详情同样需要服务端返回不可变来源快照，不能只在存在附件时加载详情。
+    setMaterialDetailViewer({ item, assets: [], loading: true, errorMessage: undefined })
     setMaterialDetailExpandedKeys(new Set())
-    if (!loading) return
 
     try {
       const detail = await materialBackend.getMaterialDetail(item.id)
@@ -3794,8 +3799,8 @@ function App() {
     })
   }
   function addCurrentComplexDraft() {
-    const text = (complexTextAreaRef.current?.value ?? complexText).trim()
-    if (!text && !complexImages.length) {
+    const text = complexTextAreaRef.current?.value ?? complexText
+    if (!text.trim() && !complexImages.length) {
       setNotice('请输入文本或选择图片')
       focusAfterStateUpdate(complexTextAreaRef.current)
       return
@@ -3812,10 +3817,12 @@ function App() {
         title: complexTitle.trim(),
         text,
         images: complexImages,
+        sourceArtifact: withCanonicalSourceText(complexSourceArtifact, text, complexImages),
       },
     ])
     setComplexTitle('')
     setComplexText('')
+    setComplexSourceArtifact(null)
     setComplexImages([])
     setNotice('已加入待保存列表')
     focusAfterStateUpdate(complexTextAreaRef.current)
@@ -3898,6 +3905,7 @@ function App() {
     ])
     setComplexTitle('')
     setComplexText('')
+    setComplexSourceArtifact(null)
     setNotice(`已加入 ${blocks.length} 条文本块`)
     focusAfterStateUpdate(complexTextAreaRef.current)
   }
@@ -3990,6 +3998,7 @@ function App() {
       originalSize: draft.images.reduce((sum, file) => sum + file.size, 0),
       compressedSize: draft.images.reduce((sum, file) => sum + file.size, 0),
       sortOrder: index,
+      sourceArtifact: draft.sourceArtifact,
     }))
     await importBackend.upsertImportItems(session.id, await enrichImportItemsWithWorker(drafts, items))
     currentImportSessionRef.current = session
@@ -4160,6 +4169,7 @@ function App() {
     if (saveResult.ok) {
       setComplexTitle('')
       setComplexText('')
+      setComplexSourceArtifact(null)
       setComplexImages([])
     }
     focusAfterStateUpdate(complexTextAreaRef.current)

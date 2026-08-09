@@ -1,7 +1,7 @@
 const CODE_THEME_QUERY = '(prefers-color-scheme: dark)'
 
 export function normalizeCodeSource(value: string) {
-  return value.replace(/\r\n|\r/g, '\n')
+  return value
 }
 
 export function normalizeCodeLanguage(value: string) {
