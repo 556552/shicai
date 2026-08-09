@@ -30,7 +30,6 @@ import {
   mediaAssetFromRow,
   removeMaterialFiles,
   removeUnreferencedMaterialFiles,
-  resolveMaterialAssetPath,
   saveBackgroundAsset,
   saveMaterialAsset,
   sha256,
@@ -122,8 +121,11 @@ import { MAX_RANDOM_WEIGHT, normalizedWeight, remapRuleSnapshotGroupIds } from '
 import {
   backupAssetArchivePath,
   createBackupZip as createBackupZipArchive,
+  createBackupZipFile as createBackupZipFileArchive,
   restoreBackupZip as restoreBackupZipArchive,
+  restoreBackupZipFile as restoreBackupZipFileArchive,
 } from './backup-zip.mjs'
+import { addBackupZipEntry, createBackupFileReader } from './backup-stream.mjs'
 import {
   createDiagnosticBundle,
   loadDataDiagnostics,
@@ -829,10 +831,14 @@ async function createBackupZip(conn, options = {}) {
   return createBackupZipArchive(conn, { createBackupData, ...options })
 }
 
+async function createBackupZipFile(conn, filePath, options = {}) { return createBackupZipFileArchive(conn, filePath, { createBackupData, ...options }) }
+
 // ZIP 恢复只负责解析归档，实际数据落库继续走 restoreBackupData。
 async function restoreBackupZip(conn, buffer) {
   return restoreBackupZipArchive(conn, buffer, { restoreBackupData })
 }
+
+async function restoreBackupZipFile(conn, filePath) { return restoreBackupZipFileArchive(conn, filePath, { restoreBackupData }) }
 
 async function createBackupData(conn, options = {}) {
   await conn.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
@@ -1127,26 +1133,12 @@ async function collectBackupData(conn, options = {}) {
     readingAnnotationsByItemId.set(itemId, current)
   }
   const warnings = []
-  const fileCache = new Map()
   let assetBytes = 0
-
-  const readBackupFile = async (filePath, label) => {
-    if (!fileCache.has(filePath)) {
-      fileCache.set(
-        filePath,
-        readFile(resolveMaterialAssetPath(filePath))
-          .then((content) => {
-            assetBytes += content.length
-            return content
-          })
-          .catch(() => {
-            warnings.push(`图片文件缺失：${label}`)
-            return null
-          }),
-      )
-    }
-    return fileCache.get(filePath)
-  }
+  const readBackupFile = createBackupFileReader({
+    assetMode,
+    warnings,
+    onBytes: (bytes) => { assetBytes += bytes },
+  })
 
   const backupAsset = async (asset) => {
     if (assetMode === 'omit') return null
@@ -1169,14 +1161,14 @@ async function collectBackupData(conn, options = {}) {
     }
     if (assetMode === 'path') {
       const assetPath = backupAssetArchivePath({ ...asset, content_hash: contentHash }, content)
-      zipFiles?.set(assetPath, content)
+      await addBackupZipEntry(zipFiles, assetPath, content)
       if (!thumbnailContent) return { ...baseAsset, assetPath }
       const thumbnailContentHash = sha256(thumbnailContent)
       const thumbnailAssetPath = backupAssetArchivePath({
         content_hash: thumbnailContentHash,
         mime_type: asset.thumbnail_mime_type,
       }, thumbnailContent)
-      zipFiles?.set(thumbnailAssetPath, thumbnailContent)
+      await addBackupZipEntry(zipFiles, thumbnailAssetPath, thumbnailContent)
       return { ...baseAsset, assetPath, thumbnailAssetPath }
     }
     return {
@@ -2508,6 +2500,7 @@ export function createServerCommandContext() {
   clearRandomStatsRows,
   createBackupData,
   createBackupZip,
+  createBackupZipFile,
   createDiagnosticBundle,
   createHistoryMediaSnapshot,
   createMemoryPlanForHistory,
@@ -2614,7 +2607,7 @@ export function createServerCommandContext() {
   revokeAccessSessions,
   signedFeedbackWatchSession,
   saveAccessMode,
-  restoreBackupData, restoreBackupZip,
+  restoreBackupData, restoreBackupZip, restoreBackupZipFile,
   restoreRecycleEntry,
   runMediaConsistencyCheck,
   saveBackgroundAsset,
@@ -2666,6 +2659,7 @@ export {
   appResources,
   cleanupExpiredImportStaging,
   createBackupZip,
+  createBackupZipFile,
   distDir,
   errorMessage,
   logAccess,
@@ -2684,6 +2678,7 @@ export {
   responseCorsOrigin,
   sourceDeviceLabel,
   restoreBackupZip, runImportQueueOnce,
+  restoreBackupZipFile,
   setAccessCookie,
   verifyAccessToken,
   withConfiguredConn,

@@ -4,7 +4,7 @@ import { errorMessage } from '../utils/errors.mjs'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { safeNumber } from '../utils/numbers.mjs'
 import { withConfiguredConn } from './schema.mjs'
-import { MAX_APP_QUOTE_ITEMS } from './config.mjs'
+import { APP_INITIAL_LOAD_CONCURRENCY, MAX_APP_QUOTE_ITEMS } from './config.mjs'
 import { DEFAULT_MATERIAL_PAGE_SIZE, loadMaterialPage, resolveActiveGroupId } from './material-helpers.mjs'
 import { DEFAULT_HISTORY_PAGE_SIZE, loadHistoryPage } from './history-helpers.mjs'
 import { loadTagStats } from './tags.mjs'
@@ -634,8 +634,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
       activeGroupId: await resolveActiveGroupId(conn, requestedGroupId, loadedSettings),
     }
   })
-  // 中文注释：这些聚合块彼此独立；MySQL 使用池内并行连接消除网络 RTT 串行放大，
-  // SQLite 的单连接池会保持原有串行语义，不改变桌面事务行为。
+  // 中文注释：聚合块保持并行，但限制单个冷启动占用的连接数，避免多个客户端互相挤满共享连接池。
   const [
     categories,
     groups,
@@ -646,26 +645,26 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
     quoteItemPage,
     tagStats,
     memory,
-  ] = await Promise.all([
-    withConfiguredConn(loadMaterialCategories),
-    withConfiguredConn(loadGroups),
-    withConfiguredConn((conn) => loadMaterialPage(conn, {
+  ] = await runBoundedTasks([
+    () => withConfiguredConn(loadMaterialCategories),
+    () => withConfiguredConn(loadGroups),
+    () => withConfiguredConn((conn) => loadMaterialPage(conn, {
       ...(options.materialQuery ?? {}),
       groupId: activeGroupId,
       offset: options.materialQuery?.offset ?? 0,
     })),
-    withConfiguredConn((conn) => loadHistoryPage(conn, {
+    () => withConfiguredConn((conn) => loadHistoryPage(conn, {
       groupFilter: 'current',
       selectedGroupId: activeGroupId,
       ...(options.historyQuery ?? {}),
       offset: options.historyQuery?.offset ?? 0,
     })).catch(() => ({ items: [], total: 0, limit: DEFAULT_HISTORY_PAGE_SIZE, offset: 0, hasMore: false })),
-    withConfiguredConn(loadPresets),
-    withConfiguredConn(loadQuoteGroups),
-    withConfiguredConn(loadQuoteItems),
-    withConfiguredConn(loadTagStats),
-    withConfiguredConn((conn) => loadMemoryData(conn, settings)).catch(() => EMPTY_MEMORY_DATA),
-  ])
+    () => withConfiguredConn(loadPresets),
+    () => withConfiguredConn(loadQuoteGroups),
+    () => withConfiguredConn(loadQuoteItems),
+    () => withConfiguredConn(loadTagStats),
+    () => withConfiguredConn((conn) => loadMemoryData(conn, settings)).catch(() => EMPTY_MEMORY_DATA),
+  ], APP_INITIAL_LOAD_CONCURRENCY)
 
   return {
     dbConfig,
@@ -706,6 +705,20 @@ function pageMeta(page) {
     offset: page.offset,
     hasMore: page.hasMore,
   }
+}
+
+async function runBoundedTasks(tasks, concurrency) {
+  const results = new Array(tasks.length)
+  let cursor = 0
+  const workers = Array.from({ length: Math.min(Math.max(1, concurrency), tasks.length) }, async () => {
+    while (cursor < tasks.length) {
+      const index = cursor
+      cursor += 1
+      results[index] = await tasks[index]()
+    }
+  })
+  await Promise.all(workers)
+  return results
 }
 
 async function runResourceLoaders(resources, load) {

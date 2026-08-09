@@ -1,3 +1,4 @@
+import '../styles/apple-sync-conflicts.css'
 import {
   AlertTriangle,
   Check,

@@ -38,6 +38,7 @@ const ACCESS_PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 let accessConfig = null
 const logWriteQueues = new Map()
 const logRetentionChecked = new Set()
+const logByteEstimates = new Map()
 let logArchiveSequence = 0
 let activeAccessPasswordVerifications = 0
 let accessConfigWriteQueue = Promise.resolve()
@@ -728,6 +729,8 @@ function desktopServiceProof(challenge) {
 }
 
 function appendJsonLog(filePath, entry, options = {}) {
+  const line = `${JSON.stringify(entry)}\n`
+  const lineBytes = Buffer.byteLength(line)
   const previous = logWriteQueues.get(filePath) ?? Promise.resolve()
   const pending = previous.catch(() => undefined).then(async () => {
     try {
@@ -736,8 +739,16 @@ function appendJsonLog(filePath, entry, options = {}) {
         await cleanupRotatedLogs(filePath, options)
         logRetentionChecked.add(filePath)
       }
-      await rotateLogIfNeeded(filePath, options)
-      await appendFile(filePath, `${JSON.stringify(entry)}\n`)
+      let currentBytes = logByteEstimates.get(filePath)
+      if (currentBytes === undefined) {
+        currentBytes = Number((await stat(filePath).catch(() => null))?.size ?? 0)
+      }
+      if (currentBytes >= Number(options.maxBytes ?? MAX_LOG_BYTES)) {
+        await rotateLogIfNeeded(filePath, options)
+        currentBytes = 0
+      }
+      await appendFile(filePath, line)
+      logByteEstimates.set(filePath, currentBytes + lineBytes)
     } catch (error) {
       if (options.required) throw error
       // 日志失败不能影响主流程。

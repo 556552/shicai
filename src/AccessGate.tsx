@@ -3,6 +3,7 @@ import { NativeBoundaryButton, NativeBoundaryInput } from './ui/NativeBoundaryCo
 import './styles/apple-access-gate.css'
 
 const AuthenticatedApp = lazy(() => import('./AuthenticatedApp'))
+const ACCESS_REJECTED_EVENT = 'random-token-studio:access-rejected'
 const runtimeEnvironment = import.meta.env as unknown as Record<string, unknown>
 const configuredApiBase = runtimeEnvironment.VITE_API_BASE
 const API_BASE = typeof configuredApiBase === 'string' ? configuredApiBase.replace(/\/$/, '') : ''
@@ -94,6 +95,17 @@ export default function AccessGate({ desktop }: { desktop: boolean }) {
         if (!cancelled) setBusy(false)
       })
     return () => { cancelled = true }
+  }, [desktop])
+
+  useEffect(() => {
+    if (desktop) return
+    const handleRejectedAccess = () => {
+      setBusy(false)
+      setError('登录状态已失效，请重新验证')
+      setState('locked')
+    }
+    window.addEventListener(ACCESS_REJECTED_EVENT, handleRejectedAccess)
+    return () => window.removeEventListener(ACCESS_REJECTED_EVENT, handleRejectedAccess)
   }, [desktop])
 
   const verify = async (password: string) => {

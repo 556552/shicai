@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { gzip } from 'node:zlib'
@@ -98,6 +98,34 @@ function sendBinary(res, statusCode, body, headers = {}) {
   }
 }
 
+async function sendFile(res, statusCode, filePath, headers = {}) {
+  if (res.destroyed || res.writableEnded) return
+  const fileStat = await stat(filePath)
+  if (!fileStat.isFile()) throw new Error('响应文件不存在')
+  res.writeHead(statusCode, {
+    ...SECURITY_HEADERS,
+    ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
+    ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
+    'access-control-expose-headers': 'content-disposition, x-backup-asset-bytes, x-backup-warning-count, x-request-id',
+    'content-length': String(fileStat.size),
+    ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
+    ...(res.extraHeaders ?? {}),
+    ...headers,
+  })
+  await new Promise((resolve, reject) => {
+    const stream = createReadStream(filePath)
+    const finish = () => {
+      res.off('close', finish)
+      stream.off('error', reject)
+      resolve()
+    }
+    res.once('close', finish)
+    stream.once('end', finish)
+    stream.once('error', reject)
+    stream.pipe(res)
+  })
+}
+
 function pipeFileResponse(filePath, res) {
   const stream = createReadStream(filePath)
   const closeStream = () => {
@@ -152,6 +180,26 @@ async function readJsonBody(req, limitBytes = MAX_JSON_BODY_BYTES) {
 
 async function readRawBody(req, limitBytes) {
   return readLimitedBody(req, limitBytes)
+}
+
+async function readRawBodyToFile(req, limitBytes, filePath) {
+  const header = req.headers['content-length']
+  const contentLength = Number(Array.isArray(header) ? header[0] : header ?? 0)
+  if (Number.isFinite(contentLength) && contentLength > limitBytes) throw httpError('请求内容过大', 413)
+  const handle = await open(filePath, 'w', 0o600)
+  let size = 0
+  try {
+    for await (const chunk of req) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      size += buffer.length
+      if (size > limitBytes) throw httpError('请求内容过大', 413)
+      await handle.write(buffer)
+    }
+    await handle.sync()
+    return size
+  } finally {
+    await handle.close()
+  }
 }
 
 async function compressedFileVariant(req, filePath) {
@@ -257,7 +305,9 @@ export {
   lanUrls,
   readJsonBody,
   readRawBody,
+  readRawBodyToFile,
   sendBinary,
+  sendFile,
   sendJson,
   serveStatic,
 }

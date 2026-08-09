@@ -1,4 +1,7 @@
 import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { serveMediaAsset } from './media/assets.mjs'
 import { validateCommandPayload } from '../shared/commandSchemas.mjs'
 import { createAccessCommands } from './domain/access.mjs'
@@ -70,14 +73,14 @@ import {
   actorLabel,
   appData,
   cleanupExpiredImportStaging,
-  createBackupZip,
+  createBackupZipFile,
   createServerCommandContext,
   errorMessage,
   notifyOpsAlerts,
   opsStatus,
   publicHealthStatus,
   repairMissingImportMaterialAssetsOnce,
-  restoreBackupZip,
+  restoreBackupZipFile,
   runImportQueueOnce,
   withConfiguredConn,
   writeBackupStatus,
@@ -85,7 +88,7 @@ import {
 } from './runtime/core.mjs'
 import { strictDependencyContext } from './runtime/dependency-context.mjs'
 import { assertCurrentFrontendBuild } from './runtime/build-identity.mjs'
-import { lanUrls, readJsonBody, readRawBody, sendBinary, sendJson, serveStatic } from './runtime/http.mjs'
+import { lanUrls, readJsonBody, readRawBodyToFile, sendFile, sendJson, serveStatic } from './runtime/http.mjs'
 import { recordPerformancePayload } from './runtime/performance.mjs'
 import { runAutomationSchedulerOnce } from './runtime/automation-scheduler.mjs'
 import { refreshReleaseCenterIfDue } from './runtime/release-center.mjs'
@@ -101,7 +104,8 @@ import {
 } from './runtime/command-response-mode.mjs'
 import { publicHttpError } from './utils/errors.mjs'
 import { maintenanceBarrier } from './runtime/maintenance-barrier.mjs'
-import { inspectBackupZip } from './runtime/backup-zip.mjs'
+import { inspectBackupZipFile } from './runtime/backup-zip.mjs'
+import { clearRandomCandidateCache } from './runtime/random-candidate-cache.mjs'
 
 const EXCLUSIVE_COMMANDS = new Set(['initialize_database', 'restore_backup', 'restore_managed_backup'])
 
@@ -167,6 +171,11 @@ const changeEvents = createChangeEventBroker({
   heartbeatMs: CHANGE_EVENTS_HEARTBEAT_MS,
   replayLimit: CHANGE_EVENTS_REPLAY_LIMIT,
   maxClients: CHANGE_EVENTS_MAX_CLIENTS,
+  onPublish: (resources) => {
+    if (resources.some((resource) => ['materials', 'random-stats', 'settings', 'smart-views'].includes(resource.name))) {
+      clearRandomCandidateCache()
+    }
+  },
 })
 
 // Browser 后端按业务域组合命令，路由层仍只依赖扁平 commands 表。
@@ -305,35 +314,41 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/download_backup_zip' && req.method === 'GET') {
       if (!requireScopedAccess(req, res, 'download_backup_zip')) return
       auditedCommand = 'download_backup_zip'
-      const backup = await maintenanceBarrier.runShared(async () => {
-        const created = await withConfiguredConn((conn) => createBackupZip(conn))
-        await writeBackupStatus({
-          kind: 'zip',
-          successfulAt: new Date().toISOString(),
-          assetBytes: created.assetBytes,
-          warningCount: created.warningCount,
+      const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'random-token-download-'))
+      const archivePath = path.join(temporaryDirectory, 'backup.zip')
+      try {
+        const backup = await maintenanceBarrier.runShared(async () => {
+          const created = await withConfiguredConn((conn) => createBackupZipFile(conn, archivePath))
+          await writeBackupStatus({
+            kind: 'zip',
+            successfulAt: new Date().toISOString(),
+            assetBytes: created.assetBytes,
+            warningCount: created.warningCount,
+          })
+          logAudit(req, 'download_backup_zip', requestIdValue)
+          changeEvents.publish({
+            command: 'download_backup_zip',
+            sourceClientId: requestChangeClientId(req),
+            resources: ['backups'],
+          })
+          await enqueueOpenWebhook('download_backup_zip', {
+            actor: actorLabel(req),
+            command: 'download_backup_zip',
+            requestId: requestIdValue,
+          })
+          return created
         })
-        logAudit(req, 'download_backup_zip', requestIdValue)
-        changeEvents.publish({
-          command: 'download_backup_zip',
-          sourceClientId: requestChangeClientId(req),
-          resources: ['backups'],
+        const fileName = `random-token-backup-${new Date().toISOString().slice(0, 10)}.zip`
+        await sendFile(res, 200, archivePath, {
+          'content-type': 'application/zip',
+          'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+          'cache-control': 'no-store',
+          'x-backup-asset-bytes': String(backup.assetBytes),
+          'x-backup-warning-count': String(backup.warningCount),
         })
-        await enqueueOpenWebhook('download_backup_zip', {
-          actor: actorLabel(req),
-          command: 'download_backup_zip',
-          requestId: requestIdValue,
-        })
-        return created
-      })
-      const fileName = `random-token-backup-${new Date().toISOString().slice(0, 10)}.zip`
-      sendBinary(res, 200, backup.buffer, {
-        'content-type': 'application/zip',
-        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
-        'cache-control': 'no-store',
-        'x-backup-asset-bytes': String(backup.assetBytes),
-        'x-backup-warning-count': String(backup.warningCount),
-      })
+      } finally {
+        await rm(temporaryDirectory, { recursive: true, force: true })
+      }
       return
     }
 
@@ -344,29 +359,35 @@ const server = http.createServer(async (req, res) => {
         return
       }
       auditedCommand = 'restore_backup_zip'
-      const body = await readRawBody(req, MAX_ZIP_RESTORE_BYTES)
-      // 中文注释：先在维护窗口外完成 ZIP 目录、CRC、大小和 manifest 校验，缩短全局写入冻结时间。
-      await inspectBackupZip(body)
-      const result = await maintenanceBarrier.runExclusive(() => withConfiguredConn(async (conn) => {
-        const restored = await restoreBackupZip(conn, body)
-        await writeRestoreOperationJournal(conn, { actorLabel: actorLabel(req), backup: restored.backup, source: 'zip' })
-        return {
-          message: '完整备份已恢复',
-          data: await appData(restored.defaultGroupId),
-        }
-      }))
-      // 中文注释：备份恢复是高风险写操作，此前成功也没有审计流水，这里与其他写命令对齐。
-      logAudit(req, 'restore_backup_zip', requestIdValue)
-      changeEvents.publish({
-        command: 'restore_backup_zip',
-        sourceClientId: requestChangeClientId(req),
-        resources: [
-          'access', 'analytics', 'automation', 'backgrounds', 'backups', 'config-templates',
-          'history', 'imports', 'materials', 'memory', 'operations', 'quotes', 'random-stats',
-          'settings', 'tags', 'notifications',
-        ],
-      })
-      sendJson(res, 200, result)
+      const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'random-token-restore-'))
+      const archivePath = path.join(temporaryDirectory, 'restore.zip')
+      try {
+        await readRawBodyToFile(req, MAX_ZIP_RESTORE_BYTES, archivePath)
+        // 中文注释：先在维护窗口外逐项完成 ZIP、CRC、大小和 manifest 校验，不把整包复制进内存。
+        await inspectBackupZipFile(archivePath)
+        const result = await maintenanceBarrier.runExclusive(() => withConfiguredConn(async (conn) => {
+          const restored = await restoreBackupZipFile(conn, archivePath)
+          await writeRestoreOperationJournal(conn, { actorLabel: actorLabel(req), backup: restored.backup, source: 'zip' })
+          return {
+            message: '完整备份已恢复',
+            data: await appData(restored.defaultGroupId),
+          }
+        }))
+        // 中文注释：备份恢复是高风险写操作，此前成功也没有审计流水，这里与其他写命令对齐。
+        logAudit(req, 'restore_backup_zip', requestIdValue)
+        changeEvents.publish({
+          command: 'restore_backup_zip',
+          sourceClientId: requestChangeClientId(req),
+          resources: [
+            'access', 'analytics', 'automation', 'backgrounds', 'backups', 'config-templates',
+            'history', 'imports', 'materials', 'memory', 'operations', 'quotes', 'random-stats',
+            'settings', 'tags', 'notifications',
+          ],
+        })
+        sendJson(res, 200, result)
+      } finally {
+        await rm(temporaryDirectory, { recursive: true, force: true })
+      }
       return
     }
 
@@ -523,7 +544,7 @@ async function writeNotifyingBackupStatus(status) {
 
 async function runAutomationCycle() {
   const changed = await runAutomationSchedulerOnce(notifyingCommands, {
-    createBackupZip,
+    createBackupZipFile,
     withConfiguredConn,
     writeBackupStatus: writeNotifyingBackupStatus,
   })

@@ -15,7 +15,7 @@ const CORE_ASSETS = [
 const INDEX_CACHE_PATH = scopePath('index.html')
 const API_PATHS = ['/api/', scopePath('api/')]
 const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
-const OFFLINE_DATABASE_VERSION = 1
+const OFFLINE_DATABASE_VERSION = 2
 const OFFLINE_SNAPSHOT_STORE = 'snapshots'
 const MAX_OFFLINE_SNAPSHOTS = Math.min(
   1000,
@@ -238,11 +238,24 @@ async function writeApiSnapshot(request, command, response) {
     data,
     savedAt: new Date().toISOString(),
   })
-  const records = await requestResult(store.getAll())
-  records
-    .sort((left, right) => right.savedAt.localeCompare(left.savedAt))
-    .slice(MAX_OFFLINE_SNAPSHOTS)
-    .forEach((record) => store.delete(record.key))
+  const count = await requestResult(store.count())
+  let remaining = Math.max(0, count - MAX_OFFLINE_SNAPSHOTS)
+  if (remaining > 0) {
+    await new Promise((resolve, reject) => {
+      const cursorRequest = store.index('savedAt').openKeyCursor()
+      cursorRequest.onerror = () => reject(cursorRequest.error)
+      cursorRequest.onsuccess = () => {
+        const cursor = cursorRequest.result
+        if (!cursor || remaining <= 0) {
+          resolve()
+          return
+        }
+        store.delete(cursor.primaryKey)
+        remaining -= 1
+        cursor.continue()
+      }
+    })
+  }
   await transactionDone(transaction)
 }
 
@@ -265,6 +278,11 @@ function openOfflineDatabase() {
       if (!db.objectStoreNames.contains(OFFLINE_SNAPSHOT_STORE)) {
         const snapshots = db.createObjectStore(OFFLINE_SNAPSHOT_STORE, { keyPath: 'key' })
         snapshots.createIndex('savedAt', 'savedAt')
+        snapshots.createIndex('command', 'command')
+      } else {
+        const snapshots = request.transaction?.objectStore(OFFLINE_SNAPSHOT_STORE)
+        if (snapshots && !snapshots.indexNames.contains('savedAt')) snapshots.createIndex('savedAt', 'savedAt')
+        if (snapshots && !snapshots.indexNames.contains('command')) snapshots.createIndex('command', 'command')
       }
       if (!db.objectStoreNames.contains('queue')) {
         const queue = db.createObjectStore('queue', { keyPath: 'id' })

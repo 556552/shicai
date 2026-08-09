@@ -1,3 +1,4 @@
+import '../styles/apple-release-center.css'
 import { AlertTriangle, CheckCircle2, Clock3, Download, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { NativeButton, NativeSelectField, NativeSwitch, NativeTextField } from '../ui/native'

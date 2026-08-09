@@ -14,6 +14,11 @@ import {
 import { publishBackendInvalidation, type BackendInvalidationPayload } from './backendInvalidations'
 
 type Payload = Record<string, unknown>
+const ACCESS_REJECTED_EVENT = 'random-token-studio:access-rejected'
+
+function serviceWorkerOwnsOfflineSnapshots() {
+  return typeof navigator !== 'undefined' && Boolean(navigator.serviceWorker?.controller)
+}
 
 export type BackendRequestOptions = {
   signal?: AbortSignal
@@ -263,7 +268,7 @@ function responseInvalidation(body: unknown): BackendInvalidationPayload | null 
 async function responseError(response: Response) {
   const fields = errorResponseFields(await readJsonBody(response))
   if (response.status === 401) {
-    clearAccessToken()
+    rejectCurrentAccess()
   }
   const id = response.headers.get('x-request-id') ?? fields.requestId
   return new BackendResponseError(
@@ -306,6 +311,13 @@ export function clearAccessToken() {
   accessToken = ''
   window.__RTS_ACCESS_TOKEN__ = ''
   removeLocalStorageItem(ACCESS_TOKEN_KEY)
+}
+
+function rejectCurrentAccess() {
+  clearAccessToken()
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new Event(ACCESS_REJECTED_EVENT))
+  }
 }
 
 function invalidateDesktopServiceConnection(generation = 0) {
@@ -385,7 +397,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     if (!response.ok) {
       const fields = errorResponseFields(body)
       if (response.status === 401) {
-        clearAccessToken()
+        rejectCurrentAccess()
         if (isTauriRuntime() && attempt < maxAttempts) {
           invalidateDesktopServiceConnection()
           await sleep(350 * attempt)
@@ -410,7 +422,8 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     const validated = validateCommandResponse<T>(command, body, response.headers.get('x-request-id') ?? id)
     const invalidation = responseInvalidation(body)
     if (invalidation) publishBackendInvalidation(invalidation)
-    if (isBrowserRuntime() && isOfflineSnapshotCommand(command)) {
+    // 已受 Service Worker 控制时由其缓存网络响应，避免同一 JSON 在主线程再次解析和写入。
+    if (isBrowserRuntime() && isOfflineSnapshotCommand(command) && !serviceWorkerOwnsOfflineSnapshots()) {
       await cacheOfflineSnapshot(command, validatedPayload, validated).catch(() => undefined)
     }
     return validated
@@ -487,7 +500,7 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
   }
   if (!response.ok) {
     if (response.status === 401) {
-      clearAccessToken()
+      rejectCurrentAccess()
     }
     const fields = errorResponseFields(body)
     const responseId = (response.headers.get('x-request-id') ?? fields.requestId) || id
@@ -514,7 +527,7 @@ export async function loadOpsStatusFromBrowser<T>() {
   }
   if (!response.ok) {
     if (response.status === 401) {
-      clearAccessToken()
+      rejectCurrentAccess()
     }
     const fields = errorResponseFields(body)
     const responseId = (response.headers.get('x-request-id') ?? fields.requestId) || id

@@ -1,5 +1,5 @@
 const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
-const OFFLINE_DATABASE_VERSION = 1
+const OFFLINE_DATABASE_VERSION = 2
 const SNAPSHOT_STORE = 'snapshots'
 const QUEUE_STORE = 'queue'
 export const MAX_OFFLINE_SNAPSHOT_ENTRIES = Math.min(
@@ -32,6 +32,8 @@ type OfflineSnapshotRecord<T = unknown> = {
 }
 
 let databasePromise: Promise<IDBDatabase> | null = null
+let pendingAppDataSnapshot: unknown = null
+let appDataSnapshotTimer: ReturnType<typeof setTimeout> | null = null
 
 export function isOfflineSnapshotCommand(command: string): command is OfflineSnapshotCommand {
   return (OFFLINE_SNAPSHOT_COMMANDS as readonly string[]).includes(command)
@@ -85,15 +87,28 @@ export async function cacheOfflineAppDataSnapshot(data: unknown) {
   ])
 }
 
+export function scheduleOfflineAppDataSnapshot(data: unknown) {
+  if (!data || typeof data !== 'object' || !offlineDatabaseSupported()) return
+  pendingAppDataSnapshot = data
+  if (appDataSnapshotTimer) return
+  // 中文注释：资源事件和离线编辑可能连续到达，只持久化同一批次的最终一致快照。
+  appDataSnapshotTimer = setTimeout(() => {
+    appDataSnapshotTimer = null
+    const snapshot = pendingAppDataSnapshot
+    pendingAppDataSnapshot = null
+    void cacheOfflineAppDataSnapshot(snapshot).catch(() => undefined)
+  }, 80)
+}
+
 export async function hasOfflineAppDataSnapshot() {
   if (!offlineDatabaseSupported()) return false
   const db = await openOfflineDatabase()
   const transaction = db.transaction(SNAPSHOT_STORE, 'readonly')
-  const records = await requestResult<OfflineSnapshotRecord[]>(
-    transaction.objectStore(SNAPSHOT_STORE).getAll(),
+  const count = await requestResult<number>(
+    transaction.objectStore(SNAPSHOT_STORE).index('command').count('load_app_data'),
   )
   await transactionDone(transaction)
-  return records.some((record) => record.command === 'load_app_data')
+  return count > 0
 }
 
 export async function readOfflineQueueRecords<T>() {
@@ -256,6 +271,11 @@ function openOfflineDatabase() {
       if (!db.objectStoreNames.contains(SNAPSHOT_STORE)) {
         const snapshots = db.createObjectStore(SNAPSHOT_STORE, { keyPath: 'key' })
         snapshots.createIndex('savedAt', 'savedAt')
+        snapshots.createIndex('command', 'command')
+      } else {
+        const snapshots = request.transaction?.objectStore(SNAPSHOT_STORE)
+        if (snapshots && !snapshots.indexNames.contains('savedAt')) snapshots.createIndex('savedAt', 'savedAt')
+        if (snapshots && !snapshots.indexNames.contains('command')) snapshots.createIndex('command', 'command')
       }
       if (!db.objectStoreNames.contains(QUEUE_STORE)) {
         const queue = db.createObjectStore(QUEUE_STORE, { keyPath: 'id' })
@@ -284,11 +304,24 @@ function openOfflineDatabase() {
 async function trimOfflineSnapshots(db: IDBDatabase) {
   const transaction = db.transaction(SNAPSHOT_STORE, 'readwrite')
   const store = transaction.objectStore(SNAPSHOT_STORE)
-  const records = await requestResult<OfflineSnapshotRecord[]>(store.getAll())
-  records
-    .sort((left, right) => right.savedAt.localeCompare(left.savedAt))
-    .slice(MAX_OFFLINE_SNAPSHOT_ENTRIES)
-    .forEach((record) => store.delete(record.key))
+  const count = await requestResult<number>(store.count())
+  let remaining = Math.max(0, count - MAX_OFFLINE_SNAPSHOT_ENTRIES)
+  if (remaining > 0) {
+    await new Promise<void>((resolve, reject) => {
+      const request = store.index('savedAt').openKeyCursor()
+      request.onerror = () => reject(request.error ?? new Error('离线快照淘汰失败'))
+      request.onsuccess = () => {
+        const cursor = request.result
+        if (!cursor || remaining <= 0) {
+          resolve()
+          return
+        }
+        store.delete(cursor.primaryKey)
+        remaining -= 1
+        cursor.continue()
+      }
+    })
+  }
   await transactionDone(transaction)
 }
 

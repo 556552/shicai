@@ -1,5 +1,6 @@
 import { loadSmartViewItems, loadSmartViewRow, mapSmartView } from '../runtime/smart-views.mjs'
 import { normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
+import { cachedRandomCandidateBundle } from '../runtime/random-candidate-cache.mjs'
 
 export function createRandomRepository(ctx) {
   const {
@@ -30,18 +31,20 @@ export function createRandomRepository(ctx) {
         const requestedSource = await resolveRequestedSource(conn, payload)
         const requestedGroupIds = requestedSource.groupIds
         const requestedGroupId = requestedSource.groupId
-        let items
+        let candidateKey
+        let loadCandidateItems
         let resolvedGroupId = null
         if (requestedSource.smartViewId) {
           const smartViewRow = await loadSmartViewRow(conn, requestedSource.smartViewId)
           if (!smartViewRow) throw new Error('智能集合不存在或已被删除')
-          items = await loadSmartViewItems(conn, mapSmartView(smartViewRow).rule, {
-            randomCandidate: true,
-          })
-          requestedGroupIds.push(...new Set(items.map((item) => item.groupId)))
+          const smartViewRule = mapSmartView(smartViewRow).rule
+          candidateKey = `smart-view:${requestedSource.smartViewId}:${JSON.stringify(smartViewRule)}`
+          loadCandidateItems = () => loadSmartViewItems(conn, smartViewRule, { randomCandidate: true })
         } else if (requestedSource.multi) {
-          items = requestedGroupIds.length
-            ? await loadItemsForGroups(conn, requestedGroupIds, { randomCandidate: true })
+          const sourceGroupIds = [...new Set(requestedGroupIds)].sort((left, right) => left - right)
+          candidateKey = `groups:${sourceGroupIds.join(',')}`
+          loadCandidateItems = () => sourceGroupIds.length
+            ? loadItemsForGroups(conn, sourceGroupIds, { randomCandidate: true })
             : []
         } else {
           const settings = await loadSettings(conn)
@@ -49,8 +52,32 @@ export function createRandomRepository(ctx) {
             ? requestedGroupId
             : settings.defaultGroupId
           resolvedGroupId = groupId
-          items = await loadItems(conn, groupId, { randomCandidate: true })
+          candidateKey = `group:${groupId}`
+          loadCandidateItems = () => loadItems(conn, groupId, { randomCandidate: true })
         }
+        const bundle = await cachedRandomCandidateBundle(candidateKey, async () => {
+          const items = await loadCandidateItems()
+          const groupIds = [...new Set(items.map((item) => Number(item.groupId)).filter(Boolean))]
+          const schemas = new Map()
+          if (groupIds.length) {
+            const [rows] = await conn.query(
+              `SELECT id, field_schema_json FROM material_groups WHERE id IN (${groupIds.map(() => '?').join(',')}) AND deleted_at IS NULL`,
+              groupIds,
+            )
+            for (const row of rows) {
+              let value
+              try { value = JSON.parse(row.field_schema_json || '{}') } catch { value = {} }
+              schemas.set(Number(row.id), normalizeMaterialFieldSchema(value))
+            }
+          }
+          return {
+            items,
+            schemas,
+            statsByItemId: await loadRandomItemStats(conn, items.map((item) => item.id)),
+          }
+        })
+        const { items, schemas } = bundle
+        if (requestedSource.smartViewId) requestedGroupIds.push(...new Set(items.map((item) => item.groupId)))
         const previous = normalizeRandomPreviousPayload(payload.previous)
         const recentItemIds = await loadRecentHistoryItemIds(conn, {
           groupId: resolvedGroupId,
@@ -61,20 +88,7 @@ export function createRandomRepository(ctx) {
         if (recentItemIds.length) {
           previous.selectedItemIds = [...new Set([...(previous.selectedItemIds ?? []), ...recentItemIds])]
         }
-        previous.statsByItemId = await loadRandomItemStats(conn, items.map((item) => item.id))
-        const groupIds = [...new Set(items.map((item) => Number(item.groupId)).filter(Boolean))]
-        const schemas = new Map()
-        if (groupIds.length) {
-          const [rows] = await conn.query(
-            `SELECT id, field_schema_json FROM material_groups WHERE id IN (${groupIds.map(() => '?').join(',')}) AND deleted_at IS NULL`,
-            groupIds,
-          )
-          for (const row of rows) {
-            let value
-            try { value = JSON.parse(row.field_schema_json || '{}') } catch { value = {} }
-            schemas.set(Number(row.id), normalizeMaterialFieldSchema(value))
-          }
-        }
+        previous.statsByItemId = bundle.statsByItemId
         const result = generateRandomSelection(rule, materialRandomCandidates(items, schemas), previous)
         if (payload.compact) return compactRandomSelectionResult(result)
         const selectedItems = await loadItemsByIds(conn, result.itemIds)

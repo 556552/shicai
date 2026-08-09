@@ -5,6 +5,7 @@ import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:z
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { transformSync } from 'esbuild'
 import { createFrontendBuildIdentity } from './server/runtime/build-identity.mjs'
 
 const PDFJS_ASSET_DIRS = ['cmaps', 'iccs', 'standard_fonts', 'wasm']
@@ -96,6 +97,24 @@ function normalizeFontLoading(): Plugin {
   }
 }
 
+function minifyPublicServiceWorker(): Plugin {
+  let outDir = ''
+  return {
+    name: 'minify-public-service-worker',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir)
+    },
+    closeBundle() {
+      const filePath = join(outDir, 'sw.js')
+      const source = readFileSync(filePath, 'utf8')
+      // public 目录会原样复制，单独压缩 Service Worker 以保持源码可维护性。
+      const result = transformSync(source, { legalComments: 'none', minify: true, target: 'es2020' })
+      writeFileSync(filePath, result.code)
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   base: './',
@@ -127,5 +146,5 @@ export default defineConfig({
   define: {
     'import.meta.env.VITE_APP_BUILD_ID': JSON.stringify(buildIdentity.buildId),
   },
-  plugins: [react(), normalizeFontLoading(), copyPdfJsAssets(), emitBuildIdentity(), precompressStaticAssets()],
+  plugins: [react(), normalizeFontLoading(), copyPdfJsAssets(), emitBuildIdentity(), minifyPublicServiceWorker(), precompressStaticAssets()],
 })

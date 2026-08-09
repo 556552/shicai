@@ -9,6 +9,9 @@ public final class WorkspaceStore: ObservableObject {
     @Published public internal(set) var snapshot = WorkspaceSnapshot(.emptyObject) {
         didSet {
             let current = snapshot
+            let notificationKey = Self.memoryNotificationKey(current)
+            guard notificationKey != memoryNotificationKey else { return }
+            memoryNotificationKey = notificationKey
             memoryNotificationSyncTask?.cancel()
             memoryNotificationSyncTask = Task {
                 guard !Task.isCancelled else { return }
@@ -103,6 +106,7 @@ public final class WorkspaceStore: ObservableObject {
     private var didInitializeGenerationSource = false
     private let activeImportTemplateDefaultsKey = "apple.activeImportTemplateID"
     private var memoryNotificationSyncTask: Task<Void, Never>?
+    private var memoryNotificationKey = ""
     private var notificationObservers: Set<AnyCancellable> = []
     #if os(iOS)
     private let feedbackWatchBridge: FeedbackWatchBridge
@@ -276,7 +280,35 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func selectGroup(_ id: Int?) async {
-        await perform { try await self.reload(groupID: id) }
+        await perform { try await self.reloadGroupResources(groupID: id) }
+    }
+
+    private func reloadGroupResources(groupID: Int?) async throws {
+        let value = try await client.call(.load_app_resources, payload: .object([
+            "resources": .array([.string("materials"), .string("history")]),
+            "groupId": groupID.map { .number(Double($0)) } ?? .null,
+        ]))
+        let resources = (value.objectValue ?? [:]).object("resources")
+        let materials = resources.object("materials")
+        let history = resources.object("history")
+        guard !materials.isEmpty, !history.isEmpty else {
+            try await reload(groupID: groupID)
+            return
+        }
+        var next = snapshot
+        next.categories = materials.array("categories").map(MaterialCategory.init)
+        next.groups = materials.array("groups").map(MaterialGroup.init)
+        next.activeGroupID = materials["activeGroupId"]?.intValue
+        next.materials = materials.array("items").map(MaterialItem.init)
+        let materialPage = materials.object("materialPage")
+        next.materialTotal = materialPage.int("total", default: next.materials.count)
+        next.materialHasMore = materialPage.bool("hasMore")
+        next.history = history.array("history").map(GenerationHistory.init)
+        let historyPage = history.object("historyPage")
+        next.historyTotal = historyPage.int("total", default: next.history.count)
+        next.historyHasMore = historyPage.bool("hasMore")
+        snapshot = next
+        selectedGroupID = next.activeGroupID
     }
 
     public func generate() async {
@@ -2358,7 +2390,7 @@ public final class WorkspaceStore: ObservableObject {
             }
             self.snapshot = WorkspaceSnapshot(data)
             if let previousGroupID, self.snapshot.groups.contains(where: { $0.id == previousGroupID }) {
-                try await self.reload(groupID: previousGroupID)
+                try await self.reloadGroupResources(groupID: previousGroupID)
             } else {
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
@@ -2641,6 +2673,22 @@ public final class WorkspaceStore: ObservableObject {
         formatter.timeZone = .current
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: Date())
+    }
+
+    private static func memoryNotificationKey(_ snapshot: WorkspaceSnapshot) -> String {
+        let settings = [
+            snapshot.settings.bool("memoryEnabled", default: true) ? "1" : "0",
+            snapshot.settings.bool("memoryAppleNotificationsEnabled") ? "1" : "0",
+            snapshot.settings.bool("memoryQuietHoursEnabled") ? "1" : "0",
+            snapshot.settings.string("memoryQuietStart", default: "22:00"),
+            snapshot.settings.string("memoryQuietEnd", default: "08:00"),
+            String(snapshot.settings.int("memorySnoozeMinutes", default: 120)),
+        ].joined(separator: ":")
+        let reviews = (snapshot.dueReviews + snapshot.upcomingReviews)
+            .map { "\($0.id):\($0.status):\($0.effectiveDueAt)" }
+            .joined(separator: ",")
+        let days = snapshot.memoryDayCounts.map { "\($0.date):\($0.count)" }.joined(separator: ",")
+        return "\(settings)|\(snapshot.memoryDueCount)|\(reviews)|\(days)"
     }
 
     private func perform(_ operation: @escaping @MainActor () async throws -> Void) async {

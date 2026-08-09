@@ -35,6 +35,7 @@ const THRESHOLDS: Record<PerformanceMetricName, readonly [number, number]> = {
   LONG_TASK: [200, 600],
   TTFB: [800, 1800],
 }
+const MAX_INTERACTION_SAMPLES = 5000
 
 let monitoringStarted = false
 
@@ -136,6 +137,13 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
     for (const entry of entries as InteractionEntry[]) {
       if (!entry.interactionId) continue
       interactionDurations.set(entry.interactionId, Math.max(entry.duration, interactionDurations.get(entry.interactionId) ?? 0))
+    }
+    if (interactionDurations.size > MAX_INTERACTION_SAMPLES) {
+      const retained = [...interactionDurations.entries()]
+        .sort((left, right) => right[1] - left[1])
+        .slice(0, MAX_INTERACTION_SAMPLES)
+      interactionDurations.clear()
+      retained.forEach(([id, duration]) => interactionDurations.set(id, duration))
     }
     const values = [...interactionDurations.values()].sort((left, right) => right - left)
     if (values.length) report('INP', values[Math.min(values.length - 1, Math.floor(values.length / 50))] ?? 0)

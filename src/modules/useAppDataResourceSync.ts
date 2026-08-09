@@ -1,5 +1,5 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
-import { cacheOfflineAppDataSnapshot } from './offlineDatabase'
+import { scheduleOfflineAppDataSnapshot } from './offlineDatabase'
 import { normalizeGenerationSourceScope, type GenerationSourceScope } from './generationSource'
 import { historyQueryKey, materialQueryKey } from './appStateHelpers'
 import { LIBRARY_NOT_READY_NOTICE } from './readinessCopy'
@@ -189,7 +189,7 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
         if (tagsPatch) next = { ...next, ...tagsPatch }
         if (memoryPatch) next = { ...next, ...memoryPatch }
         if (settingsPatch) next = { ...next, ...settingsPatch }
-        if (browserMode) void cacheOfflineAppDataSnapshot(next)
+        if (browserMode) scheduleOfflineAppDataSnapshot(next)
         return next
       })
     }

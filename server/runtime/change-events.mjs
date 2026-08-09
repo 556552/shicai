@@ -166,6 +166,7 @@ export function createChangeEventBroker(options = {}) {
   const heartbeatMs = Math.max(1000, Number(options.heartbeatMs) || 20_000)
   const replayLimit = Math.max(1, Number(options.replayLimit) || 200)
   const maxClients = Math.max(1, Number(options.maxClients) || 200)
+  const onPublish = typeof options.onPublish === 'function' ? options.onPublish : null
   const instanceId = randomUUID()
   const versions = new Map()
   const clients = new Set()
@@ -207,6 +208,7 @@ export function createChangeEventBroker(options = {}) {
       versions.set(resource.name, version)
       return { ...resource, version }
     })
+    onPublish?.(changedResources)
     const event = {
       type: 'invalidate',
       eventId,

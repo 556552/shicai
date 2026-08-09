@@ -1,4 +1,5 @@
 import { promisify } from 'node:util'
+import { open, stat, unlink } from 'node:fs/promises'
 import { crc32 as nativeCrc32, inflateRaw, inflateRawSync } from 'node:zlib'
 import { imageExtension, sha256 } from '../media/assets.mjs'
 import { safeZipPath } from '../utils/paths.mjs'
@@ -98,6 +99,92 @@ function createZipArchive(entries) {
   end.writeUInt32LE(offset, 16)
   end.writeUInt16LE(0, 20)
   return Buffer.concat([...fileParts, centralDirectory, end])
+}
+
+async function createZipFileWriter(filePath) {
+  const handle = await open(filePath, 'w', 0o600)
+  const entries = []
+  const names = new Set()
+  let offset = 0
+  let closed = false
+
+  const write = async (buffer) => {
+    let written = 0
+    while (written < buffer.length) {
+      const result = await handle.write(buffer, written, buffer.length - written, offset + written)
+      written += result.bytesWritten
+    }
+    offset += buffer.length
+  }
+
+  return {
+    async add(rawName, rawContent) {
+      const name = safeZipPath(rawName)
+      if (names.has(name)) return
+      if (entries.length >= MAX_ZIP_ENTRY_COUNT) throw new Error(`备份 ZIP 文件数量超过 ${MAX_ZIP_ENTRY_COUNT}，请分批导出`)
+      const content = Buffer.isBuffer(rawContent) ? rawContent : Buffer.from(rawContent)
+      const nameBuffer = Buffer.from(name)
+      if (content.length > MAX_ZIP_UINT32 || offset > MAX_ZIP_UINT32) {
+        throw new Error('备份 ZIP 超过普通 ZIP 格式上限，请分批导出')
+      }
+      const checksum = crc32(content)
+      const { time, day } = zipDateTime()
+      const localOffset = offset
+      const localHeader = Buffer.alloc(30)
+      localHeader.writeUInt32LE(0x04034b50, 0)
+      localHeader.writeUInt16LE(20, 4)
+      localHeader.writeUInt16LE(0, 6)
+      localHeader.writeUInt16LE(0, 8)
+      localHeader.writeUInt16LE(time, 10)
+      localHeader.writeUInt16LE(day, 12)
+      localHeader.writeUInt32LE(checksum, 14)
+      localHeader.writeUInt32LE(content.length, 18)
+      localHeader.writeUInt32LE(content.length, 22)
+      localHeader.writeUInt16LE(nameBuffer.length, 26)
+      await write(localHeader)
+      await write(nameBuffer)
+      await write(content)
+      names.add(name)
+      entries.push({ checksum, contentLength: content.length, day, localOffset, nameBuffer, time })
+    },
+    async finalize() {
+      const centralOffset = offset
+      for (const entry of entries) {
+        const centralHeader = Buffer.alloc(46)
+        centralHeader.writeUInt32LE(0x02014b50, 0)
+        centralHeader.writeUInt16LE(20, 4)
+        centralHeader.writeUInt16LE(20, 6)
+        centralHeader.writeUInt16LE(0, 8)
+        centralHeader.writeUInt16LE(0, 10)
+        centralHeader.writeUInt16LE(entry.time, 12)
+        centralHeader.writeUInt16LE(entry.day, 14)
+        centralHeader.writeUInt32LE(entry.checksum, 16)
+        centralHeader.writeUInt32LE(entry.contentLength, 20)
+        centralHeader.writeUInt32LE(entry.contentLength, 24)
+        centralHeader.writeUInt16LE(entry.nameBuffer.length, 28)
+        centralHeader.writeUInt32LE(entry.localOffset, 42)
+        await write(centralHeader)
+        await write(entry.nameBuffer)
+      }
+      const centralLength = offset - centralOffset
+      const end = Buffer.alloc(22)
+      end.writeUInt32LE(0x06054b50, 0)
+      end.writeUInt16LE(entries.length, 8)
+      end.writeUInt16LE(entries.length, 10)
+      end.writeUInt32LE(centralLength, 12)
+      end.writeUInt32LE(centralOffset, 16)
+      await write(end)
+      await handle.sync()
+      await handle.close()
+      closed = true
+      return { entryCount: entries.length, sizeBytes: offset }
+    },
+    async abort() {
+      if (!closed) await handle.close().catch(() => undefined)
+      closed = true
+      await unlink(filePath).catch(() => undefined)
+    },
+  }
 }
 
 function assertZipRange(buffer, offset, length, message) {
@@ -236,6 +323,101 @@ function openZipArchive(buffer) {
   }
 }
 
+async function openZipFileArchive(filePath) {
+  const fileStat = await stat(filePath)
+  if (!fileStat.isFile() || fileStat.size < 22 || fileStat.size > MAX_ZIP_RESTORE_BYTES) {
+    throw new Error('备份 ZIP 格式不正确或文件过大')
+  }
+  const handle = await open(filePath, 'r')
+  const readAt = async (position, length, message) => {
+    if (!Number.isInteger(position) || !Number.isInteger(length) || position < 0 || length < 0 || position + length > fileStat.size) {
+      throw new Error(message)
+    }
+    const buffer = Buffer.allocUnsafe(length)
+    let read = 0
+    while (read < length) {
+      const result = await handle.read(buffer, read, length - read, position + read)
+      if (!result.bytesRead) throw new Error(message)
+      read += result.bytesRead
+    }
+    return buffer
+  }
+  try {
+    const tailLength = Math.min(fileStat.size, 65_557)
+    const tail = await readAt(fileStat.size - tailLength, tailLength, '备份 ZIP 格式不正确')
+    let eocdOffset = -1
+    for (let offset = tail.length - 22; offset >= 0; offset -= 1) {
+      if (tail.readUInt32LE(offset) === 0x06054b50) {
+        eocdOffset = offset
+        break
+      }
+    }
+    if (eocdOffset < 0) throw new Error('备份 ZIP 格式不正确')
+    const entryCount = tail.readUInt16LE(eocdOffset + 10)
+    if (entryCount > MAX_ZIP_RESTORE_ENTRIES) throw new Error('备份 ZIP 文件数量过多')
+    const centralLength = tail.readUInt32LE(eocdOffset + 12)
+    const centralOffset = tail.readUInt32LE(eocdOffset + 16)
+    const central = await readAt(centralOffset, centralLength, '备份 ZIP 目录损坏')
+    const entries = new Map()
+    let offset = 0
+    let totalUncompressed = 0
+    for (let index = 0; index < entryCount; index += 1) {
+      assertZipRange(central, offset, 46, '备份 ZIP 目录损坏')
+      if (central.readUInt32LE(offset) !== 0x02014b50) throw new Error('备份 ZIP 目录损坏')
+      const method = central.readUInt16LE(offset + 10)
+      const expectedChecksum = central.readUInt32LE(offset + 16)
+      const compressedSize = central.readUInt32LE(offset + 20)
+      const uncompressedSize = central.readUInt32LE(offset + 24)
+      const nameLength = central.readUInt16LE(offset + 28)
+      const extraLength = central.readUInt16LE(offset + 30)
+      const commentLength = central.readUInt16LE(offset + 32)
+      const localOffset = central.readUInt32LE(offset + 42)
+      assertZipRange(central, offset + 46, nameLength + extraLength + commentLength, '备份 ZIP 目录损坏')
+      const name = safeZipPath(central.subarray(offset + 46, offset + 46 + nameLength).toString())
+      offset += 46 + nameLength + extraLength + commentLength
+      if (name.endsWith('/')) continue
+      if (entries.has(name)) throw new Error(`备份 ZIP 包含重复文件：${name}`)
+      totalUncompressed += uncompressedSize
+      if (totalUncompressed > MAX_ZIP_RESTORE_BYTES) throw new Error('备份 ZIP 解压后文件过大')
+      if (uncompressedSize > MAX_ZIP_ENTRY_BYTES && name !== 'manifest.json') {
+        throw new Error(`备份 ZIP 单个文件过大：${name}`)
+      }
+      entries.set(name, { name, method, expectedChecksum, compressedSize, uncompressedSize, localOffset })
+    }
+
+    return {
+      entries,
+      totalUncompressed,
+      async readFile(name, options = {}) {
+        const entry = entries.get(safeZipPath(name))
+        if (!entry) return null
+        const maxBytes = Math.max(1, Number(options.maxBytes) || MAX_ZIP_ENTRY_BYTES)
+        if (entry.uncompressedSize > maxBytes) throw new Error(`备份 ZIP 单个文件过大：${entry.name}`)
+        const header = await readAt(entry.localOffset, 30, '备份 ZIP 文件头损坏')
+        if (header.readUInt32LE(0) !== 0x04034b50) throw new Error('备份 ZIP 文件头损坏')
+        if (
+          header.readUInt16LE(8) !== entry.method
+          || header.readUInt32LE(14) !== entry.expectedChecksum
+          || header.readUInt32LE(18) !== entry.compressedSize
+          || header.readUInt32LE(22) !== entry.uncompressedSize
+        ) throw new Error(`备份 ZIP 文件头不一致：${entry.name}`)
+        const dataOffset = entry.localOffset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28)
+        const compressed = await readAt(dataOffset, entry.compressedSize, `备份 ZIP 内容损坏：${entry.name}`)
+        const content = entry.method === 0
+          ? compressed
+          : entry.method === 8
+            ? await inflateRawAsync(compressed, { maxOutputLength: Math.max(1, Math.min(entry.uncompressedSize, maxBytes)) })
+            : null
+        return validatedZipContent(entry, content)
+      },
+      close: () => handle.close(),
+    }
+  } catch (error) {
+    await handle.close().catch(() => undefined)
+    throw error
+  }
+}
+
 function parseZipArchive(buffer) {
   const archive = openZipArchive(buffer)
   const files = new Map()
@@ -264,6 +446,30 @@ async function createBackupZip(conn, options = {}) {
   }
 }
 
+async function createBackupZipFile(conn, filePath, options = {}) {
+  if (typeof options.createBackupData !== 'function') throw new Error('备份数据创建器未配置')
+  const writer = await createZipFileWriter(filePath)
+  try {
+    const includeMedia = options.includeMedia !== false
+    const backup = await options.createBackupData(conn, {
+      assetMode: includeMedia ? 'path' : 'omit',
+      zipFiles: writer,
+    })
+    await writer.add('manifest.json', Buffer.from(JSON.stringify(backup, null, 2)))
+    const finalized = await writer.finalize()
+    return {
+      ...finalized,
+      filePath,
+      backup,
+      assetBytes: backup.assetBytes ?? 0,
+      warningCount: backup.warnings?.length ?? 0,
+    }
+  } catch (error) {
+    await writer.abort()
+    throw error
+  }
+}
+
 function inspectBackupZip(buffer) {
   const archive = openZipArchive(buffer)
   const manifest = archive.readFile('manifest.json', { maxBytes: MAX_ZIP_MANIFEST_BYTES })
@@ -283,6 +489,23 @@ function inspectBackupZip(buffer) {
     backup,
     entryCount: archive.entries.size,
     totalUncompressedBytes: archive.totalUncompressed,
+  }
+}
+
+async function inspectBackupZipFile(filePath) {
+  const archive = await openZipFileArchive(filePath)
+  try {
+    const manifest = await archive.readFile('manifest.json', { maxBytes: MAX_ZIP_MANIFEST_BYTES })
+    if (!manifest) throw new Error('备份 ZIP 缺少 manifest.json')
+    let backup
+    try { backup = JSON.parse(manifest.toString('utf8')) } catch { throw new Error('备份 ZIP manifest.json 格式不正确') }
+    if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !Array.isArray(backup.groups)) {
+      throw new Error('备份 ZIP manifest.json 内容不正确')
+    }
+    for (const name of archive.entries.keys()) await archive.readFile(name)
+    return { backup, entryCount: archive.entries.size, totalUncompressedBytes: archive.totalUncompressed }
+  } finally {
+    await archive.close()
   }
 }
 
@@ -311,10 +534,36 @@ async function restoreBackupZip(conn, buffer, options = {}) {
   return { defaultGroupId, backup }
 }
 
+async function restoreBackupZipFile(conn, filePath, options = {}) {
+  if (typeof options.restoreBackupData !== 'function') throw new Error('备份数据恢复器未配置')
+  const archive = await openZipFileArchive(filePath)
+  try {
+    const manifest = await archive.readFile('manifest.json', { maxBytes: MAX_ZIP_MANIFEST_BYTES })
+    if (!manifest) throw new Error('备份 ZIP 缺少 manifest.json')
+    let backup
+    try { backup = JSON.parse(manifest.toString('utf8')) } catch { throw new Error('备份 ZIP manifest.json 格式不正确') }
+    if (!backup || typeof backup !== 'object' || Array.isArray(backup)) throw new Error('备份 ZIP manifest.json 内容不正确')
+    const defaultGroupId = await options.restoreBackupData(conn, backup, {
+      readAssetBase64: async (asset) => {
+        const assetPath = safeZipPath(asset.assetPath)
+        const content = await archive.readFile(assetPath)
+        if (!content) throw new Error('备份 ZIP 缺少图片文件：' + assetPath)
+        return content.toString('base64')
+      },
+    })
+    return { defaultGroupId, backup }
+  } finally {
+    await archive.close()
+  }
+}
+
 export {
   backupAssetArchivePath,
   createBackupZip,
+  createBackupZipFile,
   inspectBackupZip,
+  inspectBackupZipFile,
   parseZipArchive,
   restoreBackupZip,
+  restoreBackupZipFile,
 }

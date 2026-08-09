@@ -54,11 +54,11 @@ function historyWhereClause(filters = {}) {
 
   if (query.favoriteOnly) conditions.push('h.favorite = 1')
   if (query.date) {
-    conditions.push('DATE(h.created_at) = ?')
-    params.push(query.date)
+    conditions.push('h.created_at >= ? AND h.created_at < ?')
+    params.push(query.date, nextDateKey(query.date))
   }
   if (query.beforeDate) {
-    conditions.push('DATE(h.created_at) < ?')
+    conditions.push('h.created_at < ?')
     params.push(query.beforeDate)
   }
   if (query.searchTerm) {
@@ -79,6 +79,12 @@ function historyWhereClause(filters = {}) {
     limit: query.limit,
     offset: query.offset,
   }
+}
+
+function nextDateKey(value) {
+  const [year, month, day] = `${value}`.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day + 1))
+  return date.toISOString().slice(0, 10)
 }
 
 function historyOrderBy(sortMode) {

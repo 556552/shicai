@@ -21,6 +21,8 @@ export const DB_ACQUIRE_TIMEOUT_MS = readNumberEnv('DB_ACQUIRE_TIMEOUT_MS', 15_0
 
 let dbConfigWriteQueue = Promise.resolve()
 let dbConfigBackupWarningShown = false
+let dbConfigReadCache = null
+const DB_CONFIG_READ_CACHE_MS = 500
 
 export const DEFAULT_MYSQL_DB_CONFIG = {
   driver: 'mysql',
@@ -77,12 +79,21 @@ export function defaultDbConfig(overrides = readDbEnvOverrides()) {
 }
 
 export async function readDbConfig() {
+  const now = Date.now()
+  if (dbConfigReadCache && dbConfigReadCache.expiresAt > now) return dbConfigReadCache.promise
   const envOverrides = readDbEnvOverrides()
-  return readDbConfigCandidates([
+  const promise = readDbConfigCandidates([
     { configPath: DB_CONFIG_PATH },
     { configPath: DB_CONFIG_BACKUP_PATH, backup: true },
     { configPath: LEGACY_MYSQL_CONFIG_PATH, legacyMysql: true },
   ], envOverrides)
+  dbConfigReadCache = { expiresAt: now + DB_CONFIG_READ_CACHE_MS, promise }
+  try {
+    return await promise
+  } catch (error) {
+    if (dbConfigReadCache?.promise === promise) dbConfigReadCache = null
+    throw error
+  }
 }
 
 export async function readDbConfigCandidates(candidates, envOverrides = {}) {
@@ -121,6 +132,7 @@ export async function readDbConfigCandidates(candidates, envOverrides = {}) {
 
 export async function writeDbConfig(config) {
   validateDbConfig(config)
+  dbConfigReadCache = null
   const pendingWrite = dbConfigWriteQueue.catch(() => undefined).then(async () => {
     let existing = null
     try {
@@ -144,7 +156,7 @@ export async function writeDbConfig(config) {
     await writePrivateTextFileAtomic(DB_CONFIG_PATH, `${JSON.stringify(config, null, 2)}\n`)
   })
   dbConfigWriteQueue = pendingWrite.catch(() => undefined)
-  return pendingWrite
+  return pendingWrite.finally(() => { dbConfigReadCache = null })
 }
 
 export function publicDbConfig(config) {

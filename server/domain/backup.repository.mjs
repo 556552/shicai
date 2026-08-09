@@ -13,6 +13,7 @@ export function createBackupRepository(ctx) {
     createBackupData,
     restoreBackupData,
     restoreBackupZip,
+    restoreBackupZipFile,
     withConfiguredConn,
     writeBackupStatus,
     writeRestoreOperationJournal,
@@ -67,6 +68,7 @@ export function createBackupRepository(ctx) {
         appData,
         previewRequired: state.tasks.backup.backupPreviewBeforeRestore !== false,
         restoreBackupZip,
+        restoreBackupZipFile,
         withConfiguredConn,
         writeRestoreOperationJournal,
       })

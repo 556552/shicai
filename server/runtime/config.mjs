@@ -74,6 +74,7 @@ export const MAX_ZIP_ENTRY_BYTES = readNumberEnv('MAX_ZIP_ENTRY_BYTES', MAX_BACK
 export const MAX_ZIP_MANIFEST_BYTES = readNumberEnv('MAX_ZIP_MANIFEST_BYTES', MAX_JSON_BODY_BYTES, { integer: true, min: 1024 * 1024 })
 // 首屏只携带语录摘要窗口，完整数据继续通过 load_quote_page 分页读取。
 export const MAX_APP_QUOTE_ITEMS = readNumberEnv('MAX_APP_QUOTE_ITEMS', 500, { integer: true, min: 100, max: 1000000 })
+export const APP_INITIAL_LOAD_CONCURRENCY = readNumberEnv('APP_INITIAL_LOAD_CONCURRENCY', 4, { integer: true, min: 1, max: 16 })
 
 export function normalizePublicOrigin(value) {
   const text = `${value ?? ''}`.trim()

@@ -1,3 +1,5 @@
+import '../styles/apple-learning-source.css'
+import '../styles/apple-learning-workspace.css'
 import {
   ArrowRight,
   BookOpen,

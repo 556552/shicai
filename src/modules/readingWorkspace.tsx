@@ -1,3 +1,4 @@
+import '../styles/apple-reading-workspace.css'
 import {
   Bookmark,
   Brain,

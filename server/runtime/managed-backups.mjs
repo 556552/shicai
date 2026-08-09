@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { automationBackupDir } from './config.mjs'
-import { inspectBackupZip } from './backup-zip.mjs'
+import { inspectBackupZipFile } from './backup-zip.mjs'
 
 const MANAGED_BACKUP_NAME = /^random-token-automation-[A-Za-z0-9._-]+\.zip$/
 const COUNT_FIELDS = [
@@ -16,8 +17,10 @@ const COUNT_FIELDS = [
   ['memoryPlans', '记忆计划'],
 ]
 
-function checksum(buffer) {
-  return createHash('sha256').update(buffer).digest('hex')
+async function checksumFile(filePath) {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(filePath)) hash.update(chunk)
+  return hash.digest('hex')
 }
 
 function managedBackupPath(backupId) {
@@ -107,11 +110,10 @@ export async function listManagedBackups() {
 
 async function verifyManagedBackupInternal(backupId) {
   const filePath = managedBackupPath(backupId)
-  const buffer = await readFile(filePath)
   const checkedAt = new Date().toISOString()
-  const fileChecksum = checksum(buffer)
+  const fileChecksum = await checksumFile(filePath)
   try {
-    const inspected = inspectBackupZip(buffer)
+    const inspected = await inspectBackupZipFile(filePath)
     const currentMetadata = await readMetadata(backupId)
     const metadata = {
       ...currentMetadata,
@@ -129,7 +131,7 @@ async function verifyManagedBackupInternal(backupId) {
       },
     }
     await writeMetadata(backupId, metadata)
-    return { buffer, backup: inspected.backup, checksum: fileChecksum, metadata }
+    return { filePath, backup: inspected.backup, checksum: fileChecksum, metadata }
   } catch (error) {
     const currentMetadata = await readMetadata(backupId)
     await writeMetadata(backupId, {
@@ -172,14 +174,13 @@ export async function pruneManagedBackups(keepCount) {
 
 export async function createManagedBackup(services, policy) {
   await mkdir(automationBackupDir, { recursive: true })
-  const created = await services.withConfiguredConn((conn) => services.createBackupZip(conn, {
-    includeMedia: policy.backupIncludeMedia !== false,
-  }))
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
   const fileName = `random-token-automation-${stamp}.zip`
   const target = managedBackupPath(fileName)
   const temporary = `${target}.${process.pid}.tmp`
-  await writeFile(temporary, created.buffer, { mode: 0o600 })
+  const created = await services.withConfiguredConn((conn) => services.createBackupZipFile(conn, temporary, {
+    includeMedia: policy.backupIncludeMedia !== false,
+  }))
   await rename(temporary, target)
   await verifyManagedBackupInternal(fileName)
   await pruneManagedBackups(policy.backupRetentionCount)
@@ -193,7 +194,7 @@ export async function createManagedBackup(services, policy) {
     message: `服务端自动备份已保存并校验：${fileName}`,
     details: {
       fileName,
-      sizeBytes: created.buffer.length,
+      sizeBytes: created.sizeBytes,
       includesMedia: policy.backupIncludeMedia !== false,
     },
   }
@@ -263,7 +264,7 @@ export async function restoreManagedBackup(backupId, expectedChecksum, services)
     throw new Error('当前策略要求恢复前差异预览，请先预览此恢复点')
   }
   const restored = await services.withConfiguredConn(async (conn) => {
-    const result = await services.restoreBackupZip(conn, verified.buffer)
+    const result = await services.restoreBackupZipFile(conn, verified.filePath)
     await services.writeRestoreOperationJournal(conn, {
       actorLabel: services.actorLabel,
       backup: result.backup,

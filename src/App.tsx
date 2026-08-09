@@ -107,7 +107,7 @@ import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
 import { useQuoteSpotlightController } from './modules/useQuoteSpotlightController'
 import { useBackgroundLibrary } from './modules/useBackgroundLibrary'
 import {
-  cacheOfflineAppDataSnapshot,
+  scheduleOfflineAppDataSnapshot,
 } from './modules/offlineDatabase'
 import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } from './modules/generatorEmptyGuide'
 import { GenerationFeedbackPanel, GenerationIntentPanel } from './modules/feedbackPanels'
@@ -389,6 +389,7 @@ import { exportCustomFieldCsv, type CustomFieldImportEntry } from './customField
 
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
 const MATERIAL_LIST_VIEWPORT_BREAKPOINTS = [781] as const
+const IMPORT_ASSET_STAGE_CONCURRENCY = Math.min(6, Math.max(1, Math.trunc(Number(import.meta.env.VITE_IMPORT_ASSET_STAGE_CONCURRENCY) || 3)))
 const DocumentImportDialog = lazy(() =>
   import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
 )
@@ -1080,9 +1081,8 @@ function App() {
     loadedHistoryQueryKeyRef.current = defaultHistoryQueryKey(next.activeGroupId)
     setMaterialReloadKey((value) => value + 1)
     setHistoryReloadKey((value) => value + 1)
-    if (browserMode) void cacheOfflineAppDataSnapshot(next)
     return true
-  }, [browserMode, setGroupQuotas, setResultDensity, setResultDisplayMode, setSelectedQuoteGroupId, setMergeTargetGroupId, setMoveNewGroupName, setMoveTargetGroupId, setSelectedItemIds, setBulkInput])
+  }, [setGroupQuotas, setResultDensity, setResultDisplayMode, setSelectedQuoteGroupId, setMergeTargetGroupId, setMoveNewGroupName, setMoveTargetGroupId, setSelectedItemIds, setBulkInput])
   const saveSettingsInOrder = useLatestSaveQueue(appBackend.saveAppSettings, applyData)
   const loadDataForGroup = useCallback(async (groupId: number | null) => {
     const requestId = ++dataLoadRequestRef.current
@@ -1476,7 +1476,7 @@ function App() {
     setData((current) => {
       if (!current) return current
       const next = update(current)
-      if (browserMode) void cacheOfflineAppDataSnapshot(next)
+      if (browserMode) scheduleOfflineAppDataSnapshot(next)
       return next
     })
   }
@@ -3960,29 +3960,37 @@ function App() {
     },
   ) {
     let uploadedImages = progress.uploadedImages
-    for (const [assetIndex, file] of draft.images.entries()) {
-      if (saveCancelRequestedRef.current) break
-      const image = await optimizedImageUpload(file)
-      await importBackend.stageImportItemAsset({
-        sessionId: session.id,
-        clientItemId,
-        assetIndex,
-        fileName: image.fileName,
-        mimeType: image.mimeType,
-        dataBase64: image.dataBase64,
-        thumbnailMimeType: image.thumbnailMimeType,
-        thumbnailDataBase64: image.thumbnailDataBase64,
-      })
-      uploadedImages += 1
-      setUploadProgress({
-        done: Math.min(progress.totalSteps, progress.processedItems + uploadedImages),
-        total: progress.totalSteps,
-        label: file.name,
-        phase: `正在暂存第 ${progress.batchIndex + 1}/${progress.batchTotal} 批`,
-        cancelable: true,
-      })
-      await yieldToMainThread()
-    }
+    let cursor = 0
+    const workers = Array.from({ length: Math.min(IMPORT_ASSET_STAGE_CONCURRENCY, draft.images.length) }, async () => {
+      while (cursor < draft.images.length) {
+        const assetIndex = cursor
+        cursor += 1
+        if (saveCancelRequestedRef.current) return
+        const file = draft.images[assetIndex]
+        const image = await optimizedImageUpload(file)
+        if (saveCancelRequestedRef.current) return
+        await importBackend.stageImportItemAsset({
+          sessionId: session.id,
+          clientItemId,
+          assetIndex,
+          fileName: image.fileName,
+          mimeType: image.mimeType,
+          dataBase64: image.dataBase64,
+          thumbnailMimeType: image.thumbnailMimeType,
+          thumbnailDataBase64: image.thumbnailDataBase64,
+        })
+        uploadedImages += 1
+        setUploadProgress({
+          done: Math.min(progress.totalSteps, progress.processedItems + uploadedImages),
+          total: progress.totalSteps,
+          label: file.name,
+          phase: `正在暂存第 ${progress.batchIndex + 1}/${progress.batchTotal} 批`,
+          cancelable: true,
+        })
+        await yieldToMainThread()
+      }
+    })
+    await Promise.all(workers)
     return uploadedImages
   }
   async function saveComplexDraftEntries(
