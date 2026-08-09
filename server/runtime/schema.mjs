@@ -1,6 +1,7 @@
 import { ensureDatabase as ensureDbSchema, withMigratedConnection, withMigratedReadConnection } from '../db/migrations.mjs'
 import { parseJsonStringArray } from '../utils/json.mjs'
 import { createAtomicMemoryCardSchema } from './atomic-memory-schema.mjs'
+import { insertMaterialSourceArtifact } from './source-artifacts.mjs'
 
 export const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 
@@ -90,6 +91,42 @@ async function createMaterialSourceArtifactSchema(conn) {
     if (error?.code === 'ER_DUP_FIELDNAME' || error?.code === 'ER_NO_SUCH_TABLE' || /no such table:\s*import_items/i.test(`${error?.message ?? ''}`)) return
     throw error
   })
+}
+
+async function backfillMaterialSourceArtifacts(conn) {
+  const optionalRows = async (sql) => conn.query(sql).then(([rows]) => rows).catch((error) => {
+    if (error?.code === 'ER_NO_SUCH_TABLE' || /no such table/i.test(`${error?.message ?? ''}`)) return []
+    throw error
+  })
+  const rows = await optionalRows(`
+    SELECT i.id, i.value
+    FROM material_items i
+    WHERE NOT EXISTS (
+      SELECT 1 FROM material_source_artifacts a WHERE a.item_id = i.id
+    )
+    ORDER BY i.id ASC
+  `)
+  if (!rows.length) return
+  const assetRows = await optionalRows(`
+    SELECT a.item_id, a.file_name, a.mime_type, a.file_size, a.content_hash, a.sort_order
+    FROM material_assets a
+    WHERE NOT EXISTS (
+      SELECT 1 FROM material_source_artifacts source_artifact WHERE source_artifact.item_id = a.item_id
+    )
+    ORDER BY a.item_id ASC, a.sort_order ASC, a.id ASC
+  `)
+  const assetsByItemId = new Map()
+  for (const asset of assetRows) {
+    const itemId = Number(asset.item_id)
+    const current = assetsByItemId.get(itemId) ?? []
+    current.push(asset)
+    assetsByItemId.set(itemId, current)
+  }
+  // 已有库无法追溯升级前的剪贴板 MIME 数据，但必须把当前正文固化为不可变的无损基线。
+  for (const row of rows) {
+    const itemId = Number(row.id)
+    await insertMaterialSourceArtifact(conn, itemId, null, `${row.value ?? ''}`, assetsByItemId.get(itemId) ?? [])
+  }
 }
 
 async function createFormalTagSchema(conn) {
@@ -1666,6 +1703,7 @@ const SCHEMA_MIGRATION_IMPLEMENTATION_DEPENDENCIES = Object.freeze({
   14: Object.freeze([addBackgroundAssetSoftDeleteSchema]),
   22: Object.freeze([createConfigTemplateSchema]),
   29: Object.freeze([REPAIR_DUPLICATE_MEMORY_REVIEWS_SQL]),
+  59: Object.freeze([insertMaterialSourceArtifact]),
 })
 
 // 中文注释：SQLite 方言翻译此前把建表内联 KEY 全部剥除，桌面默认形态长期缺失这批索引
@@ -2936,6 +2974,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v58-20260810-r1',
     implementationHash: '9d491b70f21b56a117fdc1faccb6fb8b3e5759c483fa8da9173ee5cd9487ab4b',
     up: createMaterialSourceArtifactSchema,
+  },
+  {
+    version: 59,
+    name: 'backfill_material_source_artifacts',
+    fingerprint: 'schema-v59-20260810-r1',
+    implementationHash: '380ca0b045652a977ceea9270b0cee41417ceb1f7acd2d2745a77169e9eda4a3',
+    up: backfillMaterialSourceArtifacts,
   },
 ].map((migration) => Object.freeze({
   ...migration,

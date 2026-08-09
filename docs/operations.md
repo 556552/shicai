@@ -296,6 +296,8 @@ docker image prune -f
 - `55 feedback_adaptive_policy`：增加最小必要干预、熟练淡出与可审计研究留出设置，保持旧部署默认兼容。
 - `56 feedback_research_governance`：增加自适应决策研究设计与实验性介入明确同意字段；默认关闭实验性介入。
 - `57 shared_resource_change_events`：持久化轻量资源变更游标，使 LAN 与云端多实例能够同步精确失效事件，并按保留期自动清理。
+- `58 lossless_material_source_artifacts`：新增不可变素材原始工件修订与导入暂存字段，保存正文 UTF-16 码元、剪贴板 MIME 片段及附件完整性清单。
+- `59 backfill_material_source_artifacts`：为升级前已有素材建立不可变正文与附件基线，确保旧库也进入同一无损备份、校验和恢复链路。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。
 

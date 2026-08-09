@@ -91,9 +91,12 @@ export async function loadMaterialSourceArtifactsForBackup(conn) {
   return artifactsByItemId
 }
 
-export function losslessBackupMaterialValue(value, assets = []) {
-  const source = `${value ?? ''}`
-  if (source.trim()) return source
+export function losslessBackupMaterialValue(value, assets = [], sourceArtifacts = []) {
+  // 备份主正文也优先采用已校验工件，避免只依赖数据库字符列才能恢复原始码元。
+  const latestArtifact = Array.isArray(sourceArtifacts) ? sourceArtifacts.at(-1) : null
+  const hasCanonicalPart = latestArtifact?.parts?.some((part) => part?.role === 'canonical') === true
+  const source = hasCanonicalPart ? sourceArtifactCanonicalText(latestArtifact) : `${value ?? ''}`
+  if (source.length) return source
   return assets.map((asset) => `${asset?.fileName ?? ''}`.trim()).filter(Boolean).join('\n')
 }
 

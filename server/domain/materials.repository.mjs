@@ -1220,6 +1220,9 @@ export function createMaterialsRepository(ctx) {
           insertedIds = firstId
             ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
             : []
+          for (const [index, itemId] of insertedIds.entries()) {
+            await insertMaterialSourceArtifact(conn, itemId, null, values[index] ?? '')
+          }
           await conn.query(
             "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL AND (content_hash IS NULL OR content_hash = '')",
             [groupId],
@@ -1883,6 +1886,7 @@ export function createMaterialsRepository(ctx) {
                WHERE id = ? AND deleted_at IS NULL`,
               [nextTitle, nextValue, JSON.stringify(tags), nextValue, item.id],
             )
+            await insertMaterialSourceArtifact(conn, item.id, null, nextValue)
             await syncItemTags(conn, 'material', item.id, tags)
             changedIds.push(item.id)
             updatedCount += 1

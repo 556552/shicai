@@ -1,4 +1,5 @@
 import { generateReadingInsights } from '../runtime/reading-insights.mjs'
+import { insertMaterialSourceArtifact } from '../runtime/source-artifacts.mjs'
 
 const READING_INSIGHTS_VERSION = 'extractive-v1'
 
@@ -146,26 +147,34 @@ export function createReadingRepository(ctx) {
           sourceItemId: annotation.itemId,
           sourceTitle: annotation.sourceTitle,
         }
-        const [result] = await conn.execute(
-          `INSERT INTO material_items
-             (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, source_meta_json)
-           VALUES (?, 'text', ?, ?, ?, 1, 1, ?, ?)`,
-          [
-            targetGroupId,
-            title,
-            value,
-            JSON.stringify(tags),
-            sha256(`text:${value}`),
-            JSON.stringify(sourceMeta),
-          ],
-        )
-        const itemId = Number(result.insertId)
-        await syncItemTags(conn, 'material', itemId, tags)
-        await conn.execute(
-          'UPDATE material_reading_annotations SET created_material_item_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-          [itemId, annotation.id],
-        )
-        return { itemId, created: true, message: '已从标注创建素材' }
+        await conn.beginTransaction()
+        try {
+          const [result] = await conn.execute(
+            `INSERT INTO material_items
+               (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, source_meta_json)
+             VALUES (?, 'text', ?, ?, ?, 1, 1, ?, ?)`,
+            [
+              targetGroupId,
+              title,
+              value,
+              JSON.stringify(tags),
+              sha256(`text:${value}`),
+              JSON.stringify(sourceMeta),
+            ],
+          )
+          const itemId = Number(result.insertId)
+          await insertMaterialSourceArtifact(conn, itemId, null, value)
+          await syncItemTags(conn, 'material', itemId, tags)
+          await conn.execute(
+            'UPDATE material_reading_annotations SET created_material_item_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+            [itemId, annotation.id],
+          )
+          await conn.commit()
+          return { itemId, created: true, message: '已从标注创建素材' }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
       })
     },
 

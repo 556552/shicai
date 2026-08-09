@@ -7,6 +7,7 @@ import { runSchemaMigrations } from '../db/migrations.mjs'
 import { SqliteConnection } from '../db/sqlite.mjs'
 import { createMemoryPlanForHistory } from './memory-helpers.mjs'
 import { SCHEMA_MIGRATIONS } from './schema.mjs'
+import { loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText } from './source-artifacts.mjs'
 
 test('reading workspace persists progress, annotations, insights and derived learning items', async () => {
   const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
@@ -60,6 +61,9 @@ test('reading workspace persists progress, annotations, insights and derived lea
     assert.equal(material.created, true)
     const [materialRows] = await connection.execute('SELECT value FROM material_items WHERE id = ?', [material.itemId])
     assert.match(materialRows[0].value, /批注：主动回忆/)
+    const sourceArtifact = await loadLatestMaterialSourceArtifact(connection, material.itemId)
+    assert.equal(sourceArtifactCanonicalText(sourceArtifact), materialRows[0].value)
+    assert.equal(sourceArtifact.integrityVerified, true)
 
     const memory = await repository.create_memory_card_from_reading_annotation({
       annotationId: annotationResult.annotation.id,

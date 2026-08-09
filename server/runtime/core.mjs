@@ -1223,7 +1223,11 @@ async function collectBackupData(conn, options = {}) {
       backupId,
       itemType: item.item_type || 'text',
       title: item.title,
-      value: item.value,
+      value: losslessBackupMaterialValue(
+        item.value,
+        assetsByItemId.get(itemId) ?? [],
+        sourceArtifactsByItemId.get(itemId) ?? [],
+      ),
       tags: parseJsonStringArray(item.tags_json),
       enabled: Number(item.enabled) !== 0,
       weight: Number(item.weight ?? 1),

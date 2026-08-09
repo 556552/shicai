@@ -12,6 +12,7 @@ import {
   retryWebhookDelivery,
 } from '../runtime/webhook-delivery.mjs'
 import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
+import { insertMaterialSourceArtifact } from '../runtime/source-artifacts.mjs'
 
 export function createAccessRepository(ctx) {
   const {
@@ -211,10 +212,10 @@ export function createAccessRepository(ctx) {
       const source = payload
       const title = `${source.title ?? ''}`.trim() || '网页摘录'
       const url = `${source.url ?? ''}`.trim()
-      const selection = `${source.selection ?? ''}`.trim()
-      const text = `${selection || source.text || source.html || ''}`.trim()
-      if (!text && !url) throw new Error('没有可保存的网页文本')
-      const value = text || url
+      const selection = `${source.selection ?? ''}`
+      const text = `${selection || source.text || source.html || ''}`
+      if (!text.trim() && !url) throw new Error('没有可保存的网页文本')
+      const value = text.trim() ? text : url
       const sourceMeta = {
         source: 'bookmarklet',
         title,
@@ -240,26 +241,34 @@ export function createAccessRepository(ctx) {
             data: await appData(groupId),
           }
         }
-        const [result] = await conn.execute(
-          `INSERT INTO material_items
-            (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, source_meta_json)
-           VALUES (?, 'text', ?, ?, ?, 1, 1, ?, ?)`,
-          [groupId, title, value, mergedTagsJson(tags, title, value), contentHash, jsonText(sourceMeta)],
-        )
-        const itemId = Number(result.insertId)
-        await syncMaterialGroupTags(conn, groupId)
-        await writeOperationJournal(conn, {
-          action: 'bookmark_save',
-          targetType: 'material_item',
-          actorLabel: actorLabel(req, source),
-          summary: `保存网页文本：${title}`,
-          payload: { groupId, url },
-          after: { itemIds: [itemId] },
-        })
-        return {
-          itemId,
-          message: '网页文本已保存',
-          data: await appData(groupId),
+        await conn.beginTransaction()
+        try {
+          const [result] = await conn.execute(
+            `INSERT INTO material_items
+              (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, source_meta_json)
+             VALUES (?, 'text', ?, ?, ?, 1, 1, ?, ?)`,
+            [groupId, title, value, mergedTagsJson(tags, title, value), contentHash, jsonText(sourceMeta)],
+          )
+          const itemId = Number(result.insertId)
+          await insertMaterialSourceArtifact(conn, itemId, null, value)
+          await syncMaterialGroupTags(conn, groupId)
+          await writeOperationJournal(conn, {
+            action: 'bookmark_save',
+            targetType: 'material_item',
+            actorLabel: actorLabel(req, source),
+            summary: `保存网页文本：${title}`,
+            payload: { groupId, url },
+            after: { itemIds: [itemId] },
+          })
+          await conn.commit()
+          return {
+            itemId,
+            message: '网页文本已保存',
+            data: await appData(groupId),
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
         }
       })
     },
