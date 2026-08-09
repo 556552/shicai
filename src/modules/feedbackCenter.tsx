@@ -1177,7 +1177,7 @@ export function FeedbackCenter({
             <section className="feedback-center-section">
               <header><span><CalendarClock size={18} /><strong>长期结果与决策实验</strong></span><small>30/90/180 天独立报告；未入组、A/A、Shadow 与 MRT 分臂展示</small></header>
               <div className="feedback-insight-list">
-                {longitudinal.map((point) => <article data-tone="neutral" key={point.horizonDays}><strong>{point.horizonDays} 天 · {point.sampleCount ? `明确有效 ${Math.round(point.value * 100)}%` : '证据不足'}</strong><small>样本 {point.sampleCount} · 95% 区间 {Math.round(point.low * 100)}%–${Math.round(point.high * 100)}% · 独立完成 {Math.round(point.independenceRate * 100)}% · 复发 {Math.round(point.relapseRate * 100)}% · 跨场景迁移 {Math.round(point.transferRate * 100)}%</small></article>)}
+                {longitudinal.map((point) => <article data-tone="neutral" key={point.horizonDays}><strong>{point.horizonDays} 天 · {point.sampleCount ? `明确有效 ${Math.round(point.value * 100)}%` : '证据不足'}</strong><small>样本 {point.sampleCount} · 95% 区间 {Math.round(point.low * 100)}%–{Math.round(point.high * 100)}% · 独立完成 {Math.round(point.independenceRate * 100)}% · 复发 {Math.round(point.relapseRate * 100)}% · 跨场景迁移 {Math.round(point.transferRate * 100)}%</small></article>)}
                 {decisionStudy.length ? decisionStudy.map((arm) => <article data-tone="neutral" key={arm.arm}><strong>决策实验 · {arm.arm}</strong><small>{arm.sampleCount} 个决策时刻 · 实际介入率 {Math.round(arm.interventionRate * 100)}%</small></article>) : <article data-tone="neutral"><strong>决策实验尚无样本</strong><small>先在设置中选择 Shadow、A/A 或微随机设计；实验性介入还需要单独明确同意。</small></article>}
               </div>
             </section>
