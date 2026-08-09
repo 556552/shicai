@@ -168,6 +168,8 @@ export type FeedbackCenterProps = {
   ) => void
   pending: readonly FeedbackLoop[]
   settings: FeedbackSettings
+  /** 中文注释：归档管理属于低频高风险操作，由宿主按需显式开启，默认不占用反馈主界面。 */
+  showDataControls?: boolean
   summary: FeedbackSummary
 }
 
@@ -299,6 +301,7 @@ export function FeedbackCenter({
   onVerifyTraining,
   pending,
   settings,
+  showDataControls = false,
 }: FeedbackCenterProps) {
   const [view, setView] = useState<FeedbackCenterView>(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('feedback') === '1'
@@ -695,7 +698,7 @@ export function FeedbackCenter({
         label="反馈训练"
         onClose={onClose}
         title="反馈训练"
-        footer={(
+        footer={showDataControls ? (
           <div className="feedback-center-footer">
             <NativeTextField aria-label="反馈归档密码" autoComplete="new-password" minLength={8} placeholder="归档密码（可选）" type="password" value={archivePassword} onChange={(event) => setArchivePassword(event.target.value)} />
             <NativeButton className="native-action-button" type="button" onClick={() => onExport(archivePassword || undefined)} disabled={!events.length || Boolean(archivePassword && archivePassword.length < 8)}>
@@ -726,7 +729,7 @@ export function FeedbackCenter({
               <Trash2 size={16} /><span>清空反馈</span>
             </NativeButton>
           </div>
-        )}
+        ) : undefined}
       >
         <NativeSegmentedControl
           className="feedback-center-tabs"
