@@ -265,7 +265,11 @@ export function FeedbackCenter({
   pending,
   settings,
 }: FeedbackCenterProps) {
-  const [view, setView] = useState<FeedbackCenterView>('train')
+  const [view, setView] = useState<FeedbackCenterView>(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('feedback') === '1'
+      ? 'review'
+      : 'train',
+  )
   const [activeTrainingId, setActiveTrainingId] = useState<string | null>(null)
   const [trainingStep, setTrainingStep] = useState(0)
   const [title, setTitle] = useState('')
@@ -473,8 +477,12 @@ export function FeedbackCenter({
   }
 
   async function enableReminders() {
-    const granted = await onEnableTrainingReminders()
-    setReminderMessage(granted ? '训练提醒已开启' : '系统通知未授权或不可用')
+    try {
+      const granted = await onEnableTrainingReminders()
+      setReminderMessage(granted ? '训练提醒已开启' : '系统通知未授权或不可用')
+    } catch (error) {
+      setReminderMessage(error instanceof Error ? error.message : '训练提醒开启失败')
+    }
   }
 
   function followCoachAction(action: 'continue' | 'settings' | 'start' | 'transfer' | 'verify', recordId?: string) {

@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  feedbackReminderCandidates,
+  feedbackReminderDispatchState,
+  feedbackReminderProfile,
+} from './feedback-notifications.mjs'
+
+function event(loop, stage, createdAt, value = 'saved', meta = {}) {
+  return {
+    context: 'work',
+    created_at: createdAt,
+    loop_uid: loop,
+    meta_json: JSON.stringify({ training: true, trainingStage: stage, ...meta }),
+    value,
+  }
+}
+
+test('feedback reminder projection returns only due, open and non-deleted training loops', () => {
+  const events = [
+    event('due', 'prediction', '2026-08-01T08:00:00.000Z', 'predicted', { goal: '完成发布复核' }),
+    event('due', 'adjustment', '2026-08-01T09:00:00.000Z', 'adjusted', { followUpAt: '2026-08-08T09:00:00.000Z' }),
+    event('verified', 'adjustment', '2026-08-01T09:00:00.000Z', 'adjusted', { followUpAt: '2026-08-08T09:00:00.000Z' }),
+    event('verified', 'verification', '2026-08-08T10:00:00.000Z', 'effective'),
+    event('future', 'adjustment', '2026-08-08T09:00:00.000Z', 'adjusted', { followUpAt: '2026-08-12T09:00:00.000Z' }),
+    event('deleted', 'adjustment', '2026-08-01T09:00:00.000Z', 'adjusted', { followUpAt: '2026-08-08T09:00:00.000Z' }),
+    event('deleted', 'signal', '2026-08-08T10:00:00.000Z', 'training-deleted', { deleted: true }),
+  ]
+  assert.deepEqual(feedbackReminderCandidates(events, new Date('2026-08-09T09:00:00.000Z')), [{
+    context: 'work',
+    dueAt: '2026-08-08T09:00:00.000Z',
+    loopId: 'due',
+    title: '完成发布复核',
+  }])
+})
+
+test('feedback reminder policy respects quiet hours, explicit friction and rolling budget', () => {
+  const settings = {
+    coachingMode: 'balanced',
+    enabled: true,
+    quietHoursEnd: 8,
+    quietHoursStart: 22,
+    trainingReminders: true,
+  }
+  assert.equal(feedbackReminderDispatchState(settings, {
+    date: new Date('2026-08-09T23:00:00.000Z'),
+    dueCount: 1,
+    timeZone: 'UTC',
+  }).reason, 'quiet_hours')
+  const profile = feedbackReminderProfile([
+    { meta: { experienceTarget: 'reminder', reason: 'too-early', trainingExperience: true }, value: 'unhelpful' },
+    { meta: { experienceTarget: 'reminder', reason: 'too-early', trainingExperience: true }, value: 'partial' },
+  ])
+  assert.equal(profile.budgetPenalty, 1)
+  assert.equal(profile.preferredStartHour, 10)
+  assert.equal(feedbackReminderDispatchState(settings, {
+    date: new Date('2026-08-09T11:00:00.000Z'),
+    deliveredToday: 1,
+    dueCount: 2,
+    profile,
+    timeZone: 'UTC',
+  }).reason, 'daily_budget')
+})
+
+test('a newer adjustment reopens a loop after an earlier verification', () => {
+  const events = [
+    event('reopened', 'verification', '2026-08-01T09:00:00.000Z', 'ineffective'),
+    event('reopened', 'adjustment', '2026-08-02T09:00:00.000Z', 'adjusted', {
+      followUpAt: '2026-08-08T09:00:00.000Z',
+    }),
+  ]
+  assert.equal(feedbackReminderCandidates(events, new Date('2026-08-09T09:00:00.000Z')).length, 1)
+})
+
+test('feedback reminder projection remains bounded at the 20,000-event product limit', () => {
+  const events = Array.from({ length: 10_000 }, (_, index) => [
+    event(`scale-${index}`, 'prediction', '2026-08-01T08:00:00.000Z', 'predicted', { goal: `训练 ${index}` }),
+    event(`scale-${index}`, 'adjustment', '2026-08-01T09:00:00.000Z', 'adjusted', { followUpAt: '2026-08-08T09:00:00.000Z' }),
+  ]).flat()
+  const startedAt = performance.now()
+  const candidates = feedbackReminderCandidates(events, new Date('2026-08-09T09:00:00.000Z'))
+  assert.equal(candidates.length, 10_000)
+  assert.equal(performance.now() - startedAt < 1_500, true)
+})

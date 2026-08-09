@@ -7,6 +7,7 @@ import { loadSettings } from '../db/settings.mjs'
 import { errorMessage } from '../utils/errors.mjs'
 import { isPathInside } from '../utils/paths.mjs'
 import { dispatchMemoryWebPush } from './memory-notifications.mjs'
+import { dispatchFeedbackWebPush } from './feedback-notifications.mjs'
 import { memoryPauseSql } from './memory-helpers.mjs'
 import {
   AUTOMATION_IMPORT_MAX_FILE_BYTES,
@@ -43,6 +44,7 @@ const DEFAULT_TASKS = {
   history_cleanup: { enabled: false, intervalMinutes: 10080, maxRetries: 3, historyRetentionDays: 90 },
   media_check: { enabled: false, intervalMinutes: 1440, maxRetries: 3 },
   memory_reminder: { enabled: false, intervalMinutes: 5, maxRetries: 3 },
+  feedback_reminder: { enabled: false, intervalMinutes: 15, maxRetries: 5 },
   directory_import: {
     enabled: false,
     intervalMinutes: 15,
@@ -725,6 +727,16 @@ async function executeMemoryReminderTask(services) {
   }
 }
 
+async function executeFeedbackReminderTask(services) {
+  const result = await services.withConfiguredConn((conn) => dispatchFeedbackWebPush(conn))
+  return {
+    message: result.dueCount
+      ? `反馈提醒检查完成：到期 ${result.dueCount} 条，送达 ${result.delivered}，失败 ${result.failed}`
+      : '反馈提醒检查完成：暂无到期验证',
+    details: result,
+  }
+}
+
 async function importedFileAlreadyTracked(fileKey, services) {
   const tracked = await services.withConfiguredConn(async (conn) => {
     const [rows] = await conn.execute(
@@ -1025,6 +1037,7 @@ async function executeAutomationTask(job, commands, services) {
     return { message: `服务端媒体巡检完成：缺失 ${report.missingCount}，孤儿 ${report.orphanCount}`, details: report }
   }
   if (job.kind === 'memory_reminder') return executeMemoryReminderTask(services)
+  if (job.kind === 'feedback_reminder') return executeFeedbackReminderTask(services)
   if (job.kind === 'directory_import') return executeDirectoryImportTask(job, commands, services)
   if (job.kind === EVENT_TASK_KIND) {
     const result = await commands.apply_auto_tag_rules({ groupId: null })

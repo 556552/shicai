@@ -58,6 +58,7 @@ describe('schema migration order', () => {
       { version: 50, name: 'material_custom_field_query_index', fingerprint: 'schema-v50-20260806-r1' },
       { version: 51, name: 'feedback_watch_device_sessions', fingerprint: 'schema-v51-20260809-r1' },
       { version: 52, name: 'feedback_archive_atomic_import', fingerprint: 'schema-v52-20260809-r1' },
+      { version: 53, name: 'feedback_notification_delivery_ledger', fingerprint: 'schema-v53-20260809-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -112,6 +113,7 @@ describe('schema migration order', () => {
       '53e7032c8aff40f3226f786848db9ade241b462cedb8760974b7299e76c6fd18',
       'dff63bd161bab969ff66cb5f50c588de813b9032a514c0d81500589ed4d52feb',
       '0718a736c8e2fd21394e1d7afb4d6523808a6d054bf6300509fda689b2d3072c',
+      '12922900bc214975e184bbc19d5831f3ed672b46b72db9ef5b3910695f37b6bb',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)
@@ -167,6 +169,16 @@ describe('schema migration order', () => {
     expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS feedback_events'))).toBe(true)
     expect(queries.some((sql) => sql.includes('events_cleared_at DATETIME(3)'))).toBe(true)
     expect(queries.some((sql) => sql.includes('UNIQUE KEY uk_feedback_events_uid'))).toBe(true)
+  })
+
+  it('creates a content-free and idempotent feedback notification ledger', async () => {
+    const migration = SCHEMA_MIGRATIONS.find((item) => item.name === 'feedback_notification_delivery_ledger')
+    const queries = []
+    await migration.up({ query: async (sql) => queries.push(sql) })
+
+    expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS feedback_notification_deliveries'))).toBe(true)
+    expect(queries.some((sql) => sql.includes('UNIQUE KEY uk_feedback_notification_delivery'))).toBe(true)
+    expect(queries.every((sql) => !sql.includes('note LONGTEXT'))).toBe(true)
   })
 
   it('creates normalized material relations and a rebuildable graph outbox', async () => {

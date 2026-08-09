@@ -2197,6 +2197,30 @@ async function createFeedbackArchiveImportSchema(conn) {
   `)
 }
 
+// 中文注释：送达账本只保存订阅哈希、闭环 ID 与技术状态，不复制反馈正文或 Push 凭据。
+async function createFeedbackNotificationDeliverySchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS feedback_notification_deliveries (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      endpoint_hash CHAR(64) NOT NULL,
+      delivery_key VARCHAR(255) NOT NULL,
+      loop_uid VARCHAR(120) NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'pending',
+      attempt_count INT UNSIGNED NOT NULL DEFAULT 0,
+      last_attempt_at DATETIME NULL,
+      next_attempt_at DATETIME NULL,
+      delivered_at DATETIME NULL,
+      last_error VARCHAR(500) NOT NULL DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_feedback_notification_delivery (endpoint_hash, delivery_key),
+      KEY idx_feedback_notification_retry (status, next_attempt_at),
+      KEY idx_feedback_notification_budget (endpoint_hash, delivered_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 // 中文注释：自定义字段保持产品级动态 Schema，同时把搜索与可检索值投影到通用类型化索引，
 // 避免每次搜索、筛选、排序和分组都重复扫描并解析 material_items 的大字段。
 async function createMaterialCustomFieldIndexSchema(conn) {
@@ -2756,6 +2780,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v52-20260809-r1',
     implementationHash: '0718a736c8e2fd21394e1d7afb4d6523808a6d054bf6300509fda689b2d3072c',
     up: createFeedbackArchiveImportSchema,
+  },
+  {
+    version: 53,
+    name: 'feedback_notification_delivery_ledger',
+    fingerprint: 'schema-v53-20260809-r1',
+    implementationHash: '12922900bc214975e184bbc19d5831f3ed672b46b72db9ef5b3910695f37b6bb',
+    up: createFeedbackNotificationDeliverySchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

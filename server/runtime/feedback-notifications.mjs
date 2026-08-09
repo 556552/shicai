@@ -1,0 +1,239 @@
+import moment from 'moment-timezone'
+import {
+  normalizeMemoryNotificationTimeZone,
+  sendWebPushNotification,
+} from './memory-notifications.mjs'
+
+const MODE_BUDGET = Object.freeze({ active: 3, balanced: 2, gentle: 1 })
+const MAX_DELIVERY_ATTEMPTS = 5
+const DELIVERY_RETENTION_DAYS = Math.max(30, Math.min(730, Number(process.env.FEEDBACK_NOTIFICATION_LOG_DAYS) || 180))
+
+function parseObject(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value
+  try {
+    const parsed = JSON.parse(value ?? '{}')
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function dateText(value) {
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 19).replace('T', ' ') : null
+}
+
+function inQuietHours(hour, start, end) {
+  if (start === end) return false
+  return start > end ? hour >= start || hour < end : hour >= start && hour < end
+}
+
+/** 中文注释：个性化只依据用户对提醒本身的显式评价，绝不推断人格或敏感状态。 */
+export function feedbackReminderProfile(events) {
+  const ratings = events.filter((event) => {
+    const meta = parseObject(event.meta_json ?? event.meta)
+    return meta.trainingExperience === true && meta.experienceTarget === 'reminder'
+  }).sort((left, right) => Date.parse(left.created_at ?? left.createdAt ?? '')
+    - Date.parse(right.created_at ?? right.createdAt ?? '')).slice(-12)
+  const reasons = ratings.map((event) => parseObject(event.meta_json ?? event.meta).reason)
+  const friction = ratings.filter((event) => event.value !== 'helpful').length
+  return {
+    budgetPenalty: friction >= 2 ? 1 : 0,
+    preferredEndHour: reasons.filter((reason) => reason === 'too-late').length >= 2 ? 18 : 22,
+    preferredStartHour: reasons.filter((reason) => reason === 'too-early').length >= 2 ? 10 : 8,
+    sampleCount: ratings.length,
+  }
+}
+
+export function feedbackReminderCandidates(events, now = new Date()) {
+  const deletedLoops = new Set(events.filter((event) => {
+    const meta = parseObject(event.meta_json ?? event.meta)
+    return (event.loop_uid ?? event.loopId) && meta.deleted === true
+  }).map((event) => `${event.loop_uid ?? event.loopId}`))
+  const groups = new Map()
+  for (const event of events) {
+    const loopId = `${event.loop_uid ?? event.loopId ?? ''}`
+    const meta = parseObject(event.meta_json ?? event.meta)
+    if (!loopId || deletedLoops.has(loopId) || meta.training !== true) continue
+    const current = groups.get(loopId) ?? []
+    current.push({ ...event, meta })
+    groups.set(loopId, current)
+  }
+  return [...groups.entries()].flatMap(([loopId, rawEvents]) => {
+    const ordered = [...rawEvents].sort((left, right) => Date.parse(left.created_at ?? left.createdAt)
+      - Date.parse(right.created_at ?? right.createdAt))
+    const stage = (name) => [...ordered].reverse().find((event) => event.meta.trainingStage === name)
+    const adjustment = stage('adjustment')
+    const verification = stage('verification')
+    if (!adjustment || (verification && Date.parse(verification.created_at ?? verification.createdAt)
+      >= Date.parse(adjustment.created_at ?? adjustment.createdAt))) return []
+    const dueAt = `${adjustment.meta.followUpAt ?? ''}`
+    if (!Number.isFinite(Date.parse(dueAt)) || Date.parse(dueAt) > now.getTime()) return []
+    const prediction = stage('prediction')
+    const signal = stage('signal')
+    return [{
+      context: `${prediction?.context ?? signal?.context ?? 'work'}`,
+      dueAt,
+      loopId,
+      title: `${prediction?.meta.goal ?? signal?.meta.goal ?? '一个调整等待验证'}`.slice(0, 80),
+    }]
+  }).sort((left, right) => Date.parse(left.dueAt) - Date.parse(right.dueAt))
+}
+
+export function feedbackReminderDispatchState(settings, options = {}) {
+  const date = options.date ?? new Date()
+  if (!settings.enabled || !settings.trainingReminders) return { ready: false, reason: 'disabled' }
+  if (!options.dueCount) return { ready: false, reason: 'nothing_due' }
+  const zone = normalizeMemoryNotificationTimeZone(options.timeZone) || null
+  const local = zone ? moment(date).tz(zone) : moment(date)
+  const hour = local.hours()
+  if (inQuietHours(hour, Number(settings.quietHoursStart), Number(settings.quietHoursEnd))) {
+    return { ready: false, reason: 'quiet_hours' }
+  }
+  const profile = options.profile ?? { budgetPenalty: 0, preferredEndHour: 22, preferredStartHour: 8 }
+  if (hour < profile.preferredStartHour || hour >= profile.preferredEndHour) {
+    return { ready: false, reason: 'personal_window' }
+  }
+  const baseBudget = MODE_BUDGET[settings.coachingMode] ?? MODE_BUDGET.balanced
+  const budget = Math.max(1, baseBudget - profile.budgetPenalty)
+  if (Number(options.deliveredToday) >= budget) return { ready: false, reason: 'daily_budget', budget }
+  return { ready: true, reason: 'ready', budget, dateKey: local.format('YYYY-MM-DD') }
+}
+
+async function recordAttempt(conn, endpointHash, candidate, attempt) {
+  await conn.execute(
+    `INSERT INTO feedback_notification_deliveries
+      (endpoint_hash, delivery_key, loop_uid, status, attempt_count, last_attempt_at, next_attempt_at, last_error)
+     VALUES (?, ?, ?, 'pending', ?, CURRENT_TIMESTAMP, NULL, '')
+     ON DUPLICATE KEY UPDATE status = 'pending', attempt_count = VALUES(attempt_count),
+       last_attempt_at = CURRENT_TIMESTAMP, next_attempt_at = NULL, last_error = ''`,
+    [endpointHash, `verification:${candidate.loopId}:${candidate.dueAt}`, candidate.loopId, attempt],
+  )
+}
+
+export async function dispatchFeedbackWebPush(conn, date = new Date()) {
+  const [[preferenceRows], [eventRows], [subscriptions]] = await Promise.all([
+    conn.query(
+      `SELECT enabled, training_reminders, quiet_hours_start, quiet_hours_end, coaching_mode, sensitive_mode
+       FROM feedback_preferences WHERE id = 1 LIMIT 1`,
+    ),
+    conn.query(
+      `SELECT event_uid, context, loop_uid, value, meta_json, created_at
+       FROM feedback_events ORDER BY id DESC LIMIT 20000`,
+    ),
+    conn.query(
+      `SELECT endpoint_hash, endpoint, p256dh, auth_secret, expiration_time, time_zone
+       FROM memory_push_subscriptions WHERE enabled = 1 ORDER BY updated_at DESC`,
+    ),
+  ])
+  const row = preferenceRows[0]
+  await conn.execute(
+    'DELETE FROM feedback_notification_deliveries WHERE updated_at < ?',
+    [dateText(date.getTime() - DELIVERY_RETENTION_DAYS * 24 * 60 * 60 * 1_000)],
+  )
+  const settings = {
+    coachingMode: row?.coaching_mode ?? 'balanced',
+    enabled: row ? Number(row.enabled) !== 0 : true,
+    quietHoursEnd: Number(row?.quiet_hours_end ?? 8),
+    quietHoursStart: Number(row?.quiet_hours_start ?? 22),
+    sensitiveMode: row ? Number(row.sensitive_mode) !== 0 : false,
+    trainingReminders: row ? Number(row.training_reminders) !== 0 : false,
+  }
+  const candidates = feedbackReminderCandidates(eventRows, date)
+  const profile = feedbackReminderProfile(eventRows)
+  if (!settings.enabled || !settings.trainingReminders || !candidates.length || !subscriptions.length) {
+    return { delivered: 0, failed: 0, dueCount: candidates.length, skipped: subscriptions.length }
+  }
+  let delivered = 0
+  let failed = 0
+  let skipped = 0
+  for (const subscription of subscriptions) {
+    const expiresAt = Number(subscription.expiration_time)
+    if (Number.isFinite(expiresAt) && expiresAt > 0 && expiresAt <= date.getTime()) {
+      await conn.execute(
+        'UPDATE memory_push_subscriptions SET enabled = 0, last_error = ? WHERE endpoint_hash = ?',
+        ['Web Push 订阅已过期', subscription.endpoint_hash],
+      )
+      skipped += 1
+      continue
+    }
+    const deliveredAfter = dateText(date.getTime() - 24 * 60 * 60 * 1_000)
+    const [countRows] = await conn.execute(
+      `SELECT COUNT(*) AS count FROM feedback_notification_deliveries
+       WHERE endpoint_hash = ? AND status = 'delivered' AND delivered_at >= ?`,
+      [subscription.endpoint_hash, deliveredAfter],
+    )
+    const state = feedbackReminderDispatchState(settings, {
+      date,
+      deliveredToday: Number(countRows[0]?.count ?? 0),
+      dueCount: candidates.length,
+      profile,
+      timeZone: subscription.time_zone,
+    })
+    if (!state.ready) {
+      skipped += 1
+      continue
+    }
+    let selected = null
+    let existing = null
+    for (const candidate of candidates) {
+      const deliveryKey = `verification:${candidate.loopId}:${candidate.dueAt}`
+      const [rows] = await conn.execute(
+        `SELECT status, attempt_count, next_attempt_at FROM feedback_notification_deliveries
+         WHERE endpoint_hash = ? AND delivery_key = ? LIMIT 1`,
+        [subscription.endpoint_hash, deliveryKey],
+      )
+      const delivery = rows[0]
+      if (delivery?.status === 'delivered' || Number(delivery?.attempt_count ?? 0) >= MAX_DELIVERY_ATTEMPTS) continue
+      if (delivery?.next_attempt_at && Date.parse(delivery.next_attempt_at) > date.getTime()) continue
+      selected = candidate
+      existing = delivery
+      break
+    }
+    if (!selected) {
+      skipped += 1
+      continue
+    }
+    const attempt = Number(existing?.attempt_count ?? 0) + 1
+    const deliveryKey = `verification:${selected.loopId}:${selected.dueAt}`
+    await recordAttempt(conn, subscription.endpoint_hash, selected, attempt)
+    const payload = JSON.stringify({
+      badge: 'pwa-192.png',
+      body: settings.sensitiveMode ? '一个调整已经可以验证' : `“${selected.title}”产生了什么变化？`,
+      deliveryKey,
+      icon: 'pwa-192.png',
+      kind: 'feedback-verification',
+      title: '蓍蔡反馈训练',
+      url: `./?feedback=1&loopId=${encodeURIComponent(selected.loopId)}`,
+    })
+    try {
+      await sendWebPushNotification({
+        endpoint: subscription.endpoint,
+        keys: { p256dh: subscription.p256dh, auth: subscription.auth_secret },
+      }, payload, { TTL: 12 * 60 * 60, urgency: 'normal' })
+      delivered += 1
+      await conn.execute(
+        `UPDATE feedback_notification_deliveries
+         SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP, next_attempt_at = NULL, last_error = ''
+         WHERE endpoint_hash = ? AND delivery_key = ?`,
+        [subscription.endpoint_hash, deliveryKey],
+      )
+    } catch (error) {
+      failed += 1
+      const statusCode = Number(error?.statusCode ?? 0)
+      const expired = statusCode === 404 || statusCode === 410
+      const retryMinutes = Math.min(360, 5 * 3 ** Math.max(0, attempt - 1))
+      await conn.execute(
+        `UPDATE feedback_notification_deliveries
+         SET status = 'failed', next_attempt_at = ?, last_error = ?
+         WHERE endpoint_hash = ? AND delivery_key = ?`,
+        [dateText(date.getTime() + retryMinutes * 60 * 1_000), `${error?.message ?? 'Web Push 发送失败'}`.slice(0, 500), subscription.endpoint_hash, deliveryKey],
+      )
+      if (expired) await conn.execute(
+        'UPDATE memory_push_subscriptions SET enabled = 0, last_error = ? WHERE endpoint_hash = ?',
+        ['Web Push 订阅已失效', subscription.endpoint_hash],
+      )
+    }
+  }
+  return { delivered, failed, dueCount: candidates.length, skipped }
+}

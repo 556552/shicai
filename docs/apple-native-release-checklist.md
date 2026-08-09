@@ -40,6 +40,7 @@
 - [ ] `codesign --verify --deep --strict` 和 Gatekeeper `spctl` 通过。
 - [ ] Apple Notary Service 接受产物，ticket 已 staple 并验证。
 - [ ] iPhone/iPad Archive 使用正确 Team、Bundle ID、Provisioning Profile 和导出方式。
+- [ ] 需要进入 TestFlight 时，以 `upload_to_testflight=true` 手动启动签名工作流；专用 App Store Connect API 密钥完成 IPA 校验与上传，构建处理完成后再分配测试组。
 - [ ] `release-manifest.json` 同时包含 macOS ZIP、IPA、字节数、SHA-256 与提交 SHA。
 - [ ] `release-manifest.json` v3 包含隔离测试证据归档和像素批准清单的 SHA-256、30 个 `.xcresult` 路径，以及 5 种布局 × 6 种外观/辅助功能 × 9 个核心页面的 270 张批准基线；证据包同时携带清单与 PNG，并与产品一起完成 provenance attestation。
 - [ ] `release-manifest.json` 中的公证 ID 与状态来自本次 `notarytool` JSON，状态为 `Accepted`。
@@ -56,5 +57,7 @@
 - [ ] 飞行模式、iPhone 关机或不可达、Watch 独立 Wi-Fi/蜂窝、服务器重启、令牌过期/撤销、低电量模式和后台通知动作全部通过。
 - [ ] Watch App、表盘 App Intent 与通知动作并发写入不会丢失；重复点击、跨设备同时完成和清空历史后离线重放均得到确定终止状态。
 - [ ] 同步诊断中的待同步、重试、最早记录和最近成功时间与服务端历史一致，最长离线恢复演练不少于 24 小时。
+- [ ] Web Push 临时失败会退避重试、失效订阅会停用、同一闭环不会重复送达，轻柔/平衡/积极模式的滚动 24 小时预算分别受控。
+- [ ] 20,000 条反馈历史下收件箱、轨迹、归档导出、删除和恢复路径可用；英文系统语言下核心反馈与 Watch 操作无截断或未本地化关键动作。
 
 发布负责人：__________  复核人：__________  提交 SHA：__________  日期：__________

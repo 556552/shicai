@@ -64,6 +64,12 @@ async function configuredWebPush() {
   return webPushConfigPromise
 }
 
+/** 中文注释：不同提醒域复用同一 VAPID 配置，但各自维护幂等送达账本与节奏策略。 */
+export async function sendWebPushNotification(subscription, payload, options) {
+  await configuredWebPush()
+  return webPush.sendNotification(subscription, payload, options)
+}
+
 export async function getWebPushPublicConfig() {
   const config = await configuredWebPush()
   return { available: true, publicKey: config.publicKey }
@@ -285,7 +291,7 @@ export async function dispatchMemoryWebPush(conn, settings, dueCount, date = new
       actionToken,
     })
     try {
-      await webPush.sendNotification({
+      await sendWebPushNotification({
         endpoint: row.endpoint,
         keys: { p256dh: row.p256dh, auth: row.auth_secret },
       }, payload, { TTL: 12 * 60 * 60, urgency: 'normal' })

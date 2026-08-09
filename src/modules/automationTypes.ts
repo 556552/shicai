@@ -4,6 +4,7 @@ export type AutomationTaskKind =
   | 'history_cleanup'
   | 'media_check'
   | 'memory_reminder'
+  | 'feedback_reminder'
   | 'directory_import'
   | 'post_import_rules'
 
@@ -71,6 +72,7 @@ export const AUTOMATION_TASK_ORDER: AutomationTaskKind[] = [
   'history_cleanup',
   'media_check',
   'memory_reminder',
+  'feedback_reminder',
   'directory_import',
   'post_import_rules',
 ]
@@ -101,6 +103,11 @@ export const AUTOMATION_TASK_META: Record<AutomationTaskKind, AutomationTaskMeta
     description: '由服务端按间隔检查到期复习并记录检查结果。',
     runLabel: '检查一次',
   },
+  feedback_reminder: {
+    title: '反馈验证提醒',
+    description: '按安静时段、显式时机评价和每日预算推送到期验证，并自动重试临时失败。',
+    runLabel: '检查一次',
+  },
   directory_import: {
     title: '监听目录自动导入',
     description: '文件稳定后进入统一导入队列，并按规则分配素材库；完成后归档，失败后移入错误目录。',
@@ -125,6 +132,7 @@ const DEFAULT_TASKS: Record<AutomationTaskKind, AutomationTaskConfig> = {
   history_cleanup: { ...baseTask('history_cleanup', 10080), historyRetentionDays: 90 },
   media_check: baseTask('media_check', 1440),
   memory_reminder: baseTask('memory_reminder', 5),
+  feedback_reminder: baseTask('feedback_reminder', 15),
   directory_import: {
     ...baseTask('directory_import', 15),
     directoryPath: '',

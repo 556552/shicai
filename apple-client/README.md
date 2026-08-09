@@ -76,9 +76,10 @@ macOS 调试支持以下环境变量：
 - macOS：`APPLE_MAC_CERTIFICATE_P12`、`APPLE_MAC_CERTIFICATE_PASSWORD`、`APPLE_MAC_SIGNING_IDENTITY`。
 - iOS/iPadOS/watchOS：`APPLE_IOS_CERTIFICATE_P12`、`APPLE_IOS_CERTIFICATE_PASSWORD`、`APPLE_IOS_PROVISIONING_PROFILE`、`APPLE_WATCH_PROVISIONING_PROFILE`、`APPLE_WATCH_WIDGET_PROVISIONING_PROFILE`、`APPLE_IOS_EXPORT_OPTIONS`。
 - 公证：`APPLE_NOTARY_KEY_P8`、`APPLE_NOTARY_KEY_ID`、`APPLE_NOTARY_ISSUER_ID`。
+- TestFlight（仅在显式勾选上传时需要）：`APPLE_CONNECT_KEY_P8`、`APPLE_CONNECT_KEY_ID`、`APPLE_CONNECT_ISSUER_ID`。
 - 团队：`APPLE_DEVELOPMENT_TEAM`。
 
-七个文件型 Secret 必须保存原始文件的 Base64：两个 `.p12`、三个 `.mobileprovision`、ExportOptions `.plist` 和 App Store Connect `.p8`。环境应启用 required reviewers，防止未经复核的签名发布。
+八个文件型 Secret 必须保存原始文件的 Base64：两个 `.p12`、三个 `.mobileprovision`、ExportOptions `.plist`、公证 `.p8` 和 TestFlight `.p8`。环境应启用 required reviewers，防止未经复核的签名或上传。
 
 内嵌 Node 版本与两个官方压缩包 SHA-256 固定在 `Configuration/node-runtime.json`。发布阶段分别下载 arm64、x64 产物并用 `lipo` 合成通用 runtime；Node 只授予 V8 所需的 `com.apple.security.cs.allow-jit` Hardened Runtime 例外，不关闭 library validation 或可执行内存保护。任一校验和、架构、签名、公证状态或批准像素基线不满足，发布立即失败。`release-manifest.json` 的公证状态和提交 ID 直接来自 `notarytool --output-format json`，不使用硬编码成功值。
 

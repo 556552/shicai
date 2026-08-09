@@ -1,4 +1,5 @@
 import {
+  allowedValue,
   boundedInteger,
   emptyPayload,
   nullablePositiveInteger,
@@ -22,6 +23,7 @@ function validateWebPushSubscription(payload) {
         auth: requiredString(keys.auth, 'Web Push auth', 512),
       },
     },
+    purpose: allowedValue(source.purpose, new Set(['feedback', 'memory']), '通知用途', 'memory'),
     timeZone: optionalString(source.timeZone, '设备时区', 100) ?? '',
   }
 }

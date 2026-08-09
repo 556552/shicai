@@ -47,10 +47,13 @@ for (const secret of [
   'APPLE_WATCH_WIDGET_PROVISIONING_PROFILE',
   'APPLE_IOS_EXPORT_OPTIONS',
   'APPLE_NOTARY_KEY_P8',
+  'APPLE_CONNECT_KEY_P8',
+  'APPLE_CONNECT_KEY_ID',
+  'APPLE_CONNECT_ISSUER_ID',
 ]) {
   if (!releaseWorkflow.includes(`secrets.${secret}`)) throw new Error(`Apple 原生发布工作流缺少 ${secret}`)
 }
-for (const required of ['environment: apple-production', 'npm run release:apple', 'attest-build-provenance@', 'APPLE_BUILD_NUMBER: ${{ github.run_number }}']) {
+for (const required of ['environment: apple-production', 'npm run release:apple', 'attest-build-provenance@', 'APPLE_BUILD_NUMBER: ${{ github.run_number }}', 'upload_to_testflight:', 'xcrun altool --validate-app', 'xcrun altool --upload-app']) {
   if (!releaseWorkflow.includes(required)) throw new Error(`Apple 原生发布工作流缺少：${required}`)
 }
 if (!releaseWorkflow.includes(`node-version: ${runtimeConfig.version}`)) throw new Error('Apple 原生发布 Node 版本与内嵌 runtime 不一致')

@@ -15,6 +15,7 @@ export const AUTOMATION_TASK_KINDS = new Set([
   'history_cleanup',
   'media_check',
   'memory_reminder',
+  'feedback_reminder',
   'directory_import',
   'post_import_rules',
 ])

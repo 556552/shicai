@@ -12,12 +12,16 @@ if (!evidence.signedBy || !evidence.reviewedBy || evidence.signedBy === evidence
   throw new Error('真实设备证据必须由不同的执行人与复核人签署')
 }
 if (!Number.isFinite(Date.parse(evidence.testedAt ?? ''))) throw new Error('真实设备证据缺少有效测试时间')
-const requiredDevices = ['iphone-small', 'iphone-mainstream', 'watch-small', 'watch-large']
+const requiredDevices = [
+  'iphone-small', 'iphone-mainstream', 'iphone-max', 'ipad-11', 'ipad-13',
+  'watch-small', 'watch-large', 'mac-current', 'mac-n-1',
+]
 const requiredScenarios = [
   'install-upgrade-reinstall', 'capture-result-verification', 'notification-actions',
   'airplane-mode', 'iphone-unavailable', 'watch-independent-network', 'server-restart',
   'token-expired-revoked', 'low-power', 'concurrent-outbox', 'offline-24h-recovery',
-  'voiceover', 'dynamic-type',
+  'voiceover', 'dynamic-type', 'testflight-install', 'web-push-retry-budget',
+  'localization-en', 'data-export-delete-restore', 'large-history-20000', 'backup-restore',
 ]
 const passed = (entries) => new Set((Array.isArray(entries) ? entries : [])
   .filter((entry) => entry?.status === 'passed' && entry?.evidence)

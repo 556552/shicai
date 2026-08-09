@@ -20,8 +20,8 @@ export function createNotificationsRepository(ctx) {
         req?.headers?.['user-agent'],
         payload.timeZone,
       ))
-      // 中文注释：订阅成功即启用轻量后台检查，避免用户还要到自动化中心重复配置。
-      await updateAutomationTask('memory_reminder', { enabled: true })
+      // 中文注释：同一 Push 订阅可服务多个提醒域，但每个域保持独立任务、节奏和送达账本。
+      await updateAutomationTask(payload.purpose === 'feedback' ? 'feedback_reminder' : 'memory_reminder', { enabled: true })
       return { enabled: true }
     },
 
@@ -31,7 +31,10 @@ export function createNotificationsRepository(ctx) {
         const [rows] = await conn.query('SELECT COUNT(*) AS count FROM memory_push_subscriptions WHERE enabled = 1')
         return { removed, enabled: Number(rows[0]?.count ?? 0) > 0 }
       })
-      if (!result.enabled) await updateAutomationTask('memory_reminder', { enabled: false })
+      if (!result.enabled) await Promise.all([
+        updateAutomationTask('memory_reminder', { enabled: false }),
+        updateAutomationTask('feedback_reminder', { enabled: false }),
+      ])
       return result
     },
 

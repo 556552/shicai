@@ -730,6 +730,18 @@ export type FeedbackArchivePage = {
   totalEventCount: number
 }
 
+function getWebPushConfig() {
+  return callBackend<WebPushConfig>('get_web_push_config')
+}
+
+function registerWebPushSubscription(
+  subscription: WebPushSubscriptionPayload,
+  timeZone: string,
+  purpose: 'feedback' | 'memory',
+) {
+  return callBackend<{ enabled: boolean }>('register_web_push_subscription', { purpose, subscription, timeZone })
+}
+
 export function useFeedbackBackend() {
   return useMemo(() => ({
     appendEvents: (events: FeedbackEvent[]) =>
@@ -752,6 +764,9 @@ export function useFeedbackBackend() {
       ),
     loadState: (afterId = 0) =>
       callBackend<RemoteFeedbackState>('load_feedback_state', { afterId }),
+    getWebPushConfig,
+    registerWebPushSubscription: (subscription: WebPushSubscriptionPayload, timeZone: string) =>
+      registerWebPushSubscription(subscription, timeZone, 'feedback'),
     saveSettings: (settings: FeedbackSettings) =>
       callBackend<{ settings: FeedbackSettings }>('save_feedback_settings', { settings }),
   }), [])
@@ -843,10 +858,9 @@ export function useMemoryBackend() {
       callBackend<MutationResult>('adjust_memory_weights', { groupId }),
     exportMemoryReviews: () =>
       callBackend<MemoryExportResult>('export_memory_reviews'),
-    getWebPushConfig: () =>
-      callBackend<WebPushConfig>('get_web_push_config'),
+    getWebPushConfig,
     registerWebPushSubscription: (subscription: WebPushSubscriptionPayload, timeZone: string) =>
-      callBackend<{ enabled: boolean }>('register_web_push_subscription', { subscription, timeZone }),
+      registerWebPushSubscription(subscription, timeZone, 'memory'),
     unregisterWebPushSubscription: (endpoint: string) =>
       callBackend<{ enabled: boolean; removed: boolean }>('unregister_web_push_subscription', { endpoint }),
     snoozeMemoryReminders: (minutes: number, groupId: number | null) =>

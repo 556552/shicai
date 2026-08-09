@@ -33,6 +33,7 @@ import { feedbackTrainingRecords, isFeedbackTrainingDue } from './feedbackTraini
 import {
   requestSystemNotificationPermission,
   showSystemNotification,
+  subscribeBrowserWebPush,
   syncFeedbackTrainingNotification,
 } from './desktopNotifications'
 import { isTauriRuntime } from '../backend'
@@ -617,9 +618,17 @@ export function useFeedbackSystem() {
 
   const enableFeedbackTrainingReminders = useCallback(async () => {
     const granted = await requestSystemNotificationPermission()
+    if (granted && !isTauriRuntime() && window.isSecureContext && 'serviceWorker' in navigator) {
+      const config = await backend.getWebPushConfig()
+      const subscription = await subscribeBrowserWebPush(config.publicKey)
+      await backend.registerWebPushSubscription(
+        subscription,
+        Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+      )
+    }
     if (granted) updateSettings({ trainingReminders: true })
     return granted
-  }, [updateSettings])
+  }, [backend, updateSettings])
 
   const clear = useCallback(() => {
     syncedEventIdsRef.current.clear()

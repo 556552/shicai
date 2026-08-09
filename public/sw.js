@@ -76,23 +76,26 @@ self.addEventListener('push', (event) => {
   }
   const title = `${payload.title ?? '蓍蔡复习提醒'}`
   const body = `${payload.body ?? '有复习内容到期'}`
+  const feedback = payload.kind === 'feedback-verification'
   const snoozeMinutes = Math.max(5, Math.min(1440, Number(payload.snoozeMinutes) || 120))
   event.waitUntil(self.registration.showNotification(title, {
     body,
     icon: scopePath(payload.icon || 'pwa-192.png'),
     badge: scopePath(payload.badge || 'pwa-192.png'),
-    tag: `memory-reminder-${payload.deliveryKey || 'latest'}`,
+    tag: `${feedback ? 'feedback' : 'memory'}-reminder-${payload.deliveryKey || 'latest'}`,
     renotify: true,
     data: {
-      kind: 'memory-reminder',
-      url: payload.url || './?workspace=memory',
+      kind: feedback ? 'feedback-verification' : 'memory-reminder',
+      url: payload.url || (feedback ? './?feedback=1' : './?workspace=memory'),
       snoozeMinutes,
       actionToken: payload.actionToken || '',
     },
-    actions: [
-      { action: 'open-memory', title: '开始复习' },
-      { action: 'snooze-memory', title: `稍后 ${snoozeMinutes} 分钟` },
-    ],
+    actions: feedback
+      ? [{ action: 'open-feedback', title: '开始验证' }]
+      : [
+          { action: 'open-memory', title: '开始复习' },
+          { action: 'snooze-memory', title: `稍后 ${snoozeMinutes} 分钟` },
+        ],
   }))
 })
 
@@ -108,7 +111,7 @@ self.addEventListener('notificationclick', (event) => {
     }).catch(() => undefined))
     return
   }
-  const targetUrl = new URL(data.url || './?workspace=memory', SCOPE_URL).toString()
+  const targetUrl = new URL(data.url || (data.kind === 'feedback-verification' ? './?feedback=1' : './?workspace=memory'), SCOPE_URL).toString()
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
       const current = windows[0]

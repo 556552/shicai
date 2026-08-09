@@ -720,7 +720,9 @@ function App() {
   const [notice, setNotice] = useState('')
   const feedback = useFeedbackSystem()
   const recordSystemFeedbackNotice = feedback.recordSystemNotice
-  const [feedbackCenterOpen, setFeedbackCenterOpen] = useState(false)
+  const [feedbackCenterOpen, setFeedbackCenterOpen] = useState(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('feedback') === '1',
+  )
   const [generationIntent, setGenerationIntent] = useState('decide')
   const [generationGoal, setGenerationGoal] = useState('')
   const [activeGenerationFeedbackLoopId, setActiveGenerationFeedbackLoopId] = useState<string | null>(null)
