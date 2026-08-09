@@ -51,23 +51,7 @@ final class FeedbackAppleModelsTests: XCTestCase {
     }
 
     func testWatchVerificationWaitsForTheScheduledObservationWindow() throws {
-        let state = AppleFeedbackState(.object(["events": .array([
-            .object([
-                "context": .string("work"), "createdAt": .string("2026-08-01T08:00:00.000Z"),
-                "id": .string("prediction"), "label": .string("预测"), "loopId": .string("due-loop"),
-                "meta": .object(["training": .bool(true), "trainingStage": .string("prediction")]),
-                "phase": .string("intent"), "source": .string("explicit"), "value": .string("predicted"),
-            ]),
-            .object([
-                "context": .string("work"), "createdAt": .string("2026-08-01T09:00:00.000Z"),
-                "id": .string("adjustment"), "label": .string("调整"), "loopId": .string("due-loop"),
-                "meta": .object([
-                    "followUpAt": .string("2026-08-08T09:00:00.000Z"), "followUpDays": .number(7),
-                    "training": .bool(true), "trainingStage": .string("adjustment"),
-                ]),
-                "phase": .string("action"), "source": .string("explicit"), "value": .string("adjusted"),
-            ]),
-        ])]))
+        let state = scheduledVerificationState()
         let earlyAction = FeedbackWatchAction(
             id: "early-verification", kind: .verification, loopID: "due-loop", context: .work,
             value: "effective", occurredAt: try XCTUnwrap(feedbackDate("2026-08-02T09:00:00.000Z"))
@@ -76,6 +60,37 @@ final class FeedbackAppleModelsTests: XCTestCase {
         XCTAssertThrowsError(try AppleFeedbackEventFactory.watchEvent(earlyAction, state: state)) { error in
             XCTAssertEqual(error.localizedDescription, "还没有到验证时间")
         }
+    }
+
+    func testWatchVerificationRecordsAuditableRetentionMetadataOnceDue() throws {
+        let dueDate = try XCTUnwrap(feedbackDate("2026-08-08T09:00:00.000Z"))
+        let event = try AppleFeedbackEventFactory.watchEvent(FeedbackWatchAction(
+            id: "due-verification", kind: .verification, loopID: "due-loop", context: .work,
+            value: "effective", occurredAt: dueDate
+        ), state: scheduledVerificationState())
+
+        XCTAssertEqual(event["meta"]?["countsTowardRetention"]?.boolValue, true)
+        XCTAssertEqual(event["meta"]?["scheduledFor"]?.stringValue, "2026-08-08T09:00:00.000Z")
+        XCTAssertEqual(event["meta"]?["verificationHorizonDays"]?.intValue, 7)
+        XCTAssertEqual(event["meta"]?["nextVerificationHorizonDays"]?.intValue, 30)
+    }
+
+    func testHistoricalEarlyVerificationRemainsVisibleButDoesNotBecomeCompletedEvidence() throws {
+        let state = scheduledVerificationState(additionalEvents: [.object([
+            "context": .string("work"), "createdAt": .string("2026-08-02T09:00:00.000Z"),
+            "id": .string("legacy-early"), "label": .string("延迟验证"), "loopId": .string("due-loop"),
+            "meta": .object([
+                "countsTowardRetention": .bool(true), "scheduledFor": .string("2026-08-08T09:00:00.000Z"),
+                "training": .bool(true), "trainingStage": .string("verification"), "verificationHorizonDays": .number(7),
+            ]),
+            "phase": .string("reflection"), "source": .string("explicit"), "value": .string("effective"),
+        ])])
+        let record = try XCTUnwrap(state.records.first)
+
+        XCTAssertNotNil(record.activeVerificationEvent)
+        XCTAssertNil(record.completedVerificationEvent)
+        XCTAssertEqual(record.status, "待验证")
+        XCTAssertTrue(record.isDue(now: try XCTUnwrap(feedbackDate("2026-08-08T09:00:00.000Z"))))
     }
 
     func testWatchOutcomeIsOnlyAMarkerUntilIPhoneAddsObservableEvidence() throws {
@@ -147,4 +162,25 @@ final class FeedbackAppleModelsTests: XCTestCase {
         XCTAssertEqual(completedRecord.metricName, "用时分钟")
         XCTAssertEqual(completedRecord.metricValue, 18)
     }
+}
+
+private func scheduledVerificationState(additionalEvents: [JSONValue] = []) -> AppleFeedbackState {
+    let events: [JSONValue] = [
+        .object([
+            "context": .string("work"), "createdAt": .string("2026-08-01T08:00:00.000Z"),
+            "id": .string("prediction"), "label": .string("预测"), "loopId": .string("due-loop"),
+            "meta": .object(["training": .bool(true), "trainingStage": .string("prediction")]),
+            "phase": .string("intent"), "source": .string("explicit"), "value": .string("predicted"),
+        ]),
+        .object([
+            "context": .string("work"), "createdAt": .string("2026-08-01T09:00:00.000Z"),
+            "id": .string("adjustment"), "label": .string("调整"), "loopId": .string("due-loop"),
+            "meta": .object([
+                "followUpAt": .string("2026-08-08T09:00:00.000Z"), "followUpDays": .number(7),
+                "training": .bool(true), "trainingStage": .string("adjustment"),
+            ]),
+            "phase": .string("action"), "source": .string("explicit"), "value": .string("adjusted"),
+        ]),
+    ] + additionalEvents
+    return AppleFeedbackState(.object(["events": .array(events)]))
 }

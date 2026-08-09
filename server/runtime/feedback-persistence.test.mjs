@@ -346,6 +346,33 @@ test('Watch batches are transactional, idempotent and retire obsolete actions', 
   }
 })
 
+test('Watch sensitive captures explicitly mark withheld content without persisting the note', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const repository = createFeedbackRepository({
+      withConfiguredConn: (handler) => handler(connection),
+    })
+    await repository.save_feedback_settings({ settings: { sensitiveMode: true } })
+    const result = await repository.sync_feedback_watch_actions({ actions: [{
+      context: 'life',
+      id: 'watch-private-signal',
+      kind: 'signal',
+      loopId: 'watch-private-loop',
+      note: '不应保存的手表正文',
+      occurredAt: '2026-08-01T08:00:00.000Z',
+      value: 'uncertain',
+    }] })
+    const event = result.state.events.find((item) => item.id === 'watch-private-signal')
+
+    assert.equal(event.note, undefined)
+    assert.equal(event.meta.contentWithheld, true)
+    assert.equal(event.meta.goal, '私密训练')
+  } finally {
+    await connection.end()
+  }
+})
+
 test('Watch verification advances through scheduled long-term horizons', async () => {
   const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   try {
@@ -399,7 +426,10 @@ test('Watch verification advances through scheduled long-term horizons', async (
       .map((event) => event.meta.verificationHorizonDays)
 
     assert.deepEqual(horizons, [1, 7, 30])
-    assert.equal(final.state.events.find((event) => event.id === 'watch-horizon-30').meta.nextVerificationHorizonDays, 90)
+    const latest = final.state.events.find((event) => event.id === 'watch-horizon-30')
+    assert.equal(latest.meta.countsTowardRetention, true)
+    assert.equal(latest.meta.scheduledFor, '2026-01-31T09:00:00.000Z')
+    assert.equal(latest.meta.nextVerificationHorizonDays, 90)
   } finally {
     await connection.end()
   }
