@@ -319,8 +319,12 @@ export function useFeedbackSystem() {
   }, [state.events, state.settings, summaryNow])
 
   const record = useCallback((event: Omit<FeedbackEvent, 'createdAt' | 'id'>) => {
-    setState((current) => appendFeedbackEvent(current, createFeedbackEvent(event)))
-  }, [])
+    const contentWithheld = state.settings.sensitiveMode && event.meta?.training === true
+    setState((current) => appendFeedbackEvent(current, createFeedbackEvent(contentWithheld ? {
+      ...event,
+      meta: { ...event.meta, contentWithheld: true },
+    } : event)))
+  }, [state.settings.sensitiveMode])
 
   const beginGeneration = useCallback((input: BeginGenerationFeedbackInput) => {
     const loopId = feedbackId('loop')
@@ -655,6 +659,8 @@ export function useFeedbackSystem() {
     prompted = true,
   ) => {
     const current = feedbackTrainingRecords(state.events).find((record) => record.id === loopId)
+    // 中文注释：未到观察窗口的主观感受不能写成延迟验证，否则会把即时效果污染为长期保持证据。
+    if (!current || !isFeedbackTrainingDue(current)) return
     const initialHorizon = current?.adjustmentEvent && current.followUpAt
       ? Math.max(1, Math.round((Date.parse(current.followUpAt) - Date.parse(current.adjustmentEvent.createdAt)) / (24 * 60 * 60 * 1_000)))
       : 1
@@ -674,10 +680,12 @@ export function useFeedbackSystem() {
       label: '反馈训练 · 延迟验证',
       loopId,
       meta: {
+        countsTowardRetention: true,
         nextFollowUpAt: nextFollowUpAt ?? null,
         nextVerificationHorizonDays: nextHorizon ?? null,
         prompted,
         schemaVersion: 2,
+        scheduledFor: current.followUpAt ?? null,
         training: true,
         trainingStage: 'verification',
         verificationHorizonDays: currentHorizon,

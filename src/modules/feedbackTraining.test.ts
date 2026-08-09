@@ -107,6 +107,17 @@ describe('feedback training records', () => {
     expect(isFeedbackTrainingDue(record, new Date('2026-08-02T08:45:00.000Z'))).toBe(true)
   })
 
+  it('repairs legacy empty duration values instead of presenting them as zero minutes', () => {
+    const record = feedbackTrainingRecords([
+      trainingEvent('prediction', 'prediction', 'intent', 'predicted'),
+      trainingEvent('result', 'result', 'outcome', 'achieved', {
+        meta: { durationMinutes: 0, training: true, trainingStage: 'result' },
+      }),
+    ])[0]
+
+    expect(record.durationMinutes).toBeUndefined()
+  })
+
   it('keeps a Watch outcome marker at the evidence step until a full result is recorded', () => {
     const events = [
       trainingEvent('prediction', 'prediction', 'intent', 'predicted', {

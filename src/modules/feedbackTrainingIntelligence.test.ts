@@ -96,6 +96,24 @@ describe('feedback training intelligence', () => {
     expect(insight.confidence).toBeGreaterThan(0)
   })
 
+  it('does not describe a manually saved pending adjustment as a verified strategy', () => {
+    const events = [
+      trainingEvent('prediction', 'pending-strategy', 'prediction', '2026-08-01T08:00:00.000Z', {
+        meta: { confidence: 70, goal: '验证策略措辞' }, phase: 'intent', value: 'predicted',
+      }),
+      trainingEvent('adjustment', 'pending-strategy', 'adjustment', '2026-08-01T09:00:00.000Z', {
+        meta: { followUpAt: '2026-08-08T09:00:00.000Z' }, note: '先写一句完成标准', phase: 'action', value: 'adjusted',
+      }),
+      trainingEvent('strategy', 'pending-strategy', 'strategy', '2026-08-01T09:05:00.000Z', {
+        meta: { strategyStatus: 'active' }, phase: 'action', value: 'strategy-saved',
+      }),
+    ]
+
+    expect(feedbackTrainingStrategies(events)[0]).toMatchObject({ retentionStatus: 'pending' })
+    expect(feedbackTrainingCoach(events, new Date('2026-08-02T00:00:00.000Z')))
+      .not.toContainEqual(expect.objectContaining({ id: 'strategy-transfer' }))
+  })
+
   it('uses feedback about the system to reduce reminder friction', () => {
     const experiences: FeedbackEvent[] = ['too-early', 'too-late'].map((reason, index) => ({
       context: 'system',
@@ -167,6 +185,26 @@ describe('feedback training intelligence', () => {
     expect(feedbackTrainingRetention(events)).toEqual([
       expect.objectContaining({ horizonDays: 7, partialCount: 0, sampleCount: 1, value: 1 }),
       expect.objectContaining({ horizonDays: 30, partialCount: 1, sampleCount: 0, value: 0 }),
+    ])
+  })
+
+  it('excludes verification recorded before its scheduled retention window', () => {
+    const events = [
+      trainingEvent('prediction', 'early-retention', 'prediction', '2026-01-01T08:00:00.000Z', {
+        meta: { confidence: 70, goal: '避免提前验证' }, phase: 'intent', value: 'predicted',
+      }),
+      trainingEvent('adjustment', 'early-retention', 'adjustment', '2026-01-01T09:00:00.000Z', {
+        meta: { followUpAt: '2026-01-08T09:00:00.000Z', followUpDays: 7 }, phase: 'action', value: 'adjusted',
+      }),
+      trainingEvent('verification-early', 'early-retention', 'verification', '2026-01-02T09:00:00.000Z', {
+        meta: { countsTowardRetention: true, scheduledFor: '2026-01-08T09:00:00.000Z', verificationHorizonDays: 7 }, value: 'effective',
+      }),
+      trainingEvent('verification-due', 'early-retention', 'verification', '2026-01-08T09:00:00.000Z', {
+        meta: { verificationHorizonDays: 7 }, value: 'ineffective',
+      }),
+    ]
+    expect(feedbackTrainingRetention(events)).toEqual([
+      expect.objectContaining({ horizonDays: 7, sampleCount: 1, value: 0 }),
     ])
   })
 })

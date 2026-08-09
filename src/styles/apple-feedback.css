@@ -536,11 +536,75 @@
   font-size: 12px;
 }
 
-.feedback-center-footer {
-  width: 100%;
-  display: flex;
-  justify-content: flex-end;
+.feedback-advanced-navigation {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
+}
+
+.feedback-advanced-navigation-item {
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--semantic-border);
+  border-radius: var(--apple-radius-control);
+  background: var(--semantic-surface-muted);
+  color: var(--semantic-text-primary);
+  text-align: left;
+}
+
+.feedback-advanced-navigation-item[aria-pressed='true'] {
+  border-color: var(--semantic-action-primary);
+  color: var(--semantic-action-primary);
+}
+
+.feedback-advanced-navigation-item small {
+  color: var(--semantic-text-secondary);
+  font-size: 11px;
+}
+
+.feedback-advanced-settings,
+.feedback-data-management {
+  min-width: 0;
+  border: 1px solid var(--semantic-border);
+  border-radius: var(--apple-radius-panel);
+  background: var(--semantic-surface-muted);
+}
+
+.feedback-advanced-settings {
+  grid-column: 1 / -1;
+}
+
+.feedback-advanced-settings > summary,
+.feedback-data-management > summary {
+  cursor: pointer;
+  padding: 12px;
+  font-weight: 650;
+}
+
+.feedback-settings-subgrid,
+.feedback-data-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 12px 12px;
+}
+
+.feedback-data-management > p {
+  margin: 0;
+  padding: 0 12px 12px;
+  color: var(--semantic-text-secondary);
+  font-size: 12px;
+}
+
+.feedback-decision-details {
+  padding: 0 12px 12px;
+}
+
+.feedback-data-controls {
+  grid-template-columns: minmax(220px, 1fr) repeat(3, auto);
 }
 
 .feedback-training-center-sheet {
@@ -1659,6 +1723,15 @@
     grid-template-columns: 1fr 1fr;
   }
 
+  .feedback-advanced-navigation {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .feedback-data-controls,
+  .feedback-settings-subgrid {
+    grid-template-columns: 1fr 1fr;
+  }
+
   .feedback-training-workspace,
   .feedback-history-layout,
   .feedback-strategy-list {
@@ -1703,6 +1776,12 @@
   }
 
   .feedback-settings {
+    grid-template-columns: 1fr;
+  }
+
+  .feedback-advanced-navigation,
+  .feedback-data-controls,
+  .feedback-settings-subgrid {
     grid-template-columns: 1fr;
   }
 

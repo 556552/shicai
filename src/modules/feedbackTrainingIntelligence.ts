@@ -2,8 +2,10 @@ import type { FeedbackEvent } from './feedbackSystem'
 import { feedbackBrierScore, feedbackCalibrationInterval, feedbackWilsonInterval, type FeedbackEvidenceInterval } from './feedbackMeasurement'
 import {
   feedbackTrainingCapabilities,
+  feedbackCompletedVerificationEvents,
   feedbackExperimentRecommendedSampleSize,
   feedbackTrainingRecords,
+  feedbackVerificationCountsTowardRetention,
   isFeedbackTrainingDue,
   type FeedbackTrainingContext,
   type FeedbackTrainingRecord,
@@ -20,7 +22,7 @@ export type FeedbackTrainingStrategy = {
   evidence: string
   failureCount: number
   id: string
-  retentionStatus: 'failed' | 'mixed' | 'pending' | 'supported'
+  retentionStatus: 'failed' | 'initial' | 'mixed' | 'pending' | 'supported'
   sourceRecord: FeedbackTrainingRecord
   text: string
   usageCount: number
@@ -62,6 +64,7 @@ export type FeedbackTrainingGrowth = {
 }
 
 export type FeedbackTrainingStageVersion = {
+  contentWithheld: boolean
   createdAt: string
   eventId: string
   note?: string
@@ -160,21 +163,22 @@ function insightConfidence(sampleCount: number) {
 
 /** 中文注释：部分有效保持独立类别，不再折算成半次成功；二元效果率只使用明确有效/无效结果。 */
 export function feedbackTrainingEffectInterval(events: readonly FeedbackEvent[]): FeedbackTrainingInterval {
-  const verified = feedbackTrainingRecords(events).filter((record) => record.verificationEvent)
-  const decisive = verified.filter((record) => record.verificationValue === 'effective' || record.verificationValue === 'ineffective')
+  const verified = feedbackTrainingRecords(events).flatMap(feedbackCompletedVerificationEvents)
+  const decisive = verified.filter((event) => event.value === 'effective' || event.value === 'ineffective')
   return {
-    ...feedbackWilsonInterval(decisive.filter((record) => record.verificationValue === 'effective').length, decisive.length),
-    partialCount: verified.filter((record) => record.verificationValue === 'partial').length,
+    ...feedbackWilsonInterval(decisive.filter((event) => event.value === 'effective').length, decisive.length),
+    partialCount: verified.filter((event) => event.value === 'partial').length,
   }
 }
 
 export function feedbackTrainingPersonalBaseline(events: readonly FeedbackEvent[]): FeedbackTrainingPersonalBaseline {
   const verified = feedbackTrainingRecords(events)
-    .filter((record) => record.verificationValue === 'effective' || record.verificationValue === 'ineffective')
-    .sort((left, right) => Date.parse(left.verificationEvent?.createdAt ?? left.createdAt)
-      - Date.parse(right.verificationEvent?.createdAt ?? right.createdAt))
+    .map((record) => ({ record, verification: feedbackCompletedVerificationEvents(record).at(-1) }))
+    .filter((item) => item.verification?.value === 'effective' || item.verification?.value === 'ineffective')
+    .sort((left, right) => Date.parse(left.verification?.createdAt ?? left.record.createdAt)
+      - Date.parse(right.verification?.createdAt ?? right.record.createdAt))
   const split = Math.floor(verified.length / 2)
-  const score = (records: FeedbackTrainingRecord[]) => records.filter((record) => record.verificationValue === 'effective').length
+  const score = (records: typeof verified) => records.filter((item) => item.verification?.value === 'effective').length
   const baselineRecords = verified.slice(0, split)
   const recentRecords = verified.slice(split)
   const baseline = { ...feedbackWilsonInterval(score(baselineRecords), baselineRecords.length), partialCount: 0 }
@@ -189,11 +193,15 @@ export function feedbackTrainingPersonalBaseline(events: readonly FeedbackEvent[
 
 export function feedbackTrainingRetention(events: readonly FeedbackEvent[]): FeedbackTrainingRetentionPoint[] {
   const grouped = new Map<number, FeedbackEvent[]>()
-  feedbackTrainingRecords(events).forEach((record) => record.verificationEvents.forEach((event) => {
-    const value = Number(event.meta?.verificationHorizonDays)
-    const horizon = Number.isFinite(value) && value > 0 ? Math.round(value) : 0
-    grouped.set(horizon, [...(grouped.get(horizon) ?? []), event])
-  }))
+  feedbackTrainingRecords(events).forEach((record) => {
+    feedbackCompletedVerificationEvents(record)
+      .filter((event) => feedbackVerificationCountsTowardRetention(record, event))
+      .forEach((event) => {
+        const value = Number(event.meta?.verificationHorizonDays)
+        const horizon = Number.isFinite(value) && value > 0 ? Math.round(value) : 0
+        grouped.set(horizon, [...(grouped.get(horizon) ?? []), event])
+      })
+  })
   return [...grouped.entries()].sort(([left], [right]) => left - right).map(([horizonDays, values]) => {
     const decisive = values.filter((event) => event.value === 'effective' || event.value === 'ineffective')
     return {
@@ -359,38 +367,45 @@ export function feedbackTrainingStrategies(events: readonly FeedbackEvent[]): Fe
   const supportedExperiments = new Set(feedbackTrainingExperiments(events)
     .filter((experiment) => experiment.conclusion === 'beneficial').map((experiment) => experiment.id))
   return records.flatMap((record) => {
-    const wasEffective = record.verificationEvents.some((event) => event.value === 'effective')
-    const historicalVerification = record.verificationEvents.at(-1)
-    const wasTested = record.verificationEvents.length > 0
+    const completedVerifications = feedbackCompletedVerificationEvents(record)
+    const historicalVerification = completedVerifications.at(-1)
+    const wasEffective = completedVerifications.some((event) => event.value === 'effective')
+    const wasTested = completedVerifications.length > 0
     const experimentSupported = Boolean(record.experimentId && supportedExperiments.has(record.experimentId))
     if (!record.adjustment || (!wasTested && !experimentSupported && !record.strategyEvent)) return []
     const children = records.filter((candidate) => candidate.parentLoopId === record.id)
-    const evidenceRecords = [record, ...children].filter((candidate) =>
-      candidate.verificationValue === 'effective' || candidate.verificationValue === 'ineffective')
-    const effectiveCount = evidenceRecords.filter((candidate) => candidate.verificationValue === 'effective').length
-    const retentionStatus: FeedbackTrainingStrategy['retentionStatus'] = record.verificationValue === 'effective'
+    const evidenceRecords = [record, ...children].map((candidate) => ({
+      record: candidate,
+      verification: feedbackCompletedVerificationEvents(candidate).at(-1),
+    })).filter((item) => item.verification?.value === 'effective' || item.verification?.value === 'ineffective')
+    const effectiveCount = evidenceRecords.filter((item) => item.verification?.value === 'effective').length
+    const longTermVerification = completedVerifications.filter((event) =>
+      feedbackVerificationCountsTowardRetention(record, event)
+      && Number(event.meta?.verificationHorizonDays) >= 7).at(-1)
+    const retentionStatus: FeedbackTrainingStrategy['retentionStatus'] = longTermVerification?.value === 'effective'
       ? 'supported'
-      : record.verificationValue === 'partial'
+      : longTermVerification?.value === 'partial'
         ? 'mixed'
-        : record.verificationValue === 'ineffective' ? 'failed' : 'pending'
+        : longTermVerification?.value === 'ineffective' ? 'failed' : wasEffective ? 'initial' : 'pending'
     return [{
-      applicableContexts: [...new Set([record.context, ...children.filter((child) => child.verificationValue === 'effective').map((child) => child.context)])],
+      applicableContexts: [...new Set([record.context, ...children.filter((child) =>
+        feedbackCompletedVerificationEvents(child).at(-1)?.value === 'effective').map((child) => child.context)])],
       archived: record.strategyStatus === 'archived',
       confidence: feedbackWilsonInterval(effectiveCount, evidenceRecords.length),
       context: record.context,
       createdAt: record.strategyEvent?.createdAt ?? historicalVerification?.createdAt ?? record.createdAt,
       evidence: record.verification || historicalVerification?.note
         || (experimentSupported ? '个人随机实验达到预注册支持阈值' : wasEffective ? '历史验证有效，当前调整等待再验证' : record.verificationValue ? '已完成延迟验证' : '由用户主动保存'),
-      failureCount: evidenceRecords.filter((candidate) => candidate.verificationValue === 'ineffective').length,
+      failureCount: evidenceRecords.filter((item) => item.verification?.value === 'ineffective').length,
       id: record.id,
       retentionStatus,
       sourceRecord: record,
       text: record.adjustment,
       usageCount: children.length,
-      verificationCount: record.verificationEvents.length + children.reduce((total, child) => total + child.verificationEvents.length, 0),
+      verificationCount: completedVerifications.length + children.reduce((total, child) => total + feedbackCompletedVerificationEvents(child).length, 0),
       verifiedTransferCount: children.filter((child) =>
         child.context !== record.context
-          && child.verificationValue === 'effective').length,
+          && feedbackCompletedVerificationEvents(child).at(-1)?.value === 'effective').length,
     }]
   }).sort((left, right) => {
     if (left.archived !== right.archived) return Number(left.archived) - Number(right.archived)
@@ -406,7 +421,7 @@ export function feedbackTrainingGrowth(
   const capabilities = feedbackTrainingCapabilities(events)
   const withResult = records.filter((record) => record.resultEvent)
   const withAdjustment = records.filter((record) => record.adjustmentEvent)
-  const verified = records.filter((record) => record.verificationEvent)
+  const verified = records.filter((record) => feedbackCompletedVerificationEvents(record).length)
   const strategies = feedbackTrainingStrategies(events).filter((strategy) => !strategy.archived)
   const recentStrategies = strategies.filter((strategy) => Date.parse(strategy.createdAt) >= now.getTime() - 30 * DAY_MS)
   const latency = withResult.map((record) =>
@@ -454,6 +469,9 @@ export function feedbackTrainingCoach(
   const records = feedbackTrainingRecords(events)
   const growth = feedbackTrainingGrowth(events, now)
   const strategies = feedbackTrainingStrategies(events).filter((strategy) => !strategy.archived)
+  // 中文注释：主动保存但尚未验证的调整仍可进入策略库，但不能被教练称为“已验证策略”。
+  const verifiedStrategies = strategies.filter((strategy) =>
+    strategy.retentionStatus === 'initial' || strategy.retentionStatus === 'supported')
   const due = records.filter((record) => isFeedbackTrainingDue(record, now))
   const incomplete = records.filter((record) => ['recording', 'calibrating', 'adjusting'].includes(record.status))
   const insights: FeedbackTrainingCoachInsight[] = []
@@ -558,17 +576,17 @@ export function feedbackTrainingCoach(
     })
   }
 
-  if (strategies.length && growth.transferRate < 0.5) {
+  if (verifiedStrategies.length && growth.transferRate < 0.5) {
     insights.push({
       action: 'transfer',
-      confidence: insightConfidence(strategies.length),
-      evidence: strategies.slice(0, 3).map((strategy) => ({
+      confidence: insightConfidence(verifiedStrategies.length),
+      evidence: verifiedStrategies.slice(0, 3).map((strategy) => ({
         id: strategy.id,
         label: strategy.sourceRecord.title,
         value: strategy.text,
       })),
       id: 'strategy-transfer',
-      observation: `${strategies.length} 条可复用策略中，${strategies.filter((strategy) => strategy.usageCount > 0).length} 条已进入新场景。`,
+      observation: `${verifiedStrategies.length} 条已验证策略中，${verifiedStrategies.filter((strategy) => strategy.usageCount > 0).length} 条已进入新场景。`,
       prompt: '哪条已验证策略可以在本周另一个场景复用？',
       title: '把一次有效调整变成可迁移能力',
     })
@@ -614,6 +632,7 @@ export function feedbackTrainingStageVersions(
   stage: FeedbackTrainingRevisionStage,
 ): FeedbackTrainingStageVersion[] {
   return (record.revisions[stage] ?? []).map((event, index) => ({
+    contentWithheld: event.meta?.contentWithheld === true,
     createdAt: event.createdAt,
     eventId: event.id,
     note: event.note,

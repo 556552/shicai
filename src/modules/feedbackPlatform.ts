@@ -8,6 +8,7 @@ import {
   type FeedbackSettings,
 } from './feedbackSystem'
 import {
+  feedbackCompletedVerificationEvents,
   feedbackTrainingRecords,
   isFeedbackTrainingDue,
   type FeedbackTrainingRecord,
@@ -222,7 +223,7 @@ export type FeedbackTrajectory = {
   context: FeedbackContext
   id: string
   points: FeedbackTrajectoryPoint[]
-  status: 'closed' | 'open' | 'verified'
+  status: 'closed' | 'follow-up' | 'open' | 'verified'
   title: string
   updatedAt: string
 }
@@ -258,9 +259,16 @@ export function feedbackTrajectories(events: readonly FeedbackEvent[]): Feedback
     const last = sorted.at(-1) as FeedbackEvent
     const titleEvent = sorted.find((event) => typeof event.meta?.goal === 'string' && event.meta.goal.trim())
     const title = typeof titleEvent?.meta?.goal === 'string' ? titleEvent.meta.goal : first.label
-    const verification = [...sorted].reverse().find((event) => event.meta?.trainingStage === 'verification')
+    const trainingRecord = feedbackTrainingRecords(sorted).find((record) => record.id === id)
+    const verification = trainingRecord
+      ? feedbackCompletedVerificationEvents(trainingRecord).at(-1)
+      : [...sorted].reverse().find((event) => event.meta?.trainingStage === 'verification')
     const reflected = [...sorted].reverse().find((event) => event.phase === 'reflection')
-    const status: FeedbackTrajectory['status'] = verification ? 'verified' : reflected ? 'closed' : 'open'
+    const status: FeedbackTrajectory['status'] = trainingRecord
+      ? verification?.meta?.nextFollowUpAt
+        ? 'follow-up'
+        : verification ? 'verified' : 'open'
+      : verification ? 'verified' : reflected ? 'closed' : 'open'
     return {
       context: first.context,
       id,
@@ -286,7 +294,9 @@ export type FeedbackPlatformMetrics = {
   closedLoopRate: number
   interruptionAcceptanceRate?: number
   medianFeedbackLatencyHours?: number
+  outcomeCount: number
   startedCount: number
+  verifiedCount: number
   verifiedImprovementRate: number
 }
 
@@ -301,12 +311,12 @@ export function feedbackPlatformMetrics(events: readonly FeedbackEvent[]): Feedb
   const records = feedbackTrainingRecords(events)
   const generation = feedbackLoops(events).filter((loop) => loop.context === 'generation' && loop.outcome)
   const startedCount = records.length + generation.length
-  const closedCount = records.filter((record) => record.status === 'verified').length
+  const closedCount = records.filter((record) => feedbackCompletedVerificationEvents(record).length > 0).length
     + generation.filter((loop) => loop.closedAt).length
   const outcomes = records.filter((record) => record.resultEvent)
   const adjusted = outcomes.filter((record) => record.adjustmentEvent)
-  const verified = records.filter((record) => record.verificationEvent)
-  const improved = verified.filter((record) => record.verificationValue === 'effective')
+  const verified = records.flatMap(feedbackCompletedVerificationEvents)
+  const improved = verified.filter((event) => event.value === 'effective')
   const latencyHours = [
     ...records.flatMap((record) => record.resultEvent
       ? [(Date.parse(record.resultEvent.createdAt) - Date.parse(record.createdAt)) / 3_600_000]
@@ -322,7 +332,9 @@ export function feedbackPlatformMetrics(events: readonly FeedbackEvent[]): Feedb
     closedLoopRate: startedCount ? closedCount / startedCount : 0,
     interruptionAcceptanceRate: experience.length ? acceptedExperience.length / experience.length : undefined,
     medianFeedbackLatencyHours: median(latencyHours),
+    outcomeCount: outcomes.length,
     startedCount,
+    verifiedCount: verified.length,
     verifiedImprovementRate: verified.length ? improved.length / verified.length : 0,
   }
 }

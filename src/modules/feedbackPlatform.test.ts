@@ -96,4 +96,26 @@ describe('feedback platform', () => {
       title: '形成一份方案',
     }])
   })
+
+  it('counts the first completed verification while labeling later follow-up separately', () => {
+    const events = [
+      event('prediction-follow-up', 'loop-follow-up', 'prediction', 'intent', 'predicted', '2026-08-01T08:00:00.000Z'),
+      event('result-follow-up', 'loop-follow-up', 'result', 'outcome', 'achieved', '2026-08-01T09:00:00.000Z'),
+      { ...event('adjustment-follow-up', 'loop-follow-up', 'adjustment', 'action', 'adjusted', '2026-08-01T09:05:00.000Z'), meta: { followUpAt: '2026-08-02T09:05:00.000Z', training: true, trainingStage: 'adjustment' } },
+      { ...event('verification-follow-up', 'loop-follow-up', 'verification', 'reflection', 'effective', '2026-08-02T09:05:00.000Z'), meta: { nextFollowUpAt: '2026-08-08T09:05:00.000Z', training: true, trainingStage: 'verification', verificationHorizonDays: 1 } },
+    ]
+    expect(feedbackPlatformMetrics(events)).toMatchObject({ closedLoopRate: 1, verifiedCount: 1 })
+    expect(feedbackTrajectories(events)[0].status).toBe('follow-up')
+  })
+
+  it('keeps an early verification record open until its scheduled horizon', () => {
+    const events = [
+      event('prediction-early', 'loop-early', 'prediction', 'intent', 'predicted', '2026-08-01T08:00:00.000Z'),
+      { ...event('adjustment-early', 'loop-early', 'adjustment', 'action', 'adjusted', '2026-08-01T09:00:00.000Z'), meta: { followUpAt: '2026-08-08T09:00:00.000Z', training: true, trainingStage: 'adjustment' } },
+      { ...event('verification-early', 'loop-early', 'verification', 'reflection', 'effective', '2026-08-02T09:00:00.000Z'), meta: { nextFollowUpAt: '2026-08-08T09:00:00.000Z', training: true, trainingStage: 'verification', verificationHorizonDays: 7 } },
+    ]
+
+    expect(feedbackTrajectories(events)[0].status).toBe('open')
+    expect(feedbackPlatformMetrics(events)).toMatchObject({ closedLoopRate: 0, verifiedCount: 0 })
+  })
 })

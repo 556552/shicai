@@ -283,15 +283,8 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
     const metricDirection: FeedbackTrainingMetricDirection = initialPredictionEvent?.meta?.metricDirection === 'higher'
       ? 'higher'
       : 'lower'
-    const status: FeedbackTrainingStatus = activeVerificationEvent && !nextVerificationAt
-      ? 'verified'
-      : adjustmentEvent
-        ? 'pending'
-        : calibrationEvent
-          ? 'adjusting'
-          : resultEvent
-            ? 'calibrating'
-            : 'recording'
+    const rawDurationMinutes = safeNumber(resultEvent?.meta?.durationMinutes)
+      ?? safeNumber(resultOutcomeEvent?.meta?.durationMinutes)
     const optionalStages = new Set<FeedbackTrainingOptionalStage>(['action', 'adjustment', 'calibration', 'criterion', 'evidence', 'prediction', 'signal', 'transfer'])
     const skippedStages = [
       ...(safeText(initialPredictionEvent?.meta?.skippedStages) ?? '').split(',').filter(Boolean),
@@ -299,7 +292,7 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
         && (event.value === 'skipped' || event.value === 'not-applicable'))
         .map((event) => safeText(event.meta?.controlledStage)),
     ].filter((stage): stage is FeedbackTrainingOptionalStage => optionalStages.has(stage as FeedbackTrainingOptionalStage))
-    return [{
+    const record: FeedbackTrainingRecord = {
       adjustment: adjustmentEvent?.note,
       adjustmentEvent,
       autocorrelation: safeNumber(initialPredictionEvent?.meta?.autocorrelation),
@@ -309,7 +302,8 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       completionDegree: safeNumber(resultEvent?.meta?.completionDegree),
       context,
       createdAt: anchorEvent.createdAt,
-      durationMinutes: safeNumber(resultEvent?.meta?.durationMinutes) ?? safeNumber(resultOutcomeEvent?.meta?.durationMinutes),
+      // 历史版本曾把空输入保存成 0；非正数不应伪装成真实用时。
+      durationMinutes: rawDurationMinutes !== undefined && rawDurationMinutes > 0 ? rawDurationMinutes : undefined,
       events: sorted,
       followUpAt: nextVerificationAt ?? safeText(scheduledAdjustmentEvent?.meta?.followUpAt),
       id,
@@ -353,7 +347,13 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       signal: signalEvent?.note ?? safeText(initialPredictionEvent?.meta?.signal),
       signalEvent,
       skippedStages: [...new Set(skippedStages)],
-      status,
+      status: adjustmentEvent
+        ? 'pending'
+        : calibrationEvent
+          ? 'adjusting'
+          : resultEvent
+            ? 'calibrating'
+            : 'recording',
       strategyEvent,
       strategyStatus,
       successCriterion: safeText(predictionEvent?.meta?.successCriterion) ?? safeText(initialPredictionEvent?.meta?.successCriterion),
@@ -369,7 +369,11 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       verificationValue: verificationValue && verificationValue in FEEDBACK_TRAINING_VERIFICATION_LABELS
         ? verificationValue
         : undefined,
-    }]
+    }
+    const activeVerificationCompleted = activeVerificationEvent
+      && feedbackCompletedVerificationEvents(record).some((event) => event.id === activeVerificationEvent.id)
+    record.status = activeVerificationCompleted && !nextVerificationAt ? 'verified' : record.status
+    return [record]
   }).sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
 }
 
@@ -379,6 +383,45 @@ export function isFeedbackTrainingDue(record: FeedbackTrainingRecord, now = new 
   return !Number.isFinite(followUpTime) || followUpTime <= now.getTime()
 }
 
+/** 中文注释：长期效果只接受到达预定观察窗口后的验证；旧事件按其实际时间回推，避免提前点击污染保持率。 */
+export function feedbackVerificationCountsTowardRetention(record: FeedbackTrainingRecord, event: FeedbackEvent) {
+  if (event.meta?.countsTowardRetention === false) return false
+  const horizonDays = Number(event.meta?.verificationHorizonDays)
+  if (!Number.isFinite(horizonDays) || horizonDays <= 0) return false
+  const eventTime = Date.parse(event.createdAt)
+  const schedulingEvent = [...record.events].reverse().find((candidate) => {
+    if (candidate.id === event.id || Date.parse(candidate.createdAt) > eventTime) return false
+    return candidate.meta?.trainingStage === 'adjustment'
+      ? Boolean(safeText(candidate.meta?.followUpAt))
+      : candidate.meta?.trainingStage === 'verification' && Boolean(safeText(candidate.meta?.nextFollowUpAt))
+  })
+  const scheduledFor = safeText(event.meta?.scheduledFor)
+    ?? (schedulingEvent?.meta?.trainingStage === 'verification'
+      ? safeText(schedulingEvent.meta?.nextFollowUpAt)
+      : safeText(schedulingEvent?.meta?.followUpAt))
+  const scheduledForTime = Date.parse(scheduledFor ?? '')
+  if (Number.isFinite(scheduledForTime)) {
+    return Number.isFinite(eventTime) && eventTime >= scheduledForTime - 5 * 60 * 1000
+  }
+  if (event.meta?.countsTowardRetention === true) return true
+  const adjustment = [...record.events].reverse().find((candidate) =>
+    candidate.meta?.trainingStage === 'adjustment'
+    && Date.parse(candidate.createdAt) <= eventTime)
+  if (!adjustment) return true
+  const scheduledTime = Date.parse(adjustment.createdAt) + horizonDays * DAY_MS
+  return Number.isFinite(eventTime) && eventTime >= scheduledTime - 5 * 60 * 1000
+}
+
+export function feedbackCompletedVerificationEvents(record: FeedbackTrainingRecord) {
+  return record.verificationEvents.filter((event) => {
+    if (event.meta?.countsTowardRetention === false) return false
+    const horizonDays = Number(event.meta?.verificationHorizonDays)
+    return !Number.isFinite(horizonDays) || horizonDays <= 0
+      ? true
+      : feedbackVerificationCountsTowardRetention(record, event)
+  })
+}
+
 export function feedbackTrainingSummary(
   events: readonly FeedbackEvent[],
   now = new Date(),
@@ -386,9 +429,10 @@ export function feedbackTrainingSummary(
   const records = feedbackTrainingRecords(events)
   const sevenDayStart = now.getTime() - 7 * DAY_MS
   const sevenDayRecords = records.filter((record) => Date.parse(record.createdAt) >= sevenDayStart)
-  const verified = records.filter((record) => record.status === 'verified')
-  const decisive = verified.filter((record) => record.verificationValue === 'effective' || record.verificationValue === 'ineffective')
-  const effective = decisive.filter((record) => record.verificationValue === 'effective')
+  const verified = records.map((record) => ({ record, verification: feedbackCompletedVerificationEvents(record).at(-1) }))
+    .filter((item) => Boolean(item.verification))
+  const decisive = verified.filter((item) => item.verification?.value === 'effective' || item.verification?.value === 'ineffective')
+  const effective = decisive.filter((item) => item.verification?.value === 'effective')
   return {
     effectiveRate: decisive.length ? effective.length / decisive.length : 0,
     pendingCount: records.filter((record) => record.status === 'pending').length,
@@ -439,7 +483,7 @@ export function feedbackTrainingCapabilities(events: readonly FeedbackEvent[]): 
       weight: quality(record) * recencyWeight(record),
     })))
   const transferred = records.filter((record) => record.parentLoopId)
-  const verifiedTransfers = transferred.filter((record) => record.verificationValue === 'effective')
+  const verifiedTransfers = transferred.filter((record) => feedbackCompletedVerificationEvents(record).at(-1)?.value === 'effective')
   const definitions = [
     {
       detail: '能否在行动前留下值得观察的信号；这里只衡量证据覆盖，不评价人格。',
@@ -505,7 +549,7 @@ export function feedbackTrainingCapabilities(events: readonly FeedbackEvent[]): 
     return {
       ...capability,
       ...interval,
-      evidenceQuality: records.length
+      evidenceQuality: interval.sampleCount && records.length
         ? records.reduce((total, record) => total + (record.evidenceSource ? sourceWeight[record.evidenceSource] : 0.7), 0) / records.length
         : 0,
       minimumSampleCount: status === 'supported' ? interval.sampleCount : Math.max(interval.sampleCount, estimatedSamplesForNarrowInterval),

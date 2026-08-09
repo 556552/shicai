@@ -108,18 +108,31 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
     public var result: String { resultEvent?.note ?? "" }
     public var calibration: String { calibrationEvent?.note ?? "" }
     public var adjustment: String { adjustmentEvent?.note ?? "" }
-    public var verification: String { activeVerificationEvent?.note ?? "" }
+    public var verification: String { completedVerificationEvent?.note ?? "" }
     public var outcome: String { resultEvent?.value ?? outcomeMarkerEvent?.value ?? "" }
     public var hasQuickOutcomeMarker: Bool { outcomeMarkerEvent != nil && resultEvent == nil }
-    public var verificationValue: String { activeVerificationEvent?.value ?? "" }
+    public var verificationValue: String { completedVerificationEvent?.value ?? "" }
     public var activeVerificationEvent: AppleFeedbackEvent? {
         guard let verificationEvent else { return nil }
         guard let adjustmentEvent else { return verificationEvent }
         guard feedbackTimestamp(verificationEvent.createdAt) >= feedbackTimestamp(adjustmentEvent.createdAt) else { return nil }
         return verificationEvent
     }
+    public var completedVerificationEvent: AppleFeedbackEvent? {
+        guard let event = activeVerificationEvent,
+              event.meta.bool("countsTowardRetention", default: true) else { return nil }
+        let horizonDays = event.meta.int("verificationHorizonDays") ?? 0
+        guard horizonDays > 0 else { return event }
+        let scheduledDate = event.meta["scheduledFor"]?.stringValue.flatMap(feedbackDate)
+            ?? adjustmentEvent.flatMap { adjustment in
+                feedbackDate(adjustment.createdAt)?.addingTimeInterval(Double(horizonDays) * 86_400)
+            }
+        guard let eventDate = feedbackDate(event.createdAt), let scheduledDate,
+              eventDate >= scheduledDate.addingTimeInterval(-300) else { return nil }
+        return event
+    }
     public var followUpAt: String? { activeVerificationEvent?.meta["nextFollowUpAt"]?.stringValue ?? adjustmentEvent?.meta.string("followUpAt") }
-    public var hasCompletedFollowUp: Bool { activeVerificationEvent != nil && activeVerificationEvent?.meta["nextFollowUpAt"]?.stringValue == nil }
+    public var hasCompletedFollowUp: Bool { completedVerificationEvent != nil && completedVerificationEvent?.meta["nextFollowUpAt"]?.stringValue == nil }
     public var confidence: Int { predictionEvent?.meta.int("confidence", default: 50) ?? 50 }
     public var successCriterion: String? { predictionEvent?.meta["successCriterion"]?.stringValue }
     public var hasSuccessCriterion: Bool { successCriterion != nil || predictionEvent?.meta.bool("successCriterionPresent") == true }
@@ -148,8 +161,9 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
     public var washoutHours: Int { predictionEvent?.meta.int("washoutHours") ?? 0 }
 
     public var status: String {
-        if hasCompletedFollowUp { return "已验证" }
-        if activeVerificationEvent != nil { return "长期验证" }
+        if completedVerificationEvent != nil {
+            return completedVerificationEvent?.meta["nextFollowUpAt"]?.stringValue == nil ? "已验证" : "长期验证"
+        }
         if adjustmentEvent != nil { return "待验证" }
         if calibrationEvent != nil { return "待迁移" }
         if resultEvent != nil { return "待校准" }
@@ -333,6 +347,9 @@ enum AppleFeedbackEventFactory {
                   let record = state.records.first(where: { $0.id == action.loopID }),
                   record.adjustmentEvent != nil,
                   !record.hasCompletedFollowUp else { throw AppleFeedbackError("这条训练已经无法验证") }
+            guard record.isDue(now: feedbackDate(action.occurredAt) ?? Date()) else {
+                throw AppleFeedbackError("还没有到验证时间")
+            }
             let horizons = [7, 30, 90, 180]
             let currentHorizon = record.activeVerificationEvent?.meta["nextVerificationHorizonDays"]?.intValue
                 ?? record.activeVerificationEvent?.meta["verificationHorizonDays"]?.intValue
@@ -342,8 +359,10 @@ enum AppleFeedbackEventFactory {
                 ? nil
                 : horizons.first(where: { $0 > currentHorizon })
             var meta: [String: JSONValue] = [
+                "countsTowardRetention": .bool(true),
                 "prompted": .bool(true),
                 "schemaVersion": .number(2),
+                "scheduledFor": record.followUpAt.map(JSONValue.string) ?? .null,
                 "training": .bool(true),
                 "trainingStage": .string("verification"),
                 "verificationHorizonDays": .number(Double(currentHorizon)),
@@ -351,7 +370,11 @@ enum AppleFeedbackEventFactory {
             ]
             if let nextHorizon,
                let adjustmentDate = record.adjustmentEvent.flatMap({ feedbackDate($0.createdAt) }) {
-                meta["nextFollowUpAt"] = .string(isoDate(adjustmentDate.addingTimeInterval(Double(nextHorizon) * 86_400)))
+                let nextDate = max(
+                    action.occurredAt.addingTimeInterval(86_400),
+                    adjustmentDate.addingTimeInterval(Double(nextHorizon) * 86_400)
+                )
+                meta["nextFollowUpAt"] = .string(isoDate(nextDate))
                 meta["nextVerificationHorizonDays"] = .number(Double(nextHorizon))
             }
             return event(
@@ -497,6 +520,8 @@ enum AppleFeedbackEventFactory {
         meta: [String: JSONValue],
         sensitiveMode: Bool = false
     ) -> JSONValue {
+        var normalizedMeta = meta
+        if sensitiveMode { normalizedMeta["contentWithheld"] = .bool(true) }
         var payload: [String: JSONValue] = [
             "context": .string(context.rawValue),
             "createdAt": .string(createdAt),
@@ -504,7 +529,7 @@ enum AppleFeedbackEventFactory {
             "id": .string(String(id.prefix(120))),
             "label": .string(label),
             "loopId": .string(String(loopID.prefix(120))),
-            "meta": .object(meta),
+            "meta": .object(normalizedMeta),
             "phase": .string(phase),
             "source": .string("explicit"),
             "value": .string(value),

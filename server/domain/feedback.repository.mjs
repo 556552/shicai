@@ -387,6 +387,7 @@ function watchEvent(action, state) {
       ...base,
       label: '反馈训练 · 捕捉信号',
       meta: {
+        contentWithheld: privateMode,
         goal: privateMode ? '私密训练' : `手表捕捉 · ${labels[action.value]}`,
         schemaVersion: 2,
         signalType: action.value,
@@ -409,6 +410,7 @@ function watchEvent(action, state) {
       context: record.context,
       label: '反馈训练 · 手表结果标记',
       meta: {
+        contentWithheld: privateMode,
         criterionResult: action.value === 'achieved' ? 'met' : action.value === 'missed' ? 'not-met' : 'unresolved',
         quickMarker: true,
         schemaVersion: 2,
@@ -422,9 +424,13 @@ function watchEvent(action, state) {
     } }
   }
   if (!FEEDBACK_WATCH_VERIFICATIONS.has(action.value)) return { message: '这条验证结果无法识别', terminal: true }
-  const verificationDueAt = record?.activeVerification?.meta?.nextFollowUpAt
-  if (!record?.adjustment || (record.activeVerification && (!verificationDueAt || Date.parse(verificationDueAt) > Date.parse(action.occurredAt)))) {
+  const verificationDueAt = record?.activeVerification?.meta?.nextFollowUpAt ?? record?.adjustment?.meta?.followUpAt
+  if (!record?.adjustment || (record.activeVerification && !record.activeVerification.meta?.nextFollowUpAt)) {
     return { message: '这条训练已在其他设备完成验证', terminal: true }
+  }
+  // 中文注释：Watch 也必须等待预定观察窗口，避免把提前点击写成长期保持证据。
+  if (!verificationDueAt || Date.parse(verificationDueAt) > Date.parse(action.occurredAt)) {
+    return { message: '还没有到验证时间', terminal: true }
   }
   const initialHorizon = Math.max(1, Math.round(
     (Date.parse(record.adjustment.meta?.followUpAt ?? '') - Date.parse(record.adjustment.createdAt)) / (24 * 60 * 60 * 1_000),
@@ -445,10 +451,13 @@ function watchEvent(action, state) {
     context: record.context,
     label: '反馈训练 · 延迟验证',
     meta: {
+      contentWithheld: privateMode,
+      countsTowardRetention: true,
       nextFollowUpAt,
       nextVerificationHorizonDays: nextHorizon ?? null,
       prompted: true,
       schemaVersion: 2,
+      scheduledFor: verificationDueAt,
       training: true,
       trainingStage: 'verification',
       verificationHorizonDays: currentHorizon,

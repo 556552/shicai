@@ -388,6 +388,9 @@ test('Watch verification advances through scheduled long-term horizons', async (
       value: 'effective',
     }] })
 
+    const early = await verify('watch-horizon-early', '2026-01-01T10:00:00.000Z')
+    assert.deepEqual(early.terminalActionIds, ['watch-horizon-early'])
+    assert.equal(early.terminalErrors[0].message, '还没有到验证时间')
     await verify('watch-horizon-1', '2026-01-02T09:00:00.000Z')
     await verify('watch-horizon-7', '2026-01-08T09:00:00.000Z')
     const final = await verify('watch-horizon-30', '2026-01-31T09:00:00.000Z')

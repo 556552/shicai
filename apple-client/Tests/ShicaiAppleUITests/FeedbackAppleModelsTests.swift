@@ -47,6 +47,35 @@ final class FeedbackAppleModelsTests: XCTestCase {
         let event = try AppleFeedbackEventFactory.watchEvent(action, state: state)
         XCTAssertNil(event["note"])
         XCTAssertEqual(event["meta"]?["goal"]?.stringValue, "私密训练")
+        XCTAssertEqual(event["meta"]?["contentWithheld"]?.boolValue, true)
+    }
+
+    func testWatchVerificationWaitsForTheScheduledObservationWindow() throws {
+        let state = AppleFeedbackState(.object(["events": .array([
+            .object([
+                "context": .string("work"), "createdAt": .string("2026-08-01T08:00:00.000Z"),
+                "id": .string("prediction"), "label": .string("预测"), "loopId": .string("due-loop"),
+                "meta": .object(["training": .bool(true), "trainingStage": .string("prediction")]),
+                "phase": .string("intent"), "source": .string("explicit"), "value": .string("predicted"),
+            ]),
+            .object([
+                "context": .string("work"), "createdAt": .string("2026-08-01T09:00:00.000Z"),
+                "id": .string("adjustment"), "label": .string("调整"), "loopId": .string("due-loop"),
+                "meta": .object([
+                    "followUpAt": .string("2026-08-08T09:00:00.000Z"), "followUpDays": .number(7),
+                    "training": .bool(true), "trainingStage": .string("adjustment"),
+                ]),
+                "phase": .string("action"), "source": .string("explicit"), "value": .string("adjusted"),
+            ]),
+        ])]))
+        let earlyAction = FeedbackWatchAction(
+            id: "early-verification", kind: .verification, loopID: "due-loop", context: .work,
+            value: "effective", occurredAt: try XCTUnwrap(feedbackDate("2026-08-02T09:00:00.000Z"))
+        )
+
+        XCTAssertThrowsError(try AppleFeedbackEventFactory.watchEvent(earlyAction, state: state)) { error in
+            XCTAssertEqual(error.localizedDescription, "还没有到验证时间")
+        }
     }
 
     func testWatchOutcomeIsOnlyAMarkerUntilIPhoneAddsObservableEvidence() throws {

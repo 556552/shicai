@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { feedbackCoachDecision } from './feedbackAICoach'
 import { feedbackInterventionDecision } from './feedbackDecisionPolicy'
-import { feedbackResearchExport } from './feedbackGovernance'
+import { feedbackLongitudinalOutcomes, feedbackResearchExport, feedbackValidationProtocols } from './feedbackGovernance'
 import { feedbackBrierAccuracy, feedbackBrierScore, feedbackCalibrationInterval, feedbackMulticlassBrierScore } from './feedbackMeasurement'
 import { createFeedbackEvent, FEEDBACK_DEFAULT_SETTINGS, type FeedbackEvent } from './feedbackSystem'
 import { feedbackExperimentRecommendedSampleSize, feedbackTrainingRecords, randomFeedbackExperimentCondition } from './feedbackTraining'
@@ -168,5 +168,23 @@ describe('feedback scientific core', () => {
     const exported = JSON.stringify(feedbackResearchExport([event]))
     expect(exported).not.toContain(event.note)
     expect(exported).toContain('feedback-event-v2')
+  })
+
+  it('derives research protocol status from real samples and ignores early long-term checks', () => {
+    expect(feedbackValidationProtocols([]).every((protocol) => protocol.status === 'planned')).toBe(true)
+    const experiment = trainingEvent('nof1', 'nof1-loop', 'prediction', 'predicted', '2026-08-01T08:00:00.000Z', {
+      experimentId: '实验一',
+    })
+    expect(feedbackValidationProtocols([experiment]).find((protocol) => protocol.id === 'nof1')?.status).toBe('collecting')
+
+    const adjustment = trainingEvent('adjustment-30', 'long-loop', 'adjustment', 'adjusted', '2026-01-01T09:00:00.000Z', {
+      followUpAt: '2026-01-31T09:00:00.000Z',
+      followUpDays: 30,
+    })
+    const early = trainingEvent('verification-early-30', 'long-loop', 'verification', 'effective', '2026-01-02T09:00:00.000Z', {
+      verificationHorizonDays: 30,
+    })
+    const prediction = trainingEvent('prediction-30', 'long-loop', 'prediction', 'predicted', '2026-01-01T08:00:00.000Z')
+    expect(feedbackLongitudinalOutcomes([prediction, adjustment, early])[0].sampleCount).toBe(0)
   })
 })
