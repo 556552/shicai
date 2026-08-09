@@ -27,12 +27,13 @@ import type {
   FeedbackTrainingCriterionResult,
   FeedbackTrainingEvidenceSource,
   FeedbackTrainingOutcome,
+  FeedbackTrainingOptionalStage,
   FeedbackTrainingRevisionStage,
   FeedbackTrainingStrategyStatus,
   FeedbackTrainingVerification,
 } from './feedbackTraining'
 import { feedbackTrainingRecords, isFeedbackTrainingDue, randomFeedbackExperimentCondition } from './feedbackTraining'
-import { feedbackDecisionMeta, feedbackInterventionDecision } from './feedbackDecisionPolicy'
+import { feedbackDecisionAudit, feedbackDecisionMeta, feedbackInterventionDecision } from './feedbackDecisionPolicy'
 import {
   requestSystemNotificationPermission,
   showSystemNotification,
@@ -42,6 +43,10 @@ import {
 import { isTauriRuntime } from '../backend'
 import { useFeedbackBackend, type FeedbackArchive } from './backendHooks'
 import { decryptFeedbackArchive, encryptFeedbackArchive, feedbackArchiveChecksum } from './feedbackArchiveCrypto'
+
+function feedbackEventSyncEligible(event: FeedbackEvent) {
+  return !event.envelope || (event.envelope.storageScope === 'account' && event.envelope.retentionPolicy === 'account-setting')
+}
 
 export type BeginGenerationFeedbackInput = {
   goal?: string
@@ -117,6 +122,7 @@ export function useFeedbackSystem() {
     writeFeedbackState(state, typeof window === 'undefined' ? undefined : window.localStorage)
     if (!remoteReady) return
     syncMetadataRef.current.pendingIds = state.events
+      .filter(feedbackEventSyncEligible)
       .map((event) => event.id)
       .filter((id) => !syncedEventIdsRef.current.has(id))
     writeFeedbackSyncMetadata(syncMetadataRef.current)
@@ -166,7 +172,7 @@ export function useFeedbackSystem() {
   useEffect(() => {
     if (!remoteReady) return
     let active = true
-    const unsynced = state.events.filter((event) => !syncedEventIdsRef.current.has(event.id))
+    const unsynced = state.events.filter((event) => feedbackEventSyncEligible(event) && !syncedEventIdsRef.current.has(event.id))
     const flush = async () => {
       if (!active) return
       try {
@@ -176,6 +182,7 @@ export function useFeedbackSystem() {
           if (!active) return
           chunk.forEach((event) => syncedEventIdsRef.current.add(event.id))
           syncMetadataRef.current.pendingIds = state.events
+            .filter(feedbackEventSyncEligible)
             .map((event) => event.id)
             .filter((id) => !syncedEventIdsRef.current.has(id))
           writeFeedbackSyncMetadata(syncMetadataRef.current)
@@ -239,7 +246,10 @@ export function useFeedbackSystem() {
       .filter((value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)))
       .sort((left, right) => Date.parse(left) - Date.parse(right))[0]
     const decisionAt = dueAt ? new Date(Math.max(Date.now(), Date.parse(dueAt))) : new Date()
-    const decision = feedbackInterventionDecision(state.events, state.settings, decisionAt)
+    const decision = feedbackInterventionDecision(state.events, state.settings, decisionAt, {
+      availability: navigator.onLine ? document.visibilityState === 'visible' ? 'available' : 'busy' : 'offline',
+      device: 'web',
+    })
     void syncFeedbackTrainingNotification({
       count: records.length,
       dueAt,
@@ -252,18 +262,33 @@ export function useFeedbackSystem() {
   useEffect(() => {
     if (isTauriRuntime() || !state.settings.enabled || !state.settings.trainingReminders) return
     const now = new Date()
-    const decision = feedbackInterventionDecision(state.events, state.settings, now)
-    if (!decision.next) return
+    const decision = feedbackInterventionDecision(state.events, state.settings, now, {
+      availability: navigator.onLine ? document.visibilityState === 'visible' ? 'available' : 'busy' : 'offline',
+      device: 'web',
+    })
     const next = decision.next
     const localDay = `${now.getFullYear()}-${`${now.getMonth() + 1}`.padStart(2, '0')}-${`${now.getDate()}`.padStart(2, '0')}`
-    const decisionKey = `random-token-studio:feedback-decision:${localDay}:${next.id}`
+    const decisionKey = `random-token-studio:feedback-decision:${localDay}:${next?.id ?? decision.reason}`
     const logDecision = () => {
       if (lastFeedbackDecisionRef.current === decisionKey) return
       lastFeedbackDecisionRef.current = decisionKey
       setState((current) => appendFeedbackEvent(current, createFeedbackEvent({
-        context: next.context,
+        context: next?.context ?? 'system',
+        envelope: {
+          actor: 'system',
+          consentScope: decision.researchArm ? 'research-opt-in' : 'sync',
+          decision: feedbackDecisionAudit(decision),
+          evidenceReferences: next ? [{ id: next.loopId, kind: 'event', verificationStatus: 'user-confirmed' }] : [],
+          occurredAt: now.toISOString(),
+          provenance: { source: 'system', uncertainty: 1 - decision.confidence, verificationStatus: 'unverified' },
+          recordedAt: now.toISOString(),
+          retentionPolicy: 'account-setting',
+          schemaVersion: 2,
+          sensitivity: next?.context === 'life' ? 'sensitive' : 'personal',
+          storageScope: 'account',
+        },
         label: '反馈策略 · 最小必要干预',
-        loopId: next.loopId,
+        loopId: next?.loopId,
         meta: {
           ...feedbackDecisionMeta(decision),
           schemaVersion: 2,
@@ -275,14 +300,14 @@ export function useFeedbackSystem() {
         value: decision.chosenAction,
       })))
     }
-    if (decision.reason === 'randomized-holdout') {
+    if (decision.chosenAction === 'none') {
       if (window.localStorage.getItem(decisionKey)) return
-      window.localStorage.setItem(decisionKey, 'held-out')
-      // 中文注释：留出组也记录策略与概率，但不打扰用户，才能审计干预的真实增量价值。
+      window.localStorage.setItem(decisionKey, decision.reason)
+      // 中文注释：安静、留出和证据不足同样进入账本，才能审计为什么没有选择其他候选。
       logDecision()
       return
     }
-    if (decision.chosenAction === 'none') return
+    if (!next) return
     const noticeKey = `random-token-studio:feedback-reminder:${localDay}:${next.loopId}`
     if (window.localStorage.getItem(noticeKey)) return
     window.localStorage.setItem(noticeKey, 'shown')
@@ -425,6 +450,33 @@ export function useFeedbackSystem() {
     })
   }, [record])
 
+  const captureFeedbackTrainingSignal = useCallback((
+    context: FeedbackTrainingContext,
+    signalType: 'blocked' | 'deviation' | 'external-feedback' | 'opportunity' | 'surprise' | 'uncertain',
+    note?: string,
+  ) => {
+    const loopId = feedbackId('training')
+    const labels = {
+      blocked: '卡住',
+      deviation: '出现偏差',
+      'external-feedback': '得到外部反馈',
+      opportunity: '发现机会',
+      surprise: '意外结果',
+      uncertain: '不确定',
+    }
+    record({
+      context,
+      label: `反馈训练 · ${labels[signalType]}`,
+      loopId,
+      meta: { goal: labels[signalType], schemaVersion: 2, signalType, training: true, trainingStage: 'signal' },
+      note: state.settings.sensitiveMode ? undefined : note?.trim().slice(0, 500),
+      phase: 'intent',
+      source: 'explicit',
+      value: 'captured',
+    })
+    return loopId
+  }, [record, state.settings.sensitiveMode])
+
   const beginFeedbackTraining = useCallback((input: BeginFeedbackTrainingInput) => {
     const loopId = input.loopId?.trim().slice(0, 120) || feedbackId('training')
     const privateMode = state.settings.sensitiveMode
@@ -439,7 +491,10 @@ export function useFeedbackSystem() {
       value: 'captured',
     })
     const assignment = input.experimentId && input.experimentRandomized && state.settings.researchModeEnabled
-      ? randomFeedbackExperimentCondition()
+      ? randomFeedbackExperimentCondition(feedbackTrainingRecords(state.events)
+          .filter((record) => record.experimentId === input.experimentId?.trim())
+          .map((record) => record.experimentCondition)
+          .filter((condition): condition is NonNullable<typeof condition> => Boolean(condition)))
       : undefined
     record({
       context: input.context,
@@ -447,20 +502,28 @@ export function useFeedbackSystem() {
       loopId,
       meta: {
         confidence: Math.max(0, Math.min(100, Math.round(input.confidence))),
+        autocorrelation: input.experimentId ? Math.max(-0.5, Math.min(0.8, Number(input.autocorrelation) || 0)) : null,
+        desiredPower: input.experimentId ? Math.max(0.7, Math.min(0.95, Number(input.desiredPower) || 0.8)) : null,
         experimentAssignmentProbability: privateMode ? null : assignment?.probability ?? null,
         experimentCondition: privateMode ? null : assignment?.condition ?? input.experimentCondition ?? null,
         experimentId: privateMode ? null : input.experimentId?.trim().slice(0, 120) || null,
         experimentRandomized: Boolean(assignment),
         experimentTargetPerCondition: input.experimentId
-          ? Math.max(3, Math.min(50, Math.round(input.experimentTargetPerCondition ?? 3)))
+          ? Math.max(3, Math.min(200, Math.round(input.experimentTargetPerCondition ?? 3)))
           : null,
+        expectedMissingRate: input.experimentId ? Math.max(0, Math.min(0.5, Number(input.expectedMissingRate) || 0)) : null,
+        expectedStandardDeviation: input.experimentId ? Math.max(0.0001, Number(input.expectedStandardDeviation) || 1) : null,
         goal: privateMode ? '私密训练' : input.title.trim().slice(0, 160),
         metricName: privateMode ? null : input.metricName?.trim().slice(0, 80) || null,
         metricDirection: input.experimentId ? input.metricDirection ?? 'lower' : null,
+        minimumMeaningfulDifference: input.experimentId ? Math.max(0.0001, Number(input.minimumMeaningfulDifference) || 1) : null,
+        observationWindowHours: input.experimentId ? Math.max(1, Math.min(8_760, Number(input.observationWindowHours) || 24)) : null,
         parentLoopId: input.parentLoopId?.slice(0, 120) || null,
         schemaVersion: 2,
+        skippedStages: [...new Set(input.skippedStages ?? [])].join(','),
         successCriterion: privateMode ? null : input.successCriterion?.trim().slice(0, 300) || null,
         successCriterionPresent: Boolean(input.successCriterion?.trim()),
+        stopCondition: privateMode ? null : input.stopCondition?.trim().slice(0, 300) || null,
         training: true,
         trainingStage: 'prediction',
         washoutHours: input.experimentId
@@ -473,7 +536,24 @@ export function useFeedbackSystem() {
       value: 'predicted',
     })
     return loopId
-  }, [record, state.settings.researchModeEnabled, state.settings.sensitiveMode])
+  }, [record, state.events, state.settings.researchModeEnabled, state.settings.sensitiveMode])
+
+  const recordFeedbackTrainingStageDisposition = useCallback((
+    loopId: string,
+    context: FeedbackTrainingContext,
+    stage: FeedbackTrainingOptionalStage,
+    disposition: 'not-applicable' | 'skipped',
+  ) => {
+    record({
+      context,
+      label: disposition === 'not-applicable' ? '反馈训练 · 步骤不适用' : '反馈训练 · 跳过步骤',
+      loopId,
+      meta: { controlledStage: stage, schemaVersion: 2, training: true, trainingStage: 'stage_control' },
+      phase: 'reflection',
+      source: 'explicit',
+      value: disposition,
+    })
+  }, [record])
 
   const recordFeedbackTrainingOutcome = useCallback((
     loopId: string,
@@ -487,6 +567,9 @@ export function useFeedbackSystem() {
     metricValue?: number,
     experimentAdhered?: boolean,
     experimentConfounders?: string,
+    experimentMissingReason?: string,
+    experimentViewedEarly?: boolean,
+    experimentStoppedReason?: string,
   ) => {
     record({
       context,
@@ -502,6 +585,13 @@ export function useFeedbackSystem() {
         experimentConfounders: state.settings.sensitiveMode
           ? null
           : experimentConfounders?.trim().slice(0, 300) || null,
+        experimentMissingReason: state.settings.sensitiveMode
+          ? null
+          : experimentMissingReason?.trim().slice(0, 240) || null,
+        experimentViewedEarly: experimentViewedEarly === true,
+        experimentStoppedReason: state.settings.sensitiveMode
+          ? null
+          : experimentStoppedReason?.trim().slice(0, 240) || null,
         schemaVersion: 2,
         training: true,
         trainingStage: 'result',
@@ -562,6 +652,7 @@ export function useFeedbackSystem() {
     context: FeedbackTrainingContext,
     value: FeedbackTrainingVerification,
     note?: string,
+    prompted = true,
   ) => {
     const current = feedbackTrainingRecords(state.events).find((record) => record.id === loopId)
     const initialHorizon = current?.adjustmentEvent && current.followUpAt
@@ -585,6 +676,7 @@ export function useFeedbackSystem() {
       meta: {
         nextFollowUpAt: nextFollowUpAt ?? null,
         nextVerificationHorizonDays: nextHorizon ?? null,
+        prompted,
         schemaVersion: 2,
         training: true,
         trainingStage: 'verification',
@@ -604,6 +696,12 @@ export function useFeedbackSystem() {
     stage: FeedbackTrainingRevisionStage,
     note: string,
   ) => {
+    const current = feedbackTrainingRecords(state.events).find((item) => item.id === loopId)
+    const previousEvent = current?.revisions[stage]?.at(-1)
+      ?? (stage === 'adjustment' ? current?.adjustmentEvent
+        : stage === 'calibration' ? current?.calibrationEvent
+          : stage === 'prediction' ? current?.predictionEvent : current?.resultEvent)
+    const now = new Date().toISOString()
     const labels: Record<FeedbackTrainingRevisionStage, string> = {
       adjustment: '下一次调整',
       calibration: '校准发现',
@@ -618,6 +716,20 @@ export function useFeedbackSystem() {
     }
     record({
       context,
+      envelope: {
+        actor: 'user',
+        consentScope: 'sync',
+        correctionReason: '用户主动修订',
+        evidenceReferences: previousEvent ? [{ id: previousEvent.id, kind: 'event', verificationStatus: 'user-confirmed' }] : [],
+        occurredAt: now,
+        previousEventId: previousEvent?.id,
+        provenance: { source: 'user', verificationStatus: 'user-confirmed' },
+        recordedAt: now,
+        retentionPolicy: 'account-setting',
+        schemaVersion: 2,
+        sensitivity: context === 'life' ? 'sensitive' : 'personal',
+        storageScope: 'account',
+      },
       label: `反馈训练 · 修订${labels[stage]}`,
       loopId,
       meta: { revision: true, schemaVersion: 2, training: true, trainingStage: stage },
@@ -626,7 +738,7 @@ export function useFeedbackSystem() {
       source: 'explicit',
       value: 'revised',
     })
-  }, [record, state.settings.sensitiveMode])
+  }, [record, state.events, state.settings.sensitiveMode])
 
   const setFeedbackTrainingStrategy = useCallback((
     loopId: string,
@@ -816,6 +928,7 @@ export function useFeedbackSystem() {
     beginLearningReview,
     beginGeneration,
     clear,
+    captureFeedbackTrainingSignal,
     completeLearningReview,
     deleteFeedbackTraining,
     enableFeedbackTrainingReminders,
@@ -871,6 +984,7 @@ export function useFeedbackSystem() {
     recordFeedbackTrainingAdjustment,
     recordFeedbackTrainingCalibration,
     recordFeedbackTrainingOutcome,
+    recordFeedbackTrainingStageDisposition,
     rateFeedbackTrainingExperience,
     reviseFeedbackTraining,
     recordGenerationOutcome,

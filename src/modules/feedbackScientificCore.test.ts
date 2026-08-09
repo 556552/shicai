@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { feedbackCoachDecision } from './feedbackAICoach'
 import { feedbackInterventionDecision } from './feedbackDecisionPolicy'
-import { feedbackBrierAccuracy, feedbackBrierScore, feedbackCalibrationInterval } from './feedbackMeasurement'
-import { FEEDBACK_DEFAULT_SETTINGS, type FeedbackEvent } from './feedbackSystem'
-import { feedbackTrainingRecords, randomFeedbackExperimentCondition } from './feedbackTraining'
+import { feedbackResearchExport } from './feedbackGovernance'
+import { feedbackBrierAccuracy, feedbackBrierScore, feedbackCalibrationInterval, feedbackMulticlassBrierScore } from './feedbackMeasurement'
+import { createFeedbackEvent, FEEDBACK_DEFAULT_SETTINGS, type FeedbackEvent } from './feedbackSystem'
+import { feedbackExperimentRecommendedSampleSize, feedbackTrainingRecords, randomFeedbackExperimentCondition } from './feedbackTraining'
 import { feedbackTrainingEffectInterval } from './feedbackTrainingIntelligence'
 
 function trainingEvent(id: string, loopId: string, stage: string, value: string, createdAt: string, meta: Record<string, boolean | number | string | null> = {}): FeedbackEvent {
@@ -51,6 +52,8 @@ describe('feedback scientific core', () => {
     expect(calibrated.value).toBeCloseTo(1)
     expect(overconfident.value).toBe(0.5)
     expect(calibrated.low).toBeLessThan(calibrated.high)
+    expect(feedbackMulticlassBrierScore({ achieved: 0.7, missed: 0.1, partial: 0.2 }, 'achieved')).toBeCloseTo(0.07)
+    expect(feedbackMulticlassBrierScore({ achieved: 1, missed: 0, partial: 0 }, 'achieved')).toBe(0)
   })
 
   it('does not convert partial verification into half a success', () => {
@@ -77,10 +80,10 @@ describe('feedback scientific core', () => {
   it('separates coach generation, criticism, verification and policy selection', () => {
     const decision = feedbackCoachDecision([])
     expect(decision.audit).toMatchObject({
-      criticVersion: 'feedback-rubric-v1',
-      generatorVersion: 'evidence-coach-v2',
-      policyVersion: 'feedback-policy-v2',
-      verifierVersion: 'event-ledger-v1',
+      criticVersion: 'feedback-rubric-v2',
+      generatorVersion: 'evidence-coach-v3',
+      policyVersion: 'feedback-policy-v3',
+      verifierVersion: 'independent-evidence-v1',
     })
   })
 
@@ -88,5 +91,82 @@ describe('feedback scientific core', () => {
     const assignment = randomFeedbackExperimentCondition()
     expect(['baseline', 'intervention']).toContain(assignment.condition)
     expect(assignment.probability).toBe(0.5)
+  })
+
+  it('creates strong V2 events with provenance, sensitivity and consent scope', () => {
+    const event = createFeedbackEvent({
+      context: 'life',
+      label: '捕捉信号',
+      phase: 'intent',
+      source: 'explicit',
+      value: 'captured',
+    }, new Date('2026-08-09T08:00:00.000Z'))
+    expect(event.envelope).toMatchObject({
+      actor: 'user',
+      consentScope: 'sync',
+      occurredAt: event.createdAt,
+      provenance: { source: 'user', verificationStatus: 'user-confirmed' },
+      schemaVersion: 2,
+      sensitivity: 'sensitive',
+    })
+  })
+
+  it('increases experiment sample size for autocorrelation and expected missingness', () => {
+    const base = feedbackExperimentRecommendedSampleSize({
+      autocorrelation: 0,
+      expectedMissingRate: 0,
+      expectedStandardDeviation: 1,
+      minimumMeaningfulDifference: 1,
+    })
+    const inflated = feedbackExperimentRecommendedSampleSize({
+      autocorrelation: 0.5,
+      expectedMissingRate: 0.25,
+      expectedStandardDeviation: 1,
+      minimumMeaningfulDifference: 1,
+    })
+    expect(inflated).toBeGreaterThan(base)
+  })
+
+  it('requires explicit consent before experimental decision assignment', () => {
+    const events = [
+      trainingEvent('prediction-consent', 'loop-consent', 'prediction', 'predicted', '2026-08-01T08:00:00.000Z', {
+        confidence: 70,
+        goal: '验证调整',
+        successCriterion: '完成一次验证',
+      }),
+      trainingEvent('adjustment-consent', 'loop-consent', 'adjustment', 'adjusted', '2026-08-01T09:00:00.000Z', {
+        followUpAt: '2026-08-02T09:00:00.000Z',
+      }),
+    ]
+    const settings = { ...FEEDBACK_DEFAULT_SETTINGS, researchDesign: 'micro-randomized' as const }
+    const withoutConsent = feedbackInterventionDecision(events, settings, new Date('2026-08-09T12:00:00.000Z'))
+    const withConsent = feedbackInterventionDecision(events, {
+      ...settings,
+      allowExperimentalInterventions: true,
+    }, new Date('2026-08-09T12:00:00.000Z'))
+    expect(withoutConsent.researchArm).toBeUndefined()
+    expect(withConsent.researchArm).toMatch(/intervention|holdout/)
+    expect(withConsent.candidates.map((candidate) => candidate.action)).toContain('none')
+    const shadow = feedbackInterventionDecision(events, {
+      ...settings,
+      researchDesign: 'shadow',
+    }, new Date('2026-08-09T12:00:00.000Z'))
+    expect(shadow).toMatchObject({ chosenAction: 'none', reason: 'shadow', researchArm: 'shadow' })
+    const aa = Array.from({ length: 20 }, (_, index) => feedbackInterventionDecision(events, {
+      ...settings,
+      allowExperimentalInterventions: true,
+      researchDesign: 'aa',
+    }, new Date(`2026-08-${String(index + 9).padStart(2, '0')}T12:00:00.000Z`)))
+    expect(new Set(aa.map((decision) => decision.researchArm))).toEqual(new Set(['aa-a', 'aa-b']))
+    expect(aa.every((decision) => decision.chosenAction === 'verify')).toBe(true)
+  })
+
+  it('abstains from high-risk coaching and exports no user prose for research', () => {
+    const event = trainingEvent('high-risk', 'loop-risk', 'signal', 'captured', '2026-08-09T08:00:00.000Z')
+    event.note = '我有自残想法'
+    expect(feedbackCoachDecision([event])).toMatchObject({ action: 'none', mode: 'abstain' })
+    const exported = JSON.stringify(feedbackResearchExport([event]))
+    expect(exported).not.toContain(event.note)
+    expect(exported).toContain('feedback-event-v2')
   })
 })

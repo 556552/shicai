@@ -2,6 +2,7 @@ import { activeFeedbackEvents, type FeedbackEvent } from './feedbackSystem'
 import {
   feedbackCalibrationInterval,
   feedbackEvidenceStatus,
+  feedbackWeightedEvidenceInterval,
   feedbackWilsonInterval,
   type FeedbackEvidenceStatus,
 } from './feedbackMeasurement'
@@ -14,17 +15,25 @@ export type FeedbackTrainingCriterionResult = 'met' | 'not-met' | 'unresolved'
 export type FeedbackTrainingEvidenceSource = 'artifact' | 'external' | 'measurement' | 'observation' | 'self-report'
 export type FeedbackTrainingMetricDirection = 'higher' | 'lower'
 export type FeedbackTrainingStatus = 'adjusting' | 'calibrating' | 'pending' | 'recording' | 'verified'
-export type FeedbackTrainingStage = 'adjustment' | 'calibration' | 'decision' | 'prediction' | 'result' | 'result_marker' | 'signal' | 'strategy' | 'verification'
+export type FeedbackTrainingStage = 'adjustment' | 'calibration' | 'decision' | 'prediction' | 'result' | 'result_marker' | 'signal' | 'stage_control' | 'strategy' | 'verification'
 export type FeedbackTrainingRevisionStage = 'adjustment' | 'calibration' | 'prediction' | 'result'
 export type FeedbackTrainingStrategyStatus = 'active' | 'archived'
+export type FeedbackTrainingOptionalStage = 'action' | 'adjustment' | 'calibration' | 'criterion' | 'evidence' | 'prediction' | 'signal' | 'transfer'
 
 export type BeginFeedbackTrainingInput = {
+  autocorrelation?: number
   confidence: number
   context: FeedbackTrainingContext
   experimentCondition?: FeedbackTrainingExperimentCondition
   experimentRandomized?: boolean
   experimentId?: string
   experimentTargetPerCondition?: number
+  expectedMissingRate?: number
+  expectedStandardDeviation?: number
+  desiredPower?: number
+  minimumMeaningfulDifference?: number
+  observationWindowHours?: number
+  stopCondition?: string
   metricDirection?: FeedbackTrainingMetricDirection
   metricName?: string
   washoutHours?: number
@@ -32,6 +41,7 @@ export type BeginFeedbackTrainingInput = {
   parentLoopId?: string
   prediction: string
   signal?: string
+  skippedStages?: FeedbackTrainingOptionalStage[]
   successCriterion?: string
   title: string
 }
@@ -41,6 +51,7 @@ export type FeedbackTrainingRecord = {
   adjustmentEvent?: FeedbackEvent
   calibration?: string
   calibrationEvent?: FeedbackEvent
+  autocorrelation?: number
   confidence: number
   completionDegree?: number
   context: FeedbackTrainingContext
@@ -54,6 +65,15 @@ export type FeedbackTrainingRecord = {
   experimentId?: string
   experimentRandomized?: boolean
   experimentTargetPerCondition?: number
+  expectedMissingRate?: number
+  expectedStandardDeviation?: number
+  desiredPower?: number
+  minimumMeaningfulDifference?: number
+  observationWindowHours?: number
+  stopCondition?: string
+  experimentMissingReason?: string
+  experimentViewedEarly?: boolean
+  experimentStoppedReason?: string
   experimentAdhered?: boolean
   experimentConfounders?: string
   criterionResult?: FeedbackTrainingCriterionResult
@@ -71,6 +91,7 @@ export type FeedbackTrainingRecord = {
   revisions: Partial<Record<FeedbackTrainingRevisionStage, FeedbackEvent[]>>
   signal?: string
   signalEvent?: FeedbackEvent
+  skippedStages: FeedbackTrainingOptionalStage[]
   status: FeedbackTrainingStatus
   strategyEvent?: FeedbackEvent
   strategyStatus?: FeedbackTrainingStrategyStatus
@@ -95,11 +116,14 @@ export type FeedbackTrainingSummary = {
 
 export type FeedbackTrainingCapability = {
   detail: string
+  evidenceQuality: number
   high: number
   id: 'calibration' | 'evidence' | 'experiment' | 'prediction' | 'signal' | 'transfer'
   label: string
   low: number
   minimumSampleCount: number
+  nextTraining: string
+  recentDelta?: number
   reliable: boolean
   sampleCount: number
   status: FeedbackEvidenceStatus
@@ -133,14 +157,42 @@ export const FEEDBACK_TRAINING_REVISION_LABELS: Readonly<Record<FeedbackTraining
 })
 
 /** 中文注释：研究模式采用等概率随机分配并把概率写入事件，后续分析才能校正选择偏差。 */
-export function randomFeedbackExperimentCondition(): {
+export function randomFeedbackExperimentCondition(
+  existing: readonly FeedbackTrainingExperimentCondition[] = [],
+): {
   condition: FeedbackTrainingExperimentCondition
-  probability: 0.5
+  probability: number
 } {
   const value = globalThis.crypto?.getRandomValues
     ? globalThis.crypto.getRandomValues(new Uint32Array(1))[0]
     : Math.floor(Math.random() * 2 ** 32)
-  return { condition: value % 2 === 0 ? 'baseline' : 'intervention', probability: 0.5 }
+  const baselineCount = existing.filter((condition) => condition === 'baseline').length
+  const interventionCount = existing.length - baselineCount
+  const baselineProbability = baselineCount === interventionCount
+    ? 0.5
+    : baselineCount < interventionCount ? 2 / 3 : 1 / 3
+  const unit = value / 2 ** 32
+  const condition = unit < baselineProbability ? 'baseline' : 'intervention'
+  return { condition, probability: condition === 'baseline' ? baselineProbability : 1 - baselineProbability }
+}
+
+/** 中文注释：样本量同时考虑效应、方差、自相关、缺失率和把握度，输出每个条件的预注册建议值。 */
+export function feedbackExperimentRecommendedSampleSize(input: {
+  autocorrelation?: number
+  desiredPower?: number
+  expectedMissingRate?: number
+  expectedStandardDeviation?: number
+  minimumMeaningfulDifference?: number
+}) {
+  const effect = Math.max(0.0001, Number(input.minimumMeaningfulDifference) || 1)
+  const deviation = Math.max(0.0001, Number(input.expectedStandardDeviation) || effect)
+  const power = Math.max(0.7, Math.min(0.95, Number(input.desiredPower) || 0.8))
+  const powerZ = power >= 0.95 ? 1.645 : power >= 0.9 ? 1.282 : power >= 0.85 ? 1.036 : 0.842
+  const correlation = Math.max(-0.5, Math.min(0.8, Number(input.autocorrelation) || 0))
+  const missingRate = Math.max(0, Math.min(0.5, Number(input.expectedMissingRate) || 0))
+  const independent = 2 * (1.96 + powerZ) ** 2 * (deviation / effect) ** 2
+  const correlationInflation = (1 + correlation) / Math.max(0.2, 1 - correlation)
+  return Math.max(3, Math.min(200, Math.ceil(independent * correlationInflation / Math.max(0.5, 1 - missingRate))))
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -240,9 +292,17 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
           : resultEvent
             ? 'calibrating'
             : 'recording'
+    const optionalStages = new Set<FeedbackTrainingOptionalStage>(['action', 'adjustment', 'calibration', 'criterion', 'evidence', 'prediction', 'signal', 'transfer'])
+    const skippedStages = [
+      ...(safeText(initialPredictionEvent?.meta?.skippedStages) ?? '').split(',').filter(Boolean),
+      ...sorted.filter((event) => event.meta?.trainingStage === 'stage_control'
+        && (event.value === 'skipped' || event.value === 'not-applicable'))
+        .map((event) => safeText(event.meta?.controlledStage)),
+    ].filter((stage): stage is FeedbackTrainingOptionalStage => optionalStages.has(stage as FeedbackTrainingOptionalStage))
     return [{
       adjustment: adjustmentEvent?.note,
       adjustmentEvent,
+      autocorrelation: safeNumber(initialPredictionEvent?.meta?.autocorrelation),
       calibration: calibrationEvent?.note,
       calibrationEvent,
       confidence,
@@ -258,10 +318,19 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       experimentId: safeText(initialPredictionEvent?.meta?.experimentId),
       experimentRandomized: initialPredictionEvent?.meta?.experimentRandomized === true,
       experimentTargetPerCondition: safeNumber(initialPredictionEvent?.meta?.experimentTargetPerCondition),
+      expectedMissingRate: safeNumber(initialPredictionEvent?.meta?.expectedMissingRate),
+      expectedStandardDeviation: safeNumber(initialPredictionEvent?.meta?.expectedStandardDeviation),
+      desiredPower: safeNumber(initialPredictionEvent?.meta?.desiredPower),
+      minimumMeaningfulDifference: safeNumber(initialPredictionEvent?.meta?.minimumMeaningfulDifference),
+      observationWindowHours: safeNumber(initialPredictionEvent?.meta?.observationWindowHours),
+      stopCondition: safeText(initialPredictionEvent?.meta?.stopCondition),
       experimentAdhered: typeof resultEvent?.meta?.experimentAdhered === 'boolean'
         ? resultEvent.meta.experimentAdhered
         : undefined,
       experimentConfounders: safeText(resultEvent?.meta?.experimentConfounders),
+      experimentMissingReason: safeText(resultEvent?.meta?.experimentMissingReason),
+      experimentViewedEarly: resultEvent?.meta?.experimentViewedEarly === true,
+      experimentStoppedReason: safeText(resultEvent?.meta?.experimentStoppedReason),
       criterionResult,
       evidenceSource: safeText(resultEvent?.meta?.evidenceSource) as FeedbackTrainingEvidenceSource | undefined,
       metricDirection,
@@ -283,6 +352,7 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       },
       signal: signalEvent?.note ?? safeText(initialPredictionEvent?.meta?.signal),
       signalEvent,
+      skippedStages: [...new Set(skippedStages)],
       status,
       strategyEvent,
       strategyStatus,
@@ -350,53 +420,96 @@ export function feedbackTrainingCapabilities(events: readonly FeedbackEvent[]): 
     confidencePercent: record.confidence,
   })))
   const ratio = (successes: number, total: number) => feedbackWilsonInterval(successes, total)
+  const sourceWeight: Readonly<Record<FeedbackTrainingEvidenceSource, number>> = {
+    artifact: 1,
+    external: 1,
+    measurement: 0.95,
+    observation: 0.75,
+    'self-report': 0.55,
+  }
+  const recencyWeight = (record: FeedbackTrainingRecord) => {
+    const ageDays = Math.max(0, (Date.now() - Date.parse(record.createdAt)) / DAY_MS)
+    return Math.max(0.35, 2 ** (-ageDays / 180))
+  }
+  const recentRecords = records.filter((record) => Date.parse(record.createdAt) >= Date.now() - 30 * DAY_MS)
+  const weightedRatio = (predicate: (record: FeedbackTrainingRecord) => boolean, excludedStage?: FeedbackTrainingOptionalStage, source = records, quality = (record: FeedbackTrainingRecord) =>
+    record.evidenceSource ? sourceWeight[record.evidenceSource] : 0.7) => feedbackWeightedEvidenceInterval(source.filter((record) =>
+      !excludedStage || !record.skippedStages.includes(excludedStage)).map((record) => ({
+      achieved: predicate(record),
+      weight: quality(record) * recencyWeight(record),
+    })))
   const transferred = records.filter((record) => record.parentLoopId)
   const verifiedTransfers = transferred.filter((record) => record.verificationValue === 'effective')
   const definitions = [
     {
       detail: '能否在行动前留下值得观察的信号；这里只衡量证据覆盖，不评价人格。',
       id: 'signal' as const,
-      interval: ratio(records.filter((record) => record.signalEvent).length, records.length),
+      interval: weightedRatio((record) => Boolean(record.signalEvent), 'signal'),
       label: '信号发现',
+      nextTraining: '在结果发生前，用三秒捕捉一个信号。',
+      recentInterval: weightedRatio((record) => Boolean(record.signalEvent), 'signal', recentRecords),
     },
     {
       detail: '是否同时写下可验证成功标准、结果预测与事前置信度。',
       id: 'prediction' as const,
-      interval: ratio(records.filter((record) => record.predictionEvent && record.successCriterionRecorded).length, records.length),
+      interval: weightedRatio((record) => Boolean(record.predictionEvent && record.successCriterionRecorded), 'prediction'),
       label: '标准与预测',
+      nextTraining: '下一次行动前写一个可验证标准和概率。',
+      recentInterval: weightedRatio((record) => Boolean(record.predictionEvent && record.successCriterionRecorded), 'prediction', recentRecords),
     },
     {
       detail: '是否使用预注册条件、执行依从性和量化指标开展可复查的小实验。',
       id: 'experiment' as const,
-      interval: ratio(records.filter((record) => record.experimentId && record.metricValue !== undefined
-        && record.experimentAdhered !== undefined).length, records.length),
+      interval: weightedRatio((record) => Boolean(record.experimentId && record.metricValue !== undefined
+        && record.experimentAdhered !== undefined), 'action'),
       label: '行动实验',
+      nextTraining: '只改变一个变量，并记录是否按方案执行。',
+      recentInterval: weightedRatio((record) => Boolean(record.experimentId && record.metricValue !== undefined
+        && record.experimentAdhered !== undefined), 'action', recentRecords),
     },
     {
       detail: '是否留下可观察事实及其来源，而不是只保存事后解释。',
       id: 'evidence' as const,
-      interval: ratio(records.filter((record) => record.resultEvent && record.evidenceSource).length, records.length),
+      interval: weightedRatio((record) => Boolean(record.resultEvent && record.evidenceSource), 'evidence'),
       label: '证据判断',
+      nextTraining: '补一条可观察事实并选择它的证据来源。',
+      recentInterval: weightedRatio((record) => Boolean(record.resultEvent && record.evidenceSource), 'evidence', recentRecords),
     },
     {
       detail: withBinaryOutcome.length ? '比较事前概率分箱与真实发生频率，并用 Wilson 区间表达小样本不确定性；无法判定的结果不参与。' : '需要明确达到或未达到标准后才能计算。',
       id: 'calibration' as const,
       label: '预测校准',
       interval: calibration,
+      nextTraining: '用明确达到或未达到的结果校准一次预测。',
+      recentInterval: feedbackCalibrationInterval(withBinaryOutcome.filter((record) => recentRecords.includes(record)).map((record) => ({
+        achieved: record.criterionResult === 'met',
+        confidencePercent: record.confidence,
+      }))),
     },
     {
       detail: '已验证策略能否在新的时间、任务或场景再次产生明确效果。部分有效保持为独立类别。',
       id: 'transfer' as const,
       interval: ratio(verifiedTransfers.length, transferred.length),
       label: '调整与迁移',
+      nextTraining: '把一个已验证调整带到新的时间、任务或场景。',
+      recentInterval: ratio(
+        verifiedTransfers.filter((record) => recentRecords.includes(record)).length,
+        transferred.filter((record) => recentRecords.includes(record)).length,
+      ),
     },
   ]
-  return definitions.map(({ interval, ...capability }) => {
+  return definitions.map(({ interval, recentInterval, ...capability }) => {
     const status = feedbackEvidenceStatus(interval)
+    const variance = Math.max(0.1, interval.value * (1 - interval.value))
+    const estimatedSamplesForNarrowInterval = Math.min(200, Math.ceil(1.96 ** 2 * variance / 0.15 ** 2))
     return {
       ...capability,
       ...interval,
-      minimumSampleCount: status === 'supported' ? interval.sampleCount : Math.max(3, interval.sampleCount + 1),
+      evidenceQuality: records.length
+        ? records.reduce((total, record) => total + (record.evidenceSource ? sourceWeight[record.evidenceSource] : 0.7), 0) / records.length
+        : 0,
+      minimumSampleCount: status === 'supported' ? interval.sampleCount : Math.max(interval.sampleCount, estimatedSamplesForNarrowInterval),
+      recentDelta: recentInterval.sampleCount ? recentInterval.value - interval.value : undefined,
       reliable: status === 'supported',
       status,
     }

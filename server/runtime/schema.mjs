@@ -2174,6 +2174,21 @@ async function addFeedbackAdaptivePolicySchema(conn) {
   }
 }
 
+// 中文注释：研究设计与实验性干预必须由用户显式配置，不能借用普通提醒开关隐式授权。
+async function addFeedbackResearchGovernanceSchema(conn) {
+  const columns = [
+    'allow_experimental_interventions TINYINT(1) NOT NULL DEFAULT 0',
+    "research_design VARCHAR(30) NOT NULL DEFAULT 'off'",
+  ]
+  for (const definition of columns) {
+    await conn.query(`ALTER TABLE feedback_preferences ADD COLUMN ${definition}`).catch((error) => {
+      const message = `${error?.message ?? ''}`
+      if (error?.code === 'ER_DUP_FIELDNAME' || /duplicate column|already exists/i.test(message)) return
+      throw error
+    })
+  }
+}
+
 async function createFeedbackWatchDeviceSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS feedback_watch_devices (
@@ -2856,6 +2871,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v55-20260809-r1',
     implementationHash: 'c6b792bc417c6ab602169ba8d0a8c34d3c847f63916f91de18f5915faf489cf0',
     up: addFeedbackAdaptivePolicySchema,
+  },
+  {
+    version: 56,
+    name: 'feedback_research_governance',
+    fingerprint: 'schema-v56-20260809-r1',
+    implementationHash: '098acac3ae298f573bb3e25784bc84537c028a881bc20f141c39da399ce64d85',
+    up: addFeedbackResearchGovernanceSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

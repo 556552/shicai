@@ -1173,7 +1173,14 @@ public final class WorkspaceStore: ObservableObject {
         experimentTargetPerCondition: Int = 3,
         metricDirection: String = "lower",
         metricName: String? = nil,
-        washoutHours: Int = 0
+        washoutHours: Int = 0,
+        minimumMeaningfulDifference: Double = 1,
+        expectedStandardDeviation: Double = 1,
+        desiredPower: Double = 0.8,
+        autocorrelation: Double = 0,
+        expectedMissingRate: Double = 0.1,
+        observationWindowHours: Int = 24,
+        stopCondition: String? = nil
     ) async {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanPrediction = prediction.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1185,7 +1192,12 @@ public final class WorkspaceStore: ObservableObject {
         let loopID = record?.id ?? "apple-loop-\(UUID().uuidString.lowercased())"
         let randomized = experimentID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
             && experimentRandomized && feedbackState.settings.researchModeEnabled
-        let assignedCondition = randomized ? (Bool.random() ? "baseline" : "intervention") : experimentCondition
+        let existingConditions = feedbackState.records.filter { $0.experimentID == experimentID }
+        let baselineCount = existingConditions.filter { $0.experimentCondition == "baseline" }.count
+        let interventionCount = existingConditions.count - baselineCount
+        let baselineProbability = baselineCount == interventionCount ? 0.5 : baselineCount < interventionCount ? 2.0 / 3.0 : 1.0 / 3.0
+        let assignedCondition = randomized ? (Double.random(in: 0..<1) < baselineProbability ? "baseline" : "intervention") : experimentCondition
+        let assignmentProbability = assignedCondition == "baseline" ? baselineProbability : 1 - baselineProbability
         let event = AppleFeedbackEventFactory.prediction(
             loopID: loopID,
             context: record?.context ?? context,
@@ -1200,6 +1212,14 @@ public final class WorkspaceStore: ObservableObject {
             metricDirection: metricDirection,
             metricName: metricName?.trimmingCharacters(in: .whitespacesAndNewlines),
             washoutHours: washoutHours,
+            minimumMeaningfulDifference: minimumMeaningfulDifference,
+            expectedStandardDeviation: expectedStandardDeviation,
+            desiredPower: desiredPower,
+            autocorrelation: autocorrelation,
+            expectedMissingRate: expectedMissingRate,
+            observationWindowHours: observationWindowHours,
+            stopCondition: stopCondition?.trimmingCharacters(in: .whitespacesAndNewlines),
+            experimentAssignmentProbability: randomized ? assignmentProbability : nil,
             sensitiveMode: feedbackState.settings.sensitiveMode
         )
         await appendFeedbackEvent(event)
@@ -1214,7 +1234,10 @@ public final class WorkspaceStore: ObservableObject {
         evidenceSource: String = "observation",
         metricValue: Double? = nil,
         experimentAdhered: Bool? = nil,
-        experimentConfounders: String? = nil
+        experimentConfounders: String? = nil,
+        experimentMissingReason: String? = nil,
+        experimentViewedEarly: Bool = false,
+        experimentStoppedReason: String? = nil
     ) async {
         guard ["achieved", "missed", "partial"].contains(value) else { return }
         guard feedbackState.settings.sensitiveMode || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -1231,6 +1254,9 @@ public final class WorkspaceStore: ObservableObject {
             metricValue: metricValue,
             experimentAdhered: experimentAdhered,
             experimentConfounders: experimentConfounders,
+            experimentMissingReason: experimentMissingReason,
+            experimentViewedEarly: experimentViewedEarly,
+            experimentStoppedReason: experimentStoppedReason,
             sensitiveMode: feedbackState.settings.sensitiveMode
         ))
     }
@@ -1307,7 +1333,7 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
-    public func saveFeedbackPreferences(trainingReminders: Bool, sensitiveMode: Bool, adaptiveInterventions: Bool, fadeOut: Bool, researchMode: Bool) async {
+    public func saveFeedbackPreferences(trainingReminders: Bool, sensitiveMode: Bool, adaptiveInterventions: Bool, fadeOut: Bool, researchMode: Bool, researchDesign: String, allowExperimentalInterventions: Bool) async {
         if trainingReminders, !feedbackState.settings.trainingReminders {
             guard await FeedbackNotificationScheduler.shared.requestAuthorization() else {
                 errorMessage = "请在系统设置中允许蓍蔡发送通知"
@@ -1321,6 +1347,8 @@ public final class WorkspaceStore: ObservableObject {
             settings.adaptiveInterventionsEnabled = adaptiveInterventions
             settings.fadeOutEnabled = fadeOut
             settings.researchModeEnabled = researchMode
+            settings.researchDesign = ["aa", "micro-randomized", "off", "shadow"].contains(researchDesign) ? researchDesign : "off"
+            settings.allowExperimentalInterventions = allowExperimentalInterventions
             _ = try await self.client.call(.save_feedback_settings, payload: .object(["settings": settings.payload]))
             try await self.refreshFeedback()
         }

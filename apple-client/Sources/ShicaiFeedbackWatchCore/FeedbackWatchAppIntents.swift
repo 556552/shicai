@@ -36,8 +36,10 @@ extension FeedbackWatchSignalType: AppEnum {
     public static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
         .blocked: "卡住了",
         .deviation: "出现偏差",
+        .externalFeedback: "外部反馈",
         .opportunity: "发现机会",
         .surprise: "意外结果",
+        .uncertain: "不确定",
     ]
 }
 

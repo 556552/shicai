@@ -60,6 +60,8 @@ describe('schema migration order', () => {
       { version: 52, name: 'feedback_archive_atomic_import', fingerprint: 'schema-v52-20260809-r1' },
       { version: 53, name: 'feedback_notification_delivery_ledger', fingerprint: 'schema-v53-20260809-r1' },
       { version: 54, name: 'cursor_pagination_indexes', fingerprint: 'schema-v54-20260809-r1' },
+      { version: 55, name: 'feedback_adaptive_policy', fingerprint: 'schema-v55-20260809-r1' },
+      { version: 56, name: 'feedback_research_governance', fingerprint: 'schema-v56-20260809-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -116,6 +118,8 @@ describe('schema migration order', () => {
       '0718a736c8e2fd21394e1d7afb4d6523808a6d054bf6300509fda689b2d3072c',
       '12922900bc214975e184bbc19d5831f3ed672b46b72db9ef5b3910695f37b6bb',
       '8170b1ebc73775850a1b700e84642a5c93dda8fc7db95988cc373c4800c6e695',
+      'c6b792bc417c6ab602169ba8d0a8c34d3c847f63916f91de18f5915faf489cf0',
+      '098acac3ae298f573bb3e25784bc84537c028a881bc20f141c39da399ce64d85',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)
@@ -181,6 +185,15 @@ describe('schema migration order', () => {
     expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS feedback_notification_deliveries'))).toBe(true)
     expect(queries.some((sql) => sql.includes('UNIQUE KEY uk_feedback_notification_delivery'))).toBe(true)
     expect(queries.every((sql) => !sql.includes('note LONGTEXT'))).toBe(true)
+  })
+
+  it('adds explicit research design and intervention consent controls', async () => {
+    const migration = SCHEMA_MIGRATIONS.find((item) => item.name === 'feedback_research_governance')
+    const queries = []
+    await migration.up({ query: async (sql) => queries.push(sql) })
+
+    expect(queries).toContain('ALTER TABLE feedback_preferences ADD COLUMN allow_experimental_interventions TINYINT(1) NOT NULL DEFAULT 0')
+    expect(queries).toContain("ALTER TABLE feedback_preferences ADD COLUMN research_design VARCHAR(30) NOT NULL DEFAULT 'off'")
   })
 
   it('creates normalized material relations and a rebuildable graph outbox', async () => {

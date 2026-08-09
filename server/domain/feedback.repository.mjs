@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 
 const DEFAULT_FEEDBACK_SETTINGS = Object.freeze({
   adaptiveInterventionsEnabled: true,
+  allowExperimentalInterventions: false,
   captureSystemNotices: true,
   coachEnabled: true,
   coachingMode: 'balanced',
@@ -10,6 +11,7 @@ const DEFAULT_FEEDBACK_SETTINGS = Object.freeze({
   promptAfterGeneration: true,
   quietHoursEnd: 8,
   quietHoursStart: 22,
+  researchDesign: 'off',
   retentionDays: 0,
   researchModeEnabled: false,
   sensitiveMode: false,
@@ -20,7 +22,7 @@ const FEEDBACK_WATCH_TOKEN_TTL_MS = Math.max(
   Math.min(7 * 24 * 60 * 60 * 1000, Number(process.env.FEEDBACK_WATCH_TOKEN_TTL_MS) || 12 * 60 * 60 * 1000),
 )
 const FEEDBACK_WATCH_OUTCOMES = new Set(['achieved', 'missed', 'partial'])
-const FEEDBACK_WATCH_SIGNALS = new Set(['blocked', 'deviation', 'opportunity', 'surprise'])
+const FEEDBACK_WATCH_SIGNALS = new Set(['blocked', 'deviation', 'external-feedback', 'opportunity', 'surprise', 'uncertain'])
 const FEEDBACK_WATCH_VERIFICATIONS = new Set(['effective', 'ineffective', 'partial'])
 
 function parseJsonObject(value) {
@@ -60,13 +62,17 @@ async function lockFeedbackPreferences(conn) {
 }
 
 function feedbackEventFromRow(row) {
+  const storedMeta = parseJsonObject(row.meta_json)
+  const envelope = storedMeta.__envelopeV2
+  delete storedMeta.__envelopeV2
   return {
     context: `${row.context ?? 'system'}`,
     createdAt: feedbackDateTime(row.created_at),
+    envelope: envelope && typeof envelope === 'object' && !Array.isArray(envelope) ? envelope : undefined,
     id: `${row.event_uid ?? ''}`,
     label: `${row.label ?? ''}`,
     loopId: row.loop_uid ?? undefined,
-    meta: parseJsonObject(row.meta_json),
+    meta: storedMeta,
     note: row.note ?? undefined,
     phase: `${row.phase ?? 'outcome'}`,
     reason: row.reason ?? undefined,
@@ -79,6 +85,7 @@ export function feedbackSettingsFromRow(row) {
   if (!row) return { ...DEFAULT_FEEDBACK_SETTINGS }
   return {
     adaptiveInterventionsEnabled: Number(row.adaptive_interventions_enabled ?? 1) !== 0,
+    allowExperimentalInterventions: Number(row.allow_experimental_interventions ?? 0) !== 0,
     captureSystemNotices: Number(row.capture_system_notices) !== 0,
     coachEnabled: Number(row.coach_enabled) !== 0,
     coachingMode: ['active', 'balanced', 'gentle'].includes(row.coaching_mode)
@@ -89,6 +96,8 @@ export function feedbackSettingsFromRow(row) {
     promptAfterGeneration: Number(row.prompt_after_generation) !== 0,
     quietHoursEnd: Number(row.quiet_hours_end ?? DEFAULT_FEEDBACK_SETTINGS.quietHoursEnd),
     quietHoursStart: Number(row.quiet_hours_start ?? DEFAULT_FEEDBACK_SETTINGS.quietHoursStart),
+    researchDesign: ['aa', 'micro-randomized', 'off', 'shadow'].includes(row.research_design)
+      ? row.research_design : DEFAULT_FEEDBACK_SETTINGS.researchDesign,
     retentionDays: Number(row.retention_days ?? DEFAULT_FEEDBACK_SETTINGS.retentionDays),
     researchModeEnabled: Number(row.research_mode_enabled ?? 0) !== 0,
     sensitiveMode: Number(row.sensitive_mode) !== 0,
@@ -102,8 +111,9 @@ async function persistFeedbackSettings(conn, value) {
     `INSERT INTO feedback_preferences
       (id, enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
        training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days,
-       adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled,
+       allow_experimental_interventions, research_design)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
        enabled = VALUES(enabled),
        prompt_after_generation = VALUES(prompt_after_generation),
@@ -117,7 +127,9 @@ async function persistFeedbackSettings(conn, value) {
        retention_days = VALUES(retention_days),
        adaptive_interventions_enabled = VALUES(adaptive_interventions_enabled),
        fade_out_enabled = VALUES(fade_out_enabled),
-       research_mode_enabled = VALUES(research_mode_enabled)`,
+       research_mode_enabled = VALUES(research_mode_enabled),
+       allow_experimental_interventions = VALUES(allow_experimental_interventions),
+       research_design = VALUES(research_design)`,
     [
       settings.enabled ? 1 : 0,
       settings.promptAfterGeneration ? 1 : 0,
@@ -132,6 +144,8 @@ async function persistFeedbackSettings(conn, value) {
       settings.adaptiveInterventionsEnabled ? 1 : 0,
       settings.fadeOutEnabled ? 1 : 0,
       settings.researchModeEnabled ? 1 : 0,
+      settings.allowExperimentalInterventions ? 1 : 0,
+      settings.researchDesign,
     ],
   )
   return settings
@@ -141,7 +155,8 @@ async function loadFeedbackState(conn, options = {}) {
   const [preferenceRows] = await conn.query(
     `SELECT enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
        training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days, events_cleared_at,
-       adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled
+       adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled,
+       allow_experimental_interventions, research_design
      FROM feedback_preferences
      WHERE id = 1
      LIMIT 1`,
@@ -196,7 +211,8 @@ async function loadFeedbackArchivePage(conn, options = {}) {
     conn.query(
       `SELECT enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
          training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days,
-         adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled
+         adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled,
+         allow_experimental_interventions, research_design
        FROM feedback_preferences WHERE id = 1 LIMIT 1`,
     ),
     conn.execute(
@@ -347,13 +363,26 @@ function watchEvent(action, state) {
   const base = {
     context: action.context,
     createdAt: action.occurredAt,
+    envelope: {
+      actor: 'user',
+      consentScope: 'sync',
+      deviceId: 'apple-watch',
+      evidenceReferences: [],
+      occurredAt: action.occurredAt,
+      provenance: { detail: 'Apple Watch quick capture', source: 'user', verificationStatus: 'user-confirmed' },
+      recordedAt: new Date().toISOString(),
+      retentionPolicy: 'account-setting',
+      schemaVersion: 2,
+      sensitivity: privateMode ? 'sensitive' : 'personal',
+      storageScope: 'account',
+    },
     id: action.id,
     loopId: action.loopId,
     source: 'explicit',
   }
   if (action.kind === 'signal') {
     if (!FEEDBACK_WATCH_SIGNALS.has(action.value)) return { message: '这条手表信号无法识别', terminal: true }
-    const labels = { blocked: '卡住了', deviation: '出现偏差', opportunity: '发现机会', surprise: '意外结果' }
+    const labels = { blocked: '卡住了', deviation: '出现偏差', 'external-feedback': '外部反馈', opportunity: '发现机会', surprise: '意外结果', uncertain: '不确定' }
     return { event: {
       ...base,
       label: '反馈训练 · 捕捉信号',
@@ -418,6 +447,7 @@ function watchEvent(action, state) {
     meta: {
       nextFollowUpAt,
       nextVerificationHorizonDays: nextHorizon ?? null,
+      prompted: true,
       schemaVersion: 2,
       training: true,
       trainingStage: 'verification',
@@ -433,7 +463,8 @@ function watchEvent(action, state) {
 async function appendFeedbackEvents(conn, events, policy = {}) {
   const cutoff = feedbackRetentionCutoff(policy.clearedAt, policy.retentionDays)
   const eligibleEvents = events.filter((event) =>
-    event.meta?.deleted === true || Date.parse(event.createdAt) > cutoff)
+    (!event.envelope || (event.envelope.storageScope === 'account' && event.envelope.retentionPolicy === 'account-setting'))
+    && (event.meta?.deleted === true || Date.parse(event.createdAt) > cutoff))
   if (!eligibleEvents.length) return 0
   const [existingRows] = await conn.query(
     `SELECT event_uid FROM feedback_events
@@ -487,7 +518,7 @@ async function appendFeedbackEvents(conn, events, policy = {}) {
         event.value,
         event.reason ?? null,
         event.note ?? null,
-        JSON.stringify(event.meta ?? {}),
+        JSON.stringify({ ...(event.meta ?? {}), ...(event.envelope ? { __envelopeV2: event.envelope } : {}) }),
         databaseDateTime(event.createdAt),
       ]),
   )

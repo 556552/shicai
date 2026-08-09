@@ -13,6 +13,7 @@ const FEEDBACK_CONTEXTS = new Set(['generation', 'learning', 'life', 'system', '
 const FEEDBACK_PHASES = new Set(['action', 'assessment', 'intent', 'outcome', 'reflection'])
 const FEEDBACK_SOURCES = new Set(['explicit', 'system'])
 const FEEDBACK_COACHING_MODES = new Set(['active', 'balanced', 'gentle'])
+const FEEDBACK_RESEARCH_DESIGNS = new Set(['aa', 'micro-randomized', 'off', 'shadow'])
 const FEEDBACK_RETENTION_DAYS = new Set([0, 30, 90, 180, 365, 1095])
 const FEEDBACK_WATCH_ACTION_KINDS = new Set(['outcome', 'signal', 'verification'])
 const FEEDBACK_WATCH_CONTEXTS = new Set(['learning', 'life', 'work'])
@@ -45,12 +46,79 @@ function feedbackMeta(value) {
   }))
 }
 
+function feedbackUnitInterval(value, fallback = 0) {
+  const numeric = Number(value)
+  return Number.isFinite(numeric) ? Math.max(0, Math.min(1, numeric)) : fallback
+}
+
+function feedbackEnvelope(value) {
+  if (value === undefined) return undefined
+  const source = plainObject(value, '反馈事件信封')
+  const provenance = plainObject(source.provenance, '反馈来源')
+  const actors = new Set(['ai', 'expert', 'sensor', 'system', 'user'])
+  const verificationStatuses = new Set(['disputed', 'unverified', 'user-confirmed', 'verified'])
+  const evidenceKinds = new Set(['answer', 'artifact', 'event', 'external', 'human', 'sensor', 'test'])
+  const decision = source.decision === undefined ? undefined : plainObject(source.decision, '反馈决策审计')
+  const candidates = decision === undefined ? [] : objectArray(decision.candidates, '反馈候选动作', 12).map((value) => {
+    const candidate = plainObject(value, '反馈候选动作')
+    return {
+      action: requiredString(candidate.action, '反馈候选动作', 80),
+      burden: feedbackUnitInterval(candidate.burden),
+      dependencyRisk: feedbackUnitInterval(candidate.dependencyRisk),
+      expectedBenefit: feedbackUnitInterval(candidate.expectedBenefit),
+      probability: feedbackUnitInterval(candidate.probability),
+      reason: optionalString(candidate.reason, '反馈候选原因', 240) ?? '',
+      risk: feedbackUnitInterval(candidate.risk),
+      scoreLowerBound: Math.max(-1, Math.min(1, Number(candidate.scoreLowerBound) || 0)),
+    }
+  })
+  return {
+    actor: allowedValue(source.actor, actors, '反馈行为主体', 'system'),
+    consentScope: allowedValue(source.consentScope, new Set(['local-analysis', 'research-opt-in', 'sync']), '反馈同意范围', 'sync'),
+    correctionReason: optionalString(source.correctionReason, '反馈修订原因', 240),
+    decision: decision === undefined ? undefined : {
+      candidates,
+      chosenAction: requiredString(decision.chosenAction, '反馈已选动作', 80),
+      decisionReason: optionalString(decision.decisionReason, '反馈决策原因', 240) ?? '',
+      expectedBenefit: feedbackUnitInterval(decision.expectedBenefit),
+      expectedBurden: feedbackUnitInterval(decision.expectedBurden),
+      modelVersion: optionalString(decision.modelVersion, '反馈模型版本', 80),
+      policyVersion: requiredString(decision.policyVersion, '反馈策略版本', 80),
+      researchArm: optionalString(decision.researchArm, '反馈研究分组', 80),
+    },
+    deviceId: optionalString(source.deviceId, '反馈设备 ID', 120),
+    evidenceReferences: objectArray(source.evidenceReferences, '反馈证据引用', 24).map((value) => {
+      const reference = plainObject(value, '反馈证据引用')
+      return {
+        id: requiredString(reference.id, '反馈证据 ID', 120),
+        kind: allowedValue(reference.kind, evidenceKinds, '反馈证据类型', 'event'),
+        label: optionalString(reference.label, '反馈证据标签', 120),
+        verificationStatus: allowedValue(reference.verificationStatus, verificationStatuses, '反馈证据验证状态', 'unverified'),
+      }
+    }),
+    occurredAt: feedbackTimestamp(source.occurredAt, '反馈发生时间'),
+    previousEventId: optionalString(source.previousEventId, '上一反馈事件 ID', 120),
+    provenance: {
+      detail: optionalString(provenance.detail, '反馈来源说明', 240),
+      source: allowedValue(provenance.source, actors, '反馈来源主体', 'system'),
+      uncertainty: provenance.uncertainty === undefined ? undefined : feedbackUnitInterval(provenance.uncertainty),
+      verificationStatus: allowedValue(provenance.verificationStatus, verificationStatuses, '反馈来源验证状态', 'unverified'),
+    },
+    recordedAt: feedbackTimestamp(source.recordedAt, '反馈记录时间'),
+    retentionPolicy: allowedValue(source.retentionPolicy, new Set(['account-setting', 'local-only', 'session']), '反馈保留策略', 'account-setting'),
+    schemaVersion: boundedInteger(source.schemaVersion, '反馈协议版本', 2, 2, 2),
+    sensitivity: allowedValue(source.sensitivity, new Set(['normal', 'personal', 'sensitive']), '反馈敏感等级', 'personal'),
+    storageScope: allowedValue(source.storageScope, new Set(['account', 'device', 'local-only']), '反馈存储范围', 'account'),
+  }
+}
+
 function feedbackEvent(value) {
   const source = plainObject(value, '反馈事件')
   const createdAt = feedbackTimestamp(source.createdAt, '反馈时间')
   return {
     context: allowedValue(source.context, FEEDBACK_CONTEXTS, '反馈场景', 'system'),
     createdAt,
+    envelope: feedbackEnvelope(source.envelope),
     id: requiredString(source.id, '反馈事件 ID', 120),
     label: requiredString(source.label, '反馈说明', 240),
     loopId: optionalString(source.loopId, '反馈闭环 ID', 120),
@@ -69,6 +137,7 @@ function feedbackSettings(value) {
   if (!FEEDBACK_RETENTION_DAYS.has(retentionDays)) throw new Error('反馈保留天数不支持')
   return {
     adaptiveInterventionsEnabled: booleanValue(source.adaptiveInterventionsEnabled, '启用自适应反馈', true),
+    allowExperimentalInterventions: booleanValue(source.allowExperimentalInterventions, '允许实验性反馈', false),
     captureSystemNotices: booleanValue(source.captureSystemNotices, '保留系统回应', true),
     coachEnabled: booleanValue(source.coachEnabled, '启用反馈教练', true),
     coachingMode: allowedValue(source.coachingMode, FEEDBACK_COACHING_MODES, '教练强度', 'balanced'),
@@ -77,6 +146,7 @@ function feedbackSettings(value) {
     promptAfterGeneration: booleanValue(source.promptAfterGeneration, '生成后提示反馈', true),
     quietHoursEnd: boundedInteger(source.quietHoursEnd, '安静时段结束', 0, 23, 8),
     quietHoursStart: boundedInteger(source.quietHoursStart, '安静时段开始', 0, 23, 22),
+    researchDesign: allowedValue(source.researchDesign, FEEDBACK_RESEARCH_DESIGNS, '反馈研究设计', 'off'),
     retentionDays,
     researchModeEnabled: booleanValue(source.researchModeEnabled, '反馈研究模式', false),
     sensitiveMode: booleanValue(source.sensitiveMode, '反馈敏感模式', false),

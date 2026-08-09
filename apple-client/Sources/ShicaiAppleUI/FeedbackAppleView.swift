@@ -24,6 +24,8 @@ struct FeedbackAppleView: View {
     @State private var adaptiveInterventions = true
     @State private var fadeOut = true
     @State private var researchMode = false
+    @State private var researchDesign = "off"
+    @State private var allowExperimentalInterventions = false
     @State private var archiveDocument: FeedbackArchiveDocument?
     @State private var exportingArchive = false
     @State private var importingArchive = false
@@ -70,6 +72,8 @@ struct FeedbackAppleView: View {
                 adaptiveInterventions = store.feedbackState.settings.adaptiveInterventionsEnabled
                 fadeOut = store.feedbackState.settings.fadeOutEnabled
                 researchMode = store.feedbackState.settings.researchModeEnabled
+                researchDesign = store.feedbackState.settings.researchDesign
+                allowExperimentalInterventions = store.feedbackState.settings.allowExperimentalInterventions
                 if let selected = store.selectedFeedbackLoopID { proxy.scrollTo(selected, anchor: .top) }
             }
             .onChange(of: store.feedbackState.settings) { settings in
@@ -78,6 +82,8 @@ struct FeedbackAppleView: View {
                 adaptiveInterventions = settings.adaptiveInterventionsEnabled
                 fadeOut = settings.fadeOutEnabled
                 researchMode = settings.researchModeEnabled
+                researchDesign = settings.researchDesign
+                allowExperimentalInterventions = settings.allowExperimentalInterventions
             }
             .onChange(of: store.selectedFeedbackLoopID) { selected in
                 if let selected { withAnimation { proxy.scrollTo(selected, anchor: .top) } }
@@ -136,6 +142,14 @@ struct FeedbackAppleView: View {
                 Toggle("能力稳定后主动减少反馈", isOn: $fadeOut)
                     .disabled(!adaptiveInterventions)
                 Toggle("研究模式（个人实验随机分配）", isOn: $researchMode)
+                Picker("自适应决策研究", selection: $researchDesign) {
+                    Text("关闭").tag("off")
+                    Text("Shadow（只记录）").tag("shadow")
+                    Text("A/A（同策略双臂）").tag("aa")
+                    Text("MRT（逐时刻随机）").tag("micro-randomized")
+                }
+                Toggle("明确同意实验性反馈介入", isOn: $allowExperimentalInterventions)
+                    .disabled(!["aa", "micro-randomized"].contains(researchDesign))
                 Toggle("导入时替换现有反馈（默认安全合并）", isOn: $replaceOnImport)
                 SecureField("归档密码（可选，至少 8 位）", text: $archivePassword)
                 HStack {
@@ -153,7 +167,7 @@ struct FeedbackAppleView: View {
                     }
                     .disabled(store.feedbackState.records.isEmpty || store.isBusy || (!archivePassword.isEmpty && archivePassword.count < 8))
                     Button("保存设置") {
-                        Task { await store.saveFeedbackPreferences(trainingReminders: reminders, sensitiveMode: sensitiveMode, adaptiveInterventions: adaptiveInterventions, fadeOut: fadeOut, researchMode: researchMode) }
+                        Task { await store.saveFeedbackPreferences(trainingReminders: reminders, sensitiveMode: sensitiveMode, adaptiveInterventions: adaptiveInterventions, fadeOut: fadeOut, researchMode: researchMode, researchDesign: researchDesign, allowExperimentalInterventions: allowExperimentalInterventions) }
                     }
                     .disabled(store.isBusy)
                 }
@@ -172,13 +186,13 @@ struct FeedbackAppleView: View {
         let baseline = feedbackWilsonInterval(Array(scores.prefix(midpoint)))
         let recent = feedbackWilsonInterval(Array(scores.suffix(from: midpoint)))
         let experiments = Dictionary(grouping: store.feedbackState.records.filter {
-            $0.experimentID != nil && $0.metricValue != nil
+            $0.experimentID != nil && $0.resultEvent != nil
         }, by: { $0.experimentID ?? "" })
         return GroupBox("个人基线与对照实验") {
             VStack(alignment: .leading, spacing: 8) {
-                Text(interval.count >= 10
+                Text(interval.count > 0 && interval.high - interval.low <= 0.3
                     ? "明确调整效果 \(Int((interval.value * 100).rounded()))%，95% 区间 \(Int((interval.low * 100).rounded()))%–\(Int((interval.high * 100).rounded()))%；部分有效 \(partialCount) 次未折算"
-                    : "明确有效/无效样本 \(interval.count)/10，部分有效 \(partialCount) 次；样本不足时不显示结论")
+                    : "明确有效/无效样本 \(interval.count)，部分有效 \(partialCount) 次；区间仍宽时不显示结论")
                 Text(baseline.count >= 5 && recent.count >= 5
                     ? "近期相对个人基线 \(Int(((recent.value - baseline.value) * 100).rounded())) 个百分点"
                     : "个人基线需要前后阶段各 5 次验证")
@@ -188,20 +202,33 @@ struct FeedbackAppleView: View {
                     let interventionValues = records.filter { $0.experimentCondition == "intervention" }.compactMap(\.metricValue)
                     let interval = feedbackExperimentInterval(baseline: baselineValues, intervention: interventionValues)
                     let randomizedRate = records.isEmpty ? 0 : Double(records.filter(\.experimentRandomized).count) / Double(records.count)
-                    let adherenceRate = records.isEmpty ? 0 : Double(records.filter { $0.experimentAdhered != false }.count) / Double(records.count)
+                    let adherenceRate = records.isEmpty ? 0 : Double(records.filter { $0.experimentAdhered == true }.count) / Double(records.count)
                     let ordered = records.sorted { (feedbackDate($0.createdAt) ?? .distantPast) < (feedbackDate($1.createdAt) ?? .distantPast) }
                     let washoutHours = records.first?.washoutHours ?? 0
                     let washoutSatisfied = washoutHours == 0 || zip(ordered.dropFirst(), ordered).allSatisfy {
                         (feedbackDate($0.0.createdAt) ?? .distantPast).timeIntervalSince(feedbackDate($0.1.createdAt) ?? .distantPast) >= Double(washoutHours) * 3_600
                     }
+                    let protocolRecord = records.first
+                    let recommendedTarget = feedbackRecommendedSampleSize(
+                        effect: protocolRecord?.minimumMeaningfulDifference ?? 1,
+                        deviation: protocolRecord?.expectedStandardDeviation ?? 1,
+                        power: protocolRecord?.desiredPower ?? 0.8,
+                        correlation: protocolRecord?.autocorrelation ?? 0,
+                        missingRate: protocolRecord?.expectedMissingRate ?? 0.1
+                    )
+                    let target = max(protocolRecord?.experimentTargetPerCondition ?? 3, recommendedTarget)
+                    let missing = records.filter { $0.metricValue == nil }
                     let protocolValid = randomizedRate == 1 && adherenceRate >= 0.8 && washoutSatisfied
+                        && missing.allSatisfy { $0.experimentMissingReason?.isEmpty == false }
+                        && protocolRecord?.minimumMeaningfulDifference != nil && protocolRecord?.observationWindowHours != nil
+                        && protocolRecord?.stopCondition?.isEmpty == false
                     let favorableLow = interval.map { records.first?.metricDirection == "higher" ? $0.low : -$0.high }
-                    let conclusion = !protocolValid
+                    let conclusion = !protocolValid || baselineValues.count < target || interventionValues.count < target
                         ? "仅作描述性对照，不宣称因果"
-                        : (favorableLow ?? 0) > 0 ? "95% 区间支持新调整" : "95% 区间仍跨过无差异"
-                    Text(baselineValues.count >= 3 && interventionValues.count >= 3
-                        ? "\(experimentID)：差值 \(String(format: "%+.2f", interval?.delta ?? 0))，95% 区间 \(String(format: "%.2f", interval?.low ?? 0))–\(String(format: "%.2f", interval?.high ?? 0))；\(conclusion)；随机覆盖 \(Int((randomizedRate * 100).rounded()))%"
-                        : "\(experimentID)：继续采样 A \(baselineValues.count)/3，B \(interventionValues.count)/3")
+                        : (favorableLow ?? 0) >= (protocolRecord?.minimumMeaningfulDifference ?? 0) ? "95% 区间越过最小有意义变化" : "95% 区间尚未越过预注册阈值"
+                    Text(baselineValues.count >= target && interventionValues.count >= target
+                        ? "\(experimentID)：差值 \(String(format: "%+.2f", interval?.delta ?? 0))，95% 区间 \(String(format: "%.2f", interval?.low ?? 0))–\(String(format: "%.2f", interval?.high ?? 0))；\(conclusion)；随机覆盖 \(Int((randomizedRate * 100).rounded()))%，缺失 \(missing.count) 轮"
+                        : "\(experimentID)：继续采样 A \(baselineValues.count)/\(target)，B \(interventionValues.count)/\(target)，缺失 \(missing.count) 轮")
                 }
             }
             .font(.caption)
@@ -219,9 +246,12 @@ struct FeedbackAppleView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("最近的验证提醒")
                     HStack {
-                        experienceButton("时机正好", target: "reminder", value: "helpful", reason: "on-time")
-                        experienceButton("太早", target: "reminder", value: "unhelpful", reason: "too-early")
-                        experienceButton("太晚", target: "reminder", value: "unhelpful", reason: "too-late")
+                        experienceButton("有帮助", target: "reminder", value: "helpful", reason: "on-time")
+                        experienceButton("内容对，时机不对", target: "reminder", value: "partial", reason: "right-content-wrong-time")
+                    }
+                    HStack {
+                        experienceButton("太频繁", target: "reminder", value: "unhelpful", reason: "too-frequent")
+                        experienceButton("不相关", target: "reminder", value: "unhelpful", reason: "not-relevant")
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {
@@ -304,6 +334,13 @@ private func feedbackExperimentInterval(
     return (delta, delta - critical * standardError, delta + critical * standardError)
 }
 
+private func feedbackRecommendedSampleSize(effect: Double, deviation: Double, power: Double, correlation: Double, missingRate: Double) -> Int {
+    let powerZ = power >= 0.95 ? 1.645 : power >= 0.9 ? 1.282 : 0.842
+    let independent = 2 * pow(1.96 + powerZ, 2) * pow(max(0.0001, deviation) / max(0.0001, effect), 2)
+    let inflation = (1 + min(0.8, max(-0.5, correlation))) / max(0.2, 1 - min(0.8, max(-0.5, correlation)))
+    return min(200, max(3, Int(ceil(independent * inflation / max(0.5, 1 - min(0.5, max(0, missingRate)))))))
+}
+
 private struct NewFeedbackTrainingCard: View {
     @EnvironmentObject private var store: WorkspaceStore
     @State private var context = FeedbackWatchContext.work
@@ -318,6 +355,17 @@ private struct NewFeedbackTrainingCard: View {
     @State private var metricDirection = "lower"
     @State private var experimentTargetPerCondition = 3
     @State private var washoutHours = 0
+    @State private var minimumMeaningfulDifference = 1.0
+    @State private var expectedStandardDeviation = 1.0
+    @State private var desiredPower = 0.8
+    @State private var autocorrelation = 0.0
+    @State private var expectedMissingRate = 0.1
+    @State private var observationWindowHours = 24
+    @State private var stopCondition = "出现明确不利效果、负担不可接受或安全风险时停止"
+
+    private var recommendedTarget: Int {
+        feedbackRecommendedSampleSize(effect: minimumMeaningfulDifference, deviation: expectedStandardDeviation, power: desiredPower, correlation: autocorrelation, missingRate: expectedMissingRate)
+    }
 
     var body: some View {
         GroupBox("开始一次完整训练") {
@@ -348,10 +396,17 @@ private struct NewFeedbackTrainingCard: View {
                                 experimentID: experimentID,
                                 experimentCondition: experimentCondition,
                                 experimentRandomized: experimentRandomized,
-                                experimentTargetPerCondition: experimentTargetPerCondition,
+                                experimentTargetPerCondition: max(experimentTargetPerCondition, recommendedTarget),
                                 metricDirection: metricDirection,
                                 metricName: metricName,
-                                washoutHours: washoutHours
+                                washoutHours: washoutHours,
+                                minimumMeaningfulDifference: minimumMeaningfulDifference,
+                                expectedStandardDeviation: expectedStandardDeviation,
+                                desiredPower: desiredPower,
+                                autocorrelation: autocorrelation,
+                                expectedMissingRate: expectedMissingRate,
+                                observationWindowHours: observationWindowHours,
+                                stopCondition: stopCondition
                             )
                             if store.errorMessage.isEmpty {
                                 title = ""; prediction = ""; successCriterion = ""; experimentID = ""; metricName = ""
@@ -374,8 +429,19 @@ private struct NewFeedbackTrainingCard: View {
                         Text("越低越好").tag("lower")
                         Text("越高越好").tag("higher")
                     }.pickerStyle(.segmented)
-                    Stepper("每组预注册样本：\(experimentTargetPerCondition)", value: $experimentTargetPerCondition, in: 3...50)
+                    Stepper("每组预注册样本：\(experimentTargetPerCondition)（动态建议 \(recommendedTarget)）", value: $experimentTargetPerCondition, in: 3...200)
+                    TextField("最小有意义变化", value: $minimumMeaningfulDifference, format: .number)
+                    TextField("预计标准差", value: $expectedStandardDeviation, format: .number)
+                    Picker("统计把握度", selection: $desiredPower) {
+                        Text("80%").tag(0.8)
+                        Text("90%").tag(0.9)
+                        Text("95%").tag(0.95)
+                    }.pickerStyle(.segmented)
+                    Stepper("预计自相关：\(autocorrelation, specifier: "%.2f")", value: $autocorrelation, in: -0.5...0.8, step: 0.05)
+                    Stepper("预计缺失率：\(expectedMissingRate, specifier: "%.0f")%", value: Binding(get: { expectedMissingRate * 100 }, set: { expectedMissingRate = $0 / 100 }), in: 0...50, step: 5)
+                    Stepper("观察窗口：\(observationWindowHours) 小时", value: $observationWindowHours, in: 1...8_760)
                     Stepper("洗脱间隔：\(washoutHours) 小时", value: $washoutHours, in: 0...720)
+                    TextField("中止条件", text: $stopCondition, axis: .vertical).lineLimit(2...3)
                 }
             }
             .padding(.top, 6)
@@ -402,6 +468,10 @@ private struct FeedbackRecordCard: View {
     @State private var metricValue = ""
     @State private var experimentAdhered = true
     @State private var experimentConfounders = ""
+    @State private var experimentMetricMissing = false
+    @State private var experimentMissingReason = ""
+    @State private var experimentViewedEarly = false
+    @State private var experimentStoppedReason = ""
 
     init(record: AppleFeedbackRecord) {
         self.record = record
@@ -479,9 +549,16 @@ private struct FeedbackRecordCard: View {
             }
             TextField("实际发生了什么？", text: $result, axis: .vertical).lineLimit(2...4)
             if record.experimentID != nil {
-                TextField(record.metricName ?? "实验指标实测值", text: $metricValue)
+                Toggle("本轮指标缺失", isOn: $experimentMetricMissing)
+                if experimentMetricMissing {
+                    TextField("缺失原因", text: $experimentMissingReason)
+                } else {
+                    TextField(record.metricName ?? "实验指标实测值", text: $metricValue)
+                }
                 Toggle("本轮按预先设定的方法执行", isOn: $experimentAdhered)
+                Toggle("曾提前查看累计结果", isOn: $experimentViewedEarly)
                 TextField("混杂因素（可选）", text: $experimentConfounders)
+                TextField("提前停止原因（可选）", text: $experimentStoppedReason)
             }
             Button("保存结果") {
                 Task {
@@ -492,16 +569,19 @@ private struct FeedbackRecordCard: View {
                         criterionResult: criterionResult,
                         completionDegree: completionDegree,
                         evidenceSource: evidenceSource,
-                        metricValue: Double(metricValue),
+                        metricValue: experimentMetricMissing ? nil : Double(metricValue),
                         experimentAdhered: record.experimentID == nil ? nil : experimentAdhered,
-                        experimentConfounders: experimentConfounders
+                        experimentConfounders: experimentConfounders,
+                        experimentMissingReason: experimentMetricMissing ? experimentMissingReason : nil,
+                        experimentViewedEarly: experimentViewedEarly,
+                        experimentStoppedReason: experimentStoppedReason
                     )
                 }
             }
                 .buttonStyle(.borderedProminent)
                 .disabled(store.isBusy
                     || (!store.feedbackState.settings.sensitiveMode && result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    || (record.experimentID != nil && Double(metricValue) == nil))
+                    || (record.experimentID != nil && ((!experimentMetricMissing && Double(metricValue) == nil) || (experimentMetricMissing && experimentMissingReason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))))
         } else if record.calibrationEvent == nil {
             Text("校准预测").font(.headline)
             TextField("预测与现实之间，最重要的偏差是什么？", text: $calibration, axis: .vertical).lineLimit(2...4)

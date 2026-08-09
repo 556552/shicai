@@ -17,6 +17,18 @@ test('feedback state persists privacy-safe events and preferences idempotently',
     const event = {
       context: 'learning',
       createdAt: '2026-07-30T08:00:00.000Z',
+      envelope: {
+        actor: 'user',
+        consentScope: 'sync',
+        evidenceReferences: [{ id: 'artifact:test-1', kind: 'artifact', verificationStatus: 'verified' }],
+        occurredAt: '2026-07-30T08:00:00.000Z',
+        provenance: { source: 'user', verificationStatus: 'user-confirmed' },
+        recordedAt: '2026-07-30T08:00:01.000Z',
+        retentionPolicy: 'account-setting',
+        schemaVersion: 2,
+        sensitivity: 'personal',
+        storageScope: 'account',
+      },
       id: 'event:test-1',
       label: '完成一次延迟回忆',
       loopId: 'learning:test-1',
@@ -33,6 +45,7 @@ test('feedback state persists privacy-safe events and preferences idempotently',
     await repository.save_feedback_settings({
       settings: {
         adaptiveInterventionsEnabled: false,
+        allowExperimentalInterventions: true,
         captureSystemNotices: false,
         coachEnabled: false,
         coachingMode: 'gentle',
@@ -42,6 +55,7 @@ test('feedback state persists privacy-safe events and preferences idempotently',
         quietHoursEnd: 7,
         quietHoursStart: 21,
         researchModeEnabled: true,
+        researchDesign: 'aa',
         retentionDays: 90,
         sensitiveMode: true,
         trainingReminders: true,
@@ -55,12 +69,20 @@ test('feedback state persists privacy-safe events and preferences idempotently',
     assert.equal(state.settings.adaptiveInterventionsEnabled, false)
     assert.equal(state.settings.fadeOutEnabled, false)
     assert.equal(state.settings.researchModeEnabled, true)
+    assert.equal(state.settings.researchDesign, 'aa')
+    assert.equal(state.settings.allowExperimentalInterventions, true)
     assert.equal(state.settings.trainingReminders, true)
     assert.equal(state.settings.sensitiveMode, true)
     assert.equal(state.events.length, 1)
     assert.equal(state.events[0].id, event.id)
     assert.equal(state.events[0].createdAt, event.createdAt)
     assert.deepEqual(state.events[0].meta, event.meta)
+    assert.deepEqual(state.events[0].envelope, event.envelope)
+    assert.deepEqual(await repository.append_feedback_events({ events: [{
+      ...event,
+      envelope: { ...event.envelope, retentionPolicy: 'local-only', storageScope: 'local-only' },
+      id: 'event:local-only',
+    }] }), { savedCount: 0 })
     assert.deepEqual(await repository.append_feedback_events({ events: [{
       ...event,
       createdAt: '2020-01-01T00:00:00.000Z',

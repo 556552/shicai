@@ -3,6 +3,7 @@ import ShicaiFeedbackWatchCore
 
 public struct AppleFeedbackSettings: Equatable, Sendable {
     public var adaptiveInterventionsEnabled: Bool
+    public var allowExperimentalInterventions: Bool
     public var captureSystemNotices: Bool
     public var coachEnabled: Bool
     public var coachingMode: String
@@ -13,12 +14,14 @@ public struct AppleFeedbackSettings: Equatable, Sendable {
     public var quietHoursStart: Int
     public var retentionDays: Int
     public var researchModeEnabled: Bool
+    public var researchDesign: String
     public var sensitiveMode: Bool
     public var trainingReminders: Bool
 
     init(_ value: JSONValue?) {
         let source = value?.objectValue ?? [:]
         adaptiveInterventionsEnabled = source.bool("adaptiveInterventionsEnabled", default: true)
+        allowExperimentalInterventions = source.bool("allowExperimentalInterventions")
         captureSystemNotices = source.bool("captureSystemNotices", default: true)
         coachEnabled = source.bool("coachEnabled", default: true)
         coachingMode = source.string("coachingMode", default: "balanced")
@@ -29,6 +32,8 @@ public struct AppleFeedbackSettings: Equatable, Sendable {
         quietHoursStart = source.int("quietHoursStart", default: 22)
         retentionDays = source.int("retentionDays")
         researchModeEnabled = source.bool("researchModeEnabled")
+        researchDesign = ["aa", "micro-randomized", "off", "shadow"].contains(source.string("researchDesign"))
+            ? source.string("researchDesign") : "off"
         sensitiveMode = source.bool("sensitiveMode")
         trainingReminders = source.bool("trainingReminders")
     }
@@ -36,6 +41,7 @@ public struct AppleFeedbackSettings: Equatable, Sendable {
     var payload: JSONValue {
         .object([
             "adaptiveInterventionsEnabled": .bool(adaptiveInterventionsEnabled),
+            "allowExperimentalInterventions": .bool(allowExperimentalInterventions),
             "captureSystemNotices": .bool(captureSystemNotices),
             "coachEnabled": .bool(coachEnabled),
             "coachingMode": .string(coachingMode),
@@ -46,6 +52,7 @@ public struct AppleFeedbackSettings: Equatable, Sendable {
             "quietHoursStart": .number(Double(quietHoursStart)),
             "retentionDays": .number(Double(retentionDays)),
             "researchModeEnabled": .bool(researchModeEnabled),
+            "researchDesign": .string(researchDesign),
             "sensitiveMode": .bool(sensitiveMode),
             "trainingReminders": .bool(trainingReminders),
         ])
@@ -123,11 +130,21 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
     public var experimentRandomized: Bool { predictionEvent?.meta.bool("experimentRandomized") ?? false }
     public var experimentAdhered: Bool? { resultEvent?.meta["experimentAdhered"]?.boolValue }
     public var experimentConfounders: String? { resultEvent?.meta["experimentConfounders"]?.stringValue }
+    public var experimentMissingReason: String? { resultEvent?.meta["experimentMissingReason"]?.stringValue }
+    public var experimentViewedEarly: Bool { resultEvent?.meta.bool("experimentViewedEarly") ?? false }
+    public var experimentStoppedReason: String? { resultEvent?.meta["experimentStoppedReason"]?.stringValue }
     public var experimentID: String? { predictionEvent?.meta["experimentId"]?.stringValue }
     public var experimentTargetPerCondition: Int { predictionEvent?.meta.int("experimentTargetPerCondition", default: 3) ?? 3 }
     public var metricDirection: String { predictionEvent?.meta.string("metricDirection", default: "lower") ?? "lower" }
     public var metricName: String? { predictionEvent?.meta["metricName"]?.stringValue }
     public var metricValue: Double? { resultEvent?.meta["metricValue"]?.doubleValue }
+    public var minimumMeaningfulDifference: Double? { predictionEvent?.meta["minimumMeaningfulDifference"]?.doubleValue }
+    public var expectedStandardDeviation: Double? { predictionEvent?.meta["expectedStandardDeviation"]?.doubleValue }
+    public var desiredPower: Double? { predictionEvent?.meta["desiredPower"]?.doubleValue }
+    public var autocorrelation: Double? { predictionEvent?.meta["autocorrelation"]?.doubleValue }
+    public var expectedMissingRate: Double? { predictionEvent?.meta["expectedMissingRate"]?.doubleValue }
+    public var observationWindowHours: Int? { predictionEvent?.meta["observationWindowHours"]?.intValue }
+    public var stopCondition: String? { predictionEvent?.meta["stopCondition"]?.stringValue }
     public var washoutHours: Int { predictionEvent?.meta.int("washoutHours") ?? 0 }
 
     public var status: String {
@@ -283,7 +300,8 @@ enum AppleFeedbackEventFactory {
                     "training": .bool(true),
                     "trainingStage": .string("signal"),
                     "watch": .bool(true),
-                ]
+                ],
+                sensitiveMode: privateMode
             )
         case .outcome:
             guard ["achieved", "missed", "partial"].contains(action.value),
@@ -307,7 +325,8 @@ enum AppleFeedbackEventFactory {
                     "training": .bool(true),
                     "trainingStage": .string("result_marker"),
                     "watch": .bool(true),
-                ]
+                ],
+                sensitiveMode: privateMode
             )
         case .verification:
             guard ["effective", "ineffective", "partial"].contains(action.value),
@@ -323,6 +342,7 @@ enum AppleFeedbackEventFactory {
                 ? nil
                 : horizons.first(where: { $0 > currentHorizon })
             var meta: [String: JSONValue] = [
+                "prompted": .bool(true),
                 "schemaVersion": .number(2),
                 "training": .bool(true),
                 "trainingStage": .string("verification"),
@@ -343,7 +363,8 @@ enum AppleFeedbackEventFactory {
                 value: action.value,
                 note: privateMode ? nil : action.note,
                 createdAt: action.occurredAt,
-                meta: meta
+                meta: meta,
+                sensitiveMode: privateMode
             )
         }
     }
@@ -362,6 +383,14 @@ enum AppleFeedbackEventFactory {
         metricDirection: String = "lower",
         metricName: String? = nil,
         washoutHours: Int = 0,
+        minimumMeaningfulDifference: Double = 1,
+        expectedStandardDeviation: Double = 1,
+        desiredPower: Double = 0.8,
+        autocorrelation: Double = 0,
+        expectedMissingRate: Double = 0.1,
+        observationWindowHours: Int = 24,
+        stopCondition: String? = nil,
+        experimentAssignmentProbability: Double? = nil,
         sensitiveMode: Bool = false
     ) -> JSONValue {
         var meta: [String: JSONValue] = [
@@ -379,11 +408,18 @@ enum AppleFeedbackEventFactory {
             meta["experimentId"] = .string(String(experimentID.prefix(120)))
             meta["experimentCondition"] = .string(experimentCondition == "intervention" ? "intervention" : "baseline")
             meta["experimentRandomized"] = .bool(experimentRandomized)
-            if experimentRandomized { meta["experimentAssignmentProbability"] = .number(0.5) }
-            meta["experimentTargetPerCondition"] = .number(Double(min(50, max(3, experimentTargetPerCondition))))
+            if experimentRandomized { meta["experimentAssignmentProbability"] = .number(min(1, max(0, experimentAssignmentProbability ?? 0.5))) }
+            meta["experimentTargetPerCondition"] = .number(Double(min(200, max(3, experimentTargetPerCondition))))
+            meta["minimumMeaningfulDifference"] = .number(max(0.0001, minimumMeaningfulDifference))
+            meta["expectedStandardDeviation"] = .number(max(0.0001, expectedStandardDeviation))
+            meta["desiredPower"] = .number(min(0.95, max(0.7, desiredPower)))
+            meta["autocorrelation"] = .number(min(0.8, max(-0.5, autocorrelation)))
+            meta["expectedMissingRate"] = .number(min(0.5, max(0, expectedMissingRate)))
+            meta["observationWindowHours"] = .number(Double(min(8_760, max(1, observationWindowHours))))
             meta["metricDirection"] = .string(metricDirection == "higher" ? "higher" : "lower")
             meta["washoutHours"] = .number(Double(min(720, max(0, washoutHours))))
             if let metricName, !metricName.isEmpty { meta["metricName"] = .string(String(metricName.prefix(80))) }
+            if let stopCondition, !stopCondition.isEmpty { meta["stopCondition"] = .string(String(stopCondition.prefix(300))) }
         }
         return event(
             loopID: loopID,
@@ -392,25 +428,33 @@ enum AppleFeedbackEventFactory {
             label: "反馈训练 · 行动前预测",
             value: "predicted",
             note: sensitiveMode ? nil : prediction,
-            meta: meta
+            meta: meta,
+            sensitiveMode: sensitiveMode
         )
     }
 
-    static func outcome(_ record: AppleFeedbackRecord, value: String, note: String, criterionResult: String = "unresolved", completionDegree: Int = 50, evidenceSource: String = "observation", metricValue: Double? = nil, experimentAdhered: Bool? = nil, experimentConfounders: String? = nil, sensitiveMode: Bool = false) -> JSONValue {
+    static func outcome(_ record: AppleFeedbackRecord, value: String, note: String, criterionResult: String = "unresolved", completionDegree: Int = 50, evidenceSource: String = "observation", metricValue: Double? = nil, experimentAdhered: Bool? = nil, experimentConfounders: String? = nil, experimentMissingReason: String? = nil, experimentViewedEarly: Bool = false, experimentStoppedReason: String? = nil, sensitiveMode: Bool = false) -> JSONValue {
         var meta = trainingMeta("result")
         meta["criterionResult"] = .string(["met", "not-met", "unresolved"].contains(criterionResult) ? criterionResult : "unresolved")
         meta["completionDegree"] = .number(Double(min(100, max(0, completionDegree))))
         meta["evidenceSource"] = .string(["artifact", "external", "measurement", "observation", "self-report"].contains(evidenceSource) ? evidenceSource : "observation")
         if let metricValue, metricValue.isFinite { meta["metricValue"] = .number(metricValue) }
         if let experimentAdhered { meta["experimentAdhered"] = .bool(experimentAdhered) }
+        meta["experimentViewedEarly"] = .bool(experimentViewedEarly)
         if !sensitiveMode, let experimentConfounders, !experimentConfounders.isEmpty {
             meta["experimentConfounders"] = .string(String(experimentConfounders.prefix(300)))
         }
-        return event(loopID: record.id, context: record.context, phase: "outcome", label: "反馈训练 · 真实结果", value: value, note: sensitiveMode ? nil : note, meta: meta)
+        if !sensitiveMode, let experimentMissingReason, !experimentMissingReason.isEmpty {
+            meta["experimentMissingReason"] = .string(String(experimentMissingReason.prefix(240)))
+        }
+        if !sensitiveMode, let experimentStoppedReason, !experimentStoppedReason.isEmpty {
+            meta["experimentStoppedReason"] = .string(String(experimentStoppedReason.prefix(240)))
+        }
+        return event(loopID: record.id, context: record.context, phase: "outcome", label: "反馈训练 · 真实结果", value: value, note: sensitiveMode ? nil : note, meta: meta, sensitiveMode: sensitiveMode)
     }
 
     static func calibration(_ record: AppleFeedbackRecord, note: String, sensitiveMode: Bool = false) -> JSONValue {
-        event(loopID: record.id, context: record.context, phase: "assessment", label: "反馈训练 · 校准发现", value: "calibrated", note: sensitiveMode ? nil : note, meta: trainingMeta("calibration"))
+        event(loopID: record.id, context: record.context, phase: "assessment", label: "反馈训练 · 校准发现", value: "calibrated", note: sensitiveMode ? nil : note, meta: trainingMeta("calibration"), sensitiveMode: sensitiveMode)
     }
 
     static func adjustment(_ record: AppleFeedbackRecord, note: String, delayDays: Int, sensitiveMode: Bool = false) -> JSONValue {
@@ -418,10 +462,11 @@ enum AppleFeedbackEventFactory {
         let normalizedDelay = min(30, max(1, delayDays))
         meta["followUpDays"] = .number(Double(normalizedDelay))
         meta["followUpAt"] = .string(isoDate(Date().addingTimeInterval(Double(normalizedDelay) * 86_400)))
-        return event(loopID: record.id, context: record.context, phase: "action", label: "反馈训练 · 下一次调整", value: "adjusted", note: sensitiveMode ? nil : note, meta: meta)
+        return event(loopID: record.id, context: record.context, phase: "action", label: "反馈训练 · 下一次调整", value: "adjusted", note: sensitiveMode ? nil : note, meta: meta, sensitiveMode: sensitiveMode)
     }
 
     static func experience(target: String, value: String, reason: String?) -> JSONValue {
+        let createdAt = isoDate(Date())
         var meta: [String: JSONValue] = [
             "experienceTarget": .string(String(target.prefix(40))),
             "trainingExperience": .bool(true),
@@ -429,7 +474,8 @@ enum AppleFeedbackEventFactory {
         if let reason, !reason.isEmpty { meta["reason"] = .string(String(reason.prefix(120))) }
         return .object([
             "context": .string("system"),
-            "createdAt": .string(isoDate(Date())),
+            "createdAt": .string(createdAt),
+            "envelope": eventEnvelope(createdAt: createdAt, sensitivity: "personal"),
             "id": .string("apple-feedback-experience-\(UUID().uuidString.lowercased())"),
             "label": .string(target == "reminder" ? "评价反馈提醒" : "评价证据型教练"),
             "meta": .object(meta),
@@ -448,11 +494,13 @@ enum AppleFeedbackEventFactory {
         value: String,
         note: String? = nil,
         createdAt: String = isoDate(Date()),
-        meta: [String: JSONValue]
+        meta: [String: JSONValue],
+        sensitiveMode: Bool = false
     ) -> JSONValue {
         var payload: [String: JSONValue] = [
             "context": .string(context.rawValue),
             "createdAt": .string(createdAt),
+            "envelope": eventEnvelope(createdAt: createdAt, sensitivity: sensitiveMode ? "sensitive" : "personal"),
             "id": .string(String(id.prefix(120))),
             "label": .string(label),
             "loopId": .string(String(loopID.prefix(120))),
@@ -465,6 +513,25 @@ enum AppleFeedbackEventFactory {
             payload["note"] = .string(String(note.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500)))
         }
         return .object(payload)
+    }
+
+    private static func eventEnvelope(createdAt: String, sensitivity: String) -> JSONValue {
+        .object([
+            "actor": .string("user"),
+            "consentScope": .string("sync"),
+            "deviceId": .string("apple-client"),
+            "evidenceReferences": .array([]),
+            "occurredAt": .string(createdAt),
+            "provenance": .object([
+                "source": .string("user"),
+                "verificationStatus": .string("user-confirmed"),
+            ]),
+            "recordedAt": .string(isoDate(Date())),
+            "retentionPolicy": .string("account-setting"),
+            "schemaVersion": .number(2),
+            "sensitivity": .string(sensitivity),
+            "storageScope": .string("account"),
+        ])
     }
 
     private static func trainingMeta(_ stage: String) -> [String: JSONValue] {

@@ -1069,7 +1069,7 @@ async function collectBackupData(conn, options = {}) {
   const [feedbackPreferenceRows] = await conn.query(`
     SELECT enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
       training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days,
-      adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled,
+      adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled, allow_experimental_interventions, research_design,
       DATE_FORMAT(events_cleared_at, '%Y-%m-%d %H:%i:%s') AS events_cleared_at
     FROM feedback_preferences
     WHERE id = 1
@@ -2396,8 +2396,8 @@ async function restoreBackupData(conn, backup, options = {}) {
       `INSERT INTO feedback_preferences
         (id, enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
          training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days, events_cleared_at,
-         adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled)
-       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled, allow_experimental_interventions, research_design)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         preferences.enabled === false ? 0 : 1,
         preferences.promptAfterGeneration === false ? 0 : 1,
@@ -2419,6 +2419,8 @@ async function restoreBackupData(conn, backup, options = {}) {
         preferences.adaptiveInterventionsEnabled === false ? 0 : 1,
         preferences.fadeOutEnabled === false ? 0 : 1,
         preferences.researchModeEnabled ? 1 : 0,
+        preferences.allowExperimentalInterventions ? 1 : 0,
+        ['aa', 'micro-randomized', 'off', 'shadow'].includes(preferences.researchDesign) ? preferences.researchDesign : 'off',
       ],
     )
     for (const event of (Array.isArray(backup.feedbackEvents) ? backup.feedbackEvents : [])) {

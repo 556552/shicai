@@ -49,7 +49,7 @@ struct FeedbackComplicationView: View {
                 rectangularContent
             }
         default:
-            Text(entry.projection.dueCount > 0 ? "待验证 \(entry.projection.dueCount)" : "捕捉反馈")
+            Text(entry.projection.dueCount > 0 ? "待验证 \(entry.projection.dueCount)" : "现在无需处理")
         }
     }
 
@@ -66,7 +66,7 @@ struct FeedbackComplicationView: View {
     private var rectangularContent: some View {
         VStack(alignment: .leading, spacing: 2) {
             Label("反馈", systemImage: "scope").font(.headline)
-            Text(entry.projection.primaryPrompt?.title ?? "一键捕捉偏差").font(.caption).lineLimit(2)
+            Text(entry.projection.primaryPrompt?.title ?? "现在无需处理").font(.caption).lineLimit(2)
         }
     }
 }

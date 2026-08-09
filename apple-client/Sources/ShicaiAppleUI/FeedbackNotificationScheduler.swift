@@ -116,7 +116,11 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
            Double(recentVerifications.filter({ $0.value == "effective" }).count) / Double(recentVerifications.count) >= 0.75 {
             return false
         }
-        guard state.settings.researchModeEnabled else { return true }
+        let requestedDesign = state.settings.researchDesign
+        if requestedDesign == "shadow" { return false }
+        if requestedDesign == "off" { return true }
+        guard state.settings.allowExperimentalInterventions else { return true }
+        if requestedDesign == "aa" { return true }
         let components = Calendar.current.dateComponents([.year, .month, .day], from: decisionDate)
         let dateKey = String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
         var hash: UInt32 = 2_166_136_261

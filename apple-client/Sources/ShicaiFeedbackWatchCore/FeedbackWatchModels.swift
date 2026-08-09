@@ -22,15 +22,19 @@ public enum FeedbackWatchContext: String, CaseIterable, Codable, Sendable {
 public enum FeedbackWatchSignalType: String, CaseIterable, Codable, Sendable {
     case blocked
     case deviation
+    case externalFeedback = "external-feedback"
     case opportunity
     case surprise
+    case uncertain
 
     public var label: String {
         switch self {
         case .blocked: return String(localized: "卡住了")
         case .deviation: return String(localized: "出现偏差")
+        case .externalFeedback: return String(localized: "外部反馈")
         case .opportunity: return String(localized: "发现机会")
         case .surprise: return String(localized: "意外结果")
+        case .uncertain: return String(localized: "不确定")
         }
     }
 
@@ -38,8 +42,10 @@ public enum FeedbackWatchSignalType: String, CaseIterable, Codable, Sendable {
         switch self {
         case .blocked: return "pause.circle"
         case .deviation: return "arrow.triangle.branch"
+        case .externalFeedback: return "person.2.wave.2"
         case .opportunity: return "lightbulb"
         case .surprise: return "sparkles"
+        case .uncertain: return "questionmark.circle"
         }
     }
 }

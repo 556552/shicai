@@ -4,6 +4,63 @@ export type FeedbackPhase = 'action' | 'assessment' | 'intent' | 'outcome' | 're
 export type FeedbackSource = 'explicit' | 'system'
 export type LearningConfidence = 'high' | 'low' | 'medium'
 export type FeedbackCoachingMode = 'active' | 'balanced' | 'gentle'
+export type FeedbackResearchDesign = 'aa' | 'micro-randomized' | 'off' | 'shadow'
+export type FeedbackActor = 'ai' | 'expert' | 'sensor' | 'system' | 'user'
+export type FeedbackVerificationStatus = 'disputed' | 'unverified' | 'user-confirmed' | 'verified'
+export type FeedbackEvidenceKind = 'answer' | 'artifact' | 'event' | 'external' | 'human' | 'sensor' | 'test'
+export type FeedbackSensitivity = 'normal' | 'personal' | 'sensitive'
+
+export type FeedbackEvidenceReference = {
+  id: string
+  kind: FeedbackEvidenceKind
+  label?: string
+  verificationStatus: FeedbackVerificationStatus
+}
+
+export type FeedbackDecisionCandidateAudit = {
+  action: string
+  burden: number
+  dependencyRisk: number
+  expectedBenefit: number
+  probability: number
+  reason: string
+  risk: number
+  scoreLowerBound: number
+}
+
+export type FeedbackDecisionAudit = {
+  candidates: FeedbackDecisionCandidateAudit[]
+  chosenAction: string
+  decisionReason: string
+  expectedBenefit: number
+  expectedBurden: number
+  modelVersion?: string
+  policyVersion: string
+  researchArm?: string
+}
+
+/** 中文注释：V2 信封把事实来源、隐私和算法决策从自由文本 meta 中提升为可验证协议。 */
+export type FeedbackEventEnvelopeV2 = {
+  actor: FeedbackActor
+  consentScope: 'local-analysis' | 'research-opt-in' | 'sync'
+  correctionReason?: string
+  decision?: FeedbackDecisionAudit
+  deviceId?: string
+  evidenceReferences: FeedbackEvidenceReference[]
+  occurredAt: string
+  previousEventId?: string
+  provenance: {
+    detail?: string
+    source: FeedbackActor
+    uncertainty?: number
+    verificationStatus: FeedbackVerificationStatus
+  }
+  recordedAt: string
+  retentionPolicy: 'account-setting' | 'local-only' | 'session'
+  schemaVersion: 2
+  sensitivity: FeedbackSensitivity
+  storageScope: 'account' | 'device' | 'local-only'
+}
 
 export type FeedbackAction = {
   id: string
@@ -36,6 +93,7 @@ export type FeedbackDefinition = {
 export type FeedbackEvent = {
   context: FeedbackContext
   createdAt: string
+  envelope?: FeedbackEventEnvelopeV2
   id: string
   label: string
   loopId?: string
@@ -49,6 +107,7 @@ export type FeedbackEvent = {
 
 export type FeedbackSettings = {
   adaptiveInterventionsEnabled: boolean
+  allowExperimentalInterventions: boolean
   captureSystemNotices: boolean
   coachEnabled: boolean
   coachingMode: FeedbackCoachingMode
@@ -57,6 +116,7 @@ export type FeedbackSettings = {
   promptAfterGeneration: boolean
   quietHoursEnd: number
   quietHoursStart: number
+  researchDesign: FeedbackResearchDesign
   retentionDays: number
   researchModeEnabled: boolean
   sensitiveMode: boolean
@@ -112,6 +172,7 @@ export const GENERATION_FOLLOW_UP_DELAY_DAYS: Readonly<Record<string, number>> =
 
 export const FEEDBACK_DEFAULT_SETTINGS: FeedbackSettings = Object.freeze({
   adaptiveInterventionsEnabled: true,
+  allowExperimentalInterventions: false,
   captureSystemNotices: true,
   coachEnabled: true,
   coachingMode: 'balanced',
@@ -120,6 +181,7 @@ export const FEEDBACK_DEFAULT_SETTINGS: FeedbackSettings = Object.freeze({
   promptAfterGeneration: true,
   quietHoursEnd: 8,
   quietHoursStart: 22,
+  researchDesign: 'off',
   retentionDays: 0,
   researchModeEnabled: false,
   sensitiveMode: false,
@@ -292,6 +354,101 @@ function safeRecord(value: unknown) {
     : null
 }
 
+function safeUnitInterval(value: unknown) {
+  const numeric = Number(value)
+  return Number.isFinite(numeric) ? Math.max(0, Math.min(1, numeric)) : undefined
+}
+
+function normalizeFeedbackEnvelope(value: unknown): FeedbackEventEnvelopeV2 | undefined {
+  const source = safeRecord(value)
+  if (!source || source.schemaVersion !== 2) return undefined
+  const occurredAt = safeText(source.occurredAt)
+  const recordedAt = safeText(source.recordedAt)
+  if (!Number.isFinite(Date.parse(occurredAt)) || !Number.isFinite(Date.parse(recordedAt))) return undefined
+  const actors = new Set<FeedbackActor>(['ai', 'expert', 'sensor', 'system', 'user'])
+  const statuses = new Set<FeedbackVerificationStatus>(['disputed', 'unverified', 'user-confirmed', 'verified'])
+  const kinds = new Set<FeedbackEvidenceKind>(['answer', 'artifact', 'event', 'external', 'human', 'sensor', 'test'])
+  const actor = actors.has(source.actor as FeedbackActor) ? source.actor as FeedbackActor : 'system'
+  const provenanceSource = safeRecord(source.provenance)
+  const provenanceActor = actors.has(provenanceSource?.source as FeedbackActor)
+    ? provenanceSource?.source as FeedbackActor : actor
+  const verificationStatus = statuses.has(provenanceSource?.verificationStatus as FeedbackVerificationStatus)
+    ? provenanceSource?.verificationStatus as FeedbackVerificationStatus : 'unverified'
+  const decisionSource = safeRecord(source.decision)
+  const candidates = Array.isArray(decisionSource?.candidates)
+    ? decisionSource.candidates.flatMap((value) => {
+        const candidate = safeRecord(value)
+        const action = safeText(candidate?.action)
+        if (!candidate || !action) return []
+        return [{
+          action,
+          burden: safeUnitInterval(candidate.burden) ?? 0,
+          dependencyRisk: safeUnitInterval(candidate.dependencyRisk) ?? 0,
+          expectedBenefit: safeUnitInterval(candidate.expectedBenefit) ?? 0,
+          probability: safeUnitInterval(candidate.probability) ?? 0,
+          reason: safeText(candidate.reason).slice(0, 240),
+          risk: safeUnitInterval(candidate.risk) ?? 0,
+          scoreLowerBound: Math.max(-1, Math.min(1, Number(candidate.scoreLowerBound) || 0)),
+        }]
+      }).slice(0, 12)
+    : []
+  const decision = decisionSource && safeText(decisionSource.chosenAction) && safeText(decisionSource.policyVersion)
+    ? {
+        candidates,
+        chosenAction: safeText(decisionSource.chosenAction),
+        decisionReason: safeText(decisionSource.decisionReason).slice(0, 240),
+        expectedBenefit: safeUnitInterval(decisionSource.expectedBenefit) ?? 0,
+        expectedBurden: safeUnitInterval(decisionSource.expectedBurden) ?? 0,
+        modelVersion: safeText(decisionSource.modelVersion) || undefined,
+        policyVersion: safeText(decisionSource.policyVersion),
+        researchArm: safeText(decisionSource.researchArm) || undefined,
+      }
+    : undefined
+  const evidenceReferences = Array.isArray(source.evidenceReferences)
+    ? source.evidenceReferences.flatMap((value) => {
+        const reference = safeRecord(value)
+        const id = safeText(reference?.id)
+        if (!reference || !id || !kinds.has(reference.kind as FeedbackEvidenceKind)) return []
+        return [{
+          id: id.slice(0, 120),
+          kind: reference.kind as FeedbackEvidenceKind,
+          label: safeText(reference.label).slice(0, 120) || undefined,
+          verificationStatus: statuses.has(reference.verificationStatus as FeedbackVerificationStatus)
+            ? reference.verificationStatus as FeedbackVerificationStatus : 'unverified',
+        }]
+      }).slice(0, 24)
+    : []
+  const sensitivity = ['normal', 'personal', 'sensitive'].includes(String(source.sensitivity))
+    ? source.sensitivity as FeedbackSensitivity : 'personal'
+  const storageScope = ['account', 'device', 'local-only'].includes(String(source.storageScope))
+    ? source.storageScope as FeedbackEventEnvelopeV2['storageScope'] : 'account'
+  const retentionPolicy = ['account-setting', 'local-only', 'session'].includes(String(source.retentionPolicy))
+    ? source.retentionPolicy as FeedbackEventEnvelopeV2['retentionPolicy'] : 'account-setting'
+  const consentScope = ['local-analysis', 'research-opt-in', 'sync'].includes(String(source.consentScope))
+    ? source.consentScope as FeedbackEventEnvelopeV2['consentScope'] : 'sync'
+  return {
+    actor,
+    consentScope,
+    correctionReason: safeText(source.correctionReason).slice(0, 240) || undefined,
+    decision,
+    deviceId: safeText(source.deviceId).slice(0, 120) || undefined,
+    evidenceReferences,
+    occurredAt: new Date(occurredAt).toISOString(),
+    previousEventId: safeText(source.previousEventId).slice(0, 120) || undefined,
+    provenance: {
+      detail: safeText(provenanceSource?.detail).slice(0, 240) || undefined,
+      source: provenanceActor,
+      uncertainty: safeUnitInterval(provenanceSource?.uncertainty),
+      verificationStatus,
+    },
+    recordedAt: new Date(recordedAt).toISOString(),
+    retentionPolicy,
+    schemaVersion: 2,
+    sensitivity,
+    storageScope,
+  }
+}
+
 function normalizeFeedbackEvent(value: unknown): FeedbackEvent | null {
   const record = safeRecord(value)
   if (!record) return null
@@ -315,9 +472,11 @@ function normalizeFeedbackEvent(value: unknown): FeedbackEvent | null {
     ? Object.fromEntries(Object.entries(metaSource).filter(([, item]) =>
       item === null || typeof item === 'boolean' || typeof item === 'number' || typeof item === 'string')) as FeedbackEvent['meta']
     : undefined
+  const envelope = normalizeFeedbackEnvelope(record.envelope)
   return {
     context,
     createdAt: new Date(eventTime).toISOString(),
+    envelope,
     id,
     label,
     loopId: safeText(record.loopId) || undefined,
@@ -334,10 +493,14 @@ export function normalizeFeedbackSettings(value: unknown): FeedbackSettings {
   const record = safeRecord(value)
   const retentionDays = Number(record?.retentionDays)
   const coachingMode = record?.coachingMode
+  const researchDesign = record?.researchDesign
   return {
     adaptiveInterventionsEnabled: typeof record?.adaptiveInterventionsEnabled === 'boolean'
       ? record.adaptiveInterventionsEnabled
       : FEEDBACK_DEFAULT_SETTINGS.adaptiveInterventionsEnabled,
+    allowExperimentalInterventions: typeof record?.allowExperimentalInterventions === 'boolean'
+      ? record.allowExperimentalInterventions
+      : FEEDBACK_DEFAULT_SETTINGS.allowExperimentalInterventions,
     captureSystemNotices: typeof record?.captureSystemNotices === 'boolean'
       ? record.captureSystemNotices
       : FEEDBACK_DEFAULT_SETTINGS.captureSystemNotices,
@@ -358,6 +521,8 @@ export function normalizeFeedbackSettings(value: unknown): FeedbackSettings {
     quietHoursStart: Number.isInteger(Number(record?.quietHoursStart))
       ? Math.max(0, Math.min(23, Number(record?.quietHoursStart)))
       : FEEDBACK_DEFAULT_SETTINGS.quietHoursStart,
+    researchDesign: researchDesign === 'aa' || researchDesign === 'micro-randomized' || researchDesign === 'shadow'
+      ? researchDesign : 'off',
     retentionDays: [0, 30, 90, 180, 365, 1095].includes(retentionDays)
       ? retentionDays
       : FEEDBACK_DEFAULT_SETTINGS.retentionDays,
@@ -443,9 +608,27 @@ export function createFeedbackEvent(
   input: Omit<FeedbackEvent, 'createdAt' | 'id'>,
   now = new Date(),
 ): FeedbackEvent {
+  const actor: FeedbackActor = input.source === 'system' ? 'system' : 'user'
+  const sensitivity: FeedbackSensitivity = input.context === 'life' ? 'sensitive' : 'personal'
+  const envelope = input.envelope ?? {
+    actor,
+    consentScope: 'sync' as const,
+    evidenceReferences: [],
+    occurredAt: now.toISOString(),
+    provenance: {
+      source: actor,
+      verificationStatus: input.source === 'system' ? 'unverified' as const : 'user-confirmed' as const,
+    },
+    recordedAt: now.toISOString(),
+    retentionPolicy: 'account-setting' as const,
+    schemaVersion: 2 as const,
+    sensitivity,
+    storageScope: 'account' as const,
+  }
   return {
     ...input,
     createdAt: now.toISOString(),
+    envelope,
     id: feedbackId('event'),
   }
 }

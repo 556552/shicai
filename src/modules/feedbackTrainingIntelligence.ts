@@ -1,7 +1,8 @@
 import type { FeedbackEvent } from './feedbackSystem'
-import { feedbackBrierScore, feedbackCalibrationInterval, feedbackWilsonInterval } from './feedbackMeasurement'
+import { feedbackBrierScore, feedbackCalibrationInterval, feedbackWilsonInterval, type FeedbackEvidenceInterval } from './feedbackMeasurement'
 import {
   feedbackTrainingCapabilities,
+  feedbackExperimentRecommendedSampleSize,
   feedbackTrainingRecords,
   isFeedbackTrainingDue,
   type FeedbackTrainingContext,
@@ -11,15 +12,19 @@ import {
 } from './feedbackTraining'
 
 export type FeedbackTrainingStrategy = {
+  applicableContexts: FeedbackTrainingContext[]
   archived: boolean
+  confidence: FeedbackEvidenceInterval
   context: FeedbackTrainingContext
   createdAt: string
   evidence: string
+  failureCount: number
   id: string
   retentionStatus: 'failed' | 'mixed' | 'pending' | 'supported'
   sourceRecord: FeedbackTrainingRecord
   text: string
   usageCount: number
+  verificationCount: number
   verifiedTransferCount: number
 }
 
@@ -99,10 +104,18 @@ export type FeedbackTrainingExperiment = {
   interventionMean?: number
   metricName: string
   metricDirection: 'higher' | 'lower'
+  minimumMeaningfulDifference?: number
+  missingCount: number
+  missingRate: number
+  observationWindowHours?: number
   limitations: string[]
   protocolValid: boolean
   randomizedRate: number
+  recommendedTargetPerCondition: number
   reliable: boolean
+  sequenceEffect?: number
+  shouldStop: boolean
+  stopReason?: string
   targetPerCondition: number
 }
 
@@ -194,7 +207,7 @@ export function feedbackTrainingRetention(events: readonly FeedbackEvent[]): Fee
 export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): FeedbackTrainingExperiment[] {
   const grouped = new Map<string, FeedbackTrainingRecord[]>()
   feedbackTrainingRecords(events).forEach((record) => {
-    if (!record.experimentId || record.metricValue === undefined || !record.experimentCondition) return
+    if (!record.experimentId || !record.experimentCondition || !record.resultEvent) return
     grouped.set(record.experimentId, [...(grouped.get(record.experimentId) ?? []), record])
   })
   const mean = (values: number[]) => values.length
@@ -217,8 +230,9 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
   }
   return [...grouped.entries()].map(([id, records]) => {
     const ordered = [...records].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
-    const baseline = records.filter((record) => record.experimentCondition === 'baseline').map((record) => record.metricValue ?? 0)
-    const intervention = records.filter((record) => record.experimentCondition === 'intervention').map((record) => record.metricValue ?? 0)
+    const complete = records.filter((record) => record.metricValue !== undefined)
+    const baseline = complete.filter((record) => record.experimentCondition === 'baseline').map((record) => record.metricValue as number)
+    const intervention = complete.filter((record) => record.experimentCondition === 'intervention').map((record) => record.metricValue as number)
     const baselineMean = mean(baseline)
     const interventionMean = mean(intervention)
     const delta = baselineMean === undefined || interventionMean === undefined ? undefined : interventionMean - baselineMean
@@ -234,10 +248,21 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
     const margin = standardError === undefined ? undefined : critical95(degreesOfFreedom) * standardError
     const confidenceHigh = delta === undefined || margin === undefined ? undefined : delta + margin
     const confidenceLow = delta === undefined || margin === undefined ? undefined : delta - margin
-    const targetPerCondition = Math.max(3, Math.min(50, Math.round(records.find((record) => record.experimentTargetPerCondition)?.experimentTargetPerCondition ?? 3)))
+    const protocol = records.find((record) => record.minimumMeaningfulDifference !== undefined) ?? records[0]
+    const recommendedTargetPerCondition = feedbackExperimentRecommendedSampleSize({
+      autocorrelation: protocol.autocorrelation,
+      desiredPower: protocol.desiredPower,
+      expectedMissingRate: protocol.expectedMissingRate,
+      expectedStandardDeviation: protocol.expectedStandardDeviation,
+      minimumMeaningfulDifference: protocol.minimumMeaningfulDifference,
+    })
+    const targetPerCondition = Math.max(3, Math.min(200, Math.round(
+      records.find((record) => record.experimentTargetPerCondition)?.experimentTargetPerCondition
+        ?? recommendedTargetPerCondition,
+    )))
     const metricDirection = records.find((record) => record.metricDirection)?.metricDirection ?? 'lower'
-    const adherenceRate = records.length
-      ? records.filter((record) => record.experimentAdhered !== false).length / records.length
+    const adherenceRate = complete.length
+      ? complete.filter((record) => record.experimentAdhered === true).length / complete.length
       : 0
     const alternations = ordered.slice(1).filter((record, index) =>
       record.experimentCondition !== ordered[index].experimentCondition).length
@@ -249,14 +274,37 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
     const washoutHours = Math.max(0, records.find((record) => record.washoutHours)?.washoutHours ?? 0)
     const washoutSatisfied = washoutHours === 0 || ordered.slice(1).every((record, index) =>
       Date.parse(record.createdAt) - Date.parse(ordered[index].createdAt) >= washoutHours * 60 * 60 * 1_000)
+    const missing = records.filter((record) => record.metricValue === undefined)
+    const missingRate = records.length ? missing.length / records.length : 0
+    const minimumMeaningfulDifference = protocol.minimumMeaningfulDifference
+    const observationWindowHours = protocol.observationWindowHours
+    const orderedValues = ordered.filter((record) => record.metricValue !== undefined)
+    const midpoint = Math.floor(orderedValues.length / 2)
+    const earlyMean = mean(orderedValues.slice(0, midpoint).map((record) => record.metricValue as number))
+    const lateMean = mean(orderedValues.slice(midpoint).map((record) => record.metricValue as number))
+    const sequenceEffect = earlyMean === undefined || lateMean === undefined ? undefined : lateMean - earlyMean
     const limitations = [
       ...(randomizedRate < 1 ? ['部分或全部条件不是由系统随机分配'] : []),
       ...(alternationRate < 0.35 ? ['条件顺序可能存在明显时序聚集'] : []),
       ...(adherenceRate < 0.8 ? ['按方案执行比例低于 80%'] : []),
       ...(!washoutSatisfied ? ['部分轮次未满足预注册洗脱期'] : []),
       ...(records.some((record) => record.experimentConfounders) ? ['存在已记录的混杂因素'] : []),
+      ...(missing.some((record) => !record.experimentMissingReason) ? ['存在没有说明原因的缺失轮次'] : []),
+      ...(missingRate > Math.max(0.1, protocol.expectedMissingRate ?? 0.1) ? ['实际缺失率高于预注册预期'] : []),
+      ...(records.some((record) => record.experimentViewedEarly) ? ['部分轮次在停止前提前查看了结果'] : []),
+      ...(minimumMeaningfulDifference === undefined ? ['未预注册最小有意义变化'] : []),
+      ...(observationWindowHours === undefined ? ['未预注册观察窗口'] : []),
+      ...(!protocol.stopCondition ? ['未预注册中止条件'] : []),
+      ...(sequenceEffect !== undefined && standardError !== undefined && Math.abs(sequenceEffect) > standardError * 2
+        ? ['可能存在明显时间或顺序效应'] : []),
     ]
-    const protocolValid = adherenceRate >= 0.8 && randomizedRate === 1 && washoutSatisfied
+    const protocolValid = adherenceRate >= 0.8
+      && randomizedRate === 1
+      && washoutSatisfied
+      && missing.every((record) => Boolean(record.experimentMissingReason))
+      && minimumMeaningfulDifference !== undefined
+      && observationWindowHours !== undefined
+      && Boolean(protocol.stopCondition)
     const reliable = baseline.length >= targetPerCondition && intervention.length >= targetPerCondition && protocolValid
     const favorableConfidenceLow = confidenceLow === undefined || confidenceHigh === undefined
       ? undefined
@@ -266,9 +314,11 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
       : metricDirection === 'higher' ? confidenceHigh : -confidenceLow
     const conclusion: FeedbackTrainingExperiment['conclusion'] = !reliable
       ? 'insufficient'
-      : (favorableConfidenceLow ?? 0) > 0
+      : (favorableConfidenceLow ?? 0) >= (minimumMeaningfulDifference ?? 0)
         ? 'beneficial'
-        : (favorableConfidenceHigh ?? 0) < 0 ? 'harmful' : 'inconclusive'
+        : (favorableConfidenceHigh ?? 0) <= -(minimumMeaningfulDifference ?? 0) ? 'harmful' : 'inconclusive'
+    const stoppedReason = records.find((record) => record.experimentStoppedReason)?.experimentStoppedReason
+    const shouldStop = conclusion === 'harmful' || Boolean(stoppedReason)
     return {
       adherenceRate,
       alternationRate,
@@ -286,10 +336,18 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
       interventionMean,
       metricName: records.find((record) => record.metricName)?.metricName ?? '量化指标',
       metricDirection,
+      minimumMeaningfulDifference,
+      missingCount: missing.length,
+      missingRate,
+      observationWindowHours,
       limitations,
       protocolValid,
       randomizedRate,
+      recommendedTargetPerCondition,
       reliable,
+      sequenceEffect,
+      shouldStop,
+      stopReason: stoppedReason ?? (conclusion === 'harmful' ? '可信区间显示干预达到预注册的不利停止阈值' : undefined),
       targetPerCondition,
     }
   }).sort((left, right) => left.id.localeCompare(right.id, 'zh-CN'))
@@ -298,28 +356,38 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
 /** 中文注释：策略库只沉淀经过验证或用户主动收藏的调整，并用后续训练链计算真实迁移。 */
 export function feedbackTrainingStrategies(events: readonly FeedbackEvent[]): FeedbackTrainingStrategy[] {
   const records = feedbackTrainingRecords(events)
+  const supportedExperiments = new Set(feedbackTrainingExperiments(events)
+    .filter((experiment) => experiment.conclusion === 'beneficial').map((experiment) => experiment.id))
   return records.flatMap((record) => {
     const wasEffective = record.verificationEvents.some((event) => event.value === 'effective')
     const historicalVerification = record.verificationEvents.at(-1)
-    const isVerifiedCandidate = wasEffective
-    if (!record.adjustment || (!isVerifiedCandidate && !record.strategyEvent)) return []
+    const wasTested = record.verificationEvents.length > 0
+    const experimentSupported = Boolean(record.experimentId && supportedExperiments.has(record.experimentId))
+    if (!record.adjustment || (!wasTested && !experimentSupported && !record.strategyEvent)) return []
     const children = records.filter((candidate) => candidate.parentLoopId === record.id)
+    const evidenceRecords = [record, ...children].filter((candidate) =>
+      candidate.verificationValue === 'effective' || candidate.verificationValue === 'ineffective')
+    const effectiveCount = evidenceRecords.filter((candidate) => candidate.verificationValue === 'effective').length
     const retentionStatus: FeedbackTrainingStrategy['retentionStatus'] = record.verificationValue === 'effective'
       ? 'supported'
       : record.verificationValue === 'partial'
         ? 'mixed'
         : record.verificationValue === 'ineffective' ? 'failed' : 'pending'
     return [{
+      applicableContexts: [...new Set([record.context, ...children.filter((child) => child.verificationValue === 'effective').map((child) => child.context)])],
       archived: record.strategyStatus === 'archived',
+      confidence: feedbackWilsonInterval(effectiveCount, evidenceRecords.length),
       context: record.context,
       createdAt: record.strategyEvent?.createdAt ?? historicalVerification?.createdAt ?? record.createdAt,
       evidence: record.verification || historicalVerification?.note
-        || (wasEffective ? '历史验证有效，当前调整等待再验证' : record.verificationValue ? '已完成延迟验证' : '由用户主动保存'),
+        || (experimentSupported ? '个人随机实验达到预注册支持阈值' : wasEffective ? '历史验证有效，当前调整等待再验证' : record.verificationValue ? '已完成延迟验证' : '由用户主动保存'),
+      failureCount: evidenceRecords.filter((candidate) => candidate.verificationValue === 'ineffective').length,
       id: record.id,
       retentionStatus,
       sourceRecord: record,
       text: record.adjustment,
       usageCount: children.length,
+      verificationCount: record.verificationEvents.length + children.reduce((total, child) => total + child.verificationEvents.length, 0),
       verifiedTransferCount: children.filter((child) =>
         child.context !== record.context
           && child.verificationValue === 'effective').length,

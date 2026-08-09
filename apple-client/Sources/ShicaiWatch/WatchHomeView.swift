@@ -9,6 +9,9 @@ struct WatchHomeView: View {
             List {
                 if let prompt = store.primaryPrompt {
                     PromptCard(prompt: prompt)
+                } else {
+                    Label("现在无需处理", systemImage: "checkmark.circle")
+                        .foregroundStyle(.secondary)
                 }
                 NavigationLink {
                     CaptureSignalView()

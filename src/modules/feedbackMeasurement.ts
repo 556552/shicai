@@ -12,6 +12,11 @@ export type FeedbackProbabilityObservation = {
   confidencePercent: number
 }
 
+export type FeedbackWeightedObservation = {
+  achieved: boolean
+  weight: number
+}
+
 function clampRate(value: number) {
   return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0))
 }
@@ -24,6 +29,19 @@ export function feedbackBrierScore(confidencePercent: number, achieved: boolean)
 
 export function feedbackBrierAccuracy(confidencePercent: number, achieved: boolean) {
   return 1 - feedbackBrierScore(confidencePercent, achieved)
+}
+
+/** 中文注释：多分类 Brier 使用归一化概率并除以 2 映射到 0–1；缺失类别不会被解释为“部分成功”。 */
+export function feedbackMulticlassBrierScore(
+  probabilities: Readonly<Record<string, number>>,
+  observed: string,
+) {
+  const entries = Object.entries(probabilities).filter(([key, value]) => key && Number.isFinite(value) && value >= 0)
+  if (!entries.length || !entries.some(([key]) => key === observed)) return undefined
+  const total = entries.reduce((sum, [, value]) => sum + value, 0)
+  if (total <= 0) return undefined
+  return clampRate(entries.reduce((score, [key, value]) =>
+    score + (value / total - Number(key === observed)) ** 2, 0) / 2)
 }
 
 export function feedbackWilsonInterval(successes: number, total: number): FeedbackEvidenceInterval {
@@ -40,6 +58,20 @@ export function feedbackWilsonInterval(successes: number, total: number): Feedba
     sampleCount: total,
     value: clampRate(value),
   }
+}
+
+/** 中文注释：证据质量和近期性通过权重进入有效样本量；低质量记录不会与外部验证等权。 */
+export function feedbackWeightedEvidenceInterval(
+  observations: readonly FeedbackWeightedObservation[],
+): FeedbackEvidenceInterval {
+  const clean = observations.filter((item) => Number.isFinite(item.weight) && item.weight > 0)
+  if (!clean.length) return { high: 0, low: 0, sampleCount: 0, value: 0 }
+  const weightTotal = clean.reduce((total, item) => total + item.weight, 0)
+  const squaredTotal = clean.reduce((total, item) => total + item.weight ** 2, 0)
+  const effectiveSampleCount = Math.max(1, weightTotal ** 2 / squaredTotal)
+  const value = clean.reduce((total, item) => total + Number(item.achieved) * item.weight, 0) / weightTotal
+  const interval = feedbackWilsonInterval(value * effectiveSampleCount, effectiveSampleCount)
+  return { ...interval, sampleCount: clean.length, value }
 }
 
 /** 中文注释：校准度比较每个概率分箱的平均预测与真实频率，区间纳入小样本的 Wilson 不确定性。 */
@@ -85,8 +117,8 @@ export function feedbackCalibrationInterval(
 
 /** 中文注释：可靠性由证据量和区间宽度共同决定，不使用一个适用于全部能力的固定样本门槛。 */
 export function feedbackEvidenceStatus(interval: FeedbackEvidenceInterval): FeedbackEvidenceStatus {
-  if (interval.sampleCount < 3) return 'insufficient'
-  if (interval.sampleCount < 8 || interval.high - interval.low > 0.5) return 'emerging'
+  if (!interval.sampleCount || interval.high - interval.low > 0.6) return 'insufficient'
+  if (interval.high - interval.low > 0.3) return 'emerging'
   return 'supported'
 }
 

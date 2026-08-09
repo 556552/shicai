@@ -142,9 +142,37 @@ function feedbackDecisionDateKey(date, timeZone = null) {
   return zone ? moment(date).tz(zone).format('YYYY-MM-DD') : date.toISOString().slice(0, 10)
 }
 
-async function recordPolicyDecision(conn, candidate, date, action = 'verify', researchMode = false, timeZone = null) {
+async function recordPolicyDecision(conn, candidate, date, action = 'verify', researchDesign = 'off', researchArm = null, timeZone = null) {
   const dateKey = feedbackDecisionDateKey(date, timeZone)
   const eventId = `feedback-policy:${createHash('sha256').update(`${action}:${candidate.loopId}:${candidate.dueAt}:${dateKey}`).digest('hex').slice(0, 40)}`
+  const probability = researchDesign === 'micro-randomized' ? 0.5 : 1
+  const decisionReason = researchDesign === 'shadow' ? 'shadow'
+    : action === 'none' ? 'randomized-holdout' : researchArm === 'aa-b' ? 'aa-control' : 'due-verification'
+  const candidates = [
+    { action: 'verify', burden: 0.18, dependencyRisk: 0, expectedBenefit: 0.82, probability, reason: '到期调整等待验证', risk: 0.04, scoreLowerBound: 0.5 },
+    { action: 'none', burden: 0, dependencyRisk: 0, expectedBenefit: 0, probability: researchDesign === 'shadow' ? 1 : researchDesign === 'micro-randomized' ? 1 - probability : 0, reason: '保持安静', risk: 0, scoreLowerBound: 0 },
+  ]
+  const envelope = {
+    actor: 'system',
+    consentScope: researchDesign === 'off' || researchDesign === 'shadow' ? 'sync' : 'research-opt-in',
+    decision: {
+      candidates,
+      chosenAction: action,
+      decisionReason,
+      expectedBenefit: action === 'verify' ? 0.82 : 0,
+      expectedBurden: action === 'verify' ? 0.18 : 0,
+      policyVersion: 'feedback-policy-v3',
+      ...(researchArm ? { researchArm } : {}),
+    },
+    evidenceReferences: [],
+    occurredAt: date.toISOString(),
+    provenance: { source: 'system', uncertainty: 0.2, verificationStatus: 'unverified' },
+    recordedAt: date.toISOString(),
+    retentionPolicy: 'account-setting',
+    schemaVersion: 2,
+    sensitivity: 'normal',
+    storageScope: 'account',
+  }
   await conn.execute(
     `INSERT IGNORE INTO feedback_events
       (event_uid, context, phase, source, loop_uid, label, value, note, meta_json, created_at)
@@ -155,10 +183,15 @@ async function recordPolicyDecision(conn, candidate, date, action = 'verify', re
       candidate.loopId,
       action,
       JSON.stringify({
-        actionProbabilitiesJson: researchMode ? '{"verify":0.5,"none":0.5}' : '{"verify":1,"none":0}',
+        __envelopeV2: envelope,
+        actionProbabilitiesJson: JSON.stringify(Object.fromEntries(candidates.map((item) => [item.action, item.probability]))),
+        candidateLedgerJson: JSON.stringify(candidates),
         candidateActions: 'verify,none',
-        decisionReason: action === 'none' ? 'randomized-holdout' : 'due-verification',
-        policyVersion: 'feedback-policy-v2',
+        decisionReason,
+        expectedBenefit: envelope.decision.expectedBenefit,
+        expectedBurden: envelope.decision.expectedBurden,
+        policyVersion: 'feedback-policy-v3',
+        researchArm,
         schemaVersion: 2,
         training: true,
         trainingStage: 'decision',
@@ -183,7 +216,8 @@ export async function dispatchFeedbackWebPush(conn, date = new Date()) {
   const [[preferenceRows], [eventRows], [subscriptions]] = await Promise.all([
     conn.query(
       `SELECT enabled, training_reminders, quiet_hours_start, quiet_hours_end, coaching_mode, sensitive_mode,
-         adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled
+         adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled,
+         allow_experimental_interventions, research_design
        FROM feedback_preferences WHERE id = 1 LIMIT 1`,
     ),
     conn.query(
@@ -208,6 +242,8 @@ export async function dispatchFeedbackWebPush(conn, date = new Date()) {
     quietHoursEnd: Number(row?.quiet_hours_end ?? 8),
     quietHoursStart: Number(row?.quiet_hours_start ?? 22),
     researchModeEnabled: row ? Number(row.research_mode_enabled ?? 0) !== 0 : false,
+    allowExperimentalInterventions: row ? Number(row.allow_experimental_interventions ?? 0) !== 0 : false,
+    researchDesign: ['aa', 'micro-randomized', 'off', 'shadow'].includes(row?.research_design) ? row.research_design : 'off',
     sensitiveMode: row ? Number(row.sensitive_mode) !== 0 : false,
     trainingReminders: row ? Number(row.training_reminders) !== 0 : false,
   }
@@ -217,9 +253,15 @@ export async function dispatchFeedbackWebPush(conn, date = new Date()) {
     return { delivered: 0, failed: 0, dueCount: candidates.length, skipped: subscriptions.length }
   }
   const researchCandidate = candidates[0]
-  if (settings.researchModeEnabled
-    && feedbackResearchAssignment(researchCandidate, date, subscriptions[0]?.time_zone) === 'none') {
-    await recordPolicyDecision(conn, researchCandidate, date, 'none', true, subscriptions[0]?.time_zone)
+  const requestedDesign = settings.researchDesign !== 'off'
+    ? settings.researchDesign : settings.researchModeEnabled ? 'micro-randomized' : 'off'
+  const researchDesign = requestedDesign === 'shadow' || settings.allowExperimentalInterventions ? requestedDesign : 'off'
+  const assignment = feedbackResearchAssignment(researchCandidate, date, subscriptions[0]?.time_zone)
+  const researchArm = researchDesign === 'aa' ? (assignment === 'verify' ? 'aa-a' : 'aa-b')
+    : researchDesign === 'micro-randomized' ? (assignment === 'verify' ? 'intervention' : 'holdout')
+      : researchDesign === 'shadow' ? 'shadow' : null
+  if (researchDesign === 'shadow' || (researchDesign === 'micro-randomized' && assignment === 'none')) {
+    await recordPolicyDecision(conn, researchCandidate, date, 'none', researchDesign, researchArm, subscriptions[0]?.time_zone)
     return { delivered: 0, failed: 0, dueCount: candidates.length, skipped: subscriptions.length }
   }
   let delivered = 0
@@ -290,7 +332,7 @@ export async function dispatchFeedbackWebPush(conn, date = new Date()) {
         keys: { p256dh: subscription.p256dh, auth: subscription.auth_secret },
       }, payload, { TTL: 12 * 60 * 60, urgency: 'normal' })
       delivered += 1
-      await recordPolicyDecision(conn, selected, date, 'verify', settings.researchModeEnabled, subscription.time_zone)
+      await recordPolicyDecision(conn, selected, date, 'verify', researchDesign, researchArm, subscription.time_zone)
       await conn.execute(
         `UPDATE feedback_notification_deliveries
          SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP, next_attempt_at = NULL, last_error = ''
