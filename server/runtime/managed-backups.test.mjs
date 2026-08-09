@@ -66,10 +66,16 @@ test('managed ZIP streams entries to a file without changing the manifest contra
     assert.equal(created.assetBytes, 5)
     assert.equal(inspected.entryCount, 2)
     assert.equal(inspected.backup.version, 8)
+    let journaledVersion = 0
     const restored = await restoreBackupZipFile({}, filePath, {
-      restoreBackupData: async (_conn, backup) => backup.version,
+      afterRestore: ({ backup }) => { journaledVersion = backup.version },
+      restoreBackupData: async (_conn, backup, options) => {
+        await options.afterRestore({ backup, defaultGroupId: backup.version })
+        return backup.version
+      },
     })
     assert.equal(restored.defaultGroupId, 8)
+    assert.equal(journaledVersion, 8)
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

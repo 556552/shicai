@@ -817,6 +817,7 @@ export type AppData = {
   quoteItemsTruncated?: boolean
   tagStats?: TagStat[]
   memory: MemoryData
+  deferredResources?: AppDataResourceName[]
 }
 
 export type DocumentImportPolicy = {
@@ -905,6 +906,7 @@ export type PageMeta = {
   limit: number
   offset: number
   hasMore: boolean
+  nextCursor?: string | null
 }
 export type PagedResult<T> = PageMeta & {
   items: T[]
@@ -923,6 +925,7 @@ export type MaterialQueryPayload = {
   customFieldGroupBy?: string
   limit?: number
   offset?: number
+  cursor?: string
 }
 export type HistoryQueryPayload = {
   groupId: number | null
@@ -935,6 +938,7 @@ export type HistoryQueryPayload = {
   sortMode: HistorySortMode
   limit?: number
   offset?: number
+  cursor?: string
 }
 export type QuoteStatusFilter = 'all' | 'enabled' | 'disabled' | 'pinned'
 export type QuoteSortMode = 'updated_desc' | 'created_desc' | 'weight_desc' | 'weight_asc' | 'pinned_first'
@@ -946,6 +950,7 @@ export type QuotePageQuery = {
   sortMode: QuoteSortMode
   limit?: number
   offset?: number
+  cursor?: string
 }
 export type AppDataResourceName = 'history' | 'materials' | 'memory' | 'quotes' | 'settings' | 'tags'
 export type AppDataResourceResponse = {
@@ -1852,7 +1857,7 @@ export async function loadImageElement(file: File) {
   }
 }
 
-export async function imageThumbnailUpload(file: File) {
+async function imageThumbnailBlob(file: File) {
   try {
     const image = await loadImageElement(file)
     const scale = Math.min(
@@ -1871,7 +1876,7 @@ export async function imageThumbnailUpload(file: File) {
     if (!blob || blob.size >= file.size) return null
     return {
       thumbnailMimeType: blob.type || 'image/webp',
-      thumbnailDataBase64: await blobToDataUrl(blob),
+      thumbnailBlob: blob,
     }
   } catch {
     return null
@@ -1908,20 +1913,28 @@ export async function optimizeImageWithWorker(file: File) {
     return {
       fileName: result.fileName,
       mimeType: result.mimeType,
-      dataBase64: await blobToDataUrl(result.blob),
+      blob: result.blob,
     }
   } catch {
     return null
   }
 }
 
-export async function optimizedImageUpload(file: File): Promise<ComplexMaterialPayload['images'][number]> {
-  const thumbnail = await imageThumbnailUpload(file)
+export type BinaryImageUpload = {
+  fileName: string
+  mimeType: string
+  blob: Blob
+  thumbnailMimeType?: string
+  thumbnailBlob?: Blob
+}
+
+export async function optimizedImageBinaryUpload(file: File): Promise<BinaryImageUpload> {
+  const thumbnail = await imageThumbnailBlob(file)
   if (file.type === 'image/gif' || file.size < IMAGE_OPTIMIZE_MIN_BYTES) {
     return {
       fileName: file.name,
       mimeType: file.type,
-      dataBase64: await fileToDataUrl(file),
+      blob: file,
       ...(thumbnail ?? {}),
     }
   }
@@ -1952,7 +1965,7 @@ export async function optimizedImageUpload(file: File): Promise<ComplexMaterialP
       return {
         fileName: file.name,
         mimeType: file.type,
-        dataBase64: await fileToDataUrl(file),
+        blob: file,
         ...(thumbnail ?? {}),
       }
     }
@@ -1961,16 +1974,41 @@ export async function optimizedImageUpload(file: File): Promise<ComplexMaterialP
     return {
       fileName: replaceImageExtension(file.name, mimeType),
       mimeType,
-      dataBase64: await blobToDataUrl(optimizedBlob),
+      blob: optimizedBlob,
       ...(thumbnail ?? {}),
     }
   } catch {
     return {
       fileName: file.name,
       mimeType: file.type,
-      dataBase64: await fileToDataUrl(file),
+      blob: file,
       ...(thumbnail ?? {}),
     }
+  }
+}
+
+export async function imageThumbnailUpload(file: File) {
+  const thumbnail = await imageThumbnailBlob(file)
+  return thumbnail
+    ? {
+        thumbnailMimeType: thumbnail.thumbnailMimeType,
+        thumbnailDataBase64: await blobToDataUrl(thumbnail.thumbnailBlob),
+      }
+    : null
+}
+
+export async function optimizedImageUpload(file: File): Promise<ComplexMaterialPayload['images'][number]> {
+  const image = await optimizedImageBinaryUpload(file)
+  return {
+    fileName: image.fileName,
+    mimeType: image.mimeType,
+    dataBase64: await blobToDataUrl(image.blob),
+    ...(image.thumbnailBlob
+      ? {
+          thumbnailMimeType: image.thumbnailMimeType,
+          thumbnailDataBase64: await blobToDataUrl(image.thumbnailBlob),
+        }
+      : {}),
   }
 }
 

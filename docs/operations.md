@@ -292,6 +292,7 @@ docker image prune -f
 - `51 feedback_watch_device_sessions`：持久化设备级 Apple Watch 会话、撤销状态与不含训练正文的同步健康摘要。
 - `52 feedback_archive_atomic_import`：按传输 ID 暂存反馈归档分块，在最终分块到达后以同一事务完成恢复，避免大型归档产生半导入状态。
 - `53 feedback_notification_delivery_ledger`：保存不含训练正文的反馈提醒送达、失败和退避状态，用订阅哈希与闭环键保证跨任务重试幂等。
+- `54 cursor_pagination_indexes`：为素材、历史、引用与背景的稳定游标排序补齐组合索引，避免深页偏移扫描和重复排序。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。
 

@@ -2,6 +2,7 @@ const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
 const OFFLINE_DATABASE_VERSION = 2
 const SNAPSHOT_STORE = 'snapshots'
 const QUEUE_STORE = 'queue'
+const OFFLINE_SCOPE_STORAGE_KEY = 'random-token-studio:offline-snapshot-scope'
 export const MAX_OFFLINE_SNAPSHOT_ENTRIES = Math.min(
   1000,
   Math.max(20, Math.trunc(Number(import.meta.env.VITE_OFFLINE_SNAPSHOT_LIMIT) || 120)),
@@ -32,6 +33,7 @@ type OfflineSnapshotRecord<T = unknown> = {
 }
 
 let databasePromise: Promise<IDBDatabase> | null = null
+let volatileOfflineScope = ''
 let pendingAppDataSnapshot: unknown = null
 let appDataSnapshotTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -39,20 +41,55 @@ export function isOfflineSnapshotCommand(command: string): command is OfflineSna
   return (OFFLINE_SNAPSHOT_COMMANDS as readonly string[]).includes(command)
 }
 
-export function offlineSnapshotKey(command: string, payload: Record<string, unknown>) {
-  return `${command}:${JSON.stringify(payload)}`
+export function offlineSnapshotScope() {
+  if (volatileOfflineScope) return volatileOfflineScope
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = window.sessionStorage.getItem(OFFLINE_SCOPE_STORAGE_KEY)
+      if (stored) return (volatileOfflineScope = stored)
+    } catch {
+      // 浏览器禁用会话存储时仍使用当前页面生命周期内的隔离 ID。
+    }
+  }
+  volatileOfflineScope = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  if (typeof window !== 'undefined') {
+    try { window.sessionStorage.setItem(OFFLINE_SCOPE_STORAGE_KEY, volatileOfflineScope) } catch { /* optional */ }
+  }
+  return volatileOfflineScope
+}
+
+export function resetOfflineSnapshotScope() {
+  if (appDataSnapshotTimer) clearTimeout(appDataSnapshotTimer)
+  appDataSnapshotTimer = null
+  pendingAppDataSnapshot = null
+  volatileOfflineScope = ''
+  if (typeof window !== 'undefined') {
+    try { window.sessionStorage.removeItem(OFFLINE_SCOPE_STORAGE_KEY) } catch { /* optional */ }
+  }
+  return offlineSnapshotScope()
+}
+
+export function offlineSnapshotKey(
+  command: string,
+  payload: Record<string, unknown>,
+  scope = offlineSnapshotScope(),
+) {
+  return `${scope}:${command}:${JSON.stringify(payload)}`
 }
 
 export async function cacheOfflineSnapshot<T>(
   command: string,
   payload: Record<string, unknown>,
   data: T,
+  scope = offlineSnapshotScope(),
 ) {
   if (!isOfflineSnapshotCommand(command) || !offlineDatabaseSupported()) return
   const db = await openOfflineDatabase()
   const transaction = db.transaction(SNAPSHOT_STORE, 'readwrite')
   transaction.objectStore(SNAPSHOT_STORE).put({
-    key: offlineSnapshotKey(command, payload),
+    key: offlineSnapshotKey(command, payload, scope),
     command,
     payload,
     data,
@@ -104,11 +141,20 @@ export async function hasOfflineAppDataSnapshot() {
   if (!offlineDatabaseSupported()) return false
   const db = await openOfflineDatabase()
   const transaction = db.transaction(SNAPSHOT_STORE, 'readonly')
-  const count = await requestResult<number>(
-    transaction.objectStore(SNAPSHOT_STORE).index('command').count('load_app_data'),
+  const records = await requestResult<OfflineSnapshotRecord[]>(
+    transaction.objectStore(SNAPSHOT_STORE).index('command').getAll('load_app_data'),
   )
   await transactionDone(transaction)
-  return count > 0
+  const prefix = `${offlineSnapshotScope()}:`
+  return records.some((record) => record.key.startsWith(prefix))
+}
+
+export async function clearOfflineSnapshots() {
+  if (!offlineDatabaseSupported()) return
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(SNAPSHOT_STORE, 'readwrite')
+  transaction.objectStore(SNAPSHOT_STORE).clear()
+  await transactionDone(transaction)
 }
 
 export async function readOfflineQueueRecords<T>() {
@@ -264,7 +310,8 @@ function offlineDatabaseSupported() {
 
 function openOfflineDatabase() {
   if (databasePromise) return databasePromise
-  databasePromise = new Promise<IDBDatabase>((resolve, reject) => {
+  let settled = false
+  const opening = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(OFFLINE_DATABASE_NAME, OFFLINE_DATABASE_VERSION)
     request.onupgradeneeded = () => {
       const db = request.result
@@ -283,22 +330,33 @@ function openOfflineDatabase() {
       }
     }
     request.onsuccess = () => {
-      request.result.onversionchange = () => {
-        request.result.close()
-        databasePromise = null
+      const db = request.result
+      if (settled) {
+        db.close()
+        return
       }
-      resolve(request.result)
+      settled = true
+      db.onversionchange = () => {
+        db.close()
+        if (databasePromise === opening) databasePromise = null
+      }
+      resolve(db)
     }
     request.onerror = () => {
-      databasePromise = null
+      if (settled) return
+      settled = true
+      if (databasePromise === opening) databasePromise = null
       reject(request.error ?? new Error('IndexedDB 打开失败'))
     }
     request.onblocked = () => {
-      databasePromise = null
+      if (settled) return
+      settled = true
+      if (databasePromise === opening) databasePromise = null
       reject(new Error('IndexedDB 升级被其他页面阻塞，请关闭旧页面后重试'))
     }
   })
-  return databasePromise
+  databasePromise = opening
+  return opening
 }
 
 async function trimOfflineSnapshots(db: IDBDatabase) {

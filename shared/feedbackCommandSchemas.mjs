@@ -21,6 +21,15 @@ const MAX_FEEDBACK_EVENTS_PER_ARCHIVE_CHUNK = 5_000
 const MAX_LEGACY_FEEDBACK_ARCHIVE_EVENTS = 20_000
 const MAX_FEEDBACK_WATCH_ACTIONS_PER_SYNC = 200
 const MAX_FEEDBACK_META_FIELDS = 24
+const MAX_FEEDBACK_CLOCK_SKEW_MS = 24 * 60 * 60 * 1_000
+
+function feedbackTimestamp(value, label) {
+  const timestamp = requiredString(value, label, 40)
+  const parsed = Date.parse(timestamp)
+  if (!Number.isFinite(parsed)) throw new Error(`${label}不正确`)
+  if (parsed > Date.now() + MAX_FEEDBACK_CLOCK_SKEW_MS) throw new Error(`${label}超出允许的设备时钟偏差`)
+  return timestamp
+}
 
 function feedbackMeta(value) {
   const source = objectOrEmpty(value, '反馈上下文')
@@ -38,8 +47,7 @@ function feedbackMeta(value) {
 
 function feedbackEvent(value) {
   const source = plainObject(value, '反馈事件')
-  const createdAt = requiredString(source.createdAt, '反馈时间', 40)
-  if (!Number.isFinite(Date.parse(createdAt))) throw new Error('反馈时间不正确')
+  const createdAt = feedbackTimestamp(source.createdAt, '反馈时间')
   return {
     context: allowedValue(source.context, FEEDBACK_CONTEXTS, '反馈场景', 'system'),
     createdAt,
@@ -75,8 +83,7 @@ function feedbackSettings(value) {
 
 function feedbackWatchAction(value) {
   const source = plainObject(value, '手表反馈动作')
-  const occurredAt = requiredString(source.occurredAt, '手表反馈时间', 40)
-  if (!Number.isFinite(Date.parse(occurredAt))) throw new Error('手表反馈时间不正确')
+  const occurredAt = feedbackTimestamp(source.occurredAt, '手表反馈时间')
   return {
     id: requiredString(source.id, '手表动作 ID', 120),
     kind: allowedValue(source.kind, FEEDBACK_WATCH_ACTION_KINDS, '手表动作类型', 'signal'),
@@ -155,11 +162,13 @@ export const FEEDBACK_COMMAND_PAYLOAD_SCHEMAS = {
     const diagnostics = source.diagnostics === undefined
       ? undefined
       : plainObject(source.diagnostics, '手表同步诊断')
+    const oldestPendingAt = optionalString(diagnostics?.oldestPendingAt, '最早待同步时间', 40)
+    if (oldestPendingAt && !Number.isFinite(Date.parse(oldestPendingAt))) throw new Error('最早待同步时间不正确')
     return {
       actions: objectArray(source.actions, '手表反馈动作', MAX_FEEDBACK_WATCH_ACTIONS_PER_SYNC)
         .map(feedbackWatchAction),
       diagnostics: diagnostics === undefined ? undefined : {
-        oldestPendingAt: optionalString(diagnostics.oldestPendingAt, '最早待同步时间', 40),
+        oldestPendingAt,
         pendingCount: boundedInteger(diagnostics.pendingCount, '待同步数量', 0, 5_000, 0),
         retryCount: boundedInteger(diagnostics.retryCount, '重试次数', 0, 1_000_000, 0),
         transport: allowedValue(diagnostics.transport, new Set(['direct', 'iphone']), '同步通道', 'iphone'),

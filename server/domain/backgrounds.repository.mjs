@@ -1,3 +1,18 @@
+import { decodePageCursor, encodePageCursor, pageCursorSeek } from '../runtime/page-cursor.mjs'
+
+function backgroundCursorColumns(sortMode, row = {}) {
+  const columns = []
+  if (sortMode === 'created_desc') columns.push({ expression: 'created_at', direction: 'desc', value: row.created_at })
+  else if (sortMode === 'weight_desc' || sortMode === 'weight_asc') {
+    columns.push({ expression: 'weight', direction: sortMode === 'weight_asc' ? 'asc' : 'desc', value: Number(row.weight ?? 0) })
+    columns.push({ expression: 'updated_at', direction: 'desc', value: row.updated_at })
+  } else if (sortMode === 'title_asc') {
+    columns.push({ expression: 'display_title', direction: 'asc', value: row.display_title })
+  } else columns.push({ expression: 'updated_at', direction: 'desc', value: row.updated_at })
+  columns.push({ expression: 'id', direction: sortMode === 'title_asc' ? 'asc' : 'desc', value: Number(row.id) })
+  return columns
+}
+
 export function createBackgroundsRepository(ctx) {
   const {
     actorLabel,
@@ -20,31 +35,54 @@ export function createBackgroundsRepository(ctx) {
     saveBackgroundAsset,
     softDeleteRows,
     withConfiguredConn,
+    withConfiguredReadConn,
     writeOperationJournal,
   } = ctx
+  const withReadConn = withConfiguredReadConn ?? withConfiguredConn
 
   const backgroundCommands = {
     async list_background_assets(payload) {
-      return withConfiguredConn(async (conn) => {
+      return withReadConn(async (conn) => {
         const where = backgroundWhereClause(payload)
-        const [countRows] = await conn.query(
-          `SELECT COUNT(*) AS count FROM background_assets ${where.sql}`,
-          where.params,
-        )
-        const total = Number(countRows[0]?.count ?? 0)
+        const cursorColumns = backgroundCursorColumns(where.sortMode)
+        const cursor = decodePageCursor(where.cursor, {
+          kind: 'backgrounds',
+          sortMode: where.sortMode,
+          valueCount: cursorColumns.length,
+        })
+        const total = cursor
+          ? cursor.total
+          : Number((await conn.query(
+              `SELECT COUNT(*) AS count FROM background_assets ${where.sql}`,
+              where.params,
+            ))[0][0]?.count ?? 0)
+        const seek = cursor ? pageCursorSeek(cursorColumns, cursor.values) : { sql: '', params: [] }
+        const currentOffset = cursor?.offset ?? where.offset
         const [rows] = await conn.query(`
-          SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+          SELECT id, title, display_title, file_name, file_path, mime_type, file_size, content_hash,
             thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
             weight, enabled, motion_preset,
             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
           FROM background_assets
-          ${where.sql}
+          ${where.sql} ${seek.sql}
           ORDER BY ${backgroundOrderBy(where.sortMode)}
-          LIMIT ${where.limit} OFFSET ${where.offset}
-        `, where.params)
+          LIMIT ${where.limit + 1}${cursor ? '' : ` OFFSET ${where.offset}`}
+        `, [...where.params, ...seek.params])
+        const hasMore = rows.length > where.limit
+        const pageRows = rows.slice(0, where.limit)
+        const lastRow = pageRows.at(-1)
+        const nextCursor = hasMore && lastRow
+          ? encodePageCursor({
+              kind: 'backgrounds',
+              sortMode: where.sortMode,
+              values: backgroundCursorColumns(where.sortMode, lastRow).map((column) => column.value),
+              offset: currentOffset + pageRows.length,
+              total,
+            })
+          : null
         return {
-          ...pagedResult(rows.map(backgroundAssetFromRow), total, where.limit, where.offset),
+          ...pagedResult(pageRows.map(backgroundAssetFromRow), total, where.limit, currentOffset, { hasMore, nextCursor }),
           summary: await backgroundAssetSummary(conn),
         }
       })

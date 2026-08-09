@@ -2,6 +2,7 @@ import { parseJsonObject } from '../utils/json.mjs'
 import { optionalLabel } from '../utils/names.mjs'
 import { pageLimit, pageOffset, safeNumber } from '../utils/numbers.mjs'
 import { deletedAtSelect, pagedResult, uniquePositiveIds } from './material-helpers.mjs'
+import { decodePageCursor, encodePageCursor, pageCursorSeek } from './page-cursor.mjs'
 
 const DEFAULT_HISTORY_PAGE_SIZE = 100
 const MAX_HISTORY_PAGE_SIZE = 300
@@ -23,6 +24,7 @@ function normalizeHistoryQuery(payload = {}) {
     sortMode: `${payload.sortMode ?? 'newest'}`.trim(),
     limit: pageLimit(payload.limit, DEFAULT_HISTORY_PAGE_SIZE, MAX_HISTORY_PAGE_SIZE),
     offset: pageOffset(payload.offset),
+    cursor: `${payload.cursor ?? ''}`.trim(),
   }
 }
 
@@ -78,6 +80,7 @@ function historyWhereClause(filters = {}) {
     sortMode: query.sortMode,
     limit: query.limit,
     offset: query.offset,
+    cursor: query.cursor,
   }
 }
 
@@ -90,8 +93,23 @@ function nextDateKey(value) {
 function historyOrderBy(sortMode) {
   if (sortMode === 'oldest') return 'h.created_at ASC, h.id ASC'
   if (sortMode === 'count_desc') return 'h.count_requested DESC, h.created_at DESC, h.id DESC'
-  if (sortMode === 'length_desc') return 'CHAR_LENGTH(h.result) DESC, h.created_at DESC, h.id DESC'
+  if (sortMode === 'length_desc') return 'h.result_length DESC, h.created_at DESC, h.id DESC'
   return 'h.created_at DESC, h.id DESC'
+}
+
+function historyCursorColumns(sortMode, row = {}) {
+  const columns = []
+  if (sortMode === 'count_desc') {
+    columns.push({ expression: 'h.count_requested', direction: 'desc', value: Number(row.count_requested ?? 0) })
+    columns.push({ expression: 'h.created_at', direction: 'desc', value: row.created_at })
+  } else if (sortMode === 'length_desc') {
+    columns.push({ expression: 'h.result_length', direction: 'desc', value: Number(row.result_length ?? 0) })
+    columns.push({ expression: 'h.created_at', direction: 'desc', value: row.created_at })
+  } else {
+    columns.push({ expression: 'h.created_at', direction: sortMode === 'oldest' ? 'asc' : 'desc', value: row.created_at })
+  }
+  columns.push({ expression: 'h.id', direction: sortMode === 'oldest' ? 'asc' : 'desc', value: Number(row.id) })
+  return columns
 }
 
 function mapHistoryRow(row) {
@@ -140,7 +158,7 @@ async function loadHistory(conn, filters = {}) {
         WHEN CHAR_LENGTH(h.result) > 500 THEN CONCAT(SUBSTRING(h.result, 1, 500), '...')
         ELSE h.result
       END AS result_preview,
-      CHAR_LENGTH(h.result) AS result_length,
+      h.result_length,
       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
     FROM generation_history h
     LEFT JOIN material_groups g ON g.id = h.group_id
@@ -156,14 +174,23 @@ async function loadHistoryPage(conn, filters = {}) {
   const where = historyWhereClause(filters)
   const limit = where.limit
   const offset = where.offset
-  const [countRows] = await conn.query(
-    `SELECT COUNT(*) AS count
-     FROM generation_history h
-     LEFT JOIN material_groups g ON g.id = h.group_id
-     ${where.sql}`,
-    where.params,
-  )
-  const total = Number(countRows[0]?.count ?? 0)
+  const cursorColumns = historyCursorColumns(where.sortMode)
+  const cursor = decodePageCursor(where.cursor, {
+    kind: 'history',
+    sortMode: where.sortMode,
+    valueCount: cursorColumns.length,
+  })
+  const total = cursor
+    ? cursor.total
+    : Number((await conn.query(
+        `SELECT COUNT(*) AS count
+         FROM generation_history h
+         LEFT JOIN material_groups g ON g.id = h.group_id
+         ${where.sql}`,
+        where.params,
+      ))[0][0]?.count ?? 0)
+  const seek = cursor ? pageCursorSeek(cursorColumns, cursor.values) : { sql: '', params: [] }
+  const currentOffset = cursor?.offset ?? offset
   const [rows] = await conn.query(`
     SELECT
       h.id,
@@ -186,16 +213,28 @@ async function loadHistoryPage(conn, filters = {}) {
         WHEN CHAR_LENGTH(h.result) > 500 THEN CONCAT(SUBSTRING(h.result, 1, 500), '...')
         ELSE h.result
       END AS result_preview,
-      CHAR_LENGTH(h.result) AS result_length,
+      h.result_length,
       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
     FROM generation_history h
     LEFT JOIN material_groups g ON g.id = h.group_id
-    ${where.sql}
+    ${where.sql} ${seek.sql}
     ORDER BY ${historyOrderBy(where.sortMode)}
-    LIMIT ${limit} OFFSET ${offset}
-  `, where.params)
+    LIMIT ${limit + 1}${cursor ? '' : ` OFFSET ${offset}`}
+  `, [...where.params, ...seek.params])
 
-  return pagedResult(rows.map(mapHistoryRow), total, limit, offset)
+  const hasMore = rows.length > limit
+  const pageRows = rows.slice(0, limit)
+  const lastRow = pageRows.at(-1)
+  const nextCursor = hasMore && lastRow
+    ? encodePageCursor({
+        kind: 'history',
+        sortMode: where.sortMode,
+        values: historyCursorColumns(where.sortMode, lastRow).map((column) => column.value),
+        offset: currentOffset + pageRows.length,
+        total,
+      })
+    : null
+  return pagedResult(pageRows.map(mapHistoryRow), total, limit, currentOffset, { hasMore, nextCursor })
 }
 async function loadHistorySnapshots(conn, ids) {
   const historyIds = uniquePositiveIds(ids)

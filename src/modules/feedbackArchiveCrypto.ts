@@ -45,7 +45,7 @@ function stableStringify(value: unknown): string {
 }
 
 export async function encryptFeedbackArchive(plaintext: string, password: string) {
-  if (password.length < 8) throw new Error('归档密码至少需要 8 个字符')
+  if (new TextEncoder().encode(password).length < 8) throw new Error('归档密码至少需要 8 个 UTF-8 字节')
   const salt = crypto.getRandomValues(new Uint8Array(16))
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const key = await passwordKey(password, salt, ['encrypt'])
@@ -70,17 +70,27 @@ export async function decryptFeedbackArchive(text: string, password?: string) {
   const envelope = parsed as Record<string, unknown>
   if (envelope.format !== ENCRYPTED_FORMAT) return text
   if (!password) throw new Error('这个反馈归档已加密，请输入归档密码')
-  if (typeof envelope.salt !== 'string' || typeof envelope.iv !== 'string' || typeof envelope.ciphertext !== 'string') {
+  if (
+    envelope.iterations !== PBKDF2_ITERATIONS
+    || envelope.kdf !== 'PBKDF2-SHA-256'
+    || typeof envelope.salt !== 'string'
+    || typeof envelope.iv !== 'string'
+    || typeof envelope.ciphertext !== 'string'
+  ) {
     throw new Error('加密反馈归档格式不正确')
   }
   try {
     const salt = base64ToBytes(envelope.salt)
     const iv = base64ToBytes(envelope.iv)
+    const ciphertext = base64ToBytes(envelope.ciphertext)
+    if (salt.length !== 16 || iv.length !== 12 || ciphertext.length <= 16) {
+      throw new Error('invalid encrypted archive')
+    }
     const key = await passwordKey(password, salt, ['decrypt'])
     const plaintext = await crypto.subtle.decrypt(
       { iv, name: 'AES-GCM' },
       key,
-      base64ToBytes(envelope.ciphertext),
+      ciphertext,
     )
     return new TextDecoder().decode(plaintext)
   } catch {

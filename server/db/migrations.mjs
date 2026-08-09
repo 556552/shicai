@@ -216,20 +216,22 @@ export async function ensureDatabase(config, migrations = []) {
   }
 }
 
-export async function withMigratedConnection(migrations, handler) {
+export async function withMigratedConnection(migrations, handler, options = {}) {
   const config = await readDbConfig()
   const entry = poolEntryFor(config, migrations)
   const scoped = connectionScope.getStore()
   // 中文注释：业务命令刷新完整数据时会嵌套访问数据库，复用当前租约可避免连接池被并发请求互相占满。
-  if (scoped?.active && scoped.entry === entry) return handler(scoped.conn)
+  if (scoped?.active && scoped.entry === entry && (options.readOnly || !scoped.readOnly)) return handler(scoped.conn)
 
   let conn
   let scope
   entry.leases += 1
   try {
     await entry.ready
-    conn = await entry.pool.getConnection()
-    scope = { active: true, conn, entry }
+    conn = await (options.readOnly && entry.pool.getReadConnection
+      ? entry.pool.getReadConnection()
+      : entry.pool.getConnection())
+    scope = { active: true, conn, entry, readOnly: options.readOnly === true && conn.driver === 'sqlite' }
     return await connectionScope.run(scope, () => handler(conn))
   } finally {
     if (scope) scope.active = false
@@ -240,6 +242,10 @@ export async function withMigratedConnection(migrations, handler) {
     entry.leases -= 1
     closeRetiredPool(entry)
   }
+}
+
+export async function withMigratedReadConnection(migrations, handler) {
+  return withMigratedConnection(migrations, handler, { readOnly: true })
 }
 
 function poolEntryFor(config, migrations) {

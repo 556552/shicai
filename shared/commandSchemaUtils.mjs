@@ -147,5 +147,6 @@ export function validateLimitOffset(source, { defaultLimit = 80, maxLimit = 500,
   return {
     limit: source.limit === undefined ? defaultLimit : boundedInteger(source.limit, '分页数量', 1, maxLimit, defaultLimit),
     offset: source.offset === undefined ? 0 : boundedInteger(source.offset, '分页偏移', 0, maxOffset, 0),
+    cursor: optionalString(source.cursor, '分页游标', 2000),
   }
 }

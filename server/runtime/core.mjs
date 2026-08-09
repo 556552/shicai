@@ -25,8 +25,7 @@ import {
 } from './material-relation-backup.mjs'
 import {
   assetStoredPaths,
-  decodeBackupImage,
-  decodeImageUpload,
+  decodeBackupImageBuffer, decodeImageUpload, inspectImageFile,
   mediaAssetFromRow,
   removeMaterialFiles,
   removeUnreferencedMaterialFiles,
@@ -86,6 +85,7 @@ import {
   MEMORY_ALGORITHM_VERSION,
   ensureDatabase,
   withConfiguredConn,
+  withConfiguredReadConn,
 } from './schema.mjs'
 import {
   cleanupExpiredImportStaging,
@@ -105,18 +105,12 @@ import {
   removeImportSessionStaging,
   removeImportStagingFiles,
   repairMissingImportMaterialAssetsOnce,
-  resolveImportStagingPath,
-  stagedAssetToMaterialImage,
-  writeImportStagingFile,
-  writeImportAudit,
+  resolveImportStagingPath, stagedAssetToMaterialImage,
+  writeImportStagingFile, writeImportStagingFileFromPath, writeImportAudit,
 } from './import-staging.mjs'
 import { runImportQueueOnce } from './import-queue.mjs'
 import { updateAutomationTask } from './automation-scheduler.mjs'
-import {
-  getWebPushPublicConfig,
-  registerWebPushSubscription,
-  unregisterWebPushSubscription,
-} from './memory-notifications.mjs'
+import { getWebPushPublicConfig, registerWebPushSubscription, unregisterWebPushSubscription } from './memory-notifications.mjs'
 import { MAX_RANDOM_WEIGHT, normalizedWeight, remapRuleSnapshotGroupIds } from './backup-data-helpers.mjs'
 import {
   backupAssetArchivePath,
@@ -834,21 +828,30 @@ async function createBackupZip(conn, options = {}) {
 async function createBackupZipFile(conn, filePath, options = {}) { return createBackupZipFileArchive(conn, filePath, { createBackupData, ...options }) }
 
 // ZIP 恢复只负责解析归档，实际数据落库继续走 restoreBackupData。
-async function restoreBackupZip(conn, buffer) {
-  return restoreBackupZipArchive(conn, buffer, { restoreBackupData })
-}
+async function restoreBackupZip(conn, buffer, options = {}) { return restoreBackupZipArchive(conn, buffer, { restoreBackupData, ...options }) }
 
-async function restoreBackupZipFile(conn, filePath) { return restoreBackupZipFileArchive(conn, filePath, { restoreBackupData }) }
+async function restoreBackupZipFile(conn, filePath, options = {}) { return restoreBackupZipFileArchive(conn, filePath, { restoreBackupData, ...options }) }
 
 async function createBackupData(conn, options = {}) {
   await conn.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
   await conn.query('START TRANSACTION WITH CONSISTENT SNAPSHOT')
+  let snapshotActive = true
   try {
-    const backup = await collectBackupData(conn, options)
-    await conn.commit()
+    const backup = await collectBackupData(conn, {
+      ...options,
+      releaseSnapshot: async () => {
+        if (!snapshotActive) return
+        await conn.commit()
+        snapshotActive = false
+      },
+    })
+    if (snapshotActive) {
+      await conn.commit()
+      snapshotActive = false
+    }
     return backup
   } catch (error) {
-    await conn.rollback().catch(() => undefined)
+    if (snapshotActive) await conn.rollback().catch(() => undefined)
     throw error
   }
 }
@@ -1132,6 +1135,8 @@ async function collectBackupData(conn, options = {}) {
     })
     readingAnnotationsByItemId.set(itemId, current)
   }
+  // 中文注释：所有数据库行已装入内存后立即释放一致性快照，媒体文件 I/O 不再长期占用事务和 undo 历史。
+  await options.releaseSnapshot?.()
   const warnings = []
   let assetBytes = 0
   const readBackupFile = createBackupFileReader({
@@ -1606,17 +1611,17 @@ async function restoreBackupData(conn, backup, options = {}) {
   const restoreFallbackDateTime = new Date().toISOString().slice(0, 19).replace('T', ' ')
 
   const writtenPaths = []
-  const readAssetBase64 = options.readAssetBase64 ?? (async () => null)
-  const backupAssetDataBase64 = async (asset) => {
-    if (asset?.dataBase64) return asset.dataBase64
-    if (asset?.assetPath) return readAssetBase64(asset)
+  const readAssetBuffer = options.readAssetBuffer ?? (async () => null)
+  const backupAssetBuffer = async (asset) => {
+    if (asset?.dataBase64) return Buffer.from(`${asset.dataBase64}`.replace(/^data:[^;]+;base64,/, ''), 'base64')
+    if (asset?.assetPath) return readAssetBuffer(asset)
     return null
   }
-  const backupAssetThumbnailDataBase64 = async (asset) => {
-    if (asset?.thumbnailDataBase64) return asset.thumbnailDataBase64
+  const backupAssetThumbnailBuffer = async (asset) => {
+    if (asset?.thumbnailDataBase64) return Buffer.from(`${asset.thumbnailDataBase64}`.replace(/^data:[^;]+;base64,/, ''), 'base64')
     if (asset?.thumbnailAssetPath) {
       try {
-        return await readAssetBase64({
+        return await readAssetBuffer({
           ...asset,
           fileName: `${asset?.fileName ?? '图片'} 缩略图`,
           assetPath: asset.thumbnailAssetPath,
@@ -1627,15 +1632,16 @@ async function restoreBackupData(conn, backup, options = {}) {
     }
     return null
   }
-  const requireBackupAssetDataBase64 = async (asset) => {
-    const dataBase64 = await backupAssetDataBase64(asset)
-    if (!dataBase64) {
+  const requireBackupAssetBuffer = async (asset) => {
+    const buffer = await backupAssetBuffer(asset)
+    if (!buffer?.length) {
       throw new Error(`备份缺少图片数据：${asset?.fileName ?? asset?.assetPath ?? '未知图片'}`)
     }
-    const thumbnailDataBase64 = await backupAssetThumbnailDataBase64(asset)
+    const thumbnailBuffer = await backupAssetThumbnailBuffer(asset)
     return {
-      dataBase64,
-      asset: thumbnailDataBase64 ? { ...asset, thumbnailDataBase64 } : asset,
+      buffer,
+      thumbnailBuffer,
+      asset,
     }
   }
 
@@ -1646,8 +1652,8 @@ async function restoreBackupData(conn, backup, options = {}) {
     ...(backup.memoryCards ?? []).flatMap((card) => card?.mediaAssets ?? []),
   ]
   for (const asset of assetsToValidate) {
-    const restoredAsset = await requireBackupAssetDataBase64(asset)
-    decodeBackupImage(restoredAsset.asset, restoredAsset.dataBase64)
+    const restoredAsset = await requireBackupAssetBuffer(asset)
+    decodeBackupImageBuffer(restoredAsset.asset, restoredAsset.buffer, restoredAsset.thumbnailBuffer)
   }
 
   // 中文注释：结构、图片格式、大小与哈希全部通过后才读取旧清单并开启破坏性事务。
@@ -1842,8 +1848,8 @@ async function restoreBackupData(conn, backup, options = {}) {
         }
 
         for (const [assetIndex, asset] of backupAssets.entries()) {
-          const restoredAsset = await requireBackupAssetDataBase64(asset)
-          const image = decodeBackupImage(restoredAsset.asset, restoredAsset.dataBase64)
+          const restoredAsset = await requireBackupAssetBuffer(asset)
+          const image = decodeBackupImageBuffer(restoredAsset.asset, restoredAsset.buffer, restoredAsset.thumbnailBuffer)
           const savedAsset = await saveMaterialAsset(
             itemId,
             image,
@@ -1965,8 +1971,8 @@ async function restoreBackupData(conn, backup, options = {}) {
 
     const backgroundAssets = Array.isArray(backup.backgroundAssets) ? backup.backgroundAssets : []
     for (const asset of backgroundAssets) {
-      const restoredAsset = await requireBackupAssetDataBase64(asset)
-      const image = decodeBackupImage(restoredAsset.asset, restoredAsset.dataBase64)
+      const restoredAsset = await requireBackupAssetBuffer(asset)
+      const image = decodeBackupImageBuffer(restoredAsset.asset, restoredAsset.buffer, restoredAsset.thumbnailBuffer)
       const savedAsset = await saveBackgroundAsset(image)
       writtenPaths.push(...assetStoredPaths(savedAsset))
       await conn.execute(
@@ -2036,8 +2042,8 @@ async function restoreBackupData(conn, backup, options = {}) {
           sourceIdByKey.set(sourceKey, sourceItemId)
           const assetIds = []
           for (const [assetIndex, asset] of (mediaItem.assets ?? []).entries()) {
-            const restoredAsset = await requireBackupAssetDataBase64(asset)
-            const image = decodeBackupImage(restoredAsset.asset, restoredAsset.dataBase64)
+            const restoredAsset = await requireBackupAssetBuffer(asset)
+            const image = decodeBackupImageBuffer(restoredAsset.asset, restoredAsset.buffer, restoredAsset.thumbnailBuffer)
             const savedAsset = await saveMaterialAsset(
               sourceItemId,
               image,
@@ -2154,8 +2160,8 @@ async function restoreBackupData(conn, backup, options = {}) {
           || historyId * 100000 + position + 1
         const assetIds = []
         for (const [assetIndex, asset] of (Array.isArray(card.mediaAssets) ? card.mediaAssets : []).entries()) {
-          const restoredAsset = await requireBackupAssetDataBase64(asset)
-          const image = decodeBackupImage(restoredAsset.asset, restoredAsset.dataBase64)
+          const restoredAsset = await requireBackupAssetBuffer(asset)
+          const image = decodeBackupImageBuffer(restoredAsset.asset, restoredAsset.buffer, restoredAsset.thumbnailBuffer)
           const savedAsset = await saveMaterialAsset(
             snapshotSourceItemId,
             image,
@@ -2388,6 +2394,10 @@ async function restoreBackupData(conn, backup, options = {}) {
     const preferences = backup.feedbackPreferences && typeof backup.feedbackPreferences === 'object'
       ? backup.feedbackPreferences
       : {}
+    const feedbackRetentionDays = [0, 30, 90, 180, 365, 1095].includes(Number(preferences.retentionDays))
+      ? Number(preferences.retentionDays) : 0
+    const feedbackRetentionCutoff = feedbackRetentionDays > 0
+      ? Date.now() - feedbackRetentionDays * 24 * 60 * 60 * 1_000 : Number.NEGATIVE_INFINITY
     const feedbackRestoredAt = new Date().toISOString().slice(0, 23).replace('T', ' ')
     await conn.execute(
       `INSERT INTO feedback_preferences
@@ -2410,13 +2420,11 @@ async function restoreBackupData(conn, backup, options = {}) {
           ? Math.max(0, Math.min(23, Number(preferences.quietHoursEnd)))
           : 8,
         preferences.sensitiveMode ? 1 : 0,
-        [0, 30, 90, 180, 365, 1095].includes(Number(preferences.retentionDays))
-          ? Number(preferences.retentionDays)
-          : 0,
+        feedbackRetentionDays,
         feedbackRestoredAt,
       ],
     )
-    for (const event of (Array.isArray(backup.feedbackEvents) ? backup.feedbackEvents : []).slice(-20_000)) {
+    for (const event of (Array.isArray(backup.feedbackEvents) ? backup.feedbackEvents : [])) {
       const meta = event.meta && typeof event.meta === 'object' && !Array.isArray(event.meta)
         ? { ...event.meta }
         : {}
@@ -2426,6 +2434,7 @@ async function restoreBackupData(conn, backup, options = {}) {
       }
       const createdAt = normalizedBackupDateTime(event.createdAt)
       if (!event.id || !createdAt) continue
+      if (meta.deleted !== true && Date.parse(`${createdAt.replace(' ', 'T')}Z`) <= feedbackRetentionCutoff) continue
       await conn.execute(
         `INSERT INTO feedback_events
           (event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at)
@@ -2448,6 +2457,7 @@ async function restoreBackupData(conn, backup, options = {}) {
     }
 
     await rebuildTagIndex(conn)
+    await options.afterRestore?.({ backup, defaultGroupId: restoredSettings.defaultGroupId })
     await conn.commit()
     committed = true
     clearMediaRuntimeCaches()
@@ -2505,6 +2515,7 @@ export function createServerCommandContext() {
   createHistoryMediaSnapshot,
   createMemoryPlanForHistory,
   decodeImageUpload,
+  inspectImageFile,
   ensureDatabase,
   errorMessage,
   extractTags,
@@ -2620,6 +2631,7 @@ export function createServerCommandContext() {
   stat,
   stagedAssetToMaterialImage,
   writeImportStagingFile,
+  writeImportStagingFileFromPath,
   syncItemTags,
   syncItemTagsBatch,
   syncMaterialGroupTags,
@@ -2634,6 +2646,7 @@ export function createServerCommandContext() {
   verifyAccessToken,
   withAssetSourceMeta,
   withConfiguredConn,
+  withConfiguredReadConn,
   writeBackupStatus,
   writeDataVersion,
   writeDbConfig,

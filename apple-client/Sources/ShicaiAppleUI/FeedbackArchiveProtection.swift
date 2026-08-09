@@ -24,7 +24,7 @@ enum FeedbackArchiveProtection {
         ])
         let plaintext = try encoded(JSONValue.object(source), pretty: true)
         guard let password, !password.isEmpty else { return plaintext }
-        guard password.count >= 8 else { throw ArchiveProtectionError.shortPassword }
+        guard password.utf8.count >= 8 else { throw ArchiveProtectionError.shortPassword }
         var generator = SystemRandomNumberGenerator()
         let salt = Data((0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
         let key = derivedKey(password: password, salt: salt)
@@ -132,7 +132,7 @@ enum ArchiveProtectionError: LocalizedError {
         case .integrityFailed: return "反馈归档完整性校验失败"
         case .invalidArchive: return "反馈归档格式不正确"
         case .passwordRequired: return "这个反馈归档已加密，请输入归档密码"
-        case .shortPassword: return "归档密码至少需要 8 个字符"
+        case .shortPassword: return "归档密码至少需要 8 个 UTF-8 字节"
         }
     }
 }

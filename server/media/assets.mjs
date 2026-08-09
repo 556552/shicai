@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { mkdir, readFile, stat, unlink } from 'node:fs/promises'
+import { mkdir, open, readFile, stat, unlink } from 'node:fs/promises'
 import { createHash, randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -105,23 +105,32 @@ export function decodeImageUpload(image) {
 
   const buffer = decodeImageBase64(image?.dataBase64, fileName, mimeType, MAX_IMAGE_BYTES)
   const thumbnailMimeType = `${image?.thumbnailMimeType ?? ''}`.trim().toLowerCase()
+  const thumbnailBuffer = image?.thumbnailDataBase64 && ALLOWED_IMAGE_MIME_TYPES.has(thumbnailMimeType)
+    ? decodeImageBase64(image.thumbnailDataBase64, `${fileName} 缩略图`, thumbnailMimeType, MAX_THUMBNAIL_BYTES)
+    : null
+  return decodeImageBufferUpload({ fileName, mimeType, buffer, thumbnailMimeType, thumbnailBuffer })
+}
+
+export function decodeImageBufferUpload(image) {
+  const fileName = `${image?.fileName ?? 'image'}`.trim().slice(0, 255) || 'image'
+  const mimeType = `${image?.mimeType ?? ''}`.trim().toLowerCase()
+  const buffer = Buffer.isBuffer(image?.buffer) ? image.buffer : Buffer.from(image?.buffer ?? [])
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) throw new Error(`不支持的图片格式：${fileName}`)
+  if (!buffer.length) throw new Error(`图片内容为空：${fileName}`)
+  if (buffer.length > MAX_IMAGE_BYTES) throw new Error(`图片超过 ${Math.round(MAX_IMAGE_BYTES / 1024 / 1024)}MB：${fileName}`)
+  assertImageMimeMatches(buffer, mimeType, fileName)
+  const thumbnailMimeType = `${image?.thumbnailMimeType ?? ''}`.trim().toLowerCase()
+  const thumbnailBuffer = image?.thumbnailBuffer
+    ? (Buffer.isBuffer(image.thumbnailBuffer) ? image.thumbnailBuffer : Buffer.from(image.thumbnailBuffer))
+    : null
   let thumbnail = null
-  if (image?.thumbnailDataBase64 && ALLOWED_IMAGE_MIME_TYPES.has(thumbnailMimeType)) {
-    const thumbnailBuffer = decodeImageBase64(
-      image.thumbnailDataBase64,
-      `${fileName} 缩略图`,
-      thumbnailMimeType,
-      MAX_THUMBNAIL_BYTES,
-    )
+  if (thumbnailBuffer && ALLOWED_IMAGE_MIME_TYPES.has(thumbnailMimeType)) {
+    if (thumbnailBuffer.length > MAX_THUMBNAIL_BYTES) throw new Error(`图片超过 1MB：${fileName} 缩略图`)
+    assertImageMimeMatches(thumbnailBuffer, thumbnailMimeType, `${fileName} 缩略图`)
     if (thumbnailBuffer.length < buffer.length) {
-      thumbnail = {
-        mimeType: thumbnailMimeType,
-        buffer: thumbnailBuffer,
-        hash: sha256(thumbnailBuffer),
-      }
+      thumbnail = { mimeType: thumbnailMimeType, buffer: thumbnailBuffer, hash: sha256(thumbnailBuffer) }
     }
   }
-
   return {
     fileName,
     mimeType,
@@ -129,6 +138,22 @@ export function decodeImageUpload(image) {
     hash: sha256(buffer),
     thumbnail,
   }
+}
+
+export async function inspectImageFile(filePath, { fileName: rawFileName, mimeType: rawMimeType, maxBytes = MAX_IMAGE_BYTES }) {
+  const fileName = `${rawFileName ?? 'image'}`.trim().slice(0, 255) || 'image'
+  const mimeType = `${rawMimeType ?? ''}`.trim().toLowerCase()
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) throw new Error(`不支持的图片格式：${fileName}`)
+  const metadata = await stat(filePath)
+  if (!metadata.isFile() || metadata.size <= 0) throw new Error(`图片内容为空：${fileName}`)
+  if (metadata.size > maxBytes) throw new Error(`图片超过 ${Math.round(maxBytes / 1024 / 1024)}MB：${fileName}`)
+  const handle = await open(filePath, 'r')
+  const signature = Buffer.alloc(Math.min(16, metadata.size))
+  try { await handle.read(signature, 0, signature.length, 0) } finally { await handle.close() }
+  assertImageMimeMatches(signature, mimeType, fileName)
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(filePath)) hash.update(chunk)
+  return { fileName, mimeType, fileSize: metadata.size, hash: hash.digest('hex'), sourcePath: filePath }
 }
 
 export function decodeBackupImage(asset, dataBase64) {
@@ -143,6 +168,23 @@ export function decodeBackupImage(asset, dataBase64) {
   if (expectedHash && image.hash !== expectedHash) {
     throw new Error(`备份图片哈希校验失败：${image.fileName}`)
   }
+  const expectedSize = Number(asset.fileSize)
+  if (Number.isFinite(expectedSize) && expectedSize > 0 && image.buffer.length !== expectedSize) {
+    throw new Error(`备份图片大小校验失败：${image.fileName}`)
+  }
+  return image
+}
+
+export function decodeBackupImageBuffer(asset, buffer, thumbnailBuffer = null) {
+  const image = decodeImageBufferUpload({
+    fileName: asset.fileName,
+    mimeType: asset.mimeType,
+    buffer,
+    thumbnailMimeType: asset.thumbnailMimeType,
+    thumbnailBuffer,
+  })
+  const expectedHash = `${asset.contentHash ?? ''}`.trim().toLowerCase()
+  if (expectedHash && image.hash !== expectedHash) throw new Error(`备份图片哈希校验失败：${image.fileName}`)
   const expectedSize = Number(asset.fileSize)
   if (Number.isFinite(expectedSize) && expectedSize > 0 && image.buffer.length !== expectedSize) {
     throw new Error(`备份图片大小校验失败：${image.fileName}`)

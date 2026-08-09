@@ -2,7 +2,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { serveMediaAsset } from './media/assets.mjs'
+import { MAX_IMAGE_BYTES, MAX_THUMBNAIL_BYTES, serveMediaAsset } from './media/assets.mjs'
 import { validateCommandPayload } from '../shared/commandSchemas.mjs'
 import { createAccessCommands } from './domain/access.mjs'
 import { createImportsCommands } from './domain/imports.mjs'
@@ -88,7 +88,7 @@ import {
 } from './runtime/core.mjs'
 import { strictDependencyContext } from './runtime/dependency-context.mjs'
 import { assertCurrentFrontendBuild } from './runtime/build-identity.mjs'
-import { lanUrls, readJsonBody, readRawBodyToFile, sendFile, sendJson, serveStatic } from './runtime/http.mjs'
+import { lanUrls, readJsonBody, readRawBodyPartsToFiles, readRawBodyToFile, sendFile, sendJson, serveStatic } from './runtime/http.mjs'
 import { recordPerformancePayload } from './runtime/performance.mjs'
 import { runAutomationSchedulerOnce } from './runtime/automation-scheduler.mjs'
 import { refreshReleaseCenterIfDue } from './runtime/release-center.mjs'
@@ -106,6 +106,7 @@ import { publicHttpError } from './utils/errors.mjs'
 import { maintenanceBarrier } from './runtime/maintenance-barrier.mjs'
 import { inspectBackupZipFile } from './runtime/backup-zip.mjs'
 import { clearRandomCandidateCache } from './runtime/random-candidate-cache.mjs'
+import { BINARY_IMPORT_FILES } from './runtime/import-binary.mjs'
 
 const EXCLUSIVE_COMMANDS = new Set(['initialize_database', 'restore_backup', 'restore_managed_backup'])
 
@@ -366,8 +367,11 @@ const server = http.createServer(async (req, res) => {
         // 中文注释：先在维护窗口外逐项完成 ZIP、CRC、大小和 manifest 校验，不把整包复制进内存。
         await inspectBackupZipFile(archivePath)
         const result = await maintenanceBarrier.runExclusive(() => withConfiguredConn(async (conn) => {
-          const restored = await restoreBackupZipFile(conn, archivePath)
-          await writeRestoreOperationJournal(conn, { actorLabel: actorLabel(req), backup: restored.backup, source: 'zip' })
+          const restored = await restoreBackupZipFile(conn, archivePath, {
+            afterRestore: ({ backup }) => writeRestoreOperationJournal(conn, {
+              actorLabel: actorLabel(req), backup, source: 'zip',
+            }),
+          })
           return {
             message: '完整备份已恢复',
             data: await appData(restored.defaultGroupId),
@@ -383,6 +387,67 @@ const server = http.createServer(async (req, res) => {
             'history', 'imports', 'materials', 'memory', 'operations', 'quotes', 'random-stats',
             'settings', 'tags', 'notifications',
           ],
+        })
+        sendJson(res, 200, result)
+      } finally {
+        await rm(temporaryDirectory, { recursive: true, force: true })
+      }
+      return
+    }
+
+    if (url.pathname === '/api/stage_import_item_asset_binary' && req.method === 'POST') {
+      if (!requireScopedAccess(req, res, 'stage_import_item_asset')) return
+      const accessToken = requestAccessToken(req)
+      assertCommandWritable('stage_import_item_asset', req, accessToken)
+      auditedCommand = 'stage_import_item_asset'
+      const header = (name) => {
+        const value = req.headers[name]
+        return `${Array.isArray(value) ? value[0] : value ?? ''}`
+      }
+      const decodeHeader = (name, maxLength) => {
+        let value
+        try { value = decodeURIComponent(header(name)) } catch { throw new Error('二进制导入元数据无效') }
+        value = value.trim()
+        if (!value || value.length > maxLength) throw new Error('二进制导入元数据无效')
+        return value
+      }
+      const sessionId = Number(header('x-import-session-id'))
+      const assetIndex = Number(header('x-import-asset-index'))
+      const fileSize = Number(header('x-import-file-size'))
+      const thumbnailSize = Number(header('x-import-thumbnail-size') || 0)
+      if (!Number.isSafeInteger(sessionId) || sessionId <= 0 || !Number.isSafeInteger(assetIndex) || assetIndex < 0) {
+        throw new Error('导入明细不存在')
+      }
+      if (!Number.isSafeInteger(fileSize) || fileSize <= 0 || fileSize > MAX_IMAGE_BYTES) throw new Error('图片大小无效')
+      if (!Number.isSafeInteger(thumbnailSize) || thumbnailSize < 0 || thumbnailSize > MAX_THUMBNAIL_BYTES) {
+        throw new Error('缩略图大小无效')
+      }
+      const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'random-token-import-'))
+      const filePath = path.join(temporaryDirectory, 'asset.bin')
+      const thumbnailFilePath = thumbnailSize ? path.join(temporaryDirectory, 'thumbnail.bin') : ''
+      try {
+        await readRawBodyPartsToFiles(req, [
+          { filePath, size: fileSize },
+          ...(thumbnailSize ? [{ filePath: thumbnailFilePath, size: thumbnailSize }] : []),
+        ], MAX_IMAGE_BYTES + MAX_THUMBNAIL_BYTES)
+        const payload = {
+          sessionId,
+          clientItemId: decodeHeader('x-import-client-item-id', 120),
+          assetIndex,
+          fileName: decodeHeader('x-import-file-name', 240),
+          mimeType: header('x-import-mime-type').trim().slice(0, 120),
+          thumbnailMimeType: header('x-import-thumbnail-mime-type').trim().slice(0, 120) || undefined,
+          [BINARY_IMPORT_FILES]: { filePath, thumbnailFilePath },
+        }
+        const result = await maintenanceBarrier.runShared(() => withCommandResponseMode(
+          requestedCommandResponseMode(req),
+          () => notifyingCommands.stage_import_item_asset(payload, req),
+        ))
+        logAudit(req, 'stage_import_item_asset', requestIdValue)
+        await enqueueOpenWebhook('stage_import_item_asset', {
+          actor: actorLabel(req, payload),
+          command: 'stage_import_item_asset',
+          requestId: requestIdValue,
         })
         sendJson(res, 200, result)
       } finally {

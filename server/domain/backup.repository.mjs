@@ -40,8 +40,9 @@ export function createBackupRepository(ctx) {
         if (!backup || typeof backup !== 'object' || Array.isArray(backup)) {
           throw new Error('备份文件格式不正确')
         }
-        const defaultGroupId = await restoreBackupData(conn, backup)
-        await writeRestoreOperationJournal(conn, { actorLabel: actor, backup, source: 'json' })
+        const defaultGroupId = await restoreBackupData(conn, backup, {
+          afterRestore: () => writeRestoreOperationJournal(conn, { actorLabel: actor, backup, source: 'json' }),
+        })
         return {
           message: '备份已恢复',
           data: await appData(defaultGroupId),

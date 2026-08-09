@@ -182,23 +182,24 @@ function resultRows(rows) {
 }
 
 export class SqliteConnection {
-  constructor(database, databasePath) {
+  constructor(database, databasePath, options = {}) {
     this.database = database
     this.databasePath = databasePath
     this.driver = 'sqlite'
+    this.readOnly = options.readOnly === true
     this.closed = false
     this.statementCache = new Map()
     // 中文注释：WAL 下 synchronous=NORMAL 是官方推荐组合（掉电最多丢最后一笔事务、不会坏库）；
     // 默认 2MB 页缓存/零 mmap 让大库永远冷读，放大到 64MB 缓存 + 256MB mmap + 内存临时表。
-    database.exec(
-      'PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; ' +
-      'PRAGMA synchronous = NORMAL; PRAGMA cache_size = -65536; PRAGMA mmap_size = 268435456; PRAGMA temp_store = MEMORY;',
-    )
+    database.exec(this.readOnly
+      ? 'PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA query_only = ON; PRAGMA cache_size = -65536; PRAGMA mmap_size = 268435456;'
+      : 'PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; ' +
+        'PRAGMA synchronous = NORMAL; PRAGMA cache_size = -65536; PRAGMA mmap_size = 268435456; PRAGMA temp_store = MEMORY;')
     database.function('CONCAT', { varargs: true }, (...values) => values.filter((value) => value !== null).join(''))
     database.function('GREATEST', { varargs: true }, (...values) => Math.max(...values.map(Number)))
     database.function('LEAST', { varargs: true }, (...values) => Math.min(...values.map(Number)))
     database.function('IF', (condition, truthy, falsy) => condition ? truthy : falsy)
-    database.function('CHAR_LENGTH', (value) => [...`${value ?? ''}`].length)
+    database.function('CHAR_LENGTH', { deterministic: true }, (value) => [...`${value ?? ''}`].length)
     database.function('FIELD', { varargs: true }, (value, ...candidates) => candidates.findIndex((candidate) => candidate === value) + 1)
     database.function('STR_TO_DATE', (value, format) => {
       void format
@@ -308,13 +309,14 @@ export class SqliteConnection {
 export async function createSqliteConnection(config) {
   const { DatabaseSync } = await import('node:sqlite')
   const databasePath = path.resolve(config.path)
-  await mkdir(path.dirname(databasePath), { recursive: true })
-  return new SqliteConnection(new DatabaseSync(databasePath), databasePath)
+  const readOnly = config.readOnly === true
+  if (!readOnly) await mkdir(path.dirname(databasePath), { recursive: true })
+  return new SqliteConnection(new DatabaseSync(databasePath, { readOnly }), databasePath, { readOnly })
 }
 
 export function createSqliteWorkerConnection(config) {
   const worker = new Worker(new URL('./sqlite-worker.mjs', import.meta.url), {
-    workerData: { path: path.resolve(config.path) },
+    workerData: { path: path.resolve(config.path), readOnly: config.readOnly === true },
   })
   const pending = new Map()
   let requestId = 0
@@ -385,37 +387,42 @@ function restoreWorkerBuffers(value) {
 }
 
 export function createSqlitePool(config, options = {}) {
-  let connectionPromise = null
-  let leased = false
   let closing = false
-  const waiters = []
   const acquireTimeoutMs = Math.max(1, Number(options.acquireTimeoutMs) || 15_000)
   const queueLimit = Math.max(1, Number(options.queueLimit) || 200)
+  const closeWaiters = []
+  const groups = []
 
-  const connection = () => {
-    connectionPromise ??= Promise.resolve(createSqliteWorkerConnection(config))
-    return connectionPromise
-  }
-  const releaseLease = () => {
-    let next
-    while ((next = waiters.shift())) {
-      if (!next.active) continue
-      next.active = false
-      clearTimeout(next.timeoutId)
-      next.resolve()
-      return
+  const createLeaseGroup = (size, readOnly) => {
+    const waiters = []
+    const states = Array.from({ length: size }, () => ({ leased: false, connectionPromise: null }))
+    const group = { states, waiters }
+    groups.push(group)
+    const release = (state) => {
+      let next
+      while ((next = waiters.shift())) {
+        if (!next.active) continue
+        next.active = false
+        clearTimeout(next.timeoutId)
+        next.resolve(state)
+        return
+      }
+      state.leased = false
+      if (groups.every((entry) => entry.states.every((candidate) => !candidate.leased))) {
+        while (closeWaiters.length) closeWaiters.shift()()
+      }
     }
-    leased = false
-  }
-  const acquire = async () => {
-    if (closing) throw new Error('SQLite 连接池已关闭')
-    if (leased) {
+    return async () => {
+      if (closing) throw new Error('SQLite 连接池已关闭')
+      let state = states.find((candidate) => !candidate.leased)
+      if (state) state.leased = true
+      else {
       if (waiters.filter((waiter) => waiter.active).length >= queueLimit) {
         const error = new Error('SQLite 连接池等待队列已满')
         error.code = 'DB_CONNECTION_QUEUE_FULL'
         throw error
       }
-      await new Promise((resolve, reject) => {
+        state = await new Promise((resolve, reject) => {
         const waiter = { active: true, resolve, reject, timeoutId: null }
         waiter.timeoutId = setTimeout(() => {
           if (!waiter.active) return
@@ -427,40 +434,49 @@ export function createSqlitePool(config, options = {}) {
         waiter.timeoutId.unref?.()
         waiters.push(waiter)
       })
-    } else leased = true
-    try {
-      const conn = await connection()
-      let released = false
-      return {
-        driver: conn.driver,
-        databasePath: conn.databasePath,
-        query: conn.query,
-        execute: conn.execute,
-        beginTransaction: conn.beginTransaction,
-        commit: conn.commit,
-        rollback: conn.rollback,
-        release() {
-          if (released) return
-          released = true
-          releaseLease()
-        },
-        end() { this.release() },
       }
-    } catch (error) {
-      releaseLease()
-      throw error
+      try {
+        state.connectionPromise ??= Promise.resolve(createSqliteWorkerConnection({ ...config, readOnly }))
+        const conn = await state.connectionPromise
+        let released = false
+        return {
+          driver: conn.driver,
+          databasePath: conn.databasePath,
+          query: conn.query,
+          execute: conn.execute,
+          beginTransaction: conn.beginTransaction,
+          commit: conn.commit,
+          rollback: conn.rollback,
+          release() {
+            if (released) return
+            released = true
+            release(state)
+          },
+          end() { this.release() },
+        }
+      } catch (error) {
+        state.connectionPromise = null
+        release(state)
+        throw error
+      }
     }
   }
 
+  const acquireWrite = createLeaseGroup(1, false)
+  const acquireRead = createLeaseGroup(Math.max(1, Math.floor(Number(options.readConnectionLimit) || 3)), true)
+
   return {
-    getConnection: acquire,
+    getConnection: acquireWrite,
+    getReadConnection: acquireRead,
     async end() {
       closing = true
-      if (leased) {
-        await new Promise((resolve) => waiters.push({ active: true, resolve, timeoutId: null }))
+      if (groups.some((group) => group.states.some((state) => state.leased))) {
+        await new Promise((resolve) => closeWaiters.push(resolve))
       }
-      await (await connectionPromise)?.end()
-      connectionPromise = null
+      await Promise.all(groups.flatMap((group) => group.states.map(async (state) => {
+        await (await state.connectionPromise)?.end()
+        state.connectionPromise = null
+      })))
     },
   }
 }

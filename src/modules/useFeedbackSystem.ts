@@ -104,6 +104,10 @@ export function useFeedbackSystem() {
   const syncMetadataRef = useRef(initialSync.metadata)
   const syncedEventIdsRef = useRef(initialSync.syncedEventIds)
   const syncedSettingsRef = useRef('')
+  const remoteStateEpochRef = useRef(0)
+  const syncQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const syncRetryTimerRef = useRef<number | null>(null)
+  const [syncRetryToken, setSyncRetryToken] = useState(0)
 
   useEffect(() => {
     writeFeedbackState(state, typeof window === 'undefined' ? undefined : window.localStorage)
@@ -117,12 +121,13 @@ export function useFeedbackSystem() {
   useEffect(() => {
     let active = true
     const hydrate = async () => {
+      const epoch = remoteStateEpochRef.current
       try {
         let cursor = syncMetadataRef.current.initialized ? syncMetadataRef.current.cursor : 0
         let hasMore = false
         do {
           const remote = await backend.loadState(cursor)
-          if (!active) return
+          if (!active || epoch !== remoteStateEpochRef.current) return
           if (remote.reset) {
             syncedEventIdsRef.current.clear()
             cursor = 0
@@ -159,6 +164,7 @@ export function useFeedbackSystem() {
     let active = true
     const unsynced = state.events.filter((event) => !syncedEventIdsRef.current.has(event.id))
     const flush = async () => {
+      if (!active) return
       try {
         for (let index = 0; index < unsynced.length; index += 200) {
           const chunk = unsynced.slice(index, index + 200)
@@ -175,13 +181,30 @@ export function useFeedbackSystem() {
           await backend.saveSettings(state.settings)
           if (active) syncedSettingsRef.current = serializedSettings
         }
+        if (active && syncRetryTimerRef.current !== null) {
+          window.clearTimeout(syncRetryTimerRef.current)
+          syncRetryTimerRef.current = null
+        }
       } catch {
-        // 中文注释：本地状态仍是事实来源；网络或服务恢复后，下次状态变化会重试未同步事件。
+        // 中文注释：同步队列保证设置按发生顺序提交；失败时主动重试，不依赖用户再次修改状态。
+        if (active && syncRetryTimerRef.current === null) {
+          syncRetryTimerRef.current = window.setTimeout(() => {
+            syncRetryTimerRef.current = null
+            setSyncRetryToken((current) => current + 1)
+          }, 5_000)
+        }
       }
     }
-    void flush()
-    return () => { active = false }
-  }, [backend, remoteReady, state.events, state.settings])
+    const queued = syncQueueRef.current.catch(() => undefined).then(flush)
+    syncQueueRef.current = queued
+    return () => {
+      active = false
+      if (syncRetryTimerRef.current !== null) {
+        window.clearTimeout(syncRetryTimerRef.current)
+        syncRetryTimerRef.current = null
+      }
+    }
+  }, [backend, remoteReady, state.events, state.settings, syncRetryToken])
 
   useEffect(() => {
     const current = new Date()
@@ -630,12 +653,17 @@ export function useFeedbackSystem() {
     return granted
   }, [backend, updateSettings])
 
-  const clear = useCallback(() => {
-    syncedEventIdsRef.current.clear()
-    syncMetadataRef.current = { cursor: 0, initialized: false, pendingIds: [] }
-    writeFeedbackSyncMetadata(syncMetadataRef.current)
-    setState((current) => ({ ...current, events: [] }))
-    void backend.clearEvents().catch(() => undefined)
+  const clear = useCallback(async () => {
+    const operation = syncQueueRef.current.catch(() => undefined).then(async () => {
+      await backend.clearEvents()
+      remoteStateEpochRef.current += 1
+      syncedEventIdsRef.current.clear()
+      syncMetadataRef.current = { cursor: 0, initialized: false, pendingIds: [] }
+      writeFeedbackSyncMetadata(syncMetadataRef.current)
+      setState((current) => ({ ...current, events: [] }))
+    })
+    syncQueueRef.current = operation.catch(() => undefined)
+    await operation
   }, [backend])
 
   const importPayload = useCallback(async (
@@ -682,6 +710,7 @@ export function useFeedbackSystem() {
     }
     if (!result?.state) throw new Error('反馈归档没有完整导入')
     const next = normalizeFeedbackState(result.state)
+    remoteStateEpochRef.current += 1
     syncedEventIdsRef.current = new Set(next.events.map((event) => event.id))
     syncMetadataRef.current = {
       cursor: Math.max(0, Number(result.state.cursor) || 0),

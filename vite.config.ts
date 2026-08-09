@@ -87,11 +87,25 @@ function normalizeFontLoading(): Plugin {
     apply: 'build',
     generateBundle(_options, bundle) {
       // KaTeX is pulled through a nested CSS @import, which bypasses normal module transform hooks.
-      // Normalize final CSS assets so formulas never hide text while large font files are loading.
+      // Normalize final CSS assets and retain only WOFF2 when that modern source is available.
       for (const output of Object.values(bundle)) {
         if (output.type !== 'asset' || !output.fileName.endsWith('.css')) continue
         const source = typeof output.source === 'string' ? output.source : Buffer.from(output.source).toString('utf8')
-        output.source = source.replace(/font-display\s*:\s*block/gi, 'font-display:swap')
+        output.source = source
+          .replace(/font-display\s*:\s*block/gi, 'font-display:swap')
+          .replace(
+            /src:(url\((?:[^)]*\.woff2|data:font\/woff2[^)]*)\)format\(["']woff2["']\))(?:,url\([^)]+\.woff\)format\(["']woff["']\))?(?:,url\([^)]+\.ttf\)format\(["']truetype["']\))?/gi,
+            'src:$1',
+          )
+      }
+      const cssSources = Object.values(bundle).flatMap((output) => {
+        if (output.type !== 'asset' || !output.fileName.endsWith('.css')) return []
+        return [typeof output.source === 'string' ? output.source : Buffer.from(output.source).toString('utf8')]
+      })
+      for (const [fileName, output] of Object.entries(bundle)) {
+        if (output.type !== 'asset' || !/\/KaTeX_[^/]+\.(?:woff|ttf)$/i.test(output.fileName)) continue
+        const baseName = output.fileName.slice(output.fileName.lastIndexOf('/') + 1)
+        if (!cssSources.some((source) => source.includes(baseName))) delete bundle[fileName]
       }
     },
   }
@@ -130,6 +144,9 @@ export default defineConfig({
             { name: 'react-vendor', test: /(?:node_modules\/(?:react|react-dom|scheduler)\/|vite\/preload-helper)/, tags: ['$initial'] },
             // 中文注释：跨首屏和懒加载模块统一聚合 Lucide，避免共享图标被拆成数十个微型请求。
             { name: 'icon-vendor', test: /node_modules\/lucide-react\// },
+            // 中文注释：Markdown 与语法高亮仅在结果渲染时加载，独立缓存可避免编辑器升级扩大通用业务 chunk。
+            { name: 'markdown-vendor', test: /node_modules\/(?:react-markdown|remark-[^/]+|rehype-[^/]+|unified|micromark)\// },
+            { name: 'syntax-engine', test: /node_modules\/(?:shiki|@shikijs\/[^/]+|@volar\/[^/]+|vscode-textmate|vscode-oniguruma)\// },
             // 中文注释：这些模块均属于解锁后首屏依赖闭包，合并可减少 HTTP/2 调度与模块解析开销；
             // 大型功能模块仍保持独立懒加载，不把 PDF、Markdown、设置中心等代码带回首屏。
             {

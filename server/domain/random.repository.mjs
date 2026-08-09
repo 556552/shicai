@@ -1,6 +1,6 @@
 import { loadSmartViewItems, loadSmartViewRow, mapSmartView } from '../runtime/smart-views.mjs'
 import { normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
-import { cachedRandomCandidateBundle } from '../runtime/random-candidate-cache.mjs'
+import { cachedRandomCandidateBundle, randomCandidateDataVersion } from '../runtime/random-candidate-cache.mjs'
 
 export function createRandomRepository(ctx) {
   const {
@@ -55,6 +55,8 @@ export function createRandomRepository(ctx) {
           candidateKey = `group:${groupId}`
           loadCandidateItems = () => loadItems(conn, groupId, { randomCandidate: true })
         }
+        // 数据库指纹使每个服务实例共享同一失效边界，不依赖本进程 SSE。
+        candidateKey = `${await randomCandidateDataVersion(conn)}:${candidateKey}`
         const bundle = await cachedRandomCandidateBundle(candidateKey, async () => {
           const items = await loadCandidateItems()
           const groupIds = [...new Set(items.map((item) => Number(item.groupId)).filter(Boolean))]

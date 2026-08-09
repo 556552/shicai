@@ -31,3 +31,27 @@ test('SQLite pool reuses one worker connection and serializes exclusive leases',
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('SQLite pool leases parallel query-only workers without weakening the writer lease', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'random-token-studio-read-pool-'))
+  const pool = createSqlitePool({ path: path.join(directory, 'pool.sqlite3') }, { readConnectionLimit: 2 })
+  try {
+    const writer = await pool.getConnection()
+    await writer.query('CREATE TABLE read_probe (id INTEGER PRIMARY KEY, value TEXT NOT NULL)')
+    await writer.execute('INSERT INTO read_probe (id, value) VALUES (1, ?)', ['visible'])
+    writer.release()
+    const [first, second] = await Promise.all([pool.getReadConnection(), pool.getReadConnection()])
+    const results = await Promise.all([
+      first.query('SELECT value FROM read_probe WHERE id = 1'),
+      second.query('SELECT value FROM read_probe WHERE id = 1'),
+    ])
+    assert.equal(results[0][0][0].value, 'visible')
+    assert.equal(results[1][0][0].value, 'visible')
+    await assert.rejects(first.execute('INSERT INTO read_probe (id, value) VALUES (2, ?)', ['blocked']), /readonly|read-only|query_only/i)
+    first.release()
+    second.release()
+  } finally {
+    await pool.end()
+    await rm(directory, { recursive: true, force: true })
+  }
+})

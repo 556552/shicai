@@ -66,6 +66,7 @@ export function normalizeBackgroundQuery(payload = {}) {
       : 'updated_desc',
     limit: pageLimit(payload.limit, DEFAULT_BACKGROUND_PAGE_SIZE, MAX_BACKGROUND_PAGE_SIZE),
     offset: pageOffset(payload.offset),
+    cursor: `${payload.cursor ?? ''}`.trim(),
   }
 }
 
@@ -98,6 +99,7 @@ export function backgroundWhereClause(filters = {}) {
     limit: query.limit,
     offset: query.offset,
     sortMode: query.sortMode,
+    cursor: query.cursor,
   }
 }
 
@@ -105,7 +107,7 @@ export function backgroundOrderBy(sortMode) {
   if (sortMode === 'created_desc') return 'created_at DESC, id DESC'
   if (sortMode === 'weight_desc') return 'weight DESC, updated_at DESC, id DESC'
   if (sortMode === 'weight_asc') return 'weight ASC, updated_at DESC, id DESC'
-  if (sortMode === 'title_asc') return "COALESCE(NULLIF(title, ''), file_name) ASC, id ASC"
+  if (sortMode === 'title_asc') return 'display_title ASC, id ASC'
   return 'updated_at DESC, id DESC'
 }
 

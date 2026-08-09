@@ -154,14 +154,26 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
     }
     const version = ++requestVersionRef.current
     setLoading(true)
-    void loadQuotePage({ ...query, limit: QUOTE_MANAGER_PAGE_SIZE, offset: page.items.length })
+    void loadQuotePage({
+      ...query,
+      limit: QUOTE_MANAGER_PAGE_SIZE,
+      offset: page.items.length,
+      ...(page.nextCursor ? { cursor: page.nextCursor } : {}),
+    })
       .then((nextPage) => {
         if (!validQuotePage(nextPage)) throw new Error('语录分页响应无效')
         if (requestVersionRef.current !== version) return
         const items = [...page.items, ...nextPage.items]
         setPageState({
           key: queryKey,
-          page: { ...page, items, limit: items.length, total: nextPage.total, hasMore: items.length < nextPage.total },
+          page: {
+            ...page,
+            items,
+            limit: items.length,
+            total: nextPage.total,
+            hasMore: nextPage.hasMore,
+            nextCursor: nextPage.nextCursor,
+          },
         })
       })
       .catch(() => undefined)

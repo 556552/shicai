@@ -77,6 +77,27 @@ final class FeedbackWatchCoreTests: XCTestCase {
         XCTAssertFalse(pending.contains(overflow))
     }
 
+    func testReadyActionsStayWithinServerBatchContract() {
+        for index in 0..<250 {
+            let action = FeedbackWatchAction(
+                id: "batch-\(index)",
+                kind: .signal,
+                loopID: "batch-loop-\(index)",
+                context: .work,
+                value: FeedbackWatchSignalType.deviation.rawValue
+            )
+            XCTAssertEqual(FeedbackWatchStorage.tryEnqueue(action, defaults: defaults), .accepted)
+        }
+        let ready = FeedbackWatchStorage.actionsReadyForTransfer(defaults: defaults)
+        XCTAssertEqual(ready.count, FeedbackWatchStorage.maximumTransferBatchSize)
+        XCTAssertEqual(ready.first?.id, "batch-0")
+        XCTAssertEqual(ready.last?.id, "batch-199")
+        XCTAssertEqual(
+            FeedbackWatchStorage.actionsReadyForTransfer(maximumCount: 1_000, defaults: defaults).count,
+            FeedbackWatchStorage.maximumTransferBatchSize
+        )
+    }
+
     func testRemoteConfigurationRequiresUnexpiredHTTPSCredential() {
         let future = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3_600))
         XCTAssertTrue(FeedbackWatchRemoteConfiguration(

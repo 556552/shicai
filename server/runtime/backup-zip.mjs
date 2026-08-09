@@ -523,13 +523,16 @@ async function restoreBackupZip(conn, buffer, options = {}) {
   if (!backup || typeof backup !== 'object' || Array.isArray(backup)) {
     throw new Error('备份 ZIP manifest.json 内容不正确')
   }
+  const readAssetBuffer = async (asset) => {
+    const assetPath = safeZipPath(asset.assetPath)
+    const content = await archive.readFileAsync(assetPath)
+    if (!content) throw new Error('备份 ZIP 缺少图片文件：' + assetPath)
+    return content
+  }
   const defaultGroupId = await options.restoreBackupData(conn, backup, {
-    readAssetBase64: async (asset) => {
-      const assetPath = safeZipPath(asset.assetPath)
-      const content = await archive.readFileAsync(assetPath)
-      if (!content) throw new Error('备份 ZIP 缺少图片文件：' + assetPath)
-      return content.toString('base64')
-    },
+    afterRestore: options.afterRestore,
+    readAssetBuffer,
+    readAssetBase64: async (asset) => (await readAssetBuffer(asset)).toString('base64'),
   })
   return { defaultGroupId, backup }
 }
@@ -543,13 +546,16 @@ async function restoreBackupZipFile(conn, filePath, options = {}) {
     let backup
     try { backup = JSON.parse(manifest.toString('utf8')) } catch { throw new Error('备份 ZIP manifest.json 格式不正确') }
     if (!backup || typeof backup !== 'object' || Array.isArray(backup)) throw new Error('备份 ZIP manifest.json 内容不正确')
+    const readAssetBuffer = async (asset) => {
+      const assetPath = safeZipPath(asset.assetPath)
+      const content = await archive.readFile(assetPath)
+      if (!content) throw new Error('备份 ZIP 缺少图片文件：' + assetPath)
+      return content
+    }
     const defaultGroupId = await options.restoreBackupData(conn, backup, {
-      readAssetBase64: async (asset) => {
-        const assetPath = safeZipPath(asset.assetPath)
-        const content = await archive.readFile(assetPath)
-        if (!content) throw new Error('备份 ZIP 缺少图片文件：' + assetPath)
-        return content.toString('base64')
-      },
+      afterRestore: options.afterRestore,
+      readAssetBuffer,
+      readAssetBase64: async (asset) => (await readAssetBuffer(asset)).toString('base64'),
     })
     return { defaultGroupId, backup }
   } finally {

@@ -1,4 +1,4 @@
-import { ensureDatabase as ensureDbSchema, withMigratedConnection } from '../db/migrations.mjs'
+import { ensureDatabase as ensureDbSchema, withMigratedConnection, withMigratedReadConnection } from '../db/migrations.mjs'
 import { parseJsonStringArray } from '../utils/json.mjs'
 import { createAtomicMemoryCardSchema } from './atomic-memory-schema.mjs'
 
@@ -2221,6 +2221,45 @@ async function createFeedbackNotificationDeliverySchema(conn) {
   `)
 }
 
+// 键集分页的索引顺序与稳定 ORDER BY 元组一致，避免深页回表后再排序。
+async function addCursorPaginationIndexes(conn) {
+  const optionalDdl = async (sql) => conn.query(sql).catch((error) => {
+    const message = `${error?.message ?? ''}`
+    if (
+      ['ER_DUP_FIELDNAME', 'ER_DUP_KEYNAME', 'ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(error?.code) ||
+      /duplicate column|already exists|no such table|no such column/i.test(message)
+    ) return
+    throw error
+  })
+  await optionalDdl('ALTER TABLE generation_history ADD COLUMN result_length INT GENERATED ALWAYS AS (CHAR_LENGTH(result)) VIRTUAL')
+  await optionalDdl("ALTER TABLE background_assets ADD COLUMN display_title VARCHAR(255) GENERATED ALWAYS AS (COALESCE(NULLIF(title, ''), file_name)) VIRTUAL")
+  const indexes = [
+    'ALTER TABLE material_items ADD KEY idx_material_cursor_updated (group_id, deleted_at, pinned, favorite, updated_at, id)',
+    'ALTER TABLE material_items ADD KEY idx_material_cursor_created (group_id, deleted_at, pinned, favorite, created_at, id)',
+    'ALTER TABLE material_items ADD KEY idx_material_cursor_weight (group_id, deleted_at, pinned, favorite, weight, updated_at, id)',
+    'ALTER TABLE material_items ADD KEY idx_material_cursor_type (group_id, deleted_at, pinned, favorite, item_type, updated_at, id)',
+    'ALTER TABLE material_items ADD KEY idx_material_cache_version (updated_at, id)',
+    'ALTER TABLE material_groups ADD KEY idx_material_group_cache_version (updated_at, id)',
+    'ALTER TABLE random_item_stats ADD KEY idx_random_stats_cache_version (updated_at, last_hit_history_id)',
+    'ALTER TABLE generation_history ADD KEY idx_history_cursor_created (group_id, deleted_at, created_at, id)',
+    'ALTER TABLE generation_history ADD KEY idx_history_cursor_count (group_id, deleted_at, count_requested, created_at, id)',
+    'ALTER TABLE generation_history ADD KEY idx_history_cursor_length (group_id, deleted_at, result_length, created_at, id)',
+    'ALTER TABLE generation_history ADD KEY idx_history_cursor_all_created (deleted_at, created_at, id)',
+    'ALTER TABLE generation_history ADD KEY idx_history_cursor_all_count (deleted_at, count_requested, created_at, id)',
+    'ALTER TABLE generation_history ADD KEY idx_history_cursor_all_length (deleted_at, result_length, created_at, id)',
+    'ALTER TABLE generation_history ADD KEY idx_history_cursor_favorite (favorite, deleted_at, created_at, id)',
+    'ALTER TABLE quote_items ADD KEY idx_quote_cursor_updated (group_id, deleted_at, updated_at, id)',
+    'ALTER TABLE quote_items ADD KEY idx_quote_cursor_created (group_id, deleted_at, created_at, id)',
+    'ALTER TABLE quote_items ADD KEY idx_quote_cursor_weight (group_id, deleted_at, weight, updated_at, id)',
+    'ALTER TABLE quote_items ADD KEY idx_quote_cursor_pinned (group_id, deleted_at, pinned, updated_at, id)',
+    'ALTER TABLE background_assets ADD KEY idx_background_cursor_updated (deleted_at, updated_at, id)',
+    'ALTER TABLE background_assets ADD KEY idx_background_cursor_created (deleted_at, created_at, id)',
+    'ALTER TABLE background_assets ADD KEY idx_background_cursor_weight (deleted_at, weight, updated_at, id)',
+    'ALTER TABLE background_assets ADD KEY idx_background_cursor_title (deleted_at, display_title, id)',
+  ]
+  for (const sql of indexes) await optionalDdl(sql)
+}
+
 // 中文注释：自定义字段保持产品级动态 Schema，同时把搜索与可检索值投影到通用类型化索引，
 // 避免每次搜索、筛选、排序和分组都重复扫描并解析 material_items 的大字段。
 async function createMaterialCustomFieldIndexSchema(conn) {
@@ -2788,6 +2827,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     implementationHash: '12922900bc214975e184bbc19d5831f3ed672b46b72db9ef5b3910695f37b6bb',
     up: createFeedbackNotificationDeliverySchema,
   },
+  {
+    version: 54,
+    name: 'cursor_pagination_indexes',
+    fingerprint: 'schema-v54-20260809-r1',
+    implementationHash: '8170b1ebc73775850a1b700e84642a5c93dda8fc7db95988cc373c4800c6e695',
+    up: addCursorPaginationIndexes,
+  },
 ].map((migration) => Object.freeze({
   ...migration,
   implementationDependencies: SCHEMA_MIGRATION_IMPLEMENTATION_DEPENDENCIES[migration.version]
@@ -2800,4 +2846,8 @@ export async function ensureDatabase(config) {
 
 export async function withConfiguredConn(handler) {
   return withMigratedConnection(SCHEMA_MIGRATIONS, handler)
+}
+
+export async function withConfiguredReadConn(handler) {
+  return withMigratedReadConnection(SCHEMA_MIGRATIONS, handler)
 }

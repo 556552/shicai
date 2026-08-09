@@ -15,9 +15,32 @@ export const LEGACY_MYSQL_CONFIG_PATH = path.join(DB_DATA_DIR, 'mysql-config.jso
 export const DEFAULT_SQLITE_PATH = path.join(DB_DATA_DIR, 'random-token-studio.sqlite3')
 export const DB_POOL_CONNECTION_LIMIT = readNumberEnv('DB_POOL_CONNECTION_LIMIT', 30, { integer: true, min: 1, max: 100 })
 export const DB_POOL_QUEUE_LIMIT = readNumberEnv('DB_POOL_QUEUE_LIMIT', 200, { integer: true, min: 1, max: 10000 })
+export const DB_DEPLOYMENT_INSTANCE_COUNT = readNumberEnv('DB_DEPLOYMENT_INSTANCE_COUNT', 1, { integer: true, min: 1, max: 1000 })
+export const DB_SERVER_MAX_CONNECTIONS = readNumberEnv('DB_SERVER_MAX_CONNECTIONS', 0, { integer: true, min: 0, max: 1_000_000 })
+export const DB_POOL_RESERVED_CONNECTIONS = readNumberEnv('DB_POOL_RESERVED_CONNECTIONS', 20, { integer: true, min: 0, max: 100_000 })
+export const DB_POOL_MAX_IDLE = readNumberEnv('DB_POOL_MAX_IDLE', 10, { integer: true, min: 0, max: 100 })
+export const DB_POOL_IDLE_TIMEOUT_MS = readNumberEnv('DB_POOL_IDLE_TIMEOUT_MS', 60_000, { integer: true, min: 1000, max: 60 * 60_000 })
+export const SQLITE_READ_POOL_CONNECTION_LIMIT = readNumberEnv('SQLITE_READ_POOL_CONNECTION_LIMIT', 3, { integer: true, min: 1, max: 16 })
 export const DB_CONNECT_TIMEOUT_MS = readNumberEnv('DB_CONNECT_TIMEOUT_MS', 10_000, { integer: true, min: 500, max: 120_000 })
 export const DB_QUERY_TIMEOUT_MS = readNumberEnv('DB_QUERY_TIMEOUT_MS', 45_000, { integer: true, min: 1000, max: 10 * 60_000 })
 export const DB_ACQUIRE_TIMEOUT_MS = readNumberEnv('DB_ACQUIRE_TIMEOUT_MS', 15_000, { integer: true, min: 500, max: 120_000 })
+
+export function resolveMysqlPoolConnectionLimit({ requestedLimit, instanceCount, serverMaxConnections, reservedConnections }) {
+  const requested = Math.max(1, Math.floor(Number(requestedLimit) || 1))
+  const instances = Math.max(1, Math.floor(Number(instanceCount) || 1))
+  const serverMaximum = Math.max(0, Math.floor(Number(serverMaxConnections) || 0))
+  const reserved = Math.max(0, Math.floor(Number(reservedConnections) || 0))
+  if (!serverMaximum) return requested
+  const perInstanceBudget = Math.max(1, Math.floor(Math.max(0, serverMaximum - reserved) / instances))
+  return Math.min(requested, perInstanceBudget)
+}
+
+export const DB_POOL_EFFECTIVE_CONNECTION_LIMIT = resolveMysqlPoolConnectionLimit({
+  requestedLimit: DB_POOL_CONNECTION_LIMIT,
+  instanceCount: DB_DEPLOYMENT_INSTANCE_COUNT,
+  serverMaxConnections: DB_SERVER_MAX_CONNECTIONS,
+  reservedConnections: DB_POOL_RESERVED_CONNECTIONS,
+})
 
 let dbConfigWriteQueue = Promise.resolve()
 let dbConfigBackupWarningShown = false

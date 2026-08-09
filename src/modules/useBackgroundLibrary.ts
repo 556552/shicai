@@ -44,7 +44,7 @@ import {
 import { buildResultAmbientVisual, resolveAmbientImagePalette } from './visualIdentity'
 import { subscribeServerChanges } from '../serverEvents'
 
-type BackgroundPageState = Pick<BackgroundAssetPage, 'total' | 'limit' | 'offset' | 'hasMore'>
+type BackgroundPageState = Pick<BackgroundAssetPage, 'total' | 'limit' | 'offset' | 'hasMore' | 'nextCursor'>
 
 type UseBackgroundLibraryOptions = {
   /** 中文注释：系统设置「个性化」页签是否可见——背景面板并入设置后的加载与守卫判据。 */
@@ -64,6 +64,7 @@ type UseBackgroundLibraryOptions = {
 
 type LoadBackgroundOptions = {
   append?: boolean
+  cursor?: string
   offset?: number
   query?: BackgroundQueryPayload
 }
@@ -119,6 +120,7 @@ export function patchBackgroundQuery(
     ...patch,
     limit: BACKGROUND_ASSET_PAGE_SIZE,
     offset: 0,
+    cursor: undefined,
   }
 }
 
@@ -216,6 +218,7 @@ export function useBackgroundLibrary({
         ...nextQuery,
         limit: BACKGROUND_ASSET_PAGE_SIZE,
         offset,
+        ...(options.cursor ? { cursor: options.cursor } : {}),
       })
       if (!loadRequestGate.isCurrent(requestId)) return
       setAssets((current) => mergeBackgroundAssetPage(current, nextPage.items, options.append))
@@ -224,6 +227,7 @@ export function useBackgroundLibrary({
         limit: nextPage.limit,
         offset: nextPage.offset,
         hasMore: nextPage.hasMore,
+        nextCursor: nextPage.nextCursor,
       })
       setSummary(nextPage.summary ?? DEFAULT_BACKGROUND_ASSET_SUMMARY)
       setFullscreenBackground((current) => (
@@ -271,7 +275,7 @@ export function useBackgroundLibrary({
 
   const loadMore = useCallback(() => {
     if (!page?.hasMore || loading) return
-    void loadAssets(false, { append: true, offset: page.offset + page.limit })
+    void loadAssets(false, { append: true, offset: page.offset + page.limit, cursor: page.nextCursor ?? undefined })
   }, [loadAssets, loading, page])
 
   const uploadFiles = useCallback(async (files: File[]) => {

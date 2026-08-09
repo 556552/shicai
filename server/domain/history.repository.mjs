@@ -24,16 +24,18 @@ export function createHistoryRepository(ctx) {
     softDeleteRows,
     syncRandomItemStats,
     withConfiguredConn,
+    withConfiguredReadConn,
     writeOperationJournal,
   } = ctx
+  const withReadConn = withConfiguredReadConn ?? withConfiguredConn
 
   const historyListCommands = {
     async load_history(payload) {
-      return withConfiguredConn((conn) => loadHistoryPage(conn, { ...payload, limit: payload?.limit ?? 200 }).then((page) => page.items))
+      return withReadConn((conn) => loadHistoryPage(conn, { ...payload, limit: payload?.limit ?? 200 }).then((page) => page.items))
     },
 
     async load_history_page(payload) {
-      return withConfiguredConn((conn) => loadHistoryPage(conn, payload))
+      return withReadConn((conn) => loadHistoryPage(conn, payload))
     },
   }
 

@@ -13,6 +13,7 @@ public struct FeedbackWatchOutboxDiagnostics: Equatable, Sendable {
 
 public enum FeedbackWatchStorage {
     public static let suiteName = "group.com.lishihe.random-token-studio.mobile.watch"
+    public static let maximumTransferBatchSize = 200
     private static let actionsKey = "feedback.watch.pending-actions.v1"
     private static let attemptsKey = "feedback.watch.transfer-attempts.v1"
     private static let contextKey = "feedback.watch.context.v1"
@@ -102,17 +103,19 @@ public enum FeedbackWatchStorage {
         now: Date = Date(),
         minimumCooldown: TimeInterval = 15,
         maximumCooldown: TimeInterval = 15 * 60,
+        maximumCount: Int = maximumTransferBatchSize,
         defaults: UserDefaults = sharedDefaults
     ) -> [FeedbackWatchAction] {
         let state = defaults === sharedDefaults ? readSharedOutbox() : nil
         let attempts = state?.attempts ?? transferAttempts(defaults: defaults)
         let actions = state?.actions ?? pendingActions(defaults: defaults)
-        return actions.filter { action in
+        let ready = actions.filter { action in
             guard let previous = attempts[action.id] else { return true }
             let exponent = min(6, max(0, previous.count - 1))
             let cooldown = min(maximumCooldown, minimumCooldown * pow(2, Double(exponent)))
             return now.timeIntervalSince1970 - previous.lastAttemptAt >= cooldown
         }
+        return Array(ready.prefix(min(maximumTransferBatchSize, max(1, maximumCount))))
     }
 
     public static func markTransferAttempt(
@@ -313,7 +316,9 @@ public enum FeedbackWatchStorage {
         var error: NSError?
         NSFileCoordinator().coordinate(writingItemAt: url.deletingLastPathComponent(), options: .forMerging, error: &error) { directory in
             let coordinatedURL = directory.appendingPathComponent(outboxFileName, isDirectory: false)
-            var state = decodeOutbox(at: coordinatedURL)
+            let previousState = decodeOutbox(at: coordinatedURL)
+            let previousData = encodedEnvelope(previousState)
+            var state = previousState
             result = update(&state)
             guard let data = encodedEnvelope(state) else { return }
             do {
@@ -321,8 +326,9 @@ public enum FeedbackWatchStorage {
                     at: coordinatedURL.deletingLastPathComponent(),
                     withIntermediateDirectories: true
                 )
-                if let backupURL = sharedOutboxBackupURL {
-                    try data.write(to: backupURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                if let backupURL = sharedOutboxBackupURL, let previousData {
+                    // Preserve the last committed primary state; a crash before primary replacement must not win with newer backup data.
+                    try previousData.write(to: backupURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 }
                 try data.write(to: coordinatedURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 sharedDefaults.removeObject(forKey: actionsKey)

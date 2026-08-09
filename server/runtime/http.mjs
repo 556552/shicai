@@ -42,7 +42,7 @@ function sendJson(res, statusCode, body) {
       ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
       ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
       'access-control-allow-methods': 'GET,POST,OPTIONS',
-      'access-control-allow-headers': 'content-type, last-event-id, x-access-token, x-analytics-id, x-client-id, x-request-id, x-session-id',
+      'access-control-allow-headers': 'content-type, last-event-id, x-access-token, x-analytics-id, x-client-id, x-import-asset-index, x-import-client-item-id, x-import-file-name, x-import-file-size, x-import-mime-type, x-import-session-id, x-import-thumbnail-mime-type, x-import-thumbnail-size, x-offline-scope, x-request-id, x-session-id',
       'access-control-expose-headers': 'x-request-id',
       ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
       ...(res.extraHeaders ?? {}),
@@ -114,14 +114,31 @@ async function sendFile(res, statusCode, filePath, headers = {}) {
   })
   await new Promise((resolve, reject) => {
     const stream = createReadStream(filePath)
-    const finish = () => {
-      res.off('close', finish)
-      stream.off('error', reject)
-      resolve()
+    let settled = false
+    const settle = (error) => {
+      if (settled) return
+      settled = true
+      res.off('close', onClose)
+      res.off('error', onResponseError)
+      res.off('finish', onFinish)
+      stream.off('error', onError)
+      if (error) reject(error)
+      else resolve()
     }
-    res.once('close', finish)
-    stream.once('end', finish)
-    stream.once('error', reject)
+    const onClose = () => {
+      if (!stream.destroyed) stream.destroy()
+      settle()
+    }
+    const onFinish = () => settle()
+    const onError = (error) => settle(error)
+    const onResponseError = (error) => {
+      if (!stream.destroyed) stream.destroy()
+      settle(error)
+    }
+    res.once('close', onClose)
+    res.once('error', onResponseError)
+    res.once('finish', onFinish)
+    stream.once('error', onError)
     stream.pipe(res)
   })
 }
@@ -193,12 +210,63 @@ async function readRawBodyToFile(req, limitBytes, filePath) {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
       size += buffer.length
       if (size > limitBytes) throw httpError('请求内容过大', 413)
-      await handle.write(buffer)
+      let written = 0
+      while (written < buffer.length) {
+        const result = await handle.write(buffer, written, buffer.length - written)
+        if (!result.bytesWritten) throw new Error('上传文件写入失败')
+        written += result.bytesWritten
+      }
     }
     await handle.sync()
     return size
   } finally {
     await handle.close()
+  }
+}
+
+async function readRawBodyPartsToFiles(req, parts, limitBytes) {
+  const expectedSize = parts.reduce((sum, part) => sum + part.size, 0)
+  if (expectedSize <= 0 || expectedSize > limitBytes) throw httpError('请求内容过大', 413)
+  const header = req.headers['content-length']
+  const contentLength = Number(Array.isArray(header) ? header[0] : header ?? 0)
+  if (Number.isFinite(contentLength) && contentLength > 0 && contentLength !== expectedSize) {
+    throw httpError('二进制导入长度不一致', 400)
+  }
+  const handles = await Promise.all(parts.map((part) => open(part.filePath, 'w', 0o600)))
+  let partIndex = 0
+  let partOffset = 0
+  let received = 0
+  try {
+    for await (const chunk of req) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      received += buffer.length
+      if (received > expectedSize) throw httpError('二进制导入长度不一致', 400)
+      let chunkOffset = 0
+      while (chunkOffset < buffer.length && partIndex < parts.length) {
+        const writable = Math.min(buffer.length - chunkOffset, parts[partIndex].size - partOffset)
+        let written = 0
+        while (written < writable) {
+          const result = await handles[partIndex].write(
+            buffer,
+            chunkOffset + written,
+            writable - written,
+          )
+          if (!result.bytesWritten) throw new Error('上传文件写入失败')
+          written += result.bytesWritten
+        }
+        chunkOffset += writable
+        partOffset += writable
+        if (partOffset === parts[partIndex].size) {
+          await handles[partIndex].sync()
+          partIndex += 1
+          partOffset = 0
+        }
+      }
+    }
+    if (received !== expectedSize || partIndex !== parts.length) throw httpError('二进制导入长度不一致', 400)
+    return received
+  } finally {
+    await Promise.allSettled(handles.map((handle) => handle.close()))
   }
 }
 
@@ -305,6 +373,7 @@ export {
   lanUrls,
   readJsonBody,
   readRawBody,
+  readRawBodyPartsToFiles,
   readRawBodyToFile,
   sendBinary,
   sendFile,

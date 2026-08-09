@@ -55,6 +55,11 @@ test('feedback state persists privacy-safe events and preferences idempotently',
     assert.equal(state.events[0].id, event.id)
     assert.equal(state.events[0].createdAt, event.createdAt)
     assert.deepEqual(state.events[0].meta, event.meta)
+    assert.deepEqual(await repository.append_feedback_events({ events: [{
+      ...event,
+      createdAt: '2020-01-01T00:00:00.000Z',
+      id: 'event:expired-by-retention',
+    }] }), { savedCount: 0 })
 
     const cleared = await repository.clear_feedback_events()
     assert.equal(cleared.deletedCount, 1)
@@ -138,6 +143,11 @@ test('backup round trip keeps feedback and adaptive learning evidence linked', a
         (event_uid, context, phase, source, label, value, meta_json, created_at)
        VALUES ('event:backup', 'learning', 'reflection', 'explicit', '完成复习', 'partial', '{}', CURRENT_TIMESTAMP)`,
     )
+    await connection.execute(
+      `INSERT INTO feedback_events
+        (event_uid, context, phase, source, label, value, meta_json, created_at)
+       VALUES ('event:expired-backup', 'learning', 'reflection', 'explicit', '过期反馈', 'partial', '{}', '2020-01-01 00:00:00')`,
+    )
 
     const runtime = createServerCommandContext()
     const backup = await runtime.createBackupData(connection, { assetMode: 'omit' })
@@ -146,6 +156,13 @@ test('backup round trip keeps feedback and adaptive learning evidence linked', a
     assert.equal(backup.learningAttempts[0].usedHint, true)
     assert.equal(backup.feedbackPreferences.retentionDays, 90)
 
+    await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['恢复回滚标记'])
+    await assert.rejects(
+      runtime.restoreBackupData(connection, backup, { afterRestore: async () => { throw new Error('日志写入失败') } }),
+      /日志写入失败/,
+    )
+    const [rollbackRows] = await connection.execute('SELECT id FROM material_groups WHERE name = ?', ['恢复回滚标记'])
+    assert.equal(rollbackRows.length, 1, '恢复后的日志失败必须回滚整个恢复事务')
     await runtime.restoreBackupData(connection, backup)
     const [sessionRows] = await connection.query(
       'SELECT source_id, review_interval_days FROM learning_sessions',
@@ -160,6 +177,7 @@ test('backup round trip keeps feedback and adaptive learning evidence linked', a
     assert.equal(Number(sessionRows[0].review_interval_days), 3)
     assert.equal(Number(attemptRows[0].used_hint), 1)
     assert.equal(feedbackRows[0].event_uid, 'event:backup')
+    assert.equal(feedbackRows.length, 1, '完整备份恢复必须执行反馈保留策略')
   } finally {
     await connection.end()
   }
@@ -210,6 +228,22 @@ test('feedback training deletion redacts the loop and rejects stale offline even
     }] }), { savedCount: 0 })
     state = await repository.load_feedback_state()
     assert.deepEqual(state.events.map((event) => event.id), [deletion.id])
+
+    await connection.execute(
+      "UPDATE feedback_events SET created_at = '2020-01-01 00:00:00' WHERE event_uid = ?",
+      [deletion.id],
+    )
+    await repository.save_feedback_settings({ settings: { retentionDays: 30 } })
+    const [tombstoneRows] = await connection.execute(
+      'SELECT event_uid FROM feedback_events WHERE event_uid = ?',
+      [deletion.id],
+    )
+    assert.equal(tombstoneRows.length, 1, '保留期清理不能删除防止离线复活的训练墓碑')
+    assert.deepEqual(await repository.append_feedback_events({ events: [{
+      ...prediction,
+      createdAt: new Date().toISOString(),
+      id: 'event:training-prediction-after-retention-cleanup',
+    }] }), { savedCount: 0 })
   } finally {
     await connection.end()
   }

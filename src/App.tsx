@@ -88,6 +88,7 @@ import {
 } from './ui/native'
 import { uiAction } from './ui/asyncAction'
 import { useDialogA11y } from './modules/dialogA11y'
+import { stageImportDraftAssets } from './modules/importAssetStaging'
 import { LIBRARY_NOT_READY_NOTICE, LIBRARY_READY } from './modules/readinessCopy'
 import { useLibraryBootstrap } from './modules/useLibraryBootstrap'
 import { SystemSettingsLoadingDialog } from './modules/systemSettingsLoadingDialog'
@@ -218,7 +219,6 @@ import {
   normalizeTagInput,
   normalizedWeight,
   openCapabilityFileName,
-  optimizedImageUpload,
   type OperationJournalQuery,
   parseTemplatesRulesJson,
   parseMaterialLines,
@@ -1119,7 +1119,10 @@ function App() {
   useEffect(() => {
     offlinePendingRef.current = offlineEditStats.total
   }, [offlineEditStats.total])
-  const loadInitialData = useCallback(() => appBackend.loadAppData(null), [appBackend])
+  const loadInitialData = useCallback(
+    () => appBackend.loadAppData(null, typeof navigator === 'undefined' || navigator.onLine !== false),
+    [appBackend],
+  )
   useServerEventsEnabled(accessUnlocked)
   const { libraryBootstrapError, bootstrapLibrary } = useLibraryBootstrap({
     accessUnlocked,
@@ -1653,6 +1656,53 @@ function App() {
       setLoadedHistoryQueryKey: (value) => { loadedHistoryQueryKeyRef.current = value }, setLoadedMaterialQueryKey: (value) => { loadedMaterialQueryKeyRef.current = value } },
     setters: { setAllowRepeat, setAutoDeduplicate, setBulkInput, setData, setGenerationSourceScope, setGroupQuotas, setGroupRatios, setIncludeIndex, setNotice, setOutputFormat, setRandomStatsLoading, setRandomStatsRows, setResultDensity, setResultDisplayMode, setSelectedGroupId, setSelectedItemIds, setSelectedMixedGroupIds, setSelectedQuoteGroupId, setSmartViews },
   })
+  const deferredResources = data?.deferredResources
+  useEffect(() => {
+    if (!data?.status.ok || !isOnline || !deferredResources?.length) return
+    const requestId = dataLoadRequestRef.current
+    let cancelled = false
+    void appBackend.loadAppResources({
+      resources: deferredResources,
+      versions: {},
+      groupId: data.activeGroupId,
+      includeMaterialPage: false,
+      historyQuery: historyQueryPayload,
+    }).then((response) => {
+      if (cancelled || requestId !== dataLoadRequestRef.current) return
+      const { history, memory, quotes, tags } = response.resources
+      setData((current) => {
+        if (!current || requestId !== dataLoadRequestRef.current || !current.deferredResources?.length) return current
+        const next = {
+          ...current,
+          ...history,
+          ...memory,
+          ...quotes,
+          ...tags,
+          deferredResources: undefined,
+        }
+        if (browserMode) scheduleOfflineAppDataSnapshot(next)
+        return next
+      })
+      if (history) loadedHistoryQueryKeyRef.current = historyQueryKey(historyQueryPayload)
+      if (quotes) {
+        setSelectedQuoteGroupId((current) => current && quotes.quoteGroups.some((group) => group.id === current)
+          ? current
+          : quotes.quoteGroups[0]?.id ?? null)
+      }
+    }).catch((error) => {
+      if (!cancelled && requestId === dataLoadRequestRef.current) setNotice(errorMessage(error))
+    })
+    return () => { cancelled = true }
+  }, [
+    appBackend,
+    browserMode,
+    data?.activeGroupId,
+    data?.status.ok,
+    deferredResources,
+    historyQueryPayload,
+    isOnline,
+    setSelectedQuoteGroupId,
+  ])
   const selectedHistory = useMemo(() => {
     if (data?.historyPage) return data.history
     const date = historyDateFilter.trim()
@@ -2391,6 +2441,7 @@ function App() {
                 limit: page.limit,
                 offset: page.offset,
                 hasMore: page.hasMore,
+                nextCursor: page.nextCursor,
               },
             }
           })
@@ -2433,6 +2484,7 @@ function App() {
                 limit: history.limit,
                 offset: history.offset,
                 hasMore: history.hasMore,
+                nextCursor: history.nextCursor,
               },
             }
           })
@@ -2452,11 +2504,18 @@ function App() {
   async function loadMoreMaterials() {
     if (!data?.materialPage || !data.materialPage.hasMore || selectedGroupId === null) return
     const nextOffset = currentItems.length
+    const requestedQueryKey = materialQueryKey(materialQueryPayload)
     setMaterialPageLoading(true)
     try {
-      const page = await materialBackend.loadMaterialPage({ ...materialQueryPayload, offset: nextOffset })
+      const page = await materialBackend.loadMaterialPage({
+        ...materialQueryPayload,
+        offset: nextOffset,
+        ...(data.materialPage.nextCursor ? { cursor: data.materialPage.nextCursor } : {}),
+      })
       setData((current) => {
-        if (!current || current.activeGroupId !== selectedGroupId) return current
+        if (!current || current.activeGroupId !== selectedGroupId || loadedMaterialQueryKeyRef.current !== requestedQueryKey) {
+          return current
+        }
         const existing = current.items.filter((item) => item.groupId === selectedGroupId)
         const seen = new Set(existing.map((item) => item.id))
         const merged = [...existing, ...page.items.filter((item) => !seen.has(item.id))]
@@ -2471,6 +2530,7 @@ function App() {
             limit: page.limit,
             offset: page.offset,
             hasMore: page.hasMore,
+            nextCursor: page.nextCursor,
           },
         }
       })
@@ -2483,11 +2543,16 @@ function App() {
   async function loadMoreHistory() {
     if (!data?.historyPage || !data.historyPage.hasMore) return
     const nextOffset = data.history.length
+    const requestedQueryKey = historyQueryKey(historyQueryPayload)
     setHistoryPageLoading(true)
     try {
-      const page = await historyBackend.loadHistoryPage({ ...historyQueryPayload, offset: nextOffset })
+      const page = await historyBackend.loadHistoryPage({
+        ...historyQueryPayload,
+        offset: nextOffset,
+        ...(data.historyPage.nextCursor ? { cursor: data.historyPage.nextCursor } : {}),
+      })
       setData((current) => {
-        if (!current) return current
+        if (!current || loadedHistoryQueryKeyRef.current !== requestedQueryKey) return current
         const seen = new Set(current.history.map((entry) => entry.id))
         return {
           ...current,
@@ -2497,6 +2562,7 @@ function App() {
             limit: page.limit,
             offset: page.offset,
             hasMore: page.hasMore,
+            nextCursor: page.nextCursor,
           },
         }
       })
@@ -3007,11 +3073,17 @@ function App() {
     const exportedName = downloadTextFileFromBrowser(`蓍蔡反馈-${date}.json`, await feedback.exportPayload(password))
     setNotice(`已导出反馈：${exportedName}`)
   }
-  function clearFeedbackData() {
+  async function clearFeedbackData() {
     if (!window.confirm('确认清空本机反馈记录？生成历史、素材、记忆和系统设置不会受到影响。')) return
-    feedback.clear()
-    setActiveGenerationFeedbackLoopId(null)
-    performSensoryFeedback('success')
+    try {
+      await feedback.clear()
+      setActiveGenerationFeedbackLoopId(null)
+      setNotice('反馈记录已清空')
+      performSensoryFeedback('success')
+    } catch (error) {
+      setNotice(`反馈记录清空失败：${errorMessage(error)}`)
+      performSensoryFeedback('warning')
+    }
   }
   async function recordDisplayObservation(eventType: 'copy' | 'feedback' | 'expand' | 'low_quality', display: DisplayItem) {
     const payload = {
@@ -3949,52 +4021,6 @@ function App() {
       // 导入任务记录失败不能阻断素材保存。
     }
   }
-  async function stageImportDraftAssets(
-    session: ImportTaskSession,
-    draft: ComplexSaveDraft,
-    clientItemId: string,
-    progress: {
-      batchIndex: number
-      batchTotal: number
-      processedItems: number
-      uploadedImages: number
-      totalSteps: number
-    },
-  ) {
-    let uploadedImages = progress.uploadedImages
-    let cursor = 0
-    const workers = Array.from({ length: Math.min(IMPORT_ASSET_STAGE_CONCURRENCY, draft.images.length) }, async () => {
-      while (cursor < draft.images.length) {
-        const assetIndex = cursor
-        cursor += 1
-        if (saveCancelRequestedRef.current) return
-        const file = draft.images[assetIndex]
-        const image = await optimizedImageUpload(file)
-        if (saveCancelRequestedRef.current) return
-        await importBackend.stageImportItemAsset({
-          sessionId: session.id,
-          clientItemId,
-          assetIndex,
-          fileName: image.fileName,
-          mimeType: image.mimeType,
-          dataBase64: image.dataBase64,
-          thumbnailMimeType: image.thumbnailMimeType,
-          thumbnailDataBase64: image.thumbnailDataBase64,
-        })
-        uploadedImages += 1
-        setUploadProgress({
-          done: Math.min(progress.totalSteps, progress.processedItems + uploadedImages),
-          total: progress.totalSteps,
-          label: file.name,
-          phase: `正在暂存第 ${progress.batchIndex + 1}/${progress.batchTotal} 批`,
-          cancelable: true,
-        })
-        await yieldToMainThread()
-      }
-    })
-    await Promise.all(workers)
-    return uploadedImages
-  }
   async function saveComplexDraftEntries(
     drafts: ComplexSaveDraft[],
     activeGroupId: number,
@@ -4050,18 +4076,15 @@ function App() {
               break
             }
             if (importTask) {
-              uploadedImages = await stageImportDraftAssets(
-                importTask.session,
-                draft,
-                batchClientIds[draftIndex],
-                {
-                  batchIndex,
-                  batchTotal: batches.length,
-                  processedItems,
-                  uploadedImages,
-                  totalSteps,
-                },
-              )
+              uploadedImages = await stageImportDraftAssets({
+                sessionId: importTask.session.id,
+                clientItemId: batchClientIds[draftIndex],
+                concurrency: IMPORT_ASSET_STAGE_CONCURRENCY, files: draft.images,
+                isCancelled: () => saveCancelRequestedRef.current,
+                onProgress: setUploadProgress,
+                progress: { batchIndex, batchTotal: batches.length, processedItems, uploadedImages, totalSteps },
+                stageAsset: importBackend.stageImportItemAssetBinary,
+              })
             }
             if (saveCancelRequestedRef.current) {
               cancelled = true
@@ -7913,7 +7936,7 @@ function App() {
           <AppleWidgetPreviewDialog open={widgetPreviewOpen} onClose={() => setWidgetPreviewOpen(false)} />
         ) : null}
         {feedbackCenterOpen ? (
-          <FeedbackCenter events={feedback.events} insights={feedback.insights} onAction={followFeedbackAction} onAssess={assessFeedbackLoop} onBeginTraining={feedback.beginFeedbackTraining} onCheckIn={recordFeedbackCheckIn} onClear={clearFeedbackData} onClose={() => setFeedbackCenterOpen(false)} onDeleteTraining={feedback.deleteFeedbackTraining} onEnableTrainingReminders={feedback.enableFeedbackTrainingReminders} onExport={(password) => void exportFeedbackData(password)} onImport={feedback.importPayload} onOpenHistory={openFeedbackHistory} onRateTrainingExperience={feedback.rateFeedbackTrainingExperience} onRecordTrainingAdjustment={feedback.recordFeedbackTrainingAdjustment} onRecordTrainingCalibration={feedback.recordFeedbackTrainingCalibration} onRecordTrainingOutcome={feedback.recordFeedbackTrainingOutcome} onReflect={reflectFeedbackLoop} onReviseTraining={feedback.reviseFeedbackTraining} onSetTrainingStrategy={feedback.setFeedbackTrainingStrategy} onSettingsChange={(patch) => feedback.updateSettings(patch)} onVerifyTraining={feedback.verifyFeedbackTraining} pending={feedback.pending} settings={feedback.settings} summary={feedback.summary}
+          <FeedbackCenter events={feedback.events} insights={feedback.insights} onAction={followFeedbackAction} onAssess={assessFeedbackLoop} onBeginTraining={feedback.beginFeedbackTraining} onCheckIn={recordFeedbackCheckIn} onClear={() => { void clearFeedbackData() }} onClose={() => setFeedbackCenterOpen(false)} onDeleteTraining={feedback.deleteFeedbackTraining} onEnableTrainingReminders={feedback.enableFeedbackTrainingReminders} onExport={(password) => void exportFeedbackData(password)} onImport={feedback.importPayload} onOpenHistory={openFeedbackHistory} onRateTrainingExperience={feedback.rateFeedbackTrainingExperience} onRecordTrainingAdjustment={feedback.recordFeedbackTrainingAdjustment} onRecordTrainingCalibration={feedback.recordFeedbackTrainingCalibration} onRecordTrainingOutcome={feedback.recordFeedbackTrainingOutcome} onReflect={reflectFeedbackLoop} onReviseTraining={feedback.reviseFeedbackTraining} onSetTrainingStrategy={feedback.setFeedbackTrainingStrategy} onSettingsChange={(patch) => feedback.updateSettings(patch)} onVerifyTraining={feedback.verifyFeedbackTraining} pending={feedback.pending} settings={feedback.settings} summary={feedback.summary}
           />
         ) : null}
 

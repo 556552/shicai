@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { callBackend, type BackendRequestOptions } from '../backend'
+import { callBackend, stageImportItemAssetBinary, type BackendRequestOptions, type BinaryImportAssetRequest } from '../backend'
 import type { ExtendedOutputFormat } from '../random'
 import type { RandomCandidate, RandomPreviousState, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
 import type { MaterialGroupDisplayConfig } from '../displayEngine'
@@ -310,8 +310,8 @@ export function useAppBackend() {
   return useMemo(() => ({
     initializeDatabase: (config: DbConfig) =>
       callBackend<AppData>('initialize_database', { config }),
-    loadAppData: (groupId: number | null) =>
-      callBackend<AppData>('load_app_data', { groupId }),
+    loadAppData: (groupId: number | null, deferResources = false) =>
+      callBackend<AppData>('load_app_data', { groupId, ...(deferResources ? { deferResources: true } : {}) }),
     loadAppResources: (request: AppDataResourceRequest) =>
       callBackend<AppDataResourceResponse>('load_app_resources', request),
     globalSearch: (query: string, limit = 8) =>
@@ -457,6 +457,8 @@ export function useImportBackend() {
       callBackend<MutationResult>('rollback_import_session', { sessionId }),
     stageImportItemAsset: (payload: ImportAssetStagePayload) =>
       callBackend('stage_import_item_asset', payload),
+    stageImportItemAssetBinary: (payload: BinaryImportAssetRequest) =>
+      stageImportItemAssetBinary(payload),
     updateImportSession: (sessionId: number, payload: ImportSessionUpdatePayload) =>
       callBackend<ImportTaskSession>('update_import_session', { sessionId, ...payload }),
     updateImportSessionPriority: (sessionId: number, priority: number) =>

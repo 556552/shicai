@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rename, rm, stat, statfs, unlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, readdir, rename, rm, stat, statfs, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { errorMessage } from '../utils/errors.mjs'
 import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
@@ -528,6 +528,25 @@ async function writeImportStagingFile(targetPath, content) {
   }
 }
 
+async function writeImportStagingFileFromPath(targetPath, sourcePath, expectedSize) {
+  await mkdir(path.dirname(targetPath), { recursive: true })
+  try {
+    const existing = await stat(targetPath)
+    if (existing.isFile() && existing.size === expectedSize) return
+    throw new Error('导入暂存文件内容冲突，请清理该任务后重试')
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+  }
+  const temporaryPath = `${targetPath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`
+  try {
+    await copyFile(sourcePath, temporaryPath)
+    await rename(temporaryPath, targetPath)
+  } catch (error) {
+    await rm(temporaryPath, { force: true }).catch(() => undefined)
+    throw error
+  }
+}
+
 export {
   cleanupExpiredImportStaging,
   importItemFromRow,
@@ -550,5 +569,6 @@ export {
   restoreMissingImportMaterialAssets,
   stagedAssetToMaterialImage,
   writeImportStagingFile,
+  writeImportStagingFileFromPath,
   writeImportAudit,
 }

@@ -3,9 +3,16 @@ import { errorMessage } from '../utils/errors.mjs'
 import {
   DB_ACQUIRE_TIMEOUT_MS,
   DB_CONNECT_TIMEOUT_MS,
+  DB_DEPLOYMENT_INSTANCE_COUNT,
+  DB_POOL_EFFECTIVE_CONNECTION_LIMIT,
+  DB_POOL_IDLE_TIMEOUT_MS,
+  DB_POOL_MAX_IDLE,
   DB_POOL_CONNECTION_LIMIT,
   DB_POOL_QUEUE_LIMIT,
+  DB_POOL_RESERVED_CONNECTIONS,
   DB_QUERY_TIMEOUT_MS,
+  DB_SERVER_MAX_CONNECTIONS,
+  SQLITE_READ_POOL_CONNECTION_LIMIT,
   readDbConfig,
   validateDbConfig,
 } from './config.mjs'
@@ -79,15 +86,24 @@ export async function createMysqlConnection(config, includeDatabase = true) {
 }
 
 export function createMysqlPool(config) {
+  if (DB_POOL_EFFECTIVE_CONNECTION_LIMIT < DB_POOL_CONNECTION_LIMIT) {
+    console.warn(
+      `[database-pool] MySQL 连接池按部署预算从 ${DB_POOL_CONNECTION_LIMIT} 调整为 ${DB_POOL_EFFECTIVE_CONNECTION_LIMIT}`
+      + `（实例 ${DB_DEPLOYMENT_INSTANCE_COUNT}，服务端 ${DB_SERVER_MAX_CONNECTIONS}，预留 ${DB_POOL_RESERVED_CONNECTIONS}）`,
+    )
+  }
   const pool = mysql.createPool({
     ...mysqlConnectionOptions(config),
     waitForConnections: true,
-    connectionLimit: DB_POOL_CONNECTION_LIMIT,
+    connectionLimit: DB_POOL_EFFECTIVE_CONNECTION_LIMIT,
+    maxIdle: Math.min(DB_POOL_MAX_IDLE, DB_POOL_EFFECTIVE_CONNECTION_LIMIT),
+    idleTimeout: DB_POOL_IDLE_TIMEOUT_MS,
     queueLimit: DB_POOL_QUEUE_LIMIT,
     enableKeepAlive: true,
   })
   const originalGetConnection = pool.getConnection.bind(pool)
   pool.getConnection = () => acquireMysqlConnection(originalGetConnection)
+  pool.getReadConnection = pool.getConnection
   return pool
 }
 
@@ -101,7 +117,11 @@ export async function createDatabaseConnection(config, includeDatabase = true) {
 export function createDatabasePool(config) {
   validateDbConfig(config)
   return config.driver === 'sqlite'
-    ? createSqlitePool(config, { acquireTimeoutMs: DB_ACQUIRE_TIMEOUT_MS, queueLimit: DB_POOL_QUEUE_LIMIT })
+    ? createSqlitePool(config, {
+        acquireTimeoutMs: DB_ACQUIRE_TIMEOUT_MS,
+        queueLimit: DB_POOL_QUEUE_LIMIT,
+        readConnectionLimit: SQLITE_READ_POOL_CONNECTION_LIMIT,
+      })
     : createMysqlPool(config)
 }
 

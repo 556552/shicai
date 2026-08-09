@@ -83,13 +83,11 @@ export default function AccessGate({ desktop }: { desktop: boolean }) {
       .then((status) => {
         if (!cancelled) setState(!status.required || status.authenticated ? 'unlocked' : 'locked')
       })
-      .catch(async () => {
-        // 中文注释：服务不可达时只允许已有离线快照的设备进入，避免把普通网络错误误判为已授权。
-        const { hasOfflineAppDataSnapshot } = await import('./modules/offlineDatabase')
-        const canOpenOffline = await hasOfflineAppDataSnapshot().catch(() => false)
+      .catch(() => {
         if (cancelled) return
-        setState(canOpenOffline ? 'unlocked' : 'locked')
-        if (!canOpenOffline) setError('暂时无法连接服务，且本机没有可用的离线快照')
+        // 中文注释：冷启动无法在线验证时必须保持锁定，不能把离线快照本身当成访问凭据。
+        setState('locked')
+        setError('暂时无法连接服务；请恢复网络并完成访问验证')
       })
       .finally(() => {
         if (!cancelled) setBusy(false)
@@ -113,7 +111,8 @@ export default function AccessGate({ desktop }: { desktop: boolean }) {
     setError('')
     try {
       const result = await accessRequest<{ token: string }>('verify_access', { password })
-      window.__RTS_ACCESS_TOKEN__ = result.token
+      const { saveAccessToken } = await import('./backend')
+      saveAccessToken(result.token)
       setState('unlocked')
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : '访问验证失败')

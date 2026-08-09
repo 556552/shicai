@@ -7,6 +7,7 @@ import {
   normalizeMaterialFieldSchema,
 } from '../../shared/customFields.mjs'
 import { customFieldIndexQuery, syncMaterialCustomFieldIndex } from './custom-field-index.mjs'
+import { decodePageCursor, encodePageCursor, pageCursorSeek } from './page-cursor.mjs'
 
 const DEFAULT_MATERIAL_PAGE_SIZE = 200
 const MAX_MATERIAL_PAGE_SIZE = 500
@@ -49,13 +50,14 @@ async function resolveActiveGroupId(conn, requestedGroupId, settings) {
   return rows[0]?.id ? Number(rows[0].id) : null
 }
 
-function pagedResult(items, total, limit, offset) {
+function pagedResult(items, total, limit, offset, page = {}) {
   return {
     items,
     total,
     limit,
     offset,
-    hasMore: offset + items.length < total,
+    hasMore: page.hasMore ?? offset + items.length < total,
+    ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
   }
 }
 
@@ -224,6 +226,7 @@ function normalizeMaterialQuery(payload = {}) {
       : 'updated_desc',
     limit: pageLimit(payload.limit, DEFAULT_MATERIAL_PAGE_SIZE, MAX_MATERIAL_PAGE_SIZE),
     offset: pageOffset(payload.offset),
+    cursor: `${payload.cursor ?? ''}`.trim(),
   }
 }
 
@@ -234,6 +237,23 @@ function materialOrderBy(sortMode) {
   if (sortMode === 'weight_asc') return `${prefix}i.weight ASC, i.updated_at DESC, i.id DESC`
   if (sortMode === 'type_asc') return `${prefix}i.item_type ASC, i.updated_at DESC, i.id DESC`
   return `${prefix}i.updated_at DESC, i.id DESC`
+}
+
+function materialCursorColumns(sortMode, row = {}) {
+  const columns = [
+    { expression: 'i.pinned', direction: 'desc', value: Number(row.pinned ?? 0) },
+    { expression: 'i.favorite', direction: 'desc', value: Number(row.favorite ?? 0) },
+  ]
+  if (sortMode === 'created_desc') columns.push({ expression: 'i.created_at', direction: 'desc', value: row.created_at })
+  else if (sortMode === 'weight_desc' || sortMode === 'weight_asc') {
+    columns.push({ expression: 'i.weight', direction: sortMode === 'weight_asc' ? 'asc' : 'desc', value: Number(row.weight ?? 0) })
+    columns.push({ expression: 'i.updated_at', direction: 'desc', value: row.updated_at })
+  } else if (sortMode === 'type_asc') {
+    columns.push({ expression: 'i.item_type', direction: 'asc', value: row.item_type })
+    columns.push({ expression: 'i.updated_at', direction: 'desc', value: row.updated_at })
+  } else columns.push({ expression: 'i.updated_at', direction: 'desc', value: row.updated_at })
+  columns.push({ expression: 'i.id', direction: 'desc', value: Number(row.id) })
+  return columns
 }
 
 function materialWhereClause(filters = {}, options = {}) {
@@ -354,6 +374,7 @@ async function loadMaterialPage(conn, filters = {}) {
     where.customFieldGroupBy,
   )
   if (hasCustomQuery) {
+    if (normalizedQuery.cursor) throw new Error('自定义字段排序暂不支持游标分页')
     const [groupRows] = await conn.execute(
       'SELECT field_schema_json FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
       [Number(filters.groupId)],
@@ -398,11 +419,20 @@ async function loadMaterialPage(conn, filters = {}) {
     }
     return pagedResult(items, matchedCount, limit, offset)
   }
-  const [countRows] = await conn.query(
-    `SELECT COUNT(*) AS count FROM material_items i ${where.sql}`,
-    where.params,
-  )
-  const total = Number(countRows[0]?.count ?? 0)
+  const cursorColumns = materialCursorColumns(where.sortMode)
+  const cursor = decodePageCursor(normalizedQuery.cursor, {
+    kind: 'materials',
+    sortMode: where.sortMode,
+    valueCount: cursorColumns.length,
+  })
+  const total = cursor
+    ? cursor.total
+    : Number((await conn.query(
+        `SELECT COUNT(*) AS count FROM material_items i ${where.sql}`,
+        where.params,
+      ))[0][0]?.count ?? 0)
+  const seek = cursor ? pageCursorSeek(cursorColumns, cursor.values) : { sql: '', params: [] }
+  const pageOffset = cursor?.offset ?? offset
   const [rows] = await conn.query(
     `
     SELECT
@@ -426,13 +456,25 @@ async function loadMaterialPage(conn, filters = {}) {
       DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM material_items i
-    ${where.sql}
+    ${where.sql} ${seek.sql}
     ORDER BY ${materialOrderBy(where.sortMode)}
-    LIMIT ${limit} OFFSET ${offset}
+    LIMIT ${limit + 1}${cursor ? '' : ` OFFSET ${offset}`}
     `,
-    where.params,
+    [...where.params, ...seek.params],
   )
-  return pagedResult(rows.map(mapMaterialItem), total, limit, offset)
+  const hasMore = rows.length > limit
+  const pageRows = rows.slice(0, limit)
+  const lastRow = pageRows.at(-1)
+  const nextCursor = hasMore && lastRow
+    ? encodePageCursor({
+        kind: 'materials',
+        sortMode: where.sortMode,
+        values: materialCursorColumns(where.sortMode, lastRow).map((column) => column.value),
+        offset: pageOffset + pageRows.length,
+        total,
+      })
+    : null
+  return pagedResult(pageRows.map(mapMaterialItem), total, limit, pageOffset, { hasMore, nextCursor })
 }
 
 async function loadMaterialItem(conn, id) {

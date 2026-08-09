@@ -4,6 +4,7 @@ import {
   normalizeClientRequestId,
 } from '../runtime/idempotency.mjs'
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
+import { decodePageCursor, encodePageCursor, pageCursorSeek } from '../runtime/page-cursor.mjs'
 
 const QUOTE_ORDER_BY = {
   created_desc: 'q.created_at DESC, q.id DESC',
@@ -11,6 +12,20 @@ const QUOTE_ORDER_BY = {
   updated_desc: 'q.updated_at DESC, q.id DESC',
   weight_asc: 'q.weight ASC, q.updated_at DESC, q.id DESC',
   weight_desc: 'q.weight DESC, q.updated_at DESC, q.id DESC',
+}
+
+function quoteCursorColumns(sortMode, row = {}) {
+  const columns = []
+  if (sortMode === 'created_desc') columns.push({ expression: 'q.created_at', direction: 'desc', value: row.created_at })
+  else if (sortMode === 'pinned_first') {
+    columns.push({ expression: 'q.pinned', direction: 'desc', value: Number(row.pinned ?? 0) })
+    columns.push({ expression: 'q.updated_at', direction: 'desc', value: row.updated_at })
+  } else if (sortMode === 'weight_desc' || sortMode === 'weight_asc') {
+    columns.push({ expression: 'q.weight', direction: sortMode === 'weight_asc' ? 'asc' : 'desc', value: Number(row.weight ?? 0) })
+    columns.push({ expression: 'q.updated_at', direction: 'desc', value: row.updated_at })
+  } else columns.push({ expression: 'q.updated_at', direction: 'desc', value: row.updated_at })
+  columns.push({ expression: 'q.id', direction: 'desc', value: Number(row.id) })
+  return columns
 }
 
 function quoteRow(row) {
@@ -72,9 +87,11 @@ export function createQuotesRepository(ctx) {
     syncItemTags,
     syncItemTagsBatch,
     withConfiguredConn,
+    withConfiguredReadConn,
     writeDataVersion,
     writeOperationJournal,
   } = ctx
+  const withReadConn = withConfiguredReadConn ?? withConfiguredConn
 
   const updatedQuoteTags = (snapshot, nextValue) => {
     const oldExtracted = new Set(extractTags(snapshot?.value ?? ''))
@@ -87,7 +104,7 @@ export function createQuotesRepository(ctx) {
   const quoteCommands = {
     async export_quote_group(payload) {
       const groupId = Number(payload.groupId)
-      return withConfiguredConn(async (conn) => {
+      return withReadConn(async (conn) => {
         if (!(await quoteGroupExists(conn, groupId))) throw new Error('语录库不存在')
         const [rows] = await conn.query(
           `SELECT q.value FROM quote_items q
@@ -125,24 +142,30 @@ export function createQuotesRepository(ctx) {
       const where = `WHERE ${conditions.join(' AND ')}`
       const limit = Number(payload.limit)
       const offset = Number(payload.offset)
-      return withConfiguredConn(async (conn) => {
+      return withReadConn(async (conn) => {
         if (!(await quoteGroupExists(conn, groupId))) throw new Error('语录库不存在')
-        const [countRows] = await conn.query(
-          `SELECT COUNT(*) AS count FROM quote_items q INNER JOIN quote_groups g ON g.id = q.group_id ${where}`,
-          params,
-        )
-        const total = Number(countRows[0]?.count ?? 0)
+        const sortMode = payload.sortMode in QUOTE_ORDER_BY ? payload.sortMode : 'updated_desc'
+        const cursorColumns = quoteCursorColumns(sortMode)
+        const cursor = decodePageCursor(payload.cursor, { kind: 'quotes', sortMode, valueCount: cursorColumns.length })
+        const total = cursor
+          ? cursor.total
+          : Number((await conn.query(
+              `SELECT COUNT(*) AS count FROM quote_items q INNER JOIN quote_groups g ON g.id = q.group_id ${where}`,
+              params,
+            ))[0][0]?.count ?? 0)
+        const seek = cursor ? pageCursorSeek(cursorColumns, cursor.values) : { sql: '', params: [] }
+        const currentOffset = cursor?.offset ?? offset
         const [rows] = await conn.query(
           `SELECT ${quoteSelect}
            FROM quote_items q
            INNER JOIN quote_groups g ON g.id = q.group_id
-           ${where}
-           ORDER BY ${QUOTE_ORDER_BY[payload.sortMode] ?? QUOTE_ORDER_BY.updated_desc}
-           LIMIT ${limit} OFFSET ${offset}`,
-          params,
+           ${where} ${seek.sql}
+           ORDER BY ${QUOTE_ORDER_BY[sortMode]}
+           LIMIT ${limit + 1}${cursor ? '' : ` OFFSET ${offset}`}`,
+          [...params, ...seek.params],
         )
         let summary = { groupTotal: 0, enabledCount: 0, totalWeight: 0, pinnedCount: 0, tags: [] }
-        if (offset === 0) {
+        if (currentOffset === 0) {
           const [summaryRows] = await conn.query(
             `SELECT COUNT(*) AS group_total,
                     COALESCE(SUM(CASE WHEN q.enabled = 1 THEN 1 ELSE 0 END), 0) AS enabled_count,
@@ -167,12 +190,25 @@ export function createQuotesRepository(ctx) {
             tags: tagRows.map((row) => `${row.name}`),
           }
         }
+        const hasMore = rows.length > limit
+        const pageRows = rows.slice(0, limit)
+        const lastRow = pageRows.at(-1)
+        const nextCursor = hasMore && lastRow
+          ? encodePageCursor({
+              kind: 'quotes',
+              sortMode,
+              values: quoteCursorColumns(sortMode, lastRow).map((column) => column.value),
+              offset: currentOffset + pageRows.length,
+              total,
+            })
+          : null
         return {
-          items: rows.map(quoteRow),
+          items: pageRows.map(quoteRow),
           total,
           limit,
-          offset,
-          hasMore: offset + rows.length < total,
+          offset: currentOffset,
+          hasMore,
+          ...(nextCursor ? { nextCursor } : {}),
           ...summary,
         }
       })

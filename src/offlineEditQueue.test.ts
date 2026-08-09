@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import serviceWorkerSource from '../public/sw.js?raw'
+import accessGateSource from './AccessGate.tsx?raw'
 import {
   OfflineEditQueueCapacityError,
   isOfflineConflictError,
@@ -12,6 +13,7 @@ import {
   compactOfflineQueueRecord,
   isOfflineSnapshotCommand,
   offlineSnapshotKey,
+  resetOfflineSnapshotScope,
 } from './modules/offlineDatabase'
 
 function queueEntry(
@@ -121,8 +123,12 @@ describe('offline snapshots', () => {
     expect(isOfflineSnapshotCommand('load_history_page')).toBe(true)
     expect(isOfflineSnapshotCommand('load_config_templates')).toBe(true)
     expect(isOfflineSnapshotCommand('generate_random_selection')).toBe(false)
-    expect(offlineSnapshotKey('load_app_data', { groupId: 2 }))
-      .toBe('load_app_data:{"groupId":2}')
+    const key = offlineSnapshotKey('load_app_data', { groupId: 2 })
+    expect(key).toMatch(/^[^:]+:load_app_data:\{"groupId":2\}$/)
+    expect(offlineSnapshotKey('load_app_data', { groupId: 2 })).toBe(key)
+    expect(resetOfflineSnapshotScope()).not.toBe(key.split(':')[0])
+    expect(offlineSnapshotKey('load_app_data', { groupId: 2 }, 'request-scope'))
+      .toBe('request-scope:load_app_data:{"groupId":2}')
   })
 
   it('lets the Service Worker handle whitelisted API reads through IndexedDB', () => {
@@ -130,5 +136,13 @@ describe('offline snapshots', () => {
     expect(serviceWorkerSource).toContain("request.method === 'POST' && API_SNAPSHOT_COMMANDS.has(command)")
     expect(serviceWorkerSource).toContain('networkFirstApiSnapshot(request, command)')
     expect(serviceWorkerSource).toContain("'load_config_templates'")
+    expect(serviceWorkerSource).toContain("request.headers.get('x-offline-scope')")
+    expect(serviceWorkerSource).toContain('db.close()')
+    expect(serviceWorkerSource).not.toContain('response.status < 500')
+  })
+
+  it('keeps a cold start locked when access status cannot be verified', () => {
+    expect(accessGateSource).toContain("setState('locked')")
+    expect(accessGateSource).not.toContain('hasOfflineAppDataSnapshot')
   })
 })

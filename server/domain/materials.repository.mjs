@@ -78,9 +78,11 @@ export function createMaterialsRepository(ctx) {
     uniquePositiveIds,
     withAssetSourceMeta,
     withConfiguredConn,
+    withConfiguredReadConn,
     writeDataVersion,
     writeOperationJournal,
   } = ctx
+  const withReadConn = withConfiguredReadConn ?? withConfiguredConn
 
   const copyNameCandidate = (baseName, index) => {
     const suffix = index <= 1 ? ' 副本' : ` 副本 ${index}`
@@ -1613,7 +1615,13 @@ export function createMaterialsRepository(ctx) {
     },
 
     async load_material_page(payload) {
-      return withConfiguredConn((conn) => loadMaterialPage(conn, payload))
+      const needsIndexSync = Boolean(
+        payload.searchTerm ||
+        payload.customFieldFilters?.length ||
+        payload.customFieldSort?.fieldId ||
+        payload.customFieldGroupBy,
+      )
+      return (needsIndexSync ? withConfiguredConn : withReadConn)((conn) => loadMaterialPage(conn, payload))
     },
   }
 

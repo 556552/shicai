@@ -40,6 +40,22 @@ function databaseDateTime(value) {
   return new Date(value).toISOString().slice(0, 23).replace('T', ' ')
 }
 
+function feedbackRetentionCutoff(clearedAt, retentionDays, now = Date.now()) {
+  const retentionCutoff = Number(retentionDays) > 0
+    ? now - Number(retentionDays) * 24 * 60 * 60 * 1_000
+    : Number.NEGATIVE_INFINITY
+  return Math.max(Number.isFinite(clearedAt) ? clearedAt : Number.NEGATIVE_INFINITY, retentionCutoff)
+}
+
+async function lockFeedbackPreferences(conn) {
+  // 中文注释：事件追加、清空与保留策略共用哨兵锁，离线写入不能穿透已提交的清空操作。
+  await conn.query('INSERT INTO feedback_preferences (id, retention_days) VALUES (1, 0) ON DUPLICATE KEY UPDATE id = VALUES(id)')
+  const [rows] = await conn.query(
+    'SELECT retention_days, events_cleared_at FROM feedback_preferences WHERE id = 1 FOR UPDATE',
+  )
+  return rows[0] ?? {}
+}
+
 function feedbackEventFromRow(row) {
   return {
     context: `${row.context ?? 'system'}`,
@@ -137,14 +153,17 @@ async function loadFeedbackState(conn, options = {}) {
          LIMIT 20000`,
       )
   const orderedRows = incremental ? eventRows : eventRows.reverse()
+  const settings = feedbackSettingsFromRow(preferenceRows[0])
+  const cutoff = feedbackRetentionCutoff(Number.NaN, settings.retentionDays)
   const pageCursor = Number(orderedRows.at(-1)?.id ?? currentCursor)
   return {
     clearedAt: feedbackDateTime(preferenceRows[0]?.events_cleared_at),
     cursor: incremental && pageCursor < currentCursor ? pageCursor : currentCursor,
-    events: orderedRows.map(feedbackEventFromRow),
+    events: orderedRows.map(feedbackEventFromRow)
+      .filter((event) => Date.parse(event.createdAt) > cutoff),
     hasMore: incremental && pageCursor < currentCursor,
     reset,
-    settings: feedbackSettingsFromRow(preferenceRows[0]),
+    settings,
     settingsConfigured: Boolean(preferenceRows[0]),
     version: 1,
   }
@@ -193,11 +212,14 @@ async function applyFeedbackArchive(conn, archive, mode) {
     await conn.query('UPDATE feedback_preferences SET events_cleared_at = NULL WHERE id = 1')
   }
   if (archive.settings) await persistFeedbackSettings(conn, archive.settings)
-  const [rows] = await conn.query('SELECT events_cleared_at FROM feedback_preferences WHERE id = 1 LIMIT 1')
+  const [rows] = await conn.query('SELECT retention_days, events_cleared_at FROM feedback_preferences WHERE id = 1 LIMIT 1')
   const clearedAt = mode === 'replace'
     ? Number.NaN
     : Date.parse(feedbackDateTime(rows[0]?.events_cleared_at) ?? '')
-  return appendFeedbackEvents(conn, archive.events, clearedAt)
+  return appendFeedbackEvents(conn, archive.events, {
+    clearedAt,
+    retentionDays: Number(rows[0]?.retention_days ?? 0),
+  })
 }
 
 function feedbackTrainingRecords(events) {
@@ -229,6 +251,24 @@ function feedbackTrainingRecords(events) {
       verification: stage('verification'),
     }]
   }))
+}
+
+async function hydrateMissingWatchLoops(conn, state, actions) {
+  const visibleLoops = new Set(state.events.map((event) => event.loopId).filter(Boolean))
+  const missingLoops = [...new Set(actions.map((action) => action.loopId)
+    .filter((loopId) => loopId && !visibleLoops.has(loopId)))]
+  if (!missingLoops.length) return
+  const [rows] = await conn.query(
+    `SELECT id, event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at
+     FROM feedback_events WHERE loop_uid IN (${missingLoops.map(() => '?').join(',')})
+     ORDER BY id ASC LIMIT 20000`,
+    missingLoops,
+  )
+  const knownIds = new Set(state.events.map((event) => event.id))
+  for (const row of rows) {
+    const event = feedbackEventFromRow(row)
+    if (!knownIds.has(event.id)) state.events.push(event)
+  }
 }
 
 function watchProjection(state, now = new Date()) {
@@ -337,9 +377,10 @@ function watchEvent(action, state) {
   } }
 }
 
-async function appendFeedbackEvents(conn, events, clearedAt) {
+async function appendFeedbackEvents(conn, events, policy = {}) {
+  const cutoff = feedbackRetentionCutoff(policy.clearedAt, policy.retentionDays)
   const eligibleEvents = events.filter((event) =>
-    !Number.isFinite(clearedAt) || Date.parse(event.createdAt) > clearedAt)
+    event.meta?.deleted === true || Date.parse(event.createdAt) > cutoff)
   if (!eligibleEvents.length) return 0
   const [existingRows] = await conn.query(
     `SELECT event_uid FROM feedback_events
@@ -402,6 +443,9 @@ async function appendFeedbackEvents(conn, events, clearedAt) {
 
 export function createFeedbackRepository(ctx) {
   const { withConfiguredConn } = ctx
+  const updateAutomationTask = 'updateAutomationTask' in ctx
+    ? ctx.updateAutomationTask
+    : async () => undefined
   const requestAccessToken = ctx.requestAccessToken ?? (() => '')
   const signedFeedbackWatchSession = ctx.signedFeedbackWatchSession ?? (() => null)
   const issueFeedbackWatchAccessToken = ctx.issueFeedbackWatchAccessToken ?? ((deviceId, ttlMs) => {
@@ -429,11 +473,11 @@ export function createFeedbackRepository(ctx) {
         if (!payload.events.length) return { savedCount: 0 }
         await conn.beginTransaction()
         try {
-          const [preferenceRows] = await conn.query(
-            'SELECT events_cleared_at FROM feedback_preferences WHERE id = 1 LIMIT 1',
-          )
-          const clearedAt = Date.parse(feedbackDateTime(preferenceRows[0]?.events_cleared_at) ?? '')
-          const savedCount = await appendFeedbackEvents(conn, payload.events, clearedAt)
+          const preferences = await lockFeedbackPreferences(conn)
+          const savedCount = await appendFeedbackEvents(conn, payload.events, {
+            clearedAt: Date.parse(feedbackDateTime(preferences.events_cleared_at) ?? ''),
+            retentionDays: Number(preferences.retention_days ?? 0),
+          })
           await conn.commit()
           return { savedCount }
         } catch (error) {
@@ -537,8 +581,7 @@ export function createFeedbackRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
-          await conn.query('INSERT INTO feedback_preferences (id, retention_days) VALUES (1, 0) ON DUPLICATE KEY UPDATE id = VALUES(id)')
-          await conn.query('SELECT id FROM feedback_preferences WHERE id = 1 FOR UPDATE')
+          await lockFeedbackPreferences(conn)
           let archives = [payload.archive]
           if (payload.transferId) {
             await conn.execute(
@@ -594,15 +637,31 @@ export function createFeedbackRepository(ctx) {
     },
 
     async save_feedback_settings(payload) {
-      return withConfiguredConn(async (conn) => {
-        const settings = await persistFeedbackSettings(conn, payload.settings)
-        if (settings.retentionDays > 0) {
-          const cutoff = new Date(Date.now() - settings.retentionDays * 24 * 60 * 60 * 1_000)
-            .toISOString().slice(0, 19).replace('T', ' ')
-          await conn.execute('DELETE FROM feedback_events WHERE created_at < ?', [cutoff])
+      const result = await withConfiguredConn(async (conn) => {
+        await conn.beginTransaction()
+        try {
+          await lockFeedbackPreferences(conn)
+          const settings = await persistFeedbackSettings(conn, payload.settings)
+          if (settings.retentionDays > 0) {
+            const cutoff = new Date(Date.now() - settings.retentionDays * 24 * 60 * 60 * 1_000)
+              .toISOString().slice(0, 19).replace('T', ' ')
+            // 中文注释：删除墓碑不受展示保留期影响，防止长期离线设备重新创建已删除训练。
+            await conn.execute(
+              "DELETE FROM feedback_events WHERE created_at < ? AND value <> 'training-deleted'",
+              [cutoff],
+            )
+          }
+          await conn.commit()
+          return { settings }
+        } catch (error) {
+          await conn.rollback()
+          throw error
         }
-        return { settings }
       })
+      await updateAutomationTask('feedback_reminder', {
+        enabled: result.settings.enabled && result.settings.trainingReminders,
+      })
+      return result
     },
 
     async sync_feedback_watch_actions(payload, req) {
@@ -655,9 +714,9 @@ export function createFeedbackRepository(ctx) {
         try {
           // 中文注释：同一批动作在一份状态快照上按时间顺序归并，避免逐条加载造成乱序和多次往返。
           // 首次使用时先建立哨兵行，否则 MySQL 的等值 FOR UPDATE 查询不会锁住一条不存在的记录。
-          await conn.query('INSERT INTO feedback_preferences (id, retention_days) VALUES (1, 0) ON DUPLICATE KEY UPDATE id = VALUES(id)')
-          await conn.query('SELECT id FROM feedback_preferences WHERE id = 1 FOR UPDATE')
+          await lockFeedbackPreferences(conn)
           const state = await loadFeedbackState(conn)
+          await hydrateMissingWatchLoops(conn, state, payload.actions)
           const clearedAt = Date.parse(state.clearedAt ?? '')
           const acknowledgedActionIds = []
           const terminalErrors = []
@@ -681,7 +740,10 @@ export function createFeedbackRepository(ctx) {
             acknowledgedActionIds.push(action.id)
           }
           const events = state.events.filter((event) => acknowledgedActionIds.includes(event.id))
-          await appendFeedbackEvents(conn, events, clearedAt)
+          await appendFeedbackEvents(conn, events, {
+            clearedAt,
+            retentionDays: state.settings.retentionDays,
+          })
           const updated = await loadFeedbackState(conn)
           await conn.commit()
           return {

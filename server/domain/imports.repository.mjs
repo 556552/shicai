@@ -1,4 +1,5 @@
 import { normalizeClientRequestId } from '../runtime/idempotency.mjs'
+import { BINARY_IMPORT_FILES } from '../runtime/import-binary.mjs'
 
 export function createImportsRepository(ctx) {
   const {
@@ -18,6 +19,7 @@ export function createImportsRepository(ctx) {
     importStorageStatus,
     importTextPreview,
     insertMaterialAssetsFromImageIterable,
+    inspectImageFile,
     jsonText,
     loadImportAssets,
     loadImportSession,
@@ -44,6 +46,7 @@ export function createImportsRepository(ctx) {
     stat,
     stagedAssetToMaterialImage,
     writeImportStagingFile,
+    writeImportStagingFileFromPath,
     syncItemTagsBatch,
     withConfiguredConn,
     writeImportAudit,
@@ -318,14 +321,33 @@ export function createImportsRepository(ctx) {
       const clientItemId = `${payload.clientItemId ?? ''}`.trim().slice(0, 120)
       const assetIndex = numberOrZero(payload.assetIndex)
       if (!sessionId || !clientItemId) throw new Error('导入明细不存在')
-      const image = decodeImageUpload({
-        fileName: payload.fileName,
-        mimeType: payload.mimeType,
-        dataBase64: payload.dataBase64,
-        thumbnailMimeType: payload.thumbnailMimeType,
-        thumbnailDataBase64: payload.thumbnailDataBase64,
-      })
-      const capacity = await importStorageStatus(image.buffer.length + (image.thumbnail?.buffer.length ?? 0), { skipUsageScan: true })
+      const binaryFiles = payload[BINARY_IMPORT_FILES]
+      let image
+      if (binaryFiles?.filePath) {
+        image = await inspectImageFile(binaryFiles.filePath, {
+          fileName: payload.fileName,
+          mimeType: payload.mimeType,
+        })
+        if (binaryFiles.thumbnailFilePath && payload.thumbnailMimeType) {
+          const thumbnail = await inspectImageFile(binaryFiles.thumbnailFilePath, {
+            fileName: `${payload.fileName} 缩略图`,
+            mimeType: payload.thumbnailMimeType,
+            maxBytes: 1024 * 1024,
+          })
+          if (thumbnail.fileSize < image.fileSize) image.thumbnail = thumbnail
+        }
+      } else {
+        image = decodeImageUpload({
+          fileName: payload.fileName,
+          mimeType: payload.mimeType,
+          dataBase64: payload.dataBase64,
+          thumbnailMimeType: payload.thumbnailMimeType,
+          thumbnailDataBase64: payload.thumbnailDataBase64,
+        })
+      }
+      const imageSize = image.fileSize ?? image.buffer.length
+      const thumbnailSize = image.thumbnail?.fileSize ?? image.thumbnail?.buffer?.length ?? 0
+      const capacity = await importStorageStatus(imageSize + thumbnailSize, { skipUsageScan: true })
       if (!capacity.ok) throw new Error(capacity.warning)
       return withConfiguredConn(async (conn) => {
         const session = await loadImportSession(conn, sessionId)
@@ -354,9 +376,12 @@ export function createImportsRepository(ctx) {
         const writtenPaths = [relativePath, thumbnailRelativePath].filter((filePath) => filePath && !oldPaths.has(filePath))
         let committed = false
         try {
-          await writeImportStagingFile(absolutePath, image.buffer)
+          if (image.sourcePath) await writeImportStagingFileFromPath(absolutePath, image.sourcePath, imageSize)
+          else await writeImportStagingFile(absolutePath, image.buffer)
           if (image.thumbnail && thumbnailRelativePath) {
-            await writeImportStagingFile(resolveImportStagingPath(thumbnailRelativePath), image.thumbnail.buffer)
+            const targetPath = resolveImportStagingPath(thumbnailRelativePath)
+            if (image.thumbnail.sourcePath) await writeImportStagingFileFromPath(targetPath, image.thumbnail.sourcePath, thumbnailSize)
+            else await writeImportStagingFile(targetPath, image.thumbnail.buffer)
           }
           await conn.beginTransaction()
           const [lockedSessionRows] = await conn.execute(
@@ -391,12 +416,12 @@ export function createImportsRepository(ctx) {
               assetIndex,
               image.fileName,
               image.mimeType,
-              image.buffer.length,
+              imageSize,
               image.hash,
               relativePath,
               thumbnailRelativePath,
               image.thumbnail?.mimeType ?? null,
-              image.thumbnail?.buffer.length ?? 0,
+              thumbnailSize,
               numberOrZero(payload.imageWidth) || null,
               numberOrZero(payload.imageHeight) || null,
             ],
@@ -407,10 +432,10 @@ export function createImportsRepository(ctx) {
                  staging_file_path = COALESCE(staging_file_path, ?),
                  compressed_size = GREATEST(compressed_size, ?)
              WHERE id = ?`,
-            [relativePath, image.buffer.length, itemId],
+            [relativePath, imageSize, itemId],
           )
           await writeImportAudit(conn, sessionId, 'stage_asset', null, 'uploaded', {
-            clientItemId, assetIndex, fileName: image.fileName, fileSize: image.buffer.length,
+            clientItemId, assetIndex, fileName: image.fileName, fileSize: imageSize,
           }, itemId)
           await conn.commit()
           committed = true
@@ -419,7 +444,7 @@ export function createImportsRepository(ctx) {
               .flatMap((row) => [row.staging_file_path, row.thumbnail_staging_file_path])
               .filter((filePath) => filePath && filePath !== relativePath && filePath !== thumbnailRelativePath),
           )
-          return { clientItemId, assetIndex, fileName: image.fileName, mimeType: image.mimeType, fileSize: image.buffer.length, contentHash: image.hash, stagingFilePath: relativePath }
+          return { clientItemId, assetIndex, fileName: image.fileName, mimeType: image.mimeType, fileSize: imageSize, contentHash: image.hash, stagingFilePath: relativePath }
         } catch (error) {
           if (!committed) {
             const rolledBack = await conn.rollback().then(() => true, () => false)

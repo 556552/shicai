@@ -1256,7 +1256,10 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   load_import_session_detail: (payload) => validateIdPayload(payload, 'id', '导入任务 ID'),
   load_access_audit: emptyPayload,
   load_analytics_report: validateAnalyticsReport,
-  load_app_data: validateGroupIdPayload,
+  load_app_data: (payload) => {
+    const { deferResources, ...source } = validateGroupIdPayload(payload)
+    return deferResources === true ? { ...source, deferResources: true } : source
+  },
   load_app_resources: validateAppResources,
   load_config_templates: emptyPayload,
   load_data_diagnostics: validateDataDiagnostics,

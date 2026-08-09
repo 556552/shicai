@@ -24,6 +24,7 @@ export {
   materialTypeLabel,
   materialValuePreview,
   materialsTextForGroup,
+  optimizedImageBinaryUpload,
   optimizedImageUpload,
   previewImagesFromAssets,
   rememberMaterialDetail,

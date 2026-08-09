@@ -178,25 +178,41 @@ export async function createManagedBackup(services, policy) {
   const fileName = `random-token-automation-${stamp}.zip`
   const target = managedBackupPath(fileName)
   const temporary = `${target}.${process.pid}.tmp`
-  const created = await services.withConfiguredConn((conn) => services.createBackupZipFile(conn, temporary, {
-    includeMedia: policy.backupIncludeMedia !== false,
-  }))
-  await rename(temporary, target)
-  await verifyManagedBackupInternal(fileName)
-  await pruneManagedBackups(policy.backupRetentionCount)
-  await services.writeBackupStatus({
-    kind: 'automation-zip',
-    successfulAt: new Date().toISOString(),
-    assetBytes: created.assetBytes,
-    warningCount: created.warningCount,
-  })
-  return {
-    message: `服务端自动备份已保存并校验：${fileName}`,
-    details: {
-      fileName,
-      sizeBytes: created.sizeBytes,
-      includesMedia: policy.backupIncludeMedia !== false,
-    },
+  let promoted = false
+  let verified = false
+  try {
+    const created = await services.withConfiguredConn((conn) => services.createBackupZipFile(conn, temporary, {
+      includeMedia: policy.backupIncludeMedia !== false,
+    }))
+    await rename(temporary, target)
+    promoted = true
+    await verifyManagedBackupInternal(fileName)
+    verified = true
+    await pruneManagedBackups(policy.backupRetentionCount)
+    await services.writeBackupStatus({
+      kind: 'automation-zip',
+      successfulAt: new Date().toISOString(),
+      assetBytes: created.assetBytes,
+      warningCount: created.warningCount,
+    })
+    return {
+      message: `服务端自动备份已保存并校验：${fileName}`,
+      details: {
+        fileName,
+        sizeBytes: created.sizeBytes,
+        includesMedia: policy.backupIncludeMedia !== false,
+      },
+    }
+  } finally {
+    if (!promoted) await unlink(temporary).catch((error) => {
+      if (error?.code !== 'ENOENT') console.warn(`[backup] 无法清理临时备份：${error.message}`)
+    })
+    if (promoted && !verified) await unlink(target).catch((error) => {
+      if (error?.code !== 'ENOENT') console.warn(`[backup] 无法清理校验失败的备份：${error.message}`)
+    })
+    if (promoted && !verified) await unlink(metadataPath(fileName)).catch((error) => {
+      if (error?.code !== 'ENOENT') console.warn(`[backup] 无法清理校验失败的备份元数据：${error.message}`)
+    })
   }
 }
 
@@ -264,11 +280,12 @@ export async function restoreManagedBackup(backupId, expectedChecksum, services)
     throw new Error('当前策略要求恢复前差异预览，请先预览此恢复点')
   }
   const restored = await services.withConfiguredConn(async (conn) => {
-    const result = await services.restoreBackupZipFile(conn, verified.filePath)
-    await services.writeRestoreOperationJournal(conn, {
-      actorLabel: services.actorLabel,
-      backup: result.backup,
-      source: 'zip',
+    const result = await services.restoreBackupZipFile(conn, verified.filePath, {
+      afterRestore: ({ backup }) => services.writeRestoreOperationJournal(conn, {
+        actorLabel: services.actorLabel,
+        backup,
+        source: 'zip',
+      }),
     })
     return {
       message: `已恢复到 ${backupId}`,
@@ -278,6 +295,9 @@ export async function restoreManagedBackup(backupId, expectedChecksum, services)
   await writeMetadata(backupId, {
     ...verified.metadata,
     lastRestoredAt: new Date().toISOString(),
+  }).catch((error) => {
+    // 数据恢复已经原子提交，元数据标记失败不能把成功恢复误报为失败并诱导重复执行。
+    console.warn(`[backup] 无法记录恢复时间：${error.message}`)
   })
   return restored
 }

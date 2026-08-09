@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, loadSettings, normalizeResultDisplayMode } from '../d
 import { errorMessage } from '../utils/errors.mjs'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { safeNumber } from '../utils/numbers.mjs'
-import { withConfiguredConn } from './schema.mjs'
+import { withConfiguredConn, withConfiguredReadConn } from './schema.mjs'
 import { APP_INITIAL_LOAD_CONCURRENCY, MAX_APP_QUOTE_ITEMS } from './config.mjs'
 import { DEFAULT_MATERIAL_PAGE_SIZE, loadMaterialPage, resolveActiveGroupId } from './material-helpers.mjs'
 import { DEFAULT_HISTORY_PAGE_SIZE, loadHistoryPage } from './history-helpers.mjs'
@@ -634,6 +634,40 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
       activeGroupId: await resolveActiveGroupId(conn, requestedGroupId, loadedSettings),
     }
   })
+  if (options.deferResources) {
+    // 中文注释：冷启动先返回首屏必需数据，统计和历史等重聚合资源由客户端随后按资源并行补齐。
+    const [categories, groups, materialPage, presets] = await runBoundedTasks([
+      () => withConfiguredReadConn(loadMaterialCategories),
+      () => withConfiguredReadConn(loadGroups),
+      () => withConfiguredReadConn((conn) => loadMaterialPage(conn, {
+        ...(options.materialQuery ?? {}),
+        groupId: activeGroupId,
+        offset: options.materialQuery?.offset ?? 0,
+      })),
+      () => withConfiguredReadConn(loadPresets),
+    ], APP_INITIAL_LOAD_CONCURRENCY)
+    return {
+      dbConfig,
+      importPolicy: publicDocumentImportPolicy(),
+      status: { ok: true, message: dbConfig.driver === 'sqlite' ? 'SQLite 已连接' : 'MySQL 已连接' },
+      settings,
+      categories,
+      groups,
+      activeGroupId,
+      items: materialPage.items,
+      materialPage: pageMeta(materialPage),
+      history: [],
+      historyPage: { total: 0, limit: DEFAULT_HISTORY_PAGE_SIZE, offset: 0, hasMore: false },
+      presets,
+      quoteGroups: [],
+      quoteItems: [],
+      quoteItemsTotal: 0,
+      quoteItemsTruncated: false,
+      tagStats: [],
+      memory: EMPTY_MEMORY_DATA,
+      deferredResources: ['history', 'memory', 'quotes', 'tags'],
+    }
+  }
   // 中文注释：聚合块保持并行，但限制单个冷启动占用的连接数，避免多个客户端互相挤满共享连接池。
   const [
     categories,
@@ -646,23 +680,23 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
     tagStats,
     memory,
   ] = await runBoundedTasks([
-    () => withConfiguredConn(loadMaterialCategories),
-    () => withConfiguredConn(loadGroups),
-    () => withConfiguredConn((conn) => loadMaterialPage(conn, {
+    () => withConfiguredReadConn(loadMaterialCategories),
+    () => withConfiguredReadConn(loadGroups),
+    () => withConfiguredReadConn((conn) => loadMaterialPage(conn, {
       ...(options.materialQuery ?? {}),
       groupId: activeGroupId,
       offset: options.materialQuery?.offset ?? 0,
     })),
-    () => withConfiguredConn((conn) => loadHistoryPage(conn, {
+    () => withConfiguredReadConn((conn) => loadHistoryPage(conn, {
       groupFilter: 'current',
       selectedGroupId: activeGroupId,
       ...(options.historyQuery ?? {}),
       offset: options.historyQuery?.offset ?? 0,
     })).catch(() => ({ items: [], total: 0, limit: DEFAULT_HISTORY_PAGE_SIZE, offset: 0, hasMore: false })),
-    () => withConfiguredConn(loadPresets),
-    () => withConfiguredConn(loadQuoteGroups),
-    () => withConfiguredConn(loadQuoteItems),
-    () => withConfiguredConn(loadTagStats),
+    () => withConfiguredReadConn(loadPresets),
+    () => withConfiguredReadConn(loadQuoteGroups),
+    () => withConfiguredReadConn(loadQuoteItems),
+    () => withConfiguredReadConn(loadTagStats),
     () => withConfiguredConn((conn) => loadMemoryData(conn, settings)).catch(() => EMPTY_MEMORY_DATA),
   ], APP_INITIAL_LOAD_CONCURRENCY)
 
@@ -680,6 +714,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
       limit: materialPage.limit,
       offset: materialPage.offset,
       hasMore: materialPage.hasMore,
+      ...(materialPage.nextCursor ? { nextCursor: materialPage.nextCursor } : {}),
     },
     history: historyPage.items,
     historyPage: {
@@ -687,6 +722,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
       limit: historyPage.limit,
       offset: historyPage.offset,
       hasMore: historyPage.hasMore,
+      ...(historyPage.nextCursor ? { nextCursor: historyPage.nextCursor } : {}),
     },
     presets,
     quoteGroups,
@@ -704,6 +740,7 @@ function pageMeta(page) {
     limit: page.limit,
     offset: page.offset,
     hasMore: page.hasMore,
+    ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
   }
 }
 
@@ -757,7 +794,14 @@ async function appResources(requestedGroupId, options = {}) {
 
   const data = await runResourceLoaders(resources, async (resource) => {
     if (resource === 'materials') {
-      return withConfiguredConn(async (conn) => {
+      const materialQuery = options.materialQuery ?? {}
+      const needsIndexSync = Boolean(
+        materialQuery.searchTerm ||
+        materialQuery.customFieldFilters?.length ||
+        materialQuery.customFieldSort?.fieldId ||
+        materialQuery.customFieldGroupBy,
+      )
+      return (needsIndexSync ? withConfiguredConn : withConfiguredReadConn)(async (conn) => {
         const categories = await loadMaterialCategories(conn)
         const groups = await loadGroups(conn)
         if (options.includeMaterialPage === false) return { categories, groups, activeGroupId }
@@ -776,7 +820,7 @@ async function appResources(requestedGroupId, options = {}) {
       })
     }
     if (resource === 'history') {
-      return withConfiguredConn(async (conn) => {
+      return withConfiguredReadConn(async (conn) => {
         const historyQuery = options.historyQuery ?? {}
         const historyPage = await loadHistoryPage(conn, {
           ...historyQuery,
@@ -790,7 +834,7 @@ async function appResources(requestedGroupId, options = {}) {
       })
     }
     if (resource === 'quotes') {
-      return withConfiguredConn(async (conn) => {
+      return withConfiguredReadConn(async (conn) => {
         const quoteGroups = await loadQuoteGroups(conn)
         const quoteItemPage = await loadQuoteItems(conn)
         return {
@@ -802,12 +846,12 @@ async function appResources(requestedGroupId, options = {}) {
       })
     }
     if (resource === 'tags') {
-      return withConfiguredConn(async (conn) => ({ tagStats: await loadTagStats(conn) }))
+      return withConfiguredReadConn(async (conn) => ({ tagStats: await loadTagStats(conn) }))
     }
     if (resource === 'memory') {
       return withConfiguredConn(async (conn) => ({ memory: await loadMemoryData(conn, settings) }))
     }
-    return withConfiguredConn(async (conn) => ({ settings, presets: await loadPresets(conn) }))
+    return withConfiguredReadConn(async (conn) => ({ settings, presets: await loadPresets(conn) }))
   })
   return { resources: data, versions: options.versions ?? {} }
 }

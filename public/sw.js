@@ -202,27 +202,25 @@ async function staleWhileRevalidate(request, cacheName, maxEntries) {
 }
 
 async function networkFirstApiSnapshot(request, command) {
-  let response
   try {
-    response = await fetch(request.clone())
+    const response = await fetch(request.clone())
     if (response.ok) {
       await writeApiSnapshot(request, command, response.clone()).catch(() => undefined)
-      return response
     }
-    if (response.status < 500) return response
+    // 中文注释：服务端明确返回错误时必须原样交给客户端，不能用旧快照掩盖数据或迁移故障。
+    return response
   } catch {
-    response = null
+    const cached = await readApiSnapshot(request, command).catch(() => null)
+    if (!cached) return Response.error()
+    return new Response(JSON.stringify(cached.data), {
+      status: 200,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'x-offline-cache': 'hit',
+        'x-offline-saved-at': cached.savedAt,
+      },
+    })
   }
-  const cached = await readApiSnapshot(request, command).catch(() => null)
-  if (!cached) return response ?? Response.error()
-  return new Response(JSON.stringify(cached.data), {
-    status: 200,
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'x-offline-cache': 'hit',
-      'x-offline-saved-at': cached.savedAt,
-    },
-  })
 }
 
 async function writeApiSnapshot(request, command, response) {
@@ -232,45 +230,58 @@ async function writeApiSnapshot(request, command, response) {
   ])
   const payload = JSON.parse(payloadText || '{}')
   const db = await openOfflineDatabase()
-  const transaction = db.transaction(OFFLINE_SNAPSHOT_STORE, 'readwrite')
-  const store = transaction.objectStore(OFFLINE_SNAPSHOT_STORE)
-  store.put({
-    key: `${command}:${JSON.stringify(payload)}`,
-    command,
-    payload,
-    data,
-    savedAt: new Date().toISOString(),
-  })
-  const count = await requestResult(store.count())
-  let remaining = Math.max(0, count - MAX_OFFLINE_SNAPSHOTS)
-  if (remaining > 0) {
-    await new Promise((resolve, reject) => {
-      const cursorRequest = store.index('savedAt').openKeyCursor()
-      cursorRequest.onerror = () => reject(cursorRequest.error)
-      cursorRequest.onsuccess = () => {
-        const cursor = cursorRequest.result
-        if (!cursor || remaining <= 0) {
-          resolve()
-          return
-        }
-        store.delete(cursor.primaryKey)
-        remaining -= 1
-        cursor.continue()
-      }
+  try {
+    const transaction = db.transaction(OFFLINE_SNAPSHOT_STORE, 'readwrite')
+    const store = transaction.objectStore(OFFLINE_SNAPSHOT_STORE)
+    store.put({
+      key: offlineSnapshotKey(request, command, payload),
+      command,
+      payload,
+      data,
+      savedAt: new Date().toISOString(),
     })
+    const count = await requestResult(store.count())
+    let remaining = Math.max(0, count - MAX_OFFLINE_SNAPSHOTS)
+    if (remaining > 0) {
+      await new Promise((resolve, reject) => {
+        const cursorRequest = store.index('savedAt').openKeyCursor()
+        cursorRequest.onerror = () => reject(cursorRequest.error)
+        cursorRequest.onsuccess = () => {
+          const cursor = cursorRequest.result
+          if (!cursor || remaining <= 0) {
+            resolve()
+            return
+          }
+          store.delete(cursor.primaryKey)
+          remaining -= 1
+          cursor.continue()
+        }
+      })
+    }
+    await transactionDone(transaction)
+  } finally {
+    db.close()
   }
-  await transactionDone(transaction)
 }
 
 async function readApiSnapshot(request, command) {
   const payload = JSON.parse(await request.clone().text() || '{}')
   const db = await openOfflineDatabase()
-  const transaction = db.transaction(OFFLINE_SNAPSHOT_STORE, 'readonly')
-  const record = await requestResult(
-    transaction.objectStore(OFFLINE_SNAPSHOT_STORE).get(`${command}:${JSON.stringify(payload)}`),
-  )
-  await transactionDone(transaction)
-  return record ?? null
+  try {
+    const transaction = db.transaction(OFFLINE_SNAPSHOT_STORE, 'readonly')
+    const record = await requestResult(
+      transaction.objectStore(OFFLINE_SNAPSHOT_STORE).get(offlineSnapshotKey(request, command, payload)),
+    )
+    await transactionDone(transaction)
+    return record ?? null
+  } finally {
+    db.close()
+  }
+}
+
+function offlineSnapshotKey(request, command, payload) {
+  const scope = request.headers.get('x-offline-scope') || 'sessionless'
+  return `${scope}:${command}:${JSON.stringify(payload)}`
 }
 
 function openOfflineDatabase() {
@@ -292,8 +303,20 @@ function openOfflineDatabase() {
         queue.createIndex('createdAt', 'createdAt')
       }
     }
-    request.onsuccess = () => resolve(request.result)
+    let settled = false
+    request.onsuccess = () => {
+      if (settled) {
+        request.result.close()
+        return
+      }
+      settled = true
+      resolve(request.result)
+    }
     request.onerror = () => reject(request.error)
+    request.onblocked = () => {
+      settled = true
+      reject(new Error('IndexedDB 升级被旧页面阻塞'))
+    }
   })
 }
 

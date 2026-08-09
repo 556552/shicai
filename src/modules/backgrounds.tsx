@@ -50,6 +50,7 @@ export type BackgroundQueryPayload = {
   sortMode: BackgroundAssetSortMode
   limit: number
   offset: number
+  cursor?: string
 }
 
 export type BackgroundAssetSummary = {
@@ -65,6 +66,7 @@ export type BackgroundAssetPage = {
   limit: number
   offset: number
   hasMore: boolean
+  nextCursor?: string | null
   summary: BackgroundAssetSummary
 }
 

@@ -1360,7 +1360,10 @@ public final class WorkspaceStore: ObservableObject {
                 "version": .number(2),
             ]
             if let settings { archive["settings"] = settings }
-            return try FeedbackArchiveProtection.encode(.object(archive), password: password)
+            let value = JSONValue.object(archive)
+            return try await Task.detached(priority: .userInitiated) {
+                try FeedbackArchiveProtection.encode(value, password: password)
+            }.value
         } catch {
             errorMessage = error.localizedDescription
             return nil
@@ -1372,7 +1375,9 @@ public final class WorkspaceStore: ObservableObject {
         isBusy = true
         defer { isBusy = false }
         do {
-            let decoded = try FeedbackArchiveProtection.decode(data, password: password)
+            let decoded = try await Task.detached(priority: .userInitiated) {
+                try FeedbackArchiveProtection.decode(data, password: password)
+            }.value
             guard let source = decoded.objectValue,
                   let events = source["events"]?.arrayValue else { throw BackendClientError.invalidResponse }
             var latestState: JSONValue?

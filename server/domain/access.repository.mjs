@@ -272,6 +272,7 @@ export function createAccessRepository(ctx) {
   const appCommands = {
     async load_app_data(payload) {
       return appData(payload.groupId ?? null, {
+        deferResources: payload.deferResources === true,
         materialQuery: payload.materialQuery,
         historyQuery: payload.historyQuery,
       })

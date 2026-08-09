@@ -8,8 +8,11 @@ import { validateCommandPayload } from '../shared/commandSchemas.mjs'
 import { validateCommandResponse } from './responseContracts'
 import {
   cacheOfflineSnapshot,
+  clearOfflineSnapshots,
   isOfflineSnapshotCommand,
+  offlineSnapshotScope,
   readOfflineSnapshot,
+  resetOfflineSnapshotScope,
 } from './modules/offlineDatabase'
 import { publishBackendInvalidation, type BackendInvalidationPayload } from './backendInvalidations'
 
@@ -22,6 +25,17 @@ function serviceWorkerOwnsOfflineSnapshots() {
 
 export type BackendRequestOptions = {
   signal?: AbortSignal
+}
+
+export type BinaryImportAssetRequest = {
+  sessionId: number
+  clientItemId: string
+  assetIndex: number
+  fileName: string
+  mimeType: string
+  blob: Blob
+  thumbnailMimeType?: string
+  thumbnailBlob?: Blob
 }
 
 export class BackendResponseError extends Error {
@@ -112,6 +126,7 @@ function authorizedHeaders(extra: Record<string, string> = {}) {
   const headers: Record<string, string> = {
     'x-analytics-id': backendAnalyticsId(),
     'x-client-id': requestClientId,
+    'x-offline-scope': offlineSnapshotScope(),
     'x-session-id': requestClientId,
     ...extra,
   }
@@ -302,6 +317,7 @@ export function savedAccessToken() {
 }
 
 export function saveAccessToken(token: string) {
+  if (token !== savedAccessToken()) resetOfflineSnapshotScope()
   accessToken = token
   window.__RTS_ACCESS_TOKEN__ = token
   removeLocalStorageItem(ACCESS_TOKEN_KEY)
@@ -315,6 +331,8 @@ export function clearAccessToken() {
 
 function rejectCurrentAccess() {
   clearAccessToken()
+  resetOfflineSnapshotScope()
+  void clearOfflineSnapshots().catch(() => undefined)
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     window.dispatchEvent(new Event(ACCESS_REJECTED_EVENT))
   }
@@ -329,6 +347,8 @@ function invalidateDesktopServiceConnection(generation = 0) {
 
 export async function callBackend<T>(command: BackendCommandName, payload: Payload = {}, options: BackendRequestOptions = {}) {
   const validatedPayload = validateCommandPayload(command, payload)
+  // 中文注释：请求发出时固定快照隔离 ID，避免旧会话的迟到响应写进重新登录后的新会话。
+  const snapshotScope = isBrowserRuntime() && isOfflineSnapshotCommand(command) ? offlineSnapshotScope() : ''
   assertBackendRequestActive(options.signal)
   if (isTauriRuntime() && NATIVE_TAURI_COMMANDS.has(command)) {
     return validateCommandResponse<T>(command, await invoke<T>(command, validatedPayload))
@@ -362,6 +382,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
         headers: authorizedHeaders({
           'content-type': 'application/json',
           'x-request-id': id,
+          ...(snapshotScope ? { 'x-offline-scope': snapshotScope } : {}),
           ...(invalidationResponse ? { 'x-response-mode': 'invalidation' } : {}),
         }),
         credentials: 'include',
@@ -424,11 +445,52 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     if (invalidation) publishBackendInvalidation(invalidation)
     // 已受 Service Worker 控制时由其缓存网络响应，避免同一 JSON 在主线程再次解析和写入。
     if (isBrowserRuntime() && isOfflineSnapshotCommand(command) && !serviceWorkerOwnsOfflineSnapshots()) {
-      await cacheOfflineSnapshot(command, validatedPayload, validated).catch(() => undefined)
+      await cacheOfflineSnapshot(command, validatedPayload, validated, snapshotScope).catch(() => undefined)
     }
     return validated
   }
   throw new Error(friendlyErrorMessage('服务请求失败', undefined, id))
+}
+
+export async function stageImportItemAssetBinary<T>(payload: BinaryImportAssetRequest) {
+  const id = requestId()
+  const thumbnailSize = payload.thumbnailBlob?.size ?? 0
+  const timeout = requestTimeoutSignal(LARGE_TRANSFER_TIMEOUT_MS)
+  try {
+    const response = await fetch(`${await resolveApiBase()}/api/stage_import_item_asset_binary`, {
+      method: 'POST',
+      headers: authorizedHeaders({
+        'content-type': 'application/octet-stream',
+        'x-request-id': id,
+        'x-response-mode': 'invalidation',
+        'x-import-session-id': String(payload.sessionId),
+        'x-import-client-item-id': encodeURIComponent(payload.clientItemId),
+        'x-import-asset-index': String(payload.assetIndex),
+        'x-import-file-name': encodeURIComponent(payload.fileName),
+        'x-import-mime-type': payload.mimeType,
+        'x-import-file-size': String(payload.blob.size),
+        'x-import-thumbnail-mime-type': payload.thumbnailMimeType ?? '',
+        'x-import-thumbnail-size': String(thumbnailSize),
+      }),
+      credentials: 'include',
+      body: new Blob([payload.blob, ...(payload.thumbnailBlob ? [payload.thumbnailBlob] : [])]),
+      signal: timeout.signal,
+    })
+    const body = await readJsonBody(response)
+    if (!response.ok) {
+      if (response.status === 401) rejectCurrentAccess()
+      const fields = errorResponseFields(body)
+      throw new BackendResponseError(
+        friendlyErrorMessage(fields.message, response.status, response.headers.get('x-request-id') ?? id),
+        { status: response.status, code: fields.code, details: fields.details },
+      )
+    }
+    const invalidation = responseInvalidation(body)
+    if (invalidation) publishBackendInvalidation(invalidation)
+    return body as T
+  } finally {
+    timeout.cleanup()
+  }
 }
 
 export async function downloadBackupZipFromBrowser() {
