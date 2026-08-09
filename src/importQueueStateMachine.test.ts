@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { completeImportSessionIfIdle, failRunningImportSession, importBatchClientIds, importQueueFailurePolicy, recoverKnownImportFailures, shouldRecoverImportWorker } from '../server/runtime/import-queue.mjs'
 import appSource from './App.tsx?raw'
+import completedImportSyncSource from './modules/useCompletedImportSync.ts?raw'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
 import importQueueSource from '../server/runtime/import-queue.mjs?raw'
 import importStagingSource from '../server/runtime/import-staging.mjs?raw'
@@ -108,13 +109,19 @@ describe('import queue state machine', () => {
     expect(importStagingSource).toContain("const status = processableCount > 0 ? 'queued'")
   })
 
-  it('marks completed imports as synchronized only after a successful refresh', () => {
-    const refreshIndex = appSource.indexOf('const refreshed = await loadDataForGroup(selectedGroupId)')
-    const synchronizedIndex = appSource.indexOf('pendingSyncKeys.forEach((syncKey) => syncedCompletedImportRef.current.add(syncKey))')
+  it('deduplicates SSE refreshes and marks polling fallbacks only after a successful refresh', () => {
+    const refreshIndex = completedImportSyncSource.indexOf('appBackend.loadAppResources({')
+    const successIndex = completedImportSyncSource.indexOf('if (!materials) {', refreshIndex)
+    const synchronizedIndex = completedImportSyncSource.indexOf(
+      'pendingSyncKeys.forEach((syncKey) => synchronizedImports.current.add(syncKey))',
+      successIndex,
+    )
 
     expect(refreshIndex).toBeGreaterThan(-1)
-    expect(synchronizedIndex).toBeGreaterThan(refreshIndex)
-    expect(appSource).toContain('window.setTimeout(() => void syncCompletedImports(), IMPORT_SESSION_POLL_MS)')
+    expect(successIndex).toBeGreaterThan(refreshIndex)
+    expect(synchronizedIndex).toBeGreaterThan(successIndex)
+    expect(completedImportSyncSource).toContain('recentResourceEventAt.current < IMPORT_RESOURCE_EVENT_GRACE_MS')
+    expect(completedImportSyncSource).toContain('window.setTimeout(() => void syncCompletedImports(), IMPORT_SESSION_POLL_MS)')
   })
 
   it('binds queue heartbeats and commits to the current worker lease', () => {

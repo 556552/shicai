@@ -1,5 +1,6 @@
 import { Check, Download, MoreHorizontal, Pencil, Pin, Plus, Quote, RefreshCw, Save, Shuffle, Trash2, Upload, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
+import { isBackendAbortError, type BackendRequestOptions } from '../backend'
 import { BufferedSearchField, DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeTextArea, NativeTextField } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import '../styles/apple-quote-manager-enhancements.css'
@@ -24,7 +25,7 @@ export type QuoteManagerDialogProps = {
   editingQuoteValue: string
   editingQuoteWeight: number
   groups: QuoteGroup[]
-  loadQuotePage: (query: QuotePageQuery) => Promise<QuotePage>
+  loadQuotePage: (query: QuotePageQuery, options?: BackendRequestOptions) => Promise<QuotePage>
   newGroupName: string
   quoteInput: string
   quoteInputRef: RefObject<HTMLTextAreaElement | null>
@@ -88,6 +89,7 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
   const [loading, setLoading] = useState(false)
   const [fallbackPage, setFallbackPage] = useState({ key: '', limit: QUOTE_MANAGER_PAGE_SIZE })
   const requestVersionRef = useRef(0)
+  const requestControllerRef = useRef<AbortController | null>(null)
   const query = useMemo<QuotePageQuery | null>(() => selectedGroupId ? {
     groupId: selectedGroupId,
     searchTerm: quoteSearchTerm,
@@ -128,19 +130,27 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
   useEffect(() => {
     if (!query) return
     const version = ++requestVersionRef.current
+    requestControllerRef.current?.abort()
+    const controller = new AbortController()
+    requestControllerRef.current = controller
     const timer = window.setTimeout(() => {
       setLoading(true)
-      void loadQuotePage({ ...query, limit: QUOTE_MANAGER_PAGE_SIZE, offset: 0 })
+      void loadQuotePage({ ...query, limit: QUOTE_MANAGER_PAGE_SIZE, offset: 0 }, { signal: controller.signal })
         .then((page) => {
           if (!validQuotePage(page)) throw new Error('语录分页响应无效')
           if (requestVersionRef.current === version) setPageState({ key: queryKey, page })
         })
-        .catch(() => undefined)
+        .catch((error) => {
+          if (!isBackendAbortError(error)) return undefined
+        })
         .finally(() => {
           if (requestVersionRef.current === version) setLoading(false)
         })
     }, quoteSearchTerm.trim() ? 180 : 0)
-    return () => window.clearTimeout(timer)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
   }, [loadQuotePage, query, queryKey, quoteItemsForGroup, quoteSearchTerm])
 
   const page = pageState?.key === queryKey ? pageState.page : null
@@ -153,13 +163,16 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
       return
     }
     const version = ++requestVersionRef.current
+    requestControllerRef.current?.abort()
+    const controller = new AbortController()
+    requestControllerRef.current = controller
     setLoading(true)
     void loadQuotePage({
       ...query,
       limit: QUOTE_MANAGER_PAGE_SIZE,
       offset: page.items.length,
       ...(page.nextCursor ? { cursor: page.nextCursor } : {}),
-    })
+    }, { signal: controller.signal })
       .then((nextPage) => {
         if (!validQuotePage(nextPage)) throw new Error('语录分页响应无效')
         if (requestVersionRef.current !== version) return
@@ -176,11 +189,15 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
           },
         })
       })
-      .catch(() => undefined)
+      .catch((error) => {
+        if (!isBackendAbortError(error)) return undefined
+      })
       .finally(() => {
         if (requestVersionRef.current === version) setLoading(false)
       })
   }, [loadQuotePage, page, query, queryKey])
+
+  useEffect(() => () => requestControllerRef.current?.abort(), [])
 
   const fallbackLimit = fallbackPage.key === queryKey ? fallbackPage.limit : QUOTE_MANAGER_PAGE_SIZE
   return {

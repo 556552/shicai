@@ -1,5 +1,6 @@
 import {
   countSmartViewItems,
+  countSmartViews,
   loadSmartViewItems,
   loadSmartViewRow,
   mapSmartView,
@@ -23,12 +24,9 @@ export function createSmartViewsRepository(ctx) {
            FROM smart_views
            ORDER BY updated_at DESC, id DESC`,
         )
-        const views = []
-        for (const row of rows) {
-          const view = mapSmartView(row)
-          views.push(mapSmartView(row, await countSmartViewItems(conn, view.rule)))
-        }
-        return views
+        const views = rows.map((row) => mapSmartView(row))
+        const counts = await countSmartViews(conn, views)
+        return views.map((view) => ({ ...view, itemCount: counts.get(view.id) ?? 0 }))
       })
     },
 

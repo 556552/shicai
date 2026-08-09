@@ -312,8 +312,8 @@ export function useAppBackend() {
       callBackend<AppData>('initialize_database', { config }),
     loadAppData: (groupId: number | null, deferResources = false) =>
       callBackend<AppData>('load_app_data', { groupId, ...(deferResources ? { deferResources: true } : {}) }),
-    loadAppResources: (request: AppDataResourceRequest) =>
-      callBackend<AppDataResourceResponse>('load_app_resources', request),
+    loadAppResources: (request: AppDataResourceRequest, options?: BackendRequestOptions) =>
+      callBackend<AppDataResourceResponse>('load_app_resources', request, options),
     globalSearch: (query: string, limit = 8) =>
       callBackend<GlobalSearchResponse>('global_search', { query, limit }),
     saveAppSettings: (settings: AppSettings) =>
@@ -538,8 +538,8 @@ export function useMaterialBackend() {
       callBackend<InvalidationMutationResult>('delete_item', { id }),
     getMaterialDetail: (id: number, options?: BackendRequestOptions) =>
       callBackend<MaterialDetail>('get_material_detail', { id }, options),
-    loadMaterialPage: (query: MaterialQueryPayload) =>
-      callBackend<PagedResult<MaterialItem>>('load_material_page', query),
+    loadMaterialPage: (query: MaterialQueryPayload, options?: BackendRequestOptions) =>
+      callBackend<PagedResult<MaterialItem>>('load_material_page', query, options),
     loadMaterialVersions: (targetId: number, limit = 30) =>
       callBackend<MaterialVersionEntry[]>('load_material_versions', { targetType: 'material_item', targetId, limit }),
     restoreMaterialVersion: (versionId: number, targetId: number, groupId: number | null) =>
@@ -805,8 +805,8 @@ export function useHistoryBackend() {
       callBackend<AppData>('delete_history', { id, groupId }),
     loadHistoryDetail: (id: number, options?: BackendRequestOptions) =>
       callBackend<HistoryResultDetail>('load_history_detail', { id }, options),
-    loadHistoryPage: (query: HistoryQueryPayload) =>
-      callBackend<PagedResult<GenerationHistory>>('load_history_page', query),
+    loadHistoryPage: (query: HistoryQueryPayload, options?: BackendRequestOptions) =>
+      callBackend<PagedResult<GenerationHistory>>('load_history_page', query, options),
     loadHistoryResult: (id: number) =>
       callBackend<string>('load_history_result', { id }),
     toggleHistoryFavorite: (
@@ -888,8 +888,8 @@ export function useQuoteBackend() {
       callBackend<MutationResult>('delete_quote_group', { id, materialGroupId }),
     exportQuoteGroup: (groupId: number) =>
       callBackend<QuoteGroupExport>('export_quote_group', { groupId }),
-    loadQuotePage: (query: QuotePageQuery) =>
-      callBackend<QuotePage>('load_quote_page', query),
+    loadQuotePage: (query: QuotePageQuery, options?: BackendRequestOptions) =>
+      callBackend<QuotePage>('load_quote_page', query, options),
     pickSpotlightQuote: (payload: {
       groupId: number
       mode: QuoteSpotlightMode

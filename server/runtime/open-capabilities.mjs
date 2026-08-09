@@ -6,6 +6,7 @@ import { request as requestHttps } from 'node:https'
 import { isIP } from 'node:net'
 import { ensurePrivateFileMode, writePrivateTextFile } from '../utils/private-files.mjs'
 import {
+  OPEN_CAPABILITIES_CACHE_MS,
   OPEN_WEBHOOK_ALLOWED_HOSTS,
   OPEN_WEBHOOK_TIMEOUT_MS,
   openCapabilitiesPath,
@@ -13,6 +14,9 @@ import {
 
 const DEFAULT_WEBHOOK_EVENTS = ['*']
 export const OPEN_WEBHOOK_SIGNATURE_VERSION = 'v1'
+let settingsCache = null
+let settingsCacheExpiresAt = 0
+let settingsLoadPromise = null
 
 function normalizedWebhookHostname(hostname) {
   return `${hostname ?? ''}`.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '').toLowerCase()
@@ -193,14 +197,26 @@ function sendWebhookRequest(url, headers, body, signal, addresses) {
 }
 
 export async function loadOpenCapabilitySettings() {
-  try {
-    const settings = normalizeOpenCapabilitySettings(JSON.parse(await readFile(openCapabilitiesPath, 'utf8')))
-    await ensurePrivateFileMode(openCapabilitiesPath)
-    return settings
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error
-    return normalizeOpenCapabilitySettings()
+  if (settingsCache && Date.now() < settingsCacheExpiresAt) return settingsCache
+  if (!settingsLoadPromise) {
+    settingsLoadPromise = (async () => {
+      try {
+        const settings = normalizeOpenCapabilitySettings(JSON.parse(await readFile(openCapabilitiesPath, 'utf8')))
+        await ensurePrivateFileMode(openCapabilitiesPath)
+        return settings
+      } catch (error) {
+        if (error?.code !== 'ENOENT') throw error
+        return normalizeOpenCapabilitySettings()
+      }
+    })().then((settings) => {
+      settingsCache = settings
+      settingsCacheExpiresAt = Date.now() + OPEN_CAPABILITIES_CACHE_MS
+      return settings
+    }).finally(() => {
+      settingsLoadPromise = null
+    })
   }
+  return settingsLoadPromise
 }
 
 export function publicOpenCapabilitySettings(settings) {
@@ -238,6 +254,8 @@ export async function resolveOpenCapabilitySettings(settings) {
 export async function saveOpenCapabilitySettings(settings) {
   const normalized = await resolveOpenCapabilitySettings(settings)
   await writePrivateTextFile(openCapabilitiesPath, `${JSON.stringify(normalized, null, 2)}\n`)
+  settingsCache = normalized
+  settingsCacheExpiresAt = Date.now() + OPEN_CAPABILITIES_CACHE_MS
   return normalized
 }
 

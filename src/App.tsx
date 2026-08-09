@@ -35,6 +35,7 @@ import {
   BROWSER_BACKUP_RESTORE_MAX_BYTES,
   downloadBackupZipFromBrowser,
   downloadTextFileFromBrowser,
+  isBackendAbortError,
   isBrowserRuntime,
   loadOpsStatusFromBrowser,
   pickBinaryFileFromBrowser,
@@ -114,6 +115,7 @@ import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } 
 import { GenerationFeedbackPanel, GenerationIntentPanel } from './modules/feedbackPanels'
 import { FEEDBACK_CLEAR_CONFIRMATION, type FeedbackActionRequest, type FeedbackCheckInContext, type FeedbackLoop, type LearningConfidence } from './modules/feedbackSystem'
 import { useFeedbackSystem } from './modules/useFeedbackSystem'
+import { useCompletedImportSync } from './modules/useCompletedImportSync'
 import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
 import { WorkspaceTopbar } from './modules/workspaceTopbar'
 import { ComplexMaterialEditorDialog } from './modules/complexMaterialEditorDialog'
@@ -602,6 +604,7 @@ function App() {
   const [materialSourceFilter, setMaterialSourceFilter] = useState('')
   const [materialSortMode, setMaterialSortMode] = useState<MaterialSortMode>('updated_desc')
   const [customFieldFilterText, setCustomFieldFilterText] = useState('')
+  const [customFieldFilterQuery, setCustomFieldFilterQuery] = useState('')
   const [customFieldSortKey, setCustomFieldSortKey] = useState('')
   const [customFieldGroupBy, setCustomFieldGroupBy] = useState('')
   const [customFieldsDialogOpen, setCustomFieldsDialogOpen] = useState(false)
@@ -1139,6 +1142,10 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [historySearchTerm])
   useEffect(() => {
+    const timer = window.setTimeout(() => setCustomFieldFilterQuery(customFieldFilterText), 250)
+    return () => window.clearTimeout(timer)
+  }, [customFieldFilterText])
+  useEffect(() => {
     if (complexDraftGroupRef.current === selectedGroupId) return
     complexDraftGroupRef.current = selectedGroupId
     setComplexTitle('')
@@ -1149,6 +1156,7 @@ function App() {
     setIsDraggingImages(false)
     setComplexEditorItem(null)
     setCustomFieldFilterText('')
+    setCustomFieldFilterQuery('')
     setCustomFieldSortKey('')
     setCustomFieldGroupBy('')
     setCustomFieldsDialogOpen(false)
@@ -1608,7 +1616,7 @@ function App() {
       tagFilter: materialTagFilter,
       sourceFilter: materialSourceFilter,
       sortMode: materialSortMode,
-      customFieldFilters: parseCustomFieldFilterText(customFieldFilterText, selectedGroup?.fieldSchema),
+      customFieldFilters: parseCustomFieldFilterText(customFieldFilterQuery, selectedGroup?.fieldSchema),
       customFieldSort: findCustomField(selectedGroup?.fieldSchema, sortFieldId)
         ? { fieldId: sortFieldId, direction: sortDirection === 'desc' ? 'desc' : 'asc' }
         : null,
@@ -1617,7 +1625,7 @@ function App() {
       offset: 0,
     }
   }, [
-    customFieldFilterText,
+    customFieldFilterQuery,
     customFieldGroupBy,
     customFieldSortKey,
     materialSortMode,
@@ -1661,13 +1669,14 @@ function App() {
     if (!data?.status.ok || !isOnline || !deferredResources?.length) return
     const requestId = dataLoadRequestRef.current
     let cancelled = false
+    const controller = new AbortController()
     void appBackend.loadAppResources({
       resources: deferredResources,
       versions: {},
       groupId: data.activeGroupId,
       includeMaterialPage: false,
       historyQuery: historyQueryPayload,
-    }).then((response) => {
+    }, { signal: controller.signal }).then((response) => {
       if (cancelled || requestId !== dataLoadRequestRef.current) return
       const { history, memory, quotes, tags } = response.resources
       setData((current) => {
@@ -1690,9 +1699,12 @@ function App() {
           : quotes.quoteGroups[0]?.id ?? null)
       }
     }).catch((error) => {
-      if (!cancelled && requestId === dataLoadRequestRef.current) setNotice(errorMessage(error))
+      if (!cancelled && requestId === dataLoadRequestRef.current && !isBackendAbortError(error)) setNotice(errorMessage(error))
     })
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+      controller.abort()
+    }
   }, [
     appBackend,
     browserMode,
@@ -2383,37 +2395,11 @@ function App() {
     onRefresh: () => refreshImportSessions({ silent: true }),
     resources: IMPORT_CHANGE_RESOURCES,
   })
-  useEffect(() => {
-    if (!statusOk) return
-    const pendingSyncKeys = importSessions
-      .filter((session) => session.status === 'completed' && session.savedCount > 0)
-      .map((session) => `${session.id}:${session.savedCount}:${session.completedAt ?? session.updatedAt}`)
-      .filter((syncKey) => !syncedCompletedImportRef.current.has(syncKey))
-    if (!pendingSyncKeys.length) return
-    let cancelled = false
-    let retryTimer = 0
-    const syncCompletedImports = async () => {
-      const refreshed = await loadDataForGroup(selectedGroupId)
-      if (cancelled) return
-      if (!refreshed) {
-        retryTimer = window.setTimeout(() => void syncCompletedImports(), IMPORT_SESSION_POLL_MS)
-        return
-      }
-      pendingSyncKeys.forEach((syncKey) => syncedCompletedImportRef.current.add(syncKey))
-      if (automationCenter.isEnabled('post_import_rules')) {
-        try {
-          await automationCenter.runNow('post_import_rules')
-        } catch (error) {
-          setNotice(`导入后规则执行失败：${errorMessage(error)}`)
-        }
-      }
-    }
-    void syncCompletedImports()
-    return () => {
-      cancelled = true
-      window.clearTimeout(retryTimer)
-    }
-  }, [automationCenter, importSessions, loadDataForGroup, selectedGroupId, statusOk])
+  useCompletedImportSync({
+    appBackend, automationCenter, browserMode, importSessions, materialQueryPayload, selectedGroupId, smartViewBackend, statusOk,
+    refs: { bulkInputGroup: bulkInputGroupRef, bulkInputSnapshot: bulkInputSnapshotRef, loadedMaterialQueryKey: loadedMaterialQueryKeyRef, synchronizedImports: syncedCompletedImportRef },
+    setters: { setBulkInput, setData, setNotice, setSelectedItemIds, setSmartViews },
+  })
   useEffect(() => {
     if (!statusOk || selectedGroupId === null) return
     const queryKey = materialQueryKey(materialQueryPayload)
@@ -2421,10 +2407,11 @@ function App() {
       return
     }
     let cancelled = false
+    const controller = new AbortController()
     const timer = window.setTimeout(() => {
       if (cancelled) return
       setMaterialPageLoading(true)
-      materialBackend.loadMaterialPage(materialQueryPayload)
+      materialBackend.loadMaterialPage(materialQueryPayload, { signal: controller.signal })
         .then((page) => {
           if (cancelled) return
           loadedMaterialQueryKeyRef.current = queryKey
@@ -2448,7 +2435,7 @@ function App() {
           setSelectedItemIds(new Set())
         })
         .catch((error) => {
-          if (!cancelled) setNotice(errorMessage(error))
+          if (!cancelled && !isBackendAbortError(error)) setNotice(errorMessage(error))
         })
         .finally(() => {
           if (!cancelled) setMaterialPageLoading(false)
@@ -2456,6 +2443,7 @@ function App() {
     }, 0)
     return () => {
       cancelled = true
+      controller.abort()
       window.clearTimeout(timer)
     }
   }, [data?.activeGroupId, data?.materialPage, materialBackend, materialQueryPayload, materialReloadKey, selectedGroupId, statusOk, setSelectedItemIds])
@@ -2466,10 +2454,11 @@ function App() {
       return
     }
     let cancelled = false
+    const controller = new AbortController()
     const timer = window.setTimeout(() => {
       if (cancelled) return
       setHistoryPageLoading(true)
-      const request = historyBackend.loadHistoryPage(historyQueryPayload)
+      const request = historyBackend.loadHistoryPage(historyQueryPayload, { signal: controller.signal })
       request
         .then((history) => {
           if (cancelled) return
@@ -2490,7 +2479,7 @@ function App() {
           })
         })
         .catch((error) => {
-          if (!cancelled) setNotice(errorMessage(error))
+          if (!cancelled && !isBackendAbortError(error)) setNotice(errorMessage(error))
         })
         .finally(() => {
           if (!cancelled) setHistoryPageLoading(false)
@@ -2498,6 +2487,7 @@ function App() {
     }, 0)
     return () => {
       cancelled = true
+      controller.abort()
       window.clearTimeout(timer)
     }
   }, [activeWorkspaceModule, data?.historyPage, historyBackend, historyQueryPayload, historyReloadKey, statusOk])
@@ -7395,6 +7385,7 @@ function App() {
                   setMaterialTagFilter('')
                   setMaterialSourceFilter('')
                   setCustomFieldFilterText('')
+                  setCustomFieldFilterQuery('')
                   setCustomFieldSortKey('')
                   setCustomFieldGroupBy('')
                 }}

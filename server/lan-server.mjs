@@ -34,6 +34,9 @@ import {
   CHANGE_EVENTS_HEARTBEAT_MS,
   CHANGE_EVENTS_MAX_CLIENTS,
   CHANGE_EVENTS_REPLAY_LIMIT,
+  CHANGE_EVENTS_SHARED_ENABLED,
+  CHANGE_EVENTS_SHARED_POLL_MS,
+  CHANGE_EVENTS_SHARED_RETENTION_DAYS,
   HOST,
   HTTP_HEADERS_TIMEOUT_MS,
   HTTP_KEEP_ALIVE_TIMEOUT_MS,
@@ -93,6 +96,7 @@ import { recordPerformancePayload } from './runtime/performance.mjs'
 import { runAutomationSchedulerOnce } from './runtime/automation-scheduler.mjs'
 import { refreshReleaseCenterIfDue } from './runtime/release-center.mjs'
 import { createChangeEventBroker, requestChangeClientId } from './runtime/change-events.mjs'
+import { createSharedChangeEventStore } from './runtime/shared-change-events.mjs'
 import { enqueueOpenWebhook, runWebhookDeliveryOnce } from './runtime/webhook-delivery.mjs'
 import { applyMemoryNotificationAction } from './runtime/memory-notifications.mjs'
 import { invalidateMemoryDataCache, migrateLegacyMemoryPlans } from './runtime/memory-helpers.mjs'
@@ -129,8 +133,10 @@ function withChangeNotifications(commandTable, changeEvents) {
       try {
         if (/(?:memory|history|restore|initialize|app_settings)/.test(name)) invalidateMemoryDataCache()
         const result = await handler(payload, req)
-        const change = changeEvents.publishCommand(name, payload, result, req)
-        await recordProductAnalyticsCommand({
+        // 中文注释：后台导入按批次提交，但资源只在整个队列轮次结束后广播一次，避免客户端重复重载同一份首屏数据。
+        const queueImportCommit = name === 'commit_import_session' && Boolean(payload?._queueWorkerId)
+        const change = queueImportCommit ? null : changeEvents.publishCommand(name, payload, result, req)
+        void recordProductAnalyticsCommand({
           command: name,
           durationMs: Date.now() - startedAt,
           outcome: 'ok',
@@ -141,7 +147,7 @@ function withChangeNotifications(commandTable, changeEvents) {
         if (/^(?:cancel|create|enqueue|pause|retry|resume|stage|update|upsert)_import/.test(name)) wakeImportQueue()
         return invalidationResponse(result, change)
       } catch (error) {
-        await recordProductAnalyticsCommand({
+        void recordProductAnalyticsCommand({
           command: name,
           durationMs: Date.now() - startedAt,
           outcome: 'error',
@@ -168,6 +174,7 @@ function requireScopedAccess(req, res, command) {
 }
 
 const commandContext = strictDependencyContext(createServerCommandContext())
+let sharedChangeEvents = null
 const changeEvents = createChangeEventBroker({
   heartbeatMs: CHANGE_EVENTS_HEARTBEAT_MS,
   replayLimit: CHANGE_EVENTS_REPLAY_LIMIT,
@@ -177,7 +184,18 @@ const changeEvents = createChangeEventBroker({
       clearRandomCandidateCache()
     }
   },
+  onPersist: (event) => sharedChangeEvents?.persist(event),
 })
+sharedChangeEvents = CHANGE_EVENTS_SHARED_ENABLED
+  ? createSharedChangeEventStore({
+      instanceId: changeEvents.instanceId,
+      onEvent: (event) => changeEvents.publishExternal(event),
+      pollMs: CHANGE_EVENTS_SHARED_POLL_MS,
+      retentionDays: CHANGE_EVENTS_SHARED_RETENTION_DAYS,
+      withConnection: withConfiguredConn,
+    })
+  : null
+sharedChangeEvents?.start()
 
 // Browser 后端按业务域组合命令，路由层仍只依赖扁平 commands 表。
 const commands = mergeCommandDomains({
@@ -571,7 +589,12 @@ async function runImportQueueCycle() {
     () => runImportQueueOnce(notifyingCommands),
     { skipIfBusy: true },
   )
-  if (changed) changeEvents.publish({ command: 'import_queue', resources: ['imports'] })
+  if (changed) {
+    changeEvents.publish({
+      command: 'import_queue',
+      resources: ['imports', 'materials', 'smart-views', 'tags'],
+    })
+  }
   return changed
 }
 
@@ -644,6 +667,7 @@ function shutdown(reason, exitCode = 0) {
   clearInterval(releaseUpdateTimer)
   if (graphProjectionTimer) clearInterval(graphProjectionTimer)
   clearInterval(stagingCleanupTimer)
+  sharedChangeEvents?.close()
   changeEvents.close()
   void closeGraphDriver().catch((error) => console.warn(`[graph-projection] ${errorMessage(error)}`))
   if (parentMonitorTimer) clearInterval(parentMonitorTimer)

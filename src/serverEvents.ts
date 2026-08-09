@@ -4,8 +4,17 @@ import { subscribeBackendInvalidations } from './backendInvalidations'
 export type ServerResourceChange = {
   name: string
   version: number
+  patch?: ServerResourcePatch
   scope?: {
     groupIds?: number[]
+  }
+}
+
+export type ServerResourcePatch = {
+  quoteClick?: {
+    clickCount: number
+    id: number
+    lastClickedAt: string | null
   }
 }
 
@@ -77,10 +86,26 @@ function normalizeResources(resources: unknown): ServerResourceChange[] {
         .map((value) => Math.floor(Number(value)))
         .filter((value) => Number.isSafeInteger(value) && value > 0)
       : []
+    const quoteClickId = Math.floor(Number(source.patch?.quoteClick?.id))
+    const quoteClickCount = Math.floor(Number(source.patch?.quoteClick?.clickCount))
+    const patch = name === 'quote-usage'
+      && Number.isSafeInteger(quoteClickId) && quoteClickId > 0
+      && Number.isSafeInteger(quoteClickCount) && quoteClickCount >= 0
+      ? {
+          quoteClick: {
+            id: quoteClickId,
+            clickCount: quoteClickCount,
+            lastClickedAt: typeof source.patch?.quoteClick?.lastClickedAt === 'string'
+              ? source.patch.quoteClick.lastClickedAt
+              : null,
+          },
+        }
+      : null
     return [{
       name,
       version,
       ...(groupIds.length ? { scope: { groupIds: [...new Set(groupIds)] } } : {}),
+      ...(patch ? { patch } : {}),
     }]
   })
 }

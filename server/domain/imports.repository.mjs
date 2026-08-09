@@ -54,6 +54,15 @@ export function createImportsRepository(ctx) {
   } = ctx
   const IMPORT_SESSION_LIST_ITEM_LIMIT = 24
   const IMPORT_ITEM_UPSERT_BATCH_SIZE = 40
+  const IMPORT_ITEM_SUMMARY_COLUMNS = [
+    'id', 'session_id', 'client_item_id', 'target_group_id', 'status', 'item_type', 'title',
+    'text_preview', 'tags_json', 'source_meta_json', 'content_hash', 'perceptual_hash',
+    'image_width', 'image_height', 'original_size', 'compressed_size', 'staging_file_path',
+    'material_item_id', 'error_message', 'retry_count', 'sort_order',
+  ]
+  const importItemSummarySelect = (alias = '') => IMPORT_ITEM_SUMMARY_COLUMNS
+    .map((column) => `${alias}${column}`)
+    .join(', ')
 
   async function assertImportStagingFiles(assetRows) {
     const files = assetRows.flatMap((row) => [
@@ -88,7 +97,7 @@ export function createImportsRepository(ctx) {
 
   async function assertImportSessionReady(conn, current) {
     const [itemRows] = await conn.execute(
-      `SELECT ii.*,
+      `SELECT ${importItemSummarySelect('ii.')},
          (SELECT COUNT(*) FROM import_item_assets ia
           WHERE ia.session_id = ii.session_id AND ia.client_item_id = ii.client_item_id) AS asset_count
        FROM import_items ii
@@ -187,10 +196,10 @@ export function createImportsRepository(ctx) {
         const itemsBySession = new Map()
         // 中文注释：窗口函数一次取回所有任务的前 N 条预览，避免任务列表产生 1+N 次数据库往返。
         const [itemRows] = await conn.query(
-          `SELECT *
+          `SELECT ranked_items.*
            FROM (
              SELECT
-               ii.*,
+               ${importItemSummarySelect('ii.')},
                DATE_FORMAT(ii.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
                DATE_FORMAT(ii.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
                ROW_NUMBER() OVER (
@@ -233,7 +242,7 @@ export function createImportsRepository(ctx) {
         const session = await loadImportSession(conn, sessionId)
         const [rows] = await conn.execute(
           `SELECT
-             *,
+             ${importItemSummarySelect()},
              DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
              DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
            FROM import_items
@@ -775,7 +784,9 @@ export function createImportsRepository(ctx) {
           : ''
         params.push(...requestedClientIds)
         const [rows] = await conn.query(
-          `SELECT *
+          `SELECT ${importItemSummarySelect()}, text_content,
+             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
            FROM import_items
            WHERE session_id = ?
              AND status IN ('draft', 'rendered', 'compressed', 'uploaded')

@@ -413,7 +413,38 @@ async function loadGroups(conn) {
   })
 }
 
-async function loadMaterialCategories(conn) {
+async function loadMaterialCategories(conn, groups = null) {
+  if (Array.isArray(groups)) {
+    const [rows] = await conn.query(`
+      SELECT
+        c.id,
+        c.name,
+        c.parent_id,
+        c.sort_order,
+        DATE_FORMAT(c.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+        DATE_FORMAT(c.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+      FROM material_categories c
+      ORDER BY c.sort_order ASC, c.id ASC
+    `)
+    const counts = new Map()
+    for (const group of groups) {
+      if (group.categoryId === null) continue
+      const current = counts.get(group.categoryId) ?? { groups: 0, items: 0 }
+      current.groups += 1
+      current.items += Number(group.itemCount ?? 0)
+      counts.set(group.categoryId, current)
+    }
+    return projectMaterialCategoryHierarchy(rows.map((row) => ({
+      id: Number(row.id),
+      name: row.name,
+      parentId: row.parent_id === null ? null : Number(row.parent_id),
+      sortOrder: Number(row.sort_order ?? 0),
+      directGroupCount: counts.get(Number(row.id))?.groups ?? 0,
+      directItemCount: counts.get(Number(row.id))?.items ?? 0,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })))
+  }
   const [rows] = await conn.query(`
     SELECT
       c.id,
@@ -445,6 +476,12 @@ async function loadMaterialCategories(conn) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   })))
+}
+
+async function loadMaterialCatalog(conn) {
+  // 中文注释：分组查询已经计算了素材数，分类统计直接复用，避免同一次首屏加载再次扫描 material_items。
+  const groups = await loadGroups(conn)
+  return { categories: await loadMaterialCategories(conn, groups), groups }
 }
 
 /** Builds one stable preorder projection and subtree totals without imposing a business depth limit. */
@@ -636,9 +673,8 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
   })
   if (options.deferResources) {
     // 中文注释：冷启动先返回首屏必需数据，统计和历史等重聚合资源由客户端随后按资源并行补齐。
-    const [categories, groups, materialPage, presets] = await runBoundedTasks([
-      () => withConfiguredReadConn(loadMaterialCategories),
-      () => withConfiguredReadConn(loadGroups),
+    const [materialCatalog, materialPage, presets] = await runBoundedTasks([
+      () => withConfiguredReadConn(loadMaterialCatalog),
       () => withConfiguredReadConn((conn) => loadMaterialPage(conn, {
         ...(options.materialQuery ?? {}),
         groupId: activeGroupId,
@@ -646,6 +682,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
       })),
       () => withConfiguredReadConn(loadPresets),
     ], APP_INITIAL_LOAD_CONCURRENCY)
+    const { categories, groups } = materialCatalog
     return {
       dbConfig,
       importPolicy: publicDocumentImportPolicy(),
@@ -670,8 +707,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
   }
   // 中文注释：聚合块保持并行，但限制单个冷启动占用的连接数，避免多个客户端互相挤满共享连接池。
   const [
-    categories,
-    groups,
+    materialCatalog,
     materialPage,
     historyPage,
     presets,
@@ -680,8 +716,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
     tagStats,
     memory,
   ] = await runBoundedTasks([
-    () => withConfiguredReadConn(loadMaterialCategories),
-    () => withConfiguredReadConn(loadGroups),
+    () => withConfiguredReadConn(loadMaterialCatalog),
     () => withConfiguredReadConn((conn) => loadMaterialPage(conn, {
       ...(options.materialQuery ?? {}),
       groupId: activeGroupId,
@@ -699,6 +734,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
     () => withConfiguredReadConn(loadTagStats),
     () => withConfiguredConn((conn) => loadMemoryData(conn, settings)).catch(() => EMPTY_MEMORY_DATA),
   ], APP_INITIAL_LOAD_CONCURRENCY)
+  const { categories, groups } = materialCatalog
 
   return {
     dbConfig,
@@ -802,8 +838,7 @@ async function appResources(requestedGroupId, options = {}) {
         materialQuery.customFieldGroupBy,
       )
       return (needsIndexSync ? withConfiguredConn : withConfiguredReadConn)(async (conn) => {
-        const categories = await loadMaterialCategories(conn)
-        const groups = await loadGroups(conn)
+        const { categories, groups } = await loadMaterialCatalog(conn)
         if (options.includeMaterialPage === false) return { categories, groups, activeGroupId }
         const materialPage = await loadMaterialPage(conn, {
           ...(options.materialQuery ?? {}),
@@ -890,6 +925,7 @@ export {
   appData,
   appResources,
   loadMaterialCategories,
+  loadMaterialCatalog,
   loadGroups,
   loadPresets,
   loadQuoteGroups,

@@ -48,6 +48,11 @@ export const CHANGE_EVENTS_ENABLED = !/^(0|false|no)$/i.test(process.env.RTS_CHA
 export const CHANGE_EVENTS_HEARTBEAT_MS = readNumberEnv('RTS_CHANGE_EVENTS_HEARTBEAT_MS', 20000, { integer: true, min: 1000, max: 60000 })
 export const CHANGE_EVENTS_REPLAY_LIMIT = readNumberEnv('RTS_CHANGE_EVENTS_REPLAY_LIMIT', 200, { integer: true, min: 1, max: 10000 })
 export const CHANGE_EVENTS_MAX_CLIENTS = readNumberEnv('RTS_CHANGE_EVENTS_MAX_CLIENTS', 200, { integer: true, min: 1, max: 10000 })
+export const CHANGE_EVENTS_SHARED_ENABLED = !/^(0|false|no)$/i.test(
+  process.env.RTS_CHANGE_EVENTS_SHARED_ENABLED ?? (LOCAL_DESKTOP ? '0' : '1'),
+)
+export const CHANGE_EVENTS_SHARED_POLL_MS = readNumberEnv('RTS_CHANGE_EVENTS_SHARED_POLL_MS', 750, { integer: true, min: 250, max: 60000 })
+export const CHANGE_EVENTS_SHARED_RETENTION_DAYS = readNumberEnv('RTS_CHANGE_EVENTS_SHARED_RETENTION_DAYS', 7, { integer: true, min: 1, max: 90 })
 export const AUTOMATION_RETRY_BASE_MS = readNumberEnv('RTS_AUTOMATION_RETRY_BASE_MS', 60000, { integer: true, min: 1000, max: 86400000 })
 export const AUTOMATION_RETRY_MAX_MS = readNumberEnv('RTS_AUTOMATION_RETRY_MAX_MS', 3600000, { integer: true, min: 1000, max: 86400000 })
 export const AUTOMATION_STALE_MS = readNumberEnv('RTS_AUTOMATION_STALE_MS', 900000, { integer: true, min: 60000, max: 86400000 })
@@ -148,6 +153,7 @@ export const APP_UPDATE_MANIFEST_URL = `${process.env.APP_UPDATE_MANIFEST_URL ??
 export const APP_UPDATE_REQUEST_TIMEOUT_MS = readNumberEnv('APP_UPDATE_REQUEST_TIMEOUT_MS', 10000, { integer: true, min: 1000, max: 60000 })
 export const RELEASE_UPDATE_POLL_MS = readNumberEnv('RTS_RELEASE_UPDATE_POLL_MS', 15 * 60 * 1000, { integer: true, min: 60000, max: 24 * 60 * 60 * 1000 })
 export const OPEN_WEBHOOK_TIMEOUT_MS = readNumberEnv('OPEN_WEBHOOK_TIMEOUT_MS', 5000, { integer: true, min: 500, max: 60000 })
+export const OPEN_CAPABILITIES_CACHE_MS = readNumberEnv('OPEN_CAPABILITIES_CACHE_MS', 1000, { integer: true, min: 0, max: 60000 })
 export const OPEN_WEBHOOK_ALLOWED_HOSTS = (process.env.OPEN_WEBHOOK_ALLOWED_HOSTS ?? '')
   .split(',')
   .map((value) => value.trim().toLowerCase().replace(/^\[(.*)\]$/, '$1').replace(/\.$/, ''))

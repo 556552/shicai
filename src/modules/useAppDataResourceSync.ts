@@ -110,15 +110,30 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
       || materialResource.groupIds.includes(selectedGroupId)
     const smartViewResource = resources.find((resource) => resource.name === 'smart-views')
     const randomStatsResource = resources.find((resource) => resource.name === 'random-stats')
+    const quoteUsageResource = resources.find((resource) => resource.name === 'quote-usage')
+    const quoteUsagePatches = resources
+      .filter((resource) => resource.name === 'quote-usage')
+      .flatMap((resource) => resource.patches ?? [])
+      .flatMap((patch) => patch.quoteClick ? [patch.quoteClick] : [])
+    const quoteUsageRequiresReload = Boolean(quoteUsageResource && !quoteUsagePatches.length)
+    const requestedAppResourceNames = appResources.map((resource) => resource.name)
+    if (quoteUsageRequiresReload && !requestedAppResourceNames.includes('quotes')) {
+      requestedAppResourceNames.push('quotes')
+    }
     const appDataRequestId = refs.dataLoadRequest.current
     const requestedHistoryQueryKey = historyQueryKey(historyQueryPayload)
     const requestedMaterialQueryKey = materialQueryKey(materialQueryPayload)
     const resourceRequest = requiresFullRefresh
       ? loaders.loadFullAppData().then(() => null)
-      : appResources.length
+      : requestedAppResourceNames.length
         ? loaders.loadAppResources({
-            resources: appResources.map((resource) => resource.name),
-            versions: Object.fromEntries(appResources.map((resource) => [resource.name, resource.version])),
+            resources: requestedAppResourceNames,
+            versions: Object.fromEntries([
+              ...appResources.map((resource) => [resource.name, resource.version] as const),
+              ...(quoteUsageRequiresReload && quoteUsageResource
+                ? [['quotes', quoteUsageResource.version] as const]
+                : []),
+            ]),
             groupId: selectedGroupId,
             includeMaterialPage,
             materialQuery: materialQueryPayload,
@@ -168,11 +183,14 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
       && currentVersion('history')
       ? response?.resources.history
       : undefined
-    const quotesPatch = fullDataStillCurrent && currentVersion('quotes') ? response?.resources.quotes : undefined
+    const quotesCurrent = currentVersion('quotes')
+      || (quoteUsageRequiresReload && quoteUsageResource
+        && isCurrent('quote-usage', quoteUsageResource.version))
+    const quotesPatch = fullDataStillCurrent && quotesCurrent ? response?.resources.quotes : undefined
     const tagsPatch = fullDataStillCurrent && currentVersion('tags') ? response?.resources.tags : undefined
     const memoryPatch = fullDataStillCurrent && currentVersion('memory') ? response?.resources.memory : undefined
     const settingsPatch = fullDataStillCurrent && currentVersion('settings') ? response?.resources.settings : undefined
-    if (materialsPatch || historyPatch || quotesPatch || tagsPatch || memoryPatch || settingsPatch) {
+    if (materialsPatch || historyPatch || quotesPatch || tagsPatch || memoryPatch || settingsPatch || quoteUsagePatches.length) {
       setters.setData((current) => {
         if (!current) return current
         let next = current
@@ -189,6 +207,18 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
         if (tagsPatch) next = { ...next, ...tagsPatch }
         if (memoryPatch) next = { ...next, ...memoryPatch }
         if (settingsPatch) next = { ...next, ...settingsPatch }
+        if (quoteUsagePatches.length) {
+          const usageById = new Map(quoteUsagePatches.map((patch) => [patch.id, patch]))
+          next = {
+            ...next,
+            quoteItems: next.quoteItems.map((item) => {
+              const patch = usageById.get(item.id)
+              return patch && patch.clickCount >= item.clickCount
+                ? { ...item, clickCount: patch.clickCount, lastClickedAt: patch.lastClickedAt }
+                : item
+            }),
+          }
+        }
         if (browserMode) scheduleOfflineAppDataSnapshot(next)
         return next
       })

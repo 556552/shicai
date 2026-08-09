@@ -645,6 +645,10 @@ export function materialQueryKey(query: MaterialQueryPayload) {
     query.tagFilter,
     query.sourceFilter ?? '',
     query.sortMode,
+    JSON.stringify(query.customFieldFilters ?? []),
+    query.customFieldSort?.fieldId ?? '',
+    query.customFieldSort?.direction ?? '',
+    query.customFieldGroupBy ?? '',
     query.limit,
     query.offset,
   ].join('|')

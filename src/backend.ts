@@ -27,6 +27,10 @@ export type BackendRequestOptions = {
   signal?: AbortSignal
 }
 
+export function isBackendAbortError(error: unknown) {
+  return error instanceof DOMException && error.name === 'AbortError'
+}
+
 export type BinaryImportAssetRequest = {
   sessionId: number
   clientItemId: string

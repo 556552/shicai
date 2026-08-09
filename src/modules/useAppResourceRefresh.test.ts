@@ -54,4 +54,22 @@ describe('application resource refresh coordination', () => {
       { name: '*', version: 9 },
     ]))).toBe(false)
   })
+
+  it('keeps entity patches while batching resource versions', () => {
+    const pending = new Map<string, AppResourceRefreshEntry>()
+    const latestVersions = new Map<string, number>()
+    mergeAppResourceRefreshEvent(pending, latestVersions, invalidation([{
+      name: 'quote-usage',
+      patch: { quoteClick: { id: 7, clickCount: 3, lastClickedAt: '2026-08-09 12:00:00' } },
+      version: 2,
+    }]))
+    mergeAppResourceRefreshEvent(pending, latestVersions, invalidation([{
+      name: 'quote-usage',
+      patch: { quoteClick: { id: 8, clickCount: 5, lastClickedAt: null } },
+      version: 3,
+    }]))
+
+    expect(pending.get('quote-usage')?.patches).toHaveLength(2)
+    expect(pending.get('quote-usage')?.version).toBe(3)
+  })
 })

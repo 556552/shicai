@@ -179,17 +179,37 @@ export function customFieldIndexQuery(schemaValue, filters, sort) {
   }
 
   const sortField = sort?.fieldId ? findCustomField(schema, sort.fieldId) : null
-  if (!sortField) return { filterSql: predicates.join(' AND '), params, sortJoin: '', sortParams: [], sortOrder: '' }
-  const direction = sort.direction === 'desc' ? 'DESC' : 'ASC'
+  if (!sortField) return {
+    filterSql: predicates.join(' AND '),
+    params,
+    sortColumns: [],
+    sortJoin: '',
+    sortParams: [],
+    sortSelect: '',
+  }
+  const cursorDirection = sort.direction === 'desc' ? 'desc' : 'asc'
   const numericSort = ['boolean', 'date', 'formula', 'number'].includes(sortField.type)
+  const sortColumns = numericSort
+    ? [
+        { expression: 'COALESCE(custom_sort.value_number, 0)', direction: cursorDirection, key: 'custom_sort_number' },
+        { expression: "COALESCE(custom_sort.normalized_text, '')", direction: cursorDirection, key: 'custom_sort_text' },
+        { expression: 'i.id', direction: 'desc', key: 'id' },
+      ]
+    : [
+        { expression: "COALESCE(custom_sort.normalized_text, '')", direction: cursorDirection, key: 'custom_sort_text' },
+        { expression: 'i.id', direction: 'desc', key: 'id' },
+      ]
   return {
     filterSql: predicates.join(' AND '),
     params,
     sortJoin: `LEFT JOIN material_custom_field_index custom_sort
       ON custom_sort.material_id = i.id AND custom_sort.field_id = ? AND custom_sort.ordinal = 0`,
     sortParams: [sortField.id],
-    sortOrder: numericSort
-      ? `COALESCE(custom_sort.value_number, 0) ${direction}, custom_sort.normalized_text ${direction}, i.id DESC`
-      : `custom_sort.normalized_text ${direction}, i.id DESC`,
+    sortColumns,
+    sortOrder: sortColumns.map((column) => `${column.expression} ${column.direction.toUpperCase()}`).join(', '),
+    sortSelect: numericSort
+      ? `COALESCE(custom_sort.value_number, 0) AS custom_sort_number,
+         COALESCE(custom_sort.normalized_text, '') AS custom_sort_text`
+      : `COALESCE(custom_sort.normalized_text, '') AS custom_sort_text`,
   }
 }

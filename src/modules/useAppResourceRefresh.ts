@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react'
-import type { ServerInvalidation } from '../serverEvents'
+import type { ServerInvalidation, ServerResourcePatch } from '../serverEvents'
 import { CHANGE_EVENTS_FALLBACK_POLL_MS, subscribeServerChanges } from '../serverEvents'
 import { APP_DATA_CHANGE_RESOURCES } from './useServerChangeRefresh'
 
 export type AppResourceRefreshEntry = {
   groupIds: number[] | null
   name: string
+  patches?: ServerResourcePatch[]
   version: number
 }
 
@@ -39,6 +40,9 @@ export function mergeAppResourceRefreshEvent(
       groupIds: mergeGroupIds(current?.groupIds, groupIds),
       name: resource.name,
       version: Math.max(resource.version, current?.version ?? 0),
+      ...((current?.patches?.length || resource.patch)
+        ? { patches: [...(current?.patches ?? []), ...(resource.patch ? [resource.patch] : [])] }
+        : {}),
     })
   }
   return true

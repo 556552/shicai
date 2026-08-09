@@ -48,6 +48,21 @@ async function createMutationRequestSchema(conn) {
   `)
 }
 
+async function createResourceChangeEventSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS resource_change_events (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      instance_id VARCHAR(80) NOT NULL,
+      command_name VARCHAR(100) NOT NULL,
+      resources_json LONGTEXT NOT NULL,
+      source_client_id VARCHAR(80) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_resource_change_events_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 async function createFormalTagSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS tags (
@@ -2878,6 +2893,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v56-20260809-r1',
     implementationHash: '098acac3ae298f573bb3e25784bc84537c028a881bc20f141c39da399ce64d85',
     up: addFeedbackResearchGovernanceSchema,
+  },
+  {
+    version: 57,
+    name: 'shared_resource_change_events',
+    fingerprint: 'schema-v57-20260809-r1',
+    implementationHash: 'e7670efc9c0e3fce96f5868b5a8cc783f152612eb2944174c9d981fda0480cd4',
+    up: createResourceChangeEventSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

@@ -44,4 +44,20 @@ describe('HTTP mutation invalidations', () => {
     unsubscribe()
     expect(events).toEqual([9001])
   })
+
+  it('keeps validated quote usage patches', () => {
+    const patches: unknown[] = []
+    const unsubscribe = subscribeServerChanges(['quote-usage'], (event) => patches.push(event.resources[0]?.patch))
+    publishBackendInvalidation({
+      command: 'record_quote_click',
+      eventId: 9002,
+      resources: [{
+        name: 'quote-usage',
+        patch: { quoteClick: { id: 7, clickCount: 4, lastClickedAt: '2026-08-09 12:00:00' } },
+        version: 1,
+      }],
+    })
+    unsubscribe()
+    expect(patches).toEqual([{ quoteClick: { id: 7, clickCount: 4, lastClickedAt: '2026-08-09 12:00:00' } }])
+  })
 })

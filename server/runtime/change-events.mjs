@@ -36,41 +36,123 @@ const FULL_INVALIDATION_RESOURCES = [
   'tags',
 ]
 
-const RESOURCE_RULES = [
-  { pattern: /(?:material_relation|graph_projection)/, resources: ['material-graph'] },
-  { pattern: /(?:automation)/, resources: ['automation'] },
-  { pattern: /(?:background)/, resources: ['backgrounds'] },
-  { pattern: /(?:config_template)/, resources: ['config-templates'] },
-  { pattern: /(?:smart_view)/, resources: ['smart-views'] },
-  { pattern: /(?:history)/, resources: ['history'] },
-  { pattern: /(?:import)/, resources: ['imports'] },
-  { pattern: /(?:memory)/, resources: ['memory'] },
-  { pattern: /(?:learning)/, resources: ['learning'] },
-  { pattern: /(?:feedback)/, resources: ['feedback'] },
-  { pattern: /(?:reading)/, resources: ['reading'] },
-  { pattern: /(?:web_push|notification)/, resources: ['notifications'] },
-  { pattern: /(?:quote)/, resources: ['quotes'] },
-  { pattern: /(?:random_stats)/, resources: ['random-stats'] },
-  { pattern: /(?:tag)/, resources: ['tags'] },
-  { pattern: /(?:item|group|material|bookmark)/, resources: ['materials'] },
-  { pattern: /(?:access|open_capabilities|api_token)/, resources: ['access'] },
-  { pattern: /(?:backup)/, resources: ['backups'] },
-  { pattern: /(?:operation|recycle|media_consistency)/, resources: ['operations'] },
-  { pattern: /(?:app_settings|preset|display_config)/, resources: ['settings'] },
-]
+// 中文注释：命令必须精确登记，禁止用子串推断资源。比如 stage 中包含 tag、import item
+// 中包含 item，模糊匹配会把一次暂存误判为标签和素材变化，触发整套首屏数据重算。
+const RESOURCE_COMMANDS = new Map(Object.entries({
+  access: [
+    'issue_api_token', 'revoke_access_sessions', 'save_access_mode', 'save_open_capabilities',
+  ],
+  analytics: [
+    'clear_product_analytics', 'record_display_observation', 'record_product_event',
+    'save_product_analytics_settings',
+  ],
+  automation: [
+    'register_web_push_subscription', 'run_automation_task', 'save_automation_state', 'update_automation_task',
+  ],
+  backgrounds: ['delete_background_asset', 'update_background_asset', 'upload_background_asset'],
+  backups: ['create_backup'],
+  'config-templates': ['copy_config_template', 'delete_config_template', 'save_config_template'],
+  feedback: [
+    'append_feedback_events', 'clear_feedback_events', 'import_feedback_archive',
+    'save_feedback_settings', 'sync_feedback_watch_actions',
+  ],
+  history: [
+    'clear_history', 'delete_history', 'save_generation_history',
+    'toggle_history_favorite',
+  ],
+  imports: [
+    'cancel_import_session', 'cleanup_import_session_staging', 'cleanup_import_sessions',
+    'commit_import_session', 'create_import_session', 'enqueue_import_session', 'pause_import_session',
+    'retry_failed_import_items', 'retry_import_item', 'rollback_import_session',
+    'stage_import_item_asset', 'update_import_items', 'update_import_session',
+    'update_import_session_priority', 'upsert_import_items',
+  ],
+  learning: ['abandon_learning_session', 'advance_learning_session', 'start_learning_session'],
+  'material-graph': [
+    'delete_material_relation', 'delete_material_relation_type', 'rebuild_graph_projection',
+    'save_material_relation', 'save_material_relation_type',
+  ],
+  materials: [
+    'add_complex_items', 'add_items', 'add_items_with_fields', 'adjust_memory_weights',
+    'apply_auto_tag_rules', 'apply_config_template', 'archive_group', 'assign_groups_to_category',
+    'batch_delete_items', 'batch_handle_memory_leeches', 'batch_replace_items',
+    'batch_update_item_weights', 'batch_update_items', 'bookmark_save', 'clear_group_items',
+    'commit_import_session', 'copy_group', 'create_group', 'create_material_category',
+    'create_material_from_reading_annotation', 'delete_group', 'delete_item', 'delete_material_category',
+    'delete_tag', 'merge_groups', 'merge_tags', 'move_items', 'move_items_to_new_group',
+    'move_material_category', 'rename_group', 'rename_material_category', 'rename_tag',
+    'restore_material_version', 'rollback_import_session', 'save_group_display_config',
+    'save_group_field_schema', 'update_complex_item', 'update_item', 'update_item_custom_fields',
+    'update_item_meta', 'update_tag_meta',
+  ],
+  memory: [
+    'adjust_memory_weights', 'backfill_memory_plans', 'batch_handle_memory_leeches',
+    'clear_history', 'create_memory_card_from_reading_annotation', 'delete_history',
+    'rate_memory_review', 'resolve_memory_card_snapshot', 'save_app_settings',
+    'save_generation_history', 'snooze_memory_reminders', 'sync_memory_cards',
+    'undo_last_memory_review', 'update_memory_plan_note', 'update_memory_review_status',
+  ],
+  notifications: ['register_web_push_subscription', 'unregister_web_push_subscription'],
+  operations: [
+    'restore_material_version', 'run_media_consistency_check', 'snapshot_code_repository',
+  ],
+  quotes: [
+    'add_quotes', 'apply_auto_tag_rules', 'create_quote_group', 'delete_quote', 'delete_quote_group',
+    'delete_tag', 'merge_tags', 'rename_quote_group', 'rename_tag',
+    'update_quote', 'update_tag_meta',
+  ],
+  'quote-usage': ['record_quote_click'],
+  reading: [
+    'create_material_from_reading_annotation', 'create_memory_card_from_reading_annotation',
+    'delete_reading_annotation', 'generate_reading_insights', 'save_reading_annotation',
+    'save_reading_progress',
+  ],
+  releases: ['check_for_updates', 'prepare_release_update', 'save_release_policy'],
+  'random-stats': ['clear_history', 'clear_random_stats', 'delete_history', 'save_generation_history'],
+  settings: ['apply_config_template', 'delete_preset', 'save_app_settings', 'save_preset', 'save_quote_spotlight_preference'],
+  'smart-views': [
+    'add_complex_items', 'add_items', 'add_items_with_fields', 'adjust_memory_weights', 'apply_auto_tag_rules',
+    'advance_learning_session', 'archive_group', 'backfill_memory_plans', 'batch_delete_items',
+    'batch_replace_items', 'batch_update_item_weights',
+    'batch_handle_memory_leeches', 'batch_update_items', 'bookmark_save', 'clear_group_items',
+    'clear_history', 'clear_random_stats', 'commit_import_session', 'copy_group',
+    'create_material_from_reading_annotation', 'delete_group', 'delete_item', 'delete_smart_view',
+    'delete_tag', 'merge_groups', 'merge_tags', 'move_items', 'move_items_to_new_group', 'rate_memory_review',
+    'rename_tag', 'resolve_memory_card_snapshot', 'restore_material_version', 'rollback_import_session',
+    'save_generation_history', 'save_group_field_schema', 'save_reading_progress', 'save_smart_view',
+    'start_learning_session', 'sync_memory_cards', 'undo_last_memory_review', 'update_complex_item',
+    'update_item', 'update_item_custom_fields', 'update_item_meta', 'update_memory_review_status', 'update_tag_meta',
+  ],
+  tags: [
+    'add_complex_items', 'add_items', 'add_items_with_fields', 'add_quotes', 'apply_auto_tag_rules',
+    'batch_delete_items', 'batch_replace_items', 'batch_update_items', 'bookmark_save',
+    'cleanup_unused_tags', 'clear_group_items', 'commit_import_session', 'copy_group',
+    'create_material_from_reading_annotation', 'delete_group', 'delete_item', 'delete_quote',
+    'delete_quote_group', 'delete_tag', 'merge_groups', 'merge_tags', 'move_items',
+    'move_items_to_new_group', 'rename_tag', 'restore_material_version', 'rollback_import_session',
+    'save_auto_tag_rule', 'delete_auto_tag_rule', 'update_complex_item', 'update_item',
+    'update_item_custom_fields', 'update_item_meta', 'update_quote', 'update_tag_meta',
+  ],
+}))
+
+const GROUP_ID_COMMANDS = new Set([
+  'archive_group', 'clear_group_items', 'copy_group', 'delete_group', 'rename_group',
+  'save_group_display_config', 'save_group_field_schema',
+])
 
 function positiveId(value) {
   const id = Math.floor(Number(value))
   return Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
-function affectedGroupIds(payload, result) {
+function affectedGroupIds(command, payload, result) {
   const source = payload && typeof payload === 'object' ? payload : {}
   const ids = [
     source.groupId,
     source.targetGroupId,
     source.materialGroupId,
     source.defaultGroupId,
+    ...(GROUP_ID_COMMANDS.has(command) ? [source.id] : []),
     result?.data?.activeGroupId,
   ].map(positiveId).filter(Boolean)
   if (Array.isArray(source.groupIds)) ids.push(...source.groupIds.map(positiveId).filter(Boolean))
@@ -79,50 +161,47 @@ function affectedGroupIds(payload, result) {
 
 export function changeResourcesForCommand(command, payload = {}, result = undefined) {
   const name = `${command ?? ''}`
-  if (!name || READ_COMMANDS.has(name) || /^(?:check|export|get|list|load|pick|preview|test|verify)_/.test(name)) return []
+  if (!name) return []
   const resourceNames = new Set(FULL_INVALIDATION_COMMANDS.has(name) ? FULL_INVALIDATION_RESOURCES : [])
-  for (const rule of RESOURCE_RULES) {
-    if (rule.pattern.test(name)) rule.resources.forEach((resource) => resourceNames.add(resource))
+  for (const [resource, commands] of RESOURCE_COMMANDS) {
+    if (commands.includes(name)) resourceNames.add(resource)
   }
 
-  if (name === 'apply_config_template') {
-    resourceNames.add('materials')
-    resourceNames.add('settings')
-  }
-  if (/^(?:apply_auto_tag_rules|merge_tags|rename_tag|delete_tag|update_tag_meta)$/.test(name)) {
-    resourceNames.add('materials')
-    resourceNames.add('quotes')
-  }
-  if (/^(?:adjust_memory_weights|batch_handle_memory_leeches)$/.test(name)) {
-    resourceNames.add('materials')
-  }
-  if (/^(?:commit_import_session|rollback_import_session)$/.test(name)) {
-    resourceNames.add('materials')
-  }
-  if (/^(?:clear_history|delete_history|save_generation_history)$/.test(name)) {
-    resourceNames.add('memory')
-    resourceNames.add('random-stats')
-  }
-  if (name === 'record_display_observation') resourceNames.add('analytics')
-  if (/^(?:save_access_mode|save_app_settings)$/.test(name)) resourceNames.add('settings')
-  if (name === 'save_app_settings') resourceNames.add('memory')
-  if (name === 'register_web_push_subscription') resourceNames.add('automation')
-
-  // 素材和语录写入会同步标签索引；素材变化还会改变智能集合计数。
-  if (resourceNames.has('materials')) {
-    resourceNames.add('smart-views')
-    resourceNames.add('tags')
-  }
-  if (resourceNames.has('quotes')) resourceNames.add('tags')
+  if (!resourceNames.size && (READ_COMMANDS.has(name) || /^(?:export|get|list|load|pick|preview|test|verify)_/.test(name))) return []
 
   // 未登记的新写命令至少失效运维视图，避免扩展命令静默绕过通知链路。
   if (!resourceNames.size) resourceNames.add('operations')
   resourceNames.add('analytics')
-  const groupIds = affectedGroupIds(payload, result)
+  const groupIds = affectedGroupIds(name, payload, result)
   return [...resourceNames].map((resource) => ({
     name: resource,
     ...(groupIds.length ? { scope: { groupIds } } : {}),
+    ...(resource === 'quote-usage' && positiveId(result?.id)
+      ? {
+          patch: {
+            quoteClick: {
+              id: positiveId(result.id),
+              clickCount: Math.max(0, Math.floor(Number(result.clickCount) || 0)),
+              lastClickedAt: typeof result.lastClickedAt === 'string' ? result.lastClickedAt : null,
+            },
+          },
+        }
+      : {}),
   }))
+}
+
+function normalizedResourcePatch(name, patch) {
+  if (name !== 'quote-usage' || !patch || typeof patch !== 'object') return null
+  const id = positiveId(patch.quoteClick?.id)
+  const clickCount = Math.floor(Number(patch.quoteClick?.clickCount))
+  if (!id || !Number.isSafeInteger(clickCount) || clickCount < 0) return null
+  return {
+    quoteClick: {
+      id,
+      clickCount,
+      lastClickedAt: typeof patch.quoteClick.lastClickedAt === 'string' ? patch.quoteClick.lastClickedAt : null,
+    },
+  }
 }
 
 function normalizedResourceChanges(resources) {
@@ -134,11 +213,13 @@ function normalizedResourceChanges(resources) {
       ? [...new Set(resource.scope.groupIds.map(positiveId).filter(Boolean))]
       : []
     const current = changes.get(name)
+    const patch = normalizedResourcePatch(name, resource?.patch)
     changes.set(name, {
       name,
       ...((current?.scope?.groupIds?.length || groupIds.length)
         ? { scope: { groupIds: [...new Set([...(current?.scope?.groupIds ?? []), ...groupIds])] } }
         : {}),
+      ...(patch ? { patch } : current?.patch ? { patch: current.patch } : {}),
     })
   }
   return [...changes.values()]
@@ -167,6 +248,7 @@ export function createChangeEventBroker(options = {}) {
   const replayLimit = Math.max(1, Number(options.replayLimit) || 200)
   const maxClients = Math.max(1, Number(options.maxClients) || 200)
   const onPublish = typeof options.onPublish === 'function' ? options.onPublish : null
+  const onPersist = typeof options.onPersist === 'function' ? options.onPersist : null
   const instanceId = randomUUID()
   const versions = new Map()
   const clients = new Set()
@@ -199,7 +281,7 @@ export function createChangeEventBroker(options = {}) {
   }, heartbeatMs)
   heartbeatTimer.unref?.()
 
-  function publish({ command = '', resources = [], sourceClientId = '' } = {}) {
+  function publish({ command = '', resources = [], sourceClientId = '' } = {}, persist = true) {
     const normalized = normalizedResourceChanges(resources)
     if (!normalized.length) return null
     eventId += 1
@@ -221,6 +303,13 @@ export function createChangeEventBroker(options = {}) {
     history.push({ id: eventId, frame })
     if (history.length > replayLimit) history.splice(0, history.length - replayLimit)
     for (const client of clients) write(client, frame)
+    if (persist && onPersist) {
+      void Promise.resolve(onPersist({
+        command: event.command,
+        resources: normalized,
+        sourceClientId: event.sourceClientId,
+      })).catch(() => undefined)
+    }
     return event
   }
 
@@ -276,6 +365,8 @@ export function createChangeEventBroker(options = {}) {
 
   return {
     close,
+    instanceId,
+    publishExternal: (event) => publish(event, false),
     publish,
     publishCommand,
     snapshot: () => ({

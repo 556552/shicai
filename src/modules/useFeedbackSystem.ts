@@ -43,7 +43,6 @@ import {
 } from './desktopNotifications'
 import { isTauriRuntime } from '../backend'
 import { useFeedbackBackend, type FeedbackArchive } from './backendHooks'
-import { decryptFeedbackArchive, encryptFeedbackArchive, feedbackArchiveChecksum } from './feedbackArchiveCrypto'
 
 function feedbackEventSyncEligible(event: FeedbackEvent) {
   return !event.envelope || (event.envelope.storageScope === 'account' && event.envelope.retentionPolicy === 'account-setting')
@@ -909,6 +908,7 @@ export function useFeedbackSystem() {
     mode: 'merge' | 'replace' = 'merge',
     password?: string,
   ) => {
+    const { decryptFeedbackArchive, feedbackArchiveChecksum } = await import('./feedbackArchiveCrypto')
     const plaintext = await decryptFeedbackArchive(text, password)
     const parsed: unknown = JSON.parse(plaintext)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('反馈归档格式不正确')
@@ -992,6 +992,7 @@ export function useFeedbackSystem() {
     enableFeedbackTrainingReminders,
     events: state.events,
     exportPayload: async (password?: string) => {
+      const { encryptFeedbackArchive, feedbackArchiveChecksum } = await import('./feedbackArchiveCrypto')
       const events: FeedbackEvent[] = []
       let cursor = 0
       let hasMore: boolean

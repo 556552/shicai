@@ -117,3 +117,38 @@ test('material search projection preserves exact field boundaries and follows re
     await connection.end()
   }
 })
+
+test('custom field pages use a stable cursor after the first page', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const fieldSchema = { fields: [{ id: 'difficulty', name: '难度', type: 'text' }] }
+    const [groupResult] = await connection.execute(
+      'INSERT INTO material_groups (name, field_schema_json) VALUES (?, ?)',
+      ['游标测试库', JSON.stringify(fieldSchema)],
+    )
+    const groupId = Number(groupResult.insertId)
+    for (const difficulty of ['中等', '困难', '简单']) {
+      await connection.execute(
+        `INSERT INTO material_items (group_id, item_type, value, tags_json, custom_fields_json)
+         VALUES (?, 'text', ?, '[]', ?)`,
+        [groupId, difficulty, JSON.stringify({ difficulty })],
+      )
+    }
+    const query = {
+      groupId,
+      customFieldSort: { fieldId: 'difficulty', direction: 'asc' },
+      limit: 1,
+    }
+    const first = await loadMaterialPage(connection, query)
+    const second = await loadMaterialPage(connection, { ...query, offset: 1, cursor: first.nextCursor })
+
+    assert.equal(first.total, 3)
+    assert.equal(first.hasMore, true)
+    assert.ok(first.nextCursor)
+    assert.equal(second.offset, 1)
+    assert.notEqual(second.items[0]?.id, first.items[0]?.id)
+  } finally {
+    await connection.end()
+  }
+})

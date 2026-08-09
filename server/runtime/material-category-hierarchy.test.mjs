@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { projectMaterialCategoryHierarchy } from './app-data.mjs'
+import { loadMaterialCategories, projectMaterialCategoryHierarchy } from './app-data.mjs'
 
 test('material category hierarchy keeps preorder depth and recursive totals', () => {
   const categories = projectMaterialCategoryHierarchy([
@@ -35,4 +35,27 @@ test('material category hierarchy degrades invalid cycles to an editable root', 
   assert.equal(categories.length, 2)
   assert.equal(categories[0].parentId, null)
   assert.equal(categories[1].parentId, categories[0].id)
+})
+
+test('material category counts reuse loaded group aggregates', async () => {
+  const queries = []
+  const conn = {
+    query: async (sql) => {
+      queries.push(sql)
+      return [[
+        { id: 1, name: '根', parent_id: null, sort_order: 0, created_at: '', updated_at: '' },
+        { id: 2, name: '子', parent_id: 1, sort_order: 0, created_at: '', updated_at: '' },
+      ], []]
+    },
+  }
+  const categories = await loadMaterialCategories(conn, [
+    { categoryId: 1, itemCount: 3 },
+    { categoryId: 2, itemCount: 5 },
+  ])
+
+  assert.doesNotMatch(queries.join('\n'), /material_items/)
+  assert.deepEqual(categories.map(({ id, groupCount, itemCount }) => ({ id, groupCount, itemCount })), [
+    { id: 1, groupCount: 2, itemCount: 8 },
+    { id: 2, groupCount: 1, itemCount: 5 },
+  ])
 })

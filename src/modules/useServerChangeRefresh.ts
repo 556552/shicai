@@ -6,11 +6,11 @@ import {
 } from '../serverEvents'
 
 export const APP_DATA_CHANGE_RESOURCES = [
-  'access',
   'history',
   'materials',
   'memory',
   'quotes',
+  'quote-usage',
   'random-stats',
   'settings',
   'smart-views',

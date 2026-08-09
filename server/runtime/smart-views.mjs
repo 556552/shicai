@@ -279,6 +279,27 @@ export async function countSmartViewItems(conn, rule) {
   return Number(rows[0]?.count ?? 0)
 }
 
+export async function countSmartViews(conn, views, batchSize = 5) {
+  const counts = new Map()
+  for (let offset = 0; offset < views.length; offset += batchSize) {
+    const batch = views.slice(offset, offset + batchSize)
+    const params = []
+    const branches = batch.map((view) => {
+      const where = smartViewWhereClause(view.rule)
+      params.push(view.id, ...where.params)
+      return `SELECT ? AS view_id, COUNT(*) AS count
+        FROM material_items i
+        LEFT JOIN random_item_stats rs ON rs.item_id = i.id
+        WHERE ${where.sql}`
+    })
+    if (!branches.length) continue
+    // 中文注释：不同规则仍需独立计算，但合并为有界 UNION 批次，避免集合数量线性放大数据库往返。
+    const [rows] = await conn.query(branches.join('\nUNION ALL\n'), params)
+    rows.forEach((row) => counts.set(Number(row.view_id), Number(row.count ?? 0)))
+  }
+  return counts
+}
+
 function mapSmartViewMaterial(row) {
   return {
     id: Number(row.id),

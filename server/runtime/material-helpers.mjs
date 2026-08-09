@@ -241,19 +241,25 @@ function materialOrderBy(sortMode) {
 
 function materialCursorColumns(sortMode, row = {}) {
   const columns = [
-    { expression: 'i.pinned', direction: 'desc', value: Number(row.pinned ?? 0) },
-    { expression: 'i.favorite', direction: 'desc', value: Number(row.favorite ?? 0) },
+    { expression: 'i.pinned', direction: 'desc', key: 'pinned', value: Number(row.pinned ?? 0) },
+    { expression: 'i.favorite', direction: 'desc', key: 'favorite', value: Number(row.favorite ?? 0) },
   ]
-  if (sortMode === 'created_desc') columns.push({ expression: 'i.created_at', direction: 'desc', value: row.created_at })
+  if (sortMode === 'created_desc') columns.push({ expression: 'i.created_at', direction: 'desc', key: 'created_at', value: row.created_at })
   else if (sortMode === 'weight_desc' || sortMode === 'weight_asc') {
-    columns.push({ expression: 'i.weight', direction: sortMode === 'weight_asc' ? 'asc' : 'desc', value: Number(row.weight ?? 0) })
-    columns.push({ expression: 'i.updated_at', direction: 'desc', value: row.updated_at })
+    columns.push({ expression: 'i.weight', direction: sortMode === 'weight_asc' ? 'asc' : 'desc', key: 'weight', value: Number(row.weight ?? 0) })
+    columns.push({ expression: 'i.updated_at', direction: 'desc', key: 'updated_at', value: row.updated_at })
   } else if (sortMode === 'type_asc') {
-    columns.push({ expression: 'i.item_type', direction: 'asc', value: row.item_type })
-    columns.push({ expression: 'i.updated_at', direction: 'desc', value: row.updated_at })
-  } else columns.push({ expression: 'i.updated_at', direction: 'desc', value: row.updated_at })
-  columns.push({ expression: 'i.id', direction: 'desc', value: Number(row.id) })
+    columns.push({ expression: 'i.item_type', direction: 'asc', key: 'item_type', value: row.item_type })
+    columns.push({ expression: 'i.updated_at', direction: 'desc', key: 'updated_at', value: row.updated_at })
+  } else columns.push({ expression: 'i.updated_at', direction: 'desc', key: 'updated_at', value: row.updated_at })
+  columns.push({ expression: 'i.id', direction: 'desc', key: 'id', value: Number(row.id) })
   return columns
+}
+
+function materialCursorSelect() {
+  return `i.pinned, i.favorite, i.weight, i.item_type,
+    DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+    DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at`
 }
 
 function materialWhereClause(filters = {}, options = {}) {
@@ -374,7 +380,6 @@ async function loadMaterialPage(conn, filters = {}) {
     where.customFieldGroupBy,
   )
   if (hasCustomQuery) {
-    if (normalizedQuery.cursor) throw new Error('自定义字段排序暂不支持游标分页')
     const [groupRows] = await conn.execute(
       'SELECT field_schema_json FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
       [Number(filters.groupId)],
@@ -388,22 +393,38 @@ async function loadMaterialPage(conn, filters = {}) {
     if (!normalizedQuery.searchTerm) await syncMaterialCustomFieldIndex(conn, filters.groupId)
     const indexedQuery = customFieldIndexQuery(fieldSchema, where.customFieldFilters, customSort)
     const filterSuffix = indexedQuery.filterSql ? ` AND ${indexedQuery.filterSql}` : ''
-    const [countRows] = await conn.query(
-      `SELECT COUNT(*) AS count FROM material_items i ${where.sql}${filterSuffix}`,
-      [...where.params, ...indexedQuery.params],
-    )
-    const matchedCount = Number(countRows[0]?.count ?? 0)
+    const cursorColumns = indexedQuery.sortColumns.length
+      ? indexedQuery.sortColumns
+      : materialCursorColumns(where.sortMode)
+    const cursorSortMode = indexedQuery.sortColumns.length
+      ? `custom:${customSort.fieldId}:${customSort.direction}`
+      : where.sortMode
+    const cursor = decodePageCursor(normalizedQuery.cursor, {
+      kind: 'materials-custom',
+      sortMode: cursorSortMode,
+      valueCount: cursorColumns.length,
+    })
+    const matchedCount = cursor
+      ? cursor.total
+      : Number((await conn.query(
+          `SELECT COUNT(*) AS count FROM material_items i ${where.sql}${filterSuffix}`,
+          [...where.params, ...indexedQuery.params],
+        ))[0][0]?.count ?? 0)
+    const seek = cursor ? pageCursorSeek(cursorColumns, cursor.values) : { sql: '', params: [] }
+    const currentOffset = cursor?.offset ?? offset
     const [idRows] = await conn.query(
-      `SELECT i.id
+      `SELECT i.id, ${indexedQuery.sortSelect || materialCursorSelect()}
        FROM material_items i
        ${indexedQuery.sortJoin}
-       ${where.sql}${filterSuffix}
+       ${where.sql}${filterSuffix} ${seek.sql}
        ORDER BY ${indexedQuery.sortOrder || materialOrderBy(where.sortMode)}
-       LIMIT ${limit} OFFSET ${offset}`,
-      [...indexedQuery.sortParams, ...where.params, ...indexedQuery.params],
+       LIMIT ${limit + 1}${cursor ? '' : ` OFFSET ${offset}`}`,
+      [...indexedQuery.sortParams, ...where.params, ...indexedQuery.params, ...seek.params],
     )
-    const orderedIds = idRows.map((row) => Number(row.id))
-    if (!orderedIds.length) return pagedResult([], matchedCount, limit, offset)
+    const hasMore = idRows.length > limit
+    const pageIdRows = idRows.slice(0, limit)
+    const orderedIds = pageIdRows.map((row) => Number(row.id))
+    if (!orderedIds.length) return pagedResult([], matchedCount, limit, currentOffset, { hasMore: false })
     const placeholders = orderedIds.map(() => '?').join(',')
     const [pageRows] = await conn.query(
       `SELECT ${MATERIAL_ITEM_SELECT_SQL}
@@ -417,7 +438,17 @@ async function loadMaterialPage(conn, filters = {}) {
     if (where.customFieldGroupBy) {
       for (const item of items) item.customFieldGroup = customFieldGroupLabel(item, fieldSchema, where.customFieldGroupBy)
     }
-    return pagedResult(items, matchedCount, limit, offset)
+    const lastRow = pageIdRows.at(-1)
+    const nextCursor = hasMore && lastRow
+      ? encodePageCursor({
+          kind: 'materials-custom',
+          sortMode: cursorSortMode,
+          values: cursorColumns.map((column) => lastRow[column.key] ?? column.value),
+          offset: currentOffset + pageIdRows.length,
+          total: matchedCount,
+        })
+      : null
+    return pagedResult(items, matchedCount, limit, currentOffset, { hasMore, nextCursor })
   }
   const cursorColumns = materialCursorColumns(where.sortMode)
   const cursor = decodePageCursor(normalizedQuery.cursor, {

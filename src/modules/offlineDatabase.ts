@@ -7,6 +7,10 @@ export const MAX_OFFLINE_SNAPSHOT_ENTRIES = Math.min(
   1000,
   Math.max(20, Math.trunc(Number(import.meta.env.VITE_OFFLINE_SNAPSHOT_LIMIT) || 120)),
 )
+const APP_DATA_SNAPSHOT_DEBOUNCE_MS = Math.min(
+  2000,
+  Math.max(80, Math.trunc(Number(import.meta.env.VITE_OFFLINE_SNAPSHOT_DEBOUNCE_MS) || 300)),
+)
 
 export const OFFLINE_SNAPSHOT_COMMANDS = [
   'load_app_data',
@@ -28,7 +32,8 @@ type OfflineSnapshotRecord<T = unknown> = {
   key: string
   command: OfflineSnapshotCommand
   payload: Record<string, unknown>
-  data: T
+  data?: T
+  redirectKey?: string
   savedAt: string
 }
 
@@ -106,22 +111,48 @@ export async function readOfflineSnapshot<T>(
   if (!isOfflineSnapshotCommand(command) || !offlineDatabaseSupported()) return null
   const db = await openOfflineDatabase()
   const transaction = db.transaction(SNAPSHOT_STORE, 'readonly')
-  const record = await requestResult<OfflineSnapshotRecord<T> | undefined>(
-    transaction.objectStore(SNAPSHOT_STORE).get(offlineSnapshotKey(command, payload)),
+  const store = transaction.objectStore(SNAPSHOT_STORE)
+  let record = await requestResult<OfflineSnapshotRecord<T> | undefined>(
+    store.get(offlineSnapshotKey(command, payload)),
   )
+  if (record?.redirectKey) {
+    record = await requestResult<OfflineSnapshotRecord<T> | undefined>(store.get(record.redirectKey))
+  }
   await transactionDone(transaction)
   return record?.data ?? null
 }
 
 export async function cacheOfflineAppDataSnapshot(data: unknown) {
-  if (!data || typeof data !== 'object') return
+  if (!data || typeof data !== 'object' || !offlineDatabaseSupported()) return
   const activeGroupId = Number((data as { activeGroupId?: unknown }).activeGroupId)
-  await Promise.all([
-    cacheOfflineSnapshot('load_app_data', { groupId: null }, data),
-    ...(Number.isSafeInteger(activeGroupId) && activeGroupId > 0
-      ? [cacheOfflineSnapshot('load_app_data', { groupId: activeGroupId }, data)]
-      : []),
-  ])
+  const scope = offlineSnapshotScope()
+  const canonicalPayload = Number.isSafeInteger(activeGroupId) && activeGroupId > 0
+    ? { groupId: activeGroupId }
+    : { groupId: null }
+  const canonicalKey = offlineSnapshotKey('load_app_data', canonicalPayload, scope)
+  const savedAt = new Date().toISOString()
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(SNAPSHOT_STORE, 'readwrite')
+  const store = transaction.objectStore(SNAPSHOT_STORE)
+  // 中文注释：完整 AppData 只结构化克隆一次；空 groupId 通过小型重定向记录指向当前素材库快照。
+  store.put({
+    key: canonicalKey,
+    command: 'load_app_data',
+    payload: canonicalPayload,
+    data,
+    savedAt,
+  } satisfies OfflineSnapshotRecord)
+  if (canonicalPayload.groupId !== null) {
+    store.put({
+      key: offlineSnapshotKey('load_app_data', { groupId: null }, scope),
+      command: 'load_app_data',
+      payload: { groupId: null },
+      redirectKey: canonicalKey,
+      savedAt,
+    } satisfies OfflineSnapshotRecord)
+  }
+  await transactionDone(transaction)
+  await trimOfflineSnapshots(db)
 }
 
 export function scheduleOfflineAppDataSnapshot(data: unknown) {
@@ -134,7 +165,7 @@ export function scheduleOfflineAppDataSnapshot(data: unknown) {
     const snapshot = pendingAppDataSnapshot
     pendingAppDataSnapshot = null
     void cacheOfflineAppDataSnapshot(snapshot).catch(() => undefined)
-  }, 80)
+  }, APP_DATA_SNAPSHOT_DEBOUNCE_MS)
 }
 
 export async function hasOfflineAppDataSnapshot() {

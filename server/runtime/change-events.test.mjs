@@ -57,7 +57,7 @@ test('changeResourcesForCommand maps writes to granular resources and group scop
 test('changeResourcesForCommand includes cross-resource data dependencies', () => {
   assert.deepEqual(
     changeResourcesForCommand('save_generation_history', { groupId: 2 }).map((change) => change.name).sort(),
-    ['analytics', 'history', 'memory', 'random-stats'],
+    ['analytics', 'history', 'memory', 'random-stats', 'smart-views'],
   )
   assert.deepEqual(
     changeResourcesForCommand('update_quote', { materialGroupId: 2 }).map((change) => change.name).sort(),
@@ -67,6 +67,42 @@ test('changeResourcesForCommand includes cross-resource data dependencies', () =
     changeResourcesForCommand('rename_tag', { groupId: 2 }).map((change) => change.name).sort(),
     ['analytics', 'materials', 'quotes', 'smart-views', 'tags'],
   )
+})
+
+test('changeResourcesForCommand does not infer unrelated resources from command substrings', () => {
+  assert.deepEqual(
+    changeResourcesForCommand('stage_import_item_asset').map((change) => change.name).sort(),
+    ['analytics', 'imports'],
+  )
+  assert.deepEqual(
+    changeResourcesForCommand('create_quote_group').map((change) => change.name).sort(),
+    ['analytics', 'quotes'],
+  )
+  assert.deepEqual(
+    changeResourcesForCommand('save_quote_spotlight_preference').map((change) => change.name).sort(),
+    ['analytics', 'settings'],
+  )
+  assert.deepEqual(
+    changeResourcesForCommand('save_material_relation').map((change) => change.name).sort(),
+    ['analytics', 'material-graph'],
+  )
+})
+
+test('changeResourcesForCommand keeps read-only commands silent', () => {
+  assert.deepEqual(changeResourcesForCommand('generate_random_selection', { groupId: 9 }), [])
+  assert.deepEqual(changeResourcesForCommand('load_app_data', { groupId: 9 }), [])
+})
+
+test('quote clicks publish an entity patch without reloading quote collections', () => {
+  const changes = changeResourcesForCommand('record_quote_click', { id: 5 }, {
+    id: 5,
+    clickCount: 9,
+    lastClickedAt: '2026-08-09 12:00:00',
+  })
+  assert.deepEqual(changes.map((change) => change.name).sort(), ['analytics', 'quote-usage'])
+  assert.deepEqual(changes.find((change) => change.name === 'quote-usage')?.patch, {
+    quoteClick: { id: 5, clickCount: 9, lastClickedAt: '2026-08-09 12:00:00' },
+  })
 })
 
 test('change event broker sends snapshot, versions and replayable invalidations', () => {
@@ -91,5 +127,19 @@ test('change event broker sends snapshot, versions and replayable invalidations'
   broker.subscribe(mockRequest({ 'last-event-id': '1' }), replayResponse)
   assert.match(replayResponse.chunks.join(''), /"materials":1/)
   assert.match(replayResponse.chunks.join(''), /id: 2/)
+  broker.close()
+})
+
+test('external change events are rebroadcast without being persisted again', async () => {
+  const persisted = []
+  const broker = createChangeEventBroker({
+    heartbeatMs: 60_000,
+    onPersist: (event) => persisted.push(event),
+  })
+  broker.publish({ command: 'local', resources: ['materials'] })
+  broker.publishExternal({ command: 'remote', resources: ['quotes'] })
+  await Promise.resolve()
+  assert.deepEqual(persisted.map((event) => event.command), ['local'])
+  assert.deepEqual(broker.snapshot().versions, { materials: 1, quotes: 1 })
   broker.close()
 })

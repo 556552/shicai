@@ -188,7 +188,7 @@ describe('failed import recovery regression', () => {
       rollback: () => Promise.resolve(),
       execute(sql: string) {
         if (sql.includes('FOR UPDATE')) return Promise.resolve([[{ status: 'preparing' }]])
-        if (sql.includes('SELECT ii.*')) {
+        if (sql.includes('SELECT ii.id')) {
           return Promise.resolve([[{ client_item_id: 'image-1', item_type: 'image', asset_count: 1 }]])
         }
         if (sql.includes('FROM import_item_assets')) {
