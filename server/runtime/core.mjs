@@ -1219,15 +1219,13 @@ async function collectBackupData(conn, options = {}) {
     const backupId = itemIdToBackupId.get(itemId)
     const readingState = readingStateByItemId.get(itemId)
     const readingAnnotations = readingAnnotationsByItemId.get(itemId) ?? []
+    const assets = assetsByItemId.get(itemId) ?? []
+    const sourceArtifacts = sourceArtifactsByItemId.get(itemId) ?? []
     groupsById.get(Number(item.group_id))?.items.push({
       backupId,
       itemType: item.item_type || 'text',
       title: item.title,
-      value: losslessBackupMaterialValue(
-        item.value,
-        assetsByItemId.get(itemId) ?? [],
-        sourceArtifactsByItemId.get(itemId) ?? [],
-      ),
+      value: losslessBackupMaterialValue(item.value, assets, sourceArtifacts),
       tags: parseJsonStringArray(item.tags_json),
       enabled: Number(item.enabled) !== 0,
       weight: Number(item.weight ?? 1),
@@ -1236,9 +1234,9 @@ async function collectBackupData(conn, options = {}) {
       favorite: Number(item.favorite ?? 0) !== 0,
       pinned: Number(item.pinned ?? 0) !== 0,
       sourceMeta: parseJsonObject(item.source_meta_json),
-      sourceArtifacts: sourceArtifactsByItemId.get(itemId) ?? [],
+      sourceArtifacts,
       customFields: customFieldBackup.valuesForItem(item),
-      assets: assetsByItemId.get(itemId) ?? [],
+      assets,
       ...((readingState || readingAnnotations.length) ? {
         reading: {
           status: readingState?.status ?? 'unread',
