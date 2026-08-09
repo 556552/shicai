@@ -306,10 +306,14 @@ test('feedback archive supports replace migration and idempotent merge', async (
     }
     await repository.append_feedback_events({ events: [event] })
     const exported = await repository.export_feedback_archive()
-    assert.equal(exported.archive.version, 2)
+    assert.equal(exported.archive.version, 1)
     assert.equal(exported.eventCount, 1)
-    assert.equal(exported.totalEventCount, 1)
-    assert.equal(exported.hasMore, false)
+
+    const paginated = await repository.export_feedback_archive({ afterId: 0, limit: 1, paginated: true })
+    assert.equal(paginated.archive.version, 2)
+    assert.equal(paginated.totalEventCount, 1)
+    assert.equal(paginated.hasMore, false)
+    assert.ok(paginated.snapshotMaxId > 0)
 
     await repository.clear_feedback_events()
     const replaced = await repository.import_feedback_archive({ archive: exported.archive, mode: 'replace' })
@@ -320,6 +324,99 @@ test('feedback archive supports replace migration and idempotent merge', async (
     assert.equal(merged.importedCount, 0)
     assert.equal(merged.skippedCount, 1)
     assert.equal(merged.state.events.length, 1)
+  } finally {
+    await connection.end()
+  }
+})
+
+test('feedback archive pagination keeps a fixed snapshot while new events arrive', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const repository = createFeedbackRepository({ withConfiguredConn: (handler) => handler(connection) })
+    const event = (id, createdAt) => ({
+      context: 'work', createdAt, id, label: '归档快照', phase: 'outcome', source: 'explicit', value: 'ok',
+    })
+    await repository.append_feedback_events({ events: [
+      event('archive-snapshot-1', '2026-08-02T08:00:00.000Z'),
+      event('archive-snapshot-2', '2026-08-02T09:00:00.000Z'),
+    ] })
+    const first = await repository.export_feedback_archive({ afterId: 0, limit: 1, paginated: true })
+    assert.equal(first.hasMore, true)
+    await repository.append_feedback_events({
+      events: [event('archive-after-snapshot', '2026-08-02T10:00:00.000Z')],
+    })
+    const second = await repository.export_feedback_archive({
+      afterId: first.cursor,
+      limit: 1,
+      paginated: true,
+      snapshotMaxId: first.snapshotMaxId,
+    })
+    assert.deepEqual(second.archive.events.map((entry) => entry.id), ['archive-snapshot-2'])
+    assert.equal(second.hasMore, false)
+    assert.equal(second.totalEventCount, 2)
+    await connection.execute('DELETE FROM feedback_events WHERE event_uid = ?', ['archive-snapshot-2'])
+    await assert.rejects(repository.export_feedback_archive({
+      afterId: first.cursor,
+      limit: 1,
+      paginated: true,
+      snapshotMaxId: first.snapshotMaxId,
+      snapshotTotalEventCount: first.totalEventCount,
+    }), /快照已发生变化/)
+  } finally {
+    await connection.end()
+  }
+})
+
+test('feedback archive chunk transfer applies replace only after every chunk is present', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const repository = createFeedbackRepository({ withConfiguredConn: (handler) => handler(connection) })
+    const event = (id, createdAt) => ({
+      context: 'work', createdAt, id, label: '原子归档导入', phase: 'outcome', source: 'explicit', value: 'ok',
+    })
+    await repository.append_feedback_events({
+      events: [event('archive-original', '2026-08-02T07:00:00.000Z')],
+    })
+    const transferId = 'archive-transfer-test'
+    const first = await repository.import_feedback_archive({
+      archive: { events: [event('archive-new-1', '2026-08-02T08:00:00.000Z')], version: 2 },
+      chunkIndex: 0,
+      finalChunk: false,
+      mode: 'replace',
+      transferId,
+    })
+    assert.equal(first.staged, true)
+    assert.deepEqual((await repository.load_feedback_state()).events.map((entry) => entry.id), ['archive-original'])
+
+    await assert.rejects(repository.import_feedback_archive({
+      archive: { events: [event('archive-new-3', '2026-08-02T10:00:00.000Z')], version: 2 },
+      chunkIndex: 2,
+      finalChunk: true,
+      mode: 'replace',
+      transferId,
+    }), /分块不完整/)
+    assert.deepEqual((await repository.load_feedback_state()).events.map((entry) => entry.id), ['archive-original'])
+
+    const completed = await repository.import_feedback_archive({
+      archive: { events: [event('archive-new-2', '2026-08-02T09:00:00.000Z')], version: 2 },
+      chunkIndex: 1,
+      finalChunk: true,
+      mode: 'replace',
+      transferId,
+    })
+    assert.equal(completed.importedCount, 2)
+    assert.deepEqual(completed.state.events.map((entry) => entry.id), ['archive-new-1', 'archive-new-2'])
+
+    const retried = await repository.import_feedback_archive({
+      archive: { events: [event('archive-new-2', '2026-08-02T09:00:00.000Z')], version: 2 },
+      chunkIndex: 1,
+      finalChunk: true,
+      mode: 'replace',
+      transferId,
+    })
+    assert.deepEqual(retried.state.events.map((entry) => entry.id), ['archive-new-1', 'archive-new-2'])
   } finally {
     await connection.end()
   }

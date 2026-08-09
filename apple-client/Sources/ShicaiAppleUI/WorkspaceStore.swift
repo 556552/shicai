@@ -1297,17 +1297,30 @@ public final class WorkspaceStore: ObservableObject {
             var exportedAt = ISO8601DateFormatter().string(from: Date())
             var settings: JSONValue?
             var hasMore = false
+            var snapshotMaxId: Int?
+            var snapshotTotalEventCount: Int?
             repeat {
-                let result = try await client.call(.export_feedback_archive, payload: .object([
+                let previousCursor = cursor
+                var payload: [String: JSONValue] = [
                     "afterId": .number(Double(cursor)),
                     "limit": .number(2_000),
-                ]))
+                ]
+                if let snapshotMaxId { payload["snapshotMaxId"] = .number(Double(snapshotMaxId)) }
+                if let snapshotTotalEventCount {
+                    payload["snapshotTotalEventCount"] = .number(Double(snapshotTotalEventCount))
+                }
+                let result = try await client.call(.export_feedback_archive, payload: .object(payload))
                 guard let archive = result["archive"]?.objectValue else { throw BackendClientError.invalidResponse }
                 events.append(contentsOf: archive["events"]?.arrayValue ?? [])
-                settings = archive["settings"] ?? settings
-                exportedAt = archive["exportedAt"]?.stringValue ?? exportedAt
+                if snapshotMaxId == nil {
+                    settings = archive["settings"] ?? settings
+                    exportedAt = archive["exportedAt"]?.stringValue ?? exportedAt
+                }
+                snapshotMaxId = Int(result["snapshotMaxId"]?.numberValue ?? 0)
+                snapshotTotalEventCount = Int(result["totalEventCount"]?.numberValue ?? 0)
                 cursor = Int(result["cursor"]?.numberValue ?? Double(cursor))
                 hasMore = result["hasMore"]?.boolValue ?? false
+                if hasMore, cursor <= previousCursor { throw BackendClientError.invalidResponse }
             } while hasMore
             var archive: [String: JSONValue] = [
                 "events": .array(events),
@@ -1332,19 +1345,27 @@ public final class WorkspaceStore: ObservableObject {
                   let events = source["events"]?.arrayValue else { throw BackendClientError.invalidResponse }
             var latestState: JSONValue?
             let chunkStarts = events.isEmpty ? [0] : Array(stride(from: 0, to: events.count, by: 5_000))
-            for start in chunkStarts {
+            let transferId = chunkStarts.count > 1 ? "archive-import:\(UUID().uuidString)" : nil
+            for (chunkIndex, start) in chunkStarts.enumerated() {
                 var chunk: [String: JSONValue] = [
                     "events": .array(Array(events.dropFirst(start).prefix(5_000))),
                     "version": source["version"] ?? .number(1),
                 ]
                 if start == 0, let settings = source["settings"] { chunk["settings"] = settings }
-                let result = try await client.call(.import_feedback_archive, payload: .object([
+                var payload: [String: JSONValue] = [
                     "archive": .object(chunk),
-                    "mode": .string(start == 0 && replace ? "replace" : "merge"),
-                ]))
+                    "mode": .string(replace ? "replace" : "merge"),
+                ]
+                if let transferId {
+                    payload["chunkIndex"] = .number(Double(chunkIndex))
+                    payload["finalChunk"] = .bool(chunkIndex == chunkStarts.count - 1)
+                    payload["transferId"] = .string(transferId)
+                }
+                let result = try await client.call(.import_feedback_archive, payload: .object(payload))
                 latestState = result["state"]
             }
-            await applyFeedbackState(AppleFeedbackState(latestState ?? .emptyObject))
+            guard let latestState else { throw BackendClientError.invalidResponse }
+            await applyFeedbackState(AppleFeedbackState(latestState))
         } catch {
             errorMessage = error.localizedDescription
         }

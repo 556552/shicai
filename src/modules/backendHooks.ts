@@ -726,6 +726,7 @@ export type FeedbackArchivePage = {
   cursor: number
   eventCount: number
   hasMore: boolean
+  snapshotMaxId: number
   totalEventCount: number
 }
 
@@ -735,12 +736,19 @@ export function useFeedbackBackend() {
       callBackend<{ savedCount: number }>('append_feedback_events', { events }),
     clearEvents: () =>
       callBackend<{ clearedAt: string; deletedCount: number }>('clear_feedback_events'),
-    exportArchive: (afterId = 0, limit = 2_000) =>
-      callBackend<FeedbackArchivePage>('export_feedback_archive', { afterId, limit }),
-    importArchive: (archive: FeedbackArchive, mode: 'merge' | 'replace') =>
-      callBackend<{ importedCount: number; skippedCount: number; state: RemoteFeedbackState }>(
+    exportArchive: (afterId = 0, limit = 2_000, snapshotMaxId?: number, snapshotTotalEventCount?: number) =>
+      callBackend<FeedbackArchivePage>(
+        'export_feedback_archive',
+        { afterId, limit, snapshotMaxId, snapshotTotalEventCount },
+      ),
+    importArchive: (
+      archive: FeedbackArchive,
+      mode: 'merge' | 'replace',
+      transfer?: { chunkIndex: number; finalChunk: boolean; transferId: string },
+    ) =>
+      callBackend<{ importedCount: number; skippedCount: number; state?: RemoteFeedbackState }>(
         'import_feedback_archive',
-        { archive, mode },
+        { archive, mode, ...transfer },
       ),
     loadState: (afterId = 0) =>
       callBackend<RemoteFeedbackState>('load_feedback_state', { afterId }),

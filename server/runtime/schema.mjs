@@ -2181,6 +2181,22 @@ async function createFeedbackWatchDeviceSchema(conn) {
   `)
 }
 
+// 中文注释：大归档先按传输 ID 暂存，最终分块到达后再在同一事务中恢复，避免产生半导入状态。
+async function createFeedbackArchiveImportSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS feedback_archive_import_chunks (
+      transfer_uid VARCHAR(120) NOT NULL,
+      chunk_index INT UNSIGNED NOT NULL,
+      import_mode VARCHAR(12) NOT NULL,
+      archive_json LONGTEXT NOT NULL,
+      is_final TINYINT(1) NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (transfer_uid, chunk_index),
+      KEY idx_feedback_archive_chunks_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 // 中文注释：自定义字段保持产品级动态 Schema，同时把搜索与可检索值投影到通用类型化索引，
 // 避免每次搜索、筛选、排序和分组都重复扫描并解析 material_items 的大字段。
 async function createMaterialCustomFieldIndexSchema(conn) {
@@ -2733,6 +2749,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v51-20260809-r1',
     implementationHash: 'dff63bd161bab969ff66cb5f50c588de813b9032a514c0d81500589ed4d52feb',
     up: createFeedbackWatchDeviceSchema,
+  },
+  {
+    version: 52,
+    name: 'feedback_archive_atomic_import',
+    fingerprint: 'schema-v52-20260809-r1',
+    implementationHash: '0718a736c8e2fd21394e1d7afb4d6523808a6d054bf6300509fda689b2d3072c',
+    up: createFeedbackArchiveImportSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

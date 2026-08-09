@@ -153,8 +153,13 @@ async function loadFeedbackState(conn, options = {}) {
 async function loadFeedbackArchivePage(conn, options = {}) {
   const afterId = Math.max(0, Number(options.afterId) || 0)
   const limit = Math.max(1, Math.min(5_000, Number(options.limit) || 2_000))
+  let snapshotMaxId = Number(options.snapshotMaxId)
+  if (!Number.isSafeInteger(snapshotMaxId) || snapshotMaxId < 0) {
+    const [snapshotRows] = await conn.query('SELECT MAX(id) AS max_id FROM feedback_events')
+    snapshotMaxId = Number(snapshotRows[0]?.max_id ?? 0)
+  }
   const [[countRow], [preferenceRows], [eventRows]] = await Promise.all([
-    conn.query('SELECT COUNT(*) AS total FROM feedback_events'),
+    conn.execute('SELECT COUNT(*) AS total FROM feedback_events WHERE id <= ?', [snapshotMaxId]),
     conn.query(
       `SELECT enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
          training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days
@@ -162,19 +167,37 @@ async function loadFeedbackArchivePage(conn, options = {}) {
     ),
     conn.execute(
       `SELECT id, event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at
-       FROM feedback_events WHERE id > ? ORDER BY id ASC LIMIT ?`,
-      [afterId, limit + 1],
+       FROM feedback_events WHERE id > ? AND id <= ? ORDER BY id ASC LIMIT ?`,
+      [afterId, snapshotMaxId, limit + 1],
     ),
   ])
   const hasMore = eventRows.length > limit
   const rows = hasMore ? eventRows.slice(0, limit) : eventRows
+  const total = Number(countRow[0]?.total ?? 0)
+  if (options.snapshotTotalEventCount !== undefined && total !== Number(options.snapshotTotalEventCount)) {
+    throw new Error('反馈归档快照已发生变化，请重新导出')
+  }
   return {
     cursor: Number(rows.at(-1)?.id ?? afterId),
     events: rows.map(feedbackEventFromRow),
     hasMore,
+    snapshotMaxId,
     settings: feedbackSettingsFromRow(preferenceRows[0]),
-    total: Number(countRow[0]?.total ?? 0),
+    total,
   }
+}
+
+async function applyFeedbackArchive(conn, archive, mode) {
+  if (mode === 'replace') {
+    await conn.query('DELETE FROM feedback_events')
+    await conn.query('UPDATE feedback_preferences SET events_cleared_at = NULL WHERE id = 1')
+  }
+  if (archive.settings) await persistFeedbackSettings(conn, archive.settings)
+  const [rows] = await conn.query('SELECT events_cleared_at FROM feedback_preferences WHERE id = 1 LIMIT 1')
+  const clearedAt = mode === 'replace'
+    ? Number.NaN
+    : Date.parse(feedbackDateTime(rows[0]?.events_cleared_at) ?? '')
+  return appendFeedbackEvents(conn, archive.events, clearedAt)
 }
 
 function feedbackTrainingRecords(events) {
@@ -473,18 +496,39 @@ export function createFeedbackRepository(ctx) {
 
     async export_feedback_archive(payload) {
       return withConfiguredConn(async (conn) => {
-        const page = await loadFeedbackArchivePage(conn, payload)
-        return {
-          archive: {
-            exportedAt: new Date().toISOString(),
-            events: page.events,
-            settings: page.settings,
-            version: 2,
-          },
-          cursor: page.cursor,
-          eventCount: page.events.length,
-          hasMore: page.hasMore,
-          totalEventCount: page.total,
+        // 未携带分页参数的旧客户端仍获得原有 v1 一次性响应，避免静默截断为首个分块。
+        if (!payload?.paginated) {
+          const state = await loadFeedbackState(conn)
+          return {
+            archive: {
+              exportedAt: new Date().toISOString(),
+              events: state.events,
+              settings: state.settings,
+              version: 1,
+            },
+            eventCount: state.events.length,
+          }
+        }
+        await conn.beginTransaction()
+        try {
+          const page = await loadFeedbackArchivePage(conn, payload)
+          await conn.commit()
+          return {
+            archive: {
+              exportedAt: new Date().toISOString(),
+              events: page.events,
+              settings: page.settings,
+              version: 2,
+            },
+            cursor: page.cursor,
+            eventCount: page.events.length,
+            hasMore: page.hasMore,
+            snapshotMaxId: page.snapshotMaxId,
+            totalEventCount: page.total,
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
         }
       })
     },
@@ -495,22 +539,47 @@ export function createFeedbackRepository(ctx) {
         try {
           await conn.query('INSERT INTO feedback_preferences (id, retention_days) VALUES (1, 0) ON DUPLICATE KEY UPDATE id = VALUES(id)')
           await conn.query('SELECT id FROM feedback_preferences WHERE id = 1 FOR UPDATE')
-          if (payload.mode === 'replace') {
-            await conn.query('DELETE FROM feedback_events')
-            await conn.query('UPDATE feedback_preferences SET events_cleared_at = NULL WHERE id = 1')
+          let archives = [payload.archive]
+          if (payload.transferId) {
+            await conn.execute(
+              'DELETE FROM feedback_archive_import_chunks WHERE created_at < ?',
+              [databaseDateTime(Date.now() - 24 * 60 * 60 * 1_000)],
+            )
+            await conn.execute(
+              `INSERT INTO feedback_archive_import_chunks
+                 (transfer_uid, chunk_index, import_mode, archive_json, is_final)
+               VALUES (?, ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE import_mode = VALUES(import_mode), archive_json = VALUES(archive_json),
+                 is_final = VALUES(is_final), created_at = CURRENT_TIMESTAMP`,
+              [payload.transferId, payload.chunkIndex, payload.mode, JSON.stringify(payload.archive), payload.finalChunk ? 1 : 0],
+            )
+            if (!payload.finalChunk) {
+              await conn.commit()
+              return { importedCount: 0, mode: payload.mode, skippedCount: 0, staged: true }
+            }
+            const [chunkRows] = await conn.execute(
+              `SELECT chunk_index, import_mode, archive_json, is_final
+               FROM feedback_archive_import_chunks WHERE transfer_uid = ? ORDER BY chunk_index ASC FOR UPDATE`,
+              [payload.transferId],
+            )
+            const complete = chunkRows.length === payload.chunkIndex + 1
+              && chunkRows.every((row, index) => Number(row.chunk_index) === index && row.import_mode === payload.mode)
+              && chunkRows.filter((row) => Number(row.is_final) === 1).length === 1
+              && Number(chunkRows.at(-1)?.is_final) === 1
+            if (!complete) throw new Error('反馈归档分块不完整，请重新导入')
+            archives = chunkRows.map((row) => JSON.parse(row.archive_json))
           }
-          if (payload.archive.settings) await persistFeedbackSettings(conn, payload.archive.settings)
-          const [rows] = await conn.query('SELECT events_cleared_at FROM feedback_preferences WHERE id = 1 LIMIT 1')
-          const clearedAt = payload.mode === 'replace'
-            ? Number.NaN
-            : Date.parse(feedbackDateTime(rows[0]?.events_cleared_at) ?? '')
-          const savedCount = await appendFeedbackEvents(conn, payload.archive.events, clearedAt)
+          let savedCount = 0
+          for (const [index, archive] of archives.entries()) {
+            savedCount += await applyFeedbackArchive(conn, archive, index === 0 ? payload.mode : 'merge')
+          }
           const state = await loadFeedbackState(conn)
           await conn.commit()
+          const eventCount = archives.reduce((total, archive) => total + archive.events.length, 0)
           return {
             importedCount: savedCount,
             mode: payload.mode,
-            skippedCount: Math.max(0, payload.archive.events.length - savedCount),
+            skippedCount: Math.max(0, eventCount - savedCount),
             state,
           }
         } catch (error) {

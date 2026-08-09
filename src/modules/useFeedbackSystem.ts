@@ -660,15 +660,18 @@ export function useFeedbackSystem() {
       version: source.version === 2 ? 2 : 1,
     }
     let result: Awaited<ReturnType<typeof backend.importArchive>> | undefined
+    const chunkCount = Math.max(1, Math.ceil(archive.events.length / 5_000))
+    const transferId = chunkCount > 1 ? feedbackId('archive-import') : undefined
     for (let index = 0; index < archive.events.length || (index === 0 && archive.events.length === 0); index += 5_000) {
+      const chunkIndex = Math.floor(index / 5_000)
       result = await backend.importArchive({
         ...archive,
         events: archive.events.slice(index, index + 5_000),
         settings: index === 0 ? archive.settings : undefined,
-      }, index === 0 ? mode : 'merge')
+      }, mode, transferId ? { chunkIndex, finalChunk: chunkIndex === chunkCount - 1, transferId } : undefined)
       if (!archive.events.length) break
     }
-    if (!result) throw new Error('反馈归档没有可导入的内容')
+    if (!result?.state) throw new Error('反馈归档没有完整导入')
     const next = normalizeFeedbackState(result.state)
     syncedEventIdsRef.current = new Set(next.events.map((event) => event.id))
     syncMetadataRef.current = {
@@ -711,15 +714,23 @@ export function useFeedbackSystem() {
       const events: FeedbackEvent[] = []
       let cursor = 0
       let hasMore: boolean
+      let snapshotMaxId: number | undefined
+      let snapshotTotalEventCount: number | undefined
       let settings = state.settings
       let exportedAt = new Date().toISOString()
       do {
-        const page = await backend.exportArchive(cursor)
+        const previousCursor = cursor
+        const page = await backend.exportArchive(cursor, 2_000, snapshotMaxId, snapshotTotalEventCount)
         events.push(...page.archive.events)
-        settings = page.archive.settings ?? settings
-        exportedAt = page.archive.exportedAt ?? exportedAt
+        if (snapshotMaxId === undefined) {
+          settings = page.archive.settings ?? settings
+          exportedAt = page.archive.exportedAt ?? exportedAt
+        }
+        snapshotMaxId = page.snapshotMaxId
+        snapshotTotalEventCount = page.totalEventCount
         cursor = page.cursor
         hasMore = page.hasMore
+        if (hasMore && cursor <= previousCursor) throw new Error('反馈归档分页游标未推进')
       } while (hasMore)
       const content = {
         exportedAt,

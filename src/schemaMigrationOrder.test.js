@@ -57,6 +57,7 @@ describe('schema migration order', () => {
       { version: 49, name: 'feedback_training_intelligence', fingerprint: 'schema-v49-20260802-r1' },
       { version: 50, name: 'material_custom_field_query_index', fingerprint: 'schema-v50-20260806-r1' },
       { version: 51, name: 'feedback_watch_device_sessions', fingerprint: 'schema-v51-20260809-r1' },
+      { version: 52, name: 'feedback_archive_atomic_import', fingerprint: 'schema-v52-20260809-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -110,6 +111,7 @@ describe('schema migration order', () => {
       '5bc306b6d191958a6bf10c011c345ee4bdb28e9a7cc7048be2847b94cf58aa7c',
       '53e7032c8aff40f3226f786848db9ade241b462cedb8760974b7299e76c6fd18',
       'dff63bd161bab969ff66cb5f50c588de813b9032a514c0d81500589ed4d52feb',
+      '0718a736c8e2fd21394e1d7afb4d6523808a6d054bf6300509fda689b2d3072c',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

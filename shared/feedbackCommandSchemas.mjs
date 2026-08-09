@@ -18,6 +18,7 @@ const FEEDBACK_WATCH_ACTION_KINDS = new Set(['outcome', 'signal', 'verification'
 const FEEDBACK_WATCH_CONTEXTS = new Set(['learning', 'life', 'work'])
 const MAX_FEEDBACK_EVENTS_PER_SYNC = 200
 const MAX_FEEDBACK_EVENTS_PER_ARCHIVE_CHUNK = 5_000
+const MAX_LEGACY_FEEDBACK_ARCHIVE_EVENTS = 20_000
 const MAX_FEEDBACK_WATCH_ACTIONS_PER_SYNC = 200
 const MAX_FEEDBACK_META_FIELDS = 24
 
@@ -97,21 +98,41 @@ export const FEEDBACK_COMMAND_PAYLOAD_SCHEMAS = {
   clear_feedback_events: () => ({}),
   export_feedback_archive: (payload) => {
     const source = plainObject(payload)
+    const paginated = Object.hasOwn(source, 'afterId')
+      || Object.hasOwn(source, 'limit')
+      || Object.hasOwn(source, 'snapshotMaxId')
+      || Object.hasOwn(source, 'snapshotTotalEventCount')
     return {
       afterId: boundedInteger(source.afterId, '反馈归档游标', 0, Number.MAX_SAFE_INTEGER, 0),
       limit: boundedInteger(source.limit, '反馈归档分块大小', 1, MAX_FEEDBACK_EVENTS_PER_ARCHIVE_CHUNK, 2_000),
+      paginated,
+      snapshotMaxId: source.snapshotMaxId === undefined
+        ? undefined
+        : boundedInteger(source.snapshotMaxId, '反馈归档快照', 0, Number.MAX_SAFE_INTEGER, 0),
+      snapshotTotalEventCount: source.snapshotTotalEventCount === undefined
+        ? undefined
+        : boundedInteger(source.snapshotTotalEventCount, '反馈归档快照事件数', 0, Number.MAX_SAFE_INTEGER, 0),
     }
   },
   import_feedback_archive: (payload) => {
     const source = plainObject(payload)
     const archive = plainObject(source.archive, '反馈训练归档')
+    const transferId = optionalString(source.transferId, '反馈归档传输 ID', 120)
     return {
       archive: {
-        events: objectArray(archive.events, '反馈训练归档事件', MAX_FEEDBACK_EVENTS_PER_ARCHIVE_CHUNK).map(feedbackEvent),
+        // 旧客户端仍会一次发送最多 20,000 条；新客户端使用更小的原子传输分块。
+        events: objectArray(
+          archive.events,
+          '反馈训练归档事件',
+          transferId ? MAX_FEEDBACK_EVENTS_PER_ARCHIVE_CHUNK : MAX_LEGACY_FEEDBACK_ARCHIVE_EVENTS,
+        ).map(feedbackEvent),
         settings: archive.settings === undefined ? undefined : feedbackSettings(archive.settings),
         version: boundedInteger(archive.version, '反馈训练归档版本', 1, 2, 1),
       },
+      chunkIndex: boundedInteger(source.chunkIndex, '反馈归档分块序号', 0, 1_000_000, 0),
+      finalChunk: booleanValue(source.finalChunk, '反馈归档最终分块', true),
       mode: allowedValue(source.mode, new Set(['merge', 'replace']), '反馈训练导入模式', 'merge'),
+      transferId,
     }
   },
   issue_feedback_watch_token: (payload) => {
