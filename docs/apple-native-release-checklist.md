@@ -2,6 +2,8 @@
 
 本清单只记录真实 App、真实设备和真实签名产物。未附证据的项目不得标记完成。
 
+正式发布还必须把本清单的机器可读 JSON 证据以 Base64 写入 `APPLE_REAL_DEVICE_EVIDENCE`，内容包含当前完整提交 SHA、不同的执行人/复核人、测试时间，以及 `scripts/check-apple-real-device-evidence.mjs` 规定的设备和场景。发布脚本会强制验证，不能用模拟器结果替代真机证据。
+
 ## 构建与契约
 
 - [ ] `npm run check:backend-parity` 通过。

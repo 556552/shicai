@@ -76,16 +76,22 @@ export type FeedbackTrainingPersonalBaseline = {
 }
 
 export type FeedbackTrainingExperiment = {
+  adherenceRate: number
+  alternationRate: number
   baselineCount: number
   baselineMean?: number
   confidenceHigh?: number
   confidenceLow?: number
   delta?: number
+  favorableDelta?: number
   id: string
   interventionCount: number
   interventionMean?: number
   metricName: string
+  metricDirection: 'higher' | 'lower'
+  limitations: string[]
   reliable: boolean
+  targetPerCondition: number
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -191,6 +197,7 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
     return degreesOfFreedom <= 60 ? 2 : 1.96
   }
   return [...grouped.entries()].map(([id, records]) => {
+    const ordered = [...records].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
     const baseline = records.filter((record) => record.experimentCondition === 'baseline').map((record) => record.metricValue ?? 0)
     const intervention = records.filter((record) => record.experimentCondition === 'intervention').map((record) => record.metricValue ?? 0)
     const baselineMean = mean(baseline)
@@ -206,17 +213,41 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
       : (baselineError + interventionError) ** 2
         / (baselineError ** 2 / (baseline.length - 1) + interventionError ** 2 / (intervention.length - 1) || 1)
     const margin = standardError === undefined ? undefined : critical95(degreesOfFreedom) * standardError
+    const targetPerCondition = Math.max(3, Math.min(50, Math.round(records.find((record) => record.experimentTargetPerCondition)?.experimentTargetPerCondition ?? 3)))
+    const metricDirection = records.find((record) => record.metricDirection)?.metricDirection ?? 'lower'
+    const adherenceRate = records.length
+      ? records.filter((record) => record.experimentAdhered !== false).length / records.length
+      : 0
+    const alternations = ordered.slice(1).filter((record, index) =>
+      record.experimentCondition !== ordered[index].experimentCondition).length
+    const alternationRate = ordered.length > 1 ? alternations / (ordered.length - 1) : 0
+    const washoutHours = Math.max(0, records.find((record) => record.washoutHours)?.washoutHours ?? 0)
+    const washoutSatisfied = washoutHours === 0 || ordered.slice(1).every((record, index) =>
+      Date.parse(record.createdAt) - Date.parse(ordered[index].createdAt) >= washoutHours * 60 * 60 * 1_000)
+    const limitations = [
+      ...(alternationRate < 0.6 ? ['A/B 顺序交替不足'] : []),
+      ...(adherenceRate < 0.8 ? ['按方案执行比例低于 80%'] : []),
+      ...(!washoutSatisfied ? ['部分轮次未满足预注册洗脱期'] : []),
+      ...(records.some((record) => record.experimentConfounders) ? ['存在已记录的混杂因素'] : []),
+    ]
     return {
+      adherenceRate,
+      alternationRate,
       baselineCount: baseline.length,
       baselineMean,
       confidenceHigh: delta === undefined || margin === undefined ? undefined : delta + margin,
       confidenceLow: delta === undefined || margin === undefined ? undefined : delta - margin,
       delta,
+      favorableDelta: delta === undefined ? undefined : metricDirection === 'higher' ? delta : -delta,
       id,
       interventionCount: intervention.length,
       interventionMean,
       metricName: records.find((record) => record.metricName)?.metricName ?? '量化指标',
-      reliable: baseline.length >= 3 && intervention.length >= 3,
+      metricDirection,
+      limitations,
+      reliable: baseline.length >= targetPerCondition && intervention.length >= targetPerCondition
+        && adherenceRate >= 0.8 && alternationRate >= 0.6 && washoutSatisfied,
+      targetPerCondition,
     }
   }).sort((left, right) => left.id.localeCompare(right.id, 'zh-CN'))
 }

@@ -17,7 +17,7 @@ const FEEDBACK_RETENTION_DAYS = new Set([0, 30, 90, 180, 365, 1095])
 const FEEDBACK_WATCH_ACTION_KINDS = new Set(['outcome', 'signal', 'verification'])
 const FEEDBACK_WATCH_CONTEXTS = new Set(['learning', 'life', 'work'])
 const MAX_FEEDBACK_EVENTS_PER_SYNC = 200
-const MAX_FEEDBACK_EVENTS_PER_ARCHIVE = 20_000
+const MAX_FEEDBACK_EVENTS_PER_ARCHIVE_CHUNK = 5_000
 const MAX_FEEDBACK_WATCH_ACTIONS_PER_SYNC = 200
 const MAX_FEEDBACK_META_FIELDS = 24
 
@@ -95,20 +95,32 @@ export const FEEDBACK_COMMAND_PAYLOAD_SCHEMAS = {
     }
   },
   clear_feedback_events: () => ({}),
-  export_feedback_archive: () => ({}),
+  export_feedback_archive: (payload) => {
+    const source = plainObject(payload)
+    return {
+      afterId: boundedInteger(source.afterId, '反馈归档游标', 0, Number.MAX_SAFE_INTEGER, 0),
+      limit: boundedInteger(source.limit, '反馈归档分块大小', 1, MAX_FEEDBACK_EVENTS_PER_ARCHIVE_CHUNK, 2_000),
+    }
+  },
   import_feedback_archive: (payload) => {
     const source = plainObject(payload)
     const archive = plainObject(source.archive, '反馈训练归档')
     return {
       archive: {
-        events: objectArray(archive.events, '反馈训练归档事件', MAX_FEEDBACK_EVENTS_PER_ARCHIVE).map(feedbackEvent),
+        events: objectArray(archive.events, '反馈训练归档事件', MAX_FEEDBACK_EVENTS_PER_ARCHIVE_CHUNK).map(feedbackEvent),
         settings: archive.settings === undefined ? undefined : feedbackSettings(archive.settings),
-        version: boundedInteger(archive.version, '反馈训练归档版本', 1, 1, 1),
+        version: boundedInteger(archive.version, '反馈训练归档版本', 1, 2, 1),
       },
       mode: allowedValue(source.mode, new Set(['merge', 'replace']), '反馈训练导入模式', 'merge'),
     }
   },
-  issue_feedback_watch_token: () => ({}),
+  issue_feedback_watch_token: (payload) => {
+    const source = plainObject(payload)
+    return {
+      deviceId: optionalString(source.deviceId, 'Apple Watch 设备 ID', 120) ?? 'legacy-watch',
+      deviceName: optionalString(source.deviceName, 'Apple Watch 名称', 120) ?? 'Apple Watch',
+    }
+  },
   load_feedback_state: (payload) => {
     const source = plainObject(payload)
     return { afterId: boundedInteger(source.afterId, '反馈同步游标', 0, Number.MAX_SAFE_INTEGER, 0) }
@@ -119,9 +131,18 @@ export const FEEDBACK_COMMAND_PAYLOAD_SCHEMAS = {
   },
   sync_feedback_watch_actions: (payload) => {
     const source = plainObject(payload)
+    const diagnostics = source.diagnostics === undefined
+      ? undefined
+      : plainObject(source.diagnostics, '手表同步诊断')
     return {
       actions: objectArray(source.actions, '手表反馈动作', MAX_FEEDBACK_WATCH_ACTIONS_PER_SYNC)
         .map(feedbackWatchAction),
+      diagnostics: diagnostics === undefined ? undefined : {
+        oldestPendingAt: optionalString(diagnostics.oldestPendingAt, '最早待同步时间', 40),
+        pendingCount: boundedInteger(diagnostics.pendingCount, '待同步数量', 0, 5_000, 0),
+        retryCount: boundedInteger(diagnostics.retryCount, '重试次数', 0, 1_000_000, 0),
+        transport: allowedValue(diagnostics.transport, new Set(['direct', 'iphone']), '同步通道', 'iphone'),
+      },
     }
   },
 }

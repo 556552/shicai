@@ -16,6 +16,7 @@ APPLE_BUILD_NUMBER="${APPLE_BUILD_NUMBER:-1}"
 
 cd "$PROJECT_ROOT"
 npm run check:apple-release
+npm run check:apple-real-device-evidence
 npm run generate:apple-contract
 mkdir -p "$ARCHIVE_ROOT" "$EXPORT_ROOT" "$DERIVED_DATA"
 TEST_EVIDENCE_ROOT="$(mktemp -d "$BUILD_ROOT/apple-test-results.XXXXXX")"

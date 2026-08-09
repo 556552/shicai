@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 const DEFAULT_FEEDBACK_SETTINGS = Object.freeze({
   captureSystemNotices: true,
   coachEnabled: true,
@@ -145,6 +147,33 @@ async function loadFeedbackState(conn, options = {}) {
     settings: feedbackSettingsFromRow(preferenceRows[0]),
     settingsConfigured: Boolean(preferenceRows[0]),
     version: 1,
+  }
+}
+
+async function loadFeedbackArchivePage(conn, options = {}) {
+  const afterId = Math.max(0, Number(options.afterId) || 0)
+  const limit = Math.max(1, Math.min(5_000, Number(options.limit) || 2_000))
+  const [[countRow], [preferenceRows], [eventRows]] = await Promise.all([
+    conn.query('SELECT COUNT(*) AS total FROM feedback_events'),
+    conn.query(
+      `SELECT enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
+         training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days
+       FROM feedback_preferences WHERE id = 1 LIMIT 1`,
+    ),
+    conn.execute(
+      `SELECT id, event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at
+       FROM feedback_events WHERE id > ? ORDER BY id ASC LIMIT ?`,
+      [afterId, limit + 1],
+    ),
+  ])
+  const hasMore = eventRows.length > limit
+  const rows = hasMore ? eventRows.slice(0, limit) : eventRows
+  return {
+    cursor: Number(rows.at(-1)?.id ?? afterId),
+    events: rows.map(feedbackEventFromRow),
+    hasMore,
+    settings: feedbackSettingsFromRow(preferenceRows[0]),
+    total: Number(countRow[0]?.total ?? 0),
   }
 }
 
@@ -349,7 +378,27 @@ async function appendFeedbackEvents(conn, events, clearedAt) {
 }
 
 export function createFeedbackRepository(ctx) {
-  const { issueAccessToken, withConfiguredConn } = ctx
+  const { withConfiguredConn } = ctx
+  const requestAccessToken = ctx.requestAccessToken ?? (() => '')
+  const signedFeedbackWatchSession = ctx.signedFeedbackWatchSession ?? (() => null)
+  const issueFeedbackWatchAccessToken = ctx.issueFeedbackWatchAccessToken ?? ((deviceId, ttlMs) => {
+    const token = ctx.issueAccessToken(null, {
+      allowedCommands: ['sync_feedback_watch_actions'],
+      scope: 'feedback-watch',
+      ttlMs,
+      writable: true,
+    })
+    const now = Date.now()
+    return {
+      claims: {
+        deviceId,
+        exp: now + ttlMs,
+        iat: now,
+        jti: createHash('sha256').update(token).digest('hex').slice(0, 32),
+      },
+      token,
+    }
+  })
 
   return {
     async append_feedback_events(payload) {
@@ -371,16 +420,32 @@ export function createFeedbackRepository(ctx) {
       })
     },
 
-    async issue_feedback_watch_token(_payload, req) {
-      const token = issueAccessToken(req, {
-        allowedCommands: ['sync_feedback_watch_actions'],
-        replaceScope: true,
-        scope: 'feedback-watch',
-        ttlMs: FEEDBACK_WATCH_TOKEN_TTL_MS,
-        writable: true,
+    async issue_feedback_watch_token(payload = {}) {
+      const deviceId = payload.deviceId || 'legacy-watch'
+      const deviceName = payload.deviceName || 'Apple Watch'
+      const issued = issueFeedbackWatchAccessToken(deviceId, FEEDBACK_WATCH_TOKEN_TTL_MS)
+      await withConfiguredConn(async (conn) => {
+        await conn.execute(
+          `INSERT INTO feedback_watch_devices
+            (device_uid, device_name, session_uid, token_hash, issued_at, expires_at, revoked_at)
+           VALUES (?, ?, ?, ?, ?, ?, NULL)
+           ON DUPLICATE KEY UPDATE
+             device_name = VALUES(device_name), session_uid = VALUES(session_uid),
+             token_hash = VALUES(token_hash), issued_at = VALUES(issued_at),
+             expires_at = VALUES(expires_at), revoked_at = NULL`,
+          [
+            deviceId,
+            deviceName,
+            `watch-${issued.claims.jti}`,
+            createHash('sha256').update(issued.token).digest('hex'),
+            databaseDateTime(new Date(issued.claims.iat).toISOString()),
+            databaseDateTime(new Date(issued.claims.exp).toISOString()),
+          ],
+        )
       })
       return {
-        token,
+        deviceId,
+        token: issued.token,
         expiresAt: new Date(Date.now() + FEEDBACK_WATCH_TOKEN_TTL_MS).toISOString(),
       }
     },
@@ -406,17 +471,20 @@ export function createFeedbackRepository(ctx) {
       })
     },
 
-    async export_feedback_archive() {
+    async export_feedback_archive(payload) {
       return withConfiguredConn(async (conn) => {
-        const state = await loadFeedbackState(conn)
+        const page = await loadFeedbackArchivePage(conn, payload)
         return {
           archive: {
             exportedAt: new Date().toISOString(),
-            events: state.events,
-            settings: state.settings,
-            version: 1,
+            events: page.events,
+            settings: page.settings,
+            version: 2,
           },
-          eventCount: state.events.length,
+          cursor: page.cursor,
+          eventCount: page.events.length,
+          hasMore: page.hasMore,
+          totalEventCount: page.total,
         }
       })
     },
@@ -468,8 +536,42 @@ export function createFeedbackRepository(ctx) {
       })
     },
 
-    async sync_feedback_watch_actions(payload) {
+    async sync_feedback_watch_actions(payload, req) {
       return withConfiguredConn(async (conn) => {
+        const rawToken = requestAccessToken(req)
+        const signedSession = signedFeedbackWatchSession(rawToken)
+        if (signedSession) {
+          const [devices] = await conn.execute(
+            `SELECT device_uid FROM feedback_watch_devices
+             WHERE device_uid = ? AND session_uid = ? AND token_hash = ?
+               AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP(3) LIMIT 1`,
+            [
+              signedSession.deviceId,
+              signedSession.id,
+              createHash('sha256').update(rawToken).digest('hex'),
+            ],
+          )
+          if (!devices.length) {
+            const error = new Error('Apple Watch 独立连接已撤销或过期')
+            error.statusCode = 401
+            throw error
+          }
+          const diagnostics = payload.diagnostics ?? {}
+          await conn.execute(
+            `UPDATE feedback_watch_devices SET
+               last_seen_at = CURRENT_TIMESTAMP(3), last_transport = ?,
+               last_pending_count = ?, last_retry_count = ?, oldest_pending_at = ?,
+               sync_count = sync_count + 1
+             WHERE device_uid = ?`,
+            [
+              diagnostics.transport ?? 'direct',
+              diagnostics.pendingCount ?? payload.actions.length,
+              diagnostics.retryCount ?? 0,
+              diagnostics.oldestPendingAt ? databaseDateTime(diagnostics.oldestPendingAt) : null,
+              signedSession.deviceId,
+            ],
+          )
+        }
         if (!payload.actions.length) {
           const state = await loadFeedbackState(conn)
           return {

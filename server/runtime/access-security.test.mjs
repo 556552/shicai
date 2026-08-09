@@ -12,6 +12,7 @@ import {
   desktopServiceProof,
   initializeAccessConfig,
   issueAccessToken,
+  issueFeedbackWatchAccessToken,
   loadAccessAudit,
   verifyAccessPassword,
   verifyAccessToken,
@@ -71,6 +72,20 @@ test('access sessions retain their creation source and latest source independent
   })
   assert.equal(verifyAccessToken(token, latestRequest), false)
   assert.equal(verifyAccessToken(replacement, latestRequest), true)
+
+  const previousWatchSecret = process.env.FEEDBACK_WATCH_TOKEN_SECRET
+  process.env.FEEDBACK_WATCH_TOKEN_SECRET = 'watch-test-secret-'.repeat(3)
+  try {
+    const watch = issueFeedbackWatchAccessToken('watch-device-test', 60_000)
+    assert.equal(verifyAccessToken(watch.token, latestRequest), true)
+    assert.equal(accessTokenAllowsCommand(watch.token, 'sync_feedback_watch_actions', latestRequest), true)
+    assert.equal(accessTokenAllowsCommand(watch.token, 'save_app_settings', latestRequest), false)
+    assert.equal(accessTokenHasScope(watch.token, 'feedback-watch', latestRequest), true)
+    assert.equal(verifyAccessToken(`${watch.token}tampered`, latestRequest), false)
+  } finally {
+    if (previousWatchSecret === undefined) delete process.env.FEEDBACK_WATCH_TOKEN_SECRET
+    else process.env.FEEDBACK_WATCH_TOKEN_SECRET = previousWatchSecret
+  }
 
   const firstVerification = verifyAccessPassword('incorrect-password', latestRequest)
   await assert.rejects(

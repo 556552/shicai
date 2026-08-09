@@ -3000,9 +3000,9 @@ function App() {
     setNotice(`已采纳反馈建议，打开${workspaceModuleLabel(request.action.target)}`)
     performSensoryFeedback('selection')
   }
-  function exportFeedbackData() {
+  async function exportFeedbackData(password?: string) {
     const date = new Date().toISOString().slice(0, 10)
-    const exportedName = downloadTextFileFromBrowser(`蓍蔡反馈-${date}.json`, feedback.exportPayload())
+    const exportedName = downloadTextFileFromBrowser(`蓍蔡反馈-${date}.json`, await feedback.exportPayload(password))
     setNotice(`已导出反馈：${exportedName}`)
   }
   function clearFeedbackData() {
@@ -7903,7 +7903,7 @@ function App() {
           <AppleWidgetPreviewDialog open={widgetPreviewOpen} onClose={() => setWidgetPreviewOpen(false)} />
         ) : null}
         {feedbackCenterOpen ? (
-          <FeedbackCenter events={feedback.events} insights={feedback.insights} onAction={followFeedbackAction} onAssess={assessFeedbackLoop} onBeginTraining={feedback.beginFeedbackTraining} onCheckIn={recordFeedbackCheckIn} onClear={clearFeedbackData} onClose={() => setFeedbackCenterOpen(false)} onDeleteTraining={feedback.deleteFeedbackTraining} onEnableTrainingReminders={feedback.enableFeedbackTrainingReminders} onExport={exportFeedbackData} onImport={feedback.importPayload} onOpenHistory={openFeedbackHistory} onRateTrainingExperience={feedback.rateFeedbackTrainingExperience} onRecordTrainingAdjustment={feedback.recordFeedbackTrainingAdjustment} onRecordTrainingCalibration={feedback.recordFeedbackTrainingCalibration} onRecordTrainingOutcome={feedback.recordFeedbackTrainingOutcome} onReflect={reflectFeedbackLoop} onReviseTraining={feedback.reviseFeedbackTraining} onSetTrainingStrategy={feedback.setFeedbackTrainingStrategy} onSettingsChange={(patch) => feedback.updateSettings(patch)} onVerifyTraining={feedback.verifyFeedbackTraining} pending={feedback.pending} settings={feedback.settings} summary={feedback.summary}
+          <FeedbackCenter events={feedback.events} insights={feedback.insights} onAction={followFeedbackAction} onAssess={assessFeedbackLoop} onBeginTraining={feedback.beginFeedbackTraining} onCheckIn={recordFeedbackCheckIn} onClear={clearFeedbackData} onClose={() => setFeedbackCenterOpen(false)} onDeleteTraining={feedback.deleteFeedbackTraining} onEnableTrainingReminders={feedback.enableFeedbackTrainingReminders} onExport={(password) => void exportFeedbackData(password)} onImport={feedback.importPayload} onOpenHistory={openFeedbackHistory} onRateTrainingExperience={feedback.rateFeedbackTrainingExperience} onRecordTrainingAdjustment={feedback.recordFeedbackTrainingAdjustment} onRecordTrainingCalibration={feedback.recordFeedbackTrainingCalibration} onRecordTrainingOutcome={feedback.recordFeedbackTrainingOutcome} onReflect={reflectFeedbackLoop} onReviseTraining={feedback.reviseFeedbackTraining} onSetTrainingStrategy={feedback.setFeedbackTrainingStrategy} onSettingsChange={(patch) => feedback.updateSettings(patch)} onVerifyTraining={feedback.verifyFeedbackTraining} pending={feedback.pending} settings={feedback.settings} summary={feedback.summary}
           />
         ) : null}
 

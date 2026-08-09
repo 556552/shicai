@@ -10,7 +10,7 @@
 ## 混合同步
 
 1. iPhone 使用已登录会话调用 `issue_feedback_watch_token`。
-2. 服务端签发短时令牌；它只允许调用 `sync_feedback_watch_actions`。有效期默认 12 小时，可用 `FEEDBACK_WATCH_TOKEN_TTL_MS` 配置为 5 分钟至 7 天。
+2. 服务端按设备签发可跨实例验证的短时签名令牌；它只允许调用 `sync_feedback_watch_actions`。有效期默认 12 小时，可用 `FEEDBACK_WATCH_TOKEN_TTL_MS` 配置为 5 分钟至 7 天。多实例部署必须为全部实例配置相同且不少于 32 个随机字符的 `FEEDBACK_WATCH_TOKEN_SECRET`。
 3. iPhone 通过 WatchConnectivity 传给 Watch，Watch 仅保存在本设备 Keychain。
 4. HTTPS 可用时 Watch 直接同步；令牌过期、网络失败或服务端不可达时自动回退到配对 iPhone；两条路径都使用同一个幂等批接口。
 5. 表盘、Siri 与快捷指令保存后立即尝试直连；失败的动作保留在原子队列，Watch App 每 30 秒触发一次受退避策略约束的重试。
@@ -32,6 +32,10 @@ HTTP 地址只用于本地开发并始终走 iPhone 回退。Watch 独立直连�
 - Watch 复杂功能保持在 iPhone；组件只提供待验证数量与一次轻量捕捉。
 - iPhone 不可达时，Watch 根据投影中的下一条验证时间自行登记本地通知；iPhone 恢复可达后取消 Watch 本地计划，避免重复提醒。
 - Watch“同步诊断”展示待同步、重试、最早记录与最近成功时间；访问控制页可识别并单独撤销 `feedback-watch` 会话。
+- 服务端为每块 Watch 保存独立设备会话、最近通道、同步次数和不含训练正文的队列健康摘要；服务器重启不会让仍有效的签名令牌失效。
+- 队列文件包含 SHA-256 完整性校验与独立恢复副本；主文件损坏时自动恢复并在同步诊断显示恢复次数。
+- iPhone 成功登记提醒后向 Watch 发布有限期提醒租约，Watch 只安排租约之后的安全兜底，降低双设备重复提醒概率。
+- 反馈专项归档使用游标分块覆盖完整服务器历史，Web 与 Apple 客户端支持完整性校验和可选密码加密。
 - Web 和 Apple 原生反馈中心均支持版本化 JSON 导入导出；个人能力页提供 Wilson 区间、个人基线及至少 A/B 各 3 次的 N-of-1 对照实验。
 
 ## 最小验证

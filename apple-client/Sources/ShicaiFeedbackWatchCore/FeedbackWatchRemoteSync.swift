@@ -141,7 +141,16 @@ public actor FeedbackWatchRemoteClient {
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.setValue(configuration.token, forHTTPHeaderField: "x-access-token")
         request.setValue(UUID().uuidString.lowercased(), forHTTPHeaderField: "x-request-id")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["actions": actions.map(\.dictionary)])
+        let diagnostics = FeedbackWatchStorage.diagnostics()
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "actions": actions.map(\.dictionary),
+            "diagnostics": [
+                "oldestPendingAt": diagnostics.oldestPendingAt ?? NSNull(),
+                "pendingCount": diagnostics.pendingCount,
+                "retryCount": diagnostics.retryCount,
+                "transport": "direct",
+            ],
+        ])
         let (data, response) = try await session.data(
             for: request,
             delegate: FeedbackWatchSameOriginRedirectDelegate(origin: baseURL)

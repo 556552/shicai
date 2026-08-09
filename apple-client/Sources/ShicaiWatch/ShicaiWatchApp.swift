@@ -48,7 +48,9 @@ final class FeedbackWatchExtensionDelegate: NSObject, WKExtensionDelegate {
         WKExtension.shared().scheduleBackgroundRefresh(
             withPreferredDate: Date().addingTimeInterval(15 * 60),
             userInfo: nil,
-            scheduledCompletion: { _ in }
+            scheduledCompletion: { error in
+                FeedbackWatchStorage.recordBackgroundScheduleResult(error: error)
+            }
         )
     }
 }

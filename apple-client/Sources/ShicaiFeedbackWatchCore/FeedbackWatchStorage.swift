@@ -1,10 +1,13 @@
+import CryptoKit
 import Foundation
 
 public struct FeedbackWatchOutboxDiagnostics: Equatable, Sendable {
+    public let backgroundScheduleFailureCount: Int
     public let lastAttemptAt: String?
     public let lastSuccessfulSyncAt: String?
     public let oldestPendingAt: String?
     public let pendingCount: Int
+    public let recoveryCount: Int
     public let retryCount: Int
 }
 
@@ -16,6 +19,9 @@ public enum FeedbackWatchStorage {
     private static let lastSuccessfulSyncKey = "feedback.watch.last-successful-sync.v1"
     private static let maximumPendingActionsKey = "feedback.watch.maximum-pending-actions.v1"
     private static let outboxFileName = "feedback-watch-outbox-v2.json"
+    private static let outboxBackupFileName = "feedback-watch-outbox-v2.backup.json"
+    private static let recoveryCountKey = "feedback.watch.outbox-recovery-count.v1"
+    private static let backgroundScheduleFailureCountKey = "feedback.watch.background-schedule-failures.v1"
     private static let projectionKey = "feedback.watch.projection.v1"
     private static let processLock = NSLock()
 
@@ -34,6 +40,12 @@ public enum FeedbackWatchStorage {
     private struct OutboxState: Codable {
         var actions: [FeedbackWatchAction]
         var attempts: [String: TransferAttempt]
+    }
+
+    private struct OutboxEnvelope: Codable {
+        let checksum: String
+        let state: OutboxState
+        let version: Int
     }
 
     public static let sharedDefaults = UserDefaults(suiteName: suiteName) ?? .standard
@@ -174,6 +186,17 @@ public enum FeedbackWatchStorage {
         }
     }
 
+    public static func recordBackgroundScheduleResult(
+        error: Error?,
+        defaults: UserDefaults = sharedDefaults
+    ) {
+        guard error != nil else { return }
+        defaults.set(
+            min(1_000_000, defaults.integer(forKey: backgroundScheduleFailureCountKey) + 1),
+            forKey: backgroundScheduleFailureCountKey
+        )
+    }
+
     public static func diagnostics(defaults: UserDefaults = sharedDefaults) -> FeedbackWatchOutboxDiagnostics {
         let state = defaults === sharedDefaults ? readSharedOutbox() : nil
         let actions = state?.actions ?? pendingActions(defaults: defaults)
@@ -182,10 +205,12 @@ public enum FeedbackWatchStorage {
         let lastAttempt = attempts.values.map(\.lastAttemptAt).max().map { iso.string(from: Date(timeIntervalSince1970: $0)) }
         let lastSuccess = defaults.double(forKey: lastSuccessfulSyncKey)
         return FeedbackWatchOutboxDiagnostics(
+            backgroundScheduleFailureCount: defaults.integer(forKey: backgroundScheduleFailureCountKey),
             lastAttemptAt: lastAttempt,
             lastSuccessfulSyncAt: lastSuccess > 0 ? iso.string(from: Date(timeIntervalSince1970: lastSuccess)) : nil,
             oldestPendingAt: actions.min(by: { $0.occurredAt < $1.occurredAt })?.occurredAt,
             pendingCount: actions.count,
+            recoveryCount: defaults.integer(forKey: recoveryCountKey),
             retryCount: attempts.values.reduce(0) { $0 + $1.count }
         )
     }
@@ -219,16 +244,50 @@ public enum FeedbackWatchStorage {
             .appendingPathComponent(outboxFileName, isDirectory: false)
     }
 
+    private static var sharedOutboxBackupURL: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suiteName)?
+            .appendingPathComponent(outboxBackupFileName, isDirectory: false)
+    }
+
     private static func legacyOutbox() -> OutboxState {
         let actions = sharedDefaults.data(forKey: actionsKey)
             .flatMap { try? JSONDecoder().decode([FeedbackWatchAction].self, from: $0) } ?? []
         return OutboxState(actions: actions, attempts: transferAttempts(defaults: sharedDefaults))
     }
 
+    private static func checksum(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func encodedEnvelope(_ state: OutboxState) -> Data? {
+        guard let stateData = try? JSONEncoder().encode(state) else { return nil }
+        return try? JSONEncoder().encode(OutboxEnvelope(
+            checksum: checksum(stateData),
+            state: state,
+            version: 1
+        ))
+    }
+
+    private static func decodedState(at url: URL) -> OutboxState? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let envelope = try? JSONDecoder().decode(OutboxEnvelope.self, from: data),
+           envelope.version == 1,
+           let stateData = try? JSONEncoder().encode(envelope.state),
+           checksum(stateData) == envelope.checksum {
+            return envelope.state
+        }
+        // Compatibility with the first atomic-file release.
+        return try? JSONDecoder().decode(OutboxState.self, from: data)
+    }
+
     private static func decodeOutbox(at url: URL) -> OutboxState {
-        guard let data = try? Data(contentsOf: url),
-              let state = try? JSONDecoder().decode(OutboxState.self, from: data) else { return legacyOutbox() }
-        return state
+        if let state = decodedState(at: url) { return state }
+        if let backupURL = sharedOutboxBackupURL,
+           let recovered = decodedState(at: backupURL) {
+            sharedDefaults.set(sharedDefaults.integer(forKey: recoveryCountKey) + 1, forKey: recoveryCountKey)
+            return recovered
+        }
+        return legacyOutbox()
     }
 
     private static func readSharedOutbox() -> OutboxState? {
@@ -256,12 +315,15 @@ public enum FeedbackWatchStorage {
             let coordinatedURL = directory.appendingPathComponent(outboxFileName, isDirectory: false)
             var state = decodeOutbox(at: coordinatedURL)
             result = update(&state)
-            guard let data = try? JSONEncoder().encode(state) else { return }
+            guard let data = encodedEnvelope(state) else { return }
             do {
                 try FileManager.default.createDirectory(
                     at: coordinatedURL.deletingLastPathComponent(),
                     withIntermediateDirectories: true
                 )
+                if let backupURL = sharedOutboxBackupURL {
+                    try data.write(to: backupURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                }
                 try data.write(to: coordinatedURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 sharedDefaults.removeObject(forKey: actionsKey)
                 sharedDefaults.removeObject(forKey: attemptsKey)

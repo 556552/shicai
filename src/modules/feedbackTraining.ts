@@ -4,6 +4,7 @@ export type FeedbackTrainingContext = 'learning' | 'life' | 'work'
 export type FeedbackTrainingOutcome = 'achieved' | 'missed' | 'partial'
 export type FeedbackTrainingVerification = 'effective' | 'ineffective' | 'partial' | 'skipped'
 export type FeedbackTrainingExperimentCondition = 'baseline' | 'intervention'
+export type FeedbackTrainingMetricDirection = 'higher' | 'lower'
 export type FeedbackTrainingStatus = 'adjusting' | 'calibrating' | 'pending' | 'recording' | 'verified'
 export type FeedbackTrainingStage = 'adjustment' | 'calibration' | 'prediction' | 'result' | 'result_marker' | 'signal' | 'strategy' | 'verification'
 export type FeedbackTrainingRevisionStage = 'adjustment' | 'calibration' | 'prediction' | 'result'
@@ -14,7 +15,10 @@ export type BeginFeedbackTrainingInput = {
   context: FeedbackTrainingContext
   experimentCondition?: FeedbackTrainingExperimentCondition
   experimentId?: string
+  experimentTargetPerCondition?: number
+  metricDirection?: FeedbackTrainingMetricDirection
   metricName?: string
+  washoutHours?: number
   loopId?: string
   parentLoopId?: string
   prediction: string
@@ -36,6 +40,10 @@ export type FeedbackTrainingRecord = {
   id: string
   experimentCondition?: FeedbackTrainingExperimentCondition
   experimentId?: string
+  experimentTargetPerCondition?: number
+  experimentAdhered?: boolean
+  experimentConfounders?: string
+  metricDirection?: FeedbackTrainingMetricDirection
   metricName?: string
   metricValue?: number
   outcome?: FeedbackTrainingOutcome
@@ -55,6 +63,7 @@ export type FeedbackTrainingRecord = {
   verification?: string
   verificationEvent?: FeedbackEvent
   verificationValue?: FeedbackTrainingVerification
+  washoutHours?: number
 }
 
 export type FeedbackTrainingSummary = {
@@ -173,6 +182,9 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
     const experimentCondition: FeedbackTrainingExperimentCondition | undefined = initialPredictionEvent?.meta?.experimentCondition === 'baseline'
       ? 'baseline'
       : initialPredictionEvent?.meta?.experimentCondition === 'intervention' ? 'intervention' : undefined
+    const metricDirection: FeedbackTrainingMetricDirection = initialPredictionEvent?.meta?.metricDirection === 'higher'
+      ? 'higher'
+      : 'lower'
     const status: FeedbackTrainingStatus = verificationEvent
       ? 'verified'
       : adjustmentEvent
@@ -196,8 +208,15 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       id,
       experimentCondition,
       experimentId: safeText(initialPredictionEvent?.meta?.experimentId),
+      experimentTargetPerCondition: safeNumber(initialPredictionEvent?.meta?.experimentTargetPerCondition),
+      experimentAdhered: typeof resultEvent?.meta?.experimentAdhered === 'boolean'
+        ? resultEvent.meta.experimentAdhered
+        : undefined,
+      experimentConfounders: safeText(resultEvent?.meta?.experimentConfounders),
+      metricDirection,
       metricName: safeText(initialPredictionEvent?.meta?.metricName),
       metricValue: safeNumber(resultEvent?.meta?.metricValue),
+      washoutHours: safeNumber(initialPredictionEvent?.meta?.washoutHours),
       outcome: outcome && outcome in FEEDBACK_TRAINING_OUTCOME_LABELS ? outcome : undefined,
       outcomeMarkerEvent,
       parentLoopId: safeText(initialPredictionEvent?.meta?.parentLoopId),

@@ -338,7 +338,64 @@ function issueAccessToken(req, options = {}) {
   return token
 }
 
+function feedbackWatchTokenSecret() {
+  const explicit = `${process.env.FEEDBACK_WATCH_TOKEN_SECRET ?? ''}`
+  if (explicit) return explicit.length >= 32 ? createHash('sha256').update(explicit).digest() : null
+  const configured = `${process.env.MOBILE_ACCESS_PASSWORD ?? ''}`
+  if (configured.length >= 16) return createHash('sha256').update(configured).digest()
+  const fallback = `${accessConfig?.passwordHash ?? ''}:${accessConfig?.salt ?? ''}`
+  return fallback.length > 1 ? createHash('sha256').update(fallback).digest() : null
+}
+
+function signedFeedbackWatchSession(token) {
+  const parts = `${token ?? ''}`.split('.')
+  if (parts.length !== 3 || parts[0] !== 'fwt1') return null
+  const secret = feedbackWatchTokenSecret()
+  if (!secret) return null
+  const expected = createHmac('sha256', secret).update(`fwt1.${parts[1]}`).digest('base64url')
+  if (!timingSafeCompare(expected, parts[2])) return null
+  try {
+    const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
+    if (
+      claims?.scope !== 'feedback-watch' ||
+      !/^[A-Za-z0-9._:-]{8,120}$/.test(`${claims.deviceId ?? ''}`) ||
+      !/^[a-f0-9]{32}$/i.test(`${claims.jti ?? ''}`) ||
+      Number(claims.exp) <= Date.now()
+    ) return null
+    return {
+      id: `watch-${claims.jti}`,
+      writable: true,
+      allowedCommands: ['sync_feedback_watch_actions'],
+      scope: 'feedback-watch',
+      createdAt: Number(claims.iat),
+      lastSeenAt: Date.now(),
+      expiresAt: Number(claims.exp),
+      deviceId: `${claims.deviceId}`,
+      tokenId: `${claims.jti}`,
+    }
+  } catch {
+    return null
+  }
+}
+
+function issueFeedbackWatchAccessToken(deviceId, ttlMs = ACCESS_TOKEN_TTL_MS) {
+  const secret = feedbackWatchTokenSecret()
+  if (!secret) throw new Error('无法签发 Apple Watch 连接：缺少稳定的访问密钥')
+  const now = Date.now()
+  const claims = {
+    deviceId: `${deviceId}`.slice(0, 120),
+    exp: now + Math.max(60_000, Number(ttlMs) || ACCESS_TOKEN_TTL_MS),
+    iat: now,
+    jti: randomBytes(16).toString('hex'),
+    scope: 'feedback-watch',
+  }
+  const payload = Buffer.from(JSON.stringify(claims)).toString('base64url')
+  const signature = createHmac('sha256', secret).update(`fwt1.${payload}`).digest('base64url')
+  return { claims, token: `fwt1.${payload}.${signature}` }
+}
+
 function verifyAccessToken(token, req) {
+  if (signedFeedbackWatchSession(token)) return true
   const session = token ? sessionTokens.get(token) : null
   if (!session) return false
   const now = Date.now()
@@ -384,7 +441,8 @@ function trimAccessSessions() {
 
 function currentAccessSessionId(req) {
   const token = requestAccessToken(req)
-  return token && sessionTokens.has(token) ? accessSessionId(token) : null
+  const signed = signedFeedbackWatchSession(token)
+  return signed?.id ?? (token && sessionTokens.has(token) ? accessSessionId(token) : null)
 }
 
 function summarizeAccessSessions(req, limit = 50) {
@@ -538,6 +596,8 @@ function revokeAccessSessions(req, options = {}) {
 function accessTokenCanWrite(token, req) {
   if (!accessConfig?.required) return true
   if (!token || !verifyAccessToken(token, req)) return false
+  const signed = signedFeedbackWatchSession(token)
+  if (signed) return true
   const session = sessionTokens.get(token)
   return typeof session === 'object' && Boolean(session.writable)
 }
@@ -545,6 +605,8 @@ function accessTokenCanWrite(token, req) {
 function accessTokenAllowsCommand(token, command, req) {
   if (!accessConfig?.required) return true
   if (!token || !verifyAccessToken(token, req)) return false
+  const signed = signedFeedbackWatchSession(token)
+  if (signed) return signed.allowedCommands.includes(`${command ?? ''}`)
   const session = sessionTokens.get(token)
   if (!session || typeof session !== 'object') return true
   return !Array.isArray(session.allowedCommands) || session.allowedCommands.includes(`${command ?? ''}`)
@@ -552,6 +614,8 @@ function accessTokenAllowsCommand(token, command, req) {
 
 function accessTokenHasScope(token, scope, req) {
   if (!token || !verifyAccessToken(token, req)) return false
+  const signed = signedFeedbackWatchSession(token)
+  if (signed) return signed.scope === `${scope ?? ''}`
   const session = sessionTokens.get(token)
   return typeof session === 'object' && session?.scope === `${scope ?? ''}`
 }
@@ -876,6 +940,7 @@ export {
   commandAllowedInReadOnly,
   desktopServiceProof,
   issueAccessToken,
+  issueFeedbackWatchAccessToken,
   readJsonLogLines,
   loadAccessAudit,
   logAccess,
@@ -884,6 +949,7 @@ export {
   recordAccessFailure,
   revokeAccessSessions,
   requestAccessToken,
+  signedFeedbackWatchSession,
   requestId,
   requestIpAllowed,
   requestHostOrigin,

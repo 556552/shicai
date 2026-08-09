@@ -306,8 +306,10 @@ test('feedback archive supports replace migration and idempotent merge', async (
     }
     await repository.append_feedback_events({ events: [event] })
     const exported = await repository.export_feedback_archive()
-    assert.equal(exported.archive.version, 1)
+    assert.equal(exported.archive.version, 2)
     assert.equal(exported.eventCount, 1)
+    assert.equal(exported.totalEventCount, 1)
+    assert.equal(exported.hasMore, false)
 
     await repository.clear_feedback_events()
     const replaced = await repository.import_feedback_archive({ archive: exported.archive, mode: 'replace' })

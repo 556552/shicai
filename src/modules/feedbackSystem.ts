@@ -358,7 +358,11 @@ export function normalizeFeedbackSettings(value: unknown): FeedbackSettings {
   }
 }
 
-export function normalizeFeedbackState(value: unknown, now = new Date()): FeedbackState {
+export function normalizeFeedbackState(
+  value: unknown,
+  now = new Date(),
+  eventLimit = FEEDBACK_EVENT_LIMIT,
+): FeedbackState {
   const record = safeRecord(value)
   const settings = normalizeFeedbackSettings(record?.settings)
   const oldest = settings.retentionDays ? now.getTime() - settings.retentionDays * DAY_MS : Number.NEGATIVE_INFINITY
@@ -368,7 +372,7 @@ export function normalizeFeedbackState(value: unknown, now = new Date()): Feedba
       .filter((event): event is FeedbackEvent => event !== null)
       .filter((event) => Date.parse(event.createdAt) >= oldest)
       .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
-      .slice(-FEEDBACK_EVENT_LIMIT)
+      .slice(-Math.max(0, eventLimit))
     : []
   return { events, settings, version: 1 }
 }

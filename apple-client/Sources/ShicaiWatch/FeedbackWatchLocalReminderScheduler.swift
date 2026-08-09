@@ -21,8 +21,10 @@ actor FeedbackWatchLocalReminderScheduler {
             status = await center.notificationSettings().authorizationStatus
         }
         guard [.authorized, .provisional, .ephemeral].contains(status) else { return }
+        let phoneLease = projection.phoneReminderLeaseUntil.flatMap(Self.date)
+        let fallbackDate = phoneLease.map { max(dueAt, $0) } ?? dueAt
         let target = quietAdjustedDate(
-            max(dueAt, now.addingTimeInterval(1)),
+            max(fallbackDate, now.addingTimeInterval(1)),
             startHour: projection.quietHoursStart,
             endHour: projection.quietHoursEnd
         )

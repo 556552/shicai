@@ -49,6 +49,7 @@
     "check:apple-native:release": "node scripts/check-apple-native.mjs --require-xcode",
     "check:apple-release": "node scripts/check-apple-release.mjs",
     "check:apple-release:source": "node scripts/check-apple-release.mjs --source-only",
+    "check:apple-real-device-evidence": "node scripts/check-apple-real-device-evidence.mjs",
     "check:apple-archive-verifier": "node scripts/verify-apple-archive.mjs --self-test",
     "test:apple-native:macos": "node scripts/run-apple-macos-tests.mjs",
     "test:apple-native:simulators": "node scripts/run-apple-simulator-tests.mjs",

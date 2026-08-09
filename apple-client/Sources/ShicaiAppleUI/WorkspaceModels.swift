@@ -556,6 +556,11 @@ public struct IssuedAPIToken: Hashable, Sendable {
     public let bookmarkToken: String
     public let headerName: String
     public let expiresAt: String
+    public let deviceName: String
+    public let lastTransport: String
+    public let pendingCount: Int
+    public let retryCount: Int
+    public let syncCount: Int
     public let bookmarkExpiresAt: String
 
     init(_ value: JSONValue) {
@@ -564,6 +569,11 @@ public struct IssuedAPIToken: Hashable, Sendable {
         bookmarkToken = source.string("bookmarkToken")
         headerName = source.string("headerName", default: "x-access-token")
         expiresAt = source.string("expiresAt")
+        deviceName = source.string("deviceName", default: "Apple Watch")
+        lastTransport = source.string("lastTransport")
+        pendingCount = source.int("pendingCount")
+        retryCount = source.int("retryCount")
+        syncCount = source.int("syncCount")
         bookmarkExpiresAt = source.string("bookmarkExpiresAt")
     }
 }

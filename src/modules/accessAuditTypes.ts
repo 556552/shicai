@@ -12,6 +12,14 @@ export type AccessSessionEntry = {
   createdAt: string
   lastSeenAt: string
   expiresAt: string
+  deviceId?: string
+  deviceName?: string
+  lastTransport?: string | null
+  oldestPendingAt?: string | null
+  pendingCount?: number
+  retryCount?: number
+  revokedAt?: string | null
+  syncCount?: number
 }
 
 export type AccessFailureEntry = {

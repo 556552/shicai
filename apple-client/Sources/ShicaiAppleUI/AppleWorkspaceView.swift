@@ -2533,6 +2533,10 @@ private struct GovernanceView: View {
                                 Text(session.userAgent).lineLimit(2).foregroundStyle(.secondary)
                                 Text(session.scope == "feedback-watch" ? "仅允许反馈同步，可随时撤销" : "权限范围：\(session.scope)")
                                     .font(.caption).foregroundStyle(.secondary)
+                                if session.scope == "feedback-watch" {
+                                    Text("\(session.deviceName) · \(session.lastTransport.isEmpty ? "尚未同步" : session.lastTransport) · 成功请求 \(session.syncCount) · 待同步 \(session.pendingCount) · 重试 \(session.retryCount)")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                                 Text("最近活动 \(session.lastSeenAt) · 到期 \(session.expiresAt)")
                                     .font(.caption).foregroundStyle(.secondary)
                             }.padding(.vertical, 3)

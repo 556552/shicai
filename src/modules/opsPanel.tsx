@@ -1320,6 +1320,7 @@ export function OpsGovernancePanel({
                                 <small>创建 {session.createdIp || session.ip || '未知 IP'} · {session.createdAt.slice(0, 16)}</small>
                                 <small>最近 {session.lastIp || session.ip || '未知 IP'} · {session.lastSeenAt.slice(0, 16)} · 过期 {session.expiresAt.slice(0, 16)}</small>
                                 <small>{compactAuditText(session.lastUserAgent || session.userAgent || session.createdUserAgent || '未知浏览器')}</small>
+                                {session.scope === 'feedback-watch' ? <small>设备 {session.deviceName || session.deviceId || 'Apple Watch'} · 通道 {session.lastTransport || '尚未同步'} · 成功请求 {session.syncCount ?? 0} · 待同步 {session.pendingCount ?? 0} · 重试 {session.retryCount ?? 0}</small> : null}
                               </div>
                               {session.current ? (
                                 <span className="governance-row-state">当前</span>

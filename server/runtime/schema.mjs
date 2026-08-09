@@ -2158,6 +2158,29 @@ async function upgradeFeedbackTrainingSystem(conn) {
   }
 }
 
+async function createFeedbackWatchDeviceSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS feedback_watch_devices (
+      device_uid VARCHAR(120) NOT NULL,
+      device_name VARCHAR(120) NOT NULL DEFAULT 'Apple Watch',
+      session_uid VARCHAR(80) NOT NULL,
+      token_hash CHAR(64) NOT NULL,
+      issued_at DATETIME(3) NOT NULL,
+      expires_at DATETIME(3) NOT NULL,
+      revoked_at DATETIME(3) NULL,
+      last_seen_at DATETIME(3) NULL,
+      last_transport VARCHAR(20) NULL,
+      last_pending_count INT UNSIGNED NOT NULL DEFAULT 0,
+      last_retry_count INT UNSIGNED NOT NULL DEFAULT 0,
+      oldest_pending_at DATETIME(3) NULL,
+      sync_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      PRIMARY KEY (device_uid),
+      UNIQUE KEY uk_feedback_watch_session (session_uid),
+      KEY idx_feedback_watch_active (revoked_at, expires_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 // 中文注释：自定义字段保持产品级动态 Schema，同时把搜索与可检索值投影到通用类型化索引，
 // 避免每次搜索、筛选、排序和分组都重复扫描并解析 material_items 的大字段。
 async function createMaterialCustomFieldIndexSchema(conn) {
@@ -2703,6 +2726,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v50-20260806-r1',
     implementationHash: '53e7032c8aff40f3226f786848db9ade241b462cedb8760974b7299e76c6fd18',
     up: createMaterialCustomFieldIndexSchema,
+  },
+  {
+    version: 51,
+    name: 'feedback_watch_device_sessions',
+    fingerprint: 'schema-v51-20260809-r1',
+    implementationHash: 'dff63bd161bab969ff66cb5f50c588de813b9032a514c0d81500589ed4d52feb',
+    up: createFeedbackWatchDeviceSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

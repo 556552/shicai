@@ -1136,7 +1136,10 @@ public final class WorkspaceStore: ObservableObject {
         confidence: Int,
         experimentID: String? = nil,
         experimentCondition: String? = nil,
-        metricName: String? = nil
+        experimentTargetPerCondition: Int = 3,
+        metricDirection: String = "lower",
+        metricName: String? = nil,
+        washoutHours: Int = 0
     ) async {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanPrediction = prediction.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1153,7 +1156,10 @@ public final class WorkspaceStore: ObservableObject {
             confidence: confidence,
             experimentID: experimentID?.trimmingCharacters(in: .whitespacesAndNewlines),
             experimentCondition: experimentCondition,
+            experimentTargetPerCondition: experimentTargetPerCondition,
+            metricDirection: metricDirection,
             metricName: metricName?.trimmingCharacters(in: .whitespacesAndNewlines),
+            washoutHours: washoutHours,
             sensitiveMode: feedbackState.settings.sensitiveMode
         )
         await appendFeedbackEvent(event)
@@ -1163,7 +1169,9 @@ public final class WorkspaceStore: ObservableObject {
         _ record: AppleFeedbackRecord,
         value: String,
         note: String,
-        metricValue: Double? = nil
+        metricValue: Double? = nil,
+        experimentAdhered: Bool? = nil,
+        experimentConfounders: String? = nil
     ) async {
         guard ["achieved", "missed", "partial"].contains(value) else { return }
         guard feedbackState.settings.sensitiveMode || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -1175,6 +1183,8 @@ public final class WorkspaceStore: ObservableObject {
             value: value,
             note: note,
             metricValue: metricValue,
+            experimentAdhered: experimentAdhered,
+            experimentConfounders: experimentConfounders,
             sensitiveMode: feedbackState.settings.sensitiveMode
         ))
     }
@@ -1277,31 +1287,64 @@ public final class WorkspaceStore: ObservableObject {
         ))
     }
 
-    public func exportFeedbackArchive() async -> Data? {
+    public func exportFeedbackArchive(password: String? = nil) async -> Data? {
         guard !isBusy else { return nil }
         isBusy = true
         defer { isBusy = false }
         do {
-            let result = try await client.call(.export_feedback_archive)
-            guard let archive = result["archive"] else { throw BackendClientError.invalidResponse }
-            return try JSONEncoder().encode(archive)
+            var cursor = 0
+            var events: [JSONValue] = []
+            var exportedAt = ISO8601DateFormatter().string(from: Date())
+            var settings: JSONValue?
+            var hasMore = false
+            repeat {
+                let result = try await client.call(.export_feedback_archive, payload: .object([
+                    "afterId": .number(Double(cursor)),
+                    "limit": .number(2_000),
+                ]))
+                guard let archive = result["archive"]?.objectValue else { throw BackendClientError.invalidResponse }
+                events.append(contentsOf: archive["events"]?.arrayValue ?? [])
+                settings = archive["settings"] ?? settings
+                exportedAt = archive["exportedAt"]?.stringValue ?? exportedAt
+                cursor = Int(result["cursor"]?.numberValue ?? Double(cursor))
+                hasMore = result["hasMore"]?.boolValue ?? false
+            } while hasMore
+            var archive: [String: JSONValue] = [
+                "events": .array(events),
+                "exportedAt": .string(exportedAt),
+                "version": .number(2),
+            ]
+            if let settings { archive["settings"] = settings }
+            return try FeedbackArchiveProtection.encode(.object(archive), password: password)
         } catch {
             errorMessage = error.localizedDescription
             return nil
         }
     }
 
-    public func importFeedbackArchive(_ data: Data, replace: Bool) async {
+    public func importFeedbackArchive(_ data: Data, replace: Bool, password: String? = nil) async {
         guard !isBusy else { return }
         isBusy = true
         defer { isBusy = false }
         do {
-            let archive = try JSONDecoder().decode(JSONValue.self, from: data)
-            let result = try await client.call(.import_feedback_archive, payload: .object([
-                "archive": archive,
-                "mode": .string(replace ? "replace" : "merge"),
-            ]))
-            await applyFeedbackState(AppleFeedbackState(result["state"] ?? .emptyObject))
+            let decoded = try FeedbackArchiveProtection.decode(data, password: password)
+            guard let source = decoded.objectValue,
+                  let events = source["events"]?.arrayValue else { throw BackendClientError.invalidResponse }
+            var latestState: JSONValue?
+            let chunkStarts = events.isEmpty ? [0] : Array(stride(from: 0, to: events.count, by: 5_000))
+            for start in chunkStarts {
+                var chunk: [String: JSONValue] = [
+                    "events": .array(Array(events.dropFirst(start).prefix(5_000))),
+                    "version": source["version"] ?? .number(1),
+                ]
+                if start == 0, let settings = source["settings"] { chunk["settings"] = settings }
+                let result = try await client.call(.import_feedback_archive, payload: .object([
+                    "archive": .object(chunk),
+                    "mode": .string(start == 0 && replace ? "replace" : "merge"),
+                ]))
+                latestState = result["state"]
+            }
+            await applyFeedbackState(AppleFeedbackState(latestState ?? .emptyObject))
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -1324,9 +1367,9 @@ public final class WorkspaceStore: ObservableObject {
         #if canImport(CoreSpotlight)
         FeedbackSpotlightIndexer.synchronize(state)
         #endif
-        await FeedbackNotificationScheduler.shared.synchronize(state)
+        let reminderLease = await FeedbackNotificationScheduler.shared.synchronize(state)
         #if os(iOS)
-        feedbackWatchBridge.publish(state)
+        feedbackWatchBridge.publish(state, phoneReminderLeaseUntil: reminderLease)
         #endif
     }
 

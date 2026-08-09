@@ -27,7 +27,10 @@ private actor FeedbackWatchSyncCoordinator {
             await previous.value
             let result = try await self.client.call(
                 .sync_feedback_watch_actions,
-                payload: .object(["actions": .array(actions.map(Self.payload))])
+                payload: .object([
+                    "actions": .array(actions.map(Self.payload)),
+                    "diagnostics": Self.diagnosticsPayload(transport: "iphone"),
+                ])
             )
             let state = AppleFeedbackState(result["state"] ?? .emptyObject)
             let acknowledged = result["acknowledgedActionIds"]?.arrayValue?.compactMap(\.stringValue) ?? []
@@ -59,7 +62,10 @@ private actor FeedbackWatchSyncCoordinator {
            cachedRemoteConfiguration.isUnexpired {
             return cachedRemoteConfiguration
         }
-        let value = try await client.call(.issue_feedback_watch_token)
+        let value = try await client.call(.issue_feedback_watch_token, payload: .object([
+            "deviceId": .string(FeedbackWatchDeviceIdentity.currentID()),
+            "deviceName": .string("Apple Watch"),
+        ]))
         guard let token = value["token"]?.stringValue,
               let expiresAt = value["expiresAt"]?.stringValue else { return nil }
         let configuration = FeedbackWatchRemoteConfiguration(
@@ -82,6 +88,16 @@ private actor FeedbackWatchSyncCoordinator {
         ]
         if let note = action.note { value["note"] = .string(note) }
         return .object(value)
+    }
+
+    private static func diagnosticsPayload(transport: String) -> JSONValue {
+        let diagnostics = FeedbackWatchStorage.diagnostics()
+        return .object([
+            "oldestPendingAt": diagnostics.oldestPendingAt.map(JSONValue.string) ?? .null,
+            "pendingCount": .number(Double(diagnostics.pendingCount)),
+            "retryCount": .number(Double(diagnostics.retryCount)),
+            "transport": .string(transport),
+        ])
     }
 
     private static func decode<Value: Decodable>(_ type: Value.Type, from value: JSONValue?) -> Value? {
@@ -110,8 +126,8 @@ public final class FeedbackWatchBridge: NSObject, WCSessionDelegate, @unchecked 
     public func refreshProjection() {
         Task {
             guard let state = try? await coordinator.loadState() else { return }
-            await FeedbackNotificationScheduler.shared.synchronize(state)
-            publish(state)
+            let lease = await FeedbackNotificationScheduler.shared.synchronize(state)
+            publish(state, phoneReminderLeaseUntil: lease)
         }
     }
 
@@ -173,8 +189,8 @@ public final class FeedbackWatchBridge: NSObject, WCSessionDelegate, @unchecked 
 
     private func persist(_ actions: [FeedbackWatchAction]) async throws -> [String: Any] {
         let result = try await coordinator.synchronize(actions)
-        await FeedbackNotificationScheduler.shared.synchronize(result.state)
-        publish(result.state)
+        let lease = await FeedbackNotificationScheduler.shared.synchronize(result.state)
+        publish(result.state, phoneReminderLeaseUntil: lease)
         let changedLoopIDs = Set(actions.map(\.loopID))
         changedLoopIDs.forEach {
             NotificationCenter.default.post(name: .shicaiFeedbackDidChange, object: $0)
@@ -194,10 +210,13 @@ public final class FeedbackWatchBridge: NSObject, WCSessionDelegate, @unchecked 
         return message
     }
 
-    public func publish(_ state: AppleFeedbackState) {
+    public func publish(_ state: AppleFeedbackState, phoneReminderLeaseUntil: Date? = nil) {
         Task {
             let configuration = try? await coordinator.remoteConfiguration()
-            sendProjection(state.watchProjection(), configuration: configuration)
+            sendProjection(
+                state.watchProjection(phoneReminderLeaseUntil: phoneReminderLeaseUntil),
+                configuration: configuration
+            )
         }
     }
 

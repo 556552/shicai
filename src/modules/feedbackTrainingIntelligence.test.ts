@@ -146,7 +146,8 @@ describe('feedback training intelligence', () => {
       baselineCount: 3,
       delta: -3,
       interventionCount: 3,
-      reliable: true,
+      reliable: false,
     })
+    expect(feedbackTrainingExperiments(experiment)[0].limitations).toContain('A/B 顺序交替不足')
   })
 })

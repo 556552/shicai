@@ -86,11 +86,72 @@ export function createAccessRepository(ctx) {
     },
 
     async load_access_audit(payload, req) {
-      return loadAccessAudit(req, payload)
+      const audit = loadAccessAudit(req, payload)
+      try {
+        return await withConfiguredConn(async (conn) => {
+        const [rows] = await conn.execute(
+          `SELECT device_uid, device_name, session_uid, issued_at, expires_at, revoked_at,
+             last_seen_at, last_transport, last_pending_count, last_retry_count,
+             oldest_pending_at, sync_count
+           FROM feedback_watch_devices
+           WHERE revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP(3)
+           ORDER BY COALESCE(last_seen_at, issued_at) DESC LIMIT ?`,
+          [Math.max(1, Math.min(100, Number(payload.sessionLimit) || 50))],
+        )
+        const watchSessions = rows.map((row) => ({
+          id: `${row.session_uid}`,
+          current: false,
+          writable: true,
+          scope: 'feedback-watch',
+          ip: '',
+          userAgent: `${row.device_name}`,
+          createdIp: '',
+          createdUserAgent: `${row.device_name}`,
+          lastIp: '',
+          lastUserAgent: `${row.device_name}`,
+          createdAt: new Date(row.issued_at).toISOString(),
+          lastSeenAt: new Date(row.last_seen_at ?? row.issued_at).toISOString(),
+          expiresAt: new Date(row.expires_at).toISOString(),
+          revokedAt: row.revoked_at ? new Date(row.revoked_at).toISOString() : null,
+          deviceId: `${row.device_uid}`,
+          deviceName: `${row.device_name}`,
+          lastTransport: row.last_transport ?? null,
+          pendingCount: Number(row.last_pending_count ?? 0),
+          retryCount: Number(row.last_retry_count ?? 0),
+          oldestPendingAt: row.oldest_pending_at ? new Date(row.oldest_pending_at).toISOString() : null,
+          syncCount: Number(row.sync_count ?? 0),
+        }))
+          return { ...audit, sessions: [...audit.sessions, ...watchSessions] }
+        })
+      } catch {
+        // 访问审计在数据库尚未配置时仍应展示本机浏览器会话。
+        return audit
+      }
     },
 
     async revoke_access_sessions(payload, req) {
-      return revokeAccessSessions(req, payload)
+      const memoryResult = revokeAccessSessions(req, payload)
+      try {
+        return await withConfiguredConn(async (conn) => {
+        const [result] = payload.mode === 'session'
+          ? await conn.execute(
+              `UPDATE feedback_watch_devices SET revoked_at = CURRENT_TIMESTAMP(3)
+               WHERE session_uid = ? AND revoked_at IS NULL`,
+              [payload.sessionId],
+            )
+          : await conn.query(
+              `UPDATE feedback_watch_devices SET revoked_at = CURRENT_TIMESTAMP(3)
+               WHERE revoked_at IS NULL`,
+            )
+        const revokedCount = Number(memoryResult.revokedCount ?? 0) + Number(result.affectedRows ?? 0)
+          return {
+            revokedCount,
+            message: revokedCount ? `已登出 ${revokedCount} 个会话` : '没有需要登出的会话',
+          }
+        })
+      } catch {
+        return memoryResult
+      }
     },
 
     async save_access_mode(payload) {

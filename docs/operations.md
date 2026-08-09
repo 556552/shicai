@@ -289,6 +289,7 @@ docker image prune -f
 - `48 sqlite_full_text_search`：为 SQLite 素材、语录与历史记录建立 FTS5 外部内容索引及同步触发器。
 - `49 feedback_training_intelligence`：扩展反馈训练教练、系统提醒、安静时段与敏感模式的跨设备偏好。
 - `50 material_custom_field_query_index`：为素材自定义字段查询维护规范化索引，并支持既有数据安全回填。
+- `51 feedback_watch_device_sessions`：持久化设备级 Apple Watch 会话、撤销状态与不含训练正文的同步健康摘要。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。
 

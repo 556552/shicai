@@ -37,6 +37,7 @@ import {
 } from './desktopNotifications'
 import { isTauriRuntime } from '../backend'
 import { useFeedbackBackend, type FeedbackArchive } from './backendHooks'
+import { decryptFeedbackArchive, encryptFeedbackArchive, feedbackArchiveChecksum } from './feedbackArchiveCrypto'
 
 export type BeginGenerationFeedbackInput = {
   goal?: string
@@ -389,11 +390,18 @@ export function useFeedbackSystem() {
         confidence: Math.max(0, Math.min(100, Math.round(input.confidence))),
         experimentCondition: privateMode ? null : input.experimentCondition ?? null,
         experimentId: privateMode ? null : input.experimentId?.trim().slice(0, 120) || null,
+        experimentTargetPerCondition: input.experimentId
+          ? Math.max(3, Math.min(50, Math.round(input.experimentTargetPerCondition ?? 3)))
+          : null,
         goal: privateMode ? '私密训练' : input.title.trim().slice(0, 160),
         metricName: privateMode ? null : input.metricName?.trim().slice(0, 80) || null,
+        metricDirection: input.experimentId ? input.metricDirection ?? 'lower' : null,
         parentLoopId: input.parentLoopId?.slice(0, 120) || null,
         training: true,
         trainingStage: 'prediction',
+        washoutHours: input.experimentId
+          ? Math.max(0, Math.min(720, Number(input.washoutHours) || 0))
+          : null,
       },
       note: privateMode ? undefined : input.prediction.trim().slice(0, 500),
       phase: 'intent',
@@ -410,6 +418,8 @@ export function useFeedbackSystem() {
     note: string,
     durationMinutes?: number,
     metricValue?: number,
+    experimentAdhered?: boolean,
+    experimentConfounders?: string,
   ) => {
     record({
       context,
@@ -418,6 +428,10 @@ export function useFeedbackSystem() {
       meta: {
         durationMinutes: Number.isFinite(durationMinutes) ? Math.max(0, Number(durationMinutes)) : null,
         metricValue: Number.isFinite(metricValue) ? Number(metricValue) : null,
+        experimentAdhered: typeof experimentAdhered === 'boolean' ? experimentAdhered : null,
+        experimentConfounders: state.settings.sensitiveMode
+          ? null
+          : experimentConfounders?.trim().slice(0, 300) || null,
         training: true,
         trainingStage: 'result',
       },
@@ -615,21 +629,46 @@ export function useFeedbackSystem() {
     void backend.clearEvents().catch(() => undefined)
   }, [backend])
 
-  const importPayload = useCallback(async (text: string, mode: 'merge' | 'replace' = 'merge') => {
-    const parsed: unknown = JSON.parse(text)
+  const importPayload = useCallback(async (
+    text: string,
+    mode: 'merge' | 'replace' = 'merge',
+    password?: string,
+  ) => {
+    const plaintext = await decryptFeedbackArchive(text, password)
+    const parsed: unknown = JSON.parse(plaintext)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('反馈归档格式不正确')
     const source = parsed as Record<string, unknown>
     if (!Array.isArray(source.events)) throw new Error('反馈归档缺少事件记录')
-    const normalized = normalizeFeedbackState(source)
+    if (source.integrity && typeof source.integrity === 'object' && !Array.isArray(source.integrity)) {
+      const integrity = source.integrity as Record<string, unknown>
+      const checksum = await feedbackArchiveChecksum({
+        events: source.events,
+        settings: source.settings,
+        version: source.version,
+      })
+      if (integrity.algorithm !== 'SHA-256' || integrity.checksum !== checksum) {
+        throw new Error('反馈归档完整性校验失败，文件可能不完整或已被修改')
+      }
+    }
+    const normalized = normalizeFeedbackState(source, new Date(), Number.POSITIVE_INFINITY)
     const archive: FeedbackArchive = {
       exportedAt: typeof source.exportedAt === 'string' ? source.exportedAt : undefined,
       events: activeFeedbackEvents(normalized.events),
       settings: source.settings && typeof source.settings === 'object' && !Array.isArray(source.settings)
         ? normalized.settings
         : undefined,
-      version: 1,
+      version: source.version === 2 ? 2 : 1,
     }
-    const result = await backend.importArchive(archive, mode)
+    let result: Awaited<ReturnType<typeof backend.importArchive>> | undefined
+    for (let index = 0; index < archive.events.length || (index === 0 && archive.events.length === 0); index += 5_000) {
+      result = await backend.importArchive({
+        ...archive,
+        events: archive.events.slice(index, index + 5_000),
+        settings: index === 0 ? archive.settings : undefined,
+      }, index === 0 ? mode : 'merge')
+      if (!archive.events.length) break
+    }
+    if (!result) throw new Error('反馈归档没有可导入的内容')
     const next = normalizeFeedbackState(result.state)
     syncedEventIdsRef.current = new Set(next.events.map((event) => event.id))
     syncMetadataRef.current = {
@@ -668,12 +707,39 @@ export function useFeedbackSystem() {
     deleteFeedbackTraining,
     enableFeedbackTrainingReminders,
     events: state.events,
-    exportPayload: () => JSON.stringify({
-      exportedAt: new Date().toISOString(),
-      ...state,
-      events: activeFeedbackEvents(state.events),
-      version: 1,
-    }, null, 2),
+    exportPayload: async (password?: string) => {
+      const events: FeedbackEvent[] = []
+      let cursor = 0
+      let hasMore: boolean
+      let settings = state.settings
+      let exportedAt = new Date().toISOString()
+      do {
+        const page = await backend.exportArchive(cursor)
+        events.push(...page.archive.events)
+        settings = page.archive.settings ?? settings
+        exportedAt = page.archive.exportedAt ?? exportedAt
+        cursor = page.cursor
+        hasMore = page.hasMore
+      } while (hasMore)
+      const content = {
+        exportedAt,
+        events: activeFeedbackEvents(events),
+        settings,
+        version: 2,
+      } as const
+      const plaintext = JSON.stringify({
+        ...content,
+        integrity: {
+          algorithm: 'SHA-256',
+          checksum: await feedbackArchiveChecksum({
+            events: content.events,
+            settings: content.settings,
+            version: content.version,
+          }),
+        },
+      }, null, 2)
+      return password ? encryptFeedbackArchive(plaintext, password) : plaintext
+    },
     insights,
     importPayload,
     linkGenerationHistory,

@@ -12,9 +12,9 @@ public enum FeedbackWatchContext: String, CaseIterable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .learning: return "学习"
-        case .life: return "生活"
-        case .work: return "工作"
+        case .learning: return String(localized: "学习")
+        case .life: return String(localized: "生活")
+        case .work: return String(localized: "工作")
         }
     }
 }
@@ -27,10 +27,10 @@ public enum FeedbackWatchSignalType: String, CaseIterable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .blocked: return "卡住了"
-        case .deviation: return "出现偏差"
-        case .opportunity: return "发现机会"
-        case .surprise: return "意外结果"
+        case .blocked: return String(localized: "卡住了")
+        case .deviation: return String(localized: "出现偏差")
+        case .opportunity: return String(localized: "发现机会")
+        case .surprise: return String(localized: "意外结果")
         }
     }
 
@@ -171,6 +171,7 @@ public struct FeedbackWatchProjection: Codable, Equatable, Sendable {
     public let prompts: [FeedbackWatchPrompt]
     public let dueCount: Int
     public let pendingCount: Int
+    public let phoneReminderLeaseUntil: String?
     public let quietHoursEnd: Int
     public let quietHoursStart: Int
     public let reminderPrompt: FeedbackWatchPrompt?
@@ -182,6 +183,7 @@ public struct FeedbackWatchProjection: Codable, Equatable, Sendable {
         prompts: [FeedbackWatchPrompt] = [],
         dueCount: Int = 0,
         pendingCount: Int = 0,
+        phoneReminderLeaseUntil: Date? = nil,
         quietHoursEnd: Int = 8,
         quietHoursStart: Int = 22,
         reminderPrompt: FeedbackWatchPrompt? = nil,
@@ -192,6 +194,7 @@ public struct FeedbackWatchProjection: Codable, Equatable, Sendable {
         self.prompts = Array(prompts.prefix(6))
         self.dueCount = max(0, dueCount)
         self.pendingCount = max(0, pendingCount)
+        self.phoneReminderLeaseUntil = phoneReminderLeaseUntil.map { ISO8601DateFormatter().string(from: $0) }
         self.quietHoursEnd = min(23, max(0, quietHoursEnd))
         self.quietHoursStart = min(23, max(0, quietHoursStart))
         self.reminderPrompt = reminderPrompt
@@ -205,13 +208,14 @@ public struct FeedbackWatchProjection: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case dueCount, pendingCount, prompts, quietHoursEnd, quietHoursStart, reminderPrompt, sensitiveMode, upcomingCount, updatedAt
+        case dueCount, pendingCount, phoneReminderLeaseUntil, prompts, quietHoursEnd, quietHoursStart, reminderPrompt, sensitiveMode, upcomingCount, updatedAt
     }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         prompts = Array(try values.decodeIfPresent([FeedbackWatchPrompt].self, forKey: .prompts)?.prefix(6) ?? [])
         pendingCount = max(0, try values.decodeIfPresent(Int.self, forKey: .pendingCount) ?? 0)
+        phoneReminderLeaseUntil = try values.decodeIfPresent(String.self, forKey: .phoneReminderLeaseUntil)
         dueCount = max(0, try values.decodeIfPresent(Int.self, forKey: .dueCount) ?? pendingCount)
         quietHoursEnd = min(23, max(0, try values.decodeIfPresent(Int.self, forKey: .quietHoursEnd) ?? 8))
         quietHoursStart = min(23, max(0, try values.decodeIfPresent(Int.self, forKey: .quietHoursStart) ?? 22))
@@ -230,10 +234,10 @@ public enum FeedbackWatchSyncPhase: String, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .savedOnWatch: return "已保存在手表"
-        case .sendingToPhone: return "正在发送到 iPhone"
-        case .waitingForServer: return "等待服务器确认"
-        case .synced: return "已同步"
+        case .savedOnWatch: return String(localized: "已保存在手表")
+        case .sendingToPhone: return String(localized: "正在发送到 iPhone")
+        case .waitingForServer: return String(localized: "等待服务器确认")
+        case .synced: return String(localized: "已同步")
         }
     }
 }
@@ -267,6 +271,18 @@ public struct FeedbackWatchRemoteConfiguration: Codable, Equatable, Sendable {
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter
     }()
+}
+
+public enum FeedbackWatchDeviceIdentity {
+    private static let key = "feedback.watch.device-identity.v1"
+
+    /// Shared by the paired apps so one physical Watch connection keeps a stable, revocable server identity.
+    public static func currentID(defaults: UserDefaults = FeedbackWatchStorage.sharedDefaults) -> String {
+        if let value = defaults.string(forKey: key), !value.isEmpty { return value }
+        let value = "watch-\(UUID().uuidString.lowercased())"
+        defaults.set(value, forKey: key)
+        return value
+    }
 }
 
 public enum FeedbackWatchHandoff {

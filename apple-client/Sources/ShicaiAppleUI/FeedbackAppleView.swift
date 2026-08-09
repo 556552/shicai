@@ -25,6 +25,7 @@ struct FeedbackAppleView: View {
     @State private var exportingArchive = false
     @State private var importingArchive = false
     @State private var replaceOnImport = false
+    @State private var archivePassword = ""
 
     private var orderedRecords: [AppleFeedbackRecord] {
         guard let selected = store.selectedFeedbackLoopID else { return store.feedbackState.records }
@@ -85,7 +86,7 @@ struct FeedbackAppleView: View {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 guard let data = try? Data(contentsOf: url) else { return }
-                await store.importFeedbackArchive(data, replace: replaceOnImport)
+                await store.importFeedbackArchive(data, replace: replaceOnImport, password: archivePassword.isEmpty ? nil : archivePassword)
             }
         }
     }
@@ -122,6 +123,7 @@ struct FeedbackAppleView: View {
                 Toggle("到期时提醒验证", isOn: $reminders)
                 Toggle("私密模式（通知、手表和新记录隐藏正文）", isOn: $sensitiveMode)
                 Toggle("导入时替换现有反馈（默认安全合并）", isOn: $replaceOnImport)
+                SecureField("归档密码（可选，至少 8 位）", text: $archivePassword)
                 HStack {
                     Text("提醒会遵守反馈设置中的免打扰时段。")
                         .font(.caption)
@@ -130,12 +132,12 @@ struct FeedbackAppleView: View {
                     Button("导入归档") { importingArchive = true }
                     Button("导出归档") {
                         Task {
-                            guard let data = await store.exportFeedbackArchive() else { return }
+                            guard let data = await store.exportFeedbackArchive(password: archivePassword.isEmpty ? nil : archivePassword) else { return }
                             archiveDocument = FeedbackArchiveDocument(data: data)
                             exportingArchive = true
                         }
                     }
-                    .disabled(store.feedbackState.records.isEmpty || store.isBusy)
+                    .disabled(store.feedbackState.records.isEmpty || store.isBusy || (!archivePassword.isEmpty && archivePassword.count < 8))
                     Button("保存设置") {
                         Task { await store.saveFeedbackPreferences(trainingReminders: reminders, sensitiveMode: sensitiveMode) }
                     }
@@ -283,6 +285,9 @@ private struct NewFeedbackTrainingCard: View {
     @State private var experimentID = ""
     @State private var experimentCondition = "baseline"
     @State private var metricName = ""
+    @State private var metricDirection = "lower"
+    @State private var experimentTargetPerCondition = 3
+    @State private var washoutHours = 0
 
     var body: some View {
         GroupBox("开始一次完整训练") {
@@ -309,7 +314,10 @@ private struct NewFeedbackTrainingCard: View {
                                 confidence: confidence,
                                 experimentID: experimentID,
                                 experimentCondition: experimentCondition,
-                                metricName: metricName
+                                experimentTargetPerCondition: experimentTargetPerCondition,
+                                metricDirection: metricDirection,
+                                metricName: metricName,
+                                washoutHours: washoutHours
                             )
                             if store.errorMessage.isEmpty {
                                 title = ""; prediction = ""; experimentID = ""; metricName = ""
@@ -326,6 +334,12 @@ private struct NewFeedbackTrainingCard: View {
                         Text("B · 新调整").tag("intervention")
                     }.pickerStyle(.segmented)
                     TextField("量化指标，例如用时分钟", text: $metricName)
+                    Picker("更好方向", selection: $metricDirection) {
+                        Text("越低越好").tag("lower")
+                        Text("越高越好").tag("higher")
+                    }.pickerStyle(.segmented)
+                    Stepper("每组预注册样本：\(experimentTargetPerCondition)", value: $experimentTargetPerCondition, in: 3...50)
+                    Stepper("洗脱间隔：\(washoutHours) 小时", value: $washoutHours, in: 0...720)
                 }
             }
             .padding(.top, 6)
@@ -347,6 +361,8 @@ private struct FeedbackRecordCard: View {
     @State private var delayDays = 3
     @State private var verificationNote = ""
     @State private var metricValue = ""
+    @State private var experimentAdhered = true
+    @State private var experimentConfounders = ""
 
     init(record: AppleFeedbackRecord) {
         self.record = record
@@ -416,6 +432,8 @@ private struct FeedbackRecordCard: View {
             TextField("实际发生了什么？", text: $result, axis: .vertical).lineLimit(2...4)
             if record.experimentID != nil {
                 TextField(record.metricName ?? "实验指标实测值", text: $metricValue)
+                Toggle("本轮按预先设定的方法执行", isOn: $experimentAdhered)
+                TextField("混杂因素（可选）", text: $experimentConfounders)
             }
             Button("保存结果") {
                 Task {
@@ -423,7 +441,9 @@ private struct FeedbackRecordCard: View {
                         record,
                         value: outcome,
                         note: result,
-                        metricValue: Double(metricValue)
+                        metricValue: Double(metricValue),
+                        experimentAdhered: record.experimentID == nil ? nil : experimentAdhered,
+                        experimentConfounders: experimentConfounders
                     )
                 }
             }

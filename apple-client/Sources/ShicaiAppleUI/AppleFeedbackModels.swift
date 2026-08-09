@@ -100,8 +100,11 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
     public var confidence: Int { predictionEvent?.meta.int("confidence", default: 50) ?? 50 }
     public var experimentCondition: String? { predictionEvent?.meta["experimentCondition"]?.stringValue }
     public var experimentID: String? { predictionEvent?.meta["experimentId"]?.stringValue }
+    public var experimentTargetPerCondition: Int { predictionEvent?.meta.int("experimentTargetPerCondition", default: 3) ?? 3 }
+    public var metricDirection: String { predictionEvent?.meta.string("metricDirection", default: "lower") ?? "lower" }
     public var metricName: String? { predictionEvent?.meta["metricName"]?.stringValue }
     public var metricValue: Double? { resultEvent?.meta["metricValue"]?.doubleValue }
+    public var washoutHours: Int { predictionEvent?.meta.int("washoutHours") ?? 0 }
 
     public var status: String {
         if verificationEvent != nil { return "已验证" }
@@ -176,7 +179,7 @@ public struct AppleFeedbackState: Equatable, Sendable {
         self.settings = settings
     }
 
-    public func watchProjection(now: Date = Date()) -> FeedbackWatchProjection {
+    public func watchProjection(now: Date = Date(), phoneReminderLeaseUntil: Date? = nil) -> FeedbackWatchProjection {
         let pendingVerification = records.filter {
             $0.adjustmentEvent != nil && $0.verificationEvent == nil
         }.sorted {
@@ -212,6 +215,7 @@ public struct AppleFeedbackState: Equatable, Sendable {
             prompts: verificationPrompts + outcomePrompts,
             dueCount: verificationPrompts.count,
             pendingCount: verificationPrompts.count + outcomePrompts.count,
+            phoneReminderLeaseUntil: phoneReminderLeaseUntil,
             quietHoursEnd: settings.quietHoursEnd,
             quietHoursStart: settings.quietHoursStart,
             reminderPrompt: reminderRecord.map { record in
@@ -305,7 +309,10 @@ enum AppleFeedbackEventFactory {
         confidence: Int,
         experimentID: String? = nil,
         experimentCondition: String? = nil,
+        experimentTargetPerCondition: Int = 3,
+        metricDirection: String = "lower",
         metricName: String? = nil,
+        washoutHours: Int = 0,
         sensitiveMode: Bool = false
     ) -> JSONValue {
         var meta: [String: JSONValue] = [
@@ -317,6 +324,9 @@ enum AppleFeedbackEventFactory {
         if !sensitiveMode, let experimentID, !experimentID.isEmpty {
             meta["experimentId"] = .string(String(experimentID.prefix(120)))
             meta["experimentCondition"] = .string(experimentCondition == "intervention" ? "intervention" : "baseline")
+            meta["experimentTargetPerCondition"] = .number(Double(min(50, max(3, experimentTargetPerCondition))))
+            meta["metricDirection"] = .string(metricDirection == "higher" ? "higher" : "lower")
+            meta["washoutHours"] = .number(Double(min(720, max(0, washoutHours))))
             if let metricName, !metricName.isEmpty { meta["metricName"] = .string(String(metricName.prefix(80))) }
         }
         return event(
@@ -330,9 +340,13 @@ enum AppleFeedbackEventFactory {
         )
     }
 
-    static func outcome(_ record: AppleFeedbackRecord, value: String, note: String, metricValue: Double? = nil, sensitiveMode: Bool = false) -> JSONValue {
+    static func outcome(_ record: AppleFeedbackRecord, value: String, note: String, metricValue: Double? = nil, experimentAdhered: Bool? = nil, experimentConfounders: String? = nil, sensitiveMode: Bool = false) -> JSONValue {
         var meta = trainingMeta("result")
         if let metricValue, metricValue.isFinite { meta["metricValue"] = .number(metricValue) }
+        if let experimentAdhered { meta["experimentAdhered"] = .bool(experimentAdhered) }
+        if !sensitiveMode, let experimentConfounders, !experimentConfounders.isEmpty {
+            meta["experimentConfounders"] = .string(String(experimentConfounders.prefix(300)))
+        }
         return event(loopID: record.id, context: record.context, phase: "outcome", label: "反馈训练 · 真实结果", value: value, note: sensitiveMode ? nil : note, meta: meta)
     }
 

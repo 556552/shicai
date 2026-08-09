@@ -718,7 +718,15 @@ export type FeedbackArchive = {
   exportedAt?: string
   events: FeedbackEvent[]
   settings?: FeedbackSettings
-  version: 1
+  version: 1 | 2
+}
+
+export type FeedbackArchivePage = {
+  archive: FeedbackArchive
+  cursor: number
+  eventCount: number
+  hasMore: boolean
+  totalEventCount: number
 }
 
 export function useFeedbackBackend() {
@@ -727,8 +735,8 @@ export function useFeedbackBackend() {
       callBackend<{ savedCount: number }>('append_feedback_events', { events }),
     clearEvents: () =>
       callBackend<{ clearedAt: string; deletedCount: number }>('clear_feedback_events'),
-    exportArchive: () =>
-      callBackend<{ archive: FeedbackArchive; eventCount: number }>('export_feedback_archive'),
+    exportArchive: (afterId = 0, limit = 2_000) =>
+      callBackend<FeedbackArchivePage>('export_feedback_archive', { afterId, limit }),
     importArchive: (archive: FeedbackArchive, mode: 'merge' | 'replace') =>
       callBackend<{ importedCount: number; skippedCount: number; state: RemoteFeedbackState }>(
         'import_feedback_archive',

@@ -47,15 +47,15 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
         }
     }
 
-    public func synchronize(_ state: AppleFeedbackState, now: Date = Date()) async {
+    public func synchronize(_ state: AppleFeedbackState, now: Date = Date()) async -> Date? {
         guard state.settings.enabled, state.settings.trainingReminders else {
             center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
-            return
+            return nil
         }
         let authorization = await center.notificationSettings().authorizationStatus
         guard [.authorized, .provisional, .ephemeral].contains(authorization) else {
             center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier])
-            return
+            return nil
         }
         let candidates = state.records.compactMap { record -> (AppleFeedbackRecord, Date)? in
             guard record.adjustmentEvent != nil, record.verificationEvent == nil,
@@ -64,7 +64,7 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
         }.sorted { $0.1 < $1.1 }
         guard let (record, dueAt) = candidates.first else {
             center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
-            return
+            return nil
         }
         let scheduled = quietAdjustedDate(
             max(dueAt, now.addingTimeInterval(1)),
@@ -84,8 +84,11 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
                 content: content,
                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, scheduled.timeIntervalSince(now)), repeats: false)
             ))
+            // The paired Watch delays its independent fallback while this phone-owned reminder lease is active.
+            return scheduled.addingTimeInterval(6 * 60 * 60)
         } catch {
             // 系统拒绝登记时不阻断训练，下一次状态刷新会再次同步。
+            return nil
         }
     }
 

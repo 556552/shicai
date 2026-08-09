@@ -33,6 +33,12 @@ struct WatchHomeView: View {
                 DisclosureGroup("同步诊断") {
                     LabeledContent("待同步", value: store.diagnostics.pendingCount.formatted())
                     LabeledContent("重试次数", value: store.diagnostics.retryCount.formatted())
+                    if store.diagnostics.recoveryCount > 0 {
+                        LabeledContent("队列恢复", value: store.diagnostics.recoveryCount.formatted())
+                    }
+                    if store.diagnostics.backgroundScheduleFailureCount > 0 {
+                        LabeledContent("后台登记失败", value: store.diagnostics.backgroundScheduleFailureCount.formatted())
+                    }
                     if let value = store.diagnostics.oldestPendingAt {
                         Text("最早记录 \(value)").font(.caption2).foregroundStyle(.secondary)
                     }

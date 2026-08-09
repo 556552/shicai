@@ -297,7 +297,9 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
         WKExtension.shared().scheduleBackgroundRefresh(
             withPreferredDate: Date().addingTimeInterval(15 * 60),
             userInfo: nil,
-            scheduledCompletion: { _ in }
+            scheduledCompletion: { error in
+                FeedbackWatchStorage.recordBackgroundScheduleResult(error: error)
+            }
         )
         retryTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 30_000_000_000)
@@ -335,7 +337,9 @@ extension FeedbackWatchStore: WCSessionDelegate {
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         Task { @MainActor [weak self] in
-            self?.status = session.isReachable ? "iPhone 在线" : "离线保存中"
+            self?.status = session.isReachable
+                ? String(localized: "iPhone 在线")
+                : String(localized: "离线保存中")
             self?.synchronizeLocalReminder()
             self?.flush()
         }
