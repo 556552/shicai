@@ -3,6 +3,8 @@ import {
   decryptFeedbackArchive,
   encryptFeedbackArchive,
   feedbackArchiveChecksum,
+  feedbackArchivePasswordByteLength,
+  isFeedbackArchivePasswordValid,
 } from './feedbackArchiveCrypto'
 
 describe('feedback archive protection', () => {
@@ -48,5 +50,12 @@ describe('feedback archive protection', () => {
 
     await expect(decryptFeedbackArchive(invalid, 'long-enough-password'))
       .rejects.toThrow('格式不正确')
+  })
+
+  it('uses UTF-8 bytes consistently for multilingual archive passwords', () => {
+    expect(feedbackArchivePasswordByteLength('🔐🔐')).toBe(8)
+    expect(isFeedbackArchivePasswordValid('🔐🔐')).toBe(true)
+    expect(isFeedbackArchivePasswordValid('密码')).toBe(false)
+    expect(isFeedbackArchivePasswordValid('12345678')).toBe(true)
   })
 })

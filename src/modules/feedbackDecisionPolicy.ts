@@ -12,7 +12,74 @@ export type FeedbackInterventionAction = 'adjust' | 'calibrate' | 'capture' | 'c
 export type FeedbackDecisionContext = {
   availability?: 'available' | 'busy' | 'offline' | 'unknown'
   device?: 'desktop' | 'phone' | 'watch' | 'web'
+  opportunityId?: string
   safetyRisk?: 'high' | 'low' | 'normal'
+}
+
+export type FeedbackDecisionPolicyConfig = {
+  baseBenefit: Readonly<Record<FeedbackInterventionAction, number>>
+  busyBurden: number
+  coachingBurden: Readonly<Record<FeedbackSettings['coachingMode'], number>>
+  dependencyGraceDecisions: number
+  dependencyRiskStep: number
+  fadeOutMinimumLoops: number
+  fadeOutSuccessRate: number
+  frictionLimit: number
+  helpfulRateAdjustment: number
+  interventionThreshold: number
+  lifeRisk: number
+  lowRisk: number
+  normalRisk: number
+  opportunityWindowMinutes: number
+  researchInterventionProbability: number
+  uncertaintyScale: number
+  watchBurden: number
+}
+
+export const DEFAULT_FEEDBACK_DECISION_POLICY_CONFIG: FeedbackDecisionPolicyConfig = Object.freeze({
+  baseBenefit: Object.freeze({
+    adjust: 0.66,
+    calibrate: 0.62,
+    capture: 0.5,
+    continue: 0.52,
+    evidence: 0.72,
+    'human-review': 0.45,
+    none: 0,
+    transfer: 0.58,
+    verify: 0.82,
+  }),
+  busyBurden: 0.35,
+  coachingBurden: Object.freeze({ active: 0.12, balanced: 0.18, gentle: 0.25 }),
+  dependencyGraceDecisions: 5,
+  dependencyRiskStep: 0.035,
+  fadeOutMinimumLoops: 6,
+  fadeOutSuccessRate: 0.75,
+  frictionLimit: 2,
+  helpfulRateAdjustment: 0.18,
+  interventionThreshold: 0.05,
+  lifeRisk: 0.12,
+  lowRisk: 0.02,
+  normalRisk: 0.04,
+  opportunityWindowMinutes: 60,
+  researchInterventionProbability: 0.5,
+  uncertaintyScale: 0.32,
+  watchBurden: 0.25,
+})
+
+export type FeedbackDecisionPolicyOverrides = Partial<Omit<FeedbackDecisionPolicyConfig, 'baseBenefit' | 'coachingBurden'>> & {
+  baseBenefit?: Partial<Record<FeedbackInterventionAction, number>>
+  coachingBurden?: Partial<Record<FeedbackSettings['coachingMode'], number>>
+}
+
+export function feedbackDecisionPolicyConfig(
+  overrides: FeedbackDecisionPolicyOverrides = {},
+): FeedbackDecisionPolicyConfig {
+  return {
+    ...DEFAULT_FEEDBACK_DECISION_POLICY_CONFIG,
+    ...overrides,
+    baseBenefit: { ...DEFAULT_FEEDBACK_DECISION_POLICY_CONFIG.baseBenefit, ...overrides.baseBenefit },
+    coachingBurden: { ...DEFAULT_FEEDBACK_DECISION_POLICY_CONFIG.coachingBurden, ...overrides.coachingBurden },
+  }
 }
 
 export type FeedbackInterventionCandidate = {
@@ -35,6 +102,7 @@ export type FeedbackInterventionDecision = {
   confidence: number
   decidedAt: string
   next?: FeedbackInboxItem
+  opportunityId?: string
   policyVersion: 'feedback-policy-v3'
   reason: 'aa-control' | 'allowed' | 'disabled' | 'evidence-insufficient' | 'fade-out' | 'friction' | 'not-available' | 'quiet-hours' | 'randomized-holdout' | 'safety' | 'shadow'
   researchArm?: string
@@ -66,9 +134,16 @@ function stableUnitInterval(value: string) {
   return (hash >>> 0) / 2 ** 32
 }
 
-function localDateKey(date: Date) {
-  const pad = (value: number) => `${value}`.padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+export function feedbackDecisionOpportunityId(
+  itemId: string,
+  date: Date,
+  context: FeedbackDecisionContext,
+  config: FeedbackDecisionPolicyConfig,
+) {
+  const supplied = context.opportunityId?.trim().slice(0, 120)
+  if (supplied) return supplied
+  const windowMs = Math.max(1, Math.round(config.opportunityWindowMinutes)) * 60 * 1_000
+  return `${itemId}:${context.device ?? 'unknown'}:${Math.floor(date.getTime() / windowMs)}`
 }
 
 function actionFor(item: FeedbackInboxItem): FeedbackInterventionAction {
@@ -84,33 +159,23 @@ function interventionCandidate(
   settings: FeedbackSettings,
   events: readonly FeedbackEvent[],
   context: FeedbackDecisionContext,
+  config: FeedbackDecisionPolicyConfig,
 ): FeedbackInterventionCandidate {
   const action = actionFor(item)
-  const baseBenefit: Readonly<Record<FeedbackInterventionAction, number>> = {
-    adjust: 0.66,
-    calibrate: 0.62,
-    capture: 0.5,
-    continue: 0.52,
-    evidence: 0.72,
-    'human-review': 0.45,
-    none: 0,
-    transfer: 0.58,
-    verify: 0.82,
-  }
   const ratings = recentExperience(events, 'reminder')
   const helpfulRate = ratings.length ? ratings.filter((event) => event.value === 'helpful').length / ratings.length : 0.5
   const burden = clampRate(
-    (settings.coachingMode === 'gentle' ? 0.25 : settings.coachingMode === 'active' ? 0.12 : 0.18)
-      + (context.device === 'watch' && !['capture', 'verify'].includes(action) ? 0.25 : 0)
-      + (context.availability === 'busy' ? 0.35 : 0),
+    config.coachingBurden[settings.coachingMode]
+      + (context.device === 'watch' && !['capture', 'verify'].includes(action) ? config.watchBurden : 0)
+      + (context.availability === 'busy' ? config.busyBurden : 0),
   )
   const recentDecisions = activeFeedbackEvents(events).filter((event) =>
     event.meta?.trainingStage === 'decision' && event.value !== 'none').slice(-14)
-  const dependencyRisk = clampRate(Math.max(0, recentDecisions.length - 5) * 0.035)
-  const risk = context.safetyRisk === 'high' ? 1 : context.safetyRisk === 'low' ? 0.02 : item.context === 'life' ? 0.12 : 0.04
+  const dependencyRisk = clampRate(Math.max(0, recentDecisions.length - config.dependencyGraceDecisions) * config.dependencyRiskStep)
+  const risk = context.safetyRisk === 'high' ? 1 : context.safetyRisk === 'low' ? config.lowRisk : item.context === 'life' ? config.lifeRisk : config.normalRisk
   const sampleCount = feedbackTrainingRecords(events).length
-  const uncertainty = clampRate(0.32 / Math.sqrt(Math.max(1, sampleCount)))
-  const expectedBenefit = clampRate(baseBenefit[action] + (helpfulRate - 0.5) * 0.18)
+  const uncertainty = clampRate(config.uncertaintyScale / Math.sqrt(Math.max(1, sampleCount)))
+  const expectedBenefit = clampRate(config.baseBenefit[action] + (helpfulRate - 0.5) * config.helpfulRateAdjustment)
   const score = expectedBenefit - burden - dependencyRisk - risk
   return {
     action,
@@ -149,6 +214,7 @@ export function feedbackInterventionDecision(
   settings: FeedbackSettings,
   now = new Date(),
   context: FeedbackDecisionContext = {},
+  config = DEFAULT_FEEDBACK_DECISION_POLICY_CONFIG,
 ): FeedbackInterventionDecision {
   const base = {
     confidence: 1,
@@ -171,25 +237,25 @@ export function feedbackInterventionDecision(
 
   const reminderRatings = recentExperience(events, 'reminder')
   const friction = reminderRatings.filter((event) => event.value !== 'helpful').length
-  if (friction >= 2) return none('friction', '近期提醒反馈显示打扰成本较高')
+  if (friction >= config.frictionLimit) return none('friction', '近期提醒反馈显示打扰成本较高')
 
   const records = feedbackTrainingRecords(events)
   const verifiedRecent = records.filter((record) => record.verificationEvent
     && Date.parse(record.verificationEvent.createdAt) >= now.getTime() - 30 * 24 * 60 * 60 * 1_000)
   const successfulRecent = verifiedRecent.filter((record) => record.verificationValue === 'effective')
-  if (settings.fadeOutEnabled && verifiedRecent.length >= 6 && successfulRecent.length / verifiedRecent.length >= 0.75) {
+  if (settings.fadeOutEnabled && verifiedRecent.length >= config.fadeOutMinimumLoops && successfulRecent.length / verifiedRecent.length >= config.fadeOutSuccessRate) {
     return none('fade-out', '近期闭环稳定，系统主动减少反馈以培养独立性')
   }
 
   const dueItems = feedbackInbox(events, now).filter((item) => item.due).slice(0, 3)
   const next = dueItems[0]
   if (!next) return none('evidence-insufficient', '当前没有值得打断用户的到期事项')
-  const candidates = dueItems.map((item) => interventionCandidate(item, settings, events, context))
+  const candidates = dueItems.map((item) => interventionCandidate(item, settings, events, context, config))
     .filter((candidate, index, values) => values.findIndex((item) => item.action === candidate.action) === index)
     .sort((left, right) => right.scoreLowerBound - left.scoreLowerBound)
   const selected = candidates[0]
   const noFeedback = noneCandidate('保持安静并等待更高价值时机')
-  const supportsIntervention = selected.scoreLowerBound > 0.05
+  const supportsIntervention = selected.scoreLowerBound > config.interventionThreshold
   if (!supportsIntervention) return {
     ...base,
     candidates: [...candidates.map((candidate) => ({ ...candidate, probability: 0 })), noFeedback],
@@ -206,8 +272,9 @@ export function feedbackInterventionDecision(
   const studyMode = requestedStudyMode === 'shadow' || settings.allowExperimentalInterventions
     ? requestedStudyMode
     : 'off'
-  const unit = stableUnitInterval(`${next.id}:${localDateKey(now)}:${studyMode}`)
-  const probability = studyMode === 'micro-randomized' ? 0.5 : 1
+  const opportunityId = feedbackDecisionOpportunityId(next.id, now, context, config)
+  const unit = stableUnitInterval(`${opportunityId}:${studyMode}`)
+  const probability = studyMode === 'micro-randomized' ? clampRate(config.researchInterventionProbability) : 1
   const researchArm = studyMode === 'aa' ? (unit < 0.5 ? 'aa-a' : 'aa-b')
     : studyMode === 'shadow' ? 'shadow' : studyMode === 'micro-randomized' ? (unit < probability ? 'intervention' : 'holdout') : undefined
   const shadow = studyMode === 'shadow'
@@ -224,6 +291,7 @@ export function feedbackInterventionDecision(
     chosenAction,
     confidence: clampRate(1 - selected.uncertainty),
     next,
+    opportunityId,
     reason: shadow ? 'shadow' : randomizedHoldout ? 'randomized-holdout' : aaControl ? 'aa-control' : 'allowed',
     researchArm,
   }
@@ -247,6 +315,7 @@ export function feedbackDecisionAudit(decision: FeedbackInterventionDecision): F
     decisionReason: decision.reason,
     expectedBenefit: chosen?.expectedBenefit ?? 0,
     expectedBurden: chosen?.burden ?? 0,
+    opportunityId: decision.opportunityId,
     policyVersion: decision.policyVersion,
     researchArm: decision.researchArm,
   }
@@ -261,6 +330,7 @@ export function feedbackDecisionMeta(decision: FeedbackInterventionDecision) {
     decisionReason: decision.reason,
     expectedBenefit: feedbackDecisionAudit(decision).expectedBenefit,
     expectedBurden: feedbackDecisionAudit(decision).expectedBurden,
+    opportunityId: decision.opportunityId ?? null,
     policyVersion: decision.policyVersion,
     researchArm: decision.researchArm ?? null,
   }

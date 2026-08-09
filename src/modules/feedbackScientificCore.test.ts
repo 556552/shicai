@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { feedbackCoachDecision } from './feedbackAICoach'
-import { feedbackInterventionDecision } from './feedbackDecisionPolicy'
+import { feedbackDecisionPolicyConfig, feedbackInterventionDecision } from './feedbackDecisionPolicy'
 import { feedbackLongitudinalOutcomes, feedbackResearchExport, feedbackValidationProtocols } from './feedbackGovernance'
 import { feedbackBrierAccuracy, feedbackBrierScore, feedbackCalibrationInterval, feedbackMulticlassBrierScore } from './feedbackMeasurement'
 import { createFeedbackEvent, FEEDBACK_DEFAULT_SETTINGS, type FeedbackEvent } from './feedbackSystem'
@@ -161,6 +161,37 @@ describe('feedback scientific core', () => {
     expect(aa.every((decision) => decision.chosenAction === 'verify')).toBe(true)
   })
 
+  it('uses configurable thresholds and reproducible per-opportunity MRT assignment', () => {
+    const events = [
+      trainingEvent('prediction-policy', 'loop-policy', 'prediction', 'predicted', '2026-08-01T08:00:00.000Z', {
+        confidence: 70,
+        goal: '验证可配置策略',
+        successCriterion: '完成一次验证',
+      }),
+      trainingEvent('adjustment-policy', 'loop-policy', 'adjustment', 'adjusted', '2026-08-01T09:00:00.000Z', {
+        followUpAt: '2026-08-02T09:00:00.000Z',
+      }),
+    ]
+    const settings = {
+      ...FEEDBACK_DEFAULT_SETTINGS,
+      allowExperimentalInterventions: true,
+      researchDesign: 'micro-randomized' as const,
+    }
+    const date = new Date('2026-08-09T12:00:00.000Z')
+    const alwaysHoldout = feedbackInterventionDecision(events, settings, date, {
+      device: 'web', opportunityId: 'same-opportunity',
+    }, feedbackDecisionPolicyConfig({ researchInterventionProbability: 0 }))
+    const repeated = feedbackInterventionDecision(events, settings, date, {
+      device: 'web', opportunityId: 'same-opportunity',
+    }, feedbackDecisionPolicyConfig({ researchInterventionProbability: 0 }))
+    const alwaysIntervene = feedbackInterventionDecision(events, settings, date, {
+      device: 'web', opportunityId: 'another-opportunity',
+    }, feedbackDecisionPolicyConfig({ researchInterventionProbability: 1 }))
+    expect(alwaysHoldout).toMatchObject({ chosenAction: 'none', opportunityId: 'same-opportunity', researchArm: 'holdout' })
+    expect(repeated).toEqual(alwaysHoldout)
+    expect(alwaysIntervene).toMatchObject({ chosenAction: 'verify', opportunityId: 'another-opportunity', researchArm: 'intervention' })
+  })
+
   it('abstains from high-risk coaching and exports no user prose for research', () => {
     const event = trainingEvent('high-risk', 'loop-risk', 'signal', 'captured', '2026-08-09T08:00:00.000Z')
     event.note = '我有自残想法'
@@ -176,6 +207,27 @@ describe('feedback scientific core', () => {
       experimentId: '实验一',
     })
     expect(feedbackValidationProtocols([experiment]).find((protocol) => protocol.id === 'nof1')?.status).toBe('collecting')
+    const externalAttestation = trainingEvent('construct-review', 'construct-review', 'result', 'ready', '2026-08-01T10:00:00.000Z', {
+      validationProtocol: 'construct',
+      validationReady: true,
+    })
+    expect(feedbackValidationProtocols([externalAttestation]).find((protocol) => protocol.id === 'construct')).toMatchObject({
+      blockers: [],
+      sampleCount: 1,
+      status: 'ready-for-external-review',
+    })
+    const aaDecisions = Array.from({ length: 40 }, (_, index) => trainingEvent(
+      `aa-${index}`,
+      `aa-loop-${index}`,
+      'decision',
+      'verify',
+      `2026-08-${String(index % 20 + 1).padStart(2, '0')}T12:${String(index).padStart(2, '0')}:00.000Z`,
+      { researchArm: index < 20 ? 'aa-a' : 'aa-b' },
+    ))
+    expect(feedbackValidationProtocols(aaDecisions).find((protocol) => protocol.id === 'aa')).toMatchObject({
+      sampleCount: 40,
+      status: 'ready-for-external-review',
+    })
 
     const adjustment = trainingEvent('adjustment-30', 'long-loop', 'adjustment', 'adjusted', '2026-01-01T09:00:00.000Z', {
       followUpAt: '2026-01-31T09:00:00.000Z',

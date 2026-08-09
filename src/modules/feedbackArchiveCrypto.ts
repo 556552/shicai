@@ -45,7 +45,7 @@ function stableStringify(value: unknown): string {
 }
 
 export async function encryptFeedbackArchive(plaintext: string, password: string) {
-  if (new TextEncoder().encode(password).length < 8) throw new Error('归档密码至少需要 8 个 UTF-8 字节')
+  if (!isFeedbackArchivePasswordValid(password)) throw new Error('归档密码至少需要 8 个 UTF-8 字节')
   const salt = crypto.getRandomValues(new Uint8Array(16))
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const key = await passwordKey(password, salt, ['encrypt'])
@@ -62,6 +62,14 @@ export async function encryptFeedbackArchive(plaintext: string, password: string
     kdf: 'PBKDF2-SHA-256',
     salt: bytesToBase64(salt),
   }, null, 2)
+}
+
+export function feedbackArchivePasswordByteLength(password: string) {
+  return new TextEncoder().encode(password).length
+}
+
+export function isFeedbackArchivePasswordValid(password: string) {
+  return feedbackArchivePasswordByteLength(password) >= 8
 }
 
 export async function decryptFeedbackArchive(text: string, password?: string) {

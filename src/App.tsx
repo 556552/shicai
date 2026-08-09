@@ -3074,7 +3074,15 @@ function App() {
     setNotice(`已导出反馈：${exportedName}`)
   }
   async function clearFeedbackData() {
-    if (!window.confirm('确认清空本机反馈记录？生成历史、素材、记忆和系统设置不会受到影响。')) return
+    const confirmed = await requestConfirm({
+      eyebrow: '反馈数据管理',
+      title: '清空全部反馈记录？',
+      description: '这会跨标签页和设备清除反馈事件，并阻止离线旧记录重新出现；生成历史、素材、记忆和系统设置不会受到影响。建议先导出归档。',
+      confirmText: '确认清空反馈',
+      danger: true,
+      onConfirm: () => true,
+    })
+    if (!confirmed) return
     try {
       await feedback.clear()
       setActiveGenerationFeedbackLoopId(null)

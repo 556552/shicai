@@ -35,6 +35,7 @@ import {
   latestFeedbackCheckIns,
   type FeedbackActionRequest,
   type FeedbackContext,
+  type FeedbackEvidenceReference,
   type FeedbackEvent,
   type FeedbackInsight,
   type FeedbackLoop,
@@ -85,6 +86,8 @@ import {
 } from './feedbackPlatform'
 import { feedbackInterventionDecision } from './feedbackDecisionPolicy'
 import { feedbackCoachDecision } from './feedbackAICoach'
+import { feedbackArchivePasswordByteLength, isFeedbackArchivePasswordValid } from './feedbackArchiveCrypto'
+import { feedbackArtifactEvidenceReference } from './feedbackEvidence'
 import {
   FEEDBACK_ALGORITHM_CARD,
   FEEDBACK_DATA_STATEMENT,
@@ -126,7 +129,7 @@ export type FeedbackCenterProps = {
   onClose: () => void
   onDeleteTraining: (loopId: string) => void
   onExport: (password?: string) => void
-  onImport: (text: string, mode: 'merge' | 'replace', password?: string) => Promise<{ importedCount: number; skippedCount: number }>
+  onImport: (text: string, mode: 'merge' | 'replace', password?: string) => Promise<{ availableCount: number; importedCount: number; skippedCount: number }>
   onEnableTrainingReminders: () => Promise<boolean>
   onOpenHistory: (loop: FeedbackLoop) => void | Promise<void>
   onRecordTrainingAdjustment: (loopId: string, context: FeedbackTrainingContext, note: string, delayDays: number) => void
@@ -146,6 +149,7 @@ export type FeedbackCenterProps = {
     experimentMissingReason?: string,
     experimentViewedEarly?: boolean,
     experimentStoppedReason?: string,
+    evidenceReference?: FeedbackEvidenceReference,
   ) => void
   onRecordTrainingStageDisposition: (
     loopId: string,
@@ -330,6 +334,8 @@ export function FeedbackCenter({
   const [criterionResult, setCriterionResult] = useState<FeedbackTrainingCriterionResult>('unresolved')
   const [completionDegree, setCompletionDegree] = useState(50)
   const [evidenceSource, setEvidenceSource] = useState<FeedbackTrainingEvidenceSource>('observation')
+  const [evidenceReference, setEvidenceReference] = useState<FeedbackEvidenceReference | undefined>()
+  const [evidenceHashing, setEvidenceHashing] = useState(false)
   const [duration, setDuration] = useState('')
   const [experimentCondition, setExperimentCondition] = useState<FeedbackTrainingExperimentCondition>('baseline')
   const [experimentRandomized, setExperimentRandomized] = useState(true)
@@ -368,6 +374,8 @@ export function FeedbackCenter({
   const [revisionNote, setRevisionNote] = useState('')
   const [reminderMessage, setReminderMessage] = useState('')
   const [archivePassword, setArchivePassword] = useState('')
+  const [archiveImportBusy, setArchiveImportBusy] = useState(false)
+  const [pendingArchiveFile, setPendingArchiveFile] = useState<File | null>(null)
   const importInputRef = useRef<HTMLInputElement>(null)
   const generationPendingRef = useRef<HTMLElement>(null)
 
@@ -462,6 +470,8 @@ export function FeedbackCenter({
     setCriterionResult('unresolved')
     setCompletionDegree(50)
     setEvidenceSource('observation')
+    setEvidenceReference(undefined)
+    setEvidenceHashing(false)
     setDuration('')
     setExperimentCondition('baseline')
     setExperimentRandomized(true)
@@ -540,6 +550,7 @@ export function FeedbackCenter({
     setCriterionResult(record.criterionResult ?? 'unresolved')
     setCompletionDegree(record.completionDegree ?? 50)
     setEvidenceSource(record.evidenceSource ?? 'observation')
+    setEvidenceReference(record.resultEvent?.envelope?.evidenceReferences.find((reference) => reference.kind === 'artifact'))
     setDuration(record.durationMinutes === undefined ? '' : String(record.durationMinutes))
     setExperimentCondition(record.experimentCondition ?? 'baseline')
     setExperimentRandomized(record.experimentRandomized ?? true)
@@ -599,6 +610,7 @@ export function FeedbackCenter({
       experimentId.trim() && experimentDataMissing ? experimentMissingReason : undefined,
       experimentId.trim() ? experimentViewedEarly : undefined,
       experimentId.trim() ? experimentStoppedReason : undefined,
+      evidenceReference,
     )
     setTrainingStep(4)
   }
@@ -607,6 +619,38 @@ export function FeedbackCenter({
     if (!activeTrainingId || !calibration.trim()) return
     onRecordTrainingCalibration(activeTrainingId, activeRecord?.context ?? context, calibration)
     setTrainingStep(5)
+  }
+
+  async function captureArtifactEvidence(file?: File) {
+    if (!file) {
+      setEvidenceReference(undefined)
+      return
+    }
+    setEvidenceHashing(true)
+    try {
+      setEvidenceReference(await feedbackArtifactEvidenceReference(file))
+    } catch {
+      setEvidenceReference(undefined)
+      setReminderMessage('无法读取这份证据文件，请重新选择')
+    } finally {
+      setEvidenceHashing(false)
+    }
+  }
+
+  async function importPendingArchive(mode: 'merge' | 'replace') {
+    if (!pendingArchiveFile) return
+    setArchiveImportBusy(true)
+    try {
+      const result = await onImport(await pendingArchiveFile.text(), mode, archivePassword || undefined)
+      setReminderMessage(mode === 'replace'
+        ? `归档替换完成：当前 ${result.availableCount} 条有效记录`
+        : `归档合并完成：新增 ${result.importedCount} 条，当前 ${result.availableCount} 条有效记录，跳过 ${result.skippedCount} 条重复、已删除或过期记录`)
+      setPendingArchiveFile(null)
+    } catch (error) {
+      setReminderMessage(error instanceof Error ? error.message : '反馈归档导入失败')
+    } finally {
+      setArchiveImportBusy(false)
+    }
   }
 
   function saveAdjustment() {
@@ -701,7 +745,11 @@ export function FeedbackCenter({
     ['迁移有效', `${Math.round(growth.northStarRate * 100)}%`],
   ]
 
+  const archivePasswordBytes = feedbackArchivePasswordByteLength(archivePassword)
+  const archivePasswordValid = !archivePassword || isFeedbackArchivePasswordValid(archivePassword)
+
   return (
+    <>
     <DialogPortal>
       <NativeSheet
         className="feedback-center-sheet feedback-training-center-sheet"
@@ -863,12 +911,13 @@ export function FeedbackCenter({
                     <span><strong>实际发生了什么？</strong><small>记录可观察事实，不评价自己的人格。</small></span>
                     <NativeSegmentedControl label="是否达到预先标准" value={criterionResult} onChange={(value) => { setCriterionResult(value); setOutcome(value === 'met' ? 'achieved' : value === 'not-met' ? 'missed' : 'partial') }} options={[{ label: '达到', value: 'met' }, { label: '未达到', value: 'not-met' }, { label: '无法判定', value: 'unresolved' }]} />
                     <label><span className="feedback-training-range-label"><span>完成程度（独立记录）</span><strong>{completionDegree}%</strong></span><NativeTextField className="feedback-training-range" type="range" min={0} max={100} step={5} value={completionDegree} onChange={(event) => setCompletionDegree(Number(event.target.value))} /></label>
-                    <label><span>证据来源</span><NativeMenu value={evidenceSource} onChange={(event) => setEvidenceSource(event.target.value as FeedbackTrainingEvidenceSource)}><option value="observation">可观察事实</option><option value="measurement">量化测量</option><option value="artifact">交付物或文件</option><option value="external">外部确认</option><option value="self-report">主观自述</option></NativeMenu></label>
+                    <label><span>证据来源</span><NativeMenu value={evidenceSource} onChange={(event) => { const value = event.target.value as FeedbackTrainingEvidenceSource; setEvidenceSource(value); if (value !== 'artifact') setEvidenceReference(undefined) }}><option value="observation">可观察事实</option><option value="measurement">量化测量</option><option value="artifact">交付物或文件</option><option value="external">外部确认</option><option value="self-report">主观自述</option></NativeMenu></label>
+                    {evidenceSource === 'artifact' ? <label><span>选择本机证据文件</span><NativeTextField aria-label="选择本机证据文件" type="file" disabled={evidenceHashing} onChange={(event) => void captureArtifactEvidence(event.target.files?.[0])} /><small>{evidenceHashing ? '正在本机计算摘要…' : evidenceReference ? evidenceReference.label : '只保存 SHA-256 摘要、文件类别和大小，不上传文件，不保存文件名。'}</small></label> : null}
                     <NativeTextArea aria-label="真实结果事实" maxLength={500} placeholder="例如：用了 42 分钟，提纲完成，下一步仍不够清晰" rows={3} value={result} onChange={(event) => setResult(event.target.value)} />
                     <label className="feedback-training-duration"><span>实际用时（分钟，可选）</span><NativeTextField inputMode="decimal" min={0} type="number" value={duration} onChange={(event) => setDuration(event.target.value)} /></label>
                     {experimentId.trim() ? <><label className="native-toggle"><NativeTextField type="checkbox" checked={experimentDataMissing} onChange={(event) => setExperimentDataMissing(event.target.checked)} /><span>本轮指标缺失</span></label>{experimentDataMissing ? <label><span>缺失原因</span><NativeTextField maxLength={240} value={experimentMissingReason} onChange={(event) => setExperimentMissingReason(event.target.value)} /></label> : <label className="feedback-training-duration"><span>{metricName.trim() || '实验指标'}（本轮实测值）</span><NativeTextField inputMode="decimal" type="number" value={metricValue} onChange={(event) => setMetricValue(event.target.value)} /></label>}</> : null}
                     {experimentId.trim() ? <><label className="native-toggle"><NativeTextField type="checkbox" checked={experimentAdhered} onChange={(event) => setExperimentAdhered(event.target.checked)} /><span>本轮按预先设定的方法执行</span></label><label className="native-toggle"><NativeTextField type="checkbox" checked={experimentViewedEarly} onChange={(event) => setExperimentViewedEarly(event.target.checked)} /><span>本轮曾提前查看累计结果</span></label><label><span>混杂因素（可选）</span><NativeTextField maxLength={300} placeholder="例如：睡眠不足、临时中断" value={experimentConfounders} onChange={(event) => setExperimentConfounders(event.target.value)} /></label><label><span>提前停止原因（可选）</span><NativeTextField maxLength={240} value={experimentStoppedReason} onChange={(event) => setExperimentStoppedReason(event.target.value)} /></label></> : null}
-                    <div className="feedback-training-actions"><NativeButton className="native-action-button" type="button" onClick={() => setTrainingStep(2)}>上一步</NativeButton><NativeButton className="native-action-button" type="button" onClick={() => recordStageDisposition('evidence', 'not-applicable', 4)}>证据不适用</NativeButton><NativeButton className="native-action-button primary" disabled={!result.trim() || Boolean(experimentId.trim() && ((!experimentDataMissing && !metricValue.trim()) || (experimentDataMissing && !experimentMissingReason.trim())))} type="button" onClick={saveTrainingResult}>保存证据并校准</NativeButton></div>
+                    <div className="feedback-training-actions"><NativeButton className="native-action-button" type="button" onClick={() => setTrainingStep(2)}>上一步</NativeButton><NativeButton className="native-action-button" type="button" onClick={() => recordStageDisposition('evidence', 'not-applicable', 4)}>证据不适用</NativeButton><NativeButton className="native-action-button primary" disabled={!result.trim() || evidenceHashing || (evidenceSource === 'artifact' && !evidenceReference) || Boolean(experimentId.trim() && ((!experimentDataMissing && !metricValue.trim()) || (experimentDataMissing && !experimentMissingReason.trim())))} type="button" onClick={saveTrainingResult}>保存证据并校准</NativeButton></div>
                   </div>
                 ) : null}
 
@@ -1168,7 +1217,7 @@ export function FeedbackCenter({
             </section>
             <section className="feedback-center-section">
               <header><span><GitCompareArrows size={18} /><strong>验证协议登记</strong></span><small>这里公开协议状态，不把尚未完成的外部研究写成结果</small></header>
-              <div className="feedback-insight-list">{validationProtocols.map((protocol) => <article data-tone={protocol.status === 'ready-for-external-review' ? 'positive' : 'neutral'} key={protocol.id}><strong>{protocol.label} · {protocol.status === 'collecting' ? '采集中' : protocol.status === 'ready-for-external-review' ? '协议可供外部审查' : '已规划'}</strong><small>{protocol.evidenceRequired}</small></article>)}</div>
+              <div className="feedback-insight-list">{validationProtocols.map((protocol) => <article data-tone={protocol.status === 'ready-for-external-review' ? 'positive' : 'neutral'} key={protocol.id}><strong>{protocol.label} · {protocol.status === 'collecting' ? '采集中' : protocol.status === 'ready-for-external-review' ? '协议可供外部审查' : '已规划'}</strong><small>{protocol.evidenceRequired} · 当前样本 {protocol.sampleCount ?? 0}{protocol.blockers?.length ? ` · 待满足：${protocol.blockers.join('；')}` : ''}</small></article>)}</div>
             </section>
             <section className="feedback-center-section">
               <header><span><CalendarClock size={18} /><strong>长期结果与决策实验</strong></span><small>30/90/180 天独立报告；未入组、A/A、Shadow 与 MRT 分臂展示</small></header>
@@ -1239,8 +1288,8 @@ export function FeedbackCenter({
               <summary>数据管理（高级）</summary>
               <p>导出、导入和清空属于低频操作，展开后才会显示；清空前仍会再次确认。</p>
               <div className="feedback-data-controls">
-                <NativeTextField aria-label="反馈归档密码" autoComplete="new-password" minLength={8} placeholder="归档密码（可选）" type="password" value={archivePassword} onChange={(event) => setArchivePassword(event.target.value)} />
-                <NativeButton className="native-action-button" type="button" onClick={() => onExport(archivePassword || undefined)} disabled={!events.length || Boolean(archivePassword && archivePassword.length < 8)}><Download size={16} /><span>导出反馈</span></NativeButton>
+                <NativeTextField aria-label="反馈归档密码" autoComplete="new-password" aria-invalid={!archivePasswordValid} placeholder="归档密码（可选）" type="password" value={archivePassword} onChange={(event) => setArchivePassword(event.target.value)} />
+                <NativeButton className="native-action-button" type="button" onClick={() => onExport(archivePassword || undefined)} disabled={!events.length || !archivePasswordValid}><Download size={16} /><span>导出反馈</span></NativeButton>
                 <NativeTextField
                   ref={importInputRef}
                   type="file"
@@ -1250,21 +1299,39 @@ export function FeedbackCenter({
                     const file = event.target.files?.[0]
                     event.target.value = ''
                     if (!file) return
-                    const mode = window.confirm('是否用归档替换现有反馈？选择“取消”将安全合并并保留现有记录。') ? 'replace' : 'merge'
-                    void file.text()
-                      .then((text) => onImport(text, mode, archivePassword || undefined))
-                      .then((result) => setReminderMessage(`已导入 ${result.importedCount} 条，跳过 ${result.skippedCount} 条重复或失效记录`))
-                      .catch((error: unknown) => setReminderMessage(error instanceof Error ? error.message : '反馈归档导入失败'))
+                    setPendingArchiveFile(file)
                   }}
                 />
-                <NativeButton className="native-action-button" type="button" onClick={() => importInputRef.current?.click()}><Upload size={16} /><span>导入反馈</span></NativeButton>
+                <NativeButton className="native-action-button" disabled={!archivePasswordValid} type="button" onClick={() => importInputRef.current?.click()}><Upload size={16} /><span>导入反馈</span></NativeButton>
                 <NativeButton className="native-action-button danger-text" type="button" onClick={onClear} disabled={!events.length}><Trash2 size={16} /><span>清空反馈</span></NativeButton>
               </div>
+              {!archivePasswordValid ? <small role="alert">归档密码至少需要 8 个 UTF-8 字节，当前为 {archivePasswordBytes} 字节。</small> : null}
             </details>
             <section className="feedback-capability-explanation"><ShieldCheck size={20} /><span><strong>你拥有并控制全部训练数据</strong><p>单条删除会跨设备清除原文并阻止离线数据复活；导出包含版本与关联关系，但不包含已删除记录。教练观察只引用可追溯证据，不进行人格判断。</p></span></section>
           </div>
         ) : null}
       </NativeSheet>
     </DialogPortal>
+    {pendingArchiveFile ? (
+      <DialogPortal>
+        <NativeSheet
+          className="feedback-archive-choice-sheet"
+          description="安全合并会保留现有记录，并跳过重复、已删除或超过保留期的数据；完全替换用于从备份恢复，会先清除当前反馈。"
+          footer={(
+            <div className="feedback-archive-choice-actions">
+              <NativeButton className="native-action-button" disabled={archiveImportBusy} type="button" onClick={() => setPendingArchiveFile(null)}>取消</NativeButton>
+              <NativeButton className="native-action-button primary" disabled={archiveImportBusy || !archivePasswordValid} type="button" onClick={() => void importPendingArchive('merge')}>安全合并</NativeButton>
+              <NativeButton className="native-action-button danger-text" disabled={archiveImportBusy || !archivePasswordValid} type="button" onClick={() => void importPendingArchive('replace')}>完全替换</NativeButton>
+            </div>
+          )}
+          label="选择反馈归档导入方式"
+          onClose={() => { if (!archiveImportBusy) setPendingArchiveFile(null) }}
+          title="如何导入这份反馈归档？"
+        >
+          <section className="feedback-capability-explanation"><ShieldCheck size={18} /><span><strong>已选择归档文件</strong><p>文件名只用于本次选择，不会写入反馈事件、同步记录或研究导出。</p></span></section>
+        </NativeSheet>
+      </DialogPortal>
+    ) : null}
+    </>
   )
 }

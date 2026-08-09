@@ -599,12 +599,30 @@
   font-size: 12px;
 }
 
+.feedback-data-management > small[role='alert'] {
+  display: block;
+  padding: 0 12px 12px;
+  color: var(--semantic-status-danger);
+  font-size: 12px;
+}
+
 .feedback-decision-details {
   padding: 0 12px 12px;
 }
 
 .feedback-data-controls {
   grid-template-columns: minmax(220px, 1fr) repeat(3, auto);
+}
+
+.feedback-archive-choice-sheet {
+  width: min(620px, 100%);
+}
+
+.feedback-archive-choice-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .feedback-training-center-sheet {

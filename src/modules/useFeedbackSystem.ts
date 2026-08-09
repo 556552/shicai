@@ -17,6 +17,7 @@ import {
   writeFeedbackState,
   type FeedbackContext,
   type FeedbackActionRequest,
+  type FeedbackEvidenceReference,
   type FeedbackEvent,
   type FeedbackSettings,
   type LearningConfidence,
@@ -33,7 +34,7 @@ import type {
   FeedbackTrainingVerification,
 } from './feedbackTraining'
 import { feedbackTrainingRecords, isFeedbackTrainingDue, randomFeedbackExperimentCondition } from './feedbackTraining'
-import { feedbackDecisionAudit, feedbackDecisionMeta, feedbackInterventionDecision } from './feedbackDecisionPolicy'
+import { DEFAULT_FEEDBACK_DECISION_POLICY_CONFIG, feedbackDecisionAudit, feedbackDecisionMeta, feedbackInterventionDecision } from './feedbackDecisionPolicy'
 import {
   requestSystemNotificationPermission,
   showSystemNotification,
@@ -55,6 +56,8 @@ export type BeginGenerationFeedbackInput = {
 }
 
 const FEEDBACK_SYNC_STORAGE_KEY = 'random-token-studio:feedback-sync:v1'
+const FEEDBACK_DECISION_STORAGE_KEY = 'random-token-studio:feedback-decision:last'
+export const FEEDBACK_CLEAR_STORAGE_KEY = 'random-token-studio:feedback-cleared:v1'
 
 type FeedbackSyncMetadata = {
   cursor: number
@@ -127,6 +130,25 @@ export function useFeedbackSystem() {
       .filter((id) => !syncedEventIdsRef.current.has(id))
     writeFeedbackSyncMetadata(syncMetadataRef.current)
   }, [remoteReady, state])
+
+  useEffect(() => {
+    const handleClearFromAnotherTab = (event: StorageEvent) => {
+      if (event.key !== FEEDBACK_CLEAR_STORAGE_KEY || !event.newValue) return
+      const clearedAt = Date.parse(event.newValue)
+      if (!Number.isFinite(clearedAt)) return
+      remoteStateEpochRef.current += 1
+      syncedEventIdsRef.current.clear()
+      syncMetadataRef.current = { cursor: 0, initialized: false, pendingIds: [] }
+      writeFeedbackSyncMetadata(syncMetadataRef.current)
+      // 中文注释：清空标记跨标签广播，避免旧标签页稍后把已清除记录重新写回本地缓存。
+      setState((current) => ({
+        ...current,
+        events: current.events.filter((item) => Date.parse(item.createdAt) > clearedAt),
+      }))
+    }
+    window.addEventListener('storage', handleClearFromAnotherTab)
+    return () => window.removeEventListener('storage', handleClearFromAnotherTab)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -230,14 +252,21 @@ export function useFeedbackSystem() {
       .map((value) => Date.parse(value ?? ''))
       .filter((time) => Number.isFinite(time) && time > current.getTime())
       .sort((left, right) => left - right)[0]
-    const refreshAt = Math.min(nextMidnight.getTime(), nextFollowUp ?? Number.POSITIVE_INFINITY)
-    // 中文注释：仅在复盘到期或跨日时刷新摘要，不用持续轮询制造后台开销。
+    const researchDecisionsActive = state.settings.researchDesign === 'shadow'
+      || (state.settings.allowExperimentalInterventions
+        && (state.settings.researchDesign !== 'off' || state.settings.researchModeEnabled))
+    const opportunityWindowMs = DEFAULT_FEEDBACK_DECISION_POLICY_CONFIG.opportunityWindowMinutes * 60 * 1_000
+    const nextDecisionOpportunity = researchDecisionsActive
+      ? (Math.floor(current.getTime() / opportunityWindowMs) + 1) * opportunityWindowMs + 50
+      : Number.POSITIVE_INFINITY
+    const refreshAt = Math.min(nextMidnight.getTime(), nextFollowUp ?? Number.POSITIVE_INFINITY, nextDecisionOpportunity)
+    // 中文注释：普通模式只在复盘到期或跨日刷新；研究模式额外按决策时刻刷新概率账本。
     const timer = window.setTimeout(
       () => setSummaryNow(new Date()),
       Math.max(50, refreshAt - current.getTime()),
     )
     return () => window.clearTimeout(timer)
-  }, [state.events, summaryNow])
+  }, [state.events, state.settings.allowExperimentalInterventions, state.settings.researchDesign, state.settings.researchModeEnabled, summaryNow])
 
   useEffect(() => {
     const records = feedbackTrainingRecords(state.events).filter((record) => record.status === 'pending')
@@ -268,7 +297,7 @@ export function useFeedbackSystem() {
     })
     const next = decision.next
     const localDay = `${now.getFullYear()}-${`${now.getMonth() + 1}`.padStart(2, '0')}-${`${now.getDate()}`.padStart(2, '0')}`
-    const decisionKey = `random-token-studio:feedback-decision:${localDay}:${next?.id ?? decision.reason}`
+    const decisionKey = `random-token-studio:feedback-decision:${decision.opportunityId ?? `${localDay}:${next?.id ?? decision.reason}`}`
     const logDecision = () => {
       if (lastFeedbackDecisionRef.current === decisionKey) return
       lastFeedbackDecisionRef.current = decisionKey
@@ -300,18 +329,16 @@ export function useFeedbackSystem() {
         value: decision.chosenAction,
       })))
     }
-    if (decision.chosenAction === 'none') {
-      if (window.localStorage.getItem(decisionKey)) return
-      window.localStorage.setItem(decisionKey, decision.reason)
-      // 中文注释：安静、留出和证据不足同样进入账本，才能审计为什么没有选择其他候选。
+    if (window.localStorage.getItem(FEEDBACK_DECISION_STORAGE_KEY) !== decisionKey) {
+      window.localStorage.setItem(FEEDBACK_DECISION_STORAGE_KEY, decisionKey)
+      // 中文注释：安静、留出和证据不足同样进入账本，才能审计每个决策时刻的全部候选。
       logDecision()
-      return
     }
+    if (decision.chosenAction === 'none') return
     if (!next) return
     const noticeKey = `random-token-studio:feedback-reminder:${localDay}:${next.loopId}`
     if (window.localStorage.getItem(noticeKey)) return
     window.localStorage.setItem(noticeKey, 'shown')
-    logDecision()
     void showSystemNotification(
       '蓍蔡反馈训练',
       next.stage === 'verification' ? '一个调整已经可以验证' : '一条反馈闭环等待补充真实结果',
@@ -574,9 +601,27 @@ export function useFeedbackSystem() {
     experimentMissingReason?: string,
     experimentViewedEarly?: boolean,
     experimentStoppedReason?: string,
+    evidenceReference?: FeedbackEvidenceReference,
   ) => {
+    const recordedAt = new Date().toISOString()
     record({
       context,
+      envelope: {
+        actor: 'user',
+        consentScope: 'sync',
+        evidenceReferences: evidenceReference ? [evidenceReference] : [],
+        occurredAt: recordedAt,
+        provenance: {
+          detail: evidenceReference ? '浏览器本机文件摘要校验' : undefined,
+          source: 'user',
+          verificationStatus: evidenceReference?.verificationStatus ?? 'user-confirmed',
+        },
+        recordedAt,
+        retentionPolicy: 'account-setting',
+        schemaVersion: 2,
+        sensitivity: context === 'life' ? 'sensitive' : 'personal',
+        storageScope: 'account',
+      },
       label: '反馈训练 · 真实结果',
       loopId,
       meta: {
@@ -847,12 +892,14 @@ export function useFeedbackSystem() {
 
   const clear = useCallback(async () => {
     const operation = syncQueueRef.current.catch(() => undefined).then(async () => {
-      await backend.clearEvents()
+      const result = await backend.clearEvents()
       remoteStateEpochRef.current += 1
       syncedEventIdsRef.current.clear()
       syncMetadataRef.current = { cursor: 0, initialized: false, pendingIds: [] }
       writeFeedbackSyncMetadata(syncMetadataRef.current)
       setState((current) => ({ ...current, events: [] }))
+      window.localStorage.setItem(FEEDBACK_CLEAR_STORAGE_KEY, result.clearedAt)
+      return result
     })
     syncQueueRef.current = operation.catch(() => undefined)
     await operation
@@ -911,7 +958,11 @@ export function useFeedbackSystem() {
     }
     writeFeedbackSyncMetadata(syncMetadataRef.current)
     setState(next)
-    return { importedCount: result.importedCount, skippedCount: result.skippedCount }
+    return {
+      availableCount: activeFeedbackEvents(next.events).length,
+      importedCount: result.importedCount,
+      skippedCount: result.skippedCount,
+    }
   }, [backend])
 
   const loops = useMemo(() => feedbackLoops(state.events), [state.events])

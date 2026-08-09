@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  feedbackNotificationOpportunityId,
+  feedbackNotificationPolicyConfig,
   feedbackReminderCandidates,
   feedbackReminderDispatchState,
   feedbackReminderProfile,
@@ -85,12 +87,26 @@ test('a newer adjustment reopens a loop after an earlier verification', () => {
   assert.equal(feedbackReminderCandidates(events, new Date('2026-08-09T09:00:00.000Z')).length, 1)
 })
 
-test('research assignment is reproducible for one decision day and can vary by day', () => {
+test('research assignment is reproducible per opportunity and policy thresholds are configurable', () => {
   const candidate = { dueAt: '2026-08-08T09:00:00.000Z', loopId: 'research-loop' }
-  const first = feedbackResearchAssignment(candidate, new Date('2026-08-09T09:00:00.000Z'), 'Asia/Shanghai')
-  const repeated = feedbackResearchAssignment(candidate, new Date('2026-08-09T10:00:00.000Z'), 'Asia/Shanghai')
+  const date = new Date('2026-08-09T09:00:00.000Z')
+  const opportunityId = feedbackNotificationOpportunityId(candidate, date, feedbackNotificationPolicyConfig({
+    FEEDBACK_OPPORTUNITY_WINDOW_MINUTES: '60',
+  }))
+  const first = feedbackResearchAssignment(candidate, date, { opportunityId })
+  const repeated = feedbackResearchAssignment(candidate, date, { opportunityId })
   assert.equal(first, repeated)
   assert.ok(['none', 'verify'].includes(first))
+  assert.equal(feedbackResearchAssignment(candidate, date, {
+    policy: feedbackNotificationPolicyConfig({ FEEDBACK_RESEARCH_INTERVENTION_PROBABILITY: '0' }),
+  }), 'none')
+  assert.equal(feedbackResearchAssignment(candidate, date, {
+    policy: feedbackNotificationPolicyConfig({ FEEDBACK_RESEARCH_INTERVENTION_PROBABILITY: '1' }),
+  }), 'verify')
+  const arms = new Set(Array.from({ length: 40 }, (_, index) => feedbackResearchAssignment(candidate, date, {
+    opportunityId: `opportunity-${index}`,
+  })))
+  assert.deepEqual(arms, new Set(['none', 'verify']))
 })
 
 test('feedback reminder projection remains bounded at the 20,000-event product limit', () => {

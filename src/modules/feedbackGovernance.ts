@@ -1,11 +1,14 @@
 import { activeFeedbackEvents, type FeedbackEvent } from './feedbackSystem'
 import { feedbackWilsonInterval, type FeedbackEvidenceInterval } from './feedbackMeasurement'
 import { feedbackCompletedVerificationEvents, feedbackTrainingRecords, feedbackVerificationCountsTowardRetention } from './feedbackTraining'
+import { feedbackTrainingExperiments } from './feedbackTrainingIntelligence'
 
 export type FeedbackValidationProtocol = {
+  blockers?: readonly string[]
   evidenceRequired: string
   id: 'aa' | 'construct' | 'equivalence' | 'external-replication' | 'inter-rater' | 'longitudinal-rct' | 'micro-randomized' | 'nof1' | 'subgroup-harm'
   label: string
+  sampleCount?: number
   status: 'collecting' | 'planned' | 'ready-for-external-review'
 }
 
@@ -41,20 +44,67 @@ export const FEEDBACK_VALIDATION_PROTOCOLS: readonly FeedbackValidationProtocol[
   { id: 'external-replication', label: '外部团队复现', evidenceRequired: '冻结协议、匿名数据字典、分析代码与版本报告', status: 'planned' },
 ])
 
-/** 中文注释：协议状态由真实入组事件派生；只有出现样本后才能显示“采集中”。 */
+/** 中文注释：协议状态由真实样本和可审计就绪证明派生，不允许手工把规划冒充为结果。 */
 export function feedbackValidationProtocols(events: readonly FeedbackEvent[]): readonly FeedbackValidationProtocol[] {
   const active = activeFeedbackEvents(events)
-  const decisionArms = new Set(active.filter((event) => event.meta?.trainingStage === 'decision')
-    .map((event) => event.envelope?.decision?.researchArm ?? event.meta?.researchArm)
-    .filter((arm): arm is string => typeof arm === 'string' && Boolean(arm)))
-  const hasNof1Sample = feedbackTrainingRecords(active).some((record) => Boolean(record.experimentId))
+  const decisions = active.filter((event) => event.meta?.trainingStage === 'decision')
+  const decisionArm = (event: FeedbackEvent) => event.envelope?.decision?.researchArm ?? event.meta?.researchArm
+  const armCount = (arm: string) => decisions.filter((event) => decisionArm(event) === arm).length
+  const nof1Records = feedbackTrainingRecords(active).filter((record) => Boolean(record.experimentId))
+  const experiments = feedbackTrainingExperiments(active)
+  const longitudinal = feedbackLongitudinalOutcomes(active)
   return FEEDBACK_VALIDATION_PROTOCOLS.map((protocol) => {
-    const collecting = protocol.id === 'aa'
-      ? decisionArms.has('aa-a') || decisionArms.has('aa-b')
-      : protocol.id === 'micro-randomized'
-        ? decisionArms.has('intervention') || decisionArms.has('holdout')
-        : protocol.id === 'nof1' && hasNof1Sample
-    return collecting ? { ...protocol, status: 'collecting' as const } : protocol
+    const attestations = active.filter((event) => event.meta?.validationProtocol === protocol.id)
+    if (attestations.some((event) => event.meta?.validationReady === true)) {
+      return { ...protocol, blockers: [], sampleCount: attestations.length, status: 'ready-for-external-review' as const }
+    }
+    if (protocol.id === 'aa') {
+      const left = armCount('aa-a')
+      const right = armCount('aa-b')
+      const ready = left >= 20 && right >= 20
+      return {
+        ...protocol,
+        blockers: ready ? [] : [`双臂分别至少需要 20 个决策时刻，目前 ${left}/${right}`],
+        sampleCount: left + right,
+        status: ready ? 'ready-for-external-review' as const : left + right ? 'collecting' as const : 'planned' as const,
+      }
+    }
+    if (protocol.id === 'micro-randomized') {
+      const intervention = armCount('intervention')
+      const holdout = armCount('holdout')
+      const enrolled = decisions.filter((event) => ['holdout', 'intervention'].includes(`${decisionArm(event) ?? ''}`))
+      const auditable = enrolled.every((event) => Boolean(event.envelope?.decision?.opportunityId)
+        && event.envelope?.decision?.candidates.every((candidate) => Number.isFinite(candidate.probability)))
+      const ready = intervention >= 30 && holdout >= 30 && auditable
+      const blockers = [
+        ...(intervention >= 30 && holdout >= 30 ? [] : [`介入/留出分别至少需要 30 个决策时刻，目前 ${intervention}/${holdout}`]),
+        ...(auditable ? [] : ['部分决策缺少决策时刻或动作概率账本']),
+      ]
+      return { ...protocol, blockers, sampleCount: intervention + holdout, status: ready ? 'ready-for-external-review' as const : enrolled.length ? 'collecting' as const : 'planned' as const }
+    }
+    if (protocol.id === 'nof1') {
+      const ready = experiments.some((experiment) => experiment.reliable)
+      return {
+        ...protocol,
+        blockers: ready ? [] : ['尚无同时满足预注册、随机化、依从性和目标样本量的个人实验'],
+        sampleCount: nof1Records.length,
+        status: ready ? 'ready-for-external-review' as const : nof1Records.length ? 'collecting' as const : 'planned' as const,
+      }
+    }
+    if (protocol.id === 'longitudinal-rct') {
+      const sampleCount = longitudinal.reduce((total, point) => total + point.sampleCount, 0)
+      return {
+        ...protocol,
+        blockers: ['长期观察样本不能替代随机对照分组；需要外部预注册与就绪证明'],
+        sampleCount,
+        status: sampleCount ? 'collecting' as const : 'planned' as const,
+      }
+    }
+    return {
+      ...protocol,
+      blockers: ['需要独立研究团队提交带协议标识的就绪证明'],
+      sampleCount: attestations.length,
+    }
   })
 }
 

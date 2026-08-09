@@ -9,6 +9,24 @@ const MODE_BUDGET = Object.freeze({ active: 3, balanced: 2, gentle: 1 })
 const MAX_DELIVERY_ATTEMPTS = 5
 const DELIVERY_RETENTION_DAYS = Math.max(30, Math.min(730, Number(process.env.FEEDBACK_NOTIFICATION_LOG_DAYS) || 180))
 
+function boundedNumber(value, fallback, minimum, maximum) {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? Math.max(minimum, Math.min(maximum, parsed)) : fallback
+}
+
+/** 中文注释：服务端决策参数集中配置，便于不同部署做保守调整而无需修改代码。 */
+export function feedbackNotificationPolicyConfig(source = process.env) {
+  return Object.freeze({
+    expectedBenefit: boundedNumber(source.FEEDBACK_EXPECTED_BENEFIT, 0.82, 0, 1),
+    expectedBurden: boundedNumber(source.FEEDBACK_EXPECTED_BURDEN, 0.18, 0, 1),
+    frictionLimit: Math.round(boundedNumber(source.FEEDBACK_FRICTION_LIMIT, 2, 1, 12)),
+    opportunityWindowMinutes: Math.round(boundedNumber(source.FEEDBACK_OPPORTUNITY_WINDOW_MINUTES, 60, 1, 1_440)),
+    researchInterventionProbability: boundedNumber(source.FEEDBACK_RESEARCH_INTERVENTION_PROBABILITY, 0.5, 0, 1),
+  })
+}
+
+const DEFAULT_NOTIFICATION_POLICY = feedbackNotificationPolicyConfig()
+
 function parseObject(value) {
   if (value && typeof value === 'object' && !Array.isArray(value)) return value
   try {
@@ -30,7 +48,7 @@ function inQuietHours(hour, start, end) {
 }
 
 /** 中文注释：个性化只依据用户对提醒本身的显式评价，绝不推断人格或敏感状态。 */
-export function feedbackReminderProfile(events) {
+export function feedbackReminderProfile(events, policy = DEFAULT_NOTIFICATION_POLICY) {
   const ratings = events.filter((event) => {
     const meta = parseObject(event.meta_json ?? event.meta)
     return meta.trainingExperience === true && meta.experienceTarget === 'reminder'
@@ -58,7 +76,7 @@ export function feedbackReminderProfile(events) {
     .sort((left, right) => Date.parse(left.created_at ?? left.createdAt ?? '')
       - Date.parse(right.created_at ?? right.createdAt ?? '')).slice(-6)
   return {
-    budgetPenalty: friction >= 2 ? 1 : 0,
+    budgetPenalty: friction >= policy.frictionLimit ? 1 : 0,
     fadeOutEligible: recentVerifications.length >= 6
       && recentVerifications.filter((event) => event.value === 'effective').length / recentVerifications.length >= 0.75,
     frictionCount: friction,
@@ -106,6 +124,7 @@ export function feedbackReminderCandidates(events, now = new Date()) {
 
 export function feedbackReminderDispatchState(settings, options = {}) {
   const date = options.date ?? new Date()
+  const policy = options.policy ?? DEFAULT_NOTIFICATION_POLICY
   if (!settings.enabled || !settings.trainingReminders) return { ready: false, reason: 'disabled' }
   if (!options.dueCount) return { ready: false, reason: 'nothing_due' }
   const zone = normalizeMemoryNotificationTimeZone(options.timeZone) || null
@@ -115,7 +134,7 @@ export function feedbackReminderDispatchState(settings, options = {}) {
     return { ready: false, reason: 'quiet_hours' }
   }
   const profile = options.profile ?? { budgetPenalty: 0, fadeOutEligible: false, frictionCount: 0, preferredEndHour: 22, preferredStartHour: 8 }
-  if (profile.frictionCount >= 2) return { ready: false, reason: 'friction' }
+  if (profile.frictionCount >= policy.frictionLimit) return { ready: false, reason: 'friction' }
   if (settings.fadeOutEnabled && profile.fadeOutEligible) return { ready: false, reason: 'fade_out' }
   if (hour < profile.preferredStartHour || hour >= profile.preferredEndHour) {
     return { ready: false, reason: 'personal_window' }
@@ -137,19 +156,18 @@ async function recordAttempt(conn, endpointHash, candidate, attempt) {
   )
 }
 
-function feedbackDecisionDateKey(date, timeZone = null) {
-  const zone = normalizeMemoryNotificationTimeZone(timeZone) || null
-  return zone ? moment(date).tz(zone).format('YYYY-MM-DD') : date.toISOString().slice(0, 10)
+export function feedbackNotificationOpportunityId(candidate, date = new Date(), policy = DEFAULT_NOTIFICATION_POLICY) {
+  const windowMs = Math.max(1, policy.opportunityWindowMinutes) * 60 * 1_000
+  return `${candidate.loopId}:web-push:${Math.floor(date.getTime() / windowMs)}`
 }
 
-async function recordPolicyDecision(conn, candidate, date, action = 'verify', researchDesign = 'off', researchArm = null, timeZone = null) {
-  const dateKey = feedbackDecisionDateKey(date, timeZone)
-  const eventId = `feedback-policy:${createHash('sha256').update(`${action}:${candidate.loopId}:${candidate.dueAt}:${dateKey}`).digest('hex').slice(0, 40)}`
-  const probability = researchDesign === 'micro-randomized' ? 0.5 : 1
+async function recordPolicyDecision(conn, candidate, date, action = 'verify', researchDesign = 'off', researchArm = null, policy = DEFAULT_NOTIFICATION_POLICY, opportunityId = feedbackNotificationOpportunityId(candidate, date, policy)) {
+  const eventId = `feedback-policy:${createHash('sha256').update(`${action}:${candidate.loopId}:${candidate.dueAt}:${opportunityId}`).digest('hex').slice(0, 40)}`
+  const probability = researchDesign === 'micro-randomized' ? policy.researchInterventionProbability : 1
   const decisionReason = researchDesign === 'shadow' ? 'shadow'
     : action === 'none' ? 'randomized-holdout' : researchArm === 'aa-b' ? 'aa-control' : 'due-verification'
   const candidates = [
-    { action: 'verify', burden: 0.18, dependencyRisk: 0, expectedBenefit: 0.82, probability, reason: '到期调整等待验证', risk: 0.04, scoreLowerBound: 0.5 },
+    { action: 'verify', burden: policy.expectedBurden, dependencyRisk: 0, expectedBenefit: policy.expectedBenefit, probability, reason: '到期调整等待验证', risk: 0.04, scoreLowerBound: policy.expectedBenefit - policy.expectedBurden - 0.04 },
     { action: 'none', burden: 0, dependencyRisk: 0, expectedBenefit: 0, probability: researchDesign === 'shadow' ? 1 : researchDesign === 'micro-randomized' ? 1 - probability : 0, reason: '保持安静', risk: 0, scoreLowerBound: 0 },
   ]
   const envelope = {
@@ -159,8 +177,9 @@ async function recordPolicyDecision(conn, candidate, date, action = 'verify', re
       candidates,
       chosenAction: action,
       decisionReason,
-      expectedBenefit: action === 'verify' ? 0.82 : 0,
-      expectedBurden: action === 'verify' ? 0.18 : 0,
+      expectedBenefit: action === 'verify' ? policy.expectedBenefit : 0,
+      expectedBurden: action === 'verify' ? policy.expectedBurden : 0,
+      opportunityId,
       policyVersion: 'feedback-policy-v3',
       ...(researchArm ? { researchArm } : {}),
     },
@@ -190,6 +209,7 @@ async function recordPolicyDecision(conn, candidate, date, action = 'verify', re
         decisionReason,
         expectedBenefit: envelope.decision.expectedBenefit,
         expectedBurden: envelope.decision.expectedBurden,
+        opportunityId,
         policyVersion: 'feedback-policy-v3',
         researchArm,
         schemaVersion: 2,
@@ -201,15 +221,17 @@ async function recordPolicyDecision(conn, candidate, date, action = 'verify', re
   )
 }
 
-/** 中文注释：用可复现的日级随机留出，避免调度器每次运行都改变分组。 */
-export function feedbackResearchAssignment(candidate, date = new Date(), timeZone = null) {
-  const dateKey = feedbackDecisionDateKey(date, timeZone)
+/** 中文注释：每个决策时刻只分配一次；同一时刻可复现，下一时刻允许重新随机。 */
+export function feedbackResearchAssignment(candidate, date = new Date(), options = {}) {
+  const policy = options.policy ?? DEFAULT_NOTIFICATION_POLICY
+  const opportunityId = options.opportunityId ?? feedbackNotificationOpportunityId(candidate, date, policy)
+  const probability = boundedNumber(options.probability, policy.researchInterventionProbability, 0, 1)
   let hash = 2_166_136_261
-  for (const character of `training:${candidate.loopId}:verification:${dateKey}`) {
+  for (const character of `training:${opportunityId}:verification`) {
     hash ^= character.charCodeAt(0)
     hash = Math.imul(hash, 16_777_619)
   }
-  return (hash >>> 0) / 2 ** 32 < 0.5 ? 'verify' : 'none'
+  return (hash >>> 0) / 2 ** 32 < probability ? 'verify' : 'none'
 }
 
 export async function dispatchFeedbackWebPush(conn, date = new Date()) {
@@ -247,8 +269,9 @@ export async function dispatchFeedbackWebPush(conn, date = new Date()) {
     sensitiveMode: row ? Number(row.sensitive_mode) !== 0 : false,
     trainingReminders: row ? Number(row.training_reminders) !== 0 : false,
   }
+  const policy = DEFAULT_NOTIFICATION_POLICY
   const candidates = feedbackReminderCandidates(eventRows, date)
-  const profile = feedbackReminderProfile(eventRows)
+  const profile = feedbackReminderProfile(eventRows, policy)
   if (!settings.enabled || !settings.adaptiveInterventionsEnabled || !settings.trainingReminders || !candidates.length || !subscriptions.length) {
     return { delivered: 0, failed: 0, dueCount: candidates.length, skipped: subscriptions.length }
   }
@@ -256,12 +279,17 @@ export async function dispatchFeedbackWebPush(conn, date = new Date()) {
   const requestedDesign = settings.researchDesign !== 'off'
     ? settings.researchDesign : settings.researchModeEnabled ? 'micro-randomized' : 'off'
   const researchDesign = requestedDesign === 'shadow' || settings.allowExperimentalInterventions ? requestedDesign : 'off'
-  const assignment = feedbackResearchAssignment(researchCandidate, date, subscriptions[0]?.time_zone)
+  const opportunityId = feedbackNotificationOpportunityId(researchCandidate, date, policy)
+  const assignment = feedbackResearchAssignment(researchCandidate, date, {
+    opportunityId,
+    policy,
+    probability: researchDesign === 'aa' ? 0.5 : policy.researchInterventionProbability,
+  })
   const researchArm = researchDesign === 'aa' ? (assignment === 'verify' ? 'aa-a' : 'aa-b')
     : researchDesign === 'micro-randomized' ? (assignment === 'verify' ? 'intervention' : 'holdout')
       : researchDesign === 'shadow' ? 'shadow' : null
   if (researchDesign === 'shadow' || (researchDesign === 'micro-randomized' && assignment === 'none')) {
-    await recordPolicyDecision(conn, researchCandidate, date, 'none', researchDesign, researchArm, subscriptions[0]?.time_zone)
+    await recordPolicyDecision(conn, researchCandidate, date, 'none', researchDesign, researchArm, policy, opportunityId)
     return { delivered: 0, failed: 0, dueCount: candidates.length, skipped: subscriptions.length }
   }
   let delivered = 0
@@ -288,6 +316,7 @@ export async function dispatchFeedbackWebPush(conn, date = new Date()) {
       deliveredToday: Number(countRows[0]?.count ?? 0),
       dueCount: candidates.length,
       profile,
+      policy,
       timeZone: subscription.time_zone,
     })
     if (!state.ready) {
@@ -332,7 +361,7 @@ export async function dispatchFeedbackWebPush(conn, date = new Date()) {
         keys: { p256dh: subscription.p256dh, auth: subscription.auth_secret },
       }, payload, { TTL: 12 * 60 * 60, urgency: 'normal' })
       delivered += 1
-      await recordPolicyDecision(conn, selected, date, 'verify', researchDesign, researchArm, subscription.time_zone)
+      await recordPolicyDecision(conn, selected, date, 'verify', researchDesign, researchArm, policy, opportunityId)
       await conn.execute(
         `UPDATE feedback_notification_deliveries
          SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP, next_attempt_at = NULL, last_error = ''

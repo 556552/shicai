@@ -35,6 +35,7 @@ export type FeedbackDecisionAudit = {
   expectedBenefit: number
   expectedBurden: number
   modelVersion?: string
+  opportunityId?: string
   policyVersion: string
   researchArm?: string
 }
@@ -400,6 +401,7 @@ function normalizeFeedbackEnvelope(value: unknown): FeedbackEventEnvelopeV2 | un
         expectedBenefit: safeUnitInterval(decisionSource.expectedBenefit) ?? 0,
         expectedBurden: safeUnitInterval(decisionSource.expectedBurden) ?? 0,
         modelVersion: safeText(decisionSource.modelVersion) || undefined,
+        opportunityId: safeText(decisionSource.opportunityId).slice(0, 160) || undefined,
         policyVersion: safeText(decisionSource.policyVersion),
         researchArm: safeText(decisionSource.researchArm) || undefined,
       }
