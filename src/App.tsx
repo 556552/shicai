@@ -112,7 +112,7 @@ import {
 } from './modules/offlineDatabase'
 import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } from './modules/generatorEmptyGuide'
 import { GenerationFeedbackPanel, GenerationIntentPanel } from './modules/feedbackPanels'
-import type { FeedbackActionRequest, FeedbackCheckInContext, FeedbackLoop, LearningConfidence } from './modules/feedbackSystem'
+import { FEEDBACK_CLEAR_CONFIRMATION, type FeedbackActionRequest, type FeedbackCheckInContext, type FeedbackLoop, type LearningConfidence } from './modules/feedbackSystem'
 import { useFeedbackSystem } from './modules/useFeedbackSystem'
 import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
 import { WorkspaceTopbar } from './modules/workspaceTopbar'
@@ -3074,14 +3074,7 @@ function App() {
     setNotice(`已导出反馈：${exportedName}`)
   }
   async function clearFeedbackData() {
-    const confirmed = await requestConfirm({
-      eyebrow: '反馈数据管理',
-      title: '清空全部反馈记录？',
-      description: '这会跨标签页和设备清除反馈事件，并阻止离线旧记录重新出现；生成历史、素材、记忆和系统设置不会受到影响。建议先导出归档。',
-      confirmText: '确认清空反馈',
-      danger: true,
-      onConfirm: () => true,
-    })
+    const confirmed = await requestConfirm({ ...FEEDBACK_CLEAR_CONFIRMATION, onConfirm: () => true })
     if (!confirmed) return
     try {
       await feedback.clear()

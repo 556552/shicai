@@ -1,4 +1,12 @@
 export type FeedbackContext = 'generation' | 'learning' | 'life' | 'system' | 'work'
+
+export const FEEDBACK_CLEAR_CONFIRMATION = {
+  eyebrow: '反馈数据管理',
+  title: '清空全部反馈记录？',
+  description: '这会跨标签页和设备清除反馈事件，并阻止离线旧记录重新出现；生成历史、素材、记忆和系统设置不会受到影响。建议先导出归档。',
+  confirmText: '确认清空反馈',
+  danger: true,
+} as const
 export type FeedbackCheckInContext = Exclude<FeedbackContext, 'generation' | 'system'>
 export type FeedbackPhase = 'action' | 'assessment' | 'intent' | 'outcome' | 'reflection'
 export type FeedbackSource = 'explicit' | 'system'

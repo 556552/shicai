@@ -899,7 +899,6 @@ export function useFeedbackSystem() {
       writeFeedbackSyncMetadata(syncMetadataRef.current)
       setState((current) => ({ ...current, events: [] }))
       window.localStorage.setItem(FEEDBACK_CLEAR_STORAGE_KEY, result.clearedAt)
-      return result
     })
     syncQueueRef.current = operation.catch(() => undefined)
     await operation
