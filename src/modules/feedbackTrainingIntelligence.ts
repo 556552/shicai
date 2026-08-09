@@ -1,4 +1,5 @@
 import type { FeedbackEvent } from './feedbackSystem'
+import { feedbackBrierScore, feedbackCalibrationInterval, feedbackWilsonInterval } from './feedbackMeasurement'
 import {
   feedbackTrainingCapabilities,
   feedbackTrainingRecords,
@@ -15,6 +16,7 @@ export type FeedbackTrainingStrategy = {
   createdAt: string
   evidence: string
   id: string
+  retentionStatus: 'failed' | 'mixed' | 'pending' | 'supported'
   sourceRecord: FeedbackTrainingRecord
   text: string
   usageCount: number
@@ -64,6 +66,7 @@ export type FeedbackTrainingStageVersion = {
 export type FeedbackTrainingInterval = {
   high: number
   low: number
+  partialCount: number
   sampleCount: number
   value: number
 }
@@ -75,6 +78,10 @@ export type FeedbackTrainingPersonalBaseline = {
   reliable: boolean
 }
 
+export type FeedbackTrainingRetentionPoint = FeedbackTrainingInterval & {
+  horizonDays: number
+}
+
 export type FeedbackTrainingExperiment = {
   adherenceRate: number
   alternationRate: number
@@ -82,7 +89,10 @@ export type FeedbackTrainingExperiment = {
   baselineMean?: number
   confidenceHigh?: number
   confidenceLow?: number
+  conclusion: 'beneficial' | 'harmful' | 'inconclusive' | 'insufficient'
   delta?: number
+  favorableConfidenceHigh?: number
+  favorableConfidenceLow?: number
   favorableDelta?: number
   id: string
   interventionCount: number
@@ -90,6 +100,8 @@ export type FeedbackTrainingExperiment = {
   metricName: string
   metricDirection: 'higher' | 'lower'
   limitations: string[]
+  protocolValid: boolean
+  randomizedRate: number
   reliable: boolean
   targetPerCondition: number
 }
@@ -108,9 +120,13 @@ function median(values: number[]) {
 }
 
 function outcomeCalibration(record: FeedbackTrainingRecord) {
-  if (!record.outcome || !record.resultEvent) return undefined
-  const actual = record.outcome === 'achieved' ? 100 : record.outcome === 'partial' ? 50 : 0
-  return clampRate((100 - Math.abs(record.confidence - actual)) / 100)
+  if (!record.resultEvent || (record.criterionResult !== 'met' && record.criterionResult !== 'not-met')) return undefined
+  return { achieved: record.criterionResult === 'met', confidencePercent: record.confidence }
+}
+
+function outcomeBrierScore(record: FeedbackTrainingRecord) {
+  if (!record.resultEvent || (record.criterionResult !== 'met' && record.criterionResult !== 'not-met')) return undefined
+  return feedbackBrierScore(record.confidence, record.criterionResult === 'met')
 }
 
 function evidenceValue(record: FeedbackTrainingRecord, preferred: 'adjustment' | 'calibration' | 'prediction' | 'result') {
@@ -129,47 +145,50 @@ function insightConfidence(sampleCount: number) {
   return clampRate(0.42 + Math.min(0.5, sampleCount * 0.07))
 }
 
-function wilsonInterval(successes: number, total: number): FeedbackTrainingInterval {
-  if (!total) return { high: 0, low: 0, sampleCount: 0, value: 0 }
-  const z = 1.96
-  const value = successes / total
-  const denominator = 1 + z * z / total
-  const center = (value + z * z / (2 * total)) / denominator
-  const margin = z * Math.sqrt((value * (1 - value) + z * z / (4 * total)) / total) / denominator
-  return {
-    high: clampRate(center + margin),
-    low: clampRate(center - margin),
-    sampleCount: total,
-    value: clampRate(value),
-  }
-}
-
-/** 中文注释：区间用于表达不确定性；部分有效按半次成功计入，不把小样本包装成确定结论。 */
+/** 中文注释：部分有效保持独立类别，不再折算成半次成功；二元效果率只使用明确有效/无效结果。 */
 export function feedbackTrainingEffectInterval(events: readonly FeedbackEvent[]): FeedbackTrainingInterval {
   const verified = feedbackTrainingRecords(events).filter((record) => record.verificationEvent)
-  const successes = verified.reduce((total, record) =>
-    total + (record.verificationValue === 'effective' ? 1 : record.verificationValue === 'partial' ? 0.5 : 0), 0)
-  return wilsonInterval(successes, verified.length)
+  const decisive = verified.filter((record) => record.verificationValue === 'effective' || record.verificationValue === 'ineffective')
+  return {
+    ...feedbackWilsonInterval(decisive.filter((record) => record.verificationValue === 'effective').length, decisive.length),
+    partialCount: verified.filter((record) => record.verificationValue === 'partial').length,
+  }
 }
 
 export function feedbackTrainingPersonalBaseline(events: readonly FeedbackEvent[]): FeedbackTrainingPersonalBaseline {
   const verified = feedbackTrainingRecords(events)
-    .filter((record) => record.verificationEvent)
+    .filter((record) => record.verificationValue === 'effective' || record.verificationValue === 'ineffective')
     .sort((left, right) => Date.parse(left.verificationEvent?.createdAt ?? left.createdAt)
       - Date.parse(right.verificationEvent?.createdAt ?? right.createdAt))
   const split = Math.floor(verified.length / 2)
-  const score = (records: FeedbackTrainingRecord[]) => records.reduce((total, record) =>
-    total + (record.verificationValue === 'effective' ? 1 : record.verificationValue === 'partial' ? 0.5 : 0), 0)
+  const score = (records: FeedbackTrainingRecord[]) => records.filter((record) => record.verificationValue === 'effective').length
   const baselineRecords = verified.slice(0, split)
   const recentRecords = verified.slice(split)
-  const baseline = wilsonInterval(score(baselineRecords), baselineRecords.length)
-  const recent = wilsonInterval(score(recentRecords), recentRecords.length)
+  const baseline = { ...feedbackWilsonInterval(score(baselineRecords), baselineRecords.length), partialCount: 0 }
+  const recent = { ...feedbackWilsonInterval(score(recentRecords), recentRecords.length), partialCount: 0 }
   return {
     baseline,
     delta: recent.value - baseline.value,
     recent,
     reliable: baseline.sampleCount >= 5 && recent.sampleCount >= 5,
   }
+}
+
+export function feedbackTrainingRetention(events: readonly FeedbackEvent[]): FeedbackTrainingRetentionPoint[] {
+  const grouped = new Map<number, FeedbackEvent[]>()
+  feedbackTrainingRecords(events).forEach((record) => record.verificationEvents.forEach((event) => {
+    const value = Number(event.meta?.verificationHorizonDays)
+    const horizon = Number.isFinite(value) && value > 0 ? Math.round(value) : 0
+    grouped.set(horizon, [...(grouped.get(horizon) ?? []), event])
+  }))
+  return [...grouped.entries()].sort(([left], [right]) => left - right).map(([horizonDays, values]) => {
+    const decisive = values.filter((event) => event.value === 'effective' || event.value === 'ineffective')
+    return {
+      ...feedbackWilsonInterval(decisive.filter((event) => event.value === 'effective').length, decisive.length),
+      horizonDays,
+      partialCount: values.filter((event) => event.value === 'partial').length,
+    }
+  })
 }
 
 export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): FeedbackTrainingExperiment[] {
@@ -213,6 +232,8 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
       : (baselineError + interventionError) ** 2
         / (baselineError ** 2 / (baseline.length - 1) + interventionError ** 2 / (intervention.length - 1) || 1)
     const margin = standardError === undefined ? undefined : critical95(degreesOfFreedom) * standardError
+    const confidenceHigh = delta === undefined || margin === undefined ? undefined : delta + margin
+    const confidenceLow = delta === undefined || margin === undefined ? undefined : delta - margin
     const targetPerCondition = Math.max(3, Math.min(50, Math.round(records.find((record) => record.experimentTargetPerCondition)?.experimentTargetPerCondition ?? 3)))
     const metricDirection = records.find((record) => record.metricDirection)?.metricDirection ?? 'lower'
     const adherenceRate = records.length
@@ -221,23 +242,44 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
     const alternations = ordered.slice(1).filter((record, index) =>
       record.experimentCondition !== ordered[index].experimentCondition).length
     const alternationRate = ordered.length > 1 ? alternations / (ordered.length - 1) : 0
+    const randomizedRate = records.length
+      ? records.filter((record) => record.experimentRandomized
+        && record.experimentAssignmentProbability !== undefined).length / records.length
+      : 0
     const washoutHours = Math.max(0, records.find((record) => record.washoutHours)?.washoutHours ?? 0)
     const washoutSatisfied = washoutHours === 0 || ordered.slice(1).every((record, index) =>
       Date.parse(record.createdAt) - Date.parse(ordered[index].createdAt) >= washoutHours * 60 * 60 * 1_000)
     const limitations = [
-      ...(alternationRate < 0.6 ? ['A/B 顺序交替不足'] : []),
+      ...(randomizedRate < 1 ? ['部分或全部条件不是由系统随机分配'] : []),
+      ...(alternationRate < 0.35 ? ['条件顺序可能存在明显时序聚集'] : []),
       ...(adherenceRate < 0.8 ? ['按方案执行比例低于 80%'] : []),
       ...(!washoutSatisfied ? ['部分轮次未满足预注册洗脱期'] : []),
       ...(records.some((record) => record.experimentConfounders) ? ['存在已记录的混杂因素'] : []),
     ]
+    const protocolValid = adherenceRate >= 0.8 && randomizedRate === 1 && washoutSatisfied
+    const reliable = baseline.length >= targetPerCondition && intervention.length >= targetPerCondition && protocolValid
+    const favorableConfidenceLow = confidenceLow === undefined || confidenceHigh === undefined
+      ? undefined
+      : metricDirection === 'higher' ? confidenceLow : -confidenceHigh
+    const favorableConfidenceHigh = confidenceLow === undefined || confidenceHigh === undefined
+      ? undefined
+      : metricDirection === 'higher' ? confidenceHigh : -confidenceLow
+    const conclusion: FeedbackTrainingExperiment['conclusion'] = !reliable
+      ? 'insufficient'
+      : (favorableConfidenceLow ?? 0) > 0
+        ? 'beneficial'
+        : (favorableConfidenceHigh ?? 0) < 0 ? 'harmful' : 'inconclusive'
     return {
       adherenceRate,
       alternationRate,
       baselineCount: baseline.length,
       baselineMean,
-      confidenceHigh: delta === undefined || margin === undefined ? undefined : delta + margin,
-      confidenceLow: delta === undefined || margin === undefined ? undefined : delta - margin,
+      confidenceHigh,
+      confidenceLow,
+      conclusion,
       delta,
+      favorableConfidenceHigh,
+      favorableConfidenceLow,
       favorableDelta: delta === undefined ? undefined : metricDirection === 'higher' ? delta : -delta,
       id,
       interventionCount: intervention.length,
@@ -245,8 +287,9 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
       metricName: records.find((record) => record.metricName)?.metricName ?? '量化指标',
       metricDirection,
       limitations,
-      reliable: baseline.length >= targetPerCondition && intervention.length >= targetPerCondition
-        && adherenceRate >= 0.8 && alternationRate >= 0.6 && washoutSatisfied,
+      protocolValid,
+      randomizedRate,
+      reliable,
       targetPerCondition,
     }
   }).sort((left, right) => left.id.localeCompare(right.id, 'zh-CN'))
@@ -256,21 +299,30 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
 export function feedbackTrainingStrategies(events: readonly FeedbackEvent[]): FeedbackTrainingStrategy[] {
   const records = feedbackTrainingRecords(events)
   return records.flatMap((record) => {
-    const isVerifiedCandidate = record.verificationValue === 'effective' || record.verificationValue === 'partial'
+    const wasEffective = record.verificationEvents.some((event) => event.value === 'effective')
+    const historicalVerification = record.verificationEvents.at(-1)
+    const isVerifiedCandidate = wasEffective
     if (!record.adjustment || (!isVerifiedCandidate && !record.strategyEvent)) return []
     const children = records.filter((candidate) => candidate.parentLoopId === record.id)
+    const retentionStatus: FeedbackTrainingStrategy['retentionStatus'] = record.verificationValue === 'effective'
+      ? 'supported'
+      : record.verificationValue === 'partial'
+        ? 'mixed'
+        : record.verificationValue === 'ineffective' ? 'failed' : 'pending'
     return [{
       archived: record.strategyStatus === 'archived',
       context: record.context,
-      createdAt: record.strategyEvent?.createdAt ?? record.verificationEvent?.createdAt ?? record.createdAt,
-      evidence: record.verification || (record.verificationValue ? '已完成延迟验证' : '由用户主动保存'),
+      createdAt: record.strategyEvent?.createdAt ?? historicalVerification?.createdAt ?? record.createdAt,
+      evidence: record.verification || historicalVerification?.note
+        || (wasEffective ? '历史验证有效，当前调整等待再验证' : record.verificationValue ? '已完成延迟验证' : '由用户主动保存'),
       id: record.id,
+      retentionStatus,
       sourceRecord: record,
       text: record.adjustment,
       usageCount: children.length,
       verifiedTransferCount: children.filter((child) =>
         child.context !== record.context
-          && (child.verificationValue === 'effective' || child.verificationValue === 'partial')).length,
+          && child.verificationValue === 'effective').length,
     }]
   }).sort((left, right) => {
     if (left.archived !== right.archived) return Number(left.archived) - Number(right.archived)
@@ -303,13 +355,14 @@ export function feedbackTrainingGrowth(
         return time >= weekStart.getTime() && time < weekEnd.getTime()
       })
       .map(outcomeCalibration)
-      .filter((value): value is number => value !== undefined)
+      .filter((value): value is NonNullable<ReturnType<typeof outcomeCalibration>> => value !== undefined)
+    const calibration = feedbackCalibrationInterval(values)
     return {
       key: weekStart.toISOString().slice(0, 10),
       label: `${weekStart.getMonth() + 1}/${weekStart.getDate()}`,
       sampleCount: values.length,
       // 中文注释：单周少于三个预测—结果对照时隐藏比例，避免把偶然波动包装成趋势。
-      value: values.length >= 3 ? values.reduce((total, value) => total + value, 0) / values.length : undefined,
+      value: values.length >= 3 ? calibration.value : undefined,
     }
   })
   return {
@@ -425,7 +478,7 @@ export function feedbackTrainingCoach(
 
   if (records.length >= 10 && growth.calibration < 0.65) {
     const lowest = records.filter((record) => record.outcome).sort((left, right) =>
-      (outcomeCalibration(left) ?? 1) - (outcomeCalibration(right) ?? 1))
+      (outcomeBrierScore(right) ?? 0) - (outcomeBrierScore(left) ?? 0))
     insights.push({
       action: 'start',
       confidence: insightConfidence(lowest.length),

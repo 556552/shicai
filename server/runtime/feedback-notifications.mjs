@@ -1,4 +1,5 @@
 import moment from 'moment-timezone'
+import { createHash } from 'node:crypto'
 import {
   normalizeMemoryNotificationTimeZone,
   sendWebPushNotification,
@@ -37,8 +38,30 @@ export function feedbackReminderProfile(events) {
     - Date.parse(right.created_at ?? right.createdAt ?? '')).slice(-12)
   const reasons = ratings.map((event) => parseObject(event.meta_json ?? event.meta).reason)
   const friction = ratings.filter((event) => event.value !== 'helpful').length
+  const trainingByLoop = new Map()
+  events.forEach((event) => {
+    const loopId = `${event.loop_uid ?? event.loopId ?? ''}`
+    const meta = parseObject(event.meta_json ?? event.meta)
+    if (!loopId || meta.training !== true) return
+    trainingByLoop.set(loopId, [...(trainingByLoop.get(loopId) ?? []), { ...event, meta }])
+  })
+  const recentVerifications = [...trainingByLoop.values()].flatMap((loopEvents) => {
+    const ordered = loopEvents.sort((left, right) => Date.parse(left.created_at ?? left.createdAt ?? '')
+      - Date.parse(right.created_at ?? right.createdAt ?? ''))
+    const adjustment = [...ordered].reverse().find((event) => event.meta.trainingStage === 'adjustment')
+    const verification = [...ordered].reverse().find((event) => event.meta.trainingStage === 'verification')
+    return adjustment && verification
+      && Date.parse(verification.created_at ?? verification.createdAt ?? '') >= Date.parse(adjustment.created_at ?? adjustment.createdAt ?? '')
+      ? [verification]
+      : []
+  })
+    .sort((left, right) => Date.parse(left.created_at ?? left.createdAt ?? '')
+      - Date.parse(right.created_at ?? right.createdAt ?? '')).slice(-6)
   return {
     budgetPenalty: friction >= 2 ? 1 : 0,
+    fadeOutEligible: recentVerifications.length >= 6
+      && recentVerifications.filter((event) => event.value === 'effective').length / recentVerifications.length >= 0.75,
+    frictionCount: friction,
     preferredEndHour: reasons.filter((reason) => reason === 'too-late').length >= 2 ? 18 : 22,
     preferredStartHour: reasons.filter((reason) => reason === 'too-early').length >= 2 ? 10 : 8,
     sampleCount: ratings.length,
@@ -65,9 +88,10 @@ export function feedbackReminderCandidates(events, now = new Date()) {
     const stage = (name) => [...ordered].reverse().find((event) => event.meta.trainingStage === name)
     const adjustment = stage('adjustment')
     const verification = stage('verification')
-    if (!adjustment || (verification && Date.parse(verification.created_at ?? verification.createdAt)
-      >= Date.parse(adjustment.created_at ?? adjustment.createdAt))) return []
-    const dueAt = `${adjustment.meta.followUpAt ?? ''}`
+    const verificationAfterAdjustment = verification && adjustment
+      && Date.parse(verification.created_at ?? verification.createdAt) >= Date.parse(adjustment.created_at ?? adjustment.createdAt)
+    if (!adjustment || (verificationAfterAdjustment && !verification.meta.nextFollowUpAt)) return []
+    const dueAt = `${verificationAfterAdjustment ? verification.meta.nextFollowUpAt : adjustment.meta.followUpAt ?? ''}`
     if (!Number.isFinite(Date.parse(dueAt)) || Date.parse(dueAt) > now.getTime()) return []
     const prediction = stage('prediction')
     const signal = stage('signal')
@@ -90,7 +114,9 @@ export function feedbackReminderDispatchState(settings, options = {}) {
   if (inQuietHours(hour, Number(settings.quietHoursStart), Number(settings.quietHoursEnd))) {
     return { ready: false, reason: 'quiet_hours' }
   }
-  const profile = options.profile ?? { budgetPenalty: 0, preferredEndHour: 22, preferredStartHour: 8 }
+  const profile = options.profile ?? { budgetPenalty: 0, fadeOutEligible: false, frictionCount: 0, preferredEndHour: 22, preferredStartHour: 8 }
+  if (profile.frictionCount >= 2) return { ready: false, reason: 'friction' }
+  if (settings.fadeOutEnabled && profile.fadeOutEligible) return { ready: false, reason: 'fade_out' }
   if (hour < profile.preferredStartHour || hour >= profile.preferredEndHour) {
     return { ready: false, reason: 'personal_window' }
   }
@@ -111,10 +137,53 @@ async function recordAttempt(conn, endpointHash, candidate, attempt) {
   )
 }
 
+function feedbackDecisionDateKey(date, timeZone = null) {
+  const zone = normalizeMemoryNotificationTimeZone(timeZone) || null
+  return zone ? moment(date).tz(zone).format('YYYY-MM-DD') : date.toISOString().slice(0, 10)
+}
+
+async function recordPolicyDecision(conn, candidate, date, action = 'verify', researchMode = false, timeZone = null) {
+  const dateKey = feedbackDecisionDateKey(date, timeZone)
+  const eventId = `feedback-policy:${createHash('sha256').update(`${action}:${candidate.loopId}:${candidate.dueAt}:${dateKey}`).digest('hex').slice(0, 40)}`
+  await conn.execute(
+    `INSERT IGNORE INTO feedback_events
+      (event_uid, context, phase, source, loop_uid, label, value, note, meta_json, created_at)
+     VALUES (?, ?, 'action', 'system', ?, '反馈策略 · 最小必要干预', ?, NULL, ?, ?)`,
+    [
+      eventId,
+      candidate.context,
+      candidate.loopId,
+      action,
+      JSON.stringify({
+        actionProbabilitiesJson: researchMode ? '{"verify":0.5,"none":0.5}' : '{"verify":1,"none":0}',
+        candidateActions: 'verify,none',
+        decisionReason: action === 'none' ? 'randomized-holdout' : 'due-verification',
+        policyVersion: 'feedback-policy-v2',
+        schemaVersion: 2,
+        training: true,
+        trainingStage: 'decision',
+      }),
+      dateText(date),
+    ],
+  )
+}
+
+/** 中文注释：用可复现的日级随机留出，避免调度器每次运行都改变分组。 */
+export function feedbackResearchAssignment(candidate, date = new Date(), timeZone = null) {
+  const dateKey = feedbackDecisionDateKey(date, timeZone)
+  let hash = 2_166_136_261
+  for (const character of `training:${candidate.loopId}:verification:${dateKey}`) {
+    hash ^= character.charCodeAt(0)
+    hash = Math.imul(hash, 16_777_619)
+  }
+  return (hash >>> 0) / 2 ** 32 < 0.5 ? 'verify' : 'none'
+}
+
 export async function dispatchFeedbackWebPush(conn, date = new Date()) {
   const [[preferenceRows], [eventRows], [subscriptions]] = await Promise.all([
     conn.query(
-      `SELECT enabled, training_reminders, quiet_hours_start, quiet_hours_end, coaching_mode, sensitive_mode
+      `SELECT enabled, training_reminders, quiet_hours_start, quiet_hours_end, coaching_mode, sensitive_mode,
+         adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled
        FROM feedback_preferences WHERE id = 1 LIMIT 1`,
     ),
     conn.query(
@@ -132,16 +201,25 @@ export async function dispatchFeedbackWebPush(conn, date = new Date()) {
     [dateText(date.getTime() - DELIVERY_RETENTION_DAYS * 24 * 60 * 60 * 1_000)],
   )
   const settings = {
+    adaptiveInterventionsEnabled: row ? Number(row.adaptive_interventions_enabled ?? 1) !== 0 : true,
     coachingMode: row?.coaching_mode ?? 'balanced',
     enabled: row ? Number(row.enabled) !== 0 : true,
+    fadeOutEnabled: row ? Number(row.fade_out_enabled ?? 1) !== 0 : true,
     quietHoursEnd: Number(row?.quiet_hours_end ?? 8),
     quietHoursStart: Number(row?.quiet_hours_start ?? 22),
+    researchModeEnabled: row ? Number(row.research_mode_enabled ?? 0) !== 0 : false,
     sensitiveMode: row ? Number(row.sensitive_mode) !== 0 : false,
     trainingReminders: row ? Number(row.training_reminders) !== 0 : false,
   }
   const candidates = feedbackReminderCandidates(eventRows, date)
   const profile = feedbackReminderProfile(eventRows)
-  if (!settings.enabled || !settings.trainingReminders || !candidates.length || !subscriptions.length) {
+  if (!settings.enabled || !settings.adaptiveInterventionsEnabled || !settings.trainingReminders || !candidates.length || !subscriptions.length) {
+    return { delivered: 0, failed: 0, dueCount: candidates.length, skipped: subscriptions.length }
+  }
+  const researchCandidate = candidates[0]
+  if (settings.researchModeEnabled
+    && feedbackResearchAssignment(researchCandidate, date, subscriptions[0]?.time_zone) === 'none') {
+    await recordPolicyDecision(conn, researchCandidate, date, 'none', true, subscriptions[0]?.time_zone)
     return { delivered: 0, failed: 0, dueCount: candidates.length, skipped: subscriptions.length }
   }
   let delivered = 0
@@ -212,6 +290,7 @@ export async function dispatchFeedbackWebPush(conn, date = new Date()) {
         keys: { p256dh: subscription.p256dh, auth: subscription.auth_secret },
       }, payload, { TTL: 12 * 60 * 60, urgency: 'normal' })
       delivered += 1
+      await recordPolicyDecision(conn, selected, date, 'verify', settings.researchModeEnabled, subscription.time_zone)
       await conn.execute(
         `UPDATE feedback_notification_deliveries
          SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP, next_attempt_at = NULL, last_error = ''

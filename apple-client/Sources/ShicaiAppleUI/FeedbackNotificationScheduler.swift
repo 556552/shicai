@@ -48,7 +48,7 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
     }
 
     public func synchronize(_ state: AppleFeedbackState, now: Date = Date()) async -> Date? {
-        guard state.settings.enabled, state.settings.trainingReminders else {
+        guard state.settings.enabled, state.settings.adaptiveInterventionsEnabled, state.settings.trainingReminders else {
             center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
             return nil
         }
@@ -58,11 +58,15 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
             return nil
         }
         let candidates = state.records.compactMap { record -> (AppleFeedbackRecord, Date)? in
-            guard record.adjustmentEvent != nil, record.verificationEvent == nil,
+            guard record.adjustmentEvent != nil, !record.hasCompletedFollowUp,
                   let followUpAt = record.followUpAt, let date = feedbackDate(followUpAt) else { return nil }
             return (record, date)
         }.sorted { $0.1 < $1.1 }
         guard let (record, dueAt) = candidates.first else {
+            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            return nil
+        }
+        guard Self.adaptiveReminderAllowed(state, record: record, decisionDate: max(dueAt, now)) else {
             center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
             return nil
         }
@@ -90,6 +94,37 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
             // 系统拒绝登记时不阻断训练，下一次状态刷新会再次同步。
             return nil
         }
+    }
+
+    /// 中文注释：原生端与 Web 共享“摩擦停止、熟练淡出、可复现留出”的最小干预原则。
+    private static func adaptiveReminderAllowed(
+        _ state: AppleFeedbackState,
+        record: AppleFeedbackRecord,
+        decisionDate: Date
+    ) -> Bool {
+        let reminderRatings = state.experiences
+            .filter { $0.meta.string("experienceTarget") == "reminder" }
+            .sorted { (feedbackDate($0.createdAt) ?? .distantPast) < (feedbackDate($1.createdAt) ?? .distantPast) }
+            .suffix(6)
+        if reminderRatings.filter({ $0.value != "helpful" }).count >= 2 { return false }
+
+        let recentVerifications = state.records
+            .compactMap(\.activeVerificationEvent)
+            .sorted { (feedbackDate($0.createdAt) ?? .distantPast) < (feedbackDate($1.createdAt) ?? .distantPast) }
+            .suffix(6)
+        if state.settings.fadeOutEnabled, recentVerifications.count >= 6,
+           Double(recentVerifications.filter({ $0.value == "effective" }).count) / Double(recentVerifications.count) >= 0.75 {
+            return false
+        }
+        guard state.settings.researchModeEnabled else { return true }
+        let components = Calendar.current.dateComponents([.year, .month, .day], from: decisionDate)
+        let dateKey = String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
+        var hash: UInt32 = 2_166_136_261
+        for byte in "training:\(record.id):verification:\(dateKey)".utf8 {
+            hash ^= UInt32(byte)
+            hash = hash &* 16_777_619
+        }
+        return Double(hash) / 4_294_967_296 < 0.5
     }
 
     func handle(_ response: UNNotificationResponse, completionHandler: @escaping () -> Void) {

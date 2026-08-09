@@ -1,14 +1,17 @@
 import { createHash } from 'node:crypto'
 
 const DEFAULT_FEEDBACK_SETTINGS = Object.freeze({
+  adaptiveInterventionsEnabled: true,
   captureSystemNotices: true,
   coachEnabled: true,
   coachingMode: 'balanced',
   enabled: true,
+  fadeOutEnabled: true,
   promptAfterGeneration: true,
   quietHoursEnd: 8,
   quietHoursStart: 22,
   retentionDays: 0,
+  researchModeEnabled: false,
   sensitiveMode: false,
   trainingReminders: false,
 })
@@ -72,19 +75,22 @@ function feedbackEventFromRow(row) {
   }
 }
 
-function feedbackSettingsFromRow(row) {
+export function feedbackSettingsFromRow(row) {
   if (!row) return { ...DEFAULT_FEEDBACK_SETTINGS }
   return {
+    adaptiveInterventionsEnabled: Number(row.adaptive_interventions_enabled ?? 1) !== 0,
     captureSystemNotices: Number(row.capture_system_notices) !== 0,
     coachEnabled: Number(row.coach_enabled) !== 0,
     coachingMode: ['active', 'balanced', 'gentle'].includes(row.coaching_mode)
       ? row.coaching_mode
       : DEFAULT_FEEDBACK_SETTINGS.coachingMode,
     enabled: Number(row.enabled) !== 0,
+    fadeOutEnabled: Number(row.fade_out_enabled ?? 1) !== 0,
     promptAfterGeneration: Number(row.prompt_after_generation) !== 0,
     quietHoursEnd: Number(row.quiet_hours_end ?? DEFAULT_FEEDBACK_SETTINGS.quietHoursEnd),
     quietHoursStart: Number(row.quiet_hours_start ?? DEFAULT_FEEDBACK_SETTINGS.quietHoursStart),
     retentionDays: Number(row.retention_days ?? DEFAULT_FEEDBACK_SETTINGS.retentionDays),
+    researchModeEnabled: Number(row.research_mode_enabled ?? 0) !== 0,
     sensitiveMode: Number(row.sensitive_mode) !== 0,
     trainingReminders: Number(row.training_reminders) !== 0,
   }
@@ -95,8 +101,9 @@ async function persistFeedbackSettings(conn, value) {
   await conn.execute(
     `INSERT INTO feedback_preferences
       (id, enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
-       training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days,
+       adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
        enabled = VALUES(enabled),
        prompt_after_generation = VALUES(prompt_after_generation),
@@ -107,7 +114,10 @@ async function persistFeedbackSettings(conn, value) {
        quiet_hours_start = VALUES(quiet_hours_start),
        quiet_hours_end = VALUES(quiet_hours_end),
        sensitive_mode = VALUES(sensitive_mode),
-       retention_days = VALUES(retention_days)`,
+       retention_days = VALUES(retention_days),
+       adaptive_interventions_enabled = VALUES(adaptive_interventions_enabled),
+       fade_out_enabled = VALUES(fade_out_enabled),
+       research_mode_enabled = VALUES(research_mode_enabled)`,
     [
       settings.enabled ? 1 : 0,
       settings.promptAfterGeneration ? 1 : 0,
@@ -119,6 +129,9 @@ async function persistFeedbackSettings(conn, value) {
       settings.quietHoursEnd,
       settings.sensitiveMode ? 1 : 0,
       settings.retentionDays,
+      settings.adaptiveInterventionsEnabled ? 1 : 0,
+      settings.fadeOutEnabled ? 1 : 0,
+      settings.researchModeEnabled ? 1 : 0,
     ],
   )
   return settings
@@ -127,7 +140,8 @@ async function persistFeedbackSettings(conn, value) {
 async function loadFeedbackState(conn, options = {}) {
   const [preferenceRows] = await conn.query(
     `SELECT enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
-       training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days, events_cleared_at
+       training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days, events_cleared_at,
+       adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled
      FROM feedback_preferences
      WHERE id = 1
      LIMIT 1`,
@@ -181,7 +195,8 @@ async function loadFeedbackArchivePage(conn, options = {}) {
     conn.execute('SELECT COUNT(*) AS total FROM feedback_events WHERE id <= ?', [snapshotMaxId]),
     conn.query(
       `SELECT enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
-         training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days
+         training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days,
+         adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled
        FROM feedback_preferences WHERE id = 1 LIMIT 1`,
     ),
     conn.execute(
@@ -238,8 +253,13 @@ function feedbackTrainingRecords(events) {
     const prediction = stage('prediction')
     const firstPrediction = predictions[0]
     const context = firstPrediction?.context ?? signal?.context ?? 'work'
+    const verifications = events.filter((event) => event.meta?.trainingStage === 'verification')
+    const adjustment = stage('adjustment')
+    const verification = verifications.at(-1)
+    const activeVerification = verification
+      && (!adjustment || Date.parse(verification.createdAt) >= Date.parse(adjustment.createdAt)) ? verification : undefined
     return [id, {
-      adjustment: stage('adjustment'),
+      adjustment,
       context,
       events,
       id,
@@ -248,7 +268,9 @@ function feedbackTrainingRecords(events) {
       result: stage('result'),
       signal,
       title: prediction?.meta?.goal || firstPrediction?.meta?.goal || signal?.meta?.goal || '待续接的反馈信号',
-      verification: stage('verification'),
+      activeVerification,
+      verification,
+      verifications,
     }]
   }))
 }
@@ -275,8 +297,8 @@ function watchProjection(state, now = new Date()) {
   const records = [...feedbackTrainingRecords(state.events).values()]
   const sensitiveMode = Boolean(state.settings.sensitiveMode)
   const pendingVerification = records.flatMap((record) => {
-    const dueAt = record.adjustment?.meta?.followUpAt
-    if (!record.adjustment || record.verification || !Number.isFinite(Date.parse(dueAt ?? ''))) return []
+    const dueAt = record.activeVerification?.meta?.nextFollowUpAt ?? record.adjustment?.meta?.followUpAt
+    if (!record.adjustment || (record.activeVerification && !record.activeVerification.meta?.nextFollowUpAt) || !Number.isFinite(Date.parse(dueAt ?? ''))) return []
     return [{ record, dueAt, due: Date.parse(dueAt) <= now.getTime() }]
   }).sort((left, right) => Date.parse(left.dueAt) - Date.parse(right.dueAt))
   const verificationPrompts = pendingVerification.filter((item) => item.due).map(({ record, dueAt }) => ({
@@ -337,6 +359,7 @@ function watchEvent(action, state) {
       label: '反馈训练 · 捕捉信号',
       meta: {
         goal: privateMode ? '私密训练' : `手表捕捉 · ${labels[action.value]}`,
+        schemaVersion: 2,
         signalType: action.value,
         training: true,
         trainingStage: 'signal',
@@ -356,21 +379,51 @@ function watchEvent(action, state) {
       ...base,
       context: record.context,
       label: '反馈训练 · 手表结果标记',
-      meta: { quickMarker: true, training: true, trainingStage: 'result_marker', watch: true },
+      meta: {
+        criterionResult: action.value === 'achieved' ? 'met' : action.value === 'missed' ? 'not-met' : 'unresolved',
+        quickMarker: true,
+        schemaVersion: 2,
+        training: true,
+        trainingStage: 'result_marker',
+        watch: true,
+      },
       note: privateMode ? undefined : action.note,
       phase: 'outcome',
       value: action.value,
     } }
   }
   if (!FEEDBACK_WATCH_VERIFICATIONS.has(action.value)) return { message: '这条验证结果无法识别', terminal: true }
-  if (!record?.adjustment || record.verification) {
+  const verificationDueAt = record?.activeVerification?.meta?.nextFollowUpAt
+  if (!record?.adjustment || (record.activeVerification && (!verificationDueAt || Date.parse(verificationDueAt) > Date.parse(action.occurredAt)))) {
     return { message: '这条训练已在其他设备完成验证', terminal: true }
   }
+  const initialHorizon = Math.max(1, Math.round(
+    (Date.parse(record.adjustment.meta?.followUpAt ?? '') - Date.parse(record.adjustment.createdAt)) / (24 * 60 * 60 * 1_000),
+  ) || 1)
+  const scheduledHorizon = Number(record.activeVerification?.meta?.nextVerificationHorizonDays)
+  // 中文注释：再次验证记录本次到期周期；否则会反复停留在上一个周期。
+  const currentHorizon = Number.isFinite(scheduledHorizon) && scheduledHorizon > 0
+    ? scheduledHorizon
+    : Number(record.activeVerification?.meta?.verificationHorizonDays ?? initialHorizon)
+  const nextHorizon = action.value === 'effective' || action.value === 'partial'
+    ? [7, 30, 90, 180].find((days) => days > currentHorizon)
+    : undefined
+  const nextFollowUpAt = nextHorizon
+    ? new Date(Math.max(Date.parse(action.occurredAt) + 24 * 60 * 60 * 1_000, Date.parse(record.adjustment.createdAt) + nextHorizon * 24 * 60 * 60 * 1_000)).toISOString()
+    : null
   return { event: {
     ...base,
     context: record.context,
     label: '反馈训练 · 延迟验证',
-    meta: { training: true, trainingStage: 'verification', watch: true },
+    meta: {
+      nextFollowUpAt,
+      nextVerificationHorizonDays: nextHorizon ?? null,
+      schemaVersion: 2,
+      training: true,
+      trainingStage: 'verification',
+      verificationHorizonDays: currentHorizon,
+      watch: true,
+    },
     note: privateMode ? undefined : action.note,
     phase: 'reflection',
     value: action.value,

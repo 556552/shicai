@@ -53,6 +53,8 @@ import {
   isFeedbackTrainingDue,
   type BeginFeedbackTrainingInput,
   type FeedbackTrainingContext,
+  type FeedbackTrainingCriterionResult,
+  type FeedbackTrainingEvidenceSource,
   type FeedbackTrainingExperimentCondition,
   type FeedbackTrainingOutcome,
   type FeedbackTrainingRecord,
@@ -62,23 +64,24 @@ import {
   type FeedbackTrainingVerification,
 } from './feedbackTraining'
 import {
-  feedbackTrainingCoach,
   feedbackTrainingCurriculum,
   feedbackTrainingGrowth,
   feedbackTrainingEffectInterval,
   feedbackTrainingExperiments,
   feedbackTrainingPersonalBaseline,
+  feedbackTrainingRetention,
   feedbackTrainingStageVersions,
   feedbackTrainingStrategies,
 } from './feedbackTrainingIntelligence'
 import {
   FEEDBACK_SURFACE_MANIFESTS,
   feedbackInbox,
-  feedbackNotificationDecision,
   feedbackPlatformMetrics,
   feedbackTrajectories,
   type FeedbackInboxItem,
 } from './feedbackPlatform'
+import { feedbackInterventionDecision } from './feedbackDecisionPolicy'
+import { feedbackCoachDecision } from './feedbackAICoach'
 import {
   DialogPortal,
   NativeButton,
@@ -115,6 +118,9 @@ export type FeedbackCenterProps = {
     context: FeedbackTrainingContext,
     value: FeedbackTrainingOutcome,
     note: string,
+    criterionResult?: FeedbackTrainingCriterionResult,
+    completionDegree?: number,
+    evidenceSource?: FeedbackTrainingEvidenceSource,
     durationMinutes?: number,
     metricValue?: number,
     experimentAdhered?: boolean,
@@ -276,11 +282,16 @@ export function FeedbackCenter({
   const [context, setContext] = useState<FeedbackTrainingContext>('work')
   const [signal, setSignal] = useState('')
   const [prediction, setPrediction] = useState('')
+  const [successCriterion, setSuccessCriterion] = useState('')
   const [confidence, setConfidence] = useState(70)
   const [result, setResult] = useState('')
   const [outcome, setOutcome] = useState<FeedbackTrainingOutcome>('partial')
+  const [criterionResult, setCriterionResult] = useState<FeedbackTrainingCriterionResult>('unresolved')
+  const [completionDegree, setCompletionDegree] = useState(50)
+  const [evidenceSource, setEvidenceSource] = useState<FeedbackTrainingEvidenceSource>('observation')
   const [duration, setDuration] = useState('')
   const [experimentCondition, setExperimentCondition] = useState<FeedbackTrainingExperimentCondition>('baseline')
+  const [experimentRandomized, setExperimentRandomized] = useState(true)
   const [experimentId, setExperimentId] = useState('')
   const [metricName, setMetricName] = useState('')
   const [metricValue, setMetricValue] = useState('')
@@ -312,8 +323,20 @@ export function FeedbackCenter({
   const effectInterval = useMemo(() => feedbackTrainingEffectInterval(events), [events])
   const experiments = useMemo(() => feedbackTrainingExperiments(events), [events])
   const personalBaseline = useMemo(() => feedbackTrainingPersonalBaseline(events), [events])
-  const coachInsights = useMemo(() => feedbackTrainingCoach(events), [events])
-  const visibleCoachInsights = coachInsights.slice(0, settings.coachingMode === 'gentle' ? 1 : settings.coachingMode === 'balanced' ? 2 : 3)
+  const retention = useMemo(() => feedbackTrainingRetention(events), [events])
+  const coachDecision = useMemo(() => feedbackCoachDecision(events), [events])
+  // 中文注释：界面只展示通过批评、证据验证与策略选择的候选，不绕过教练审计链。
+  const visibleCoachInsights = coachDecision.mode === 'advice' && coachDecision.action !== 'none'
+    ? [{
+        action: coachDecision.action,
+        confidence: coachDecision.confidence,
+        evidence: coachDecision.evidence,
+        id: 'coach-policy-selection',
+        observation: coachDecision.observation,
+        prompt: coachDecision.prompt,
+        title: coachDecision.title,
+      }]
+    : []
   const curriculum = useMemo(() => feedbackTrainingCurriculum(events), [events])
   const currentCurriculum = curriculum.find((unit) => unit.status === 'current') ?? curriculum.at(-1)
   const growth = useMemo(() => feedbackTrainingGrowth(events), [events])
@@ -350,7 +373,7 @@ export function FeedbackCenter({
   const dueInboxItems = inboxItems.filter((item) => item.due)
   const trajectories = useMemo(() => feedbackTrajectories(events), [events])
   const platformMetrics = useMemo(() => feedbackPlatformMetrics(events), [events])
-  const notificationDecision = feedbackNotificationDecision(events, settings, now)
+  const notificationDecision = feedbackInterventionDecision(events, settings, now)
   const sortedPending = [...pending].sort((left, right) => {
     const dueDelta = Number(isFeedbackLoopDue(right, now)) - Number(isFeedbackLoopDue(left, now))
     if (dueDelta) return dueDelta
@@ -364,11 +387,16 @@ export function FeedbackCenter({
     setContext('work')
     setSignal('')
     setPrediction('')
+    setSuccessCriterion('')
     setConfidence(70)
     setResult('')
     setOutcome('partial')
+    setCriterionResult('unresolved')
+    setCompletionDegree(50)
+    setEvidenceSource('observation')
     setDuration('')
     setExperimentCondition('baseline')
+    setExperimentRandomized(true)
     setExperimentId('')
     setMetricName('')
     setMetricValue('')
@@ -384,12 +412,13 @@ export function FeedbackCenter({
   }
 
   function beginTraining() {
-    if (!title.trim() || !prediction.trim()) return
+    if (!title.trim() || !prediction.trim() || !successCriterion.trim()) return
     const loopId = onBeginTraining({
       confidence,
       context,
       experimentCondition: experimentId.trim() ? experimentCondition : undefined,
       experimentId: experimentId.trim() || undefined,
+      experimentRandomized: experimentId.trim() ? experimentRandomized : undefined,
       experimentTargetPerCondition,
       loopId: activeRecord?.predictionEvent ? undefined : activeTrainingId ?? undefined,
       parentLoopId,
@@ -397,6 +426,7 @@ export function FeedbackCenter({
       metricName: experimentId.trim() ? metricName.trim() || undefined : undefined,
       metricDirection,
       signal,
+      successCriterion,
       title,
       washoutHours,
     })
@@ -410,11 +440,16 @@ export function FeedbackCenter({
     setContext(record.context)
     setSignal(record.signal ?? '')
     setPrediction(record.prediction)
+    setSuccessCriterion(record.successCriterion ?? '')
     setConfidence(record.confidence)
     setResult(record.result ?? '')
     setOutcome(record.outcome ?? 'partial')
+    setCriterionResult(record.criterionResult ?? 'unresolved')
+    setCompletionDegree(record.completionDegree ?? 50)
+    setEvidenceSource(record.evidenceSource ?? 'observation')
     setDuration(record.durationMinutes === undefined ? '' : String(record.durationMinutes))
     setExperimentCondition(record.experimentCondition ?? 'baseline')
+    setExperimentRandomized(record.experimentRandomized ?? true)
     setExperimentId(record.experimentId ?? '')
     setMetricName(record.metricName ?? '')
     setMetricValue(record.metricValue === undefined ? '' : String(record.metricValue))
@@ -436,6 +471,7 @@ export function FeedbackCenter({
     setSignal(record.signal ?? '')
     setContext(record.context)
     setPrediction(record.adjustment ? `应用“${record.adjustment}”后，我预计：` : '')
+    setSuccessCriterion(record.successCriterion ?? '')
     setParentLoopId(record.id)
     setView('train')
   }
@@ -449,6 +485,9 @@ export function FeedbackCenter({
       activeRecord?.context ?? context,
       outcome,
       result,
+      criterionResult,
+      completionDegree,
+      evidenceSource,
       Number.isFinite(parsedDuration) && parsedDuration >= 0 ? parsedDuration : undefined,
       metricValue.trim() && Number.isFinite(parsedMetric) ? parsedMetric : undefined,
       experimentId.trim() ? experimentAdhered : undefined,
@@ -637,21 +676,23 @@ export function FeedbackCenter({
                   <div className="feedback-training-form">
                     <span><strong>行动前，你预计会发生什么？</strong><small>写下可观察结果与置信度，避免事后用新结论覆盖原判断。</small></span>
                     <div className="feedback-training-current-target"><CircleDot size={18} /><span><small>刚才捕捉到</small><strong>{title}</strong><p>{signal}</p></span></div>
+                    <label><span>怎样才算达到标准</span><NativeTextArea maxLength={300} placeholder="例如：30 分钟内完成提纲，并明确写出下一步" rows={2} value={successCriterion} onChange={(event) => setSuccessCriterion(event.target.value)} /></label>
                     <label><span>具体预测</span><NativeTextArea maxLength={500} placeholder="写下可观察、可对照的结果" rows={3} value={prediction} onChange={(event) => setPrediction(event.target.value)} /></label>
                     <label><span className="feedback-training-range-label"><span>我有多确定</span><strong>{confidence}%</strong></span><NativeTextField className="feedback-training-range" type="range" min={10} max={100} step={10} value={confidence} onChange={(event) => setConfidence(Number(event.target.value))} /></label>
                     <details>
                       <summary>个人 N-of-1 对照实验（可选）</summary>
                       <div className="feedback-training-field-row">
                         <label className="feedback-training-field-grow"><span>实验名称</span><NativeTextField maxLength={120} placeholder="例如：先写完成标准" value={experimentId} onChange={(event) => setExperimentId(event.target.value)} /></label>
-                        <label><span>本轮条件</span><NativeMenu value={experimentCondition} onChange={(event) => setExperimentCondition(event.target.value as FeedbackTrainingExperimentCondition)}><option value="baseline">A · 原方法</option><option value="intervention">B · 新调整</option></NativeMenu></label>
+                        <label className="native-toggle"><NativeTextField type="checkbox" checked={experimentRandomized} disabled={!settings.researchModeEnabled} onChange={(event) => setExperimentRandomized(event.target.checked)} /><span>由系统等概率随机分配条件</span></label>
+                        <label><span>本轮条件</span><NativeMenu disabled={experimentRandomized && settings.researchModeEnabled} value={experimentCondition} onChange={(event) => setExperimentCondition(event.target.value as FeedbackTrainingExperimentCondition)}><option value="baseline">A · 原方法</option><option value="intervention">B · 新调整</option></NativeMenu></label>
                         <label><span>量化指标</span><NativeTextField maxLength={80} placeholder="例如：用时分钟" value={metricName} onChange={(event) => setMetricName(event.target.value)} /></label>
                         <label><span>更好方向</span><NativeMenu value={metricDirection} onChange={(event) => setMetricDirection(event.target.value as 'higher' | 'lower')}><option value="lower">越低越好</option><option value="higher">越高越好</option></NativeMenu></label>
                         <label><span>每组预注册样本</span><NativeTextField min={3} max={50} type="number" value={experimentTargetPerCondition} onChange={(event) => setExperimentTargetPerCondition(Math.max(3, Math.min(50, Number(event.target.value) || 3)))} /></label>
                         <label><span>洗脱间隔（小时）</span><NativeTextField min={0} max={720} type="number" value={washoutHours} onChange={(event) => setWashoutHours(Math.max(0, Math.min(720, Number(event.target.value) || 0)))} /></label>
                       </div>
-                      <small>开始前固定指标方向、样本量和洗脱期；系统检查交替顺序与依从性，但不会自动宣称因果。</small>
+                      <small>{settings.researchModeEnabled ? '开始前固定指标方向、样本量和洗脱期；随机分配概率会写入历史。' : '研究模式未开启时只能手动选择条件，结果只作为描述性对照，不宣称因果。'}</small>
                     </details>
-                    <div className="feedback-training-actions"><NativeButton className="native-action-button" disabled={Boolean(activeTrainingId)} type="button" onClick={() => setTrainingStep(0)}>上一步</NativeButton><NativeButton className="native-action-button primary" disabled={!settings.enabled || !prediction.trim()} type="button" onClick={beginTraining}><Target size={16} /><span>保存预测并开始行动</span></NativeButton></div>
+                    <div className="feedback-training-actions"><NativeButton className="native-action-button" disabled={Boolean(activeTrainingId)} type="button" onClick={() => setTrainingStep(0)}>上一步</NativeButton><NativeButton className="native-action-button primary" disabled={!settings.enabled || !prediction.trim() || !successCriterion.trim()} type="button" onClick={beginTraining}><Target size={16} /><span>保存标准与预测</span></NativeButton></div>
                   </div>
                 ) : null}
 
@@ -666,7 +707,9 @@ export function FeedbackCenter({
                 {trainingStep === 3 ? (
                   <div className="feedback-training-form">
                     <span><strong>实际发生了什么？</strong><small>记录可观察事实，不评价自己的人格。</small></span>
-                    <NativeSegmentedControl label="真实结果" value={outcome} onChange={setOutcome} options={Object.entries(FEEDBACK_TRAINING_OUTCOME_LABELS).map(([value, label]) => ({ label, value: value as FeedbackTrainingOutcome }))} />
+                    <NativeSegmentedControl label="是否达到预先标准" value={criterionResult} onChange={(value) => { setCriterionResult(value); setOutcome(value === 'met' ? 'achieved' : value === 'not-met' ? 'missed' : 'partial') }} options={[{ label: '达到', value: 'met' }, { label: '未达到', value: 'not-met' }, { label: '无法判定', value: 'unresolved' }]} />
+                    <label><span className="feedback-training-range-label"><span>完成程度（独立记录）</span><strong>{completionDegree}%</strong></span><NativeTextField className="feedback-training-range" type="range" min={0} max={100} step={5} value={completionDegree} onChange={(event) => setCompletionDegree(Number(event.target.value))} /></label>
+                    <label><span>证据来源</span><NativeMenu value={evidenceSource} onChange={(event) => setEvidenceSource(event.target.value as FeedbackTrainingEvidenceSource)}><option value="observation">可观察事实</option><option value="measurement">量化测量</option><option value="artifact">交付物或文件</option><option value="external">外部确认</option><option value="self-report">主观自述</option></NativeMenu></label>
                     <NativeTextArea aria-label="真实结果事实" maxLength={500} placeholder="例如：用了 42 分钟，提纲完成，下一步仍不够清晰" rows={3} value={result} onChange={(event) => setResult(event.target.value)} />
                     <label className="feedback-training-duration"><span>实际用时（分钟，可选）</span><NativeTextField inputMode="decimal" min={0} type="number" value={duration} onChange={(event) => setDuration(event.target.value)} /></label>
                     {experimentId.trim() ? <label className="feedback-training-duration"><span>{metricName.trim() || '实验指标'}（本轮实测值）</span><NativeTextField inputMode="decimal" type="number" value={metricValue} onChange={(event) => setMetricValue(event.target.value)} /></label> : null}
@@ -749,13 +792,16 @@ export function FeedbackCenter({
                       <span><small>{formatFeedbackTime(selectedRecord.createdAt)} · {FEEDBACK_TRAINING_CONTEXT_LABELS[selectedRecord.context]}</small><strong>{selectedRecord.title}</strong></span>
                       <div><span className="feedback-training-status" data-tone={recordStatusTone(selectedRecord)}>{TRAINING_STATUS_LABELS[selectedRecord.status]}</span><NativeButton className="native-action-button danger-text" type="button" onClick={() => deleteTraining(selectedRecord)}><Trash2 size={14} /><span>删除</span></NativeButton></div>
                     </header>
+                    {selectedRecord.events.filter((event) => event.meta?.trainingStage === 'decision').slice(-1).map((decision) => (
+                      <section className="feedback-capability-explanation" key={decision.id}><ShieldCheck size={18} /><span><strong>为什么显示这次反馈</strong><p>策略 {String(decision.meta?.policyVersion ?? '旧版本')} · 候选 {String(decision.meta?.candidateActions ?? '未记录')} · 决策 {decision.value} · 原因 {String(decision.meta?.decisionReason ?? '旧记录未保存')}</p></span></section>
+                    ))}
                     <div className="feedback-history-events">
                       <span><i>1</i><span><small>捕捉信号</small><strong>{privateAwareText(selectedRecord.signalEvent, selectedRecord.signal, '旧记录未单独保存信号')}</strong></span></span>
-                      <span><i>2</i><span><small>行动前预测 · 信心 {selectedRecord.confidence}%</small><strong>{privateAwareText(selectedRecord.predictionEvent, selectedRecord.prediction, '等待记录行动前预测')}</strong></span></span>
+                      <span><i>2</i><span><small>成功标准 · {selectedRecord.successCriterion || (selectedRecord.successCriterionRecorded ? '私密内容未保存' : '旧记录未单独保存')} · 信心 {selectedRecord.confidence}%</small><strong>{privateAwareText(selectedRecord.predictionEvent, selectedRecord.prediction, '等待记录行动前预测')}</strong></span></span>
                       <span><i>3</i><span><small>{selectedRecord.outcomeMarkerEvent && !selectedRecord.resultEvent ? 'Apple Watch 结果标记 · 待补充证据' : '真实证据'} · {trainingResultLabel(selectedRecord)}{selectedRecord.durationMinutes === undefined ? '' : ` · ${selectedRecord.durationMinutes} 分钟`}</small><strong>{privateAwareText(selectedRecord.resultEvent, selectedRecord.result, selectedRecord.outcomeMarkerEvent ? '手表只完成了结果标记，请补充一句可观察事实' : '等待记录真实结果')}</strong></span></span>
                       <span><i>4</i><span><small>校准发现</small><strong>{privateAwareText(selectedRecord.calibrationEvent, selectedRecord.calibration, '等待比较预测与真实结果')}</strong></span></span>
                       <span><i>5</i><span><small>迁移调整</small><strong>{privateAwareText(selectedRecord.adjustmentEvent, selectedRecord.adjustment, '等待写下一个可控制的调整')}</strong></span></span>
-                      <span data-complete={Boolean(selectedRecord.verificationEvent)}><i>6</i><span><small>延迟验证{selectedRecord.followUpAt ? ` · ${formatFeedbackTime(selectedRecord.followUpAt)}` : ''}</small><strong>{selectedRecord.verificationEvent ? `${FEEDBACK_TRAINING_VERIFICATION_LABELS[selectedRecord.verificationValue ?? 'skipped']} · ${privateAwareText(selectedRecord.verificationEvent, selectedRecord.verification, '已完成验证')}` : '等待回到真实行动中验证'}</strong></span></span>
+                      <span data-complete={selectedRecord.status === 'verified'}><i>6</i><span><small>延迟验证 · 已完成 {selectedRecord.verificationEvents.length} 次{selectedRecord.followUpAt && selectedRecord.status === 'pending' ? ` · 下次 ${formatFeedbackTime(selectedRecord.followUpAt)}` : ''}</small><strong>{selectedRecord.verificationEvent ? `${FEEDBACK_TRAINING_VERIFICATION_LABELS[selectedRecord.verificationValue ?? 'skipped']} · ${privateAwareText(selectedRecord.verificationEvent, selectedRecord.verification, '已完成验证')}` : '等待回到真实行动中验证'}</strong></span></span>
                     </div>
                     {selectedRecord.parentLoopId ? <p className="feedback-training-lineage"><RotateCcw size={15} />这次训练承接了上一轮调整</p> : null}
                     <section className="feedback-version-editor">
@@ -820,16 +866,17 @@ export function FeedbackCenter({
               {curriculum.map((unit) => <article data-status={unit.status} key={unit.id}><span><i>{unit.status === 'completed' ? <CheckCircle2 size={15} /> : unit.week}</i><span><small>第 {unit.week} 周</small><strong>{unit.label}</strong></span></span><p>{unit.description}</p></article>)}
             </section>
             <section className="feedback-center-section">
-              <header><span><Sparkles size={18} /><strong>证据型教练</strong></span><small>每条观察都可以回到原始记录；样本越少，置信度越保守</small></header>
+              <header><span><Sparkles size={18} /><strong>证据型教练</strong></span><small>候选生成、规则批评、事件验证与最终选择相互分离；不能验证时会弃权</small></header>
+              <div className="feedback-insight-list"><article data-tone={coachDecision.mode === 'advice' ? 'positive' : 'neutral'}><strong>{coachDecision.mode === 'advice' ? '教练审计已通过' : '教练当前选择不介入'}</strong><small>{coachDecision.audit.generatorVersion} → {coachDecision.audit.criticVersion} → {coachDecision.audit.verifierVersion} · 拒绝 {coachDecision.audit.rejectedCandidateIds.length} 个候选</small></article></div>
               <div className="feedback-coach-insights">
-                {settings.coachEnabled ? visibleCoachInsights.map((insight) => (
+                {settings.coachEnabled && visibleCoachInsights.length ? visibleCoachInsights.map((insight) => (
                   <article key={insight.id}>
                     <header><span><strong>{insight.title}</strong><small>证据置信度 {Math.round(insight.confidence * 100)}%</small></span><NativeButton className="native-action-button" type="button" onClick={() => followCoachAction(insight.action, insight.evidence[0]?.id)}>{insight.action === 'verify' ? '去验证' : insight.action === 'transfer' ? '打开策略库' : insight.action === 'settings' ? '调整设置' : insight.action === 'continue' ? '继续训练' : '开始练习'}</NativeButton></header>
                     <p>{insight.observation}</p>
                     <blockquote>{insight.prompt}</blockquote>
                     {insight.evidence.length ? <details><summary>查看引用的 {insight.evidence.length} 条证据</summary><div>{insight.evidence.map((evidence) => <NativeButton className="feedback-coach-evidence" key={evidence.id} type="button" onClick={() => { setSelectedRecordId(evidence.id); setView('history') }}><span><strong>{evidence.label}</strong><small>{evidence.value}</small></span><ArrowRight size={14} /></NativeButton>)}</div></details> : <small>当前样本不足，先把这条建议当作起点而不是结论。</small>}
                   </article>
-                )) : <NativeEmptyState description="教练不会分析或推断你的训练模式；历史、课程与能力指标仍可正常使用。" icon={<ShieldCheck size={22} />} title="证据型教练已关闭" />}
+                )) : <NativeEmptyState description={settings.coachEnabled ? coachDecision.observation : '教练不会分析或推断你的训练模式；历史、课程与能力指标仍可正常使用。'} icon={<ShieldCheck size={22} />} title={settings.coachEnabled ? '当前保持安静' : '证据型教练已关闭'} />}
               </div>
             </section>
           </div>
@@ -844,7 +891,7 @@ export function FeedbackCenter({
             {strategies.length ? <div className="feedback-strategy-list">{strategies.map((strategy) => (
               <article data-archived={strategy.archived} key={strategy.id}>
                 <header><span><small>{FEEDBACK_TRAINING_CONTEXT_LABELS[strategy.context]} · {strategy.archived ? '已归档' : '可复用'}</small><strong>{strategy.text}</strong></span><LibraryBig size={18} /></header>
-                <p>{strategy.evidence}</p>
+                <p>{strategy.evidence} · 长期保持：{strategy.retentionStatus === 'supported' ? '仍有效' : strategy.retentionStatus === 'mixed' ? '效果减弱' : strategy.retentionStatus === 'failed' ? '后续未保持' : '等待验证'}</p>
                 <dl><div><dt>复用</dt><dd>{strategy.usageCount} 次</dd></div><div><dt>迁移验证</dt><dd>{strategy.verifiedTransferCount} 次</dd></div><div><dt>来源</dt><dd>{strategy.sourceRecord.title}</dd></div></dl>
                 <div className="feedback-training-actions"><NativeButton className="native-action-button primary" disabled={strategy.archived} type="button" onClick={() => repeatTraining(strategy.sourceRecord)}><RotateCcw size={15} /><span>带入新场景</span></NativeButton><NativeButton className="native-action-button" type="button" onClick={() => onSetTrainingStrategy(strategy.id, strategy.context, strategy.archived ? 'active' : 'archived')}>{strategy.archived ? '恢复' : '归档'}</NativeButton><NativeButton className="feedback-inline-action" type="button" onClick={() => { setSelectedRecordId(strategy.id); setView('history') }}>查看证据<ArrowRight size={14} /></NativeButton></div>
               </article>
@@ -918,18 +965,22 @@ export function FeedbackCenter({
               <span><small>策略迁移率</small><strong>{Math.round(growth.transferRate * 100)}%</strong></span>
             </section>
             <section className="feedback-capability-grid">
-              {capabilities.map((capability) => <article key={capability.id}><span><strong>{capability.label}</strong><small>{capability.reliable ? `${capability.sampleCount} 次证据` : `样本不足 ${capability.sampleCount}/${capability.minimumSampleCount}`}</small></span><strong>{capability.reliable ? `${Math.round(capability.value * 100)}%` : '—'}</strong><NativeProgressBar aria-label={capability.reliable ? `${capability.label} ${Math.round(capability.value * 100)}%` : `${capability.label}样本不足`} value={capability.reliable ? capability.value : 0} /><p>{capability.detail}</p></article>)}
+              {capabilities.map((capability) => <article key={capability.id}><span><strong>{capability.label}</strong><small>{capability.status === 'supported' ? `${capability.sampleCount} 次证据 · 区间 ${Math.round(capability.low * 100)}%–${Math.round(capability.high * 100)}%` : capability.status === 'emerging' ? `${capability.sampleCount} 次证据 · 仍在形成` : `证据不足 · ${capability.sampleCount} 次`}</small></span><strong>{capability.status === 'insufficient' ? '—' : `${Math.round(capability.value * 100)}%`}</strong><NativeProgressBar aria-label={capability.status === 'insufficient' ? `${capability.label}证据不足` : `${capability.label} ${Math.round(capability.value * 100)}%`} value={capability.status === 'insufficient' ? 0 : capability.value} /><p>{capability.detail}</p></article>)}
             </section>
             <section className="feedback-center-section">
-              <header><span><GitCompareArrows size={18} /><strong>个人基线与不确定性</strong></span><small>使用 95% Wilson 区间，部分有效按半次成功计算</small></header>
+              <header><span><GitCompareArrows size={18} /><strong>个人基线与不确定性</strong></span><small>使用 95% 区间；部分有效保持独立类别，不折算成半次成功</small></header>
               <div className="feedback-insight-list">
-                <article data-tone="neutral"><strong>调整效果区间</strong><small>{effectInterval.sampleCount < 10 ? `样本不足 ${effectInterval.sampleCount}/10，暂不下结论` : `${Math.round(effectInterval.value * 100)}%，95% 区间 ${Math.round(effectInterval.low * 100)}%–${Math.round(effectInterval.high * 100)}%`}</small></article>
+                <article data-tone="neutral"><strong>明确效果区间</strong><small>{effectInterval.sampleCount < 8 ? `明确有效/无效 ${effectInterval.sampleCount} 次，部分有效 ${effectInterval.partialCount} 次；暂不下确定结论` : `${Math.round(effectInterval.value * 100)}%，95% 区间 ${Math.round(effectInterval.low * 100)}%–${Math.round(effectInterval.high * 100)}%；另有 ${effectInterval.partialCount} 次部分有效未折算`}</small></article>
                 <article data-tone={personalBaseline.reliable && personalBaseline.delta > 0 ? 'positive' : 'neutral'}><strong>近期相对个人基线</strong><small>{personalBaseline.reliable ? `${personalBaseline.delta >= 0 ? '+' : ''}${Math.round(personalBaseline.delta * 100)} 个百分点；基线 ${Math.round(personalBaseline.baseline.value * 100)}%，近期 ${Math.round(personalBaseline.recent.value * 100)}%` : `前后阶段各需 5 次验证，目前 ${personalBaseline.baseline.sampleCount}/${personalBaseline.recent.sampleCount}`}</small></article>
               </div>
             </section>
             <section className="feedback-center-section">
-              <header><span><LineChart size={18} /><strong>N-of-1 对照实验</strong></span><small>A/B 各至少 3 次并尽量交替执行；使用 Welch t 区间，差值为 B 减 A，不自动宣称因果</small></header>
-              {experiments.length ? <div className="feedback-insight-list">{experiments.map((experiment) => <article data-tone={experiment.reliable && (experiment.favorableDelta ?? 0) > 0 ? 'positive' : 'neutral'} key={experiment.id}><strong>{experiment.id} · {experiment.metricName}（{experiment.metricDirection === 'lower' ? '越低越好' : '越高越好'}）</strong><small>{experiment.baselineCount >= experiment.targetPerCondition && experiment.interventionCount >= experiment.targetPerCondition && experiment.delta !== undefined ? `A ${experiment.baselineMean?.toFixed(2)}，B ${experiment.interventionMean?.toFixed(2)}，差值 ${experiment.delta >= 0 ? '+' : ''}${experiment.delta.toFixed(2)}（95% 区间 ${experiment.confidenceLow?.toFixed(2)}–${experiment.confidenceHigh?.toFixed(2)}）${experiment.limitations.length ? `；证据限制：${experiment.limitations.join('、')}` : '；协议检查通过'}` : `继续采样：A ${experiment.baselineCount}/${experiment.targetPerCondition}，B ${experiment.interventionCount}/${experiment.targetPerCondition}`}</small></article>)}</div> : <NativeEmptyState description="在训练预测中展开“个人 N-of-1 对照实验”，用同名实验分别记录 A 原方法与 B 新调整。" icon={<GitCompareArrows size={22} />} title="还没有对照实验" />}
+              <header><span><LineChart size={18} /><strong>N-of-1 对照实验</strong></span><small>研究模式使用等概率随机分配并记录选择概率；差值为 B 减 A</small></header>
+              {experiments.length ? <div className="feedback-insight-list">{experiments.map((experiment) => <article data-tone={experiment.conclusion === 'beneficial' ? 'positive' : 'neutral'} key={experiment.id}><strong>{experiment.id} · {experiment.metricName}（{experiment.metricDirection === 'lower' ? '越低越好' : '越高越好'}）</strong><small>{experiment.baselineCount >= experiment.targetPerCondition && experiment.interventionCount >= experiment.targetPerCondition && experiment.delta !== undefined ? `A ${experiment.baselineMean?.toFixed(2)}，B ${experiment.interventionMean?.toFixed(2)}，差值 ${experiment.delta >= 0 ? '+' : ''}${experiment.delta.toFixed(2)}（95% 区间 ${experiment.confidenceLow?.toFixed(2)}–${experiment.confidenceHigh?.toFixed(2)}）；结论：${experiment.conclusion === 'beneficial' ? '新调整方向获支持' : experiment.conclusion === 'harmful' ? '新调整可能更差' : experiment.conclusion === 'inconclusive' ? '区间仍跨过无差异' : '协议或样本不足'}；随机分配覆盖 ${Math.round(experiment.randomizedRate * 100)}%${experiment.limitations.length ? `；证据限制：${experiment.limitations.join('、')}` : '；协议检查通过'}` : `继续采样：A ${experiment.baselineCount}/${experiment.targetPerCondition}，B ${experiment.interventionCount}/${experiment.targetPerCondition}`}</small></article>)}</div> : <NativeEmptyState description="在训练预测中展开“个人 N-of-1 对照实验”，开启研究模式后由系统随机分配 A 原方法或 B 新调整。" icon={<GitCompareArrows size={22} />} title="还没有对照实验" />}
+            </section>
+            <section className="feedback-center-section">
+              <header><span><CalendarClock size={18} /><strong>长期保持</strong></span><small>分别观察首次、7、30、90 与 180 天验证，不用即时效果代替长期学习</small></header>
+              {retention.length ? <div className="feedback-insight-list">{retention.map((point) => <article data-tone={point.sampleCount >= 8 && point.value >= 0.6 ? 'positive' : 'neutral'} key={point.horizonDays}><strong>{point.horizonDays ? `${point.horizonDays} 天验证` : '旧记录或首次验证'}</strong><small>明确有效率 {point.sampleCount ? `${Math.round(point.value * 100)}% · 95% 区间 ${Math.round(point.low * 100)}%–${Math.round(point.high * 100)}%` : '证据不足'}；部分有效 {point.partialCount} 次</small></article>)}</div> : <NativeEmptyState description="完成一次延迟验证后，系统会逐步安排 7、30、90 与 180 天保持检查。" icon={<CalendarClock size={22} />} title="还没有长期保持证据" />}
             </section>
             <section className="feedback-calibration-trend">
               <header><span><TrendingUp size={18} /><span><strong>12 周判断校准</strong><small>只显示有预测与真实结果对照的周；空白代表样本不足</small></span></span></header>
@@ -949,6 +1000,9 @@ export function FeedbackCenter({
                 <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.captureSystemNotices} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ captureSystemNotices: event.target.checked })} /><span>保留最近系统回应</span></label>
                 <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.coachEnabled} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ coachEnabled: event.target.checked })} /><span>启用证据型教练</span></label>
                 <label><span>教练介入强度</span><NativeMenu value={settings.coachingMode} disabled={!settings.enabled || !settings.coachEnabled} onChange={(event) => onSettingsChange({ coachingMode: event.target.value as FeedbackSettings['coachingMode'] })}><option value="gentle">轻柔 · 仅关键节点</option><option value="balanced">平衡 · 每日一个重点</option><option value="active">积极 · 主动提示模式</option></NativeMenu></label>
+                <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.adaptiveInterventionsEnabled} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ adaptiveInterventionsEnabled: event.target.checked })} /><span>启用最小必要自适应反馈</span></label>
+                <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.fadeOutEnabled} disabled={!settings.enabled || !settings.adaptiveInterventionsEnabled} onChange={(event) => onSettingsChange({ fadeOutEnabled: event.target.checked })} /><span>能力稳定后主动减少反馈</span></label>
+                <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.researchModeEnabled} disabled={!settings.enabled} onChange={(event) => onSettingsChange({ researchModeEnabled: event.target.checked })} /><span>研究模式：允许个人实验随机分配并记录概率</span></label>
                 <label className="native-toggle"><NativeTextField type="checkbox" checked={settings.trainingReminders} disabled={!settings.enabled} onChange={(event) => event.target.checked ? void enableReminders() : onSettingsChange({ trainingReminders: false })} /><span>到期验证系统提醒</span></label>
                 <div className="feedback-quiet-hours"><label><span>安静时段开始</span><NativeMenu value={settings.quietHoursStart} disabled={!settings.enabled || !settings.trainingReminders} onChange={(event) => onSettingsChange({ quietHoursStart: Number(event.target.value) })}>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00</option>)}</NativeMenu></label><label><span>安静时段结束</span><NativeMenu value={settings.quietHoursEnd} disabled={!settings.enabled || !settings.trainingReminders} onChange={(event) => onSettingsChange({ quietHoursEnd: Number(event.target.value) })}>{Array.from({ length: 24 }, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00</option>)}</NativeMenu></label></div>
                 {reminderMessage ? <small className="feedback-settings-message">{reminderMessage}</small> : null}
@@ -968,11 +1022,11 @@ export function FeedbackCenter({
               </div>
             </section>
             <section className="feedback-center-section">
-              <header><span><CalendarClock size={18} /><strong>通知决策</strong></span><small>提醒必须可行动，并受到安静时段和介入强度约束</small></header>
+              <header><span><CalendarClock size={18} /><strong>反馈决策</strong></span><small>候选动作始终包含“不反馈”，仅在保守净收益为正时介入</small></header>
               <div className="feedback-insight-list">
-                <article data-tone={notificationDecision.allowed ? 'positive' : 'neutral'}>
-                  <strong>{notificationDecision.allowed ? '当前允许一次反馈提醒' : '当前保持安静'}</strong>
-                  <small>每日提醒预算 {notificationDecision.budget} 次 · {notificationDecision.reason === 'quiet-hours' ? '正在安静时段' : notificationDecision.reason === 'disabled' ? '提醒未开启' : notificationDecision.reason === 'empty' ? '没有可行动的到期事项' : notificationDecision.next?.title}</small>
+                <article data-tone={notificationDecision.chosenAction === 'none' ? 'neutral' : 'positive'}>
+                  <strong>{notificationDecision.chosenAction === 'none' ? '当前保持安静' : '当前允许一个最小反馈'}</strong>
+                  <small>策略 {notificationDecision.policyVersion} · 置信度 {Math.round(notificationDecision.confidence * 100)}% · {notificationDecision.candidates.find((candidate) => candidate.action === notificationDecision.chosenAction)?.reason}</small>
                 </article>
               </div>
             </section>

@@ -2158,6 +2158,22 @@ async function upgradeFeedbackTrainingSystem(conn) {
   }
 }
 
+// 中文注释：已发布迁移保持不变，新反馈策略通过独立迁移增量升级。
+async function addFeedbackAdaptivePolicySchema(conn) {
+  const columns = [
+    'adaptive_interventions_enabled TINYINT(1) NOT NULL DEFAULT 1',
+    'fade_out_enabled TINYINT(1) NOT NULL DEFAULT 1',
+    'research_mode_enabled TINYINT(1) NOT NULL DEFAULT 0',
+  ]
+  for (const definition of columns) {
+    await conn.query(`ALTER TABLE feedback_preferences ADD COLUMN ${definition}`).catch((error) => {
+      const message = `${error?.message ?? ''}`
+      if (error?.code === 'ER_DUP_FIELDNAME' || /duplicate column|already exists/i.test(message)) return
+      throw error
+    })
+  }
+}
+
 async function createFeedbackWatchDeviceSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS feedback_watch_devices (
@@ -2833,6 +2849,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v54-20260809-r1',
     implementationHash: '8170b1ebc73775850a1b700e84642a5c93dda8fc7db95988cc373c4800c6e695',
     up: addCursorPaginationIndexes,
+  },
+  {
+    version: 55,
+    name: 'feedback_adaptive_policy',
+    fingerprint: 'schema-v55-20260809-r1',
+    implementationHash: 'c6b792bc417c6ab602169ba8d0a8c34d3c847f63916f91de18f5915faf489cf0',
+    up: addFeedbackAdaptivePolicySchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

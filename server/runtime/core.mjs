@@ -171,6 +171,7 @@ import {
   normalizeHistoryQuery,
 } from './history-helpers.mjs'
 import { backupGenerationSourceScope, restoreGenerationSourceScope } from './generation-source-backup.mjs'
+import { feedbackSettingsFromRow } from '../domain/feedback.repository.mjs'
 import { loadSmartViewItemIds, loadSmartViewRow, mapSmartView, normalizeSmartViewRule } from './smart-views.mjs'
 import {
   extractTags,
@@ -1068,6 +1069,7 @@ async function collectBackupData(conn, options = {}) {
   const [feedbackPreferenceRows] = await conn.query(`
     SELECT enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
       training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days,
+      adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled,
       DATE_FORMAT(events_cleared_at, '%Y-%m-%d %H:%i:%s') AS events_cleared_at
     FROM feedback_preferences
     WHERE id = 1
@@ -1523,16 +1525,7 @@ async function collectBackupData(conn, options = {}) {
     createdAt: attempt.created_at,
   })).filter((attempt) => attempt.sessionBackupId)
   const feedbackPreferences = feedbackPreferenceRows[0] ? {
-    enabled: Number(feedbackPreferenceRows[0].enabled) !== 0,
-    promptAfterGeneration: Number(feedbackPreferenceRows[0].prompt_after_generation) !== 0,
-    captureSystemNotices: Number(feedbackPreferenceRows[0].capture_system_notices) !== 0,
-    coachEnabled: Number(feedbackPreferenceRows[0].coach_enabled) !== 0,
-    coachingMode: feedbackPreferenceRows[0].coaching_mode ?? 'balanced',
-    trainingReminders: Number(feedbackPreferenceRows[0].training_reminders) !== 0,
-    quietHoursStart: Number(feedbackPreferenceRows[0].quiet_hours_start ?? 22),
-    quietHoursEnd: Number(feedbackPreferenceRows[0].quiet_hours_end ?? 8),
-    sensitiveMode: Number(feedbackPreferenceRows[0].sensitive_mode) !== 0,
-    retentionDays: Number(feedbackPreferenceRows[0].retention_days ?? 0),
+    ...feedbackSettingsFromRow(feedbackPreferenceRows[0]),
     eventsClearedAt: feedbackPreferenceRows[0].events_cleared_at,
   } : null
   const feedbackEvents = feedbackEventRows.map((event) => {
@@ -2402,8 +2395,9 @@ async function restoreBackupData(conn, backup, options = {}) {
     await conn.execute(
       `INSERT INTO feedback_preferences
         (id, enabled, prompt_after_generation, capture_system_notices, coach_enabled, coaching_mode,
-         training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days, events_cleared_at)
-       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         training_reminders, quiet_hours_start, quiet_hours_end, sensitive_mode, retention_days, events_cleared_at,
+         adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         preferences.enabled === false ? 0 : 1,
         preferences.promptAfterGeneration === false ? 0 : 1,
@@ -2422,6 +2416,9 @@ async function restoreBackupData(conn, backup, options = {}) {
         preferences.sensitiveMode ? 1 : 0,
         feedbackRetentionDays,
         feedbackRestoredAt,
+        preferences.adaptiveInterventionsEnabled === false ? 0 : 1,
+        preferences.fadeOutEnabled === false ? 0 : 1,
+        preferences.researchModeEnabled ? 1 : 0,
       ],
     )
     for (const event of (Array.isArray(backup.feedbackEvents) ? backup.feedbackEvents : [])) {

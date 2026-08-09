@@ -32,13 +32,16 @@ test('feedback state persists privacy-safe events and preferences idempotently',
     assert.deepEqual(await repository.append_feedback_events({ events: [event] }), { savedCount: 0 })
     await repository.save_feedback_settings({
       settings: {
+        adaptiveInterventionsEnabled: false,
         captureSystemNotices: false,
         coachEnabled: false,
         coachingMode: 'gentle',
         enabled: true,
+        fadeOutEnabled: false,
         promptAfterGeneration: false,
         quietHoursEnd: 7,
         quietHoursStart: 21,
+        researchModeEnabled: true,
         retentionDays: 90,
         sensitiveMode: true,
         trainingReminders: true,
@@ -49,6 +52,9 @@ test('feedback state persists privacy-safe events and preferences idempotently',
     assert.equal(state.settingsConfigured, true)
     assert.equal(state.settings.retentionDays, 90)
     assert.equal(state.settings.coachingMode, 'gentle')
+    assert.equal(state.settings.adaptiveInterventionsEnabled, false)
+    assert.equal(state.settings.fadeOutEnabled, false)
+    assert.equal(state.settings.researchModeEnabled, true)
     assert.equal(state.settings.trainingReminders, true)
     assert.equal(state.settings.sensitiveMode, true)
     assert.equal(state.events.length, 1)
@@ -313,6 +319,62 @@ test('Watch batches are transactional, idempotent and retire obsolete actions', 
     assert.equal(token.token, 'watch-scoped-token')
     assert.deepEqual(issued[0].allowedCommands, ['sync_feedback_watch_actions'])
     assert.equal(issued[0].scope, 'feedback-watch')
+  } finally {
+    await connection.end()
+  }
+})
+
+test('Watch verification advances through scheduled long-term horizons', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const repository = createFeedbackRepository({
+      withConfiguredConn: (handler) => handler(connection),
+    })
+    await repository.append_feedback_events({ events: [{
+      context: 'work',
+      createdAt: '2026-01-01T08:00:00.000Z',
+      id: 'watch-horizon-prediction',
+      label: '反馈训练 · 行动前预测',
+      loopId: 'watch-horizon-loop',
+      meta: { confidence: 70, goal: '长期验证', training: true, trainingStage: 'prediction' },
+      phase: 'intent',
+      source: 'explicit',
+      value: 'predicted',
+    }, {
+      context: 'work',
+      createdAt: '2026-01-01T09:00:00.000Z',
+      id: 'watch-horizon-adjustment',
+      label: '反馈训练 · 下一次调整',
+      loopId: 'watch-horizon-loop',
+      meta: {
+        followUpAt: '2026-01-02T09:00:00.000Z',
+        followUpDays: 1,
+        training: true,
+        trainingStage: 'adjustment',
+      },
+      phase: 'action',
+      source: 'explicit',
+      value: 'adjusted',
+    }] })
+    const verify = (id, occurredAt) => repository.sync_feedback_watch_actions({ actions: [{
+      context: 'work',
+      id,
+      kind: 'verification',
+      loopId: 'watch-horizon-loop',
+      occurredAt,
+      value: 'effective',
+    }] })
+
+    await verify('watch-horizon-1', '2026-01-02T09:00:00.000Z')
+    await verify('watch-horizon-7', '2026-01-08T09:00:00.000Z')
+    const final = await verify('watch-horizon-30', '2026-01-31T09:00:00.000Z')
+    const horizons = final.state.events
+      .filter((event) => event.loopId === 'watch-horizon-loop' && event.meta.trainingStage === 'verification')
+      .map((event) => event.meta.verificationHorizonDays)
+
+    assert.deepEqual(horizons, [1, 7, 30])
+    assert.equal(final.state.events.find((event) => event.id === 'watch-horizon-30').meta.nextVerificationHorizonDays, 90)
   } finally {
     await connection.end()
   }

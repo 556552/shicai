@@ -232,6 +232,7 @@ const STAGE_LABELS: Readonly<Record<string, string>> = Object.freeze({
   adjustment: '调整',
   assessment: '判断',
   calibration: '校准',
+  decision: '反馈决策',
   intent: '意图',
   outcome: '结果',
   prediction: '预测',

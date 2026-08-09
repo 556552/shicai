@@ -2,41 +2,50 @@ import Foundation
 import ShicaiFeedbackWatchCore
 
 public struct AppleFeedbackSettings: Equatable, Sendable {
+    public var adaptiveInterventionsEnabled: Bool
     public var captureSystemNotices: Bool
     public var coachEnabled: Bool
     public var coachingMode: String
     public var enabled: Bool
+    public var fadeOutEnabled: Bool
     public var promptAfterGeneration: Bool
     public var quietHoursEnd: Int
     public var quietHoursStart: Int
     public var retentionDays: Int
+    public var researchModeEnabled: Bool
     public var sensitiveMode: Bool
     public var trainingReminders: Bool
 
     init(_ value: JSONValue?) {
         let source = value?.objectValue ?? [:]
+        adaptiveInterventionsEnabled = source.bool("adaptiveInterventionsEnabled", default: true)
         captureSystemNotices = source.bool("captureSystemNotices", default: true)
         coachEnabled = source.bool("coachEnabled", default: true)
         coachingMode = source.string("coachingMode", default: "balanced")
         enabled = source.bool("enabled", default: true)
+        fadeOutEnabled = source.bool("fadeOutEnabled", default: true)
         promptAfterGeneration = source.bool("promptAfterGeneration", default: true)
         quietHoursEnd = source.int("quietHoursEnd", default: 8)
         quietHoursStart = source.int("quietHoursStart", default: 22)
         retentionDays = source.int("retentionDays")
+        researchModeEnabled = source.bool("researchModeEnabled")
         sensitiveMode = source.bool("sensitiveMode")
         trainingReminders = source.bool("trainingReminders")
     }
 
     var payload: JSONValue {
         .object([
+            "adaptiveInterventionsEnabled": .bool(adaptiveInterventionsEnabled),
             "captureSystemNotices": .bool(captureSystemNotices),
             "coachEnabled": .bool(coachEnabled),
             "coachingMode": .string(coachingMode),
             "enabled": .bool(enabled),
+            "fadeOutEnabled": .bool(fadeOutEnabled),
             "promptAfterGeneration": .bool(promptAfterGeneration),
             "quietHoursEnd": .number(Double(quietHoursEnd)),
             "quietHoursStart": .number(Double(quietHoursStart)),
             "retentionDays": .number(Double(retentionDays)),
+            "researchModeEnabled": .bool(researchModeEnabled),
             "sensitiveMode": .bool(sensitiveMode),
             "trainingReminders": .bool(trainingReminders),
         ])
@@ -92,13 +101,28 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
     public var result: String { resultEvent?.note ?? "" }
     public var calibration: String { calibrationEvent?.note ?? "" }
     public var adjustment: String { adjustmentEvent?.note ?? "" }
-    public var verification: String { verificationEvent?.note ?? "" }
+    public var verification: String { activeVerificationEvent?.note ?? "" }
     public var outcome: String { resultEvent?.value ?? outcomeMarkerEvent?.value ?? "" }
     public var hasQuickOutcomeMarker: Bool { outcomeMarkerEvent != nil && resultEvent == nil }
-    public var verificationValue: String { verificationEvent?.value ?? "" }
-    public var followUpAt: String? { adjustmentEvent?.meta.string("followUpAt") }
+    public var verificationValue: String { activeVerificationEvent?.value ?? "" }
+    public var activeVerificationEvent: AppleFeedbackEvent? {
+        guard let verificationEvent else { return nil }
+        guard let adjustmentEvent else { return verificationEvent }
+        guard feedbackTimestamp(verificationEvent.createdAt) >= feedbackTimestamp(adjustmentEvent.createdAt) else { return nil }
+        return verificationEvent
+    }
+    public var followUpAt: String? { activeVerificationEvent?.meta["nextFollowUpAt"]?.stringValue ?? adjustmentEvent?.meta.string("followUpAt") }
+    public var hasCompletedFollowUp: Bool { activeVerificationEvent != nil && activeVerificationEvent?.meta["nextFollowUpAt"]?.stringValue == nil }
     public var confidence: Int { predictionEvent?.meta.int("confidence", default: 50) ?? 50 }
+    public var successCriterion: String? { predictionEvent?.meta["successCriterion"]?.stringValue }
+    public var hasSuccessCriterion: Bool { successCriterion != nil || predictionEvent?.meta.bool("successCriterionPresent") == true }
+    public var criterionResult: String? { resultEvent?.meta["criterionResult"]?.stringValue ?? outcomeMarkerEvent?.meta["criterionResult"]?.stringValue }
+    public var completionDegree: Int? { resultEvent?.meta["completionDegree"]?.doubleValue.map { Int($0.rounded()) } }
+    public var evidenceSource: String? { resultEvent?.meta["evidenceSource"]?.stringValue }
     public var experimentCondition: String? { predictionEvent?.meta["experimentCondition"]?.stringValue }
+    public var experimentRandomized: Bool { predictionEvent?.meta.bool("experimentRandomized") ?? false }
+    public var experimentAdhered: Bool? { resultEvent?.meta["experimentAdhered"]?.boolValue }
+    public var experimentConfounders: String? { resultEvent?.meta["experimentConfounders"]?.stringValue }
     public var experimentID: String? { predictionEvent?.meta["experimentId"]?.stringValue }
     public var experimentTargetPerCondition: Int { predictionEvent?.meta.int("experimentTargetPerCondition", default: 3) ?? 3 }
     public var metricDirection: String { predictionEvent?.meta.string("metricDirection", default: "lower") ?? "lower" }
@@ -107,7 +131,8 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
     public var washoutHours: Int { predictionEvent?.meta.int("washoutHours") ?? 0 }
 
     public var status: String {
-        if verificationEvent != nil { return "已验证" }
+        if hasCompletedFollowUp { return "已验证" }
+        if activeVerificationEvent != nil { return "长期验证" }
         if adjustmentEvent != nil { return "待验证" }
         if calibrationEvent != nil { return "待迁移" }
         if resultEvent != nil { return "待校准" }
@@ -117,7 +142,7 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
     }
 
     public func isDue(now: Date = Date()) -> Bool {
-        guard adjustmentEvent != nil, verificationEvent == nil,
+        guard adjustmentEvent != nil, !hasCompletedFollowUp,
               let followUpAt, let date = feedbackDate(followUpAt) else { return false }
         return date <= now
     }
@@ -181,7 +206,7 @@ public struct AppleFeedbackState: Equatable, Sendable {
 
     public func watchProjection(now: Date = Date(), phoneReminderLeaseUntil: Date? = nil) -> FeedbackWatchProjection {
         let pendingVerification = records.filter {
-            $0.adjustmentEvent != nil && $0.verificationEvent == nil
+            $0.adjustmentEvent != nil && !$0.hasCompletedFollowUp
         }.sorted {
             feedbackTimestamp($0.followUpAt ?? "") < feedbackTimestamp($1.followUpAt ?? "")
         }
@@ -266,6 +291,7 @@ enum AppleFeedbackEventFactory {
                   record.predictionEvent != nil,
                   record.resultEvent == nil,
                   record.outcomeMarkerEvent == nil else { throw AppleFeedbackError("这条训练已经无法记录结果") }
+            let criterionResult = action.value == "achieved" ? "met" : action.value == "missed" ? "not-met" : "unresolved"
             return event(
                 id: action.id,
                 loopID: action.loopID,
@@ -276,6 +302,7 @@ enum AppleFeedbackEventFactory {
                 note: privateMode ? nil : action.note,
                 createdAt: action.occurredAt,
                 meta: [
+                    "criterionResult": .string(criterionResult),
                     "quickMarker": .bool(true),
                     "training": .bool(true),
                     "trainingStage": .string("result_marker"),
@@ -286,7 +313,27 @@ enum AppleFeedbackEventFactory {
             guard ["effective", "ineffective", "partial"].contains(action.value),
                   let record = state.records.first(where: { $0.id == action.loopID }),
                   record.adjustmentEvent != nil,
-                  record.verificationEvent == nil else { throw AppleFeedbackError("这条训练已经无法验证") }
+                  !record.hasCompletedFollowUp else { throw AppleFeedbackError("这条训练已经无法验证") }
+            let horizons = [7, 30, 90, 180]
+            let currentHorizon = record.activeVerificationEvent?.meta["nextVerificationHorizonDays"]?.intValue
+                ?? record.activeVerificationEvent?.meta["verificationHorizonDays"]?.intValue
+                ?? record.adjustmentEvent?.meta["followUpDays"]?.intValue
+                ?? 7
+            let nextHorizon = action.value == "ineffective"
+                ? nil
+                : horizons.first(where: { $0 > currentHorizon })
+            var meta: [String: JSONValue] = [
+                "schemaVersion": .number(2),
+                "training": .bool(true),
+                "trainingStage": .string("verification"),
+                "verificationHorizonDays": .number(Double(currentHorizon)),
+                "watch": .bool(true),
+            ]
+            if let nextHorizon,
+               let adjustmentDate = record.adjustmentEvent.flatMap({ feedbackDate($0.createdAt) }) {
+                meta["nextFollowUpAt"] = .string(isoDate(adjustmentDate.addingTimeInterval(Double(nextHorizon) * 86_400)))
+                meta["nextVerificationHorizonDays"] = .number(Double(nextHorizon))
+            }
             return event(
                 id: action.id,
                 loopID: action.loopID,
@@ -296,7 +343,7 @@ enum AppleFeedbackEventFactory {
                 value: action.value,
                 note: privateMode ? nil : action.note,
                 createdAt: action.occurredAt,
-                meta: ["training": .bool(true), "trainingStage": .string("verification"), "watch": .bool(true)]
+                meta: meta
             )
         }
     }
@@ -307,8 +354,10 @@ enum AppleFeedbackEventFactory {
         title: String,
         prediction: String,
         confidence: Int,
+        successCriterion: String? = nil,
         experimentID: String? = nil,
         experimentCondition: String? = nil,
+        experimentRandomized: Bool = false,
         experimentTargetPerCondition: Int = 3,
         metricDirection: String = "lower",
         metricName: String? = nil,
@@ -318,12 +367,19 @@ enum AppleFeedbackEventFactory {
         var meta: [String: JSONValue] = [
             "confidence": .number(Double(min(100, max(0, confidence)))),
             "goal": .string(sensitiveMode ? "私密训练" : String(title.prefix(160))),
+            "schemaVersion": .number(2),
+            "successCriterionPresent": .bool(successCriterion?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false),
             "training": .bool(true),
             "trainingStage": .string("prediction"),
         ]
+        if !sensitiveMode, let successCriterion, !successCriterion.isEmpty {
+            meta["successCriterion"] = .string(String(successCriterion.prefix(300)))
+        }
         if !sensitiveMode, let experimentID, !experimentID.isEmpty {
             meta["experimentId"] = .string(String(experimentID.prefix(120)))
             meta["experimentCondition"] = .string(experimentCondition == "intervention" ? "intervention" : "baseline")
+            meta["experimentRandomized"] = .bool(experimentRandomized)
+            if experimentRandomized { meta["experimentAssignmentProbability"] = .number(0.5) }
             meta["experimentTargetPerCondition"] = .number(Double(min(50, max(3, experimentTargetPerCondition))))
             meta["metricDirection"] = .string(metricDirection == "higher" ? "higher" : "lower")
             meta["washoutHours"] = .number(Double(min(720, max(0, washoutHours))))
@@ -340,8 +396,11 @@ enum AppleFeedbackEventFactory {
         )
     }
 
-    static func outcome(_ record: AppleFeedbackRecord, value: String, note: String, metricValue: Double? = nil, experimentAdhered: Bool? = nil, experimentConfounders: String? = nil, sensitiveMode: Bool = false) -> JSONValue {
+    static func outcome(_ record: AppleFeedbackRecord, value: String, note: String, criterionResult: String = "unresolved", completionDegree: Int = 50, evidenceSource: String = "observation", metricValue: Double? = nil, experimentAdhered: Bool? = nil, experimentConfounders: String? = nil, sensitiveMode: Bool = false) -> JSONValue {
         var meta = trainingMeta("result")
+        meta["criterionResult"] = .string(["met", "not-met", "unresolved"].contains(criterionResult) ? criterionResult : "unresolved")
+        meta["completionDegree"] = .number(Double(min(100, max(0, completionDegree))))
+        meta["evidenceSource"] = .string(["artifact", "external", "measurement", "observation", "self-report"].contains(evidenceSource) ? evidenceSource : "observation")
         if let metricValue, metricValue.isFinite { meta["metricValue"] = .number(metricValue) }
         if let experimentAdhered { meta["experimentAdhered"] = .bool(experimentAdhered) }
         if !sensitiveMode, let experimentConfounders, !experimentConfounders.isEmpty {
@@ -356,7 +415,9 @@ enum AppleFeedbackEventFactory {
 
     static func adjustment(_ record: AppleFeedbackRecord, note: String, delayDays: Int, sensitiveMode: Bool = false) -> JSONValue {
         var meta = trainingMeta("adjustment")
-        meta["followUpAt"] = .string(isoDate(Date().addingTimeInterval(Double(min(30, max(1, delayDays))) * 86_400)))
+        let normalizedDelay = min(30, max(1, delayDays))
+        meta["followUpDays"] = .number(Double(normalizedDelay))
+        meta["followUpAt"] = .string(isoDate(Date().addingTimeInterval(Double(normalizedDelay) * 86_400)))
         return event(loopID: record.id, context: record.context, phase: "action", label: "反馈训练 · 下一次调整", value: "adjusted", note: sensitiveMode ? nil : note, meta: meta)
     }
 
@@ -407,7 +468,7 @@ enum AppleFeedbackEventFactory {
     }
 
     private static func trainingMeta(_ stage: String) -> [String: JSONValue] {
-        ["training": .bool(true), "trainingStage": .string(stage)]
+        ["schemaVersion": .number(2), "training": .bool(true), "trainingStage": .string(stage)]
     }
 }
 

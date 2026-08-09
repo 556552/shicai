@@ -130,10 +130,13 @@ describe('feedback training records', () => {
   it('derives capability evidence and verified adjustment effectiveness without a total score', () => {
     const events = [
       trainingEvent('prediction', 'prediction', 'intent', 'predicted', {
-        meta: { confidence: 80, goal: '复述原则', training: true, trainingStage: 'prediction' },
+        meta: { confidence: 80, goal: '复述原则', successCriterion: '闭卷复述五条原则', training: true, trainingStage: 'prediction' },
         note: '能够复述五条原则',
       }),
-      trainingEvent('result', 'result', 'outcome', 'achieved', { note: '完整复述五条原则' }),
+      trainingEvent('result', 'result', 'outcome', 'achieved', {
+        meta: { completionDegree: 100, criterionResult: 'met', evidenceSource: 'observation', training: true, trainingStage: 'result' },
+        note: '完整复述五条原则',
+      }),
       trainingEvent('calibration', 'calibration', 'assessment', 'calibrated', { note: '判断基本准确' }),
       trainingEvent('adjustment', 'adjustment', 'action', 'adjusted', {
         meta: { followUpAt: '2026-08-02T08:00:00.000Z', training: true, trainingStage: 'adjustment' },
@@ -148,10 +151,33 @@ describe('feedback training records', () => {
     const summary = feedbackTrainingSummary(events, new Date('2026-08-04T09:00:00.000Z'))
     const capabilities = feedbackTrainingCapabilities(events)
     expect(summary).toMatchObject({ effectiveRate: 1, pendingCount: 0, verifiedCount: 1 })
-    expect(capabilities.map((item) => item.id)).toEqual(['calibration', 'result', 'adjustment', 'verification'])
-    expect(capabilities.every((item) => item.sampleCount === 1)).toBe(true)
+    expect(capabilities.map((item) => item.id)).toEqual(['signal', 'prediction', 'experiment', 'evidence', 'calibration', 'transfer'])
+    expect(capabilities.find((item) => item.id === 'calibration')?.sampleCount).toBe(1)
+    expect(capabilities.find((item) => item.id === 'calibration')?.value).toBeCloseTo(0.8)
     expect(capabilities.every((item) => item.reliable === false)).toBe(true)
-    expect(capabilities.find((item) => item.id === 'verification')?.value).toBe(1)
+    expect(capabilities.find((item) => item.id === 'evidence')?.value).toBe(1)
+  })
+
+  it('reopens verification when a newer adjustment supersedes an earlier result', () => {
+    const events = [
+      trainingEvent('prediction', 'prediction', 'intent', 'predicted'),
+      trainingEvent('first-adjustment', 'adjustment', 'action', 'adjusted', {
+        createdAt: '2026-08-01T09:00:00.000Z',
+        meta: { followUpAt: '2026-08-02T09:00:00.000Z', training: true, trainingStage: 'adjustment' },
+      }),
+      trainingEvent('first-verification', 'verification', 'reflection', 'effective', {
+        createdAt: '2026-08-02T10:00:00.000Z',
+      }),
+      trainingEvent('new-adjustment', 'adjustment', 'action', 'adjusted', {
+        createdAt: '2026-08-03T09:00:00.000Z',
+        meta: { followUpAt: '2026-08-10T09:00:00.000Z', training: true, trainingStage: 'adjustment' },
+      }),
+    ]
+    const record = feedbackTrainingRecords(events)[0]
+    expect(record.status).toBe('pending')
+    expect(record.verificationEvent).toBeUndefined()
+    expect(record.verificationEvents).toHaveLength(1)
+    expect(record.verificationValue).toBeUndefined()
   })
 
   it('hides all content in a deleted loop while retaining the content-free tombstone for sync', () => {

@@ -21,6 +21,9 @@ struct FeedbackAppleView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @State private var reminders = false
     @State private var sensitiveMode = false
+    @State private var adaptiveInterventions = true
+    @State private var fadeOut = true
+    @State private var researchMode = false
     @State private var archiveDocument: FeedbackArchiveDocument?
     @State private var exportingArchive = false
     @State private var importingArchive = false
@@ -64,11 +67,17 @@ struct FeedbackAppleView: View {
             .onAppear {
                 reminders = store.feedbackState.settings.trainingReminders
                 sensitiveMode = store.feedbackState.settings.sensitiveMode
+                adaptiveInterventions = store.feedbackState.settings.adaptiveInterventionsEnabled
+                fadeOut = store.feedbackState.settings.fadeOutEnabled
+                researchMode = store.feedbackState.settings.researchModeEnabled
                 if let selected = store.selectedFeedbackLoopID { proxy.scrollTo(selected, anchor: .top) }
             }
             .onChange(of: store.feedbackState.settings) { settings in
                 reminders = settings.trainingReminders
                 sensitiveMode = settings.sensitiveMode
+                adaptiveInterventions = settings.adaptiveInterventionsEnabled
+                fadeOut = settings.fadeOutEnabled
+                researchMode = settings.researchModeEnabled
             }
             .onChange(of: store.selectedFeedbackLoopID) { selected in
                 if let selected { withAnimation { proxy.scrollTo(selected, anchor: .top) } }
@@ -93,17 +102,18 @@ struct FeedbackAppleView: View {
 
     private var overview: some View {
         let records = store.feedbackState.records
-        let verified = records.filter { $0.verificationEvent != nil }
-        let effective = verified.filter { $0.verificationValue == "effective" }
+        let verified = records.filter { $0.activeVerificationEvent != nil }
+        let decisive = verified.filter { ["effective", "ineffective"].contains($0.verificationValue) }
+        let effective = decisive.filter { $0.verificationValue == "effective" }
         return GroupBox {
             HStack(spacing: 24) {
                 FeedbackMetric(value: "\(records.count)", label: "全部闭环")
-                FeedbackMetric(value: "\(records.filter { $0.verificationEvent == nil }.count)", label: "进行中")
+                FeedbackMetric(value: "\(records.filter { !$0.hasCompletedFollowUp }.count)", label: "进行中")
                 FeedbackMetric(
-                    value: verified.count < 10
-                        ? "\(verified.count)/10"
-                        : "\(Int((Double(effective.count) / Double(verified.count) * 100).rounded()))%",
-                    label: verified.count < 10 ? "有效率样本" : "调整有效率"
+                    value: decisive.count < 10
+                        ? "\(decisive.count)/10"
+                        : "\(Int((Double(effective.count) / Double(decisive.count) * 100).rounded()))%",
+                    label: decisive.count < 10 ? "明确效果样本" : "调整有效率"
                 )
                 Spacer()
                 Image(systemName: "applewatch.radiowaves.left.and.right")
@@ -122,6 +132,10 @@ struct FeedbackAppleView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Toggle("到期时提醒验证", isOn: $reminders)
                 Toggle("私密模式（通知、手表和新记录隐藏正文）", isOn: $sensitiveMode)
+                Toggle("最小必要自适应反馈", isOn: $adaptiveInterventions)
+                Toggle("能力稳定后主动减少反馈", isOn: $fadeOut)
+                    .disabled(!adaptiveInterventions)
+                Toggle("研究模式（个人实验随机分配）", isOn: $researchMode)
                 Toggle("导入时替换现有反馈（默认安全合并）", isOn: $replaceOnImport)
                 SecureField("归档密码（可选，至少 8 位）", text: $archivePassword)
                 HStack {
@@ -139,7 +153,7 @@ struct FeedbackAppleView: View {
                     }
                     .disabled(store.feedbackState.records.isEmpty || store.isBusy || (!archivePassword.isEmpty && archivePassword.count < 8))
                     Button("保存设置") {
-                        Task { await store.saveFeedbackPreferences(trainingReminders: reminders, sensitiveMode: sensitiveMode) }
+                        Task { await store.saveFeedbackPreferences(trainingReminders: reminders, sensitiveMode: sensitiveMode, adaptiveInterventions: adaptiveInterventions, fadeOut: fadeOut, researchMode: researchMode) }
                     }
                     .disabled(store.isBusy)
                 }
@@ -149,8 +163,10 @@ struct FeedbackAppleView: View {
     }
 
     private var scientificEvidence: some View {
-        let verified = store.feedbackState.records.filter { $0.verificationEvent != nil }
-        let scores = verified.map { $0.verificationValue == "effective" ? 1.0 : $0.verificationValue == "partial" ? 0.5 : 0 }
+        let verified = store.feedbackState.records.filter { $0.activeVerificationEvent != nil }
+        let decisive = verified.filter { ["effective", "ineffective"].contains($0.verificationValue) }
+        let partialCount = verified.filter { $0.verificationValue == "partial" }.count
+        let scores = decisive.map { $0.verificationValue == "effective" ? 1.0 : 0 }
         let interval = feedbackWilsonInterval(scores)
         let midpoint = verified.count / 2
         let baseline = feedbackWilsonInterval(Array(scores.prefix(midpoint)))
@@ -161,8 +177,8 @@ struct FeedbackAppleView: View {
         return GroupBox("个人基线与对照实验") {
             VStack(alignment: .leading, spacing: 8) {
                 Text(interval.count >= 10
-                    ? "调整效果 \(Int((interval.value * 100).rounded()))%，95% 区间 \(Int((interval.low * 100).rounded()))%–\(Int((interval.high * 100).rounded()))%"
-                    : "调整效果样本 \(interval.count)/10；样本不足时不显示结论")
+                    ? "明确调整效果 \(Int((interval.value * 100).rounded()))%，95% 区间 \(Int((interval.low * 100).rounded()))%–\(Int((interval.high * 100).rounded()))%；部分有效 \(partialCount) 次未折算"
+                    : "明确有效/无效样本 \(interval.count)/10，部分有效 \(partialCount) 次；样本不足时不显示结论")
                 Text(baseline.count >= 5 && recent.count >= 5
                     ? "近期相对个人基线 \(Int(((recent.value - baseline.value) * 100).rounded())) 个百分点"
                     : "个人基线需要前后阶段各 5 次验证")
@@ -171,8 +187,20 @@ struct FeedbackAppleView: View {
                     let baselineValues = records.filter { $0.experimentCondition == "baseline" }.compactMap(\.metricValue)
                     let interventionValues = records.filter { $0.experimentCondition == "intervention" }.compactMap(\.metricValue)
                     let interval = feedbackExperimentInterval(baseline: baselineValues, intervention: interventionValues)
+                    let randomizedRate = records.isEmpty ? 0 : Double(records.filter(\.experimentRandomized).count) / Double(records.count)
+                    let adherenceRate = records.isEmpty ? 0 : Double(records.filter { $0.experimentAdhered != false }.count) / Double(records.count)
+                    let ordered = records.sorted { (feedbackDate($0.createdAt) ?? .distantPast) < (feedbackDate($1.createdAt) ?? .distantPast) }
+                    let washoutHours = records.first?.washoutHours ?? 0
+                    let washoutSatisfied = washoutHours == 0 || zip(ordered.dropFirst(), ordered).allSatisfy {
+                        (feedbackDate($0.0.createdAt) ?? .distantPast).timeIntervalSince(feedbackDate($0.1.createdAt) ?? .distantPast) >= Double(washoutHours) * 3_600
+                    }
+                    let protocolValid = randomizedRate == 1 && adherenceRate >= 0.8 && washoutSatisfied
+                    let favorableLow = interval.map { records.first?.metricDirection == "higher" ? $0.low : -$0.high }
+                    let conclusion = !protocolValid
+                        ? "仅作描述性对照，不宣称因果"
+                        : (favorableLow ?? 0) > 0 ? "95% 区间支持新调整" : "95% 区间仍跨过无差异"
                     Text(baselineValues.count >= 3 && interventionValues.count >= 3
-                        ? "\(experimentID)：差值 \(String(format: "%+.2f", interval?.delta ?? 0))，95% 区间 \(String(format: "%.2f", interval?.low ?? 0))–\(String(format: "%.2f", interval?.high ?? 0))"
+                        ? "\(experimentID)：差值 \(String(format: "%+.2f", interval?.delta ?? 0))，95% 区间 \(String(format: "%.2f", interval?.low ?? 0))–\(String(format: "%.2f", interval?.high ?? 0))；\(conclusion)；随机覆盖 \(Int((randomizedRate * 100).rounded()))%"
                         : "\(experimentID)：继续采样 A \(baselineValues.count)/3，B \(interventionValues.count)/3")
                 }
             }
@@ -280,10 +308,12 @@ private struct NewFeedbackTrainingCard: View {
     @EnvironmentObject private var store: WorkspaceStore
     @State private var context = FeedbackWatchContext.work
     @State private var title = ""
+    @State private var successCriterion = ""
     @State private var prediction = ""
     @State private var confidence = 60
     @State private var experimentID = ""
     @State private var experimentCondition = "baseline"
+    @State private var experimentRandomized = true
     @State private var metricName = ""
     @State private var metricDirection = "lower"
     @State private var experimentTargetPerCondition = 3
@@ -299,6 +329,8 @@ private struct NewFeedbackTrainingCard: View {
                 TextField("我要观察什么？", text: $title)
                 TextField("行动前，我预测会发生什么？", text: $prediction, axis: .vertical)
                     .lineLimit(2...4)
+                TextField("怎样才算达到标准？", text: $successCriterion, axis: .vertical)
+                    .lineLimit(2...3)
                 HStack {
                     Slider(value: Binding(
                         get: { Double(confidence) },
@@ -312,27 +344,31 @@ private struct NewFeedbackTrainingCard: View {
                                 title: title,
                                 prediction: prediction,
                                 confidence: confidence,
+                                successCriterion: successCriterion,
                                 experimentID: experimentID,
                                 experimentCondition: experimentCondition,
+                                experimentRandomized: experimentRandomized,
                                 experimentTargetPerCondition: experimentTargetPerCondition,
                                 metricDirection: metricDirection,
                                 metricName: metricName,
                                 washoutHours: washoutHours
                             )
                             if store.errorMessage.isEmpty {
-                                title = ""; prediction = ""; experimentID = ""; metricName = ""
+                                title = ""; prediction = ""; successCriterion = ""; experimentID = ""; metricName = ""
                             }
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(store.isBusy || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prediction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(store.isBusy || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prediction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || successCriterion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 DisclosureGroup("个人 N-of-1 对照实验（可选）") {
                     TextField("实验名称", text: $experimentID)
+                    Toggle("由系统等概率随机分配", isOn: $experimentRandomized)
+                        .disabled(!store.feedbackState.settings.researchModeEnabled)
                     Picker("本轮条件", selection: $experimentCondition) {
                         Text("A · 原方法").tag("baseline")
                         Text("B · 新调整").tag("intervention")
-                    }.pickerStyle(.segmented)
+                    }.pickerStyle(.segmented).disabled(experimentRandomized && store.feedbackState.settings.researchModeEnabled)
                     TextField("量化指标，例如用时分钟", text: $metricName)
                     Picker("更好方向", selection: $metricDirection) {
                         Text("越低越好").tag("lower")
@@ -353,9 +389,12 @@ private struct FeedbackRecordCard: View {
     let record: AppleFeedbackRecord
     @State private var title: String
     @State private var prediction = ""
+    @State private var successCriterion = ""
     @State private var confidence = 60
     @State private var result = ""
-    @State private var outcome = "partial"
+    @State private var criterionResult = "unresolved"
+    @State private var completionDegree = 50
+    @State private var evidenceSource = "observation"
     @State private var calibration = ""
     @State private var adjustment = ""
     @State private var delayDays = 3
@@ -367,7 +406,6 @@ private struct FeedbackRecordCard: View {
     init(record: AppleFeedbackRecord) {
         self.record = record
         _title = State(initialValue: record.title)
-        _outcome = State(initialValue: record.outcome.isEmpty ? "partial" : record.outcome)
     }
 
     var body: some View {
@@ -385,6 +423,7 @@ private struct FeedbackRecordCard: View {
                 }
                 if let predictionEvent = record.predictionEvent {
                     LabeledContent("行动前预测", value: predictionEvent.note ?? "私密内容")
+                    if record.hasSuccessCriterion { LabeledContent("成功标准", value: record.successCriterion ?? "私密内容未保存") }
                     LabeledContent("预测信心", value: "\(record.confidence)%")
                     if let experimentID = record.experimentID {
                         LabeledContent("个人对照实验", value: "\(experimentID) · \(record.experimentCondition == "intervention" ? "B 新调整" : "A 原方法")")
@@ -410,13 +449,14 @@ private struct FeedbackRecordCard: View {
         if record.predictionEvent == nil {
             Text("在 iPhone 上补充复杂内容").font(.headline)
             TextField("训练主题", text: $title)
+            TextField("怎样才算达到标准？", text: $successCriterion, axis: .vertical).lineLimit(2...3)
             TextField("接下来会发生什么？", text: $prediction, axis: .vertical).lineLimit(2...4)
             Slider(value: Binding(get: { Double(confidence) }, set: { confidence = Int($0.rounded()) }), in: 0...100, step: 5)
             Button("保存预测 · 信心 \(confidence)%") {
-                Task { await store.recordFeedbackPrediction(for: record, context: record.context, title: title, prediction: prediction, confidence: confidence) }
+                Task { await store.recordFeedbackPrediction(for: record, context: record.context, title: title, prediction: prediction, confidence: confidence, successCriterion: successCriterion) }
             }
             .buttonStyle(.borderedProminent)
-            .disabled(store.isBusy || prediction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(store.isBusy || prediction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || successCriterion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } else if record.resultEvent == nil {
             Text("记录真实结果").font(.headline)
             if record.hasQuickOutcomeMarker {
@@ -424,11 +464,19 @@ private struct FeedbackRecordCard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Picker("结果", selection: $outcome) {
-                Text("已达成").tag("achieved")
-                Text("部分达成").tag("partial")
-                Text("未达成").tag("missed")
+            Picker("是否达到标准", selection: $criterionResult) {
+                Text("达到").tag("met")
+                Text("未达到").tag("not-met")
+                Text("无法判定").tag("unresolved")
             }.pickerStyle(.segmented)
+            Stepper("完成程度：\(completionDegree)%", value: $completionDegree, in: 0...100, step: 5)
+            Picker("证据来源", selection: $evidenceSource) {
+                Text("可观察事实").tag("observation")
+                Text("量化测量").tag("measurement")
+                Text("交付物").tag("artifact")
+                Text("外部确认").tag("external")
+                Text("主观自述").tag("self-report")
+            }
             TextField("实际发生了什么？", text: $result, axis: .vertical).lineLimit(2...4)
             if record.experimentID != nil {
                 TextField(record.metricName ?? "实验指标实测值", text: $metricValue)
@@ -439,8 +487,11 @@ private struct FeedbackRecordCard: View {
                 Task {
                     await store.recordFeedbackOutcome(
                         record,
-                        value: outcome,
+                        value: criterionResult == "met" ? "achieved" : criterionResult == "not-met" ? "missed" : "partial",
                         note: result,
+                        criterionResult: criterionResult,
+                        completionDegree: completionDegree,
+                        evidenceSource: evidenceSource,
                         metricValue: Double(metricValue),
                         experimentAdhered: record.experimentID == nil ? nil : experimentAdhered,
                         experimentConfounders: experimentConfounders
@@ -462,8 +513,8 @@ private struct FeedbackRecordCard: View {
             Stepper("\(delayDays) 天后验证", value: $delayDays, in: 1...30)
             Button("保存调整") { Task { await store.recordFeedbackAdjustment(record, note: adjustment, delayDays: delayDays) } }
                 .buttonStyle(.borderedProminent).disabled(store.isBusy || adjustment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } else if record.verificationEvent == nil {
-            Text(record.isDue() ? "这个调整有效吗？" : "等待延迟验证").font(.headline)
+        } else if !record.hasCompletedFollowUp {
+            Text(record.isDue() ? "这个调整仍然有效吗？" : "等待长期验证").font(.headline)
             if let followUpAt = record.followUpAt, let date = feedbackDate(followUpAt) {
                 Text("计划验证：\(date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary)
             }
@@ -505,6 +556,6 @@ private struct FeedbackRecordCard: View {
     }
 
     private var statusColor: Color {
-        record.verificationEvent != nil ? .green : record.isDue() ? .orange : .secondary
+        record.hasCompletedFollowUp ? .green : record.isDue() ? .orange : .secondary
     }
 }

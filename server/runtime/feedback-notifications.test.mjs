@@ -4,6 +4,7 @@ import {
   feedbackReminderCandidates,
   feedbackReminderDispatchState,
   feedbackReminderProfile,
+  feedbackResearchAssignment,
 } from './feedback-notifications.mjs'
 
 function event(loop, stage, createdAt, value = 'saved', meta = {}) {
@@ -52,6 +53,7 @@ test('feedback reminder policy respects quiet hours, explicit friction and rolli
     { meta: { experienceTarget: 'reminder', reason: 'too-early', trainingExperience: true }, value: 'partial' },
   ])
   assert.equal(profile.budgetPenalty, 1)
+  assert.equal(profile.frictionCount, 2)
   assert.equal(profile.preferredStartHour, 10)
   assert.equal(feedbackReminderDispatchState(settings, {
     date: new Date('2026-08-09T11:00:00.000Z'),
@@ -59,7 +61,18 @@ test('feedback reminder policy respects quiet hours, explicit friction and rolli
     dueCount: 2,
     profile,
     timeZone: 'UTC',
-  }).reason, 'daily_budget')
+  }).reason, 'friction')
+})
+
+test('fade-out evidence counts independent loops instead of repeated horizons from one loop', () => {
+  const oneLoop = [event('same', 'adjustment', '2026-08-01T08:00:00.000Z'), ...Array.from({ length: 6 }, (_, index) =>
+    event('same', 'verification', `2026-08-0${index + 2}T08:00:00.000Z`, 'effective'))]
+  assert.equal(feedbackReminderProfile(oneLoop).fadeOutEligible, false)
+  const independent = Array.from({ length: 6 }, (_, index) => [
+    event(`loop-${index}`, 'adjustment', '2026-08-01T08:00:00.000Z'),
+    event(`loop-${index}`, 'verification', `2026-08-0${index + 2}T08:00:00.000Z`, 'effective'),
+  ]).flat()
+  assert.equal(feedbackReminderProfile(independent).fadeOutEligible, true)
 })
 
 test('a newer adjustment reopens a loop after an earlier verification', () => {
@@ -70,6 +83,14 @@ test('a newer adjustment reopens a loop after an earlier verification', () => {
     }),
   ]
   assert.equal(feedbackReminderCandidates(events, new Date('2026-08-09T09:00:00.000Z')).length, 1)
+})
+
+test('research assignment is reproducible for one decision day and can vary by day', () => {
+  const candidate = { dueAt: '2026-08-08T09:00:00.000Z', loopId: 'research-loop' }
+  const first = feedbackResearchAssignment(candidate, new Date('2026-08-09T09:00:00.000Z'), 'Asia/Shanghai')
+  const repeated = feedbackResearchAssignment(candidate, new Date('2026-08-09T10:00:00.000Z'), 'Asia/Shanghai')
+  assert.equal(first, repeated)
+  assert.ok(['none', 'verify'].includes(first))
 })
 
 test('feedback reminder projection remains bounded at the 20,000-event product limit', () => {

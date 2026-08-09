@@ -1166,8 +1166,10 @@ public final class WorkspaceStore: ObservableObject {
         title: String,
         prediction: String,
         confidence: Int,
+        successCriterion: String? = nil,
         experimentID: String? = nil,
         experimentCondition: String? = nil,
+        experimentRandomized: Bool = false,
         experimentTargetPerCondition: Int = 3,
         metricDirection: String = "lower",
         metricName: String? = nil,
@@ -1175,19 +1177,25 @@ public final class WorkspaceStore: ObservableObject {
     ) async {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanPrediction = prediction.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanTitle.isEmpty, !cleanPrediction.isEmpty else {
-            errorMessage = "请填写训练主题和行动前预测"
+        let cleanCriterion = successCriterion?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !cleanTitle.isEmpty, !cleanPrediction.isEmpty, !cleanCriterion.isEmpty else {
+            errorMessage = "请填写训练主题、成功标准和行动前预测"
             return
         }
         let loopID = record?.id ?? "apple-loop-\(UUID().uuidString.lowercased())"
+        let randomized = experimentID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            && experimentRandomized && feedbackState.settings.researchModeEnabled
+        let assignedCondition = randomized ? (Bool.random() ? "baseline" : "intervention") : experimentCondition
         let event = AppleFeedbackEventFactory.prediction(
             loopID: loopID,
             context: record?.context ?? context,
             title: cleanTitle,
             prediction: cleanPrediction,
             confidence: confidence,
+            successCriterion: cleanCriterion,
             experimentID: experimentID?.trimmingCharacters(in: .whitespacesAndNewlines),
-            experimentCondition: experimentCondition,
+            experimentCondition: assignedCondition,
+            experimentRandomized: randomized,
             experimentTargetPerCondition: experimentTargetPerCondition,
             metricDirection: metricDirection,
             metricName: metricName?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -1201,6 +1209,9 @@ public final class WorkspaceStore: ObservableObject {
         _ record: AppleFeedbackRecord,
         value: String,
         note: String,
+        criterionResult: String = "unresolved",
+        completionDegree: Int = 50,
+        evidenceSource: String = "observation",
         metricValue: Double? = nil,
         experimentAdhered: Bool? = nil,
         experimentConfounders: String? = nil
@@ -1214,6 +1225,9 @@ public final class WorkspaceStore: ObservableObject {
             record,
             value: value,
             note: note,
+            criterionResult: criterionResult,
+            completionDegree: completionDegree,
+            evidenceSource: evidenceSource,
             metricValue: metricValue,
             experimentAdhered: experimentAdhered,
             experimentConfounders: experimentConfounders,
@@ -1293,7 +1307,7 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
-    public func saveFeedbackPreferences(trainingReminders: Bool, sensitiveMode: Bool) async {
+    public func saveFeedbackPreferences(trainingReminders: Bool, sensitiveMode: Bool, adaptiveInterventions: Bool, fadeOut: Bool, researchMode: Bool) async {
         if trainingReminders, !feedbackState.settings.trainingReminders {
             guard await FeedbackNotificationScheduler.shared.requestAuthorization() else {
                 errorMessage = "请在系统设置中允许蓍蔡发送通知"
@@ -1304,6 +1318,9 @@ public final class WorkspaceStore: ObservableObject {
             var settings = self.feedbackState.settings
             settings.trainingReminders = trainingReminders
             settings.sensitiveMode = sensitiveMode
+            settings.adaptiveInterventionsEnabled = adaptiveInterventions
+            settings.fadeOutEnabled = fadeOut
+            settings.researchModeEnabled = researchMode
             _ = try await self.client.call(.save_feedback_settings, payload: .object(["settings": settings.payload]))
             try await self.refreshFeedback()
         }

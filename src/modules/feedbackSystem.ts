@@ -48,14 +48,17 @@ export type FeedbackEvent = {
 }
 
 export type FeedbackSettings = {
+  adaptiveInterventionsEnabled: boolean
   captureSystemNotices: boolean
   coachEnabled: boolean
   coachingMode: FeedbackCoachingMode
   enabled: boolean
+  fadeOutEnabled: boolean
   promptAfterGeneration: boolean
   quietHoursEnd: number
   quietHoursStart: number
   retentionDays: number
+  researchModeEnabled: boolean
   sensitiveMode: boolean
   trainingReminders: boolean
 }
@@ -108,14 +111,17 @@ export const GENERATION_FOLLOW_UP_DELAY_DAYS: Readonly<Record<string, number>> =
 })
 
 export const FEEDBACK_DEFAULT_SETTINGS: FeedbackSettings = Object.freeze({
+  adaptiveInterventionsEnabled: true,
   captureSystemNotices: true,
   coachEnabled: true,
   coachingMode: 'balanced',
   enabled: true,
+  fadeOutEnabled: true,
   promptAfterGeneration: true,
   quietHoursEnd: 8,
   quietHoursStart: 22,
   retentionDays: 0,
+  researchModeEnabled: false,
   sensitiveMode: false,
   trainingReminders: false,
 })
@@ -329,6 +335,9 @@ export function normalizeFeedbackSettings(value: unknown): FeedbackSettings {
   const retentionDays = Number(record?.retentionDays)
   const coachingMode = record?.coachingMode
   return {
+    adaptiveInterventionsEnabled: typeof record?.adaptiveInterventionsEnabled === 'boolean'
+      ? record.adaptiveInterventionsEnabled
+      : FEEDBACK_DEFAULT_SETTINGS.adaptiveInterventionsEnabled,
     captureSystemNotices: typeof record?.captureSystemNotices === 'boolean'
       ? record.captureSystemNotices
       : FEEDBACK_DEFAULT_SETTINGS.captureSystemNotices,
@@ -337,6 +346,9 @@ export function normalizeFeedbackSettings(value: unknown): FeedbackSettings {
       : FEEDBACK_DEFAULT_SETTINGS.coachEnabled,
     coachingMode: coachingMode === 'active' || coachingMode === 'gentle' ? coachingMode : 'balanced',
     enabled: typeof record?.enabled === 'boolean' ? record.enabled : FEEDBACK_DEFAULT_SETTINGS.enabled,
+    fadeOutEnabled: typeof record?.fadeOutEnabled === 'boolean'
+      ? record.fadeOutEnabled
+      : FEEDBACK_DEFAULT_SETTINGS.fadeOutEnabled,
     promptAfterGeneration: typeof record?.promptAfterGeneration === 'boolean'
       ? record.promptAfterGeneration
       : FEEDBACK_DEFAULT_SETTINGS.promptAfterGeneration,
@@ -349,6 +361,9 @@ export function normalizeFeedbackSettings(value: unknown): FeedbackSettings {
     retentionDays: [0, 30, 90, 180, 365, 1095].includes(retentionDays)
       ? retentionDays
       : FEEDBACK_DEFAULT_SETTINGS.retentionDays,
+    researchModeEnabled: typeof record?.researchModeEnabled === 'boolean'
+      ? record.researchModeEnabled
+      : FEEDBACK_DEFAULT_SETTINGS.researchModeEnabled,
     sensitiveMode: typeof record?.sensitiveMode === 'boolean'
       ? record.sensitiveMode
       : FEEDBACK_DEFAULT_SETTINGS.sensitiveMode,

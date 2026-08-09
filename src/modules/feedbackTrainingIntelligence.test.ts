@@ -7,6 +7,7 @@ import {
   feedbackTrainingExperiments,
   feedbackTrainingGrowth,
   feedbackTrainingPersonalBaseline,
+  feedbackTrainingRetention,
   feedbackTrainingStageVersions,
   feedbackTrainingStrategies,
 } from './feedbackTrainingIntelligence'
@@ -56,8 +57,8 @@ describe('feedback training intelligence', () => {
     ]
 
     const source = feedbackTrainingStrategies(events).find((strategy) => strategy.id === 'source')
-    expect(source).toMatchObject({ usageCount: 1, verifiedTransferCount: 1, archived: false })
-    expect(feedbackTrainingGrowth(events, new Date('2026-07-10T00:00:00.000Z')).northStarRate).toBe(0.5)
+    expect(source).toMatchObject({ usageCount: 1, verifiedTransferCount: 0, archived: false })
+    expect(feedbackTrainingGrowth(events, new Date('2026-07-10T00:00:00.000Z')).northStarRate).toBe(0)
   })
 
   it('keeps revision versions and uses the latest value without overwriting history', () => {
@@ -148,6 +149,24 @@ describe('feedback training intelligence', () => {
       interventionCount: 3,
       reliable: false,
     })
-    expect(feedbackTrainingExperiments(experiment)[0].limitations).toContain('A/B 顺序交替不足')
+    expect(feedbackTrainingExperiments(experiment)[0].limitations).toContain('部分或全部条件不是由系统随机分配')
+  })
+
+  it('keeps verification horizons separate for long-term retention', () => {
+    const events = [
+      trainingEvent('prediction', 'retention', 'prediction', '2026-01-01T08:00:00.000Z', {
+        meta: { confidence: 70, goal: '长期保持' }, phase: 'intent', value: 'predicted',
+      }),
+      trainingEvent('verification-7', 'retention', 'verification', '2026-01-08T08:00:00.000Z', {
+        meta: { verificationHorizonDays: 7 }, value: 'effective',
+      }),
+      trainingEvent('verification-30', 'retention', 'verification', '2026-01-31T08:00:00.000Z', {
+        meta: { verificationHorizonDays: 30 }, value: 'partial',
+      }),
+    ]
+    expect(feedbackTrainingRetention(events)).toEqual([
+      expect.objectContaining({ horizonDays: 7, partialCount: 0, sampleCount: 1, value: 1 }),
+      expect.objectContaining({ horizonDays: 30, partialCount: 1, sampleCount: 0, value: 0 }),
+    ])
   })
 })

@@ -68,14 +68,17 @@ function feedbackSettings(value) {
   const retentionDays = boundedInteger(source.retentionDays, '反馈保留天数', 0, 1095, 0)
   if (!FEEDBACK_RETENTION_DAYS.has(retentionDays)) throw new Error('反馈保留天数不支持')
   return {
+    adaptiveInterventionsEnabled: booleanValue(source.adaptiveInterventionsEnabled, '启用自适应反馈', true),
     captureSystemNotices: booleanValue(source.captureSystemNotices, '保留系统回应', true),
     coachEnabled: booleanValue(source.coachEnabled, '启用反馈教练', true),
     coachingMode: allowedValue(source.coachingMode, FEEDBACK_COACHING_MODES, '教练强度', 'balanced'),
     enabled: booleanValue(source.enabled, '启用反馈层', true),
+    fadeOutEnabled: booleanValue(source.fadeOutEnabled, '反馈渐隐', true),
     promptAfterGeneration: booleanValue(source.promptAfterGeneration, '生成后提示反馈', true),
     quietHoursEnd: boundedInteger(source.quietHoursEnd, '安静时段结束', 0, 23, 8),
     quietHoursStart: boundedInteger(source.quietHoursStart, '安静时段开始', 0, 23, 22),
     retentionDays,
+    researchModeEnabled: booleanValue(source.researchModeEnabled, '反馈研究模式', false),
     sensitiveMode: booleanValue(source.sensitiveMode, '反馈敏感模式', false),
     trainingReminders: booleanValue(source.trainingReminders, '反馈训练提醒', false),
   }

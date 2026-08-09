@@ -1,12 +1,20 @@
 import { activeFeedbackEvents, type FeedbackEvent } from './feedbackSystem'
+import {
+  feedbackCalibrationInterval,
+  feedbackEvidenceStatus,
+  feedbackWilsonInterval,
+  type FeedbackEvidenceStatus,
+} from './feedbackMeasurement'
 
 export type FeedbackTrainingContext = 'learning' | 'life' | 'work'
 export type FeedbackTrainingOutcome = 'achieved' | 'missed' | 'partial'
 export type FeedbackTrainingVerification = 'effective' | 'ineffective' | 'partial' | 'skipped'
 export type FeedbackTrainingExperimentCondition = 'baseline' | 'intervention'
+export type FeedbackTrainingCriterionResult = 'met' | 'not-met' | 'unresolved'
+export type FeedbackTrainingEvidenceSource = 'artifact' | 'external' | 'measurement' | 'observation' | 'self-report'
 export type FeedbackTrainingMetricDirection = 'higher' | 'lower'
 export type FeedbackTrainingStatus = 'adjusting' | 'calibrating' | 'pending' | 'recording' | 'verified'
-export type FeedbackTrainingStage = 'adjustment' | 'calibration' | 'prediction' | 'result' | 'result_marker' | 'signal' | 'strategy' | 'verification'
+export type FeedbackTrainingStage = 'adjustment' | 'calibration' | 'decision' | 'prediction' | 'result' | 'result_marker' | 'signal' | 'strategy' | 'verification'
 export type FeedbackTrainingRevisionStage = 'adjustment' | 'calibration' | 'prediction' | 'result'
 export type FeedbackTrainingStrategyStatus = 'active' | 'archived'
 
@@ -14,6 +22,7 @@ export type BeginFeedbackTrainingInput = {
   confidence: number
   context: FeedbackTrainingContext
   experimentCondition?: FeedbackTrainingExperimentCondition
+  experimentRandomized?: boolean
   experimentId?: string
   experimentTargetPerCondition?: number
   metricDirection?: FeedbackTrainingMetricDirection
@@ -23,6 +32,7 @@ export type BeginFeedbackTrainingInput = {
   parentLoopId?: string
   prediction: string
   signal?: string
+  successCriterion?: string
   title: string
 }
 
@@ -32,6 +42,7 @@ export type FeedbackTrainingRecord = {
   calibration?: string
   calibrationEvent?: FeedbackEvent
   confidence: number
+  completionDegree?: number
   context: FeedbackTrainingContext
   createdAt: string
   durationMinutes?: number
@@ -39,10 +50,14 @@ export type FeedbackTrainingRecord = {
   followUpAt?: string
   id: string
   experimentCondition?: FeedbackTrainingExperimentCondition
+  experimentAssignmentProbability?: number
   experimentId?: string
+  experimentRandomized?: boolean
   experimentTargetPerCondition?: number
   experimentAdhered?: boolean
   experimentConfounders?: string
+  criterionResult?: FeedbackTrainingCriterionResult
+  evidenceSource?: FeedbackTrainingEvidenceSource
   metricDirection?: FeedbackTrainingMetricDirection
   metricName?: string
   metricValue?: number
@@ -59,9 +74,13 @@ export type FeedbackTrainingRecord = {
   status: FeedbackTrainingStatus
   strategyEvent?: FeedbackEvent
   strategyStatus?: FeedbackTrainingStrategyStatus
+  successCriterion?: string
+  successCriterionRecorded: boolean
   title: string
   verification?: string
   verificationEvent?: FeedbackEvent
+  verificationEvents: FeedbackEvent[]
+  verificationHorizonDays?: number
   verificationValue?: FeedbackTrainingVerification
   washoutHours?: number
 }
@@ -76,11 +95,14 @@ export type FeedbackTrainingSummary = {
 
 export type FeedbackTrainingCapability = {
   detail: string
-  id: 'adjustment' | 'calibration' | 'result' | 'verification'
+  high: number
+  id: 'calibration' | 'evidence' | 'experiment' | 'prediction' | 'signal' | 'transfer'
   label: string
+  low: number
   minimumSampleCount: number
   reliable: boolean
   sampleCount: number
+  status: FeedbackEvidenceStatus
   value: number
 }
 
@@ -109,6 +131,17 @@ export const FEEDBACK_TRAINING_REVISION_LABELS: Readonly<Record<FeedbackTraining
   prediction: '行动前预测',
   result: '真实结果',
 })
+
+/** 中文注释：研究模式采用等概率随机分配并把概率写入事件，后续分析才能校正选择偏差。 */
+export function randomFeedbackExperimentCondition(): {
+  condition: FeedbackTrainingExperimentCondition
+  probability: 0.5
+} {
+  const value = globalThis.crypto?.getRandomValues
+    ? globalThis.crypto.getRandomValues(new Uint32Array(1))[0]
+    : Math.floor(Math.random() * 2 ** 32)
+  return { condition: value % 2 === 0 ? 'baseline' : 'intervention', probability: 0.5 }
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -166,7 +199,12 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
     const adjustmentEvents = stageEvents(sorted, 'adjustment')
     const adjustmentEvent = adjustmentEvents.at(-1)
     const scheduledAdjustmentEvent = [...adjustmentEvents].reverse().find((event) => safeText(event.meta?.followUpAt))
-    const verificationEvent = latestStageEvent(sorted, 'verification')
+    const verificationEvents = stageEvents(sorted, 'verification')
+    const latestVerificationEvent = verificationEvents.at(-1)
+    const activeVerificationEvent = latestVerificationEvent
+      && (!adjustmentEvent || Date.parse(latestVerificationEvent.createdAt) >= Date.parse(adjustmentEvent.createdAt))
+      ? latestVerificationEvent : undefined
+    const nextVerificationAt = safeText(activeVerificationEvent?.meta?.nextFollowUpAt)
     const strategyEvent = latestStageEvent(sorted, 'strategy')
     const strategyStatus: FeedbackTrainingStrategyStatus | undefined = strategyEvent
       ? strategyEvent.meta?.strategyStatus === 'archived' ? 'archived' : 'active'
@@ -178,14 +216,22 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       safeNumber(predictionEvent?.meta?.confidence) ?? safeNumber(initialPredictionEvent?.meta?.confidence) ?? 50,
     )))
     const outcome = resultOutcomeEvent?.value as FeedbackTrainingOutcome | undefined
-    const verificationValue = verificationEvent?.value as FeedbackTrainingVerification | undefined
+    const rawCriterionResult = safeText(resultEvent?.meta?.criterionResult) ?? safeText(outcomeMarkerEvent?.meta?.criterionResult)
+    const criterionResult: FeedbackTrainingCriterionResult | undefined = rawCriterionResult === 'met' || rawCriterionResult === 'not-met'
+      ? rawCriterionResult
+      : rawCriterionResult === 'unresolved'
+        ? 'unresolved'
+        : outcome === 'achieved'
+          ? 'met'
+          : outcome === 'missed' ? 'not-met' : undefined
+    const verificationValue = activeVerificationEvent?.value as FeedbackTrainingVerification | undefined
     const experimentCondition: FeedbackTrainingExperimentCondition | undefined = initialPredictionEvent?.meta?.experimentCondition === 'baseline'
       ? 'baseline'
       : initialPredictionEvent?.meta?.experimentCondition === 'intervention' ? 'intervention' : undefined
     const metricDirection: FeedbackTrainingMetricDirection = initialPredictionEvent?.meta?.metricDirection === 'higher'
       ? 'higher'
       : 'lower'
-    const status: FeedbackTrainingStatus = verificationEvent
+    const status: FeedbackTrainingStatus = activeVerificationEvent && !nextVerificationAt
       ? 'verified'
       : adjustmentEvent
         ? 'pending'
@@ -200,19 +246,24 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       calibration: calibrationEvent?.note,
       calibrationEvent,
       confidence,
+      completionDegree: safeNumber(resultEvent?.meta?.completionDegree),
       context,
       createdAt: anchorEvent.createdAt,
       durationMinutes: safeNumber(resultEvent?.meta?.durationMinutes) ?? safeNumber(resultOutcomeEvent?.meta?.durationMinutes),
       events: sorted,
-      followUpAt: safeText(scheduledAdjustmentEvent?.meta?.followUpAt),
+      followUpAt: nextVerificationAt ?? safeText(scheduledAdjustmentEvent?.meta?.followUpAt),
       id,
       experimentCondition,
+      experimentAssignmentProbability: safeNumber(initialPredictionEvent?.meta?.experimentAssignmentProbability),
       experimentId: safeText(initialPredictionEvent?.meta?.experimentId),
+      experimentRandomized: initialPredictionEvent?.meta?.experimentRandomized === true,
       experimentTargetPerCondition: safeNumber(initialPredictionEvent?.meta?.experimentTargetPerCondition),
       experimentAdhered: typeof resultEvent?.meta?.experimentAdhered === 'boolean'
         ? resultEvent.meta.experimentAdhered
         : undefined,
       experimentConfounders: safeText(resultEvent?.meta?.experimentConfounders),
+      criterionResult,
+      evidenceSource: safeText(resultEvent?.meta?.evidenceSource) as FeedbackTrainingEvidenceSource | undefined,
       metricDirection,
       metricName: safeText(initialPredictionEvent?.meta?.metricName),
       metricValue: safeNumber(resultEvent?.meta?.metricValue),
@@ -235,9 +286,16 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       status,
       strategyEvent,
       strategyStatus,
+      successCriterion: safeText(predictionEvent?.meta?.successCriterion) ?? safeText(initialPredictionEvent?.meta?.successCriterion),
+      successCriterionRecorded: Boolean(
+        safeText(predictionEvent?.meta?.successCriterion)
+        ?? safeText(initialPredictionEvent?.meta?.successCriterion),
+      ) || predictionEvent?.meta?.successCriterionPresent === true || initialPredictionEvent?.meta?.successCriterionPresent === true,
       title: safeText(predictionEvent?.meta?.goal) ?? safeText(initialPredictionEvent?.meta?.goal) ?? safeText(signalEvent?.meta?.goal) ?? signalEvent?.label ?? anchorEvent.label,
-      verification: verificationEvent?.note,
-      verificationEvent,
+      verification: activeVerificationEvent?.note,
+      verificationEvent: activeVerificationEvent,
+      verificationEvents,
+      verificationHorizonDays: safeNumber(activeVerificationEvent?.meta?.verificationHorizonDays),
       verificationValue: verificationValue && verificationValue in FEEDBACK_TRAINING_VERIFICATION_LABELS
         ? verificationValue
         : undefined,
@@ -259,9 +317,10 @@ export function feedbackTrainingSummary(
   const sevenDayStart = now.getTime() - 7 * DAY_MS
   const sevenDayRecords = records.filter((record) => Date.parse(record.createdAt) >= sevenDayStart)
   const verified = records.filter((record) => record.status === 'verified')
-  const effective = verified.filter((record) => record.verificationValue === 'effective')
+  const decisive = verified.filter((record) => record.verificationValue === 'effective' || record.verificationValue === 'ineffective')
+  const effective = decisive.filter((record) => record.verificationValue === 'effective')
   return {
-    effectiveRate: verified.length ? effective.length / verified.length : 0,
+    effectiveRate: decisive.length ? effective.length / decisive.length : 0,
     pendingCount: records.filter((record) => record.status === 'pending').length,
     sevenDayCount: sevenDayRecords.length,
     todayCount: records.filter((record) => localDayKey(record.createdAt) === localDayKey(now)).length,
@@ -284,51 +343,64 @@ export function feedbackTrainingDailyCounts(events: readonly FeedbackEvent[], no
 
 export function feedbackTrainingCapabilities(events: readonly FeedbackEvent[]): FeedbackTrainingCapability[] {
   const records = feedbackTrainingRecords(events)
-  const withOutcome = records.filter((record) => record.outcome && record.resultEvent)
-  const calibrationScores = withOutcome.map((record) => {
-    const actual = record.outcome === 'achieved' ? 100 : record.outcome === 'partial' ? 50 : 0
-    return Math.max(0, 100 - Math.abs(record.confidence - actual))
-  })
-  const averageCalibration = calibrationScores.length
-    ? calibrationScores.reduce((total, value) => total + value, 0) / calibrationScores.length
-    : 0
-  const adjusted = records.filter((record) => record.adjustmentEvent)
-  const verified = records.filter((record) => record.verificationEvent)
-  const capabilities: Array<Omit<FeedbackTrainingCapability, 'minimumSampleCount' | 'reliable'>> = [
+  const withBinaryOutcome = records.filter((record) => record.resultEvent
+    && (record.criterionResult === 'met' || record.criterionResult === 'not-met'))
+  const calibration = feedbackCalibrationInterval(withBinaryOutcome.map((record) => ({
+    achieved: record.criterionResult === 'met',
+    confidencePercent: record.confidence,
+  })))
+  const ratio = (successes: number, total: number) => feedbackWilsonInterval(successes, total)
+  const transferred = records.filter((record) => record.parentLoopId)
+  const verifiedTransfers = transferred.filter((record) => record.verificationValue === 'effective')
+  const definitions = [
     {
-      detail: withOutcome.length ? '预测信心与真实结果的接近程度' : '完成一次预测与结果对照后开始计算',
-      id: 'calibration',
+      detail: '能否在行动前留下值得观察的信号；这里只衡量证据覆盖，不评价人格。',
+      id: 'signal' as const,
+      interval: ratio(records.filter((record) => record.signalEvent).length, records.length),
+      label: '信号发现',
+    },
+    {
+      detail: '是否同时写下可验证成功标准、结果预测与事前置信度。',
+      id: 'prediction' as const,
+      interval: ratio(records.filter((record) => record.predictionEvent && record.successCriterionRecorded).length, records.length),
+      label: '标准与预测',
+    },
+    {
+      detail: '是否使用预注册条件、执行依从性和量化指标开展可复查的小实验。',
+      id: 'experiment' as const,
+      interval: ratio(records.filter((record) => record.experimentId && record.metricValue !== undefined
+        && record.experimentAdhered !== undefined).length, records.length),
+      label: '行动实验',
+    },
+    {
+      detail: '是否留下可观察事实及其来源，而不是只保存事后解释。',
+      id: 'evidence' as const,
+      interval: ratio(records.filter((record) => record.resultEvent && record.evidenceSource).length, records.length),
+      label: '证据判断',
+    },
+    {
+      detail: withBinaryOutcome.length ? '比较事前概率分箱与真实发生频率，并用 Wilson 区间表达小样本不确定性；无法判定的结果不参与。' : '需要明确达到或未达到标准后才能计算。',
+      id: 'calibration' as const,
       label: '预测校准',
-      sampleCount: withOutcome.length,
-      value: averageCalibration / 100,
+      interval: calibration,
     },
     {
-      detail: '开始训练后是否留下可观察的真实结果',
-      id: 'result',
-      label: '结果记录',
-      sampleCount: records.length,
-      value: records.length ? withOutcome.length / records.length : 0,
-    },
-    {
-      detail: '记录结果后是否形成一个明确的小调整',
-      id: 'adjustment',
-      label: '行动转化',
-      sampleCount: withOutcome.length,
-      value: withOutcome.length ? adjusted.length / withOutcome.length : 0,
-    },
-    {
-      detail: '已经安排的调整是否得到后续验证',
-      id: 'verification',
-      label: '延迟验证',
-      sampleCount: adjusted.length,
-      value: adjusted.length ? verified.length / adjusted.length : 0,
+      detail: '已验证策略能否在新的时间、任务或场景再次产生明确效果。部分有效保持为独立类别。',
+      id: 'transfer' as const,
+      interval: ratio(verifiedTransfers.length, transferred.length),
+      label: '调整与迁移',
     },
   ]
-  return capabilities.map((capability) => ({
-    ...capability,
-    minimumSampleCount: 10,
-    reliable: capability.sampleCount >= 10,
-  }))
+  return definitions.map(({ interval, ...capability }) => {
+    const status = feedbackEvidenceStatus(interval)
+    return {
+      ...capability,
+      ...interval,
+      minimumSampleCount: status === 'supported' ? interval.sampleCount : Math.max(3, interval.sampleCount + 1),
+      reliable: status === 'supported',
+      status,
+    }
+  })
 }
 
 export function feedbackTrainingNextStage(record: FeedbackTrainingRecord) {
