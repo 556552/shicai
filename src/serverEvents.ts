@@ -1,5 +1,6 @@
 import { backendClientId, openServerEventStream } from './backend'
 import { subscribeBackendInvalidations } from './backendInvalidations'
+import { INVALIDATION_RESPONSE_BACKEND_COMMAND_NAMES } from './contracts/generatedCommands'
 
 export type ServerResourceChange = {
   name: string
@@ -38,7 +39,7 @@ type ChangeListener = {
   callback: (event: ServerInvalidation) => void
 }
 
-type InvalidationPayload = {
+export type InvalidationPayload = {
   type?: string
   eventId?: number
   occurredAt?: string
@@ -61,6 +62,7 @@ export const CHANGE_EVENTS_FALLBACK_POLL_MS = Number.isFinite(configuredFallback
   : 5 * 60_000
 
 const listeners = new Set<ChangeListener>()
+const invalidationResponseCommands = new Set<string>(INVALIDATION_RESPONSE_BACKEND_COMMAND_NAMES)
 const resourceVersions = new Map<string, number>()
 let enabled = false
 let streamGeneration = 0
@@ -163,7 +165,7 @@ function applySnapshot(payload: SnapshotPayload) {
   }
 }
 
-function applyInvalidation(payload: InvalidationPayload, includeSourceClient = false) {
+export function applyServerInvalidation(payload: InvalidationPayload, includeSourceClient = false) {
   const resources = normalizeResources(payload.resources)
   const changedResources = resources.filter((resource) => resource.version > (resourceVersions.get(resource.name) ?? 0))
   resources.forEach((resource) => resourceVersions.set(
@@ -172,7 +174,11 @@ function applyInvalidation(payload: InvalidationPayload, includeSourceClient = f
   ))
   const nextEventId = validVersion(payload.eventId)
   if (nextEventId !== null) lastEventId = Math.max(lastEventId, nextEventId)
-  if (!changedResources.length || (!includeSourceClient && payload.sourceClientId === backendClientId())) return
+  // 增量响应不再携带 AppData；允许自身 SSE 与 HTTP 响应中先到的一方触发刷新，另一方按版本去重。
+  const suppressSourceClient = !includeSourceClient
+    && payload.sourceClientId === backendClientId()
+    && !invalidationResponseCommands.has(`${payload.command ?? ''}`)
+  if (!changedResources.length || suppressSourceClient) return
   dispatch({
     command: `${payload.command ?? ''}`,
     eventId: nextEventId ?? lastEventId,
@@ -183,7 +189,7 @@ function applyInvalidation(payload: InvalidationPayload, includeSourceClient = f
 }
 
 // 中文注释：V2 写响应直接携带同一资源失效事件；即使 SSE 尚未连上，也会走完全相同的刷新链路。
-subscribeBackendInvalidations((payload) => applyInvalidation(payload, true))
+subscribeBackendInvalidations((payload) => applyServerInvalidation(payload, true))
 
 function handleParsedEvent(event: ParsedSseEvent) {
   if (event.id) {
@@ -199,7 +205,7 @@ function handleParsedEvent(event: ParsedSseEvent) {
   }
   if (!payload || typeof payload !== 'object') return
   if (event.event === 'snapshot') applySnapshot(payload)
-  else if (event.event === 'invalidate') applyInvalidation(payload)
+  else if (event.event === 'invalidate') applyServerInvalidation(payload)
 }
 
 export function createSseParser(onEvent: (event: ParsedSseEvent) => void) {

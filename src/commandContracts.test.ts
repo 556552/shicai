@@ -3,6 +3,7 @@ import {
   BACKEND_COMMAND_NAMES,
   BROWSER_COMMAND_NAMES,
   FRONTEND_COMMAND_NAMES,
+  INVALIDATION_RESPONSE_BACKEND_COMMAND_NAMES,
   RETRYABLE_BACKEND_COMMAND_NAMES,
   TAURI_COMMAND_NAMES,
   isBackendCommandName,
@@ -28,6 +29,13 @@ describe('command contracts', () => {
     expect(RETRYABLE_BACKEND_COMMAND_NAMES.every((command) => commandSet.has(command))).toBe(true)
     expect(isBackendCommandName('load_app_data')).toBe(true)
     expect(isBackendCommandName('missing_command')).toBe(false)
+  })
+
+  it('keeps target-switching mutations on full AppData responses', () => {
+    const invalidationCommands = new Set<string>(INVALIDATION_RESPONSE_BACKEND_COMMAND_NAMES)
+
+    expect(['copy_group', 'merge_groups', 'move_items_to_new_group'].filter((command) =>
+      invalidationCommands.has(command))).toEqual([])
   })
 
   it('keeps every frontend command covered by a shared payload schema', () => {

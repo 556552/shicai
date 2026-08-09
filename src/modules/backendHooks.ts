@@ -529,7 +529,7 @@ export function useMaterialBackend() {
     assignGroupsToCategory: (groupIds: number[], categoryId: number | null) =>
       callBackend<InvalidationMutationResult>('assign_groups_to_category', { groupIds, categoryId }),
     copyGroup: (id: number, name?: string) =>
-      callBackend<InvalidationMutationResult>('copy_group', { id, name }),
+      callBackend<MutationResult>('copy_group', { id, name }),
     deleteGroup: (id: number) =>
       callBackend<InvalidationMutationResult>('delete_group', { id }),
     archiveGroup: (id: number, archived = true) =>
@@ -549,9 +549,9 @@ export function useMaterialBackend() {
     moveItems: (ids: number[], targetGroupId: number, groupId: number | null) =>
       callBackend<InvalidationMutationResult>('move_items', { ids, targetGroupId, groupId }),
     mergeGroups: (sourceGroupIds: number[], targetGroupId: number, archiveSources = true) =>
-      callBackend<InvalidationMutationResult>('merge_groups', { sourceGroupIds, targetGroupId, archiveSources }),
+      callBackend<MutationResult>('merge_groups', { sourceGroupIds, targetGroupId, archiveSources }),
     moveItemsToNewGroup: (ids: number[], groupId: number | null, name: string) =>
-      callBackend<InvalidationMutationResult>('move_items_to_new_group', { ids, groupId, name }),
+      callBackend<MutationResult>('move_items_to_new_group', { ids, groupId, name }),
     renameGroup: (id: number, name: string) =>
       callBackend<InvalidationMutationResult>('rename_group', { id, name }),
     saveGroupDisplayConfig: (id: number, displayConfig: MaterialGroupDisplayConfig) =>

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { backendClientId } from './backend'
 import { publishBackendInvalidation } from './backendInvalidations'
-import { createSseParser, subscribeServerChanges, type ParsedSseEvent } from './serverEvents'
+import {
+  applyServerInvalidation,
+  createSseParser,
+  subscribeServerChanges,
+  type ParsedSseEvent,
+} from './serverEvents'
 
 describe('createSseParser', () => {
   it('parses chunked CRLF frames and multiline data', () => {
@@ -59,5 +65,23 @@ describe('HTTP mutation invalidations', () => {
     })
     unsubscribe()
     expect(patches).toEqual([{ quoteClick: { id: 7, clickCount: 4, lastClickedAt: '2026-08-09 12:00:00' } }])
+  })
+
+  it('dispatches an invalidation response once when its own SSE arrives before HTTP', () => {
+    const events: number[] = []
+    const payload = {
+      command: 'update_item',
+      eventId: 9101,
+      occurredAt: '2026-08-09T00:00:00.000Z',
+      sourceClientId: backendClientId(),
+      resources: [{ name: 'race-materials', version: 1 }],
+    }
+    const unsubscribe = subscribeServerChanges(['race-materials'], (event) => events.push(event.eventId))
+
+    applyServerInvalidation(payload)
+    publishBackendInvalidation(payload)
+    unsubscribe()
+
+    expect(events).toEqual([9101])
   })
 })

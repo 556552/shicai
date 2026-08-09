@@ -67,6 +67,14 @@ test('changeResourcesForCommand includes cross-resource data dependencies', () =
     changeResourcesForCommand('rename_tag', { groupId: 2 }).map((change) => change.name).sort(),
     ['analytics', 'materials', 'quotes', 'smart-views', 'tags'],
   )
+  assert.deepEqual(
+    changeResourcesForCommand('archive_group', { id: 2 }).map((change) => change.name).sort(),
+    ['analytics', 'materials', 'settings', 'smart-views'],
+  )
+  assert.deepEqual(
+    changeResourcesForCommand('delete_group', { id: 2 }).map((change) => change.name).sort(),
+    ['analytics', 'materials', 'settings', 'smart-views', 'tags'],
+  )
 })
 
 test('changeResourcesForCommand does not infer unrelated resources from command substrings', () => {

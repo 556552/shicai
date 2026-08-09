@@ -109,7 +109,10 @@ const RESOURCE_COMMANDS = new Map(Object.entries({
   ],
   releases: ['check_for_updates', 'prepare_release_update', 'save_release_policy'],
   'random-stats': ['clear_history', 'clear_random_stats', 'delete_history', 'save_generation_history'],
-  settings: ['apply_config_template', 'delete_preset', 'save_app_settings', 'save_preset', 'save_quote_spotlight_preference'],
+  settings: [
+    'apply_config_template', 'archive_group', 'delete_group', 'delete_preset', 'save_app_settings',
+    'save_preset', 'save_quote_spotlight_preference',
+  ],
   'smart-views': [
     'add_complex_items', 'add_items', 'add_items_with_fields', 'adjust_memory_weights', 'apply_auto_tag_rules',
     'advance_learning_session', 'archive_group', 'backfill_memory_plans', 'batch_delete_items',

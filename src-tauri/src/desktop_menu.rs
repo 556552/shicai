@@ -6,15 +6,8 @@ use tauri::{
 const FRONTEND_MENU_EVENT: &str = "shicai://menu";
 
 pub(crate) fn install(app: &mut tauri::App) -> tauri::Result<()> {
-    let settings =
-        MenuItem::with_id(app, "app-settings", "设置…", true, Some("CmdOrCtrl+,"))?;
-    let import = MenuItem::with_id(
-        app,
-        "app-import",
-        "导入…",
-        true,
-        Some("CmdOrCtrl+Shift+I"),
-    )?;
+    let settings = MenuItem::with_id(app, "app-settings", "设置…", true, Some("CmdOrCtrl+,"))?;
+    let import = MenuItem::with_id(app, "app-import", "导入…", true, Some("CmdOrCtrl+Shift+I"))?;
     let command_palette = MenuItem::with_id(
         app,
         "app-command-palette",

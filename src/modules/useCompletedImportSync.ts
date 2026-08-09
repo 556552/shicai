@@ -76,12 +76,23 @@ export function useCompletedImportSync({
       .map((session) => `${session.id}:${session.savedCount}:${session.completedAt ?? session.updatedAt}`)
       .filter((syncKey) => !synchronizedImports.current.has(syncKey))
     if (!pendingSyncKeys.length) return
+    let cancelled = false
+    const runPostImportRules = async () => {
+      if (!automationCenter.isEnabled('post_import_rules')) return
+      try {
+        await automationCenter.runNow('post_import_rules')
+      } catch (error) {
+        if (!cancelled) setNotice(`导入后规则执行失败：${errorMessage(error)}`)
+      }
+    }
     // 同一条 SSE 已触发资源级刷新时不再发起重复查询；无 SSE 的轮询回退仍立即补齐数据。
     if (Date.now() - recentResourceEventAt.current < IMPORT_RESOURCE_EVENT_GRACE_MS) {
       pendingSyncKeys.forEach((syncKey) => synchronizedImports.current.add(syncKey))
-      return
+      void runPostImportRules()
+      return () => {
+        cancelled = true
+      }
     }
-    let cancelled = false
     let retryTimer = 0
     const syncCompletedImports = async () => {
       const [response, refreshedSmartViews] = await Promise.all([
@@ -122,13 +133,7 @@ export function useCompletedImportSync({
       }
       if (refreshedSmartViews) setSmartViews(refreshedSmartViews)
       pendingSyncKeys.forEach((syncKey) => synchronizedImports.current.add(syncKey))
-      if (automationCenter.isEnabled('post_import_rules')) {
-        try {
-          await automationCenter.runNow('post_import_rules')
-        } catch (error) {
-          setNotice(`导入后规则执行失败：${errorMessage(error)}`)
-        }
-      }
+      await runPostImportRules()
     }
     void syncCompletedImports()
     return () => {

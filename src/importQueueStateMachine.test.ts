@@ -122,6 +122,11 @@ describe('import queue state machine', () => {
     expect(synchronizedIndex).toBeGreaterThan(successIndex)
     expect(completedImportSyncSource).toContain('recentResourceEventAt.current < IMPORT_RESOURCE_EVENT_GRACE_MS')
     expect(completedImportSyncSource).toContain('window.setTimeout(() => void syncCompletedImports(), IMPORT_SESSION_POLL_MS)')
+    const graceBranchIndex = completedImportSyncSource.indexOf('recentResourceEventAt.current < IMPORT_RESOURCE_EVENT_GRACE_MS')
+    const immediateRulesIndex = completedImportSyncSource.indexOf('void runPostImportRules()', graceBranchIndex)
+    const fallbackRulesIndex = completedImportSyncSource.indexOf('await runPostImportRules()', successIndex)
+    expect(immediateRulesIndex).toBeGreaterThan(graceBranchIndex)
+    expect(fallbackRulesIndex).toBeGreaterThan(synchronizedIndex)
   })
 
   it('binds queue heartbeats and commits to the current worker lease', () => {
