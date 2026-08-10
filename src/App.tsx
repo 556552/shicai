@@ -133,6 +133,7 @@ import {
   DEFAULT_TEMPLATE,
   DISPLAY_DIAGNOSTICS_KEY,
   type AutomationTaskConfig,
+  AuxiliaryWorkspaceSurface,
   type ConfigTemplate,
   type GlobalSearchResult,
   hydrateResultDraftMedia,
@@ -473,10 +474,6 @@ const MemoryWorkspace = lazy(async () => {
   const module = await preloadWorkspaceModule('memory') as typeof import('./modules/memoryWorkspace')
   return { default: module.MemoryWorkspace }
 })
-
-const BaziWorkspace = lazy(async () => ({
-  default: ((await preloadWorkspaceModule('bazi')) as typeof import('./modules/baziWorkspace')).BaziWorkspace,
-}))
 const ExamWorkspace = lazy(async () => ({ default: ((await preloadWorkspaceModule('exam')) as typeof import('./modules/examWorkspace')).ExamWorkspace }))
 const loadSystemSettingsDialog = () => import('./modules/systemSettingsDialog')
 const SystemSettingsDialog = lazy(async () => {
@@ -6636,7 +6633,7 @@ function App() {
     if (view === 'groups' || view === 'materials') {
       updateActiveWorkspaceModule('materials')
     }
-    if (view === 'generator' || view === 'history' || view === 'memory' || view === 'exam' || view === 'bazi') {
+    if (view === 'generator' || view === 'history' || view === 'memory' || view === 'exam' || view === 'knowledge' || view === 'bazi') {
       updateActiveWorkspaceModule(view)
     }
   }
@@ -7415,7 +7412,7 @@ function App() {
             </>
           ) : null}
 
-          {activeWorkspaceModule === 'bazi' ? <Suspense fallback={<WorkspaceModuleLoading module="bazi" />}><BaziWorkspace /></Suspense> : null}
+          {activeWorkspaceModule === 'bazi' ? <AuxiliaryWorkspaceSurface surface="bazi" /> : null}
 
           {activeWorkspaceModule === 'generator' ? (
             <section className="workspace-module-page generator-workspace-page">
@@ -7679,6 +7676,7 @@ function App() {
             </Suspense>
           ) : null}
           {activeWorkspaceModule === 'exam' ? <Suspense fallback={<WorkspaceModuleLoading module="exam" />}><ExamWorkspace /></Suspense> : null}
+          {activeWorkspaceModule === 'knowledge' ? <AuxiliaryWorkspaceSurface surface="knowledge" /> : null}
         </ContentPane>
 
         <InspectorPane
@@ -7910,6 +7908,8 @@ function App() {
               onRefresh={refreshData}
             />
           ) : null}
+
+          {activeWorkspaceModule === 'knowledge' ? <AuxiliaryWorkspaceSurface surface="knowledge-inspector" /> : null}
 
         </InspectorPane>
       </Workspace>

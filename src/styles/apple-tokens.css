@@ -62,6 +62,8 @@
   --semantic-module-exam: #5e5ce6;
   --semantic-module-exam-contrast: #4947c9;
   --semantic-module-exam-soft: rgba(94, 92, 230, 0.12);
+  --semantic-module-knowledge: var(--semantic-reading-accent);
+  --semantic-module-knowledge-soft: var(--semantic-selected-bg);
   --semantic-module-bazi: #9a4534;
   --semantic-module-bazi-soft: rgba(154, 69, 52, 0.12);
   --semantic-shadow-floating: 0 14px 42px rgba(0, 0, 0, 0.15);
@@ -288,6 +290,8 @@
     --semantic-module-exam: #a5a3ff;
     --semantic-module-exam-contrast: #c2c1ff;
     --semantic-module-exam-soft: rgba(165, 163, 255, 0.17);
+    --semantic-module-knowledge: var(--semantic-reading-accent);
+    --semantic-module-knowledge-soft: var(--semantic-selected-bg);
     --semantic-module-bazi: #f0a08e;
     --semantic-module-bazi-soft: rgba(240, 160, 142, 0.17);
     --semantic-shadow-floating: 0 16px 46px rgba(0, 0, 0, 0.3);
@@ -359,6 +363,8 @@
   --semantic-module-exam: #a5a3ff;
   --semantic-module-exam-contrast: #c2c1ff;
   --semantic-module-exam-soft: rgba(165, 163, 255, 0.17);
+  --semantic-module-knowledge: var(--semantic-reading-accent);
+  --semantic-module-knowledge-soft: var(--semantic-selected-bg);
   --semantic-module-bazi: #f0a08e;
   --semantic-module-bazi-soft: rgba(240, 160, 142, 0.17);
   --semantic-shadow-floating: 0 16px 46px rgba(0, 0, 0, 0.3);

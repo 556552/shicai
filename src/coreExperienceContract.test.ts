@@ -33,6 +33,7 @@ describe('core experience contract', () => {
       'history',
       'memory',
       'exam',
+      'knowledge',
       'bazi',
     ])
     expect(normalizeWorkspaceModuleOrder(['backgrounds', 'imports', 'generator'])).toEqual([
@@ -41,6 +42,7 @@ describe('core experience contract', () => {
       'history',
       'memory',
       'exam',
+      'knowledge',
       'bazi',
     ])
     // 中文注释：背景库入口留在素材库工具栏，但目的地改为设置「个性化」页签；导入任务降级为工具栏动词。

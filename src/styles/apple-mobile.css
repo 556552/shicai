@@ -613,6 +613,27 @@
     overflow: visible;
   }
 
+  .ambient-workbench.mobile-view-knowledge .workspace {
+    grid-template-areas:
+      "content"
+      "inspector";
+    grid-template-rows: max-content max-content;
+    align-content: start;
+  }
+
+  .ambient-workbench.mobile-view-knowledge .material-panel,
+  .ambient-workbench.mobile-view-knowledge .side-panel {
+    display: flex;
+    min-height: 0;
+  }
+
+  .ambient-workbench.mobile-view-knowledge .content-pane,
+  .ambient-workbench.mobile-view-knowledge .knowledge-workspace-page {
+    height: auto;
+    min-height: max-content;
+    overflow: visible;
+  }
+
   .generator-workspace-page .result-ambient-panel {
     flex: 0 0 auto;
     height: calc(100vh - 248px);

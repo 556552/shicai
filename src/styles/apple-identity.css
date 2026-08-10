@@ -29,6 +29,12 @@
   --workspace-accent-soft: var(--semantic-module-exam-soft);
 }
 
+.workspace-module-knowledge,
+.workspace-page-header-knowledge {
+  --workspace-accent: var(--semantic-module-knowledge);
+  --workspace-accent-soft: var(--semantic-module-knowledge-soft);
+}
+
 .workspace-identity-icon {
   --identity-color: var(--apple-text-secondary);
   --identity-soft: var(--apple-control);
@@ -65,6 +71,11 @@
 .workspace-identity-exam {
   --identity-color: var(--semantic-module-exam);
   --identity-soft: var(--semantic-module-exam-soft);
+}
+
+.workspace-identity-knowledge {
+  --identity-color: var(--semantic-module-knowledge);
+  --identity-soft: var(--semantic-module-knowledge-soft);
 }
 
 .workspace-identity-compact {
@@ -123,6 +134,11 @@
 .module-nav-exam {
   --workspace-nav-color: var(--semantic-module-exam);
   --workspace-nav-soft: var(--semantic-module-exam-soft);
+}
+
+.module-nav-knowledge {
+  --workspace-nav-color: var(--semantic-module-knowledge);
+  --workspace-nav-soft: var(--semantic-module-knowledge-soft);
 }
 
 .module-nav-bazi {

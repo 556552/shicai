@@ -1,6 +1,6 @@
-import { BookOpenText, Brain, CalendarRange, History, Layers, Shuffle, type LucideIcon } from 'lucide-react'
+import { BookOpenCheck, BookOpenText, Brain, CalendarRange, History, Layers, Shuffle, type LucideIcon } from 'lucide-react'
 
-export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'exam' | 'bazi'
+export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'exam' | 'knowledge' | 'bazi'
 export type WorkspacePermission = `workspace.${WorkspaceModule}.view`
 
 export type WorkspaceModuleMetrics = Partial<Record<
@@ -106,6 +106,21 @@ const registrations = [
     describe: () => '技巧百科与论文证据',
     load: () => import('./examWorkspace'),
   },
+  {
+    id: 'knowledge',
+    label: 'AI 知识库',
+    commandTitle: '打开 AI 知识库',
+    section: '知识',
+    keywords: ['AI', 'RAG', 'LLM', 'agent', 'function calling', '机器学习', '知识库'],
+    permission: 'workspace.knowledge.view',
+    primary: true,
+    mobile: true,
+    mobilePlacement: 'more',
+    sidebarPlacement: 'more',
+    icon: BookOpenCheck,
+    describe: () => '100 个核心主题',
+    load: () => import('./knowledgeWorkspace'),
+  },
   // 中文注释：导入任务已按 IA 减法降级为素材库工具栏动词（进度 pill + Sheet 面板）——导入不是目的地。
   // 中文注释：核心叙事（生成 → 素材库 → 历史）优先，工具类模块排在其后，避免小众入口打断主线。
   {
@@ -147,7 +162,7 @@ export function registeredWorkspaceModules(options: { mobile?: boolean; primary?
     .map((registration) => registration.id)
 }
 
-/** Keeps the five-item tab bar and its overflow destinations driven by the module registry. */
+/** Keeps the tab bar and its overflow destinations driven by the module registry. */
 export function registeredMobileWorkspaceModules(placement: 'primary' | 'more') {
   return WORKSPACE_MODULE_REGISTRY
     .filter((registration) => registration.mobile && registration.mobilePlacement === placement)

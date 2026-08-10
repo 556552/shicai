@@ -1001,7 +1001,7 @@ export type ImportResult = {
 }
 
 export type RightTab = 'generator' | 'mysql' | 'history' | 'memory'
-export type MobileView = 'groups' | 'materials' | 'exam' | 'bazi' | RightTab
+export type MobileView = 'groups' | 'materials' | 'exam' | 'knowledge' | 'bazi' | RightTab
 export type AccessState = 'checking' | 'locked' | 'unlocked'
 
 export type ConfirmAction = {
