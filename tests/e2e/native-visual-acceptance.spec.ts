@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
+import { registeredMobileWorkspaceModules } from '../../src/modules/workspaceRegistry'
 
 const createdAt = '2026-06-27 09:00:00'
+const mobileNavigationItemCount = registeredMobileWorkspaceModules('primary').length + 1
+const mobileMoreItemCount = registeredMobileWorkspaceModules('more').length
 
 type WorkspaceModuleId = 'generator' | 'history' | 'materials' | 'memory'
 
@@ -214,6 +217,11 @@ async function mockApp(page: Page, data = appData()) {
     if (command === 'access_status') return respond({ required: false, authenticated: true })
     if (command === 'load_app_data' || command === 'save_app_settings') return respond(data)
     if (command === 'load_material_page') return respond(paged(data.items))
+    if (command === 'get_material_detail') {
+      const payload = route.request().postDataJSON() as { id?: number }
+      const item = data.items.find((entry) => entry.id === payload.id) ?? data.items[0]
+      return respond({ item, assets: [] })
+    }
     if (command === 'load_history_page') return respond(paged(data.history))
     if (command === 'load_config_templates') return respond([])
     if (command === 'load_learning_overview') {
@@ -1259,8 +1267,13 @@ test.describe('native visual acceptance', () => {
 
     const mobileNav = page.locator('.mobile-nav')
     await expect(mobileNav).toBeVisible()
-    // 中文注释：学习常驻主导航后，Tab 栏保留生成/素材/学习/更多四个入口。
-    await expect(mobileNav.getByRole('button')).toHaveCount(4)
+    // 中文注释：主导航由模块注册表驱动，并保留一个「更多」入口；Apple Tab Bar 最多承载五项。
+    expect(mobileNavigationItemCount).toBeLessThanOrEqual(5)
+    await expect(mobileNav.getByRole('button')).toHaveCount(mobileNavigationItemCount)
+    await mobileNav.getByRole('button', { name: '应试' }).click()
+    await expect(page.getByTestId('exam-workspace')).toBeVisible()
+    await mobileNav.getByRole('button', { name: '素材' }).click()
+    await expect(page.locator('.material-library-page')).toBeVisible()
     await expect(mobileNav.getByRole('button', { name: '更多' })).toBeVisible()
     expect(await mobileNav.evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(1)
 
@@ -1282,8 +1295,8 @@ test.describe('native visual acceptance', () => {
       return issues
     })
     expect(moreSheetIssues).toEqual([])
-    // 中文注释：「更多」承载历史与历法——导入任务与背景库分别住进素材库工具栏和设置个性化。
-    await expect(moreSheet.locator('[data-mobile-more-module]')).toHaveCount(2)
+    // 中文注释：「更多」内容同样由模块注册表驱动，避免新增工作区后视觉契约继续写死旧数量。
+    await expect(moreSheet.locator('[data-mobile-more-module]')).toHaveCount(mobileMoreItemCount)
     await page.keyboard.press('Escape')
     await expect(moreSheet).toBeHidden()
     await expect(moreTrigger).toBeFocused()
@@ -1381,7 +1394,7 @@ test.describe('native visual acceptance', () => {
 
     const nav = page.locator('.mobile-nav')
     await expect(nav).toBeVisible()
-    await expect(nav.getByRole('button')).toHaveCount(4)
+    await expect(nav.getByRole('button')).toHaveCount(mobileNavigationItemCount)
     const report = await page.evaluate(() => {
       const buttons = [...document.querySelectorAll<HTMLElement>('.mobile-nav button')]
       return {
@@ -1397,6 +1410,42 @@ test.describe('native visual acceptance', () => {
     expect(report.undersizedTargets).toBe(0)
     await nav.getByRole('button', { name: '更多' }).click()
     await expect(page.getByRole('dialog', { name: '更多工作区' })).toBeVisible()
+  })
+
+  test('mobile workflow launcher keeps sheet geometry and touch targets', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openApp(page)
+    await page.addStyleTag({ content: ':root { --apple-safe-area-top: 59px; --apple-safe-area-bottom: 34px; }' })
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('random-token-studio:open-workflow-launcher')))
+
+    const dialog = page.getByRole('dialog', { name: '开始工作流' })
+    await expect(dialog).toBeVisible()
+    const sheetReport = await dialog.evaluate((root) => {
+      const close = root.querySelector<HTMLElement>('button[aria-label="关闭"]')
+      const rootRect = root.getBoundingClientRect()
+      const closeRect = close?.getBoundingClientRect()
+      return {
+        bottomOffset: window.innerHeight - rootRect.bottom,
+        closeHeight: closeRect?.height ?? 0,
+        closeWidth: closeRect?.width ?? 0,
+        headerDirection: getComputedStyle(root.querySelector('.native-dialog-header') as HTMLElement).flexDirection,
+        radius: getComputedStyle(root).borderTopLeftRadius,
+        top: rootRect.top,
+      }
+    })
+    expect(sheetReport.bottomOffset).toBeLessThanOrEqual(1)
+    expect(sheetReport.closeHeight).toBeGreaterThanOrEqual(43.5)
+    expect(sheetReport.closeWidth).toBeGreaterThanOrEqual(43.5)
+    expect(sheetReport.headerDirection).toBe('row')
+    expect(sheetReport.radius).toBe('18px')
+    expect(sheetReport.top).toBeGreaterThanOrEqual(58)
+
+    await dialog.getByRole('button', { name: /抽签/ }).click()
+    const advanced = dialog.locator('.workflow-advanced-preview summary')
+    await expect(advanced).toBeVisible()
+    expect(await advanced.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1)
   })
 
   test('400 percent equivalent reflow keeps the core task inside 320 CSS pixels', async ({ page }) => {

@@ -21,6 +21,7 @@ import {
   NativeProgressBar,
   NativeSegmentedControl,
 } from '../ui/native'
+import '../styles/apple-knowledge.css'
 import {
   AI_KNOWLEDGE_PACK,
   KNOWLEDGE_FOUNDATION_PATH,

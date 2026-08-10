@@ -287,6 +287,11 @@
       "retryable": false
     },
     {
+      "name": "dismiss_workflow_launcher",
+      "public": false,
+      "retryable": false
+    },
+    {
       "name": "enqueue_import_session",
       "public": false,
       "retryable": true
@@ -378,6 +383,11 @@
     },
     {
       "name": "initialize_database",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "install_workflow",
       "public": false,
       "retryable": false
     },
@@ -593,6 +603,11 @@
     },
     {
       "name": "load_webhook_deliveries",
+      "public": false,
+      "retryable": true
+    },
+    {
+      "name": "load_workflow_launcher_state",
       "public": false,
       "retryable": true
     },
@@ -933,6 +948,11 @@
     },
     {
       "name": "undo_operation",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "undo_workflow_install",
       "public": false,
       "retryable": false
     },

@@ -40,6 +40,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/baziWorkspace.tsx', new Set(["../styles/apple-bazi.css"])],
   ['src/modules/examWorkspace.tsx', new Set(["../styles/apple-exam.css"])],
   ['src/modules/generatorInspector.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-generator-source.css"])],
+  ['src/modules/knowledgeWorkspace.tsx', new Set(["../styles/apple-knowledge.css"])],
   ['src/modules/learningWorkspace.tsx', new Set(["../styles/apple-learning-source.css", "../styles/apple-learning-workspace.css"])],
   ['src/modules/materialLibraryWorkspace.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-material-category-tree.css"])],
   ['src/modules/readingWorkspace.tsx', new Set(["../styles/apple-reading-workspace.css"])],
@@ -262,10 +263,15 @@ if (rawAppleStyleColors > STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokensAndEffect
 
 function scanStylesheetWiring() {
   // Enforce the documented contract by construction: every apple-*.css is EITHER aggregated by
-  // apple-system.css OR a whitelisted lazy split — never both (double load), never orphaned.
+  // apple-system.css OR imported by an approved lazy module — never both (double load), never orphaned.
   const lazySplitStylesheets = new Set()
-  for (const importSet of ALLOWED_CSS_IMPORTS.values()) {
+  for (const [file, importSet] of ALLOWED_CSS_IMPORTS) {
+    const source = readFileSync(join(ROOT, file), 'utf8')
+    const importedStylesheets = new Set(
+      [...source.matchAll(/import\s+['"]([^'"]+\.css)['"]/g)].map((match) => match[1]),
+    )
     for (const importPath of importSet) {
+      if (!importedStylesheets.has(importPath)) continue
       const base = importPath.split('/').pop() ?? ''
       if (/^apple-[a-z0-9-]+\.css$/.test(base) && base !== 'apple-system.css') {
         lazySplitStylesheets.add(base)

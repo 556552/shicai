@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { BufferedSearchField, NativeButton, NativeEmptyState, NativeSegmentedControl, NativeSelectField } from '../ui/native'
+import '../styles/apple-exam.css'
 import {
   EXAM_CATEGORIES,
   EXAM_EVIDENCE_LABELS,

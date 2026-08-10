@@ -624,6 +624,42 @@
       "evidence": [
         { "file": "src/modules/backendHooks.ts", "contains": "'sync_memory_cards'" }
       ]
+    },
+    {
+      "command": "dismiss_workflow_launcher",
+      "classification": "desktop-runtime",
+      "reason": "场景工作流启动器是 Web/Desktop 的首次使用编排界面；Apple 原生端直接提供素材库和素材操作，不保存该启动器的关闭偏好。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'dismiss_workflow_launcher'" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "public func createGroup(" }
+      ]
+    },
+    {
+      "command": "install_workflow",
+      "classification": "desktop-runtime",
+      "reason": "工作流安装命令为 Web/Desktop 一次性编排场景素材库、种子内容和建议配置；Apple 原生端使用原生素材库创建与素材添加操作完成相同基础任务。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'install_workflow'" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "public func addMaterials(" }
+      ]
+    },
+    {
+      "command": "load_workflow_launcher_state",
+      "classification": "desktop-runtime",
+      "reason": "该状态只服务于 Web/Desktop 启动器的首次提示和最近工作流界面；Apple 原生端直接加载素材库数据，不呈现这套启动器状态。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_workflow_launcher_state'" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "client.call(.load_app_data" }
+      ]
+    },
+    {
+      "command": "undo_workflow_install",
+      "classification": "desktop-runtime",
+      "reason": "工作流撤销与 Web/Desktop 启动器的一次性安装记录配对；Apple 原生端未暴露该安装入口，并使用原生素材库删除操作处理用户创建的素材库。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'undo_workflow_install'" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "public func deleteGroup(" }
+      ]
     }
   ]
 }

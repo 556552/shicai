@@ -84,7 +84,7 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
     installRequestId.current = ''
   }, [])
 
-  const show = useCallback((sceneId = '', automatic = false) => {
+  const show = useCallback((sceneId = '', automatic = false, refreshState = true) => {
     const definition = sceneId ? workflowDefinition(sceneId) : null
     if (definition) choose(definition)
     else {
@@ -95,7 +95,7 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
     setAutoPrompt(automatic)
     setOpen(true)
     trackProductEvent('workflow_launcher_opened', { featureKey: automatic ? 'first-run' : 'manual' })
-    void refresh().catch(() => undefined)
+    if (refreshState) void refresh().catch(() => undefined)
   }, [choose, refresh])
 
   useEffect(() => {
@@ -106,7 +106,7 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
         autoPromptChecked.current = true
         if (state.mode === 'first-run'
           && state.onboardingVersion < ONBOARDING_VERSION
-          && state.eligibleForFirstRun) show('', true)
+          && state.eligibleForFirstRun) show('', true, false)
       }).catch(() => undefined)
     }, 450)
     return () => {

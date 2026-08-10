@@ -58,6 +58,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case delete_reading_annotation
     case delete_smart_view
     case delete_tag
+    case dismiss_workflow_launcher
     case enqueue_import_session
     case export_diagnostic_bundle
     case export_feedback_archive
@@ -77,6 +78,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case import_feedback_archive
     case import_text_file
     case initialize_database
+    case install_workflow
     case issue_api_token
     case issue_feedback_watch_token
     case list_auto_tag_rules
@@ -120,6 +122,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_tag_center
     case load_tag_suggestions
     case load_webhook_deliveries
+    case load_workflow_launcher_state
     case local_service_status
     case merge_groups
     case merge_tags
@@ -188,6 +191,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case toggle_history_favorite
     case undo_last_memory_review
     case undo_operation
+    case undo_workflow_install
     case unregister_web_push_subscription
     case update_automation_task
     case update_background_asset
@@ -262,6 +266,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_tag_center,
         .load_tag_suggestions,
         .load_webhook_deliveries,
+        .load_workflow_launcher_state,
         .pick_background_asset,
         .preview_managed_backup,
         .preview_smart_view,
