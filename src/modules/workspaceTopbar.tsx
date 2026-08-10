@@ -138,18 +138,20 @@ export function WorkspaceTopbar({
         <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title="命令面板" aria-label="命令面板" onClick={onOpenCommandPalette}>
           <CommandIcon size={18} />
         </NativeButton>
-        <NativeButton
-          className="native-icon-action"
-          data-topbar-primary-action
-          ref={inspectorTriggerRef}
-          title="打开或关闭检查器（⌘⌥I）"
-          aria-label={inspectorVisible ? '关闭检查器' : '打开检查器'}
-          aria-expanded={inspectorVisible}
-          aria-controls="workspace-inspector"
-          onClick={onToggleInspector}
-        >
-          <PanelRight size={18} />
-        </NativeButton>
+        {module !== 'exam' ? (
+          <NativeButton
+            className="native-icon-action"
+            data-topbar-primary-action
+            ref={inspectorTriggerRef}
+            title="打开或关闭检查器（⌘⌥I）"
+            aria-label={inspectorVisible ? '关闭检查器' : '打开检查器'}
+            aria-expanded={inspectorVisible}
+            aria-controls="workspace-inspector"
+            onClick={onToggleInspector}
+          >
+            <PanelRight size={18} />
+          </NativeButton>
+        ) : null}
         <span
           className="topbar-more-anchor"
           ref={moreAnchorRef}

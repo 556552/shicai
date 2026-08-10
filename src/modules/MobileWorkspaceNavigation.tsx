@@ -16,8 +16,8 @@ import '../styles/apple-mobile.css'
 const MOBILE_SHEET_ROOT_SELECTORS = ['.native-sheet-overlay']
 
 // 中文注释：移动端无 hover，onPointerEnter 与点击同一时刻触发等于无预取，首点工作区仍要现场下载 chunk。
-// 这里按审计结论在挂载后空闲预取高频模块 generator/materials/history；明确排除 bazi（约 1.1MB 低频大包），避免浪费流量。
-const MOBILE_IDLE_PREFETCH_MODULES: readonly WorkspaceModule[] = ['generator', 'materials', 'history']
+// 这里按审计结论在挂载后空闲预取高频模块 generator/materials/history/exam；明确排除 bazi（约 1.1MB 低频大包），避免浪费流量。
+const MOBILE_IDLE_PREFETCH_MODULES: readonly WorkspaceModule[] = ['generator', 'materials', 'history', 'exam']
 
 function mobileMoreTrigger() {
   return document.querySelector<HTMLElement>('[data-mobile-tab-value="more"]')

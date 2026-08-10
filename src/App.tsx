@@ -477,7 +477,7 @@ const MemoryWorkspace = lazy(async () => {
 const BaziWorkspace = lazy(async () => ({
   default: ((await preloadWorkspaceModule('bazi')) as typeof import('./modules/baziWorkspace')).BaziWorkspace,
 }))
-
+const ExamWorkspace = lazy(async () => ({ default: ((await preloadWorkspaceModule('exam')) as typeof import('./modules/examWorkspace')).ExamWorkspace }))
 const loadSystemSettingsDialog = () => import('./modules/systemSettingsDialog')
 const SystemSettingsDialog = lazy(async () => {
   const module = await loadSystemSettingsDialog()
@@ -6636,7 +6636,7 @@ function App() {
     if (view === 'groups' || view === 'materials') {
       updateActiveWorkspaceModule('materials')
     }
-    if (view === 'generator' || view === 'history' || view === 'memory' || view === 'bazi') {
+    if (view === 'generator' || view === 'history' || view === 'memory' || view === 'exam' || view === 'bazi') {
       updateActiveWorkspaceModule(view)
     }
   }
@@ -7678,7 +7678,7 @@ function App() {
               />
             </Suspense>
           ) : null}
-
+          {activeWorkspaceModule === 'exam' ? <Suspense fallback={<WorkspaceModuleLoading module="exam" />}><ExamWorkspace /></Suspense> : null}
         </ContentPane>
 
         <InspectorPane

@@ -59,6 +59,9 @@
   --semantic-module-history-soft: rgba(169, 79, 0, 0.12);
   --semantic-module-memory: #24783d;
   --semantic-module-memory-soft: rgba(36, 120, 61, 0.12);
+  --semantic-module-exam: #5e5ce6;
+  --semantic-module-exam-contrast: #4947c9;
+  --semantic-module-exam-soft: rgba(94, 92, 230, 0.12);
   --semantic-module-bazi: #9a4534;
   --semantic-module-bazi-soft: rgba(154, 69, 52, 0.12);
   --semantic-shadow-floating: 0 14px 42px rgba(0, 0, 0, 0.15);
@@ -282,6 +285,9 @@
     --semantic-module-history-soft: rgba(255, 182, 110, 0.17);
     --semantic-module-memory: #82d89a;
     --semantic-module-memory-soft: rgba(130, 216, 154, 0.16);
+    --semantic-module-exam: #a5a3ff;
+    --semantic-module-exam-contrast: #c2c1ff;
+    --semantic-module-exam-soft: rgba(165, 163, 255, 0.17);
     --semantic-module-bazi: #f0a08e;
     --semantic-module-bazi-soft: rgba(240, 160, 142, 0.17);
     --semantic-shadow-floating: 0 16px 46px rgba(0, 0, 0, 0.3);
@@ -350,6 +356,9 @@
   --semantic-module-history-soft: rgba(255, 182, 110, 0.17);
   --semantic-module-memory: #82d89a;
   --semantic-module-memory-soft: rgba(130, 216, 154, 0.16);
+  --semantic-module-exam: #a5a3ff;
+  --semantic-module-exam-contrast: #c2c1ff;
+  --semantic-module-exam-soft: rgba(165, 163, 255, 0.17);
   --semantic-module-bazi: #f0a08e;
   --semantic-module-bazi-soft: rgba(240, 160, 142, 0.17);
   --semantic-shadow-floating: 0 16px 46px rgba(0, 0, 0, 0.3);

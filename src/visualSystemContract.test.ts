@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import appSource from './App.tsx?raw'
+import examWorkspaceSource from './modules/examWorkspace.tsx?raw'
 import generatorSource from './modules/generatorInspector.tsx?raw'
 import historySource from './modules/historyPanel.tsx?raw'
 import identitySource from './modules/workspaceIdentity.tsx?raw'
@@ -57,6 +58,7 @@ describe('visual system contract', () => {
       'semantic-module-materials',
       'semantic-module-history',
       'semantic-module-memory',
+      'semantic-module-exam',
     ]) {
       expect(tokenStyles).toContain(`--${token}:`)
     }
@@ -80,7 +82,7 @@ describe('visual system contract', () => {
     expect(contrastRatio(hexToken(darkBlock, 'semantic-focus-ring'), hexToken(darkBlock, 'semantic-canvas'))).toBeGreaterThanOrEqual(3)
   })
 
-  it('uses one icon geometry and one page hierarchy across the four core pages', () => {
+  it('uses one icon geometry and one page hierarchy across the core pages', () => {
     expect(identitySource).toContain('WORKSPACE_ICON_SIZES')
     expect(identitySource).toContain('strokeWidth={1.9}')
     expect(workspaceSource).toContain('<WorkspaceIcon module={module} size={size} />')
@@ -96,10 +98,12 @@ describe('visual system contract', () => {
     expect(materialWorkspaceSource).toContain('module="materials"')
     expect(historySource).toContain('module="history"')
     expect(memoryWorkspaceSource).toContain('module="memory"')
+    expect(examWorkspaceSource).toContain('module="exam"')
     expect(generatorSource.match(/<WorkspacePageOverview/g)).toHaveLength(1)
     expect(materialWorkspaceSource).toContain('<WorkspacePageOverview')
     expect(historySource).toContain('<WorkspacePageOverview')
     expect(memoryWorkspaceSource).toContain('<WorkspacePageOverview')
+    expect(examWorkspaceSource).toContain('<WorkspacePageOverview')
   })
 
   it('keeps diagnostics in inspectors instead of page-level metric strips', () => {

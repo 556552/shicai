@@ -1,6 +1,6 @@
-import { Brain, CalendarRange, History, Layers, Shuffle, type LucideIcon } from 'lucide-react'
+import { BookOpenText, Brain, CalendarRange, History, Layers, Shuffle, type LucideIcon } from 'lucide-react'
 
-export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'bazi'
+export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'exam' | 'bazi'
 export type WorkspacePermission = `workspace.${WorkspaceModule}.view`
 
 export type WorkspaceModuleMetrics = Partial<Record<
@@ -90,6 +90,21 @@ const registrations = [
     icon: Brain,
     describe: (metrics) => metricDescription(metrics.memory, ' 项待学习'),
     load: () => import('./memoryWorkspace'),
+  },
+  {
+    id: 'exam',
+    label: '应试',
+    commandTitle: '打开应试百科',
+    section: '工作区',
+    keywords: ['exam', 'test', 'paper', '应试', '考试', '技巧', '论文', '百科'],
+    permission: 'workspace.exam.view',
+    primary: true,
+    mobile: true,
+    mobilePlacement: 'primary',
+    sidebarPlacement: 'primary',
+    icon: BookOpenText,
+    describe: () => '技巧百科与论文证据',
+    load: () => import('./examWorkspace'),
   },
   // 中文注释：导入任务已按 IA 减法降级为素材库工具栏动词（进度 pill + Sheet 面板）——导入不是目的地。
   // 中文注释：核心叙事（生成 → 素材库 → 历史）优先，工具类模块排在其后，避免小众入口打断主线。
