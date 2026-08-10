@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import type { ExtendedOutputFormat } from '../random'
 import type { RandomExcludeScope, RandomFairnessMode, RandomWeightMode } from '../randomEngine'
 import type { MaterialGroupDisplayConfig } from '../displayEngine'
@@ -29,6 +29,8 @@ import {
   normalizeSceneTemplatePackage,
   type BuiltInSceneTemplatePackage,
 } from './sceneTemplatePackages'
+import { ACTIVATE_WORKFLOW_EVENT } from './workflowEvents'
+import type { WorkflowActivationDetail } from './workflowTypes'
 
 type ConfigTemplateBackend = {
   applyConfigTemplate: (id: number, targetGroupId: number | null, groupId: number | null) => Promise<MutationResult>
@@ -62,7 +64,7 @@ type RandomTemplateContext = {
   setAllowRepeat: (value: boolean) => void
   setExcludePreviousResult: (value: boolean) => void
   setGenerationCount: (value: number) => void
-  setGenerationSource: (mixed: boolean, groupIds: number[], targetGroupId?: number) => void
+  setGenerationSource: (mixed: boolean, groupIds: number[], targetGroupId?: number, persist?: boolean) => void
   setGroupQuotas: (value: Record<number, number>) => void
   setGroupRatios: (value: Record<number, number>) => void
   setIncludeIndex: (value: boolean) => void
@@ -98,6 +100,7 @@ type UseConfigTemplateCenterParams = {
   backend: ConfigTemplateBackend
   currentRandomConfig: () => Record<string, unknown>
   groups: MaterialGroup[]
+  loadGroupData: (groupId: number) => Promise<boolean>
   openDocumentImport: () => void
   random: RandomTemplateContext
   runAction: (action: () => Promise<void>) => Promise<boolean>
@@ -108,7 +111,7 @@ type UseConfigTemplateCenterParams = {
   setMobileView: (view: MobileView) => void
   setNotice: (message: string) => void
   statusOk: boolean
-  updateActiveWorkspaceModule: (module: 'generator' | 'memory') => void
+  updateActiveWorkspaceModule: (module: 'generator' | 'materials' | 'memory') => void
   applyData: (data: AppData | null | undefined) => void
 }
 
@@ -158,6 +161,7 @@ export function useConfigTemplateCenter({
   backend,
   currentRandomConfig,
   groups,
+  loadGroupData,
   openDocumentImport,
   random,
   runAction,
@@ -202,7 +206,7 @@ export function useConfigTemplateCenter({
     })
   }, [active, refresh, statusOk])
 
-  function applyRandomConfig(config: Record<string, unknown>, additionalGroupId?: number) {
+  function applyRandomConfig(config: Record<string, unknown>, additionalGroupId?: number, persistSource = true) {
     const knownGroupIds = new Set(groups.map((group) => group.id))
     if (additionalGroupId) knownGroupIds.add(additionalGroupId)
     const nextOutputFormat = templateString(config.outputFormat, random.outputFormat) as ExtendedOutputFormat
@@ -245,8 +249,36 @@ export function useConfigTemplateCenter({
     random.setSelectedMixedGroupIds(new Set(
       selectedGroupIds,
     ))
-    random.setGenerationSource(mixed, selectedGroupIds, additionalGroupId)
+    random.setGenerationSource(mixed, selectedGroupIds, additionalGroupId, persistSource)
   }
+
+  const activateWorkflowInstance = useEffectEvent(async (detail: WorkflowActivationDetail) => {
+    const instance = detail?.instance
+    if (!instance?.groupId) return
+    // 工作流安装会新建素材库；先完成主数据交接，再切换视图，避免短暂引用尚未载入的 ID。
+    if (!(await loadGroupData(instance.groupId))) {
+      setNotice(`工作流“${instance.name}”已创建，但素材库暂时无法载入`)
+      return
+    }
+    const randomConfig = templateRecord(instance.config.random)
+    // 安装事务已经持久化设置；这里只切换本地视图，避免用安装前状态覆盖场景默认值。
+    if (Object.keys(randomConfig).length) applyRandomConfig(randomConfig, instance.groupId, false)
+    const importConfig = templateRecord(instance.config.import)
+    if (Object.keys(importConfig).length) upsertDocumentImportPreset(`${instance.name} · 导入`, importConfig)
+    const workspace = detail.action === 'memory' ? 'memory' : detail.action === 'generator' ? 'generator' : 'materials'
+    updateActiveWorkspaceModule(workspace)
+    setMobileView(workspace)
+    setNotice(`已打开工作流“${instance.name}”`)
+    if (detail.action === 'import') window.setTimeout(openDocumentImport)
+  })
+
+  useEffect(() => {
+    const activate = (event: Event) => void activateWorkflowInstance(
+      (event as CustomEvent<WorkflowActivationDetail>).detail,
+    )
+    window.addEventListener(ACTIVATE_WORKFLOW_EVENT, activate)
+    return () => window.removeEventListener(ACTIVATE_WORKFLOW_EVENT, activate)
+  }, [])
 
   async function saveCurrent(templateType: ConfigTemplateType, name: string) {
     return runAction(async () => {
@@ -423,6 +455,7 @@ export function useConfigTemplateCenter({
 
   return {
     activeType,
+    applyRandomConfig,
     apply,
     copy,
     remove,

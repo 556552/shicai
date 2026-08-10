@@ -34,6 +34,7 @@ const FULL_INVALIDATION_RESOURCES = [
   'settings',
   'smart-views',
   'tags',
+  'workflows',
 ]
 
 // 中文注释：命令必须精确登记，禁止用子串推断资源。比如 stage 中包含 tag、import item
@@ -81,9 +82,9 @@ const RESOURCE_COMMANDS = new Map(Object.entries({
     'create_material_from_reading_annotation', 'delete_group', 'delete_item', 'delete_material_category',
     'delete_tag', 'merge_groups', 'merge_tags', 'move_items', 'move_items_to_new_group',
     'move_material_category', 'rename_group', 'rename_material_category', 'rename_tag',
-    'restore_material_version', 'rollback_import_session', 'save_group_display_config',
+    'restore_material_version', 'rollback_import_session', 'save_group_display_config', 'install_workflow',
     'save_group_field_schema', 'update_complex_item', 'update_item', 'update_item_custom_fields',
-    'update_item_meta', 'update_tag_meta',
+    'update_item_meta', 'update_tag_meta', 'undo_workflow_install',
   ],
   memory: [
     'adjust_memory_weights', 'backfill_memory_plans', 'batch_handle_memory_leeches',
@@ -94,7 +95,8 @@ const RESOURCE_COMMANDS = new Map(Object.entries({
   ],
   notifications: ['register_web_push_subscription', 'unregister_web_push_subscription'],
   operations: [
-    'restore_material_version', 'run_media_consistency_check', 'snapshot_code_repository',
+    'install_workflow', 'restore_material_version', 'run_media_consistency_check', 'snapshot_code_repository',
+    'undo_workflow_install',
   ],
   quotes: [
     'add_quotes', 'apply_auto_tag_rules', 'create_quote_group', 'delete_quote', 'delete_quote_group',
@@ -111,7 +113,8 @@ const RESOURCE_COMMANDS = new Map(Object.entries({
   'random-stats': ['clear_history', 'clear_random_stats', 'delete_history', 'save_generation_history'],
   settings: [
     'apply_config_template', 'archive_group', 'delete_group', 'delete_preset', 'save_app_settings',
-    'save_preset', 'save_quote_spotlight_preference',
+    'save_preset', 'save_quote_spotlight_preference', 'dismiss_workflow_launcher', 'install_workflow',
+    'undo_workflow_install',
   ],
   'smart-views': [
     'add_complex_items', 'add_items', 'add_items_with_fields', 'adjust_memory_weights', 'apply_auto_tag_rules',
@@ -135,7 +138,9 @@ const RESOURCE_COMMANDS = new Map(Object.entries({
     'move_items_to_new_group', 'rename_tag', 'restore_material_version', 'rollback_import_session',
     'save_auto_tag_rule', 'delete_auto_tag_rule', 'update_complex_item', 'update_item',
     'update_item_custom_fields', 'update_item_meta', 'update_quote', 'update_tag_meta',
+    'install_workflow', 'undo_workflow_install',
   ],
+  workflows: ['dismiss_workflow_launcher', 'install_workflow', 'undo_workflow_install'],
 }))
 
 const GROUP_ID_COMMANDS = new Set([
@@ -157,6 +162,7 @@ function affectedGroupIds(command, payload, result) {
     source.defaultGroupId,
     ...(GROUP_ID_COMMANDS.has(command) ? [source.id] : []),
     result?.data?.activeGroupId,
+    result?.instance?.groupId,
   ].map(positiveId).filter(Boolean)
   if (Array.isArray(source.groupIds)) ids.push(...source.groupIds.map(positiveId).filter(Boolean))
   return [...new Set(ids)]

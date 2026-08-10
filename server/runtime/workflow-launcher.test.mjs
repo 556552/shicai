@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import { createWorkflowsRepository } from '../domain/workflows.repository.mjs'
+import { runSchemaMigrations } from '../db/migrations.mjs'
+import { SqliteConnection } from '../db/sqlite.mjs'
+import { createServerCommandContext } from './core.mjs'
+import { SCHEMA_MIGRATIONS } from './schema.mjs'
+
+function installPayload(requestId, name = '题库练习') {
+  return {
+    workflowKey: 'question-practice',
+    workflowVersion: 1,
+    name,
+    groupName: '练习题库',
+    requestId,
+    contentMode: 'sample',
+    items: [
+      { title: '问题一', text: '问题一\n答案：A', tags: ['题库'] },
+      { title: '问题二', text: '问题二\n答案：B', tags: ['题库'] },
+    ],
+    config: {
+      display: { presetId: 'exam', defaultMode: 'auto' },
+      random: { countRequested: 5, allowRepeat: false },
+      import: { splitOptions: { mode: 'heading' } },
+      automation: [{ kind: 'memory_reminder', patch: { intervalMinutes: 60 } }],
+    },
+    definition: { id: 'question-practice', name },
+    setup: { contentMode: 'sample', generationCount: 5 },
+  }
+}
+
+function repository(connection, overrides = {}) {
+  return createWorkflowsRepository({
+    ...createServerCommandContext(),
+    actorLabel: () => 'test',
+    sha256: (value) => createHash('sha256').update(value).digest('hex'),
+    withConfiguredConn: (handler) => handler(connection),
+    withConfiguredReadConn: (handler) => handler(connection),
+    ...overrides,
+  })
+}
+
+test('workflow installation is atomic, idempotent and keeps automation unchanged', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const workflows = repository(connection)
+    const payload = installPayload('workflow-test-request-0001')
+    const [initialAutomationRows] = await connection.query('SELECT COUNT(*) AS count FROM automation_tasks')
+    const first = await workflows.install_workflow(payload)
+    const repeated = await workflows.install_workflow(payload)
+
+    assert.equal(first.reused, false)
+    assert.equal(repeated.reused, true)
+    assert.equal(repeated.instance.id, first.instance.id)
+    assert.equal(first.instance.installedItemIds.length, 2)
+    assert.equal(first.instance.config.random.countRequested, 2)
+    assert.deepEqual(first.instance.config.automation, payload.config.automation)
+
+    const [[groupCount], [itemCount], [instanceCount], [automationCount], [artifactCount]] = await Promise.all([
+      connection.query('SELECT COUNT(*) AS count FROM material_groups WHERE deleted_at IS NULL'),
+      connection.query('SELECT COUNT(*) AS count FROM material_items WHERE deleted_at IS NULL'),
+      connection.query('SELECT COUNT(*) AS count FROM workflow_instances'),
+      connection.query('SELECT COUNT(*) AS count FROM automation_tasks'),
+      connection.query('SELECT COUNT(*) AS count FROM material_source_artifacts'),
+    ])
+    assert.equal(Number(groupCount[0].count), 2)
+    assert.equal(Number(itemCount[0].count), 2)
+    assert.equal(Number(instanceCount[0].count), 1)
+    assert.equal(Number(automationCount[0].count), Number(initialAutomationRows[0].count))
+    assert.equal(Number(artifactCount[0].count), 2)
+    const settings = await createServerCommandContext().loadSettings(connection)
+    assert.equal(settings.defaultGroupId, first.instance.groupId)
+    assert.equal(settings.defaultAllowRepeat, false)
+    assert.deepEqual(settings.generationSourceScope, { kind: 'group', categoryId: null, groupId: first.instance.groupId })
+
+    const state = await workflows.load_workflow_launcher_state()
+    assert.equal(state.eligibleForFirstRun, false)
+    assert.equal(state.onboardingVersion, 1)
+    assert.equal(state.instances[0].groupName, '练习题库')
+  } finally {
+    await connection.end()
+  }
+})
+
+test('workflow installation rolls back every row when a late installation step fails', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const workflows = repository(connection, {
+      syncMaterialGroupTags: async () => { throw new Error('simulated tag failure') },
+    })
+    await assert.rejects(
+      workflows.install_workflow(installPayload('workflow-test-request-0002')),
+      /simulated tag failure/,
+    )
+    const [[groups], [items], [instances], [artifacts]] = await Promise.all([
+      connection.query('SELECT COUNT(*) AS count FROM material_groups'),
+      connection.query('SELECT COUNT(*) AS count FROM material_items'),
+      connection.query('SELECT COUNT(*) AS count FROM workflow_instances'),
+      connection.query('SELECT COUNT(*) AS count FROM material_source_artifacts'),
+    ])
+    assert.equal(Number(groups[0].count), 1)
+    assert.equal(Number(items[0].count), 0)
+    assert.equal(Number(instances[0].count), 0)
+    assert.equal(Number(artifacts[0].count), 0)
+  } finally {
+    await connection.end()
+  }
+})
+
+test('workflow undo removes an untouched install but preserves a group with later user content', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const workflows = repository(connection)
+    const untouched = await workflows.install_workflow(installPayload('workflow-test-request-0003', '题库 A'))
+    const removed = await workflows.undo_workflow_install({ instanceId: untouched.instance.id, reason: 'test' })
+    assert.equal(removed.groupRemoved, true)
+    const [removedGroups] = await connection.execute('SELECT deleted_at FROM material_groups WHERE id = ?', [untouched.instance.groupId])
+    assert.ok(removedGroups[0].deleted_at)
+
+    const changed = await workflows.install_workflow(installPayload('workflow-test-request-0004', '题库 B'))
+    await connection.execute(
+      "INSERT INTO material_items (group_id, item_type, title, value, enabled, weight) VALUES (?, 'text', '用户新增', '不能删除', 1, 1)",
+      [changed.instance.groupId],
+    )
+    const preserved = await workflows.undo_workflow_install({ instanceId: changed.instance.id, reason: 'test' })
+    assert.equal(preserved.groupRemoved, false)
+    const [preservedGroups] = await connection.execute('SELECT deleted_at FROM material_groups WHERE id = ?', [changed.instance.groupId])
+    assert.equal(preservedGroups[0].deleted_at, null)
+    const [instanceRows] = await connection.execute('SELECT status FROM workflow_instances WHERE id = ?', [changed.instance.id])
+    assert.equal(instanceRows[0].status, 'archived')
+
+    const edited = await workflows.install_workflow(installPayload('workflow-test-request-0005', '题库 C'))
+    await connection.execute(
+      'UPDATE material_items SET value = ? WHERE id = ?',
+      ['用户修改后的题目', edited.instance.installedItemIds[0]],
+    )
+    const editedPreserved = await workflows.undo_workflow_install({ instanceId: edited.instance.id, reason: 'test' })
+    assert.equal(editedPreserved.groupRemoved, false)
+    const [editedGroups] = await connection.execute('SELECT deleted_at FROM material_groups WHERE id = ?', [edited.instance.groupId])
+    assert.equal(editedGroups[0].deleted_at, null)
+  } finally {
+    await connection.end()
+  }
+})

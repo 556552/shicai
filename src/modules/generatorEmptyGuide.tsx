@@ -1,5 +1,6 @@
 import { FileText, Layers, RefreshCw, Sparkles } from 'lucide-react'
 import { NativeButton, NativeEmptyState } from '../ui/native'
+import { openWorkflowLauncher } from './workflowEvents'
 
 export type GeneratorEmptyGuideProps = {
   busy: boolean
@@ -42,11 +43,22 @@ export function GeneratorEmptyGuide({
         <NativeButton
           className="native-action-button primary"
           type="button"
+          onClick={() => openWorkflowLauncher()}
+          disabled={disabled}
+        >
+          <Sparkles size={16} />
+          <span>选择使用场景</span>
+        </NativeButton>
+      ) : null}
+      {libraryEmpty ? (
+        <NativeButton
+          className="native-action-button quiet"
+          type="button"
           onClick={() => void onLoadSampleMaterials()}
           disabled={disabled}
         >
           <Sparkles size={16} />
-          <span>载入示例素材</span>
+          <span>快速体验示例</span>
         </NativeButton>
       ) : null}
       <NativeButton

@@ -53,6 +53,7 @@ import { SOURCE_COMMAND_PAYLOAD_SCHEMAS } from './sourceCommandSchemas.mjs'
 import { LEARNING_COMMAND_PAYLOAD_SCHEMAS } from './learningCommandSchemas.mjs'
 import { FEEDBACK_COMMAND_PAYLOAD_SCHEMAS } from './feedbackCommandSchemas.mjs'
 import { MATERIAL_RELATION_COMMAND_PAYLOAD_SCHEMAS } from './materialRelationCommandSchemas.mjs'
+import { WORKFLOW_COMMAND_PAYLOAD_SCHEMAS } from './workflowCommandSchemas.mjs'
 import { validateAppResources, validateHistoryPage, validateMaterialPage } from './appResourceCommandSchemas.mjs'
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
@@ -87,6 +88,9 @@ const PRODUCT_ANALYTICS_EVENTS = new Set([
   'import_opened',
   'import_stage',
   'scene_template_applied',
+  'workflow_installed',
+  'workflow_launcher_opened',
+  'workflow_undo',
 ])
 const PRODUCT_ANALYTICS_IMPORT_STEPS = new Set(['opened', 'reading', 'parsing', 'preview', 'saving', 'queued', 'completed'])
 const PRODUCT_ANALYTICS_OUTCOMES = new Set(['abandoned', 'completed', 'copied_fallback', 'error', 'ok', 'shared'])
@@ -1229,6 +1233,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   ...LEARNING_COMMAND_PAYLOAD_SCHEMAS,
   ...FEEDBACK_COMMAND_PAYLOAD_SCHEMAS,
   ...MATERIAL_RELATION_COMMAND_PAYLOAD_SCHEMAS,
+  ...WORKFLOW_COMMAND_PAYLOAD_SCHEMAS,
   access_status: emptyPayload,
   add_items: validateAddItems,
   add_complex_items: validateAddComplexItems,

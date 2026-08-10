@@ -75,6 +75,12 @@ test('changeResourcesForCommand includes cross-resource data dependencies', () =
     changeResourcesForCommand('delete_group', { id: 2 }).map((change) => change.name).sort(),
     ['analytics', 'materials', 'settings', 'smart-views', 'tags'],
   )
+  const workflowChanges = changeResourcesForCommand('install_workflow', {}, { instance: { groupId: 12 } })
+  assert.deepEqual(
+    workflowChanges.map((change) => change.name).sort(),
+    ['analytics', 'materials', 'operations', 'settings', 'tags', 'workflows'],
+  )
+  assert.deepEqual(workflowChanges.find((change) => change.name === 'materials')?.scope, { groupIds: [12] })
 })
 
 test('changeResourcesForCommand does not infer unrelated resources from command substrings', () => {

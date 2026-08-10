@@ -106,8 +106,20 @@ import type {
   SaveMaterialRelationPayload,
 } from './materialRelations'
 import type { FeedbackEvent, FeedbackSettings, FeedbackState } from './feedbackSystem'
+import type { WorkflowInstallPayload, WorkflowInstallResult, WorkflowLauncherMode, WorkflowLauncherState } from './workflowTypes'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
+
+export function useWorkflowBackend() {
+  return useMemo(() => ({
+    loadState: () => callBackend<WorkflowLauncherState>('load_workflow_launcher_state'),
+    install: (payload: WorkflowInstallPayload) => callBackend<WorkflowInstallResult>('install_workflow', payload),
+    dismiss: (action: 'dismiss' | 'complete' | 'reset', mode: WorkflowLauncherMode = 'first-run') =>
+      callBackend<{ message: string }>('dismiss_workflow_launcher', { action, mode, onboardingVersion: 1 }),
+    undo: (instanceId: number, reason = '') =>
+      callBackend<{ groupRemoved: boolean; message: string }>('undo_workflow_install', { instanceId, reason }),
+  }), [])
+}
 
 type ReleaseClientIdentity = {
   clientVersion: string
@@ -139,6 +151,9 @@ export type ProductAnalyticsEvent =
   | 'import_opened'
   | 'import_stage'
   | 'scene_template_applied'
+  | 'workflow_installed'
+  | 'workflow_launcher_opened'
+  | 'workflow_undo'
 
 export type ProductAnalyticsEventContext = {
   correlationId?: string | number | null

@@ -49,6 +49,54 @@ async function createMutationRequestSchema(conn) {
   `)
 }
 
+async function createWorkflowLauncherSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS workflow_instances (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      workflow_key VARCHAR(80) NOT NULL,
+      workflow_version INT UNSIGNED NOT NULL DEFAULT 1,
+      name VARCHAR(120) NOT NULL,
+      status VARCHAR(24) NOT NULL DEFAULT 'ready',
+      current_step VARCHAR(40) NOT NULL DEFAULT 'ready',
+      group_id BIGINT UNSIGNED NULL,
+      content_mode VARCHAR(24) NOT NULL DEFAULT 'sample',
+      installed_item_ids_json LONGTEXT NOT NULL,
+      setup_json LONGTEXT NOT NULL,
+      effective_config_json LONGTEXT NOT NULL,
+      definition_snapshot_json LONGTEXT NOT NULL,
+      install_request_id VARCHAR(80) NOT NULL,
+      completed_at TIMESTAMP NULL,
+      archived_at TIMESTAMP NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_workflow_install_request (install_request_id),
+      KEY idx_workflow_instances_status (status, updated_at, id),
+      KEY idx_workflow_instances_group (group_id, id),
+      CONSTRAINT fk_workflow_instances_group
+        FOREIGN KEY (group_id)
+        REFERENCES material_groups(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS workflow_launcher_preferences (
+      id INT UNSIGNED NOT NULL,
+      launcher_mode VARCHAR(24) NOT NULL DEFAULT 'first-run',
+      onboarding_version INT UNSIGNED NOT NULL DEFAULT 0,
+      dismissed_at TIMESTAMP NULL,
+      completed_at TIMESTAMP NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(
+    `INSERT IGNORE INTO workflow_launcher_preferences
+      (id, launcher_mode, onboarding_version)
+     VALUES (1, 'first-run', 0)`,
+  )
+}
+
 async function createResourceChangeEventSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS resource_change_events (
@@ -2981,6 +3029,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v59-20260810-r1',
     implementationHash: '380ca0b045652a977ceea9270b0cee41417ceb1f7acd2d2745a77169e9eda4a3',
     up: backfillMaterialSourceArtifacts,
+  },
+  {
+    version: 60,
+    name: 'workflow_launcher_instances',
+    fingerprint: 'schema-v60-20260810-r1',
+    implementationHash: '73e6d6059df5e7b40678532ab4de1ef5da1a1cac45c2101975be7c2ac73145d2',
+    up: createWorkflowLauncherSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

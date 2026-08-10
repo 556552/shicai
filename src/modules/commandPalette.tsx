@@ -2,6 +2,7 @@ import { Command, Copy, ImagePlus, Layers, Moon, Quote, RefreshCw, Settings, Shu
 import { useEffect, type ReactNode } from 'react'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { LIBRARY_NOT_READY } from './readinessCopy'
+import { openWorkflowLauncher } from './workflowEvents'
 import {
   DEFAULT_WORKSPACE_MODULE_ORDER,
   WORKSPACE_MODULE_REGISTRY,
@@ -177,6 +178,17 @@ export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItems
       icon: <Command size={17} />,
       keywords: ['search', 'find', '全局'],
       action: options.onOpenGlobalSearch,
+    },
+    {
+      id: 'start-workflow',
+      title: '开始工作流',
+      section: '开始',
+      description: '从抽签、点名、题库、阅读、会议等场景直接开始',
+      icon: <Sparkles size={17} />,
+      keywords: ['start', 'workflow', 'scene', '开始', '工作流', '场景', '抽签', '题库'],
+      disabled: !options.statusOk || options.busy,
+      disabledReason: blockedReason,
+      action: openWorkflowLauncher,
     },
     {
       id: 'toggle-theme-mode',

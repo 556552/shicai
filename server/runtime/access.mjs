@@ -49,6 +49,7 @@ const READ_COMMANDS = new Set([
   'load_open_capabilities',
   'load_object_versions',
   'load_webhook_deliveries',
+  'load_workflow_launcher_state',
   'load_history',
   'load_history_page',
   'load_app_data',

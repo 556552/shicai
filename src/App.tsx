@@ -2142,7 +2142,7 @@ function App() {
       version: 1,
       ...randomRuleSnapshot(generationCount, useMixedGroups ? null : selectedGroupId, randomSeed.trim()),
     }),
-    groups: data?.groups ?? [],
+    groups: data?.groups ?? [], loadGroupData: loadDataForGroup,
     openDocumentImport,
     random: {
       allowRepeat,
@@ -3155,7 +3155,7 @@ function App() {
     }
     void changeGenerationSource(scope)
   }
-  function setSingleGenerationGroup(groupId: number) {
+  function setSingleGenerationGroup(groupId: number, persist = true) {
     const scope: GenerationSourceScope = {
       kind: 'group',
       groupId,
@@ -3163,12 +3163,12 @@ function App() {
     }
     setSelectedMixedGroupIds(new Set([groupId]))
     setGenerationSourceScope(scope)
-    void persistSettings({ generationSourceScope: scope, defaultGroupId: groupId })
+    if (persist) void persistSettings({ generationSourceScope: scope, defaultGroupId: groupId })
   }
-  function setTemplateGenerationSource(mixed: boolean, groupIds: number[], targetGroupId?: number) {
+  function setTemplateGenerationSource(mixed: boolean, groupIds: number[], targetGroupId?: number, persist = true) {
     if (!mixed) {
       const groupId = targetGroupId ?? selectedGroupId
-      if (groupId) setSingleGenerationGroup(groupId)
+      if (groupId) setSingleGenerationGroup(groupId, persist)
       return
     }
     const scope: GenerationSourceScope = {
@@ -3177,7 +3177,7 @@ function App() {
     }
     setSelectedMixedGroupIds(new Set(scope.groupIds))
     setGenerationSourceScope(scope)
-    void persistSettings({ generationSourceScope: scope })
+    if (persist) void persistSettings({ generationSourceScope: scope })
   }
   async function updateCustomGenerationGroup(groupId: number, selected: boolean) {
     const { toggleGenerationSourceGroup } = await loadGenerationSourceActions()
