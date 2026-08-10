@@ -221,7 +221,7 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
             eyebrow="开始"
             title={installed ? '一切就绪' : selected ? selected.name : '您想做什么？'}
             description={installed
-              ? `已创建“${installed.instance.groupName ?? selected?.config.material.groupName ?? '场景素材库'}”，原有功能和设置未被改动。`
+              ? `已创建“${installed.instance.groupName ?? selected?.config.material.groupName ?? '场景素材库'}”，并应用对应场景设置；其他功能和自动化启用状态保持不变。`
               : selected?.promise ?? '选择一个真实场景，只设置眼前需要的内容。高级能力会保留在工作流里，随时可以继续调整。'}
             onClose={close}
           >

@@ -1,5 +1,13 @@
 import { insertMaterialSourceArtifact } from '../runtime/source-artifacts.mjs'
 
+const WORKFLOW_SETTING_KEYS = [
+  'defaultGroupId',
+  'generationSourceScope',
+  'defaultAllowRepeat',
+  'defaultOutputFormat',
+  'includeIndex',
+]
+
 function parseJson(value, fallback) {
   try {
     const parsed = typeof value === 'string' ? JSON.parse(value) : value
@@ -80,6 +88,91 @@ function itemInstallFingerprint(sha256, row) {
   }))
 }
 
+function workflowSettingsSnapshot(settings) {
+  const defaultGroupId = Math.floor(Number(settings.defaultGroupId))
+  return {
+    defaultGroupId: Number.isSafeInteger(defaultGroupId) && defaultGroupId > 0 ? defaultGroupId : null,
+    generationSourceScope: parseJson(JSON.stringify(settings.generationSourceScope), null),
+    defaultAllowRepeat: settings.defaultAllowRepeat === true,
+    defaultOutputFormat: `${settings.defaultOutputFormat ?? 'lines'}`,
+    includeIndex: settings.includeIndex === true,
+  }
+}
+
+function sameSettingValue(left, right) {
+  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
+}
+
+function workflowSettingsPair(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  if (!value.before || typeof value.before !== 'object' || !value.after || typeof value.after !== 'object') return null
+  return { before: value.before, after: value.after }
+}
+
+async function restoreWorkflowSettings(conn, installationSnapshot, removedGroupId, loadSettings, saveSettingsToDb) {
+  const current = await loadSettings(conn)
+  const next = { ...current }
+  const settingsPair = workflowSettingsPair(installationSnapshot?.settings)
+  let settingsRestored = false
+  let userSettingsPreserved = false
+
+  if (settingsPair) {
+    const before = settingsPair.before
+    const after = settingsPair.after
+    for (const key of WORKFLOW_SETTING_KEYS) {
+      if (sameSettingValue(before[key], after[key])) continue
+      if (sameSettingValue(current[key], after[key])) {
+        next[key] = before[key]
+        settingsRestored = true
+      } else {
+        userSettingsPreserved = true
+      }
+    }
+  }
+
+  const [activeGroupRows] = await conn.query(
+    'SELECT id FROM material_groups WHERE deleted_at IS NULL AND archived = 0 ORDER BY id',
+  )
+  const activeGroupIds = new Set(activeGroupRows.map((row) => Number(row.id)))
+  const firstActiveGroupId = activeGroupRows[0] ? Number(activeGroupRows[0].id) : null
+  if (next.defaultGroupId && !activeGroupIds.has(Number(next.defaultGroupId))) {
+    next.defaultGroupId = firstActiveGroupId
+    settingsRestored = true
+  }
+  const fallbackGroupId = activeGroupIds.has(Number(next.defaultGroupId))
+    ? Number(next.defaultGroupId)
+    : firstActiveGroupId
+  if (next.generationSourceScope?.kind === 'group'
+    && !activeGroupIds.has(Number(next.generationSourceScope.groupId))) {
+    next.generationSourceScope = fallbackGroupId
+      ? { kind: 'group', categoryId: null, groupId: fallbackGroupId }
+      : null
+    settingsRestored = true
+  } else if (next.generationSourceScope?.kind === 'custom') {
+    const currentGroupIds = Array.isArray(next.generationSourceScope.groupIds)
+      ? next.generationSourceScope.groupIds
+      : []
+    const groupIds = currentGroupIds.filter((id) => activeGroupIds.has(Number(id)))
+    if (!Array.isArray(next.generationSourceScope.groupIds) || groupIds.length !== currentGroupIds.length) {
+      next.generationSourceScope = groupIds.length
+        ? { kind: 'custom', groupIds }
+        : fallbackGroupId ? { kind: 'group', categoryId: null, groupId: fallbackGroupId } : null
+      settingsRestored = true
+    }
+  }
+
+  // 旧实例没有设置快照；至少清理被撤销素材库的引用，避免留下不可用默认项。
+  if (!settingsPair && removedGroupId && Number(current.defaultGroupId) === removedGroupId) {
+    next.defaultGroupId = fallbackGroupId
+    next.generationSourceScope = fallbackGroupId
+      ? { kind: 'group', categoryId: null, groupId: fallbackGroupId }
+      : null
+    settingsRestored = true
+  }
+  if (settingsRestored) await saveSettingsToDb(conn, next)
+  return { settingsRestored, userSettingsPreserved }
+}
+
 export function createWorkflowsRepository(ctx) {
   const {
     actorLabel,
@@ -104,13 +197,16 @@ export function createWorkflowsRepository(ctx) {
             SELECT
               (SELECT COUNT(*) FROM material_items WHERE deleted_at IS NULL) AS item_count,
               (SELECT COUNT(*) FROM generation_history WHERE deleted_at IS NULL) AS history_count,
-              (SELECT COUNT(*) FROM workflow_instances WHERE status = 'ready') AS workflow_count
+              (SELECT COUNT(*)
+               FROM workflow_instances w
+               INNER JOIN material_groups g ON g.id = w.group_id
+               WHERE w.status = 'ready' AND g.deleted_at IS NULL AND g.archived = 0) AS workflow_count
           `),
           conn.query(`
             SELECT w.*, g.name AS group_name
             FROM workflow_instances w
-            LEFT JOIN material_groups g ON g.id = w.group_id AND g.deleted_at IS NULL
-            WHERE w.status IN ('ready', 'archived')
+            INNER JOIN material_groups g ON g.id = w.group_id
+            WHERE w.status = 'ready' AND g.deleted_at IS NULL AND g.archived = 0
             ORDER BY w.updated_at DESC, w.id DESC
             LIMIT 12
           `),
@@ -149,6 +245,7 @@ export function createWorkflowsRepository(ctx) {
             }
           }
 
+          const settingsBefore = await loadSettings(conn)
           const groupName = await nextGroupName(conn, payload.groupName)
           const displayConfig = normalizeGroupDisplayConfig(payload.config.display)
           const randomConfig = payload.config.random && typeof payload.config.random === 'object'
@@ -238,34 +335,42 @@ export function createWorkflowsRepository(ctx) {
             })
             await insertMaterialSourceArtifact(conn, itemId, null, item.text)
           }
+          const outputFormat = ['lines', 'comma', 'space', 'tab', 'table', 'template'].includes(randomConfig.outputFormat)
+            ? randomConfig.outputFormat
+            : settingsBefore.defaultOutputFormat
+          const settingsAfter = {
+            ...settingsBefore,
+            defaultGroupId: groupId,
+            generationSourceScope: { kind: 'group', categoryId: null, groupId },
+            defaultAllowRepeat: typeof randomConfig.allowRepeat === 'boolean'
+              ? randomConfig.allowRepeat
+              : settingsBefore.defaultAllowRepeat,
+            defaultOutputFormat: outputFormat,
+            includeIndex: typeof randomConfig.includeIndex === 'boolean'
+              ? randomConfig.includeIndex
+              : settingsBefore.includeIndex,
+          }
           await conn.execute(
             'UPDATE workflow_instances SET installed_item_ids_json = ?, setup_json = ? WHERE id = ?',
             [
               JSON.stringify(installedItemIds),
               JSON.stringify({
                 ...payload.setup,
-                _installation: { groupFingerprint, items: installedItemFingerprints },
+                _installation: {
+                  groupFingerprint,
+                  items: installedItemFingerprints,
+                  settings: {
+                    version: 1,
+                    before: workflowSettingsSnapshot(settingsBefore),
+                    after: workflowSettingsSnapshot(settingsAfter),
+                  },
+                },
               }),
               instanceId,
             ],
           )
           await syncMaterialGroupTags(conn, groupId)
-          const settings = await loadSettings(conn)
-          const outputFormat = ['lines', 'comma', 'space', 'tab', 'table', 'template'].includes(randomConfig.outputFormat)
-            ? randomConfig.outputFormat
-            : settings.defaultOutputFormat
-          await saveSettingsToDb(conn, {
-            ...settings,
-            defaultGroupId: groupId,
-            generationSourceScope: { kind: 'group', categoryId: null, groupId },
-            defaultAllowRepeat: typeof randomConfig.allowRepeat === 'boolean'
-              ? randomConfig.allowRepeat
-              : settings.defaultAllowRepeat,
-            defaultOutputFormat: outputFormat,
-            includeIndex: typeof randomConfig.includeIndex === 'boolean'
-              ? randomConfig.includeIndex
-              : settings.includeIndex,
-          })
+          await saveSettingsToDb(conn, settingsAfter)
           await conn.execute(
             `UPDATE workflow_launcher_preferences
              SET onboarding_version = GREATEST(onboarding_version, 1), completed_at = CURRENT_TIMESTAMP,
@@ -372,22 +477,14 @@ export function createWorkflowsRepository(ctx) {
               [actor, groupId],
             )
             await syncMaterialGroupTags(conn, groupId)
-            const settings = await loadSettings(conn)
-            if (Number(settings.defaultGroupId) === groupId) {
-              const [fallbackRows] = await conn.query(
-                'SELECT id FROM material_groups WHERE id <> ? AND deleted_at IS NULL AND archived = 0 ORDER BY id LIMIT 1',
-                [groupId],
-              )
-              const fallbackGroupId = fallbackRows[0] ? Number(fallbackRows[0].id) : null
-              await saveSettingsToDb(conn, {
-                ...settings,
-                defaultGroupId: fallbackGroupId,
-                generationSourceScope: fallbackGroupId
-                  ? { kind: 'group', categoryId: null, groupId: fallbackGroupId }
-                  : null,
-              })
-            }
           }
+          const settingsResult = await restoreWorkflowSettings(
+            conn,
+            installationSnapshot,
+            canRemoveGroup ? groupId : null,
+            loadSettings,
+            saveSettingsToDb,
+          )
           await conn.execute(
             `UPDATE workflow_instances
              SET status = ?, current_step = 'closed', archived_at = CURRENT_TIMESTAMP
@@ -402,13 +499,16 @@ export function createWorkflowsRepository(ctx) {
             summary: canRemoveGroup ? `撤销工作流：${rows[0].name}` : `归档工作流：${rows[0].name}`,
             payload: { instanceId: payload.instanceId, reason: payload.reason },
             before: { groupId, itemIds: installedIds },
+            after: settingsResult,
           })
           await conn.commit()
           return {
             groupRemoved: canRemoveGroup,
-            message: canRemoveGroup
+            message: `${canRemoveGroup
               ? '本次创建的素材库已移入回收站'
-              : '素材库已有后续修改，已保留内容并仅归档工作流',
+              : '素材库已有后续修改，已保留内容并仅归档工作流'}${settingsResult.userSettingsPreserved
+              ? '；您后续调整的设置已保留'
+              : settingsResult.settingsRestored ? '，安装前设置已恢复' : ''}`,
           }
         } catch (error) {
           await conn.rollback()

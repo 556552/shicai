@@ -1086,11 +1086,11 @@ function App() {
     return true
   }, [setGroupQuotas, setResultDensity, setResultDisplayMode, setSelectedQuoteGroupId, setMergeTargetGroupId, setMoveNewGroupName, setMoveTargetGroupId, setSelectedItemIds, setBulkInput])
   const saveSettingsInOrder = useLatestSaveQueue(appBackend.saveAppSettings, applyData)
-  const loadDataForGroup = useCallback(async (groupId: number | null) => {
+  const loadDataForGroup = useCallback(async (groupId: number | null, requireExactGroup = false) => {
     const requestId = ++dataLoadRequestRef.current
     try {
       const next = await appBackend.loadAppData(groupId)
-      return applyData(next, requestId)
+      return (!requireExactGroup || next.activeGroupId === groupId) && applyData(next, requestId)
     } catch (error) {
       if (requestId === dataLoadRequestRef.current) setNotice(errorMessage(error))
       return false
@@ -2142,7 +2142,7 @@ function App() {
       version: 1,
       ...randomRuleSnapshot(generationCount, useMixedGroups ? null : selectedGroupId, randomSeed.trim()),
     }),
-    groups: data?.groups ?? [], loadGroupData: loadDataForGroup,
+    groups: data?.groups ?? [], loadGroupData: (groupId) => loadDataForGroup(groupId, true),
     openDocumentImport,
     random: {
       allowRepeat,

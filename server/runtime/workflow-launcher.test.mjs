@@ -147,3 +147,109 @@ test('workflow undo removes an untouched install but preserves a group with late
     await connection.end()
   }
 })
+
+test('workflow undo restores the exact pre-install settings snapshot', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const context = createServerCommandContext()
+    const [groupResult] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['原默认素材库'])
+    const originalGroupId = Number(groupResult.insertId)
+    const originalSettings = {
+      ...await context.loadSettings(connection),
+      defaultGroupId: originalGroupId,
+      generationSourceScope: { kind: 'custom', groupIds: [1, originalGroupId] },
+      defaultAllowRepeat: true,
+      defaultOutputFormat: 'comma',
+      includeIndex: true,
+    }
+    await context.saveSettingsToDb(connection, originalSettings)
+    const payload = installPayload('workflow-test-request-settings-0001')
+    payload.config.random = {
+      ...payload.config.random,
+      outputFormat: 'lines',
+      includeIndex: false,
+    }
+    const workflows = repository(connection)
+    const installed = await workflows.install_workflow(payload)
+    assert.deepEqual(installed.instance.setup._installation.settings.before, {
+      defaultGroupId: originalGroupId,
+      generationSourceScope: { kind: 'custom', groupIds: [1, originalGroupId] },
+      defaultAllowRepeat: true,
+      defaultOutputFormat: 'comma',
+      includeIndex: true,
+    })
+
+    const undone = await workflows.undo_workflow_install({ instanceId: installed.instance.id, reason: 'test' })
+    assert.match(undone.message, /安装前设置已恢复/)
+    const restored = await context.loadSettings(connection)
+    assert.equal(restored.defaultGroupId, originalGroupId)
+    assert.deepEqual(restored.generationSourceScope, { kind: 'custom', groupIds: [1, originalGroupId] })
+    assert.equal(restored.defaultAllowRepeat, true)
+    assert.equal(restored.defaultOutputFormat, 'comma')
+    assert.equal(restored.includeIndex, true)
+  } finally {
+    await connection.end()
+  }
+})
+
+test('workflow undo preserves settings changed by the user after installation', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const context = createServerCommandContext()
+    const [groupResult] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['用户选择素材库'])
+    const userGroupId = Number(groupResult.insertId)
+    await context.saveSettingsToDb(connection, {
+      ...await context.loadSettings(connection),
+      defaultGroupId: userGroupId,
+      generationSourceScope: { kind: 'group', categoryId: null, groupId: userGroupId },
+      defaultAllowRepeat: true,
+      defaultOutputFormat: 'comma',
+      includeIndex: false,
+    })
+    const payload = installPayload('workflow-test-request-settings-0002')
+    payload.config.random = {
+      ...payload.config.random,
+      outputFormat: 'lines',
+      includeIndex: true,
+    }
+    const workflows = repository(connection)
+    const installed = await workflows.install_workflow(payload)
+    const installedSettings = await context.loadSettings(connection)
+    await context.saveSettingsToDb(connection, {
+      ...installedSettings,
+      defaultGroupId: userGroupId,
+      defaultOutputFormat: 'table',
+    })
+
+    const undone = await workflows.undo_workflow_install({ instanceId: installed.instance.id, reason: 'test' })
+    assert.match(undone.message, /后续调整的设置已保留/)
+    const restored = await context.loadSettings(connection)
+    assert.equal(restored.defaultGroupId, userGroupId)
+    assert.deepEqual(restored.generationSourceScope, { kind: 'group', categoryId: null, groupId: userGroupId })
+    assert.equal(restored.defaultOutputFormat, 'table')
+    assert.equal(restored.defaultAllowRepeat, true)
+    assert.equal(restored.includeIndex, false)
+  } finally {
+    await connection.end()
+  }
+})
+
+test('workflow launcher excludes instances whose material group is archived or deleted', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const workflows = repository(connection)
+    const installed = await workflows.install_workflow(installPayload('workflow-test-request-state-0001'))
+    assert.equal((await workflows.load_workflow_launcher_state()).instances.length, 1)
+
+    await connection.execute('UPDATE material_groups SET archived = 1 WHERE id = ?', [installed.instance.groupId])
+    assert.equal((await workflows.load_workflow_launcher_state()).instances.length, 0)
+
+    await connection.execute('UPDATE material_groups SET archived = 0, deleted_at = CURRENT_TIMESTAMP WHERE id = ?', [installed.instance.groupId])
+    assert.equal((await workflows.load_workflow_launcher_state()).instances.length, 0)
+  } finally {
+    await connection.end()
+  }
+})
