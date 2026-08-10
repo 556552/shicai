@@ -32,7 +32,6 @@ import type {
   WorkflowLauncherState,
   WorkflowPurpose,
 } from './workflowTypes'
-import '../styles/apple-workflow-launcher.css'
 
 const ONBOARDING_VERSION = 1
 const ICONS: Record<string, ReactNode> = {
@@ -279,11 +278,11 @@ function WorkflowCatalog({ instances, onChoose, onResume }: {
             <header><strong>{meta.label}</strong><span>{meta.description}</span></header>
             <div className="workflow-card-grid">
               {definitions.map((definition) => (
-                <button className="workflow-card" type="button" key={definition.id} onClick={() => onChoose(definition)}>
+                <NativeButton className="workflow-card" type="button" key={definition.id} onClick={() => onChoose(definition)}>
                   <span className="workflow-card-icon">{ICONS[definition.id] ?? <Sparkles size={22} />}</span>
                   <span><strong>{definition.name}</strong><small>{definition.promise}</small></span>
                   <ArrowRight size={17} aria-hidden="true" />
-                </button>
+                </NativeButton>
               ))}
             </div>
           </section>
@@ -326,12 +325,12 @@ function WorkflowSetup(props: {
   return (
     <div className="workflow-setup">
       <div className="workflow-mode-picker" role="group" aria-label="内容来源">
-        <button type="button" className={props.contentMode === 'custom' ? 'selected' : ''} onClick={() => props.onContentModeChange('custom')}>
+        <NativeButton type="button" className={`workflow-mode-option${props.contentMode === 'custom' ? ' selected' : ''}`} onClick={() => props.onContentModeChange('custom')}>
           <FileText size={18} /><span><strong>使用我的内容</strong><small>现在粘贴，或创建后导入</small></span>
-        </button>
-        <button type="button" className={props.contentMode === 'sample' ? 'selected' : ''} onClick={() => props.onContentModeChange('sample')}>
+        </NativeButton>
+        <NativeButton type="button" className={`workflow-mode-option${props.contentMode === 'sample' ? ' selected' : ''}`} onClick={() => props.onContentModeChange('sample')}>
           <Sparkles size={18} /><span><strong>用示例快速体验</strong><small>{definition.config.material.seedItems.length} 条内置示例</small></span>
-        </button>
+        </NativeButton>
       </div>
       <label className="workflow-field">
         <span>素材库名称</span>
