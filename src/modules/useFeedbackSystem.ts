@@ -544,6 +544,7 @@ export function useFeedbackSystem() {
         expectedMissingRate: input.experimentId ? Math.max(0, Math.min(0.5, Number(input.expectedMissingRate) || 0)) : null,
         expectedStandardDeviation: input.experimentId ? Math.max(0.0001, Number(input.expectedStandardDeviation) || 1) : null,
         goal: privateMode ? '私密训练' : input.title.trim().slice(0, 160),
+        mechanismId: input.mechanismId?.trim().slice(0, 120) || null,
         metricName: privateMode ? null : input.metricName?.trim().slice(0, 80) || null,
         metricDirection: input.experimentId ? input.metricDirection ?? 'lower' : null,
         minimumMeaningfulDifference: input.experimentId ? Math.max(0.0001, Number(input.minimumMeaningfulDifference) || 1) : null,

@@ -88,6 +88,8 @@ import { feedbackInterventionDecision } from './feedbackDecisionPolicy'
 import { feedbackCoachDecision } from './feedbackAICoach'
 import { feedbackArchivePasswordByteLength, isFeedbackArchivePasswordValid } from './feedbackArchiveCrypto'
 import { feedbackArtifactEvidenceReference } from './feedbackEvidence'
+import { BehaviorMechanismExplorer } from './behaviorMechanismExplorer'
+import type { BehaviorMechanismTrainingDraft } from './behaviorMechanisms'
 import {
   FEEDBACK_ALGORITHM_CARD,
   FEEDBACK_DATA_STATEMENT,
@@ -109,9 +111,9 @@ import {
   NativeTextField,
 } from '../ui/native'
 
-type FeedbackCenterView = 'capability' | 'coach' | 'focus' | 'governance' | 'history' | 'more' | 'review' | 'settings' | 'strategy' | 'train'
+type FeedbackCenterView = 'capability' | 'coach' | 'focus' | 'governance' | 'history' | 'mechanism' | 'more' | 'review' | 'settings' | 'strategy' | 'train'
 
-const FEEDBACK_ADVANCED_VIEWS: readonly FeedbackCenterView[] = ['coach', 'strategy', 'capability', 'settings', 'governance']
+const FEEDBACK_ADVANCED_VIEWS: readonly FeedbackCenterView[] = ['mechanism', 'coach', 'strategy', 'capability', 'settings', 'governance']
 
 export type FeedbackCenterProps = {
   events: readonly FeedbackEvent[]
@@ -341,6 +343,7 @@ export function FeedbackCenter({
   const [experimentRandomized, setExperimentRandomized] = useState(true)
   const [experimentId, setExperimentId] = useState('')
   const [metricName, setMetricName] = useState('')
+  const [mechanismId, setMechanismId] = useState('')
   const [metricValue, setMetricValue] = useState('')
   const [metricDirection, setMetricDirection] = useState<'higher' | 'lower'>('lower')
   const [experimentTargetPerCondition, setExperimentTargetPerCondition] = useState(3)
@@ -477,6 +480,7 @@ export function FeedbackCenter({
     setExperimentRandomized(true)
     setExperimentId('')
     setMetricName('')
+    setMechanismId('')
     setMetricValue('')
     setMetricDirection('lower')
     setExperimentTargetPerCondition(3)
@@ -522,6 +526,7 @@ export function FeedbackCenter({
       parentLoopId,
       prediction,
       metricName: experimentId.trim() ? metricName.trim() || undefined : undefined,
+      mechanismId: mechanismId || undefined,
       metricDirection,
       minimumMeaningfulDifference: Number(minimumMeaningfulDifference),
       observationWindowHours,
@@ -556,6 +561,7 @@ export function FeedbackCenter({
     setExperimentRandomized(record.experimentRandomized ?? true)
     setExperimentId(record.experimentId ?? '')
     setMetricName(record.metricName ?? '')
+    setMechanismId(record.mechanismId ?? '')
     setMetricValue(record.metricValue === undefined ? '' : String(record.metricValue))
     setMetricDirection(record.metricDirection ?? 'lower')
     setExperimentTargetPerCondition(record.experimentTargetPerCondition ?? 3)
@@ -587,7 +593,21 @@ export function FeedbackCenter({
     setContext(record.context)
     setPrediction(record.adjustment ? `应用“${record.adjustment}”后，我预计：` : '')
     setSuccessCriterion(record.successCriterion ?? '')
+    setMechanismId(record.mechanismId ?? '')
     setParentLoopId(record.id)
+    setView('train')
+  }
+
+  function useMechanismDraft(draft: BehaviorMechanismTrainingDraft) {
+    resetTraining()
+    setTitle(draft.title)
+    setContext(draft.context)
+    setSignal(draft.signal)
+    setPrediction(draft.prediction)
+    setSuccessCriterion(draft.successCriterion)
+    setConfidence(draft.confidence)
+    setStopCondition(draft.stopCondition)
+    setMechanismId(draft.mechanismId)
     setView('train')
   }
 
@@ -775,6 +795,7 @@ export function FeedbackCenter({
         {view === 'more' || FEEDBACK_ADVANCED_VIEWS.includes(view) ? (
           <nav className="feedback-advanced-navigation" aria-label="反馈高级功能">
             {([
+              ['mechanism', '机制', '匹配透明且可验证的影响方法'],
               ['coach', '教练', '训练课程与证据建议'],
               ['strategy', '策略', '复用已经验证的调整'],
               ['capability', '能力', '查看证据与不确定性'],
@@ -830,6 +851,8 @@ export function FeedbackCenter({
         ) : null}
 
         {view === 'more' ? <NativeEmptyState description="教练、策略、能力、设置和治理属于低频功能；从上方选择需要查看的区域。" icon={<Waypoints size={22} />} title="更多反馈功能" /> : null}
+
+        {view === 'mechanism' ? <BehaviorMechanismExplorer onUseDraft={useMechanismDraft} /> : null}
 
         {view === 'train' ? (
           <div className="feedback-training-view">

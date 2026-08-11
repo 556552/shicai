@@ -36,6 +36,7 @@ export type BeginFeedbackTrainingInput = {
   stopCondition?: string
   metricDirection?: FeedbackTrainingMetricDirection
   metricName?: string
+  mechanismId?: string
   washoutHours?: number
   loopId?: string
   parentLoopId?: string
@@ -80,6 +81,7 @@ export type FeedbackTrainingRecord = {
   evidenceSource?: FeedbackTrainingEvidenceSource
   metricDirection?: FeedbackTrainingMetricDirection
   metricName?: string
+  mechanismId?: string
   metricValue?: number
   outcome?: FeedbackTrainingOutcome
   outcomeMarkerEvent?: FeedbackEvent
@@ -329,6 +331,7 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       evidenceSource: safeText(resultEvent?.meta?.evidenceSource) as FeedbackTrainingEvidenceSource | undefined,
       metricDirection,
       metricName: safeText(initialPredictionEvent?.meta?.metricName),
+      mechanismId: safeText(initialPredictionEvent?.meta?.mechanismId),
       metricValue: safeNumber(resultEvent?.meta?.metricValue),
       washoutHours: safeNumber(initialPredictionEvent?.meta?.washoutHours),
       outcome: outcome && outcome in FEEDBACK_TRAINING_OUTCOME_LABELS ? outcome : undefined,
