@@ -26,6 +26,7 @@ import {
   behaviorMechanismsByDiscipline,
   buildBehaviorMechanismTrainingDraft,
   recommendBehaviorMechanisms,
+  resolveBehaviorMechanismContext,
   type BehaviorMechanism,
   type BehaviorMechanismDiscipline,
   type BehaviorMechanismDomain,
@@ -144,9 +145,11 @@ export function BehaviorMechanismExplorer({ onUseDraft }: BehaviorMechanismExplo
   const selected = matches.find((match) => match.mechanism.id === selectedId) ?? matches[0]
 
   function openMechanism(id: string) {
+    const entry = behaviorMechanismById(id)
     setQuery('')
     setDisciplineId('all')
     setDomain('all')
+    if (entry) setContext(resolveBehaviorMechanismContext(entry, context))
     setSelectedId(id)
     setView('browse')
   }

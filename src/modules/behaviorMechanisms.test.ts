@@ -9,6 +9,7 @@ import {
   buildBehaviorMechanismTrainingDraft,
   createBehaviorMechanismRegistry,
   recommendBehaviorMechanisms,
+  resolveBehaviorMechanismContext,
   searchBehaviorMechanisms,
   validateBehaviorMechanismPackage,
   type BehaviorMechanismLibraryPackage,
@@ -104,6 +105,11 @@ describe('behavior mechanism core library', () => {
     expect(matches[0].reasons).toContain('匹配“促进学习”')
   })
 
+  it('resolves directory navigation to a context supported by the mechanism', () => {
+    expect(resolveBehaviorMechanismContext(behaviorMechanismById('social-norms')!, 'life')).toBe('work')
+    expect(resolveBehaviorMechanismContext(behaviorMechanismById('goal-setting')!, 'life')).toBe('life')
+  })
+
   it('builds an auditable versioned training draft with the selected mechanism and stop rule', () => {
     const entry = behaviorMechanismById('implementation-intention')!
     const draft = buildBehaviorMechanismTrainingDraft(entry, {
@@ -175,6 +181,17 @@ describe('behavior mechanism package extensibility', () => {
     expect(registry.mechanisms).toHaveLength(BEHAVIOR_MECHANISMS.length + 1)
     expect(registry.mechanismById.get('organization:team-goal-review')?.label).toBe('团队目标复核')
     expect(registry.mechanismById.get('goal-setting')?.label).toBe('目标设定')
+  })
+
+  it('preserves the extension package version in generated training drafts', () => {
+    const registry = createBehaviorMechanismRegistry([core, extension])
+    const entry = registry.mechanismById.get('organization:team-goal-review')!
+    const draft = buildBehaviorMechanismTrainingDraft(entry, {
+      context: 'work',
+      successCriterion: '完成一次复核',
+      target: '复核团队目标',
+    }, registry)
+    expect(draft.mechanismVersion).toBe('1.0.0')
   })
 
   it('rejects extensions that do not use their namespace', () => {

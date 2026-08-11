@@ -350,12 +350,13 @@ export function KnowledgeWorkspace() {
         {sourceFilter !== 'all' ? <NativeButton onClick={() => setSourceFilter('all')}>来源：{sourceFilter === 'built-in' ? '内置知识' : '自定义知识'} ×</NativeButton> : null}
       </div>
       <div className="knowledge-content">
-        {query.trim() || categoryFilter || sourceFilter !== 'all' ? (
+        {view === 'entry' && selectedEntry ? <KnowledgeEntryArticle entry={selectedEntry} entries={entries} onBack={() => setView(lastMainView)} onDelete={setDeleteTarget} onEdit={(entry) => setEditor({ draft: customDraftFromEntry(entry), entry })} onOpen={openEntry} />
+          : query.trim() || categoryFilter || sourceFilter !== 'all' ? (
           <section className="knowledge-results"><header><div><span className="eyebrow">知识条目</span><h2>{visibleEntries.length} 条结果</h2></div></header><KnowledgeEntryList entries={visibleEntries} onOpen={openEntry} /></section>
         ) : view === 'all' ? <KnowledgeOverview entries={entries} onAdd={() => beginAdd()} onOpen={openEntry} onOpenCategory={showCategory} />
           : view === 'categories' ? <KnowledgeCategories entries={entries} onAdd={beginAdd} onOpen={showCategory} />
             : view === 'sources' ? <KnowledgeSources entries={entries} onAdd={() => beginAdd()} onOpenSource={showSource} />
-              : selectedEntry ? <KnowledgeEntryArticle entry={selectedEntry} entries={entries} onBack={() => setView(lastMainView)} onDelete={setDeleteTarget} onEdit={(entry) => setEditor({ draft: customDraftFromEntry(entry), entry })} onOpen={openEntry} /> : null}
+              : null}
       </div>
       {editor ? <KnowledgeEditorDialog editing={editor.entry} initialDraft={editor.draft} onClose={() => setEditor(null)} onSaved={(entry) => { setEditor(null); openEntry(knowledgeEntryById({ ...state, customEntries: [entry, ...state.customEntries.filter((candidate) => candidate.id !== entry.id)] }, entry.id) ?? entries[0]) }} /> : null}
       {deleteTarget ? <DialogPortal><NativeDialog className="knowledge-delete-dialog" label="删除知识" eyebrow="确认操作" title="删除这条知识？" description={`“${deleteTarget.title}”将从当前知识库中移除，此操作不可撤销。`} onClose={() => setDeleteTarget(null)} footer={<><NativeButton variant="secondary" onClick={() => setDeleteTarget(null)}>取消</NativeButton><NativeButton variant="danger" onClick={() => { deleteCustomKnowledgeEntry(deleteTarget.id); setDeleteTarget(null); setView('all') }}>删除知识</NativeButton></>}><p>内置知识不会受到影响。</p></NativeDialog></DialogPortal> : null}

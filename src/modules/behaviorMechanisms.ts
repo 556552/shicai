@@ -276,6 +276,11 @@ export function behaviorMechanismPackageVersion(id: string, registry: BehaviorMe
   return registry.packages.find((pack) => pack.mechanisms.includes(entry))?.version ?? ''
 }
 
+/** 中文注释：目录跳转优先保留用户场景，机制不支持时才退回到首个可用场景。 */
+export function resolveBehaviorMechanismContext(entry: BehaviorMechanism, preferred: FeedbackTrainingContext) {
+  return entry.contexts.includes(preferred) ? preferred : entry.contexts[0] ?? preferred
+}
+
 export function buildBehaviorMechanismTrainingDraft(
   entry: BehaviorMechanism,
   input: {
@@ -284,6 +289,7 @@ export function buildBehaviorMechanismTrainingDraft(
     successCriterion: string
     target: string
   },
+  registry: BehaviorMechanismRegistry = BEHAVIOR_MECHANISM_REGISTRY,
 ): BehaviorMechanismTrainingDraft {
   const target = input.target.trim().slice(0, 160)
   const successCriterion = input.successCriterion.trim().slice(0, 300)
@@ -292,7 +298,7 @@ export function buildBehaviorMechanismTrainingDraft(
     confidence: entry.evidence === 'context-dependent' ? 55 : 65,
     context: input.context,
     mechanismId: entry.id,
-    mechanismVersion: behaviorMechanismPackageVersion(entry.id),
+    mechanismVersion: behaviorMechanismPackageVersion(entry.id, registry),
     prediction: `采用「${entry.label}」：${entry.actionTemplate} 预计这会让“${target}”更容易发生，但结果仍需验证。`,
     signal: obstacle || `希望改善：${target}`,
     stopCondition: `${entry.cautions[0]} 如出现明显不利效果、负担不可接受或安全风险，立即停止并复盘。`,
