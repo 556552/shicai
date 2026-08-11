@@ -1,12 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
-import type { GlobalSearchResponse, SavedGlobalSearch } from './globalSearchTypes'
+import type {
+  GlobalSearchMode,
+  GlobalSearchResponse,
+  SavedGlobalSearch,
+  SearchIndexOverview,
+  SearchIndexRebuildResult,
+} from './globalSearchTypes'
 
 export type GlobalSearchBackend = {
-  globalSearch: (query: string, limit?: number) => Promise<GlobalSearchResponse>
+  globalSearch: (query: string, limit?: number, mode?: GlobalSearchMode) => Promise<GlobalSearchResponse>
+  loadSearchIndexStatus: () => Promise<SearchIndexOverview>
+  rebuildSearchIndex: () => Promise<SearchIndexRebuildResult>
 }
 
 const RECENT_GLOBAL_SEARCHES_KEY = 'random-token-studio:global-search:recent'
 const SAVED_GLOBAL_SEARCHES_KEY = 'random-token-studio:global-search:saved'
+const GLOBAL_SEARCH_MODE_KEY = 'random-token-studio:global-search:mode'
 const MAX_RECENT_SEARCHES = 8
 const MAX_SAVED_SEARCHES = 16
 
@@ -16,21 +25,54 @@ export function useGlobalSearch(
   onError: (error: unknown) => void,
 ) {
   const [query, setQuery] = useState('')
+  const [mode, setModeState] = useState<GlobalSearchMode>(() =>
+    normalizeGlobalSearchModePreference(readStorageJson(GLOBAL_SEARCH_MODE_KEY)))
+  const [indexOverview, setIndexOverview] = useState<SearchIndexOverview | null>(null)
+  const [rebuildingIndex, setRebuildingIndex] = useState(false)
+  const [searchRevision, setSearchRevision] = useState(0)
+  const indexStatusRef = useRef('')
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readStringList(RECENT_GLOBAL_SEARCHES_KEY))
   const [savedSearches, setSavedSearches] = useState<SavedGlobalSearch[]>(() => readSavedSearches())
   const [searchState, setSearchState] = useState<{
     keyword: string
+    mode: GlobalSearchMode
     result: GlobalSearchResponse | null
     loading: boolean
-  }>({ keyword: '', result: null, loading: false })
+  }>({ keyword: '', mode: 'auto', result: null, loading: false })
   const onErrorRef = useRef(onError)
   const keyword = enabled ? query.trim() : ''
-  const result = keyword && searchState.keyword === keyword ? searchState.result : null
-  const loading = Boolean(keyword) && searchState.keyword === keyword && searchState.loading
+  const result = keyword && searchState.keyword === keyword && searchState.mode === mode ? searchState.result : null
+  const loading = Boolean(keyword) && searchState.keyword === keyword && searchState.mode === mode && searchState.loading
 
   useEffect(() => {
     onErrorRef.current = onError
   }, [onError])
+
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    let timer: number | undefined
+    const refresh = () => {
+      backend.loadSearchIndexStatus()
+        .then((next) => {
+          if (cancelled) return
+          const becameReady = Boolean(indexStatusRef.current) && indexStatusRef.current !== 'ready' && next.status === 'ready'
+          indexStatusRef.current = next.status
+          setIndexOverview(next)
+          if (becameReady) setSearchRevision((current) => current + 1)
+          if (next.status !== 'ready' || next.pendingCount > 0) {
+            const delay = next.status === 'indexing' || next.pendingCount > 0 ? 2_000 : 10_000
+            timer = window.setTimeout(refresh, delay)
+          }
+        })
+        .catch(() => undefined)
+    }
+    refresh()
+    return () => {
+      cancelled = true
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
+  }, [backend, enabled, searchRevision])
 
   useEffect(() => {
     if (!keyword) return
@@ -38,17 +80,20 @@ export function useGlobalSearch(
     let cancelled = false
     const timer = window.setTimeout(() => {
       if (cancelled) return
-      setSearchState({ keyword, result: null, loading: true })
-      backend.globalSearch(keyword, 8)
+      setSearchState({ keyword, mode, result: null, loading: true })
+      backend.globalSearch(keyword, 8, mode)
         .then((next) => {
           if (!cancelled) {
             rememberRecentSearch(keyword, setRecentSearches)
-            setSearchState({ keyword, result: next, loading: false })
+            setSearchState({ keyword, mode, result: next, loading: false })
+            if (next.retrieval?.index) {
+              setIndexOverview((current) => current ? { ...current, ...next.retrieval?.index } : current)
+            }
           }
         })
         .catch((error) => {
           if (cancelled) return
-          setSearchState({ keyword, result: null, loading: false })
+          setSearchState({ keyword, mode, result: null, loading: false })
           onErrorRef.current(error)
         })
     }, 250)
@@ -57,7 +102,30 @@ export function useGlobalSearch(
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [backend, keyword])
+  }, [backend, keyword, mode, searchRevision])
+
+  const setMode = (next: GlobalSearchMode) => {
+    const normalized = normalizeGlobalSearchModePreference(next)
+    writeStorageJson(GLOBAL_SEARCH_MODE_KEY, normalized)
+    setModeState(normalized)
+  }
+
+  const rebuildIndex = async () => {
+    if (rebuildingIndex) return false
+    setRebuildingIndex(true)
+    try {
+      const result = await backend.rebuildSearchIndex()
+      indexStatusRef.current = result.index.status
+      setIndexOverview(result.index)
+      if (result.started) setSearchRevision((current) => current + 1)
+      return result.started
+    } catch (error) {
+      onErrorRef.current(error)
+      return false
+    } finally {
+      setRebuildingIndex(false)
+    }
+  }
 
   const saveCurrentSearch = (name?: string) => {
     const keyword = query.trim()
@@ -88,14 +156,23 @@ export function useGlobalSearch(
 
   return {
     loading,
+    mode,
     query,
     result,
+    indexOverview,
+    rebuildingIndex,
     recentSearches,
     savedSearches,
     setQuery,
+    setMode,
+    rebuildIndex,
     saveCurrentSearch,
     removeSavedSearch,
   }
+}
+
+export function normalizeGlobalSearchModePreference(value: unknown): GlobalSearchMode {
+  return value === 'lexical' || value === 'semantic' || value === 'hybrid' ? value : 'auto'
 }
 
 function readStringList(key: string) {

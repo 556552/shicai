@@ -139,6 +139,16 @@ npm run check:structure
 - `SEARCH_MODEL_CACHE_DIR` / `SEARCH_ALLOW_MODEL_DOWNLOAD` / `SEARCH_MODEL_DTYPE`：模型缓存、是否允许首次下载和本地推理精度，默认 `server-data/search-models`、允许下载、`q8`。隔离环境应预置模型后关闭下载。
 - `SEARCH_CHUNK_TOKENS` / `SEARCH_CHUNK_OVERLAP_TOKENS` / `SEARCH_CHUNK_MAX_TOKENS`：结构化分块目标、重叠和硬上限，默认 480、80、720 tokens。
 - `SEARCH_LEXICAL_CANDIDATES` / `SEARCH_VECTOR_CANDIDATES` / `SEARCH_RERANK_CANDIDATES` / `SEARCH_MAX_EXACT_VECTORS`：全文、向量、模型重排候选数和内置精确向量索引上限；超过上限时响应会标记降级，可改接外部向量库适配器。
+- 搜索侧栏可切换自动、全文、语义和混合模式，查看模型向量数量、索引进度、降级原因、耗时与命中证据，并可触发后台重建；重建只清理可再生投影，不修改素材、语录或历史事实数据。JSON、ZIP 和托管备份恢复完成后也会自动清空旧投影并后台重建，避免相同 ID/revision 指向恢复前内容。
+- 生产相关性回归可运行 `npm run evaluate:search -- <查询集.json>`。查询集每项包含 `query`、`kind` 和 `relevantTargetIds`；通过 `SEARCH_EVAL_ENDPOINT` / `SEARCH_EVAL_ACCESS_TOKEN` 连接部署实例，并可用 `SEARCH_EVAL_MIN_RECALL`、`SEARCH_EVAL_MIN_MRR`、`SEARCH_EVAL_MIN_NDCG` 设置失败门禁。
+
+```json
+{
+  "k": 10,
+  "mode": "hybrid",
+  "cases": [{ "query": "车辆维修", "kind": "material", "relevantTargetIds": [12, 18] }]
+}
+```
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
 - `OPS_ALERT_MIN_INTERVAL_MS`：相同告警的最小发送间隔，默认 1 小时。
 - `OPS_ALERT_TIMEOUT_MS`：运维告警请求超时，默认 5 秒，范围 500-60000 毫秒。

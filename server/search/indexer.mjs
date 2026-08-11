@@ -323,6 +323,87 @@ export async function loadSearchIndexStatus(conn, config = SEARCH_CONFIG) {
   }
 }
 
+export async function loadSearchIndexOverview(conn, config = SEARCH_CONFIG) {
+  const status = await loadSearchIndexStatus(conn, config)
+  const [[counts]] = await conn.query(
+    `SELECT
+       (SELECT COUNT(*) FROM search_documents) AS document_count,
+       (SELECT COUNT(*) FROM search_chunks) AS chunk_count,
+       (SELECT COUNT(*) FROM search_chunk_embeddings WHERE model_key = ?) AS embedding_count`,
+    [searchModelKey(config)],
+  )
+  return {
+    ...status,
+    enabled: config.enabled,
+    embedding: {
+      provider: config.embeddingProvider,
+      model: config.embeddingModel,
+      dimensions: config.embeddingDimensions,
+      allowDownload: config.allowModelDownload,
+    },
+    rerank: {
+      provider: config.rerankProvider,
+      model: config.rerankModel,
+    },
+    indexHistory: config.indexHistory,
+    maximumExactVectors: config.maximumExactVectors,
+    counts: {
+      documents: Number(counts?.document_count ?? 0),
+      chunks: Number(counts?.chunk_count ?? 0),
+      embeddings: Number(counts?.embedding_count ?? 0),
+    },
+  }
+}
+
+export async function resetSearchIndexConnection(conn, config = SEARCH_CONFIG) {
+  await conn.beginTransaction()
+  try {
+    await conn.execute('DELETE FROM search_documents')
+    await conn.execute(
+      `UPDATE search_index_status
+       SET index_uid = ?, status = 'indexing', document_version = ?, active_model_key = ?,
+         generation = generation + 1, pending_count = 0, last_success_at = NULL, last_error = NULL
+       WHERE id = 1`,
+      [randomUUID(), SEARCH_DOCUMENT_VERSION, searchModelKey(config)],
+    )
+    await conn.commit()
+  } catch (error) {
+    await conn.rollback()
+    throw error
+  }
+  embeddingFailureCount = 0
+  embeddingRetryAt = 0
+  invalidateSearchVectorSnapshot()
+  return loadSearchIndexOverview(conn, config)
+}
+
+export async function requestSearchIndexRebuild(config = SEARCH_CONFIG, { schedule = true } = {}) {
+  if (!config.enabled) {
+    const index = await withConfiguredConn((conn) => loadSearchIndexOverview(conn, config))
+    return { started: false, message: '混合检索当前已关闭', index }
+  }
+  if (indexing) {
+    const index = await withConfiguredConn((conn) => loadSearchIndexOverview(conn, config))
+    return { started: false, message: '搜索索引正在构建，请稍后再试', index }
+  }
+
+  indexing = true
+  let index
+  try {
+    index = await withConfiguredConn((conn) => resetSearchIndexConnection(conn, config))
+  } finally {
+    indexing = false
+  }
+
+  if (schedule) {
+    const immediate = setImmediate(() => {
+      runSearchIndexOnce(config).catch((error) => console.warn(`[hybrid-search] ${error?.message ?? error}`))
+    })
+    immediate.unref?.()
+  }
+  return { started: true, message: '搜索索引已进入后台重建队列', index }
+}
+
 export async function syncSearchIndexConnection(conn, config = SEARCH_CONFIG, providers = {}) {
   await ensureSearchIndexIdentity(conn)
   await conn.query(

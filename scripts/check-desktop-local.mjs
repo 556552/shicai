@@ -44,6 +44,10 @@ try {
 
   const initial = await post('load_app_data')
   assert.equal(initial.dbConfig.driver, 'sqlite')
+  // 产品默认不把历史自动加入记忆；本闭环显式启用后再验证计划创建。
+  await post('save_app_settings', {
+    settings: { ...initial.settings, memoryAutoAddHistory: true },
+  })
   const group = await post('create_group', { name: '桌面 SQLite 闭环' })
   const groupId = Number(group.data.activeGroupId)
   assert.ok(groupId > 0)

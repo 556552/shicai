@@ -11,6 +11,7 @@
     "test:display": "vitest run src/displayEngine.test.ts src/displayRegression.test.ts src/CodeBlock.test.tsx src/MarkdownDisplay.test.tsx",
     "check:display": "npx tsc -b --noEmit && npm run test:display",
     "check:desktop": "npm run prepare:desktop-sidecar && node scripts/check-desktop-local.mjs",
+    "evaluate:search": "node scripts/evaluate-search.mjs",
     "fixtures:import-stress": "node scripts/generate-import-stress-fixtures.mjs",
     "fixtures:import-stress:dry": "node scripts/generate-import-stress-fixtures.mjs --dry-run",
     "test:import:resilience": "node scripts/test-import-resilience.mjs",

@@ -1,6 +1,44 @@
 export type GlobalSearchKind = 'material' | 'quote' | 'history' | 'import' | 'tag'
 export type GlobalSearchMode = 'auto' | 'lexical' | 'semantic' | 'hybrid'
 
+export type SearchIndexStatus = {
+  status: string
+  documentVersion: string
+  modelKey: string
+  generation: number
+  pendingCount: number
+  lastSuccessAt: string | null
+  lastError: string | null
+  updatedAt: string | null
+}
+
+export type SearchIndexOverview = SearchIndexStatus & {
+  enabled: boolean
+  embedding: {
+    provider: string
+    model: string
+    dimensions: number
+    allowDownload: boolean
+  }
+  rerank: {
+    provider: string
+    model: string
+  }
+  indexHistory: boolean
+  maximumExactVectors: number
+  counts: {
+    documents: number
+    chunks: number
+    embeddings: number
+  }
+}
+
+export type SearchIndexRebuildResult = {
+  started: boolean
+  message: string
+  index: SearchIndexOverview
+}
+
 export type GlobalSearchWeightFilter = {
   operator: '>' | '>=' | '<' | '<=' | '='
   value: number
@@ -54,16 +92,7 @@ export type GlobalSearchResponse = {
     reasons: string[]
     reranked: boolean
     vectorIndexTruncated: boolean
-    index: {
-      status: string
-      documentVersion: string
-      modelKey: string
-      generation: number
-      pendingCount: number
-      lastSuccessAt: string | null
-      lastError: string | null
-      updatedAt: string | null
-    }
+    index: SearchIndexStatus
     timingMs: {
       lexical: number
       vector: number

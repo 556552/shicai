@@ -6905,15 +6905,15 @@ function App() {
               moduleOrder={workspaceModuleOrder}
               permissions={workspacePermissions}
               recentOpenEntries={recentOpenEntries}
-              globalSearchBusy={globalSearch.loading}
-              globalSearchQuery={globalSearch.query}
-              globalSearchResult={globalSearch.result}
-              globalSearchRecent={globalSearch.recentSearches}
-              globalSearchSaved={globalSearch.savedSearches}
+              globalSearchBusy={globalSearch.loading} globalSearchMode={globalSearch.mode}
+              globalSearchIndex={globalSearch.indexOverview} globalSearchRebuilding={globalSearch.rebuildingIndex}
+              globalSearchQuery={globalSearch.query} globalSearchResult={globalSearch.result}
+              globalSearchRecent={globalSearch.recentSearches} globalSearchSaved={globalSearch.savedSearches}
               globalSearchInputRef={globalSearchInputRef}
               onOpenModule={openWorkspaceModule}
               onOpenRecentEntry={openRecentEntry}
-              onGlobalSearchQueryChange={globalSearch.setQuery}
+              onGlobalSearchQueryChange={globalSearch.setQuery} onGlobalSearchModeChange={globalSearch.setMode}
+              onRebuildGlobalSearchIndex={globalSearch.rebuildIndex}
               onSaveGlobalSearch={globalSearch.saveCurrentSearch}
               onRemoveSavedGlobalSearch={globalSearch.removeSavedSearch}
               onOpenGlobalSearchResult={uiAction(openGlobalSearchResult)}

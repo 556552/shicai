@@ -582,6 +582,11 @@
       "retryable": true
     },
     {
+      "name": "load_search_index_status",
+      "public": false,
+      "retryable": true
+    },
+    {
       "name": "load_smart_view_items",
       "public": false,
       "retryable": true
@@ -678,6 +683,11 @@
     },
     {
       "name": "rebuild_graph_projection",
+      "public": false,
+      "retryable": false
+    },
+    {
+      "name": "rebuild_search_index",
       "public": false,
       "retryable": false
     },

@@ -1,7 +1,14 @@
-import { ArrowRight, ChevronRight, Command, History, Layers, Quote, Save, Settings, Tags, Upload, X } from 'lucide-react'
+import { ArrowRight, ChevronRight, Command, History, Layers, Quote, RotateCcw, Save, Settings, Tags, Upload, X } from 'lucide-react'
 import { useState, type Ref } from 'react'
-import { BufferedSearchField, NativeButton } from '../ui/native'
-import type { GlobalSearchKind, GlobalSearchResponse, GlobalSearchResult, SavedGlobalSearch } from './globalSearchTypes'
+import { BufferedSearchField, NativeButton, NativeSegmentedControl } from '../ui/native'
+import type {
+  GlobalSearchKind,
+  GlobalSearchMode,
+  GlobalSearchResponse,
+  GlobalSearchResult,
+  SavedGlobalSearch,
+  SearchIndexOverview,
+} from './globalSearchTypes'
 import type { RecentOpenEntry } from './userExperience'
 import { WorkspaceIcon, type WorkspaceIconSize } from './workspaceIdentity'
 import {
@@ -26,6 +33,9 @@ export type WorkspaceNavigationProps = {
   permissions?: ReadonlySet<string>
   recentOpenEntries: RecentOpenEntry[]
   globalSearchBusy: boolean
+  globalSearchMode: GlobalSearchMode
+  globalSearchIndex: SearchIndexOverview | null
+  globalSearchRebuilding: boolean
   globalSearchQuery: string
   globalSearchResult: GlobalSearchResponse | null
   globalSearchRecent: string[]
@@ -34,6 +44,8 @@ export type WorkspaceNavigationProps = {
   onOpenModule: (module: WorkspaceModule) => void
   onOpenRecentEntry: (entry: RecentOpenEntry) => void
   onGlobalSearchQueryChange: (value: string) => void
+  onGlobalSearchModeChange: (mode: GlobalSearchMode) => void
+  onRebuildGlobalSearchIndex: () => void | Promise<unknown>
   onSaveGlobalSearch: () => void
   onRemoveSavedGlobalSearch: (id: string) => void
   onOpenGlobalSearchResult: (result: GlobalSearchResult) => void
@@ -51,6 +63,21 @@ function globalSearchIcon(kind: GlobalSearchKind) {
   return <Tags size={16} />
 }
 
+function globalSearchModeLabel(mode: GlobalSearchMode | 'lexical' | 'semantic' | 'hybrid') {
+  if (mode === 'lexical') return '全文'
+  if (mode === 'semantic') return '语义'
+  if (mode === 'hybrid') return '混合'
+  return '自动'
+}
+
+function searchIndexStatusLabel(status: string) {
+  if (status === 'ready') return '索引就绪'
+  if (status === 'indexing') return '正在索引'
+  if (status === 'degraded') return '索引降级'
+  if (status === 'error') return '索引异常'
+  return '索引待命'
+}
+
 function workspaceModuleIcon(module: WorkspaceModule, size: WorkspaceIconSize = 'navigation') {
   return <WorkspaceIcon module={module} size={size} />
 }
@@ -65,6 +92,9 @@ export function WorkspaceNavigation({
   permissions,
   recentOpenEntries,
   globalSearchBusy,
+  globalSearchMode,
+  globalSearchIndex,
+  globalSearchRebuilding,
   globalSearchQuery,
   globalSearchResult,
   globalSearchRecent,
@@ -73,11 +103,15 @@ export function WorkspaceNavigation({
   onOpenModule,
   onOpenRecentEntry,
   onGlobalSearchQueryChange,
+  onGlobalSearchModeChange,
+  onRebuildGlobalSearchIndex,
   onSaveGlobalSearch,
   onRemoveSavedGlobalSearch,
   onOpenGlobalSearchResult,
 }: WorkspaceNavigationProps) {
   const visibleGlobalSearchGroups = globalSearchResult?.groups.filter((group) => group.count > 0) ?? []
+  const retrieval = globalSearchResult?.retrieval
+  const retrievalIndex = retrieval?.index ?? globalSearchIndex
   const hasGlobalSearchShortcuts = !globalSearchQuery.trim() && (globalSearchRecent.length > 0 || globalSearchSaved.length > 0)
   const normalizedModuleOrder = normalizeWorkspaceModuleOrder(moduleOrder)
     .filter((module) => workspaceModuleAllowed(module, permissions))
@@ -126,6 +160,51 @@ export function WorkspaceNavigation({
             <Save size={15} />
           </NativeButton>
         </div>
+        <div className="global-search-control-row">
+          <NativeSegmentedControl<GlobalSearchMode>
+            className="global-search-mode-control"
+            label="检索模式"
+            value={globalSearchMode}
+            onChange={onGlobalSearchModeChange}
+            options={[
+              { value: 'auto', label: '自动', title: '优先混合检索，不可用时自动降级' },
+              { value: 'lexical', label: '全文', title: '仅使用数据库全文检索' },
+              { value: 'semantic', label: '语义', title: '仅使用模型向量召回' },
+              { value: 'hybrid', label: '混合', title: '全文与向量融合后模型重排' },
+            ]}
+          />
+          <NativeButton
+            className="global-search-rebuild-button"
+            type="button"
+            title="后台重建模型搜索索引"
+            aria-label="后台重建模型搜索索引"
+            disabled={globalSearchRebuilding || !globalSearchIndex?.enabled}
+            onClick={() => void onRebuildGlobalSearchIndex()}
+          >
+            <RotateCcw size={13} />
+          </NativeButton>
+        </div>
+        {retrievalIndex ? (
+          <div
+            className={`global-search-diagnostics${retrieval?.degraded ? ' degraded' : ''}`}
+            title={retrieval?.reasons.join('\n') || retrievalIndex.lastError || undefined}
+          >
+            <span>
+              <strong>{retrieval ? `${globalSearchModeLabel(retrieval.modeUsed)}${retrieval.reranked ? ' · 已重排' : ''}` : searchIndexStatusLabel(retrievalIndex.status)}</strong>
+              <small>
+                {retrievalIndex.pendingCount
+                  ? `${retrievalIndex.pendingCount} 个分块待处理`
+                  : globalSearchIndex
+                    ? `${globalSearchIndex.counts.embeddings} 个模型向量`
+                    : searchIndexStatusLabel(retrievalIndex.status)}
+              </small>
+              {retrieval?.degraded && retrieval.reasons[0] ? (
+                <small className="global-search-diagnostic-reason">{retrieval.reasons[0]}</small>
+              ) : null}
+            </span>
+            {retrieval ? <small>{Math.round(retrieval.timingMs.total)} ms</small> : null}
+          </div>
+        ) : null}
         {hasGlobalSearchShortcuts ? (
           <div className="global-search-shortcuts">
             {globalSearchSaved.length > 0 ? (
@@ -221,6 +300,11 @@ export function WorkspaceNavigation({
                       <strong>{item.title}</strong>
                       <small>{item.subtitle || item.sourceLabel}</small>
                       {item.snippet ? <em>{item.snippet}</em> : null}
+                      {item.evidence?.text && item.evidence.text !== item.snippet ? (
+                        <em className="global-search-evidence">
+                          {item.evidence.heading ? `${item.evidence.heading} · ` : ''}{item.evidence.text}
+                        </em>
+                      ) : null}
                     </span>
                     <ArrowRight size={14} />
                   </NativeButton>

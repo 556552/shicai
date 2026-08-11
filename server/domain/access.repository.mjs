@@ -14,6 +14,8 @@ import {
 import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
 import { insertMaterialSourceArtifact } from '../runtime/source-artifacts.mjs'
 import { runHybridGlobalSearch } from '../search/hybrid-search.mjs'
+import { SEARCH_CONFIG } from '../search/config.mjs'
+import { loadSearchIndexOverview, requestSearchIndexRebuild } from '../search/indexer.mjs'
 
 export function createAccessRepository(ctx) {
   const {
@@ -303,6 +305,14 @@ export function createAccessRepository(ctx) {
         mode: payload.mode,
         loadLexical: (candidateLimit) => loadGlobalSearchResults(conn, parsed, candidateLimit, historyLikePattern),
       }))
+    },
+
+    async load_search_index_status() {
+      return withConfiguredConn((conn) => loadSearchIndexOverview(conn, SEARCH_CONFIG))
+    },
+
+    async rebuild_search_index() {
+      return requestSearchIndexRebuild(SEARCH_CONFIG)
     },
 
     async load_config_templates() {

@@ -5,6 +5,8 @@ import {
   restoreManagedBackup,
   verifyManagedBackup,
 } from '../runtime/managed-backups.mjs'
+import { SEARCH_CONFIG } from '../search/config.mjs'
+import { resetSearchIndexConnection } from '../search/indexer.mjs'
 
 export function createBackupRepository(ctx) {
   const {
@@ -43,6 +45,7 @@ export function createBackupRepository(ctx) {
         const defaultGroupId = await restoreBackupData(conn, backup, {
           afterRestore: () => writeRestoreOperationJournal(conn, { actorLabel: actor, backup, source: 'json' }),
         })
+        await resetSearchIndexConnection(conn, SEARCH_CONFIG)
         return {
           message: '备份已恢复',
           data: await appData(defaultGroupId),
@@ -69,7 +72,11 @@ export function createBackupRepository(ctx) {
         appData,
         previewRequired: state.tasks.backup.backupPreviewBeforeRestore !== false,
         restoreBackupZip,
-        restoreBackupZipFile,
+        restoreBackupZipFile: async (conn, filePath, options) => {
+          const result = await restoreBackupZipFile(conn, filePath, options)
+          await resetSearchIndexConnection(conn, SEARCH_CONFIG)
+          return result
+        },
         withConfiguredConn,
         writeRestoreOperationJournal,
       })

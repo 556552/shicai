@@ -533,6 +533,84 @@ html[data-desktop-platform='macos'] .app-toolbar {
   width: 100%;
 }
 
+.global-search-control-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  gap: 6px;
+  align-items: center;
+}
+
+.global-search-mode-control {
+  min-width: 0;
+  padding: 2px;
+}
+
+.global-search-mode-control .native-segmented-option {
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 5px;
+  font-size: 10px;
+}
+
+.global-search-rebuild-button {
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--apple-radius-control);
+}
+
+.global-search-rebuild-button:disabled {
+  opacity: 0.45;
+}
+
+.global-search-diagnostics {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text-secondary);
+  background: var(--apple-surface-secondary);
+}
+
+.global-search-diagnostics.degraded {
+  border-color: color-mix(in srgb, var(--apple-orange) 38%, var(--apple-separator));
+}
+
+.global-search-diagnostics > span {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.global-search-diagnostics strong,
+.global-search-diagnostics small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.global-search-diagnostics strong {
+  color: var(--apple-text);
+  font-size: 10px;
+  font-weight: 760;
+}
+
+.global-search-diagnostics small {
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.global-search-diagnostics .global-search-diagnostic-reason {
+  color: var(--apple-orange);
+}
+
 .global-search-icon-button {
   width: 32px;
   height: 32px;
@@ -741,6 +819,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.global-search-row-main .global-search-evidence {
+  color: var(--apple-accent);
 }
 
 .global-search-row-main strong {

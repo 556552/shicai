@@ -9,7 +9,12 @@ import { ensureDatabase } from './schema.mjs'
 import { chunkSearchDocument, estimateSearchTokens } from '../search/chunking.mjs'
 import { SEARCH_CONFIG } from '../search/config.mjs'
 import { runHybridGlobalSearch, reciprocalRankFusion } from '../search/hybrid-search.mjs'
-import { syncSearchIndexConnection } from '../search/indexer.mjs'
+import { evaluateSearchRankings } from '../search/evaluation.mjs'
+import {
+  loadSearchIndexOverview,
+  resetSearchIndexConnection,
+  syncSearchIndexConnection,
+} from '../search/indexer.mjs'
 import { cosineSearchScore, decodeSearchVector, encodeSearchVector } from '../search/vector-store.mjs'
 
 const TEST_SEARCH_CONFIG = Object.freeze({
@@ -70,6 +75,17 @@ test('RRF 使用排名融合不同分值体系', () => {
   assert.deepEqual(result[0].ranks, [2, 1])
 })
 
+test('搜索评测统一计算 Recall、MRR 和 NDCG', () => {
+  const report = evaluateSearchRankings([
+    { id: 'first', relevant: ['2', '3'], ranked: ['1', '2', '4'] },
+    { id: 'second', relevant: ['5'], ranked: ['5', '6'] },
+  ], { k: 3 })
+  assert.equal(report.cases, 2)
+  assert.equal(report.recall, 0.75)
+  assert.equal(report.mrr, 0.75)
+  assert.ok(report.ndcg > 0.6 && report.ndcg < 1)
+})
+
 test('增量索引、模型向量、混合召回和 Cross-Encoder 重排形成完整闭环', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'random-token-studio-hybrid-search-'))
   const config = defaultDbConfig({ driver: 'sqlite', path: path.join(directory, 'search.sqlite3') })
@@ -94,6 +110,10 @@ test('增量索引、模型向量、混合召回和 Cross-Encoder 重排形成�
     const [[embeddingCount]] = await conn.query('SELECT COUNT(*) AS total FROM search_chunk_embeddings')
     assert.equal(Number(documentCount.total), 2)
     assert.ok(Number(embeddingCount.total) >= 2)
+    const overview = await loadSearchIndexOverview(conn, TEST_SEARCH_CONFIG)
+    assert.equal(overview.counts.documents, 2)
+    assert.equal(overview.counts.embeddings, Number(embeddingCount.total))
+    assert.equal(overview.embedding.model, 'test-embedding')
 
     const parsed = {
       query: '修理车辆',
@@ -181,6 +201,14 @@ test('增量索引、模型向量、混合召回和 Cross-Encoder 重排形成�
       [semantic.insertId],
     )
     assert.equal(Number(removed.total), 0)
+
+    const reset = await resetSearchIndexConnection(conn, TEST_SEARCH_CONFIG)
+    assert.equal(reset.status, 'indexing')
+    assert.deepEqual(reset.counts, { documents: 0, chunks: 0, embeddings: 0 })
+    await syncSearchIndexConnection(conn, TEST_SEARCH_CONFIG, { embedding: embeddingProvider })
+    const rebuilt = await loadSearchIndexOverview(conn, TEST_SEARCH_CONFIG)
+    assert.equal(rebuilt.counts.documents, 1)
+    assert.ok(rebuilt.counts.embeddings >= 1)
   } finally {
     await conn.end()
     await rm(directory, { recursive: true, force: true })

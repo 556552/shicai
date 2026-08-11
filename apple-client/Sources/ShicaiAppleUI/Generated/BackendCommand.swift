@@ -117,6 +117,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_random_stats
     case load_recycle_bin
     case load_release_center
+    case load_search_index_status
     case load_smart_view_items
     case load_sync_conflict_snapshots
     case load_tag_center
@@ -137,6 +138,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case preview_smart_view
     case rate_memory_review
     case rebuild_graph_projection
+    case rebuild_search_index
     case record_display_observation
     case record_product_event
     case record_quote_click
@@ -261,6 +263,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_random_stats,
         .load_recycle_bin,
         .load_release_center,
+        .load_search_index_status,
         .load_smart_view_items,
         .load_sync_conflict_snapshots,
         .load_tag_center,

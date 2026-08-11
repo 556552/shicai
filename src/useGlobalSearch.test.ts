@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeRecentSearches, normalizeSavedSearches } from './modules/useGlobalSearch'
+import {
+  normalizeGlobalSearchModePreference,
+  normalizeRecentSearches,
+  normalizeSavedSearches,
+} from './modules/useGlobalSearch'
 
 describe('global search storage normalization', () => {
   it('drops structured values instead of displaying object placeholders', () => {
@@ -13,5 +17,12 @@ describe('global search storage normalization', () => {
         query: '安全搜索',
       }),
     ])
+  })
+
+  it('normalizes persisted retrieval modes without accepting arbitrary values', () => {
+    expect(normalizeGlobalSearchModePreference('hybrid')).toBe('hybrid')
+    expect(normalizeGlobalSearchModePreference('semantic')).toBe('semantic')
+    expect(normalizeGlobalSearchModePreference({ mode: 'lexical' })).toBe('auto')
+    expect(normalizeGlobalSearchModePreference('unknown')).toBe('auto')
   })
 })

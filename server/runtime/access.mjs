@@ -82,6 +82,7 @@ const READ_COMMANDS = new Set([
   'load_operation_journal',
   'load_recycle_bin',
   'load_release_center',
+  'load_search_index_status',
   'load_sync_conflict_snapshots',
   'fetch_web_document',
   'generate_random_selection',

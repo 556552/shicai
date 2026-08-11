@@ -113,7 +113,7 @@ import { inspectBackupZipFile } from './runtime/backup-zip.mjs'
 import { clearRandomCandidateCache } from './runtime/random-candidate-cache.mjs'
 import { BINARY_IMPORT_FILES } from './runtime/import-binary.mjs'
 import { SEARCH_CONFIG } from './search/config.mjs'
-import { runSearchIndexOnce } from './search/indexer.mjs'
+import { resetSearchIndexConnection, runSearchIndexOnce } from './search/indexer.mjs'
 import { closeSearchModels } from './search/model-providers.mjs'
 
 const EXCLUSIVE_COMMANDS = new Set(['initialize_database', 'restore_backup', 'restore_managed_backup'])
@@ -395,6 +395,7 @@ const server = http.createServer(async (req, res) => {
               actorLabel: actorLabel(req), backup, source: 'zip',
             }),
           })
+          await resetSearchIndexConnection(conn, SEARCH_CONFIG)
           return {
             message: '完整备份已恢复',
             data: await appData(restored.defaultGroupId),
@@ -648,7 +649,11 @@ scheduleImportQueue(0)
 runBackgroundTask('automation-scheduler', runAutomationCycle)
 runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce)
 runBackgroundTask('release-update-check', refreshReleaseCenterIfDue)
-if (SEARCH_CONFIG.enabled) runBackgroundTask('hybrid-search-index', runSearchIndexOnce)
+const runScheduledSearchIndex = () => maintenanceBarrier.runShared(
+  () => runSearchIndexOnce(),
+  { skipIfBusy: true },
+)
+if (SEARCH_CONFIG.enabled) runBackgroundTask('hybrid-search-index', runScheduledSearchIndex)
 if (neo4jGraphEnabled()) {
   runBackgroundTask('graph-projection-initialize', async () => {
     await enqueueGraphRebuildIfNeeded()
@@ -659,7 +664,7 @@ const automationTimer = setInterval(() => runBackgroundTask('automation-schedule
 const webhookDeliveryTimer = setInterval(() => runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce), WEBHOOK_DELIVERY_POLL_MS)
 const releaseUpdateTimer = setInterval(() => runBackgroundTask('release-update-check', refreshReleaseCenterIfDue), RELEASE_UPDATE_POLL_MS)
 const searchIndexTimer = SEARCH_CONFIG.enabled
-  ? setInterval(() => runBackgroundTask('hybrid-search-index', runSearchIndexOnce), SEARCH_CONFIG.pollMs)
+  ? setInterval(() => runBackgroundTask('hybrid-search-index', runScheduledSearchIndex), SEARCH_CONFIG.pollMs)
   : null
 const graphProjectionTimer = neo4jGraphEnabled()
   ? setInterval(() => runBackgroundTask('graph-projection', runGraphProjectionOnce), GRAPH_PROJECTION_POLL_MS)
