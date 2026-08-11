@@ -1,104 +1,5 @@
-import { expect, test, type BrowserContext } from '@playwright/test'
-
-const FIXTURE_DATE = '2026-08-09 10:00:00'
-const feedbackSettings = {
-  adaptiveInterventionsEnabled: true,
-  allowExperimentalInterventions: false,
-  captureSystemNotices: true,
-  coachEnabled: true,
-  coachingMode: 'balanced',
-  enabled: true,
-  fadeOutEnabled: true,
-  promptAfterGeneration: true,
-  quietHoursEnd: 8,
-  quietHoursStart: 22,
-  researchDesign: 'off',
-  retentionDays: 0,
-  researchModeEnabled: false,
-  sensitiveMode: false,
-  trainingReminders: false,
-}
-
-function appData() {
-  const item = {
-    assetCount: 0,
-    contentHash: 'feedback-e2e-item',
-    createdAt: FIXTURE_DATE,
-    enabled: true,
-    groupId: 1,
-    id: 1,
-    itemType: 'text',
-    tags: [],
-    title: null,
-    updatedAt: FIXTURE_DATE,
-    value: '反馈端到端测试素材',
-    weight: 1,
-  }
-  return {
-    activeGroupId: 1,
-    categories: [{ createdAt: FIXTURE_DATE, groupCount: 1, id: 1, itemCount: 1, name: '反馈测试', parentId: null, sortOrder: 0, updatedAt: FIXTURE_DATE }],
-    dbConfig: { database: 'fixture', driver: 'sqlite', host: '', password: '', path: '/tmp/feedback-e2e.sqlite3', port: 0, user: '' },
-    groups: [{ categoryId: 1, createdAt: FIXTURE_DATE, displayConfig: null, enabledCount: 1, id: 1, itemCount: 1, name: '反馈测试素材库', sortOrder: 0, updatedAt: FIXTURE_DATE }],
-    history: [],
-    historyPage: { hasMore: false, limit: 100, offset: 0, total: 0 },
-    items: [item],
-    materialPage: { hasMore: false, limit: 120, offset: 0, total: 1 },
-    memory: {
-      dayCounts: [], dueReviews: [], upcomingReviews: [],
-      summary: { completionRate: 0, dueCount: 0, leechCount: 0, notificationDate: '', notificationText: '', overdueCount: 0, pendingCount: 0, recallRate: 0, reviewedCount: 0, shouldNotify: false, todayDueCount: 0, totalPlans: 0, totalReviews: 0 },
-    },
-    presets: [],
-    quoteGroups: [{ createdAt: FIXTURE_DATE, id: 1, itemCount: 0, name: '默认语录库', updatedAt: FIXTURE_DATE }],
-    quoteItems: [],
-    settings: { autoDeduplicate: true, defaultAllowRepeat: true, defaultGroupId: 1, defaultOutputFormat: 'lines', includeIndex: true, language: 'zh-CN', memoryAutoAddHistory: false, memoryDesiredRetention: 0.9, memoryEnabled: true, memoryMaxDailyReviews: 50, memoryNotifyTime: '19:00', resultDensity: 'standard', resultDisplayMode: 'auto', theme: 'light' },
-    status: { message: 'feedback fixture', ok: true },
-    tagStats: [],
-  }
-}
-
-async function mockFeedbackApp(context: BrowserContext) {
-  const data = appData()
-  let events: Array<Record<string, unknown>> = []
-  let cursor = 0
-  await context.route('**/api/*', async (route) => {
-    const command = new URL(route.request().url()).pathname.split('/').pop()
-    const payload = route.request().postDataJSON() as Record<string, unknown> | null
-    let body: unknown = {}
-    if (command === 'access_status') body = { authenticated: true, required: false }
-    if (command === 'load_app_data' || command === 'save_app_settings') body = data
-    if (command === 'list_import_sessions') body = []
-    if (command === 'list_background_assets') body = { hasMore: false, items: [], limit: 80, offset: 0, summary: { disabledCount: 0, enabledCount: 0, total: 0, totalWeight: 0 }, total: 0 }
-    if (command === 'load_feedback_state') body = { clearedAt: null, cursor, events, hasMore: false, reset: false, settings: feedbackSettings, settingsConfigured: true, version: 1 }
-    if (command === 'append_feedback_events') {
-      const incoming = Array.isArray(payload?.events) ? payload.events as Array<Record<string, unknown>> : []
-      const ids = new Set(events.map((event) => event.id))
-      const unique = incoming.filter((event) => !ids.has(event.id))
-      events = [...events, ...unique]
-      cursor += unique.length
-      body = { savedCount: unique.length }
-    }
-    if (command === 'save_feedback_settings') body = { settings: payload?.settings ?? feedbackSettings }
-    if (command === 'clear_feedback_events') {
-      events = []
-      cursor += 1
-      body = { clearedAt: new Date().toISOString(), deletedCount: 1 }
-    }
-    if (command === 'import_feedback_archive') {
-      const archive = payload?.archive as { events?: Array<Record<string, unknown>> } | undefined
-      const incoming = archive?.events ?? []
-      const existingIds = new Set(events.map((event) => event.id))
-      const unique = incoming.filter((event) => !existingIds.has(event.id))
-      events = payload?.mode === 'replace' ? [...incoming] : [...events, ...unique]
-      cursor += unique.length || 1
-      body = {
-        importedCount: payload?.mode === 'replace' ? incoming.length : unique.length,
-        skippedCount: incoming.length - unique.length,
-        state: { clearedAt: null, cursor, events, hasMore: false, reset: false, settings: feedbackSettings, settingsConfigured: true, version: 1 },
-      }
-    }
-    await route.fulfill({ body: JSON.stringify(body), contentType: 'application/json' })
-  })
-}
+import { expect, test } from '@playwright/test'
+import { mockFeedbackApp } from './feedback-fixture'
 
 test('feedback archive choices, UTF-8 password and cross-tab clearing work without browser confirms', async ({ context, page }) => {
   await mockFeedbackApp(context)
@@ -153,4 +54,45 @@ test('feedback archive choices, UTF-8 password and cross-tab clearing work witho
   await expect(confirmation).toContainText('跨标签页和设备清除反馈事件')
   await confirmation.getByRole('button', { name: '确认清空反馈' }).click()
   await expect(secondFeedback.getByText('还没有反馈训练历史')).toBeVisible()
+})
+
+test('behavior mechanism library supports discovery, distinctions and a versioned training draft', async ({ context, page }) => {
+  await mockFeedbackApp(context)
+  await page.goto('/?feedback=1')
+  const feedback = page.getByRole('dialog', { name: '反馈训练' })
+  await expect(feedback).toBeVisible({ timeout: 15_000 })
+  await feedback.getByRole('radio', { name: '更多', exact: true }).click()
+  await feedback.getByRole('button', { name: /机制.*匹配透明且可验证的影响方法/ }).click()
+
+  await expect(feedback.getByText('通用机制库 · v2.0.0')).toBeVisible()
+  await expect(feedback.getByText('23', { exact: true })).toBeVisible()
+  await feedback.getByRole('searchbox', { name: '搜索影响机制' }).fill('90%成功率')
+  await expect(feedback.getByRole('list', { name: '匹配机制' }).getByText('框架效应', { exact: true })).toBeVisible()
+  await feedback.getByRole('button', { name: '清除搜索' }).click()
+  await feedback.getByLabel('机制范畴').selectOption('systems')
+  const feedbackDetail = feedback.locator('.behavior-mechanism-detail')
+  await expect(feedbackDetail.getByText('正反馈', { exact: true })).toBeVisible()
+  await expect(feedbackDetail.getByText('负反馈', { exact: true })).toBeVisible()
+  await feedbackDetail.locator('.behavior-mechanism-related').getByRole('button', { name: /元认知/ }).click()
+  await expect(feedbackDetail.getByText('元认知', { exact: true }).first()).toBeVisible()
+
+  await feedback.getByRole('radio', { name: '学科', exact: true }).click()
+  await expect(feedback.locator('.behavior-discipline-directory article')).toHaveCount(14)
+  await feedback.getByRole('radio', { name: '辨析', exact: true }).click()
+  await expect(feedback.locator('.behavior-mechanism-distinction-list > article')).toHaveCount(10)
+  await feedback.getByRole('searchbox', { name: '搜索易混概念' }).fill('负强化')
+  await expect(feedback.locator('.behavior-mechanism-distinction-list > article')).toHaveCount(1)
+  await feedback.locator('.behavior-mechanism-distinction-list').getByRole('button', { name: /强化与惩罚/ }).click()
+
+  await feedback.getByLabel('想改善的具体行为').fill('下午两点开始十分钟写报告')
+  await feedback.getByLabel('当前阻碍或触发信号（可选）').fill('下午容易被消息打断')
+  await feedback.getByLabel('怎样算有效').fill('连续三天在两点前开始')
+  await feedback.getByRole('button', { name: '带入反馈训练' }).click()
+  await expect(feedback.getByLabel('这次行动')).toHaveValue('验证「强化与惩罚」：下午两点开始十分钟写报告')
+  await expect(feedback.getByLabel('捕捉到的信号')).toHaveValue('下午容易被消息打断')
+  await feedback.getByRole('button', { name: '继续写下预测' }).click()
+  await expect(feedback.getByLabel('怎样才算达到标准')).toHaveValue('连续三天在两点前开始')
+  await expect(feedback.getByLabel(/我有多确定/)).toHaveValue('65')
+  await feedback.getByRole('button', { name: '保存标准与预测' }).click()
+  await expect(feedback.getByText('已保存草稿')).toBeVisible()
 })

@@ -902,7 +902,8 @@ export function FeedbackCenter({
                     <div className="feedback-training-current-target"><CircleDot size={18} /><span><small>刚才捕捉到</small><strong>{title}</strong><p>{signal}</p></span></div>
                     <label><span>怎样才算达到标准</span><NativeTextArea maxLength={300} placeholder="例如：30 分钟内完成提纲，并明确写出下一步" rows={2} value={successCriterion} onChange={(event) => setSuccessCriterion(event.target.value)} /></label>
                     <label><span>具体预测</span><NativeTextArea maxLength={500} placeholder="写下可观察、可对照的结果" rows={3} value={prediction} onChange={(event) => setPrediction(event.target.value)} /></label>
-                    <label><span className="feedback-training-range-label"><span>我有多确定</span><strong>{confidence}%</strong></span><NativeTextField className="feedback-training-range" type="range" min={10} max={100} step={10} value={confidence} onChange={(event) => setConfidence(Number(event.target.value))} /></label>
+                    {/* 中文注释：机制草稿会使用 5% 粒度，滑块必须保留 65% 等预设值，避免显示值与实际保存值不一致。 */}
+                    <label><span className="feedback-training-range-label"><span>我有多确定</span><strong>{confidence}%</strong></span><NativeTextField className="feedback-training-range" type="range" min={10} max={100} step={5} value={confidence} onChange={(event) => setConfidence(Number(event.target.value))} /></label>
                     <details>
                       <summary>个人 N-of-1 对照实验（可选）</summary>
                       <div className="feedback-training-field-row">
