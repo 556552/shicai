@@ -1,5 +1,4 @@
 export type KnowledgeLevel = 'foundation' | 'intermediate' | 'advanced'
-export type KnowledgeTopicStatus = 'not-started' | 'learning' | 'mastered'
 
 export type KnowledgeReference = {
   id: string
@@ -261,12 +260,12 @@ const TRACK_SEEDS: readonly TrackSeed[] = [
     ],
   },
   {
-    id: 'frontiers', title: '前沿方向与学习方法', description: '建立对推理、世界模型、具身智能和研究证据的稳健判断。', references: ['attention', 'scaling'], topics: [
+    id: 'frontiers', title: '前沿研究与证据判断', description: '覆盖推理、世界模型、具身智能，以及对研究证据的稳健判断。', references: ['attention', 'scaling'], topics: [
       ['reasoning-models', '推理模型与测试时计算', '推理模型在回答前投入更多计算探索和验证候选路径，收益取决于任务是否可分解且结果能被检查。', ['测试时扩展可通过采样、搜索或验证器实现', '可验证任务更容易从额外计算获益', '更长推理会增加成本且不保证正确'], '比较直接回答、分步求解和带代码验证三种路径的正确率与成本。', '把输出更长当作推理更强，会混淆冗长表达与有效搜索。', ['decomposition', 'eval-design'], ['reasoning model', 'test-time compute', 'verifier']],
       ['world-models', '世界模型与生成式模拟', '世界模型学习环境状态如何随行动变化，可用于预测、规划、仿真和数据生成。', ['隐状态压缩可观测信息', '多步滚动会累积模型误差', '规划必须考虑不确定性与现实校准'], '用一个网格环境比较真实转移与学习转移的多步误差。', '在模型未覆盖的状态上长距离规划，会产生看似合理但不可执行的轨迹。', ['learning-paradigms', 'agent-anatomy'], ['world model', 'model-based RL', 'simulation']],
       ['embodied-ai', '具身智能与机器人学习', '具身 AI 将感知、语言、规划和控制闭环连接到物理世界，真实动作的时序、动力学和安全约束至关重要。', ['观测存在噪声、延迟与部分可见', '仿真到现实存在分布差距', '低层控制与高层规划需要不同频率和保障'], '为抓取任务列出感知、规划、控制和紧急停止四层接口。', '把文本代理的试错方式直接迁移到物理系统，会带来不可逆风险。', ['vision-language', 'world-models', 'human-in-loop'], ['embodied AI', 'robotics', 'sim2real']],
       ['causality', '因果推断与反事实', '相关模型预测观察分布，因果推断研究干预会改变什么；反事实比较同一对象在不同处理下的潜在结果。', ['因果图表达假设而非从数据自动得到真相', '混杂变量同时影响处理和结果', '随机实验在条件允许时提供强识别'], '为推荐曝光与购买建立因果图，识别可能混杂和可行实验。', '用高预测精度模型直接回答“如果改变策略会怎样”，可能严重偏误。', ['statistics', 'probability'], ['causal inference', 'counterfactual', 'confounder']],
-      ['research-literacy', '论文阅读、复现与持续学习', '稳健学习从问题、假设、数据、基线、消融和限制读论文，并通过小规模复现区分证据与营销叙事。', ['摘要和单一基准不足以判断通用价值', '消融实验解释哪些组件真正贡献收益', '数据和计算预算决定结果可迁移性'], '选择一篇论文，完成一页问题—方法—证据—限制—复现清单。', '只追逐排行榜和二手解读，会忽略评估污染、选择性报告与复现成本。', ['eval-design', 'data-engineering'], ['paper reading', 'ablation', 'reproducibility', 'benchmark']],
+      ['research-literacy', '论文阅读、复现与证据更新', '稳健判断需要从问题、假设、数据、基线、消融和限制阅读论文，并通过小规模复现区分证据与营销叙事。', ['摘要和单一基准不足以判断通用价值', '消融实验解释哪些组件真正贡献收益', '数据和计算预算决定结果可迁移性'], '选择一篇论文，完成一页问题—方法—证据—限制—复现清单。', '只追逐排行榜和二手解读，会忽略评估污染、选择性报告与复现成本。', ['eval-design', 'data-engineering'], ['paper reading', 'ablation', 'reproducibility', 'benchmark']],
     ],
   },
 ]
@@ -303,15 +302,6 @@ export const KNOWLEDGE_TOPICS: readonly KnowledgeTopic[] = Object.freeze(topics)
 export const KNOWLEDGE_TOPIC_BY_ID = new Map(KNOWLEDGE_TOPICS.map((topic) => [topic.id, topic]))
 export const KNOWLEDGE_TRACK_BY_ID = new Map(KNOWLEDGE_TRACKS.map((track) => [track.id, track]))
 export const KNOWLEDGE_REFERENCE_BY_ID = new Map(KNOWLEDGE_REFERENCES.map((reference) => [reference.id, reference]))
-
-export const KNOWLEDGE_FOUNDATION_PATH = Object.freeze([
-  'ai-landscape', 'problem-framing', 'learning-paradigms', 'state-space-search', 'data-splits', 'bias-variance',
-  'linear-algebra', 'probability', 'loss-gradient', 'metrics', 'mlp', 'mdp-bellman', 'attention', 'transformer',
-  'tokenization', 'pretraining-inference', 'instruction-hierarchy', 'context-engineering', 'embeddings',
-  'generative-families', 'hybrid-search', 'rag-architecture', 'ingestion-chunking', 'rag-retrieval', 'grounded-generation',
-  'structured-outputs', 'tool-contract', 'tool-loop', 'agent-anatomy', 'eval-design', 'prompt-injection',
-  'privacy', 'deployment-monitoring',
-])
 
 function normalizeSearchText(value: string) {
   return value.trim().toLocaleLowerCase('zh-CN').replace(/[\s_\-/]+/g, ' ')

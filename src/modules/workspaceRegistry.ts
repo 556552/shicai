@@ -118,7 +118,7 @@ const registrations = [
     mobilePlacement: 'more',
     sidebarPlacement: 'more',
     icon: BookOpenCheck,
-    describe: () => '100 个核心主题',
+    describe: () => '可添加与扩展的知识空间',
     load: () => import('./knowledgeWorkspace'),
   },
   // 中文注释：导入任务已按 IA 减法降级为素材库工具栏动词（进度 pill + Sheet 面板）——导入不是目的地。

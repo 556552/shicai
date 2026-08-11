@@ -1,424 +1,387 @@
 import {
   ArrowLeft,
-  Bookmark,
-  BookmarkCheck,
-  Check,
+  BookOpenText,
   ChevronRight,
-  Circle,
   ExternalLink,
-  FlaskConical,
-  GitBranch,
+  FileText,
+  Folder,
   LibraryBig,
-  Play,
+  Pencil,
+  Plus,
   SearchX,
+  Tags,
+  Trash2,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import {
   BufferedSearchField,
+  DialogPortal,
   NativeButton,
+  NativeDialog,
   NativeEmptyState,
   NativeInspectorSection,
-  NativeProgressBar,
   NativeSegmentedControl,
+  NativeTextArea,
+  NativeTextField,
 } from '../ui/native'
 import '../styles/apple-knowledge.css'
 import {
   AI_KNOWLEDGE_PACK,
-  KNOWLEDGE_FOUNDATION_PATH,
   KNOWLEDGE_TOPIC_BY_ID,
   KNOWLEDGE_TOPICS,
-  KNOWLEDGE_TRACK_BY_ID,
   KNOWLEDGE_TRACKS,
-  knowledgeLevelLabel,
   knowledgeTopicReferences,
-  knowledgeTrackTopics,
-  searchKnowledgeTopics,
   type KnowledgeTopic,
-  type KnowledgeTopicStatus,
 } from './knowledgeCatalog'
 import {
-  knowledgeProgress,
-  nextFoundationTopic,
-  selectKnowledgeTopic,
-  setKnowledgeTopicStatus,
-  toggleKnowledgeBookmark,
+  EMPTY_CUSTOM_KNOWLEDGE_DRAFT,
+  addCustomKnowledgeEntry,
+  deleteCustomKnowledgeEntry,
+  knowledgeEntries,
+  knowledgeEntryById,
+  searchKnowledgeEntries,
+  selectKnowledgeEntry,
+  updateCustomKnowledgeEntry,
   useKnowledgeWorkspaceState,
+  validateCustomKnowledgeDraft,
+  type CustomKnowledgeDraft,
+  type CustomKnowledgeDraftErrors,
+  type KnowledgeEntry,
+  type UserKnowledgeEntry,
 } from './knowledgeWorkspaceStore'
 import { WorkspacePageHeader } from './workspaceIdentity'
 
-type KnowledgeView = 'overview' | 'path' | 'map' | 'lab' | 'topic'
-type KnowledgeMainView = Exclude<KnowledgeView, 'topic'>
-type LabView = 'rag' | 'tools' | 'agent'
+type KnowledgeView = 'all' | 'categories' | 'sources' | 'entry'
+type KnowledgeMainView = Exclude<KnowledgeView, 'entry'>
+type SourceFilter = 'all' | KnowledgeEntry['kind']
 
 const MAIN_VIEW_OPTIONS = [
-  { value: 'overview', label: '概览' },
-  { value: 'path', label: '路径' },
-  { value: 'map', label: '地图' },
-  { value: 'lab', label: '实验室' },
+  { value: 'all', label: '全部知识' },
+  { value: 'categories', label: '分类' },
+  { value: 'sources', label: '来源' },
 ] satisfies Array<{ value: KnowledgeMainView; label: string }>
 
-const LAB_VIEW_OPTIONS = [
-  { value: 'rag', label: 'RAG' },
-  { value: 'tools', label: '工具调用' },
-  { value: 'agent', label: 'Agent' },
-] satisfies Array<{ value: LabView; label: string }>
-
-const STATUS_OPTIONS = [
-  { value: 'not-started', label: '未开始' },
-  { value: 'learning', label: '学习中' },
-  { value: 'mastered', label: '已掌握' },
-] satisfies Array<{ value: KnowledgeTopicStatus; label: string }>
-
-const MAP_LAYERS = [
-  { title: '基础层', description: '数学、经典算法、符号推理与神经网络', trackIds: ['foundations', 'math', 'classical-ml', 'symbolic-ai', 'neural-networks'] },
-  { title: '模型能力层', description: '大模型、生成模型、提示、检索、训练与多模态', trackIds: ['transformers', 'generative-models', 'prompting', 'retrieval', 'training', 'multimodal'] },
-  { title: '应用编排层', description: '强化决策、RAG、工具和自主任务执行', trackIds: ['reinforcement-learning', 'rag', 'tools', 'agents'] },
-  { title: '生产治理层', description: '评估、安全、系统、产品与前沿判断', trackIds: ['evaluation', 'safety', 'systems', 'product', 'frontiers'] },
-] as const
-
-const RAG_DOCUMENTS = [
-  { id: 'doc-1', title: 'RAG 架构', text: 'RAG 在回答前检索外部知识，把可更新知识与模型参数解耦，并保留证据引用。' },
-  { id: 'doc-2', title: '混合检索', text: '关键词检索擅长精确术语和编号，向量检索擅长语义改写，RRF 可以融合两路排名。' },
-  { id: 'doc-3', title: '切分策略', text: '文档切分应保留标题层级、表格和代码块结构，块大小要匹配查询粒度。' },
-  { id: 'doc-4', title: '忠实回答', text: '生成器应只依据证据回答，在证据不足时澄清或拒答，并把引用放在事实声明附近。' },
-  { id: 'doc-5', title: '评估方法', text: 'RAG 需要分别评估语料覆盖、召回率、排序、答案正确性、忠实度和引用有效性。' },
-] as const
-
-function statusLabel(status: KnowledgeTopicStatus | undefined) {
-  if (status === 'mastered') return '已掌握'
-  if (status === 'learning') return '学习中'
-  return '未开始'
+function formatDate(value: string) {
+  const date = new Date(value)
+  return Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' }).format(date)
+    : '未知'
 }
 
-function topicStatusIcon(status: KnowledgeTopicStatus | undefined) {
-  if (status === 'mastered') return <Check size={14} />
-  if (status === 'learning') return <Play size={13} />
-  return <Circle size={12} />
+function knowledgeCategoryCounts(entries: readonly KnowledgeEntry[]) {
+  const counts = new Map<string, number>()
+  for (const entry of entries) counts.set(entry.category, (counts.get(entry.category) ?? 0) + 1)
+  return [...counts.entries()].sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0], 'zh-CN'))
 }
 
-function KnowledgeTopicRow({ onOpen, topic }: { onOpen: (topic: KnowledgeTopic) => void; topic: KnowledgeTopic }) {
-  const state = useKnowledgeWorkspaceState()
-  const status = state.statuses[topic.id]
+function customDraftFromEntry(entry?: UserKnowledgeEntry): CustomKnowledgeDraft {
+  if (!entry) return { ...EMPTY_CUSTOM_KNOWLEDGE_DRAFT, tags: [] }
+  return {
+    body: entry.entry.body,
+    category: entry.category,
+    sourceLabel: entry.entry.sourceLabel,
+    sourceUrl: entry.entry.sourceUrl,
+    summary: entry.summary,
+    tags: [...entry.tags],
+    title: entry.title,
+  }
+}
+
+function KnowledgeEntryRow({ entry, onOpen }: { entry: KnowledgeEntry; onOpen: (entry: KnowledgeEntry) => void }) {
   return (
-    <NativeButton className="knowledge-topic-row" data-status={status ?? 'not-started'} onClick={() => onOpen(topic)}>
-      <span className="knowledge-topic-status" aria-hidden="true">{topicStatusIcon(status)}</span>
-      <span className="knowledge-topic-row-copy">
-        <strong>{topic.title}</strong>
-        <small>{topic.summary}</small>
+    <NativeButton className="knowledge-entry-row" onClick={() => onOpen(entry)}>
+      <span className="knowledge-entry-symbol" data-kind={entry.kind} aria-hidden="true">
+        {entry.kind === 'custom' ? <FileText size={17} /> : <BookOpenText size={17} />}
       </span>
-      <span className="knowledge-topic-meta"><small>{knowledgeLevelLabel(topic.level)} · {topic.minutes} 分钟</small><ChevronRight size={15} /></span>
+      <span className="knowledge-entry-copy">
+        <span><strong>{entry.title}</strong>{entry.kind === 'custom' ? <i>自定义</i> : null}</span>
+        <small>{entry.summary}</small>
+      </span>
+      <span className="knowledge-entry-meta"><small>{entry.category}</small><ChevronRight size={15} /></span>
     </NativeButton>
   )
 }
 
-function KnowledgeOverview({ onOpen, onOpenView }: { onOpen: (topic: KnowledgeTopic) => void; onOpenView: (view: KnowledgeMainView) => void }) {
-  const state = useKnowledgeWorkspaceState()
-  const progress = knowledgeProgress(state)
-  const nextTopic = nextFoundationTopic(state)
-  const featured = ['rag-architecture', 'tool-contract', 'agent-anatomy', 'eval-design']
-    .map((id) => KNOWLEDGE_TOPIC_BY_ID.get(id))
-    .filter((topic): topic is KnowledgeTopic => Boolean(topic))
+function KnowledgeEntryList({ entries, onOpen }: { entries: readonly KnowledgeEntry[]; onOpen: (entry: KnowledgeEntry) => void }) {
+  if (!entries.length) return <NativeEmptyState icon={<SearchX size={24} />} title="没有匹配的知识" description="调整搜索词或筛选条件，也可以添加一条新知识。" />
+  return <div className="knowledge-entry-list">{entries.map((entry) => <KnowledgeEntryRow entry={entry} key={entry.id} onOpen={onOpen} />)}</div>
+}
+
+function KnowledgeOverview({ entries, onAdd, onOpen, onOpenCategory }: {
+  entries: readonly KnowledgeEntry[]
+  onAdd: () => void
+  onOpen: (entry: KnowledgeEntry) => void
+  onOpenCategory: (category: string) => void
+}) {
+  const categories = knowledgeCategoryCounts(entries)
+  const customEntries = entries.filter((entry) => entry.kind === 'custom')
+  const featuredIds = ['rag-architecture', 'tool-contract', 'agent-anatomy', 'eval-design']
+  const featured = featuredIds.map((id) => entries.find((entry) => entry.id === id)).filter((entry): entry is KnowledgeEntry => Boolean(entry))
   return (
     <div className="knowledge-overview">
       <section className="knowledge-welcome" aria-labelledby="knowledge-welcome-title">
-        <span className="eyebrow">从原理到生产</span>
-        <h2 id="knowledge-welcome-title">建立可迁移的 AI 知识体系</h2>
-        <p>不是术语字典，而是一条从数学与经典模型出发，通向 RAG、工具、Agent、安全和生产治理的完整路径。</p>
-        <div className="knowledge-welcome-actions">
-          {nextTopic ? <NativeButton variant="primary" leadingIcon={<Play size={16} />} onClick={() => onOpen(nextTopic)}>继续学习 · {nextTopic.title}</NativeButton> : null}
-          <NativeButton variant="secondary" leadingIcon={<GitBranch size={16} />} onClick={() => onOpenView('path')}>查看学习路径</NativeButton>
-        </div>
+        <span className="eyebrow">知识资产</span>
+        <h2 id="knowledge-welcome-title">可检索、可维护、可扩展的 AI 知识库</h2>
+        <p>统一收录 AI 原理、工程方法与生产实践。内置知识作为通用底座，自定义条目、分类、标签和来源可随业务持续扩展。</p>
+        <div className="knowledge-welcome-actions"><NativeButton variant="primary" leadingIcon={<Plus size={16} />} onClick={onAdd}>添加知识</NativeButton></div>
       </section>
 
       <section className="knowledge-stat-grid" aria-label="知识库概览">
-        <span><strong>{progress.total}</strong><small>核心主题</small></span>
-        <span><strong>{KNOWLEDGE_TRACKS.length}</strong><small>知识轨道</small></span>
-        <span><strong>{progress.mastered}</strong><small>已经掌握</small></span>
-        <span><strong>{state.bookmarks.length}</strong><small>稍后学习</small></span>
+        <span><strong>{entries.length}</strong><small>全部知识</small></span>
+        <span><strong>{categories.length}</strong><small>知识分类</small></span>
+        <span><strong>{KNOWLEDGE_TOPICS.length}</strong><small>内置知识</small></span>
+        <span><strong>{customEntries.length}</strong><small>自定义知识</small></span>
       </section>
 
+      {customEntries.length ? (
+        <section className="knowledge-section">
+          <header><div><span className="eyebrow">最近添加</span><h2>自定义知识</h2></div></header>
+          <KnowledgeEntryList entries={customEntries.slice(0, 5)} onOpen={onOpen} />
+        </section>
+      ) : null}
+
       <section className="knowledge-section">
-        <header><div><span className="eyebrow">必备专题</span><h2>先掌握四条现代 AI 主线</h2></div></header>
+        <header><div><span className="eyebrow">核心条目</span><h2>现代 AI 必备知识</h2></div></header>
         <div className="knowledge-feature-grid">
-          {featured.map((topic) => (
-            <NativeButton className="knowledge-feature-card" key={topic.id} onClick={() => onOpen(topic)}>
-              <span>{KNOWLEDGE_TRACK_BY_ID.get(topic.trackId)?.title}</span>
-              <strong>{topic.title}</strong>
-              <small>{topic.summary}</small>
-              <i>开始学习 <ChevronRight size={14} /></i>
+          {featured.map((entry) => (
+            <NativeButton className="knowledge-feature-card" key={entry.id} onClick={() => onOpen(entry)}>
+              <span>{entry.category}</span><strong>{entry.title}</strong><small>{entry.summary}</small><i>查看知识 <ChevronRight size={14} /></i>
             </NativeButton>
           ))}
         </div>
       </section>
 
       <section className="knowledge-section">
-        <header><div><span className="eyebrow">全景目录</span><h2>17 条知识轨道</h2></div><NativeButton className="knowledge-text-action" onClick={() => onOpenView('map')}>打开知识地图</NativeButton></header>
-        <div className="knowledge-track-grid">
-          {KNOWLEDGE_TRACKS.map((track) => {
-            const mastered = track.topicIds.filter((id) => state.statuses[id] === 'mastered').length
-            return (
-              <NativeButton className="knowledge-track-card" key={track.id} onClick={() => {
-                const topic = KNOWLEDGE_TOPIC_BY_ID.get(track.topicIds[0])
-                if (topic) onOpen(topic)
-              }}>
-                <span>{String(track.index + 1).padStart(2, '0')}</span>
-                <strong>{track.title}</strong>
-                <small>{track.description}</small>
-                <i>{mastered}/{track.topicIds.length} 掌握</i>
-              </NativeButton>
-            )
-          })}
+        <header><div><span className="eyebrow">分类目录</span><h2>{categories.length} 个知识分类</h2></div></header>
+        <div className="knowledge-category-grid">
+          {categories.map(([category, count]) => (
+            <NativeButton className="knowledge-category-card" key={category} onClick={() => onOpenCategory(category)}>
+              <span><Folder size={17} /></span><strong>{category}</strong><small>{count} 条知识</small><ChevronRight size={15} />
+            </NativeButton>
+          ))}
         </div>
       </section>
     </div>
   )
 }
 
-function KnowledgePath({ onOpen }: { onOpen: (topic: KnowledgeTopic) => void }) {
-  const state = useKnowledgeWorkspaceState()
+function KnowledgeCategories({ entries, onAdd, onOpen }: {
+  entries: readonly KnowledgeEntry[]
+  onAdd: (category: string) => void
+  onOpen: (category: string) => void
+}) {
+  const categories = knowledgeCategoryCounts(entries)
   return (
-    <div className="knowledge-path">
-      <section className="knowledge-section knowledge-foundation-path">
-        <header><div><span className="eyebrow">推荐顺序</span><h2>AI 工程师基础路径</h2><p>从问题定义到生产发布，共 {KNOWLEDGE_FOUNDATION_PATH.length} 个关键节点。</p></div></header>
-        <ol>
-          {KNOWLEDGE_FOUNDATION_PATH.map((topicId, index) => {
-            const topic = KNOWLEDGE_TOPIC_BY_ID.get(topicId)
-            if (!topic) return null
-            const status = state.statuses[topic.id]
-            return (
-              <li key={topic.id} data-status={status ?? 'not-started'}>
-                <span>{status === 'mastered' ? <Check size={14} /> : index + 1}</span>
-                <KnowledgeTopicRow onOpen={onOpen} topic={topic} />
-              </li>
-            )
-          })}
-        </ol>
-      </section>
-      <section className="knowledge-section knowledge-all-tracks">
-        <header><div><span className="eyebrow">按领域深入</span><h2>完整课程目录</h2></div></header>
-        {KNOWLEDGE_TRACKS.map((track) => (
-          <details key={track.id} open={track.index < 2}>
-            <summary><span>{String(track.index + 1).padStart(2, '0')}</span><strong>{track.title}</strong><small>{track.topicIds.length} 个主题</small></summary>
-            <div>{knowledgeTrackTopics(track.id).map((topic) => <KnowledgeTopicRow key={topic.id} onOpen={onOpen} topic={topic} />)}</div>
-          </details>
+    <section className="knowledge-directory">
+      <header><div><span className="eyebrow">知识分类</span><h2>按主题组织知识</h2><p>分类由现有条目自动汇总，添加知识时输入新分类即可扩展目录。</p></div></header>
+      <div className="knowledge-directory-grid">
+        {categories.map(([category, count]) => (
+          <article key={category}>
+            <span><Folder size={19} /></span><div><strong>{category}</strong><small>{count} 条知识</small></div>
+            <NativeButton onClick={() => onOpen(category)}>查看</NativeButton>
+            <NativeButton leadingIcon={<Plus size={14} />} onClick={() => onAdd(category)}>添加</NativeButton>
+          </article>
         ))}
-      </section>
-    </div>
-  )
-}
-
-function KnowledgeMap({ onOpen }: { onOpen: (topic: KnowledgeTopic) => void }) {
-  return (
-    <div className="knowledge-map" aria-label="AI 知识依赖地图">
-      <header className="knowledge-map-intro"><span className="eyebrow">依赖关系</span><h2>知识从基础逐层流向产品</h2><p>每一层都可独立进入；连线语义由主题的先修关系定义，而不是装饰。</p></header>
-      {MAP_LAYERS.map((layer, index) => (
-        <section className="knowledge-map-layer" key={layer.title}>
-          <header><span>{index + 1}</span><div><strong>{layer.title}</strong><small>{layer.description}</small></div></header>
-          <div>
-            {layer.trackIds.map((trackId) => {
-              const track = KNOWLEDGE_TRACK_BY_ID.get(trackId)
-              if (!track) return null
-              const dependencyCount = knowledgeTrackTopics(track.id).reduce((count, topic) => count + topic.prerequisites.length, 0)
-              return (
-                <NativeButton className="knowledge-map-node" key={track.id} onClick={() => {
-                  const topic = KNOWLEDGE_TOPIC_BY_ID.get(track.topicIds[0])
-                  if (topic) onOpen(topic)
-                }}>
-                  <LibraryBig size={17} />
-                  <span><strong>{track.title}</strong><small>{track.topicIds.length} 个主题 · {dependencyCount} 条先修关系</small></span>
-                  <ChevronRight size={15} />
-                </NativeButton>
-              )
-            })}
-          </div>
-        </section>
-      ))}
-    </div>
-  )
-}
-
-function tokenize(value: string) {
-  return [...new Set(value.toLocaleLowerCase('zh-CN').replace(/[^\p{L}\p{N}]+/gu, ' ').split(/\s+/).flatMap((term) => term.length > 2 && /[\u3400-\u9fff]/.test(term) ? [...term] : [term]).filter(Boolean))]
-}
-
-function RagLab() {
-  const [query, setQuery] = useState('RAG 如何保证回答有依据')
-  const [topK, setTopK] = useState<'2' | '3' | '5'>('3')
-  const results = useMemo(() => {
-    const terms = tokenize(query)
-    return RAG_DOCUMENTS.map((document) => {
-      const content = `${document.title} ${document.text}`.toLocaleLowerCase('zh-CN')
-      const score = terms.reduce((total, term) => total + (content.includes(term) ? 1 : 0), 0)
-      return { ...document, score }
-    }).sort((left, right) => right.score - left.score).slice(0, Number(topK))
-  }, [query, topK])
-  return (
-    <section className="knowledge-lab-panel">
-      <header><span><FlaskConical size={18} /></span><div><h2>RAG 检索装配实验</h2><p>用一个可解释的本地词项检索器观察 query → candidates → context。生产环境可替换为 BM25、向量检索与重排器。</p></div></header>
-      <div className="knowledge-lab-controls">
-        <BufferedSearchField aria-label="实验查询" placeholder="输入一个问题" value={query} onValueChange={setQuery} />
-        <NativeSegmentedControl label="候选数量" value={topK} onChange={setTopK} options={[{ value: '2', label: 'Top 2' }, { value: '3', label: 'Top 3' }, { value: '5', label: 'Top 5' }]} />
-      </div>
-      <div className="knowledge-pipeline" aria-label="RAG 流程">
-        {['查询理解', '候选召回', '重排去重', '上下文装配', '基于证据生成'].map((step, index) => <span key={step}><i>{index + 1}</i><strong>{step}</strong></span>)}
-      </div>
-      <div className="knowledge-lab-output">
-        <section><h3>召回结果</h3>{results.map((result, index) => <article key={result.id}><span>{index + 1}</span><div><strong>{result.title}</strong><p>{result.text}</p></div><small>匹配 {result.score}</small></article>)}</section>
-        <section><h3>装配后的上下文</h3><pre><code>{`任务：仅依据证据回答；不足则说明未知。\n问题：${query}\n\n${results.map((result, index) => `[证据 ${index + 1}｜${result.title}]\n${result.text}`).join('\n\n')}`}</code></pre></section>
       </div>
     </section>
   )
 }
 
-function ToolLab() {
-  const [intent, setIntent] = useState<'weather' | 'order' | 'unsafe'>('weather')
-  const samples = {
-    weather: { request: '明天上海天气怎么样？', tool: 'get_weather', arguments: { city: '上海', date: '2026-08-11' }, valid: true, note: '只读参数完整，可执行后把结果按 call_id 返回模型。' },
-    order: { request: '查询订单 RT-2048', tool: 'get_order', arguments: { order_id: 'RT-2048' }, valid: true, note: '稳定 ID 与展示名称分离，执行器仍需校验当前用户是否有权访问。' },
-    unsafe: { request: '删除所有测试数据', tool: 'delete_records', arguments: { scope: '*' }, valid: false, note: '通配目标不可执行：先解析精确资源、展示影响范围并请求授权。' },
-  } as const
-  const sample = samples[intent]
+function KnowledgeSources({ entries, onAdd, onOpenSource }: {
+  entries: readonly KnowledgeEntry[]
+  onAdd: () => void
+  onOpenSource: (source: SourceFilter) => void
+}) {
+  const builtIn = entries.filter((entry) => entry.kind === 'built-in').length
+  const custom = entries.length - builtIn
   return (
-    <section className="knowledge-lab-panel">
-      <header><span><FlaskConical size={18} /></span><div><h2>Function Calling 契约实验</h2><p>模型提出调用意图，应用做 Schema、权限和业务校验；模型永远不直接执行真实操作。</p></div></header>
-      <NativeSegmentedControl label="调用场景" value={intent} onChange={setIntent} options={[{ value: 'weather', label: '天气' }, { value: 'order', label: '订单' }, { value: 'unsafe', label: '高风险' }]} />
-      <div className="knowledge-tool-flow">
-        <article><span>用户请求</span><strong>{sample.request}</strong></article><ChevronRight size={17} />
-        <article><span>模型调用</span><strong>{sample.tool}</strong></article><ChevronRight size={17} />
-        <article data-valid={sample.valid}><span>执行器校验</span><strong>{sample.valid ? '通过' : '阻止并升级'}</strong></article>
+    <section className="knowledge-directory">
+      <header><div><span className="eyebrow">知识来源</span><h2>通用底座与自定义扩展</h2><p>内置知识包保持通用且只读，自定义知识由当前工作区维护。</p></div></header>
+      <div className="knowledge-source-grid">
+        <NativeButton onClick={() => onOpenSource('built-in')}>
+          <span><LibraryBig size={22} /></span><strong>内置 AI 知识包</strong><small>{builtIn} 条 · {AI_KNOWLEDGE_PACK.version}</small><span className="knowledge-source-description">覆盖经典 AI、机器学习、大模型、RAG、工具、Agent、安全与生产系统。</span><i>查看全部 <ChevronRight size={14} /></i>
+        </NativeButton>
+        <NativeButton onClick={() => custom ? onOpenSource('custom') : onAdd()}>
+          <span><FileText size={22} /></span><strong>自定义知识</strong><small>{custom} 条</small><span className="knowledge-source-description">添加产品术语、业务实践、内部规范或任何需要长期保存的知识。</span><i>{custom ? '查看全部' : '添加第一条'} <ChevronRight size={14} /></i>
+        </NativeButton>
       </div>
-      <pre><code>{JSON.stringify({ type: 'function_call', name: sample.tool, arguments: sample.arguments, call_id: 'call_demo_01' }, null, 2)}</code></pre>
-      <p className={sample.valid ? 'knowledge-lab-note success' : 'knowledge-lab-note warning'}>{sample.note}</p>
     </section>
   )
 }
 
-function AgentLab() {
-  const [mode, setMode] = useState<'research' | 'operations'>('research')
-  const stages = mode === 'research'
-    ? [
-      ['定义目标', '产出带来源的三点结论'], ['规划', '拆分检索、阅读、核验'], ['行动', '并行检索两个独立来源'], ['验证', '逐项检查证据与冲突'], ['完成', '在预算内生成可追溯结果'],
-    ]
-    : [
-      ['定义目标', '安全更新一条业务记录'], ['读取状态', '确认资源、版本与权限'], ['预览变更', '生成精确差异和影响范围'], ['人工确认', '高风险写操作等待授权'], ['执行与审计', '使用幂等键并记录结果'],
-    ]
-  return (
-    <section className="knowledge-lab-panel">
-      <header><span><FlaskConical size={18} /></span><div><h2>Agent 控制循环实验</h2><p>对比知识任务与有副作用任务：同样是多步循环，权限、确认和完成条件完全不同。</p></div></header>
-      <NativeSegmentedControl label="Agent 场景" value={mode} onChange={setMode} options={[{ value: 'research', label: '研究任务' }, { value: 'operations', label: '业务操作' }]} />
-      <ol className="knowledge-agent-loop">
-        {stages.map(([title, description], index) => <li key={title}><span>{index + 1}</span><div><strong>{title}</strong><small>{description}</small></div>{index < stages.length - 1 ? <ChevronRight size={15} /> : <Check size={15} />}</li>)}
-      </ol>
-      <div className="knowledge-agent-guards"><span><strong>最多 8 步</strong><small>防止无界循环</small></span><span><strong>60 秒</strong><small>执行时间预算</small></span><span><strong>{mode === 'operations' ? '必须确认' : '只读工具'}</strong><small>权限边界</small></span></div>
-    </section>
-  )
-}
-
-function KnowledgeLab() {
-  const [lab, setLab] = useState<LabView>('rag')
-  return (
-    <div className="knowledge-lab">
-      <div className="knowledge-lab-switcher"><NativeSegmentedControl label="选择实验" value={lab} onChange={setLab} options={LAB_VIEW_OPTIONS} /></div>
-      {lab === 'rag' ? <RagLab /> : lab === 'tools' ? <ToolLab /> : <AgentLab />}
-    </div>
-  )
-}
-
-function KnowledgeSearchResults({ onOpen, query }: { onOpen: (topic: KnowledgeTopic) => void; query: string }) {
-  const results = useMemo(() => searchKnowledgeTopics(query), [query])
-  if (!results.length) return <NativeEmptyState icon={<SearchX size={24} />} title="没有匹配主题" description="尝试搜索 RAG、注意力、评估、安全、向量或 Function Calling。" />
-  return (
-    <section className="knowledge-search-results">
-      <header><span className="eyebrow">搜索结果</span><h2>找到 {results.length} 个相关主题</h2></header>
-      <div>{results.map((topic) => <KnowledgeTopicRow key={topic.id} onOpen={onOpen} topic={topic} />)}</div>
-    </section>
-  )
-}
-
-function KnowledgeTopicArticle({ onBack, topic }: { onBack: () => void; topic: KnowledgeTopic }) {
-  const state = useKnowledgeWorkspaceState()
-  const track = KNOWLEDGE_TRACK_BY_ID.get(topic.trackId)
-  const references = knowledgeTopicReferences(topic)
-  const related = [...topic.prerequisites, ...KNOWLEDGE_TOPICS.filter((candidate) => candidate.prerequisites.includes(topic.id)).map((candidate) => candidate.id)]
+function builtInRelatedTopics(topic: KnowledgeTopic) {
+  return [...topic.prerequisites, ...KNOWLEDGE_TOPICS.filter((candidate) => candidate.prerequisites.includes(topic.id)).map((candidate) => candidate.id)]
     .filter((id, index, values) => values.indexOf(id) === index)
     .slice(0, 6)
     .map((id) => KNOWLEDGE_TOPIC_BY_ID.get(id))
     .filter((candidate): candidate is KnowledgeTopic => Boolean(candidate))
-  const bookmarked = state.bookmarks.includes(topic.id)
+}
+
+function KnowledgeEntryArticle({ entry, entries, onBack, onDelete, onEdit, onOpen }: {
+  entry: KnowledgeEntry
+  entries: readonly KnowledgeEntry[]
+  onBack: () => void
+  onDelete: (entry: UserKnowledgeEntry) => void
+  onEdit: (entry: UserKnowledgeEntry) => void
+  onOpen: (entry: KnowledgeEntry) => void
+}) {
+  const related = entry.kind === 'built-in'
+    ? builtInRelatedTopics(entry.topic).map((topic) => entries.find((candidate) => candidate.id === topic.id)).filter((candidate): candidate is KnowledgeEntry => Boolean(candidate))
+    : entries.filter((candidate) => candidate.id !== entry.id && candidate.category === entry.category).slice(0, 6)
+  const references = entry.kind === 'built-in' ? knowledgeTopicReferences(entry.topic) : []
   return (
     <article className="knowledge-reader">
       <header>
-        <NativeButton className="knowledge-back-action" leadingIcon={<ArrowLeft size={15} />} onClick={onBack}>返回目录</NativeButton>
-        <div className="knowledge-reader-heading"><span className="eyebrow">{track?.title} · {knowledgeLevelLabel(topic.level)} · {topic.minutes} 分钟</span><h2>{topic.title}</h2><p>{topic.summary}</p></div>
-        <div className="knowledge-reader-actions">
-          <NativeButton variant="primary" leadingIcon={state.statuses[topic.id] === 'mastered' ? <Check size={16} /> : <Play size={16} />} onClick={() => setKnowledgeTopicStatus(topic.id, state.statuses[topic.id] === 'mastered' ? 'learning' : 'mastered')}>{state.statuses[topic.id] === 'mastered' ? '已掌握' : '标记为已掌握'}</NativeButton>
-          <NativeButton variant="secondary" leadingIcon={bookmarked ? <BookmarkCheck size={16} /> : <Bookmark size={16} />} onClick={() => toggleKnowledgeBookmark(topic.id)}>{bookmarked ? '已收藏' : '稍后学习'}</NativeButton>
-        </div>
+        <NativeButton className="knowledge-back-action" leadingIcon={<ArrowLeft size={15} />} onClick={onBack}>返回知识库</NativeButton>
+        <div className="knowledge-reader-heading"><span className="eyebrow">{entry.category} · {entry.kind === 'custom' ? '自定义知识' : '内置知识'}</span><h2>{entry.title}</h2><p>{entry.summary}</p></div>
+        {entry.kind === 'custom' ? <div className="knowledge-reader-actions"><NativeButton variant="secondary" leadingIcon={<Pencil size={15} />} onClick={() => onEdit(entry)}>编辑</NativeButton><NativeButton variant="danger" leadingIcon={<Trash2 size={15} />} onClick={() => onDelete(entry)}>删除</NativeButton></div> : null}
       </header>
-      <section><span className="knowledge-section-number">01</span><div><h3>核心原理</h3><ul>{topic.concepts.map((concept) => <li key={concept}>{concept}</li>)}</ul></div></section>
-      <section><span className="knowledge-section-number">02</span><div><h3>动手练习</h3><p>{topic.practice}</p><aside><FlaskConical size={17} /><span><strong>完成标准</strong><small>能解释选择、展示输入输出，并记录一个失败样例，而不只是跑通 happy path。</small></span></aside></div></section>
-      <section><span className="knowledge-section-number">03</span><div><h3>常见误区</h3><p className="knowledge-pitfall">{topic.pitfall}</p></div></section>
-      {related.length ? <section><span className="knowledge-section-number">04</span><div><h3>相关主题</h3><div className="knowledge-related-topics">{related.map((candidate) => <NativeButton key={candidate.id} onClick={() => selectKnowledgeTopic(candidate.id)}><strong>{candidate.title}</strong><small>{KNOWLEDGE_TRACK_BY_ID.get(candidate.trackId)?.title}</small></NativeButton>)}</div></div></section> : null}
-      <section><span className="knowledge-section-number">{related.length ? '05' : '04'}</span><div><h3>一手资料</h3><div className="knowledge-reference-list">{references.map((reference) => <a href={reference.url} key={reference.id} target="_blank" rel="noreferrer"><span><strong>{reference.label}</strong><small>{reference.publisher}</small></span><ExternalLink size={14} /></a>)}</div></div></section>
+      {entry.kind === 'custom' ? (
+        <>
+          <section><span className="knowledge-section-number">01</span><div><h3>知识正文</h3><div className="knowledge-custom-body">{entry.entry.body}</div></div></section>
+          {entry.tags.length ? <section><span className="knowledge-section-number">02</span><div><h3>标签</h3><div className="knowledge-tag-list">{entry.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></div></section> : null}
+          {entry.entry.sourceLabel || entry.entry.sourceUrl ? <section><span className="knowledge-section-number">{entry.tags.length ? '03' : '02'}</span><div><h3>来源</h3>{entry.entry.sourceUrl ? <a className="knowledge-custom-source" href={entry.entry.sourceUrl} target="_blank" rel="noreferrer"><span><strong>{entry.entry.sourceLabel || entry.entry.sourceUrl}</strong><small>{entry.entry.sourceUrl}</small></span><ExternalLink size={14} /></a> : <p>{entry.entry.sourceLabel}</p>}</div></section> : null}
+        </>
+      ) : (
+        <>
+          <section><span className="knowledge-section-number">01</span><div><h3>核心原理</h3><ul>{entry.topic.concepts.map((concept) => <li key={concept}>{concept}</li>)}</ul></div></section>
+          <section><span className="knowledge-section-number">02</span><div><h3>实践应用</h3><p>{entry.topic.practice}</p></div></section>
+          <section><span className="knowledge-section-number">03</span><div><h3>注意事项</h3><p className="knowledge-pitfall">{entry.topic.pitfall}</p></div></section>
+        </>
+      )}
+      {related.length ? <section><span className="knowledge-section-number">{entry.kind === 'built-in' ? '04' : '相关'}</span><div><h3>相关知识</h3><div className="knowledge-related-topics">{related.map((candidate) => <NativeButton key={candidate.id} onClick={() => onOpen(candidate)}><strong>{candidate.title}</strong><small>{candidate.category}</small></NativeButton>)}</div></div></section> : null}
+      {references.length ? <section><span className="knowledge-section-number">05</span><div><h3>参考资料</h3><div className="knowledge-reference-list">{references.map((reference) => <a href={reference.url} key={reference.id} target="_blank" rel="noreferrer"><span><strong>{reference.label}</strong><small>{reference.publisher}</small></span><ExternalLink size={14} /></a>)}</div></div></section> : null}
     </article>
+  )
+}
+
+function KnowledgeEditorDialog({ editing, initialDraft, onClose, onSaved }: {
+  editing?: UserKnowledgeEntry
+  initialDraft: CustomKnowledgeDraft
+  onClose: () => void
+  onSaved: (entry: UserKnowledgeEntry['entry']) => void
+}) {
+  const [draft, setDraft] = useState(initialDraft)
+  const [errors, setErrors] = useState<CustomKnowledgeDraftErrors>({})
+  const [tagsText, setTagsText] = useState(initialDraft.tags.join('，'))
+  function update<Key extends keyof CustomKnowledgeDraft>(key: Key, value: CustomKnowledgeDraft[Key]) {
+    setDraft((current) => ({ ...current, [key]: value }))
+    setErrors((current) => current[key] ? { ...current, [key]: undefined } : current)
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const pending = { ...draft, tags: tagsText.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean) }
+    const result = validateCustomKnowledgeDraft(pending)
+    if (!result.valid) {
+      setErrors(result.errors)
+      return
+    }
+    const saved = editing ? updateCustomKnowledgeEntry(editing.id, result.value) : addCustomKnowledgeEntry(result.value)
+    if (saved) onSaved(saved)
+  }
+  return (
+    <DialogPortal>
+      <NativeDialog className="knowledge-editor-dialog" label={editing ? '编辑知识' : '添加知识'} eyebrow="AI 知识库" title={editing ? '编辑知识' : '添加知识'} description="分类和标签均可自由扩展；来源信息为可选项。" onClose={onClose} footer={<><NativeButton variant="secondary" onClick={onClose}>取消</NativeButton><NativeButton type="submit" form="knowledge-editor-form" variant="primary">{editing ? '保存更改' : '添加知识'}</NativeButton></>}>
+        <form id="knowledge-editor-form" className="knowledge-editor-form" onSubmit={submit}>
+          <label><span>标题 <i>必填</i></span><NativeTextField autoFocus value={draft.title} onChange={(event) => update('title', event.currentTarget.value)} placeholder="例如：客服 RAG 的引用规范" />{errors.title ? <small role="alert">{errors.title}</small> : null}</label>
+          <label><span>分类 <i>必填</i></span><NativeTextField value={draft.category} onChange={(event) => update('category', event.currentTarget.value)} placeholder="选择已有名称或输入新分类" />{errors.category ? <small role="alert">{errors.category}</small> : null}</label>
+          <label className="knowledge-editor-wide"><span>摘要 <i>必填</i></span><NativeTextArea rows={3} value={draft.summary} onChange={(event) => update('summary', event.currentTarget.value)} placeholder="用一句话说明这条知识解决什么问题" />{errors.summary ? <small role="alert">{errors.summary}</small> : null}</label>
+          <label className="knowledge-editor-wide"><span>正文 <i>必填</i></span><NativeTextArea rows={9} value={draft.body} onChange={(event) => update('body', event.currentTarget.value)} placeholder="记录原理、做法、约束、示例或其他需要长期保存的内容" />{errors.body ? <small role="alert">{errors.body}</small> : null}</label>
+          <label className="knowledge-editor-wide"><span>标签</span><NativeTextField value={tagsText} onChange={(event) => setTagsText(event.currentTarget.value)} placeholder="RAG，检索，引用（用逗号分隔）" /></label>
+          <label><span>来源名称</span><NativeTextField value={draft.sourceLabel} onChange={(event) => update('sourceLabel', event.currentTarget.value)} placeholder="文档、论文或团队名称" /></label>
+          <label><span>来源链接</span><NativeTextField inputMode="url" value={draft.sourceUrl} onChange={(event) => update('sourceUrl', event.currentTarget.value)} placeholder="https://…" />{errors.sourceUrl ? <small role="alert">{errors.sourceUrl}</small> : null}</label>
+        </form>
+      </NativeDialog>
+    </DialogPortal>
   )
 }
 
 export function KnowledgeWorkspace() {
   const state = useKnowledgeWorkspaceState()
-  const [view, setView] = useState<KnowledgeView>('overview')
-  const [lastMainView, setLastMainView] = useState<KnowledgeMainView>('overview')
+  const entries = useMemo(() => knowledgeEntries(state), [state])
+  const [view, setView] = useState<KnowledgeView>('all')
+  const [lastMainView, setLastMainView] = useState<KnowledgeMainView>('all')
   const [query, setQuery] = useState('')
-  const selectedTopic = KNOWLEDGE_TOPIC_BY_ID.get(state.selectedTopicId) ?? KNOWLEDGE_TOPICS[0]
-  function openTopic(topic: KnowledgeTopic) {
-    selectKnowledgeTopic(topic.id)
-    setView('topic')
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
+  const [editor, setEditor] = useState<{ draft: CustomKnowledgeDraft; entry?: UserKnowledgeEntry } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<UserKnowledgeEntry | null>(null)
+  const selectedEntry = knowledgeEntryById(state, state.selectedEntryId) ?? entries[0]
+  const visibleEntries = useMemo(() => searchKnowledgeEntries(entries.filter((entry) => {
+    if (categoryFilter && entry.category !== categoryFilter) return false
+    return sourceFilter === 'all' || entry.kind === sourceFilter
+  }), query), [categoryFilter, entries, query, sourceFilter])
+  function openEntry(entry: KnowledgeEntry) {
+    selectKnowledgeEntry(entry.id)
+    setView('entry')
   }
   function openMainView(next: KnowledgeMainView) {
     setLastMainView(next)
     setView(next)
+    if (next !== 'all') {
+      setCategoryFilter(null)
+      setSourceFilter('all')
+    }
+  }
+  function showCategory(category: string) {
+    setCategoryFilter(category)
+    setSourceFilter('all')
+    setQuery('')
+    openMainView('all')
+  }
+  function showSource(source: SourceFilter) {
+    setSourceFilter(source)
+    setCategoryFilter(null)
+    setQuery('')
+    openMainView('all')
+  }
+  function beginAdd(category = '') {
+    setEditor({ draft: { ...customDraftFromEntry(), category } })
   }
   return (
     <section className="workspace-module-page knowledge-workspace-page">
-      <WorkspacePageHeader module="knowledge" eyebrow="知识空间" title="AI 知识库" description={`${AI_KNOWLEDGE_PACK.version} · ${KNOWLEDGE_TOPICS.length} 个主题 · 原理、实践与生产治理`} />
+      <WorkspacePageHeader module="knowledge" eyebrow="知识空间" title="AI 知识库" description={`${entries.length} 条知识 · ${knowledgeCategoryCounts(entries).length} 个分类 · 支持自定义扩展`} actions={<NativeButton variant="primary" leadingIcon={<Plus size={16} />} onClick={() => beginAdd()}>添加知识</NativeButton>} />
       <div className="knowledge-toolbar">
-        <BufferedSearchField aria-label="搜索 AI 知识" placeholder="搜索 RAG、Function Calling、Transformer、安全…" value={query} onValueChange={setQuery} />
-        <NativeSegmentedControl label="知识库视图" value={view === 'topic' ? lastMainView : view} onChange={openMainView} options={MAIN_VIEW_OPTIONS} />
+        <BufferedSearchField aria-label="搜索 AI 知识" placeholder="搜索标题、正文、分类或标签…" value={query} onValueChange={setQuery} />
+        <NativeSegmentedControl label="知识库视图" value={view === 'entry' ? lastMainView : view} onChange={openMainView} options={MAIN_VIEW_OPTIONS} />
+      </div>
+      <div className="knowledge-active-filters" aria-label="当前筛选">
+        {categoryFilter ? <NativeButton onClick={() => setCategoryFilter(null)}>分类：{categoryFilter} ×</NativeButton> : null}
+        {sourceFilter !== 'all' ? <NativeButton onClick={() => setSourceFilter('all')}>来源：{sourceFilter === 'built-in' ? '内置知识' : '自定义知识'} ×</NativeButton> : null}
       </div>
       <div className="knowledge-content">
-        {query.trim() ? <KnowledgeSearchResults query={query} onOpen={openTopic} />
-          : view === 'overview' ? <KnowledgeOverview onOpen={openTopic} onOpenView={openMainView} />
-            : view === 'path' ? <KnowledgePath onOpen={openTopic} />
-              : view === 'map' ? <KnowledgeMap onOpen={openTopic} />
-                : view === 'lab' ? <KnowledgeLab />
-                  : selectedTopic ? <KnowledgeTopicArticle topic={selectedTopic} onBack={() => setView(lastMainView)} /> : null}
+        {query.trim() || categoryFilter || sourceFilter !== 'all' ? (
+          <section className="knowledge-results"><header><div><span className="eyebrow">知识条目</span><h2>{visibleEntries.length} 条结果</h2></div></header><KnowledgeEntryList entries={visibleEntries} onOpen={openEntry} /></section>
+        ) : view === 'all' ? <KnowledgeOverview entries={entries} onAdd={() => beginAdd()} onOpen={openEntry} onOpenCategory={showCategory} />
+          : view === 'categories' ? <KnowledgeCategories entries={entries} onAdd={beginAdd} onOpen={showCategory} />
+            : view === 'sources' ? <KnowledgeSources entries={entries} onAdd={() => beginAdd()} onOpenSource={showSource} />
+              : selectedEntry ? <KnowledgeEntryArticle entry={selectedEntry} entries={entries} onBack={() => setView(lastMainView)} onDelete={setDeleteTarget} onEdit={(entry) => setEditor({ draft: customDraftFromEntry(entry), entry })} onOpen={openEntry} /> : null}
       </div>
+      {editor ? <KnowledgeEditorDialog editing={editor.entry} initialDraft={editor.draft} onClose={() => setEditor(null)} onSaved={(entry) => { setEditor(null); openEntry(knowledgeEntryById({ ...state, customEntries: [entry, ...state.customEntries.filter((candidate) => candidate.id !== entry.id)] }, entry.id) ?? entries[0]) }} /> : null}
+      {deleteTarget ? <DialogPortal><NativeDialog className="knowledge-delete-dialog" label="删除知识" eyebrow="确认操作" title="删除这条知识？" description={`“${deleteTarget.title}”将从当前知识库中移除，此操作不可撤销。`} onClose={() => setDeleteTarget(null)} footer={<><NativeButton variant="secondary" onClick={() => setDeleteTarget(null)}>取消</NativeButton><NativeButton variant="danger" onClick={() => { deleteCustomKnowledgeEntry(deleteTarget.id); setDeleteTarget(null); setView('all') }}>删除知识</NativeButton></>}><p>内置知识不会受到影响。</p></NativeDialog></DialogPortal> : null}
     </section>
   )
 }
 
 export function KnowledgeInspector() {
   const state = useKnowledgeWorkspaceState()
-  const topic = KNOWLEDGE_TOPIC_BY_ID.get(state.selectedTopicId) ?? KNOWLEDGE_TOPICS[0]
-  const progress = knowledgeProgress(state)
-  if (!topic) return null
-  const status = state.statuses[topic.id] ?? 'not-started'
-  const prerequisites = topic.prerequisites.map((id) => KNOWLEDGE_TOPIC_BY_ID.get(id)).filter((candidate): candidate is KnowledgeTopic => Boolean(candidate))
+  const entries = useMemo(() => knowledgeEntries(state), [state])
+  const entry = knowledgeEntryById(state, state.selectedEntryId) ?? entries[0]
+  const categoryCount = knowledgeCategoryCounts(entries).length
+  const customCount = state.customEntries.length
+  if (!entry) return null
   return (
     <div className="knowledge-inspector">
-      <NativeInspectorSection eyebrow="学习进度" title={`${progress.mastered} / ${progress.total} 已掌握`}>
-        <NativeProgressBar aria-label="AI 知识学习进度" value={progress.percent} />
-        <div className="knowledge-inspector-stats"><span><strong>{progress.learning}</strong><small>学习中</small></span><span><strong>{state.bookmarks.length}</strong><small>已收藏</small></span></div>
+      <NativeInspectorSection eyebrow="知识库" title={`${entries.length} 条知识`}>
+        <div className="knowledge-inspector-stats"><span><strong>{categoryCount}</strong><small>分类</small></span><span><strong>{customCount}</strong><small>自定义</small></span></div>
       </NativeInspectorSection>
-      <NativeInspectorSection eyebrow="当前主题" title={topic.title}>
-        <p>{topic.summary}</p>
-        <dl><div><dt>轨道</dt><dd>{KNOWLEDGE_TRACK_BY_ID.get(topic.trackId)?.title}</dd></div><div><dt>难度</dt><dd>{knowledgeLevelLabel(topic.level)}</dd></div><div><dt>预计</dt><dd>{topic.minutes} 分钟</dd></div></dl>
-        <NativeSegmentedControl label="学习状态" value={status} onChange={(next) => setKnowledgeTopicStatus(topic.id, next)} options={STATUS_OPTIONS} />
-        <NativeButton className="knowledge-inspector-bookmark" leadingIcon={state.bookmarks.includes(topic.id) ? <BookmarkCheck size={16} /> : <Bookmark size={16} />} onClick={() => toggleKnowledgeBookmark(topic.id)}>{state.bookmarks.includes(topic.id) ? '移出稍后学习' : '添加到稍后学习'}</NativeButton>
+      <NativeInspectorSection eyebrow="当前知识" title={entry.title}>
+        <p>{entry.summary}</p>
+        <dl><div><dt>分类</dt><dd>{entry.category}</dd></div><div><dt>来源</dt><dd>{entry.kind === 'custom' ? '自定义' : '内置知识包'}</dd></div><div><dt>更新</dt><dd>{formatDate(entry.updatedAt)}</dd></div></dl>
+        {entry.tags.length ? <div className="knowledge-inspector-tags"><Tags size={14} />{entry.tags.slice(0, 6).map((tag) => <span key={tag}>{tag}</span>)}</div> : null}
       </NativeInspectorSection>
-      {prerequisites.length ? <NativeInspectorSection eyebrow="建议先学" title={`${prerequisites.length} 个先修主题`}><div className="knowledge-inspector-links">{prerequisites.map((candidate) => <NativeButton key={candidate.id} onClick={() => selectKnowledgeTopic(candidate.id)}><span>{candidate.title}</span><ChevronRight size={14} /></NativeButton>)}</div></NativeInspectorSection> : null}
-      <NativeInspectorSection eyebrow="知识包" title={AI_KNOWLEDGE_PACK.name}>
-        <dl><div><dt>版本</dt><dd>{AI_KNOWLEDGE_PACK.version}</dd></div><div><dt>更新</dt><dd>{AI_KNOWLEDGE_PACK.updatedAt}</dd></div><div><dt>当前状态</dt><dd>{statusLabel(status)}</dd></div></dl>
+      <NativeInspectorSection eyebrow="内置知识包" title={AI_KNOWLEDGE_PACK.name}>
+        <dl><div><dt>版本</dt><dd>{AI_KNOWLEDGE_PACK.version}</dd></div><div><dt>知识</dt><dd>{KNOWLEDGE_TOPICS.length} 条</dd></div><div><dt>分类</dt><dd>{KNOWLEDGE_TRACKS.length} 个</dd></div></dl>
       </NativeInspectorSection>
     </div>
   )
