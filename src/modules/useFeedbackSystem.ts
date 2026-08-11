@@ -545,6 +545,7 @@ export function useFeedbackSystem() {
         expectedStandardDeviation: input.experimentId ? Math.max(0.0001, Number(input.expectedStandardDeviation) || 1) : null,
         goal: privateMode ? '私密训练' : input.title.trim().slice(0, 160),
         mechanismId: input.mechanismId?.trim().slice(0, 120) || null,
+        mechanismVersion: input.mechanismVersion?.trim().slice(0, 40) || null,
         metricName: privateMode ? null : input.metricName?.trim().slice(0, 80) || null,
         metricDirection: input.experimentId ? input.metricDirection ?? 'lower' : null,
         minimumMeaningfulDifference: input.experimentId ? Math.max(0.0001, Number(input.minimumMeaningfulDifference) || 1) : null,

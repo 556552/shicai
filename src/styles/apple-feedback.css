@@ -1426,12 +1426,12 @@
   padding: 4px 8px;
   border-radius: var(--apple-radius-pill);
   color: var(--semantic-status-success);
-  background: var(--semantic-status-success-soft);
+  background: var(--semantic-status-success-bg);
 }
 
 .behavior-mechanism-evidence[data-risk='moderate'] {
   color: var(--semantic-status-warning);
-  background: var(--semantic-status-warning-soft);
+  background: var(--semantic-status-warning-bg);
 }
 
 .behavior-mechanism-safety {
@@ -1441,7 +1441,7 @@
   padding: 12px;
   border: 1px solid var(--semantic-status-info-border);
   border-radius: var(--apple-radius-control);
-  background: var(--semantic-status-info-soft);
+  background: var(--semantic-status-info-bg);
 }
 
 .behavior-mechanism-safety > svg {

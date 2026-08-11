@@ -344,6 +344,7 @@ export function FeedbackCenter({
   const [experimentId, setExperimentId] = useState('')
   const [metricName, setMetricName] = useState('')
   const [mechanismId, setMechanismId] = useState('')
+  const [mechanismVersion, setMechanismVersion] = useState('')
   const [metricValue, setMetricValue] = useState('')
   const [metricDirection, setMetricDirection] = useState<'higher' | 'lower'>('lower')
   const [experimentTargetPerCondition, setExperimentTargetPerCondition] = useState(3)
@@ -481,6 +482,7 @@ export function FeedbackCenter({
     setExperimentId('')
     setMetricName('')
     setMechanismId('')
+    setMechanismVersion('')
     setMetricValue('')
     setMetricDirection('lower')
     setExperimentTargetPerCondition(3)
@@ -527,6 +529,7 @@ export function FeedbackCenter({
       prediction,
       metricName: experimentId.trim() ? metricName.trim() || undefined : undefined,
       mechanismId: mechanismId || undefined,
+      mechanismVersion: mechanismVersion || undefined,
       metricDirection,
       minimumMeaningfulDifference: Number(minimumMeaningfulDifference),
       observationWindowHours,
@@ -562,6 +565,7 @@ export function FeedbackCenter({
     setExperimentId(record.experimentId ?? '')
     setMetricName(record.metricName ?? '')
     setMechanismId(record.mechanismId ?? '')
+    setMechanismVersion(record.mechanismVersion ?? '')
     setMetricValue(record.metricValue === undefined ? '' : String(record.metricValue))
     setMetricDirection(record.metricDirection ?? 'lower')
     setExperimentTargetPerCondition(record.experimentTargetPerCondition ?? 3)
@@ -594,6 +598,7 @@ export function FeedbackCenter({
     setPrediction(record.adjustment ? `应用“${record.adjustment}”后，我预计：` : '')
     setSuccessCriterion(record.successCriterion ?? '')
     setMechanismId(record.mechanismId ?? '')
+    setMechanismVersion(record.mechanismVersion ?? '')
     setParentLoopId(record.id)
     setView('train')
   }
@@ -608,6 +613,7 @@ export function FeedbackCenter({
     setConfidence(draft.confidence)
     setStopCondition(draft.stopCondition)
     setMechanismId(draft.mechanismId)
+    setMechanismVersion(draft.mechanismVersion)
     setView('train')
   }
 

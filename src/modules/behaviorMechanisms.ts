@@ -1,44 +1,37 @@
+import { CORE_BEHAVIOR_MECHANISM_PACKAGE } from './behaviorMechanismCorePack'
+import type {
+  BehaviorMechanism,
+  BehaviorMechanismDiscipline,
+  BehaviorMechanismDistinction,
+  BehaviorMechanismDomain,
+  BehaviorMechanismEvidence,
+  BehaviorMechanismGoal,
+  BehaviorMechanismLibraryPackage,
+  BehaviorMechanismMatch,
+  BehaviorMechanismRegistry,
+  BehaviorMechanismStage,
+  BehaviorMechanismTrainingDraft,
+} from './behaviorMechanismTypes'
 import type { FeedbackTrainingContext } from './feedbackTraining'
 
-export type BehaviorMechanismDomain = 'cognitive' | 'environment' | 'learning' | 'motivation' | 'self-regulation' | 'social'
-export type BehaviorMechanismStage = 'action' | 'expectation' | 'maintenance' | 'outcome'
-export type BehaviorMechanismGoal = 'collaborate' | 'decide' | 'habit' | 'initiate' | 'learn' | 'persist' | 'regulate'
-export type BehaviorMechanismEvidence = 'context-dependent' | 'established' | 'supported'
-export type BehaviorMechanismRisk = 'low' | 'moderate'
-
-export type BehaviorMechanism = {
-  actionTemplate: string
-  cautions: readonly string[]
-  contexts: readonly FeedbackTrainingContext[]
-  domain: BehaviorMechanismDomain
-  ethicalBoundary: string
-  evidence: BehaviorMechanismEvidence
-  goals: readonly BehaviorMechanismGoal[]
-  id: string
-  label: string
-  mechanism: string
-  risk: BehaviorMechanismRisk
-  stages: readonly BehaviorMechanismStage[]
-  summary: string
-  tags: readonly string[]
-}
-
-export type BehaviorMechanismMatch = {
-  mechanism: BehaviorMechanism
-  reasons: string[]
-  score: number
-}
-
-export type BehaviorMechanismTrainingDraft = {
-  confidence: number
-  context: FeedbackTrainingContext
-  mechanismId: string
-  prediction: string
-  signal: string
-  stopCondition: string
-  successCriterion: string
-  title: string
-}
+export type {
+  BehaviorMechanism,
+  BehaviorMechanismClassification,
+  BehaviorMechanismContentPoint,
+  BehaviorMechanismDiscipline,
+  BehaviorMechanismDistinction,
+  BehaviorMechanismDomain,
+  BehaviorMechanismEvidence,
+  BehaviorMechanismExample,
+  BehaviorMechanismGoal,
+  BehaviorMechanismLibraryPackage,
+  BehaviorMechanismMatch,
+  BehaviorMechanismReference,
+  BehaviorMechanismRegistry,
+  BehaviorMechanismRisk,
+  BehaviorMechanismStage,
+  BehaviorMechanismTrainingDraft,
+} from './behaviorMechanismTypes'
 
 export const BEHAVIOR_MECHANISM_DOMAIN_LABELS: Readonly<Record<BehaviorMechanismDomain, string>> = Object.freeze({
   cognitive: '认知与预期',
@@ -47,6 +40,7 @@ export const BEHAVIOR_MECHANISM_DOMAIN_LABELS: Readonly<Record<BehaviorMechanism
   motivation: '动机与目标',
   'self-regulation': '自我调节',
   social: '社会影响',
+  systems: '系统与回路',
 })
 
 export const BEHAVIOR_MECHANISM_STAGE_LABELS: Readonly<Record<BehaviorMechanismStage, string>> = Object.freeze({
@@ -72,238 +66,173 @@ export const BEHAVIOR_MECHANISM_EVIDENCE_LABELS: Readonly<Record<BehaviorMechani
   supported: '有研究支持',
 })
 
-const ALL_CONTEXTS: readonly FeedbackTrainingContext[] = Object.freeze(['work', 'learning', 'life'])
+export const BEHAVIOR_DISCIPLINE_GROUP_LABELS: Readonly<Record<BehaviorMechanismDiscipline['group'], string>> = Object.freeze({
+  application: '应用领域',
+  economics: '经济与决策',
+  management: '管理与组织',
+  psychology: '心理学',
+  systems: '系统科学',
+})
 
-/** 中文注释：目录只收录透明、自主且可验证的机制；新增机制不需要修改推荐与训练流程。 */
-export const BEHAVIOR_MECHANISMS: readonly BehaviorMechanism[] = Object.freeze([
-  {
-    id: 'transparent-suggestion',
-    label: '透明暗示与预期',
-    summary: '用真实、明确的语言建立可检验预期，影响注意、解释和行动投入。',
-    domain: 'cognitive',
-    stages: ['expectation'],
-    goals: ['initiate', 'persist', 'regulate'],
-    contexts: ALL_CONTEXTS,
-    evidence: 'context-dependent',
-    risk: 'moderate',
-    mechanism: '语言和情境先改变预期，预期再通过注意、情绪与投入间接影响结果。',
-    actionTemplate: '在行动前写下一句真实且可检验的预期：完成这一步可能带来什么变化，同时保留失败的可能。',
-    cautions: ['不得虚构效果、冒充权威，或把主观预期描述成必然因果。'],
-    ethicalBoundary: '仅用于本人或明确知情同意的参与者，不提供隐蔽操控方案。',
-    tags: ['心理暗示', '预期', '安慰剂', '反安慰剂', '自我对话'],
-  },
-  {
-    id: 'framing',
-    label: '框架与认知重评',
-    summary: '改变对同一事实的表达和解释角度，但不隐瞒事实。',
-    domain: 'cognitive',
-    stages: ['expectation', 'outcome'],
-    goals: ['decide', 'regulate', 'persist'],
-    contexts: ALL_CONTEXTS,
-    evidence: 'established',
-    risk: 'moderate',
-    mechanism: '表达方式影响注意重点、风险感受和情绪反应，进而影响选择。',
-    actionTemplate: '分别用收益、损失和中性事实三种方式描述当前问题，再依据完整事实做决定。',
-    cautions: ['必须同时保留关键概率、成本和替代方案，避免选择性呈现。'],
-    ethicalBoundary: '框架用于帮助理解，不得利用信息不对称诱导他人。',
-    tags: ['框架效应', '认知重评', '损失', '决策'],
-  },
-  {
-    id: 'goal-setting',
-    label: '目标设定',
-    summary: '把抽象愿望转成明确、适度挑战并可衡量的结果。',
-    domain: 'motivation',
-    stages: ['expectation', 'action'],
-    goals: ['initiate', 'persist', 'learn'],
-    contexts: ALL_CONTEXTS,
-    evidence: 'established',
-    risk: 'low',
-    mechanism: '具体目标聚焦注意与努力，并为反馈提供比较基准。',
-    actionTemplate: '把目标改写为一个有截止时间、可观察结果和完成标准的最小任务。',
-    cautions: ['避免只优化单一数字而牺牲质量、安全或长期价值。'],
-    ethicalBoundary: '目标由行动者确认，允许调整和退出。',
-    tags: ['目标', 'SMART', '衡量', '截止时间'],
-  },
-  {
-    id: 'implementation-intention',
-    label: '实施意图',
-    summary: '用“如果出现X，我就做Y”提前连接情境与行动。',
-    domain: 'self-regulation',
-    stages: ['expectation', 'action'],
-    goals: ['initiate', 'persist', 'habit'],
-    contexts: ALL_CONTEXTS,
-    evidence: 'established',
-    risk: 'low',
-    mechanism: '预先决定触发条件和动作，减少临场选择成本并提高线索识别。',
-    actionTemplate: '写下一个明确句式：如果出现可观察情境X，我就在两分钟内执行最小动作Y。',
-    cautions: ['触发条件必须具体，动作必须在当时情境中可执行。'],
-    ethicalBoundary: '由本人设置并可随时修改，不替代安全判断。',
-    tags: ['如果那么', '行动计划', '执行意图', '拖延'],
-  },
-  {
-    id: 'timely-feedback',
-    label: '及时过程反馈',
-    summary: '返回目标差距和下一步调整，而不是评价人格。',
-    domain: 'learning',
-    stages: ['action', 'outcome'],
-    goals: ['learn', 'persist', 'collaborate'],
-    contexts: ['work', 'learning'],
-    evidence: 'established',
-    risk: 'low',
-    mechanism: '可行动信息缩短行为与结果之间的距离，使下一次尝试能够纠偏。',
-    actionTemplate: '完成一个最小动作后，记录“发生了什么、距离标准差多少、下一次只改哪一点”。',
-    cautions: ['反馈过密可能增加依赖；能力稳定后应逐步减少提示。'],
-    ethicalBoundary: '描述行为和结果，不给人贴标签，也不公开羞辱。',
-    tags: ['反馈', '纠偏', '过程反馈', '刻意练习'],
-  },
-  {
-    id: 'reinforcement',
-    label: '强化',
-    summary: '让目标行为之后稳定出现一个适度、及时的结果。',
-    domain: 'learning',
-    stages: ['outcome', 'maintenance'],
-    goals: ['persist', 'habit', 'learn'],
-    contexts: ALL_CONTEXTS,
-    evidence: 'established',
-    risk: 'moderate',
-    mechanism: '行为后果改变该行为未来再次发生的概率。',
-    actionTemplate: '为完成最小目标安排一个即时、低成本且不会挤压内在动机的回报或自然结果。',
-    cautions: ['奖励过强、撤除过快或只奖励数量，可能造成依赖和目标替代。'],
-    ethicalBoundary: '不使用成瘾性奖励、羞辱、剥夺基本需要或不透明惩罚。',
-    tags: ['强化', '奖励', '行为主义', '后果'],
-  },
-  {
-    id: 'shaping',
-    label: '行为塑造',
-    summary: '把困难行为拆成连续的小步，逐步提高完成标准。',
-    domain: 'learning',
-    stages: ['action', 'maintenance'],
-    goals: ['initiate', 'learn', 'habit'],
-    contexts: ALL_CONTEXTS,
-    evidence: 'established',
-    risk: 'low',
-    mechanism: '先强化接近目标的行为，再逐步提高要求，降低初始门槛。',
-    actionTemplate: '定义今天能完成的最小版本，并写明连续成功几次后才提高哪一个标准。',
-    cautions: ['每次只提高一个维度，避免跨度过大导致退出。'],
-    ethicalBoundary: '进阶标准透明且可协商，不以隐性标准控制参与者。',
-    tags: ['小步', '渐进', '塑造', '最小行动'],
-  },
-  {
-    id: 'observational-learning',
-    label: '观察学习与示范',
-    summary: '通过可见范例展示过程、决策点和纠错方法。',
-    domain: 'social',
-    stages: ['expectation', 'action'],
-    goals: ['learn', 'initiate', 'collaborate'],
-    contexts: ['work', 'learning'],
-    evidence: 'established',
-    risk: 'low',
-    mechanism: '观察相似者如何行动及其后果，可以降低探索成本并提升可行性感受。',
-    actionTemplate: '选择一个与当前水平相近的完整示例，先标记关键步骤，再模仿其中一个步骤。',
-    cautions: ['只展示完美结果会低估过程成本，应同时展示错误和修正。'],
-    ethicalBoundary: '注明示例条件和局限，不伪造成功案例。',
-    tags: ['榜样', '模仿', '示范', '社会学习'],
-  },
-  {
-    id: 'social-norms',
-    label: '社会规范',
-    summary: '用真实群体行为和共同约定降低协作不确定性。',
-    domain: 'social',
-    stages: ['expectation', 'action'],
-    goals: ['collaborate', 'initiate', 'persist'],
-    contexts: ['work', 'learning'],
-    evidence: 'established',
-    risk: 'moderate',
-    mechanism: '人会参考相关群体实际怎么做，以及群体认可什么行为。',
-    actionTemplate: '明确相关群体已经同意的一条行为规范，并展示可核验的实际执行情况。',
-    cautions: ['不得捏造“多数人都这样做”；低遵从率信息可能产生反效果。'],
-    ethicalBoundary: '数据真实、群体相关，并允许成员表达异议。',
-    tags: ['社会认同', '从众', '规范', '协作'],
-  },
-  {
-    id: 'self-efficacy',
-    label: '自我效能',
-    summary: '通过小步成功、相似示范和具体反馈建立任务信心。',
-    domain: 'motivation',
-    stages: ['expectation', 'maintenance'],
-    goals: ['initiate', 'persist', 'learn'],
-    contexts: ALL_CONTEXTS,
-    evidence: 'supported',
-    risk: 'low',
-    mechanism: '对具体任务能力的判断影响目标选择、努力与失败后的坚持。',
-    actionTemplate: '选择一个成功概率较高但真实有用的小任务，完成后记录哪项能力或策略促成了结果。',
-    cautions: ['具体成功经验通常比空泛肯定语可靠。'],
-    ethicalBoundary: '鼓励必须基于事实，不承诺无法保证的结果。',
-    tags: ['信心', '小成功', '能力感', '坚持'],
-  },
-  {
-    id: 'attribution',
-    label: '可控归因',
-    summary: '区分能力、策略、努力、环境和随机因素，寻找可改变部分。',
-    domain: 'cognitive',
-    stages: ['outcome'],
-    goals: ['learn', 'persist', 'regulate'],
-    contexts: ALL_CONTEXTS,
-    evidence: 'supported',
-    risk: 'moderate',
-    mechanism: '对结果原因的解释影响后续情绪、责任判断和行动选择。',
-    actionTemplate: '把结果原因分别列为可控、部分可控和不可控，并只选择一个可控因素进入下一轮。',
-    cautions: ['不要把结构性限制都归咎于个人，也不要用外部原因逃避可控责任。'],
-    ethicalBoundary: '归因针对一次情境，不推断人格或永久能力。',
-    tags: ['归因', '成长型思维', '复盘', '责任'],
-  },
-  {
-    id: 'metacognition',
-    label: '元认知校准',
-    summary: '先预测自己的理解或表现，再用结果校准判断。',
-    domain: 'self-regulation',
-    stages: ['expectation', 'outcome'],
-    goals: ['learn', 'decide'],
-    contexts: ['work', 'learning'],
-    evidence: 'established',
-    risk: 'low',
-    mechanism: '显式比较信心与真实结果，可以发现过度自信、知识错觉和策略偏差。',
-    actionTemplate: '行动前记录0至100%的信心和理由，结果后只比较预测、证据与误差。',
-    cautions: ['少量样本不能证明稳定能力，应累计多次再判断模式。'],
-    ethicalBoundary: '数据用于校准判断，不用于给人固定排名或贴标签。',
-    tags: ['元认知', '置信度', '校准', '知识错觉'],
-  },
-  {
-    id: 'habit-design',
-    label: '习惯与环境线索',
-    summary: '稳定线索、降低摩擦并设计自然回报，让行为更容易重复。',
-    domain: 'environment',
-    stages: ['action', 'maintenance'],
-    goals: ['habit', 'initiate', 'persist'],
-    contexts: ALL_CONTEXTS,
-    evidence: 'supported',
-    risk: 'low',
-    mechanism: '重复的情境线索逐渐自动触发行为，环境摩擦决定行为发生难度。',
-    actionTemplate: '固定一个已有线索，把所需物品提前放好，并把目标行为缩小到两分钟版本。',
-    cautions: ['先调整环境和动作大小，不把偶尔中断解释成意志力失败。'],
-    ethicalBoundary: '用户能看见并控制全部线索，不制造无法关闭的诱导。',
-    tags: ['习惯', '线索', '摩擦', '环境设计'],
-  },
-  {
-    id: 'choice-architecture',
-    label: '选择架构',
-    summary: '调整默认项、选项顺序和操作成本，让有益选择更容易。',
-    domain: 'environment',
-    stages: ['expectation', 'action'],
-    goals: ['decide', 'initiate', 'habit'],
-    contexts: ['work', 'life'],
-    evidence: 'established',
-    risk: 'moderate',
-    mechanism: '人在时间和注意有限时会受默认设置、显著性与摩擦影响。',
-    actionTemplate: '让推荐选项成为清晰但可撤销的默认项，同时保留同等可见的退出和替代路径。',
-    cautions: ['默认项可能利用惰性，必须披露目的并确保退出成本低。'],
-    ethicalBoundary: '不使用暗黑模式，不隐藏费用、后果或退出入口。',
-    tags: ['默认选项', '助推', '摩擦', '选择'],
-  },
-])
+export type BehaviorMechanismPackageValidation = {
+  errors: string[]
+  valid: boolean
+}
 
-export function behaviorMechanismById(id: string) {
-  return BEHAVIOR_MECHANISMS.find((mechanism) => mechanism.id === id)
+/** 中文注释：包校验同时覆盖结构、安全边界和命名空间，避免扩展包覆盖核心知识。 */
+export function validateBehaviorMechanismPackage(
+  pack: BehaviorMechanismLibraryPackage,
+  knownDisciplineIds: ReadonlySet<string> = new Set(pack.disciplines.map((discipline) => discipline.id)),
+): BehaviorMechanismPackageValidation {
+  const errors: string[] = []
+  const disciplineIds = new Set<string>()
+  const mechanismIds = new Set<string>()
+  const distinctionIds = new Set<string>()
+  if (!pack.id.trim() || !pack.namespace.trim() || !pack.version.trim() || !pack.locale.trim()) errors.push('机制包缺少 ID、命名空间、版本或语言')
+  pack.disciplines.forEach((discipline) => {
+    if (!discipline.id.trim() || !discipline.label.trim()) errors.push('学科缺少 ID 或名称')
+    if (disciplineIds.has(discipline.id)) errors.push(`机制包内学科 ID 重复：${discipline.id}`)
+    disciplineIds.add(discipline.id)
+  })
+  const availableDisciplines = new Set([...knownDisciplineIds, ...disciplineIds])
+  pack.mechanisms.forEach((entry) => {
+    if (!entry.id.trim() || !entry.label.trim() || !entry.definition.trim()) errors.push(`机制缺少 ID、名称或定义：${entry.id || 'unknown'}`)
+    if (pack.namespace !== 'core' && !entry.id.startsWith(`${pack.namespace}:`)) errors.push(`扩展机制必须使用命名空间 ${pack.namespace}:：${entry.id}`)
+    if (mechanismIds.has(entry.id)) errors.push(`机制包内机制 ID 重复：${entry.id}`)
+    mechanismIds.add(entry.id)
+    if (!entry.ethicalBoundary.trim() || !entry.cautions.length) errors.push(`机制缺少安全边界：${entry.id}`)
+    entry.disciplines.forEach((disciplineId) => {
+      if (!availableDisciplines.has(disciplineId)) errors.push(`机制引用未知学科：${entry.id} → ${disciplineId}`)
+    })
+    const axisIds = new Set<string>()
+    entry.classificationAxes.forEach((axis) => {
+      if (axisIds.has(axis.id)) errors.push(`机制分类轴重复：${entry.id} → ${axis.id}`)
+      axisIds.add(axis.id)
+      if (!axis.options.length) errors.push(`机制分类轴没有选项：${entry.id} → ${axis.id}`)
+    })
+  })
+  pack.distinctions.forEach((distinction) => {
+    if (pack.namespace !== 'core' && !distinction.id.startsWith(`${pack.namespace}:`)) errors.push(`扩展辨析必须使用命名空间 ${pack.namespace}:：${distinction.id}`)
+    if (distinctionIds.has(distinction.id)) errors.push(`机制包内辨析 ID 重复：${distinction.id}`)
+    distinctionIds.add(distinction.id)
+  })
+  return { errors, valid: errors.length === 0 }
+}
+
+export function createBehaviorMechanismRegistry(
+  packages: readonly BehaviorMechanismLibraryPackage[],
+): BehaviorMechanismRegistry {
+  const disciplineById = new Map<string, BehaviorMechanismDiscipline>()
+  const mechanismById = new Map<string, BehaviorMechanism>()
+  const distinctionById = new Map<string, BehaviorMechanismDistinction>()
+  const packageIds = new Set<string>()
+  packages.forEach((pack) => {
+    if (packageIds.has(pack.id)) throw new Error(`机制包 ID 重复：${pack.id}`)
+    packageIds.add(pack.id)
+    const validation = validateBehaviorMechanismPackage(pack, new Set(disciplineById.keys()))
+    if (!validation.valid) throw new Error(`机制包 ${pack.id} 无效：${validation.errors.join('；')}`)
+    pack.disciplines.forEach((discipline) => {
+      if (disciplineById.has(discipline.id)) throw new Error(`学科 ID 重复：${discipline.id}`)
+      disciplineById.set(discipline.id, discipline)
+    })
+    pack.mechanisms.forEach((entry) => {
+      if (mechanismById.has(entry.id)) throw new Error(`机制 ID 重复：${entry.id}`)
+      mechanismById.set(entry.id, entry)
+      entry.legacyIds.forEach((legacyId) => {
+        if (mechanismById.has(legacyId)) throw new Error(`机制历史 ID 冲突：${legacyId}`)
+        mechanismById.set(legacyId, entry)
+      })
+    })
+    pack.distinctions.forEach((distinction) => {
+      if (distinctionById.has(distinction.id)) throw new Error(`辨析 ID 重复：${distinction.id}`)
+      distinctionById.set(distinction.id, distinction)
+    })
+  })
+  const mechanisms = packages.flatMap((pack) => pack.mechanisms)
+  const distinctions = packages.flatMap((pack) => pack.distinctions)
+  const validMechanismIds = new Set(mechanisms.map((entry) => entry.id))
+  mechanisms.forEach((entry) => {
+    entry.relatedMechanismIds.forEach((id) => {
+      if (!validMechanismIds.has(id)) throw new Error(`机制关联目标不存在：${entry.id} → ${id}`)
+    })
+    entry.misconceptionIds.forEach((id) => {
+      if (!distinctionById.has(id)) throw new Error(`机制辨析目标不存在：${entry.id} → ${id}`)
+    })
+  })
+  distinctions.forEach((distinction) => distinction.mechanismIds.forEach((id) => {
+    if (!validMechanismIds.has(id)) throw new Error(`辨析关联机制不存在：${distinction.id} → ${id}`)
+  }))
+  return Object.freeze({
+    disciplineById,
+    disciplines: packages.flatMap((pack) => pack.disciplines),
+    distinctionById,
+    distinctions,
+    mechanismById,
+    mechanisms,
+    packages: [...packages],
+  })
+}
+
+export const BEHAVIOR_MECHANISM_REGISTRY = createBehaviorMechanismRegistry([CORE_BEHAVIOR_MECHANISM_PACKAGE])
+export const BEHAVIOR_MECHANISMS = BEHAVIOR_MECHANISM_REGISTRY.mechanisms
+export const BEHAVIOR_MECHANISM_DISCIPLINES = BEHAVIOR_MECHANISM_REGISTRY.disciplines
+export const BEHAVIOR_MECHANISM_DISTINCTIONS = BEHAVIOR_MECHANISM_REGISTRY.distinctions
+export const BEHAVIOR_MECHANISM_LIBRARY_VERSION = CORE_BEHAVIOR_MECHANISM_PACKAGE.version
+
+export function behaviorMechanismById(id: string, registry: BehaviorMechanismRegistry = BEHAVIOR_MECHANISM_REGISTRY) {
+  return registry.mechanismById.get(id)
+}
+
+export function behaviorMechanismsByDiscipline(id: string, registry: BehaviorMechanismRegistry = BEHAVIOR_MECHANISM_REGISTRY) {
+  return registry.mechanisms.filter((entry) => entry.disciplines.includes(id))
+}
+
+export function behaviorMechanismDistinctionsFor(id: string, registry: BehaviorMechanismRegistry = BEHAVIOR_MECHANISM_REGISTRY) {
+  const entry = behaviorMechanismById(id, registry)
+  return entry
+    ? registry.distinctions.filter((distinction) => distinction.mechanismIds.includes(entry.id))
+    : []
+}
+
+function normalizeSearch(value: string) {
+  return value.trim().toLocaleLowerCase('zh-CN')
+}
+
+function mechanismSearchText(entry: BehaviorMechanism, registry: BehaviorMechanismRegistry) {
+  const distinctions = behaviorMechanismDistinctionsFor(entry.id, registry)
+  return normalizeSearch([
+    entry.label,
+    ...entry.aliases,
+    entry.summary,
+    entry.definition,
+    entry.mechanism,
+    ...entry.tags,
+    ...entry.disciplines.map((id) => registry.disciplineById.get(id)?.label ?? id),
+    ...entry.whyItWorks.flatMap((item) => [item.label, item.detail, item.example ?? '']),
+    ...entry.factors.flatMap((item) => [item.label, item.detail, item.example ?? '']),
+    ...entry.classificationAxes.flatMap((axis) => [axis.label, ...axis.options.flatMap((option) => [option.label, option.detail, option.example ?? ''])]),
+    ...entry.examples.flatMap((example) => [example.title, example.description]),
+    ...entry.limitations,
+    ...entry.cautions,
+    entry.ethicalBoundary,
+    ...distinctions.flatMap((distinction) => [distinction.left, distinction.right, distinction.summary, distinction.criterion, distinction.example, ...distinction.keywords]),
+  ].join(' '))
+}
+
+export function searchBehaviorMechanisms(input: {
+  disciplineId?: string
+  domain?: BehaviorMechanismDomain | 'all'
+  query?: string
+}, registry: BehaviorMechanismRegistry = BEHAVIOR_MECHANISM_REGISTRY) {
+  const terms = normalizeSearch(input.query ?? '').split(/\s+/).filter(Boolean)
+  return registry.mechanisms
+    .filter((entry) => !input.domain || input.domain === 'all' || entry.domain === input.domain)
+    .filter((entry) => !input.disciplineId || input.disciplineId === 'all' || entry.disciplines.includes(input.disciplineId))
+    .filter((entry) => {
+      if (!terms.length) return true
+      const text = mechanismSearchText(entry, registry)
+      return terms.every((term) => text.includes(term))
+    })
 }
 
 function evidenceScore(evidence: BehaviorMechanismEvidence) {
@@ -312,42 +241,43 @@ function evidenceScore(evidence: BehaviorMechanismEvidence) {
 
 export function recommendBehaviorMechanisms(input: {
   context: FeedbackTrainingContext
+  disciplineId?: string
   domain?: BehaviorMechanismDomain | 'all'
   goal: BehaviorMechanismGoal
   query?: string
   stage: BehaviorMechanismStage
-}): BehaviorMechanismMatch[] {
-  const query = input.query?.trim().toLocaleLowerCase('zh-CN') ?? ''
-  return BEHAVIOR_MECHANISMS
-    .filter((mechanism) => input.domain === undefined || input.domain === 'all' || mechanism.domain === input.domain)
-    .filter((mechanism) => !query || [mechanism.label, mechanism.summary, mechanism.mechanism, ...mechanism.tags]
-      .join(' ')
-      .toLocaleLowerCase('zh-CN')
-      .includes(query))
-    .map((mechanism) => {
+}, registry: BehaviorMechanismRegistry = BEHAVIOR_MECHANISM_REGISTRY): BehaviorMechanismMatch[] {
+  return searchBehaviorMechanisms(input, registry)
+    .map((entry) => {
       const reasons: string[] = []
-      let score = evidenceScore(mechanism.evidence)
-      if (mechanism.goals.includes(input.goal)) {
+      let score = evidenceScore(entry.evidence)
+      if (entry.goals.includes(input.goal)) {
         score += 5
         reasons.push(`匹配“${BEHAVIOR_MECHANISM_GOAL_LABELS[input.goal]}”`)
       }
-      if (mechanism.stages.includes(input.stage)) {
+      if (entry.stages.includes(input.stage)) {
         score += 3
         reasons.push(`适合${BEHAVIOR_MECHANISM_STAGE_LABELS[input.stage]}`)
       }
-      if (mechanism.contexts.includes(input.context)) {
+      if (entry.contexts.includes(input.context)) {
         score += 2
         reasons.push('适合当前场景')
       }
-      if (mechanism.risk === 'low') score += 0.5
-      return { mechanism, reasons, score }
+      if (entry.risk === 'low') score += 0.5
+      return { mechanism: entry, reasons, score }
     })
     .filter((match) => match.mechanism.contexts.includes(input.context))
     .sort((left, right) => right.score - left.score || left.mechanism.label.localeCompare(right.mechanism.label, 'zh-CN'))
 }
 
+export function behaviorMechanismPackageVersion(id: string, registry: BehaviorMechanismRegistry = BEHAVIOR_MECHANISM_REGISTRY) {
+  const entry = behaviorMechanismById(id, registry)
+  if (!entry) return ''
+  return registry.packages.find((pack) => pack.mechanisms.includes(entry))?.version ?? ''
+}
+
 export function buildBehaviorMechanismTrainingDraft(
-  mechanism: BehaviorMechanism,
+  entry: BehaviorMechanism,
   input: {
     context: FeedbackTrainingContext
     obstacle?: string
@@ -359,13 +289,14 @@ export function buildBehaviorMechanismTrainingDraft(
   const successCriterion = input.successCriterion.trim().slice(0, 300)
   const obstacle = input.obstacle?.trim().slice(0, 300)
   return {
-    confidence: mechanism.evidence === 'context-dependent' ? 55 : 65,
+    confidence: entry.evidence === 'context-dependent' ? 55 : 65,
     context: input.context,
-    mechanismId: mechanism.id,
-    prediction: `采用「${mechanism.label}」：${mechanism.actionTemplate} 预计这会让“${target}”更容易发生，但结果仍需验证。`,
+    mechanismId: entry.id,
+    mechanismVersion: behaviorMechanismPackageVersion(entry.id),
+    prediction: `采用「${entry.label}」：${entry.actionTemplate} 预计这会让“${target}”更容易发生，但结果仍需验证。`,
     signal: obstacle || `希望改善：${target}`,
-    stopCondition: `${mechanism.cautions[0]} 如出现明显不利效果、负担不可接受或安全风险，立即停止并复盘。`,
+    stopCondition: `${entry.cautions[0]} 如出现明显不利效果、负担不可接受或安全风险，立即停止并复盘。`,
     successCriterion,
-    title: `验证「${mechanism.label}」：${target}`,
+    title: `验证「${entry.label}」：${target}`,
   }
 }
