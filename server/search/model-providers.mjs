@@ -1,0 +1,153 @@
+import { mkdir } from 'node:fs/promises'
+import { SEARCH_CONFIG, searchModelKey } from './config.mjs'
+
+const embeddingPipelines = new Map()
+const rerankPipelines = new Map()
+
+function sigmoid(value) {
+  return 1 / (1 + Math.exp(-Number(value)))
+}
+
+async function transformersModule(config) {
+  const module = await import('@huggingface/transformers')
+  await mkdir(config.modelCacheDir, { recursive: true })
+  module.env.cacheDir = config.modelCacheDir
+  module.env.allowLocalModels = true
+  module.env.allowRemoteModels = Boolean(config.allowModelDownload)
+  return module
+}
+
+async function localEmbeddingPipeline(config) {
+  const key = `${config.embeddingModel}:${config.modelDtype}:${config.modelCacheDir}`
+  if (!embeddingPipelines.has(key)) {
+    const pending = transformersModule(config).then(({ pipeline }) =>
+      pipeline('feature-extraction', config.embeddingModel, { dtype: config.modelDtype }))
+    embeddingPipelines.set(key, pending)
+    pending.catch(() => {
+      if (embeddingPipelines.get(key) === pending) embeddingPipelines.delete(key)
+    })
+  }
+  return embeddingPipelines.get(key)
+}
+
+async function localRerankPipeline(config) {
+  const key = `${config.rerankModel}:${config.modelDtype}:${config.modelCacheDir}`
+  if (!rerankPipelines.has(key)) {
+    const pending = transformersModule(config).then(({ pipeline }) =>
+      pipeline('text-classification', config.rerankModel, { dtype: config.modelDtype }))
+    rerankPipelines.set(key, pending)
+    pending.catch(() => {
+      if (rerankPipelines.get(key) === pending) rerankPipelines.delete(key)
+    })
+  }
+  return rerankPipelines.get(key)
+}
+
+async function fetchJson(url, init, timeoutMs) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  timer.unref?.()
+  try {
+    const response = await fetch(url, { ...init, signal: controller.signal })
+    if (!response.ok) throw new Error(`模型服务返回 HTTP ${response.status}`)
+    return response.json()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function normalizedVectors(tensor, expectedCount) {
+  const dimensions = Number(tensor?.dims?.at(-1) ?? 0)
+  const data = tensor?.data
+  if (!dimensions || !data || data.length !== expectedCount * dimensions) {
+    throw new Error('Embedding 模型返回的向量维度无效')
+  }
+  return Array.from({ length: expectedCount }, (_, index) =>
+    Float32Array.from(data.slice(index * dimensions, (index + 1) * dimensions)))
+}
+
+export function createEmbeddingProvider(config = SEARCH_CONFIG) {
+  const modelKey = searchModelKey(config)
+  if (config.embeddingProvider === 'disabled') return null
+  if (config.embeddingProvider === 'openai-compatible') {
+    if (!config.embeddingEndpoint || !config.embeddingModel) return null
+    return {
+      modelKey,
+      async embed(texts, { inputType = 'passage' } = {}) {
+        const prefix = inputType === 'query' ? config.embeddingQueryPrefix : config.embeddingDocumentPrefix
+        const payload = await fetchJson(config.embeddingEndpoint, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(config.embeddingApiKey ? { authorization: `Bearer ${config.embeddingApiKey}` } : {}),
+          },
+          body: JSON.stringify({ model: config.embeddingModel, input: texts.map((text) => `${prefix}${text}`) }),
+        }, config.modelRequestTimeoutMs)
+        const rows = Array.isArray(payload?.data) ? [...payload.data].sort((a, b) => Number(a.index) - Number(b.index)) : []
+        if (rows.length !== texts.length) throw new Error('Embedding 服务返回数量不匹配')
+        return rows.map((row) => Float32Array.from(row.embedding ?? []))
+      },
+    }
+  }
+  return {
+    modelKey,
+    async embed(texts, { inputType = 'passage' } = {}) {
+      if (!texts.length) return []
+      const prefix = inputType === 'query' ? config.embeddingQueryPrefix : config.embeddingDocumentPrefix
+      const extractor = await localEmbeddingPipeline(config)
+      const tensor = await extractor(texts.map((text) => `${prefix}${text}`), { pooling: 'mean', normalize: true })
+      return normalizedVectors(tensor, texts.length)
+    },
+  }
+}
+
+export function createRerankProvider(config = SEARCH_CONFIG) {
+  if (config.rerankProvider === 'disabled') return null
+  if (config.rerankProvider === 'http-json') {
+    if (!config.rerankEndpoint) return null
+    return {
+      async rerank(query, documents) {
+        const payload = await fetchJson(config.rerankEndpoint, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(config.rerankApiKey ? { authorization: `Bearer ${config.rerankApiKey}` } : {}),
+          },
+          body: JSON.stringify({ model: config.rerankModel, query, documents, top_n: documents.length }),
+        }, config.modelRequestTimeoutMs)
+        const scores = new Array(documents.length).fill(0)
+        for (const row of payload?.results ?? []) {
+          const index = Number(row.index)
+          if (Number.isInteger(index) && index >= 0 && index < scores.length) {
+            scores[index] = Number(row.relevance_score ?? row.score ?? 0)
+          }
+        }
+        return scores
+      },
+    }
+  }
+  return {
+    async rerank(query, documents) {
+      if (!documents.length) return []
+      const classifier = await localRerankPipeline(config)
+      // 中文注释：Cross-Encoder 必须把查询和候选作为句对编码，不能分别生成向量后再算余弦。
+      const inputs = classifier.tokenizer(new Array(documents.length).fill(query), {
+        text_pair: documents,
+        padding: true,
+        truncation: true,
+      })
+      const outputs = await classifier.model(inputs)
+      return Array.from(outputs.logits.data, sigmoid)
+    },
+  }
+}
+
+export async function closeSearchModels() {
+  const pipelines = [...embeddingPipelines.values(), ...rerankPipelines.values()]
+  embeddingPipelines.clear()
+  rerankPipelines.clear()
+  for (const pending of pipelines) {
+    const pipeline = await pending.catch(() => null)
+    await pipeline?.dispose?.()
+  }
+}

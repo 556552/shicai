@@ -133,6 +133,12 @@ npm run check:structure
 - `NEO4J_URI` / `NEO4J_USER` / `NEO4J_PASSWORD` / `NEO4J_DATABASE`：可选 Neo4j 连接信息。Neo4j 不是事实源，停机或清空后可由 SQL 关系表重建。
 - `RTS_GRAPH_SPACE`：Neo4j 内的应用数据命名空间；共享 Neo4j 集群时各部署必须使用不同值。
 - `RTS_GRAPH_PROJECTION_POLL_MS` / `RTS_GRAPH_PROJECTION_BATCH_SIZE` / `RTS_GRAPH_QUERY_MAX_NODES`：图投影轮询间隔、单批事件数和单次局部图最大节点数，默认 3 秒、200、160。
+- `SEARCH_HYBRID_ENABLED` / `SEARCH_INDEX_POLL_MS` / `SEARCH_INDEX_BATCH_SIZE`：混合检索总开关、索引轮询和单批文档数，默认开启、2 秒、8 条。SQL 业务表是事实源，分块和向量可随时重建。
+- `SEARCH_EMBEDDING_PROVIDER` / `SEARCH_EMBEDDING_MODEL` / `SEARCH_EMBEDDING_DIMENSIONS`：Embedding 提供商、模型和维度；默认使用本地 `Xenova/multilingual-e5-small` 384 维模型，也可设置为 `openai-compatible` 并配置 `SEARCH_EMBEDDING_ENDPOINT` / `SEARCH_EMBEDDING_API_KEY`。
+- `SEARCH_RERANK_PROVIDER` / `SEARCH_RERANK_MODEL`：重排提供商和 Cross-Encoder 模型；默认本地 `Xenova/bge-reranker-base`，也支持 `http-json` 端点。模型不可用或超时时自动退回 RRF 融合结果。
+- `SEARCH_MODEL_CACHE_DIR` / `SEARCH_ALLOW_MODEL_DOWNLOAD` / `SEARCH_MODEL_DTYPE`：模型缓存、是否允许首次下载和本地推理精度，默认 `server-data/search-models`、允许下载、`q8`。隔离环境应预置模型后关闭下载。
+- `SEARCH_CHUNK_TOKENS` / `SEARCH_CHUNK_OVERLAP_TOKENS` / `SEARCH_CHUNK_MAX_TOKENS`：结构化分块目标、重叠和硬上限，默认 480、80、720 tokens。
+- `SEARCH_LEXICAL_CANDIDATES` / `SEARCH_VECTOR_CANDIDATES` / `SEARCH_RERANK_CANDIDATES` / `SEARCH_MAX_EXACT_VECTORS`：全文、向量、模型重排候选数和内置精确向量索引上限；超过上限时响应会标记降级，可改接外部向量库适配器。
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
 - `OPS_ALERT_MIN_INTERVAL_MS`：相同告警的最小发送间隔，默认 1 小时。
 - `OPS_ALERT_TIMEOUT_MS`：运维告警请求超时，默认 5 秒，范围 500-60000 毫秒。
@@ -300,6 +306,7 @@ docker image prune -f
 - `59 backfill_material_source_artifacts`：为升级前已有素材建立不可变正文与附件基线，确保旧库也进入同一无损备份、校验和恢复链路。
 - `60 workflow_launcher_instances`：新增工作流实例和首启入口偏好，场景安装在单一事务中创建素材库、示例素材、展示配置与可恢复配置快照。
 - `61 hot_path_performance_indexes`：为记忆待复习排序和媒体文件引用检查补充 MySQL/SQLite 共用索引。
+- `62 hybrid_model_search`：新增可重建检索文档、结构化分块、模型向量和索引状态投影；MySQL 全文索引改用内置 ngram parser，统一支持中文全文、模型向量、RRF 融合和 Cross-Encoder 重排。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。
 

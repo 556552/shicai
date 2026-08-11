@@ -17,6 +17,9 @@ server-data
 backups
 src-tauri/binaries/node-runtime-*
 src-tauri/resources/local-service.mjs
+src-tauri/resources/sqlite-worker.mjs
+src-tauri/resources/code-repository-worker.mjs
+src-tauri/resources/node_modules/
 *.local
 .env
 .env.*

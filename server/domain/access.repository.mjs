@@ -13,6 +13,7 @@ import {
 } from '../runtime/webhook-delivery.mjs'
 import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
 import { insertMaterialSourceArtifact } from '../runtime/source-artifacts.mjs'
+import { runHybridGlobalSearch } from '../search/hybrid-search.mjs'
 
 export function createAccessRepository(ctx) {
   const {
@@ -295,7 +296,13 @@ export function createAccessRepository(ctx) {
       const parsed = parseGlobalSearchQuery(payload.query)
       const limit = Math.min(12, Math.max(3, Math.floor(Number(payload.limit) || 8)))
       if (!parsed.query) return emptyGlobalSearch(parsed)
-      return withConfiguredConn((conn) => loadGlobalSearchResults(conn, parsed, limit, historyLikePattern))
+      return withConfiguredConn((conn) => runHybridGlobalSearch({
+        conn,
+        parsed,
+        limit,
+        mode: payload.mode,
+        loadLexical: (candidateLimit) => loadGlobalSearchResults(conn, parsed, candidateLimit, historyLikePattern),
+      }))
     },
 
     async load_config_templates() {

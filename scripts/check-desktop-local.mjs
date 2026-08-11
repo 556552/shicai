@@ -25,6 +25,9 @@ const child = spawn(process.execPath, [bundlePath], {
     APP_DATA_DIR: path.join(directory, 'server-data'),
     BACKUP_DIR: path.join(directory, 'backups'),
     ACCESS_CONTROL_ALLOW_ORIGIN: 'tauri://localhost',
+    // 桌面契约测试保持离线；模型链路由 hybrid-search.test.mjs 独立覆盖。
+    SEARCH_EMBEDDING_PROVIDER: 'disabled',
+    SEARCH_RERANK_PROVIDER: 'disabled',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 })

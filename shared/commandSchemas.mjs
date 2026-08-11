@@ -73,6 +73,7 @@ const MEMORY_LEECH_ACTIONS = new Set(['postpone', 'reset'])
 const MEMORY_SNAPSHOT_STRATEGIES = new Set(['keep', 'update'])
 const CONFIG_TEMPLATE_TYPES = new Set(['scene', 'random', 'display', 'import', 'learning'])
 const ACCESS_SESSION_REVOKE_MODES = new Set(['others', 'session'])
+const GLOBAL_SEARCH_MODES = new Set(['auto', 'lexical', 'semantic', 'hybrid'])
 const TAG_CENTER_SOURCES = new Set(['all', 'material', 'quote', 'mixed', 'unused'])
 const AUTO_TAG_SOURCES = new Set(['all', 'material', 'quote'])
 const AUTO_TAG_MATCH_MODES = new Set(['contains', 'starts_with', 'ends_with', 'equals', 'tagless'])
@@ -263,6 +264,7 @@ function validateGlobalSearch(payload) {
     ...source,
     query: limitedSearchText(source.query, '全局搜索内容'),
     limit: boundedInteger(source.limit, '搜索数量', 1, 50, 8),
+    mode: allowedValue(source.mode, GLOBAL_SEARCH_MODES, '搜索模式', 'auto'),
   }
 }
 

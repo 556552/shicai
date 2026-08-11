@@ -1,6 +1,14 @@
 import { Sparkles } from 'lucide-react'
-import type { InspirationMatch } from '../modules/semanticEmbedding'
 import { nativeClassNames } from './nativeClassNames'
+
+export type InspirationMatch = {
+  id: string
+  title: string
+  content: string
+  category?: string
+  similarity: number
+  matchPercentage: string
+}
 
 export type InspirationNebulaCardProps = {
   className?: string

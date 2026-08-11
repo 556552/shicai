@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { createSqliteConnection } from '../db/sqlite.mjs'
+import { defaultDbConfig } from '../db/config.mjs'
+import { ensureDatabase } from './schema.mjs'
+import { chunkSearchDocument, estimateSearchTokens } from '../search/chunking.mjs'
+import { SEARCH_CONFIG } from '../search/config.mjs'
+import { runHybridGlobalSearch, reciprocalRankFusion } from '../search/hybrid-search.mjs'
+import { syncSearchIndexConnection } from '../search/indexer.mjs'
+import { cosineSearchScore, decodeSearchVector, encodeSearchVector } from '../search/vector-store.mjs'
+
+const TEST_SEARCH_CONFIG = Object.freeze({
+  ...SEARCH_CONFIG,
+  embeddingProvider: 'local',
+  embeddingModel: 'test-embedding',
+  embeddingDimensions: 3,
+  rerankProvider: 'local',
+  indexHistory: false,
+  indexBatchSize: 20,
+  embeddingBatchSize: 20,
+  targetChunkTokens: 12,
+  overlapTokens: 2,
+  maximumChunkTokens: 18,
+  lexicalCandidates: 12,
+  vectorCandidates: 12,
+  rerankCandidates: 12,
+  maximumExactVectors: 1_000,
+  rerankTimeoutMs: 2_000,
+})
+
+function testVector(text) {
+  if (`${text}`.includes('汽车')) return Float32Array.from([1, 0, 0])
+  if (`${text}`.includes('literal')) return Float32Array.from([0, 1, 0])
+  return Float32Array.from([0, 0, 1])
+}
+
+const embeddingProvider = {
+  async embed(texts, options = {}) {
+    if (options.inputType === 'query') return [Float32Array.from([1, 0, 0])]
+    return texts.map(testVector)
+  },
+}
+
+test('结构化分块保留标题、偏移和可控 token 上限', () => {
+  const body = '# 第一节\n\n这是第一段中文内容，用来验证结构化分块。\n\n## 第二节\n\n这是第二段，并且包含更多文字用于触发分块。'
+  const chunks = chunkSearchDocument({ title: '分块测试', body, metadataText: '标签：测试' }, TEST_SEARCH_CONFIG)
+  assert.ok(chunks.length >= 2)
+  assert.equal(chunks[0].heading, '第一节')
+  assert.ok(chunks.every((chunk) => chunk.endOffset > chunk.startOffset))
+  assert.ok(chunks.every((chunk) => chunk.embeddingText.includes('分块测试')))
+  assert.ok(estimateSearchTokens('中文 token test') >= 4)
+})
+
+test('Float32 向量可无损持久化并计算真实余弦相似度', () => {
+  const source = Float32Array.from([0.25, -0.5, 0.75])
+  const restored = decodeSearchVector(encodeSearchVector(source), source.length)
+  assert.deepEqual([...restored], [...source])
+  assert.ok(cosineSearchScore(source, restored) > 0.9999)
+  assert.equal(cosineSearchScore(source, Float32Array.from([-0.25, 0.5, -0.75])), -1)
+})
+
+test('RRF 使用排名融合不同分值体系', () => {
+  const first = [{ kind: 'material', targetId: 1 }, { kind: 'material', targetId: 2 }]
+  const second = [{ kind: 'material', targetId: 2 }, { kind: 'material', targetId: 3 }]
+  const result = reciprocalRankFusion([first, second], { constant: 60, weights: [1, 1] })
+  assert.equal(result[0].item.targetId, 2)
+  assert.deepEqual(result[0].ranks, [2, 1])
+})
+
+test('增量索引、模型向量、混合召回和 Cross-Encoder 重排形成完整闭环', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'random-token-studio-hybrid-search-'))
+  const config = defaultDbConfig({ driver: 'sqlite', path: path.join(directory, 'search.sqlite3') })
+  await ensureDatabase(config)
+  const conn = await createSqliteConnection(config)
+  try {
+    const [group] = await conn.execute('INSERT INTO material_groups (name) VALUES (?)', ['检索测试库'])
+    const [semantic] = await conn.execute(
+      `INSERT INTO material_items (group_id, title, value, tags_json, revision)
+       VALUES (?, ?, ?, ?, 1)`,
+      [group.insertId, '汽车维护手册', '汽车出现故障时应先检查电源和发动机。', '["维修"]'],
+    )
+    const [literal] = await conn.execute(
+      `INSERT INTO material_items (group_id, title, value, tags_json, revision)
+       VALUES (?, ?, ?, ?, 1)`,
+      [group.insertId, 'literal entry', 'literal keyword only', '[]'],
+    )
+
+    const indexed = await syncSearchIndexConnection(conn, TEST_SEARCH_CONFIG, { embedding: embeddingProvider })
+    assert.equal(indexed.pendingCount, 0)
+    const [[documentCount]] = await conn.query('SELECT COUNT(*) AS total FROM search_documents')
+    const [[embeddingCount]] = await conn.query('SELECT COUNT(*) AS total FROM search_chunk_embeddings')
+    assert.equal(Number(documentCount.total), 2)
+    assert.ok(Number(embeddingCount.total) >= 2)
+
+    const parsed = {
+      query: '修理车辆',
+      terms: ['修理车辆'],
+      tags: [],
+      kinds: [],
+      typeFilter: null,
+      weight: null,
+    }
+    const lexical = {
+      query: parsed.query,
+      total: 1,
+      syntax: { terms: parsed.terms, tags: [], kinds: [], typeFilter: null, weight: null },
+      groups: [
+        {
+          kind: 'material',
+          label: '素材',
+          count: 1,
+          items: [{
+            id: `material:${literal.insertId}`,
+            kind: 'material',
+            title: 'literal entry',
+            subtitle: '检索测试库',
+            snippet: 'literal keyword only',
+            sourceLabel: '检索测试库',
+            targetId: Number(literal.insertId),
+            groupId: Number(group.insertId),
+            createdAt: null,
+            updatedAt: null,
+          }],
+        },
+        ...['quote', 'history', 'import', 'tag'].map((kind) => ({ kind, label: kind, count: 0, items: [] })),
+      ],
+    }
+    const result = await runHybridGlobalSearch({
+      conn,
+      parsed,
+      limit: 8,
+      mode: 'hybrid',
+      loadLexical: async () => lexical,
+      config: TEST_SEARCH_CONFIG,
+      providers: {
+        embedding: embeddingProvider,
+        rerank: {
+          async rerank(_query, documents) {
+            return documents.map((document) => document.includes('汽车') ? 0.95 : 0.1)
+          },
+        },
+      },
+    })
+    const materials = result.groups.find((entry) => entry.kind === 'material')
+    assert.equal(materials.items[0].targetId, Number(semantic.insertId))
+    assert.equal(result.retrieval.modeUsed, 'hybrid')
+    assert.equal(result.retrieval.reranked, true)
+    assert.equal(result.retrieval.degraded, false)
+    assert.match(materials.items[0].evidence.text, /汽车/)
+
+    await conn.execute("UPDATE material_groups SET name = ?, updated_at = '2099-01-01 00:00:00' WHERE id = ?", [
+      '重命名检索库',
+      group.insertId,
+    ])
+    await syncSearchIndexConnection(conn, TEST_SEARCH_CONFIG, { embedding: embeddingProvider })
+    const [[renamed]] = await conn.execute(
+      "SELECT metadata_json FROM search_documents WHERE source_type = 'material' AND source_id = ?",
+      [semantic.insertId],
+    )
+    assert.equal(JSON.parse(renamed.metadata_json).sourceLabel, '重命名检索库')
+
+    await conn.execute('UPDATE material_items SET value = ?, revision = revision + 1 WHERE id = ?', [
+      '汽车维护内容已经更新。',
+      semantic.insertId,
+    ])
+    await syncSearchIndexConnection(conn, TEST_SEARCH_CONFIG, { embedding: embeddingProvider })
+    const [[updated]] = await conn.execute(
+      "SELECT source_revision, search_text FROM search_documents WHERE source_type = 'material' AND source_id = ?",
+      [semantic.insertId],
+    )
+    assert.equal(Number(updated.source_revision), 2)
+    assert.match(updated.search_text, /已经更新/)
+
+    await conn.execute('UPDATE material_items SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', [semantic.insertId])
+    await syncSearchIndexConnection(conn, TEST_SEARCH_CONFIG, { embedding: embeddingProvider })
+    const [[removed]] = await conn.execute(
+      "SELECT COUNT(*) AS total FROM search_documents WHERE source_type = 'material' AND source_id = ?",
+      [semantic.insertId],
+    )
+    assert.equal(Number(removed.total), 0)
+  } finally {
+    await conn.end()
+    await rm(directory, { recursive: true, force: true })
+  }
+})

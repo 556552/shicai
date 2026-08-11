@@ -1,0 +1,70 @@
+import path from 'node:path'
+import { dataDir } from '../runtime/config.mjs'
+
+function booleanEnv(name, fallback) {
+  const value = `${process.env[name] ?? ''}`.trim().toLowerCase()
+  if (!value) return fallback
+  return !['0', 'false', 'no', 'off'].includes(value)
+}
+
+function integerEnv(name, fallback, minimum, maximum) {
+  const value = Math.floor(Number(process.env[name]))
+  return Number.isFinite(value) ? Math.min(maximum, Math.max(minimum, value)) : fallback
+}
+
+function numberEnv(name, fallback, minimum, maximum) {
+  const value = Number(process.env[name])
+  return Number.isFinite(value) ? Math.min(maximum, Math.max(minimum, value)) : fallback
+}
+
+function enumEnv(name, values, fallback) {
+  const value = `${process.env[name] ?? ''}`.trim().toLowerCase()
+  return values.includes(value) ? value : fallback
+}
+
+export const SEARCH_DOCUMENT_VERSION = 'search-document-v1'
+
+// 中文注释：模型、候选规模和切分参数统一配置，公共产品不把单一部署或模型写进业务逻辑。
+export const SEARCH_CONFIG = Object.freeze({
+  enabled: booleanEnv('SEARCH_HYBRID_ENABLED', true),
+  embeddingProvider: enumEnv('SEARCH_EMBEDDING_PROVIDER', ['disabled', 'local', 'openai-compatible'], 'local'),
+  embeddingModel: `${process.env.SEARCH_EMBEDDING_MODEL ?? 'Xenova/multilingual-e5-small'}`.trim(),
+  embeddingDimensions: integerEnv('SEARCH_EMBEDDING_DIMENSIONS', 384, 8, 8192),
+  embeddingEndpoint: `${process.env.SEARCH_EMBEDDING_ENDPOINT ?? ''}`.trim(),
+  embeddingApiKey: `${process.env.SEARCH_EMBEDDING_API_KEY ?? ''}`.trim(),
+  embeddingQueryPrefix: `${process.env.SEARCH_EMBEDDING_QUERY_PREFIX ?? 'query: '}`,
+  embeddingDocumentPrefix: `${process.env.SEARCH_EMBEDDING_DOCUMENT_PREFIX ?? 'passage: '}`,
+  rerankProvider: enumEnv('SEARCH_RERANK_PROVIDER', ['disabled', 'local', 'http-json'], 'local'),
+  rerankModel: `${process.env.SEARCH_RERANK_MODEL ?? 'Xenova/bge-reranker-base'}`.trim(),
+  rerankEndpoint: `${process.env.SEARCH_RERANK_ENDPOINT ?? ''}`.trim(),
+  rerankApiKey: `${process.env.SEARCH_RERANK_API_KEY ?? ''}`.trim(),
+  modelDtype: enumEnv('SEARCH_MODEL_DTYPE', ['fp32', 'fp16', 'q8', 'q4'], 'q8'),
+  modelCacheDir: path.resolve(`${process.env.SEARCH_MODEL_CACHE_DIR ?? path.join(dataDir, 'search-models')}`),
+  allowModelDownload: booleanEnv('SEARCH_ALLOW_MODEL_DOWNLOAD', true),
+  indexHistory: booleanEnv('SEARCH_INDEX_HISTORY', false),
+  indexBatchSize: integerEnv('SEARCH_INDEX_BATCH_SIZE', 8, 1, 100),
+  embeddingBatchSize: integerEnv('SEARCH_EMBEDDING_BATCH_SIZE', 12, 1, 64),
+  pollMs: integerEnv('SEARCH_INDEX_POLL_MS', 2_000, 500, 60_000),
+  targetChunkTokens: integerEnv('SEARCH_CHUNK_TOKENS', 480, 80, 2_048),
+  overlapTokens: integerEnv('SEARCH_CHUNK_OVERLAP_TOKENS', 80, 0, 512),
+  maximumChunkTokens: integerEnv('SEARCH_CHUNK_MAX_TOKENS', 720, 100, 4_096),
+  lexicalCandidates: integerEnv('SEARCH_LEXICAL_CANDIDATES', 48, 8, 200),
+  vectorCandidates: integerEnv('SEARCH_VECTOR_CANDIDATES', 48, 8, 200),
+  rerankCandidates: integerEnv('SEARCH_RERANK_CANDIDATES', 24, 0, 100),
+  maximumExactVectors: integerEnv('SEARCH_MAX_EXACT_VECTORS', 100_000, 1_000, 2_000_000),
+  rrfConstant: numberEnv('SEARCH_RRF_CONSTANT', 60, 1, 1_000),
+  lexicalWeight: numberEnv('SEARCH_LEXICAL_WEIGHT', 1, 0, 10),
+  vectorWeight: numberEnv('SEARCH_VECTOR_WEIGHT', 1, 0, 10),
+  rerankTimeoutMs: integerEnv('SEARCH_RERANK_TIMEOUT_MS', 2_500, 100, 30_000),
+  modelRequestTimeoutMs: integerEnv('SEARCH_MODEL_REQUEST_TIMEOUT_MS', 30_000, 1_000, 180_000),
+})
+
+export function searchModelKey(config = SEARCH_CONFIG) {
+  return `${config.embeddingProvider}:${config.embeddingModel}:${config.embeddingDimensions}`.slice(0, 240)
+}
+
+export function normalizedSearchMode(value, config = SEARCH_CONFIG) {
+  const mode = `${value ?? 'auto'}`.trim().toLowerCase()
+  if (!config.enabled) return 'lexical'
+  return ['auto', 'lexical', 'semantic', 'hybrid'].includes(mode) ? mode : 'auto'
+}

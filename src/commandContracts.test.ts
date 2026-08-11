@@ -113,9 +113,10 @@ describe('command contracts', () => {
       groupIds: [2],
       includeDisabled: true,
     })
-    expect(validateCommandPayload('global_search', { query: 'tag:vip', limit: 5 })).toMatchObject({
+    expect(validateCommandPayload('global_search', { query: 'tag:vip', limit: 5, mode: 'hybrid' })).toMatchObject({
       query: 'tag:vip',
       limit: 5,
+      mode: 'hybrid',
     })
     expect(validateCommandPayload('load_material_page', {
       groupId: 2,
@@ -145,6 +146,7 @@ describe('command contracts', () => {
       statusFilter: 'bad',
     })).toThrow(/素材状态/)
     expect(() => validateCommandPayload('global_search', { limit: 1000 })).toThrow(/搜索数量/)
+    expect(() => validateCommandPayload('global_search', { mode: 'unknown' })).toThrow(/搜索模式/)
   })
 
   it('validates shared material mutation schemas', () => {

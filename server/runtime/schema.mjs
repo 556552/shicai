@@ -2623,6 +2623,102 @@ async function createMaterialRelationGraphSchema(conn) {
   )
 }
 
+// 中文注释：业务表仍是唯一事实源；全文、分块和模型向量均为可删除、可按 revision 重建的检索投影。
+async function createHybridSearchSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS search_documents (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      document_key VARCHAR(160) NOT NULL,
+      source_type VARCHAR(24) NOT NULL,
+      source_id BIGINT UNSIGNED NOT NULL,
+      source_revision BIGINT UNSIGNED NOT NULL,
+      context_version VARCHAR(64) NOT NULL DEFAULT '',
+      group_id BIGINT UNSIGNED NULL,
+      title VARCHAR(500) NOT NULL,
+      search_text LONGTEXT NOT NULL,
+      metadata_json LONGTEXT NOT NULL,
+      content_hash CHAR(64) NOT NULL,
+      document_version VARCHAR(80) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_search_document_key (document_key),
+      UNIQUE KEY uniq_search_document_source (source_type, source_id),
+      KEY idx_search_documents_group (source_type, group_id, source_id),
+      KEY idx_search_documents_revision (source_type, source_revision, source_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS search_chunks (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      document_id BIGINT UNSIGNED NOT NULL,
+      chunk_key VARCHAR(240) NOT NULL,
+      ordinal INT UNSIGNED NOT NULL,
+      heading VARCHAR(500) NULL,
+      chunk_text LONGTEXT NOT NULL,
+      embedding_text LONGTEXT NOT NULL,
+      start_offset BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      end_offset BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      token_count INT UNSIGNED NOT NULL DEFAULT 0,
+      content_hash CHAR(64) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_search_chunk_key (chunk_key),
+      KEY idx_search_chunks_document (document_id, ordinal, id),
+      CONSTRAINT fk_search_chunks_document
+        FOREIGN KEY (document_id)
+        REFERENCES search_documents(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS search_chunk_embeddings (
+      chunk_id BIGINT UNSIGNED NOT NULL,
+      model_key VARCHAR(240) NOT NULL,
+      dimensions INT UNSIGNED NOT NULL,
+      vector_blob LONGBLOB NOT NULL,
+      content_hash CHAR(64) NOT NULL,
+      embedded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (chunk_id, model_key),
+      KEY idx_search_embeddings_model (model_key, chunk_id),
+      CONSTRAINT fk_search_embeddings_chunk
+        FOREIGN KEY (chunk_id)
+        REFERENCES search_chunks(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS search_index_status (
+      id TINYINT UNSIGNED NOT NULL,
+      index_uid VARCHAR(64) NOT NULL DEFAULT '',
+      status VARCHAR(20) NOT NULL DEFAULT 'idle',
+      document_version VARCHAR(80) NOT NULL DEFAULT '',
+      active_model_key VARCHAR(240) NOT NULL DEFAULT '',
+      generation BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      pending_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      last_success_at TIMESTAMP NULL,
+      last_error VARCHAR(1000) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query("INSERT IGNORE INTO search_index_status (id) VALUES (1)")
+
+  if (conn.driver === 'mysql') {
+    const definitions = [
+      ['material_items', 'ftx_material_global_search', 'title, value, tags_json, note'],
+      ['quote_items', 'ftx_quote_global_search', 'value, tags_json'],
+      ['generation_history', 'ftx_history_global_search', 'result_name, source_label, result, rule_snapshot'],
+    ]
+    for (const [table, index, columns] of definitions) {
+      // MySQL 默认解析器不能可靠切分中文；重建为内置 ngram parser 后仍保留英文和精确词召回。
+      await conn.query(`ALTER TABLE ${table} DROP INDEX ${index}, ADD FULLTEXT KEY ${index} (${columns}) WITH PARSER ngram`)
+    }
+  }
+}
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -3058,6 +3154,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v61-20260811-r1',
     implementationHash: '2e094dd268fb1bedeac27a7f071476d7a7530e686d85a850fd9f595bf9820427',
     up: addHotPathPerformanceIndexes,
+  },
+  {
+    version: 62,
+    name: 'hybrid_model_search',
+    fingerprint: 'schema-v62-20260811-r1',
+    implementationHash: '56ef4adf92d78fce22805069bad4045726044d3485c2dfe7302195f9a1c6f1b2',
+    up: createHybridSearchSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

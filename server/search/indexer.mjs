@@ -1,0 +1,372 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
+import { withConfiguredConn } from '../runtime/schema.mjs'
+import { chunkSearchDocument } from './chunking.mjs'
+import { SEARCH_CONFIG, SEARCH_DOCUMENT_VERSION, searchModelKey } from './config.mjs'
+import { createEmbeddingProvider } from './model-providers.mjs'
+import { encodeSearchVector, invalidateSearchVectorSnapshot } from './vector-store.mjs'
+
+let indexing = false
+let embeddingFailureCount = 0
+let embeddingRetryAt = 0
+
+function sha256(value) {
+  return createHash('sha256').update(`${value ?? ''}`).digest('hex')
+}
+
+function textPreview(value, maximum = 180) {
+  const text = `${value ?? ''}`.replace(/\s+/g, ' ').trim()
+  return text.length <= maximum ? text : `${text.slice(0, maximum - 1)}…`
+}
+
+function flattenedValues(value, output = []) {
+  if (value === null || value === undefined) return output
+  if (Array.isArray(value)) {
+    for (const entry of value) flattenedValues(entry, output)
+  } else if (typeof value === 'object') {
+    for (const entry of Object.values(value)) flattenedValues(entry, output)
+  } else {
+    const text = `${value}`.trim()
+    if (text) output.push(text)
+  }
+  return output
+}
+
+function sourceDocument(row, sourceType) {
+  const tags = parseJsonStringArray(row.tags_json)
+  const customValues = flattenedValues(parseJsonObject(row.custom_fields_json)).join('\n')
+  const sourceId = Number(row.source_id)
+  const groupId = row.group_id === null || row.group_id === undefined ? null : Number(row.group_id)
+  const body = `${row.body ?? ''}`.trim()
+  const title = `${row.title ?? ''}`.trim() || textPreview(body, 72) || `${sourceType} #${sourceId}`
+  const metadataText = [
+    tags.length ? `标签：${tags.join('、')}` : '',
+    row.note ? `备注：${row.note}` : '',
+    customValues ? `自定义字段：${customValues}` : '',
+  ].filter(Boolean).join('\n')
+  const metadata = {
+    kind: sourceType,
+    targetId: sourceId,
+    groupId,
+    title,
+    subtitle: `${row.subtitle ?? ''}`.trim(),
+    snippet: textPreview(body),
+    sourceLabel: `${row.source_label ?? ''}`.trim(),
+    createdAt: row.created_at ?? null,
+    updatedAt: row.updated_at ?? null,
+    itemType: `${row.item_type ?? ''}`.trim().toLowerCase(),
+    tags,
+    weight: Number(row.weight ?? 0),
+    favorite: Number(row.favorite ?? 0) !== 0,
+    pinned: Number(row.pinned ?? 0) !== 0,
+  }
+  const searchText = [title, body, metadataText, row.subtitle, row.source_label].filter(Boolean).join('\n')
+  return {
+    documentKey: `${sourceType}:${sourceId}`,
+    sourceType,
+    sourceId,
+    sourceRevision: Math.max(1, Number(row.source_revision) || 1),
+    contextVersion: `${row.context_version ?? ''}`,
+    groupId,
+    title,
+    body,
+    metadataText,
+    searchText,
+    metadata,
+    contentHash: sha256(searchText),
+  }
+}
+
+async function changedSourceRows(conn, sourceType, config) {
+  const limit = config.indexBatchSize
+  if (sourceType === 'material') {
+    const [rows] = await conn.execute(
+      `SELECT i.id AS source_id, i.revision AS source_revision, i.group_id, i.item_type,
+         COALESCE(i.title, '') AS title, i.value AS body, COALESCE(i.tags_json, '') AS tags_json,
+         COALESCE(i.note, '') AS note, COALESCE(i.custom_fields_json, '') AS custom_fields_json,
+         i.weight, i.favorite, i.pinned, g.name AS subtitle, g.name AS source_label,
+         DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') AS context_version,
+         DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+         DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+       FROM material_items i
+       INNER JOIN material_groups g ON g.id = i.group_id
+       LEFT JOIN search_documents d ON d.source_type = 'material' AND d.source_id = i.id
+       WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
+         AND (d.id IS NULL OR d.source_revision <> i.revision
+           OR d.context_version <> DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') OR d.document_version <> ?)
+       ORDER BY i.id ASC
+       LIMIT ?`,
+      [SEARCH_DOCUMENT_VERSION, limit],
+    )
+    return rows
+  }
+  if (sourceType === 'quote') {
+    const [rows] = await conn.execute(
+      `SELECT q.id AS source_id, q.revision AS source_revision, q.group_id, 'quote' AS item_type,
+         SUBSTRING(q.value, 1, 160) AS title, q.value AS body, COALESCE(q.tags_json, '') AS tags_json,
+         '' AS note, '' AS custom_fields_json, q.weight, 0 AS favorite, q.pinned,
+         g.name AS subtitle, g.name AS source_label,
+         DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') AS context_version,
+         DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+         DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+       FROM quote_items q
+       INNER JOIN quote_groups g ON g.id = q.group_id
+       LEFT JOIN search_documents d ON d.source_type = 'quote' AND d.source_id = q.id
+       WHERE q.deleted_at IS NULL AND g.deleted_at IS NULL
+         AND (d.id IS NULL OR d.source_revision <> q.revision
+           OR d.context_version <> DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') OR d.document_version <> ?)
+       ORDER BY q.id ASC
+       LIMIT ?`,
+      [SEARCH_DOCUMENT_VERSION, limit],
+    )
+    return rows
+  }
+  if (sourceType === 'history' && config.indexHistory) {
+    const [rows] = await conn.execute(
+      `SELECT h.id AS source_id, h.revision AS source_revision, h.group_id, 'history' AS item_type,
+         COALESCE(h.result_name, h.source_label, '') AS title, h.result AS body, '' AS tags_json,
+         '' AS note, '' AS custom_fields_json, 0 AS weight, h.favorite, 0 AS pinned,
+         COALESCE(h.source_label, g.name, '生成历史') AS subtitle,
+         COALESCE(h.source_label, g.name, '生成历史') AS source_label,
+         COALESCE(DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s'), '') AS context_version,
+         DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+         DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+       FROM generation_history h
+       LEFT JOIN material_groups g ON g.id = h.group_id
+       LEFT JOIN search_documents d ON d.source_type = 'history' AND d.source_id = h.id
+       WHERE h.deleted_at IS NULL
+         AND (d.id IS NULL OR d.source_revision <> h.revision
+           OR d.context_version <> COALESCE(DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s'), '')
+           OR d.document_version <> ?)
+       ORDER BY h.id ASC
+       LIMIT ?`,
+      [SEARCH_DOCUMENT_VERSION, limit],
+    )
+    return rows
+  }
+  return []
+}
+
+async function replaceDocumentProjection(conn, document, config) {
+  await conn.beginTransaction()
+  try {
+    await conn.execute(
+      `INSERT INTO search_documents
+        (document_key, source_type, source_id, source_revision, context_version, group_id, title, search_text,
+         metadata_json, content_hash, document_version)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         source_revision = VALUES(source_revision), context_version = VALUES(context_version),
+         group_id = VALUES(group_id), title = VALUES(title),
+         search_text = VALUES(search_text), metadata_json = VALUES(metadata_json),
+         content_hash = VALUES(content_hash), document_version = VALUES(document_version),
+         updated_at = CURRENT_TIMESTAMP`,
+      [
+        document.documentKey,
+        document.sourceType,
+        document.sourceId,
+        document.sourceRevision,
+        document.contextVersion,
+        document.groupId,
+        document.title,
+        document.searchText,
+        JSON.stringify(document.metadata),
+        document.contentHash,
+        SEARCH_DOCUMENT_VERSION,
+      ],
+    )
+    const [[row]] = await conn.execute('SELECT id FROM search_documents WHERE document_key = ? LIMIT 1', [document.documentKey])
+    const documentId = Number(row.id)
+    await conn.execute('DELETE FROM search_chunks WHERE document_id = ?', [documentId])
+    const chunks = chunkSearchDocument(document, config)
+    for (const chunk of chunks) {
+      const contentHash = sha256(chunk.embeddingText)
+      await conn.execute(
+        `INSERT INTO search_chunks
+          (document_id, chunk_key, ordinal, heading, chunk_text, embedding_text,
+           start_offset, end_offset, token_count, content_hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          documentId,
+          `${document.documentKey}:${chunk.ordinal}:${contentHash.slice(0, 16)}`,
+          chunk.ordinal,
+          chunk.heading || null,
+          chunk.text,
+          chunk.embeddingText,
+          chunk.startOffset,
+          chunk.endOffset,
+          chunk.tokenCount,
+          contentHash,
+        ],
+      )
+    }
+    await conn.commit()
+    return true
+  } catch (error) {
+    await conn.rollback()
+    throw error
+  }
+}
+
+async function deleteStaleDocuments(conn, sourceType, config) {
+  let activeSql
+  if (sourceType === 'material') {
+    activeSql = `SELECT 1 FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id
+      WHERE i.id = d.source_id AND i.deleted_at IS NULL AND g.deleted_at IS NULL`
+  } else if (sourceType === 'quote') {
+    activeSql = `SELECT 1 FROM quote_items q INNER JOIN quote_groups g ON g.id = q.group_id
+      WHERE q.id = d.source_id AND q.deleted_at IS NULL AND g.deleted_at IS NULL`
+  } else if (sourceType === 'history' && config.indexHistory) {
+    activeSql = 'SELECT 1 FROM generation_history h WHERE h.id = d.source_id AND h.deleted_at IS NULL'
+  } else {
+    const [result] = await conn.execute('DELETE FROM search_documents WHERE source_type = ?', [sourceType])
+    return Number(result.affectedRows ?? 0)
+  }
+  const [rows] = await conn.execute(
+    `SELECT d.id FROM search_documents d
+     WHERE d.source_type = ? AND NOT EXISTS (${activeSql})
+     ORDER BY d.id ASC LIMIT ?`,
+    [sourceType, config.indexBatchSize],
+  )
+  if (!rows.length) return 0
+  const ids = rows.map((row) => Number(row.id))
+  const [result] = await conn.query(`DELETE FROM search_documents WHERE id IN (${ids.map(() => '?').join(',')})`, ids)
+  return Number(result.affectedRows ?? 0)
+}
+
+async function embedMissingChunks(conn, config, providerOverride) {
+  if (Date.now() < embeddingRetryAt) return { embedded: 0, error: null }
+  const provider = providerOverride === undefined ? createEmbeddingProvider(config) : providerOverride
+  if (!provider && config.embeddingProvider === 'disabled') return { embedded: 0, error: null }
+  if (!provider) return { embedded: 0, error: '未配置可用的 Embedding 模型' }
+  const modelKey = searchModelKey(config)
+  const [rows] = await conn.execute(
+    `SELECT c.id, c.content_hash, c.embedding_text
+     FROM search_chunks c
+     LEFT JOIN search_chunk_embeddings e ON e.chunk_id = c.id AND e.model_key = ?
+     WHERE e.chunk_id IS NULL
+     ORDER BY c.id ASC
+     LIMIT ?`,
+    [modelKey, config.embeddingBatchSize],
+  )
+  if (!rows.length) {
+    embeddingFailureCount = 0
+    embeddingRetryAt = 0
+    return { embedded: 0, error: null }
+  }
+  try {
+    const vectors = await provider.embed(rows.map((row) => `${row.embedding_text ?? ''}`), { inputType: 'passage' })
+    if (vectors.length !== rows.length) throw new Error('Embedding 返回数量与分块数量不一致')
+    await conn.beginTransaction()
+    try {
+      for (const [index, row] of rows.entries()) {
+        const vector = vectors[index]
+        if (!vector?.length) throw new Error('Embedding 返回了空向量')
+        await conn.execute(
+          `INSERT INTO search_chunk_embeddings
+            (chunk_id, model_key, dimensions, vector_blob, content_hash)
+           VALUES (?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             dimensions = VALUES(dimensions), vector_blob = VALUES(vector_blob),
+             content_hash = VALUES(content_hash), embedded_at = CURRENT_TIMESTAMP`,
+          [Number(row.id), modelKey, vector.length, encodeSearchVector(vector), row.content_hash],
+        )
+      }
+      await conn.commit()
+    } catch (error) {
+      await conn.rollback()
+      throw error
+    }
+    embeddingFailureCount = 0
+    embeddingRetryAt = 0
+    return { embedded: rows.length, error: null }
+  } catch (error) {
+    embeddingFailureCount += 1
+    embeddingRetryAt = Date.now() + Math.min(60_000, 1_000 * (2 ** Math.min(6, embeddingFailureCount)))
+    return { embedded: 0, error: `${error?.message ?? error}`.slice(0, 1000) }
+  }
+}
+
+async function ensureSearchIndexIdentity(conn) {
+  const [[row]] = await conn.query('SELECT index_uid FROM search_index_status WHERE id = 1 LIMIT 1')
+  if (`${row?.index_uid ?? ''}`.trim()) return
+  await conn.execute('UPDATE search_index_status SET index_uid = ? WHERE id = 1', [randomUUID()])
+}
+
+async function pendingEmbeddingCount(conn, config) {
+  if (config.embeddingProvider === 'disabled') return 0
+  const [[row]] = await conn.execute(
+    `SELECT COUNT(*) AS total
+     FROM search_chunks c
+     LEFT JOIN search_chunk_embeddings e ON e.chunk_id = c.id AND e.model_key = ?
+     WHERE e.chunk_id IS NULL`,
+    [searchModelKey(config)],
+  )
+  return Number(row?.total ?? 0)
+}
+
+export async function loadSearchIndexStatus(conn, config = SEARCH_CONFIG) {
+  const [[row]] = await conn.query(
+    `SELECT status, document_version, active_model_key, generation, pending_count,
+       last_success_at, last_error, updated_at
+     FROM search_index_status WHERE id = 1 LIMIT 1`,
+  )
+  return {
+    status: `${row?.status ?? 'idle'}`,
+    documentVersion: `${row?.document_version ?? SEARCH_DOCUMENT_VERSION}`,
+    modelKey: `${row?.active_model_key ?? searchModelKey(config)}`,
+    generation: Number(row?.generation ?? 0),
+    pendingCount: Number(row?.pending_count ?? 0),
+    lastSuccessAt: row?.last_success_at ?? null,
+    lastError: row?.last_error ?? null,
+    updatedAt: row?.updated_at ?? null,
+  }
+}
+
+export async function syncSearchIndexConnection(conn, config = SEARCH_CONFIG, providers = {}) {
+  await ensureSearchIndexIdentity(conn)
+  await conn.query(
+    `UPDATE search_index_status
+     SET status = 'indexing', document_version = ?, active_model_key = ?, last_error = NULL
+     WHERE id = 1`,
+    [SEARCH_DOCUMENT_VERSION, searchModelKey(config)],
+  )
+  let changed = 0
+  for (const sourceType of ['material', 'quote', 'history']) {
+    for (const row of await changedSourceRows(conn, sourceType, config)) {
+      changed += await replaceDocumentProjection(conn, sourceDocument(row, sourceType), config) ? 1 : 0
+    }
+    changed += await deleteStaleDocuments(conn, sourceType, config)
+  }
+  const embedding = await embedMissingChunks(conn, config, providers.embedding)
+  changed += embedding.embedded
+  const pendingCount = await pendingEmbeddingCount(conn, config)
+  await conn.execute(
+    `UPDATE search_index_status
+     SET status = ?, generation = generation + ?, pending_count = ?,
+       last_success_at = CURRENT_TIMESTAMP, last_error = ?
+     WHERE id = 1`,
+    [embedding.error ? 'degraded' : pendingCount ? 'indexing' : 'ready', changed ? 1 : 0, pendingCount, embedding.error],
+  )
+  if (changed) invalidateSearchVectorSnapshot()
+  return { changed, pendingCount, error: embedding.error }
+}
+
+export async function runSearchIndexOnce(config = SEARCH_CONFIG) {
+  if (!config.enabled || indexing) return false
+  indexing = true
+  try {
+    return await withConfiguredConn(async (conn) => {
+      const result = await syncSearchIndexConnection(conn, config)
+      return Boolean(result.changed || result.pendingCount)
+    })
+  } catch (error) {
+    await withConfiguredConn((conn) => conn.execute(
+      "UPDATE search_index_status SET status = 'error', last_error = ? WHERE id = 1",
+      [`${error?.message ?? error}`.slice(0, 1000)],
+    )).catch(() => undefined)
+    throw error
+  } finally {
+    indexing = false
+  }
+}

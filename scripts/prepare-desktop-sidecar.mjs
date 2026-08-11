@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { chmod, copyFile, mkdir } from 'node:fs/promises'
 import path from 'node:path'
-import { build } from 'esbuild'
+import { bundleLocalService, nativeTargetFromTriple } from './bundle-local-service.mjs'
 
 const projectRoot = path.resolve(import.meta.dirname, '..')
 const tauriRoot = path.join(projectRoot, 'src-tauri')
@@ -11,29 +11,23 @@ const targetTriple = `${process.env.TAURI_TARGET_TRIPLE || process.argv[2] || ho
 const executableSuffix = targetTriple.includes('windows') ? '.exe' : ''
 const binaryPath = path.join(binaryDir, `node-runtime-${targetTriple}${executableSuffix}`)
 const bundlePath = path.join(resourceDir, 'local-service.mjs')
+const runtimeModuleDir = path.join(resourceDir, 'node_modules')
 const nodeMajor = Number(process.versions.node.split('.')[0])
 
 if (nodeMajor < 22) throw new Error(`桌面 SQLite sidecar 需要 Node.js 22+，当前为 ${process.version}`)
 if (!targetTriple) throw new Error('无法确定 Rust target triple')
 
 await Promise.all([mkdir(resourceDir, { recursive: true }), mkdir(binaryDir, { recursive: true })])
-await build({
-  entryPoints: [path.join(projectRoot, 'server/lan-server.mjs')],
-  outfile: bundlePath,
-  bundle: true,
-  format: 'esm',
-  platform: 'node',
-  target: 'node22',
-  banner: {
-    js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
-  },
-  sourcemap: false,
-  legalComments: 'none',
+await bundleLocalService({
+  projectRoot,
+  outputDirectory: resourceDir,
+  nativeTargets: [nativeTargetFromTriple(targetTriple)],
 })
 await copyFile(process.execPath, binaryPath)
 if (!executableSuffix) await chmod(binaryPath, 0o755)
 
 console.log(`桌面 sidecar 已准备：${path.relative(projectRoot, bundlePath)}`)
+console.log(`模型运行时已准备：${path.relative(projectRoot, runtimeModuleDir)} (${targetTriple})`)
 console.log(`Node 运行时已准备：${path.relative(projectRoot, binaryPath)}`)
 
 function hostTriple() {

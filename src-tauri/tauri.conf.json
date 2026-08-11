@@ -40,7 +40,10 @@
       "binaries/node-runtime"
     ],
     "resources": {
-      "resources/local-service.mjs": "local-service.mjs"
+      "resources/local-service.mjs": "local-service.mjs",
+      "resources/sqlite-worker.mjs": "sqlite-worker.mjs",
+      "resources/code-repository-worker.mjs": "code-repository-worker.mjs",
+      "resources/node_modules": "node_modules"
     },
     "icon": [
       "icons/32x32.png",

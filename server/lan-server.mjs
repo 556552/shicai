@@ -112,6 +112,9 @@ import { maintenanceBarrier } from './runtime/maintenance-barrier.mjs'
 import { inspectBackupZipFile } from './runtime/backup-zip.mjs'
 import { clearRandomCandidateCache } from './runtime/random-candidate-cache.mjs'
 import { BINARY_IMPORT_FILES } from './runtime/import-binary.mjs'
+import { SEARCH_CONFIG } from './search/config.mjs'
+import { runSearchIndexOnce } from './search/indexer.mjs'
+import { closeSearchModels } from './search/model-providers.mjs'
 
 const EXCLUSIVE_COMMANDS = new Set(['initialize_database', 'restore_backup', 'restore_managed_backup'])
 
@@ -645,6 +648,7 @@ scheduleImportQueue(0)
 runBackgroundTask('automation-scheduler', runAutomationCycle)
 runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce)
 runBackgroundTask('release-update-check', refreshReleaseCenterIfDue)
+if (SEARCH_CONFIG.enabled) runBackgroundTask('hybrid-search-index', runSearchIndexOnce)
 if (neo4jGraphEnabled()) {
   runBackgroundTask('graph-projection-initialize', async () => {
     await enqueueGraphRebuildIfNeeded()
@@ -654,6 +658,9 @@ if (neo4jGraphEnabled()) {
 const automationTimer = setInterval(() => runBackgroundTask('automation-scheduler', runAutomationCycle), AUTOMATION_POLL_MS)
 const webhookDeliveryTimer = setInterval(() => runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce), WEBHOOK_DELIVERY_POLL_MS)
 const releaseUpdateTimer = setInterval(() => runBackgroundTask('release-update-check', refreshReleaseCenterIfDue), RELEASE_UPDATE_POLL_MS)
+const searchIndexTimer = SEARCH_CONFIG.enabled
+  ? setInterval(() => runBackgroundTask('hybrid-search-index', runSearchIndexOnce), SEARCH_CONFIG.pollMs)
+  : null
 const graphProjectionTimer = neo4jGraphEnabled()
   ? setInterval(() => runBackgroundTask('graph-projection', runGraphProjectionOnce), GRAPH_PROJECTION_POLL_MS)
   : null
@@ -667,11 +674,13 @@ function shutdown(reason, exitCode = 0) {
   clearInterval(automationTimer)
   clearInterval(webhookDeliveryTimer)
   clearInterval(releaseUpdateTimer)
+  if (searchIndexTimer) clearInterval(searchIndexTimer)
   if (graphProjectionTimer) clearInterval(graphProjectionTimer)
   clearInterval(stagingCleanupTimer)
   sharedChangeEvents?.close()
   changeEvents.close()
   void closeGraphDriver().catch((error) => console.warn(`[graph-projection] ${errorMessage(error)}`))
+  void closeSearchModels().catch((error) => console.warn(`[hybrid-search] ${errorMessage(error)}`))
   if (parentMonitorTimer) clearInterval(parentMonitorTimer)
   console.log(`[server] 正在停止：${reason}`)
   const forceExitTimer = setTimeout(() => process.exit(exitCode), 3000)

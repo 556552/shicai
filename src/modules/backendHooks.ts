@@ -58,7 +58,7 @@ import type { SourceArtifactDraft } from '../sourceArtifact'
 import type { GenerationSourceScope } from './generationSource'
 import type { QuoteSpotlightMode, QuoteSpotlightPreference } from './quoteSpotlightPreferences'
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
-import type { GlobalSearchResponse } from './globalSearchTypes'
+import type { GlobalSearchMode, GlobalSearchResponse } from './globalSearchTypes'
 import type { ConfigTemplate, ConfigTemplateMutationResult, ConfigTemplateType } from './configTemplateTypes'
 import type { AccessAuditState, AccessModeMutationResult, AccessSessionMutationResult, AccessSessionRevokeMode } from './accessAuditTypes'
 import type { SyncConflictServerSnapshot } from './syncConflict'
@@ -331,8 +331,8 @@ export function useAppBackend() {
       callBackend<AppData>('load_app_data', { groupId, ...(deferResources ? { deferResources: true } : {}) }),
     loadAppResources: (request: AppDataResourceRequest, options?: BackendRequestOptions) =>
       callBackend<AppDataResourceResponse>('load_app_resources', request, options),
-    globalSearch: (query: string, limit = 8) =>
-      callBackend<GlobalSearchResponse>('global_search', { query, limit }),
+    globalSearch: (query: string, limit = 8, mode: GlobalSearchMode = 'auto') =>
+      callBackend<GlobalSearchResponse>('global_search', { query, limit, mode }),
     saveAppSettings: (settings: AppSettings) =>
       callBackend<AppData>('save_app_settings', { settings }),
     testConnection: (config: DbConfig) =>
