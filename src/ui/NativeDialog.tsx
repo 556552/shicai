@@ -22,15 +22,17 @@ function isTopModalElement(container: HTMLElement) {
 /** Focus-trap utility: cycles Tab/Shift-Tab within the container and handles Escape to close. */
 function useFocusTrap(onClose: (() => void) | undefined) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const previousFocusRef = useRef<HTMLElement | null>(null)
+  // 中文注释：在 portal 提交和 autoFocus 之前捕获触发元素，避免记住弹窗内首个控件。
+  const previousFocusRef = useRef<HTMLElement | null>(
+    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  )
   const close = useEffectEvent(() => onClose?.())
 
   useEffect(() => {
-    previousFocusRef.current = document.activeElement as HTMLElement | null
-
     // Move initial focus into the dialog.
     const container = containerRef.current
     if (!container) return
+    const previousFocus = previousFocusRef.current
     const firstFocusable = container.querySelector<HTMLElement>(
       'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
     )
@@ -68,7 +70,7 @@ function useFocusTrap(onClose: (() => void) | undefined) {
     return () => {
       document.removeEventListener('keydown', handleKeyDown, true)
       // Restore focus to the element that opened the dialog.
-      previousFocusRef.current?.focus()
+      previousFocus?.focus()
     }
   }, [])
 

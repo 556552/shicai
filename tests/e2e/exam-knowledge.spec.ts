@@ -73,6 +73,7 @@ async function mockExamApp(context: BrowserContext) {
     }
     if (command === 'load_tag_center') body = { tags: [], total: 0 }
     if (command === 'load_open_capabilities') body = { settings: { webhook: { enabled: false, events: [], secret: '', url: '' } } }
+    if (command === 'load_workflow_launcher_state') body = { completedAt: null, dismissedAt: null, eligibleForFirstRun: true, instances: [], mode: 'first-run', onboardingVersion: 0 }
     await route.fulfill({ body: JSON.stringify(body), contentType: 'application/json' })
   })
 }
@@ -96,6 +97,8 @@ test.beforeEach(async ({ context, page }) => {
 
 test('built-in knowledge, evidence map and paper library are independently browsable', async ({ page }) => {
   await openExamKnowledge(page)
+  await page.waitForTimeout(600)
+  await expect(page.getByRole('dialog', { name: '开始工作流' })).toHaveCount(0)
 
   await expect(page.getByText(/107 项内置知识/)).toBeVisible()
   await expect(page.locator('.exam-strategy-row')).toHaveCount(107)
@@ -169,7 +172,11 @@ test('personal knowledge supports cross-tab create, persistence, search, edit, b
 
 test('knowledge editor remains contained and free of serious accessibility violations', async ({ page }) => {
   await openExamKnowledge(page)
-  await page.getByRole('button', { name: '添加知识' }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const addKnowledge = page.getByRole('button', { name: '添加知识' })
+  await expect(addKnowledge).toBeVisible()
+  await expect(page.getByRole('button', { name: '收藏 0' })).toBeVisible()
+  await addKnowledge.click()
   const editor = page.getByRole('dialog', { name: '添加应试知识' })
   await expect(editor).toBeVisible()
 
@@ -186,5 +193,5 @@ test('knowledge editor remains contained and free of serious accessibility viola
   expect(serious, JSON.stringify(serious, null, 2)).toEqual([])
   await page.keyboard.press('Escape')
   await expect(editor).toBeHidden()
-  await expect(page.getByRole('button', { name: '添加知识' })).toBeEnabled()
+  await expect(addKnowledge).toBeFocused()
 })

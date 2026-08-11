@@ -567,8 +567,8 @@ export function ExamWorkspace() {
         description={`${EXAM_CATEGORIES.length} 个知识域 · ${EXAM_STRATEGIES.length} 项内置知识${customKnowledge.length ? ` · ${customKnowledge.length} 项个人扩展` : ''} · ${EXAM_PUBLICATIONS.length} 篇核心论文`}
         actions={(
           <div className="exam-header-actions">
-            <NativeButton className="exam-add-knowledge" type="button" onClick={openNewKnowledge}><Plus size={16} /><span>添加知识</span></NativeButton>
-            <NativeButton className={bookmarkedOnly ? 'exam-saved-toggle active' : 'exam-saved-toggle'} type="button" aria-pressed={bookmarkedOnly} onClick={() => { setBookmarkedOnly((value) => !value); setView('encyclopedia') }}>
+            <NativeButton aria-label="添加知识" className="exam-add-knowledge" title="添加知识" type="button" onClick={openNewKnowledge}><Plus size={16} /><span>添加知识</span></NativeButton>
+            <NativeButton aria-label={`收藏 ${bookmarks.size}`} className={bookmarkedOnly ? 'exam-saved-toggle active' : 'exam-saved-toggle'} title={`收藏 ${bookmarks.size}`} type="button" aria-pressed={bookmarkedOnly} onClick={() => { setBookmarkedOnly((value) => !value); setView('encyclopedia') }}>
               <Bookmark size={15} /><span>收藏 {bookmarks.size}</span>
             </NativeButton>
           </div>

@@ -25,6 +25,18 @@ test('browser service exposes health check and locked access page', async ({ pag
   expect(crossOrigin.status()).toBe(403)
 })
 
+test('password login survives a page reload through the HttpOnly session cookie', async ({ page }) => {
+  await page.goto('/?workspace=exam', { waitUntil: 'domcontentloaded' })
+  const password = page.getByLabel('配对码或访问密码')
+  await password.fill('e2e-test')
+  await page.getByRole('button', { name: '进入', exact: true }).click()
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+  await expect(password).toHaveCount(0)
+})
+
 test('browser service protects ops status with access token', async ({ request }) => {
   const unauthorized = await request.get('/api/ops_status')
   expect(unauthorized.status()).toBe(401)

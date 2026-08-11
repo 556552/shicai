@@ -5,7 +5,10 @@ describe('workflow launcher auto prompt coordination', () => {
   it('recognizes the feedback center startup target without treating unrelated queries as dialogs', () => {
     expect(workflowStartupTargetRequested('?feedback=1')).toBe(true)
     expect(workflowStartupTargetRequested('?feedback=review')).toBe(false)
-    expect(workflowStartupTargetRequested('?workspace=learning')).toBe(false)
+    expect(workflowStartupTargetRequested('?workspace=learning')).toBe(true)
+    expect(workflowStartupTargetRequested('?workspace=exam')).toBe(true)
+    expect(workflowStartupTargetRequested('?workspace=')).toBe(false)
+    expect(workflowStartupTargetRequested('?theme=dark')).toBe(false)
   })
 
   it('waits for a requested startup target to appear and close', () => {
