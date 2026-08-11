@@ -37,6 +37,16 @@ describe('rich clipboard conversion', () => {
     expect(result.text).toContain('[来源](https://example.com)')
   })
 
+  it('uses renderer-compatible strikethrough and preserves significant Unicode whitespace', () => {
+    const result = htmlToMarkdown('<p><del>删除</del> <s>旧值</s> A&nbsp;B\u200bC\ufeffD<br>硬换行  </p>')
+
+    expect(result.text).toContain('~~删除~~')
+    expect(result.text).toContain('~~旧值~~')
+    expect(result.text).toContain('A\u00a0B\u200bC\ufeffD')
+    expect(result.text).toContain('D  \n硬换行')
+    expect(result.text).not.toMatch(/(^|[^~])~删除~([^~]|$)/)
+  })
+
   it('falls back to plain text when rich HTML is unavailable', () => {
     const result = richClipboardResult({
       getData: (type) => type === 'text/plain' ? '普通文本' : '',

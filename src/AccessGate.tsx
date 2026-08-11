@@ -25,9 +25,15 @@ async function accessRequest<T>(command: 'access_status' | 'verify_access', payl
   if (externalSignal?.aborted) abortFromExternal()
   else externalSignal?.addEventListener('abort', abortFromExternal, { once: true })
   try {
+    const token = command === 'access_status'
+      ? (await import('./backend')).savedAccessToken()
+      : ''
     const response = await fetch(`${API_BASE}/api/${command}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { 'x-access-token': token } : {}),
+      },
       credentials: 'include',
       body: JSON.stringify(payload),
       signal: controller.signal,
@@ -104,7 +110,9 @@ export default function AccessGate({ desktop }: { desktop: boolean }) {
     const controller = new AbortController()
     accessRequest<{ required: boolean; authenticated: boolean }>('access_status', {}, controller.signal)
       .then((status) => {
-        if (!cancelled) setState(!status.required || status.authenticated ? 'unlocked' : 'locked')
+        if (cancelled) return
+        if (status.required && !status.authenticated) void import('./backend').then(({ clearAccessToken }) => clearAccessToken())
+        setState(!status.required || status.authenticated ? 'unlocked' : 'locked')
       })
       .catch(() => {
         if (cancelled) return

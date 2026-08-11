@@ -245,6 +245,23 @@ function removeLocalStorageItem(key: string) {
   }
 }
 
+function readSessionStorageItem(key: string) {
+  try {
+    return window.sessionStorage.getItem(key) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeSessionStorageItem(key: string, value: string) {
+  try {
+    if (value) window.sessionStorage.setItem(key, value)
+    else window.sessionStorage.removeItem(key)
+  } catch {
+    // 会话存储不可用时退回内存凭据，仍不把访问令牌写入长期存储。
+  }
+}
+
 type ErrorResponseFields = {
   code?: unknown
   details?: unknown
@@ -317,6 +334,7 @@ export function backendResourceUrl(path: unknown) {
 
 export function savedAccessToken() {
   accessToken ||= window.__RTS_ACCESS_TOKEN__ ?? ''
+  if (!accessToken && isBrowserRuntime()) accessToken = readSessionStorageItem(ACCESS_TOKEN_KEY)
   return accessToken
 }
 
@@ -324,12 +342,14 @@ export function saveAccessToken(token: string) {
   if (token !== savedAccessToken()) resetOfflineSnapshotScope()
   accessToken = token
   window.__RTS_ACCESS_TOKEN__ = token
+  if (isBrowserRuntime()) writeSessionStorageItem(ACCESS_TOKEN_KEY, token)
   removeLocalStorageItem(ACCESS_TOKEN_KEY)
 }
 
 export function clearAccessToken() {
   accessToken = ''
   window.__RTS_ACCESS_TOKEN__ = ''
+  writeSessionStorageItem(ACCESS_TOKEN_KEY, '')
   removeLocalStorageItem(ACCESS_TOKEN_KEY)
 }
 

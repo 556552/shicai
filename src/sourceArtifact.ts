@@ -52,7 +52,12 @@ export async function captureClipboardSourceArtifact(
     sha256: await sha256Hex(base64ToBytes(part.dataBase64)),
   })))
   const fileParts = await Promise.all(files.map(async (file, sortOrder) => {
-    const bytes = new Uint8Array(await file.arrayBuffer())
+    let bytes = new Uint8Array()
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer())
+    } catch {
+      // 文件字节仍由后续上传链路校验；读取受限时至少保留剪贴板提供的原始元数据。
+    }
     return {
       sortOrder,
       fileName: file.name,
@@ -150,9 +155,14 @@ export function sourceArtifactOriginalText(
 }
 
 function clipboardStringTypes(clipboardData: ClipboardStringSource | null | undefined) {
-  const advertised = Array.from(clipboardData?.types ?? [])
-    .map((type) => `${type}`.trim().toLowerCase())
-    .filter((type) => type && type !== 'files')
+  let advertised: string[] = []
+  try {
+    advertised = Array.from(clipboardData?.types ?? [])
+      .map((type) => `${type}`.trim().toLowerCase())
+      .filter((type) => type && type !== 'files')
+  } catch {
+    // 某些 WebView 不允许枚举剪贴板类型，仍按标准纯文本和 HTML 尝试读取。
+  }
   const types = advertised.length ? advertised : ['text/html', 'text/plain']
   return [...new Set(types)]
 }
@@ -210,8 +220,12 @@ function base64ToBytes(value: string) {
 
 async function sha256Hex(bytes: Uint8Array) {
   if (!globalThis.crypto?.subtle) return ''
-  const input = new Uint8Array(bytes.byteLength)
-  input.set(bytes)
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', input)
-  return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('')
+  try {
+    const input = new Uint8Array(bytes.byteLength)
+    input.set(bytes)
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', input)
+    return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('')
+  } catch {
+    return ''
+  }
 }

@@ -1266,15 +1266,19 @@ function scoreDisplayQuality(input: {
   duplicateBody: boolean
   complexity: number
 }): DisplayQuality {
+  const usesCompleteReader = input.kind === 'code' ||
+    input.kind === 'mixed' ||
+    shouldRenderMarkdownDisplay(input.rawText, input.kind)
   const titleTooLong = input.title.length > 90
-  const bodyTooLong = input.body.length > 260
+  const bodyTooLong = !usesCompleteReader && input.body.length > 260
   const lowStructureConfidence =
     (input.kind === 'structured' || input.kind === 'table') &&
     input.fields.length > 0 &&
     input.fields.reduce((total, field) => total + field.confidence, 0) / input.fields.length < 0.55
-  const overflowRisk = input.rawText.length > 420 || input.complexity >= 7
-  const tooNarrow = input.rawText.length > 180 && input.fields.length < 2
-  const importantTextClipped = bodyTooLong && input.fields.length === 0
+  const overflowRisk = !usesCompleteReader && (input.rawText.length > 420 || input.complexity >= 7)
+  const tooNarrow = !usesCompleteReader && input.rawText.length > 180 && input.fields.length < 2
+  // 可滚动阅读器完整展示正文；只有非阅读器的长正文才保留卡片裁剪风险。
+  const importantTextClipped = !usesCompleteReader && bodyTooLong && input.fields.length === 0
   const reasons: string[] = []
 
   let score = 100

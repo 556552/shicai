@@ -74,6 +74,10 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
       return `<${tag}>${content}</${tag}>`
     },
   })
+  service.addRule('gfm-strikethrough', {
+    filter: (node) => node.nodeName === 'DEL' || node.nodeName === 'S' || node.nodeName === 'STRIKE',
+    replacement: (content) => content ? `~~${content}~~` : '',
+  })
 
   const text = normalizeConvertedMarkdown(service.turndown(html))
   return {
@@ -130,10 +134,8 @@ function fencedCodeBlock(node: HTMLElement) {
 
 function normalizeConvertedMarkdown(value: string) {
   return value
-    .replace(/\u200B|\uFEFF/g, '')
-    .replace(/\u00A0/g, ' ')
-    .replace(/[ \t]+\n/g, '\n')
     .replace(/^(\s*[-+*])\s{2,}/gm, '$1 ')
     .replace(/\n{3,}/g, '\n\n')
-    .trim()
+    // 只移除 Turndown 在文档边界生成的换行；NBSP、BOM、零宽字符和行尾空格都属于可复制正文。
+    .replace(/^\n+|\n+$/g, '')
 }

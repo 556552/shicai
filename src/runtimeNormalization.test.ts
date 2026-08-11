@@ -5,6 +5,7 @@ import {
   normalizeThemeMode,
   quickToggleThemeMode,
   rememberRecentOpenEntry,
+  resolveRecentOpenEntries,
   resolveThemeMode,
   writeRecentOpenEntries,
 } from './modules/userExperience'
@@ -92,5 +93,16 @@ describe('runtime normalization guards', () => {
     expect(rememberRecentOpenEntry(null as never, { id: '1', title: '素材库', kind: 'module' } as never)).toHaveLength(1)
     expect(rememberRecentOpenEntry(null as never, unsafeValue as never)).toEqual([])
     expect(() => writeRecentOpenEntries(null as never)).not.toThrow()
+  })
+
+  it('resolves recent material names and counts from current library data', () => {
+    const openedAt = '2026-08-11T00:00:00.000Z'
+    const resolved = resolveRecentOpenEntries([
+      { id: 'material-group:7', kind: 'material_group', title: '旧名称', subtitle: '0 条素材', groupId: 7, openedAt },
+      { id: 'module:history', kind: 'module', title: '历史', openedAt },
+    ], [{ id: 7, name: '算法素材', itemCount: 3 }])
+
+    expect(resolved[0]).toMatchObject({ title: '算法素材', subtitle: '3 条素材' })
+    expect(resolved[1]?.title).toBe('历史')
   })
 })

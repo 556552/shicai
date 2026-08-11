@@ -187,6 +187,23 @@ export function rememberRecentOpenEntry(entries: RecentOpenEntry[], entry: Recen
   ].slice(0, RECENT_OPEN_LIMIT)
 }
 
+export function resolveRecentOpenEntries(
+  entries: RecentOpenEntry[],
+  materialGroups: Array<{ id: number; name: string; itemCount: number }>,
+) {
+  const groups = new Map(materialGroups.map((group) => [group.id, group]))
+  return entries.map((entry) => {
+    if (entry.kind !== 'material_group' || !entry.groupId) return entry
+    const group = groups.get(entry.groupId)
+    if (!group) return entry
+    return {
+      ...entry,
+      title: group.name,
+      subtitle: `${group.itemCount} 条素材`,
+    }
+  })
+}
+
 function safeGet(value: unknown, key: string) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
   try {

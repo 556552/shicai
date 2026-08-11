@@ -148,6 +148,26 @@ describe('display engine', () => {
     expect(shouldRenderMarkdownDisplay(display.body.repeat(1000), display.kind, { maxRenderChars: 1000 })).toBe(false)
   })
 
+  it('does not report a complete scrollable Markdown reader as clipped or too narrow', () => {
+    const source = [
+      '# 接雨水',
+      '',
+      '完整讲解。'.repeat(100),
+      '',
+      '```text',
+      'height = [0,1,0,2,1,0,1,3,2,1,2,1]',
+      '```',
+    ].join('\n')
+    const display = item(source, { config: { featureFlags: { visualScoring: true } } })
+
+    expect(display.kind).toBe('code')
+    expect(display.preferredMode).toBe('reader')
+    expect(display.quality.score).toBeGreaterThanOrEqual(75)
+    expect(display.riskFlags).not.toContain('body_too_long')
+    expect(display.riskFlags).not.toContain('too_narrow')
+    expect(display.riskFlags).not.toContain('important_text_clipped')
+  })
+
   it('detects standalone Mermaid with leading comments but avoids loading renderers eagerly', () => {
     const mermaid = '%% comment\nflowchart TD\n  A --> B'
 
@@ -426,7 +446,7 @@ describe('display engine', () => {
     expect(optionalRepeat.fields.map((field) => field.value)).not.toEqual(['a', 'secret'])
   })
 
-  it('falls back to list for many plain items and raw for low quality items', () => {
+  it('falls back to list for many plain items without downgrading complete long-text readers', () => {
     const manyPlain = Array.from({ length: 130 }, (_, index) => item(`第 ${index + 1} 条`))
     expect(resolveResultDisplayMode('auto', manyPlain)).toBe('list')
 
@@ -436,7 +456,9 @@ describe('display engine', () => {
     const lowQuality = Array.from({ length: 5 }, (_, index) =>
       item(`复杂长文本 ${index} `.repeat(80)),
     )
-    expect(resolveResultDisplayMode('auto', lowQuality)).toBe('raw')
+    expect(lowQuality.every((display) => display.preferredMode === 'reader')).toBe(true)
+    expect(lowQuality.every((display) => display.quality.score >= 75)).toBe(true)
+    expect(resolveResultDisplayMode('auto', lowQuality)).toBe('card')
   })
 
   it('uses continuous reading for a result set dominated by rich documents', () => {

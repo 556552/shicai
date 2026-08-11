@@ -320,6 +320,7 @@ import {
   STARTER_QUOTE_GROUP_NAME,
   STARTER_QUOTE_LINES,
   normalizeThemeMode,
+  resolveRecentOpenEntries,
   workspaceModuleLabel,
   type RecentOpenEntry,
   type UserThemeMode,
@@ -835,6 +836,8 @@ function App() {
   const dialogA11yRefreshKey = useDelayedRefreshKey(dialogStateKey)
   const bulkTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   const complexTextAreaRef = useRef<HTMLTextAreaElement | null>(null)
+  const complexSourceArtifactRef = useRef(complexSourceArtifact)
+  const complexPastePromiseRef = useRef<Promise<boolean> | null>(null)
   const complexEditorTextAreaRef = useRef<HTMLTextAreaElement | null>(null)
   const complexImageInputRef = useRef<HTMLInputElement | null>(null)
   const complexEditorImageInputRef = useRef<HTMLInputElement | null>(null)
@@ -1144,6 +1147,9 @@ function App() {
     const timer = window.setTimeout(() => setCustomFieldFilterQuery(customFieldFilterText), 250)
     return () => window.clearTimeout(timer)
   }, [customFieldFilterText])
+  useEffect(() => {
+    complexSourceArtifactRef.current = complexSourceArtifact
+  }, [complexSourceArtifact])
   useEffect(() => {
     if (complexDraftGroupRef.current === selectedGroupId) return
     complexDraftGroupRef.current = selectedGroupId
@@ -2025,6 +2031,10 @@ function App() {
   )
   const materialTotalCount = data?.materialPage?.total ?? selectedGroup?.itemCount ?? currentItems.length
   const materialLibraryGroups = useMemo(() => data?.groups ?? [], [data?.groups])
+  const resolvedRecentOpenEntries = useMemo(
+    () => resolveRecentOpenEntries(recentOpenEntries, materialLibraryGroups),
+    [materialLibraryGroups, recentOpenEntries],
+  )
   const libraryMaterialTotalCount = materialLibraryGroups.reduce((total, group) => total + group.itemCount, 0)
   const materialLoadedCount = data?.materialPage ? currentItems.length : filteredItems.length
   const selectedGroupEnabledCount = selectedGroup?.enabledCount ?? enabledItems.length
@@ -3502,9 +3512,25 @@ function App() {
     addComplexImages(files)
     setNotice(`已粘贴 ${files.length} 张图片`)
   }
+  async function trackComplexPaste(pastePromise: Promise<boolean>) {
+    const previousPaste = complexPastePromiseRef.current
+    const trackedPaste = previousPaste
+      ? Promise.all([previousPaste, pastePromise]).then(([, pasted]) => pasted)
+      : pastePromise
+    const safePaste = trackedPaste.catch((error) => {
+      setNotice(`粘贴处理失败：${errorMessage(error)}`)
+      return false
+    })
+    complexPastePromiseRef.current = safePaste
+    try {
+      return await safePaste
+    } finally {
+      if (complexPastePromiseRef.current === safePaste) complexPastePromiseRef.current = null
+    }
+  }
   async function handleBulkMaterialPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     let mergedText = ''
-    await pasteBulkMaterial(event, {
+    const pastePromise = pasteBulkMaterial(event, {
       currentValue: bulkTextareaRef.current?.value ?? bulkInput,
       onImages: addComplexImages,
       onRichText: (pasted) => {
@@ -3513,14 +3539,24 @@ function App() {
         setBulkInput('')
         setComplexText(mergedText)
       },
-      onSourceArtifact: (artifact) => setComplexSourceArtifact((current) => mergeSourceArtifacts(current, withCanonicalSourceText(artifact, mergedText) ?? artifact)),
+      onSourceArtifact: (artifact) => {
+        const merged = mergeSourceArtifacts(complexSourceArtifactRef.current, withCanonicalSourceText(artifact, mergedText) ?? artifact)
+        complexSourceArtifactRef.current = merged
+        setComplexSourceArtifact(merged)
+      },
       onSwitchToComplex: () => setMaterialInputMode('complex'),
       onNotice: setNotice,
       onFocusComplex: () => window.requestAnimationFrame(() => focusAfterStateUpdate(complexTextAreaRef.current)),
     })
+    await trackComplexPaste(pastePromise)
   }
-  function handleComplexTextPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    void pasteRichTextAtSelection(event, { currentValue: complexTextAreaRef.current?.value ?? complexText, imagePrefix: 'pasted-image', targetRef: complexTextAreaRef, update: setComplexText, onImages: addComplexImages, onNotice: setNotice, onSourceArtifact: (artifact) => setComplexSourceArtifact((current) => mergeSourceArtifacts(current, artifact)) })
+  async function handleComplexTextPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const pastePromise = pasteRichTextAtSelection(event, { currentValue: complexTextAreaRef.current?.value ?? complexText, imagePrefix: 'pasted-image', targetRef: complexTextAreaRef, update: setComplexText, onImages: addComplexImages, onNotice: setNotice, onSourceArtifact: (artifact) => {
+      const merged = mergeSourceArtifacts(complexSourceArtifactRef.current, artifact)
+      complexSourceArtifactRef.current = merged
+      setComplexSourceArtifact(merged)
+    } })
+    await trackComplexPaste(pastePromise)
   }
   function closeComplexMaterialEditor() {
     setComplexEditorItem(null)
@@ -3797,7 +3833,13 @@ function App() {
       setUploadProgress(null)
     })
   }
-  function addCurrentComplexDraft() {
+  async function addCurrentComplexDraft() {
+    const pendingPaste = complexPastePromiseRef.current
+    if (pendingPaste) {
+      await pendingPaste
+      // 等待受控文本框提交本次粘贴值，避免紧接着点击时读取到上一个渲染帧。
+      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+    }
     const text = complexTextAreaRef.current?.value ?? complexText
     if (!text.trim() && !complexImages.length) {
       setNotice('请输入文本或选择图片')
@@ -3816,11 +3858,12 @@ function App() {
         title: complexTitle.trim(),
         text,
         images: complexImages,
-        sourceArtifact: withCanonicalSourceText(complexSourceArtifact, text, complexImages),
+        sourceArtifact: withCanonicalSourceText(complexSourceArtifactRef.current, text, complexImages),
       },
     ])
     setComplexTitle('')
     setComplexText('')
+    complexSourceArtifactRef.current = null
     setComplexSourceArtifact(null)
     setComplexImages([])
     setNotice('已加入待保存列表')
@@ -4216,13 +4259,13 @@ function App() {
   function handleComplexTitleKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (!statusOk || busy || event.nativeEvent.isComposing || event.key !== 'Enter') return
     event.preventDefault()
-    addCurrentComplexDraft()
+    void addCurrentComplexDraft()
   }
   function handleComplexTextKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
     if (!statusOk || busy || event.nativeEvent.isComposing) return
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault()
-      addCurrentComplexDraft()
+      void addCurrentComplexDraft()
     }
   }
   function handleComplexSeparatorKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
@@ -6904,7 +6947,7 @@ function App() {
               materialTotalCount={libraryMaterialTotalCount}
               moduleOrder={workspaceModuleOrder}
               permissions={workspacePermissions}
-              recentOpenEntries={recentOpenEntries}
+              recentOpenEntries={resolvedRecentOpenEntries}
               globalSearchBusy={globalSearch.loading} globalSearchMode={globalSearch.mode}
               globalSearchIndex={globalSearch.indexOverview} globalSearchRebuilding={globalSearch.rebuildingIndex}
               globalSearchQuery={globalSearch.query} globalSearchResult={globalSearch.result}
@@ -7066,7 +7109,7 @@ function App() {
                     ref={complexTextAreaRef}
                     className="code-textarea"
                     value={complexText}
-                    onPaste={handleComplexTextPaste}
+                    onPaste={(event) => { void handleComplexTextPaste(event) }}
                     onValueChange={setComplexText}
                     onKeyDown={handleComplexTextKeyDown}
                     placeholder="输入任意格式、多行文本；这里的内容可以作为一条完整素材"

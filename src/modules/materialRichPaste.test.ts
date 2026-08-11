@@ -1,5 +1,6 @@
 import type { ClipboardEvent } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { sourceArtifactCanonicalText, sourceArtifactOriginalText, type SourceArtifactDraft } from '../sourceArtifact'
 import { pasteBulkMaterial, pasteRichTextAtSelection } from './materialRichPaste'
 
 type FakePaste = {
@@ -101,6 +102,30 @@ describe('material rich paste', () => {
     expect(update).toHaveBeenCalledWith('答案：**C**')
     expect(onImages).toHaveBeenCalledTimes(1)
     expect(onImages.mock.calls[0][0]).toHaveLength(1)
+  })
+
+  it('hands the canonical body and both original clipboard MIME representations to the save flow', async () => {
+    installAnimationFrame()
+    const target = textarea('')
+    const html = '<h2>标题</h2><p>正文&nbsp;内容</p>'
+    const plain = '标题\r\n正文\u00a0内容  '
+    const paste = pasteEvent(target, { html, text: plain })
+    const onSourceArtifact = vi.fn()
+
+    await pasteRichTextAtSelection(paste.event, {
+      currentValue: '',
+      imagePrefix: 'test-image',
+      targetRef: { current: target },
+      update: vi.fn(),
+      onImages: vi.fn(),
+      onNotice: vi.fn(),
+      onSourceArtifact,
+    })
+
+    const artifact: unknown = onSourceArtifact.mock.calls[0]?.[0]
+    expect(sourceArtifactCanonicalText(artifact as SourceArtifactDraft)).toBe('## 标题\n\n正文\u00a0内容')
+    expect(sourceArtifactOriginalText(artifact as SourceArtifactDraft, 'text/plain')).toBe(plain)
+    expect(sourceArtifactOriginalText(artifact as SourceArtifactDraft, 'text/html')).toBe(html)
   })
 
   it('adds an image-only paste without mutating the text', async () => {
