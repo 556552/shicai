@@ -64,7 +64,7 @@ export const EMPTY_CUSTOM_KNOWLEDGE_DRAFT: CustomKnowledgeDraft = Object.freeze(
 })
 
 const STORAGE_KEY = 'random-token-studio:ai-knowledge-entries:v1'
-const MAX_CUSTOM_ENTRIES = 2_000
+export const MAX_CUSTOM_KNOWLEDGE_ENTRIES = 2_000
 const DEFAULT_ENTRY_ID = KNOWLEDGE_TOPICS[0]?.id ?? ''
 const listeners = new Set<() => void>()
 
@@ -153,10 +153,18 @@ function emptySnapshot(): KnowledgeWorkspaceSnapshot {
 export function normalizeKnowledgeWorkspaceState(value: unknown): KnowledgeWorkspaceSnapshot {
   if (!value || typeof value !== 'object') return emptySnapshot()
   const candidate = value as Partial<StoredKnowledgeState>
-  const customEntries = Array.isArray(candidate.customEntries)
-    ? candidate.customEntries.map(normalizeStoredEntry).filter((entry): entry is CustomKnowledgeEntry => Boolean(entry)).slice(0, MAX_CUSTOM_ENTRIES)
-    : []
-  const customIds = new Set(customEntries.map((entry) => entry.id))
+  const customEntries: CustomKnowledgeEntry[] = []
+  const customIds = new Set<string>()
+  if (Array.isArray(candidate.customEntries)) {
+    // 中文注释：逐条恢复并按 ID 去重，避免损坏或旧版本快照产生重复 React key 与歧义编辑目标。
+    for (const storedEntry of candidate.customEntries) {
+      const entry = normalizeStoredEntry(storedEntry)
+      if (!entry || customIds.has(entry.id)) continue
+      customEntries.push(entry)
+      customIds.add(entry.id)
+      if (customEntries.length >= MAX_CUSTOM_KNOWLEDGE_ENTRIES) break
+    }
+  }
   const selectedEntryId = typeof candidate.selectedEntryId === 'string'
     && (KNOWLEDGE_TOPIC_BY_ID.has(candidate.selectedEntryId) || customIds.has(candidate.selectedEntryId))
     ? candidate.selectedEntryId
@@ -218,7 +226,7 @@ function createEntryId() {
 }
 
 export function addCustomKnowledgeEntry(draft: CustomKnowledgeDraft) {
-  if (snapshot.customEntries.length >= MAX_CUSTOM_ENTRIES) return null
+  if (snapshot.customEntries.length >= MAX_CUSTOM_KNOWLEDGE_ENTRIES) return null
   const normalized = validateCustomKnowledgeDraft(draft)
   if (!normalized.valid) return null
   const timestamp = new Date().toISOString()

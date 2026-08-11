@@ -636,6 +636,14 @@
   line-height: 1.35;
 }
 
+.knowledge-editor-submit-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--apple-danger);
+  font-size: var(--apple-type-subheadline);
+  line-height: 1.4;
+}
+
 .knowledge-editor-form .native-text-field,
 .knowledge-editor-form .native-text-area {
   width: 100%;

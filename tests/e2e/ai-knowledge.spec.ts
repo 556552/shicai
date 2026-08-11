@@ -1,0 +1,84 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { mockFeedbackApp } from './feedback-fixture'
+
+const CUSTOM_KNOWLEDGE_STORAGE_KEY = 'random-token-studio:ai-knowledge-entries:v1'
+
+async function openKnowledgeWorkspace(page: Page) {
+  await page.goto('/?workspace=knowledge', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { name: 'AI 知识库', level: 1 })).toBeVisible()
+}
+
+async function commitSearch(page: Page, value: string) {
+  const search = page.getByRole('searchbox', { name: '搜索 AI 知识' })
+  await search.fill(value)
+  await search.press('Enter')
+}
+
+test.beforeEach(async ({ context, page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.addInitScript((key) => window.localStorage.removeItem(key), CUSTOM_KNOWLEDGE_STORAGE_KEY)
+  await mockFeedbackApp(context)
+})
+
+test('search, directory switching and detail navigation keep one coherent view', async ({ page }) => {
+  await openKnowledgeWorkspace(page)
+  await expect(page.getByText('115 条知识 · 23 个分类 · 支持自定义扩展')).toBeVisible()
+
+  await commitSearch(page, 'MCP')
+  await page.getByRole('button', { name: /^MCP：模型与工具的开放连接协议/ }).click()
+  await expect(page.getByRole('heading', { name: 'MCP：模型与工具的开放连接协议' })).toBeVisible()
+
+  const workspace = page.locator('.knowledge-workspace-page')
+  await workspace.evaluate((element) => element.scrollTo({ top: element.scrollHeight }))
+  await expect.poll(() => workspace.evaluate((element) => element.scrollTop)).toBeGreaterThan(200)
+  await page.locator('.knowledge-related-topics .native-button').first().click()
+  await expect.poll(() => workspace.evaluate((element) => element.scrollTop)).toBeLessThan(2)
+
+  await commitSearch(page, 'A2A')
+  await expect(page.getByRole('heading', { name: '2 条结果' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: '全部知识' })).toBeChecked()
+  await expect(page.locator('.knowledge-reader')).toHaveCount(0)
+
+  await page.getByRole('radio', { name: '分类', exact: true }).click()
+  await expect(page.getByRole('searchbox', { name: '搜索 AI 知识' })).toHaveValue('')
+  await expect(page.getByRole('heading', { name: '按主题组织知识' })).toBeVisible()
+
+  await page.getByRole('radio', { name: '来源', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '通用底座与自定义扩展' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /内置 AI 知识包 115 条/ })).toBeVisible()
+})
+
+test('custom knowledge remains accessible, editable and safely removable', async ({ page }) => {
+  await openKnowledgeWorkspace(page)
+  await page.locator('.module-page-header').getByRole('button', { name: '添加知识' }).click()
+  const editor = page.getByRole('dialog', { name: '添加知识' })
+  await editor.getByRole('textbox', { name: '标题 必填' }).fill('知识库端到端验收条目')
+  await editor.getByRole('textbox', { name: '分类 必填' }).fill('RAG 检索增强生成')
+  await editor.getByRole('textbox', { name: '摘要 必填' }).fill('验证自定义知识完整维护流程。')
+  await editor.getByRole('textbox', { name: '正文 必填' }).fill('记录可复用的检索、引用与拒答规则。')
+  await editor.getByRole('textbox', { name: '标签' }).fill('RAG，验收')
+  await editor.getByRole('textbox', { name: '来源名称' }).fill('端到端验收')
+
+  const accessibility = await new AxeBuilder({ page }).include('.knowledge-editor-dialog').analyze()
+  expect(accessibility.violations.filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')).toEqual([])
+  await editor.getByRole('button', { name: '添加知识' }).click()
+
+  await expect(page.getByRole('heading', { name: '知识库端到端验收条目' })).toBeVisible()
+  await expect(page.locator('.knowledge-section-number')).toHaveText(['01', '02', '03', '04'])
+  await expect(page.getByText('116 条知识 · 23 个分类 · 支持自定义扩展')).toBeVisible()
+
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  const editDialog = page.getByRole('dialog', { name: '编辑知识' })
+  await editDialog.getByRole('textbox', { name: '标题 必填' }).fill('知识库端到端验收条目（已编辑）')
+  await editDialog.getByRole('button', { name: '保存更改' }).click()
+  await expect(page.getByRole('heading', { name: '知识库端到端验收条目（已编辑）' })).toBeVisible()
+
+  await page.getByRole('button', { name: '删除', exact: true }).click()
+  const deleteDialog = page.getByRole('dialog', { name: '删除知识' })
+  await expect(deleteDialog.getByText('内置知识不会受到影响。')).toBeVisible()
+  await deleteDialog.getByRole('button', { name: '删除知识' }).click()
+  await expect(page.getByText('115 条知识 · 23 个分类 · 支持自定义扩展')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '知识库端到端验收条目（已编辑）' })).toHaveCount(0)
+})

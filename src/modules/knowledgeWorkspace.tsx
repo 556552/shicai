@@ -12,7 +12,7 @@ import {
   Tags,
   Trash2,
 } from 'lucide-react'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   BufferedSearchField,
   DialogPortal,
@@ -35,6 +35,7 @@ import {
 } from './knowledgeCatalog'
 import {
   EMPTY_CUSTOM_KNOWLEDGE_DRAFT,
+  MAX_CUSTOM_KNOWLEDGE_ENTRIES,
   addCustomKnowledgeEntry,
   deleteCustomKnowledgeEntry,
   knowledgeEntries,
@@ -229,6 +230,11 @@ function KnowledgeEntryArticle({ entry, entries, onBack, onDelete, onEdit, onOpe
     ? builtInRelatedTopics(entry.topic).map((topic) => entries.find((candidate) => candidate.id === topic.id)).filter((candidate): candidate is KnowledgeEntry => Boolean(candidate))
     : entries.filter((candidate) => candidate.id !== entry.id && candidate.category === entry.category).slice(0, 6)
   const references = entry.kind === 'built-in' ? knowledgeTopicReferences(entry.topic) : []
+  const customHasSource = entry.kind === 'custom' && Boolean(entry.entry.sourceLabel || entry.entry.sourceUrl)
+  const relatedSectionNumber = entry.kind === 'built-in'
+    ? '04'
+    : String(2 + Number(entry.tags.length > 0) + Number(customHasSource)).padStart(2, '0')
+  const referenceSectionNumber = related.length ? '05' : '04'
   return (
     <article className="knowledge-reader">
       <header>
@@ -240,7 +246,7 @@ function KnowledgeEntryArticle({ entry, entries, onBack, onDelete, onEdit, onOpe
         <>
           <section><span className="knowledge-section-number">01</span><div><h3>知识正文</h3><div className="knowledge-custom-body">{entry.entry.body}</div></div></section>
           {entry.tags.length ? <section><span className="knowledge-section-number">02</span><div><h3>标签</h3><div className="knowledge-tag-list">{entry.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></div></section> : null}
-          {entry.entry.sourceLabel || entry.entry.sourceUrl ? <section><span className="knowledge-section-number">{entry.tags.length ? '03' : '02'}</span><div><h3>来源</h3>{entry.entry.sourceUrl ? <a className="knowledge-custom-source" href={entry.entry.sourceUrl} target="_blank" rel="noreferrer"><span><strong>{entry.entry.sourceLabel || entry.entry.sourceUrl}</strong><small>{entry.entry.sourceUrl}</small></span><ExternalLink size={14} /></a> : <p>{entry.entry.sourceLabel}</p>}</div></section> : null}
+          {customHasSource ? <section><span className="knowledge-section-number">{entry.tags.length ? '03' : '02'}</span><div><h3>来源</h3>{entry.entry.sourceUrl ? <a className="knowledge-custom-source" href={entry.entry.sourceUrl} target="_blank" rel="noreferrer"><span><strong>{entry.entry.sourceLabel || entry.entry.sourceUrl}</strong><small>{entry.entry.sourceUrl}</small></span><ExternalLink size={14} /></a> : <p>{entry.entry.sourceLabel}</p>}</div></section> : null}
         </>
       ) : (
         <>
@@ -249,8 +255,8 @@ function KnowledgeEntryArticle({ entry, entries, onBack, onDelete, onEdit, onOpe
           <section><span className="knowledge-section-number">03</span><div><h3>注意事项</h3><p className="knowledge-pitfall">{entry.topic.pitfall}</p></div></section>
         </>
       )}
-      {related.length ? <section><span className="knowledge-section-number">{entry.kind === 'built-in' ? '04' : '相关'}</span><div><h3>相关知识</h3><div className="knowledge-related-topics">{related.map((candidate) => <NativeButton key={candidate.id} onClick={() => onOpen(candidate)}><strong>{candidate.title}</strong><small>{candidate.category}</small></NativeButton>)}</div></div></section> : null}
-      {references.length ? <section><span className="knowledge-section-number">05</span><div><h3>参考资料</h3><div className="knowledge-reference-list">{references.map((reference) => <a href={reference.url} key={reference.id} target="_blank" rel="noreferrer"><span><strong>{reference.label}</strong><small>{reference.publisher}</small></span><ExternalLink size={14} /></a>)}</div></div></section> : null}
+      {related.length ? <section><span className="knowledge-section-number">{relatedSectionNumber}</span><div><h3>相关知识</h3><div className="knowledge-related-topics">{related.map((candidate) => <NativeButton key={candidate.id} onClick={() => onOpen(candidate)}><strong>{candidate.title}</strong><small>{candidate.category}</small></NativeButton>)}</div></div></section> : null}
+      {references.length ? <section><span className="knowledge-section-number">{referenceSectionNumber}</span><div><h3>参考资料</h3><div className="knowledge-reference-list">{references.map((reference) => <a href={reference.url} key={reference.id} target="_blank" rel="noreferrer"><span><strong>{reference.label}</strong><small>{reference.publisher}</small></span><ExternalLink size={14} /></a>)}</div></div></section> : null}
     </article>
   )
 }
@@ -263,10 +269,12 @@ function KnowledgeEditorDialog({ editing, initialDraft, onClose, onSaved }: {
 }) {
   const [draft, setDraft] = useState(initialDraft)
   const [errors, setErrors] = useState<CustomKnowledgeDraftErrors>({})
+  const [submitError, setSubmitError] = useState('')
   const [tagsText, setTagsText] = useState(initialDraft.tags.join('，'))
   function update<Key extends keyof CustomKnowledgeDraft>(key: Key, value: CustomKnowledgeDraft[Key]) {
     setDraft((current) => ({ ...current, [key]: value }))
     setErrors((current) => current[key] ? { ...current, [key]: undefined } : current)
+    setSubmitError('')
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -274,10 +282,15 @@ function KnowledgeEditorDialog({ editing, initialDraft, onClose, onSaved }: {
     const result = validateCustomKnowledgeDraft(pending)
     if (!result.valid) {
       setErrors(result.errors)
+      setSubmitError('')
       return
     }
     const saved = editing ? updateCustomKnowledgeEntry(editing.id, result.value) : addCustomKnowledgeEntry(result.value)
-    if (saved) onSaved(saved)
+    if (!saved) {
+      setSubmitError(editing ? '这条知识已不存在，请关闭后刷新知识库。' : `最多可保存 ${MAX_CUSTOM_KNOWLEDGE_ENTRIES} 条自定义知识，请整理后再添加。`)
+      return
+    }
+    onSaved(saved)
   }
   return (
     <DialogPortal>
@@ -287,9 +300,10 @@ function KnowledgeEditorDialog({ editing, initialDraft, onClose, onSaved }: {
           <label><span>分类 <i>必填</i></span><NativeTextField value={draft.category} onChange={(event) => update('category', event.currentTarget.value)} placeholder="选择已有名称或输入新分类" />{errors.category ? <small role="alert">{errors.category}</small> : null}</label>
           <label className="knowledge-editor-wide"><span>摘要 <i>必填</i></span><NativeTextArea rows={3} value={draft.summary} onChange={(event) => update('summary', event.currentTarget.value)} placeholder="用一句话说明这条知识解决什么问题" />{errors.summary ? <small role="alert">{errors.summary}</small> : null}</label>
           <label className="knowledge-editor-wide"><span>正文 <i>必填</i></span><NativeTextArea rows={9} value={draft.body} onChange={(event) => update('body', event.currentTarget.value)} placeholder="记录原理、做法、约束、示例或其他需要长期保存的内容" />{errors.body ? <small role="alert">{errors.body}</small> : null}</label>
-          <label className="knowledge-editor-wide"><span>标签</span><NativeTextField value={tagsText} onChange={(event) => setTagsText(event.currentTarget.value)} placeholder="RAG，检索，引用（用逗号分隔）" /></label>
+          <label className="knowledge-editor-wide"><span>标签</span><NativeTextField value={tagsText} onChange={(event) => { setTagsText(event.currentTarget.value); setSubmitError('') }} placeholder="RAG，检索，引用（用逗号分隔）" /></label>
           <label><span>来源名称</span><NativeTextField value={draft.sourceLabel} onChange={(event) => update('sourceLabel', event.currentTarget.value)} placeholder="文档、论文或团队名称" /></label>
           <label><span>来源链接</span><NativeTextField inputMode="url" value={draft.sourceUrl} onChange={(event) => update('sourceUrl', event.currentTarget.value)} placeholder="https://…" />{errors.sourceUrl ? <small role="alert">{errors.sourceUrl}</small> : null}</label>
+          {submitError ? <p className="knowledge-editor-submit-error" role="alert">{submitError}</p> : null}
         </form>
       </NativeDialog>
     </DialogPortal>
@@ -297,6 +311,9 @@ function KnowledgeEditorDialog({ editing, initialDraft, onClose, onSaved }: {
 }
 
 export function KnowledgeWorkspace() {
+  const pageRef = useRef<HTMLElement>(null)
+  const mainScrollTopRef = useRef(0)
+  const scrollFrameRef = useRef(0)
   const state = useKnowledgeWorkspaceState()
   const entries = useMemo(() => knowledgeEntries(state), [state])
   const [view, setView] = useState<KnowledgeView>('all')
@@ -311,17 +328,37 @@ export function KnowledgeWorkspace() {
     if (categoryFilter && entry.category !== categoryFilter) return false
     return sourceFilter === 'all' || entry.kind === sourceFilter
   }), query), [categoryFilter, entries, query, sourceFilter])
+  useEffect(() => () => window.cancelAnimationFrame(scrollFrameRef.current), [])
+  function scrollPageTo(top: number) {
+    window.cancelAnimationFrame(scrollFrameRef.current)
+    scrollFrameRef.current = window.requestAnimationFrame(() => pageRef.current?.scrollTo({ left: 0, top }))
+  }
   function openEntry(entry: KnowledgeEntry) {
+    if (view !== 'entry') mainScrollTopRef.current = pageRef.current?.scrollTop ?? 0
     selectKnowledgeEntry(entry.id)
     setView('entry')
+    scrollPageTo(0)
   }
   function openMainView(next: KnowledgeMainView) {
     setLastMainView(next)
     setView(next)
     if (next !== 'all') {
+      setQuery('')
       setCategoryFilter(null)
       setSourceFilter('all')
     }
+    scrollPageTo(0)
+  }
+  function updateQuery(next: string) {
+    setQuery(next)
+    if (!next.trim()) return
+    setLastMainView('all')
+    setView('all')
+    scrollPageTo(0)
+  }
+  function returnToMainView() {
+    setView(lastMainView)
+    scrollPageTo(mainScrollTopRef.current)
   }
   function showCategory(category: string) {
     setCategoryFilter(category)
@@ -339,18 +376,18 @@ export function KnowledgeWorkspace() {
     setEditor({ draft: { ...customDraftFromEntry(), category } })
   }
   return (
-    <section className="workspace-module-page knowledge-workspace-page">
+    <section className="workspace-module-page knowledge-workspace-page" ref={pageRef}>
       <WorkspacePageHeader module="knowledge" eyebrow="知识空间" title="AI 知识库" description={`${entries.length} 条知识 · ${knowledgeCategoryCounts(entries).length} 个分类 · 支持自定义扩展`} actions={<NativeButton variant="primary" leadingIcon={<Plus size={16} />} onClick={() => beginAdd()}>添加知识</NativeButton>} />
       <div className="knowledge-toolbar">
-        <BufferedSearchField aria-label="搜索 AI 知识" placeholder="搜索标题、正文、分类或标签…" value={query} onValueChange={setQuery} />
+        <BufferedSearchField aria-label="搜索 AI 知识" placeholder="搜索标题、正文、分类或标签…" value={query} onValueChange={updateQuery} />
         <NativeSegmentedControl label="知识库视图" value={view === 'entry' ? lastMainView : view} onChange={openMainView} options={MAIN_VIEW_OPTIONS} />
       </div>
       <div className="knowledge-active-filters" aria-label="当前筛选">
-        {categoryFilter ? <NativeButton onClick={() => setCategoryFilter(null)}>分类：{categoryFilter} ×</NativeButton> : null}
-        {sourceFilter !== 'all' ? <NativeButton onClick={() => setSourceFilter('all')}>来源：{sourceFilter === 'built-in' ? '内置知识' : '自定义知识'} ×</NativeButton> : null}
+        {categoryFilter ? <NativeButton onClick={() => { setCategoryFilter(null); scrollPageTo(0) }}>分类：{categoryFilter} ×</NativeButton> : null}
+        {sourceFilter !== 'all' ? <NativeButton onClick={() => { setSourceFilter('all'); scrollPageTo(0) }}>来源：{sourceFilter === 'built-in' ? '内置知识' : '自定义知识'} ×</NativeButton> : null}
       </div>
       <div className="knowledge-content">
-        {view === 'entry' && selectedEntry ? <KnowledgeEntryArticle entry={selectedEntry} entries={entries} onBack={() => setView(lastMainView)} onDelete={setDeleteTarget} onEdit={(entry) => setEditor({ draft: customDraftFromEntry(entry), entry })} onOpen={openEntry} />
+        {view === 'entry' && selectedEntry ? <KnowledgeEntryArticle entry={selectedEntry} entries={entries} onBack={returnToMainView} onDelete={setDeleteTarget} onEdit={(entry) => setEditor({ draft: customDraftFromEntry(entry), entry })} onOpen={openEntry} />
           : query.trim() || categoryFilter || sourceFilter !== 'all' ? (
           <section className="knowledge-results"><header><div><span className="eyebrow">知识条目</span><h2>{visibleEntries.length} 条结果</h2></div></header><KnowledgeEntryList entries={visibleEntries} onOpen={openEntry} /></section>
         ) : view === 'all' ? <KnowledgeOverview entries={entries} onAdd={() => beginAdd()} onOpen={openEntry} onOpenCategory={showCategory} />
@@ -359,7 +396,7 @@ export function KnowledgeWorkspace() {
               : null}
       </div>
       {editor ? <KnowledgeEditorDialog editing={editor.entry} initialDraft={editor.draft} onClose={() => setEditor(null)} onSaved={(entry) => { setEditor(null); openEntry(knowledgeEntryById({ ...state, customEntries: [entry, ...state.customEntries.filter((candidate) => candidate.id !== entry.id)] }, entry.id) ?? entries[0]) }} /> : null}
-      {deleteTarget ? <DialogPortal><NativeDialog className="knowledge-delete-dialog" label="删除知识" eyebrow="确认操作" title="删除这条知识？" description={`“${deleteTarget.title}”将从当前知识库中移除，此操作不可撤销。`} onClose={() => setDeleteTarget(null)} footer={<><NativeButton variant="secondary" onClick={() => setDeleteTarget(null)}>取消</NativeButton><NativeButton variant="danger" onClick={() => { deleteCustomKnowledgeEntry(deleteTarget.id); setDeleteTarget(null); setView('all') }}>删除知识</NativeButton></>}><p>内置知识不会受到影响。</p></NativeDialog></DialogPortal> : null}
+      {deleteTarget ? <DialogPortal><NativeDialog className="knowledge-delete-dialog" label="删除知识" eyebrow="确认操作" title="删除这条知识？" description={`“${deleteTarget.title}”将从当前知识库中移除，此操作不可撤销。`} onClose={() => setDeleteTarget(null)} footer={<><NativeButton variant="secondary" onClick={() => setDeleteTarget(null)}>取消</NativeButton><NativeButton variant="danger" onClick={() => { deleteCustomKnowledgeEntry(deleteTarget.id); setDeleteTarget(null); setView('all'); scrollPageTo(0) }}>删除知识</NativeButton></>}><p>内置知识不会受到影响。</p></NativeDialog></DialogPortal> : null}
     </section>
   )
 }
