@@ -22,6 +22,7 @@
     "check:calendar-reference": "node scripts/check-calendar-reference.mjs",
     "check:calendar-release": "node scripts/check-calendar-release.mjs",
     "test:e2e": "npm run build && playwright test",
+    "test:exam:e2e": "E2E_DEV_SERVER=1 playwright test --project=chromium tests/e2e/exam-knowledge.spec.ts",
     "test:quality": "playwright test tests/e2e/quality-closure.spec.ts",
     "test:devices": "E2E_EXTENDED_DEVICES=1 playwright test tests/e2e/quality-closure.spec.ts --project=webkit-mobile-small --project=webkit-mobile-landscape --project=webkit-tablet --project=webkit-tablet-landscape",
     "test:visual": "npm run build && playwright test --project=chromium tests/e2e/display-visual-quality.spec.ts tests/e2e/native-visual-acceptance.spec.ts",
