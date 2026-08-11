@@ -3,7 +3,9 @@ import {
   activeFeedbackEvents,
   appendFeedbackEvent,
   createFeedbackEvent,
+  FEEDBACK_CONNECTIVITY_OUTAGE_THRESHOLD_MS,
   FEEDBACK_EVENT_LIMIT,
+  feedbackConnectivityNoticeState,
   feedbackId,
   feedbackInsights,
   feedbackLoops,
@@ -101,6 +103,10 @@ export function useFeedbackSystem() {
   const [summaryNow, setSummaryNow] = useState(() => new Date())
   const [remoteReady, setRemoteReady] = useState(false)
   const lastSystemNoticeRef = useRef({ message: '', recordedAt: 0 })
+  const connectivityNoticeRef = useRef({
+    offlineRecorded: false,
+    offlineTimer: null as number | null,
+  })
   const lastFeedbackDecisionRef = useRef('')
   const [initialSync] = useState(() => {
     const metadata = readFeedbackSyncMetadata()
@@ -129,6 +135,21 @@ export function useFeedbackSystem() {
       .filter((id) => !syncedEventIdsRef.current.has(id))
     writeFeedbackSyncMetadata(syncMetadataRef.current)
   }, [remoteReady, state])
+
+  useEffect(() => {
+    if (state.settings.enabled && state.settings.captureSystemNotices) return
+    if (connectivityNoticeRef.current.offlineTimer !== null) {
+      window.clearTimeout(connectivityNoticeRef.current.offlineTimer)
+      connectivityNoticeRef.current.offlineTimer = null
+    }
+    connectivityNoticeRef.current.offlineRecorded = false
+  }, [state.settings.captureSystemNotices, state.settings.enabled])
+
+  useEffect(() => () => {
+    if (connectivityNoticeRef.current.offlineTimer !== null) {
+      window.clearTimeout(connectivityNoticeRef.current.offlineTimer)
+    }
+  }, [])
 
   useEffect(() => {
     const handleClearFromAnotherTab = (event: StorageEvent) => {
@@ -845,9 +866,7 @@ export function useFeedbackSystem() {
     }))
   }, [])
 
-  const recordSystemNotice = useCallback((message: string) => {
-    const normalized = message.trim()
-    if (!normalized || !state.settings.enabled || !state.settings.captureSystemNotices) return
+  const persistSystemNotice = useCallback((normalized: string, noticeState?: 'offline' | 'online') => {
     const now = Date.now()
     if (
       lastSystemNoticeRef.current.message === normalized
@@ -856,7 +875,9 @@ export function useFeedbackSystem() {
     lastSystemNoticeRef.current = { message: normalized, recordedAt: now }
     const safeMessage = privacySafeSystemNotice(normalized)
     if (!safeMessage) return
-    const value = /失败|错误|无法|不可用|冲突|拒绝/.test(normalized)
+    const value = noticeState === 'offline'
+      ? 'warning'
+      : /失败|错误|无法|不可用|冲突|拒绝/.test(normalized)
       ? 'error'
       : /取消|停止|忽略|警告|不足|超过/.test(normalized)
         ? 'warning'
@@ -864,11 +885,42 @@ export function useFeedbackSystem() {
     record({
       context: 'system',
       label: safeMessage,
+      meta: noticeState ? { noticeCategory: 'connectivity', noticeState } : undefined,
       phase: 'outcome',
       source: 'system',
       value,
     })
-  }, [record, state.settings.captureSystemNotices, state.settings.enabled])
+  }, [record])
+
+  const recordSystemNotice = useCallback((message: string) => {
+    const normalized = message.trim()
+    if (!normalized || !state.settings.enabled || !state.settings.captureSystemNotices) return
+    const noticeState = feedbackConnectivityNoticeState(normalized)
+    if (!noticeState) {
+      persistSystemNotice(normalized)
+      return
+    }
+
+    const connectivity = connectivityNoticeRef.current
+    if (noticeState === 'offline') {
+      if (connectivity.offlineRecorded || connectivity.offlineTimer !== null) return
+      // 中文注释：短暂切网属于传输噪声；仅持续断网才成为值得回顾的反馈证据。
+      connectivity.offlineTimer = window.setTimeout(() => {
+        connectivity.offlineTimer = null
+        connectivity.offlineRecorded = true
+        persistSystemNotice(normalized, 'offline')
+      }, FEEDBACK_CONNECTIVITY_OUTAGE_THRESHOLD_MS)
+      return
+    }
+
+    if (connectivity.offlineTimer !== null) {
+      window.clearTimeout(connectivity.offlineTimer)
+      connectivity.offlineTimer = null
+    }
+    if (!connectivity.offlineRecorded) return
+    connectivity.offlineRecorded = false
+    persistSystemNotice(normalized, 'online')
+  }, [persistSystemNotice, state.settings.captureSystemNotices, state.settings.enabled])
 
   const updateSettings = useCallback((patch: Partial<FeedbackSettings>) => {
     setState((current) => normalizeFeedbackState({

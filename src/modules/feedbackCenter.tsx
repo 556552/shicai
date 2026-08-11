@@ -29,7 +29,7 @@ import {
   CHECK_IN_DEFINITIONS,
   GENERATION_ASSESSMENT_DEFINITION,
   REFLECTION_DEFINITION,
-  activeFeedbackEvents,
+  feedbackTimelineEvents,
   feedbackOptionLabel,
   isFeedbackLoopDue,
   latestFeedbackCheckIns,
@@ -435,10 +435,7 @@ export function FeedbackCenter({
   const safeHistoryPage = Math.min(historyPage, historyPageCount)
   const visibleRecords = filteredRecords.slice((safeHistoryPage - 1) * historyPageSize, safeHistoryPage * historyPageSize)
   const dueTrainingRecords = records.filter((record) => isFeedbackTrainingDue(record))
-  const recentEvents = activeFeedbackEvents(events)
-    .filter((event) => event.meta?.training !== true && event.value !== 'history-linked')
-    .slice(-16)
-    .reverse()
+  const recentEvents = feedbackTimelineEvents(events)
   const latestCheckIns = latestFeedbackCheckIns(events)
   const now = new Date()
   const inboxItems = feedbackInbox(events, now)

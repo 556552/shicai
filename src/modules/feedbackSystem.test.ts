@@ -3,9 +3,11 @@ import {
   CHECK_IN_DEFINITIONS,
   FEEDBACK_DEFAULT_SETTINGS,
   appendFeedbackEvent,
+  feedbackConnectivityNoticeState,
   feedbackInsights,
   feedbackLoops,
   feedbackSummary,
+  feedbackTimelineEvents,
   generationFollowUpAt,
   isFeedbackLoopDue,
   mergeFeedbackStates,
@@ -175,6 +177,50 @@ describe('feedback system', () => {
     expect(safe).not.toContain('report.csv')
     expect(safe).not.toContain('example.com')
     expect(safe).not.toContain('req_secret')
+  })
+
+  it('recognizes legacy and structured connectivity notices', () => {
+    expect(feedbackConnectivityNoticeState('网络已断开，已进入离线浏览模式')).toBe('offline')
+    expect(feedbackConnectivityNoticeState('网络已恢复，正在刷新数据')).toBe('online')
+    expect(feedbackConnectivityNoticeState(event('structured', 'outcome', 'warning', {
+      label: '自定义网络提示',
+      meta: { noticeCategory: 'connectivity', noticeState: 'offline' },
+    }))).toBe('offline')
+    expect(feedbackConnectivityNoticeState(event('user-label', 'reflection', 'progressing', {
+      label: '网络已恢复，个人记录',
+      source: 'explicit',
+    }))).toBeUndefined()
+    expect(feedbackConnectivityNoticeState('素材已保存')).toBeUndefined()
+  })
+
+  it('groups legacy connectivity flapping before limiting the feedback timeline', () => {
+    const events = [
+      event('user-before', 'reflection', 'achieved', {
+        createdAt: '2026-07-30T07:59:00.000Z',
+        label: '完成一次真实反馈',
+        source: 'explicit',
+      }),
+      ...Array.from({ length: 20 }, (_, index) => event(`network-${index}`, 'outcome', 'info', {
+        context: 'system',
+        createdAt: new Date(NOW.getTime() + index * 1_000).toISOString(),
+        label: index % 2 ? '网络已恢复，正在刷新数据' : '网络已断开，已进入离线浏览模式',
+        loopId: undefined,
+        source: 'system',
+      })),
+      event('user-after', 'reflection', 'progressing', {
+        createdAt: '2026-07-30T08:01:00.000Z',
+        label: '记录工作进展',
+        source: 'explicit',
+      }),
+    ]
+
+    const timeline = feedbackTimelineEvents(events)
+    expect(timeline.map((item) => item.id)).toContain('user-before')
+    expect(timeline.map((item) => item.id)).toContain('user-after')
+    expect(timeline).toHaveLength(3)
+    expect(timeline[1].label).toContain('网络状态变化 20 次')
+    expect(timeline[1].meta).toMatchObject({ groupedNoticeCount: 20, noticeState: 'online' })
+    expect(feedbackTimelineEvents(events, 0)).toEqual([])
   })
 
   it('builds useful insights from result value, reasons, and check-ins', () => {

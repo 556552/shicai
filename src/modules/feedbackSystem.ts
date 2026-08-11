@@ -173,6 +173,8 @@ export type FeedbackInsight = {
 export const FEEDBACK_STORAGE_KEY = 'random-token-studio:feedback:v1'
 // 中文注释：本地缓存覆盖普通用户多年的训练量；服务端仍是跨设备长期历史的事实来源。
 export const FEEDBACK_EVENT_LIMIT = 20_000
+export const FEEDBACK_CONNECTIVITY_OUTAGE_THRESHOLD_MS = 30_000
+export const FEEDBACK_CONNECTIVITY_GROUP_WINDOW_MS = 24 * 60 * 60 * 1000
 export const GENERATION_FOLLOW_UP_DELAY_DAYS: Readonly<Record<string, number>> = Object.freeze({
   adopted: 3,
   inspired: 2,
@@ -660,6 +662,76 @@ export function activeFeedbackEvents(events: readonly FeedbackEvent[]) {
     .filter((event) => event.loopId && event.meta?.deleted === true)
     .map((event) => event.loopId as string))
   return events.filter((event) => !event.loopId || !deletedLoopIds.has(event.loopId))
+}
+
+export type FeedbackConnectivityNoticeState = 'offline' | 'online'
+
+/** 中文注释：同时识别新版结构化标记和已持久化的旧版文案，便于无损治理历史记录。 */
+export function feedbackConnectivityNoticeState(
+  value: Pick<FeedbackEvent, 'label' | 'meta' | 'source'> | string,
+): FeedbackConnectivityNoticeState | undefined {
+  if (typeof value !== 'string' && value.source !== 'system') return undefined
+  if (typeof value !== 'string' && value.meta?.noticeCategory === 'connectivity') {
+    if (value.meta.noticeState === 'offline' || value.meta.noticeState === 'online') return value.meta.noticeState
+  }
+  const label = typeof value === 'string' ? value.trim() : value.label.trim()
+  if (/^网络已断开(?:$|，)/.test(label)) return 'offline'
+  if (/^网络已恢复(?:$|，)/.test(label)) return 'online'
+  return undefined
+}
+
+/** 中文注释：先合并连续网络抖动再限制条数，避免旧系统提示挤出真正需要复盘的反馈。 */
+export function feedbackTimelineEvents(events: readonly FeedbackEvent[], limit = 16) {
+  const safeLimit = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 16
+  const visibleEvents = activeFeedbackEvents(events)
+    .filter((event) => event.meta?.training !== true && event.value !== 'history-linked')
+    .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+  const groupedEvents: FeedbackEvent[] = []
+  let connectivityGroup: {
+    count: number
+    first: FeedbackEvent
+    latest: FeedbackEvent
+    latestState: FeedbackConnectivityNoticeState
+  } | undefined
+
+  const flushConnectivityGroup = () => {
+    if (!connectivityGroup) return
+    const { count, first, latest, latestState } = connectivityGroup
+    groupedEvents.push(count === 1 ? latest : {
+      ...latest,
+      id: `connectivity:${first.id}:${latest.id}`,
+      label: `网络状态变化 ${count} 次，最近状态：${latestState === 'online' ? '已恢复' : '已断开'}`,
+      meta: {
+        ...latest.meta,
+        groupedNoticeCount: count,
+        noticeCategory: 'connectivity',
+        noticeState: latestState,
+      },
+    })
+    connectivityGroup = undefined
+  }
+
+  visibleEvents.forEach((event) => {
+    const noticeState = feedbackConnectivityNoticeState(event)
+    const eventTime = Date.parse(event.createdAt)
+    const groupStartTime = connectivityGroup ? Date.parse(connectivityGroup.first.createdAt) : Number.NaN
+    if (!noticeState || !Number.isFinite(eventTime)) {
+      flushConnectivityGroup()
+      groupedEvents.push(event)
+      return
+    }
+    if (!connectivityGroup || eventTime - groupStartTime > FEEDBACK_CONNECTIVITY_GROUP_WINDOW_MS) {
+      flushConnectivityGroup()
+      connectivityGroup = { count: 1, first: event, latest: event, latestState: noticeState }
+      return
+    }
+    connectivityGroup.count += 1
+    connectivityGroup.latest = event
+    connectivityGroup.latestState = noticeState
+  })
+  flushConnectivityGroup()
+
+  return safeLimit ? groupedEvents.slice(-safeLimit).reverse() : []
 }
 
 function validDateMeta(value: unknown) {
