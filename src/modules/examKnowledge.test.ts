@@ -10,11 +10,11 @@ import {
 describe('exam encyclopedia knowledge pack', () => {
   it('covers every declared knowledge domain with a substantial, unique strategy catalog', () => {
     expect(EXAM_CATEGORIES).toHaveLength(21)
-    expect(EXAM_STRATEGIES.length).toBeGreaterThanOrEqual(70)
+    expect(EXAM_STRATEGIES.length).toBeGreaterThanOrEqual(100)
     expect(new Set(EXAM_CATEGORIES.map((item) => item.id)).size).toBe(EXAM_CATEGORIES.length)
     expect(new Set(EXAM_STRATEGIES.map((item) => item.id)).size).toBe(EXAM_STRATEGIES.length)
     for (const category of EXAM_CATEGORIES) {
-      expect(EXAM_STRATEGIES.filter((item) => item.categoryId === category.id).length).toBeGreaterThanOrEqual(3)
+      expect(EXAM_STRATEGIES.filter((item) => item.categoryId === category.id).length).toBeGreaterThanOrEqual(5)
     }
   })
 
@@ -24,6 +24,7 @@ describe('exam encyclopedia knowledge pack', () => {
       '主动回忆', 'blurting', 'flashcards', 'leitner', 'spaced repetition', '艾宾浩斯', 'interleaving',
       '费曼', 'pomodoro', '康奈尔', 'sq3r', '思维导图', '记忆宫殿', '错题本', '真题', '模考',
       '先易后难', '排除法', 'peel', '箱式呼吸', 'exam wrapper', '第一直觉', '学习风格',
+      '倒排计划', '两轮作答', '卡题止损', '延迟重测', '停止做清单', '同时间模考',
     ]) expect(catalog).toContain(term.toLocaleLowerCase('zh-CN'))
   })
 
