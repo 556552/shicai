@@ -121,11 +121,12 @@ import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
 import { WorkspaceTopbar } from './modules/workspaceTopbar'
 import { ComplexMaterialEditorDialog } from './modules/complexMaterialEditorDialog'
 import { ResultActions, ResultDraftEditor } from './modules/resultActions'
-import { clipboardImageFiles, pasteBulkMaterial, pasteRichTextAtSelection } from './modules/materialRichPaste'
+import { clipboardImageFiles, pasteRichTextAtSelection } from './modules/materialRichPaste'
+import { useComplexMaterialPaste } from './modules/useComplexMaterialPaste'
 import { performSensoryFeedback } from './modules/sensoryFeedback'
 import { DISPLAY_PRESETS, displayCopyText, displayModeLabel, normalizeDisplayConfig, type DisplayItem, type MaterialGroupDisplayConfig, type ResultDisplayMode } from './displayEngine'
 import { type ImageViewerState, type PreviewImage, type ResultDensity, type ResultPayloadMeta, resultDensityLabel } from './resultTypes'
-import { mergeSourceArtifacts, withCanonicalSourceText } from './sourceArtifact'
+import { withCanonicalSourceText } from './sourceArtifact'
 import {
   buildAppCommandPaletteItems,
   COMPACT_RESULT_PAGE_SIZE,
@@ -836,8 +837,6 @@ function App() {
   const dialogA11yRefreshKey = useDelayedRefreshKey(dialogStateKey)
   const bulkTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   const complexTextAreaRef = useRef<HTMLTextAreaElement | null>(null)
-  const complexSourceArtifactRef = useRef(complexSourceArtifact)
-  const complexPastePromiseRef = useRef<Promise<boolean> | null>(null)
   const complexEditorTextAreaRef = useRef<HTMLTextAreaElement | null>(null)
   const complexImageInputRef = useRef<HTMLInputElement | null>(null)
   const complexEditorImageInputRef = useRef<HTMLInputElement | null>(null)
@@ -1147,9 +1146,6 @@ function App() {
     const timer = window.setTimeout(() => setCustomFieldFilterQuery(customFieldFilterText), 250)
     return () => window.clearTimeout(timer)
   }, [customFieldFilterText])
-  useEffect(() => {
-    complexSourceArtifactRef.current = complexSourceArtifact
-  }, [complexSourceArtifact])
   useEffect(() => {
     if (complexDraftGroupRef.current === selectedGroupId) return
     complexDraftGroupRef.current = selectedGroupId
@@ -3512,52 +3508,12 @@ function App() {
     addComplexImages(files)
     setNotice(`已粘贴 ${files.length} 张图片`)
   }
-  async function trackComplexPaste(pastePromise: Promise<boolean>) {
-    const previousPaste = complexPastePromiseRef.current
-    const trackedPaste = previousPaste
-      ? Promise.all([previousPaste, pastePromise]).then(([, pasted]) => pasted)
-      : pastePromise
-    const safePaste = trackedPaste.catch((error) => {
-      setNotice(`粘贴处理失败：${errorMessage(error)}`)
-      return false
-    })
-    complexPastePromiseRef.current = safePaste
-    try {
-      return await safePaste
-    } finally {
-      if (complexPastePromiseRef.current === safePaste) complexPastePromiseRef.current = null
-    }
-  }
-  async function handleBulkMaterialPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    let mergedText = ''
-    const pastePromise = pasteBulkMaterial(event, {
-      currentValue: bulkTextareaRef.current?.value ?? bulkInput,
-      onImages: addComplexImages,
-      onRichText: (pasted) => {
-        const current = complexTextAreaRef.current?.value ?? complexText
-        mergedText = current ? `${current}\n\n${pasted}` : pasted
-        setBulkInput('')
-        setComplexText(mergedText)
-      },
-      onSourceArtifact: (artifact) => {
-        const merged = mergeSourceArtifacts(complexSourceArtifactRef.current, withCanonicalSourceText(artifact, mergedText) ?? artifact)
-        complexSourceArtifactRef.current = merged
-        setComplexSourceArtifact(merged)
-      },
-      onSwitchToComplex: () => setMaterialInputMode('complex'),
-      onNotice: setNotice,
-      onFocusComplex: () => window.requestAnimationFrame(() => focusAfterStateUpdate(complexTextAreaRef.current)),
-    })
-    await trackComplexPaste(pastePromise)
-  }
-  async function handleComplexTextPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    const pastePromise = pasteRichTextAtSelection(event, { currentValue: complexTextAreaRef.current?.value ?? complexText, imagePrefix: 'pasted-image', targetRef: complexTextAreaRef, update: setComplexText, onImages: addComplexImages, onNotice: setNotice, onSourceArtifact: (artifact) => {
-      const merged = mergeSourceArtifacts(complexSourceArtifactRef.current, artifact)
-      complexSourceArtifactRef.current = merged
-      setComplexSourceArtifact(merged)
-    } })
-    await trackComplexPaste(pastePromise)
-  }
+  const { handleBulkMaterialPaste, handleComplexTextPaste, sourceArtifactRef: complexSourceArtifactRef, waitForPendingPaste } = useComplexMaterialPaste({
+    bulkInput, complexText, bulkTextareaRef, complexTextAreaRef, setBulkInput, setComplexText,
+    sourceArtifact: complexSourceArtifact, setSourceArtifact: setComplexSourceArtifact,
+    addImages: addComplexImages, switchToComplex: () => setMaterialInputMode('complex'), setNotice,
+    focusComplex: () => window.requestAnimationFrame(() => focusAfterStateUpdate(complexTextAreaRef.current)),
+  })
   function closeComplexMaterialEditor() {
     setComplexEditorItem(null)
     setComplexEditorAssets([])
@@ -3834,12 +3790,7 @@ function App() {
     })
   }
   async function addCurrentComplexDraft() {
-    const pendingPaste = complexPastePromiseRef.current
-    if (pendingPaste) {
-      await pendingPaste
-      // 等待受控文本框提交本次粘贴值，避免紧接着点击时读取到上一个渲染帧。
-      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
-    }
+    await waitForPendingPaste()
     const text = complexTextAreaRef.current?.value ?? complexText
     if (!text.trim() && !complexImages.length) {
       setNotice('请输入文本或选择图片')
