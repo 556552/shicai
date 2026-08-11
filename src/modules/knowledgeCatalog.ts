@@ -55,9 +55,9 @@ export const AI_KNOWLEDGE_PACK = Object.freeze({
   id: 'ai-core',
   locale: 'zh-CN',
   name: 'AI 核心知识体系',
-  schemaVersion: 1,
-  updatedAt: '2026-08-10',
-  version: '2026.08',
+  schemaVersion: 2,
+  updatedAt: '2026-08-11',
+  version: '2026.08.1',
 })
 
 export const KNOWLEDGE_REFERENCES: readonly KnowledgeReference[] = Object.freeze([
@@ -85,6 +85,20 @@ export const KNOWLEDGE_REFERENCES: readonly KnowledgeReference[] = Object.freeze
   { id: 'vae', label: 'Auto-Encoding Variational Bayes', publisher: 'University of Amsterdam', url: 'https://arxiv.org/abs/1312.6114' },
   { id: 'gan', label: 'Generative Adversarial Nets', publisher: 'University of Montreal', url: 'https://arxiv.org/abs/1406.2661' },
   { id: 'ddpm', label: 'Denoising Diffusion Probabilistic Models', publisher: 'UC Berkeley', url: 'https://arxiv.org/abs/2006.11239' },
+  { id: 'openai-latest', label: 'Model guidance', publisher: 'OpenAI Developers', url: 'https://developers.openai.com/api/docs/guides/latest-model' },
+  { id: 'responses-api', label: 'Responses API guide', publisher: 'OpenAI Developers', url: 'https://developers.openai.com/api/docs/guides/migrate-to-responses' },
+  { id: 'programmatic-tools', label: 'Programmatic Tool Calling', publisher: 'OpenAI Developers', url: 'https://developers.openai.com/api/docs/guides/tools-programmatic-tool-calling' },
+  { id: 'compaction', label: 'Compaction guide', publisher: 'OpenAI Developers', url: 'https://developers.openai.com/api/docs/guides/compaction' },
+  { id: 'prompt-caching', label: 'Prompt caching guide', publisher: 'OpenAI Developers', url: 'https://developers.openai.com/api/docs/guides/prompt-caching' },
+  { id: 'background-mode', label: 'Background mode guide', publisher: 'OpenAI Developers', url: 'https://developers.openai.com/api/docs/guides/background' },
+  { id: 'mcp-2026', label: 'Model Context Protocol 2026-07-28 Specification', publisher: 'Model Context Protocol', url: 'https://modelcontextprotocol.io/specification/2026-07-28' },
+  { id: 'a2a-1', label: 'Agent2Agent Protocol Specification 1.0', publisher: 'Linux Foundation A2A Project', url: 'https://a2a-protocol.org/latest/specification' },
+  { id: 'osworld-2', label: 'OSWorld 2.0', publisher: 'OSWorld Research', url: 'https://arxiv.org/abs/2606.29537' },
+  { id: 'gpt-oss', label: 'gpt-oss Model Card', publisher: 'OpenAI', url: 'https://openai.com/index/gpt-oss-model-card/' },
+  { id: 'apple-foundation-models', label: 'Foundation Models framework', publisher: 'Apple Developer', url: 'https://developer.apple.com/documentation/FoundationModels' },
+  { id: 'gemma-mobile', label: 'Deploy Gemma on mobile devices', publisher: 'Google AI for Developers', url: 'https://ai.google.dev/gemma/docs/integrations/mobile' },
+  { id: 'switch-transformer', label: 'Switch Transformers', publisher: 'Google Research', url: 'https://arxiv.org/abs/2101.03961' },
+  { id: 'smoothquant', label: 'SmoothQuant', publisher: 'MIT / NVIDIA', url: 'https://arxiv.org/abs/2211.10438' },
 ])
 
 const TRACK_SEEDS: readonly TrackSeed[] = [
@@ -260,6 +274,33 @@ const TRACK_SEEDS: readonly TrackSeed[] = [
     ],
   },
   {
+    id: 'model-runtime', title: '现代模型运行时与 API', description: '覆盖响应对象、推理状态、上下文压缩、缓存和长任务生命周期。', references: ['openai-latest', 'responses-api'], topics: [
+      ['response-oriented-runtime', '响应对象、输出项与事件流', '现代模型运行时不再只返回一段文本，而是返回消息、推理、工具调用、工具结果和状态事件组成的有类型输出序列。', ['每个输出项具有稳定类型与标识，便于续接、追踪和重放', '工具调用与结果通过 call ID 关联，不能依赖数组位置', '流式事件应先归并为确定状态，再驱动 UI 和后续业务'], '为一次包含两个工具调用的响应设计事件归并器，并验证乱序、重试和断线重连。', '只提取最终文本会丢失工具轨迹、引用、推理状态和可恢复信息。', ['tool-loop', 'context-engineering'], ['Responses API', 'response item', 'event stream', 'previous response'], ['responses-api']],
+      ['reasoning-state-compaction', '持久化推理状态与上下文压缩', '推理型模型可以在多轮任务中复用受控的推理状态；上下文过长时应压缩已完成历史，同时保留目标、约束、证据和未完成事项。', ['状态续接减少重复推理，但必须确认旧假设仍然有效', '压缩产物是有损表示，关键事实和精确工具结果应结构化保留', '隐私或零数据保留场景需要由应用显式管理可重放状态'], '设计一个长任务检查点格式，区分必须原样保留、可摘要和可丢弃的信息。', '把整段历史无限追加既增加成本，也会让过期指令和重复内容干扰当前判断。', ['reasoning-models', 'agent-memory'], ['persisted reasoning', 'compaction', 'context state', 'checkpoint'], ['compaction', 'openai-latest']],
+      ['explicit-prompt-cache', '显式提示缓存与前缀工程', '提示缓存复用稳定前缀的计算结果；显式缓存进一步让应用决定缓存边界、有效期和需要监控的读写成本。', ['稳定且完全相同的前缀最容易命中缓存', '高频变化内容应放在稳定指令和工具定义之后', '缓存命中、写入量、失效和质量必须一起观测'], '重排一个包含系统策略、工具、知识和用户输入的请求，并比较缓存命中与总成本。', '为了命中缓存而保留过期工具或错误上下文，会用成本优化换来质量回退。', ['context-engineering', 'caching-routing'], ['explicit prompt caching', 'cache breakpoint', 'cached tokens', 'prefix'], ['prompt-caching', 'openai-latest']],
+      ['async-response-lifecycle', '后台执行、流式输出与 Webhook', '长推理和复杂工具任务需要独立于单次 HTTP 连接运行，并通过轮询、流式事件或 Webhook 报告可恢复状态。', ['任务状态至少区分排队、运行、等待输入、完成、失败和取消', 'Webhook 接收端必须验签、幂等并处理乱序和重复投递', '取消只代表请求终止意图，副作用工具还需要补偿或状态核验'], '实现一个后台响应状态机，模拟超时重连、重复完成事件和用户取消。', '把长任务绑定到浏览器连接，会在刷新、网络切换或代理超时时丢失真实执行状态。', ['tool-errors', 'deployment-monitoring'], ['background mode', 'webhook', 'streaming', 'long-running response'], ['background-mode', 'responses-api']],
+      ['eval-driven-runtime-routing', '推理强度、模型层级与评估驱动路由', '现代模型族通常提供不同能力、成本和推理强度；生产路由应根据任务风险与评估结果选择，而不是始终使用最大模型。', ['先按任务类型、风险和延迟预算定义路由策略', '推理强度提升只在代表性评估显示收益时才值得采用', '回退链需要记录实际模型、参数、版本和触发原因'], '用简单抽取、复杂分析和高风险审核三类任务建立模型与推理强度路由矩阵。', '把“更大、思考更久”当作必然更好，会造成成本上升、延迟恶化和不可解释的路由漂移。', ['eval-design', 'latency-cost'], ['reasoning effort', 'model routing', 'pro mode', 'model family'], ['openai-latest']],
+    ],
+  },
+  {
+    id: 'agent-protocols', title: 'Agent 协议与自主操作', description: '连接工具、代理与图形界面，并建立可发现、可审计的互操作边界。', references: ['mcp-2026', 'a2a-1'], topics: [
+      ['mcp-protocol', 'MCP：模型与工具的开放连接协议', 'Model Context Protocol 用标准消息连接 AI 主机与工具、资源和提示服务，使能力发现与调用不再绑定某个模型厂商或应用框架。', ['主机控制授权与用户体验，客户端管理连接，服务器暴露受约束能力', '2026 版无状态核心让请求可路由、目录可缓存，并以扩展承载任务等能力', '协议解决互操作，不自动解决工具可信度、业务授权和数据安全'], '为一个只读企业搜索 MCP 服务定义工具、资源、授权范围、缓存策略与审计字段。', '把连接到 MCP 服务器等同于授予全部信任，会放大工具投毒、越权和供应链风险。', ['tool-contract', 'tool-security'], ['MCP', 'Model Context Protocol', 'stateless MCP', 'tools resources prompts'], ['mcp-2026']],
+      ['a2a-protocol', 'A2A：Agent 间发现与任务协作', 'Agent2Agent 协议让不同组织或框架的 Agent 通过 Agent Card 声明能力，并以消息、任务和产物协作，而无需暴露内部记忆或工具实现。', ['Agent Card 描述能力、端点、认证、协议和可用技能', 'Task 支持长任务状态、流式更新、取消和人工介入', '协议绑定可使用 JSON-RPC、gRPC 或 HTTP，而数据模型保持一致'], '设计两个跨团队 Agent 的委派流程，明确发现、认证、输入产物、状态更新和失败处理。', '把 A2A 当作共享内部思维链的协议，会破坏封装、安全和跨供应商互操作。', ['multi-agent', 'human-in-loop'], ['A2A', 'Agent2Agent', 'Agent Card', 'agent interoperability'], ['a2a-1']],
+      ['programmatic-tool-orchestration', '程序化工具调用与动态工具发现', '程序化工具调用让模型在受限代码运行时批量调用、过滤和聚合工具结果；动态发现则只在需要时加载相关工具定义。', ['适合确定性的筛选、连接、排序、去重和聚合阶段', '需要语义判断、授权或保留原生引用时应回到直接调用', '运行时必须限制可调用工具、并发、重试、输出 Schema 和停止条件'], '把一次多来源商品比价拆成程序化聚合阶段和模型最终判断阶段，并定义交接结构。', '仅因为工具数量多就使用程序化调用，可能隐藏中间错误并丢失需要人工判断的证据。', ['tool-loop', 'tool-schema'], ['programmatic tool calling', 'tool search', 'deferred tools', 'tool orchestration'], ['programmatic-tools', 'openai-latest']],
+      ['computer-use-agents', 'Computer Use 与视觉操作 Agent', '计算机操作 Agent 通过截图或可访问性结构感知界面，生成点击、输入、滚动等动作，并在新观察结果上循环验证。', ['动作前应解析精确目标，动作后必须重新观察而不是假设成功', '浏览器 DOM、可访问性树和纯视觉坐标各有覆盖与脆弱点', '文件上传、支付、删除和外部发送等动作需要更高授权门槛'], '为“在网站提交一份表单”建立观察—动作—验证轨迹，并注入弹窗、布局变化和网络失败。', '在坐标变化后盲目重放动作，可能点击错误目标并造成不可逆副作用。', ['vision-language', 'human-in-loop'], ['computer use', 'GUI agent', 'browser agent', 'visual action'], ['osworld-2', 'openai-latest']],
+      ['agent-protocol-security', 'Agent 身份、委派与协议安全', '跨工具和跨 Agent 系统需要把用户、Agent、服务与每次委派都作为独立身份处理，并在全链路传播最小权限和审计上下文。', ['能力发现不等于授权，目录中的每项能力仍需资源级校验', '委派凭据应短期、限范围、限受众并可撤销', '外部描述、工具结果、Agent Card 和界面文本都属于不可信输入'], '为一次 A2A 委派后调用 MCP 工具的流程画出身份、令牌受众、权限收缩和审计链。', '让所有 Agent 共享一个长期高权限密钥，会使任何提示注入都可能横向扩散。', ['mcp-protocol', 'a2a-protocol', 'prompt-injection'], ['agent identity', 'delegated authorization', 'protocol security', 'least privilege'], ['mcp-2026', 'a2a-1', 'nist']],
+    ],
+  },
+  {
+    id: 'edge-open-models', title: '开放权重与端侧智能', description: '理解开放模型、小模型、稀疏化、端侧部署和端云协同。', references: ['gpt-oss', 'apple-foundation-models'], topics: [
+      ['open-weight-models', '开放权重、开放源码与模型治理', '开放权重允许下载并运行参数，但不必然公开训练数据、训练代码或完整许可；选型必须同时审查能力、许可证、模型卡与供应链。', ['开放权重、开放源码和开放数据是三个不同维度', '本地部署增加控制权，也把安全更新、滥用防护和运维责任交给部署方', '量化或微调后的派生模型需要重新评估能力与风险'], '为一个开放权重模型建立准入清单，覆盖许可、来源校验、评估、补丁和退出策略。', '只看到可下载权重就称为完全开源，会忽略训练透明度、使用限制和维护责任。', ['provider-abstraction', 'risk-management'], ['open weights', 'open source model', 'model card', 'local model'], ['gpt-oss']],
+      ['small-on-device-models', '小语言模型与端侧推理', '小语言模型以更低内存、能耗和延迟在手机、PC 或边缘设备运行，适合摘要、分类、抽取和受约束工具选择。', ['端侧优势是隐私、离线、低延迟和零网络调用成本', '较小上下文与推理能力要求更聚焦的任务和更明确的结构', '真实设备上的首 token、峰值内存、温升和耗电都必须评估'], '选择一个文本分类功能，在真实设备比较端侧与云端的质量、延迟、能耗和可用性。', '用云端大模型的长提示直接迁移端侧小模型，通常会超出上下文或推理能力。', ['compression', 'latency-cost'], ['SLM', 'small language model', 'on-device AI', 'edge inference'], ['apple-foundation-models', 'gemma-mobile']],
+      ['on-device-structured-tools', '端侧结构化生成与工具调用', '端侧模型可以通过受约束生成直接产出应用数据结构，并调用应用提供的本地工具，把有限模型能力组合成可靠功能。', ['Schema 约束减少解析失败和自由文本歧义', '工具负责数学、检索和业务规则等模型薄弱环节', '系统模型随操作系统更新，提示和评估必须按版本回归'], '设计一个离线行程整理功能，让模型抽取结构、工具查询本地数据并由代码验证结果。', '把端侧模型当成稳定数据库或精确计算器，会忽略模型更新、知识限制和概率性输出。', ['structured-outputs', 'tool-contract'], ['guided generation', 'on-device tool calling', 'local tools', 'structured generation'], ['apple-foundation-models']],
+      ['sparse-moe-low-bit', '稀疏 MoE、低比特量化与内存效率', '稀疏混合专家只激活部分参数来扩大容量，低比特量化压缩权重与激活；二者共同改变模型的内存、带宽与部署边界。', ['门控器决定 token 路由，负载均衡影响训练和服务稳定性', '参数总量不等于每 token 激活计算量', '量化收益必须同时检查精度回退、内核支持和 KV Cache 占用'], '为一个目标设备估算权重、KV Cache 和运行时峰值内存，并比较两种量化方案。', '只根据参数量或量化位数判断能否运行，会遗漏激活、缓存、并发和硬件内核限制。', ['transformer', 'compression'], ['Mixture of Experts', 'MoE', 'low-bit quantization', 'MXFP4'], ['switch-transformer', 'smoothquant', 'gpt-oss']],
+      ['edge-cloud-hybrid-routing', '端云协同与隐私感知路由', '端云协同先在设备完成轻量、私密或离线任务，再把需要更强推理和世界知识的请求以最少必要数据升级到云端。', ['路由依据应包含能力、敏感度、网络、延迟、能耗和用户设置', '升级云端前需要数据最小化、明确边界和可解释提示', '端侧与云端结果应使用统一 Schema，便于回退和一致性测试'], '为邮件摘要、图片理解和复杂规划设计端侧、私有云与公共云的三级路由策略。', '静默把端侧请求升级云端，会破坏用户对隐私、离线能力和成本的预期。', ['small-on-device-models', 'privacy', 'caching-routing'], ['edge cloud AI', 'hybrid inference', 'privacy routing', 'Private Cloud Compute'], ['apple-foundation-models', 'gemma-mobile']],
+    ],
+  },
+  {
     id: 'frontiers', title: '前沿研究与证据判断', description: '覆盖推理、世界模型、具身智能，以及对研究证据的稳健判断。', references: ['attention', 'scaling'], topics: [
       ['reasoning-models', '推理模型与测试时计算', '推理模型在回答前投入更多计算探索和验证候选路径，收益取决于任务是否可分解且结果能被检查。', ['测试时扩展可通过采样、搜索或验证器实现', '可验证任务更容易从额外计算获益', '更长推理会增加成本且不保证正确'], '比较直接回答、分步求解和带代码验证三种路径的正确率与成本。', '把输出更长当作推理更强，会混淆冗长表达与有效搜索。', ['decomposition', 'eval-design'], ['reasoning model', 'test-time compute', 'verifier']],
       ['world-models', '世界模型与生成式模拟', '世界模型学习环境状态如何随行动变化，可用于预测、规划、仿真和数据生成。', ['隐状态压缩可观测信息', '多步滚动会累积模型误差', '规划必须考虑不确定性与现实校准'], '用一个网格环境比较真实转移与学习转移的多步误差。', '在模型未覆盖的状态上长距离规划，会产生看似合理但不可执行的轨迹。', ['learning-paradigms', 'agent-anatomy'], ['world model', 'model-based RL', 'simulation']],
@@ -271,7 +312,7 @@ const TRACK_SEEDS: readonly TrackSeed[] = [
 ]
 
 const LEVEL_BY_TRACK: Record<string, KnowledgeLevel> = {
-  foundations: 'foundation', math: 'foundation', 'classical-ml': 'foundation', 'symbolic-ai': 'foundation', 'neural-networks': 'intermediate', 'reinforcement-learning': 'advanced', transformers: 'intermediate', 'generative-models': 'intermediate', prompting: 'foundation', retrieval: 'intermediate', rag: 'intermediate', tools: 'intermediate', agents: 'advanced', multimodal: 'intermediate', training: 'advanced', evaluation: 'intermediate', safety: 'intermediate', systems: 'advanced', product: 'foundation', frontiers: 'advanced',
+  foundations: 'foundation', math: 'foundation', 'classical-ml': 'foundation', 'symbolic-ai': 'foundation', 'neural-networks': 'intermediate', 'reinforcement-learning': 'advanced', transformers: 'intermediate', 'generative-models': 'intermediate', prompting: 'foundation', retrieval: 'intermediate', rag: 'intermediate', tools: 'intermediate', agents: 'advanced', multimodal: 'intermediate', training: 'advanced', evaluation: 'intermediate', safety: 'intermediate', systems: 'advanced', product: 'foundation', 'model-runtime': 'advanced', 'agent-protocols': 'advanced', 'edge-open-models': 'intermediate', frontiers: 'advanced',
 }
 
 const topics: KnowledgeTopic[] = []

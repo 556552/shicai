@@ -9,8 +9,8 @@ import {
 
 describe('AI knowledge catalog', () => {
   it('ships a complete, unique and reference-safe built-in knowledge pack', () => {
-    expect(KNOWLEDGE_TRACKS).toHaveLength(20)
-    expect(KNOWLEDGE_TOPICS).toHaveLength(100)
+    expect(KNOWLEDGE_TRACKS).toHaveLength(23)
+    expect(KNOWLEDGE_TOPICS).toHaveLength(115)
     expect(new Set(KNOWLEDGE_TOPICS.map((topic) => topic.id)).size).toBe(KNOWLEDGE_TOPICS.length)
     for (const track of KNOWLEDGE_TRACKS) expect(track.topicIds).toHaveLength(5)
     for (const topic of KNOWLEDGE_TOPICS) {
@@ -28,5 +28,8 @@ describe('AI knowledge catalog', () => {
     expect(searchKnowledgeTopics('function calling').some((topic) => topic.id === 'tool-contract')).toBe(true)
     expect(searchKnowledgeTopics('注意力').some((topic) => topic.id === 'attention')).toBe(true)
     expect(searchKnowledgeTopics('prompt injection').some((topic) => topic.id === 'prompt-injection')).toBe(true)
+    expect(searchKnowledgeTopics('MCP').some((topic) => topic.id === 'mcp-protocol')).toBe(true)
+    expect(searchKnowledgeTopics('programmatic tool calling').some((topic) => topic.id === 'programmatic-tool-orchestration')).toBe(true)
+    expect(searchKnowledgeTopics('端侧').some((topic) => topic.id === 'small-on-device-models')).toBe(true)
   })
 })
