@@ -89,7 +89,7 @@ import { feedbackCoachDecision } from './feedbackAICoach'
 import { feedbackArchivePasswordByteLength, isFeedbackArchivePasswordValid } from './feedbackArchiveCrypto'
 import { feedbackArtifactEvidenceReference } from './feedbackEvidence'
 import { BehaviorMechanismExplorer } from './behaviorMechanismExplorer'
-import type { BehaviorMechanismTrainingDraft } from './behaviorMechanisms'
+import { behaviorMechanismById, type BehaviorMechanismTrainingDraft } from './behaviorMechanisms'
 import {
   FEEDBACK_ALGORITHM_CARD,
   FEEDBACK_DATA_STATEMENT,
@@ -415,6 +415,7 @@ export function FeedbackCenter({
   const maxDailyCount = Math.max(1, ...dailyCounts.map((item) => item.count))
   const activeRecord = records.find((record) => record.id === activeTrainingId)
   const selectedRecord = records.find((record) => record.id === selectedRecordId) ?? records[0]
+  const selectedMechanism = selectedRecord?.mechanismId ? behaviorMechanismById(selectedRecord.mechanismId) : undefined
   const selectedCompletedVerification = selectedRecord ? feedbackCompletedVerificationEvents(selectedRecord).at(-1) : undefined
   const selectedStrategy = selectedRecord ? strategies.find((strategy) => strategy.id === selectedRecord.id) : undefined
   const selectedVersions = selectedRecord ? feedbackTrainingStageVersions(selectedRecord, revisionStage) : []
@@ -1025,6 +1026,7 @@ export function FeedbackCenter({
                       <span><small>{formatFeedbackTime(selectedRecord.createdAt)} · {FEEDBACK_TRAINING_CONTEXT_LABELS[selectedRecord.context]}</small><strong>{selectedRecord.title}</strong></span>
                       <div><span className="feedback-training-status" data-tone={recordStatusTone(selectedRecord)}>{recordStatusLabel(selectedRecord)}</span><NativeButton className="native-action-button danger-text" type="button" onClick={() => deleteTraining(selectedRecord)}><Trash2 size={14} /><span>删除</span></NativeButton></div>
                     </header>
+                    {selectedRecord.mechanismId ? <section className="feedback-capability-explanation"><LibraryBig size={18} /><span><strong>训练机制 · {selectedMechanism?.label ?? selectedRecord.mechanismId}</strong><p>知识包 v{selectedRecord.mechanismVersion || '未记录'}；历史记录保留当时引用的机制身份与版本，后续知识升级不会覆盖原始训练。</p></span></section> : null}
                     {selectedRecord.events.filter((event) => event.meta?.trainingStage === 'decision').slice(-1).map((decision) => (
                       <section className="feedback-capability-explanation" key={decision.id}><ShieldCheck size={18} /><span><strong>为什么显示这次反馈</strong><p>策略 {String(decision.meta?.policyVersion ?? '旧版本')} · 模型 {decision.envelope?.decision?.modelVersion ?? '规则策略'} · 候选 {String(decision.meta?.candidateActions ?? '未记录')} · 决策 {decision.value} · 原因 {String(decision.meta?.decisionReason ?? '旧记录未保存')} · 研究分臂 {decision.envelope?.decision?.researchArm ?? '未入组'}</p>{decision.envelope?.decision ? <small>预期收益 {decision.envelope.decision.expectedBenefit.toFixed(2)} · 预期负担 {decision.envelope.decision.expectedBurden.toFixed(2)} · {decision.envelope.decision.candidates.map((candidate) => `${candidate.action}[下界 ${candidate.scoreLowerBound.toFixed(2)} / 概率 ${Math.round(candidate.probability * 100)}%]`).join('；')}</small> : null}</span></section>
                     ))}

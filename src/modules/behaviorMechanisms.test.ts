@@ -198,4 +198,37 @@ describe('behavior mechanism package extensibility', () => {
     const invalid = { ...extension, mechanisms: [{ ...extension.mechanisms[0], id: 'team-goal-review' }] }
     expect(validateBehaviorMechanismPackage(invalid, new Set(BEHAVIOR_MECHANISM_DISCIPLINES.map((item) => item.id)))).toMatchObject({ valid: false })
   })
+
+  it('requires extension disciplines and legacy aliases to remain namespaced', () => {
+    const discipline = { description: '团队协作扩展领域。', group: 'management' as const, id: 'team-dynamics', label: '团队动力' }
+    const invalid = {
+      ...extension,
+      disciplines: [discipline],
+      mechanisms: [{ ...extension.mechanisms[0], disciplines: [discipline.id], legacyIds: ['legacy-team-goal-review'] }],
+    }
+    const result = validateBehaviorMechanismPackage(invalid, new Set(BEHAVIOR_MECHANISM_DISCIPLINES.map((item) => item.id)))
+    expect(result.valid).toBe(false)
+    expect(result.errors.join(' ')).toContain('扩展学科必须使用命名空间')
+    expect(result.errors.join(' ')).toContain('扩展机制历史 ID 必须使用命名空间')
+  })
+
+  it('rejects duplicate classification option IDs before rendering unstable keys', () => {
+    const invalid = {
+      ...extension,
+      mechanisms: [{
+        ...extension.mechanisms[0],
+        classificationAxes: [{
+          id: 'review-mode',
+          label: '复核方式',
+          options: [
+            { detail: '个人复核。', id: 'individual', label: '个人' },
+            { detail: '同伴复核。', id: 'individual', label: '同伴' },
+          ],
+        }],
+      }],
+    }
+    const result = validateBehaviorMechanismPackage(invalid, new Set(BEHAVIOR_MECHANISM_DISCIPLINES.map((item) => item.id)))
+    expect(result.valid).toBe(false)
+    expect(result.errors.join(' ')).toContain('机制分类选项重复')
+  })
 })

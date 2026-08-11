@@ -91,6 +91,7 @@ export function validateBehaviorMechanismPackage(
   if (!pack.id.trim() || !pack.namespace.trim() || !pack.version.trim() || !pack.locale.trim()) errors.push('机制包缺少 ID、命名空间、版本或语言')
   pack.disciplines.forEach((discipline) => {
     if (!discipline.id.trim() || !discipline.label.trim()) errors.push('学科缺少 ID 或名称')
+    if (pack.namespace !== 'core' && !discipline.id.startsWith(`${pack.namespace}:`)) errors.push(`扩展学科必须使用命名空间 ${pack.namespace}:：${discipline.id}`)
     if (disciplineIds.has(discipline.id)) errors.push(`机制包内学科 ID 重复：${discipline.id}`)
     disciplineIds.add(discipline.id)
   })
@@ -100,6 +101,12 @@ export function validateBehaviorMechanismPackage(
     if (pack.namespace !== 'core' && !entry.id.startsWith(`${pack.namespace}:`)) errors.push(`扩展机制必须使用命名空间 ${pack.namespace}:：${entry.id}`)
     if (mechanismIds.has(entry.id)) errors.push(`机制包内机制 ID 重复：${entry.id}`)
     mechanismIds.add(entry.id)
+    entry.legacyIds.forEach((legacyId) => {
+      if (!legacyId.trim()) errors.push(`机制历史 ID 不能为空：${entry.id}`)
+      if (pack.namespace !== 'core' && !legacyId.startsWith(`${pack.namespace}:`)) errors.push(`扩展机制历史 ID 必须使用命名空间 ${pack.namespace}:：${legacyId}`)
+      if (mechanismIds.has(legacyId)) errors.push(`机制包内机制或历史 ID 冲突：${legacyId}`)
+      mechanismIds.add(legacyId)
+    })
     if (!entry.ethicalBoundary.trim() || !entry.cautions.length) errors.push(`机制缺少安全边界：${entry.id}`)
     entry.disciplines.forEach((disciplineId) => {
       if (!availableDisciplines.has(disciplineId)) errors.push(`机制引用未知学科：${entry.id} → ${disciplineId}`)
@@ -109,6 +116,12 @@ export function validateBehaviorMechanismPackage(
       if (axisIds.has(axis.id)) errors.push(`机制分类轴重复：${entry.id} → ${axis.id}`)
       axisIds.add(axis.id)
       if (!axis.options.length) errors.push(`机制分类轴没有选项：${entry.id} → ${axis.id}`)
+      const optionIds = new Set<string>()
+      axis.options.forEach((option) => {
+        if (!option.id.trim() || !option.label.trim()) errors.push(`机制分类选项缺少 ID 或名称：${entry.id} → ${axis.id}`)
+        if (optionIds.has(option.id)) errors.push(`机制分类选项重复：${entry.id} → ${axis.id} → ${option.id}`)
+        optionIds.add(option.id)
+      })
     })
   })
   pack.distinctions.forEach((distinction) => {

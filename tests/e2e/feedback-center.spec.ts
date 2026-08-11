@@ -95,4 +95,7 @@ test('behavior mechanism library supports discovery, distinctions and a versione
   await expect(feedback.getByLabel(/我有多确定/)).toHaveValue('65')
   await feedback.getByRole('button', { name: '保存标准与预测' }).click()
   await expect(feedback.getByText('已保存草稿')).toBeVisible()
+  await feedback.getByRole('radio', { name: '历史', exact: true }).click()
+  await expect(feedback.getByText('训练机制 · 强化与惩罚')).toBeVisible()
+  await expect(feedback.getByText(/知识包 v2\.0\.0/)).toBeVisible()
 })
