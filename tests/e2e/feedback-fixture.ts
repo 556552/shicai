@@ -57,7 +57,7 @@ function appData() {
 }
 
 // 机制库与反馈中心 E2E 共用同一套可变反馈事件桩，避免用例彼此依赖真实后端状态。
-export async function mockFeedbackApp(context: BrowserContext) {
+export async function mockFeedbackApp(context: BrowserContext, options: { workflowFirstRun?: boolean } = {}) {
   const data = appData()
   let events: Array<Record<string, unknown>> = []
   let cursor = 0
@@ -69,6 +69,8 @@ export async function mockFeedbackApp(context: BrowserContext) {
     if (command === 'load_app_data' || command === 'save_app_settings') body = data
     if (command === 'list_import_sessions') body = []
     if (command === 'list_background_assets') body = { hasMore: false, items: [], limit: 80, offset: 0, summary: { disabledCount: 0, enabledCount: 0, total: 0, totalWeight: 0 }, total: 0 }
+    if (command === 'load_workflow_launcher_state') body = { completedAt: null, dismissedAt: null, eligibleForFirstRun: Boolean(options.workflowFirstRun), instances: [], mode: options.workflowFirstRun ? 'first-run' : 'off', onboardingVersion: 0 }
+    if (command === 'dismiss_workflow_launcher') body = { message: 'workflow launcher dismissed' }
     if (command === 'load_search_index_status') body = {
       counts: { chunks: 0, documents: 0, embeddings: 0 },
       documentVersion: 'feedback-e2e-v1',

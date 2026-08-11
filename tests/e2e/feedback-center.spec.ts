@@ -99,3 +99,20 @@ test('behavior mechanism library supports discovery, distinctions and a versione
   await expect(feedback.getByText('训练机制 · 强化与惩罚')).toBeVisible()
   await expect(feedback.getByText(/知识包 v2\.0\.0/)).toBeVisible()
 })
+
+test('first-run workflow prompt waits for the deep-linked feedback center to close', async ({ context, page }) => {
+  await mockFeedbackApp(context, { workflowFirstRun: true })
+  const workflowStateLoaded = page.waitForResponse((response) => response.url().endsWith('/api/load_workflow_launcher_state'))
+  await page.goto('/?feedback=1')
+  const feedback = page.getByRole('dialog', { name: '反馈训练' })
+  const workflow = page.getByRole('dialog', { name: '开始工作流' })
+  await expect(feedback).toBeVisible({ timeout: 15_000 })
+  await workflowStateLoaded
+  await page.waitForTimeout(100)
+  await expect(workflow).toBeHidden()
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+
+  await feedback.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(workflow).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+})

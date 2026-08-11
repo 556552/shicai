@@ -25,6 +25,8 @@ import {
   workflowSampleItems,
 } from './workflowDefinitions'
 import { activateWorkflow, OPEN_WORKFLOW_LAUNCHER_EVENT } from './workflowEvents'
+import { DEFAULT_DIALOG_ROOT_SELECTORS } from './dialogA11y'
+import { shouldOpenWorkflowAutoPrompt, workflowStartupTargetRequested } from './workflowAutoPrompt'
 import type {
   WorkflowContentMode,
   WorkflowDefinition,
@@ -34,6 +36,8 @@ import type {
 } from './workflowTypes'
 
 const ONBOARDING_VERSION = 1
+const BLOCKING_DIALOG_SELECTOR = DEFAULT_DIALOG_ROOT_SELECTORS.join(',')
+const FEEDBACK_STARTUP_TARGET_SELECTOR = '.feedback-center-sheet'
 const ICONS: Record<string, ReactNode> = {
   'draw-lots': <Shuffle size={22} />,
   'roll-call': <Users size={22} />,
@@ -100,18 +104,61 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
 
   useEffect(() => {
     let cancelled = false
+    let frame = 0
+    let observer: MutationObserver | null = null
+    let startupTargetSeen = false
+    const startupTargetRequested = workflowStartupTargetRequested(window.location.search)
+
+    const blockingDialogOpen = () => Boolean(document.querySelector(BLOCKING_DIALOG_SELECTOR))
+    const startupTargetOpen = () => startupTargetRequested && Boolean(document.querySelector(FEEDBACK_STARTUP_TARGET_SELECTOR))
+    const disconnectObserver = () => {
+      observer?.disconnect()
+      observer = null
+    }
+    const attemptAutoPrompt = () => {
+      if (cancelled) return
+      // 中文注释：用户已手动打开工作流时取消待处理的首次引导，避免关闭后再次弹出。
+      if (document.querySelector('.workflow-launcher-overlay')) {
+        disconnectObserver()
+        return
+      }
+      const blocked = blockingDialogOpen()
+      if (startupTargetOpen()) startupTargetSeen = true
+      if (!shouldOpenWorkflowAutoPrompt({ blockingDialogOpen: blocked, startupTargetRequested, startupTargetSeen })) return
+      disconnectObserver()
+      frame = window.requestAnimationFrame(() => {
+        frame = 0
+        if (cancelled) return
+        if (blockingDialogOpen()) {
+          if (startupTargetOpen()) startupTargetSeen = true
+          observeDialogs()
+          return
+        }
+        show('', true, false)
+      })
+    }
+    function observeDialogs() {
+      if (observer || cancelled) return
+      observer = new MutationObserver(attemptAutoPrompt)
+      observer.observe(document.body, { childList: true, subtree: true })
+    }
     const timer = window.setTimeout(() => {
       refresh().then((state) => {
         if (cancelled || autoPromptChecked.current) return
         autoPromptChecked.current = true
-        if (state.mode === 'first-run'
-          && state.onboardingVersion < ONBOARDING_VERSION
-          && state.eligibleForFirstRun) show('', true, false)
+        if (state.mode !== 'first-run'
+          || state.onboardingVersion >= ONBOARDING_VERSION
+          || !state.eligibleForFirstRun) return
+        startupTargetSeen = startupTargetOpen()
+        observeDialogs()
+        attemptAutoPrompt()
       }).catch(() => undefined)
     }, 450)
     return () => {
       cancelled = true
       window.clearTimeout(timer)
+      if (frame) window.cancelAnimationFrame(frame)
+      disconnectObserver()
     }
   }, [refresh, show])
 
