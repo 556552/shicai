@@ -5,12 +5,25 @@ import {
   ExternalLink,
   FileSearch,
   Network,
+  Pencil,
+  Plus,
   SearchX,
   ShieldCheck,
   Sparkles,
+  Trash2,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BufferedSearchField, NativeButton, NativeEmptyState, NativeSegmentedControl, NativeSelectField } from '../ui/native'
+import {
+  BufferedSearchField,
+  DialogPortal,
+  NativeButton,
+  NativeDialog,
+  NativeEmptyState,
+  NativeSegmentedControl,
+  NativeSelectField,
+  NativeTextArea,
+  NativeTextField,
+} from '../ui/native'
 import '../styles/apple-exam.css'
 import {
   EXAM_CATEGORIES,
@@ -26,22 +39,32 @@ import {
   type ExamPublication,
   type ExamStrategy,
 } from './examKnowledge'
+import {
+  deleteCustomExamKnowledge,
+  isCustomExamKnowledge,
+  saveCustomExamKnowledge,
+  useCustomExamKnowledge,
+  type CustomExamKnowledge,
+  type CustomExamKnowledgeDraft,
+} from './examKnowledgeStore'
 import { WorkspacePageOverview } from './workspaceIdentity'
 
 type ExamView = 'encyclopedia' | 'evidence' | 'papers' | 'protocol'
-type EvidenceFilter = ExamEvidenceLevel | 'all'
+type ExamKnowledgeItem = ExamStrategy | CustomExamKnowledge
+type EvidenceFilter = ExamEvidenceLevel | 'custom' | 'all'
 type FormatFilter = ExamFormat | 'all'
 
 const BOOKMARK_STORAGE_KEY = 'random-token-studio-exam-bookmarks-v1'
 const EXAM_STRATEGY_IDS = new Set(EXAM_STRATEGIES.map((strategy) => strategy.id))
 const EXAM_VIEW_OPTIONS = [
-  { value: 'encyclopedia', label: '百科' },
+  { value: 'encyclopedia', label: '知识库' },
   { value: 'evidence', label: '证据图谱' },
   { value: 'papers', label: '论文库' },
   { value: 'protocol', label: '收录协议' },
 ] satisfies Array<{ value: ExamView; label: string }>
 const EVIDENCE_FILTER_OPTIONS = [
   { value: 'all', label: '全部证据状态' },
+  { value: 'custom', label: '个人扩展' },
   ...Object.entries(EXAM_EVIDENCE_LABELS).map(([value, label]) => ({ value: value as ExamEvidenceLevel, label })),
 ] satisfies Array<{ value: EvidenceFilter; label: string }>
 const FORMAT_FILTER_OPTIONS = [
@@ -54,7 +77,7 @@ function readBookmarks() {
   try {
     const stored: unknown = JSON.parse(window.localStorage.getItem(BOOKMARK_STORAGE_KEY) ?? '[]')
     return new Set(Array.isArray(stored)
-      ? stored.filter((value): value is string => typeof value === 'string' && EXAM_STRATEGY_IDS.has(value))
+      ? stored.filter((value): value is string => typeof value === 'string' && (EXAM_STRATEGY_IDS.has(value) || value.startsWith('custom-')))
       : [])
   } catch {
     return new Set<string>()
@@ -65,8 +88,133 @@ function writeBookmarks(bookmarks: Set<string>) {
   try {
     window.localStorage.setItem(BOOKMARK_STORAGE_KEY, JSON.stringify([...bookmarks]))
   } catch {
-    // 中文注释：隐私模式或存储配额失败时仍保留当前会话收藏，不阻断百科阅读。
+    // 中文注释：隐私模式或存储配额失败时仍保留当前会话收藏，不阻断知识库阅读。
   }
+}
+
+const KNOWLEDGE_CATEGORY_OPTIONS = EXAM_CATEGORIES.map((category) => ({ value: category.id, label: `${String(category.index).padStart(2, '0')} ${category.title}` }))
+const KNOWLEDGE_FORMAT_OPTIONS = (['通用', '选择题', '主观题', '数理题', '开卷', '口试/实操', '机考'] as const).map((value) => ({ value, label: value }))
+
+function knowledgeForm(item?: CustomExamKnowledge) {
+  return {
+    aliases: item?.aliases.join('、') ?? '',
+    boundary: item?.boundary ?? '',
+    categoryId: item?.categoryId ?? EXAM_CATEGORIES[0]?.id ?? '',
+    format: item?.formats[0] ?? '通用',
+    keywords: item?.keywords.join('、') ?? '',
+    rationale: item?.rationale ?? '',
+    sourceNote: item?.sourceNote ?? '',
+    steps: item?.steps.join('\n') ?? '',
+    summary: item?.summary ?? '',
+    title: item?.title ?? '',
+  }
+}
+
+function splitKnowledgeList(value: string) {
+  return value.split(/[、,，\n]/).map((item) => item.trim()).filter(Boolean)
+}
+
+function ExamKnowledgeEditor({ item, onClose, onDeleted, onSaved }: {
+  item?: CustomExamKnowledge
+  onClose: () => void
+  onDeleted: (itemId: string) => void
+  onSaved: (item: CustomExamKnowledge) => void
+}) {
+  const [form, setForm] = useState(() => knowledgeForm(item))
+  const [error, setError] = useState('')
+  const [deleteArmed, setDeleteArmed] = useState(false)
+  const canSave = Boolean(form.title.trim() && form.summary.trim() && form.steps.trim() && form.categoryId)
+
+  function update<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
+    setForm((current) => ({ ...current, [key]: value }))
+    setError('')
+  }
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault()
+    try {
+      const draft: CustomExamKnowledgeDraft = {
+        aliases: splitKnowledgeList(form.aliases),
+        boundary: form.boundary,
+        categoryId: form.categoryId,
+        formats: [form.format],
+        keywords: splitKnowledgeList(form.keywords),
+        rationale: form.rationale,
+        sourceNote: form.sourceNote,
+        steps: form.steps.split('\n').map((step) => step.trim()).filter(Boolean),
+        summary: form.summary,
+        title: form.title,
+      }
+      onSaved(saveCustomExamKnowledge(draft, item?.id))
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : '保存失败，请检查填写内容。')
+    }
+  }
+
+  function remove() {
+    if (!item) return
+    if (!deleteArmed) {
+      setDeleteArmed(true)
+      return
+    }
+    deleteCustomExamKnowledge(item.id)
+    onDeleted(item.id)
+  }
+
+  return (
+    <DialogPortal>
+      <NativeDialog
+        className="exam-knowledge-dialog"
+        label={item ? '编辑应试知识' : '添加应试知识'}
+        eyebrow="个人扩展"
+        title={item ? '编辑知识条目' : '添加知识条目'}
+        description="新增内容会保存在当前设备，并进入知识库的搜索、分类、筛选和收藏。"
+        onClose={onClose}
+      >
+        <form className="exam-knowledge-form" onSubmit={submit}>
+          <label className="exam-knowledge-field exam-knowledge-field-wide">
+            <span>标题<small>必填</small></span>
+            <NativeTextField autoFocus maxLength={120} value={form.title} placeholder="例如：我的考前证件检查表" onChange={(event) => update('title', event.target.value)} />
+          </label>
+          <NativeSelectField label="知识分类" value={form.categoryId} options={KNOWLEDGE_CATEGORY_OPTIONS} onChange={(value) => update('categoryId', value)} />
+          <NativeSelectField label="考试形式" value={form.format} options={KNOWLEDGE_FORMAT_OPTIONS} onChange={(value) => update('format', value)} />
+          <label className="exam-knowledge-field exam-knowledge-field-wide">
+            <span>摘要<small>必填</small></span>
+            <NativeTextArea rows={3} maxLength={1_200} value={form.summary} placeholder="用一两句话说明这项知识解决什么问题。" onChange={(event) => update('summary', event.target.value)} />
+          </label>
+          <label className="exam-knowledge-field exam-knowledge-field-wide">
+            <span>应用要点<small>每行一条，至少一条</small></span>
+            <NativeTextArea rows={5} maxLength={8_000} value={form.steps} placeholder={'确认考试官方规则\n准备所需材料\n在模拟环境中验证流程'} onChange={(event) => update('steps', event.target.value)} />
+          </label>
+          <label className="exam-knowledge-field">
+            <span>原理或依据<small>可选</small></span>
+            <NativeTextArea rows={3} maxLength={1_200} value={form.rationale} placeholder="记录为什么有用；未审校内容不会标记为核心证据。" onChange={(event) => update('rationale', event.target.value)} />
+          </label>
+          <label className="exam-knowledge-field">
+            <span>适用边界<small>可选</small></span>
+            <NativeTextArea rows={3} maxLength={1_200} value={form.boundary} placeholder="记录不适用的考试、规则或人群。" onChange={(event) => update('boundary', event.target.value)} />
+          </label>
+          <label className="exam-knowledge-field">
+            <span>别名<small>用顿号或逗号分隔</small></span>
+            <NativeTextField maxLength={500} value={form.aliases} placeholder="检查清单、考前 checklist" onChange={(event) => update('aliases', event.target.value)} />
+          </label>
+          <label className="exam-knowledge-field">
+            <span>关键词<small>用顿号或逗号分隔</small></span>
+            <NativeTextField maxLength={800} value={form.keywords} placeholder="证件、考场、流程" onChange={(event) => update('keywords', event.target.value)} />
+          </label>
+          <label className="exam-knowledge-field exam-knowledge-field-wide">
+            <span>来源或备注<small>可选</small></span>
+            <NativeTextArea rows={2} maxLength={1_000} value={form.sourceNote} placeholder="例如官方考务通知、课程笔记、书名或链接。" onChange={(event) => update('sourceNote', event.target.value)} />
+          </label>
+          {error ? <p className="exam-knowledge-error" role="alert">{error}</p> : null}
+          <footer className="exam-knowledge-form-actions">
+            {item ? <NativeButton className={deleteArmed ? 'danger armed' : 'danger'} type="button" onClick={remove}><Trash2 size={15} />{deleteArmed ? '再次确认删除' : '删除'}</NativeButton> : <span />}
+            <span><NativeButton type="button" onClick={onClose}>取消</NativeButton><NativeButton className="primary" type="submit" disabled={!canSave}>{item ? '保存修改' : '添加到知识库'}</NativeButton></span>
+          </footer>
+        </form>
+      </NativeDialog>
+    </DialogPortal>
+  )
 }
 
 function EvidenceBadge({ level }: { level: ExamEvidenceLevel }) {
@@ -78,22 +226,22 @@ function StrategyIndex({
   selectedId,
   onSelect,
 }: {
-  items: readonly ExamStrategy[]
+  items: readonly ExamKnowledgeItem[]
   selectedId?: string
-  onSelect: (item: ExamStrategy) => void
+  onSelect: (item: ExamKnowledgeItem) => void
 }) {
   if (!items.length) {
     return (
       <NativeEmptyState
         className="exam-index-empty"
         icon={<SearchX size={22} />}
-        title="没有匹配技巧"
+        title="没有匹配知识"
         description="调整分类、证据状态或搜索词。"
       />
     )
   }
   return (
-    <nav className="exam-strategy-list" aria-label="应试技巧">
+    <nav className="exam-strategy-list" aria-label="应试知识">
       {items.map((item) => (
         <NativeButton
           className={item.id === selectedId ? 'exam-strategy-row active' : 'exam-strategy-row'}
@@ -106,7 +254,7 @@ function StrategyIndex({
             <strong>{item.title}</strong>
             <small>{examCategory(item.categoryId)?.title} · {item.formats.join(' / ')}</small>
           </span>
-          <EvidenceBadge level={item.evidenceLevel} />
+          {isCustomExamKnowledge(item) ? <span className="exam-custom-badge">个人扩展</span> : <EvidenceBadge level={item.evidenceLevel} />}
         </NativeButton>
       ))}
     </nav>
@@ -116,11 +264,13 @@ function StrategyIndex({
 function StrategyArticle({
   bookmarked,
   item,
+  onEdit,
   onToggleBookmark,
   titleRef,
 }: {
   bookmarked: boolean
-  item: ExamStrategy
+  item: ExamKnowledgeItem
+  onEdit?: () => void
   onToggleBookmark: () => void
   titleRef: React.RefObject<HTMLHeadingElement | null>
 }) {
@@ -129,20 +279,23 @@ function StrategyArticle({
     <article className="exam-article">
       <header className="exam-article-header">
         <div className="exam-article-meta">
-          <EvidenceBadge level={item.evidenceLevel} />
+          {isCustomExamKnowledge(item) ? <span className="exam-custom-badge">个人扩展</span> : <EvidenceBadge level={item.evidenceLevel} />}
           <span>{String(category?.index ?? 0).padStart(2, '0')} · {category?.title}</span>
           {item.classic ? <span><Sparkles size={12} />经典技巧</span> : null}
         </div>
-        <NativeButton
-          className={bookmarked ? 'exam-bookmark-button active' : 'exam-bookmark-button'}
-          type="button"
-          aria-pressed={bookmarked}
-          title={bookmarked ? '取消收藏' : '收藏技巧'}
-          onClick={onToggleBookmark}
-        >
-          {bookmarked ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
-          <span>{bookmarked ? '已收藏' : '收藏'}</span>
-        </NativeButton>
+        <div className="exam-entry-actions">
+          {onEdit ? <NativeButton className="exam-bookmark-button" type="button" onClick={onEdit}><Pencil size={16} /><span>编辑</span></NativeButton> : null}
+          <NativeButton
+            className={bookmarked ? 'exam-bookmark-button active' : 'exam-bookmark-button'}
+            type="button"
+            aria-pressed={bookmarked}
+            title={bookmarked ? '取消收藏' : '收藏知识'}
+            onClick={onToggleBookmark}
+          >
+            {bookmarked ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
+            <span>{bookmarked ? '已收藏' : '收藏'}</span>
+          </NativeButton>
+        </div>
         <h2 ref={titleRef} tabIndex={-1}>{item.title}</h2>
         {item.aliases.length ? <p className="exam-aliases">也称：{item.aliases.join('、')}</p> : null}
         <p className="exam-deck">{item.summary}</p>
@@ -167,7 +320,23 @@ function StrategyArticle({
   )
 }
 
-function EvidenceRail({ item }: { item: ExamStrategy }) {
+function EvidenceRail({ item }: { item: ExamKnowledgeItem }) {
+  if (isCustomExamKnowledge(item)) {
+    return (
+      <aside className="exam-evidence-rail exam-custom-evidence" aria-label="个人扩展信息">
+        <header>
+          <span>个人扩展</span>
+          <strong>尚未进入核心证据审校</strong>
+          <small>自定义知识与内置论文证据分开显示，避免把个人经验误标为研究结论。</small>
+        </header>
+        <section className="exam-custom-source">
+          <small>来源或备注</small>
+          <p>{item.sourceNote || '尚未填写来源。编辑此条知识时可补充官方规则、书目、课程笔记或链接。'}</p>
+          <span>更新于 {new Date(item.updatedAt).toLocaleDateString('zh-CN')}</span>
+        </section>
+      </aside>
+    )
+  }
   const publications = examEvidenceFor(item.id)
   return (
     <aside className="exam-evidence-rail" aria-label="论文证据">
@@ -203,7 +372,7 @@ function EvidenceMap({ items: strategies, onOpenCategory }: { items: readonly Ex
       <header>
         <span>Evidence Atlas</span>
         <h2 id="exam-evidence-map-title">证据图谱</h2>
-        <p>按知识域查看技巧数量、证据结构和争议区域。点击任一知识域进入对应百科。</p>
+        <p>按知识域查看内置知识数量、证据结构和争议区域。点击任一知识域进入对应知识库。</p>
       </header>
       <div className="exam-evidence-map">
         {EXAM_CATEGORIES.flatMap((category) => {
@@ -285,12 +454,13 @@ function ProtocolPage() {
         <section><b>07</b><strong>版权边界</strong><p>默认保存书目、允许使用的摘要和原始链接；全文仅保存开放许可或用户合法导入内容。</p></section>
         <section><b>08</b><strong>人工复核</strong><p>自动系统可以协助发现与分类，但任何面向用户的效果结论必须经过人工核验后发布。</p></section>
       </div>
-      <aside className="exam-protocol-caveat"><strong>本版本的诚实边界</strong><p>当前内置的是可离线使用的经典技巧百科与核心论文种子，不宣称穷尽全球持续新增、未数字化或未获授权的全文。后续采集器应公开每个数据库的检索式、命中数、去重数、排除理由和失败状态。</p></aside>
+      <aside className="exam-protocol-caveat"><strong>本版本的诚实边界</strong><p>当前内置的是可离线使用的经典应试知识与核心论文种子，并允许用户持续添加个人扩展；不宣称穷尽全球持续新增、未数字化或未获授权的全文。后续采集器应公开每个数据库的检索式、命中数、去重数、排除理由和失败状态。</p></aside>
     </section>
   )
 }
 
 export function ExamWorkspace() {
+  const customKnowledge = useCustomExamKnowledge()
   const [view, setView] = useState<ExamView>('encyclopedia')
   const [query, setQuery] = useState('')
   const [categoryId, setCategoryId] = useState('all')
@@ -299,6 +469,8 @@ export function ExamWorkspace() {
   const [bookmarkedOnly, setBookmarkedOnly] = useState(false)
   const [bookmarks, setBookmarks] = useState(readBookmarks)
   const [selectedStrategyId, setSelectedStrategyId] = useState(EXAM_STRATEGIES[0]?.id ?? '')
+  const [editorOpen, setEditorOpen] = useState(false)
+  const [editingItem, setEditingItem] = useState<CustomExamKnowledge>()
   const articleTitleRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     const syncBookmarks = (event: StorageEvent) => {
@@ -307,14 +479,17 @@ export function ExamWorkspace() {
     window.addEventListener('storage', syncBookmarks)
     return () => window.removeEventListener('storage', syncBookmarks)
   }, [])
+  const allKnowledge = useMemo<readonly ExamKnowledgeItem[]>(() => [...customKnowledge, ...EXAM_STRATEGIES], [customKnowledge])
   const normalizedQuery = query.trim().toLocaleLowerCase('zh-CN')
-  const visibleStrategies = useMemo(() => EXAM_STRATEGIES.filter((item) => {
+  const visibleStrategies = useMemo(() => allKnowledge.filter((item) => {
     if (categoryId !== 'all' && item.categoryId !== categoryId) return false
-    if (evidenceFilter !== 'all' && item.evidenceLevel !== evidenceFilter) return false
+    if (evidenceFilter === 'custom' && !isCustomExamKnowledge(item)) return false
+    if (evidenceFilter !== 'all' && evidenceFilter !== 'custom' && item.evidenceLevel !== evidenceFilter) return false
     if (formatFilter !== 'all' && !item.formats.includes(formatFilter)) return false
     if (bookmarkedOnly && !bookmarks.has(item.id)) return false
-    return !normalizedQuery || examStrategySearchText(item).includes(normalizedQuery)
-  }), [bookmarkedOnly, bookmarks, categoryId, evidenceFilter, formatFilter, normalizedQuery])
+    const searchText = `${examStrategySearchText(item)} ${isCustomExamKnowledge(item) ? item.sourceNote : ''}`
+    return !normalizedQuery || searchText.includes(normalizedQuery)
+  }), [allKnowledge, bookmarkedOnly, bookmarks, categoryId, evidenceFilter, formatFilter, normalizedQuery])
   const selectedStrategy = visibleStrategies.find((item) => item.id === selectedStrategyId) ?? visibleStrategies[0]
   const visibleMapStrategies = useMemo(
     () => normalizedQuery ? EXAM_STRATEGIES.filter((item) => examStrategySearchText(item).includes(normalizedQuery)) : EXAM_STRATEGIES,
@@ -330,12 +505,12 @@ export function ExamWorkspace() {
       .includes(normalizedQuery)
   }), [categoryId, normalizedQuery])
 
-  function selectStrategy(item: ExamStrategy) {
+  function selectStrategy(item: ExamKnowledgeItem) {
     setSelectedStrategyId(item.id)
     window.requestAnimationFrame(() => articleTitleRef.current?.focus({ preventScroll: true }))
   }
 
-  function toggleBookmark(item: ExamStrategy) {
+  function toggleBookmark(item: ExamKnowledgeItem) {
     setBookmarks((current) => {
       const next = new Set(current)
       if (next.has(item.id)) next.delete(item.id)
@@ -350,38 +525,70 @@ export function ExamWorkspace() {
     setEvidenceFilter('all')
     setFormatFilter('all')
     setBookmarkedOnly(false)
-    setSelectedStrategyId(EXAM_STRATEGIES.find((item) => item.categoryId === nextCategoryId)?.id ?? '')
+    setSelectedStrategyId(allKnowledge.find((item) => item.categoryId === nextCategoryId)?.id ?? '')
     setView('encyclopedia')
+  }
+
+  function openNewKnowledge() {
+    setEditingItem(undefined)
+    setEditorOpen(true)
+  }
+
+  function handleKnowledgeSaved(item: CustomExamKnowledge) {
+    setEditorOpen(false)
+    setEditingItem(undefined)
+    setCategoryId(item.categoryId)
+    setEvidenceFilter('all')
+    setFormatFilter('all')
+    setBookmarkedOnly(false)
+    setQuery('')
+    setSelectedStrategyId(item.id)
+    setView('encyclopedia')
+  }
+
+  function handleKnowledgeDeleted(itemId: string) {
+    setEditorOpen(false)
+    setEditingItem(undefined)
+    setBookmarks((current) => {
+      const next = new Set(current)
+      next.delete(itemId)
+      writeBookmarks(next)
+      return next
+    })
+    setSelectedStrategyId(EXAM_STRATEGIES[0]?.id ?? '')
   }
 
   return (
     <section className="exam-page" data-testid="exam-workspace">
       <WorkspacePageOverview
         module="exam"
-        eyebrow="证据驱动的应试知识系统"
-        title="应试百科"
-        description={`${EXAM_CATEGORIES.length} 个知识域 · ${EXAM_STRATEGIES.length} 项技巧 · ${EXAM_PUBLICATIONS.length} 篇核心论文`}
+        eyebrow="可持续扩展的应试知识系统"
+        title="应试知识库"
+        description={`${EXAM_CATEGORIES.length} 个知识域 · ${EXAM_STRATEGIES.length} 项内置知识${customKnowledge.length ? ` · ${customKnowledge.length} 项个人扩展` : ''} · ${EXAM_PUBLICATIONS.length} 篇核心论文`}
         actions={(
-          <NativeButton className={bookmarkedOnly ? 'exam-saved-toggle active' : 'exam-saved-toggle'} type="button" aria-pressed={bookmarkedOnly} onClick={() => { setBookmarkedOnly((value) => !value); setView('encyclopedia') }}>
-            <Bookmark size={15} /><span>收藏 {bookmarks.size}</span>
-          </NativeButton>
+          <div className="exam-header-actions">
+            <NativeButton className="exam-add-knowledge" type="button" onClick={openNewKnowledge}><Plus size={16} /><span>添加知识</span></NativeButton>
+            <NativeButton className={bookmarkedOnly ? 'exam-saved-toggle active' : 'exam-saved-toggle'} type="button" aria-pressed={bookmarkedOnly} onClick={() => { setBookmarkedOnly((value) => !value); setView('encyclopedia') }}>
+              <Bookmark size={15} /><span>收藏 {bookmarks.size}</span>
+            </NativeButton>
+          </div>
         )}
       />
       <div className="exam-toolbar">
         <BufferedSearchField
-          aria-label="搜索应试百科"
+          aria-label="搜索应试知识库"
           value={query}
           onValueChange={setQuery}
-          placeholder="搜索技巧、别名、题型、论文或 DOI"
+          placeholder="搜索知识、技巧、别名、论文或 DOI"
         />
-        <NativeSegmentedControl label="百科模式" options={EXAM_VIEW_OPTIONS} value={view} onChange={setView} />
+        <NativeSegmentedControl label="知识库视图" options={EXAM_VIEW_OPTIONS} value={view} onChange={setView} />
       </div>
-      <div className="exam-filterbar" aria-label="百科筛选">
+      <div className="exam-filterbar" aria-label="知识库筛选">
         <nav className="exam-category-strip" aria-label="知识分类">
-          <NativeButton className={categoryId === 'all' ? 'active' : ''} type="button" aria-pressed={categoryId === 'all'} onClick={() => setCategoryId('all')}>全部 <small>{EXAM_STRATEGIES.length}</small></NativeButton>
+          <NativeButton className={categoryId === 'all' ? 'active' : ''} type="button" aria-pressed={categoryId === 'all'} onClick={() => setCategoryId('all')}>全部 <small>{allKnowledge.length}</small></NativeButton>
           {EXAM_CATEGORIES.map((category) => (
             <NativeButton className={categoryId === category.id ? 'active' : ''} type="button" aria-pressed={categoryId === category.id} key={category.id} onClick={() => setCategoryId(category.id)}>
-              {String(category.index).padStart(2, '0')} {category.title}<small>{EXAM_STRATEGIES.filter((item) => item.categoryId === category.id).length}</small>
+              {String(category.index).padStart(2, '0')} {category.title}<small>{allKnowledge.filter((item) => item.categoryId === category.id).length}</small>
             </NativeButton>
           ))}
         </nav>
@@ -394,17 +601,17 @@ export function ExamWorkspace() {
       </div>
       {view === 'encyclopedia' ? (
         <div className="exam-reader-layout">
-          <aside className="exam-index" aria-label="技巧目录">
-            <header><span>{visibleStrategies.length} 项技巧</span><small>{bookmarkedOnly ? '仅显示收藏' : categoryId === 'all' ? '全部知识域' : examCategory(categoryId)?.description}</small></header>
+          <aside className="exam-index" aria-label="知识目录">
+            <header><span>{visibleStrategies.length} 项知识</span><small>{bookmarkedOnly ? '仅显示收藏' : categoryId === 'all' ? '内置知识与个人扩展' : examCategory(categoryId)?.description}</small></header>
             <StrategyIndex items={visibleStrategies} selectedId={selectedStrategy?.id} onSelect={selectStrategy} />
           </aside>
           {selectedStrategy ? (
             <>
-              <StrategyArticle item={selectedStrategy} bookmarked={bookmarks.has(selectedStrategy.id)} onToggleBookmark={() => toggleBookmark(selectedStrategy)} titleRef={articleTitleRef} />
+              <StrategyArticle item={selectedStrategy} bookmarked={bookmarks.has(selectedStrategy.id)} onEdit={isCustomExamKnowledge(selectedStrategy) ? () => { setEditingItem(selectedStrategy); setEditorOpen(true) } : undefined} onToggleBookmark={() => toggleBookmark(selectedStrategy)} titleRef={articleTitleRef} />
               <EvidenceRail item={selectedStrategy} />
             </>
           ) : (
-            <NativeEmptyState className="exam-reader-empty" icon={<BookOpenText size={24} />} title="没有可显示的技巧" description="清除筛选或添加收藏后再查看。" />
+            <NativeEmptyState className="exam-reader-empty" icon={<BookOpenText size={24} />} title="没有可显示的知识" description="清除筛选，或添加一条新的应试知识。" action={<NativeButton type="button" onClick={openNewKnowledge}><Plus size={15} />添加知识</NativeButton>} />
           )}
         </div>
       ) : null}
@@ -412,6 +619,7 @@ export function ExamWorkspace() {
       {view === 'papers' ? <PaperLibrary publications={visiblePublications} query={query} /> : null}
       {view === 'protocol' ? <ProtocolPage /> : null}
       <div className="exam-module-signature" aria-hidden="true"><Network size={13} /> Evidence Atlas · {EXAM_KNOWLEDGE_RELEASE.version}</div>
+      {editorOpen ? <ExamKnowledgeEditor item={editingItem} onClose={() => setEditorOpen(false)} onDeleted={handleKnowledgeDeleted} onSaved={handleKnowledgeSaved} /> : null}
     </section>
   )
 }

@@ -45,6 +45,7 @@
   letter-spacing: 0.05em;
 }
 
+.exam-add-knowledge,
 .exam-saved-toggle,
 .exam-bookmark-button {
   display: inline-flex;
@@ -59,9 +60,24 @@
   background: var(--apple-surface);
 }
 
+.exam-add-knowledge:hover,
 .exam-saved-toggle:hover,
 .exam-bookmark-button:hover {
   background: var(--apple-control);
+}
+
+.exam-header-actions,
+.exam-entry-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.exam-add-knowledge {
+  color: var(--semantic-module-exam-contrast);
+  border-color: color-mix(in srgb, var(--semantic-module-exam) 28%, var(--apple-separator));
+  background: var(--semantic-module-exam-soft);
+  font-weight: var(--apple-weight-semibold);
 }
 
 .exam-saved-toggle.active,
@@ -304,6 +320,20 @@
   background: var(--semantic-status-danger-bg);
 }
 
+.exam-custom-badge {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  padding: 3px 7px;
+  border-radius: 999px;
+  color: var(--semantic-module-exam-contrast);
+  background: var(--semantic-module-exam-soft);
+  font-family: var(--apple-font);
+  font-size: 10px;
+  font-weight: var(--apple-weight-semibold);
+  white-space: nowrap;
+}
+
 .exam-article {
   max-width: 780px;
   width: 100%;
@@ -326,7 +356,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding-right: 92px;
+  padding-right: 180px;
   font-family: var(--apple-font);
 }
 
@@ -339,11 +369,14 @@
   font-weight: var(--apple-weight-semibold);
 }
 
-.exam-bookmark-button {
+.exam-entry-actions {
   position: absolute;
   top: 0;
   right: 0;
   z-index: 1;
+}
+
+.exam-bookmark-button {
   font-family: var(--apple-font);
   font-size: 11px;
 }
@@ -470,6 +503,106 @@
   font-weight: var(--apple-weight-semibold);
   letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+.exam-custom-source {
+  display: grid;
+  gap: 8px;
+  margin: 14px;
+  padding: 14px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+}
+
+.exam-custom-source small,
+.exam-custom-source span {
+  color: var(--apple-text-tertiary);
+  font-size: 10px;
+}
+
+.exam-custom-source p {
+  margin: 0;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.exam-knowledge-dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(860px, calc(100vh - 40px));
+}
+
+.exam-knowledge-dialog .native-dialog-body {
+  overflow-y: auto;
+}
+
+.exam-knowledge-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.exam-knowledge-field,
+.exam-knowledge-form .native-select-field label {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.exam-knowledge-field > span,
+.exam-knowledge-form .native-select-field label > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  font-weight: var(--apple-weight-semibold);
+}
+
+.exam-knowledge-field small {
+  color: var(--apple-text-tertiary);
+  font-size: 10px;
+  font-weight: var(--apple-weight-regular);
+}
+
+.exam-knowledge-field-wide,
+.exam-knowledge-error,
+.exam-knowledge-form-actions {
+  grid-column: 1 / -1;
+}
+
+.exam-knowledge-field .native-text-area {
+  resize: vertical;
+}
+
+.exam-knowledge-error {
+  margin: 0;
+  color: var(--semantic-status-danger);
+  font-size: 12px;
+}
+
+.exam-knowledge-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.exam-knowledge-form-actions > span {
+  display: flex;
+  gap: 8px;
+}
+
+.exam-knowledge-form-actions .danger {
+  color: var(--semantic-status-danger);
+}
+
+.exam-knowledge-form-actions .danger.armed {
+  background: var(--semantic-status-danger-bg);
 }
 
 .exam-evidence-rail > header > strong {
@@ -1014,6 +1147,10 @@
     display: none;
   }
 
+  .exam-add-knowledge span {
+    display: none;
+  }
+
   .exam-toolbar {
     gap: 8px;
     padding: 8px 12px;
@@ -1048,7 +1185,7 @@
     padding-right: 0;
   }
 
-  .exam-bookmark-button {
+  .exam-entry-actions {
     position: static;
     grid-row: 2;
     justify-self: start;
@@ -1093,6 +1230,30 @@
 
   .exam-module-signature {
     display: none;
+  }
+
+  .exam-knowledge-dialog {
+    width: min(100vw - 20px, 760px);
+    max-height: calc(100vh - 20px);
+  }
+
+  .exam-knowledge-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .exam-knowledge-field-wide,
+  .exam-knowledge-error,
+  .exam-knowledge-form-actions {
+    grid-column: auto;
+  }
+
+  .exam-knowledge-form-actions {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+
+  .exam-knowledge-form-actions > span {
+    justify-content: flex-end;
   }
 }
 
