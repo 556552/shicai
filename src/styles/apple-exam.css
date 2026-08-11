@@ -188,6 +188,10 @@
 .exam-evidence-rail {
   min-width: 0;
   min-height: 0;
+}
+
+.exam-article,
+.exam-evidence-rail {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -195,6 +199,7 @@
 .exam-index {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
   border-right: 1px solid var(--apple-separator);
   background: var(--apple-bg-elevated);
 }
@@ -221,6 +226,7 @@
 .exam-strategy-list {
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior-y: auto;
   padding: 6px;
 }
 
@@ -943,6 +949,7 @@
   .exam-article,
   .exam-evidence-rail {
     overflow: visible;
+    overscroll-behavior: auto;
   }
 
   .exam-index {

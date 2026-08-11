@@ -1,6 +1,5 @@
-import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, type Dispatch, type SetStateAction } from 'react'
 import type { BackendRequestOptions } from '../backend'
-import { subscribeServerChanges } from '../serverEvents'
 import { IMPORT_SESSION_POLL_MS } from './appRuntimeConstants'
 import { materialQueryKey } from './appStateHelpers'
 import {
@@ -16,9 +15,6 @@ import { scheduleOfflineAppDataSnapshot } from './offlineDatabase'
 import type { SmartView } from './smartViews'
 
 type MutableValue<T> = { current: T }
-const IMPORT_RESOURCE_EVENT_GRACE_MS = 5000
-const IMPORT_RESOURCE_NAMES = ['materials', 'smart-views', 'tags'] as const
-
 type CompletedImportSyncOptions = {
   appBackend: {
     loadAppResources: (request: AppDataResourceRequest, options?: BackendRequestOptions) => Promise<AppDataResourceResponse>
@@ -63,12 +59,6 @@ export function useCompletedImportSync({
 }: CompletedImportSyncOptions) {
   const { bulkInputGroup, bulkInputSnapshot, loadedMaterialQueryKey, synchronizedImports } = refs
   const { setBulkInput, setData, setNotice, setSelectedItemIds, setSmartViews } = setters
-  const recentResourceEventAt = useRef(0)
-
-  useEffect(() => subscribeServerChanges(IMPORT_RESOURCE_NAMES, () => {
-    recentResourceEventAt.current = Date.now()
-  }), [])
-
   useEffect(() => {
     if (!statusOk) return
     const pendingSyncKeys = importSessions
@@ -83,14 +73,6 @@ export function useCompletedImportSync({
         await automationCenter.runNow('post_import_rules')
       } catch (error) {
         if (!cancelled) setNotice(`导入后规则执行失败：${errorMessage(error)}`)
-      }
-    }
-    // 同一条 SSE 已触发资源级刷新时不再发起重复查询；无 SSE 的轮询回退仍立即补齐数据。
-    if (Date.now() - recentResourceEventAt.current < IMPORT_RESOURCE_EVENT_GRACE_MS) {
-      pendingSyncKeys.forEach((syncKey) => synchronizedImports.current.add(syncKey))
-      void runPostImportRules()
-      return () => {
-        cancelled = true
       }
     }
     let retryTimer = 0

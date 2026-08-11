@@ -1556,6 +1556,8 @@ export function createMaterialsRepository(ctx) {
       const text = sourceArtifactPreferredCanonicalText(payload.sourceArtifact, payload.text ?? '')
       const enabled = payload.enabled ? 1 : 0
       const weight = normalizedWeight(payload.weight ?? 1)
+      const revision = expectedRevision(payload.expectedRevision)
+      const requestId = normalizeClientRequestId(payload.requestId)
       const keepAssetIds = [...new Set((payload.keepAssetIds ?? []).map(Number).filter((value) => value > 0))]
       if (Array.isArray(payload.newImages) && payload.newImages.length > MAX_IMAGE_UPLOADS_PER_REQUEST) {
         throw new Error(`单次最多上传 ${MAX_IMAGE_UPLOADS_PER_REQUEST} 张图片，请分批保存`)
@@ -1563,6 +1565,20 @@ export function createMaterialsRepository(ctx) {
       const newImages = Array.isArray(payload.newImages)
         ? payload.newImages.map(decodeImageUpload)
         : []
+      const requestHash = requestId
+        ? mutationRequestHash({
+            id,
+            title: payload.title ?? null,
+            text,
+            enabled,
+            weight,
+            keepAssetIds,
+            newImages: newImages.map((image) => ({ fileName: image.fileName, hash: image.hash })),
+            customFields: payload.customFields,
+            autoDeduplicate: payload.autoDeduplicate !== false,
+            revision,
+          })
+        : ''
 
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
@@ -1620,6 +1636,19 @@ export function createMaterialsRepository(ctx) {
         await conn.beginTransaction()
         let committed = false
         try {
+          if (await mutationRequestAlreadyApplied(conn, {
+            requestId,
+            commandName: 'update_complex_item',
+            requestHash,
+          })) {
+            await conn.commit()
+            committed = true
+            return {
+              message: '复杂素材更新请求已处理',
+              revision: before[0]?.revision,
+              data: await appData(groupId),
+            }
+          }
           let sortOrder = 0
           for (const asset of keptAssets) {
             await conn.execute(
@@ -1650,13 +1679,21 @@ export function createMaterialsRepository(ctx) {
             )
           }
           const nextTags = updatedContentTags(before[0], title, value)
-          await conn.execute(
+          const [updateResult] = await conn.execute(
             `UPDATE material_items
              SET item_type = ?, title = ?, value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = ?,
                  custom_fields_json = ?, revision = revision + 1
-             WHERE id = ? AND deleted_at IS NULL`,
-            [itemType, title, value, JSON.stringify(nextTags), enabled, weight, contentHash, JSON.stringify(customFields), id],
+             WHERE id = ? AND deleted_at IS NULL${revision ? ' AND revision = ?' : ''}`,
+            [itemType, title, value, JSON.stringify(nextTags), enabled, weight, contentHash, JSON.stringify(customFields), id, ...(revision ? [revision] : [])],
           )
+          if (!Number(updateResult.affectedRows ?? 0)) {
+            const [currentRows] = await conn.execute(
+              'SELECT revision FROM material_items WHERE id = ? AND deleted_at IS NULL',
+              [id],
+            )
+            if (!currentRows.length) throw new Error('素材不存在')
+            throw revisionConflict('素材', currentRows[0].revision)
+          }
           const [currentAssets] = await conn.execute(
             `SELECT file_name, mime_type, file_size, content_hash, sort_order
              FROM material_assets
@@ -1686,6 +1723,7 @@ export function createMaterialsRepository(ctx) {
         clearMediaRuntimeCaches('material')
         return {
           message: '复杂素材已更新',
+          revision: (before[0]?.revision ?? 0) + 1,
           data: await appData(groupId),
         }
       })

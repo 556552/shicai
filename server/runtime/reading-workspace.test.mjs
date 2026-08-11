@@ -64,6 +64,10 @@ test('reading workspace persists progress, annotations, insights and derived lea
     const sourceArtifact = await loadLatestMaterialSourceArtifact(connection, material.itemId)
     assert.equal(sourceArtifactCanonicalText(sourceArtifact), materialRows[0].value)
     assert.equal(sourceArtifact.integrityVerified, true)
+    assert.deepEqual(await repository.create_material_from_reading_annotation({
+      annotationId: annotationResult.annotation.id,
+      targetGroupId: null,
+    }), { itemId: material.itemId, created: false, message: '这条标注已经创建过素材' })
 
     const memory = await repository.create_memory_card_from_reading_annotation({
       annotationId: annotationResult.annotation.id,
@@ -72,12 +76,55 @@ test('reading workspace persists progress, annotations, insights and derived lea
     assert.equal(memory.created, true)
     const [planRows] = await connection.execute('SELECT id FROM memory_plans WHERE history_id = ?', [memory.historyId])
     assert.equal(planRows.length, 1)
+    assert.deepEqual(await repository.create_memory_card_from_reading_annotation({
+      annotationId: annotationResult.annotation.id,
+      targetGroupId: null,
+    }), { historyId: memory.historyId, created: false, message: '这条标注已经创建过记忆卡' })
 
     const restored = await repository.get_reading_workspace({ itemId })
     assert.equal(restored.annotations.length, 1)
     assert.equal(restored.annotations[0].createdMaterialItemId, material.itemId)
     assert.equal(restored.annotations[0].createdHistoryId, memory.historyId)
     assert.equal(restored.state.reviewQuestions.length, insights.reviewQuestions.length)
+  } finally {
+    await connection.end()
+  }
+})
+
+test('reading annotation memory creation rolls back every derived row after a plan failure', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['事务测试'])
+    const [item] = await connection.execute(
+      "INSERT INTO material_items (group_id, item_type, title, value) VALUES (?, 'text', ?, ?)",
+      [Number(group.insertId), '原文', '需要完整回滚的正文'],
+    )
+    const [annotation] = await connection.execute(
+      `INSERT INTO material_reading_annotations
+         (item_id, annotation_type, start_offset, end_offset, excerpt, note)
+       VALUES (?, 'note', 0, 4, ?, ?)`,
+      [Number(item.insertId), '需要完整', '测试批注'],
+    )
+    const repository = createReadingRepository({
+      createMemoryPlanForHistory: async () => { throw new Error('计划写入失败') },
+      loadSettings: async () => ({ memoryDesiredRetention: 0.9 }),
+      sha256: (value) => createHash('sha256').update(value).digest('hex'),
+      syncItemTags: async () => undefined,
+      withConfiguredConn: (handler) => handler(connection),
+    })
+
+    await assert.rejects(
+      repository.create_memory_card_from_reading_annotation({ annotationId: Number(annotation.insertId), targetGroupId: null }),
+      /计划写入失败/,
+    )
+    const [histories] = await connection.execute('SELECT id FROM generation_history')
+    const [annotations] = await connection.execute(
+      'SELECT created_history_id FROM material_reading_annotations WHERE id = ?',
+      [Number(annotation.insertId)],
+    )
+    assert.equal(histories.length, 0)
+    assert.equal(annotations[0].created_history_id, null)
   } finally {
     await connection.end()
   }

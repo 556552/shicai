@@ -109,7 +109,7 @@ import {
   writeImportStagingFile, writeImportStagingFileFromPath, writeImportAudit,
 } from './import-staging.mjs'
 import { runImportQueueOnce } from './import-queue.mjs'
-import { loadMaterialSourceArtifactsForBackup, losslessBackupMaterialValue, restoreMaterialSourceArtifactBackup } from './source-artifacts.mjs'
+import { loadMaterialSourceArtifactBackup, losslessBackupMaterialValue, restoreMaterialSourceArtifactBackup } from './source-artifacts.mjs'
 import { updateAutomationTask } from './automation-scheduler.mjs'
 import { getWebPushPublicConfig, registerWebPushSubscription, unregisterWebPushSubscription } from './memory-notifications.mjs'
 import { MAX_RANDOM_WEIGHT, normalizedWeight, remapRuleSnapshotGroupIds } from './backup-data-helpers.mjs'
@@ -1121,7 +1121,7 @@ async function collectBackupData(conn, options = {}) {
       }]
   }))
   const assetsByItemId = new Map()
-  const sourceArtifactsByItemId = await loadMaterialSourceArtifactsForBackup(conn)
+  const sourceArtifactBackup = await loadMaterialSourceArtifactBackup(conn, assetMode === 'path' && zipFiles ? { addArtifact: (artifactPath, content) => addBackupZipEntry(zipFiles, artifactPath, content) } : {})
   const readingStateByItemId = new Map(readingStateRows.map((state) => [Number(state.item_id), state]))
   const readingAnnotationsByItemId = new Map()
   for (const annotation of readingAnnotationRows) {
@@ -1220,12 +1220,12 @@ async function collectBackupData(conn, options = {}) {
     const readingState = readingStateByItemId.get(itemId)
     const readingAnnotations = readingAnnotationsByItemId.get(itemId) ?? []
     const assets = assetsByItemId.get(itemId) ?? []
-    const sourceArtifacts = sourceArtifactsByItemId.get(itemId) ?? []
+    const sourceArtifacts = sourceArtifactBackup.artifactsByItemId.get(itemId) ?? []
     groupsById.get(Number(item.group_id))?.items.push({
       backupId,
       itemType: item.item_type || 'text',
       title: item.title,
-      value: losslessBackupMaterialValue(item.value, assets, sourceArtifacts),
+      value: losslessBackupMaterialValue(item.value, assets, sourceArtifactBackup.latestArtifactByItemId.get(itemId)),
       tags: parseJsonStringArray(item.tags_json),
       enabled: Number(item.enabled) !== 0,
       weight: Number(item.weight ?? 1),
@@ -1557,7 +1557,7 @@ async function collectBackupData(conn, options = {}) {
     }
   })
   return {
-    version: assetMode === 'path' ? 12 : 11,
+    version: assetMode === 'path' ? 13 : 11,
     exportedAt: new Date().toISOString(), includesMedia: assetMode !== 'omit',
     assetBytes,
     warnings,
@@ -1857,7 +1857,7 @@ async function restoreBackupData(conn, backup, options = {}) {
             materialAssetInsertValues(savedAsset),
           )
         }
-        await restoreMaterialSourceArtifactBackup(conn, itemId, item.sourceArtifacts, value)
+        await restoreMaterialSourceArtifactBackup(conn, itemId, item.sourceArtifacts, value, { readArtifactJson: options.readSourceArtifactJson })
       }
     }
 

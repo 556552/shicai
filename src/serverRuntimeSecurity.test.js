@@ -111,6 +111,27 @@ describe('server runtime security guards', () => {
     expect(restored.defaultGroupId).toBe(7)
   })
 
+  it('restores externalized source artifacts on demand through the archive reader', async () => {
+    const artifact = JSON.stringify({ schemaVersion: 1, parts: [] })
+    const archive = await createBackupZip(null, {
+      async createBackupData(_conn, options) {
+        options.zipFiles.set('source-artifacts/1/1-test.json', Buffer.from(artifact))
+        return {
+          version: 13,
+          groups: [{ items: [{ sourceArtifacts: [{ artifactPath: 'source-artifacts/1/1-test.json' }] }] }],
+        }
+      },
+    })
+    const restored = await restoreBackupZip(null, archive.buffer, {
+      async restoreBackupData(_conn, backup, helpers) {
+        expect(await helpers.readSourceArtifactJson(backup.groups[0].items[0].sourceArtifacts[0])).toBe(artifact)
+        return 9
+      },
+    })
+
+    expect(restored.defaultGroupId).toBe(9)
+  })
+
   it('reports high disk usage before the free-space reserve is exhausted', () => {
     const status = evaluateDiskHealth(
       { freeBytes: 6 * 1024 ** 3, totalBytes: 100 * 1024 ** 3 },

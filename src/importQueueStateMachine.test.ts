@@ -109,7 +109,7 @@ describe('import queue state machine', () => {
     expect(importStagingSource).toContain("const status = processableCount > 0 ? 'queued'")
   })
 
-  it('deduplicates SSE refreshes and marks polling fallbacks only after a successful refresh', () => {
+  it('marks completed imports synchronized only after a successful resource refresh', () => {
     const refreshIndex = completedImportSyncSource.indexOf('appBackend.loadAppResources({')
     const successIndex = completedImportSyncSource.indexOf('if (!materials) {', refreshIndex)
     const synchronizedIndex = completedImportSyncSource.indexOf(
@@ -120,12 +120,9 @@ describe('import queue state machine', () => {
     expect(refreshIndex).toBeGreaterThan(-1)
     expect(successIndex).toBeGreaterThan(refreshIndex)
     expect(synchronizedIndex).toBeGreaterThan(successIndex)
-    expect(completedImportSyncSource).toContain('recentResourceEventAt.current < IMPORT_RESOURCE_EVENT_GRACE_MS')
+    expect(completedImportSyncSource).not.toContain('recentResourceEventAt')
     expect(completedImportSyncSource).toContain('window.setTimeout(() => void syncCompletedImports(), IMPORT_SESSION_POLL_MS)')
-    const graceBranchIndex = completedImportSyncSource.indexOf('recentResourceEventAt.current < IMPORT_RESOURCE_EVENT_GRACE_MS')
-    const immediateRulesIndex = completedImportSyncSource.indexOf('void runPostImportRules()', graceBranchIndex)
     const fallbackRulesIndex = completedImportSyncSource.indexOf('await runPostImportRules()', successIndex)
-    expect(immediateRulesIndex).toBeGreaterThan(graceBranchIndex)
     expect(fallbackRulesIndex).toBeGreaterThan(synchronizedIndex)
   })
 

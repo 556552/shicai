@@ -3789,7 +3789,7 @@ function App() {
         keepAssetIds: complexEditorAssets.map((asset) => asset.id),
         newImages,
         customFields: complexEditorCustomFields,
-        autoDeduplicate,
+        autoDeduplicate, expectedRevision: complexEditorItem.revision, requestId: randomId(),
       })
       closeComplexMaterialEditor()
       applyData(result.data)

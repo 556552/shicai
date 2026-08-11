@@ -44,6 +44,7 @@ describe('scroll behavior contract', () => {
       'apple-dialogs.css: .image-viewer-stage',
       'apple-document-import.css: .document-pdf-workbench',
       'apple-effects.css: .background-library-grid',
+      'apple-exam.css: .exam-article, .exam-evidence-rail',
       'apple-mobile.css: .ambient-workbench .workspace',
       'apple-motion.css: .workspace, .native-panel, .document-import-body, .quote-manager-body, .material-detail-body, .memory-study-body, .native-dialog-body, .native-sheet-body',
       'apple-results.css: .result-ambient-panel > .ambient-content',
@@ -55,10 +56,12 @@ describe('scroll behavior contract', () => {
     const documentBlocks = selectorBlocks(styleSources['apple-document-import.css'] ?? '', '.document-pdf-workbench')
     const historyBlocks = selectorBlocks(styleSources['apple-shell.css'] ?? '', '.workspace-module-history .history-list.virtualized')
     const mermaidBlocks = selectorBlocks(styleSources['apple-markdown.css'] ?? '', '.display-mermaid-viewport')
+    const examListBlocks = selectorBlocks(styleSources['apple-exam.css'] ?? '', '.exam-strategy-list')
 
     expect(dialogBlocks.some((block) => block.includes('overflow: visible'))).toBe(true)
     expect(documentBlocks.some((block) => block.includes('overscroll-behavior-y: auto'))).toBe(true)
     expect(historyBlocks.some((block) => block.includes('overscroll-behavior-y: auto'))).toBe(true)
     expect(mermaidBlocks.some((block) => block.includes('overscroll-behavior-y: auto'))).toBe(true)
+    expect(examListBlocks.some((block) => block.includes('overscroll-behavior-y: auto'))).toBe(true)
   })
 })

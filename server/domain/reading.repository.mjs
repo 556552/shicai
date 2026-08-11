@@ -130,25 +130,28 @@ export function createReadingRepository(ctx) {
 
     async create_material_from_reading_annotation(payload) {
       return withConfiguredConn(async (conn) => {
-        const annotation = await loadReadingAnnotationSource(conn, Number(payload.annotationId))
-        const existingId = await activeMaterialId(conn, annotation.createdMaterialItemId)
-        if (existingId) return { itemId: existingId, created: false, message: '这条标注已经创建过素材' }
-        const requestedGroupId = Number(payload.targetGroupId)
-        const targetGroupId = requestedGroupId > 0
-          ? await activeGroupId(conn, requestedGroupId)
-          : annotation.groupId
-        if (!targetGroupId) throw new Error('目标素材库不存在')
-        const value = annotationValue(annotation)
-        const title = `${annotation.sourceTitle || '阅读摘录'} · 摘录`.slice(0, 200)
-        const tags = ['阅读摘录']
-        const sourceMeta = {
-          sourceType: 'reading-annotation',
-          readingAnnotationId: annotation.id,
-          sourceItemId: annotation.itemId,
-          sourceTitle: annotation.sourceTitle,
-        }
         await conn.beginTransaction()
         try {
+          const annotation = await loadReadingAnnotationSource(conn, Number(payload.annotationId), { forUpdate: true })
+          const existingId = await activeMaterialId(conn, annotation.createdMaterialItemId)
+          if (existingId) {
+            await conn.commit()
+            return { itemId: existingId, created: false, message: '这条标注已经创建过素材' }
+          }
+          const requestedGroupId = Number(payload.targetGroupId)
+          const targetGroupId = requestedGroupId > 0
+            ? await activeGroupId(conn, requestedGroupId)
+            : annotation.groupId
+          if (!targetGroupId) throw new Error('目标素材库不存在')
+          const value = annotationValue(annotation)
+          const title = `${annotation.sourceTitle || '阅读摘录'} · 摘录`.slice(0, 200)
+          const tags = ['阅读摘录']
+          const sourceMeta = {
+            sourceType: 'reading-annotation',
+            readingAnnotationId: annotation.id,
+            sourceItemId: annotation.itemId,
+            sourceTitle: annotation.sourceTitle,
+          }
           const [result] = await conn.execute(
             `INSERT INTO material_items
                (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, source_meta_json)
@@ -180,49 +183,59 @@ export function createReadingRepository(ctx) {
 
     async create_memory_card_from_reading_annotation(payload) {
       return withConfiguredConn(async (conn) => {
-        const annotation = await loadReadingAnnotationSource(conn, Number(payload.annotationId))
-        const existingId = await activeHistoryId(conn, annotation.createdHistoryId)
-        if (existingId) return { historyId: existingId, created: false, message: '这条标注已经创建过记忆卡' }
-        const resultText = annotationValue(annotation)
-        const [result] = await conn.execute(
-          `INSERT INTO generation_history
-             (group_id, source_label, result_name, result_set, count_requested, allow_repeat,
-              output_format, include_index, result, result_payload, rule_snapshot)
-           VALUES (?, ?, ?, 0, 1, 0, 'lines', 0, ?, ?, ?)`,
-          [
-            annotation.groupId,
-            '阅读标注',
-            `${annotation.sourceTitle || '阅读内容'} · 记忆卡`.slice(0, 160),
-            resultText,
-            JSON.stringify({
-              version: 2,
-              sequence: [annotation.itemId],
-              items: {
-                [annotation.itemId]: {
-                  itemId: annotation.itemId,
-                  itemType: 'text',
-                  title: annotation.sourceTitle,
-                  text: resultText,
-                  assetIds: [],
+        await conn.beginTransaction()
+        try {
+          const annotation = await loadReadingAnnotationSource(conn, Number(payload.annotationId), { forUpdate: true })
+          const existingId = await activeHistoryId(conn, annotation.createdHistoryId)
+          if (existingId) {
+            await conn.commit()
+            return { historyId: existingId, created: false, message: '这条标注已经创建过记忆卡' }
+          }
+          const resultText = annotationValue(annotation)
+          const [result] = await conn.execute(
+            `INSERT INTO generation_history
+               (group_id, source_label, result_name, result_set, count_requested, allow_repeat,
+                output_format, include_index, result, result_payload, rule_snapshot)
+             VALUES (?, ?, ?, 0, 1, 0, 'lines', 0, ?, ?, ?)`,
+            [
+              annotation.groupId,
+              '阅读标注',
+              `${annotation.sourceTitle || '阅读内容'} · 记忆卡`.slice(0, 160),
+              resultText,
+              JSON.stringify({
+                version: 2,
+                sequence: [annotation.itemId],
+                items: {
+                  [annotation.itemId]: {
+                    itemId: annotation.itemId,
+                    itemType: 'text',
+                    title: annotation.sourceTitle,
+                    text: resultText,
+                    assetIds: [],
+                  },
                 },
-              },
-            }),
-            JSON.stringify({
-              version: 1,
-              source: 'reading-annotation',
-              readingAnnotationId: annotation.id,
-              tags: ['阅读标注'],
-            }),
-          ],
-        )
-        const historyId = Number(result.insertId)
-        const settings = await loadSettings(conn)
-        await createMemoryPlanForHistory(conn, historyId, settings.memoryDesiredRetention)
-        await conn.execute(
-          'UPDATE material_reading_annotations SET created_history_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-          [historyId, annotation.id],
-        )
-        return { historyId, created: true, message: '已从标注创建记忆卡，10 分钟后进入复习' }
+              }),
+              JSON.stringify({
+                version: 1,
+                source: 'reading-annotation',
+                readingAnnotationId: annotation.id,
+                tags: ['阅读标注'],
+              }),
+            ],
+          )
+          const historyId = Number(result.insertId)
+          const settings = await loadSettings(conn)
+          await createMemoryPlanForHistory(conn, historyId, settings.memoryDesiredRetention)
+          await conn.execute(
+            'UPDATE material_reading_annotations SET created_history_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+            [historyId, annotation.id],
+          )
+          await conn.commit()
+          return { historyId, created: true, message: '已从标注创建记忆卡，10 分钟后进入复习' }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
       })
     },
   }
@@ -339,14 +352,14 @@ function mapReadingAnnotation(row) {
   }
 }
 
-async function loadReadingAnnotationSource(conn, annotationId) {
+async function loadReadingAnnotationSource(conn, annotationId, options = {}) {
   const [rows] = await conn.execute(
     `SELECT a.id, a.item_id, a.excerpt, a.note, a.created_material_item_id, a.created_history_id,
        i.group_id, i.title
      FROM material_reading_annotations a
      INNER JOIN material_items i ON i.id = a.item_id AND i.deleted_at IS NULL
      INNER JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL AND g.archived = 0
-     WHERE a.id = ?`,
+     WHERE a.id = ?${options.forUpdate ? ' FOR UPDATE' : ''}`,
     [annotationId],
   )
   const row = rows[0]

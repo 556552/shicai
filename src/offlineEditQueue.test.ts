@@ -144,5 +144,8 @@ describe('offline snapshots', () => {
   it('keeps a cold start locked when access status cannot be verified', () => {
     expect(accessGateSource).toContain("setState('locked')")
     expect(accessGateSource).not.toContain('hasOfflineAppDataSnapshot')
+    expect(accessGateSource).toContain('ACCESS_REQUEST_TIMEOUT_MS')
+    expect(accessGateSource).toContain('signal: controller.signal')
+    expect(accessGateSource).toContain('controller.abort()')
   })
 })

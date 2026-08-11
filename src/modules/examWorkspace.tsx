@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { BufferedSearchField, NativeButton, NativeEmptyState, NativeSegmentedControl, NativeSelectField } from '../ui/native'
 import '../styles/apple-exam.css'
 import {
@@ -33,6 +33,7 @@ type EvidenceFilter = ExamEvidenceLevel | 'all'
 type FormatFilter = ExamFormat | 'all'
 
 const BOOKMARK_STORAGE_KEY = 'random-token-studio-exam-bookmarks-v1'
+const EXAM_STRATEGY_IDS = new Set(EXAM_STRATEGIES.map((strategy) => strategy.id))
 const EXAM_VIEW_OPTIONS = [
   { value: 'encyclopedia', label: '百科' },
   { value: 'evidence', label: '证据图谱' },
@@ -52,7 +53,9 @@ function readBookmarks() {
   if (typeof window === 'undefined') return new Set<string>()
   try {
     const stored: unknown = JSON.parse(window.localStorage.getItem(BOOKMARK_STORAGE_KEY) ?? '[]')
-    return new Set(Array.isArray(stored) ? stored.filter((value): value is string => typeof value === 'string') : [])
+    return new Set(Array.isArray(stored)
+      ? stored.filter((value): value is string => typeof value === 'string' && EXAM_STRATEGY_IDS.has(value))
+      : [])
   } catch {
     return new Set<string>()
   }
@@ -297,6 +300,13 @@ export function ExamWorkspace() {
   const [bookmarks, setBookmarks] = useState(readBookmarks)
   const [selectedStrategyId, setSelectedStrategyId] = useState(EXAM_STRATEGIES[0]?.id ?? '')
   const articleTitleRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    const syncBookmarks = (event: StorageEvent) => {
+      if (event.key === BOOKMARK_STORAGE_KEY) setBookmarks(readBookmarks())
+    }
+    window.addEventListener('storage', syncBookmarks)
+    return () => window.removeEventListener('storage', syncBookmarks)
+  }, [])
   const normalizedQuery = query.trim().toLocaleLowerCase('zh-CN')
   const visibleStrategies = useMemo(() => EXAM_STRATEGIES.filter((item) => {
     if (categoryId !== 'all' && item.categoryId !== categoryId) return false

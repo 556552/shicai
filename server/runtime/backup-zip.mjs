@@ -16,8 +16,32 @@ function backupAssetArchivePath(asset, content) {
 }
 
 const MAX_ZIP_ENTRY_COUNT = 0xffff
+const MAX_BACKUP_ZIP_ENTRY_COUNT = Math.min(MAX_ZIP_ENTRY_COUNT, MAX_ZIP_RESTORE_ENTRIES)
 const MAX_ZIP_UINT32 = 0xffffffff
 const inflateRawAsync = promisify(inflateRaw)
+
+function checkedBackupEntryTotal(currentTotal, name, contentLength) {
+  const entryLimit = name === 'manifest.json' ? MAX_ZIP_MANIFEST_BYTES : MAX_ZIP_ENTRY_BYTES
+  if (contentLength > entryLimit) throw new Error(`备份 ZIP 单个文件过大：${name}`)
+  const nextTotal = currentTotal + contentLength
+  if (nextTotal > MAX_ZIP_RESTORE_BYTES) {
+    throw new Error('备份内容超过当前恢复容量，请提高 MAX_ZIP_RESTORE_BYTES 后重试')
+  }
+  return nextTotal
+}
+
+class BoundedBackupEntries extends Map {
+  totalUncompressed = 0
+
+  set(rawName, rawContent) {
+    const name = safeZipPath(rawName)
+    if (this.has(name)) return this
+    if (this.size >= MAX_BACKUP_ZIP_ENTRY_COUNT) throw new Error('备份 ZIP 文件数量过多，请分批导出')
+    const content = Buffer.isBuffer(rawContent) ? rawContent : Buffer.from(rawContent)
+    this.totalUncompressed = checkedBackupEntryTotal(this.totalUncompressed, name, content.length)
+    return super.set(name, content)
+  }
+}
 
 function crc32(buffer) {
   return nativeCrc32(buffer) >>> 0
@@ -31,18 +55,20 @@ function zipDateTime(date = new Date()) {
 }
 
 function createZipArchive(entries) {
-  if (entries.size > MAX_ZIP_ENTRY_COUNT) {
-    throw new Error(`备份 ZIP 文件数量超过 ${MAX_ZIP_ENTRY_COUNT}，请分批导出`)
+  if (entries.size > MAX_BACKUP_ZIP_ENTRY_COUNT) {
+    throw new Error(`备份 ZIP 文件数量超过 ${MAX_BACKUP_ZIP_ENTRY_COUNT}，请分批导出`)
   }
   const fileParts = []
   const centralParts = []
   let offset = 0
+  let totalUncompressed = 0
   const { time, day } = zipDateTime()
 
   for (const [rawName, rawContent] of entries) {
     const name = safeZipPath(rawName)
     const content = Buffer.isBuffer(rawContent) ? rawContent : Buffer.from(rawContent)
     const nameBuffer = Buffer.from(name)
+    totalUncompressed = checkedBackupEntryTotal(totalUncompressed, name, content.length)
     if (content.length > MAX_ZIP_UINT32 || offset > MAX_ZIP_UINT32) {
       throw new Error('备份 ZIP 超过普通 ZIP 格式上限，请分批导出')
     }
@@ -98,7 +124,9 @@ function createZipArchive(entries) {
   end.writeUInt32LE(centralDirectory.length, 12)
   end.writeUInt32LE(offset, 16)
   end.writeUInt16LE(0, 20)
-  return Buffer.concat([...fileParts, centralDirectory, end])
+  const archive = Buffer.concat([...fileParts, centralDirectory, end])
+  if (archive.length > MAX_ZIP_RESTORE_BYTES) throw new Error('备份 ZIP 文件超过当前恢复容量，请分批导出')
+  return archive
 }
 
 async function createZipFileWriter(filePath) {
@@ -106,6 +134,7 @@ async function createZipFileWriter(filePath) {
   const entries = []
   const names = new Set()
   let offset = 0
+  let totalUncompressed = 0
   let closed = false
 
   const write = async (buffer) => {
@@ -121,9 +150,10 @@ async function createZipFileWriter(filePath) {
     async add(rawName, rawContent) {
       const name = safeZipPath(rawName)
       if (names.has(name)) return
-      if (entries.length >= MAX_ZIP_ENTRY_COUNT) throw new Error(`备份 ZIP 文件数量超过 ${MAX_ZIP_ENTRY_COUNT}，请分批导出`)
+      if (entries.length >= MAX_BACKUP_ZIP_ENTRY_COUNT) throw new Error(`备份 ZIP 文件数量超过 ${MAX_BACKUP_ZIP_ENTRY_COUNT}，请分批导出`)
       const content = Buffer.isBuffer(rawContent) ? rawContent : Buffer.from(rawContent)
       const nameBuffer = Buffer.from(name)
+      totalUncompressed = checkedBackupEntryTotal(totalUncompressed, name, content.length)
       if (content.length > MAX_ZIP_UINT32 || offset > MAX_ZIP_UINT32) {
         throw new Error('备份 ZIP 超过普通 ZIP 格式上限，请分批导出')
       }
@@ -174,10 +204,11 @@ async function createZipFileWriter(filePath) {
       end.writeUInt32LE(centralLength, 12)
       end.writeUInt32LE(centralOffset, 16)
       await write(end)
+      if (offset > MAX_ZIP_RESTORE_BYTES) throw new Error('备份 ZIP 文件超过当前恢复容量，请分批导出')
       await handle.sync()
       await handle.close()
       closed = true
-      return { entryCount: entries.length, sizeBytes: offset }
+      return { entryCount: entries.length, sizeBytes: offset, totalUncompressedBytes: totalUncompressed }
     },
     async abort() {
       if (!closed) await handle.close().catch(() => undefined)
@@ -430,12 +461,12 @@ function parseZipArchive(buffer) {
 async function createBackupZip(conn, options = {}) {
   if (typeof options.createBackupData !== 'function') throw new Error('备份数据创建器未配置')
   const includeMedia = options.includeMedia !== false
-  const assetFiles = new Map()
+  const assetFiles = new BoundedBackupEntries()
   const backup = await options.createBackupData(conn, {
     assetMode: includeMedia ? 'path' : 'omit',
     zipFiles: assetFiles,
   })
-  const entries = new Map()
+  const entries = new BoundedBackupEntries()
   entries.set('manifest.json', Buffer.from(JSON.stringify(backup, null, 2)))
   for (const entry of assetFiles) entries.set(entry[0], entry[1])
   return {
@@ -529,10 +560,17 @@ async function restoreBackupZip(conn, buffer, options = {}) {
     if (!content) throw new Error('备份 ZIP 缺少图片文件：' + assetPath)
     return content
   }
+  const readSourceArtifactJson = async (artifact) => {
+    const artifactPath = safeZipPath(artifact.artifactPath)
+    const content = await archive.readFileAsync(artifactPath, { maxBytes: MAX_ZIP_ENTRY_BYTES })
+    if (!content) throw new Error('备份 ZIP 缺少原始来源快照：' + artifactPath)
+    return content.toString('utf8')
+  }
   const defaultGroupId = await options.restoreBackupData(conn, backup, {
     afterRestore: options.afterRestore,
     readAssetBuffer,
     readAssetBase64: async (asset) => (await readAssetBuffer(asset)).toString('base64'),
+    readSourceArtifactJson,
   })
   return { defaultGroupId, backup }
 }
@@ -552,10 +590,17 @@ async function restoreBackupZipFile(conn, filePath, options = {}) {
       if (!content) throw new Error('备份 ZIP 缺少图片文件：' + assetPath)
       return content
     }
+    const readSourceArtifactJson = async (artifact) => {
+      const artifactPath = safeZipPath(artifact.artifactPath)
+      const content = await archive.readFile(artifactPath, { maxBytes: MAX_ZIP_ENTRY_BYTES })
+      if (!content) throw new Error('备份 ZIP 缺少原始来源快照：' + artifactPath)
+      return content.toString('utf8')
+    }
     const defaultGroupId = await options.restoreBackupData(conn, backup, {
       afterRestore: options.afterRestore,
       readAssetBuffer,
       readAssetBase64: async (asset) => (await readAssetBuffer(asset)).toString('base64'),
+      readSourceArtifactJson,
     })
     return { defaultGroupId, backup }
   } finally {

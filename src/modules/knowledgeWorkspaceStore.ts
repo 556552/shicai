@@ -21,6 +21,12 @@ const STORAGE_KEY = 'random-token-studio:ai-knowledge:v1'
 const listeners = new Set<() => void>()
 const DEFAULT_TOPIC_ID = KNOWLEDGE_FOUNDATION_PATH[0] ?? KNOWLEDGE_TOPICS[0]?.id ?? ''
 
+function validStoredDate(value: unknown) {
+  if (typeof value !== 'string') return null
+  const date = new Date(value)
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null
+}
+
 function emptySnapshot(): KnowledgeWorkspaceSnapshot {
   return { bookmarks: Object.freeze([]), lastOpenedAt: null, selectedTopicId: DEFAULT_TOPIC_ID, statuses: Object.freeze({}) }
 }
@@ -44,7 +50,7 @@ function normalizeState(value: unknown): KnowledgeWorkspaceSnapshot {
     : DEFAULT_TOPIC_ID
   return Object.freeze({
     bookmarks: Object.freeze(bookmarks),
-    lastOpenedAt: typeof candidate.lastOpenedAt === 'string' ? candidate.lastOpenedAt : null,
+    lastOpenedAt: validStoredDate(candidate.lastOpenedAt),
     selectedTopicId,
     statuses: Object.freeze(statuses),
   })
@@ -74,8 +80,24 @@ function writeSnapshot(next: KnowledgeWorkspaceSnapshot) {
 }
 
 function subscribe(listener: () => void) {
+  if (!listeners.size && typeof window !== 'undefined') window.addEventListener('storage', handleStorageChange)
   listeners.add(listener)
-  return () => listeners.delete(listener)
+  return () => {
+    listeners.delete(listener)
+    if (!listeners.size && typeof window !== 'undefined') window.removeEventListener('storage', handleStorageChange)
+  }
+}
+
+function handleStorageChange(event: StorageEvent) {
+  if (event.key !== STORAGE_KEY) return
+  try {
+    const next = normalizeState(JSON.parse(event.newValue ?? 'null'))
+    if (JSON.stringify(next) === JSON.stringify(snapshot)) return
+    snapshot = next
+    listeners.forEach((listener) => listener())
+  } catch {
+    // 其他标签页写入损坏内容时保持当前有效快照。
+  }
 }
 
 export function useKnowledgeWorkspaceState() {

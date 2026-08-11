@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ServerInvalidation } from '../serverEvents'
+import refreshSource from './useAppResourceRefresh.ts?raw'
 import {
   isAppResourceRefreshCurrent,
   mergeAppResourceRefreshEvent,
@@ -71,5 +72,11 @@ describe('application resource refresh coordination', () => {
 
     expect(pending.get('quote-usage')?.patches).toHaveLength(2)
     expect(pending.get('quote-usage')?.version).toBe(3)
+  })
+
+  it('retains a failed full refresh and schedules a bounded retry', () => {
+    expect(refreshSource).toContain('fullPending = true\n              break')
+    expect(refreshSource).toContain('Math.max(1000, debounceMs)')
+    expect(refreshSource).toContain('window.clearTimeout(retryTimer)')
   })
 })

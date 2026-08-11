@@ -7,22 +7,44 @@ const ACCESS_REJECTED_EVENT = 'random-token-studio:access-rejected'
 const runtimeEnvironment = import.meta.env as unknown as Record<string, unknown>
 const configuredApiBase = runtimeEnvironment.VITE_API_BASE
 const API_BASE = typeof configuredApiBase === 'string' ? configuredApiBase.replace(/\/$/, '') : ''
+const configuredAccessTimeoutMs = Number(runtimeEnvironment.VITE_ACCESS_REQUEST_TIMEOUT_MS)
+const ACCESS_REQUEST_TIMEOUT_MS = Number.isFinite(configuredAccessTimeoutMs)
+  ? Math.max(3000, Math.min(60000, configuredAccessTimeoutMs))
+  : 12000
 
 type GateState = 'checking' | 'locked' | 'unlocked'
 
-async function accessRequest<T>(command: 'access_status' | 'verify_access', payload: Record<string, unknown>) {
-  const response = await fetch(`${API_BASE}/api/${command}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify(payload),
-  })
-  const body: unknown = await response.json().catch(() => null)
-  const errorValue = body && typeof body === 'object' && 'error' in body
-    ? (body as { error?: unknown }).error
-    : undefined
-  if (!response.ok) throw new Error(typeof errorValue === 'string' ? errorValue : '访问验证失败')
-  return body as T
+async function accessRequest<T>(command: 'access_status' | 'verify_access', payload: Record<string, unknown>, externalSignal?: AbortSignal) {
+  const controller = new AbortController()
+  let timedOut = false
+  const timeoutId = window.setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, ACCESS_REQUEST_TIMEOUT_MS)
+  const abortFromExternal = () => controller.abort(externalSignal?.reason)
+  if (externalSignal?.aborted) abortFromExternal()
+  else externalSignal?.addEventListener('abort', abortFromExternal, { once: true })
+  try {
+    const response = await fetch(`${API_BASE}/api/${command}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    })
+    const body: unknown = await response.json().catch(() => null)
+    const errorValue = body && typeof body === 'object' && 'error' in body
+      ? (body as { error?: unknown }).error
+      : undefined
+    if (!response.ok) throw new Error(typeof errorValue === 'string' ? errorValue : '访问验证失败')
+    return body as T
+  } catch (error) {
+    if (timedOut) throw new Error('访问验证超时，请检查网络后重试', { cause: error })
+    throw error
+  } finally {
+    window.clearTimeout(timeoutId)
+    externalSignal?.removeEventListener('abort', abortFromExternal)
+  }
 }
 
 function GateCard({ busy, error, onSubmit }: {
@@ -79,7 +101,8 @@ export default function AccessGate({ desktop }: { desktop: boolean }) {
   useEffect(() => {
     if (desktop) return
     let cancelled = false
-    accessRequest<{ required: boolean; authenticated: boolean }>('access_status', {})
+    const controller = new AbortController()
+    accessRequest<{ required: boolean; authenticated: boolean }>('access_status', {}, controller.signal)
       .then((status) => {
         if (!cancelled) setState(!status.required || status.authenticated ? 'unlocked' : 'locked')
       })
@@ -92,7 +115,10 @@ export default function AccessGate({ desktop }: { desktop: boolean }) {
       .finally(() => {
         if (!cancelled) setBusy(false)
       })
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+      controller.abort()
+    }
   }, [desktop])
 
   useEffect(() => {

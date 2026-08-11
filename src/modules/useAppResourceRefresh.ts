@@ -79,6 +79,7 @@ export function useAppResourceRefresh({
     let fullPending = false
     let running = false
     let refreshTimer = 0
+    let retryTimer = 0
 
     const flush = async () => {
       if (running || disposed) return
@@ -88,7 +89,13 @@ export function useAppResourceRefresh({
           if (fullPending) {
             fullPending = false
             pending.clear()
-            await fullRefreshRef.current()
+            try {
+              await fullRefreshRef.current()
+            } catch {
+              // 中文注释：完整刷新失败时保留待办并退避重试，不能等到五分钟轮询才恢复一致性。
+              fullPending = true
+              break
+            }
             continue
           }
           const resources = [...pending.values()]
@@ -106,6 +113,12 @@ export function useAppResourceRefresh({
         }
       } finally {
         running = false
+        if (!disposed && (fullPending || pending.size) && !retryTimer) {
+          retryTimer = window.setTimeout(() => {
+            retryTimer = 0
+            void flush()
+          }, Math.max(1000, debounceMs))
+        }
       }
     }
 
@@ -137,6 +150,7 @@ export function useAppResourceRefresh({
       disposed = true
       unsubscribe()
       window.clearTimeout(refreshTimer)
+      window.clearTimeout(retryTimer)
       window.clearInterval(fallbackTimer)
     }
   }, [debounceMs, enabled, fallbackMs])

@@ -1119,6 +1119,7 @@ function validateUpdateComplexItem(payload) {
     sourceArtifact: validateSourceArtifact(source.sourceArtifact, '素材原始来源'),
     customFields: source.customFields === undefined ? undefined : objectOrEmpty(source.customFields, '自定义字段'),
     autoDeduplicate: booleanValue(source.autoDeduplicate, '自动去重', true),
+    ...validateOfflineMutationMetadata(source),
   }
 }
 

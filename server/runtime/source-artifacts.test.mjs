@@ -9,6 +9,7 @@ import { SqliteConnection } from '../db/sqlite.mjs'
 import { SCHEMA_MIGRATIONS } from './schema.mjs'
 import {
   insertMaterialSourceArtifact,
+  loadMaterialSourceArtifactBackup,
   loadMaterialSourceArtifactsForBackup,
   loadLatestMaterialSourceArtifact,
   losslessBackupMaterialValue,
@@ -76,6 +77,21 @@ test('source artifacts migrate and round-trip through SQLite', async () => {
     )
     await restoreMaterialSourceArtifactBackup(connection, Number(copy.insertId), backupArtifacts.get(itemId), exact)
     assert.equal(sourceArtifactCanonicalText(await loadLatestMaterialSourceArtifact(connection, Number(copy.insertId))), exact)
+    const archiveEntries = new Map()
+    const externalized = await loadMaterialSourceArtifactBackup(connection, {
+      addArtifact: async (artifactPath, content) => archiveEntries.set(artifactPath, content),
+    })
+    const sourceReferences = externalized.artifactsByItemId.get(itemId)
+    assert.equal(sourceReferences[0].parts, undefined)
+    assert.match(sourceReferences[0].artifactPath, /^source-artifacts\//)
+    const [externalCopy] = await connection.execute(
+      "INSERT INTO material_items (group_id, item_type, value) VALUES (?, 'text', ?)",
+      [Number(group.insertId), exact],
+    )
+    await restoreMaterialSourceArtifactBackup(connection, Number(externalCopy.insertId), sourceReferences, exact, {
+      readArtifactJson: async (reference) => archiveEntries.get(reference.artifactPath).toString('utf8'),
+    })
+    assert.equal(sourceArtifactCanonicalText(await loadLatestMaterialSourceArtifact(connection, Number(externalCopy.insertId))), exact)
     const [columns] = await connection.query('PRAGMA table_info(import_items)')
     assert.equal(columns.some((column) => column.name === 'source_artifact_json'), true)
   } finally {
@@ -86,7 +102,7 @@ test('source artifacts migrate and round-trip through SQLite', async () => {
 test('existing materials receive an immutable source baseline on upgrade', async () => {
   const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   try {
-    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS.slice(0, -1))
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS.filter((migration) => migration.version < 59))
     const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['升级测试'])
     const exact = '\uFEFF  旧正文\r\n\t末尾  '
     const [item] = await connection.execute(
@@ -127,12 +143,30 @@ test('ordinary add and batch replacement append exact source revisions', async (
       }))
     }
     const repository = createMaterialsRepository({
+      MAX_IMAGES_PER_MATERIAL: 2000,
+      MAX_IMAGE_UPLOADS_PER_REQUEST: 200,
       actorLabel: () => 'test',
       appData: async () => ({}),
+      assetStoredPaths: () => [],
+      clearMediaRuntimeCaches: () => undefined,
+      decodeImageUpload: (image) => image,
       extractTags: () => [],
+      itemGroupId: async (conn, id) => {
+        const [rows] = await conn.execute('SELECT group_id FROM material_items WHERE id = ? AND deleted_at IS NULL', [id])
+        if (!rows[0]) throw new Error('素材不存在')
+        return Number(rows[0].group_id)
+      },
       loadMaterialSnapshots: snapshots,
+      materialItemType: (text, imageCount) => imageCount ? (text ? 'mixed' : 'image') : 'text',
+      materialTitleFromNames: (title, text) => title ?? text.slice(0, 100),
       normalizeTags: (tags) => tags,
+      normalizedWeight: (value) => Number(value) || 1,
+      parseJsonObject: (value) => {
+        try { return JSON.parse(value ?? '{}') } catch { return {} }
+      },
       parseLines: (value) => `${value}`.split(/\r?\n/).filter(Boolean),
+      removeMaterialFiles: async () => undefined,
+      removeUnreferencedMaterialFiles: async () => undefined,
       sha256: (value) => createHash('sha256').update(value).digest('hex'),
       sourceDeviceLabel: () => 'test',
       syncItemTags: async () => undefined,
@@ -152,6 +186,46 @@ test('ordinary add and batch replacement append exact source revisions', async (
     const latest = await loadLatestMaterialSourceArtifact(connection, itemId)
     assert.equal(sourceArtifactCanonicalText(latest), 'next')
     assert.equal(latest.revision, 2)
+
+    const complexResult = await repository.update_complex_item({
+      id: itemId,
+      title: '并发安全更新',
+      text: 'complex next',
+      enabled: true,
+      weight: 1,
+      keepAssetIds: [],
+      newImages: [],
+      autoDeduplicate: false,
+      expectedRevision: 2,
+      requestId: 'complex-request-0001',
+    }, {})
+    assert.equal(complexResult.revision, 3)
+    const retriedComplexResult = await repository.update_complex_item({
+      id: itemId,
+      title: '并发安全更新',
+      text: 'complex next',
+      enabled: true,
+      weight: 1,
+      keepAssetIds: [],
+      newImages: [],
+      autoDeduplicate: false,
+      expectedRevision: 2,
+      requestId: 'complex-request-0001',
+    }, {})
+    assert.equal(retriedComplexResult.revision, 3)
+    await assert.rejects(repository.update_complex_item({
+      id: itemId,
+      title: '过期更新',
+      text: 'stale value',
+      enabled: true,
+      weight: 1,
+      keepAssetIds: [],
+      newImages: [],
+      autoDeduplicate: false,
+      expectedRevision: 2,
+      requestId: 'complex-request-0002',
+    }, {}), (error) => error?.code === 'REVISION_CONFLICT')
+    assert.equal(sourceArtifactCanonicalText(await loadLatestMaterialSourceArtifact(connection, itemId)), 'complex next')
   } finally {
     await connection.end()
   }
