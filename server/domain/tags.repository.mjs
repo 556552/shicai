@@ -6,6 +6,28 @@ const TAG_COLOR_PATTERN = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
 const TAG_CENTER_MAX_LIMIT = 500
 const AUTO_TAG_SOURCE_TYPES = new Set(['all', 'material', 'quote'])
 const AUTO_TAG_MATCH_MODES = new Set(['contains', 'starts_with', 'ends_with', 'equals', 'tagless'])
+const TAG_UPDATE_BATCH_SIZE = 200
+
+async function updateTaggedItemsBatch(conn, assignments) {
+  for (const targetType of ['material', 'quote']) {
+    const table = targetType === 'quote' ? 'quote_items' : 'material_items'
+    const targetAssignments = assignments.filter((item) => item.targetType === targetType)
+    for (let offset = 0; offset < targetAssignments.length; offset += TAG_UPDATE_BATCH_SIZE) {
+      const batch = targetAssignments.slice(offset, offset + TAG_UPDATE_BATCH_SIZE)
+      const caseSql = batch.map(() => 'WHEN ? THEN ?').join(' ')
+      const caseParams = batch.flatMap((item) => [item.itemId, JSON.stringify(item.tags)])
+      const ids = batch.map((item) => item.itemId)
+      // 中文注释：CASE 批量更新同时适用 MySQL/SQLite，并保留每条素材的独立标签结果与 revision 语义。
+      await conn.execute(
+        `UPDATE ${table}
+         SET tags_json = CASE id ${caseSql} ELSE tags_json END,
+             revision = revision + 1
+         WHERE id IN (${ids.map(() => '?').join(', ')})`,
+        [...caseParams, ...ids],
+      )
+    }
+  }
+}
 
 export function createTagsRepository(ctx) {
   const {
@@ -335,20 +357,14 @@ export function createTagsRepository(ctx) {
   }
 
   async function rewriteAffectedItems(conn, affectedItems, transformTags) {
-    let changedItemCount = 0
-    const assignments = []
-    for (const item of affectedItems) {
-      const nextTags = transformTags(item.tags)
-      const table = item.targetType === 'quote' ? 'quote_items' : 'material_items'
-      await conn.execute(`UPDATE ${table} SET tags_json = ?, revision = revision + 1 WHERE id = ?`, [
-        JSON.stringify(nextTags),
-        item.itemId,
-      ])
-      assignments.push({ targetType: item.targetType, itemId: item.itemId, tags: nextTags })
-      changedItemCount += 1
-    }
+    const assignments = affectedItems.map((item) => ({
+      targetType: item.targetType,
+      itemId: item.itemId,
+      tags: transformTags(item.tags),
+    }))
+    await updateTaggedItemsBatch(conn, assignments)
     await syncItemTagsBatch(conn, assignments)
-    return changedItemCount
+    return assignments.length
   }
 }
 
@@ -387,27 +403,23 @@ async function loadTagCenter(conn, payload = {}) {
     FROM (${summarySql}) tag_summary
     WHERE ${sourceHaving}
   `
-  const [[countRow]] = await conn.query(
-    `SELECT
-       COUNT(*) AS total,
-       COALESCE(SUM(material_count), 0) AS material_count,
-       COALESCE(SUM(quote_count), 0) AS quote_count
-     FROM (${filteredSql}) tag_count`,
-    params,
-  )
   const [rows] = await conn.query(
-    `SELECT *
+    `SELECT *,
+       COUNT(*) OVER () AS total_count,
+       COALESCE(SUM(material_count) OVER (), 0) AS summary_material_count,
+       COALESCE(SUM(quote_count) OVER (), 0) AS summary_quote_count
      FROM (${filteredSql}) tag_rows
      ORDER BY material_count + quote_count DESC, name ASC
      LIMIT ${query.limit}`,
     params,
   )
+  const summaryRow = rows[0]
   return {
     tags: rows.map(tagCenterRow),
-    total: Number(countRow?.total ?? 0),
+    total: Number(summaryRow?.total_count ?? 0),
     summary: {
-      materialCount: Number(countRow?.material_count ?? 0),
-      quoteCount: Number(countRow?.quote_count ?? 0),
+      materialCount: Number(summaryRow?.summary_material_count ?? 0),
+      quoteCount: Number(summaryRow?.summary_quote_count ?? 0),
     },
   }
 }
@@ -459,17 +471,13 @@ async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags
       if (!tagsToAdd.length) continue
       const nextTags = normalizeTags([...currentTags, ...tagsToAdd])
       if (sameTags(currentTags, nextTags)) continue
-      const table = target.targetType === 'quote' ? 'quote_items' : 'material_items'
-      await conn.execute(
-        `UPDATE ${table} SET tags_json = ?, revision = revision + 1 WHERE id = ?`,
-        [JSON.stringify(nextTags), row.id],
-      )
       assignments.push({ targetType: target.targetType, itemId: Number(row.id), tags: nextTags })
       changedItemCount += 1
       addedTagCount += nextTags.length - currentTags.length
     }
   }
 
+  await updateTaggedItemsBatch(conn, assignments)
   await syncItemTagsBatch(conn, assignments)
 
   return { changedItemCount, addedTagCount, ruleCount: rules.length }

@@ -66,6 +66,7 @@ describe('schema migration order', () => {
       { version: 58, name: 'lossless_material_source_artifacts', fingerprint: 'schema-v58-20260810-r1' },
       { version: 59, name: 'backfill_material_source_artifacts', fingerprint: 'schema-v59-20260810-r1' },
       { version: 60, name: 'workflow_launcher_instances', fingerprint: 'schema-v60-20260810-r1' },
+      { version: 61, name: 'hot_path_performance_indexes', fingerprint: 'schema-v61-20260811-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -128,6 +129,7 @@ describe('schema migration order', () => {
       '9d491b70f21b56a117fdc1faccb6fb8b3e5759c483fa8da9173ee5cd9487ab4b',
       '380ca0b045652a977ceea9270b0cee41417ceb1f7acd2d2745a77169e9eda4a3',
       '73e6d6059df5e7b40678532ab4de1ef5da1a1cac45c2101975be7c2ac73145d2',
+      '2e094dd268fb1bedeac27a7f071476d7a7530e686d85a850fd9f595bf9820427',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

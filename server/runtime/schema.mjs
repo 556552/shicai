@@ -2421,6 +2421,21 @@ async function addCursorPaginationIndexes(conn) {
   for (const sql of indexes) await optionalDdl(sql)
 }
 
+// 中文注释：覆盖记忆待复习排序与媒体回收引用检查，两种数据库方言共用同一迁移。
+async function addHotPathPerformanceIndexes(conn) {
+  const addIndex = async (sql) => {
+    await conn.query(sql).catch((error) => {
+      const message = `${error?.message ?? ''}`
+      if (error?.code === 'ER_DUP_KEYNAME' || error?.code === 'ER_NO_SUCH_TABLE' || /no such table/i.test(message)) return
+      throw error
+    })
+  }
+  await addIndex('ALTER TABLE memory_reviews ADD KEY idx_memory_reviews_active_plan_due (status, plan_id, due_at, id)')
+  await addIndex('ALTER TABLE memory_plans ADD KEY idx_memory_plans_enabled_lapse (enabled, lapse_count, id)')
+  await addIndex('ALTER TABLE material_assets ADD KEY idx_material_assets_file_path (file_path(191))')
+  await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_file_path (file_path(191))')
+}
+
 // 中文注释：自定义字段保持产品级动态 Schema，同时把搜索与可检索值投影到通用类型化索引，
 // 避免每次搜索、筛选、排序和分组都重复扫描并解析 material_items 的大字段。
 async function createMaterialCustomFieldIndexSchema(conn) {
@@ -3036,6 +3051,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v60-20260810-r1',
     implementationHash: '73e6d6059df5e7b40678532ab4de1ef5da1a1cac45c2101975be7c2ac73145d2',
     up: createWorkflowLauncherSchema,
+  },
+  {
+    version: 61,
+    name: 'hot_path_performance_indexes',
+    fingerprint: 'schema-v61-20260811-r1',
+    implementationHash: '2e094dd268fb1bedeac27a7f071476d7a7530e686d85a850fd9f595bf9820427',
+    up: addHotPathPerformanceIndexes,
   },
 ].map((migration) => Object.freeze({
   ...migration,

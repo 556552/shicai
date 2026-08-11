@@ -110,6 +110,31 @@ export function createMaterialsRepository(ctx) {
     return name
   }
 
+  const loadCopyRelations = async (conn, itemIds, selectSql, orderSql) => {
+    const rows = []
+    // 中文注释：兼容 SQLite 默认绑定参数上限，大素材库复制时也不会退化成逐条查询。
+    for (let offset = 0; offset < itemIds.length; offset += 400) {
+      const ids = itemIds.slice(offset, offset + 400)
+      const [batch] = await conn.query(
+        `${selectSql} WHERE item_id IN (${ids.map(() => '?').join(', ')}) ${orderSql}`,
+        ids,
+      )
+      rows.push(...batch)
+    }
+    return rows
+  }
+
+  const groupCopyRelations = (rows) => {
+    const grouped = new Map()
+    for (const row of rows) {
+      const itemId = Number(row.item_id)
+      const current = grouped.get(itemId) ?? []
+      current.push(row)
+      grouped.set(itemId, current)
+    }
+    return grouped
+  }
+
   const materialCategoryExists = async (conn, categoryId) => {
     const id = Number(categoryId)
     if (!Number.isFinite(id) || id <= 0) return false
@@ -772,6 +797,25 @@ export function createMaterialsRepository(ctx) {
              ORDER BY id ASC`,
             [id],
           )
+          const sourceItemIds = items.map((item) => Number(item.id))
+          const assets = await loadCopyRelations(
+            conn,
+            sourceItemIds,
+            `SELECT item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                    source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
+             FROM material_assets`,
+            'ORDER BY item_id ASC, sort_order ASC, id ASC',
+          )
+          const sourceArtifacts = await loadCopyRelations(
+            conn,
+            sourceItemIds,
+            `SELECT item_id, revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
+                    byte_length, captured_at, artifact_json, created_at
+             FROM material_source_artifacts`,
+            'ORDER BY item_id ASC, revision ASC, id ASC',
+          )
+          const assetsByItemId = groupCopyRelations(assets)
+          const artifactsByItemId = groupCopyRelations(sourceArtifacts)
           const copiedIds = []
           for (const item of items) {
             const [itemResult] = await conn.execute(
@@ -798,21 +842,14 @@ export function createMaterialsRepository(ctx) {
             )
             const newItemId = Number(itemResult.insertId)
             copiedIds.push(newItemId)
-            const [assets] = await conn.execute(
-              `SELECT asset_type, file_name, file_path, mime_type, file_size, content_hash,
-                      source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
-               FROM material_assets
-               WHERE item_id = ?
-               ORDER BY sort_order ASC, id ASC`,
-              [item.id],
-            )
-            if (assets.length) {
+            const itemAssets = assetsByItemId.get(Number(item.id)) ?? []
+            if (itemAssets.length) {
               await conn.query(
                 `INSERT INTO material_assets
                   (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
                    source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
                  VALUES ?`,
-                [assets.map((asset) => [
+                [itemAssets.map((asset) => [
                   newItemId,
                   asset.asset_type,
                   asset.file_name,
@@ -828,15 +865,7 @@ export function createMaterialsRepository(ctx) {
                 ])],
               )
             }
-            const [sourceArtifacts] = await conn.execute(
-              `SELECT revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
-                      byte_length, captured_at, artifact_json, created_at
-               FROM material_source_artifacts
-               WHERE item_id = ?
-               ORDER BY revision ASC, id ASC`,
-              [item.id],
-            )
-            for (const artifact of sourceArtifacts) {
+            for (const artifact of artifactsByItemId.get(Number(item.id)) ?? []) {
               await conn.execute(
                 `INSERT INTO material_source_artifacts
                   (item_id, revision, schema_version, source_kind, primary_mime_type, manifest_sha256,

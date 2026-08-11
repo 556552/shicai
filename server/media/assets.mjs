@@ -26,6 +26,7 @@ export const backgroundUploadDir = path.join(MEDIA_DATA_DIR, 'uploads', 'backgro
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 export const MAX_THUMBNAIL_BYTES = 1024 * 1024
 const MAX_BASE64_OVERHEAD_CHARS = 256
+const MEDIA_REFERENCE_BATCH_SIZE = 400
 export const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
@@ -348,18 +349,24 @@ export async function removeMaterialFiles(filePaths) {
 
 export async function removeUnreferencedMaterialFiles(conn, filePaths) {
   const uniquePaths = [...new Set(filePaths.filter(Boolean))]
-  const removable = []
-  for (const filePath of uniquePaths) {
-    const [rows] = await conn.execute(
-      `SELECT
-         (SELECT COUNT(*) FROM material_assets WHERE file_path = ? OR thumbnail_path = ?) +
-         (SELECT COUNT(*) FROM generation_history_assets WHERE file_path = ? OR thumbnail_path = ?) +
-         (SELECT COUNT(*) FROM background_assets WHERE file_path = ? OR thumbnail_path = ?) AS reference_count`,
-      [filePath, filePath, filePath, filePath, filePath, filePath],
-    )
-    if (Number(rows[0]?.reference_count ?? 0) === 0) removable.push(filePath)
+  const referenced = new Set()
+  for (let offset = 0; offset < uniquePaths.length; offset += MEDIA_REFERENCE_BATCH_SIZE) {
+    const paths = uniquePaths.slice(offset, offset + MEDIA_REFERENCE_BATCH_SIZE)
+    const placeholders = paths.map(() => '?').join(', ')
+    // 中文注释：以存储表为维度批量检查引用，避免回收 N 个文件时产生 N 次往返。
+    for (const table of ['material_assets', 'generation_history_assets', 'background_assets']) {
+      const [rows] = await conn.execute(
+        `SELECT file_path, thumbnail_path FROM ${table}
+         WHERE file_path IN (${placeholders}) OR thumbnail_path IN (${placeholders})`,
+        [...paths, ...paths],
+      )
+      for (const row of rows) {
+        if (row.file_path) referenced.add(row.file_path)
+        if (row.thumbnail_path) referenced.add(row.thumbnail_path)
+      }
+    }
   }
-  await removeMaterialFiles(removable)
+  await removeMaterialFiles(uniquePaths.filter((filePath) => !referenced.has(filePath)))
 }
 
 function sendMissingMedia(res, sendJson, message) {

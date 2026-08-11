@@ -307,6 +307,16 @@ function memoryStreaks(dayRows) {
 
 function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
   return `
+    WITH ranked_memory_reviews AS (
+      SELECT
+        active_review.*,
+        ROW_NUMBER() OVER (
+          PARTITION BY active_review.plan_id
+          ORDER BY COALESCE(active_review.postponed_until, active_review.due_at) ASC, active_review.id ASC
+        ) AS active_rank
+      FROM memory_reviews active_review
+      WHERE active_review.status IN ('pending', 'postponed')
+    )
     SELECT
       r.id,
       r.plan_id,
@@ -363,14 +373,14 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
       COALESCE(NULLIF(c.answer, ''), h.result) AS result_preview,
       CHAR_LENGTH(COALESCE(NULLIF(c.answer, ''), h.result)) AS result_length,
       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS history_created_at
-    FROM memory_reviews r
+    FROM ranked_memory_reviews r
     INNER JOIN memory_plans p ON p.id = r.plan_id
     INNER JOIN generation_history h ON h.id = r.history_id
     LEFT JOIN memory_cards c ON c.id = p.card_id
     LEFT JOIN material_items mi ON mi.id = c.source_item_id AND mi.deleted_at IS NULL
     LEFT JOIN material_groups g ON g.id = h.group_id
     LEFT JOIN memory_review_logs l ON l.review_id = r.id AND l.undone = 0
-    WHERE p.enabled = 1 AND h.deleted_at IS NULL ${whereSql}
+    WHERE r.active_rank = 1 AND p.enabled = 1 AND h.deleted_at IS NULL ${whereSql}
     ${orderSql}
     ${limitSql}
   `
@@ -840,14 +850,8 @@ async function loadMemoryDataUncached(conn, settings) {
 
   const [dueRows] = await conn.query(
     memoryReviewSelectSql(
-      `AND r.status IN ('pending', 'postponed')
-       AND COALESCE(r.postponed_until, r.due_at) <= NOW()
-       ${pause.sql}
-       AND r.id = (
-         SELECT r2.id FROM memory_reviews r2
-         WHERE r2.plan_id = r.plan_id AND r2.status IN ('pending', 'postponed')
-         ORDER BY COALESCE(r2.postponed_until, r2.due_at) ASC, r2.id ASC LIMIT 1
-       )`,
+      `AND COALESCE(r.postponed_until, r.due_at) <= NOW()
+       ${pause.sql}`,
       'ORDER BY p.lapse_count DESC, COALESCE(r.postponed_until, r.due_at) ASC',
       `LIMIT ${limit}`,
     ),
@@ -855,14 +859,8 @@ async function loadMemoryDataUncached(conn, settings) {
   )
   const [upcomingRows] = await conn.query(
     memoryReviewSelectSql(
-      `AND r.status IN ('pending', 'postponed')
-       AND COALESCE(r.postponed_until, r.due_at) > NOW()
-       ${pause.sql}
-       AND r.id = (
-         SELECT r2.id FROM memory_reviews r2
-         WHERE r2.plan_id = r.plan_id AND r2.status IN ('pending', 'postponed')
-         ORDER BY COALESCE(r2.postponed_until, r2.due_at) ASC, r2.id ASC LIMIT 1
-       )`,
+      `AND COALESCE(r.postponed_until, r.due_at) > NOW()
+       ${pause.sql}`,
       'ORDER BY COALESCE(r.postponed_until, r.due_at) ASC, r.stage ASC',
       'LIMIT 20',
     ),

@@ -324,7 +324,16 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
       setters.setRandomStatsLoading(false)
     }
   }
-  return { applyRandomStats, loadRandomStats }
+  const loadAppResource = async (name: AppDataResourceName, groupIds: number[] | null = null) => {
+    try {
+      await refreshResources([{ groupIds, name, version: 0 }], () => true)
+      return true
+    } catch (error) {
+      setters.setNotice(errorMessage(error))
+      return false
+    }
+  }
+  return { applyRandomStats, loadAppResource, loadRandomStats }
 }
 
 export function randomStatsCsv(rows: RandomStatsRow[]) {

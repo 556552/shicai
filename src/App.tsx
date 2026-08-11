@@ -90,6 +90,7 @@ import {
 import { uiAction } from './ui/asyncAction'
 import { useDialogA11y } from './modules/dialogA11y'
 import { stageImportDraftAssets } from './modules/importAssetStaging'
+import { runBoundedTasks } from './modules/runBoundedTasks'
 import { LIBRARY_NOT_READY_NOTICE, LIBRARY_READY } from './modules/readinessCopy'
 import { useLibraryBootstrap } from './modules/useLibraryBootstrap'
 import { SystemSettingsLoadingDialog } from './modules/systemSettingsLoadingDialog'
@@ -394,6 +395,7 @@ import { exportCustomFieldCsv, type CustomFieldImportEntry } from './customField
 type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
 const MATERIAL_LIST_VIEWPORT_BREAKPOINTS = [781] as const
 const IMPORT_ASSET_STAGE_CONCURRENCY = Math.min(6, Math.max(1, Math.trunc(Number(import.meta.env.VITE_IMPORT_ASSET_STAGE_CONCURRENCY) || 3)))
+const IMPORT_PREVIEW_UPDATE_CONCURRENCY = Math.min(8, Math.max(1, Math.trunc(Number(import.meta.env.VITE_IMPORT_PREVIEW_UPDATE_CONCURRENCY) || 4)))
 const DocumentImportDialog = lazy(() =>
   import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
 )
@@ -1655,7 +1657,7 @@ function App() {
     historySortMode,
     selectedGroupId,
   ])
-  const { applyRandomStats, loadRandomStats } = useAppDataResourceSync({
+  const { applyRandomStats, loadAppResource, loadRandomStats } = useAppDataResourceSync({
     browserMode, enabled: accessUnlocked && Boolean(data?.status.ok), historyQueryPayload, materialQueryPayload, selectedGroupId,
     loaders: { loadAppResources: appBackend.loadAppResources, loadFullAppData: () => loadDataForGroup(selectedGroupId), loadRandomStats: () => generationBackend.loadRandomStats(selectedGroupId), loadSmartViews: () => smartViewBackend.listSmartViews() },
     refs: { bulkInputGroup: bulkInputGroupRef, bulkInputReloadGroup: bulkInputReloadGroupRef, bulkInputSnapshot: bulkInputSnapshotRef, dataLoadRequest: dataLoadRequestRef,
@@ -4325,9 +4327,9 @@ function App() {
       if (preview.target === 'materials') {
         if (selectedGroupId === null) throw new Error('请先选择素材库')
         const itemById = new Map(currentItems.map((item) => [item.id, item]))
-        for (const row of updates) {
+        const changed = (await runBoundedTasks(updates, IMPORT_PREVIEW_UPDATE_CONCURRENCY, async (row) => {
           const item = row.existingId ? itemById.get(row.existingId) : null
-          if (!item) continue
+          if (!item) return null
           const nextValue =
             preview.strategy === 'merge' ? mergeTaggedText(item.value, row.value) : row.value
           const nextEnabled = row.enabled ?? item.enabled
@@ -4336,12 +4338,11 @@ function App() {
             nextValue.trim() === item.value.trim() &&
             nextEnabled === item.enabled &&
             nextWeight === item.weight
-          ) {
-            continue
-          }
-          result = await materialBackend.updateItem(item.id, nextValue, nextEnabled, nextWeight)
-          updatedCount += 1
-        }
+          ) return null
+          return materialBackend.updateItem(item.id, nextValue, nextEnabled, nextWeight)
+        })).filter((value) => value !== null)
+        updatedCount += changed.length
+        if (changed.length) result = changed[changed.length - 1]
         if (values.length) {
           result = await materialBackend.addItems(selectedGroupId, values.join('\n'), preview.strategy !== 'keep')
         }
@@ -4356,9 +4357,9 @@ function App() {
       } else {
         if (selectedQuoteGroupId === null) throw new Error('请先选择语录库')
         const quoteById = new Map(quoteItemsForGroup.map((quote) => [quote.id, quote]))
-        for (const row of updates) {
+        const changed = (await runBoundedTasks(updates, IMPORT_PREVIEW_UPDATE_CONCURRENCY, async (row) => {
           const quote = row.existingId ? quoteById.get(row.existingId) : null
-          if (!quote) continue
+          if (!quote) return null
           const nextValue =
             preview.strategy === 'merge' ? mergeTaggedText(quote.value, row.value) : row.value
           const nextEnabled = row.enabled ?? quote.enabled
@@ -4367,12 +4368,11 @@ function App() {
             nextValue.trim() === quote.value.trim() &&
             nextEnabled === quote.enabled &&
             nextWeight === quote.weight
-          ) {
-            continue
-          }
-          result = await quoteBackend.updateQuote(quote.id, nextValue, nextEnabled, nextWeight, quote.pinned, selectedGroupId)
-          updatedCount += 1
-        }
+          ) return null
+          return quoteBackend.updateQuote(quote.id, nextValue, nextEnabled, nextWeight, quote.pinned, selectedGroupId)
+        })).filter((value) => value !== null)
+        updatedCount += changed.length
+        if (changed.length) result = changed[changed.length - 1]
         if (values.length) {
           result = await quoteBackend.addQuotes(selectedQuoteGroupId, values.join('\n'), preview.strategy !== 'keep', selectedGroupId)
         }
@@ -6594,7 +6594,7 @@ function App() {
     bulkInputReloadGroupRef.current = groupId
     const loaded = groupId !== selectedGroupId
       ? await selectGroup(groupId)
-      : await loadDataForGroup(groupId)
+      : await loadAppResource('materials', [groupId])
     if (!loaded) {
       if (bulkInputReloadGroupRef.current === groupId) bulkInputReloadGroupRef.current = null
       return false

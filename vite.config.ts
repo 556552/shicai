@@ -146,7 +146,8 @@ export default defineConfig({
             { name: 'icon-vendor', test: /node_modules\/lucide-react\// },
             // 中文注释：Markdown 与语法高亮仅在结果渲染时加载，独立缓存可避免编辑器升级扩大通用业务 chunk。
             { name: 'markdown-vendor', test: /node_modules\/(?:react-markdown|remark-[^/]+|rehype-[^/]+|unified|micromark)\// },
-            { name: 'syntax-engine', test: /node_modules\/(?:shiki|@shikijs\/[^/]+|@volar\/[^/]+|vscode-textmate|vscode-oniguruma)\// },
+            // 中文注释：语言与主题保留 CodeBlock 中的按需边界，不再被手工分组合并成 2MB 全量包。
+            { name: 'syntax-engine', test: /node_modules\/(?:shiki\/(?:dist\/)?(?:core|engine)|@shikijs\/(?:core|engine-javascript|primitive|types|vscode-textmate)|@volar\/[^/]+|vscode-textmate|vscode-oniguruma)\// },
             // 中文注释：这些模块均属于解锁后首屏依赖闭包，合并可减少 HTTP/2 调度与模块解析开销；
             // 大型功能模块仍保持独立懒加载，不把 PDF、Markdown、设置中心等代码带回首屏。
             {
