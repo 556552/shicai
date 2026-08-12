@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BEHAVIOR_MECHANISM_DISCIPLINES,
+  BEHAVIOR_MECHANISM_COVERAGE,
   BEHAVIOR_MECHANISM_DISTINCTIONS,
   BEHAVIOR_MECHANISM_LIBRARY_VERSION,
   BEHAVIOR_MECHANISM_REGISTRY,
@@ -89,6 +90,55 @@ describe('behavior mechanism core library', () => {
     expect(disciplineLabels).toEqual(expect.arrayContaining(['认知心理学', '社会心理学', '临床心理学', '健康心理学', '教育心理学', '行为经济学', '组织行为学', '控制论与系统科学', '传播与说服研究', '人工智能训练']))
     const distinctionIds = BEHAVIOR_MECHANISM_DISTINCTIONS.map((item) => item.id)
     expect(distinctionIds).toEqual(expect.arrayContaining(['suggestion-vs-deception', 'feedback-vs-evaluation', 'reinforcement-vs-reward', 'negative-reinforcement-vs-punishment', 'suggestion-vs-prophecy', 'correlation-vs-causation', 'positive-feedback-vs-praise']))
+  })
+
+  it('uses auditable frameworks to cover all TDF domains and BCTTv1 techniques', () => {
+    expect(BEHAVIOR_MECHANISM_COVERAGE).toMatchObject({ bctGroups: 16, bctTechniques: 93, tdfDomains: 14 })
+    expect(BEHAVIOR_MECHANISM_COVERAGE.frameworkIds.every((id) => behaviorMechanismById(id))).toBe(true)
+    expect(BEHAVIOR_MECHANISMS.length).toBeGreaterThanOrEqual(78)
+  })
+
+  it('provides traceable research sources for every core mechanism', () => {
+    expect(BEHAVIOR_MECHANISMS.every((entry) => entry.references.length > 0)).toBe(true)
+    expect(BEHAVIOR_MECHANISMS.flatMap((entry) => entry.references).every((reference) => reference.label && reference.url?.startsWith('https://'))).toBe(true)
+  })
+
+  it('covers learning, decision, social, developmental and human-system mechanisms', () => {
+    expect([
+      'retrieval-practice',
+      'prospect-theory',
+      'psychological-reactance',
+      'responsive-caregiving',
+      'co-regulation',
+      'joint-attention',
+      'statistical-learning',
+      'automation-bias',
+      'trust-calibration',
+    ].every((id) => behaviorMechanismById(id))).toBe(true)
+    expect(searchBehaviorMechanisms({ query: '婴儿 发球接球' }).map((entry) => entry.id)).toContain('responsive-caregiving')
+    expect(searchBehaviorMechanisms({ query: '执行错误 遗漏错误' }).map((entry) => entry.id)).toContain('automation-bias')
+  })
+
+  it('preserves the complete external-information-to-identity change loop', () => {
+    const loop = behaviorMechanismById('cognitive-behavior-change-loop')!
+    expect(loop.classificationAxes[0].options.map((item) => item.label)).toEqual([
+      '外部信息', '注意与解释', '预期与信念', '情绪与动机', '采取行动', '获得结果', '接收反馈', '归因与认知修正', '习惯、能力与身份沉淀',
+    ])
+    expect(loop.factors.map((item) => item.label)).toContain('发展水平')
+  })
+
+  it('represents infant learning through responsive interaction instead of adult-style reasoning', () => {
+    const caregiving = behaviorMechanismById('responsive-caregiving')!
+    expect(caregiving.whyItWorks.map((item) => item.label)).toEqual(['回应的偶联性', '语言映射', '共同调节'])
+    expect(caregiving.relatedMechanismIds).toEqual(expect.arrayContaining(['co-regulation', 'joint-attention', 'statistical-learning', 'attachment-expectations']))
+    expect(caregiving.misconceptionIds).toContain('infant-learning-vs-instruction')
+  })
+
+  it('keeps BCT identifiers and labels complete inside all 16 taxonomy groups', () => {
+    const taxonomy = behaviorMechanismById('behavior-change-technique-taxonomy')!
+    const techniques = taxonomy.classificationAxes.flatMap((axis) => axis.options)
+    expect(new Set(techniques.map((item) => item.id)).size).toBe(93)
+    expect(techniques.map((item) => item.label)).toEqual(expect.arrayContaining(['目标设定（行为）', '自我监测行为', '暴露', '习惯形成', '可信来源', '自我对话', '替代性后果']))
   })
 
   it('searches definitions, aliases, examples, classifications and linked distinctions', () => {

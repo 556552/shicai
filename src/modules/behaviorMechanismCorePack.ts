@@ -1,3 +1,9 @@
+import {
+  EXPANDED_BEHAVIOR_MECHANISM_DISCIPLINES,
+  EXPANDED_BEHAVIOR_MECHANISM_DISTINCTIONS,
+  EXPANDED_BEHAVIOR_MECHANISMS,
+} from './behaviorMechanismCatalogExpansion'
+import { behaviorMechanismReferencesFor } from './behaviorMechanismReferences'
 import type {
   BehaviorMechanism,
   BehaviorMechanismContentPoint,
@@ -16,7 +22,7 @@ function mechanism(input: Pick<BehaviorMechanism,
 > & Partial<Omit<BehaviorMechanism,
   'actionTemplate' | 'definition' | 'disciplines' | 'domain' | 'ethicalBoundary' | 'evidence' | 'goals' | 'id' | 'label' | 'mechanism' | 'risk' | 'stages' | 'summary'
 >>): BehaviorMechanism {
-  return {
+  const entry = {
     aliases: [],
     cautions: [],
     classificationAxes: [],
@@ -27,12 +33,12 @@ function mechanism(input: Pick<BehaviorMechanism,
     legacyIds: [],
     limitations: [],
     misconceptionIds: [],
-    references: [],
     relatedMechanismIds: [],
     tags: [],
     whyItWorks: [],
     ...input,
   }
+  return { ...entry, references: input.references ?? behaviorMechanismReferencesFor(input.id) }
 }
 
 /** 中文注释：核心包保存稳定知识 ID；内容升级通过版本号完成，不覆盖历史训练所引用的机制。 */
@@ -40,10 +46,10 @@ export const CORE_BEHAVIOR_MECHANISM_PACKAGE: BehaviorMechanismLibraryPackage = 
   id: 'core.behavior-mechanisms.zh-cn',
   namespace: 'core',
   name: '认知与行为影响机制核心库',
-  description: '面向学习、工作与生活场景的透明、可验证、可退出机制知识库。',
+  description: '以 COM-B、TDF 与 BCTTv1 为可审计骨架，覆盖学习、决策、社会影响、发展与人机系统的透明机制库。',
   locale: 'zh-CN',
-  version: '2.0.0',
-  updatedAt: '2026-08-11',
+  version: '3.0.0',
+  updatedAt: '2026-08-12',
   disciplines: Object.freeze([
     { id: 'social-psychology', label: '社会心理学', group: 'psychology', description: '研究他人、群体和社会情境如何影响个体。' },
     { id: 'cognitive-psychology', label: '认知心理学', group: 'psychology', description: '研究注意、记忆、判断、解释和决策。' },
@@ -59,6 +65,7 @@ export const CORE_BEHAVIOR_MECHANISM_PACKAGE: BehaviorMechanismLibraryPackage = 
     { id: 'human-computer-interaction', label: '人机交互', group: 'application', description: '研究系统如何向用户呈现信息、状态和可操作反馈。' },
     { id: 'systems-control', label: '控制论与系统科学', group: 'systems', description: '研究系统如何通过正负反馈回路改变或保持状态。' },
     { id: 'ai-training', label: '人工智能训练', group: 'systems', description: '研究模型如何通过目标、误差和反馈信号调整参数与策略。' },
+    ...EXPANDED_BEHAVIOR_MECHANISM_DISCIPLINES,
   ] satisfies readonly BehaviorMechanismDiscipline[]),
   mechanisms: Object.freeze([
     mechanism({
@@ -640,6 +647,7 @@ export const CORE_BEHAVIOR_MECHANISM_PACKAGE: BehaviorMechanismLibraryPackage = 
       actionTemplate: '定义今天能完成的最小版本，并写明连续成功几次后只提高哪一个标准。',
       tags: ['小步', '渐进', '最小行动'],
     }),
+    ...EXPANDED_BEHAVIOR_MECHANISMS,
   ]),
   distinctions: Object.freeze([
     { id: 'suggestion-vs-deception', left: '心理暗示', right: '欺骗', summary: '暗示可以基于真实、善意和公开信息；欺骗故意制造错误认识。', criterion: '信息是否真实、目的是否披露、参与者是否能够自主判断和退出。', example: '“这项练习可能帮助放松”是保留不确定性的暗示；虚构医学权威和疗效属于欺骗。', mechanismIds: ['psychological-suggestion', 'authority-persuasion'], keywords: ['暗示不等于欺骗', '隐性暗示', '真实'] },
@@ -652,5 +660,6 @@ export const CORE_BEHAVIOR_MECHANISM_PACKAGE: BehaviorMechanismLibraryPackage = 
     { id: 'negative-suggestion-vs-prediction', left: '消极暗示', right: '科学预测', summary: '消极暗示可能增加担忧；科学预测需要数据、方法、不确定性和可检验条件。', criterion: '是否有可核验依据并明确误差和不确定性。', example: '“今天一定不顺”不是可检验的科学预测。', mechanismIds: ['psychological-suggestion', 'confirmation-bias'], keywords: ['消极暗示', '预测', '今天不顺'] },
     { id: 'norm-vs-majority', left: '社会规范', right: '真实多数', summary: '被反复表达的规范不必然代表多数人实际行为。', criterion: '区分描述性数据、指令性要求和传播声量。', example: '“大家都支持”必须有真实、相关且可核验的数据。', mechanismIds: ['social-norms'], keywords: ['社会规范', '真实多数', '伪造社会证明'] },
     { id: 'authority-vs-correctness', left: '权威', right: '正确', summary: '专业身份可以提供判断线索，但不能替代论据和独立核验。', criterion: '来源是否具备相关专业性，结论是否有可复核证据。', example: '跨领域名人意见不自动成为专业结论。', mechanismIds: ['authority-persuasion', 'psychological-suggestion'], keywords: ['权威不等于正确', '盲从', '专业性'] },
+    ...EXPANDED_BEHAVIOR_MECHANISM_DISTINCTIONS,
   ]),
 })

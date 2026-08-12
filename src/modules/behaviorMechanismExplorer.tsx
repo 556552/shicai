@@ -14,6 +14,7 @@ import { useMemo, useState } from 'react'
 import {
   BEHAVIOR_DISCIPLINE_GROUP_LABELS,
   BEHAVIOR_MECHANISM_DISCIPLINES,
+  BEHAVIOR_MECHANISM_COVERAGE,
   BEHAVIOR_MECHANISM_DISTINCTIONS,
   BEHAVIOR_MECHANISM_DOMAIN_LABELS,
   BEHAVIOR_MECHANISM_EVIDENCE_LABELS,
@@ -91,6 +92,7 @@ function MechanismDetail({ entry, onOpenRelated, onUseDraft }: {
       {entry.examples.length ? <section><strong>案例</strong><div className="behavior-mechanism-example-list">{entry.examples.map((example) => <article data-tone={example.tone ?? 'neutral'} key={example.id}><strong>{example.title}</strong><p>{example.description}</p></article>)}</div></section> : null}
 
       <section className="behavior-mechanism-evidence-note"><Network size={17} /><span><strong>证据说明</strong><p>{entry.evidenceNote}</p></span></section>
+      {entry.references.length ? <section><strong>来源与延伸阅读</strong><div className="behavior-mechanism-reference-list">{entry.references.map((reference) => reference.url ? <a href={reference.url} key={reference.id} rel="noreferrer" target="_blank"><strong>{reference.label}</strong>{reference.publisher ? <small>{reference.publisher}</small> : null}{reference.note ? <p>{reference.note}</p> : null}</a> : <article key={reference.id}><strong>{reference.label}</strong>{reference.publisher ? <small>{reference.publisher}</small> : null}{reference.note ? <p>{reference.note}</p> : null}</article>)}</div></section> : null}
       <section className="behavior-mechanism-safety"><ShieldCheck size={17} /><span><strong>使用边界</strong><p>{entry.ethicalBoundary}</p>{entry.cautions.map((caution) => <small key={caution}>{caution}</small>)}{entry.limitations.map((limitation) => <small key={limitation}>{limitation}</small>)}</span></section>
 
       {distinctions.length ? <section><strong>最容易混淆</strong><div className="behavior-mechanism-distinction-list compact">{distinctions.map((distinction) => <article key={distinction.id}><span><strong>{distinction.left}</strong><i>≠</i><strong>{distinction.right}</strong></span><p>{distinction.summary}</p><small>判断标准：{distinction.criterion}</small></article>)}</div></section> : null}
@@ -158,8 +160,8 @@ export function BehaviorMechanismExplorer({ onUseDraft }: BehaviorMechanismExplo
     <div className="behavior-mechanism-view">
       <section className="behavior-mechanism-intro">
         <span><BrainCircuit size={22} /><span><small>通用机制库 · v{BEHAVIOR_MECHANISM_LIBRARY_VERSION}</small><strong>理解机制、分清概念，再验证真实效果</strong></span></span>
-        <p>核心库提供透明、自主、可退出的认知与行为知识，不提供隐蔽操控，也不把研究结论当成对个人必然有效。</p>
-        <div className="behavior-mechanism-library-stats"><span><strong>{BEHAVIOR_MECHANISMS.length}</strong><small>机制</small></span><span><strong>{BEHAVIOR_MECHANISM_DISCIPLINES.length}</strong><small>学科与领域</small></span><span><strong>{BEHAVIOR_MECHANISM_DISTINCTIONS.length}</strong><small>易混概念</small></span></div>
+        <p>以 COM-B、TDF 和 BCTTv1 为可审计骨架，补充认知、学习、社会影响、发展与人机系统知识；不提供隐蔽操控，也不把研究结论当成对个人必然有效。</p>
+        <div className="behavior-mechanism-library-stats"><span><strong>{BEHAVIOR_MECHANISMS.length}</strong><small>核心机制</small></span><span><strong>{BEHAVIOR_MECHANISM_DISCIPLINES.length}</strong><small>学科与领域</small></span><span><strong>{BEHAVIOR_MECHANISM_DISTINCTIONS.length}</strong><small>易混概念</small></span><span><strong>{BEHAVIOR_MECHANISM_COVERAGE.tdfDomains}</strong><small>TDF 领域</small></span><span><strong>{BEHAVIOR_MECHANISM_COVERAGE.bctTechniques}</strong><small>BCT 技术</small></span></div>
       </section>
 
       <NativeSegmentedControl className="behavior-mechanism-navigation" label="机制库区域" onChange={setView} options={[{ label: '机制', value: 'browse' }, { label: '学科', value: 'disciplines' }, { label: '辨析', value: 'distinctions' }]} value={view} />

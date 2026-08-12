@@ -108,6 +108,13 @@ export function validateBehaviorMechanismPackage(
       mechanismIds.add(legacyId)
     })
     if (!entry.ethicalBoundary.trim() || !entry.cautions.length) errors.push(`机制缺少安全边界：${entry.id}`)
+    if (pack.namespace === 'core' && !entry.references.length) errors.push(`核心机制缺少研究来源：${entry.id}`)
+    const referenceIds = new Set<string>()
+    entry.references.forEach((reference) => {
+      if (!reference.id.trim() || !reference.label.trim()) errors.push(`机制来源缺少 ID 或名称：${entry.id}`)
+      if (referenceIds.has(reference.id)) errors.push(`机制来源重复：${entry.id} → ${reference.id}`)
+      referenceIds.add(reference.id)
+    })
     entry.disciplines.forEach((disciplineId) => {
       if (!availableDisciplines.has(disciplineId)) errors.push(`机制引用未知学科：${entry.id} → ${disciplineId}`)
     })
@@ -192,6 +199,17 @@ export const BEHAVIOR_MECHANISM_DISCIPLINES = BEHAVIOR_MECHANISM_REGISTRY.discip
 export const BEHAVIOR_MECHANISM_DISTINCTIONS = BEHAVIOR_MECHANISM_REGISTRY.distinctions
 export const BEHAVIOR_MECHANISM_LIBRARY_VERSION = CORE_BEHAVIOR_MECHANISM_PACKAGE.version
 
+const bctTaxonomy = BEHAVIOR_MECHANISM_REGISTRY.mechanismById.get('behavior-change-technique-taxonomy')
+const theoreticalDomains = BEHAVIOR_MECHANISM_REGISTRY.mechanismById.get('theoretical-domains-framework')
+
+/** 中文注释：把“完整”转成可测试的框架覆盖数字，目录升级后可直接发现漏项。 */
+export const BEHAVIOR_MECHANISM_COVERAGE = Object.freeze({
+  bctGroups: bctTaxonomy?.classificationAxes.length ?? 0,
+  bctTechniques: bctTaxonomy?.classificationAxes.reduce((sum, axis) => sum + axis.options.length, 0) ?? 0,
+  frameworkIds: Object.freeze(['capability-opportunity-motivation', 'theoretical-domains-framework', 'behavior-change-technique-taxonomy']),
+  tdfDomains: theoreticalDomains?.classificationAxes.reduce((sum, axis) => sum + axis.options.length, 0) ?? 0,
+})
+
 export function behaviorMechanismById(id: string, registry: BehaviorMechanismRegistry = BEHAVIOR_MECHANISM_REGISTRY) {
   return registry.mechanismById.get(id)
 }
@@ -225,6 +243,7 @@ function mechanismSearchText(entry: BehaviorMechanism, registry: BehaviorMechani
     ...entry.factors.flatMap((item) => [item.label, item.detail, item.example ?? '']),
     ...entry.classificationAxes.flatMap((axis) => [axis.label, ...axis.options.flatMap((option) => [option.label, option.detail, option.example ?? ''])]),
     ...entry.examples.flatMap((example) => [example.title, example.description]),
+    ...entry.references.flatMap((reference) => [reference.label, reference.publisher ?? '', reference.note ?? '']),
     ...entry.limitations,
     ...entry.cautions,
     entry.ethicalBoundary,

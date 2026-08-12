@@ -4,7 +4,7 @@
 }
 .behavior-mechanism-library-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
   padding-top: 4px;
 }
@@ -100,6 +100,31 @@
 .behavior-mechanism-example-list > article[data-tone='caution'] {
   border-color: var(--semantic-status-warning-border);
   background: var(--semantic-status-warning-bg);
+}
+.behavior-mechanism-reference-list {
+  display: grid;
+  gap: 8px;
+}
+.behavior-mechanism-reference-list > a,
+.behavior-mechanism-reference-list > article {
+  display: grid;
+  gap: 3px;
+  padding: 10px 11px;
+  border: 1px solid var(--semantic-border);
+  border-radius: var(--apple-radius-control);
+  background: var(--semantic-surface);
+  color: inherit;
+  text-decoration: none;
+}
+.behavior-mechanism-reference-list > a:hover {
+  border-color: var(--semantic-action-primary);
+}
+.behavior-mechanism-reference-list small,
+.behavior-mechanism-reference-list p {
+  margin: 0;
+  color: var(--semantic-text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
 }
 .behavior-mechanism-axis-list {
   display: grid;
@@ -325,6 +350,9 @@
   grid-template-columns: 1fr;
 }
 @media (max-width: 900px) {
+  .behavior-mechanism-library-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .behavior-mechanism-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
