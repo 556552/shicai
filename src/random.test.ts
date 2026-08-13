@@ -9,7 +9,7 @@ import {
   weightedSampleWithoutRepeat,
 } from './random'
 import browserMaterialHelpers from '../server/runtime/material-helpers.mjs?raw'
-import browserCoreSource from '../server/runtime/core.mjs?raw'
+import randomStatsSource from '../server/runtime/random-stats.mjs?raw'
 
 describe('random core', () => {
   it('aggregates duplicate unique keys by weight', () => {
@@ -209,14 +209,14 @@ describe('browser random candidate SQL', () => {
   })
 
   it('loads random fairness statistics in bounded database batches', () => {
-    expect(browserCoreSource).toContain('offset < trackedIdList.length; offset += RANDOM_STATS_BATCH_SIZE')
-    expect(browserCoreSource).toContain('trackedIdList.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)')
-    expect(browserCoreSource).toContain('trackedIdBatch.map(() =>')
+    expect(randomStatsSource).toContain('offset < trackedIdList.length; offset += RANDOM_STATS_BATCH_SIZE')
+    expect(randomStatsSource).toContain('trackedIdList.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)')
+    expect(randomStatsSource).toContain('trackedIdBatch.map(() =>')
   })
 
   it('batches large random-stat updates and keeps mixed seed inputs deterministic', () => {
-    expect(browserCoreSource).toContain('offset += RANDOM_STATS_BATCH_SIZE')
-    expect(browserCoreSource).toContain('missedIds.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)')
-    expect(browserCoreSource).not.toContain('for (const itemId of candidateIds.filter')
+    expect(randomStatsSource).toContain('offset += RANDOM_STATS_BATCH_SIZE')
+    expect(randomStatsSource).toContain('missedIds.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)')
+    expect(randomStatsSource).not.toContain('for (const itemId of candidateIds.filter')
   })
 })

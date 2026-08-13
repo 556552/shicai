@@ -17,9 +17,7 @@ import {
 } from 'lucide-react'
 import {
   type ClipboardEvent,
-  type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
-  lazy,
   type MouseEvent as ReactMouseEvent,
   Suspense,
   useCallback,
@@ -278,6 +276,16 @@ import { useLatestSaveQueue } from './modules/latestSaveQueue'
 import { useExperiencePreferences } from './modules/useExperiencePreferences'
 import { IMPORT_REPORT_OVERSCAN, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
 import { IMPORT_CHANGE_RESOURCES, OPS_CHANGE_RESOURCES, useServerChangeRefresh, useServerEventsEnabled } from './modules/useServerChangeRefresh'
+import {
+  AppleWidgetPreviewDialog, CommandPaletteDialog, ConfirmDialog, CustomFieldManagerDialog,
+  DocumentImportDialog, ExamWorkspace, FeedbackCenter, GeneratorInspector, GeneratorWorkspaceOverview,
+  HistoryPanel, ImagePreviewViewer, ImportPreviewDialog, ImportReportDialog, ImportTasksSheet,
+  LoadMoreButton, MaterialDetailDialog, MaterialLibraryWorkspace, MediaResultGrid, MemoryCardManagerDialog,
+  MemoryStudyDialog, MemoryTimelineDialog, MemoryWorkspace, MobileWorkspaceNavigation, QuoteManagerDialog,
+  ResultFullscreenDialog, SmartSeparatorPreviewDialog, SyncConflictCenter, SystemSettingsDialog,
+  TextResultPreview,
+} from './modules/appLazyComponents'
+import { loadFullscreenPresentation, loadGenerationSourceActions, loadSystemSettingsDialog } from './modules/appLazyLoaders'
 import { randomStatsCsv, useAppDataResourceSync } from './modules/useAppDataResourceSync'
 import {
   mobileViewForWorkspace,
@@ -398,93 +406,6 @@ type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileF
 const MATERIAL_LIST_VIEWPORT_BREAKPOINTS = [781] as const
 const IMPORT_ASSET_STAGE_CONCURRENCY = Math.min(6, Math.max(1, Math.trunc(Number(import.meta.env.VITE_IMPORT_ASSET_STAGE_CONCURRENCY) || 3)))
 const IMPORT_PREVIEW_UPDATE_CONCURRENCY = Math.min(8, Math.max(1, Math.trunc(Number(import.meta.env.VITE_IMPORT_PREVIEW_UPDATE_CONCURRENCY) || 4)))
-const DocumentImportDialog = lazy(() =>
-  import('./DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
-)
-const loadResultView = () => import('./resultView')
-const LazyImagePreviewViewer = lazy(() =>
-  import('./modules/resultViewImageViewer').then((module) => ({ default: module.ImagePreviewViewer })),
-)
-const LazyLoadMoreButton = lazy(async () => ({ default: (await loadResultView()).LoadMoreButton }))
-const LazyMediaResultGrid = lazy(async () => ({ default: (await loadResultView()).MediaResultGrid }))
-const LazyTextResultPreview = lazy(async () => ({ default: (await loadResultView()).TextResultPreview }))
-const FeedbackCenter = lazy(async () => ({
-  default: (await import('./modules/feedbackCenter')).FeedbackCenter,
-}))
-
-function ImagePreviewViewer(props: ComponentProps<(typeof import('./modules/resultViewImageViewer'))['ImagePreviewViewer']>) {
-  return <Suspense fallback={null}><LazyImagePreviewViewer {...props} /></Suspense>
-}
-
-function LoadMoreButton(props: ComponentProps<(typeof import('./resultView'))['LoadMoreButton']>) {
-  return <Suspense fallback={null}><LazyLoadMoreButton {...props} /></Suspense>
-}
-
-function MediaResultGrid(props: ComponentProps<(typeof import('./resultView'))['MediaResultGrid']>) {
-  return <Suspense fallback={null}><LazyMediaResultGrid {...props} /></Suspense>
-}
-
-function TextResultPreview(props: ComponentProps<(typeof import('./resultView'))['TextResultPreview']>) {
-  return <Suspense fallback={null}><LazyTextResultPreview {...props} /></Suspense>
-}
-
-const loadSharedDialogs = () => import('./modules/dialogs')
-const MobileWorkspaceNavigation = lazy(async () => ({ default: (await import('./modules/MobileWorkspaceNavigation')).MobileWorkspaceNavigation }))
-const ConfirmDialog = lazy(async () => ({ default: (await loadSharedDialogs()).ConfirmDialog }))
-const ImportPreviewDialog = lazy(async () => ({ default: (await loadSharedDialogs()).ImportPreviewDialog }))
-const SmartSeparatorPreviewDialog = lazy(async () => ({ default: (await loadSharedDialogs()).SmartSeparatorPreviewDialog }))
-const AppleWidgetPreviewDialog = lazy(async () => ({ default: (await import('./modules/appleWidgetPreviewDialog')).AppleWidgetPreviewDialog }))
-const CommandPaletteDialog = lazy(async () => ({ default: (await import('./modules/commandPaletteDialog')).CommandPaletteDialog }))
-const ImportReportDialog = lazy(async () => ({ default: (await import('./modules/importReportDialog')).ImportReportDialog }))
-const MaterialDetailDialog = lazy(async () => ({ default: (await import('./modules/materialDetailDialog')).MaterialDetailDialog }))
-const CustomFieldManagerDialog = lazy(async () => ({ default: (await import('./modules/customFieldsDialog')).CustomFieldManagerDialog }))
-const QuoteManagerDialog = lazy(async () => ({ default: (await import('./modules/quoteManagerDialog')).QuoteManagerDialog }))
-// 中文注释：导入任务 Sheet 与其它对话框一致按需加载，避免把弹层代码焊进首屏入口。
-const ImportTasksSheet = lazy(async () => ({ default: (await import('./modules/importTasksSheet')).ImportTasksSheet }))
-const loadMemoryDialogs = () => import('./modules/memoryDialogs')
-const MemoryCardManagerDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryCardManagerDialog }))
-const MemoryStudyDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryStudyDialog }))
-const MemoryTimelineDialog = lazy(async () => ({ default: (await loadMemoryDialogs()).MemoryTimelineDialog }))
-
-const SyncConflictCenter = lazy(async () => ({
-  default: (await import('./modules/syncConflictCenter')).SyncConflictCenter,
-}))
-
-const loadFullscreenPresentation = () => import('./modules/resultFullscreenDialog')
-const ResultFullscreenDialog = lazy(async () => ({ default: (await loadFullscreenPresentation()).ResultFullscreenDialog }))
-
-const HistoryPanel = lazy(async () => {
-  const module = await preloadWorkspaceModule('history') as typeof import('./modules/historyPanel')
-  return { default: module.HistoryPanel }
-})
-
-const loadGeneratorWorkspace = () => preloadWorkspaceModule('generator') as Promise<typeof import('./modules/generatorInspector')>
-const loadGenerationSourceActions = () => import('./modules/generationSourceActions')
-const GeneratorInspector = lazy(async () => {
-  const module = await loadGeneratorWorkspace()
-  return { default: module.GeneratorInspector }
-})
-const GeneratorWorkspaceOverview = lazy(async () => {
-  const module = await loadGeneratorWorkspace()
-  return { default: module.GeneratorWorkspaceOverview }
-})
-
-const MaterialLibraryWorkspace = lazy(async () => {
-  const module = await preloadWorkspaceModule('materials') as typeof import('./modules/materialLibraryWorkspace')
-  return { default: module.MaterialLibraryWorkspace }
-})
-
-const MemoryWorkspace = lazy(async () => {
-  const module = await preloadWorkspaceModule('memory') as typeof import('./modules/memoryWorkspace')
-  return { default: module.MemoryWorkspace }
-})
-const ExamWorkspace = lazy(async () => ({ default: ((await preloadWorkspaceModule('exam')) as typeof import('./modules/examWorkspace')).ExamWorkspace }))
-const loadSystemSettingsDialog = () => import('./modules/systemSettingsDialog')
-const SystemSettingsDialog = lazy(async () => {
-  const module = await loadSystemSettingsDialog()
-  return { default: module.SystemSettingsDialog }
-})
-
 function randomQuotaSeedValue(rule: RandomQuotaRule) {
   return rule.scope === 'custom' ? JSON.stringify(rule.value) : String(rule.value)
 }

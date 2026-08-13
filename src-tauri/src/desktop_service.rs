@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::{
     collections::VecDeque,
     fs,
@@ -17,9 +17,8 @@ use tauri_plugin_shell::{
     ShellExt,
 };
 
-use crate::desktop_service_support::{env_duration, env_number, random_access_password};
+use crate::desktop_service_support::{env_duration, env_number, parse_ready_message, random_access_password};
 
-const READY_PREFIX: &str = "SHICAI_DESKTOP_READY ";
 const DEFAULT_STARTUP_TIMEOUT_MS: u64 = 20_000;
 const DEFAULT_MAX_RESTARTS: usize = 4;
 const DEFAULT_RESTART_WINDOW_MS: u64 = 60_000;
@@ -87,13 +86,6 @@ struct DesktopServiceConfig {
     startup_timeout: Duration,
     max_restarts: usize,
     restart_window: Duration,
-}
-
-#[derive(Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-struct ReadyMessage {
-    port: u16,
-    protocol_version: u32,
 }
 
 pub(crate) fn start(app: &mut App) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -422,10 +414,6 @@ fn handle_stdout(app: &AppHandle, shared: &Arc<DesktopServiceShared>, output: &s
     }
 }
 
-fn parse_ready_message(line: &str) -> Option<Result<ReadyMessage, serde_json::Error>> {
-    line.strip_prefix(READY_PREFIX).map(serde_json::from_str)
-}
-
 fn arm_startup_timeout(
     app: &AppHandle,
     shared: &Arc<DesktopServiceShared>,
@@ -468,30 +456,5 @@ fn update_status(
     };
     if let Some(status) = public_status {
         let _ = app.emit("shicai://service-status", status);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{parse_ready_message, ReadyMessage};
-
-    #[test]
-    fn parses_desktop_ready_message() {
-        let message =
-            parse_ready_message(r#"SHICAI_DESKTOP_READY {"port":4174,"protocolVersion":1}"#)
-                .expect("ready prefix")
-                .expect("ready payload");
-        assert_eq!(
-            message,
-            ReadyMessage {
-                port: 4174,
-                protocol_version: 1,
-            }
-        );
-    }
-
-    #[test]
-    fn ignores_regular_sidecar_output() {
-        assert!(parse_ready_message("desktop service started").is_none());
     }
 }

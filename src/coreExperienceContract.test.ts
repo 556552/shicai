@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import appSource from './App.tsx?raw'
+import appLazyComponentsSource from './modules/appLazyComponents.tsx?raw'
 import commandPaletteDialogSource from './modules/commandPaletteDialog.tsx?raw'
 import generatorEmptyGuideSource from './modules/generatorEmptyGuide.tsx?raw'
 import generatorInspectorSource from './modules/generatorInspector.tsx?raw'
@@ -85,8 +86,9 @@ describe('core experience contract', () => {
   })
 
   it('keeps low-frequency management views outside the startup component', () => {
-    expect(appSource).toContain("import('./modules/commandPaletteDialog')")
-    expect(appSource).toContain("import('./modules/quoteManagerDialog')")
+    expect(appSource).toContain("from './modules/appLazyComponents'")
+    expect(appLazyComponentsSource).toContain("import('./commandPaletteDialog')")
+    expect(appLazyComponentsSource).toContain("import('./quoteManagerDialog')")
     // 中文注释：语录聚光灯随顶栏抽离到 workspaceTopbar——App 渲染顶栏、顶栏承载聚光灯，管理弹层保持懒加载。
     expect(appSource).toContain('<WorkspaceTopbar')
     expect(workspaceTopbarSource).toContain('<QuoteSpotlight')

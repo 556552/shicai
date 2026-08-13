@@ -55,6 +55,7 @@ import { FEEDBACK_COMMAND_PAYLOAD_SCHEMAS } from './feedbackCommandSchemas.mjs'
 import { MATERIAL_RELATION_COMMAND_PAYLOAD_SCHEMAS } from './materialRelationCommandSchemas.mjs'
 import { WORKFLOW_COMMAND_PAYLOAD_SCHEMAS } from './workflowCommandSchemas.mjs'
 import { validateAppResources, validateHistoryPage, validateMaterialPage } from './appResourceCommandSchemas.mjs'
+import { MATERIAL_COMMAND_PAYLOAD_SCHEMAS } from './materialCommandSchemas.mjs'
 const DISPLAY_EVENT_TYPES = new Set(['copy', 'feedback', 'expand', 'low_quality'])
 const IMPORT_SESSION_STATUSES = new Set(['pending', 'preparing', 'queued', 'running', 'paused', 'completed', 'failed', 'cancelled', 'rolled_back'])
 const IMPORT_ITEM_STATUSES = new Set(['draft', 'rendered', 'compressed', 'uploaded', 'saved', 'skipped', 'failed', 'rolled_back'])
@@ -321,59 +322,6 @@ function validateGroupIdsPayload(payload) {
   }
 }
 
-function validateCreateGroup(payload) {
-  const source = plainObject(payload)
-  return {
-    ...source,
-    name: requiredString(source.name, '素材库名称', 80),
-    categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID'),
-  }
-}
-
-function validateAssignGroupsToCategory(payload) {
-  const source = plainObject(payload)
-  return {
-    ...source,
-    groupIds: positiveIntegerArray(source.groupIds, '素材库列表', 500, 1),
-    categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID'),
-  }
-}
-
-function validateCopyGroup(payload) {
-  const source = validateIdPayload(payload, 'id', '素材库 ID')
-  return {
-    ...source,
-    name: optionalString(source.name, '素材库名称', 80),
-  }
-}
-
-function validateRenameGroup(payload) {
-  const source = validateIdPayload(payload, 'id', '素材库 ID')
-  return {
-    ...source,
-    name: requiredString(source.name, '素材库名称', 80),
-  }
-}
-
-function validateArchiveGroup(payload) {
-  const source = validateIdPayload(payload, 'id', '素材库 ID')
-  return {
-    ...source,
-    archived: booleanValue(source.archived, '归档状态', true),
-  }
-}
-
-function validateAddItems(payload) {
-  const source = plainObject(payload)
-  return {
-    ...source,
-    groupId: positiveInteger(source.groupId, '素材库 ID'),
-    rawText: requiredString(source.rawText, '素材内容'),
-    autoDeduplicate: booleanValue(source.autoDeduplicate, '自动去重', true),
-    requestId: optionalClientRequestId(source.requestId),
-  }
-}
-
 function validateUpdateItem(payload) {
   const source = validateIdPayload(payload, 'id', '素材 ID')
   return {
@@ -383,89 +331,6 @@ function validateUpdateItem(payload) {
     enabled: booleanValue(source.enabled, '启用状态', true),
     weight: normalizedWeightValue(source.weight),
     ...validateOfflineMutationMetadata(source),
-  }
-}
-
-function validateUpdateItemMeta(payload) {
-  const source = validateIdPayload(payload, 'id', '素材 ID')
-  return {
-    ...source,
-    ...(Object.hasOwn(source, 'note') ? { note: optionalString(source.note, '素材备注', 2000) } : {}),
-    ...(Object.hasOwn(source, 'favorite') ? { favorite: optionalBoolean(source.favorite, '收藏状态') } : {}),
-    ...(Object.hasOwn(source, 'pinned') ? { pinned: optionalBoolean(source.pinned, '置顶状态') } : {}),
-    ...validateOfflineMutationMetadata(source),
-  }
-}
-
-function validateBatchItems(payload) {
-  const source = plainObject(payload)
-  return {
-    ...source,
-    ids: positiveIntegerArray(source.ids, '素材列表', MAX_ARRAY_LENGTH, 1),
-    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
-  }
-}
-
-function validateBatchUpdateItems(payload) {
-  const source = validateBatchItems(payload)
-  return {
-    ...source,
-    enabled: booleanValue(source.enabled, '启用状态', true),
-  }
-}
-
-function validateBatchReplaceItems(payload) {
-  const source = validateBatchItems(payload)
-  const replaceText = source.replaceText === undefined || source.replaceText === null
-    ? ''
-    : `${source.replaceText}`
-  if (replaceText.length > 2000) throw new Error('替换内容过长')
-  return {
-    ...source,
-    findText: requiredString(source.findText, '查找内容', 2000),
-    replaceText,
-  }
-}
-
-function validateBatchUpdateItemWeights(payload) {
-  const source = validateBatchItems(payload)
-  return {
-    ...source,
-    weight: normalizedWeightValue(source.weight),
-  }
-}
-
-function validateMoveItems(payload) {
-  const source = validateBatchItems(payload)
-  return {
-    ...source,
-    targetGroupId: positiveInteger(source.targetGroupId, '目标素材库 ID'),
-  }
-}
-
-function validateMoveItemsToNewGroup(payload) {
-  const source = validateBatchItems(payload)
-  return {
-    ...source,
-    name: requiredString(source.name, '素材库名称', 80),
-  }
-}
-
-function validateMergeGroups(payload) {
-  const source = plainObject(payload)
-  return {
-    ...source,
-    sourceGroupIds: positiveIntegerArray(source.sourceGroupIds, '来源素材库列表', 200, 1),
-    targetGroupId: positiveInteger(source.targetGroupId, '目标素材库 ID'),
-    archiveSources: booleanValue(source.archiveSources, '归档来源素材库', true),
-  }
-}
-
-function validateSaveGroupDisplayConfig(payload) {
-  const source = validateIdPayload(payload, 'id', '素材库 ID')
-  return {
-    ...source,
-    displayConfig: objectOrEmpty(source.displayConfig, '展示配置'),
   }
 }
 
@@ -1236,21 +1101,16 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   ...LEARNING_COMMAND_PAYLOAD_SCHEMAS,
   ...FEEDBACK_COMMAND_PAYLOAD_SCHEMAS,
   ...MATERIAL_RELATION_COMMAND_PAYLOAD_SCHEMAS,
+  ...MATERIAL_COMMAND_PAYLOAD_SCHEMAS,
   ...WORKFLOW_COMMAND_PAYLOAD_SCHEMAS,
   access_status: emptyPayload,
-  add_items: validateAddItems,
   add_complex_items: validateAddComplexItems,
   add_quotes: validateAddQuotes,
   adjust_memory_weights: validateGroupIdPayload,
   apply_auto_tag_rules: validateGroupIdPayload,
   apply_config_template: validateApplyConfigTemplate,
-  archive_group: validateArchiveGroup,
   backfill_memory_plans: validateGroupIdPayload,
   batch_handle_memory_leeches: validateBatchHandleMemoryLeeches,
-  batch_delete_items: validateBatchItems,
-  batch_replace_items: validateBatchReplaceItems,
-  batch_update_item_weights: validateBatchUpdateItemWeights,
-  batch_update_items: validateBatchUpdateItems,
   bookmark_save: validateBookmarkSave,
   cancel_import_session: validateImportSessionId,
   check_import_capacity: validateImportCapacity,
@@ -1259,13 +1119,10 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   cleanup_import_session_staging: validateImportSessionId,
   cleanup_import_sessions: validateCleanupImportSessions,
   cleanup_unused_tags: validateGroupIdPayload,
-  assign_groups_to_category: validateAssignGroupsToCategory,
   create_import_session: validateCreateImportSession,
   clear_group_items: (payload) => validateIdPayload(payload, 'groupId', '素材库 ID'),
   clear_random_stats: validateGroupIdPayload,
-  copy_group: validateCopyGroup,
   copy_config_template: (payload) => validateIdPayload(payload, 'id', '模板 ID'),
-  create_group: validateCreateGroup,
   create_material_category: validateCreateMaterialCategory,
   create_quote_group: validateQuoteGroup,
   create_backup: emptyPayload,
@@ -1327,10 +1184,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   load_recycle_bin: (payload) => validateLimitedList(payload, '回收站数量', 80, 500),
   load_tag_center: validateTagCenter,
   load_tag_suggestions: validateTagSuggestions,
-  merge_groups: validateMergeGroups,
   merge_tags: validateMergeTags,
-  move_items: validateMoveItems,
-  move_items_to_new_group: validateMoveItemsToNewGroup,
   move_material_category: validateMoveMaterialCategory,
   pause_import_session: validateImportSessionId,
   pick_background_asset: validatePickBackgroundAsset,
@@ -1340,7 +1194,6 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   record_product_event: validateProductAnalyticsEvent,
   record_quote_click: (payload) => validateIdPayload(payload, 'id', '语录 ID'),
   record_display_observation: validateDisplayObservation,
-  rename_group: validateRenameGroup,
   rename_material_category: validateRenameMaterialCategory,
   rename_quote_group: validateRenameQuoteGroup,
   rename_tag: validateRenameTag,
@@ -1360,7 +1213,6 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   save_auto_tag_rule: validateAutoTagRule,
   save_config_template: validateConfigTemplate,
   save_generation_history: validateSaveGenerationHistory,
-  save_group_display_config: validateSaveGroupDisplayConfig,
   save_open_capabilities: validateOpenSettingsPayload,
   save_product_analytics_settings: validateProductAnalyticsSettings,
   save_preset: validateSavePreset,
@@ -1379,7 +1231,6 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   update_memory_plan_note: validateUpdateMemoryPlanNote,
   update_memory_review_status: validateMemoryReviewStatus,
   update_item: validateUpdateItem,
-  update_item_meta: validateUpdateItemMeta,
   update_import_session: validateUpdateImportSession,
   update_quote: validateUpdateQuote,
   update_tag_meta: validateUpdateTagMeta,

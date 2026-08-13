@@ -7,7 +7,7 @@ const ROOT = process.cwd()
 const fileBudgets = [
   {
     file: 'src/App.tsx',
-    maxLines: 8300,
+    maxLines: 8250,
     guidance: '新增工作区、弹层或 Inspector UI 应优先放到 src/modules 或 src/ui。',
   },
   {
@@ -22,7 +22,7 @@ const fileBudgets = [
   },
   {
     file: 'src-tauri/src/desktop_service.rs',
-    maxLines: 500,
+    maxLines: 460,
     guidance: 'sidecar supervisor 只负责生命周期、安全握手和诊断，不得加入业务或数据库逻辑。',
   },
   {
@@ -40,7 +40,7 @@ const fileBudgets = [
 const physicalFileBudgets = [
   {
     file: 'src/App.tsx',
-    maxLines: 8500,
+    maxLines: 8475,
     guidance: 'App 物理体积已接近上限，新增工作区流程应拆到领域 hook 或 modules 组件。棘轮预算：每次抽离后同步下调，不允许回涨。',
   },
   {
@@ -60,12 +60,12 @@ const physicalFileBudgets = [
   },
   {
     file: 'shared/commandSchemas.mjs',
-    maxLines: 1400,
+    maxLines: 1300,
     guidance: '命令 schema 继续增长时应拆成领域 schema 并由入口统一导出。',
   },
   {
     file: 'server/runtime/core.mjs',
-    maxLines: 2700,
+    maxLines: 2525,
     guidance: '运行时核心接近上限，新增 HTTP、资源或命令分发逻辑应放到 runtime 子模块。',
   },
   {
@@ -75,7 +75,7 @@ const physicalFileBudgets = [
   },
   {
     file: 'src-tauri/src/desktop_service.rs',
-    maxLines: 500,
+    maxLines: 480,
     guidance: 'sidecar supervisor 超过预算时应拆纯生命周期 helper，不得扩展成第二业务后端。',
   },
 ]
