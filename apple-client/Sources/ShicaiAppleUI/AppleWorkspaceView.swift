@@ -151,25 +151,58 @@ private struct GlobalSearchView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
+    private func indexStatusLabel(_ index: SearchIndexOverview) -> String {
+        if !index.enabled { return "模型检索已关闭" }
+        if index.status == "ready" { return "索引就绪" }
+        if index.status == "indexing" { return "正在索引" }
+        if index.status == "degraded" { return "索引降级" }
+        if index.status == "error" { return "索引异常" }
+        return "索引待命"
+    }
+
     var body: some View {
         NavigationStack {
-            Group {
-                if store.globalSearchGroups.flatMap(\.items).isEmpty {
-                    EmptyState(title: query.isEmpty ? "搜索整个工作区" : "没有匹配结果", systemImage: "magnifyingglass", detail: "支持素材、语录、历史、导入任务和标签。")
-                } else {
-                    List {
-                        ForEach(store.globalSearchGroups.filter { !$0.items.isEmpty }) { group in
-                            Section(group.label) {
-                                ForEach(group.items) { result in
-                                    Button {
-                                        Task { await store.openSearchResult(result); dismiss() }
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(result.title).font(.headline)
-                                            if !result.subtitle.isEmpty { Text(result.subtitle).font(.caption).foregroundStyle(.secondary) }
-                                            if !result.snippet.isEmpty { Text(result.snippet).lineLimit(2).foregroundStyle(.secondary) }
-                                        }.contentShape(Rectangle())
-                                    }.buttonStyle(.plain)
+            VStack(spacing: 0) {
+                if let index = store.searchIndexOverview {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(indexStatusLabel(index)).font(.subheadline).fontWeight(.semibold)
+                            Text(index.pendingCount > 0 ? "\(index.pendingCount) 个分块待处理" : "\(index.documentCount) 篇文档 · \(index.embeddingCount) 个模型向量")
+                                .font(.caption).foregroundStyle(.secondary)
+                            if !index.lastError.isEmpty { Text(index.lastError).font(.caption).foregroundStyle(.red).lineLimit(2) }
+                        }
+                        Spacer()
+                        Button {
+                            Task {
+                                if index.status == "indexing" { await store.loadSearchIndexStatus() }
+                                else { await store.rebuildSearchIndex() }
+                            }
+                        } label: {
+                            Label(index.status == "indexing" ? "刷新状态" : "重建索引", systemImage: "arrow.clockwise")
+                        }
+                        .disabled(store.isBusy || !index.enabled)
+                    }
+                    .padding(.horizontal).padding(.vertical, 10)
+                    Divider()
+                }
+                Group {
+                    if store.globalSearchGroups.flatMap(\.items).isEmpty {
+                        EmptyState(title: query.isEmpty ? "搜索整个工作区" : "没有匹配结果", systemImage: "magnifyingglass", detail: "支持素材、语录、历史、导入任务和标签。")
+                    } else {
+                        List {
+                            ForEach(store.globalSearchGroups.filter { !$0.items.isEmpty }) { group in
+                                Section(group.label) {
+                                    ForEach(group.items) { result in
+                                        Button {
+                                            Task { await store.openSearchResult(result); dismiss() }
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text(result.title).font(.headline)
+                                                if !result.subtitle.isEmpty { Text(result.subtitle).font(.caption).foregroundStyle(.secondary) }
+                                                if !result.snippet.isEmpty { Text(result.snippet).lineLimit(2).foregroundStyle(.secondary) }
+                                            }.contentShape(Rectangle())
+                                        }.buttonStyle(.plain)
+                                    }
                                 }
                             }
                         }
@@ -181,6 +214,7 @@ private struct GlobalSearchView: View {
             .navigationTitle("全局搜索")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
         }
+        .task { await store.loadSearchIndexStatus() }
         #if os(macOS)
         .frame(minWidth: 620, minHeight: 520)
         #endif

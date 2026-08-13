@@ -38,6 +38,20 @@ final class JSONValueTests: XCTestCase {
         XCTAssertTrue(version.canRestore)
     }
 
+    func testSearchIndexOverviewProjection() {
+        let overview = SearchIndexOverview(.object([
+            "enabled": .bool(true), "status": .string("indexing"), "pendingCount": .number(4),
+            "counts": .object(["documents": .number(12), "embeddings": .number(28)]),
+            "lastError": .string("模型暂不可用"),
+        ]))
+        XCTAssertTrue(overview.enabled)
+        XCTAssertEqual(overview.status, "indexing")
+        XCTAssertEqual(overview.pendingCount, 4)
+        XCTAssertEqual(overview.documentCount, 12)
+        XCTAssertEqual(overview.embeddingCount, 28)
+        XCTAssertEqual(overview.lastError, "模型暂不可用")
+    }
+
     func testComplexMaterialDetailAndAssetProjection() {
         let detail = MaterialDetail(.object([
             "item": .object([

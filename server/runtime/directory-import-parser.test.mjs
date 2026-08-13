@@ -58,3 +58,16 @@ test('assigns target library and tags with filename, path, and content rules', (
   assert.deepEqual(items[0].tags, ['合同'])
   assert.equal(items[1].targetGroupId, 8, '规则按顺序首条命中')
 })
+
+test('rejects unsafe directory import regular expressions before execution', () => {
+  assert.throws(() => normalizeDirectoryImportRules([
+    { name: '危险规则', field: 'content', matchMode: 'regex', pattern: '^(a+)+$', targetGroupId: 8 },
+  ]), /正则表达式存在高风险重复匹配/)
+
+  const items = applyDirectoryImportRules([
+    { title: '超长内容', text: 'a'.repeat(12_001), tags: [], sourceMeta: {} },
+  ], { fileName: 'long.txt', filePath: '/inbox/long.txt' }, [
+    { name: '超长匹配', field: 'content', matchMode: 'regex', pattern: '^a{12001}$', targetGroupId: 8 },
+  ])
+  assert.equal(items[0].targetGroupId, undefined)
+})

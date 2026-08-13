@@ -62,4 +62,4 @@ jobs:
       - run: npm run check:backend-parity
       - run: npm run validate:ops
       - run: cargo check --manifest-path src-tauri/Cargo.toml --locked
-      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked random_stats_group_ids --lib
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib

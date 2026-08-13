@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { strFromU8, unzipSync } from 'fflate'
+import { isSafeRegexPattern } from '../../shared/safeRegex.mjs'
 
 export const DIRECTORY_IMPORT_EXTENSIONS = new Set([
   '.txt',
@@ -28,6 +29,7 @@ const IMAGE_MIME_TYPES = {
   '.webp': 'image/webp',
 }
 const MAX_TEXT_BLOCK_CHARS = 8_000
+const MAX_DIRECTORY_RULE_REGEX_INPUT_CHARS = 12_000
 
 export async function parseDirectoryImportFile(filePath) {
   const extension = path.extname(filePath).toLowerCase()
@@ -109,7 +111,7 @@ export function applyDirectoryImportRules(items, input, rules) {
           ? item.text
           : input.fileName
       return rule.matchMode === 'regex'
-        ? new RegExp(rule.pattern, rule.caseSensitive ? '' : 'i').test(value)
+        ? new RegExp(rule.pattern, rule.caseSensitive ? '' : 'i').test(`${value ?? ''}`.slice(0, MAX_DIRECTORY_RULE_REGEX_INPUT_CHARS))
         : rule.caseSensitive
           ? value.includes(rule.pattern)
           : value.toLocaleLowerCase().includes(rule.pattern.toLocaleLowerCase())
@@ -145,6 +147,9 @@ export function normalizeDirectoryImportRules(value) {
       throw new Error(`目录分配规则 ${index + 1} 缺少匹配内容或目标素材库`)
     }
     if (matchMode === 'regex') {
+      if (!isSafeRegexPattern(pattern, 500)) {
+        throw new Error(`目录分配规则 ${index + 1} 的正则表达式存在高风险重复匹配`)
+      }
       try {
         new RegExp(pattern)
       } catch {

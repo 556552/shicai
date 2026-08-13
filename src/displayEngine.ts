@@ -1,4 +1,5 @@
 import type { MaterialItemType } from './resultTypes'
+import { isSafeRegexPattern } from '../shared/safeRegex.mjs'
 import { hasMathSignal, hasMermaidSignal, readableMarkdownTitle } from './markdownUtils'
 
 export const DISPLAY_ALGORITHM_VERSION = 'display-v2.4'
@@ -1605,7 +1606,7 @@ function splitJsonFields(text: string, config: Required<MaterialGroupDisplayConf
 
 function splitRegexFields(text: string, config: Required<MaterialGroupDisplayConfig>) {
   if (!config.fieldSource.pattern) return []
-  if (!isSafeFieldRegexPattern(config.fieldSource.pattern)) return []
+  if (!isSafeRegexPattern(config.fieldSource.pattern, DISPLAY_REGEX_MAX_PATTERN_CHARS)) return []
   try {
     const pattern = new RegExp(config.fieldSource.pattern, 's')
     const match = pattern.exec(text.slice(0, DISPLAY_REGEX_MAX_INPUT_CHARS))
@@ -1623,23 +1624,6 @@ function splitRegexFields(text: string, config: Required<MaterialGroupDisplayCon
   } catch {
     return []
   }
-}
-
-function isSafeFieldRegexPattern(pattern: string) {
-  const source = pattern.trim()
-  if (!source || source.length > DISPLAY_REGEX_MAX_PATTERN_CHARS) return false
-  if (/\\[1-9]/.test(source)) return false
-  if (/\(\?(?:=|!|<=|<!)/.test(source)) return false
-
-  const compact = source.replace(/\\./g, '')
-  const quantifierSource = compact.replace(/\(\?(?::|<[A-Za-z][A-Za-z0-9_]*>)/g, '(')
-  const repeatedGroupWithInnerRepeat = /\((?:[^()[\]]|\[[^\]]*\])*(?:[+*?]|\{\d+(?:,\d*)?})(?:[^()[\]]|\[[^\]]*\])*\)\s*(?:[+*]|\{\d*(?:,\d*)?\})/
-  if (repeatedGroupWithInnerRepeat.test(quantifierSource)) return false
-
-  const repeatedAlternationGroup = /\((?:[^()[\]]|\[[^\]]*\])*\|(?:[^()[\]]|\[[^\]]*\])*\)\s*(?:[+*]|\{\d*(?:,\d*)?\})/
-  if (repeatedAlternationGroup.test(compact)) return false
-
-  return !/(?:\.\*|\.\+).*(?:\.\*|\.\+)/.test(compact)
 }
 
 function splitSeparatorFields(text: string, source: DisplayFieldSourceConfig) {

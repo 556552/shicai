@@ -86,6 +86,59 @@ test('搜索评测统一计算 Recall、MRR 和 NDCG', () => {
   assert.ok(report.ndcg > 0.6 && report.ndcg < 1)
 })
 
+test('分批同步在仍有源数据或过期投影时保持索引中状态', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'random-token-studio-search-batch-'))
+  const config = defaultDbConfig({ driver: 'sqlite', path: path.join(directory, 'search.sqlite3') })
+  const searchConfig = { ...TEST_SEARCH_CONFIG, embeddingProvider: 'disabled', indexBatchSize: 2 }
+  await ensureDatabase(config)
+  const conn = await createSqliteConnection(config)
+  try {
+    const [group] = await conn.execute('INSERT INTO material_groups (name) VALUES (?)', ['分批索引测试库'])
+    for (let index = 1; index <= 5; index += 1) {
+      await conn.execute(
+        'INSERT INTO material_items (group_id, title, value, revision) VALUES (?, ?, ?, 1)',
+        [group.insertId, `分批素材 ${index}`, `分批内容 ${index}`],
+      )
+    }
+
+    const first = await syncSearchIndexConnection(conn, searchConfig)
+    assert.equal(first.changed, 2)
+    let overview = await loadSearchIndexOverview(conn, searchConfig)
+    assert.equal(overview.counts.documents, 2)
+    assert.equal(overview.pendingCount, 0)
+    assert.equal(overview.status, 'indexing')
+
+    await syncSearchIndexConnection(conn, searchConfig)
+    overview = await loadSearchIndexOverview(conn, searchConfig)
+    assert.equal(overview.counts.documents, 4)
+    assert.equal(overview.status, 'indexing')
+
+    await syncSearchIndexConnection(conn, searchConfig)
+    overview = await loadSearchIndexOverview(conn, searchConfig)
+    assert.equal(overview.counts.documents, 5)
+    assert.equal(overview.status, 'ready')
+
+    await conn.execute('UPDATE material_items SET deleted_at = CURRENT_TIMESTAMP')
+    await syncSearchIndexConnection(conn, searchConfig)
+    overview = await loadSearchIndexOverview(conn, searchConfig)
+    assert.equal(overview.counts.documents, 3)
+    assert.equal(overview.status, 'indexing')
+
+    await syncSearchIndexConnection(conn, searchConfig)
+    overview = await loadSearchIndexOverview(conn, searchConfig)
+    assert.equal(overview.counts.documents, 1)
+    assert.equal(overview.status, 'indexing')
+
+    await syncSearchIndexConnection(conn, searchConfig)
+    overview = await loadSearchIndexOverview(conn, searchConfig)
+    assert.equal(overview.counts.documents, 0)
+    assert.equal(overview.status, 'ready')
+  } finally {
+    await conn.end()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test('增量索引、模型向量、混合召回和 Cross-Encoder 重排形成完整闭环', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'random-token-studio-hybrid-search-'))
   const config = defaultDbConfig({ driver: 'sqlite', path: path.join(directory, 'search.sqlite3') })

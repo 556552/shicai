@@ -92,6 +92,19 @@ describe('material section random', () => {
     expect(parsed.errors).toHaveLength(2)
   })
 
+  it('rejects unsafe configurable heading rules before execution', () => {
+    const parsed = parseMaterialSectionHeadingRules('1|危险规则|^(a+)+$')
+    const analysis = analyzeMaterialSections('说明\nZZZZ\n正文', {
+      ...majorOptions,
+      mode: 'all',
+      customHeadingRules: [{ id: 'unsafe', name: '危险规则', level: 1, pattern: '^(Z+)+$' }],
+    })
+
+    expect(parsed.rules).toEqual([])
+    expect(parsed.errors).toEqual(['第 1 行正则表达式存在高风险重复匹配'])
+    expect(analysis.sections).toHaveLength(1)
+  })
+
   it('exports generated sections as text, JSON, and spreadsheet-safe CSV', () => {
     const sections = analyzeMaterialSections(
       '一、第一部分\n包含,逗号\n二、第二部分\n正文二',

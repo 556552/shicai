@@ -33,6 +33,7 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var openCapabilitiesBaseURL = ""
     @Published public private(set) var databaseConnectionResult: DatabaseConnectionResult?
     @Published public private(set) var globalSearchGroups: [GlobalSearchGroup] = []
+    @Published public private(set) var searchIndexOverview: SearchIndexOverview?
     @Published public private(set) var recycleEntries: [RecycleEntry] = []
     @Published public private(set) var diagnosticsReport = ""
     @Published public private(set) var diagnosticBundle: ExportedTextFile?
@@ -2391,6 +2392,21 @@ public final class WorkspaceStore: ObservableObject {
                 "query": .string(trimmed), "limit": .number(12),
             ]))
             self.globalSearchGroups = (result["groups"]?.arrayValue ?? []).map(GlobalSearchGroup.init)
+        }
+    }
+
+    // 中文注释：原生全局搜索直接管理同一服务端索引，状态与重建能力不再依赖 Web 端入口。
+    public func loadSearchIndexStatus() async {
+        await perform {
+            self.searchIndexOverview = SearchIndexOverview(try await self.client.call(.load_search_index_status))
+        }
+    }
+
+    public func rebuildSearchIndex() async {
+        await perform {
+            let result = try await self.client.call(.rebuild_search_index)
+            guard let index = result["index"] else { throw WorkspaceOperationError("搜索索引状态无效") }
+            self.searchIndexOverview = SearchIndexOverview(index)
         }
     }
 

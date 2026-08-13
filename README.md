@@ -80,6 +80,8 @@ schema_migrations
 
 ## 开发运行
 
+需要 Node.js 22.12 或更高版本（仓库根目录的 `.nvmrc` 可用于切换版本）。
+
 ```bash
 npm install
 npm run tauri dev

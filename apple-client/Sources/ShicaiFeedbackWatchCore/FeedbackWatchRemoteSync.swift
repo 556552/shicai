@@ -145,7 +145,7 @@ public actor FeedbackWatchRemoteClient {
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "actions": actions.map(\.dictionary),
             "diagnostics": [
-                "oldestPendingAt": diagnostics.oldestPendingAt ?? NSNull(),
+                "oldestPendingAt": diagnostics.oldestPendingAt.map { $0 as Any } ?? NSNull(),
                 "pendingCount": diagnostics.pendingCount,
                 "retryCount": diagnostics.retryCount,
                 "transport": "direct",

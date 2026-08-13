@@ -656,6 +656,26 @@ public struct GlobalSearchGroup: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct SearchIndexOverview: Hashable, Sendable {
+    public let enabled: Bool
+    public let status: String
+    public let pendingCount: Int
+    public let documentCount: Int
+    public let embeddingCount: Int
+    public let lastError: String
+
+    init(_ value: JSONValue) {
+        let source = value.objectValue ?? [:]
+        let counts = source["counts"]?.objectValue ?? [:]
+        enabled = source.bool("enabled")
+        status = source.string("status", default: "idle")
+        pendingCount = source.int("pendingCount")
+        documentCount = counts.int("documents")
+        embeddingCount = counts.int("embeddings")
+        lastError = source.string("lastError")
+    }
+}
+
 public struct RecycleEntry: Identifiable, Hashable, Sendable {
     public let targetType: String
     public let targetID: Int

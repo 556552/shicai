@@ -78,7 +78,8 @@ function sourceDocument(row, sourceType) {
 }
 
 async function changedSourceRows(conn, sourceType, config) {
-  const limit = config.indexBatchSize
+  // 中文注释：多读取一条仅用于判断本轮之后是否仍有源数据待投影，实际处理量仍受批次上限约束。
+  const limit = config.indexBatchSize + 1
   if (sourceType === 'material') {
     const [rows] = await conn.execute(
       `SELECT i.id AS source_id, i.revision AS source_revision, i.group_id, i.item_type,
@@ -220,18 +221,19 @@ async function deleteStaleDocuments(conn, sourceType, config) {
     activeSql = 'SELECT 1 FROM generation_history h WHERE h.id = d.source_id AND h.deleted_at IS NULL'
   } else {
     const [result] = await conn.execute('DELETE FROM search_documents WHERE source_type = ?', [sourceType])
-    return Number(result.affectedRows ?? 0)
+    return { changed: Number(result.affectedRows ?? 0), pending: false }
   }
   const [rows] = await conn.execute(
     `SELECT d.id FROM search_documents d
      WHERE d.source_type = ? AND NOT EXISTS (${activeSql})
      ORDER BY d.id ASC LIMIT ?`,
-    [sourceType, config.indexBatchSize],
+    [sourceType, config.indexBatchSize + 1],
   )
-  if (!rows.length) return 0
-  const ids = rows.map((row) => Number(row.id))
+  if (!rows.length) return { changed: 0, pending: false }
+  const pending = rows.length > config.indexBatchSize
+  const ids = rows.slice(0, config.indexBatchSize).map((row) => Number(row.id))
   const [result] = await conn.query(`DELETE FROM search_documents WHERE id IN (${ids.map(() => '?').join(',')})`, ids)
-  return Number(result.affectedRows ?? 0)
+  return { changed: Number(result.affectedRows ?? 0), pending }
 }
 
 async function embedMissingChunks(conn, config, providerOverride) {
@@ -413,11 +415,16 @@ export async function syncSearchIndexConnection(conn, config = SEARCH_CONFIG, pr
     [SEARCH_DOCUMENT_VERSION, searchModelKey(config)],
   )
   let changed = 0
+  let sourcePending = false
   for (const sourceType of ['material', 'quote', 'history']) {
-    for (const row of await changedSourceRows(conn, sourceType, config)) {
+    const sourceRows = await changedSourceRows(conn, sourceType, config)
+    sourcePending ||= sourceRows.length > config.indexBatchSize
+    for (const row of sourceRows.slice(0, config.indexBatchSize)) {
       changed += await replaceDocumentProjection(conn, sourceDocument(row, sourceType), config) ? 1 : 0
     }
-    changed += await deleteStaleDocuments(conn, sourceType, config)
+    const stale = await deleteStaleDocuments(conn, sourceType, config)
+    changed += stale.changed
+    sourcePending ||= stale.pending
   }
   const embedding = await embedMissingChunks(conn, config, providers.embedding)
   changed += embedding.embedded
@@ -427,7 +434,7 @@ export async function syncSearchIndexConnection(conn, config = SEARCH_CONFIG, pr
      SET status = ?, generation = generation + ?, pending_count = ?,
        last_success_at = CURRENT_TIMESTAMP, last_error = ?
      WHERE id = 1`,
-    [embedding.error ? 'degraded' : pendingCount ? 'indexing' : 'ready', changed ? 1 : 0, pendingCount, embedding.error],
+    [embedding.error ? 'degraded' : sourcePending || pendingCount ? 'indexing' : 'ready', changed ? 1 : 0, pendingCount, embedding.error],
   )
   if (changed) invalidateSearchVectorSnapshot()
   return { changed, pendingCount, error: embedding.error }

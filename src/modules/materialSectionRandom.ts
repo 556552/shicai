@@ -5,6 +5,7 @@ import {
   type SmartSeparatorMode,
 } from '../documentImport'
 import { generateRandomSelection, type RandomCandidate, type RandomSelectionResult } from '../randomEngine'
+import { isSafeRegexPattern } from '../../shared/safeRegex.mjs'
 
 export type MaterialSectionSplitMode = 'major' | 'all' | 'separator'
 export type MaterialSectionExportFormat = 'txt' | 'json' | 'csv'
@@ -71,6 +72,7 @@ type CustomSplitPart = Pick<SmartSeparatorBlock, 'text' | 'lineNumber' | 'reason
 const DEFAULT_SEPARATOR = '---'
 const MAX_CUSTOM_HEADING_RULES = 20
 const MAX_CUSTOM_HEADING_PATTERN_LENGTH = 240
+const MAX_CUSTOM_HEADING_REGEX_INPUT_CHARS = 12_000
 
 export function parseMaterialSectionHeadingRules(sourceText: string): MaterialSectionHeadingRuleParseResult {
   const rules: MaterialSectionHeadingRule[] = []
@@ -103,6 +105,10 @@ export function parseMaterialSectionHeadingRules(sourceText: string): MaterialSe
     }
     if (!pattern || pattern.length > MAX_CUSTOM_HEADING_PATTERN_LENGTH) {
       errors.push(`第 ${index + 1} 行正则表达式不能为空且不能超过 ${MAX_CUSTOM_HEADING_PATTERN_LENGTH} 个字符`)
+      return
+    }
+    if (!isSafeRegexPattern(pattern, MAX_CUSTOM_HEADING_PATTERN_LENGTH)) {
+      errors.push(`第 ${index + 1} 行正则表达式存在高风险重复匹配`)
       return
     }
     try {
@@ -424,6 +430,7 @@ function normalizeSourceText(value: string) {
 function compileHeadingRules(rules: MaterialSectionHeadingRule[] | undefined): CompiledHeadingRule[] {
   if (!Array.isArray(rules)) return []
   return rules.slice(0, MAX_CUSTOM_HEADING_RULES).flatMap((rule) => {
+    if (!isSafeRegexPattern(rule.pattern, MAX_CUSTOM_HEADING_PATTERN_LENGTH)) return []
     try {
       return [{
         ...rule,
@@ -437,7 +444,7 @@ function compileHeadingRules(rules: MaterialSectionHeadingRule[] | undefined): C
 }
 
 function matchingCustomHeadingRule(line: string, rules: CompiledHeadingRule[]) {
-  return rules.find((rule) => rule.expression.test(line)) ?? null
+  return rules.find((rule) => rule.expression.test(line.slice(0, MAX_CUSTOM_HEADING_REGEX_INPUT_CHARS))) ?? null
 }
 
 function splitSmartBlockByCustomHeadings(

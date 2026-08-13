@@ -29,6 +29,7 @@ src-tauri/resources/node_modules/
 .vscode/*
 !.vscode/extensions.json
 .idea
+/.qoder/
 .DS_Store
 *.suo
 *.ntvs*
