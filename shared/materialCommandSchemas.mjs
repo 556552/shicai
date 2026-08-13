@@ -11,19 +11,10 @@ import {
   positiveInteger,
   positiveIntegerArray,
   requiredString,
+  stringArray,
+  validateIdPayload,
+  validateOfflineMutationMetadata,
 } from './commandSchemaUtils.mjs'
-
-function validateIdPayload(payload, field = 'id', label = 'ID') {
-  const source = plainObject(payload)
-  return { ...source, [field]: positiveInteger(source[field], label) }
-}
-
-function validateOfflineMutationMetadata(source) {
-  return {
-    ...(source.expectedRevision === undefined ? {} : { expectedRevision: positiveInteger(source.expectedRevision, '数据版本') }),
-    ...(source.requestId === undefined ? {} : { requestId: optionalClientRequestId(source.requestId) }),
-  }
-}
 
 function validateCreateGroup(payload) {
   const source = plainObject(payload)
@@ -119,6 +110,15 @@ function validateSaveGroupDisplayConfig(payload) {
   return { ...source, displayConfig: objectOrEmpty(source.displayConfig, '展示配置') }
 }
 
+function validateGroupIdsPayload(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    groupIds: stringArray(source.groupIds, '素材库列表', 500).map((item) => positiveInteger(item, '素材库 ID')).filter(Boolean),
+    includeDisabled: booleanValue(source.includeDisabled, '包含停用素材', false),
+  }
+}
+
 export const MATERIAL_COMMAND_PAYLOAD_SCHEMAS = {
   add_items: validateAddItems,
   archive_group: validateArchiveGroup,
@@ -128,7 +128,12 @@ export const MATERIAL_COMMAND_PAYLOAD_SCHEMAS = {
   batch_update_item_weights: validateBatchUpdateItemWeights,
   batch_update_items: validateBatchUpdateItems,
   copy_group: validateCopyGroup,
+  clear_group_items: (payload) => validateIdPayload(payload, 'groupId', '素材库 ID'),
   create_group: validateCreateGroup,
+  delete_group: (payload) => validateIdPayload(payload, 'id', '素材库 ID'),
+  delete_item: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
+  get_material_detail: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
+  load_items_for_groups: validateGroupIdsPayload,
   merge_groups: validateMergeGroups,
   move_items: validateMoveItems,
   move_items_to_new_group: validateMoveItemsToNewGroup,

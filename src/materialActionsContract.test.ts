@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+import appSource from './App.tsx?raw'
+import itemActionsSource from './modules/useMaterialItemActions.ts?raw'
+import libraryActionsSource from './modules/useMaterialLibraryActions.ts?raw'
+
+describe('material actions contract', () => {
+  it('keeps item and library mutations outside the application shell', () => {
+    expect(appSource).toContain('useMaterialItemActions({')
+    expect(appSource).toContain('useMaterialLibraryActions({')
+    expect(appSource).not.toContain('async function saveItem(')
+    expect(appSource).not.toContain('async function createMaterialCategory(')
+  })
+
+  it('keeps material edits on one online and offline mutation path', () => {
+    const mutationIndex = itemActionsSource.indexOf('await offlineEdits.runMutation({')
+    const backendIndex = itemActionsSource.indexOf('await backend.updateItem(', mutationIndex)
+    const onlineApplyIndex = itemActionsSource.indexOf('applyData(result.data)', backendIndex)
+    const offlinePatchIndex = itemActionsSource.indexOf('patchOfflineMaterialItem(id,', onlineApplyIndex)
+
+    expect(mutationIndex).toBeGreaterThan(-1)
+    expect(backendIndex).toBeGreaterThan(mutationIndex)
+    expect(onlineApplyIndex).toBeGreaterThan(backendIndex)
+    expect(offlinePatchIndex).toBeGreaterThan(onlineApplyIndex)
+  })
+
+  it('keeps category deletion behind confirmation', () => {
+    const confirmIndex = libraryActionsSource.indexOf('void requestConfirm({')
+    const deleteIndex = libraryActionsSource.indexOf('await backend.deleteMaterialCategory(', confirmIndex)
+
+    expect(confirmIndex).toBeGreaterThan(-1)
+    expect(deleteIndex).toBeGreaterThan(confirmIndex)
+  })
+
+  it('loads starter materials before quotes and applies the combined result once', () => {
+    const materialIndex = libraryActionsSource.indexOf('await backend.addComplexItems(')
+    const quoteIndex = libraryActionsSource.indexOf('await quoteBackend.addQuotes(', materialIndex)
+    const applyIndex = libraryActionsSource.indexOf('applyData(nextData)', quoteIndex)
+
+    expect(materialIndex).toBeGreaterThan(-1)
+    expect(quoteIndex).toBeGreaterThan(materialIndex)
+    expect(applyIndex).toBeGreaterThan(quoteIndex)
+  })
+})

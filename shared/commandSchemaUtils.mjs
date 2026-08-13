@@ -151,3 +151,20 @@ export function validateLimitOffset(source, { defaultLimit = 80, maxLimit = 500,
     cursor: optionalString(source.cursor, '分页游标', 2000),
   }
 }
+
+export function validateIdPayload(payload, field = 'id', label = 'ID') {
+  const source = plainObject(payload)
+  return { ...source, [field]: positiveInteger(source[field], label) }
+}
+
+export function validateGroupIdPayload(payload) {
+  const source = plainObject(payload)
+  return { ...source, groupId: nullablePositiveInteger(source.groupId, '素材库 ID') }
+}
+
+export function validateOfflineMutationMetadata(source) {
+  return {
+    ...(source.expectedRevision === undefined ? {} : { expectedRevision: positiveInteger(source.expectedRevision, '数据版本') }),
+    ...(source.requestId === undefined ? {} : { requestId: optionalClientRequestId(source.requestId) }),
+  }
+}

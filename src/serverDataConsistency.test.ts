@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { mutationRequestAlreadyApplied, normalizeClientRequestId } from '../server/runtime/idempotency.mjs'
 import materialsRepositorySource from '../server/domain/materials.repository.mjs?raw'
 import accessRepositorySource from '../server/domain/access.repository.mjs?raw'
-import backupCoreSource from '../server/runtime/core.mjs?raw'
+import backupCreateSource from '../server/runtime/backup-create.mjs?raw'
+import backupCreateHistorySource from '../server/runtime/backup-create-history.mjs?raw'
+import backupCreateLearningFeedbackSource from '../server/runtime/backup-create-learning-feedback.mjs?raw'
+import backupCreateMaterialsSource from '../server/runtime/backup-create-materials.mjs?raw'
+import backupCreateSettingsSource from '../server/runtime/backup-create-settings.mjs?raw'
+import backupRestoreSource from '../server/runtime/backup-restore.mjs?raw'
+import coreRuntimeSource from '../server/runtime/core.mjs?raw'
+import randomCommandRuntimeSource from '../server/runtime/random-command-runtime.mjs?raw'
+import requestAuditContextSource from '../server/runtime/request-audit-context.mjs?raw'
 import migrationsSource from '../server/db/migrations.mjs?raw'
 import composeSource from '../docker-compose.yml?raw'
 
@@ -13,7 +21,67 @@ describe('browser data consistency guards', () => {
   })
 
   it('creates backups inside a consistent snapshot', () => {
-    expect(backupCoreSource).toContain('START TRANSACTION WITH CONSISTENT SNAPSHOT')
+    expect(backupCreateSource).toContain('START TRANSACTION WITH CONSISTENT SNAPSHOT')
+    const materialIndex = backupCreateSource.indexOf('await loadBackupMaterialRows')
+    const historyIndex = backupCreateSource.indexOf('await loadBackupHistoryRows')
+    const backgroundIndex = backupCreateSource.indexOf('await loadBackupBackgroundRows')
+    const quoteMemoryIndex = backupCreateSource.indexOf('await loadBackupQuoteMemoryRows')
+    const learningIndex = backupCreateSource.indexOf('await loadBackupLearningFeedbackRows')
+    const settingsIndex = backupCreateSource.indexOf('await loadBackupSettingsRows')
+    const prepareIndex = backupCreateSource.indexOf('await prepareBackupMaterials')
+    const releaseIndex = backupCreateSource.indexOf('await options.releaseSnapshot?.')
+    const backgroundAssetIndex = backupCreateSource.indexOf('await createBackupBackgroundAssets')
+    const populateMaterialIndex = backupCreateSource.indexOf('await populateBackupMaterials')
+    const historyMemoryIndex = backupCreateSource.indexOf('await createBackupHistoryQuoteMemory')
+    expect(materialIndex).toBeGreaterThan(-1)
+    expect(historyIndex).toBeGreaterThan(materialIndex)
+    expect(backgroundIndex).toBeGreaterThan(historyIndex)
+    expect(quoteMemoryIndex).toBeGreaterThan(backgroundIndex)
+    expect(learningIndex).toBeGreaterThan(quoteMemoryIndex)
+    expect(settingsIndex).toBeGreaterThan(learningIndex)
+    expect(prepareIndex).toBeGreaterThan(settingsIndex)
+    expect(releaseIndex).toBeGreaterThan(prepareIndex)
+    expect(backgroundAssetIndex).toBeGreaterThan(releaseIndex)
+    expect(populateMaterialIndex).toBeGreaterThan(backgroundAssetIndex)
+    expect(historyMemoryIndex).toBeGreaterThan(populateMaterialIndex)
+    expect(backupCreateSource).not.toContain('FROM material_categories')
+    expect(backupCreateMaterialsSource).toContain('FROM material_categories')
+    expect(backupCreateHistorySource).toContain('FROM generation_history h')
+    expect(backupCreateSettingsSource).toContain('FROM background_assets')
+    expect(backupCreateLearningFeedbackSource).toContain('FROM learning_sessions')
+  })
+
+  it('keeps backup restore writes and media cleanup in their original order', () => {
+    const transactionIndex = backupRestoreSource.indexOf('await conn.beginTransaction()')
+    const materialsIndex = backupRestoreSource.indexOf('await restoreBackupMaterials')
+    const settingsIndex = backupRestoreSource.indexOf('await restoreBackupSettings')
+    const historyIndex = backupRestoreSource.indexOf('await restoreBackupHistory')
+    const learningIndex = backupRestoreSource.indexOf('await restoreBackupLearningAndFeedback')
+    const tagIndex = backupRestoreSource.indexOf('await rebuildTagIndex')
+    const afterRestoreHookIndex = backupRestoreSource.indexOf('await options.afterRestore?.')
+    const commitIndex = backupRestoreSource.indexOf('await conn.commit()')
+    const cacheCleanupIndex = backupRestoreSource.indexOf('clearMediaRuntimeCaches()')
+    const fileCleanupIndex = backupRestoreSource.indexOf('await removeUnreferencedMaterialFiles')
+    expect(transactionIndex).toBeGreaterThan(-1)
+    expect(materialsIndex).toBeGreaterThan(transactionIndex)
+    expect(settingsIndex).toBeGreaterThan(materialsIndex)
+    expect(historyIndex).toBeGreaterThan(settingsIndex)
+    expect(learningIndex).toBeGreaterThan(historyIndex)
+    expect(tagIndex).toBeGreaterThan(learningIndex)
+    expect(afterRestoreHookIndex).toBeGreaterThan(tagIndex)
+    expect(commitIndex).toBeGreaterThan(afterRestoreHookIndex)
+    expect(cacheCleanupIndex).toBeGreaterThan(commitIndex)
+    expect(fileCleanupIndex).toBeGreaterThan(cacheCleanupIndex)
+    expect(backupRestoreSource).toContain('await conn.rollback()')
+  })
+
+  it('keeps the server command context as a composition entry', () => {
+    expect(coreRuntimeSource).toContain("from './random-command-runtime.mjs'")
+    expect(coreRuntimeSource).toContain("from './request-audit-context.mjs'")
+    expect(coreRuntimeSource).not.toContain('function materialRandomCandidates(')
+    expect(coreRuntimeSource).not.toContain('function actorLabel(')
+    expect(randomCommandRuntimeSource).toContain('export function normalizeRandomRulePayload(')
+    expect(requestAuditContextSource).toContain('export function sourceDeviceLabel(')
   })
 
   it('saves settings and derived memory parameters atomically', () => {

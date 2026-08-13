@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { completeImportSessionIfIdle, failRunningImportSession, importBatchClientIds, importQueueFailurePolicy, recoverKnownImportFailures, shouldRecoverImportWorker } from '../server/runtime/import-queue.mjs'
-import appSource from './App.tsx?raw'
 import completedImportSyncSource from './modules/useCompletedImportSync.ts?raw'
+import importTaskCreationSource from './modules/useImportTaskCreation.ts?raw'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
 import importQueueSource from '../server/runtime/import-queue.mjs?raw'
 import importStagingSource from '../server/runtime/import-staging.mjs?raw'
@@ -83,10 +83,10 @@ describe('import queue state machine', () => {
   })
 
   it('keeps queued counts separate and guards the Node implementation', () => {
-    expect(appSource).toContain('queuedCount = drafts.length')
-    expect(appSource).not.toContain('savedCount = drafts.length')
-    expect(appSource).not.toContain('safeUpdateImportSession(activeImportSession')
-    expect(appSource).not.toContain("safeUpdateImportSession(importTask.session, {\n          status: 'running'")
+    expect(importTaskCreationSource).toContain('queuedCount = drafts.length')
+    expect(importTaskCreationSource).not.toContain('savedCount = drafts.length')
+    expect(importTaskCreationSource).not.toContain('safeUpdateImportSession(activeImportSession')
+    expect(importTaskCreationSource).not.toContain("safeUpdateImportSession(importTask.session, {\n          status: 'running'")
     expect(browserImportsRepository).toContain("['pending', 'preparing', 'paused', 'failed', 'cancelled'].includes(current.status)")
     expect(browserImportsRepository).toContain('导入图片暂存不完整')
     expect(browserImportsRepository).toContain("WHERE id = ? AND status = ?")

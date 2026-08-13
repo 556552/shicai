@@ -1,0 +1,161 @@
+import {
+  BROWSER_BACKUP_RESTORE_MAX_BYTES,
+  downloadBackupZipFromBrowser,
+  pickBinaryFileFromBrowser,
+  restoreBackupZipFromBrowser,
+} from '../backend'
+import {
+  dateStamp,
+  formatFileSize,
+  type AppData,
+  type BackupData,
+  type ConfirmAction,
+  type MutationResult,
+} from './appSupport'
+import type { useFileBackend, useOpsBackend } from './backendHooks'
+import type { useBackgroundLibrary } from './useBackgroundLibrary'
+import { validateBrowserBackupRestoreFiles } from './appStateHelpers'
+
+type BackupBackground = Pick<ReturnType<typeof useBackgroundLibrary>, 'refreshAfterRestore' | 'summary'>
+type BackupFileBackend = Pick<ReturnType<typeof useFileBackend>, 'exportTextFile' | 'importTextFile'>
+type BackupOpsBackend = Pick<ReturnType<typeof useOpsBackend>, 'createBackup' | 'restoreBackup'>
+
+type UseBackupActionsOptions = {
+  applyData: (data: AppData | null | undefined) => unknown
+  background: BackupBackground
+  browserMode: boolean
+  data: AppData | null
+  fileBackend: BackupFileBackend
+  opsBackend: BackupOpsBackend
+  requestConfirm: (action: ConfirmAction) => Promise<boolean>
+  runAction: (action: () => Promise<void>) => Promise<boolean>
+  setNotice: (message: string) => void
+}
+
+/** 导出与恢复完整备份，统一浏览器 ZIP 和桌面 JSON 两条运行时路径。 */
+export function useBackupActions({
+  applyData,
+  background,
+  browserMode,
+  data,
+  fileBackend,
+  opsBackend,
+  requestConfirm,
+  runAction,
+  setNotice,
+}: UseBackupActionsOptions) {
+  async function exportBackup() {
+    if (browserMode) {
+      await runAction(async () => {
+        const exported = await downloadBackupZipFromBrowser()
+        const warningSummary = exported.warningCount ? `；警告 ${exported.warningCount} 条` : ''
+        setNotice(`已下载完整备份：${exported.fileName}；图片数据 ${formatFileSize(exported.assetBytes)}${warningSummary}`)
+      })
+      return
+    }
+    await runAction(async () => {
+      const backup = await opsBackend.createBackup()
+      const content = JSON.stringify(backup)
+      const fileName = `random-token-backup-${dateStamp()}.json`
+      const backupSummary = `图片数据 ${formatFileSize(backup.assetBytes ?? 0)}`
+      const warningSummary = backup.warnings?.length
+        ? `；警告 ${backup.warnings.length} 条：${backup.warnings.slice(0, 2).join('、')}`
+        : ''
+      const exportedPath = await fileBackend.exportTextFile(fileName, content)
+      if (exportedPath) setNotice(`已导出备份：${exportedPath}；${backupSummary}${warningSummary}`)
+    })
+  }
+
+  async function restoreParsedBackup(backup: BackupData) {
+    await runAction(async () => {
+      const result = await opsBackend.restoreBackup(backup)
+      applyData(result.data)
+      await background.refreshAfterRestore()
+      setNotice(result.message)
+    })
+  }
+
+  async function restoreBrowserBackup(imported: NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>) {
+    await runAction(async () => {
+      if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
+        const result = await restoreBackupZipFromBrowser<MutationResult>(imported.content)
+        applyData(result.data)
+        await background.refreshAfterRestore()
+        setNotice(result.message)
+        return
+      }
+      let backup: BackupData
+      try {
+        backup = JSON.parse(new TextDecoder().decode(imported.content)) as BackupData
+      } catch {
+        throw new Error('备份文件格式不正确')
+      }
+      const result = await opsBackend.restoreBackup(backup)
+      applyData(result.data)
+      await background.refreshAfterRestore()
+      setNotice(result.message)
+    })
+  }
+
+  async function restoreBackupFromFile() {
+    if (browserMode) {
+      const imported = await pickBinaryFileFromBrowser(
+        '.zip,.json,application/zip,application/json,text/plain',
+        {
+          maxBytes: BROWSER_BACKUP_RESTORE_MAX_BYTES,
+          label: '备份文件',
+          validateFiles: validateBrowserBackupRestoreFiles,
+        },
+      )
+      if (!imported) return
+      if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
+        void requestConfirm({
+          eyebrow: '恢复预览',
+          title: '确认恢复完整备份',
+          description: `${imported.fileName} 是完整 ZIP 备份，将覆盖当前素材库、素材、历史、语录、记忆、媒体文件和设置。`,
+          confirmText: '确认覆盖恢复',
+          danger: true,
+          onConfirm: () => restoreBrowserBackup(imported),
+        })
+        return
+      }
+      let backup: BackupData
+      try {
+        backup = JSON.parse(new TextDecoder().decode(imported.content)) as BackupData
+      } catch {
+        setNotice('备份文件格式不正确')
+        return
+      }
+      void requestConfirm({
+        eyebrow: '恢复预览',
+        title: '确认恢复备份',
+        description: (await import('./backupPreview')).restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
+        confirmText: '确认覆盖恢复',
+        danger: true,
+        onConfirm: () => restoreParsedBackup(backup),
+      })
+      return
+    }
+
+    await runAction(async () => {
+      const imported = await fileBackend.importTextFile()
+      if (!imported) return
+      let backup: BackupData
+      try {
+        backup = JSON.parse(imported.content) as BackupData
+      } catch {
+        throw new Error('备份文件格式不正确')
+      }
+      void requestConfirm({
+        eyebrow: '恢复预览',
+        title: '确认恢复备份',
+        description: (await import('./backupPreview')).restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
+        confirmText: '确认覆盖恢复',
+        danger: true,
+        onConfirm: () => restoreParsedBackup(backup),
+      })
+    })
+  }
+
+  return { exportBackup, importBackup: restoreBackupFromFile }
+}

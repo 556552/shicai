@@ -7,6 +7,7 @@ import generatorInspectorSource from './modules/generatorInspector.tsx?raw'
 import historyPanelSource from './modules/historyPanel.tsx?raw'
 import importTaskPanelSource from './modules/importTaskPanel.tsx?raw'
 import importTasksSheetSource from './modules/importTasksSheet.tsx?raw'
+import materialComposerSource from './modules/materialComposerPanel.tsx?raw'
 import materialWorkspaceSource from './modules/materialLibraryWorkspace.tsx?raw'
 import materialListRowSource from './modules/materialListRow.tsx?raw'
 import materialPanelsSource from './modules/materialPanels.tsx?raw'
@@ -69,7 +70,7 @@ describe('core experience contract', () => {
       expect(source).toContain('<BufferedSearchField')
     }
     expect(randomPanelsSource.match(/<BufferedTextField/g)?.length).toBeGreaterThanOrEqual(12)
-    expect(appSource.match(/<BufferedTextArea/g)).toHaveLength(2)
+    expect(materialComposerSource.match(/<BufferedTextArea/g)).toHaveLength(2)
   })
 
   it('keeps generation and system settings progressively disclosed', () => {
@@ -101,7 +102,8 @@ describe('core experience contract', () => {
   })
 
   it('keeps material governance and result actions progressively disclosed', () => {
-    expect(appSource).toContain('className="material-add-disclosure"')
+    expect(appSource).toContain('<MaterialComposerPanel')
+    expect(materialComposerSource).toContain('className="material-add-disclosure"')
     expect(materialPanelsSource).toContain('筛选与库操作')
     expect(materialPanelsSource).toContain('export function MaterialRowActions')
     expect(appSource).toContain('<MaterialListRow')

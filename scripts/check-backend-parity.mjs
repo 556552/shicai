@@ -14,7 +14,6 @@ const [
   commandMetadataSource,
   cargoSource,
   bootstrapSource,
-  desktopServiceSource,
   configSource,
   operationsDoc,
   packageSource,
@@ -35,7 +34,6 @@ const [
   read('shared/commandMetadata.mjs'),
   read('src-tauri/Cargo.toml'),
   read('src-tauri/src/bootstrap.rs'),
-  read('src-tauri/src/desktop_service.rs'),
   read('server/runtime/config.mjs'),
   read('docs/operations.md'),
   read('package.json'),
@@ -54,14 +52,14 @@ const packageJson = JSON.parse(packageSource)
 const tauriConfig = JSON.parse(tauriConfigSource)
 const tauriCapability = JSON.parse(tauriCapabilitySource)
 
-async function sourceFiles(directory, prefix) {
+async function sourceFiles(directory, prefix, filePattern = /\.[jt]sx?$/) {
   const entries = await readdir(new URL(directory, root), { withFileTypes: true })
   const sources = []
   for (const entry of entries) {
     const path = `${prefix}/${entry.name}`
     if (entry.isDirectory()) {
-      sources.push(...await sourceFiles(`${directory}${entry.name}/`, path))
-    } else if (/\.[jt]sx?$/.test(entry.name) && !entry.name.endsWith('.d.ts')) {
+      sources.push(...await sourceFiles(`${directory}${entry.name}/`, path, filePattern))
+    } else if (entry.name.search(filePattern) >= 0 && !entry.name.endsWith('.d.ts')) {
       sources.push({ file: path, source: await read(path) })
     }
   }
@@ -183,11 +181,12 @@ const rustEntries = (await readdir(new URL('src-tauri/src/', root), { withFileTy
   .filter((entry) => entry.isFile() && entry.name.endsWith('.rs'))
   .map((entry) => entry.name)
   .sort()
-const rustSources = await Promise.all(rustEntries.map(async (file) => ({
-  file,
-  source: await read(`src-tauri/src/${file}`),
-})))
+const rustSources = await sourceFiles('src-tauri/src/', 'src-tauri/src', /\.rs$/)
 const rustSource = rustSources.map(({ source }) => source).join('\n')
+const desktopServiceSources = rustSources
+  .filter(({ file }) => file === 'src-tauri/src/desktop_service.rs' || file.startsWith('src-tauri/src/desktop_service/'))
+  .map(({ source }) => source)
+  .join('\n')
 assertSameSet(
   'Rust 桌面壳模块白名单',
   rustEntries,
@@ -223,7 +222,7 @@ assert(!collisions.length, `Rust 不得重复实现 Node 业务命令：${collis
 assert(!/\bmysql\s*=|\bmysql_async\s*=|\bsqlx\s*=/.test(cargoSource), 'Rust 桌面壳不得依赖数据库驱动')
 assert(!cargoSource.includes('protocol-asset'), 'Node 统一提供媒体后，Rust 不得重新启用本地 asset protocol')
 assert(
-  !rustSources.some(({ file }) => /(?:_commands|schema_migrations|db_helpers)\.rs$/.test(file) && file !== 'file_commands.rs'),
+  !rustSources.some(({ file }) => /(?:_commands|schema_migrations|db_helpers)\.rs$/.test(file) && file !== 'src-tauri/src/file_commands.rs'),
   'Rust 数据命令或数据库 helper 不应重新进入桌面壳',
 )
 assert(!/\brunImportQueueOnce\b|\brun_import_queue\b/.test(rustSource), '后台导入队列只能由 Node 执行')
@@ -249,12 +248,12 @@ assertSameSet(
   ]),
 )
 assert(configSource.includes('LOCAL_DESKTOP ? 0 : 4174'), '桌面 sidecar 必须使用操作系统分配端口')
-assert(desktopServiceSource.includes('.env("MOBILE_PORT", "0")'), 'Rust sidecar 启动参数必须使用动态端口')
+assert(desktopServiceSources.includes('.env("MOBILE_PORT", "0")'), 'Rust sidecar 启动参数必须使用动态端口')
 assert(serverSource.includes('SHICAI_DESKTOP_READY '), 'Node 缺少桌面启动握手')
 assert(rustSource.includes('SHICAI_DESKTOP_READY '), 'Rust 缺少桌面启动握手解析')
-assert(desktopServiceSource.includes('SHICAI_SIDECAR_MAX_RESTARTS'), 'sidecar 缺少可配置崩溃保护')
-assert(desktopServiceSource.includes('restart_local_service'), 'sidecar 缺少显式恢复命令')
-assert(desktopServiceSource.includes('.env("APP_CURRENT_VERSION"'), 'Rust sidecar 未传递桌面应用版本')
+assert(desktopServiceSources.includes('SHICAI_SIDECAR_MAX_RESTARTS'), 'sidecar 缺少可配置崩溃保护')
+assert(desktopServiceSources.includes('restart_local_service'), 'sidecar 缺少显式恢复命令')
+assert(desktopServiceSources.includes('.env("APP_CURRENT_VERSION"'), 'Rust sidecar 未传递桌面应用版本')
 assert(configSource.includes('export const APP_CURRENT_VERSION'), 'Node 配置缺少桌面应用版本')
 assert(serverOpsSource.includes('APP_CURRENT_VERSION ||'), '桌面运维状态未优先使用应用清单版本')
 assert(serverSource.includes('TAURI_PARENT_PID'), 'Node sidecar 缺少父进程存活监控')

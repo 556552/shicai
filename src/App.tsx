@@ -1,20 +1,4 @@
-import {
-  Brain,
-  ArrowRight,
-  ChevronDown,
-  ChevronRight,
-  FileText,
-  ImagePlus,
-  ListPlus,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Save,
-  Trash2,
-  Upload,
-  Undo2,
-  X,
-} from 'lucide-react'
+import { ArrowRight, ListPlus, Pencil, RefreshCw, Save, X } from 'lucide-react'
 import {
   type ClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -29,26 +13,20 @@ import {
 } from 'react'
 import './styles/apple-system.css'
 import {
-  assertBackendRequestActive,
-  BROWSER_BACKUP_RESTORE_MAX_BYTES,
-  downloadBackupZipFromBrowser,
   downloadTextFileFromBrowser,
   isBackendAbortError,
   isBrowserRuntime,
   loadOpsStatusFromBrowser,
   pickBinaryFileFromBrowser,
   pickTextFileFromBrowser,
-  restoreBackupZipFromBrowser,
   savedAccessToken,
   saveAccessToken,
 } from './backend'
 import {
   saveDocumentDraftBatches,
   type DocumentImportDraft,
-  type DocumentSaveResult,
 } from './documentImport'
 import {
-  createDocumentOcrJobPlan,
   documentOcrQualitySummaryText,
 } from './documentOcr'
 import {
@@ -57,28 +35,11 @@ import {
   type ImportPreviewState,
   type ImportTarget,
 } from './importPreview'
-import {
-  formatResult,
-  parseResultForFullscreen,
-  type ExtendedOutputFormat,
-} from './random'
-import {
-  generateRandomSelection,
-  inspectRandomSelectionPool,
-  type RandomCandidateFilters,
-  type RandomExcludeScope,
-  type RandomFairnessMode,
-  type RandomFairnessRule,
-  type RandomPreviousState,
-  type RandomSelection,
-  type RandomSelectionResult,
-  type RandomSelectionRule,
-  type RandomWeightMode,
-} from './randomEngine'
+import { parseResultForFullscreen, type ExtendedOutputFormat } from './random'
+import { type RandomExcludeScope, type RandomFairnessMode, type RandomWeightMode } from './randomEngine'
 import { createImageViewerState } from './imageViewerNavigation'
 import {
   AppShell,
-  BufferedTextArea,
   ContentPane,
   InspectorPane,
   NativeButton,
@@ -87,7 +48,6 @@ import {
 } from './ui/native'
 import { uiAction } from './ui/asyncAction'
 import { useDialogA11y } from './modules/dialogA11y'
-import { stageImportDraftAssets } from './modules/importAssetStaging'
 import { runBoundedTasks } from './modules/runBoundedTasks'
 import { LIBRARY_NOT_READY_NOTICE, LIBRARY_READY } from './modules/readinessCopy'
 import { useLibraryBootstrap } from './modules/useLibraryBootstrap'
@@ -98,23 +58,32 @@ import type { MaterialDetailMode } from './modules/materialDetailDialog'
 import { createMaterialSectionRandomActions } from './modules/materialSectionRandomActions'
 import {
   DESKTOP_OPEN_MEMORY_EVENT,
-  enableMemoryNotifications,
   memoryReminderAllowedNow,
   showSystemNotification,
   syncDesktopMemoryNotifications,
-  unsubscribeBrowserWebPush,
 } from './modules/desktopNotifications'
 import { useQuoteWorkspaceData } from './modules/useQuoteWorkspaceData'
+import { useQuoteWorkspaceActions } from './modules/useQuoteWorkspaceActions'
 import { useQuoteSpotlightController } from './modules/useQuoteSpotlightController'
+import { useGenerationPresetActions } from './modules/useGenerationPresetActions'
+import { useHistoryActions } from './modules/useHistoryActions'
+import { useMemoryActions } from './modules/useMemoryActions'
+import { useBackupActions } from './modules/useBackupActions'
+import { useRandomSimulation } from './modules/useRandomSimulation'
+import { MaterialComposerPanel } from './modules/materialComposerPanel'
+import { useMaterialItemActions } from './modules/useMaterialItemActions'
+import { useMaterialLibraryActions } from './modules/useMaterialLibraryActions'
 import { useBackgroundLibrary } from './modules/useBackgroundLibrary'
 import {
   scheduleOfflineAppDataSnapshot,
 } from './modules/offlineDatabase'
 import { GeneratorEmptyGuide, generatorEmptyGuideText, MaterialListEmptyState } from './modules/generatorEmptyGuide'
 import { GenerationFeedbackPanel, GenerationIntentPanel } from './modules/feedbackPanels'
-import { FEEDBACK_CLEAR_CONFIRMATION, type FeedbackActionRequest, type FeedbackCheckInContext, type FeedbackLoop, type LearningConfidence } from './modules/feedbackSystem'
+import { FEEDBACK_CLEAR_CONFIRMATION, type FeedbackActionRequest, type FeedbackCheckInContext, type LearningConfidence } from './modules/feedbackSystem'
 import { useFeedbackSystem } from './modules/useFeedbackSystem'
 import { useCompletedImportSync } from './modules/useCompletedImportSync'
+import { useImportTaskCreation } from './modules/useImportTaskCreation'
+import { useImportSessionController } from './modules/useImportSessionController'
 import { useSampleAutoGenerate } from './modules/useSampleAutoGenerate'
 import { WorkspaceTopbar } from './modules/workspaceTopbar'
 import { ComplexMaterialEditorDialog } from './modules/complexMaterialEditorDialog'
@@ -123,7 +92,7 @@ import { clipboardImageFiles, pasteRichTextAtSelection } from './modules/materia
 import { useComplexMaterialPaste } from './modules/useComplexMaterialPaste'
 import { performSensoryFeedback } from './modules/sensoryFeedback'
 import { DISPLAY_PRESETS, displayCopyText, displayModeLabel, normalizeDisplayConfig, type DisplayItem, type MaterialGroupDisplayConfig, type ResultDisplayMode } from './displayEngine'
-import { type ImageViewerState, type PreviewImage, type ResultDensity, type ResultPayloadMeta, resultDensityLabel } from './resultTypes'
+import { type ImageViewerState, type PreviewImage, type ResultDensity, resultDensityLabel } from './resultTypes'
 import { withCanonicalSourceText } from './sourceArtifact'
 import {
   buildAppCommandPaletteItems,
@@ -136,15 +105,11 @@ import {
   AuxiliaryWorkspaceSurface,
   type ConfigTemplate,
   type GlobalSearchResult,
-  hydrateResultDraftMedia,
   HISTORY_FAVORITES_KEY,
   HistoryInspector,
-  IMPORT_CLEANUP_SCOPES,
   IMPORT_FILE_ACCEPT,
-  MAX_COMPLEX_BATCH_BYTES,
   MAX_COMPLEX_MATERIAL_ITEMS,
   MAX_IMAGES_PER_MATERIAL,
-  MAX_GENERATION_COUNT,
   MaterialsInspector,
   MEDIA_RESULT_PAGE_SIZE,
   MEMORY_NOTICE_KEY,
@@ -158,41 +123,22 @@ import {
   workspaceRegistration,
   appendStoredDisplayFeedback,
   automationBackend,
-  complexDraftBatches,
-  complexDraftTitle,
-  complexDraftTooltip,
   copyTextWithTemporaryTextarea,
   createSmartSeparatorPreview,
   dateStamp,
   defaultOpenCapabilitySettings,
   editableDisplayConfig,
-  enrichImportItemsWithWorker,
   errorMessage,
-  estimateComplexDrafts,
   exportAnkiTsv,
   exportNotionCsv,
   exportObsidianMarkdown,
   exportTemplatesRulesJson,
   focusableElements,
-  formatFileSize,
-  formatQuoteSaveNotice,
   formatSaveNotice,
   formatTextStats,
   historyFavorite,
   historySourceName,
-  importClientItemId,
-  importItemStatusCounts,
-  importPriorityLabel,
-  importReportFilterMatches,
-  importReportSearchMatches,
   importResultMessage,
-  importSessionReportCsv,
-  importSessionOcrQuality,
-  importSessionReportPayload,
-  importSessionWithFallbackItems,
-  importSourceName,
-  importStorageWarning,
-  importTaskSearchMatches,
   importedValuesFromBinary,
   isComplexMaterial,
   matchesMaterialType,
@@ -203,24 +149,19 @@ import {
   MaterialLibraryDialog,
   materialEntriesFromMarkdown,
   materialPayloadFromItem,
-  materialRandomCandidates,
   materialSourceLabel,
   materialSourceSearchText,
   materialTags,
   MaterialToolsPanel,
   materialTypeLabel,
   materialsTextForGroup,
-  mergeImportReportSessionFromList,
-  memorySourceName,
   BackgroundAssetDetailDialog,
   BackgroundLibraryPanel,
   AmbientSurface,
   AppInitialLoading,
   moveArrayItem,
-  nextMemoryNotifyDateTime,
   normalizeImportedText,
   normalizeSmartSeparatorSettings,
-  normalizeTagInput,
   normalizedWeight,
   openCapabilityFileName,
   type OperationJournalQuery,
@@ -230,14 +171,11 @@ import {
   readStoredBoolean,
   readStoredNumberSet,
   rememberMaterialDetail,
-  resultPayloadFromSelections,
   buildGroupAmbientVisual,
-  sameImportSessionSummaries,
   smartSeparatorNotice,
   timeValue,
   trackProductEvent,
   uniqueTags,
-  upsertImportSession,
   useAccessBackend,
   useAppBackend,
   useConfigTemplateBackend,
@@ -268,14 +206,13 @@ import {
   validateMaterialImages,
   writeSmartSeparatorSettings,
   writeStoredBoolean,
-  writeStoredNumberSet,
 } from './modules'
 import { MaterialListRow } from './modules/materialListRow'
 import { useBrowserConnectivity, useOfflineEditQueue } from './modules/useOfflineEditQueue'
 import { useLatestSaveQueue } from './modules/latestSaveQueue'
 import { useExperiencePreferences } from './modules/useExperiencePreferences'
-import { IMPORT_REPORT_OVERSCAN, IMPORT_SESSION_FAILURE_BACKOFF_MS, IMPORT_SESSION_IDLE_POLL_MS, IMPORT_SESSION_POLL_MS, MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD, RANDOM_SIMULATION_BATCH_SIZE, RANDOM_SIMULATION_MAX_ITERATIONS, type PoolRiskState } from './modules/appRuntimeConstants'
-import { IMPORT_CHANGE_RESOURCES, OPS_CHANGE_RESOURCES, useServerChangeRefresh, useServerEventsEnabled } from './modules/useServerChangeRefresh'
+import { IMPORT_REPORT_OVERSCAN, MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT, MATERIAL_VIRTUAL_ROW_HEIGHT, MATERIAL_VIRTUAL_THRESHOLD } from './modules/appRuntimeConstants'
+import { OPS_CHANGE_RESOURCES, useServerChangeRefresh, useServerEventsEnabled } from './modules/useServerChangeRefresh'
 import {
   AppleWidgetPreviewDialog, CommandPaletteDialog, ConfirmDialog, CustomFieldManagerDialog,
   DocumentImportDialog, ExamWorkspace, FeedbackCenter, GeneratorInspector, GeneratorWorkspaceOverview,
@@ -286,7 +223,9 @@ import {
   TextResultPreview,
 } from './modules/appLazyComponents'
 import { loadFullscreenPresentation, loadGenerationSourceActions, loadSystemSettingsDialog } from './modules/appLazyLoaders'
-import { randomStatsCsv, useAppDataResourceSync } from './modules/useAppDataResourceSync'
+import { useAppDataResourceSync } from './modules/useAppDataResourceSync'
+import { useRandomGenerationExecution } from './modules/useRandomGenerationExecution'
+import { useRandomGenerationRules } from './modules/useRandomGenerationRules'
 import {
   mobileViewForWorkspace,
   readLocalStorageItem,
@@ -309,9 +248,6 @@ import {
   materialDetailVersionStateReducer,
   materialQueryKey,
   materialVersionRestoreText,
-  normalizedFilterText,
-  parseQuotaText,
-  positiveQuotaEntries,
   resultDraftRowsFromSelections,
   useAdvancedRandomState,
   useComplexEditorState,
@@ -319,15 +255,9 @@ import {
   useMaterialComposerState,
   useQuoteWorkspaceState,
   useResultDraftState,
-  validateBrowserBackupRestoreFiles,
-  type RandomQuotaRule,
   type ResultDraftRow,
 } from './modules/appStateHelpers'
 import {
-  STARTER_MATERIAL_EXAMPLES,
-  STARTER_MATERIAL_GROUP_NAME,
-  STARTER_QUOTE_GROUP_NAME,
-  STARTER_QUOTE_LINES,
   normalizeThemeMode,
   resolveRecentOpenEntries,
   workspaceModuleLabel,
@@ -338,32 +268,24 @@ import {
 import type {
   AppData,
   AppSettings,
-  BackupData,
-  ComplexSaveDraft,
   ConfirmAction,
   DataDiagnostics,
   DbConfig,
   GenerationHistory,
-  GenerationPreset,
-  GenerationRuleSnapshot,
   GenerationSourceScope,
   HistoryQueryPayload,
   HistoryResultDetail,
   HistorySortMode,
   ImportCleanupScope,
   ImportReportFilter,
-  ImportSessionStatus,
-  ImportTaskItem,
   ImportTaskSession,
   InvalidationMutationResult,
   LastSave,
-  MaterialCategory,
   MaterialDetail,
   MaterialDetailViewer,
   MaterialGroup,
   MaterialQueryPayload,
   MaterialItem,
-  MaterialItemMetaPatch,
   MaterialSortMode,
   MaterialStatusFilter,
   MaterialTypeFilter,
@@ -372,14 +294,10 @@ import type {
   MediaConsistencyReport,
   MemoryCardCandidate,
   MemoryCardDetail,
-  MemoryCardDraft,
-  MemoryRating,
   MemoryReview,
   MobileView,
   MutationResult,
   OperationJournalEntry,
-  QuoteClickResult,
-  QuoteGroup,
   QuoteItem,
   RandomSimulationRow,
   RandomStatsRow,
@@ -398,17 +316,11 @@ import type {
   WorkspaceModule,
   LearningStartSource,
 } from './modules'
-import { generationSourceGroupIds, generationSourceName, normalizeGenerationSourceScope } from './modules/generationSource'
-import { findCustomField, parseCustomFieldFilterText, parseCustomFieldQuotaText, renderMaterialFieldTemplate, type CustomFieldValue, type MaterialFieldSchema } from './customFields'
-import { exportCustomFieldCsv, type CustomFieldImportEntry } from './customFieldImport'
+import { generationSourceName, normalizeGenerationSourceScope } from './modules/generationSource'
+import { findCustomField, parseCustomFieldFilterText, type CustomFieldValue } from './customFields'
 
-type BrowserBackupImport = NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>
 const MATERIAL_LIST_VIEWPORT_BREAKPOINTS = [781] as const
-const IMPORT_ASSET_STAGE_CONCURRENCY = Math.min(6, Math.max(1, Math.trunc(Number(import.meta.env.VITE_IMPORT_ASSET_STAGE_CONCURRENCY) || 3)))
 const IMPORT_PREVIEW_UPDATE_CONCURRENCY = Math.min(8, Math.max(1, Math.trunc(Number(import.meta.env.VITE_IMPORT_PREVIEW_UPDATE_CONCURRENCY) || 4)))
-function randomQuotaSeedValue(rule: RandomQuotaRule) {
-  return rule.scope === 'custom' ? JSON.stringify(rule.value) : String(rule.value)
-}
 
 function App() {
   const [data, setData] = useState<AppData | null>(null)
@@ -568,7 +480,6 @@ function App() {
   const [generationSourceScope, setGenerationSourceScope] = useState<GenerationSourceScope | null>(null)
   const [smartViews, setSmartViews] = useState<SmartView[]>([])
   const isSmartViewSource = generationSourceScope?.kind === 'smartView'
-  const smartViewSourceId = isSmartViewSource ? generationSourceScope.smartViewId : null
   const useMixedGroups = generationSourceScope !== null && generationSourceScope.kind !== 'group'
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
   const {
@@ -808,7 +719,6 @@ function App() {
   const autoLoadedHistoryGroupRef = useRef<number | null>(null)
   const currentImportSessionRef = useRef<ImportTaskSession | null>(null)
   const syncedCompletedImportRef = useRef<Set<string>>(new Set())
-  const importSessionFailureRef = useRef({ count: 0, lastAt: 0 })
   const materialDetailCacheRef = useRef(new Map<string, MaterialDetail>())
   const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
   const materialDetailDialogRef = useRef<HTMLDivElement | null>(null)
@@ -1735,217 +1645,46 @@ function App() {
     () => currentItems.filter((item) => item.enabled),
     [currentItems],
   )
-  const randomFairnessRule = useMemo<RandomFairnessRule>(() => (
-    randomFairnessMode === 'off'
-      ? { enabled: false, mode: 'off' }
-      : {
-          enabled: true,
-          mode: randomFairnessMode,
-          cooldownRounds: randomCooldownRounds,
-          recentPenalty: randomRecentPenalty,
-          pityAfterMisses: randomPityAfterMisses,
-          longMissedBoost: randomLongMissedBoost,
-          maxBoost: randomMaxBoost,
-        }
-  ), [
+  const {
+    activeMixedGroupIds,
+    availableUniqueValueCount,
+    effectiveSelectedMixedGroupIds,
+    generationWeightMode,
+    randomBaseFilters,
+    randomFairnessRule,
+    randomPoolRisk,
+    randomQuotaRules,
+    randomQuotaSummary,
+  } = useRandomGenerationRules({
+    allowRepeat,
+    data,
+    enabledItems,
+    excludePreviousResult,
+    generationCount,
+    generationSourceScope,
+    groupQuotas,
+    groupRatios,
+    lastGeneratedItemIds,
+    lastGeneratedUniqueKeys,
     randomCooldownRounds,
+    randomCustomFieldFilterText,
+    randomCustomFieldQuotaText,
+    randomExcludeScope,
     randomFairnessMode,
     randomLongMissedBoost,
     randomMaxBoost,
     randomPityAfterMisses,
     randomRecentPenalty,
-  ])
-  const randomBaseFilters = useMemo<RandomCandidateFilters>(() => {
-    const tags = randomTagFilter ? [normalizedFilterText(randomTagFilter)] : []
-    const itemTypes = randomTypeFilter ? [randomTypeFilter] : []
-    return {
-      ...(tags.length ? { tags } : {}),
-      ...(itemTypes.length ? { itemTypes } : {}),
-      ...(parseCustomFieldFilterText(randomCustomFieldFilterText, selectedGroup?.fieldSchema).length
-        ? { customFields: parseCustomFieldFilterText(randomCustomFieldFilterText, selectedGroup?.fieldSchema) }
-        : {}),
-    }
-  }, [randomCustomFieldFilterText, randomTagFilter, randomTypeFilter, selectedGroup?.fieldSchema])
-  const effectiveSelectedMixedGroupIds = useMemo(
-    () => generationSourceScope?.kind === 'custom' ? new Set(generationSourceScope.groupIds) : selectedMixedGroupIds,
-    [generationSourceScope, selectedMixedGroupIds],
-  )
-  const activeMixedGroupIds = useMemo(() => {
-    if (generationSourceScope?.kind === 'smartView') {
-      const scopedIds = smartViews.find((view) => view.id === generationSourceScope.smartViewId)?.rule.groupIds ?? []
-      const allowedIds = scopedIds.length ? new Set(scopedIds) : null
-      return (data?.groups ?? [])
-        .filter((group) => (!allowedIds || allowedIds.has(group.id)) && (group.enabledCount ?? 0) > 0)
-        .map((group) => group.id)
-    }
-    return generationSourceGroupIds(generationSourceScope, data?.groups ?? [], data?.categories ?? [], groupRatios, effectiveSelectedMixedGroupIds)
-  }, [data, effectiveSelectedMixedGroupIds, generationSourceScope, groupRatios, smartViews])
-  const generationWeightMode: RandomWeightMode = generationSourceScope?.kind === 'custom'
-    ? 'groupRatio'
-    : randomWeightMode
-  const randomQuotaRules = useMemo<RandomQuotaRule[]>(() => {
-    const groupRules = useMixedGroups
-      ? positiveQuotaEntries(groupQuotas)
-          .filter(([groupId]) => activeMixedGroupIds.includes(groupId))
-          .map(([groupId, count]) => ({
-            scope: 'group' as const,
-            value: groupId,
-            count,
-            label: data?.groups.find((group) => group.id === groupId)?.name ?? `素材库 ${groupId}`,
-          }))
-      : []
-    return [
-      ...groupRules,
-      ...parseQuotaText(randomTagQuotaText, 'tag'),
-      ...parseQuotaText(randomTypeQuotaText, 'type'),
-      ...parseCustomFieldQuotaText(randomCustomFieldQuotaText, selectedGroup?.fieldSchema).map((quota) => ({
-        scope: 'custom' as const,
-        value: quota.filter,
-        count: quota.count,
-        label: quota.label,
-      })),
-    ]
-  }, [activeMixedGroupIds, data?.groups, groupQuotas, randomCustomFieldQuotaText, randomTagQuotaText, randomTypeQuotaText, selectedGroup?.fieldSchema, useMixedGroups])
-  const randomQuotaTotal = randomQuotaRules.reduce((sum, rule) => sum + rule.count, 0)
-  const randomQuotaSummary = randomQuotaRules.length
-    ? `配额 ${randomQuotaRules.map((rule) => `${rule.label} ${rule.count}`).join('、')}`
-    : ''
-  const randomRuleForInspection = useMemo<RandomSelectionRule>(() => ({
-    count: Math.max(1, Math.floor(Number.isFinite(generationCount) ? generationCount : 1)),
-    allowRepeat,
-    weightMode: generationWeightMode,
-    groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
-    filters: randomBaseFilters,
-    excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0,
-    excludeScope: randomExcludeScope,
-    fairness: randomFairnessRule,
-  }), [
-    allowRepeat,
-    excludePreviousResult,
-    generationCount,
-    groupRatios,
-    randomBaseFilters,
-    randomExcludeScope,
-    randomFairnessRule,
+    randomTagFilter,
+    randomTagQuotaText,
+    randomTypeFilter,
+    randomTypeQuotaText,
+    randomWeightMode,
     recentHistoryExcludeCount,
-    generationSourceScope?.kind,
-    generationWeightMode,
-  ])
-  const randomPoolRisk = useMemo<PoolRiskState>(() => {
-    const warnings: string[] = []
-    const errors: string[] = []
-    const requestedCount = Math.max(1, Math.floor(Number.isFinite(generationCount) ? generationCount : 1))
-    const serverReady = data?.status.ok ?? false
-    if (requestedCount > MAX_GENERATION_COUNT) errors.push(`生成数量不能超过 ${MAX_GENERATION_COUNT} 条`)
-    if (randomQuotaTotal > requestedCount) errors.push(`配额合计 ${randomQuotaTotal} 条，超过生成数量 ${requestedCount} 条`)
-    if (recentHistoryExcludeCount > 0 && !serverReady) warnings.push('最近 N 次排除需要服务端历史，离线时只会排除本次会话结果')
-
-    if (isSmartViewSource) {
-      const view = smartViews.find((entry) => entry.id === smartViewSourceId)
-      const availableCount = view?.itemCount ?? 0
-      if (!view) errors.push('智能集合不存在或已被删除')
-      else if (!availableCount) errors.push('当前智能集合没有可用素材')
-      if (randomQuotaRules.some((rule) => rule.scope !== 'group')) warnings.push('标签/类型配额会在智能集合结果中继续校验')
-      if (!allowRepeat && requestedCount > availableCount && !randomQuotaRules.length) warnings.push('不重复数量可能超过智能集合可用池')
-      return { availableCount, uniqueCount: availableCount, warnings, errors }
-    }
-
-    if (useMixedGroups) {
-      const activeGroups = (data?.groups ?? []).filter((group) => activeMixedGroupIds.includes(group.id))
-      const availableCount = activeGroups.reduce((sum, group) => sum + (group.enabledCount ?? 0), 0)
-      if (!activeGroups.length) errors.push(
-        generationSourceScope?.kind === 'category'
-          ? '当前大类没有可用素材库'
-          : '请至少选择一个自定义素材库',
-      )
-      if (randomQuotaRules.some((rule) => rule.scope !== 'group')) warnings.push('标签/类型配额会在服务端素材池中校验')
-      if (!allowRepeat && requestedCount > availableCount && !randomQuotaRules.length) warnings.push('不重复数量可能超过混合素材库可用池')
-      return { availableCount, uniqueCount: availableCount, warnings, errors }
-    }
-
-    const previousState = {
-      selectedItemIds: [...lastGeneratedItemIds],
-      selectedUniqueKeys: [...lastGeneratedUniqueKeys],
-    }
-    try {
-      const inspected = inspectRandomSelectionPool(
-        randomRuleForInspection,
-        materialRandomCandidates(enabledItems, data?.groups),
-        previousState,
-      )
-      const hasPartialMaterialPage = Boolean(data?.materialPage?.hasMore)
-      if (hasPartialMaterialPage) warnings.push('当前只载入部分素材，服务端生成会使用完整素材池')
-      if (!allowRepeat && requestedCount > inspected.uniqueCandidateCount) {
-        if (hasPartialMaterialPage) warnings.push(`已载入素材去重后只有 ${inspected.uniqueCandidateCount} 条，完整素材池会在服务端校验`)
-        else errors.push(`不重复模式最多生成 ${inspected.uniqueCandidateCount} 条`)
-      }
-      if (inspected.diagnostics.filterExcludedCount > 0) warnings.push(`过滤条件排除了 ${inspected.diagnostics.filterExcludedCount} 条素材`)
-      if (inspected.diagnostics.previousExcludedCount > 0) warnings.push(`排除规则已移除 ${inspected.diagnostics.previousExcludedCount} 条近期素材`)
-      return {
-        availableCount: inspected.candidateCount,
-        uniqueCount: inspected.uniqueCandidateCount,
-        warnings,
-        errors,
-      }
-    } catch (error) {
-      errors.push(errorMessage(error))
-      return { availableCount: 0, uniqueCount: 0, warnings, errors }
-    }
-  }, [
-    activeMixedGroupIds,
-    allowRepeat,
-    data?.groups,
-    data?.materialPage?.hasMore,
-    data?.status.ok,
-    enabledItems,
-    generationCount,
-    lastGeneratedItemIds,
-    lastGeneratedUniqueKeys,
-    randomQuotaRules,
-    randomQuotaTotal,
-    randomRuleForInspection,
-    recentHistoryExcludeCount,
-    generationSourceScope?.kind,
-    isSmartViewSource,
-    smartViewSourceId,
+    selectedGroupFieldSchema: selectedGroup?.fieldSchema,
+    selectedMixedGroupIds,
     smartViews,
-    useMixedGroups,
-  ])
-
-  const availableUniqueValueCount = useMemo(
-    () =>
-      inspectRandomSelectionPool(
-        {
-          count: 1,
-          allowRepeat: false,
-          weightMode: generationWeightMode,
-          groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
-          filters: randomBaseFilters,
-          excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0,
-          excludeScope: randomExcludeScope,
-          fairness: randomFairnessRule,
-        },
-        materialRandomCandidates(enabledItems, data?.groups),
-        {
-          selectedItemIds: [...lastGeneratedItemIds],
-          selectedUniqueKeys: [...lastGeneratedUniqueKeys],
-        },
-      ).uniqueCandidateCount,
-    [
-      enabledItems,
-      data?.groups,
-      excludePreviousResult,
-      groupRatios,
-      lastGeneratedItemIds,
-      lastGeneratedUniqueKeys,
-      randomBaseFilters,
-      randomExcludeScope,
-      randomFairnessRule,
-      recentHistoryExcludeCount,
-      generationSourceScope?.kind,
-      generationWeightMode,
-    ],
-  )
+  })
   const materialTotalCount = data?.materialPage?.total ?? selectedGroup?.itemCount ?? currentItems.length
   const materialLibraryGroups = useMemo(() => data?.groups ?? [], [data?.groups])
   const resolvedRecentOpenEntries = useMemo(
@@ -2003,6 +1742,158 @@ function App() {
     setPreference: setQuoteSpotlightPreference,
     setSelectedGroupId: setSelectedQuoteGroupId,
   })
+  const {
+    addQuotes,
+    copyCurrentQuote,
+    createQuoteGroup,
+    exportQuoteGroup,
+    importQuotes,
+    recordCurrentQuoteClick,
+    renameQuoteGroup,
+    requestDeleteQuoteGroup,
+    requestDeleteQuoteItem,
+    saveEditingQuote,
+    startEditQuote,
+    updateQuoteItem,
+  } = useQuoteWorkspaceActions({
+    applyData,
+    backend: quoteBackend,
+    copyText: copyResult,
+    exportTextFile: fileBackend.exportTextFile,
+    offlineEdits,
+    openImportPreview: () => openImportPreview('quotes'),
+    patchOfflineQuoteItem,
+    requestConfirm,
+    runAction,
+    selectQuoteGroup,
+    setData,
+    setNotice,
+    setters: {
+      setCurrentQuoteId,
+      setEditingQuoteId,
+      setEditingQuoteValue,
+      setEditingQuoteWeight,
+      setNewQuoteGroupName,
+      setQuoteInput,
+      setRenamingQuoteGroupId,
+      setRenameQuoteGroupValue,
+    },
+    state: {
+      browserMode,
+      currentQuote,
+      currentQuoteId,
+      editingQuoteValue,
+      editingQuoteWeight,
+      newQuoteGroupName,
+      quoteInput,
+      quoteItemsForGroup,
+      renameQuoteGroupValue,
+      renamingQuoteGroupId,
+      selectedMaterialGroupId: selectedGroupId,
+      selectedQuoteGroup,
+      selectedQuoteGroupId,
+      statusOk: data?.status.ok ?? false,
+    },
+  })
+  const {
+    batchReplaceItems,
+    batchUpdateItems,
+    batchUpdateItemWeights,
+    confirmBatchDeleteItems,
+    confirmClearGroupItems,
+    moveSelectedItems,
+    moveSelectedItemsToNewGroup,
+    requestBatchDeleteItems,
+    requestClearGroupItems,
+    requestDeleteItem,
+    saveItem,
+    selectAllFilteredItems,
+    tagSelectedItems,
+    toggleItem,
+    toggleSelectItem,
+    updateMaterialMeta,
+  } = useMaterialItemActions({
+    applyData,
+    backend: materialBackend,
+    offlineEdits,
+    patchOfflineMaterialItem,
+    requestConfirm,
+    runAction,
+    setNotice,
+    setUndoableBatchNotice,
+    setters: {
+      setBatchReplaceFind,
+      setBatchReplaceValue,
+      setBatchTagValue,
+      setBatchWeightValue,
+      setEditingItemId,
+      setMaterialDetailViewer,
+      setMoveNewGroupName,
+      setPendingBatchDeleteIds,
+      setPendingClearGroup,
+      setSelectedItemIds,
+    },
+    state: {
+      batchReplaceFind,
+      batchReplaceValue,
+      batchTagValue,
+      batchWeightValue,
+      browserMode,
+      currentItems,
+      filteredItems,
+      isOnline,
+      moveNewGroupName,
+      moveTargetGroupId,
+      pendingBatchDeleteIds,
+      pendingClearGroup,
+      selectedGroup,
+      selectedGroupId,
+      selectedItemIds,
+    },
+  })
+  const {
+    assignMaterialGroups,
+    confirmDeleteGroup,
+    copyMaterialGroup,
+    createMaterialCategory,
+    createMaterialGroup,
+    createStarterExampleData,
+    exportCurrentGroupCustomFields,
+    importCustomFieldEntries,
+    moveMaterialCategory,
+    renameMaterialCategory,
+    renameMaterialGroup,
+    requestArchiveGroup,
+    requestDeleteMaterialCategory,
+    requestMergeSelectedGroup,
+    saveGroupDisplayConfig,
+    saveGroupFieldSchema,
+  } = useMaterialLibraryActions({
+    applyData,
+    backend: materialBackend,
+    quoteBackend,
+    requestConfirm,
+    runAction,
+    setNotice,
+    setters: {
+      setCustomFieldsDialogOpen,
+      setGroupDisplayConfigDraft,
+      setMaterialLibraryDialogOpen,
+      setMobileView,
+      setPendingDeleteGroup,
+    },
+    state: {
+      activeGroupDisplayConfig,
+      autoDeduplicate,
+      data,
+      materialLibraryGroups,
+      mergeTargetGroupId,
+      pendingDeleteGroup,
+      selectedGroup,
+    },
+    statusOk: data?.status.ok ?? false,
+    updateActiveWorkspaceModule,
+  })
 
   const fallbackResultItems = useMemo(
     () => parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex),
@@ -2032,6 +1923,91 @@ function App() {
   const statusOk = data?.status.ok ?? false
   const statusMessage = data?.status.message ?? '正在读取配置'
   const smartViewGroupKey = data?.groups.map((group) => group.id).join(',') ?? ''
+  const {
+    applyDraftRows,
+    cancelGeneration,
+    drawRandomBatch,
+    drawRandomSelections,
+    formatGeneratedRows,
+    generate,
+    randomRuleSnapshot,
+  } = useRandomGenerationExecution({
+    applyData,
+    backend: {
+      generateServerRandomSelection: randomSelectionBackend.generateServerRandomSelection,
+      getMaterialDetail: materialBackend.getMaterialDetail,
+      loadHistoryDetail: historyBackend.loadHistoryDetail,
+      saveGenerationHistory: generationBackend.saveGenerationHistory,
+    },
+    feedback,
+    refs: {
+      abortController: generationAbortControllerRef,
+      cancelRequested: generationCancelRequestedRef,
+    },
+    requestConfirm,
+    runAction,
+    setters: {
+      setActiveFeedbackLoopId: setActiveGenerationFeedbackLoopId,
+      setExpandedResultKeys,
+      setGenerationProgress,
+      setLastGeneratedItemIds,
+      setLastGeneratedUniqueKeys,
+      setNotice,
+      setResultCount,
+      setResultDisplayFormat,
+      setResultDisplayIncludeIndex,
+      setResultEditMode,
+      setResultMediaAssets,
+      setResultMediaPayload,
+      setResultMediaVisibleLimit,
+      setResultRows,
+      setResultRuleSnapshot,
+      setResultSetName,
+      setResultSource,
+      setResultText,
+    },
+    state: {
+      activeMixedGroupIds,
+      allowRepeat,
+      data,
+      enabledItems,
+      excludePreviousResult,
+      generationCount,
+      generationGoal,
+      generationIntent,
+      generationSourceLabel,
+      generationSourceScope,
+      generationWeightMode,
+      groupQuotas,
+      groupRatios,
+      includeIndex,
+      lastGeneratedItemIds,
+      lastGeneratedUniqueKeys,
+      outputFormat,
+      outputTemplate,
+      randomBaseFilters,
+      randomCustomFieldFilterText,
+      randomCustomFieldQuotaText,
+      randomExcludeScope,
+      randomFairnessMode,
+      randomFairnessRule,
+      randomPoolRisk,
+      randomQuotaRules,
+      randomSeed,
+      randomTagFilter,
+      randomTagQuotaText,
+      randomTypeFilter,
+      randomTypeQuotaText,
+      randomWeightMode,
+      recentHistoryExcludeCount,
+      resultDisplayFormat,
+      resultDisplayIncludeIndex,
+      resultRuleSnapshot,
+      selectedGroupId,
+      smartViews,
+    },
+    updateActiveWorkspaceModule,
+  })
   const activeGenerationFeedbackLoop = activeGenerationFeedbackLoopId
     ? feedback.loops.find((loop) => loop.id === activeGenerationFeedbackLoopId)
     : undefined
@@ -2130,198 +2106,54 @@ function App() {
     applyData,
   })
   const automationCenter = useAutomationCenter(statusOk, runAutomationTask, setNotice)
-  const activeImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running', 'paused', 'failed', 'cancelled']
-  const pollingImportStatuses: ImportSessionStatus[] = ['pending', 'preparing', 'queued', 'running']
-  const filteredImportSessions = importSessions.filter((session) => importTaskSearchMatches(session, importTaskSearch))
-  const runningImportSessions = filteredImportSessions.filter((session) =>
-    activeImportStatuses.includes(session.status),
-  )
-  const recentImportSessions = filteredImportSessions.filter((session) => !activeImportStatuses.includes(session.status))
-  const hasLiveImportSession = importSessions.some((session) => pollingImportStatuses.includes(session.status))
-  const importSessionPollingNeeded =
-    documentImportOpen ||
-    Boolean(importReportSession) ||
-    Boolean(importTaskSearch.trim()) ||
-    hasLiveImportSession
-  const visibleImportSessions = importTaskSearch.trim()
-    ? filteredImportSessions
-    : [
-        ...runningImportSessions.slice(0, 3),
-        ...recentImportSessions.slice(0, 5),
-      ]
   const globalSearch = useGlobalSearch(appBackend, statusOk, (error) => setNotice(errorMessage(error)))
-
-  const importReportItems = useMemo(
-    () => importReportSession?.items
-      .filter((item) => importReportFilterMatches(item, importReportFilter))
-      .filter((item) => importReportSearchMatches(item, importReportSearch)) ?? [],
-    [importReportFilter, importReportSearch, importReportSession],
-  )
-  const importReportCounts = useMemo(
-    () => importItemStatusCounts(importReportSession?.items ?? []),
-    [importReportSession],
-  )
-  const importReportOcrQuality = useMemo(
-    () => importSessionOcrQuality(importReportSession?.items ?? []),
-    [importReportSession],
-  )
-  const importSessionItemsNeeded = importTasksSheetOpen || Boolean(importReportSession)
-  const refreshImportSessions = useCallback(async (options: { includeItems?: boolean; silent?: boolean } = {}) => {
-    if (!statusOk) return
-    const failures = importSessionFailureRef.current
-    if (
-      options.silent &&
-      failures.count >= 2 &&
-      Date.now() - failures.lastAt < IMPORT_SESSION_FAILURE_BACKOFF_MS
-    ) {
-      return
-    }
-    try {
-      const sessions = await importBackend.listImportSessions(
-        importTaskSearch.trim() ? 100 : 30,
-        importTaskSearch,
-        options.includeItems ?? importSessionItemsNeeded,
-      )
-      importSessionFailureRef.current = { count: 0, lastAt: 0 }
-      // 中文注释：轮询结果与现有列表摘要一致时复用旧引用，触发 React bailout 避免整树重渲染。
-      setImportSessions((current) => sameImportSessionSummaries(current, sessions) ? current : sessions)
-      setImportReportSession((current) => mergeImportReportSessionFromList(current, sessions))
-    } catch (error) {
-      importSessionFailureRef.current = {
-        count: failures.count + 1,
-        lastAt: Date.now(),
-      }
-      if (!options.silent || failures.count === 0) setNotice(errorMessage(error))
-    }
-  }, [importBackend, importSessionItemsNeeded, importTaskSearch, statusOk])
-  async function rollbackImportSession(session: ImportTaskSession) {
-    await runAction(async () => {
-      const result = await importBackend.rollbackImportSession(session.id)
-      applyData(result.data)
-      setNotice(result.message)
-      await refreshImportSessions()
-    })
-  }
-  async function resumeImportSession(session: ImportTaskSession) {
-    if (!session.targetGroupId) {
-      setNotice('导入任务缺少目标素材库，无法继续')
-      return
-    }
-    await enqueueImportSession(session)
-  }
-  async function enqueueImportSession(session: ImportTaskSession, priority = session.priority ?? 0) {
-    await runAction(async () => {
-      const updated = await importBackend.enqueueImportSession(session.id, priority)
-      setImportReportSession((current) => (current?.id === updated.id ? importSessionWithFallbackItems(updated, current) : current))
-      setNotice('导入任务已加入后台队列')
-      await refreshImportSessions()
-    })
-  }
-  async function updateImportSessionPriority(session: ImportTaskSession, priority: number) {
-    await runAction(async () => {
-      const updated = await importBackend.updateImportSessionPriority(session.id, priority)
-      setImportSessions((current) => upsertImportSession(current, updated))
-      setImportReportSession((current) => (current?.id === updated.id ? importSessionWithFallbackItems(updated, current) : current))
-      setNotice(`导入任务优先级已设为${importPriorityLabel(priority)}`)
-    })
-  }
-  async function pauseImportSession(session: ImportTaskSession) {
-    await runAction(async () => {
-      await importBackend.pauseImportSession(session.id)
-      setNotice('导入任务已暂停')
-      await refreshImportSessions()
-    })
-  }
-  async function cancelImportSession(session: ImportTaskSession) {
-    await runAction(async () => {
-      await importBackend.cancelImportSession(session.id)
-      setNotice('导入任务已取消，已保存内容可撤回，未保存项仍保留记录')
-      await refreshImportSessions()
-    })
-  }
-  async function retryFailedImportSession(session: ImportTaskSession) {
-    await runAction(async () => {
-      await importBackend.retryFailedImportItems(session.id)
-      setNotice('失败项已重新加入后台队列')
-      await refreshImportSessions()
-    })
-  }
-  async function retryImportItem(session: ImportTaskSession, item: ImportTaskItem) {
-    await runAction(async () => {
-      const updated = await importBackend.retryImportItem(session.id, item.id)
-      setImportReportSession((current) => importSessionWithFallbackItems(updated, current))
-      setNotice('该失败项已重新加入后台队列')
-      await refreshImportSessions()
-    })
-  }
-  async function openImportSessionReport(session: ImportTaskSession) {
-    if (!session.itemsPartial && session.items.length >= session.totalCount) {
-      setImportReportSession(session)
-      return
-    }
-    setImportReportSession(session)
-    try {
-      const detail = await importBackend.loadImportSessionDetail(session.id)
-      setImportReportSession((current) =>
-        current?.id === session.id ? importSessionWithFallbackItems(detail, current) : current,
-      )
-      setImportSessions((current) => upsertImportSession(current, detail))
-    } catch (error) {
-      setNotice(`导入报告完整明细加载失败，当前仅显示预览数据：${errorMessage(error)}`)
-    }
-  }
-  function cleanupImportSessions() {
-    const config = IMPORT_CLEANUP_SCOPES[importCleanupScope]
-    void requestConfirm({
-      eyebrow: '清理导入任务',
-      title: config.label,
-      description: '会隐藏匹配的导入任务记录，并清理对应暂存文件；已导入素材不会被删除。',
-      confirmText: '确认清理',
-      danger: importCleanupScope !== 'finished',
-      onConfirm: async () => {
-        await runAction(async () => {
-          const result = await importBackend.cleanupImportSessions(config.statuses, true)
-          if (result.deletedCount && importReportSession && config.statuses.includes(importReportSession.status)) {
-            setImportReportSession(null)
-          }
-          setNotice(result.message)
-          await refreshImportSessions()
-        })
-      },
-    })
-  }
-  function exportImportSessionReport(
-    session: ImportTaskSession,
-    format: 'json' | 'csv' = 'json',
-    items = session.items,
-  ) {
-    const fileName = `import-report-${session.id}-${dateStamp()}.${format}`
-    const content = format === 'csv'
-      ? importSessionReportCsv(session, items)
-      : JSON.stringify(importSessionReportPayload(session, items), null, 2)
-    downloadTextFileFromBrowser(fileName, content)
-    setNotice(`已导出导入报告：${fileName}`)
-  }
-  useEffect(() => {
-    if (!statusOk) {
-      const timer = window.setTimeout(() => setImportSessions([]), 0)
-      return () => window.clearTimeout(timer)
-    }
-    const delay = importSessionPollingNeeded ? 0 : 800
-    const timer = window.setTimeout(() => void refreshImportSessions({
-      includeItems: importSessionItemsNeeded,
-      silent: true,
-    }), delay)
-    return () => window.clearTimeout(timer)
-  }, [importSessionItemsNeeded, importSessionPollingNeeded, refreshImportSessions, statusOk])
-  useServerChangeRefresh({
-    debounceMs: 80,
-    enabled: statusOk && importSessionPollingNeeded,
-    fallbackMs: hasLiveImportSession
-      ? Math.max(60_000, IMPORT_SESSION_POLL_MS)
-      : Math.max(180_000, IMPORT_SESSION_IDLE_POLL_MS),
-    onRefresh: () => refreshImportSessions({ silent: true }),
-    resources: IMPORT_CHANGE_RESOURCES,
+  const {
+    cancelSession: cancelImportSession,
+    cleanupSessions: cleanupImportSessions,
+    exportSessionReport: exportImportSessionReport,
+    openSessionReport: openImportSessionReport,
+    pauseSession: pauseImportSession,
+    recentSessions: recentImportSessions,
+    refreshSessions: refreshImportSessions,
+    reportCounts: importReportCounts,
+    reportItems: importReportItems,
+    reportOcrQuality: importReportOcrQuality,
+    retryFailedSession: retryFailedImportSession,
+    retryItem: retryImportItem,
+    rollbackSession: rollbackImportSession,
+    runningSessions: runningImportSessions,
+    resumeSession: resumeImportSession,
+    updateSessionPriority: updateImportSessionPriority,
+    visibleSessions: visibleImportSessions,
+  } = useImportSessionController({
+    applyData,
+    backend: importBackend,
+    documentImportOpen,
+    requestConfirm,
+    runAction,
+    setNotice,
+    state: {
+      cleanupScope: importCleanupScope,
+      reportFilter: importReportFilter,
+      reportSearch: importReportSearch,
+      reportSession: importReportSession,
+      sessions: importSessions,
+      taskSearch: importTaskSearch,
+      tasksSheetOpen: importTasksSheetOpen,
+      setReportSession: setImportReportSession,
+      setSessions: setImportSessions,
+    },
+    statusOk,
+  })
+  const { saveComplexDraftEntries } = useImportTaskCreation({
+    backend: importBackend,
+    cancelRequestedRef: saveCancelRequestedRef,
+    currentSessionRef: currentImportSessionRef,
+    refreshSessions: refreshImportSessions,
+    runAction,
+    setNotice,
+    setSessions: setImportSessions,
+    setUploadProgress,
   })
   useCompletedImportSync({
     appBackend, automationCenter, browserMode, importSessions, materialQueryPayload, selectedGroupId, smartViewBackend, statusOk,
@@ -3132,209 +2964,6 @@ function App() {
     if (!opened) return
     setNotice(`已打开${session.targetGroupName ?? `素材库 ${groupId}`}，可查看本次导入的 ${session.savedCount} 条素材`)
   }
-  async function createMaterialGroup(name: string, categoryId: number | null) {
-    return runAction(async () => {
-      const result = await materialBackend.createGroup(name, categoryId)
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-  async function createMaterialCategory(name: string, parentId: number | null) {
-    let createdCategoryId: number | null = null
-    const succeeded = await runAction(async () => {
-      const result = await materialBackend.createMaterialCategory(name, parentId)
-      createdCategoryId = result.createdCategoryId
-        ?? result.data.categories?.find((category) => category.name === name && category.parentId === parentId)?.id
-        ?? null
-      applyData(result.data)
-      setNotice(result.message)
-    })
-    return succeeded ? createdCategoryId : null
-  }
-  async function renameMaterialCategory(categoryId: number, name: string) {
-    return runAction(async () => {
-      const result = await materialBackend.renameMaterialCategory(categoryId, name)
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-  async function moveMaterialCategory(categoryId: number, parentId: number | null, beforeCategoryId: number | null = null) {
-    return runAction(async () => {
-      const result = await materialBackend.moveMaterialCategory(categoryId, parentId, beforeCategoryId)
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-  function requestDeleteMaterialCategory(category: MaterialCategory) {
-    void requestConfirm({
-      eyebrow: '删除素材库大类',
-      title: category.name,
-      description: `删除后，${category.childCount ? `${category.childCount} 个直属子分类会提升一级，` : ''}${category.directGroupCount} 个直属素材库会转移到父分类或“未分类”；素材库和素材不会删除。`,
-      confirmText: '删除大类',
-      danger: true,
-      onConfirm: async () => {
-        await runAction(async () => {
-          const result = await materialBackend.deleteMaterialCategory(category.id, 'promote')
-          applyData(result.data)
-          setNotice(result.message)
-        })
-      },
-    })
-  }
-
-  async function assignMaterialGroups(groupIds: number[], categoryId: number | null) {
-    return runAction(async () => {
-      const result = await materialBackend.assignGroupsToCategory(groupIds, categoryId)
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-
-  async function createStarterExampleData() {
-    if (!statusOk) return
-    await runAction(async () => {
-      let nextData = data
-      if (!nextData) throw new Error('数据尚未加载完成')
-      let materialGroup = nextData?.groups.find((group) => group.name === STARTER_MATERIAL_GROUP_NAME)
-      if (!materialGroup) {
-        const created = await materialBackend.createGroup(STARTER_MATERIAL_GROUP_NAME)
-        materialGroup = created.data.groups.find((group) => group.name === STARTER_MATERIAL_GROUP_NAME)
-          ?? created.data.groups.find((group) => group.id === created.data.activeGroupId)
-      }
-      if (!materialGroup) throw new Error('示例素材库创建失败')
-
-      const savedMaterials = await materialBackend.addComplexItems(materialGroup.id, STARTER_MATERIAL_EXAMPLES, true)
-      nextData = savedMaterials.data
-
-      let quoteGroup = nextData.quoteGroups.find((group) => group.name === STARTER_QUOTE_GROUP_NAME)
-      if (!quoteGroup) {
-        const createdQuoteGroup = await quoteBackend.createQuoteGroup(STARTER_QUOTE_GROUP_NAME, materialGroup.id)
-        nextData = createdQuoteGroup.data
-        quoteGroup = createdQuoteGroup.data.quoteGroups.find((group) => group.name === STARTER_QUOTE_GROUP_NAME)
-      }
-      if (quoteGroup) {
-        const savedQuotes = await quoteBackend.addQuotes(
-          quoteGroup.id,
-          STARTER_QUOTE_LINES.join('\n'),
-          true,
-          materialGroup.id,
-        )
-        nextData = savedQuotes.data
-      }
-
-      applyData(nextData)
-      updateActiveWorkspaceModule('materials')
-      setMobileView('materials')
-      setMaterialLibraryDialogOpen(false)
-      setNotice(`已载入新手示例数据：${STARTER_MATERIAL_GROUP_NAME} / ${STARTER_QUOTE_GROUP_NAME}`)
-    })
-  }
-  async function renameMaterialGroup(groupId: number, name: string) {
-    return runAction(async () => {
-      const result = await materialBackend.renameGroup(groupId, name)
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-  async function saveGroupDisplayConfig() {
-    if (!selectedGroup || !activeGroupDisplayConfig) return
-    await runAction(async () => {
-      const displayConfig = editableDisplayConfig(activeGroupDisplayConfig)
-      const result = await materialBackend.saveGroupDisplayConfig(selectedGroup.id, displayConfig)
-      setGroupDisplayConfigDraft(null)
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-  async function saveGroupFieldSchema(fieldSchema: MaterialFieldSchema) {
-    if (!selectedGroup) return
-    await runAction(async () => {
-      const result = await materialBackend.saveGroupFieldSchema(selectedGroup.id, fieldSchema)
-      applyData(result.data)
-      setCustomFieldsDialogOpen(false)
-      setNotice(result.message)
-    })
-  }
-  async function importCustomFieldEntries(entries: CustomFieldImportEntry[], fieldSchema: MaterialFieldSchema) {
-    if (!selectedGroup) return
-    await runAction(async () => {
-      await materialBackend.saveGroupFieldSchema(selectedGroup.id, fieldSchema)
-      const result = await materialBackend.addItemsWithFields(selectedGroup.id, entries, autoDeduplicate)
-      applyData(result.data)
-      setCustomFieldsDialogOpen(false)
-      setNotice(result.message)
-    })
-  }
-  async function exportCurrentGroupCustomFields() {
-    if (!selectedGroup) return
-    await runAction(async () => {
-      const items = await materialBackend.loadItemsForGroups([selectedGroup.id], true)
-      const fileName = `${selectedGroup.name}-自定义字段-${dateStamp()}.csv`
-      downloadTextFileFromBrowser(fileName, exportCustomFieldCsv(items, selectedGroup.fieldSchema))
-      setNotice(`已导出 ${items.length} 条素材：${fileName}`)
-    })
-  }
-  async function confirmDeleteGroup() {
-    if (!pendingDeleteGroup) return
-    await runAction(async () => {
-      const result = await materialBackend.deleteGroup(pendingDeleteGroup.id)
-      setPendingDeleteGroup(null)
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-
-  async function copyMaterialGroup(group = selectedGroup) {
-    if (!group) return
-    await runAction(async () => {
-      const result = await materialBackend.copyGroup(group.id)
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-
-  async function archiveMaterialGroup(group = selectedGroup) {
-    if (!group) return
-    await runAction(async () => {
-      const result = await materialBackend.archiveGroup(group.id, true)
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-
-  function requestArchiveGroup(group = selectedGroup) {
-    if (!group) return
-    void requestConfirm({
-      eyebrow: '归档素材库',
-      title: group.name,
-      description: '归档后素材库会从当前列表隐藏，素材和历史记录不会被删除。',
-      confirmText: '确认归档',
-      danger: true,
-      onConfirm: () => archiveMaterialGroup(group),
-    })
-  }
-
-  async function mergeSelectedGroup() {
-    if (!selectedGroup || mergeTargetGroupId === null) return
-    await runAction(async () => {
-      const result = await materialBackend.mergeGroups([selectedGroup.id], mergeTargetGroupId, true)
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-
-  function requestMergeSelectedGroup() {
-    if (!selectedGroup || mergeTargetGroupId === null) return
-    const target = materialLibraryGroups.find((group) => group.id === mergeTargetGroupId)
-    void requestConfirm({
-      eyebrow: '合并素材库',
-      title: `${selectedGroup.name} -> ${target?.name ?? mergeTargetGroupId}`,
-      description: '合并会把当前素材库的素材移动到目标素材库，并归档当前素材库。',
-      confirmText: '确认合并',
-      danger: true,
-      onConfirm: mergeSelectedGroup,
-    })
-  }
   async function addMaterials() {
     if (selectedGroupId === null) {
       setNotice('请先选择素材库')
@@ -3849,219 +3478,6 @@ function App() {
     })
     setComplexDrafts((current) => current.filter((draft) => draft.id !== draftId))
   }
-  async function createImportTaskForDrafts(drafts: ComplexSaveDraft[], activeGroupId: number) {
-    const sessionKey = `import-${randomId()}`
-    const sourceFileName = importSourceName(drafts)
-    const estimated = estimateComplexDrafts(drafts)
-    const hasPerItemTarget = drafts.some((draft) => draft.targetGroupId && draft.targetGroupId !== activeGroupId)
-    const ocrJobPlan = createDocumentOcrJobPlan(
-      drafts.map((draft, index) => ({
-        clientItemId: importClientItemId(index),
-        text: draft.text,
-        images: draft.images,
-        pageNumber: draft.pageNumber,
-        sourceMeta: draft.sourceMeta,
-      })),
-      undefined,
-      { jobId: `${sessionKey}-ocr` },
-    )
-    const session = await importBackend.createImportSession({
-      sessionKey,
-      targetGroupId: activeGroupId,
-      status: 'preparing',
-      sourceType: drafts.some((draft) => draft.images.length) ? 'document-media' : 'document-text',
-      sourceFileName,
-      sourceFileSize: estimated.imageBytes,
-      config: {
-        version: 1,
-        maxItems: MAX_COMPLEX_MATERIAL_ITEMS,
-        maxBatchBytes: MAX_COMPLEX_BATCH_BYTES,
-        source: 'complex_material_save',
-        ocr: ocrJobPlan,
-      },
-      targetPolicy: { mode: hasPerItemTarget ? 'per_item' : 'single', fallbackGroupId: activeGroupId },
-      totalCount: drafts.length,
-      estimatedBytes: estimated.requestBytes,
-      checkpoint: {
-        savedCount: 0,
-        batchIndex: 0,
-        ocr: {
-          jobId: ocrJobPlan.jobId,
-          totalTasks: ocrJobPlan.totalTasks,
-          reviewTasks: ocrJobPlan.reviewTasks,
-          retryableTasks: ocrJobPlan.retryableTasks,
-        },
-      },
-    })
-    const items = drafts.map((draft, index) => ({
-      clientItemId: importClientItemId(index),
-      targetGroupId: draft.targetGroupId ?? activeGroupId,
-      status: draft.images.length ? 'compressed' : 'draft',
-      itemType: draft.images.length ? (draft.text.trim() ? 'mixed' : 'image') : 'text',
-      title: draft.title,
-      text: draft.text,
-      textPreview: draft.text.slice(0, 1200),
-      tags: draft.tags ?? [],
-      sourceMeta: {
-        ...(draft.sourceMeta ?? {}),
-        sourceLabel: draft.sourceLabel ?? sourceFileName,
-        pageNumber: draft.pageNumber ?? null,
-        imageCount: draft.images.length,
-        targetGroupId: draft.targetGroupId ?? activeGroupId,
-      },
-      originalSize: draft.images.reduce((sum, file) => sum + file.size, 0),
-      compressedSize: draft.images.reduce((sum, file) => sum + file.size, 0),
-      sortOrder: index,
-      sourceArtifact: draft.sourceArtifact,
-    }))
-    await importBackend.upsertImportItems(session.id, await enrichImportItemsWithWorker(drafts, items))
-    currentImportSessionRef.current = session
-    setImportSessions((current) => upsertImportSession(current, session))
-    return {
-      session,
-      clientItemIds: items.map((item) => item.clientItemId),
-    }
-  }
-  async function safeUpdateImportSession(
-    session: ImportTaskSession | null,
-    payload: Partial<Pick<ImportTaskSession, 'status' | 'preparedCount' | 'uploadedCount' | 'savedCount' | 'skippedCount' | 'failedCount' | 'checkpoint' | 'errorMessage'>>,
-  ) {
-    if (!session) return
-    try {
-      const updated = await importBackend.updateImportSession(session.id, payload)
-      currentImportSessionRef.current = updated
-      setImportSessions((current) => upsertImportSession(current, updated))
-    } catch {
-      // 导入任务记录失败不能阻断素材保存。
-    }
-  }
-  async function saveComplexDraftEntries(
-    drafts: ComplexSaveDraft[],
-    activeGroupId: number,
-    successMessage?: string,
-  ): Promise<DocumentSaveResult> {
-    if (!drafts.length) return { ok: false, savedCount: 0 }
-    if (drafts.length > MAX_COMPLEX_MATERIAL_ITEMS) {
-      setNotice(`一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材`)
-      return { ok: false, savedCount: 0, failedMessage: `一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材` }
-    }
-    const storageWarning = await importStorageWarning(drafts, importBackend.checkImportCapacity)
-    if (storageWarning) {
-      setNotice(storageWarning)
-      return { ok: false, savedCount: 0, failedMessage: storageWarning }
-    }
-    const savedCount = 0
-    let queuedCount = 0
-    let failedMessage = ''
-    let cancelled = false
-    const skippedCount = 0
-    let queued = false
-    let importTask: Awaited<ReturnType<typeof createImportTaskForDrafts>> | null = null
-    saveCancelRequestedRef.current = false
-    await runAction(async () => {
-      let uploadedImages = 0
-      let processedItems = 0
-      const totalImages = drafts.reduce((sum, draft) => sum + draft.images.length, 0)
-      const totalSteps = drafts.length + totalImages
-      const batches = complexDraftBatches(drafts)
-      try {
-        importTask = await createImportTaskForDrafts(drafts, activeGroupId)
-        await safeUpdateImportSession(importTask.session, {
-          status: 'preparing',
-          preparedCount: drafts.length,
-          checkpoint: { batchIndex: 0, savedCount: 0 },
-        })
-      } catch (error) {
-        failedMessage = `导入任务创建失败：${errorMessage(error)}`
-        setNotice(failedMessage)
-        return
-      }
-      try {
-        let batchStartIndex = 0
-        for (const [batchIndex, batch] of batches.entries()) {
-          if (saveCancelRequestedRef.current) {
-            cancelled = true
-            break
-          }
-          const batchClientIds = importTask?.clientItemIds.slice(batchStartIndex, batchStartIndex + batch.length) ?? []
-          for (const [draftIndex, draft] of batch.entries()) {
-            if (saveCancelRequestedRef.current) {
-              cancelled = true
-              break
-            }
-            if (importTask) {
-              uploadedImages = await stageImportDraftAssets({
-                sessionId: importTask.session.id,
-                clientItemId: batchClientIds[draftIndex],
-                concurrency: IMPORT_ASSET_STAGE_CONCURRENCY, files: draft.images,
-                isCancelled: () => saveCancelRequestedRef.current,
-                onProgress: setUploadProgress,
-                progress: { batchIndex, batchTotal: batches.length, processedItems, uploadedImages, totalSteps },
-                stageAsset: importBackend.stageImportItemAssetBinary,
-              })
-            }
-            if (saveCancelRequestedRef.current) {
-              cancelled = true
-              break
-            }
-            processedItems += 1
-            setUploadProgress({
-              done: Math.min(totalSteps, processedItems + uploadedImages),
-              total: totalSteps,
-              label: draft.title || draft.text.split(/\r\n|\r|\n/)[0] || '未命名素材',
-              phase: `正在准备第 ${batchIndex + 1}/${batches.length} 批`,
-              cancelable: true,
-            })
-          }
-          if (cancelled || !batchClientIds.length || !importTask) break
-          setUploadProgress({
-            done: Math.min(totalSteps, processedItems + uploadedImages),
-            total: totalSteps,
-            label: `第 ${batchIndex + 1}/${batches.length} 批，${batch.length} 条`,
-            phase: '正在写入后台队列',
-            cancelable: true,
-          })
-          await safeUpdateImportSession(importTask.session, {
-            status: 'preparing',
-            uploadedCount: processedItems,
-            checkpoint: { batchIndex: batchIndex + 1, stagedCount: processedItems },
-          })
-          batchStartIndex += batch.length
-        }
-        if (cancelled) {
-          await safeUpdateImportSession(importTask?.session ?? null, {
-            status: 'cancelled',
-            savedCount,
-            skippedCount,
-            checkpoint: { savedCount, skippedCount },
-          })
-          setNotice(`已取消暂存，已处理 ${processedItems} 条，剩余 ${drafts.length - processedItems} 条保留在当前列表`)
-          return
-        }
-        if (!importTask) return
-        const queuedSession = await importBackend.enqueueImportSession(importTask.session.id)
-        currentImportSessionRef.current = queuedSession
-        setImportSessions((current) => upsertImportSession(current, queuedSession))
-        queued = true
-        queuedCount = drafts.length
-        setNotice(successMessage ?? `已暂存 ${drafts.length} 条素材并提交后台导入队列`)
-        setUploadProgress(null)
-      } catch (error) {
-        failedMessage = `导入暂存失败：${errorMessage(error)}`
-        await safeUpdateImportSession(importTask?.session ?? null, {
-          status: 'failed',
-          uploadedCount: processedItems,
-          checkpoint: { stagedCount: processedItems, uploadedImages },
-          errorMessage: failedMessage,
-        })
-        setUploadProgress(null)
-        setNotice(`${failedMessage}，未保存项仍保留在当前列表`)
-      }
-    })
-    void refreshImportSessions()
-    if (failedMessage) return { ok: false, savedCount, failedMessage }
-    return { ok: queued && !cancelled, savedCount, queuedCount: queuedCount || undefined, cancelled }
-  }
   async function saveComplexMaterials() {
     if (selectedGroupId === null) {
       setNotice('请先选择素材库')
@@ -4306,669 +3722,6 @@ function App() {
   function importText() {
     openDocumentImport()
   }
-  async function saveItem(id: number, enabled: boolean, draftValue: string, draftWeight: number) {
-    if (!draftValue.trim()) return
-    const item = currentItems.find((current) => current.id === id)
-    if (!item) return
-    const value = draftValue
-    const weight = normalizedWeight(draftWeight)
-    await offlineEdits.runMutation({
-      target: 'material',
-      command: 'update_item',
-      payload: { id, value, enabled, weight },
-      description: '素材编辑',
-      entityKey: `material:${id}`,
-      expectedRevision: item.revision,
-      ancestor: { ...item },
-    }, async (requestId) => {
-      const result = await materialBackend.updateItem(id, value, enabled, weight, item.revision, requestId)
-      setEditingItemId(null)
-      applyData(result.data)
-      setNotice(result.message)
-    }, () => {
-      setEditingItemId(null)
-      patchOfflineMaterialItem(id, { value, enabled, weight })
-    })
-  }
-  async function toggleItem(item: MaterialItem) {
-    const enabled = !item.enabled
-    await offlineEdits.runMutation({
-      target: 'material',
-      command: 'update_item',
-      payload: { id: item.id, value: item.value, enabled, weight: item.weight },
-      description: enabled ? '启用素材' : '停用素材',
-      entityKey: `material:${item.id}`,
-      expectedRevision: item.revision,
-      ancestor: { ...item },
-    }, async (requestId) => {
-      const result = await materialBackend.updateItem(
-        item.id,
-        item.value,
-        enabled,
-        item.weight,
-        item.revision,
-        requestId,
-      )
-      applyData(result.data)
-      setNotice(result.message)
-    }, () => {
-      patchOfflineMaterialItem(item.id, { enabled })
-    })
-  }
-
-  async function updateMaterialMeta(item: MaterialItem, patch: MaterialItemMetaPatch) {
-    await offlineEdits.runMutation({
-      target: 'material',
-      command: 'update_item_meta',
-      payload: { id: item.id, ...patch },
-      description: '素材收藏或信息',
-      entityKey: `material:${item.id}`,
-      expectedRevision: item.revision,
-      ancestor: { ...item },
-    }, async (requestId) => {
-      const result = await materialBackend.updateItemMeta(item.id, patch, item.revision, requestId)
-      applyData(result.data)
-      setMaterialDetailViewer((current) => {
-        if (!current || current.item.id !== item.id) return current
-        return { ...current, item: { ...current.item, ...patch } }
-      })
-      setNotice(result.message)
-    }, () => {
-      patchOfflineMaterialItem(item.id, patch)
-    })
-  }
-  async function deleteItem(item: MaterialItem) {
-    await runAction(async () => {
-      const result = await materialBackend.deleteItem(item.id)
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-  function requestDeleteItem(item: MaterialItem) {
-    void requestConfirm({
-      eyebrow: '删除素材',
-      title: item.title || item.value.split(/\r\n|\r|\n/)[0] || materialTypeLabel(item),
-      description: '确认删除这条素材？已有历史记录会保留，但素材列表中将不再显示。',
-      confirmText: '确认删除',
-      danger: true,
-      onConfirm: () => deleteItem(item),
-    })
-  }
-  function toggleSelectItem(id: number) {
-    setSelectedItemIds((current) => {
-      const next = new Set(current)
-      if (next.has(id)) {
-        next.delete(id)
-      } else {
-        next.add(id)
-      }
-      return next
-    })
-  }
-  function selectAllFilteredItems() {
-    setSelectedItemIds(new Set(filteredItems.map((item) => item.id)))
-  }
-  async function batchUpdateItems(enabled: boolean) {
-    const ids = [...selectedItemIds]
-    if (!ids.length) return
-    await runAction(async () => {
-      const result = await materialBackend.batchUpdateItems(ids, enabled, selectedGroupId)
-      setSelectedItemIds(new Set())
-      applyData(result.data)
-      setUndoableBatchNotice(result.message)
-    })
-  }
-
-  async function batchReplaceItems() {
-    const ids = [...selectedItemIds]
-    const findText = batchReplaceFind.trim()
-    if (!ids.length || !findText) return
-    await runAction(async () => {
-      const result = await materialBackend.batchReplaceItems(ids, selectedGroupId, findText, batchReplaceValue)
-      setSelectedItemIds(new Set())
-      setBatchReplaceFind('')
-      setBatchReplaceValue('')
-      applyData(result.data)
-      setUndoableBatchNotice(result.message)
-    })
-  }
-
-  async function batchUpdateItemWeights() {
-    const ids = [...selectedItemIds]
-    const weight = Number(batchWeightValue)
-    if (!ids.length || !Number.isFinite(weight)) {
-      setNotice('请输入有效权重')
-      return
-    }
-    if (browserMode && !isOnline) {
-      const items = currentItems.filter((item) => selectedItemIds.has(item.id))
-      let queuedCount = 0
-      for (const item of items) {
-        const queued = await offlineEdits.runMutation({
-          target: 'material',
-          command: 'update_item',
-          payload: {
-            id: item.id,
-            value: item.value,
-            enabled: item.enabled,
-            weight,
-          },
-          description: '素材权重',
-          entityKey: `material:${item.id}`,
-          expectedRevision: item.revision,
-          ancestor: { ...item },
-        }, async (requestId) => {
-          await materialBackend.updateItem(
-            item.id,
-            item.value,
-            item.enabled,
-            weight,
-            item.revision,
-            requestId,
-          )
-        }, () => {
-          patchOfflineMaterialItem(item.id, { weight })
-        })
-        if (queued) queuedCount += 1
-      }
-      setSelectedItemIds(new Set())
-      setBatchWeightValue('')
-      setNotice(`已离线暂存 ${queuedCount} 条素材权重修改`)
-      return
-    }
-    await runAction(async () => {
-      const result = await materialBackend.batchUpdateItemWeights(ids, selectedGroupId, weight)
-      setSelectedItemIds(new Set())
-      setBatchWeightValue('')
-      applyData(result.data)
-      setUndoableBatchNotice(result.message)
-    })
-  }
-  function requestBatchDeleteItems() {
-    const ids = [...selectedItemIds]
-    if (!ids.length) return
-    setPendingBatchDeleteIds(ids)
-  }
-  async function confirmBatchDeleteItems() {
-    const ids = pendingBatchDeleteIds
-    if (!ids.length) return
-    await runAction(async () => {
-      const result = await materialBackend.batchDeleteItems(ids, selectedGroupId)
-      setPendingBatchDeleteIds([])
-      setSelectedItemIds(new Set())
-      applyData(result.data)
-      setUndoableBatchNotice(result.message)
-    })
-  }
-  async function moveSelectedItems() {
-    const ids = [...selectedItemIds]
-    if (!ids.length || moveTargetGroupId === null) return
-    await runAction(async () => {
-      const result = await materialBackend.moveItems(ids, moveTargetGroupId, selectedGroupId)
-      setSelectedItemIds(new Set())
-      applyData(result.data)
-      setUndoableBatchNotice(result.message)
-    })
-  }
-
-  async function moveSelectedItemsToNewGroup() {
-    const ids = [...selectedItemIds]
-    const name = moveNewGroupName.trim()
-    if (!ids.length || !name) return
-    await runAction(async () => {
-      const result = await materialBackend.moveItemsToNewGroup(ids, selectedGroupId, name)
-      setSelectedItemIds(new Set())
-      setMoveNewGroupName('')
-      applyData(result.data)
-      setUndoableBatchNotice(result.message)
-    })
-  }
-  async function tagSelectedItems() {
-    const tag = normalizeTagInput(batchTagValue)
-    const items = currentItems.filter((item) => selectedItemIds.has(item.id))
-    const textItems = items.filter((item) => item.itemType === 'text')
-    if (!tag || !textItems.length) {
-      setNotice(tag ? '请选择文本素材后再打标签' : '请输入标签')
-      return
-    }
-    let updatedCount = 0
-    for (const item of textItems) {
-      const nextValue = mergeTaggedText(item.value, `#${tag}`)
-      if (nextValue.trim() === item.value.trim()) continue
-      const updated = await offlineEdits.runMutation({
-        target: 'material',
-        command: 'update_item',
-        payload: {
-          id: item.id,
-          value: nextValue,
-          enabled: item.enabled,
-          weight: item.weight,
-        },
-        description: '素材标签',
-        entityKey: `material:${item.id}`,
-        expectedRevision: item.revision,
-        ancestor: { ...item },
-      }, async (requestId) => {
-        const result = await materialBackend.updateItem(
-          item.id,
-          nextValue,
-          item.enabled,
-          item.weight,
-          item.revision,
-          requestId,
-        )
-        applyData(result.data)
-      }, () => {
-        patchOfflineMaterialItem(item.id, { value: nextValue })
-      })
-      if (updated) updatedCount += 1
-    }
-    setSelectedItemIds(new Set())
-    setBatchTagValue('')
-    const skippedCount = items.length - textItems.length
-    setUndoableBatchNotice(`已给 ${updatedCount} 条素材打标签${skippedCount ? `，跳过 ${skippedCount} 条复杂素材` : ''}`)
-  }
-  function requestClearGroupItems() {
-    if (selectedGroupId === null) return
-    if (selectedItemIds.size) {
-      requestBatchDeleteItems()
-      return
-    }
-    if (selectedGroup) {
-      setPendingClearGroup(selectedGroup)
-    }
-  }
-  async function confirmClearGroupItems() {
-    if (!pendingClearGroup) return
-    await runAction(async () => {
-      const result = await materialBackend.clearGroupItems(pendingClearGroup.id)
-      setPendingClearGroup(null)
-      applyData(result.data)
-      setUndoableBatchNotice(result.message)
-    })
-  }
-
-  function randomRuleSnapshot(count: number, historyGroupId: number | null, seed: string): GenerationRuleSnapshot {
-    return {
-      countRequested: count,
-      allowRepeat,
-      includeIndex,
-      outputFormat,
-      outputTemplate,
-      useMixedGroups,
-      groupRatios,
-      randomSeed: seed,
-      randomWeightMode,
-      randomFairnessMode,
-      randomFairnessConfig: randomFairnessRule,
-      randomTagFilter,
-      randomTypeFilter,
-      randomTagQuotaText,
-      randomTypeQuotaText,
-      randomCustomFieldFilterText,
-      randomCustomFieldQuotaText,
-      randomGroupQuotas: groupQuotas,
-      recentHistoryExcludeCount,
-      excludePreviousResult,
-      randomExcludeScope,
-      activeMixedGroupIds: isSmartViewSource ? [] : activeMixedGroupIds,
-      groupId: historyGroupId,
-      sourceLabel: useMixedGroups ? generationSourceLabel : null,
-      sourceScope: generationSourceScope,
-    }
-  }
-
-  function mergedRandomFilters(extra?: RandomCandidateFilters): RandomCandidateFilters {
-    const baseTags = randomBaseFilters.tags ?? []
-    const extraTags = extra?.tags ?? []
-    const baseTypes = randomBaseFilters.itemTypes ?? []
-    const extraTypes = extra?.itemTypes ?? []
-    const baseGroupIds = randomBaseFilters.groupIds ?? []
-    const extraGroupIds = extra?.groupIds ?? []
-    const customFields = [...(randomBaseFilters.customFields ?? []), ...(extra?.customFields ?? [])]
-    const tags = [...new Set([...baseTags, ...extraTags].map(normalizedFilterText).filter(Boolean))]
-    const itemTypes = baseTypes.length && extraTypes.length
-      ? baseTypes.filter((type) => extraTypes.includes(type))
-      : [...new Set([...baseTypes, ...extraTypes])]
-    const groupIds = baseGroupIds.length && extraGroupIds.length
-      ? baseGroupIds.filter((groupId) => extraGroupIds.includes(groupId))
-      : [...new Set([...baseGroupIds, ...extraGroupIds])]
-    if ((baseTypes.length && extraTypes.length && !itemTypes.length) || (baseGroupIds.length && extraGroupIds.length && !groupIds.length)) {
-      return { groupIds: [Number.MAX_SAFE_INTEGER] }
-    }
-    return {
-      ...(tags.length ? { tags } : {}),
-      ...(itemTypes.length ? { itemTypes } : {}),
-      ...(groupIds.length ? { groupIds } : {}),
-      ...(customFields.length ? { customFields } : {}),
-      ...(baseTags.length && extraTags.length ? { tagMatch: 'all' as const } : {}),
-    }
-  }
-
-  function quotaFilters(rule: RandomQuotaRule): RandomCandidateFilters {
-    if (rule.scope === 'group') return { groupIds: [rule.value] }
-    if (rule.scope === 'type') return { itemTypes: [rule.value] }
-    if (rule.scope === 'custom') return { customFields: [rule.value] }
-    return { tags: [rule.value] }
-  }
-
-  function appendPreviousSelections(
-    previous: RandomPreviousState,
-    selections: RandomSelection<MaterialItem>[],
-  ): RandomPreviousState {
-    return {
-      selectedItemIds: [
-        ...Array.from(previous.selectedItemIds ?? []),
-        ...selections.map((selection) => selection.item.id),
-      ],
-      selectedUniqueKeys: [
-        ...Array.from(previous.selectedUniqueKeys ?? []),
-        ...selections.map((selection) => selection.uniqueKey),
-      ],
-    }
-  }
-
-  async function drawRandomBatch({
-    count,
-    filters,
-    seed,
-    previous,
-    signal,
-  }: {
-    count: number
-    filters?: RandomCandidateFilters
-    seed?: string
-    previous: RandomPreviousState
-    signal?: AbortSignal
-  }): Promise<RandomSelectionResult<MaterialItem>> {
-    if (signal?.aborted) throw new DOMException('已取消本次生成', 'AbortError')
-    const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
-    const mergedFilters = mergedRandomFilters(filters)
-    const previousSize = Array.from(previous.selectedItemIds ?? []).length + Array.from(previous.selectedUniqueKeys ?? []).length
-    const randomRule: RandomSelectionRule = {
-      count,
-      allowRepeat,
-      seed: seed || undefined,
-      weightMode: generationWeightMode,
-      groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
-      filters: mergedFilters,
-      excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0 || (!allowRepeat && previousSize > 0),
-      excludeScope: randomExcludeScope,
-      fairness: randomFairnessRule,
-    }
-
-    let randomResult: RandomSelectionResult<MaterialItem> | null = null
-    let randomError: unknown = null
-    if (statusOk) {
-      randomResult = await randomSelectionBackend.generateServerRandomSelection({
-        groupId: historyGroupId,
-        groupIds: useMixedGroups ? activeMixedGroupIds : undefined,
-        source: generationSourceScope?.kind === 'custom'
-          ? { kind: 'custom', groupIds: activeMixedGroupIds }
-          : generationSourceScope,
-        rule: { ...randomRule, engine: 'server' },
-        previous,
-        recentHistoryLimit: recentHistoryExcludeCount > 0 ? recentHistoryExcludeCount : undefined,
-      }, { signal }).catch((error) => {
-        randomError = error
-        return null
-      })
-    }
-
-    if (signal?.aborted) throw new DOMException('已取消本次生成', 'AbortError')
-
-    if (randomResult) return randomResult
-
-    const canUseLoadedClientCandidates = !useMixedGroups && enabledItems.length > 0 && !data?.materialPage?.hasMore
-    if (statusOk && !canUseLoadedClientCandidates) {
-      throw randomError instanceof Error ? randomError : new Error(typeof randomError === 'string' && randomError ? randomError : '服务端随机生成失败')
-    }
-    return generateRandomSelection(
-      { ...randomRule, engine: 'client' },
-      materialRandomCandidates(enabledItems, data?.groups),
-      previous,
-    )
-  }
-
-  async function drawRandomSelections(
-    count: number,
-    seed: string,
-    previous: RandomPreviousState,
-    signal?: AbortSignal,
-  ): Promise<{ selections: RandomSelection<MaterialItem>[]; meta: ResultPayloadMeta }> {
-    const selections: RandomSelection<MaterialItem>[] = []
-    let rollingPrevious = previous
-    let lastMeta: ResultPayloadMeta | null = null
-    const quotaRules = randomQuotaRules.slice(0, count)
-
-    for (const rule of quotaRules) {
-      if (signal?.aborted) throw new DOMException('已取消本次生成', 'AbortError')
-      const quotaCount = Math.min(rule.count, count - selections.length)
-      if (quotaCount <= 0) continue
-      const batch = await drawRandomBatch({
-        count: quotaCount,
-        filters: quotaFilters(rule),
-        seed: seed ? `${seed}:${rule.scope}:${randomQuotaSeedValue(rule)}` : undefined,
-        previous: rollingPrevious,
-        signal,
-      })
-      selections.push(...batch.selections)
-      rollingPrevious = appendPreviousSelections(rollingPrevious, batch.selections)
-      lastMeta = batch.meta
-    }
-
-    const remainingCount = count - selections.length
-    if (remainingCount > 0) {
-      const batch = await drawRandomBatch({
-        count: remainingCount,
-        filters: randomBaseFilters,
-        seed: seed || undefined,
-        previous: rollingPrevious,
-        signal,
-      })
-      selections.push(...batch.selections)
-      lastMeta = batch.meta
-    }
-
-    if (!selections.length) throw new Error('没有可用素材')
-    return {
-      selections: selections.slice(0, count),
-      meta: {
-        ...(lastMeta ?? { generatedAt: new Date().toISOString() }),
-        filters: mergedRandomFilters(),
-      },
-    }
-  }
-
-  async function applyDraftRows(
-    rows: ResultDraftRow[],
-    meta: ResultPayloadMeta,
-    label: string,
-    displayFormat = resultDisplayFormat,
-    displayIncludeIndex = resultDisplayIncludeIndex,
-    displayTemplate = resultRuleSnapshot?.outputTemplate ?? outputTemplate,
-    signal?: AbortSignal,
-  ) {
-    const values = rows.map((row) => row.value)
-    const resultItemIds = rows.map((row) => Number(row.selection.item.id)).filter(Boolean)
-    const resultUniqueKeys = rows.map((row) => row.selection.uniqueKey)
-    const media = await hydrateResultDraftMedia({
-      loadMaterialDetail: materialBackend.getMaterialDetail,
-      meta,
-      rows,
-      signal,
-      statusOk,
-    })
-    assertBackendRequestActive(signal)
-    setExpandedResultKeys(new Set())
-    setResultRows(rows)
-    setResultEditMode(false)
-    setResultText(formatGeneratedRows(rows, displayFormat, displayIncludeIndex, displayTemplate))
-    setResultCount(values.length)
-    setResultDisplayFormat(displayFormat)
-    setResultDisplayIncludeIndex(displayIncludeIndex)
-    setResultMediaPayload(media.payload)
-    setResultMediaAssets(media.assets)
-    setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
-    setLastGeneratedItemIds(new Set(resultItemIds))
-    setLastGeneratedUniqueKeys(new Set(resultUniqueKeys))
-    setResultSource({ historyId: null, label })
-    updateActiveWorkspaceModule('generator')
-  }
-  function formatGeneratedRows(rows: ResultDraftRow[], format: ExtendedOutputFormat, includeRowIndex: boolean, template: string) {
-    if (format !== 'template') return formatResult(rows.map((row) => row.value), format, includeRowIndex, template)
-    return rows.map((row, index) => {
-      const item = row.selection.item
-      const fieldSchema = data?.groups.find((group) => group.id === item.groupId)?.fieldSchema
-      return renderMaterialFieldTemplate(template, item, fieldSchema, index)
-    }).join('\n')
-  }
-  async function generate() {
-    const count = Math.max(1, Math.floor(Number.isFinite(generationCount) ? generationCount : 1))
-    if (count > MAX_GENERATION_COUNT) {
-      setNotice(`生成数量不能超过 ${MAX_GENERATION_COUNT} 条`)
-      return
-    }
-    if (randomPoolRisk.errors.length) {
-      setNotice(randomPoolRisk.errors[0])
-      return
-    }
-    const dailyReviewLimit = data?.settings.memoryMaxDailyReviews ?? 50
-    if (data?.settings.memoryEnabled && data.settings.memoryAutoAddHistory && count >= dailyReviewLimit) {
-      const confirmed = await requestConfirm({
-        eyebrow: '批量加入学习计划',
-        title: `本次将生成 ${count} 条结果`,
-        description: `当前已启用“生成后自动加入”，保存历史时最多会创建 ${count} 张学习卡；每日复习上限为 ${dailyReviewLimit} 张。是否继续？`,
-        confirmText: '继续生成并加入',
-        onConfirm: () => true,
-      })
-      if (!confirmed) return
-    }
-    generationCancelRequestedRef.current = false
-    const generationController = new AbortController()
-    generationAbortControllerRef.current = generationController
-    let feedbackLoopId: string | null = null
-    let feedbackOutcomeRecorded = false
-    setGenerationProgress({
-      current: 1,
-      detail: `候选 ${randomPoolRisk.availableCount} 条 · 目标 ${count} 条`,
-      label: '正在检查素材池',
-      total: 4,
-    })
-    try {
-      const actionCompleted = await runAction(async () => {
-      const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
-      const seed = randomSeed.trim()
-      if (useMixedGroups) {
-        if (isSmartViewSource && (smartViews.find((view) => view.id === generationSourceScope.smartViewId)?.itemCount ?? 0) === 0) {
-          setNotice('当前智能集合没有可用素材')
-          return
-        }
-        if (!isSmartViewSource && activeMixedGroupIds.length === 0) {
-          setNotice(generationSourceScope?.kind === 'category' ? '当前大类没有可用素材' : '请至少选择一个素材库')
-          return
-        }
-      }
-
-      const currentFeedbackLoopId = feedback.beginGeneration({
-        goal: generationGoal,
-        intent: generationIntent,
-        sourceLabel: generationSourceLabel,
-      })
-      feedbackLoopId = currentFeedbackLoopId
-      const previousRandomState: RandomPreviousState = excludePreviousResult || recentHistoryExcludeCount > 0
-        ? {
-            selectedItemIds: [...lastGeneratedItemIds],
-            selectedUniqueKeys: [...lastGeneratedUniqueKeys],
-          }
-        : {}
-      setGenerationProgress({ current: 2, detail: `目标 ${count} 条`, label: '正在执行随机规则', total: 4 })
-      const drawn = await drawRandomSelections(count, seed, previousRandomState, generationController.signal)
-      if (generationCancelRequestedRef.current) {
-        feedback.recordGenerationOutcome(currentFeedbackLoopId, 'cancelled')
-        feedbackOutcomeRecorded = true
-        setNotice('已取消本次生成，未写入结果')
-        return
-      }
-      const rows = resultDraftRowsFromSelections(drawn.selections)
-      const sourceName = generationSourceLabel
-      const autoName = generatedResultName(sourceName, rows.length)
-      const ruleSnapshot = randomRuleSnapshot(count, historyGroupId, seed)
-      setGenerationProgress({ current: 3, detail: `正在排版 ${rows.length} 条结果`, label: '正在构建结果', total: 4 })
-      await applyDraftRows(rows, drawn.meta, `本次生成：${sourceName}`, outputFormat, includeIndex, outputTemplate, generationController.signal)
-      feedback.recordGenerationOutcome(currentFeedbackLoopId, 'generated', {
-        count: rows.length,
-        sourceLabel: sourceName,
-      })
-      feedbackOutcomeRecorded = true
-      setActiveGenerationFeedbackLoopId(currentFeedbackLoopId)
-      if (generationCancelRequestedRef.current) {
-        setNotice('已停止后续保存，结果保留在当前页面')
-        return
-      }
-      setResultSetName(autoName)
-      setResultRuleSnapshot(ruleSnapshot)
-      const text = formatGeneratedRows(rows, outputFormat, includeIndex, outputTemplate)
-      const resultItemIds = rows.map((row) => Number(row.selection.item.id)).filter(Boolean)
-      setNotice(`已生成 ${rows.length} 条`)
-      performSensoryFeedback('success')
-
-      if (statusOk) {
-        try {
-          setGenerationProgress({ current: 4, detail: `${rows.length} 条结果`, label: '正在保存历史记录', total: 4 })
-          const saved = await generationBackend.saveGenerationHistory({
-            groupId: historyGroupId,
-            sourceLabel: useMixedGroups ? generationSourceLabel : null,
-            resultName: autoName,
-            countRequested: count,
-            allowRepeat,
-            outputFormat,
-            includeIndex,
-            result: text,
-            resultItemIds,
-            resultMeta: drawn.meta,
-            ruleSnapshot,
-          }, { signal: generationController.signal })
-          const savedHistory = saved.data.history.find((entry) => entry.id === saved.historyId)
-          feedback.linkGenerationHistory(currentFeedbackLoopId, saved.historyId, savedHistory?.createdAt)
-          applyData(saved.data)
-          setResultRows(rows)
-          setResultEditMode(false)
-          setResultText(text)
-          setResultCount(rows.length)
-          setResultDisplayFormat(outputFormat)
-          setResultDisplayIncludeIndex(includeIndex)
-          setResultRuleSnapshot(ruleSnapshot)
-          setResultSetName(autoName)
-          setResultSource({
-            historyId: saved.historyId,
-            label: `本次生成：${sourceName}`,
-          })
-          const detail = await historyBackend.loadHistoryDetail(saved.historyId, { signal: generationController.signal })
-          setResultMediaPayload(detail.payload ?? resultPayloadFromSelections(drawn.selections, drawn.meta))
-          setResultMediaAssets(detail.assets)
-          setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
-        } catch (error) {
-          setNotice(generationController.signal.aborted
-            ? '已停止后续请求，当前结果保留在页面中'
-            : `已生成，历史保存失败：${errorMessage(error)}`)
-        }
-      }
-      })
-      if (!actionCompleted && feedbackLoopId && !feedbackOutcomeRecorded) {
-        feedback.recordGenerationOutcome(feedbackLoopId, 'cancelled', { failed: true })
-      }
-    } finally {
-      if (generationAbortControllerRef.current === generationController) generationAbortControllerRef.current = null
-      setGenerationProgress(null)
-    }
-  }
-
-  function cancelGeneration() {
-    generationCancelRequestedRef.current = true
-    generationAbortControllerRef.current?.abort()
-    setGenerationProgress((current) => current ? { ...current, detail: '正在停止当前请求', label: '正在取消' } : null)
-  }
 
   function updateResultRows(nextRows: ResultDraftRow[]) {
     setResultRows(nextRows)
@@ -5065,7 +3818,7 @@ function App() {
         resultMeta,
         ruleSnapshot: resultRuleSnapshot ?? randomRuleSnapshot(resultCount || resultItemIds.length || 1, historyGroupId, randomSeed.trim()),
       })
-      applyData(saved.data)
+      if (saved.data) applyData(saved.data)
       setResultSetName(name)
       setResultSource({ historyId: saved.historyId, label: `结果集：${name}` })
       if (resultItemIds.length) {
@@ -5175,516 +3928,200 @@ function App() {
       }
     })
   }
-  async function exportRandomStats() {
-    if (!randomStatsRows.length) {
-      setNotice('没有可导出的随机统计')
-      return
-    }
-    const fileName = `random-stats-${selectedGroupId ?? 'all'}-${dateStamp()}.csv`
-    const content = randomStatsCsv(randomStatsRows)
-    if (browserMode) {
-      const exportedName = downloadTextFileFromBrowser(fileName, content)
-      setNotice(`已下载：${exportedName}`)
-      return
-    }
-    await runAction(async () => {
-      const exportedPath = await fileBackend.exportTextFile(fileName, content)
-      if (exportedPath) setNotice(`已导出：${exportedPath}`)
-    })
-  }
-  function requestClearRandomStats(scope: 'current' | 'all') {
-    if (scope === 'current' && selectedGroupId === null) {
-      setNotice('请先选择素材库')
-      return
-    }
-    void requestConfirm({
-      eyebrow: '清空随机统计',
-      title: scope === 'current' ? selectedGroup?.name ?? '当前素材库' : '全部素材库',
-      description: '确认清空命中次数和未中轮数？素材、历史记录和当前结果不会被删除。',
-      confirmText: '确认清空',
-      danger: true,
-      onConfirm: async () => {
-        await runAction(async () => {
-          const result = await generationBackend.clearRandomStats(scope === 'current' ? selectedGroupId : undefined)
-          const rows = await generationBackend.loadRandomStats(selectedGroupId)
-          applyRandomStats(rows)
-          setNotice(`${result.message}：${result.deletedCount} 条`)
-        })
-      },
-    })
-  }
-  async function loadRandomSimulationItems() {
-    if (generationSourceScope?.kind === 'smartView') {
-      if (!statusOk) throw new Error(LIBRARY_NOT_READY_NOTICE)
-      return smartViewBackend.loadSmartViewItems(generationSourceScope.smartViewId)
-    }
-    if (useMixedGroups) {
-      if (!statusOk) throw new Error(LIBRARY_NOT_READY_NOTICE)
-      if (!activeMixedGroupIds.length) throw new Error('请至少设置一个素材库比例')
-      return materialBackend.loadItemsForGroups(activeMixedGroupIds)
-    }
-    if (statusOk && selectedGroupId !== null) {
-      return materialBackend.loadItemsForGroups([selectedGroupId])
-    }
-    return enabledItems
-  }
-  async function runRandomSimulation(iterations: number) {
-    if (randomSimulationRunning) return
-    setRandomSimulationRunning(true)
-    try {
-      const requestedIterations = Math.max(1, Math.floor(Number(iterations) || 1))
-      const effectiveIterations = Math.min(requestedIterations, RANDOM_SIMULATION_MAX_ITERATIONS)
-      const sourceItems = await loadRandomSimulationItems()
-      const candidates = materialRandomCandidates(sourceItems, data?.groups)
-      const seed = randomSeed.trim()
-      const unseededRunSeed = `simulation:${Date.now()}`
-      const rule: RandomSelectionRule = {
-        count: 1,
-        allowRepeat,
-        seed: seed || undefined,
-        weightMode: generationWeightMode,
-        groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
-        excludePrevious: excludePreviousResult,
-        excludeScope: randomExcludeScope,
-        fairness: randomFairnessRule,
-      }
-      const statsRows = statusOk
-        ? await generationBackend.loadRandomStats(useMixedGroups ? undefined : selectedGroupId).catch(() => randomStatsRows)
-        : randomStatsRows
-      const statsByItemId = Object.fromEntries(
-        statsRows.map((row) => [
-          String(row.itemId),
-          {
-            hitCount: row.hitCount,
-            missRounds: row.missRounds,
-            lastHitRound: row.lastHitHistoryId ? row.missRounds : undefined,
-            lastHitAt: row.lastHitAt ?? undefined,
-          },
-        ]),
-      )
-      const previousRandomState = {
-        selectedItemIds: [...lastGeneratedItemIds],
-        selectedUniqueKeys: [...lastGeneratedUniqueKeys],
-        statsByItemId,
-      }
-      const inspected = inspectRandomSelectionPool(rule, candidates, previousRandomState, candidates.length)
-      const expectedByItemId = new Map<string, number>()
-      const expectedSnapshot = rule.allowRepeat ? inspected.poolSnapshot : inspected.selectionPoolSnapshot
-      const totalEffectiveWeight = expectedSnapshot.totalEffectiveWeight || 0
-      expectedSnapshot.items.forEach((item) => {
-        expectedByItemId.set(String(item.id), totalEffectiveWeight > 0 ? item.effectiveWeight / totalEffectiveWeight : 0)
-      })
-      const hits = new Map<string, { itemId: number | string; value: string; hits: number }>()
-      for (let index = 0; index < effectiveIterations; index += 1) {
-        if (index > 0 && index % RANDOM_SIMULATION_BATCH_SIZE === 0) {
-          await yieldToMainThread()
-        }
-        const result = generateRandomSelection(
-          { ...rule, seed: seed ? `${seed}:simulation:${index}` : `${unseededRunSeed}:${index}` },
-          candidates,
-          previousRandomState,
-        )
-        result.selections.forEach((selection) => {
-          const id = String(selection.id)
-          const current = hits.get(id) ?? { itemId: selection.id, value: selection.value, hits: 0 }
-          current.hits += 1
-          hits.set(id, current)
-        })
-      }
-      const totalHits = [...hits.values()].reduce((sum, row) => sum + row.hits, 0) || 1
-      const rows = [...hits.values()]
-        .map((row) => {
-          const rate = row.hits / totalHits
-          const expectedRate = expectedByItemId.get(String(row.itemId)) ?? 0
-          return {
-            ...row,
-            rate,
-            expectedRate,
-            deviation: Math.abs(rate - expectedRate),
-          }
-        })
-        .sort((left, right) => right.deviation - left.deviation || right.hits - left.hits)
-      setRandomSimulationRows(rows)
-      const cappedText = requestedIterations > effectiveIterations
-        ? `（已按性能上限限制为 ${effectiveIterations.toLocaleString()} 次）`
-        : ''
-      setNotice(`已完成 ${effectiveIterations.toLocaleString()} 次随机模拟${cappedText}`)
-    } catch (error) {
-      setNotice(errorMessage(error))
-    } finally {
-      setRandomSimulationRunning(false)
-    }
-  }
-  async function deleteHistory(id: number) {
-    await runAction(async () => {
-      const next = await historyBackend.deleteHistory(id, selectedGroupId)
-      if (resultSource?.historyId === id) {
-        autoLoadedHistoryGroupRef.current = null
-      }
-      applyData(next)
-      if (resultSource?.historyId === id) {
-        clearResultMedia()
-        setResultSource(null)
-      }
-      setNotice('历史记录已删除')
-    })
-  }
-  function requestDeleteHistory(entry: GenerationHistory) {
-    void requestConfirm({
-      eyebrow: '删除历史记录',
-      title: `${historySourceName(entry)} · ${entry.createdAt}`,
-      description: `确认删除这条生成历史？本次历史共 ${entry.countRequested} 条，删除后不会影响素材库。`,
-      confirmText: '确认删除',
-      danger: true,
-      onConfirm: () => deleteHistory(entry.id),
-    })
-  }
-  async function clearHistory() {
-    await runAction(async () => {
-      const next = await historyBackend.clearHistory(historyQueryPayload)
-      applyData(next)
-      clearResultMedia()
-      setResultSource(null)
-      setNotice('历史记录已清空')
-    })
-  }
-  function historyClearScopeLabel() {
-    if (historyGroupFilter === 'all') return '全部来源'
-    if (historyGroupFilter === 'mixed') return '混合素材库'
-    if (historyGroupFilter.startsWith('group:')) {
-      const groupId = Number(historyGroupFilter.slice(6))
-      return data?.groups.find((group) => group.id === groupId)?.name ?? '指定素材库'
-    }
-    return selectedGroup?.name ?? '当前素材库'
-  }
-  function requestClearHistory() {
-    const extraFilters = [
-      historyDateFilter ? historyDateFilter : '',
-      historySearchTerm.trim() ? `搜索“${historySearchTerm.trim()}”` : '',
-      historyFavoriteOnly ? '仅收藏' : '',
-    ].filter(Boolean)
-    void requestConfirm({
-      eyebrow: '清空历史记录',
-      title: `${historyClearScopeLabel()} · ${selectedHistory.length} 条`,
-      description: `确认清空当前筛选历史？${extraFilters.length ? `筛选：${extraFilters.join(' / ')}。` : ''}素材库和语录不会删除，但匹配的历史结果和历史图片快照会被移除。`,
-      confirmText: '确认清空',
-      danger: true,
-      onConfirm: clearHistory,
-    })
-  }
-  function applyPreset(preset: GenerationPreset) {
-    setSelectedPresetId(preset.id)
-    setPresetName(preset.name)
-    setGenerationCount(preset.countRequested)
-    setAllowRepeat(preset.allowRepeat)
-    setOutputFormat(preset.outputFormat)
-    setOutputTemplate(preset.outputTemplate || DEFAULT_TEMPLATE)
-    setIncludeIndex(preset.includeIndex)
-    const presetScope = normalizeGenerationSourceScope(
-      preset.sourceScope,
-      materialLibraryGroups,
-      data?.categories ?? [],
+  const { exportRandomStats, requestClearRandomStats, runRandomSimulation } = useRandomSimulation({
+    applyRandomStats,
+    backend: {
+      clearRandomStats: generationBackend.clearRandomStats,
+      exportTextFile: fileBackend.exportTextFile,
+      loadItemsForGroups: materialBackend.loadItemsForGroups,
+      loadRandomStats: generationBackend.loadRandomStats,
+      loadSmartViewItems: smartViewBackend.loadSmartViewItems,
+    },
+    requestConfirm,
+    runAction,
+    setNotice,
+    setters: {
+      setRandomSimulationRows,
+      setRandomSimulationRunning,
+    },
+    state: {
+      activeMixedGroupIds,
+      allowRepeat,
+      browserMode,
+      data,
+      enabledItems,
+      excludePreviousResult,
+      generationSourceScope,
+      generationWeightMode,
+      groupRatios,
+      lastGeneratedItemIds,
+      lastGeneratedUniqueKeys,
+      randomExcludeScope,
+      randomFairnessRule,
+      randomSeed,
+      randomSimulationRunning,
+      randomStatsRows,
+      selectedGroup,
       selectedGroupId,
-    )
-    if (presetScope) void changeGenerationSource(presetScope)
-    void persistSettings({
-      defaultAllowRepeat: preset.allowRepeat,
-      defaultOutputFormat: preset.outputFormat,
-      includeIndex: preset.includeIndex,
-      generationSourceScope: presetScope ?? generationSourceScope,
-    })
-    setNotice(`已应用规则预设：${preset.name}`)
-  }
-  async function savePreset() {
-    const name = presetName.trim()
-    if (!name) {
-      setNotice('请输入预设名称')
-      return
-    }
-    await runAction(async () => {
-      const result = await generationBackend.savePreset({
-        name,
-        countRequested: generationCount,
-        allowRepeat,
-        outputFormat,
-        outputTemplate,
-        includeIndex,
-        groupId: selectedGroupId,
-        sourceScope: generationSourceScope,
-      })
-      applyData(result.data)
-      const nextPreset = result.data.presets.find((preset) => preset.name === name)
-      setSelectedPresetId(nextPreset?.id ?? null)
-      setNotice(result.message)
-    })
-  }
-  async function deletePreset() {
-    if (!selectedPreset) {
-      setNotice('请先选择规则预设')
-      return
-    }
-    await runAction(async () => {
-      const result = await generationBackend.deletePreset(selectedPreset.id, selectedGroupId)
-      setSelectedPresetId(null)
-      setPresetName('')
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-  function requestDeletePreset() {
-    if (!selectedPreset) {
-      setNotice('请先选择规则预设')
-      return
-    }
-    void requestConfirm({
-      eyebrow: '删除规则预设',
-      title: selectedPreset.name,
-      description: '确认删除这个规则预设？不会影响素材、历史或当前生成结果。',
-      confirmText: '确认删除',
-      danger: true,
-      onConfirm: deletePreset,
-    })
-  }
-  async function loadHistoryResult(entry: GenerationHistory) {
-    return historyBackend.loadHistoryResult(entry.id)
-  }
-  async function loadHistoryDetail(entry: GenerationHistory) {
-    return historyBackend.loadHistoryDetail(entry.id)
-  }
-  async function copyHistory(entry: GenerationHistory) {
-    await runAction(async () => {
-      try {
-        const text = await loadHistoryResult(entry)
-        await copyGeneratedResult(text, entry.id)
-      } catch (error) {
-        if (errorMessage(error).includes('历史记录不存在')) {
-          setNotice('该历史记录已被删除或清空')
-          return
-        }
-        throw error
-      }
-    })
-  }
-  async function exportHistory(entry: GenerationHistory) {
-    await runAction(async () => {
-      try {
-        const text = await loadHistoryResult(entry)
-        await exportResult(text)
-      } catch (error) {
-        if (errorMessage(error).includes('历史记录不存在')) {
-          setNotice('该历史记录已被删除或清空')
-          return
-        }
-        throw error
-      }
-    })
-  }
-  async function toggleHistoryFavorite(entry: GenerationHistory) {
-    const nextFavorite = !historyFavorite(entry, favoriteHistoryIds)
-    const applyFavoriteState = () => {
-      setFavoriteHistoryIds((current) => {
-        const next = new Set(current)
-        if (nextFavorite) next.add(entry.id)
-        else next.delete(entry.id)
-        writeStoredNumberSet(HISTORY_FAVORITES_KEY, next)
-        return next
-      })
-    }
-    await offlineEdits.runMutation({
-      target: 'history',
-      command: 'toggle_history_favorite',
-      payload: { id: entry.id, favorite: nextFavorite, groupId: selectedGroupId },
-      description: nextFavorite ? '收藏历史' : '取消历史收藏',
-      entityKey: `history:${entry.id}`,
-      expectedRevision: entry.revision,
-      ancestor: { ...entry },
-    }, async (requestId) => {
-      const result = await historyBackend.toggleHistoryFavorite(
-        entry.id,
-        nextFavorite,
-        selectedGroupId,
-        entry.revision,
-        requestId,
-      )
-      applyFavoriteState()
-      applyData(result.data)
-      setNotice(result.message)
-    }, () => {
-      applyFavoriteState()
-      patchOfflineHistoryEntry(entry.id, nextFavorite)
-    })
-  }
-  async function applyHistoryRule(entry: GenerationHistory) {
-    const snapshot = entry.ruleSnapshot
-    if (await materialSectionRandomActions.restoreHistoryRule(
-      entry,
-      [...currentItems, ...(data?.items ?? [])],
-    )) return
-    const groupId = snapshot?.groupId ?? entry.groupId
-    const knownGroupIds = new Set(data?.groups.map((group) => group.id) ?? [])
-    const legacySourceScope: GenerationSourceScope | null = snapshot?.useMixedGroups
-      ? { kind: 'custom', groupIds: snapshot.activeMixedGroupIds ?? [] }
-      : groupId
-        ? { kind: 'group', categoryId: data?.groups.find((group) => group.id === groupId)?.categoryId ?? null, groupId }
-        : null
-    const restoredSourceScope = normalizeGenerationSourceScope(
-      snapshot?.sourceScope ?? legacySourceScope,
-      data?.groups ?? [],
-      data?.categories ?? [],
-      groupId ?? selectedGroupId,
-    )
-    if (groupId && data?.groups.some((group) => group.id === groupId)) {
-      if (groupId !== selectedGroupId && !(await selectGroup(groupId))) return
-      else void persistSettings({ defaultGroupId: groupId })
-    }
-    setGenerationCount(snapshot?.countRequested ?? entry.countRequested)
-    setAllowRepeat(snapshot?.allowRepeat ?? entry.allowRepeat)
-    setOutputFormat(snapshot?.outputFormat ?? entry.outputFormat)
-    setIncludeIndex(snapshot?.includeIndex ?? entry.includeIndex)
-    setOutputTemplate(snapshot?.outputTemplate ?? outputTemplate)
-    if (restoredSourceScope) {
-      setGenerationSourceScope(restoredSourceScope)
-      void persistSettings({ generationSourceScope: restoredSourceScope })
-    }
-    setRandomSeed(snapshot?.randomSeed ?? '')
-    setRandomWeightMode(snapshot?.randomWeightMode ?? 'item')
-    setRandomFairnessMode(snapshot?.randomFairnessMode ?? snapshot?.randomFairnessConfig?.mode ?? 'off')
-    setRandomCooldownRounds(snapshot?.randomFairnessConfig?.cooldownRounds ?? 1)
-    setRandomRecentPenalty(snapshot?.randomFairnessConfig?.recentPenalty ?? 0.5)
-    setRandomPityAfterMisses(snapshot?.randomFairnessConfig?.pityAfterMisses ?? 8)
-    setRandomLongMissedBoost(snapshot?.randomFairnessConfig?.longMissedBoost ?? 0.2)
-    setRandomMaxBoost(snapshot?.randomFairnessConfig?.maxBoost ?? 3)
-    setExcludePreviousResult(snapshot?.excludePreviousResult ?? false)
-    setRandomExcludeScope(snapshot?.randomExcludeScope ?? 'itemId')
-    if (snapshot?.groupRatios) setGroupRatios(snapshot.groupRatios)
-    if (restoredSourceScope?.kind === 'custom') {
-      setSelectedMixedGroupIds(new Set(restoredSourceScope.groupIds))
-    } else if (snapshot?.activeMixedGroupIds?.length) {
-      setSelectedMixedGroupIds(
-        new Set(snapshot.activeMixedGroupIds.filter((id) => knownGroupIds.has(id))),
-      )
-    } else if (snapshot?.groupRatios) {
-      setSelectedMixedGroupIds(
-        new Set(
-          Object.entries(snapshot.groupRatios)
-            .filter(([, ratio]) => normalizedWeight(ratio) > 0)
-            .map(([id]) => Number(id))
-            .filter((id) => knownGroupIds.has(id)),
-        ),
-      )
-    }
-    updateActiveWorkspaceModule('generator')
-    setNotice('已应用历史规则，可直接重新生成')
-  }
-  async function exportFilteredHistory() {
-    if (!selectedHistory.length) {
-      setNotice('没有可导出的历史')
-      return
-    }
-    await runAction(async () => {
-      const blocks = await Promise.all(
-        selectedHistory.map(async (entry) => {
-          const text = await loadHistoryResult(entry)
-          return [
-            `# ${historySourceName(entry)} · ${entry.createdAt}`,
-            `数量：${entry.countRequested} · ${entry.allowRepeat ? '允许重复' : '不重复'} · 格式：${entry.outputFormat}`,
-            '',
-            text,
-          ].join('\n')
-        }),
-      )
-      const content = blocks.join('\n\n---\n\n')
-      const fileName = `history-${dateStamp()}.txt`
-      if (browserMode) {
-        const exportedName = downloadTextFileFromBrowser(fileName, content)
-        setNotice(`已下载历史：${exportedName}`)
-        return
-      }
-      const exportedPath = await fileBackend.exportTextFile(fileName, content)
-      if (exportedPath) setNotice(`已导出历史：${exportedPath}`)
-    })
-  }
-  async function openHistory(entry: GenerationHistory) {
-    await runAction(async () => {
-      const detail = await loadHistoryDetail(entry)
-      applyHistoryDetail(entry, detail, true)
-      setNotice('已加载历史详情')
-    })
-  }
-  async function openFeedbackHistory(loop: FeedbackLoop) {
-    if (!loop.historyId) return
-    await runAction(async () => {
-      let entry = data?.history.find((item) => item.id === loop.historyId)
-      if (!entry) {
-        const page = await historyBackend.loadHistoryPage({
-          groupId: null,
-          selectedGroupId: null,
-          groupFilter: 'all',
-          searchTerm: '',
-          date: loop.historyCreatedAt?.slice(0, 10) ?? '',
-          favoriteOnly: false,
-          sortMode: 'newest',
-          limit: 300,
-          offset: 0,
-        })
-        entry = page.items.find((item) => item.id === loop.historyId)
-      }
-      setFeedbackCenterOpen(false)
-      if (!entry) {
-        openWorkspaceModule('history')
-        setNotice('原生成历史已删除或不在当前数据中，反馈记录仍会保留')
-        return
-      }
-      const detail = await loadHistoryDetail(entry)
-      applyHistoryDetail(entry, detail, true)
-      setActiveGenerationFeedbackLoopId(loop.id)
-      setNotice('已返回反馈对应的原生成结果')
-    })
-  }
-  async function requestMemoryNotificationPermission() {
-    try {
-      setNotice(await enableMemoryNotifications({
-        browserMode,
-        getWebPushConfig: memoryBackend.getWebPushConfig,
-        memory: data?.memory,
-        persistSettings,
-        registerWebPushSubscription: memoryBackend.registerWebPushSubscription,
-        settings: data?.settings,
-      }))
-    } catch (error) {
-      setNotice(errorMessage(error))
-    }
-  }
-  async function setMemoryNotificationEnabled(enabled: boolean) {
-    if (enabled) {
-      await requestMemoryNotificationPermission()
-      return
-    }
-    try {
-      if (browserMode) {
-        const endpoint = await unsubscribeBrowserWebPush()
-        if (!endpoint) {
-          setNotice('当前浏览器没有已登记的 Web Push')
-          return
-        }
-        const result = await memoryBackend.unregisterWebPushSubscription(endpoint)
-        await persistSettings({ memoryWebPushEnabled: result.enabled })
-        setNotice(result.enabled ? '已关闭当前浏览器的 Web Push，其他设备保持开启' : '已关闭 Web Push')
-        return
-      }
-      await persistSettings({ memoryDesktopNotificationsEnabled: false })
-      setNotice('已关闭桌面本地通知')
-    } catch (error) {
-      setNotice(errorMessage(error))
-    }
-  }
-  async function snoozeMemoryReminders(minutes: number) {
-    await runAction(async () => {
-      const result = await memoryBackend.snoozeMemoryReminders(minutes, selectedGroupId)
-      applyData(result.data)
-      setNotice(`${result.message}（至 ${result.snoozedUntil.slice(0, 16).replace('T', ' ')}）`)
-    })
-  }
+      statusOk,
+      useMixedGroups,
+    },
+  })
+  const { applyPreset, requestDeletePreset, savePreset } = useGenerationPresetActions({
+    applyData,
+    backend: generationBackend,
+    changeGenerationSource,
+    persistSettings,
+    requestConfirm,
+    runAction,
+    setNotice,
+    setters: {
+      setAllowRepeat,
+      setGenerationCount,
+      setIncludeIndex,
+      setOutputFormat,
+      setOutputTemplate,
+      setPresetName,
+      setSelectedPresetId,
+    },
+    state: {
+      allowRepeat,
+      data,
+      generationCount,
+      generationSourceScope,
+      includeIndex,
+      materialLibraryGroups,
+      outputFormat,
+      outputTemplate,
+      presetName,
+      selectedGroupId,
+      selectedPreset,
+    },
+  })
+  const {
+    applyHistoryRule,
+    copyHistory,
+    exportFilteredHistory,
+    exportHistory,
+    openFeedbackHistory,
+    openHistory,
+    requestClearHistory,
+    requestDeleteHistory,
+    toggleHistoryFavorite,
+  } = useHistoryActions({
+    applyData,
+    applyHistoryDetail,
+    autoLoadedHistoryGroupRef,
+    backend: historyBackend,
+    clearResultMedia,
+    copyGeneratedResult,
+    exportResult,
+    exportTextFile: fileBackend.exportTextFile,
+    offlineEdits,
+    openHistoryWorkspace: () => openWorkspaceModule('history'),
+    patchOfflineHistoryEntry,
+    persistSettings,
+    requestConfirm,
+    restoreMaterialSectionHistoryRule: materialSectionRandomActions.restoreHistoryRule,
+    runAction,
+    selectGroup,
+    setNotice,
+    setters: {
+      setActiveGenerationFeedbackLoopId,
+      setAllowRepeat,
+      setExcludePreviousResult,
+      setFavoriteHistoryIds,
+      setFeedbackCenterOpen,
+      setGenerationCount,
+      setGenerationSourceScope,
+      setGroupRatios,
+      setIncludeIndex,
+      setOutputFormat,
+      setOutputTemplate,
+      setRandomCooldownRounds,
+      setRandomExcludeScope,
+      setRandomFairnessMode,
+      setRandomLongMissedBoost,
+      setRandomMaxBoost,
+      setRandomPityAfterMisses,
+      setRandomRecentPenalty,
+      setRandomSeed,
+      setRandomWeightMode,
+      setResultSource,
+      setSelectedMixedGroupIds,
+    },
+    state: {
+      browserMode,
+      currentItems,
+      data,
+      favoriteHistoryIds,
+      historyDateFilter,
+      historyFavoriteOnly,
+      historyGroupFilter,
+      historyQueryPayload,
+      historySearchTerm,
+      outputTemplate,
+      resultSource,
+      selectedGroup,
+      selectedGroupId,
+      selectedHistory,
+    },
+    updateActiveWorkspaceModule,
+  })
+  const {
+    adjustMemoryWeights,
+    backfillMemory,
+    batchHandleMemoryLeeches,
+    beginMemoryReview,
+    closeMemoryReview,
+    exportMemoryReviews,
+    loadMemoryTimeline,
+    masterActiveMemoryReview,
+    openMemoryCardManager,
+    rateMemoryReview,
+    requestMemoryNotificationPermission,
+    resolveActiveMemorySnapshot,
+    saveMemoryCardSelection,
+    saveMemoryReviewNote,
+    setMemoryNotificationEnabled,
+    snoozeMemoryReminders,
+    undoLastMemoryReview,
+    updateMemoryReview,
+  } = useMemoryActions({
+    applyData,
+    backend: memoryBackend,
+    exportTextFile: fileBackend.exportTextFile,
+    feedback,
+    persistSettings,
+    runAction,
+    setNotice,
+    setters: {
+      setActiveLearningFeedbackLoopId,
+      setActiveMemoryReview,
+      setBusy,
+      setMemoryActionNotice,
+      setMemoryAnswerVisible,
+      setMemoryCardManager,
+      setMemoryConfidence,
+      setMemoryNoteDraft,
+      setMemoryReviewDetail,
+      setMemoryStudyError,
+      setMemoryTimeline,
+      setMemoryTimelineTitle,
+    },
+    state: {
+      activeLearningFeedbackLoopId,
+      activeMemoryReview,
+      browserMode,
+      busy,
+      data,
+      memoryAnswerVisible,
+      memoryCardManager,
+      memoryNoteDraft,
+      resultSource,
+      selectedGroupId,
+    },
+  })
   async function installPwa() {
     if (!pwaPrompt) {
       setNotice('当前浏览器暂时没有提供安装入口，可在浏览器菜单中选择添加到主屏幕')
@@ -5695,249 +4132,18 @@ function App() {
     clearPwaPrompt()
     setNotice(choice.outcome === 'accepted' ? '已开始安装应用' : '已取消安装')
   }
-  async function beginMemoryReview(review: MemoryReview) {
-    await runAction(async () => {
-      const detail = await memoryBackend.loadMemoryCardDetail(review.id)
-      setActiveMemoryReview(review)
-      setMemoryReviewDetail(detail)
-      setMemoryAnswerVisible(false)
-      setMemoryConfidence('')
-      setActiveLearningFeedbackLoopId(null)
-      setMemoryStudyError('')
-      setMemoryNoteDraft(review.note ?? '')
-      setNotice('请先主动回忆，再显示内容')
-    })
-  }
-  function closeMemoryReview(recordAbandonment = true) {
-    if (recordAbandonment && activeLearningFeedbackLoopId) {
-      feedback.completeLearningReview(activeLearningFeedbackLoopId, 'abandoned')
-    }
-    setActiveMemoryReview(null)
-    setMemoryReviewDetail(null)
-    setMemoryAnswerVisible(false)
-    setMemoryConfidence('')
-    setActiveLearningFeedbackLoopId(null)
-    setMemoryStudyError('')
-    setMemoryNoteDraft('')
-  }
-  async function rateMemoryReview(rating: MemoryRating) {
-    if (!activeMemoryReview || !memoryAnswerVisible || busy) return
-    setBusy(true)
-    setMemoryStudyError('')
-    try {
-      const result = await memoryBackend.rateMemoryReview(activeMemoryReview.id, rating, randomId(), selectedGroupId)
-      applyData(result.data)
-      if (activeLearningFeedbackLoopId) {
-        feedback.completeLearningReview(activeLearningFeedbackLoopId, rating)
-        setActiveLearningFeedbackLoopId(null)
-      }
-      trackProductEvent('generation_reviewed', { correlationId: activeMemoryReview.historyId })
-      if (rating === 'again' && result.nextReviewId) {
-        const retry = [...result.data.memory.dueReviews, ...result.data.memory.upcomingReviews]
-          .find((review) => review.id === result.nextReviewId)
-          ?? { ...activeMemoryReview, id: result.nextReviewId, stage: activeMemoryReview.stage + 1 }
-        if (retry) {
-          const detail = await memoryBackend.loadMemoryCardDetail(retry.id)
-          setActiveMemoryReview(retry)
-          setMemoryReviewDetail(detail)
-          setMemoryAnswerVisible(false)
-          setMemoryConfidence('')
-          setMemoryNoteDraft(retry.note ?? '')
-          setMemoryActionNotice('已加入本轮错题重练')
-          setNotice('回答错误，请再回忆一次这张卡片')
-          return
-        }
-      }
-      closeMemoryReview(false)
-      setMemoryActionNotice(result.message)
-      setNotice(result.message)
-    } catch (error) {
-      const message = errorMessage(error)
-      setMemoryStudyError(message)
-      setNotice(message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  async function undoLastMemoryReview() {
-    await runAction(async () => {
-      const result = await memoryBackend.undoLastMemoryReview(selectedGroupId)
-      applyData(result.data)
-      setMemoryActionNotice(result.message)
-      setNotice(result.message)
-    })
-  }
-  async function updateMemoryReview(review: MemoryReview, status: MemoryReview['status']) {
-    const postponedUntil =
-      status === 'postponed' ? nextMemoryNotifyDateTime(data?.settings.memoryNotifyTime) : null
-    await runAction(async () => {
-      const result = await memoryBackend.updateMemoryReviewStatus(review.id, status, postponedUntil, selectedGroupId)
-      applyData(result.data)
-      const message =
-        status === 'postponed' && postponedUntil
-          ? `已推迟到 ${postponedUntil.slice(0, 16)} 复习`
-          : result.message
-      setMemoryActionNotice(message)
-      setNotice(message)
-    })
-  }
 
-  async function masterActiveMemoryReview() {
-    if (!activeMemoryReview) return
-    const review = activeMemoryReview
-    if (activeLearningFeedbackLoopId) feedback.completeLearningReview(activeLearningFeedbackLoopId, 'mastered')
-    closeMemoryReview(false)
-    await updateMemoryReview(review, 'skipped')
-  }
-
-  async function resolveActiveMemorySnapshot(strategy: 'keep' | 'update') {
-    if (!activeMemoryReview) return
-    setBusy(true)
-    setMemoryStudyError('')
-    try {
-      const result = await memoryBackend.resolveMemoryCardSnapshot(
-        activeMemoryReview.id,
-        strategy,
-        selectedGroupId,
-      )
-      applyData(result.data)
-      setMemoryReviewDetail(result.detail)
-      setActiveMemoryReview((current) => current ? { ...current, snapshotOutdated: false } : current)
-      setNotice(result.message)
-    } catch (error) {
-      const message = errorMessage(error)
-      setMemoryStudyError(message)
-      setNotice(message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function openMemoryCardManager() {
-    const historyId = resultSource?.historyId
-    if (!historyId) {
-      setNotice('请先保存当前结果，再选择要加入复习的条目')
-      return
-    }
-    await runAction(async () => {
-      const candidates = await memoryBackend.loadMemoryCardCandidates(historyId)
-      setMemoryCardManager({ historyId, candidates })
-    })
-  }
-
-  async function saveMemoryCardSelection(cards: MemoryCardDraft[]) {
-    if (!memoryCardManager) return
-    await runAction(async () => {
-      const result = await memoryBackend.syncMemoryCards(
-        memoryCardManager.historyId,
-        cards,
-        selectedGroupId,
-      )
-      applyData(result.data)
-      setMemoryCardManager(null)
-      setMemoryActionNotice(result.message)
-      setNotice(result.message)
-    })
-  }
-  async function backfillMemory() {
-    await runAction(async () => {
-      const result = await memoryBackend.backfillMemoryPlans(selectedGroupId)
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-
-  async function saveMemoryReviewNote() {
-    if (!activeMemoryReview) return
-    await runAction(async () => {
-      const result = await memoryBackend.updateMemoryPlanNote(activeMemoryReview.planId, memoryNoteDraft, selectedGroupId)
-      applyData(result.data)
-      setActiveMemoryReview((current) =>
-        current && current.planId === activeMemoryReview.planId
-          ? { ...current, note: memoryNoteDraft.trim() }
-          : current,
-      )
-      setMemoryActionNotice(result.message)
-      setNotice(result.message)
-    })
-  }
-
-  async function batchHandleMemoryLeeches(action: 'postpone' | 'reset') {
-    const postponedUntil = action === 'postpone'
-      ? nextMemoryNotifyDateTime(data?.settings.memoryNotifyTime)
-      : null
-    await runAction(async () => {
-      const result = await memoryBackend.batchHandleMemoryLeeches(action, postponedUntil, selectedGroupId)
-      applyData(result.data)
-      setMemoryActionNotice(result.message)
-      setNotice(result.message)
-    })
-  }
-
-  async function adjustMemoryWeights() {
-    await runAction(async () => {
-      const result = await memoryBackend.adjustMemoryWeights(selectedGroupId)
-      applyData(result.data)
-      setMemoryActionNotice(result.message)
-      setNotice(result.message)
-    })
-  }
-
-  async function exportMemoryReviews() {
-    await runAction(async () => {
-      const exported = await memoryBackend.exportMemoryReviews()
-      if (browserMode) {
-        const exportedName = downloadTextFileFromBrowser(exported.fileName, exported.content)
-        setNotice(`已下载复习结果：${exportedName}`)
-        return
-      }
-      const exportedPath = await fileBackend.exportTextFile(exported.fileName, exported.content)
-      if (exportedPath) setNotice(`已导出复习结果：${exportedPath}`)
-    })
-  }
-  async function loadMemoryTimeline(review: MemoryReview) {
-    await runAction(async () => {
-      const timeline = await memoryBackend.loadMemoryTimeline(review.planId)
-      setMemoryTimeline(timeline)
-      setMemoryTimelineTitle(`${memorySourceName(review)} · ${review.historyCreatedAt}`)
-    })
-  }
-
-  async function exportBackup() {
-    if (browserMode) {
-      await runAction(async () => {
-        const exported = await downloadBackupZipFromBrowser()
-        const warningSummary = exported.warningCount ? `；警告 ${exported.warningCount} 条` : ''
-        setNotice(
-          `已下载完整备份：${exported.fileName}；图片数据 ${formatFileSize(exported.assetBytes)}${warningSummary}`,
-        )
-      })
-      return
-    }
-    await runAction(async () => {
-      const backup = await opsBackend.createBackup()
-      const content = JSON.stringify(backup)
-      const fileName = `random-token-backup-${dateStamp()}.json`
-      const backupSummary = `图片数据 ${formatFileSize(backup.assetBytes ?? 0)}`
-      const warningSummary = backup.warnings?.length
-        ? `；警告 ${backup.warnings.length} 条：${backup.warnings.slice(0, 2).join('、')}`
-        : ''
-
-      if (browserMode) {
-        const exportedName = downloadTextFileFromBrowser(fileName, content)
-        setNotice(`已下载备份：${exportedName}；${backupSummary}${warningSummary}`)
-        return
-      }
-
-      const exportedPath = await fileBackend.exportTextFile(fileName, content)
-      if (exportedPath) {
-        setNotice(`已导出备份：${exportedPath}；${backupSummary}${warningSummary}`)
-      }
-    })
-  }
-  async function importBackup() {
-    await restoreBackupFromFile()
-  }
+  const { exportBackup, importBackup } = useBackupActions({
+    applyData,
+    background,
+    browserMode,
+    data,
+    fileBackend,
+    opsBackend,
+    requestConfirm,
+    runAction,
+    setNotice,
+  })
 
   function automationRetentionBeforeDate(retentionDays: number) {
     const date = new Date()
@@ -6013,339 +4219,6 @@ function App() {
       return '已执行导入后自动规则'
     }
     return '自动化任务已完成'
-  }
-  async function restoreBackupFromFile() {
-    if (browserMode) {
-      const imported = await pickBinaryFileFromBrowser(
-        '.zip,.json,application/zip,application/json,text/plain',
-        {
-          maxBytes: BROWSER_BACKUP_RESTORE_MAX_BYTES,
-          label: '备份文件',
-          validateFiles: validateBrowserBackupRestoreFiles,
-        },
-      )
-      if (!imported) return
-      if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
-        void requestConfirm({
-          eyebrow: '恢复预览',
-          title: '确认恢复完整备份',
-          description: `${imported.fileName} 是完整 ZIP 备份，将覆盖当前素材库、素材、历史、语录、记忆、媒体文件和设置。`,
-          confirmText: '确认覆盖恢复',
-          danger: true,
-          onConfirm: () => restoreBrowserBackupImport(imported),
-        })
-        return
-      }
-      let backup: BackupData
-      try {
-        backup = JSON.parse(new TextDecoder().decode(imported.content)) as BackupData
-      } catch {
-        setNotice('备份文件格式不正确')
-        return
-      }
-      void requestConfirm({
-        eyebrow: '恢复预览',
-        title: '确认恢复备份',
-        description: (await import('./modules/backupPreview')).restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
-        confirmText: '确认覆盖恢复',
-        danger: true,
-        onConfirm: () => restoreParsedBackup(backup),
-      })
-      return
-    }
-    await runAction(async () => {
-      const imported = await fileBackend.importTextFile()
-      if (!imported) return
-
-      let backup: BackupData
-      try {
-        backup = JSON.parse(imported.content) as BackupData
-      } catch {
-        throw new Error('备份文件格式不正确')
-      }
-
-      void requestConfirm({
-        eyebrow: '恢复预览',
-        title: '确认恢复备份',
-        description: (await import('./modules/backupPreview')).restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
-        confirmText: '确认覆盖恢复',
-        danger: true,
-        onConfirm: () => restoreParsedBackup(backup),
-      })
-    })
-  }
-
-  async function restoreParsedBackup(backup: BackupData) {
-    await runAction(async () => {
-      const result = await opsBackend.restoreBackup(backup)
-      applyData(result.data)
-      await background.refreshAfterRestore()
-      setNotice(result.message)
-    })
-  }
-  async function restoreBrowserBackupImport(imported: BrowserBackupImport) {
-    await runAction(async () => {
-      if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
-        const result = await restoreBackupZipFromBrowser<MutationResult>(imported.content)
-        applyData(result.data)
-        await background.refreshAfterRestore()
-        setNotice(result.message)
-        return
-      }
-
-      let backup: BackupData
-      try {
-        backup = JSON.parse(new TextDecoder().decode(imported.content)) as BackupData
-      } catch {
-        throw new Error('备份文件格式不正确')
-      }
-      const result = await opsBackend.restoreBackup(backup)
-      applyData(result.data)
-      await background.refreshAfterRestore()
-      setNotice(result.message)
-    })
-  }
-  async function copyCurrentQuote() {
-    if (!currentQuote?.value.trim()) return
-    await copyResult(currentQuote.value)
-  }
-  function updateQuoteClickState(result: QuoteClickResult) {
-    setData((current) => {
-      if (!current) return current
-      let changed = false
-      const quoteItems = current.quoteItems.map((item) => {
-        if (item.id !== result.id) return item
-        changed = true
-        return {
-          ...item,
-          clickCount: Math.max(item.clickCount ?? 0, result.clickCount),
-          lastClickedAt: result.lastClickedAt,
-        }
-      })
-      return changed ? { ...current, quoteItems } : current
-    })
-  }
-  function adjustQuoteClickState(id: number, delta: number) {
-    setData((current) => {
-      if (!current) return current
-      let changed = false
-      const quoteItems = current.quoteItems.map((item) => {
-        if (item.id !== id) return item
-        changed = true
-        return {
-          ...item,
-          clickCount: Math.max(0, (item.clickCount ?? 0) + delta),
-        }
-      })
-      return changed ? { ...current, quoteItems } : current
-    })
-  }
-  function bumpQuoteClickState(id: number) {
-    adjustQuoteClickState(id, 1)
-  }
-  function rollbackQuoteClickState(id: number) {
-    adjustQuoteClickState(id, -1)
-  }
-  async function recordCurrentQuoteClick() {
-    if (!currentQuote?.value.trim() || !statusOk) return
-    const id = currentQuote.id
-    bumpQuoteClickState(id)
-    try {
-      const result = await quoteBackend.recordQuoteClick(id)
-      updateQuoteClickState(result)
-    } catch (error) {
-      rollbackQuoteClickState(id)
-      setNotice(errorMessage(error))
-    }
-  }
-  async function createQuoteGroup() {
-    const name = newQuoteGroupName.trim()
-    if (!name) return
-    await runAction(async () => {
-      const result = await quoteBackend.createQuoteGroup(name, selectedGroupId)
-      setNewQuoteGroupName('')
-      applyData(result.data)
-      const nextGroup = result.data.quoteGroups.find((group) => group.name === name)
-      selectQuoteGroup(nextGroup?.id ?? result.data.quoteGroups[0]?.id ?? null)
-      setNotice(result.message)
-    })
-  }
-  async function renameQuoteGroup() {
-    if (renamingQuoteGroupId === null || !renameQuoteGroupValue.trim()) return
-    await runAction(async () => {
-      const result = await quoteBackend.renameQuoteGroup(renamingQuoteGroupId, renameQuoteGroupValue, selectedGroupId)
-      setRenamingQuoteGroupId(null)
-      setRenameQuoteGroupValue('')
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-  async function deleteQuoteGroup(group: QuoteGroup) {
-    await runAction(async () => {
-      const result = await quoteBackend.deleteQuoteGroup(group.id, selectedGroupId)
-      if (selectedQuoteGroupId === group.id) {
-        const fallback = result.data.quoteGroups.find((item) => item.id !== group.id)
-        selectQuoteGroup(fallback?.id ?? result.data.quoteGroups[0]?.id ?? null)
-      }
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-  function requestDeleteQuoteGroup(group: QuoteGroup) {
-    void requestConfirm({
-      eyebrow: '删除语录库',
-      title: group.name,
-      description: `确认删除这个语录库？其中 ${group.itemCount} 条语录会一起删除，此操作不可撤销。`,
-      confirmText: '确认删除',
-      danger: true,
-      onConfirm: () => deleteQuoteGroup(group),
-    })
-  }
-  async function addQuotes() {
-    if (selectedQuoteGroupId === null) {
-      setNotice('请先选择语录库')
-      return
-    }
-    const lines = parseMaterialLines(quoteInput)
-    if (!lines.length) {
-      setNotice('没有可保存的语录')
-      return
-    }
-    const existingValues = new Set(quoteItemsForGroup.map((item) => item.value))
-    const seenInInput = new Set<string>()
-    const duplicateValues: string[] = []
-    const duplicateValueSet = new Set<string>()
-    const valuesToSave: string[] = []
-
-    for (const line of lines) {
-      if (existingValues.has(line) || seenInInput.has(line)) {
-        if (!duplicateValueSet.has(line)) {
-          duplicateValueSet.add(line)
-          duplicateValues.push(line)
-        }
-        continue
-      }
-      seenInInput.add(line)
-      valuesToSave.push(line)
-    }
-
-    if (!valuesToSave.length) {
-      setNotice(formatQuoteSaveNotice(0, duplicateValues))
-      return
-    }
-
-    await offlineEdits.runQueueableSave(async (requestId) => {
-      const result = await quoteBackend.addQuotes(selectedQuoteGroupId, valuesToSave.join('\n'), true, selectedGroupId, requestId)
-      setQuoteInput('')
-      applyData(result.data)
-      setNotice(formatQuoteSaveNotice(valuesToSave.length, duplicateValues))
-    }, async (requestId) => {
-      await offlineEdits.enqueue({
-        target: 'quote',
-        groupId: selectedQuoteGroupId,
-        rawText: valuesToSave.join('\n'),
-        autoDeduplicate: true,
-        materialGroupId: selectedGroupId,
-      }, valuesToSave.length, duplicateValues, requestId)
-      setQuoteInput('')
-    })
-  }
-  async function importQuotes() {
-    await openImportPreview('quotes')
-  }
-  async function updateQuoteItem(quote: QuoteItem, partial: Partial<QuoteItem>) {
-    const nextQuote = {
-      value: partial.value ?? quote.value,
-      enabled: partial.enabled ?? quote.enabled,
-      weight: partial.weight ?? quote.weight,
-      pinned: partial.pinned ?? quote.pinned,
-    }
-    await offlineEdits.runMutation({
-      target: 'quote',
-      command: 'update_quote',
-      payload: {
-        id: quote.id,
-        ...nextQuote,
-        materialGroupId: selectedGroupId,
-      },
-      description: '语录编辑、标签或权重',
-      entityKey: `quote:${quote.id}`,
-      expectedRevision: quote.revision,
-      ancestor: { ...quote },
-    }, async (requestId) => {
-      const result = await quoteBackend.updateQuote(
-        quote.id,
-        nextQuote.value,
-        nextQuote.enabled,
-        nextQuote.weight,
-        nextQuote.pinned,
-        selectedGroupId,
-        quote.revision,
-        requestId,
-      )
-      applyData(result.data)
-      setNotice(result.message)
-    }, () => {
-      patchOfflineQuoteItem(quote.id, nextQuote)
-    })
-  }
-  function startEditQuote(quote: QuoteItem) {
-    setEditingQuoteId(quote.id)
-    setEditingQuoteValue(quote.value)
-    setEditingQuoteWeight(quote.weight)
-  }
-  async function saveEditingQuote(quote: QuoteItem) {
-    if (!editingQuoteValue.trim()) return
-    await updateQuoteItem(quote, {
-      value: editingQuoteValue,
-      weight: editingQuoteWeight,
-    })
-    setEditingQuoteId(null)
-    setEditingQuoteValue('')
-    setEditingQuoteWeight(1)
-  }
-  async function deleteQuoteItem(quote: QuoteItem) {
-    await runAction(async () => {
-      const result = await quoteBackend.deleteQuote(quote.id, selectedGroupId)
-      if (currentQuoteId === quote.id) {
-        setCurrentQuoteId(null)
-      }
-      applyData(result.data)
-      setNotice(result.message)
-    })
-  }
-  function requestDeleteQuoteItem(quote: QuoteItem) {
-    void requestConfirm({
-      eyebrow: '删除语录',
-      title: quote.value.split(/\r\n|\r|\n/)[0] || '语录',
-      description: '确认删除这条语录？删除后不会影响素材库或历史记录。',
-      confirmText: '确认删除',
-      danger: true,
-      onConfirm: () => deleteQuoteItem(quote),
-    })
-  }
-  async function exportQuoteGroup() {
-    if (!selectedQuoteGroup || !quoteItemsForGroup.length) {
-      setNotice('当前语录库没有可导出的语录')
-      return
-    }
-    const content = quoteItemsForGroup
-      .slice()
-      .reverse()
-      .map((item) => item.value)
-      .join('\n')
-    const fileName = `quotes-${selectedQuoteGroup.name}-${dateStamp()}.txt`
-    if (browserMode) {
-      const exportedName = downloadTextFileFromBrowser(fileName, content)
-      setNotice(`已下载语录：${exportedName}`)
-      return
-    }
-    await runAction(async () => {
-      const exportedPath = await fileBackend.exportTextFile(fileName, content)
-      if (exportedPath) {
-        setNotice(`已导出语录：${exportedPath}`)
-      }
-    })
   }
   function openWorkspaceModule(module: WorkspaceModule) {
     void preloadWorkspaceModule(module)
@@ -6881,348 +4754,59 @@ function App() {
                   description={`${materialTotalCount} 条素材 · ${materialLoadedCount} 已载入`}
                   onClose={closeMaterialLibraryDialog}
                 >
-          <details className="material-add-disclosure" open={!currentItems.length}>
-            <summary>
-              <Plus size={17} />
-              <span>添加素材</span>
-              <small>按行、图文或文档导入</small>
-            </summary>
-            <div className="bulk-area">
-            <div className="material-input-tabs" role="tablist" aria-label="素材添加方式">
-              <NativeButton
-                className={materialInputMode === 'lines' ? 'active' : ''}
-                onClick={
-                  () => setMaterialInputMode('lines')}
-                type="button"
-              >
-                <ListPlus size={16} />
-                <span>按行添加</span>
-              </NativeButton>
-              <NativeButton
-                className={materialInputMode === 'complex' ? 'active' : ''}
-                onClick={
-                  () => setMaterialInputMode('complex')}
-                type="button"
-              >
-                <ImagePlus size={16} />
-                <span>复杂素材</span>
-              </NativeButton>
-            </div>
-
-            {materialInputMode === 'lines' ? (
-              <>
-                <BufferedTextArea
-                  ref={bulkTextareaRef}
-                  value={bulkInput}
-                  onPaste={(event) => { void handleBulkMaterialPaste(event) }}
-                  onValueChange={setBulkInput}
-                  aria-label="按行添加素材，每行一条"
-                  placeholder="每行输入一条素材"
-                  spellCheck={false}
-                  disabled={!statusOk || busy}
-                />
-                <div className="toolbar split">
-                  <label className="native-toggle">
-                    <NativeTextField
-                      type="checkbox"
-                      checked={autoDeduplicate}
-                      onChange={
-                        (event) => {
-                        setAutoDeduplicate(event.target.checked)
-                        void persistSettings({ autoDeduplicate: event.target.checked })
-                      }}
-                    />
-                    <span>自动去重</span>
-                  </label>
-                  <div className="button-row">
-                    <NativeButton className="native-action-button" onClick={importText} disabled={!statusOk || busy}>
-                      <Upload size={17} />
-                      <span>导入中心</span>
-                    </NativeButton>
-                    {lastSave?.groupId === selectedGroupId && lastSave.itemIds.length ? (
-                      <NativeButton
-                        className="native-action-button"
-                        onClick={undoLastSave}
-                        disabled={!statusOk || busy}
-                        title={`撤回上次新增的 ${lastSave.itemIds.length} 条素材`}
-                      >
-                        <Undo2 size={17} />
-                        <span>撤回保存</span>
-                      </NativeButton>
-                    ) : null}
-                    <NativeButton
-                      className="native-action-button primary"
-                      onClick={addMaterials}
-                      disabled={!statusOk || busy || !bulkInput.trim()}
-                    >
-                      <Save size={17} />
-                      <span>保存素材</span>
-                    </NativeButton>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="complex-material-editor" onPaste={handleComplexPaste}>
-                <NativeTextField
-                  value={complexTitle}
-                  onChange={
-                    (event) => setComplexTitle(event.target.value)}
-                  onKeyDown={handleComplexTitleKeyDown}
-                  placeholder="素材标题，可不填"
-                  maxLength={200}
-                  disabled={!statusOk || busy}
-                />
-                <div className="code-input-shell">
-                  <div className="code-input-header">
-                    <span>文本内容</span>
-                    <em>{complexTextSummary}</em>
-                  </div>
-                  <BufferedTextArea
-                    ref={complexTextAreaRef}
-                    className="code-textarea"
-                    value={complexText}
-                    onPaste={(event) => { void handleComplexTextPaste(event) }}
-                    onValueChange={setComplexText}
-                    onKeyDown={handleComplexTextKeyDown}
-                    placeholder="输入任意格式、多行文本；这里的内容可以作为一条完整素材"
-                    spellCheck={false}
-                    disabled={!statusOk || busy}
-                  />
-                </div>
-
-                <div className="complex-split-row">
-                  <NativeTextField
-                    value={complexSeparator}
-                    onChange={
-                      (event) => setComplexSeparator(event.target.value)}
-                    onKeyDown={handleComplexSeparatorKeyDown}
-                    placeholder="分隔符"
-                    disabled={!statusOk || busy}
-                  />
-                  <NativeButton
-                    className="native-action-button"
-                    onClick={smartSeparateComplexText}
-                    disabled={!statusOk || busy || !complexText.trim()}
-                    title="识别标题、编号、问答和空行后写入分隔符"
-                  >
-                    <Brain size={17} />
-                    <span>智能分隔</span>
-                  </NativeButton>
-                  <NativeButton
-                    className="native-action-button"
-                    onClick={splitComplexTextIntoDrafts}
-                    disabled={!statusOk || busy || !complexText.trim()}
-                  >
-                    <ListPlus size={17} />
-                    <span>按分隔符拆分加入</span>
-                  </NativeButton>
-                </div>
-
-                <div className="complex-document-import">
-                  <NativeButton
-                    className="native-action-button"
-                    onClick={openDocumentImport}
-                    disabled={!statusOk || busy}
-                  >
-                    <FileText size={17} />
-                    <span>导入 Markdown / PDF 拆分</span>
-                  </NativeButton>
-                  <small>支持文本块、PDF 整页图片、框选裁剪、固定高度切片和打乱后保存。</small>
-                </div>
-
-                <div
-                  className={isDraggingImages ? 'image-drop-zone dragging' : 'image-drop-zone'}
-                  tabIndex={0}
-                  onDragEnter={
-                    (event) => {
-                    event.preventDefault()
-                    setIsDraggingImages(true)
-                  }}
-                  onDragOver={
-                    (event) => event.preventDefault()}
-                  onDragLeave={
-                    (event) => {
-                    event.preventDefault()
-                    if (event.currentTarget === event.target) setIsDraggingImages(false)
-                  }}
-                  onDrop={
-                    (event) => {
-                    event.preventDefault()
-                    setIsDraggingImages(false)
-                    addComplexImages(Array.from(event.dataTransfer.files))
-                  }}
-                >
-                  <ImagePlus size={22} />
-                  <div className="image-drop-copy">
-                    <strong>添加图片素材</strong>
-                    <span>拖拽图片、粘贴截图，或从电脑/手机相册选择多张图片。</span>
-                  </div>
-                  <NativeButton
-                    className="native-action-button image-drop-action"
-                    type="button"
-                    leadingIcon={<ImagePlus size={16} />}
-                    onClick={
-                      () => complexImageInputRef.current?.click()}
-                    disabled={!statusOk || busy}
-                  >
-                    选择图片
-                  </NativeButton>
-                  <NativeTextField
-                    ref={complexImageInputRef}
-                    className="visually-hidden native-file-input"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    multiple
-                    tabIndex={-1}
-                    aria-hidden="true"
-                    onChange={
-                      (event) => {
-                      addComplexImages(Array.from(event.target.files ?? []))
-                      event.target.value = ''
-                    }}
-                  />
-                </div>
-
-                {complexImages.length ? (
-                  <div className="selected-image-list">
-                    {complexImages.map(
-                      (file, index) => (
-                      <div key={`${file.name}-${file.size}-${file.lastModified}`}>
-                        <span>{file.name}</span>
-                        <small>{formatFileSize(file.size)}</small>
-                        <NativeButton
-                          className="native-icon-action compact danger"
-                          title="移除图片"
-                          onClick={
-                            () =>
-                            setComplexImages(
-                              (current) =>
-                              current.filter(
-                                (_, imageIndex) => imageIndex !== index),
-                            )
-                          }
-                        >
-                          <X size={14} />
-                        </NativeButton>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-
-                <NativeButton
-                  className="native-action-button"
-                  onClick={addCurrentComplexDraft}
-                  disabled={!statusOk || busy || (!complexText.trim() && !complexImages.length)}
-                >
-                  <Plus size={17} />
-                  <span>作为一条素材加入待保存列表</span>
-                </NativeButton>
-
-                {complexDrafts.length ? (
-                  <div
-                    className="complex-draft-list"
-                    tabIndex={0}
-                    onKeyDown={handleComplexDraftListKeyDown}
-                  >
-                    <strong>待保存 {complexDrafts.length} 条</strong>
-                    {complexDrafts.map(
-                      (draft, index) => {
-                      const isExpanded = expandedComplexDraftIds.has(draft.id)
-                      const draftTitle = complexDraftTitle(draft)
-                      return (
-                        <div
-                          className={isExpanded ? 'complex-draft-row expanded' : 'complex-draft-row'}
-                          data-complex-draft-id={draft.id}
-                          tabIndex={0}
-                          aria-label={`第 ${index + 1} 条待保存素材，按 Delete 删除，按 Enter 保存全部`}
-                          key={draft.id}
-                        >
-                          <span>{index + 1}</span>
-                          <div
-                            className="complex-draft-summary"
-                            title={complexDraftTooltip(draft)}
-                          >
-                            <div className="complex-draft-title-field">
-                              <NativeTextField
-                                className="complex-draft-title-input"
-                                value={draft.title}
-                                placeholder={draftTitle}
-                                maxLength={200}
-                                aria-label={`第 ${index + 1} 条待保存素材名称`}
-                                onChange={
-                                  (event) => updateComplexDraftTitle(draft.id, event.target.value)}
-                              />
-                              <small>
-                                {draft.text ? formatTextStats(draft.text) : ''}
-                                {draft.text && draft.images.length ? ' · ' : ''}
-                                {draft.images.length ? `${draft.images.length} 张图片` : ''}
-                              </small>
-                            </div>
-                            <NativeButton
-                              className="native-icon-action compact"
-                              type="button"
-                              title={isExpanded ? '收起预览' : '展开预览'}
-                              onClick={
-                                () => toggleComplexDraftPreview(draft.id)}
-                            >
-                              {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                            </NativeButton>
-                          </div>
-                          <NativeButton
-                            className="native-icon-action compact danger"
-                            title="移除待保存素材"
-                            onClick={
-                              () => removeComplexDraft(draft.id)}
-                          >
-                            <Trash2 size={15} />
-                          </NativeButton>
-                          {isExpanded ? (
-                            <div className="complex-draft-preview">
-                              {draft.text ? <pre>{draft.text}</pre> : null}
-                              {draft.images.length ? (
-                                <div className="complex-draft-images">
-                                  {draft.images.map(
-                                    (image) => (
-                                    <span title={image.name} key={`${image.name}-${image.size}-${image.lastModified}`}>
-                                      {image.name}
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : null}
-                            </div>
-                          ) : null}
-                        </div>
-                      )
-                    })}
-                  </div>
-                ) : null}
-
-                <div className="toolbar split">
-                  <label className="native-toggle">
-                    <NativeTextField
-                      type="checkbox"
-                      checked={autoDeduplicate}
-                      onChange={
-                        (event) => {
-                        setAutoDeduplicate(event.target.checked)
-                        void persistSettings({ autoDeduplicate: event.target.checked })
-                      }}
-                    />
-                    <span>自动去重</span>
-                  </label>
-                  <NativeButton
-                    className="native-action-button primary"
-                    onClick={saveComplexMaterials}
-                    disabled={!statusOk || busy || !complexDrafts.length}
-                  >
-                    <Save size={17} />
-                    <span>保存 {complexDrafts.length} 条</span>
-                  </NativeButton>
-                </div>
-              </div>
-            )}
-            </div>
-          </details>
+          <MaterialComposerPanel
+            autoDeduplicate={autoDeduplicate}
+            bulkTextareaRef={bulkTextareaRef}
+            busy={busy}
+            complexImageInputRef={complexImageInputRef}
+            complexTextAreaRef={complexTextAreaRef}
+            complexTextSummary={complexTextSummary}
+            currentItemCount={currentItems.length}
+            lastSave={lastSave}
+            model={{
+              bulkInput,
+              complexDrafts,
+              complexImages,
+              complexSeparator,
+              complexText,
+              complexTitle,
+              expandedComplexDraftIds,
+              isDraggingImages,
+              materialInputMode,
+              setBulkInput,
+              setComplexImages,
+              setComplexSeparator,
+              setComplexText,
+              setComplexTitle,
+              setIsDraggingImages,
+              setMaterialInputMode,
+            }}
+            selectedGroupId={selectedGroupId}
+            statusOk={statusOk}
+            onAddComplexImages={addComplexImages}
+            onAddCurrentComplexDraft={addCurrentComplexDraft}
+            onAddMaterials={addMaterials}
+            onAutoDeduplicateChange={(value) => {
+              setAutoDeduplicate(value)
+              void persistSettings({ autoDeduplicate: value })
+            }}
+            onBulkPaste={handleBulkMaterialPaste}
+            onComplexDraftListKeyDown={handleComplexDraftListKeyDown}
+            onComplexPaste={handleComplexPaste}
+            onComplexSeparatorKeyDown={handleComplexSeparatorKeyDown}
+            onComplexTextKeyDown={handleComplexTextKeyDown}
+            onComplexTextPaste={handleComplexTextPaste}
+            onComplexTitleKeyDown={handleComplexTitleKeyDown}
+            onImportText={importText}
+            onOpenDocumentImport={openDocumentImport}
+            onRemoveComplexDraft={removeComplexDraft}
+            onSaveComplexMaterials={saveComplexMaterials}
+            onSmartSeparateComplexText={smartSeparateComplexText}
+            onSplitComplexTextIntoDrafts={splitComplexTextIntoDrafts}
+            onToggleComplexDraftPreview={toggleComplexDraftPreview}
+            onUndoLastSave={undoLastSave}
+            onUpdateComplexDraftTitle={updateComplexDraftTitle}
+          />
 
           {selectedGroup ? <MaterialToolsPanel
             groups={data?.groups ?? []}

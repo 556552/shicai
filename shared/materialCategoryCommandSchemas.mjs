@@ -42,3 +42,10 @@ export function validateDeleteMaterialCategory(payload) {
     : undefined
   return source
 }
+
+export const MATERIAL_CATEGORY_COMMAND_PAYLOAD_SCHEMAS = {
+  create_material_category: validateCreateMaterialCategory,
+  delete_material_category: validateDeleteMaterialCategory,
+  move_material_category: validateMoveMaterialCategory,
+  rename_material_category: validateRenameMaterialCategory,
+}

@@ -1,0 +1,104 @@
+import { loadSettings } from '../db/settings.mjs'
+import {
+  createBackupAssetWriter,
+  loadBackupMaterialRows,
+  populateBackupMaterials,
+  prepareBackupMaterials,
+} from './backup-create-materials.mjs'
+import {
+  createBackupBackgroundAssets,
+  createBackupSettings,
+  loadBackupBackgroundRows,
+  loadBackupSettingsRows,
+} from './backup-create-settings.mjs'
+import {
+  createBackupHistoryQuoteMemory,
+  loadBackupHistoryRows,
+  loadBackupQuoteMemoryRows,
+} from './backup-create-history.mjs'
+import {
+  createBackupLearningAndFeedback,
+  loadBackupLearningFeedbackRows,
+} from './backup-create-learning-feedback.mjs'
+
+export async function createBackupData(conn, options = {}) {
+  await conn.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+  await conn.query('START TRANSACTION WITH CONSISTENT SNAPSHOT')
+  let snapshotActive = true
+  try {
+    const backup = await collectBackupData(conn, {
+      ...options,
+      releaseSnapshot: async () => {
+        if (!snapshotActive) return
+        await conn.commit()
+        snapshotActive = false
+      },
+    })
+    if (snapshotActive) {
+      await conn.commit()
+      snapshotActive = false
+    }
+    return backup
+  } catch (error) {
+    if (snapshotActive) await conn.rollback().catch(() => undefined)
+    throw error
+  }
+}
+
+async function collectBackupData(conn, options = {}) {
+  const assetMode = options.assetMode ?? 'base64'
+  const zipFiles = options.zipFiles
+  const settings = await loadSettings(conn)
+  // 数据库读取顺序是备份一致性契约的一部分，各领域 loader 必须按此顺序执行。
+  const materialRows = await loadBackupMaterialRows(conn, assetMode)
+  const historyRows = await loadBackupHistoryRows(conn)
+  const backgroundRows = await loadBackupBackgroundRows(conn)
+  const quoteMemoryRows = await loadBackupQuoteMemoryRows(conn)
+  const learningFeedbackRows = await loadBackupLearningFeedbackRows(conn)
+  const settingsRows = await loadBackupSettingsRows(conn)
+  const preparedMaterials = await prepareBackupMaterials(conn, materialRows, { assetMode, settings, zipFiles })
+
+  // 中文注释：所有数据库行已装入内存后立即释放一致性快照，媒体文件 I/O 不再长期占用事务和 undo 历史。
+  await options.releaseSnapshot?.()
+  const warnings = []
+  const assetWriter = createBackupAssetWriter({ assetMode, zipFiles, warnings })
+  // 媒体读取顺序保持背景、素材、历史、记忆不变，确保告警与 ZIP 清单稳定。
+  const backgroundAssets = await createBackupBackgroundAssets(backgroundRows, assetWriter.backupAsset)
+  const materials = await populateBackupMaterials(preparedMaterials, assetWriter.backupAsset)
+  const historyMemory = await createBackupHistoryQuoteMemory(historyRows, quoteMemoryRows, {
+    assetMode,
+    backupAsset: assetWriter.backupAsset,
+    itemIdToBackupId: materials.itemIdToBackupId,
+    warnings,
+  })
+  const backupSettings = createBackupSettings(settings, settingsRows, materials)
+  const learningFeedback = createBackupLearningAndFeedback(learningFeedbackRows, {
+    historyIdToBackupId: historyMemory.historyIdToBackupId,
+    itemIdToBackupId: materials.itemIdToBackupId,
+  })
+  return {
+    version: assetMode === 'path' ? 13 : 11,
+    exportedAt: new Date().toISOString(), includesMedia: assetMode !== 'omit',
+    assetBytes: assetWriter.getAssetBytes(),
+    warnings,
+    defaultGroupName: materials.defaultGroupName,
+    settings: backupSettings.settings,
+    categories: materials.categories,
+    groups: materials.groups,
+    quoteGroups: historyMemory.quoteGroups,
+    backgroundAssets,
+    presets: backupSettings.presets,
+    smartViews: backupSettings.smartViews,
+    history: historyMemory.history,
+    memoryCards: historyMemory.memoryCards,
+    memoryPlans: historyMemory.memoryPlans,
+    memoryReviews: historyMemory.memoryReviews,
+    memoryReviewLogs: historyMemory.memoryReviewLogs,
+    learningSessions: learningFeedback.learningSessions,
+    learningAttempts: learningFeedback.learningAttempts,
+    feedbackPreferences: learningFeedback.feedbackPreferences,
+    feedbackEvents: learningFeedback.feedbackEvents,
+    materialRelationTypes: materials.materialRelationTypes,
+    materialRelations: materials.materialRelations,
+  }
+}

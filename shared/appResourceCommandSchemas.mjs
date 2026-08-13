@@ -6,6 +6,8 @@ import {
   optionalString,
   plainObject,
   stringArray,
+  validateGroupIdPayload,
+  validateIdPayload,
   validateLimitOffset,
 } from './commandSchemaUtils.mjs'
 import { validateCustomFieldQuery } from './customFieldCommandSchemas.mjs'
@@ -71,4 +73,20 @@ export function validateAppResources(payload) {
     ...(source.materialQuery === undefined ? {} : { materialQuery: validateMaterialPage(source.materialQuery) }),
     ...(source.historyQuery === undefined ? {} : { historyQuery: validateHistoryPage(source.historyQuery) }),
   }
+}
+
+function validateLoadAppData(payload) {
+  const { deferResources, ...source } = validateGroupIdPayload(payload)
+  return deferResources === true ? { ...source, deferResources: true } : source
+}
+
+export const APP_RESOURCE_COMMAND_PAYLOAD_SCHEMAS = {
+  clear_history: validateHistoryPage,
+  load_app_data: validateLoadAppData,
+  load_app_resources: validateAppResources,
+  load_history: validateHistoryPage,
+  load_history_detail: (payload) => validateIdPayload(payload, 'id', '历史 ID'),
+  load_history_page: validateHistoryPage,
+  load_history_result: (payload) => validateIdPayload(payload, 'id', '历史 ID'),
+  load_material_page: validateMaterialPage,
 }

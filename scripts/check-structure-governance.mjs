@@ -4,11 +4,90 @@ import ts from 'typescript'
 
 const ROOT = process.cwd()
 
+const commandSchemaFiles = [
+  'shared/appResourceCommandSchemas.mjs',
+  'shared/automationCommandSchemas.mjs',
+  'shared/backgroundCommandSchemas.mjs',
+  'shared/backupCommandSchemas.mjs',
+  'shared/customFieldCommandSchemas.mjs',
+  'shared/displaySearchCommandSchemas.mjs',
+  'shared/feedbackCommandSchemas.mjs',
+  'shared/generationCommandSchemas.mjs',
+  'shared/importCommandSchemas.mjs',
+  'shared/learningCommandSchemas.mjs',
+  'shared/materialCategoryCommandSchemas.mjs',
+  'shared/materialCommandSchemas.mjs',
+  'shared/materialImportCommandSchemas.mjs',
+  'shared/materialRelationCommandSchemas.mjs',
+  'shared/memoryCommandSchemas.mjs',
+  'shared/notificationCommandSchemas.mjs',
+  'shared/productAnalyticsCommandSchemas.mjs',
+  'shared/quoteCommandSchemas.mjs',
+  'shared/randomCommandSchemas.mjs',
+  'shared/readingCommandSchemas.mjs',
+  'shared/releaseCommandSchemas.mjs',
+  'shared/smartViewCommandSchemas.mjs',
+  'shared/sourceCommandSchemas.mjs',
+  'shared/syncConflictCommandSchemas.mjs',
+  'shared/systemCommandSchemas.mjs',
+  'shared/tagCommandSchemas.mjs',
+  'shared/versionOperationCommandSchemas.mjs',
+  'shared/webhookCommandSchemas.mjs',
+  'shared/workflowCommandSchemas.mjs',
+]
+
+const commandSchemaPhysicalBudgets = commandSchemaFiles.map((file) => ({
+  file,
+  maxLines: 320,
+  guidance: '领域命令 schema 应保持单一责任；超过预算时按子领域继续拆分，不得回填统一入口。',
+}))
+
+const serverRuntimePhysicalBudgets = [
+  ['backup-create.mjs', 125],
+  ['backup-create-materials.mjs', 300],
+  ['backup-create-settings.mjs', 110],
+  ['backup-create-history.mjs', 340],
+  ['backup-create-learning-feedback.mjs', 140],
+  ['backup-restore.mjs', 180],
+  ['backup-restore-materials.mjs', 240],
+  ['backup-restore-settings.mjs', 150],
+  ['backup-restore-history.mjs', 360],
+  ['backup-restore-learning-feedback.mjs', 185],
+  ['operation-history.mjs', 170],
+  ['recycle-bin.mjs', 165],
+  ['random-command-runtime.mjs', 115],
+  ['request-audit-context.mjs', 40],
+].map(([file, maxLines]) => ({
+  file: `server/runtime/${file}`,
+  maxLines,
+  guidance: '运行时领域模块应保持单一职责；超过预算时继续按业务阶段拆分，不得回填 core 入口。',
+}))
+
+const frontendDomainPhysicalBudgets = [
+  ['useImportSessionController.ts', 350],
+  ['useImportTaskCreation.ts', 300],
+  ['useRandomGenerationRules.ts', 350],
+  ['useRandomGenerationExecution.ts', 680],
+  ['useQuoteWorkspaceActions.ts', 430],
+  ['useHistoryActions.ts', 480],
+  ['useGenerationPresetActions.ts', 180],
+  ['useMemoryActions.ts', 440],
+  ['useBackupActions.ts', 190],
+  ['useRandomSimulation.ts', 280],
+  ['useMaterialItemActions.ts', 480],
+  ['useMaterialLibraryActions.ts', 390],
+  ['materialComposerPanel.tsx', 440],
+].map(([file, maxLines]) => ({
+  file: `src/modules/${file}`,
+  maxLines,
+  guidance: '前端领域模块只承接对应流程；超过预算时按状态、动作或展示继续拆分，不得回填 App 壳层。',
+}))
+
 const fileBudgets = [
   {
     file: 'src/App.tsx',
-    maxLines: 8250,
-    guidance: '新增工作区、弹层或 Inspector UI 应优先放到 src/modules 或 src/ui。',
+    maxLines: 6000,
+    guidance: 'App 只保留跨模块状态与页面编排；新增领域流程、弹层或 Inspector UI 应放到 src/modules 或 src/ui。',
   },
   {
     file: 'server/lan-server.mjs',
@@ -22,7 +101,7 @@ const fileBudgets = [
   },
   {
     file: 'src-tauri/src/desktop_service.rs',
-    maxLines: 460,
+    maxLines: 173,
     guidance: 'sidecar supervisor 只负责生命周期、安全握手和诊断，不得加入业务或数据库逻辑。',
   },
   {
@@ -40,8 +119,8 @@ const fileBudgets = [
 const physicalFileBudgets = [
   {
     file: 'src/App.tsx',
-    maxLines: 8475,
-    guidance: 'App 物理体积已接近上限，新增工作区流程应拆到领域 hook 或 modules 组件。棘轮预算：每次抽离后同步下调，不允许回涨。',
+    maxLines: 6200,
+    guidance: 'App 只保留跨模块状态与页面编排。棘轮预算：每次抽离后同步下调，不允许回涨。',
   },
   {
     file: 'src/resultView.tsx',
@@ -60,13 +139,13 @@ const physicalFileBudgets = [
   },
   {
     file: 'shared/commandSchemas.mjs',
-    maxLines: 1300,
-    guidance: '命令 schema 继续增长时应拆成领域 schema 并由入口统一导出。',
+    maxLines: 90,
+    guidance: '统一命令 schema 入口只负责聚合领域 map 和公开校验 API。',
   },
   {
     file: 'server/runtime/core.mjs',
-    maxLines: 2525,
-    guidance: '运行时核心接近上限，新增 HTTP、资源或命令分发逻辑应放到 runtime 子模块。',
+    maxLines: 460,
+    guidance: '运行时核心只保留命令上下文组合与少量依赖注入包装，新增逻辑应放到对应 runtime 子模块。',
   },
   {
     file: 'src-tauri/src/lib.rs',
@@ -75,30 +154,43 @@ const physicalFileBudgets = [
   },
   {
     file: 'src-tauri/src/desktop_service.rs',
-    maxLines: 480,
+    maxLines: 173,
     guidance: 'sidecar supervisor 超过预算时应拆纯生命周期 helper，不得扩展成第二业务后端。',
   },
+  {
+    file: 'src-tauri/src/desktop_service/launcher.rs',
+    maxLines: 120,
+    guidance: 'sidecar launcher 只保留运行时配置和进程启动，新增监督或业务逻辑应放到对应模块。',
+  },
+  {
+    file: 'src-tauri/src/desktop_service/supervisor.rs',
+    maxLines: 240,
+    guidance: 'sidecar supervisor 只保留生命周期、重启和状态广播，不得加入业务或数据库逻辑。',
+  },
+  ...serverRuntimePhysicalBudgets,
+  ...frontendDomainPhysicalBudgets,
+  ...commandSchemaPhysicalBudgets,
 ]
 
 const callExpressionBudgets = [
   {
     file: 'src/App.tsx',
     label: 'App.tsx useState',
-    max: 161,
+    max: 120,
     callExpression: 'useState',
     guidance: '新增页面状态应优先进入领域 hook 或独立组件。',
   },
   {
     file: 'src/App.tsx',
     label: 'App.tsx useEffect',
-    max: 29,
+    max: 22,
     callExpression: 'useEffect',
     guidance: '新增副作用应优先进入领域 hook，避免 App 继续承担编排细节。',
   },
   {
     file: 'src/App.tsx',
     label: 'App 直接 callBackend',
-    max: 96,
+    max: 0,
     callExpression: 'callBackend',
     guidance: '新增后端调用应优先进入领域 repository 或 hook。',
   },

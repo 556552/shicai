@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest'
+import appSource from './App.tsx?raw'
+import backupActionsSource from './modules/useBackupActions.ts?raw'
+
+describe('backup actions contract', () => {
+  it('keeps backup import and export orchestration outside the application shell', () => {
+    expect(appSource).toContain('useBackupActions({')
+    expect(appSource).not.toContain('async function restoreBackupFromFile')
+    expect(appSource).not.toContain('async function exportBackup')
+  })
+
+  it('keeps ZIP restore, data refresh, and media refresh in order', () => {
+    const restoreIndex = backupActionsSource.indexOf('await restoreBackupZipFromBrowser<MutationResult>')
+    const applyIndex = backupActionsSource.indexOf('applyData(result.data)', restoreIndex)
+    const refreshIndex = backupActionsSource.indexOf('await background.refreshAfterRestore()', applyIndex)
+    const noticeIndex = backupActionsSource.indexOf('setNotice(result.message)', refreshIndex)
+
+    expect(restoreIndex).toBeGreaterThan(-1)
+    expect(applyIndex).toBeGreaterThan(restoreIndex)
+    expect(refreshIndex).toBeGreaterThan(applyIndex)
+    expect(noticeIndex).toBeGreaterThan(refreshIndex)
+  })
+
+  it('keeps both ZIP and JSON confirmation paths destructive and explicit', () => {
+    expect(backupActionsSource).toContain("title: '确认恢复完整备份'")
+    expect(backupActionsSource).toContain("title: '确认恢复备份'")
+    expect(backupActionsSource.match(/danger: true/g)?.length).toBeGreaterThanOrEqual(3)
+  })
+})

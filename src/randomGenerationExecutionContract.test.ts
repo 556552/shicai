@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import appSource from './App.tsx?raw'
+import executionSource from './modules/useRandomGenerationExecution.ts?raw'
+
+describe('random generation execution contract', () => {
+  it('keeps generation orchestration outside the application shell', () => {
+    expect(appSource).toContain('useRandomGenerationExecution({')
+    expect(appSource).not.toContain('async function drawRandomBatch')
+    expect(appSource).not.toContain('async function drawRandomSelections')
+    expect(appSource).not.toContain('async function generate()')
+  })
+
+  it('keeps server-first fallback and result persistence ordering', () => {
+    const serverDrawIndex = executionSource.indexOf('backend.generateServerRandomSelection({')
+    const clientFallbackIndex = executionSource.indexOf('return generateRandomSelection(', serverDrawIndex)
+    const applyRowsIndex = executionSource.indexOf('await applyDraftRows(rows, drawn.meta')
+    const saveHistoryIndex = executionSource.indexOf('await backend.saveGenerationHistory({', applyRowsIndex)
+
+    expect(serverDrawIndex).toBeGreaterThan(-1)
+    expect(clientFallbackIndex).toBeGreaterThan(serverDrawIndex)
+    expect(applyRowsIndex).toBeGreaterThan(clientFallbackIndex)
+    expect(saveHistoryIndex).toBeGreaterThan(applyRowsIndex)
+  })
+
+  it('aborts active requests while preserving already-built results', () => {
+    expect(executionSource).toContain('refs.abortController.current?.abort()')
+    expect(executionSource).toContain("setNotice('已停止后续保存，结果保留在当前页面')")
+    expect(executionSource).toContain("? '已停止后续请求，当前结果保留在页面中'")
+  })
+})

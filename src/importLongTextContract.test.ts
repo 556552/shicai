@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import app from './App.tsx?raw'
+import importTaskCreationSource from './modules/useImportTaskCreation.ts?raw'
 import browserImportStaging from '../server/runtime/import-staging.mjs?raw'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
 import browserSchema from '../server/runtime/schema.mjs?raw'
 
 describe('long import text contract', () => {
   it('keeps full complex material text separate from bounded list previews', () => {
-    expect(app).toContain('text: draft.text')
-    expect(app).toContain('textPreview: draft.text.slice(0, 1200)')
+    expect(importTaskCreationSource).toContain('text: draft.text')
+    expect(importTaskCreationSource).toContain('textPreview: draft.text.slice(0, 1200)')
 
     expect(browserSchema).toContain('value LONGTEXT NOT NULL')
     expect(browserSchema).toContain('text_content LONGTEXT NULL')
