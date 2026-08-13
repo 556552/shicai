@@ -19,7 +19,7 @@ import {
   automationImportRoots,
 } from './config.mjs'
 import { createManagedBackup } from './managed-backups.mjs'
-import { withConfiguredConn } from './schema.mjs'
+import { withConfiguredConn, withConfiguredReadConn } from './schema.mjs'
 import { parseCustomFieldFilterText } from '../../shared/customFields.mjs'
 import {
   applyDirectoryImportRules,
@@ -1050,6 +1050,25 @@ export async function runAutomationSchedulerOnce(commands, services) {
   if (schedulerRunning) return false
   schedulerRunning = true
   try {
+    const staleSeconds = Math.max(1, Math.floor(AUTOMATION_STALE_MS / 1000))
+    const withReadConnection = services.withConfiguredReadConn ?? withConfiguredReadConn
+    const [[ready]] = await withReadConnection((conn) => conn.query(
+      `SELECT EXISTS(
+         SELECT 1 FROM automation_tasks t
+         WHERE (t.last_status = 'running' AND t.locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? SECOND))
+            OR (t.locked_by IS NULL AND (
+              (t.last_status = 'queued' AND t.next_run_at <= CURRENT_TIMESTAMP)
+              OR (t.last_status = 'retrying' AND t.next_retry_at <= CURRENT_TIMESTAMP)
+              OR (t.enabled = 1 AND t.kind <> ? AND t.last_status IN ('idle', 'success', 'error') AND t.next_run_at <= CURRENT_TIMESTAMP)
+              OR (t.enabled = 1 AND t.kind = ? AND (
+                t.pending_event = 1 OR COALESCE((SELECT MAX(id) FROM import_sessions WHERE status = 'completed'), 0) > COALESCE(t.last_event_id, 0)
+              ))
+            ))
+         LIMIT 1
+       ) AS ready`,
+      [staleSeconds, EVENT_TASK_KIND, EVENT_TASK_KIND],
+    ))
+    if (!Number(ready?.ready ?? 0)) return false
     await queueCompletedImportEvent()
     await recoverStaleAutomationTasks()
     const job = await claimAutomationTask()

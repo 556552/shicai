@@ -12,7 +12,7 @@ function normalizedIndexText(value) {
 }
 
 function normalizedSearchText(item) {
-  // NUL 分隔符避免相邻字段拼接后产生原查询不存在的跨字段命中。
+  // 可见控制符不会被 SQLite FTS 当成字符串终止符，也能避免相邻字段产生跨边界命中。
   return [
     item.value,
     item.title,
@@ -20,7 +20,7 @@ function normalizedSearchText(item) {
     item.source_meta_json,
     item.custom_fields_json,
     item.import_session_id ?? 0,
-  ].map((value) => `${value ?? ''}`.toLowerCase()).join('\0')
+  ].map((value) => `${value ?? ''}`.toLowerCase()).join('\n␞\n')
 }
 
 function numericIndexValue(value) {

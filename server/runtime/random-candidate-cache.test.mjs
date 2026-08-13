@@ -25,8 +25,6 @@ test('random candidate data version includes shared database state', async () =>
       material_updated_at: 'a',
       material_id: 9,
       group_updated_at: 'b',
-      stats_updated_at: 'c',
-      stats_history_id: 7,
     }]],
   })
   assert.match(version, /^[a-f0-9]{24}$/)

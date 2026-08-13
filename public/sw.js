@@ -4,6 +4,7 @@ const ASSET_CACHE_NAME = 'random-token-studio-assets-immutable-v1'
 const RUNTIME_CACHE_NAME = `random-token-studio-runtime-${BUILD_ID}`
 const MAX_ASSET_ENTRIES = 240
 const MAX_RUNTIME_ENTRIES = 80
+const MAX_OFFLINE_SNAPSHOT_BYTES = 5 * 1024 * 1024
 const SCOPE_URL = new URL(self.registration.scope)
 const scopePath = (path) => new URL(path, SCOPE_URL).pathname
 const CORE_ASSETS = [
@@ -136,7 +137,9 @@ self.addEventListener('fetch', (event) => {
   if (isApiRequest) {
     const command = decodeURIComponent(url.pathname.slice(url.pathname.lastIndexOf('/') + 1))
     if (request.method === 'POST' && API_SNAPSHOT_COMMANDS.has(command)) {
-      event.respondWith(networkFirstApiSnapshot(request, command))
+      const strategy = networkFirstApiSnapshot(request, command)
+      event.respondWith(strategy.response)
+      event.waitUntil(strategy.background)
     }
     return
   }
@@ -151,10 +154,14 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.pathname.includes('/assets/')) {
-    event.respondWith(cacheFirst(request, ASSET_CACHE_NAME, MAX_ASSET_ENTRIES))
+    const strategy = cacheFirst(request, ASSET_CACHE_NAME, MAX_ASSET_ENTRIES)
+    event.respondWith(strategy.response)
+    event.waitUntil(strategy.background)
     return
   }
-  event.respondWith(staleWhileRevalidate(request, RUNTIME_CACHE_NAME, MAX_RUNTIME_ENTRIES))
+  const strategy = staleWhileRevalidate(request, RUNTIME_CACHE_NAME, MAX_RUNTIME_ENTRIES)
+  event.respondWith(strategy.response)
+  event.waitUntil(strategy.background)
 })
 
 async function networkFirstShell(request) {
@@ -176,58 +183,81 @@ async function trimCache(cache, maxEntries) {
   await Promise.all(keys.slice(0, Math.max(0, keys.length - maxEntries)).map((key) => cache.delete(key)))
 }
 
-async function cacheFirst(request, cacheName, maxEntries) {
-  const cache = await caches.open(cacheName)
-  const cached = await cache.match(request)
-  if (cached) return cached
-  const response = await fetch(request)
-  if (response.ok && response.type !== 'opaque') {
-    await cache.put(request, response.clone())
-    await trimCache(cache, maxEntries)
-  }
-  return response
+function backgroundStrategy(operation) {
+  let finish
+  const background = new Promise((resolve) => { finish = resolve })
+  const response = operation((task) => Promise.resolve(task).finally(finish)).catch((error) => {
+    finish()
+    throw error
+  })
+  return { background, response }
 }
 
-async function staleWhileRevalidate(request, cacheName, maxEntries) {
-  const cache = await caches.open(cacheName)
-  const cached = await cache.match(request)
-  const update = fetch(request).then(async (response) => {
-    if (response.ok && response.type !== 'opaque') {
-      await cache.put(request, response.clone())
-      await trimCache(cache, maxEntries)
+function cacheFirst(request, cacheName, maxEntries) {
+  return backgroundStrategy(async (runInBackground) => {
+    const cache = await caches.open(cacheName)
+    const cached = await cache.match(request)
+    if (cached) {
+      runInBackground()
+      return cached
     }
+    const response = await fetch(request)
+    runInBackground(response.ok && response.type !== 'opaque'
+      ? cache.put(request, response.clone()).then(() => trimCache(cache, maxEntries))
+      : undefined)
     return response
-  }).catch(() => null)
-  return cached ?? await update ?? Response.error()
+  })
 }
 
-async function networkFirstApiSnapshot(request, command) {
-  try {
-    const response = await fetch(request.clone())
-    if (response.ok) {
-      await writeApiSnapshot(request, command, response.clone()).catch(() => undefined)
+function staleWhileRevalidate(request, cacheName, maxEntries) {
+  return backgroundStrategy(async (runInBackground) => {
+    const cache = await caches.open(cacheName)
+    const cached = await cache.match(request)
+    const update = fetch(request).then(async (response) => {
+      if (response.ok && response.type !== 'opaque') {
+        await cache.put(request, response.clone())
+        await trimCache(cache, maxEntries)
+      }
+      return response
+    }).catch(() => null)
+    runInBackground(update)
+    return cached ?? await update ?? Response.error()
+  })
+}
+
+function networkFirstApiSnapshot(request, command) {
+  return backgroundStrategy(async (runInBackground) => {
+    try {
+      const response = await fetch(request.clone())
+      const contentLength = Number(response.headers.get('content-length') ?? 0)
+      runInBackground(response.ok && (!contentLength || contentLength <= MAX_OFFLINE_SNAPSHOT_BYTES)
+        ? writeApiSnapshot(request, command, response.clone()).catch(() => undefined)
+        : undefined)
+      // 中文注释：服务端明确返回错误时必须原样交给客户端，不能用旧快照掩盖数据或迁移故障。
+      return response
+    } catch {
+      runInBackground()
+      const cached = await readApiSnapshot(request, command).catch(() => null)
+      if (!cached) return Response.error()
+      return new Response(JSON.stringify(cached.data), {
+        status: 200,
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'x-offline-cache': 'hit',
+          'x-offline-saved-at': cached.savedAt,
+        },
+      })
     }
-    // 中文注释：服务端明确返回错误时必须原样交给客户端，不能用旧快照掩盖数据或迁移故障。
-    return response
-  } catch {
-    const cached = await readApiSnapshot(request, command).catch(() => null)
-    if (!cached) return Response.error()
-    return new Response(JSON.stringify(cached.data), {
-      status: 200,
-      headers: {
-        'content-type': 'application/json; charset=utf-8',
-        'x-offline-cache': 'hit',
-        'x-offline-saved-at': cached.savedAt,
-      },
-    })
-  }
+  })
 }
 
 async function writeApiSnapshot(request, command, response) {
-  const [payloadText, data] = await Promise.all([
+  const [payloadText, responseText] = await Promise.all([
     request.clone().text(),
-    response.json(),
+    boundedResponseText(response, MAX_OFFLINE_SNAPSHOT_BYTES),
   ])
+  if (responseText === null) return
+  const data = JSON.parse(responseText)
   const payload = JSON.parse(payloadText || '{}')
   const db = await openOfflineDatabase()
   try {
@@ -261,6 +291,26 @@ async function writeApiSnapshot(request, command, response) {
     await transactionDone(transaction)
   } finally {
     db.close()
+  }
+}
+
+async function boundedResponseText(response, maxBytes) {
+  if (!response.body?.getReader) {
+    const text = await response.text()
+    return text.length <= maxBytes ? text : null
+  }
+  const reader = response.body.getReader()
+  const chunks = []
+  let size = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) return new Blob(chunks).text()
+    size += value.byteLength
+    if (size > maxBytes) {
+      await reader.cancel()
+      return null
+    }
+    chunks.push(value)
   }
 }
 

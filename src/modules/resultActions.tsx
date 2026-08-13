@@ -1,7 +1,8 @@
 import { Brain, Copy, Download, ListPlus, Lock, Maximize2, MoreHorizontal, Pencil, RefreshCw, Save, Share2, Shuffle, Unlock } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { NativeButton, NativePopover, NativeTextArea, NativeTextField } from '../ui/native'
 import type { ResultDraftRow } from './appStateHelpers'
+import { VirtualFixedList } from './VirtualFixedList'
 
 type ResultActionsProps = {
   canPersist: boolean
@@ -164,26 +165,81 @@ export function ResultDraftEditor({
               <span>补抽</span>
             </NativeButton>
           </div>
-          {rows.map((row, index) => (
-            <div className={row.locked ? 'result-draft-row locked' : 'result-draft-row'} key={row.key}>
-              <NativeButton className="native-icon-action" type="button" title={row.locked ? '解锁' : '锁定'} onClick={
-                () => onToggleRowLock(index)}>
-                {row.locked ? <Lock size={16} /> : <Unlock size={16} />}
-              </NativeButton>
-              <span>{index + 1}</span>
-              <NativeTextField
-                value={row.value}
-                onChange={
-                  (event) => onEditRowValue(index, event.target.value)}
+          <VirtualFixedList
+            items={rows}
+            threshold={100}
+            rowHeight={52}
+            overscan={8}
+            className="result-row-editor-list"
+            renderRow={(row, index) => (
+              <ResultDraftRowEditor
+                key={`${row.key}:${row.value}`}
+                busy={busy}
+                index={index}
+                row={row}
+                statusOk={statusOk}
+                onEdit={onEditRowValue}
+                onReroll={onRerollRow}
+                onToggleLock={onToggleRowLock}
               />
-              <NativeButton className="native-icon-action" type="button" title="重抽这一条" onClick={
-                () => void onRerollRow(index)} disabled={!statusOk || busy || row.locked}>
-                <RefreshCw size={16} />
-              </NativeButton>
-            </div>
-          ))}
+            )}
+          />
         </div>
       ) : null}
     </>
   )
 }
+
+const ResultDraftRowEditor = memo(function ResultDraftRowEditor({
+  busy,
+  index,
+  row,
+  statusOk,
+  onEdit,
+  onReroll,
+  onToggleLock,
+}: {
+  busy: boolean
+  index: number
+  row: ResultDraftRow
+  statusOk: boolean
+  onEdit: (index: number, value: string) => void
+  onReroll: (index: number) => void | Promise<unknown>
+  onToggleLock: (index: number) => void
+}) {
+  const [value, setValue] = useState(row.value)
+  const editRef = useRef({ index, onEdit, source: row.value, value })
+  useEffect(() => {
+    editRef.current.index = index
+    editRef.current.onEdit = onEdit
+  }, [index, onEdit])
+  useEffect(() => () => {
+    const pending = editRef.current
+    if (pending.value !== pending.source) pending.onEdit(pending.index, pending.value)
+  }, [])
+  const commit = () => {
+    const pending = editRef.current
+    if (pending.value === pending.source) return
+    pending.source = pending.value
+    pending.onEdit(pending.index, pending.value)
+  }
+  return (
+    <div className={row.locked ? 'result-draft-row locked' : 'result-draft-row'}>
+      <NativeButton className="native-icon-action" type="button" title={row.locked ? '解锁' : '锁定'} onClick={() => onToggleLock(index)}>
+        {row.locked ? <Lock size={16} /> : <Unlock size={16} />}
+      </NativeButton>
+      <span>{index + 1}</span>
+      <NativeTextField
+        value={value}
+        onBlur={commit}
+        onChange={(event) => {
+          editRef.current.value = event.target.value
+          setValue(event.target.value)
+        }}
+      />
+      <NativeButton className="native-icon-action" type="button" title="重抽这一条" onClick={() => void onReroll(index)} disabled={!statusOk || busy || row.locked}>
+        <RefreshCw size={16} />
+      </NativeButton>
+    </div>
+  )
+})

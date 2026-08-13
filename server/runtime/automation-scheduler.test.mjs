@@ -4,6 +4,7 @@ import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
 import {
   automationRetryDelayMs,
   normalizeAutomationTaskConfig,
+  runAutomationSchedulerOnce,
 } from './automation-scheduler.mjs'
 
 test('automation task configuration is bounded and keeps task-specific fields', () => {
@@ -48,6 +49,20 @@ test('automation retry delay uses bounded exponential backoff', () => {
   assert.equal(automationRetryDelayMs(1) > 0, true)
   assert.equal(automationRetryDelayMs(2), automationRetryDelayMs(1) * 2)
   assert.equal(automationRetryDelayMs(100), automationRetryDelayMs(99))
+})
+
+test('automation scheduler stays read-only when no task is due', async () => {
+  let reads = 0
+  const changed = await runAutomationSchedulerOnce({}, {
+    withConfiguredReadConn: (handler) => handler({
+      query: async () => {
+        reads += 1
+        return [[{ ready: 0 }]]
+      },
+    }),
+  })
+  assert.equal(changed, false)
+  assert.equal(reads, 1)
 })
 
 test('backup policy keeps media and restore preview switches on the server task', () => {

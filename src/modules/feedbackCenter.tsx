@@ -25,6 +25,7 @@ import {
   Waypoints,
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
+import '../styles/apple-feedback.css'
 import {
   CHECK_IN_DEFINITIONS,
   GENERATION_ASSESSMENT_DEFINITION,

@@ -664,7 +664,7 @@ async function quoteGroupId(conn, quoteId) {
 }
 
 async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
-  const { settings, activeGroupId } = await withConfiguredConn(async (conn) => {
+  const { settings, activeGroupId } = await withConfiguredReadConn(async (conn) => {
     const loadedSettings = await loadSettings(conn)
     return {
       settings: loadedSettings,
@@ -732,7 +732,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
     () => withConfiguredReadConn(loadQuoteGroups),
     () => withConfiguredReadConn(loadQuoteItems),
     () => withConfiguredReadConn(loadTagStats),
-    () => withConfiguredConn((conn) => loadMemoryData(conn, settings)).catch(() => EMPTY_MEMORY_DATA),
+    () => withConfiguredReadConn((conn) => loadMemoryData(conn, settings)).catch(() => EMPTY_MEMORY_DATA),
   ], APP_INITIAL_LOAD_CONCURRENCY)
   const { categories, groups } = materialCatalog
 
@@ -884,7 +884,7 @@ async function appResources(requestedGroupId, options = {}) {
       return withConfiguredReadConn(async (conn) => ({ tagStats: await loadTagStats(conn) }))
     }
     if (resource === 'memory') {
-      return withConfiguredConn(async (conn) => ({ memory: await loadMemoryData(conn, settings) }))
+      return withConfiguredReadConn(async (conn) => ({ memory: await loadMemoryData(conn, settings) }))
     }
     return withConfiguredReadConn(async (conn) => ({ settings, presets: await loadPresets(conn) }))
   })

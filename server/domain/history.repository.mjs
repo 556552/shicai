@@ -47,7 +47,7 @@ export function createHistoryRepository(ctx) {
         throw new Error(`生成数量不能超过 ${MAX_GENERATION_COUNT} 条`)
       }
 
-      return withConfiguredConn(async (conn) => {
+      const saved = await withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
           const [insertResult] = await conn.execute(
@@ -96,16 +96,17 @@ export function createHistoryRepository(ctx) {
             await createMemoryPlanForHistory(conn, historyId, settings)
           }
           await conn.commit()
-          if (resultPayload) clearMediaRuntimeCaches('history')
-          return {
-            historyId,
-            data: await appData(payload.groupId ?? null),
-          }
+          return { historyId, resultPayload }
         } catch (error) {
           await conn.rollback()
           throw error
         }
       })
+      if (saved.resultPayload) clearMediaRuntimeCaches('history')
+      return {
+        historyId: saved.historyId,
+        data: await appData(payload.groupId ?? null),
+      }
     },
 
     async save_preset(payload) {
@@ -115,7 +116,7 @@ export function createHistoryRepository(ctx) {
         Math.max(1, Number(payload.countRequested) || 1),
       )
       const sourceScopeJson = payload.sourceScope ? JSON.stringify(payload.sourceScope) : null
-      return withConfiguredConn(async (conn) => {
+      await withConfiguredConn(async (conn) => {
         await conn.execute(
           `
           INSERT INTO generation_presets
@@ -140,23 +141,23 @@ export function createHistoryRepository(ctx) {
             sourceScopeJson,
           ],
         )
-        return {
-          message: `规则预设已保存：${name}`,
-          data: await appData(payload.groupId ?? null),
-        }
       })
+      return {
+        message: `规则预设已保存：${name}`,
+        data: await appData(payload.groupId ?? null),
+      }
     },
 
     async delete_preset(payload) {
       const id = Number(payload.id)
-      return withConfiguredConn(async (conn) => {
+      await withConfiguredConn(async (conn) => {
         const [result] = await conn.execute('DELETE FROM generation_presets WHERE id = ?', [id])
         if (result.affectedRows === 0) throw new Error('规则预设不存在')
-        return {
-          message: '规则预设已删除',
-          data: await appData(payload.groupId ?? null),
-        }
       })
+      return {
+        message: '规则预设已删除',
+        data: await appData(payload.groupId ?? null),
+      }
     },
   }
 

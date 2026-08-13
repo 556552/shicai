@@ -279,6 +279,7 @@ function parsedProductEvent(line) {
 async function readProductEvents(retentionDays, now = new Date()) {
   const cutoff = now.getTime() - retentionDays * DAY_MS
   const lines = await readJsonLogLines(productAnalyticsLogPath, {
+    maxBytes: 64 * 1024 * 1024,
     maxLines: MAX_EVENT_ROWS,
     retentionDays,
   })

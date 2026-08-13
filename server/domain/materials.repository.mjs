@@ -5,7 +5,7 @@ import {
 } from '../runtime/idempotency.mjs'
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
-import { invalidateMaterialCustomFieldIndex } from '../runtime/custom-field-index.mjs'
+import { invalidateMaterialCustomFieldIndex, syncMaterialCustomFieldIndex } from '../runtime/custom-field-index.mjs'
 import { insertMaterialSourceArtifact, loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
 import {
   mergeMaterialFieldSchemas,
@@ -745,7 +745,7 @@ export function createMaterialsRepository(ctx) {
 
     async create_group(payload, req) {
       const name = nonEmptyName(payload.name, '素材库名称')
-      return withConfiguredConn(async (conn) => {
+      const groupId = await withConfiguredConn(async (conn) => {
         const categoryId = payload.categoryId === null || payload.categoryId === undefined ? null : Number(payload.categoryId)
         if (categoryId !== null && !(await materialCategoryExists(conn, categoryId))) throw new Error('目标大类不存在')
         const [result] = await conn.execute(
@@ -761,11 +761,12 @@ export function createMaterialsRepository(ctx) {
           targetKey: groupId,
           targetLabel: name,
         })
-        return {
-          message: `已创建素材库：${name}`,
-          data: await appData(groupId),
-        }
+        return groupId
       })
+      return {
+        message: `已创建素材库：${name}`,
+        data: await appData(groupId),
+      }
     },
 
     async copy_group(payload, req) {
@@ -1205,7 +1206,7 @@ export function createMaterialsRepository(ctx) {
         : ''
       if (!lines.length) throw new Error('没有可保存的素材')
 
-      return withConfiguredConn(async (conn) => {
+      const mutation = await withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         let message
         let insertedIds
@@ -1219,16 +1220,23 @@ export function createMaterialsRepository(ctx) {
           if (await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_items', requestHash })) {
             message = '保存请求已处理'
             await conn.commit()
-            return { message, data: await appData(groupId) }
+            return { message }
           }
 
           let values = lines
           if (payload.autoDeduplicate) {
-            const [existingRows] = await conn.execute(
-              "SELECT value FROM material_items WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL",
-              [groupId],
-            )
-            const seen = new Set(existingRows.map((row) => row.value))
+            const hashes = [...new Set(lines.map((value) => sha256(`text:${value}`)))]
+            const seen = new Set()
+            for (let offset = 0; offset < hashes.length; offset += 1000) {
+              const batch = hashes.slice(offset, offset + 1000)
+              const [existingRows] = await conn.query(
+                `SELECT value FROM material_items
+                 WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL
+                   AND content_hash IN (${batch.map(() => '?').join(',')})`,
+                [groupId, ...batch],
+              )
+              existingRows.forEach((row) => seen.add(row.value))
+            }
             values = lines.filter((line) => {
               if (seen.has(line)) return false
               seen.add(line)
@@ -1238,12 +1246,12 @@ export function createMaterialsRepository(ctx) {
           if (!values.length) {
             message = '没有新增素材，重复内容已跳过'
             await conn.commit()
-            return { message, data: await appData(groupId) }
+            return { message }
           }
 
           const [result] = await conn.query(
             "INSERT INTO material_items (group_id, item_type, title, value, tags_json, content_hash) VALUES ?",
-            [values.map((value) => [groupId, 'text', null, value, JSON.stringify(extractTags(value)), null])],
+            [values.map((value) => [groupId, 'text', null, value, JSON.stringify(extractTags(value)), sha256(`text:${value}`)])],
           )
           const firstId = Number(result.insertId ?? 0)
           insertedIds = firstId
@@ -1252,10 +1260,6 @@ export function createMaterialsRepository(ctx) {
           for (const [index, itemId] of insertedIds.entries()) {
             await insertMaterialSourceArtifact(conn, itemId, null, values[index] ?? '')
           }
-          await conn.query(
-            "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL AND (content_hash IS NULL OR content_hash = '')",
-            [groupId],
-          )
           await syncItemTagsBatch(conn, insertedIds.map((itemId, index) => ({
             targetType: 'material',
             itemId,
@@ -1276,28 +1280,20 @@ export function createMaterialsRepository(ctx) {
           throw error
         }
 
-        return {
-          message,
-          data: await appData(groupId),
-        }
+        return { message }
       })
+      return { ...mutation, data: await appData(groupId) }
     },
 
     async add_items_with_fields(payload, req) {
       const groupId = Number(payload.groupId)
       const entries = Array.isArray(payload.entries) ? payload.entries.slice(0, MAX_COMPLEX_MATERIAL_ITEMS) : []
       if (!entries.length) throw new Error('没有可导入的字段素材')
-      return withConfiguredConn(async (conn) => {
+      const mutation = await withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const fieldSchema = await loadGroupFieldSchema(conn, groupId)
-        const [existingRows] = payload.autoDeduplicate === false
-          ? [[]]
-          : await conn.execute(
-            "SELECT value FROM material_items WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL",
-            [groupId],
-          )
-        const seen = new Set(existingRows.map((row) => `${row.value}`))
-        const normalized = []
+        const seen = new Set()
+        const candidates = []
         let skipped = 0
         for (const entry of entries) {
           const value = `${entry?.value ?? ''}`
@@ -1307,16 +1303,39 @@ export function createMaterialsRepository(ctx) {
             continue
           }
           seen.add(value)
+          candidates.push({ entry, value, contentHash: sha256(`text:${value}`) })
+        }
+        const existingHashes = new Set()
+        if (payload.autoDeduplicate !== false) {
+          const hashes = [...new Set(candidates.map((entry) => entry.contentHash))]
+          for (let offset = 0; offset < hashes.length; offset += 1000) {
+            const batch = hashes.slice(offset, offset + 1000)
+            const [rows] = await conn.query(
+              `SELECT content_hash FROM material_items
+               WHERE group_id = ? AND item_type = 'text' AND deleted_at IS NULL
+                 AND content_hash IN (${batch.map(() => '?').join(',')})`,
+              [groupId, ...batch],
+            )
+            rows.forEach((row) => existingHashes.add(row.content_hash))
+          }
+        }
+        const normalized = []
+        for (const { entry, value, contentHash } of candidates) {
+          if (existingHashes.has(contentHash)) {
+            skipped += 1
+            continue
+          }
           normalized.push({
             title: `${entry?.title ?? ''}`.trim().slice(0, 200) || null,
             value,
             enabled: entry?.enabled !== false ? 1 : 0,
             weight: normalizedWeight(entry?.weight ?? 1),
             customFields: normalizeCustomFieldValues(fieldSchema, entry?.customFields, { requireRequired: true }),
+            contentHash,
           })
         }
         if (!normalized.length) {
-          return { message: skipped ? `没有新增素材，跳过重复 ${skipped} 条` : '没有可导入的字段素材', data: await appData(groupId) }
+          return { message: skipped ? `没有新增素材，跳过重复 ${skipped} 条` : '没有可导入的字段素材' }
         }
         await conn.beginTransaction()
         try {
@@ -1332,7 +1351,7 @@ export function createMaterialsRepository(ctx) {
               JSON.stringify(extractTags(entry.title ?? '', entry.value)),
               entry.enabled,
               entry.weight,
-              sha256(`text:${entry.value}`),
+              entry.contentHash,
               JSON.stringify(entry.customFields),
             ])],
           )
@@ -1357,11 +1376,9 @@ export function createMaterialsRepository(ctx) {
           await conn.rollback()
           throw error
         }
-        return {
-          message: `已导入 ${normalized.length} 条字段素材${skipped ? `，跳过重复 ${skipped} 条` : ''}`,
-          data: await appData(groupId),
-        }
+        return { message: `已导入 ${normalized.length} 条字段素材${skipped ? `，跳过重复 ${skipped} 条` : ''}` }
       })
+      return { ...mutation, data: await appData(groupId) }
     },
 
     async add_complex_items(payload, req) {
@@ -1380,7 +1397,7 @@ export function createMaterialsRepository(ctx) {
         throw new Error(`单次最多上传 ${MAX_IMAGE_UPLOADS_PER_REQUEST} 张图片，请分批保存`)
       }
 
-      return withConfiguredConn(async (conn) => {
+      const mutation = await withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         await conn.beginTransaction()
         const writtenPaths = []
@@ -1392,12 +1409,8 @@ export function createMaterialsRepository(ctx) {
           )
           if (!groupRows.length) throw new Error('素材库不存在')
           const fieldSchema = normalizeMaterialFieldSchema(parseJsonObject(groupRows[0].field_schema_json))
-          const [existingRows] = await conn.execute(
-            'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL AND deleted_at IS NULL',
-            [groupId],
-          )
-          const seen = new Set(existingRows.map((row) => row.content_hash))
-          const normalizedEntries = []
+          const seen = new Set()
+          const candidateEntries = []
           const requestEntries = []
           const duplicateTitles = []
 
@@ -1424,7 +1437,27 @@ export function createMaterialsRepository(ctx) {
               continue
             }
             seen.add(contentHash)
-            normalizedEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, sourceMeta, sourceArtifact: entry?.sourceArtifact, customFields, images })
+            candidateEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, sourceMeta, sourceArtifact: entry?.sourceArtifact, customFields, images })
+          }
+          let normalizedEntries = candidateEntries
+          if (payload.autoDeduplicate && candidateEntries.length) {
+            const existingHashes = new Set()
+            const hashes = candidateEntries.map((entry) => entry.contentHash)
+            for (let offset = 0; offset < hashes.length; offset += 1000) {
+              const batch = hashes.slice(offset, offset + 1000)
+              const [rows] = await conn.query(
+                `SELECT content_hash FROM material_items
+                 WHERE group_id = ? AND deleted_at IS NULL
+                   AND content_hash IN (${batch.map(() => '?').join(',')})`,
+                [groupId, ...batch],
+              )
+              rows.forEach((row) => existingHashes.add(row.content_hash))
+            }
+            normalizedEntries = candidateEntries.filter((entry) => {
+              if (!existingHashes.has(entry.contentHash)) return true
+              duplicateTitles.push(entry.title ?? entry.value.slice(0, 40) ?? '复杂素材')
+              return false
+            })
           }
 
           const requestHash = requestId
@@ -1433,7 +1466,7 @@ export function createMaterialsRepository(ctx) {
           if (await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_complex_items', requestHash })) {
             await conn.commit()
             committed = true
-            return { message: '保存请求已处理', data: await appData(groupId) }
+            return { message: '保存请求已处理', mediaChanged: false }
           }
           if (requestId) {
             const [requestRows] = await conn.execute(
@@ -1448,7 +1481,7 @@ export function createMaterialsRepository(ctx) {
               }
               await conn.commit()
               committed = true
-              return { message: `已保存 ${requestRows.length} 条素材`, data: await appData(groupId) }
+              return { message: `已保存 ${requestRows.length} 条素材`, mediaChanged: false }
             }
           }
           if (!normalizedEntries.length) {
@@ -1456,7 +1489,7 @@ export function createMaterialsRepository(ctx) {
             committed = true
             return {
               message: duplicateTitles.length ? `没有新增素材，跳过重复 ${duplicateTitles.length} 条` : '没有可保存的素材',
-              data: await appData(groupId),
+              mediaChanged: false,
             }
           }
 
@@ -1512,12 +1545,11 @@ export function createMaterialsRepository(ctx) {
           await syncMaterialGroupTags(conn, groupId)
           await conn.commit()
           committed = true
-          clearMediaRuntimeCaches('material')
           return {
             message: duplicateTitles.length
               ? `已新增 ${insertedIds.length} 条复杂素材，跳过重复 ${duplicateTitles.length} 条`
               : `已新增 ${insertedIds.length} 条复杂素材`,
-            data: await appData(groupId),
+            mediaChanged: true,
           }
         } catch (error) {
           if (!committed) {
@@ -1527,6 +1559,8 @@ export function createMaterialsRepository(ctx) {
           throw error
         }
       })
+      if (mutation.mediaChanged) clearMediaRuntimeCaches('material')
+      return { message: mutation.message, data: await appData(groupId) }
     },
 
     async get_material_detail(payload) {
@@ -1737,12 +1771,14 @@ export function createMaterialsRepository(ctx) {
 
     async load_material_page(payload) {
       const needsIndexSync = Boolean(
-        payload.searchTerm ||
         payload.customFieldFilters?.length ||
         payload.customFieldSort?.fieldId ||
         payload.customFieldGroupBy,
       )
-      return (needsIndexSync ? withConfiguredConn : withReadConn)((conn) => loadMaterialPage(conn, payload))
+      if (needsIndexSync) {
+        await withConfiguredConn((conn) => syncMaterialCustomFieldIndex(conn, payload.groupId))
+      }
+      return withReadConn((conn) => loadMaterialPage(conn, payload, { skipIndexSync: needsIndexSync }))
     },
   }
 

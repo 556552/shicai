@@ -68,6 +68,8 @@ describe('schema migration order', () => {
       { version: 60, name: 'workflow_launcher_instances', fingerprint: 'schema-v60-20260810-r1' },
       { version: 61, name: 'hot_path_performance_indexes', fingerprint: 'schema-v61-20260811-r1' },
       { version: 62, name: 'hybrid_model_search', fingerprint: 'schema-v62-20260811-r1' },
+      { version: 63, name: 'random_stats_group_rounds', fingerprint: 'schema-v63-20260813-r1' },
+      { version: 64, name: 'material_page_full_text_search', fingerprint: 'schema-v64-20260813-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -132,6 +134,8 @@ describe('schema migration order', () => {
       '73e6d6059df5e7b40678532ab4de1ef5da1a1cac45c2101975be7c2ac73145d2',
       '2e094dd268fb1bedeac27a7f071476d7a7530e686d85a850fd9f595bf9820427',
       '56ef4adf92d78fce22805069bad4045726044d3485c2dfe7302195f9a1c6f1b2',
+      '27cb7fa6b0966505272f15307726b33f4afb9f4efb6be1b1895f59dbefb04d38',
+      '04f874399dae248b273549b78858c9bf0f55e468d847f8c418acaab571417bac',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

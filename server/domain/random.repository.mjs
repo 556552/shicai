@@ -75,7 +75,6 @@ export function createRandomRepository(ctx) {
           return {
             items,
             schemas,
-            statsByItemId: await loadRandomItemStats(conn, items.map((item) => item.id)),
           }
         })
         const { items, schemas } = bundle
@@ -90,7 +89,10 @@ export function createRandomRepository(ctx) {
         if (recentItemIds.length) {
           previous.selectedItemIds = [...new Set([...(previous.selectedItemIds ?? []), ...recentItemIds])]
         }
-        previous.statsByItemId = bundle.statsByItemId
+        // 公平统计每轮读取最新值；素材和字段 schema 仍复用缓存，保存历史不会再让大候选集失效。
+        previous.statsByItemId = rule.fairness?.enabled && rule.fairness.mode !== 'off'
+          ? await loadRandomItemStats(conn, items.map((item) => item.id))
+          : {}
         const result = generateRandomSelection(rule, materialRandomCandidates(items, schemas), previous)
         if (payload.compact) return compactRandomSelectionResult(result)
         const selectedItems = await loadItemsByIds(conn, result.itemIds)

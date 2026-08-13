@@ -137,7 +137,9 @@ function smartViewConditionSql(condition) {
       params: [days, days],
     }
   }
-  if (field === 'miss_rounds') return numericComparison('COALESCE(rs.miss_rounds, 0)', operator, value)
+  if (field === 'miss_rounds') {
+    return numericComparison('GREATEST(COALESCE(rgs.current_round, 0) - COALESCE(rs.last_hit_round, rgs.current_round, 0), 0)', operator, value)
+  }
   if (field === 'weight') return numericComparison('i.weight', operator, value)
   if (field === 'tags') {
     const tags = smartViewStringList(value)
@@ -273,6 +275,7 @@ export async function countSmartViewItems(conn, rule) {
     `SELECT COUNT(*) AS count
      FROM material_items i
      LEFT JOIN random_item_stats rs ON rs.item_id = i.id
+     LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id
      WHERE ${where.sql}`,
     where.params,
   )
@@ -290,6 +293,7 @@ export async function countSmartViews(conn, views, batchSize = 5) {
       return `SELECT ? AS view_id, COUNT(*) AS count
         FROM material_items i
         LEFT JOIN random_item_stats rs ON rs.item_id = i.id
+        LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id
         WHERE ${where.sql}`
     })
     if (!branches.length) continue
@@ -345,6 +349,7 @@ export async function loadSmartViewItems(conn, rule, options = {}) {
       `SELECT ${SMART_VIEW_RANDOM_CANDIDATE_SELECT_SQL}
        FROM material_items i
        LEFT JOIN random_item_stats rs ON rs.item_id = i.id
+       LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id
        WHERE ${where.sql}
        ORDER BY i.id ASC`,
       where.params,
@@ -355,6 +360,7 @@ export async function loadSmartViewItems(conn, rule, options = {}) {
     `SELECT ${SMART_VIEW_MATERIAL_SELECT_SQL}
      FROM material_items i
      LEFT JOIN random_item_stats rs ON rs.item_id = i.id
+     LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id
      WHERE ${where.sql}
      ORDER BY i.id ASC
      LIMIT ${limit}`,
@@ -369,10 +375,24 @@ export async function loadSmartViewItemIds(conn, rule) {
     `SELECT i.id
      FROM material_items i
      LEFT JOIN random_item_stats rs ON rs.item_id = i.id
+     LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id
      WHERE ${where.sql}`,
     where.params,
   )
   return rows.map((row) => Number(row.id)).filter((id) => Number.isFinite(id) && id > 0)
+}
+
+export async function loadSmartViewGroupIds(conn, rule) {
+  const where = smartViewWhereClause(rule)
+  const [rows] = await conn.query(
+    `SELECT DISTINCT i.group_id
+     FROM material_items i
+     LEFT JOIN random_item_stats rs ON rs.item_id = i.id
+     LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id
+     WHERE ${where.sql}`,
+    where.params,
+  )
+  return rows.map((row) => Number(row.group_id)).filter((id) => Number.isFinite(id) && id > 0)
 }
 
 export async function previewSmartView(conn, rule, limit = 8) {
@@ -382,17 +402,20 @@ export async function previewSmartView(conn, rule, limit = 8) {
     `SELECT COUNT(*) AS count
      FROM material_items i
      LEFT JOIN random_item_stats rs ON rs.item_id = i.id
+     LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id
      WHERE ${where.sql}`,
     where.params,
   )
   const [rows] = await conn.query(
     `SELECT i.id, i.group_id, g.name AS group_name, i.item_type, i.title, i.value, i.weight,
-       COALESCE(rs.hit_count, 0) AS hit_count, COALESCE(rs.miss_rounds, 0) AS miss_rounds,
+       COALESCE(rs.hit_count, 0) AS hit_count,
+       GREATEST(COALESCE(rgs.current_round, 0) - COALESCE(rs.last_hit_round, rgs.current_round, 0), 0) AS miss_rounds,
        DATE_FORMAT(rs.last_hit_at, '%Y-%m-%d %H:%i:%s') AS last_used_at,
        DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
      FROM material_items i
      INNER JOIN material_groups g ON g.id = i.group_id
      LEFT JOIN random_item_stats rs ON rs.item_id = i.id
+     LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id
      WHERE ${where.sql}
      ORDER BY i.updated_at DESC, i.id DESC
      LIMIT ${previewLimit}`,

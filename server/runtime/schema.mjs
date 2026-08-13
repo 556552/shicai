@@ -2719,6 +2719,235 @@ async function createHybridSearchSchema(conn) {
   }
 }
 
+// 中文注释：分组轮次把“所有未命中素材 +1”的 O(N) 写入换成一次分组递增；条目新增/换组时
+// 由触发器记录当时基线，避免新素材继承加入素材库之前的未命中轮次。
+async function addRandomStatsRoundSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS random_group_stats (
+      group_id BIGINT UNSIGNED NOT NULL,
+      current_round BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (group_id),
+      CONSTRAINT fk_random_group_stats_group
+        FOREIGN KEY (group_id)
+        REFERENCES material_groups(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  const hasTable = async (name) => {
+    const [rows] = conn.driver === 'sqlite'
+      ? await conn.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1", [name])
+      : await conn.query(
+          'SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1',
+          [name],
+        )
+    return rows.length > 0
+  }
+  // 极早期预览库可能只登记了迁移元数据而没有业务表；保持升级可继续，正式基线库均进入下方转换。
+  if (!await hasTable('random_item_stats') || !await hasTable('material_items')) return
+  await conn.query('ALTER TABLE random_item_stats ADD COLUMN last_hit_round BIGINT UNSIGNED NOT NULL DEFAULT 0').catch((error) => {
+    if (error?.code !== 'ER_DUP_FIELDNAME' && !/duplicate column/i.test(`${error?.message ?? ''}`)) throw error
+  })
+  const [groups] = await conn.query('SELECT id FROM material_groups')
+  for (const row of groups) {
+    await conn.execute(
+      `INSERT INTO random_group_stats (group_id, current_round)
+       SELECT ?, COALESCE(MAX(miss_rounds), 0) FROM random_item_stats WHERE group_id = ?
+       ON DUPLICATE KEY UPDATE current_round = VALUES(current_round)`,
+      [row.id, row.id],
+    )
+  }
+  await conn.query(
+    `UPDATE random_item_stats
+     SET last_hit_round = GREATEST(0, COALESCE((
+       SELECT current_round FROM random_group_stats WHERE group_id = random_item_stats.group_id
+     ), 0) - miss_rounds)`,
+  )
+  await conn.query(
+    `INSERT INTO random_item_stats (item_id, group_id, unique_key, hit_count, miss_rounds, last_hit_round)
+     SELECT i.id, i.group_id,
+       COALESCE(NULLIF(i.content_hash, ''), SUBSTR(CONCAT(i.item_type, ':', i.value), 1, 191)),
+       0, 0, COALESCE(g.current_round, 0)
+     FROM material_items i
+     LEFT JOIN random_group_stats g ON g.group_id = i.group_id
+     WHERE NOT EXISTS (SELECT 1 FROM random_item_stats s WHERE s.item_id = i.id)`,
+  )
+
+  await conn.query('DROP TRIGGER IF EXISTS random_stats_item_insert')
+  await conn.query('DROP TRIGGER IF EXISTS random_stats_item_update')
+  if (conn.driver === 'sqlite') {
+    await conn.query(`
+      CREATE TRIGGER random_stats_item_insert AFTER INSERT ON material_items BEGIN
+        INSERT OR IGNORE INTO random_item_stats
+          (item_id, group_id, unique_key, hit_count, miss_rounds, last_hit_round)
+        VALUES (
+          new.id, new.group_id,
+          COALESCE(NULLIF(new.content_hash, ''), SUBSTR(CONCAT(new.item_type, ':', new.value), 1, 191)),
+          0, 0, COALESCE((SELECT current_round FROM random_group_stats WHERE group_id = new.group_id), 0)
+        );
+      END
+    `)
+    await conn.query(`
+      CREATE TRIGGER random_stats_item_update
+      AFTER UPDATE OF group_id, content_hash, item_type, value ON material_items BEGIN
+        UPDATE random_item_stats
+        SET group_id = new.group_id,
+            unique_key = COALESCE(NULLIF(new.content_hash, ''), SUBSTR(CONCAT(new.item_type, ':', new.value), 1, 191)),
+            last_hit_round = CASE WHEN old.group_id IS new.group_id THEN last_hit_round ELSE
+              COALESCE((SELECT current_round FROM random_group_stats WHERE group_id = new.group_id), 0) END
+        WHERE item_id = new.id;
+      END
+    `)
+    return
+  }
+  await conn.query(`
+    CREATE TRIGGER random_stats_item_insert AFTER INSERT ON material_items FOR EACH ROW
+    INSERT IGNORE INTO random_item_stats
+      (item_id, group_id, unique_key, hit_count, miss_rounds, last_hit_round)
+    VALUES (
+      NEW.id, NEW.group_id,
+      COALESCE(NULLIF(NEW.content_hash, ''), SUBSTR(CONCAT(NEW.item_type, ':', NEW.value), 1, 191)),
+      0, 0, COALESCE((SELECT current_round FROM random_group_stats WHERE group_id = NEW.group_id), 0)
+    )
+  `)
+  await conn.query(`
+    CREATE TRIGGER random_stats_item_update AFTER UPDATE ON material_items FOR EACH ROW
+    BEGIN
+      IF NOT (OLD.group_id <=> NEW.group_id)
+         OR NOT (OLD.content_hash <=> NEW.content_hash)
+         OR NOT (OLD.item_type <=> NEW.item_type)
+         OR NOT (OLD.value <=> NEW.value) THEN
+        UPDATE random_item_stats
+        SET group_id = NEW.group_id,
+            unique_key = COALESCE(NULLIF(NEW.content_hash, ''), SUBSTR(CONCAT(NEW.item_type, ':', NEW.value), 1, 191)),
+            last_hit_round = IF(OLD.group_id <=> NEW.group_id, last_hit_round,
+              COALESCE((SELECT current_round FROM random_group_stats WHERE group_id = NEW.group_id), 0))
+        WHERE item_id = NEW.id;
+      END IF;
+    END
+  `)
+}
+
+// 中文注释：普通搜索投影由素材写入触发器实时维护，查询无需先抢写连接同步自定义字段索引。
+async function addMaterialPageFullTextSchema(conn) {
+  const [materialTables] = conn.driver === 'sqlite'
+    ? await conn.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'material_items' LIMIT 1")
+    : await conn.query(
+        "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'material_items' LIMIT 1",
+      )
+  if (!materialTables.length) return
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_page_search_projection (
+      material_id BIGINT UNSIGNED NOT NULL,
+      group_id BIGINT UNSIGNED NOT NULL,
+      search_text LONGTEXT NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (material_id),
+      KEY idx_material_page_search_group (group_id, material_id),
+      CONSTRAINT fk_material_page_search_item
+        FOREIGN KEY (material_id)
+        REFERENCES material_items(id)
+        ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    INSERT INTO material_page_search_projection (material_id, group_id, search_text)
+    SELECT id, group_id, LOWER(CONCAT(
+      COALESCE(value, ''), '\n␞\n', COALESCE(title, ''), '\n␞\n', item_type, '\n␞\n',
+      COALESCE(source_meta_json, ''), '\n␞\n', COALESCE(custom_fields_json, ''), '\n␞\n',
+      COALESCE(import_session_id, 0)
+    ))
+    FROM material_items
+    WHERE 1 = 1
+    ON DUPLICATE KEY UPDATE
+      group_id = VALUES(group_id), search_text = VALUES(search_text), updated_at = CURRENT_TIMESTAMP
+  `)
+  await conn.query('DROP TRIGGER IF EXISTS material_page_search_item_insert')
+  await conn.query('DROP TRIGGER IF EXISTS material_page_search_item_update')
+  if (conn.driver === 'mysql') {
+    await conn.query(`
+      CREATE TRIGGER material_page_search_item_insert AFTER INSERT ON material_items FOR EACH ROW
+      INSERT INTO material_page_search_projection (material_id, group_id, search_text)
+      VALUES (NEW.id, NEW.group_id, LOWER(CONCAT(
+        COALESCE(NEW.value, ''), '\n␞\n', COALESCE(NEW.title, ''), '\n␞\n', NEW.item_type, '\n␞\n',
+        COALESCE(NEW.source_meta_json, ''), '\n␞\n', COALESCE(NEW.custom_fields_json, ''), '\n␞\n',
+        COALESCE(NEW.import_session_id, 0)
+      )))
+      ON DUPLICATE KEY UPDATE
+        group_id = VALUES(group_id), search_text = VALUES(search_text), updated_at = CURRENT_TIMESTAMP
+    `)
+    await conn.query(`
+      CREATE TRIGGER material_page_search_item_update AFTER UPDATE ON material_items FOR EACH ROW
+      INSERT INTO material_page_search_projection (material_id, group_id, search_text)
+      VALUES (NEW.id, NEW.group_id, LOWER(CONCAT(
+        COALESCE(NEW.value, ''), '\n␞\n', COALESCE(NEW.title, ''), '\n␞\n', NEW.item_type, '\n␞\n',
+        COALESCE(NEW.source_meta_json, ''), '\n␞\n', COALESCE(NEW.custom_fields_json, ''), '\n␞\n',
+        COALESCE(NEW.import_session_id, 0)
+      )))
+      ON DUPLICATE KEY UPDATE
+        group_id = VALUES(group_id), search_text = VALUES(search_text), updated_at = CURRENT_TIMESTAMP
+    `)
+    await conn.query(
+      'ALTER TABLE material_page_search_projection ADD FULLTEXT KEY ftx_material_page_search (search_text) WITH PARSER ngram',
+    ).catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME' && !/duplicate key|already exists/i.test(`${error?.message ?? ''}`)) throw error
+    })
+    return
+  }
+  await conn.query(`
+    CREATE TRIGGER material_page_search_item_insert AFTER INSERT ON material_items BEGIN
+      INSERT INTO material_page_search_projection (material_id, group_id, search_text)
+      VALUES (new.id, new.group_id, LOWER(CONCAT(
+        COALESCE(new.value, ''), '\n␞\n', COALESCE(new.title, ''), '\n␞\n', new.item_type, '\n␞\n',
+        COALESCE(new.source_meta_json, ''), '\n␞\n', COALESCE(new.custom_fields_json, ''), '\n␞\n',
+        COALESCE(new.import_session_id, 0)
+      )))
+      ON CONFLICT(material_id) DO UPDATE SET
+        group_id = excluded.group_id, search_text = excluded.search_text, updated_at = CURRENT_TIMESTAMP;
+    END
+  `)
+  await conn.query(`
+    CREATE TRIGGER material_page_search_item_update
+    AFTER UPDATE OF group_id, item_type, title, value, source_meta_json, custom_fields_json, import_session_id
+    ON material_items BEGIN
+      INSERT INTO material_page_search_projection (material_id, group_id, search_text)
+      VALUES (new.id, new.group_id, LOWER(CONCAT(
+        COALESCE(new.value, ''), '\n␞\n', COALESCE(new.title, ''), '\n␞\n', new.item_type, '\n␞\n',
+        COALESCE(new.source_meta_json, ''), '\n␞\n', COALESCE(new.custom_fields_json, ''), '\n␞\n',
+        COALESCE(new.import_session_id, 0)
+      )))
+      ON CONFLICT(material_id) DO UPDATE SET
+        group_id = excluded.group_id, search_text = excluded.search_text, updated_at = CURRENT_TIMESTAMP;
+    END
+  `)
+  await conn.query(`
+    CREATE VIRTUAL TABLE IF NOT EXISTS material_page_search_fts
+    USING fts5(search_text, content='material_page_search_projection', content_rowid='material_id', tokenize='trigram case_sensitive 0')
+  `)
+  await conn.query(`
+    CREATE TRIGGER IF NOT EXISTS material_page_search_fts_insert
+    AFTER INSERT ON material_page_search_projection BEGIN
+      INSERT INTO material_page_search_fts(rowid, search_text) VALUES (new.material_id, new.search_text);
+    END
+  `)
+  await conn.query(`
+    CREATE TRIGGER IF NOT EXISTS material_page_search_fts_delete
+    AFTER DELETE ON material_page_search_projection BEGIN
+      INSERT INTO material_page_search_fts(material_page_search_fts, rowid, search_text)
+      VALUES ('delete', old.material_id, old.search_text);
+    END
+  `)
+  await conn.query(`
+    CREATE TRIGGER IF NOT EXISTS material_page_search_fts_update
+    AFTER UPDATE ON material_page_search_projection BEGIN
+      INSERT INTO material_page_search_fts(material_page_search_fts, rowid, search_text)
+      VALUES ('delete', old.material_id, old.search_text);
+      INSERT INTO material_page_search_fts(rowid, search_text) VALUES (new.material_id, new.search_text);
+    END
+  `)
+  await conn.query("INSERT INTO material_page_search_fts(material_page_search_fts) VALUES ('rebuild')")
+}
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -3161,6 +3390,20 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v62-20260811-r1',
     implementationHash: '56ef4adf92d78fce22805069bad4045726044d3485c2dfe7302195f9a1c6f1b2',
     up: createHybridSearchSchema,
+  },
+  {
+    version: 63,
+    name: 'random_stats_group_rounds',
+    fingerprint: 'schema-v63-20260813-r1',
+    implementationHash: '27cb7fa6b0966505272f15307726b33f4afb9f4efb6be1b1895f59dbefb04d38',
+    up: addRandomStatsRoundSchema,
+  },
+  {
+    version: 64,
+    name: 'material_page_full_text_search',
+    fingerprint: 'schema-v64-20260813-r1',
+    implementationHash: '04f874399dae248b273549b78858c9bf0f55e468d847f8c418acaab571417bac',
+    up: addMaterialPageFullTextSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

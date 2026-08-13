@@ -216,7 +216,8 @@ describe('browser random candidate SQL', () => {
 
   it('batches large random-stat updates and keeps mixed seed inputs deterministic', () => {
     expect(randomStatsSource).toContain('offset += RANDOM_STATS_BATCH_SIZE')
-    expect(randomStatsSource).toContain('missedIds.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)')
+    expect(randomStatsSource).toContain('hitIds.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)')
+    expect(randomStatsSource).toContain('current_round = current_round + 1')
     expect(randomStatsSource).not.toContain('for (const itemId of candidateIds.filter')
   })
 })

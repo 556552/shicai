@@ -81,6 +81,7 @@ struct ResultPresentationView: View {
         .accessibilityIdentifier("result.presentation")
         .task {
             installPreferences()
+            async let presentation: Void = store.prepareGenerationPresentation()
             #if DEBUG
             if ProcessInfo.processInfo.environment["SHICAI_UI_TEST_FIXTURE"] != "1" {
                 await prepareBackground()
@@ -88,7 +89,7 @@ struct ResultPresentationView: View {
             #else
             await prepareBackground()
             #endif
-            await store.prepareGenerationPresentation()
+            await presentation
             await store.recordDisplayObservation(eventType: "expand", preferredMode: effectiveMode)
         }
         .task(id: store.backgroundSpotlight?.id) { await loadBackground() }

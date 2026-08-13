@@ -112,8 +112,9 @@ npm run check:structure
 - `RTS_IMPORT_QUEUE_HEARTBEAT_MS` / `RTS_IMPORT_QUEUE_MAX_RETRIES` / `RTS_IMPORT_QUEUE_RETRY_BASE_MS` / `RTS_IMPORT_QUEUE_RETRY_MAX_MS`：导入任务心跳与瞬时故障指数退避参数，默认 10 秒、5 次、5 秒、10 分钟。
 - `RTS_CHANGE_EVENTS_ENABLED`：是否启用 `/api/events` SSE 资源变更通知，默认开启。
 - `RTS_CHANGE_EVENTS_HEARTBEAT_MS` / `RTS_CHANGE_EVENTS_REPLAY_LIMIT` / `RTS_CHANGE_EVENTS_MAX_CLIENTS`：SSE 心跳、内存重放事件数和单进程连接上限，默认 20 秒、200 条、200 个连接。
+- `RTS_CHANGE_EVENTS_SHARED_ENABLED` / `RTS_CHANGE_EVENTS_SHARED_POLL_MS` / `RTS_CHANGE_EVENTS_SHARED_IDLE_MAX_POLL_MS` / `RTS_CHANGE_EVENTS_SHARED_RETENTION_DAYS`：多实例共享变更表开关、活跃/空闲轮询和保留期，服务部署默认开启、750 毫秒 / 5 秒 / 7 天；本实例写入会恢复活跃轮询。
 - `VITE_CHANGE_EVENTS_ENABLED` / `VITE_CHANGE_EVENTS_FALLBACK_POLL_MS`：构建期前端 SSE 开关和全局一致性兜底刷新间隔，默认开启、5 分钟。修改后需重新构建前端。
-- `RTS_AUTOMATION_POLL_MS` / `RTS_AUTOMATION_STALE_MS`：持久化自动化调度器的轮询间隔和执行租约超时，默认 5 秒 / 15 分钟。
+- `RTS_AUTOMATION_POLL_MS` / `RTS_AUTOMATION_IDLE_MAX_POLL_MS` / `RTS_AUTOMATION_STALE_MS`：持久化自动化调度器的活跃轮询、空闲最大轮询和执行租约超时，默认 5 秒 / 60 秒 / 15 分钟；相关资源变化会立即唤醒。
 - `WEB_PUSH_VAPID_PUBLIC_KEY` / `WEB_PUSH_VAPID_PRIVATE_KEY` / `WEB_PUSH_VAPID_SUBJECT`：Web Push 的 VAPID 身份。单实例留空时会在 `server-data/web-push.json` 自动生成稳定密钥；多实例部署必须为所有实例配置同一对密钥。
 - `RTS_AUTOMATION_RETRY_BASE_MS` / `RTS_AUTOMATION_RETRY_MAX_MS` / `RTS_AUTOMATION_RUN_HISTORY_DAYS`：自动化失败指数退避和运行流水保留策略，默认 1 分钟起、最长 1 小时、流水保留 90 天；单任务最大重试次数在自动化中心配置。
 - `AUTOMATION_BACKUP_DIR`：自动化中心生成的完整 ZIP 备份目录，默认 `server-data/automation-backups`，保留份数由任务配置控制。
@@ -126,14 +127,14 @@ npm run check:structure
 - `SOURCE_CONVERSION_CONCURRENCY` / `SOURCE_CONVERSION_TIMEOUT_MS`：独立来源转换 Worker 的并发数和单任务总超时，默认 2 个 / 2 分钟。代码仓库还会在请求内限制文件数、正文大小、快照包大小和 Git 操作时间。
 - `CODE_REPOSITORY_ALLOWED_ROOTS`：允许导入的服务器本地 Git 仓库根目录，多个目录用逗号分隔，默认关闭本地路径导入。Docker 使用本地仓库时需同时将目录只读挂载进 app 容器。
 - `CODE_REPOSITORY_ALLOWED_HOSTS`：远程 Git 仓库域名允许列表，多个域名用逗号分隔；留空允许任意公网域名。远程地址仅支持无内嵌凭据的 HTTP/HTTPS，且会拒绝本机、内网、保留地址及非 80/443 端口；私有仓库可通过受控的服务器本地镜像导入。
-- `RTS_WEBHOOK_DELIVERY_POLL_MS` / `RTS_WEBHOOK_DELIVERY_BATCH_LIMIT`：Webhook 持久化队列轮询间隔与单轮投递上限，默认 1 秒 / 20 条。
+- `RTS_WEBHOOK_DELIVERY_POLL_MS` / `RTS_WEBHOOK_DELIVERY_IDLE_MAX_POLL_MS` / `RTS_WEBHOOK_DELIVERY_BATCH_LIMIT`：Webhook 持久化队列活跃轮询、空闲最大轮询与单轮投递上限，默认 1 秒 / 30 秒 / 20 条；新写入会立即唤醒。
 - `RTS_WEBHOOK_DELIVERY_MAX_ATTEMPTS` / `RTS_WEBHOOK_DELIVERY_RETRY_BASE_MS` / `RTS_WEBHOOK_DELIVERY_RETRY_MAX_MS`：Webhook 最大投递次数和指数退避范围，默认 8 次、5 秒起、最长 1 小时。
 - `RTS_WEBHOOK_DELIVERY_STALE_MS` / `RTS_WEBHOOK_DELIVERY_RETENTION_DAYS`：Webhook 执行租约超时与成功日志保留天数，默认 2 分钟 / 90 天；死信不会被成功日志清理任务删除。
 - `RTS_GRAPH_ENGINE`：素材图查询引擎，默认 `sql`，保持 SQLite/MySQL 开箱即用；设置为 `neo4j` 且提供完整连接信息后启用外部图投影。
 - `NEO4J_URI` / `NEO4J_USER` / `NEO4J_PASSWORD` / `NEO4J_DATABASE`：可选 Neo4j 连接信息。Neo4j 不是事实源，停机或清空后可由 SQL 关系表重建。
 - `RTS_GRAPH_SPACE`：Neo4j 内的应用数据命名空间；共享 Neo4j 集群时各部署必须使用不同值。
 - `RTS_GRAPH_PROJECTION_POLL_MS` / `RTS_GRAPH_PROJECTION_BATCH_SIZE` / `RTS_GRAPH_QUERY_MAX_NODES`：图投影轮询间隔、单批事件数和单次局部图最大节点数，默认 3 秒、200、160。
-- `SEARCH_HYBRID_ENABLED` / `SEARCH_INDEX_POLL_MS` / `SEARCH_INDEX_BATCH_SIZE`：混合检索总开关、索引轮询和单批文档数，默认开启、2 秒、8 条。SQL 业务表是事实源，分块和向量可随时重建。
+- `SEARCH_HYBRID_ENABLED` / `SEARCH_INDEX_POLL_MS` / `SEARCH_INDEX_IDLE_MAX_POLL_MS` / `SEARCH_INDEX_BATCH_SIZE`：混合检索总开关、活跃轮询、空闲最大轮询和单批文档数，默认开启、2 秒、30 秒、8 条。SQL 业务表是事实源，分块和向量可随时重建。
 - `SEARCH_EMBEDDING_PROVIDER` / `SEARCH_EMBEDDING_MODEL` / `SEARCH_EMBEDDING_DIMENSIONS`：Embedding 提供商、模型和维度；默认使用本地 `Xenova/multilingual-e5-small` 384 维模型，也可设置为 `openai-compatible` 并配置 `SEARCH_EMBEDDING_ENDPOINT` / `SEARCH_EMBEDDING_API_KEY`。
 - `SEARCH_RERANK_PROVIDER` / `SEARCH_RERANK_MODEL`：重排提供商和 Cross-Encoder 模型；默认本地 `Xenova/bge-reranker-base`，也支持 `http-json` 端点。模型不可用或超时时自动退回 RRF 融合结果。
 - `SEARCH_MODEL_CACHE_DIR` / `SEARCH_ALLOW_MODEL_DOWNLOAD` / `SEARCH_MODEL_DTYPE`：模型缓存、是否允许首次下载和本地推理精度，默认 `server-data/search-models`、允许下载、`q8`。隔离环境应预置模型后关闭下载。
@@ -317,6 +318,8 @@ docker image prune -f
 - `60 workflow_launcher_instances`：新增工作流实例和首启入口偏好，场景安装在单一事务中创建素材库、示例素材、展示配置与可恢复配置快照。
 - `61 hot_path_performance_indexes`：为记忆待复习排序和媒体文件引用检查补充 MySQL/SQLite 共用索引。
 - `62 hybrid_model_search`：新增可重建检索文档、结构化分块、模型向量和索引状态投影；MySQL 全文索引改用内置 ngram parser，统一支持中文全文、模型向量、RRF 融合和 Cross-Encoder 重排。
+- `63 random_stats_group_rounds`：用素材库轮次和条目最后命中轮次派生未命中次数，避免每次随机生成更新全部候选素材。
+- `64 material_page_full_text_search`：新增由素材写入触发器维护的搜索投影；SQLite 使用 trigram FTS5，MySQL 使用 ngram FULLTEXT，普通搜索不再扫描全库或先写库同步索引。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。
 

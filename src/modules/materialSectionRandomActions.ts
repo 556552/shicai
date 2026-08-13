@@ -40,7 +40,7 @@ export function createMaterialSectionRandomActions(dependencies: MaterialSection
   return {
     saveHistory: async (request: MaterialSectionHistorySaveRequest) => {
       const saved = await dependencies.saveGenerationHistory(materialSectionHistoryPayload(request))
-      dependencies.applyData(saved.data)
+      if (saved.data) dependencies.applyData(saved.data)
       return saved.historyId
     },
     generateServer: async (request: MaterialSectionServerRandomRequest): Promise<MaterialSectionServerRandomResult> => {

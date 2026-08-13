@@ -193,6 +193,10 @@ public actor BackendClient {
         request.timeoutInterval = 45
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.setValue(requestID, forHTTPHeaderField: "x-request-id")
+        if command.usesInvalidationResponse {
+            // 中文注释：写命令只接收失效响应，再按当前界面局部刷新，避免每次写入回传完整 AppData。
+            request.setValue("invalidation", forHTTPHeaderField: "x-response-mode")
+        }
         if let token = endpoint.accessToken, !token.isEmpty {
             request.setValue(token, forHTTPHeaderField: "x-access-token")
         }

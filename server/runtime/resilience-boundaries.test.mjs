@@ -92,6 +92,16 @@ test('concurrent log writes rotate serially and enforce archive count', async ()
   assert.deepEqual(lines.map((line) => JSON.parse(line).index), [16, 17, 18, 19])
 })
 
+test('log readers stop at the configured tail byte budget', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'rts-log-tail-test-'))
+  const target = path.join(directory, 'analytics.log')
+  const padding = 'x'.repeat(40_000)
+  await writeFile(target, [1, 2, 3].map((index) => JSON.stringify({ index, padding })).join('\n'))
+
+  const lines = await readJsonLogLines(target, { maxBytes: 64 * 1024, maxLines: 10, retentionDays: 30 })
+  assert.deepEqual(lines.map((line) => JSON.parse(line).index), [3])
+})
+
 test('backup restore normalizes corrupt memory dates and enum values before storage', async () => {
   const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   try {

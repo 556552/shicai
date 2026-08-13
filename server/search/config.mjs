@@ -45,6 +45,7 @@ export const SEARCH_CONFIG = Object.freeze({
   indexBatchSize: integerEnv('SEARCH_INDEX_BATCH_SIZE', 8, 1, 100),
   embeddingBatchSize: integerEnv('SEARCH_EMBEDDING_BATCH_SIZE', 12, 1, 64),
   pollMs: integerEnv('SEARCH_INDEX_POLL_MS', 2_000, 500, 60_000),
+  idleMaxPollMs: integerEnv('SEARCH_INDEX_IDLE_MAX_POLL_MS', 30_000, 500, 300_000),
   targetChunkTokens: integerEnv('SEARCH_CHUNK_TOKENS', 480, 80, 2_048),
   overlapTokens: integerEnv('SEARCH_CHUNK_OVERLAP_TOKENS', 80, 0, 512),
   maximumChunkTokens: integerEnv('SEARCH_CHUNK_MAX_TOKENS', 720, 100, 4_096),

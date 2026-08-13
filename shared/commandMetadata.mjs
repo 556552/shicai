@@ -160,6 +160,7 @@ export const INVALIDATION_RESPONSE_COMMAND_NAMES = [
   'save_auto_tag_rule',
   'save_group_display_config',
   'save_group_field_schema',
+  'save_generation_history',
   'toggle_history_favorite',
   'update_item',
   'update_item_custom_fields',

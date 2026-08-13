@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, readdir, rename, stat, unlink } from 'node:fs/promises'
+import { appendFile, mkdir, open as openFile, readFile, readdir, rename, stat, unlink } from 'node:fs/promises'
 import { createHash, createHmac, pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
 import path from 'node:path'
 import { errorMessage } from '../utils/errors.mjs'
@@ -813,7 +813,7 @@ async function readJsonLogLines(filePath, options = {}) {
       const target = path.join(directory, name)
       const fileStat = await stat(target).catch(() => null)
       return fileStat?.isFile() && fileStat.mtimeMs >= cutoff
-        ? { name, target, modifiedAt: fileStat.mtimeMs }
+        ? { name, target, modifiedAt: fileStat.mtimeMs, size: fileStat.size }
         : null
     })))
     .filter(Boolean)
@@ -824,8 +824,38 @@ async function readJsonLogLines(filePath, options = {}) {
       return left.name.localeCompare(right.name)
     })
     .slice(-Math.max(1, Number(options.maxFiles ?? LOG_ARCHIVE_MAX_FILES) + 1))
-  const contents = await Promise.all(targets.map(({ target }) => readFile(target, 'utf8').catch(() => '')))
-  return contents.join('\n').split(/\r?\n/).filter(Boolean).slice(-Math.max(1, Number(options.maxLines ?? 10_000)))
+  const maxLines = Math.max(1, Number(options.maxLines ?? 10_000))
+  const maxBytes = Math.max(64 * 1024, Number(options.maxBytes ?? Math.min(64 * 1024 * 1024, maxLines * 2048)))
+  const groups = []
+  let remainingLines = maxLines
+  let remainingBytes = maxBytes
+  // 中文注释：从活动文件向旧归档反向读取，满足任一上限即停；避免先 read/join/split 数百 MB 日志。
+  for (let index = targets.length - 1; index >= 0 && remainingLines > 0 && remainingBytes > 0; index -= 1) {
+    const { target, size } = targets[index]
+    const readSize = Math.min(size, remainingBytes)
+    if (!readSize) continue
+    let handle
+    try {
+      handle = await openFile(target, 'r')
+      const position = Math.max(0, size - readSize)
+      const buffer = Buffer.allocUnsafe(readSize)
+      const { bytesRead } = await handle.read(buffer, 0, readSize, position)
+      remainingBytes -= bytesRead
+      let text = buffer.subarray(0, bytesRead).toString('utf8')
+      if (position > 0) {
+        const boundary = text.indexOf('\n')
+        text = boundary >= 0 ? text.slice(boundary + 1) : ''
+      }
+      const lines = text.split(/\r?\n/).filter(Boolean).slice(-remainingLines)
+      if (lines.length) groups.unshift(lines)
+      remainingLines -= lines.length
+    } catch {
+      // 日志可能在枚举后立即轮转；跳过该文件并继续读取其他归档。
+    } finally {
+      await handle?.close().catch(() => undefined)
+    }
+  }
+  return groups.flat().slice(-maxLines)
 }
 
 function logAccess(req, res, requestIdValue, startedAtMs) {

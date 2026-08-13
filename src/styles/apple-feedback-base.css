@@ -1,0 +1,224 @@
+/* 首屏只保留生成反馈与提醒入口；完整反馈中心样式跟随其懒加载组件下载。 */
+.feedback-topbar-action {
+  position: relative;
+}
+
+.feedback-topbar-action > small {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 4px;
+  border: 2px solid var(--apple-toolbar);
+  border-radius: var(--apple-radius-pill);
+  color: var(--semantic-text-inverse);
+  background: var(--semantic-status-warning);
+  font-size: 9px;
+  font-weight: var(--apple-weight-bold);
+  line-height: 1;
+}
+
+.topbar-menu-badge {
+  min-width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: var(--apple-radius-pill);
+  color: var(--semantic-status-warning);
+  background: var(--semantic-status-warning-bg);
+  font-size: 11px;
+  font-weight: var(--apple-weight-bold);
+  line-height: 1;
+}
+
+.generation-intent-panel {
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) auto minmax(220px, 0.8fr);
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--semantic-border);
+  border-radius: var(--apple-radius-panel);
+  background: var(--semantic-surface-muted);
+}
+
+.feedback-panel-copy,
+.feedback-check-in-title {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.feedback-panel-copy > svg,
+.feedback-check-in-title > svg {
+  flex: 0 0 auto;
+  color: var(--apple-accent);
+}
+
+.feedback-panel-copy > span,
+.feedback-check-in-title > span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.feedback-panel-copy strong,
+.feedback-check-in-title strong {
+  font-size: 13px;
+}
+
+.feedback-panel-copy small,
+.feedback-check-in-title small {
+  color: var(--semantic-text-secondary);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.feedback-option-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.feedback-option,
+.feedback-reason {
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid var(--semantic-border);
+  border-radius: var(--apple-radius-pill);
+  color: var(--semantic-text-secondary);
+  background: var(--semantic-control);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.feedback-option:hover,
+.feedback-reason:hover {
+  color: var(--semantic-text-primary);
+  background: var(--semantic-control-hover);
+}
+
+.feedback-option.active,
+.feedback-reason.active {
+  border-color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
+  background: var(--semantic-action-soft);
+}
+
+.feedback-option[data-tone='positive'].active {
+  border-color: var(--semantic-status-success-border);
+  color: var(--semantic-status-success);
+  background: var(--semantic-status-success-bg);
+}
+
+.feedback-option[data-tone='warning'].active {
+  border-color: var(--semantic-status-warning-border);
+  color: var(--semantic-status-warning);
+  background: var(--semantic-status-warning-bg);
+}
+
+.generation-intent-goal {
+  width: 100%;
+}
+
+.generation-feedback-panel {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 14px;
+  padding: 12px;
+  border: 1px solid var(--semantic-status-info-border);
+  border-radius: var(--apple-radius-panel);
+  background: var(--semantic-status-info-bg);
+}
+
+.memory-confidence-panel {
+  width: min(560px, 100%);
+  display: grid;
+  gap: 9px;
+  margin-top: 4px;
+  padding: 11px;
+  border: 1px solid var(--semantic-border);
+  border-radius: var(--apple-radius-panel);
+  background: var(--semantic-surface-muted);
+  text-align: left;
+}
+
+.memory-confidence-panel > span {
+  display: grid;
+  gap: 3px;
+}
+
+.memory-confidence-panel > span > strong {
+  font-size: 13px;
+}
+
+.memory-confidence-panel > span > small {
+  color: var(--semantic-text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.generation-feedback-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.generation-feedback-heading > span {
+  min-width: 180px;
+  display: grid;
+  gap: 3px;
+}
+
+.generation-feedback-heading strong {
+  font-size: 14px;
+}
+
+.generation-feedback-heading small,
+.generation-feedback-followup > span {
+  color: var(--semantic-text-secondary);
+  font-size: 12px;
+}
+
+.generation-feedback-followup,
+.generation-feedback-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--semantic-status-info-border);
+}
+
+.feedback-next-action {
+  width: fit-content;
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  color: var(--semantic-action-primary);
+  background: transparent;
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .generation-intent-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .generation-feedback-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

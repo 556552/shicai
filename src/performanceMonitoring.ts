@@ -133,6 +133,12 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
   })
 
   const interactionDurations = new Map<number, number>()
+  let interactionTimer = 0
+  const reportInteractionMetric = () => {
+    interactionTimer = 0
+    const values = [...interactionDurations.values()].sort((left, right) => right - left)
+    if (values.length) report('INP', values[Math.min(values.length - 1, Math.floor(values.length / 50))] ?? 0)
+  }
   observe('event', (entries) => {
     for (const entry of entries as InteractionEntry[]) {
       if (!entry.interactionId) continue
@@ -145,8 +151,8 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
       interactionDurations.clear()
       retained.forEach(([id, duration]) => interactionDurations.set(id, duration))
     }
-    const values = [...interactionDurations.values()].sort((left, right) => right - left)
-    if (values.length) report('INP', values[Math.min(values.length - 1, Math.floor(values.length / 50))] ?? 0)
+    // 交互批次可能一帧内连续到达；最多每秒排序一次，避免监控本身放大 INP。
+    if (!interactionTimer) interactionTimer = window.setTimeout(reportInteractionMetric, 1000)
   })
 
   observe('longtask', (entries) => {
@@ -162,7 +168,13 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
   const frameIntervals: number[] = []
   let previousFrame = 0
   let frameHandle = 0
+  const frameSampleDeadline = performance.now() + 10_000
   const measureFrame = (timestamp: number) => {
+    if (timestamp >= frameSampleDeadline) {
+      if (frameIntervals.length) report('FRAME_DROP', frameDropRatio(frameIntervals))
+      frameHandle = 0
+      return
+    }
     if (document.visibilityState !== 'visible') {
       previousFrame = 0
       frameHandle = window.requestAnimationFrame(measureFrame)
@@ -182,6 +194,8 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
   frameHandle = window.requestAnimationFrame(measureFrame)
 
   const flush = (reason: 'hidden' | 'pagehide' | 'settled') => {
+    if (interactionTimer) window.clearTimeout(interactionTimer)
+    if (interactionDurations.size) reportInteractionMetric()
     const metrics = [...latest.values()]
     if (!options.endpoint || !metrics.length) return
     latest.clear()
@@ -227,7 +241,8 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
 
   return () => {
     observers.forEach((observer) => observer.disconnect())
-    window.cancelAnimationFrame(frameHandle)
+    if (frameHandle) window.cancelAnimationFrame(frameHandle)
+    if (interactionTimer) window.clearTimeout(interactionTimer)
     window.clearTimeout(settledTimer)
     window.clearInterval(periodicTimer)
     document.removeEventListener('visibilitychange', handleVisibilityChange)

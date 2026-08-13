@@ -1517,38 +1517,40 @@ public final class WorkspaceStore: ObservableObject {
         var seen: Set<Int> = []
         let mediaItems = generationItems.filter { item in
             item.type != "text" && item.assetCount > 0 && seen.insert(item.id).inserted
-        }.prefix(80)
+        }.prefix(12)
         guard !mediaItems.isEmpty else {
             generationAssetData = [:]
             return
         }
         await perform {
-            self.generationAssetData = await withTaskGroup(of: (Int, [Data]).self, returning: [Int: [Data]].self) { group in
-                for item in mediaItems {
-                    group.addTask { [client] in
-                        guard let result = try? await client.call(.get_material_detail, payload: .object([
-                            "id": .number(Double(item.id)),
-                        ])) else { return (item.id, []) }
-                        let assets = MaterialDetail(result).assets.prefix(12)
-                        let data = await withTaskGroup(of: (Int, Data?).self, returning: [Data].self) { assetGroup in
-                            for asset in assets {
+            let items = Array(mediaItems)
+            var loaded: [Int: [Data]] = [:]
+            // 中文注释：演示首屏只取少量媒体项，并以 4 个一批限制详情/缩略图并发。
+            for offset in stride(from: 0, to: items.count, by: 4) {
+                let batch = items[offset..<min(items.count, offset + 4)]
+                let batchData = await withTaskGroup(of: (Int, [Data]).self, returning: [Int: [Data]].self) { group in
+                    for item in batch {
+                        group.addTask { [client] in
+                            guard let result = try? await client.call(.get_material_detail, payload: .object([
+                                "id": .number(Double(item.id)),
+                            ])) else { return (item.id, []) }
+                            var data: [Data] = []
+                            for asset in MaterialDetail(result).assets.prefix(4) {
                                 let path = asset.thumbnailPath.isEmpty ? asset.imagePath : asset.thumbnailPath
-                                guard !path.isEmpty else { continue }
-                                assetGroup.addTask { (asset.sortOrder, try? await client.resourceData(path: path)) }
+                                if !path.isEmpty, let value = try? await client.resourceData(path: path) {
+                                    data.append(value)
+                                }
                             }
-                            var loaded: [(Int, Data)] = []
-                            for await (order, value) in assetGroup {
-                                if let value { loaded.append((order, value)) }
-                            }
-                            return loaded.sorted { $0.0 < $1.0 }.map(\.1)
+                            return (item.id, data)
                         }
-                        return (item.id, data)
                     }
+                    var result: [Int: [Data]] = [:]
+                    for await (id, data) in group where !data.isEmpty { result[id] = data }
+                    return result
                 }
-                var loaded: [Int: [Data]] = [:]
-                for await (id, data) in group where !data.isEmpty { loaded[id] = data }
-                return loaded
+                loaded.merge(batchData) { _, new in new }
             }
+            self.generationAssetData = loaded
         }
     }
 
@@ -2715,21 +2717,29 @@ public final class WorkspaceStore: ObservableObject {
         ]))
         let assets = (result["items"]?.arrayValue ?? []).map(BackgroundAsset.init)
         backgrounds = assets
-        backgroundImageData = await withTaskGroup(of: (Int, Data?).self, returning: [Int: Data].self) { group in
-            for asset in assets.prefix(80) {
-                let path = asset.thumbnailPath.isEmpty ? asset.imagePath : asset.thumbnailPath
-                guard !path.isEmpty else { continue }
-                group.addTask { [client] in
-                    guard !Task.isCancelled else { return (asset.id, nil) }
-                    return (asset.id, try? await client.resourceData(path: path))
+        var loaded: [Int: Data] = [:]
+        let visibleAssets = Array(assets.prefix(16))
+        // 中文注释：背景库首屏保留 16 张，但按 4 张一批下载，避免 Apple 客户端瞬时占满连接池。
+        for offset in stride(from: 0, to: visibleAssets.count, by: 4) {
+            let batch = visibleAssets[offset..<min(visibleAssets.count, offset + 4)]
+            let images = await withTaskGroup(of: (Int, Data?).self, returning: [Int: Data].self) { group in
+                for asset in batch {
+                    let path = asset.thumbnailPath.isEmpty ? asset.imagePath : asset.thumbnailPath
+                    guard !path.isEmpty else { continue }
+                    group.addTask { [client] in
+                        guard !Task.isCancelled else { return (asset.id, nil) }
+                        return (asset.id, try? await client.resourceData(path: path))
+                    }
                 }
+                var result: [Int: Data] = [:]
+                for await (id, data) in group {
+                    if let data { result[id] = data }
+                }
+                return result
             }
-            var images: [Int: Data] = [:]
-            for await (id, data) in group {
-                if let data { images[id] = data }
-            }
-            return images
+            loaded.merge(images) { _, new in new }
         }
+        backgroundImageData = loaded
     }
 
     private static var currentDayKey: String {

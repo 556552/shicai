@@ -17,17 +17,13 @@ export async function randomCandidateDataVersion(conn) {
     (SELECT COALESCE(MAX(id), 0) FROM data_versions) AS data_version,
     (SELECT COALESCE(MAX(updated_at), '') FROM material_items) AS material_updated_at,
     (SELECT COALESCE(MAX(id), 0) FROM material_items) AS material_id,
-    (SELECT COALESCE(MAX(updated_at), '') FROM material_groups) AS group_updated_at,
-    (SELECT COALESCE(MAX(updated_at), '') FROM random_item_stats) AS stats_updated_at,
-    (SELECT COALESCE(MAX(last_hit_history_id), 0) FROM random_item_stats) AS stats_history_id`)
+    (SELECT COALESCE(MAX(updated_at), '') FROM material_groups) AS group_updated_at`)
   const version = versionRows[0] ?? {}
   return createHash('sha256').update(JSON.stringify([
     version.data_version,
     version.material_updated_at,
     version.material_id,
     version.group_updated_at,
-    version.stats_updated_at,
-    version.stats_history_id,
   ])).digest('hex').slice(0, 24)
 }
 

@@ -431,7 +431,7 @@ export type HistoryResultDetail = {
 
 export type SaveGenerationHistoryResult = {
   historyId: number
-  data: AppData
+  data?: AppData
 }
 
 export type GenerationRuleSnapshot = {

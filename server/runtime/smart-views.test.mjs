@@ -98,7 +98,8 @@ test('executes the same dynamic collection query on SQLite with live activity da
       tags_json TEXT, enabled INTEGER, weight REAL, content_hash TEXT, note TEXT, favorite INTEGER,
       pinned INTEGER, source_meta_json TEXT, custom_fields_json TEXT, import_session_id INTEGER, created_at TEXT, updated_at TEXT, deleted_at TEXT
     )`)
-    await conn.query('CREATE TABLE random_item_stats (item_id INTEGER PRIMARY KEY, hit_count INTEGER, miss_rounds INTEGER, last_hit_at TEXT, last_hit_history_id INTEGER)')
+    await conn.query('CREATE TABLE random_item_stats (item_id INTEGER PRIMARY KEY, hit_count INTEGER, miss_rounds INTEGER, last_hit_round INTEGER, last_hit_at TEXT, last_hit_history_id INTEGER)')
+    await conn.query('CREATE TABLE random_group_stats (group_id INTEGER PRIMARY KEY, current_round INTEGER)')
     await conn.query('CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT)')
     await conn.query('CREATE TABLE item_tags (target_type TEXT, item_id INTEGER, tag_id INTEGER)')
     await conn.query('CREATE TABLE memory_cards (id INTEGER PRIMARY KEY, source_item_id INTEGER)')
@@ -117,14 +118,15 @@ test('executes the same dynamic collection query on SQLite with live activity da
       KEY idx_smart_views_updated (updated_at, id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`)
     await conn.query('INSERT INTO material_groups (id, name, archived, deleted_at) VALUES (1, ?, 0, NULL)', ['素材库'])
+    await conn.query('INSERT INTO random_group_stats (group_id, current_round) VALUES (1, 12)')
     await conn.query(`INSERT INTO material_items
       (id, revision, group_id, item_type, title, value, tags_json, enabled, weight, favorite, pinned, source_meta_json, created_at, updated_at, deleted_at)
       VALUES
       (1, 1, 1, 'text', '旧素材', '超过三十天未使用', '[]', 1, 6, 0, 0, NULL, '2026-05-01 00:00:00', CURRENT_TIMESTAMP, NULL),
       (2, 1, 1, 'text', '新素材', '最近加入', '[]', 1, 8, 0, 0, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL)`)
     await conn.query(`INSERT INTO random_item_stats
-      (item_id, hit_count, miss_rounds, last_hit_at, last_hit_history_id)
-      VALUES (1, 2, 12, '2026-05-20 00:00:00', 10)`)
+      (item_id, hit_count, miss_rounds, last_hit_round, last_hit_at, last_hit_history_id)
+      VALUES (1, 2, 12, 0, '2026-05-20 00:00:00', 10)`)
     await conn.query("INSERT INTO material_reading_states (item_id, status) VALUES (1, 'read')")
     const readingResult = await previewSmartView(conn, {
       match: 'all',

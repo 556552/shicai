@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
-import { withConfiguredConn } from '../runtime/schema.mjs'
+import { withConfiguredConn, withConfiguredReadConn } from '../runtime/schema.mjs'
 import { chunkSearchDocument } from './chunking.mjs'
 import { SEARCH_CONFIG, SEARCH_DOCUMENT_VERSION, searchModelKey } from './config.mjs'
 import { createEmbeddingProvider } from './model-providers.mjs'
@@ -240,7 +240,10 @@ async function embedMissingChunks(conn, config, providerOverride) {
   if (Date.now() < embeddingRetryAt) return { embedded: 0, error: null }
   const provider = providerOverride === undefined ? createEmbeddingProvider(config) : providerOverride
   if (!provider && config.embeddingProvider === 'disabled') return { embedded: 0, error: null }
-  if (!provider) return { embedded: 0, error: '未配置可用的 Embedding 模型' }
+  if (!provider) {
+    embeddingRetryAt = Date.now() + 60_000
+    return { embedded: 0, error: '未配置可用的 Embedding 模型' }
+  }
   const modelKey = searchModelKey(config)
   const [rows] = await conn.execute(
     `SELECT c.id, c.content_hash, c.embedding_text
@@ -444,6 +447,64 @@ export async function runSearchIndexOnce(config = SEARCH_CONFIG) {
   if (!config.enabled || indexing) return false
   indexing = true
   try {
+    const historyChanged = config.indexHistory
+      ? `OR EXISTS (
+          SELECT 1 FROM generation_history h
+          LEFT JOIN material_groups g ON g.id = h.group_id
+          LEFT JOIN search_documents d ON d.source_type = 'history' AND d.source_id = h.id
+          WHERE h.deleted_at IS NULL AND (d.id IS NULL OR d.source_revision <> h.revision
+            OR d.context_version <> COALESCE(DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s'), '')
+            OR d.document_version <> ?)
+          LIMIT 1
+        )`
+      : ''
+    const embeddingChanged = config.embeddingProvider === 'disabled' || Date.now() < embeddingRetryAt
+      ? ''
+      : `OR EXISTS (
+          SELECT 1 FROM search_chunks c
+          LEFT JOIN search_chunk_embeddings e ON e.chunk_id = c.id AND e.model_key = ?
+          WHERE e.chunk_id IS NULL LIMIT 1
+        )`
+    const params = [SEARCH_DOCUMENT_VERSION, SEARCH_DOCUMENT_VERSION]
+    if (config.indexHistory) params.push(SEARCH_DOCUMENT_VERSION)
+    params.push(config.indexHistory ? 1 : 0)
+    if (embeddingChanged) params.push(searchModelKey(config))
+    const [[pending]] = await withConfiguredReadConn((conn) => conn.query(
+      `SELECT (
+        EXISTS (
+          SELECT 1 FROM material_items i
+          INNER JOIN material_groups g ON g.id = i.group_id
+          LEFT JOIN search_documents d ON d.source_type = 'material' AND d.source_id = i.id
+          WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
+            AND (d.id IS NULL OR d.source_revision <> i.revision
+              OR d.context_version <> DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') OR d.document_version <> ?)
+          LIMIT 1
+        ) OR EXISTS (
+          SELECT 1 FROM quote_items q
+          INNER JOIN quote_groups g ON g.id = q.group_id
+          LEFT JOIN search_documents d ON d.source_type = 'quote' AND d.source_id = q.id
+          WHERE q.deleted_at IS NULL AND g.deleted_at IS NULL
+            AND (d.id IS NULL OR d.source_revision <> q.revision
+              OR d.context_version <> DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') OR d.document_version <> ?)
+          LIMIT 1
+        ) ${historyChanged}
+        OR EXISTS (
+          SELECT 1 FROM search_documents d
+          WHERE (d.source_type = 'material' AND NOT EXISTS (
+              SELECT 1 FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id
+              WHERE i.id = d.source_id AND i.deleted_at IS NULL AND g.deleted_at IS NULL
+            )) OR (d.source_type = 'quote' AND NOT EXISTS (
+              SELECT 1 FROM quote_items q INNER JOIN quote_groups g ON g.id = q.group_id
+              WHERE q.id = d.source_id AND q.deleted_at IS NULL AND g.deleted_at IS NULL
+            )) OR (d.source_type = 'history' AND (? = 0 OR NOT EXISTS (
+              SELECT 1 FROM generation_history h WHERE h.id = d.source_id AND h.deleted_at IS NULL
+            )))
+          LIMIT 1
+        ) ${embeddingChanged}
+      ) AS ready`,
+      params,
+    ))
+    if (!Number(pending?.ready ?? 0)) return false
     return await withConfiguredConn(async (conn) => {
       const result = await syncSearchIndexConnection(conn, config)
       return Boolean(result.changed || result.pendingCount)

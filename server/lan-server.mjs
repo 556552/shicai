@@ -31,11 +31,13 @@ import { enqueueGraphRebuildIfNeeded, runGraphProjectionOnce } from './graph/gra
 import { closeGraphDriver } from './graph/neo4j-client.mjs'
 import {
   AUTOMATION_POLL_MS,
+  AUTOMATION_IDLE_MAX_POLL_MS,
   CHANGE_EVENTS_ENABLED,
   CHANGE_EVENTS_HEARTBEAT_MS,
   CHANGE_EVENTS_MAX_CLIENTS,
   CHANGE_EVENTS_REPLAY_LIMIT,
   CHANGE_EVENTS_SHARED_ENABLED,
+  CHANGE_EVENTS_SHARED_IDLE_MAX_POLL_MS,
   CHANGE_EVENTS_SHARED_POLL_MS,
   CHANGE_EVENTS_SHARED_RETENTION_DAYS,
   HOST,
@@ -50,6 +52,7 @@ import {
   RELEASE_UPDATE_POLL_MS,
   SECURITY_HEADERS,
   WEBHOOK_DELIVERY_POLL_MS,
+  WEBHOOK_DELIVERY_IDLE_MAX_POLL_MS,
   distDir,
   projectRoot,
 } from './runtime/config.mjs'
@@ -87,6 +90,7 @@ import {
   restoreBackupZipFile,
   runImportQueueOnce,
   withConfiguredConn,
+  withConfiguredReadConn,
   writeBackupStatus,
   writeRestoreOperationJournal,
 } from './runtime/core.mjs'
@@ -179,14 +183,20 @@ function requireScopedAccess(req, res, command) {
 
 const commandContext = strictDependencyContext(createServerCommandContext())
 let sharedChangeEvents = null
+let automationTimer = null
+let webhookDeliveryTimer = null
+let searchIndexTimer = null
 const changeEvents = createChangeEventBroker({
   heartbeatMs: CHANGE_EVENTS_HEARTBEAT_MS,
   replayLimit: CHANGE_EVENTS_REPLAY_LIMIT,
   maxClients: CHANGE_EVENTS_MAX_CLIENTS,
   onPublish: (resources) => {
-    if (resources.some((resource) => ['materials', 'random-stats', 'settings', 'smart-views'].includes(resource.name))) {
+    if (resources.some((resource) => ['materials', 'settings', 'smart-views'].includes(resource.name))) {
       clearRandomCandidateCache()
     }
+    if (resources.some((resource) => ['automation', 'imports'].includes(resource.name))) automationTimer?.wake()
+    if (resources.length) webhookDeliveryTimer?.wake()
+    if (resources.some((resource) => ['materials', 'quotes', 'history'].includes(resource.name))) searchIndexTimer?.wake()
   },
   onPersist: (event) => sharedChangeEvents?.persist(event),
 })
@@ -195,8 +205,10 @@ sharedChangeEvents = CHANGE_EVENTS_SHARED_ENABLED
       instanceId: changeEvents.instanceId,
       onEvent: (event) => changeEvents.publishExternal(event),
       pollMs: CHANGE_EVENTS_SHARED_POLL_MS,
+      idleMaxPollMs: CHANGE_EVENTS_SHARED_IDLE_MAX_POLL_MS,
       retentionDays: CHANGE_EVENTS_SHARED_RETENTION_DAYS,
       withConnection: withConfiguredConn,
+      withReadConnection: withConfiguredReadConn,
     })
   : null
 sharedChangeEvents?.start()
@@ -555,11 +567,43 @@ server.requestTimeout = HTTP_REQUEST_TIMEOUT_MS
 server.keepAliveTimeout = HTTP_KEEP_ALIVE_TIMEOUT_MS
 
 function runBackgroundTask(label, task) {
-  Promise.resolve()
+  return Promise.resolve()
     .then(() => maintenanceBarrier.runShared(task, { skipIfBusy: true }))
     .catch((error) => {
       console.error(`[${label}] ${errorMessage(error)}`)
+      return false
     })
+}
+
+function createAdaptiveBackgroundTask(label, task, pollMs, idleMaxPollMs) {
+  const baseDelay = Math.max(250, Number(pollMs) || 1000)
+  const maxDelay = Math.max(baseDelay, Number(idleMaxPollMs) || baseDelay)
+  let delay = baseDelay
+  let timer = null
+  let closed = false
+  const schedule = (waitMs) => {
+    if (closed) return
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(async () => {
+      timer = null
+      const changed = await runBackgroundTask(label, task)
+      delay = changed ? baseDelay : Math.min(maxDelay, delay * 2)
+      schedule(delay)
+    }, Math.max(0, waitMs))
+    timer.unref?.()
+  }
+  schedule(0)
+  return {
+    close() {
+      closed = true
+      if (timer) clearTimeout(timer)
+      timer = null
+    },
+    wake() {
+      delay = baseDelay
+      schedule(0)
+    },
+  }
 }
 
 server.on('clientError', (_error, socket) => {
@@ -640,31 +684,30 @@ async function runAutomationCycle() {
   const changed = await runAutomationSchedulerOnce(notifyingCommands, {
     createBackupZipFile,
     withConfiguredConn,
+    withConfiguredReadConn,
     writeBackupStatus: writeNotifyingBackupStatus,
   })
   if (changed) changeEvents.publish({ command: 'automation_scheduler', resources: ['automation'] })
+  return changed
 }
 
 scheduleImportQueue(0)
-runBackgroundTask('automation-scheduler', runAutomationCycle)
-runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce)
 runBackgroundTask('release-update-check', refreshReleaseCenterIfDue)
-const runScheduledSearchIndex = () => maintenanceBarrier.runShared(
-  () => runSearchIndexOnce(),
-  { skipIfBusy: true },
-)
-if (SEARCH_CONFIG.enabled) runBackgroundTask('hybrid-search-index', runScheduledSearchIndex)
 if (neo4jGraphEnabled()) {
   runBackgroundTask('graph-projection-initialize', async () => {
     await enqueueGraphRebuildIfNeeded()
     await runGraphProjectionOnce()
   })
 }
-const automationTimer = setInterval(() => runBackgroundTask('automation-scheduler', runAutomationCycle), AUTOMATION_POLL_MS)
-const webhookDeliveryTimer = setInterval(() => runBackgroundTask('webhook-delivery', runWebhookDeliveryOnce), WEBHOOK_DELIVERY_POLL_MS)
+automationTimer = createAdaptiveBackgroundTask(
+  'automation-scheduler', runAutomationCycle, AUTOMATION_POLL_MS, AUTOMATION_IDLE_MAX_POLL_MS,
+)
+webhookDeliveryTimer = createAdaptiveBackgroundTask(
+  'webhook-delivery', runWebhookDeliveryOnce, WEBHOOK_DELIVERY_POLL_MS, WEBHOOK_DELIVERY_IDLE_MAX_POLL_MS,
+)
 const releaseUpdateTimer = setInterval(() => runBackgroundTask('release-update-check', refreshReleaseCenterIfDue), RELEASE_UPDATE_POLL_MS)
-const searchIndexTimer = SEARCH_CONFIG.enabled
-  ? setInterval(() => runBackgroundTask('hybrid-search-index', runScheduledSearchIndex), SEARCH_CONFIG.pollMs)
+searchIndexTimer = SEARCH_CONFIG.enabled
+  ? createAdaptiveBackgroundTask('hybrid-search-index', runSearchIndexOnce, SEARCH_CONFIG.pollMs, SEARCH_CONFIG.idleMaxPollMs)
   : null
 const graphProjectionTimer = neo4jGraphEnabled()
   ? setInterval(() => runBackgroundTask('graph-projection', runGraphProjectionOnce), GRAPH_PROJECTION_POLL_MS)
@@ -676,10 +719,10 @@ function shutdown(reason, exitCode = 0) {
   if (shuttingDown) return
   shuttingDown = true
   if (importQueueTimer) clearTimeout(importQueueTimer)
-  clearInterval(automationTimer)
-  clearInterval(webhookDeliveryTimer)
+  automationTimer.close()
+  webhookDeliveryTimer.close()
   clearInterval(releaseUpdateTimer)
-  if (searchIndexTimer) clearInterval(searchIndexTimer)
+  searchIndexTimer?.close()
   if (graphProjectionTimer) clearInterval(graphProjectionTimer)
   clearInterval(stagingCleanupTimer)
   sharedChangeEvents?.close()

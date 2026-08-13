@@ -1,42 +1,6 @@
-import { parseJsonObject } from '../utils/json.mjs'
-import { loadSmartViewItemIds, loadSmartViewRow, mapSmartView } from './smart-views.mjs'
+import { loadSmartViewGroupIds, loadSmartViewRow, mapSmartView } from './smart-views.mjs'
 
 const RANDOM_STATS_BATCH_SIZE = 1_000
-
-async function loadRecentRandomItemStatsFromHistory(conn, itemIds) {
-  const stats = {}
-  const trackedIds = new Set(itemIds.map((id) => String(id)))
-  if (!trackedIds.size) return stats
-
-  const [rows] = await conn.query(`
-    SELECT id, result_payload, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
-    FROM generation_history
-    WHERE result_payload IS NOT NULL AND deleted_at IS NULL
-    ORDER BY id DESC
-    LIMIT 200
-  `)
-
-  for (const id of trackedIds) {
-    stats[id] = { hitCount: 0, missRounds: rows.length }
-  }
-
-  rows.forEach((row, round) => {
-    const payload = parseJsonObject(row.result_payload)
-    const sequence = Array.isArray(payload?.sequence) ? [...new Set(payload.sequence.map((id) => String(id)))] : []
-    sequence.forEach((id) => {
-      if (!trackedIds.has(id)) return
-      const current = stats[id]
-      current.hitCount += 1
-      if (current.lastHitRound === undefined) {
-        current.lastHitRound = round
-        current.missRounds = round
-        current.lastHitAt = row.created_at
-      }
-    })
-  })
-
-  return stats
-}
 
 export async function loadRandomItemStats(conn, itemIds) {
   const stats = {}
@@ -53,10 +17,13 @@ export async function loadRandomItemStats(conn, itemIds) {
       const trackedIdBatch = trackedIdList.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)
       const placeholders = trackedIdBatch.map(() => '?').join(',')
       const [rows] = await conn.query(
-        `SELECT item_id, hit_count, miss_rounds, last_hit_history_id,
-          DATE_FORMAT(last_hit_at, '%Y-%m-%d %H:%i:%s') AS last_hit_at
-         FROM random_item_stats
-         WHERE item_id IN (${placeholders})`,
+        `SELECT i.id AS item_id, COALESCE(s.hit_count, 0) AS hit_count,
+          GREATEST(COALESCE(g.current_round, 0) - COALESCE(s.last_hit_round, g.current_round, 0), 0) AS miss_rounds,
+          s.last_hit_history_id, DATE_FORMAT(s.last_hit_at, '%Y-%m-%d %H:%i:%s') AS last_hit_at
+         FROM material_items i
+         LEFT JOIN random_item_stats s ON s.item_id = i.id
+         LEFT JOIN random_group_stats g ON g.group_id = i.group_id
+         WHERE i.id IN (${placeholders})`,
         trackedIdBatch,
       )
       for (const row of rows) {
@@ -72,10 +39,6 @@ export async function loadRandomItemStats(conn, itemIds) {
     }
   } catch (error) {
     if (error?.code !== 'ER_NO_SUCH_TABLE') throw error
-  }
-
-  if (trackedIds.size) {
-    Object.assign(stats, await loadRecentRandomItemStatsFromHistory(conn, [...trackedIds]))
   }
   return stats
 }
@@ -97,12 +60,13 @@ export async function loadRandomStatsRows(conn, payload = {}) {
       i.weight,
       COALESCE(s.unique_key, COALESCE(NULLIF(i.content_hash, ''), CONCAT(i.item_type, ':', i.value))) AS unique_key,
       COALESCE(s.hit_count, 0) AS hit_count,
-      COALESCE(s.miss_rounds, 0) AS miss_rounds,
+      GREATEST(COALESCE(g.current_round, 0) - COALESCE(s.last_hit_round, g.current_round, 0), 0) AS miss_rounds,
       s.last_hit_history_id,
       DATE_FORMAT(s.last_hit_at, '%Y-%m-%d %H:%i:%s') AS last_hit_at,
       DATE_FORMAT(s.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM material_items i
     LEFT JOIN random_item_stats s ON s.item_id = i.id
+    LEFT JOIN random_group_stats g ON g.group_id = i.group_id
     WHERE i.deleted_at IS NULL ${groupClause}
     ORDER BY hit_count DESC, miss_rounds DESC, i.id DESC
     LIMIT 1000
@@ -129,10 +93,12 @@ export async function loadRandomStatsRows(conn, payload = {}) {
 export async function clearRandomStatsRows(conn, payload = {}) {
   const groupId = Number(payload.groupId)
   if (Number.isFinite(groupId) && groupId > 0) {
+    await conn.execute('UPDATE random_group_stats SET current_round = 0 WHERE group_id = ?', [groupId])
     const [result] = await conn.execute(
-      `DELETE s FROM random_item_stats s
-       INNER JOIN material_items i ON i.id = s.item_id
-       WHERE i.group_id = ?`,
+      `UPDATE random_item_stats
+       SET hit_count = 0, miss_rounds = 0, last_hit_round = 0,
+           last_hit_history_id = NULL, last_hit_at = NULL, updated_at = CURRENT_TIMESTAMP
+       WHERE group_id = ?`,
       [groupId],
     )
     return {
@@ -140,7 +106,12 @@ export async function clearRandomStatsRows(conn, payload = {}) {
       message: '已清空当前素材库随机统计',
     }
   }
-  const [result] = await conn.execute('DELETE FROM random_item_stats')
+  await conn.execute('UPDATE random_group_stats SET current_round = 0')
+  const [result] = await conn.execute(
+    `UPDATE random_item_stats
+     SET hit_count = 0, miss_rounds = 0, last_hit_round = 0,
+         last_hit_history_id = NULL, last_hit_at = NULL, updated_at = CURRENT_TIMESTAMP`,
+  )
   return {
     deletedCount: Number(result?.affectedRows ?? 0),
     message: '已清空全部随机统计',
@@ -157,9 +128,7 @@ function randomStatsGroupIds(groupId, ruleSnapshot) {
 
 export async function syncRandomItemStats(conn, historyId, resultItemIds, ruleSnapshot, groupId) {
   const selectedIds = resultItemIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)
-  const selectedSet = new Set(selectedIds)
-  const groupIds = randomStatsGroupIds(groupId, ruleSnapshot)
-  let candidateIds = [...selectedSet]
+  const groupIds = new Set(randomStatsGroupIds(groupId, ruleSnapshot))
 
   const smartViewId = ruleSnapshot?.sourceScope?.kind === 'smartView'
     ? Number(ruleSnapshot.sourceScope.smartViewId)
@@ -167,66 +136,57 @@ export async function syncRandomItemStats(conn, historyId, resultItemIds, ruleSn
   if (Number.isSafeInteger(smartViewId) && smartViewId > 0) {
     const smartViewRow = await loadSmartViewRow(conn, smartViewId)
     if (smartViewRow) {
-      candidateIds = [...new Set([...candidateIds, ...await loadSmartViewItemIds(conn, mapSmartView(smartViewRow).rule)])]
+      for (const id of await loadSmartViewGroupIds(conn, mapSmartView(smartViewRow).rule)) groupIds.add(id)
     }
-  } else if (groupIds.length) {
-    const placeholders = groupIds.map(() => '?').join(',')
+  }
+  if (selectedIds.length) {
+    const placeholders = [...new Set(selectedIds)].map(() => '?').join(',')
     const [rows] = await conn.query(
-      `SELECT id FROM material_items
-       WHERE group_id IN (${placeholders}) AND enabled = 1 AND deleted_at IS NULL`,
-      groupIds,
+      `SELECT DISTINCT group_id FROM material_items WHERE id IN (${placeholders})`,
+      [...new Set(selectedIds)],
     )
-    candidateIds = [...new Set([...candidateIds, ...rows.map((row) => Number(row.id)).filter((id) => Number.isFinite(id))])]
+    for (const row of rows) {
+      const id = Number(row.group_id)
+      if (Number.isFinite(id) && id > 0) groupIds.add(id)
+    }
   }
 
-  const missedIds = candidateIds.filter((id) => !selectedSet.has(id))
-  // 中文注释：大素材库按批更新未命中统计，避免单条 SQL 参数过多导致生成完成后保存失败。
-  for (let offset = 0; offset < missedIds.length; offset += RANDOM_STATS_BATCH_SIZE) {
-    const missedIdBatch = missedIds.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)
-    const placeholders = missedIdBatch.map(() => '?').join(',')
-    await conn.query(
-      `INSERT INTO random_item_stats (item_id, group_id, unique_key, hit_count, miss_rounds)
-       SELECT id, group_id, COALESCE(NULLIF(content_hash, ''), CONCAT(item_type, ':', value)), 0, 1
-       FROM material_items
-       WHERE id IN (${placeholders})
+  // 中文注释：未命中轮次由分组轮次与条目最后命中轮次相减得到；一次生成只写分组数 + 命中数。
+  for (const currentGroupId of groupIds) {
+    await conn.execute(
+      `INSERT INTO random_group_stats (group_id, current_round) VALUES (?, 1)
+       ON DUPLICATE KEY UPDATE current_round = current_round + 1, updated_at = CURRENT_TIMESTAMP`,
+      [currentGroupId],
+    )
+  }
+
+  // 中文注释：命中次数直接作为批量 UPSERT 的增量；即使同一素材重复 10000 次也只占一项。
+  const hitCounts = new Map()
+  for (const id of selectedIds) hitCounts.set(id, (hitCounts.get(id) ?? 0) + 1)
+  const hitIds = [...hitCounts.keys()]
+  for (let offset = 0; offset < hitIds.length; offset += RANDOM_STATS_BATCH_SIZE) {
+    const hitIdBatch = hitIds.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)
+    const placeholders = hitIdBatch.map(() => '?').join(',')
+    const hitCountCases = hitIdBatch.map(() => 'WHEN ? THEN ?').join(' ')
+    const hitCountParams = hitIdBatch.flatMap((id) => [id, hitCounts.get(id)])
+    await conn.execute(
+      `INSERT INTO random_item_stats
+        (item_id, group_id, unique_key, hit_count, miss_rounds, last_hit_round, last_hit_history_id, last_hit_at)
+       SELECT i.id, i.group_id, COALESCE(NULLIF(i.content_hash, ''), SUBSTR(CONCAT(i.item_type, ':', i.value), 1, 191)),
+         CASE i.id ${hitCountCases} ELSE 1 END, 0, COALESCE(g.current_round, 0), ?, CURRENT_TIMESTAMP
+       FROM material_items i
+       LEFT JOIN random_group_stats g ON g.group_id = i.group_id
+       WHERE i.id IN (${placeholders})
        ON DUPLICATE KEY UPDATE
          group_id = VALUES(group_id),
          unique_key = VALUES(unique_key),
-         miss_rounds = miss_rounds + 1,
+         hit_count = hit_count + VALUES(hit_count),
+         miss_rounds = 0,
+         last_hit_round = VALUES(last_hit_round),
+         last_hit_history_id = VALUES(last_hit_history_id),
+         last_hit_at = VALUES(last_hit_at),
          updated_at = CURRENT_TIMESTAMP`,
-      missedIdBatch,
+      [...hitCountParams, historyId, ...hitIdBatch],
     )
-  }
-
-  // 中文注释：命中侧同样集合化——原先逐条 upsert（保存 10000 条=10000 条 SQL 同一事务持锁）。
-  // allowRepeat 下同一素材可出现多次且每次都计一次命中：按「轮次」批量，第 n 轮处理出现
-  // 次数 ≥n 的素材，轮数=最大重复次数（无重复时恰为 1 轮），语句数 ~10000 → ~10。
-  const hitCounts = new Map()
-  for (const id of selectedIds) hitCounts.set(id, (hitCounts.get(id) ?? 0) + 1)
-  let round = 1
-  let roundIds = [...hitCounts.keys()]
-  while (roundIds.length) {
-    for (let offset = 0; offset < roundIds.length; offset += RANDOM_STATS_BATCH_SIZE) {
-      const hitIdBatch = roundIds.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)
-      const placeholders = hitIdBatch.map(() => '?').join(',')
-      await conn.execute(
-        `INSERT INTO random_item_stats
-          (item_id, group_id, unique_key, hit_count, miss_rounds, last_hit_history_id, last_hit_at)
-         SELECT id, group_id, COALESCE(NULLIF(content_hash, ''), CONCAT(item_type, ':', value)), 1, 0, ?, CURRENT_TIMESTAMP
-         FROM material_items
-         WHERE id IN (${placeholders})
-         ON DUPLICATE KEY UPDATE
-           group_id = VALUES(group_id),
-           unique_key = VALUES(unique_key),
-           hit_count = hit_count + 1,
-           miss_rounds = 0,
-           last_hit_history_id = VALUES(last_hit_history_id),
-           last_hit_at = VALUES(last_hit_at),
-           updated_at = CURRENT_TIMESTAMP`,
-        [historyId, ...hitIdBatch],
-      )
-    }
-    round += 1
-    roundIds = roundIds.filter((id) => (hitCounts.get(id) ?? 0) >= round)
   }
 }

@@ -137,9 +137,10 @@ async function loadRandomHits(conn, rangeDays) {
   const placeholders = topIds.map(() => '?').join(',')
   const [rows] = await conn.query(
     `SELECT i.id AS item_id, i.group_id, g.name AS group_name, i.item_type, i.title, i.value, i.weight,
-       COALESCE(s.miss_rounds, 0) AS miss_rounds
+       GREATEST(COALESCE(rgs.current_round, 0) - COALESCE(s.last_hit_round, rgs.current_round, 0), 0) AS miss_rounds
      FROM material_items i
      LEFT JOIN random_item_stats s ON s.item_id = i.id
+     LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id
      LEFT JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
      WHERE i.id IN (${placeholders}) AND i.deleted_at IS NULL`,
     topIds,

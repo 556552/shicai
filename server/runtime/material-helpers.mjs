@@ -21,6 +21,11 @@ function materialImportSessionIdFromText(value) {
   const id = match ? Number(match[1]) : 0
   return Number.isSafeInteger(id) && id > 0 ? id : null
 }
+
+function materialFtsQuery(value) {
+  const text = `${value ?? ''}`.replace(/["*:^(){}[\]]+/g, ' ').trim()
+  return [...text].length >= 3 ? `"${text.replaceAll('"', '""')}"` : ''
+}
 async function groupExists(conn, groupId) {
   const [rows] = await conn.execute('SELECT COUNT(*) AS count FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0', [
     groupId,
@@ -317,23 +322,24 @@ function materialWhereClause(filters = {}, options = {}) {
     const keyword = materialLikePattern(query.searchTerm)
     const tagKeyword = materialLikePattern(query.searchTerm.replace(/^#/, ''))
     const searchImportSessionId = materialImportSessionIdFromText(query.searchTerm)
-    if (options.indexedSearch) {
-      conditions.push(`(
-        EXISTS (
-          SELECT 1 FROM material_custom_field_index_state search_index
-          WHERE search_index.material_id = i.id AND search_index.search_text LIKE ? ESCAPE '\\\\'
-        )
-        ${searchImportSessionId ? 'OR i.import_session_id = ?' : ''}
-        OR EXISTS (
-          SELECT 1
+    const sqliteFtsQuery = options.indexedSearch === 'sqlite' ? materialFtsQuery(query.searchTerm) : ''
+    const mysqlFtsQuery = options.indexedSearch === 'mysql' && [...query.searchTerm].length >= 2
+    if (sqliteFtsQuery || mysqlFtsQuery) {
+      conditions.push(`i.id IN (
+        ${sqliteFtsQuery
+          ? 'SELECT rowid FROM material_page_search_fts WHERE material_page_search_fts MATCH ?'
+          : `SELECT search_index.material_id FROM material_page_search_projection search_index
+             WHERE MATCH(search_index.search_text) AGAINST (? IN NATURAL LANGUAGE MODE)`}
+        UNION
+        SELECT it.item_id
           FROM item_tags it
           INNER JOIN tags t ON t.id = it.tag_id
-          WHERE it.target_type = 'material' AND it.item_id = i.id AND t.name LIKE ? ESCAPE '\\\\'
-        )
+          WHERE it.target_type = 'material' AND t.name LIKE ? ESCAPE '\\\\'
+        ${searchImportSessionId ? 'UNION SELECT id FROM material_items WHERE import_session_id = ?' : ''}
       )`)
-      params.push(keyword)
-      if (searchImportSessionId) params.push(searchImportSessionId)
+      params.push(sqliteFtsQuery || query.searchTerm)
       params.push(tagKeyword)
+      if (searchImportSessionId) params.push(searchImportSessionId)
     } else {
       conditions.push(`(
         LOWER(i.value) LIKE ? ESCAPE '\\\\'
@@ -368,10 +374,12 @@ function materialWhereClause(filters = {}, options = {}) {
   }
 }
 
-async function loadMaterialPage(conn, filters = {}) {
+async function loadMaterialPage(conn, filters = {}, options = {}) {
   const normalizedQuery = normalizeMaterialQuery(filters)
-  if (normalizedQuery.searchTerm) await syncMaterialCustomFieldIndex(conn, normalizedQuery.groupId)
-  const where = materialWhereClause(filters, { indexedSearch: Boolean(normalizedQuery.searchTerm) })
+  const indexedSearch = normalizedQuery.searchTerm && ['mysql', 'sqlite'].includes(conn.driver)
+    ? conn.driver
+    : false
+  const where = materialWhereClause(filters, { indexedSearch })
   const limit = where.limit
   const offset = where.offset
   const hasCustomQuery = Boolean(
@@ -390,7 +398,7 @@ async function loadMaterialPage(conn, filters = {}) {
       : where.customFieldGroupBy
         ? { fieldId: where.customFieldGroupBy, direction: 'asc' }
         : null
-    if (!normalizedQuery.searchTerm) await syncMaterialCustomFieldIndex(conn, filters.groupId)
+    if (!options.skipIndexSync) await syncMaterialCustomFieldIndex(conn, filters.groupId)
     const indexedQuery = customFieldIndexQuery(fieldSchema, where.customFieldFilters, customSort)
     const filterSuffix = indexedQuery.filterSql ? ` AND ${indexedQuery.filterSql}` : ''
     const cursorColumns = indexedQuery.sortColumns.length

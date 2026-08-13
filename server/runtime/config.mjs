@@ -44,6 +44,7 @@ export const IMPORT_LIBRARY_QUOTA_BYTES = readNumberEnv('IMPORT_LIBRARY_QUOTA_BY
 export const IMPORT_STAGING_TTL_MS = readNumberEnv('IMPORT_STAGING_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })
 export const IMPORT_QUEUE_POLL_MS = readNumberEnv('RTS_IMPORT_QUEUE_POLL_MS', 3000, { integer: true, min: 50, max: 60000 })
 export const AUTOMATION_POLL_MS = readNumberEnv('RTS_AUTOMATION_POLL_MS', 5000, { integer: true, min: 250, max: 60000 })
+export const AUTOMATION_IDLE_MAX_POLL_MS = readNumberEnv('RTS_AUTOMATION_IDLE_MAX_POLL_MS', 60000, { integer: true, min: 250, max: 300000 })
 export const CHANGE_EVENTS_ENABLED = !/^(0|false|no)$/i.test(process.env.RTS_CHANGE_EVENTS_ENABLED ?? '1')
 export const CHANGE_EVENTS_HEARTBEAT_MS = readNumberEnv('RTS_CHANGE_EVENTS_HEARTBEAT_MS', 20000, { integer: true, min: 1000, max: 60000 })
 export const CHANGE_EVENTS_REPLAY_LIMIT = readNumberEnv('RTS_CHANGE_EVENTS_REPLAY_LIMIT', 200, { integer: true, min: 1, max: 10000 })
@@ -52,6 +53,7 @@ export const CHANGE_EVENTS_SHARED_ENABLED = !/^(0|false|no)$/i.test(
   process.env.RTS_CHANGE_EVENTS_SHARED_ENABLED ?? (LOCAL_DESKTOP ? '0' : '1'),
 )
 export const CHANGE_EVENTS_SHARED_POLL_MS = readNumberEnv('RTS_CHANGE_EVENTS_SHARED_POLL_MS', 750, { integer: true, min: 250, max: 60000 })
+export const CHANGE_EVENTS_SHARED_IDLE_MAX_POLL_MS = readNumberEnv('RTS_CHANGE_EVENTS_SHARED_IDLE_MAX_POLL_MS', 5000, { integer: true, min: 250, max: 60000 })
 export const CHANGE_EVENTS_SHARED_RETENTION_DAYS = readNumberEnv('RTS_CHANGE_EVENTS_SHARED_RETENTION_DAYS', 7, { integer: true, min: 1, max: 90 })
 export const AUTOMATION_RETRY_BASE_MS = readNumberEnv('RTS_AUTOMATION_RETRY_BASE_MS', 60000, { integer: true, min: 1000, max: 86400000 })
 export const AUTOMATION_RETRY_MAX_MS = readNumberEnv('RTS_AUTOMATION_RETRY_MAX_MS', 3600000, { integer: true, min: 1000, max: 86400000 })
@@ -159,6 +161,7 @@ export const OPEN_WEBHOOK_ALLOWED_HOSTS = (process.env.OPEN_WEBHOOK_ALLOWED_HOST
   .map((value) => value.trim().toLowerCase().replace(/^\[(.*)\]$/, '$1').replace(/\.$/, ''))
   .filter(Boolean)
 export const WEBHOOK_DELIVERY_POLL_MS = readNumberEnv('RTS_WEBHOOK_DELIVERY_POLL_MS', 1000, { integer: true, min: 250, max: 60000 })
+export const WEBHOOK_DELIVERY_IDLE_MAX_POLL_MS = readNumberEnv('RTS_WEBHOOK_DELIVERY_IDLE_MAX_POLL_MS', 30000, { integer: true, min: 250, max: 300000 })
 export const WEBHOOK_DELIVERY_BATCH_LIMIT = readNumberEnv('RTS_WEBHOOK_DELIVERY_BATCH_LIMIT', 20, { integer: true, min: 1, max: 1000 })
 export const WEBHOOK_DELIVERY_MAX_ATTEMPTS = readNumberEnv('RTS_WEBHOOK_DELIVERY_MAX_ATTEMPTS', 8, { integer: true, min: 1, max: 100 })
 export const WEBHOOK_DELIVERY_RETRY_BASE_MS = readNumberEnv('RTS_WEBHOOK_DELIVERY_RETRY_BASE_MS', 5000, { integer: true, min: 500, max: 86400000 })

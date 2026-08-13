@@ -225,6 +225,17 @@
   gap: 8px;
 }
 
+.result-row-editor-list.virtualized {
+  display: block;
+  max-height: min(60vh, 640px);
+  overflow: auto;
+}
+
+.result-row-editor-list.virtualized .result-draft-row {
+  height: 44px;
+  margin-bottom: 8px;
+}
+
 .result-draft-row {
   display: grid;
   grid-template-columns: 34px 32px minmax(0, 1fr) 34px;

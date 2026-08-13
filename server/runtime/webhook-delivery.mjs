@@ -14,7 +14,7 @@ import {
   sendOpenWebhookDelivery,
   webhookAllowed,
 } from './open-capabilities.mjs'
-import { withConfiguredConn } from './schema.mjs'
+import { withConfiguredConn, withConfiguredReadConn } from './schema.mjs'
 
 const WEBHOOK_CONTROL_COMMANDS = new Set([
   'load_open_capabilities',
@@ -122,6 +122,19 @@ async function recoverStaleWebhookDeliveries(conn) {
 
 async function claimWebhookDelivery(options = {}) {
   const withConnection = options.withConfiguredConn ?? withConfiguredConn
+  const withReadConnection = options.withConfiguredReadConn
+    ?? (options.withConfiguredConn ? options.withConfiguredConn : withConfiguredReadConn)
+  const staleSeconds = Math.max(1, Math.ceil(WEBHOOK_DELIVERY_STALE_MS / 1000))
+  const [[ready]] = await withReadConnection((conn) => conn.query(
+    `SELECT EXISTS(
+       SELECT 1 FROM webhook_deliveries
+       WHERE (status IN ('pending', 'retry') AND next_attempt_at <= CURRENT_TIMESTAMP)
+          OR (status = 'processing' AND locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? SECOND))
+       LIMIT 1
+     ) AS ready`,
+    [staleSeconds],
+  ))
+  if (!Number(ready?.ready ?? 0)) return null
   return withConnection(async (conn) => {
     await conn.beginTransaction()
     try {

@@ -214,6 +214,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case verify_managed_backup
 
     public var isRetryable: Bool { Self.retryableCommands.contains(self) }
+    public var usesInvalidationResponse: Bool { Self.invalidationCommands.contains(self) }
     public var isPublic: Bool { Self.publicCommands.contains(self) }
 
     private static let retryableCommands: Set<Self> = [
@@ -280,6 +281,41 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .test_connection,
         .upsert_import_items,
         .verify_managed_backup,
+    ]
+
+    private static let invalidationCommands: Set<Self> = [
+        .apply_auto_tag_rules,
+        .archive_group,
+        .assign_groups_to_category,
+        .batch_delete_items,
+        .batch_replace_items,
+        .batch_update_item_weights,
+        .batch_update_items,
+        .cleanup_unused_tags,
+        .clear_group_items,
+        .delete_auto_tag_rule,
+        .delete_group,
+        .delete_item,
+        .delete_material_category,
+        .delete_preset,
+        .delete_quote,
+        .merge_tags,
+        .move_items,
+        .move_material_category,
+        .rename_group,
+        .rename_material_category,
+        .rename_quote_group,
+        .rename_tag,
+        .save_auto_tag_rule,
+        .save_generation_history,
+        .save_group_display_config,
+        .save_group_field_schema,
+        .toggle_history_favorite,
+        .update_item,
+        .update_item_custom_fields,
+        .update_item_meta,
+        .update_quote,
+        .update_tag_meta,
     ]
 
     private static let publicCommands: Set<Self> = [
