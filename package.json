@@ -47,6 +47,8 @@
     "prepare:desktop-sidecar": "node scripts/prepare-desktop-sidecar.mjs",
     "generate:commands": "node scripts/generate-command-types.mjs",
     "check:commands": "node scripts/generate-command-types.mjs --check",
+    "generate:behavior-alignment": "node scripts/generate-behavior-alignment.mjs",
+    "check:behavior-alignment": "node scripts/generate-behavior-alignment.mjs --check",
     "check:secrets": "node scripts/check-tracked-secrets.mjs",
     "generate:apple-contract": "node scripts/generate-apple-command-contract.mjs && node scripts/generate-apple-calendar-facts.mjs",
     "generate:apple-assets": "node scripts/generate-apple-assets.mjs",

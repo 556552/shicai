@@ -1,4 +1,5 @@
 import { CORE_BEHAVIOR_MECHANISM_PACKAGE } from './behaviorMechanismCorePack'
+import { BEHAVIOR_ALIGNMENT_COVERAGE } from './behaviorMechanismAlignmentMeta'
 import type {
   BehaviorMechanism,
   BehaviorMechanismDiscipline,
@@ -204,6 +205,11 @@ const theoreticalDomains = BEHAVIOR_MECHANISM_REGISTRY.mechanismById.get('theore
 
 /** 中文注释：把“完整”转成可测试的框架覆盖数字，目录升级后可直接发现漏项。 */
 export const BEHAVIOR_MECHANISM_COVERAGE = Object.freeze({
+  alignedMechanisms: BEHAVIOR_ALIGNMENT_COVERAGE.mechanisms,
+  alignedRecords: BEHAVIOR_ALIGNMENT_COVERAGE.total,
+  alignedTechniques: BEHAVIOR_ALIGNMENT_COVERAGE.techniques,
+  alignedTheories: BEHAVIOR_ALIGNMENT_COVERAGE.theories,
+  alignmentSnapshotDate: BEHAVIOR_ALIGNMENT_COVERAGE.snapshotDate,
   bctGroups: bctTaxonomy?.classificationAxes.length ?? 0,
   bctTechniques: bctTaxonomy?.classificationAxes.reduce((sum, axis) => sum + axis.options.length, 0) ?? 0,
   frameworkIds: Object.freeze(['capability-opportunity-motivation', 'theoretical-domains-framework', 'behavior-change-technique-taxonomy']),

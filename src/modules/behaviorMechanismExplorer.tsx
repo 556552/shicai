@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpenText,
   BrainCircuit,
+  Database,
   FlaskConical,
   GitCompareArrows,
   LibraryBig,
@@ -10,7 +11,7 @@ import {
   ShieldCheck,
   Target,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import {
   BEHAVIOR_DISCIPLINE_GROUP_LABELS,
   BEHAVIOR_MECHANISM_DISCIPLINES,
@@ -50,7 +51,12 @@ export type BehaviorMechanismExplorerProps = {
   onUseDraft: (draft: BehaviorMechanismTrainingDraft) => void
 }
 
-type MechanismLibraryView = 'browse' | 'disciplines' | 'distinctions'
+type MechanismLibraryView = 'alignment' | 'browse' | 'disciplines' | 'distinctions'
+
+const BehaviorMechanismAlignmentExplorer = lazy(async () => {
+  const module = await import('./behaviorMechanismAlignmentExplorer')
+  return { default: module.BehaviorMechanismAlignmentExplorer }
+})
 
 function disciplineLabel(id: string) {
   return BEHAVIOR_MECHANISM_DISCIPLINES.find((discipline) => discipline.id === id)?.label ?? id
@@ -160,11 +166,11 @@ export function BehaviorMechanismExplorer({ onUseDraft }: BehaviorMechanismExplo
     <div className="behavior-mechanism-view">
       <section className="behavior-mechanism-intro">
         <span><BrainCircuit size={22} /><span><small>通用机制库 · v{BEHAVIOR_MECHANISM_LIBRARY_VERSION}</small><strong>理解机制、分清概念，再验证真实效果</strong></span></span>
-        <p>以 COM-B、TDF 和 BCTTv1 为可审计骨架，补充认知、学习、社会影响、发展与人机系统知识；不提供隐蔽操控，也不把研究结论当成对个人必然有效。</p>
-        <div className="behavior-mechanism-library-stats"><span><strong>{BEHAVIOR_MECHANISMS.length}</strong><small>核心机制</small></span><span><strong>{BEHAVIOR_MECHANISM_DISCIPLINES.length}</strong><small>学科与领域</small></span><span><strong>{BEHAVIOR_MECHANISM_DISTINCTIONS.length}</strong><small>易混概念</small></span><span><strong>{BEHAVIOR_MECHANISM_COVERAGE.tdfDomains}</strong><small>TDF 领域</small></span><span><strong>{BEHAVIOR_MECHANISM_COVERAGE.bctTechniques}</strong><small>BCT 技术</small></span></div>
+        <p>以 COM-B、TDF 和 BCTTv1 为可审计骨架，保留可操作的中文核心导航，并完整对齐 HBCP 的 {BEHAVIOR_MECHANISM_COVERAGE.alignedTheories} 个理论、{BEHAVIOR_MECHANISM_COVERAGE.alignedMechanisms} 个作用机制和 {BEHAVIOR_MECHANISM_COVERAGE.alignedTechniques} 个行为改变技术；不提供隐蔽操控，也不把研究结论当成对个人必然有效。</p>
+        <div className="behavior-mechanism-library-stats"><span><strong>{BEHAVIOR_MECHANISMS.length}</strong><small>核心机制</small></span><span><strong>{BEHAVIOR_MECHANISM_COVERAGE.alignedRecords}</strong><small>权威对齐</small></span><span><strong>{BEHAVIOR_MECHANISM_DISCIPLINES.length}</strong><small>学科与领域</small></span><span><strong>{BEHAVIOR_MECHANISM_DISTINCTIONS.length}</strong><small>易混概念</small></span><span><strong>{BEHAVIOR_MECHANISM_COVERAGE.tdfDomains}</strong><small>TDF 领域</small></span><span><strong>{BEHAVIOR_MECHANISM_COVERAGE.bctTechniques}</strong><small>BCTTv1 技术</small></span></div>
       </section>
 
-      <NativeSegmentedControl className="behavior-mechanism-navigation" label="机制库区域" onChange={setView} options={[{ label: '机制', value: 'browse' }, { label: '学科', value: 'disciplines' }, { label: '辨析', value: 'distinctions' }]} value={view} />
+      <NativeSegmentedControl className="behavior-mechanism-navigation" label="机制库区域" onChange={setView} options={[{ label: '核心机制', value: 'browse' }, { label: '权威对齐', value: 'alignment' }, { label: '学科', value: 'disciplines' }, { label: '辨析', value: 'distinctions' }]} value={view} />
 
       {view === 'browse' ? <>
         <section className="behavior-mechanism-planner" aria-label="机制匹配条件">
@@ -184,6 +190,7 @@ export function BehaviorMechanismExplorer({ onUseDraft }: BehaviorMechanismExplo
 
       {view === 'disciplines' ? <DisciplineDirectory onOpenMechanism={openMechanism} /> : null}
       {view === 'distinctions' ? <DistinctionDirectory onOpenMechanism={openMechanism} /> : null}
+      {view === 'alignment' ? <Suspense fallback={<NativeEmptyState description="首次打开时加载完整来源数据。" icon={<Database size={22} />} title={`正在加载 ${BEHAVIOR_MECHANISM_COVERAGE.alignedRecords} 条权威目录`} />}><BehaviorMechanismAlignmentExplorer /></Suspense> : null}
 
       <section className="behavior-mechanism-global-boundary"><AlertTriangle size={18} /><span><strong>统一安全边界</strong><p>机制库不能替代医疗、心理治疗、法律或其他专业服务；不生成欺骗、羞辱、暗黑模式、伪造权威或伪造社会证明方案。</p></span></section>
     </div>

@@ -93,7 +93,7 @@ describe('behavior mechanism core library', () => {
   })
 
   it('uses auditable frameworks to cover all TDF domains and BCTTv1 techniques', () => {
-    expect(BEHAVIOR_MECHANISM_COVERAGE).toMatchObject({ bctGroups: 16, bctTechniques: 93, tdfDomains: 14 })
+    expect(BEHAVIOR_MECHANISM_COVERAGE).toMatchObject({ alignedMechanisms: 571, alignedRecords: 952, alignedTechniques: 305, alignedTheories: 76, bctGroups: 16, bctTechniques: 93, tdfDomains: 14 })
     expect(BEHAVIOR_MECHANISM_COVERAGE.frameworkIds.every((id) => behaviorMechanismById(id))).toBe(true)
     expect(BEHAVIOR_MECHANISMS.length).toBeGreaterThanOrEqual(78)
   })

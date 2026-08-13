@@ -4,7 +4,7 @@
 }
 .behavior-mechanism-library-stats {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
   padding-top: 4px;
 }
@@ -226,10 +226,102 @@
   max-width: 440px;
 }
 .behavior-discipline-directory,
-.behavior-distinction-directory {
+.behavior-distinction-directory,
+.behavior-alignment-directory {
   min-width: 0;
   display: grid;
   gap: 14px;
+}
+.behavior-alignment-provenance > header,
+.behavior-alignment-results > header,
+.behavior-alignment-results article > header,
+.behavior-alignment-results article > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.behavior-alignment-provenance > header > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.behavior-alignment-provenance > header > span > span,
+.behavior-alignment-results article > header > span {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.behavior-alignment-provenance > header svg {
+  color: var(--semantic-action-primary);
+}
+.behavior-alignment-provenance .behavior-mechanism-reference-list > a {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.behavior-alignment-provenance small,
+.behavior-alignment-results > header > small,
+.behavior-alignment-results article small {
+  color: var(--semantic-text-secondary);
+}
+.behavior-alignment-controls {
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  align-items: end;
+}
+.behavior-alignment-results article > header small {
+  color: var(--semantic-action-primary);
+}
+.behavior-alignment-results article code {
+  max-width: 42%;
+  overflow: hidden;
+  color: var(--semantic-text-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.behavior-alignment-results article dl {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+}
+.behavior-alignment-results article dl > div {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: 7px;
+  font-size: 11px;
+}
+.behavior-alignment-results article dt {
+  color: var(--semantic-text-secondary);
+}
+.behavior-alignment-results article dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.behavior-alignment-results article > footer {
+  align-self: end;
+}
+.behavior-alignment-results article > footer > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--semantic-action-primary);
+  font-size: 11px;
+  text-decoration: none;
+}
+.behavior-alignment-theory-graph > button {
+  color: var(--semantic-action-primary);
+  font-size: 11px;
+}
+.behavior-alignment-theory-graph > ol {
+  max-height: 220px;
+  margin: 7px 0 0;
+  padding-left: 22px;
+  overflow: auto;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.behavior-alignment-more {
+  justify-self: center;
 }
 .behavior-discipline-directory > section {
   min-width: 0;
@@ -359,6 +451,9 @@
   .behavior-discipline-directory > section > div {
     grid-template-columns: 1fr;
   }
+  .behavior-alignment-provenance > div {
+    grid-template-columns: 1fr;
+  }
 }
 @media (max-width: 560px) {
   .behavior-mechanism-library-stats,
@@ -367,8 +462,15 @@
   .behavior-mechanism-example-list,
   .behavior-mechanism-axis-list > details > div,
   .behavior-mechanism-related,
-  .behavior-mechanism-distinction-list {
+  .behavior-mechanism-distinction-list,
+  .behavior-alignment-controls,
+  .behavior-alignment-results > div {
     grid-template-columns: 1fr;
+  }
+  .behavior-alignment-provenance > header,
+  .behavior-alignment-results article > footer {
+    align-items: flex-start;
+    flex-direction: column;
   }
   .behavior-mechanism-application > footer {
     align-items: stretch;

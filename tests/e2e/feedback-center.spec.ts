@@ -64,9 +64,18 @@ test('behavior mechanism library supports discovery, distinctions and a versione
   await feedback.getByRole('radio', { name: '更多', exact: true }).click()
   await feedback.getByRole('button', { name: /机制.*匹配透明且可验证的影响方法/ }).click()
 
-  await expect(feedback.getByText('通用机制库 · v3.0.0')).toBeVisible()
+  await expect(feedback.getByText('通用机制库 · v4.0.0')).toBeVisible()
   await expect(feedback.getByText('78', { exact: true })).toBeVisible()
   await expect(feedback.getByText('93', { exact: true })).toBeVisible()
+  await feedback.getByRole('radio', { name: '权威对齐', exact: true }).click()
+  await expect(feedback.getByText('952 / 952', { exact: true })).toBeVisible()
+  const firstTheory = feedback.locator('.behavior-alignment-results article').first()
+  await firstTheory.getByRole('button', { name: /理论结构：32 个构念 · 63 条关系/ }).click()
+  await expect(firstTheory.locator('ol > li')).toHaveCount(63)
+  await feedback.getByRole('searchbox', { name: '搜索权威对齐目录' }).fill('BCIO:050738')
+  await expect(feedback.locator('.behavior-alignment-results article')).toHaveCount(1)
+  await expect(feedback.getByText('positive reinforcement process', { exact: true })).toBeVisible()
+  await feedback.getByRole('radio', { name: '核心机制', exact: true }).click()
   await feedback.getByRole('searchbox', { name: '搜索影响机制' }).fill('90%成功率')
   await expect(feedback.getByRole('list', { name: '匹配机制' }).getByText('框架效应', { exact: true })).toBeVisible()
   await feedback.getByRole('button', { name: '清除搜索' }).click()
@@ -100,7 +109,7 @@ test('behavior mechanism library supports discovery, distinctions and a versione
   await expect(feedback.getByText('已保存草稿')).toBeVisible()
   await feedback.getByRole('radio', { name: '历史', exact: true }).click()
   await expect(feedback.getByText('训练机制 · 强化与惩罚')).toBeVisible()
-  await expect(feedback.getByText(/知识包 v3\.0\.0/)).toBeVisible()
+  await expect(feedback.getByText(/知识包 v4\.0\.0/)).toBeVisible()
 })
 
 test('first-run workflow prompt waits for the deep-linked feedback center to close', async ({ context, page }) => {

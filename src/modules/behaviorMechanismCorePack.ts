@@ -46,10 +46,10 @@ export const CORE_BEHAVIOR_MECHANISM_PACKAGE: BehaviorMechanismLibraryPackage = 
   id: 'core.behavior-mechanisms.zh-cn',
   namespace: 'core',
   name: '认知与行为影响机制核心库',
-  description: '以 COM-B、TDF 与 BCTTv1 为可审计骨架，覆盖学习、决策、社会影响、发展与人机系统的透明机制库。',
+  description: '以 COM-B、TDF 与 BCTTv1 为可审计骨架，并对齐 HBCP 的 952 条理论、作用机制与行为改变技术。',
   locale: 'zh-CN',
-  version: '3.0.0',
-  updatedAt: '2026-08-12',
+  version: '4.0.0',
+  updatedAt: '2026-08-13',
   disciplines: Object.freeze([
     { id: 'social-psychology', label: '社会心理学', group: 'psychology', description: '研究他人、群体和社会情境如何影响个体。' },
     { id: 'cognitive-psychology', label: '认知心理学', group: 'psychology', description: '研究注意、记忆、判断、解释和决策。' },
