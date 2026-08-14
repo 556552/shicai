@@ -1,6 +1,7 @@
 import { backendClientId, openServerEventStream } from './backend'
 import { subscribeBackendInvalidations } from './backendInvalidations'
 import { INVALIDATION_RESPONSE_BACKEND_COMMAND_NAMES } from './contracts/generatedCommands'
+import type { ActionCounterState } from './modules/actionCounterTypes'
 
 export type ServerResourceChange = {
   name: string
@@ -12,6 +13,7 @@ export type ServerResourceChange = {
 }
 
 export type ServerResourcePatch = {
+  actionCounter?: ActionCounterState
   quoteClick?: {
     clickCount: number
     id: number
@@ -90,7 +92,35 @@ function normalizeResources(resources: unknown): ServerResourceChange[] {
       : []
     const quoteClickId = Math.floor(Number(source.patch?.quoteClick?.id))
     const quoteClickCount = Math.floor(Number(source.patch?.quoteClick?.clickCount))
-    const patch = name === 'quote-usage'
+    const actionCounterSource = source.patch?.actionCounter
+    const actionCounter = actionCounterSource
+      && /^[a-z][a-z0-9_-]{0,39}$/.test(`${actionCounterSource.scopeType ?? ''}`)
+      && Boolean(`${actionCounterSource.scopeKey ?? ''}`)
+      && Array.isArray(actionCounterSource.actionWords)
+      && actionCounterSource.actionWords.length > 0
+      && Number.isSafeInteger(Math.floor(Number(actionCounterSource.clickCount)))
+      && Math.floor(Number(actionCounterSource.clickCount)) >= 0
+      && Number.isSafeInteger(Math.floor(Number(actionCounterSource.configRevision)))
+      && Math.floor(Number(actionCounterSource.configRevision)) >= 0
+      && Number.isSafeInteger(Math.floor(Number(actionCounterSource.counterEpoch)))
+      && Math.floor(Number(actionCounterSource.counterEpoch)) >= 1
+      ? {
+          scopeType: `${actionCounterSource.scopeType}`,
+          scopeKey: `${actionCounterSource.scopeKey}`,
+          note: `${actionCounterSource.note ?? ''}`.slice(0, 2_000),
+          actionWords: actionCounterSource.actionWords.map((word) => `${word}`.trim()).filter(Boolean).slice(0, 20),
+          effectPreset: 'float' as const,
+          animationEnabled: actionCounterSource.animationEnabled !== false,
+          hapticEnabled: Boolean(actionCounterSource.hapticEnabled),
+          clickCount: Math.floor(Number(actionCounterSource.clickCount)),
+          lastClickedAtMs: actionCounterSource.lastClickedAtMs === null ? null : Math.max(0, Number(actionCounterSource.lastClickedAtMs) || 0),
+          configRevision: Math.floor(Number(actionCounterSource.configRevision)),
+          counterEpoch: Math.floor(Number(actionCounterSource.counterEpoch)),
+          createdAtMs: actionCounterSource.createdAtMs === null ? null : Math.max(0, Number(actionCounterSource.createdAtMs) || 0),
+          updatedAtMs: actionCounterSource.updatedAtMs === null ? null : Math.max(0, Number(actionCounterSource.updatedAtMs) || 0),
+        }
+      : null
+    const quotePatch = name === 'quote-usage'
       && Number.isSafeInteger(quoteClickId) && quoteClickId > 0
       && Number.isSafeInteger(quoteClickCount) && quoteClickCount >= 0
       ? {
@@ -103,6 +133,9 @@ function normalizeResources(resources: unknown): ServerResourceChange[] {
           },
         }
       : null
+    const patch = name === 'action-counter' && actionCounter
+      ? { actionCounter }
+      : quotePatch
     return [{
       name,
       version,

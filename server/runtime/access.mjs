@@ -46,6 +46,7 @@ let accessConfigWriteQueue = Promise.resolve()
 export const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access'])
 const READ_COMMANDS = new Set([
   'access_status',
+  'load_action_counter',
   'load_open_capabilities',
   'load_object_versions',
   'load_webhook_deliveries',

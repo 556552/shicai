@@ -71,6 +71,7 @@ describe('schema migration order', () => {
       { version: 63, name: 'random_stats_group_rounds', fingerprint: 'schema-v63-20260813-r1' },
       { version: 64, name: 'material_page_full_text_search', fingerprint: 'schema-v64-20260813-r1' },
       { version: 65, name: 'named_timer_sessions', fingerprint: 'schema-v65-20260814-r1' },
+      { version: 66, name: 'scoped_action_counters', fingerprint: 'schema-v66-20260814-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -138,6 +139,7 @@ describe('schema migration order', () => {
       '27cb7fa6b0966505272f15307726b33f4afb9f4efb6be1b1895f59dbefb04d38',
       '04f874399dae248b273549b78858c9bf0f55e468d847f8c418acaab571417bac',
       '4ad3e8b6fd974ea420f2c836db5d7a8866c37bf07f072fd9101d24852714e2f9',
+      '70a5554d0ed8d36db9345e8b09d4f1f53a82b364430b7127cdf337a78a5f1d4a',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)
@@ -233,6 +235,17 @@ describe('schema migration order', () => {
     expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS material_relations'))).toBe(true)
     expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS graph_projection_outbox'))).toBe(true)
     expect(queries.some((sql) => sql.includes("'rebuild', 'material-graph'"))).toBe(true)
+  })
+
+  it('creates independently scoped action counters', async () => {
+    const migration = SCHEMA_MIGRATIONS.find((item) => item.name === 'scoped_action_counters')
+    const queries = []
+    await migration.up({ query: async (sql) => queries.push(sql) })
+
+    expect(queries.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS action_counters'))).toBe(true)
+    expect(queries.some((sql) => sql.includes('UNIQUE KEY uniq_action_counter_scope'))).toBe(true)
+    expect(queries.some((sql) => sql.includes('config_revision'))).toBe(true)
+    expect(queries.some((sql) => sql.includes('counter_epoch'))).toBe(true)
   })
 
   it('adds material categories without moving existing libraries', async () => {

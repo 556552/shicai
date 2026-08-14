@@ -48,6 +48,7 @@ const sources = {
   typography: file('src/styles/apple-typography.css'),
   motion: file('src/styles/apple-motion.css'),
   accessibility: file('src/styles/apple-accessibility.css'),
+  actionCounter: file('src/styles/apple-action-counter.css'),
   bazi: file('src/styles/apple-bazi.css'),
   documentImportStyles: file('src/styles/apple-document-import.css'),
   identity: file('src/styles/apple-identity.css'),
@@ -66,6 +67,7 @@ const css = [
   sources.typography,
   sources.motion,
   sources.accessibility,
+  sources.actionCounter,
 ].join('\n')
 
 const failures = []
@@ -316,7 +318,7 @@ check(
     'undersizedTargets',
   ]),
 )
-const flatSurfaceSources = ['shell', 'controls', 'primitives', 'panels', 'results', 'dialogs', 'mobile', 'motion', 'accessibility']
+const flatSurfaceSources = ['shell', 'controls', 'primitives', 'panels', 'results', 'dialogs', 'mobile', 'motion', 'accessibility', 'actionCounter']
 check(
   '常规界面无亮面渐变',
   flatSurfaceSources.every((sourceName) => !/(?:linear|radial|conic)-gradient\(/.test(sources[sourceName])),

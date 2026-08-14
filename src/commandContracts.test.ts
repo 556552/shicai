@@ -245,6 +245,14 @@ describe('command contracts', () => {
 
   it('validates shared quote, history, memory, and background schemas', () => {
     expect(commandHasSharedSchema('update_quote')).toBe(true)
+    expect(validateCommandPayload('increment_action_counter', {
+      scopeType: 'global', scopeKey: 'topbar', delta: 12,
+      expectedCounterEpoch: 1, requestId: 'action-counter:test',
+    })).toMatchObject({ scopeType: 'global', scopeKey: 'topbar', delta: 12 })
+    expect(() => validateCommandPayload('save_action_counter_config', {
+      scopeType: 'global', scopeKey: 'topbar', actionWords: [],
+      expectedConfigRevision: 0, requestId: 'action-config:test',
+    })).toThrow(/动作词/)
     expect(commandHasSharedSchema('save_generation_history')).toBe(true)
     expect(commandHasSharedSchema('rate_memory_review')).toBe(true)
     expect(validateCommandPayload('update_quote', {

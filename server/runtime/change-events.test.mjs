@@ -119,6 +119,17 @@ test('quote clicks publish an entity patch without reloading quote collections',
   })
 })
 
+test('action counter mutations publish their independent state patch', () => {
+  const state = {
+    scopeType: 'global', scopeKey: 'topbar', note: '整理素材', actionWords: ['点击', '踩'],
+    effectPreset: 'float', animationEnabled: true, hapticEnabled: false, clickCount: 12,
+    lastClickedAtMs: 100, configRevision: 1, counterEpoch: 1, createdAtMs: 1, updatedAtMs: 100,
+  }
+  const changes = changeResourcesForCommand('increment_action_counter', {}, state)
+  assert.deepEqual(changes.map((change) => change.name).sort(), ['action-counter', 'analytics'])
+  assert.deepEqual(changes.find((change) => change.name === 'action-counter')?.patch, { actionCounter: state })
+})
+
 test('change event broker sends snapshot, versions and replayable invalidations', () => {
   const broker = createChangeEventBroker({ heartbeatMs: 60_000, replayLimit: 4 })
   const firstResponse = new MockResponse()

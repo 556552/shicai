@@ -1,0 +1,344 @@
+import { Check, MousePointerClick, RotateCcw, Settings2, X } from 'lucide-react'
+import { type MouseEvent as ReactMouseEvent, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  DialogPortal,
+  NativeButton,
+  NativeCheckbox,
+  NativePopover,
+  NativeSheet,
+  NativeTextArea,
+} from '../ui/native'
+import { subscribeServerChanges } from '../serverEvents'
+import { BackendResponseError } from '../backend'
+import { useActionCounterBackend } from './backendHooks'
+import { DEFAULT_ACTION_WORDS, normalizeActionWords, useActionClickEffect } from './ActionClickEffect'
+import type { ActionCounterState } from './actionCounterTypes'
+import { mergeActionCounterState } from './actionCounterUtils'
+import { performSensoryFeedback } from './sensoryFeedback'
+
+const MOBILE_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
+const countFormatter = new Intl.NumberFormat('zh-CN')
+
+type PendingBatch = {
+  counterEpoch: number
+  delta: number
+  requestId: string
+}
+
+type ActionCounterWidgetProps = {
+  enabled: boolean
+  scopeKey: string
+  scopeType: string
+}
+
+function requestId(prefix: string) {
+  return `${prefix}:${crypto.randomUUID()}`
+}
+
+function useMobileLayout() {
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches)
+  useEffect(() => {
+    const query = window.matchMedia(MOBILE_QUERY)
+    const update = () => setMobile(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return mobile
+}
+
+export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCounterWidgetProps) {
+  const backend = useActionCounterBackend()
+  const mobile = useMobileLayout()
+  const rootRef = useRef<HTMLSpanElement | null>(null)
+  const stateRef = useRef<ActionCounterState | null>(null)
+  const displayCountRef = useRef(0)
+  const optimisticDeltaRef = useRef(0)
+  const pendingDeltaRef = useRef(0)
+  const retryBatchRef = useRef<PendingBatch | null>(null)
+  const retryAtMsRef = useRef(0)
+  const inFlightRef = useRef(false)
+  const deferredRemoteRef = useRef<ActionCounterState | null>(null)
+  const flushTimerRef = useRef<number | null>(null)
+  const announceTimerRef = useRef<number | null>(null)
+  const mountedRef = useRef(true)
+  const [state, setState] = useState<ActionCounterState | null>(null)
+  const [displayCount, setDisplayCount] = useState(0)
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [error, setError] = useState('')
+  const [announcement, setAnnouncement] = useState('')
+  const [noteDraft, setNoteDraft] = useState('')
+  const [wordsDraft, setWordsDraft] = useState(DEFAULT_ACTION_WORDS.join('\n'))
+  const [animationDraft, setAnimationDraft] = useState(true)
+  const [hapticDraft, setHapticDraft] = useState(false)
+  const [, setFlushVersion] = useState(0)
+  const { actionEffectLayer, triggerActionEffect } = useActionClickEffect(
+    state?.actionWords ?? DEFAULT_ACTION_WORDS,
+    state?.animationEnabled ?? true,
+  )
+
+  const applyState = useCallback((incoming: ActionCounterState, preserveDisplay = false) => {
+    if (!mountedRef.current) return
+    const merged = mergeActionCounterState(stateRef.current, incoming)
+    stateRef.current = merged
+    setState(merged)
+    if (!preserveDisplay) {
+      displayCountRef.current = merged.clickCount + optimisticDeltaRef.current
+      setDisplayCount(displayCountRef.current)
+      setError('')
+    }
+  }, [])
+
+  const load = useCallback(async () => {
+    if (!enabled) return
+    try {
+      applyState(await backend.load(scopeType, scopeKey))
+    } catch (reason) {
+      if (mountedRef.current) setError(reason instanceof Error ? reason.message : '动作计数器读取失败')
+    }
+  }, [applyState, backend, enabled, scopeKey, scopeType])
+
+  useEffect(() => {
+    mountedRef.current = true
+    void Promise.resolve().then(load)
+    return () => {
+      mountedRef.current = false
+      if (flushTimerRef.current) window.clearTimeout(flushTimerRef.current)
+      if (announceTimerRef.current) window.clearTimeout(announceTimerRef.current)
+    }
+  }, [load])
+
+  useEffect(() => subscribeServerChanges(['action-counter'], (event) => {
+    const incoming = event.resources
+      .find((resource) => resource.name === 'action-counter')?.patch?.actionCounter
+    if (!incoming || incoming.scopeType !== scopeType || incoming.scopeKey !== scopeKey) {
+      void load()
+      return
+    }
+    if (inFlightRef.current) {
+      deferredRemoteRef.current = mergeActionCounterState(deferredRemoteRef.current, incoming)
+      return
+    }
+    applyState(incoming)
+  }), [applyState, load, scopeKey, scopeType])
+
+  useEffect(() => {
+    if (!open || mobile) return
+    const handlePointer = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const handleKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', handlePointer)
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointer)
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [mobile, open])
+
+  const flush = useCallback(async () => {
+    const current = stateRef.current
+    if (!enabled || !current || inFlightRef.current) return
+    let batch = retryBatchRef.current
+    if (!batch) {
+      const delta = Math.min(1_000, pendingDeltaRef.current)
+      if (!delta) return
+      pendingDeltaRef.current -= delta
+      batch = { counterEpoch: current.counterEpoch, delta, requestId: requestId('action-counter-increment') }
+      retryBatchRef.current = batch
+    }
+    inFlightRef.current = true
+    setSyncing(true)
+    try {
+      const result = await backend.increment(stateRef.current ?? current, batch.delta, batch.requestId, batch.counterEpoch)
+      retryBatchRef.current = null
+      retryAtMsRef.current = 0
+      optimisticDeltaRef.current = Math.max(0, optimisticDeltaRef.current - batch.delta)
+      const reconciled = deferredRemoteRef.current
+        ? mergeActionCounterState(result, deferredRemoteRef.current)
+        : result
+      deferredRemoteRef.current = null
+      applyState(reconciled)
+    } catch (reason) {
+      retryAtMsRef.current = Date.now() + 2_000
+      if (mountedRef.current) setError(reason instanceof Error ? reason.message : '点击计数同步失败，正在重试')
+      if (reason instanceof BackendResponseError && reason.code === 'REVISION_CONFLICT') {
+        try {
+          const refreshed = await backend.load(scopeType, scopeKey)
+          applyState(refreshed, true)
+          if (retryBatchRef.current) retryBatchRef.current.counterEpoch = refreshed.counterEpoch
+        } catch { /* 保留本地待提交增量，联网后继续重试。 */ }
+      }
+    } finally {
+      inFlightRef.current = false
+      if (mountedRef.current) setSyncing(false)
+      if (mountedRef.current && (retryBatchRef.current || pendingDeltaRef.current)) {
+        setFlushVersion((version) => version + 1)
+      }
+    }
+  }, [applyState, backend, enabled, scopeKey, scopeType])
+
+  useEffect(() => {
+    if (!enabled || inFlightRef.current || (!retryBatchRef.current && !pendingDeltaRef.current)) return
+    if (flushTimerRef.current) window.clearTimeout(flushTimerRef.current)
+    const delay = retryBatchRef.current ? Math.max(0, retryAtMsRef.current - Date.now()) : 180
+    flushTimerRef.current = window.setTimeout(() => { void flush() }, delay)
+    return () => {
+      if (flushTimerRef.current) window.clearTimeout(flushTimerRef.current)
+      flushTimerRef.current = null
+    }
+  })
+
+  function openSettings() {
+    const current = stateRef.current
+    if (current) {
+      setNoteDraft(current.note)
+      setWordsDraft(current.actionWords.join('\n'))
+      setAnimationDraft(current.animationEnabled)
+      setHapticDraft(current.hapticEnabled)
+    }
+    setOpen((value) => !value)
+  }
+
+  async function saveSettings() {
+    const current = stateRef.current
+    const actionWords = normalizeActionWords(wordsDraft)
+    if (!current || !actionWords.length) {
+      setError('请至少保留一个动作词')
+      return
+    }
+    if (actionWords.some((word) => word.length > 20)) {
+      setError('单个动作词不能超过 20 个字')
+      return
+    }
+    setBusy(true)
+    try {
+      applyState(await backend.saveConfig(current, {
+        actionWords,
+        animationEnabled: animationDraft,
+        hapticEnabled: hapticDraft,
+        note: noteDraft.trim(),
+        requestId: requestId('action-counter-config'),
+      }))
+      setOpen(false)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '动作计数器设置保存失败')
+      void load()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function resetCounter() {
+    const current = stateRef.current
+    if (!current || optimisticDeltaRef.current || inFlightRef.current) return
+    if (!window.confirm('确定将这个动作计数器清零并开始新一轮吗？')) return
+    setBusy(true)
+    try {
+      applyState(await backend.reset(current, requestId('action-counter-reset')))
+      setOpen(false)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '动作计数器重置失败')
+      void load()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function announceCount(count: number) {
+    if (announceTimerRef.current) window.clearTimeout(announceTimerRef.current)
+    announceTimerRef.current = window.setTimeout(() => setAnnouncement(`当前点击计数 ${count} 次`), 450)
+  }
+
+  function incrementCounter(event: ReactMouseEvent<HTMLButtonElement>) {
+    if (!stateRef.current) return
+    triggerActionEffect(event)
+    if (stateRef.current.hapticEnabled) performSensoryFeedback('selection')
+    optimisticDeltaRef.current += 1
+    pendingDeltaRef.current += 1
+    const nextCount = displayCountRef.current + 1
+    displayCountRef.current = nextCount
+    setDisplayCount(nextCount)
+    announceCount(nextCount)
+    setFlushVersion((version) => version + 1)
+  }
+
+  const trigger = (
+    <NativeButton
+      className="action-counter-trigger"
+      disabled={!enabled || !state}
+      aria-label={`${mobile ? '打开动作计数器' : '增加点击计数'}，当前 ${displayCount} 次${syncing ? '，正在同步' : ''}`}
+      title={state?.note || '点击计数'}
+      onClick={(event) => {
+        if (mobile) openSettings()
+        else incrementCounter(event)
+      }}
+    >
+      <MousePointerClick size={17} aria-hidden="true" />
+      <span className="action-counter-trigger-copy">
+        <small>{state?.note || '点击计数'}</small>
+        <strong>{state ? `${countFormatter.format(displayCount)} 次` : '读取中'}</strong>
+      </span>
+    </NativeButton>
+  )
+
+  const settingsTrigger = (
+    <NativeButton
+      className="native-icon-action action-counter-settings-trigger"
+      title="动作计数器设置"
+      aria-label="动作计数器设置"
+      aria-expanded={open}
+      onClick={openSettings}
+    >
+      <Settings2 size={16} />
+    </NativeButton>
+  )
+
+  const content = (
+    <div className="action-counter-panel">
+      <header className="action-counter-panel-head">
+        <div><strong>动作计数器</strong><small>备注、计数和语录统计彼此独立</small></div>
+        {!mobile ? <NativeButton className="native-icon-action" title="关闭设置" onClick={() => setOpen(false)}><X size={17} /></NativeButton> : null}
+      </header>
+      {mobile ? (
+        <NativeButton className="action-counter-sheet-click" disabled={!enabled || !state} onClick={incrementCounter}>
+          <MousePointerClick size={20} />
+          <span><small>{state?.note || '点击计数'}</small><strong>{countFormatter.format(displayCount)} 次</strong></span>
+        </NativeButton>
+      ) : null}
+      <label className="action-counter-field">
+        <span>备注</span>
+        <NativeTextArea maxLength={2000} rows={3} value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} placeholder="例如：今天整理完重点素材" />
+      </label>
+      <label className="action-counter-field">
+        <span>随机动作词</span>
+        <NativeTextArea maxLength={420} rows={4} value={wordsDraft} onChange={(event) => setWordsDraft(event.target.value)} placeholder="每行一个，例如：点击、踩、踩踏" />
+        <small>最多 20 个，每个不超过 20 个字；动画会尽量避免连续重复。</small>
+      </label>
+      <div className="action-counter-options">
+        <NativeCheckbox checked={animationDraft} label="显示点击飘字动画" onChange={(event) => setAnimationDraft(event.target.checked)} />
+        <NativeCheckbox checked={hapticDraft} label="允许触感反馈" onChange={(event) => setHapticDraft(event.target.checked)} />
+      </div>
+      {error ? <p className="action-counter-error" role="alert">{error}</p> : null}
+      <footer className="action-counter-panel-actions">
+        <NativeButton variant="danger" disabled={busy || syncing || !state?.clickCount || displayCount !== state.clickCount} onClick={() => void resetCounter()}><RotateCcw size={15} />清零</NativeButton>
+        <NativeButton variant="primary" busy={busy} disabled={!state} onClick={() => void saveSettings()}><Check size={15} />保存</NativeButton>
+      </footer>
+    </div>
+  )
+
+  return (
+    <span className="action-counter-widget" ref={rootRef}>
+      {trigger}
+      {!mobile ? (
+        <NativePopover open={open} placement="bottom-end" aria-label="动作计数器设置" anchor={settingsTrigger}>{content}</NativePopover>
+      ) : null}
+      {actionEffectLayer}
+      {mobile && open ? (
+        <DialogPortal><NativeSheet className="action-counter-sheet" label="动作计数器设置" title="动作计数器" onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal>
+      ) : null}
+      <span className="visually-hidden" aria-live="polite">{announcement}</span>
+    </span>
+  )
+}

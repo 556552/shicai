@@ -5,6 +5,7 @@
 // 未注册的命令保持原样透传，后续命令按需在注册表登记即可。
 import type { AppData, AppDataResourceResponse, MaterialDetail } from './modules/appSupport'
 import type { TimerRecordPage, TimerState } from './modules/timerTypes'
+import type { ActionCounterState } from './modules/actionCounterTypes'
 
 export type ResponseFieldCheck = (value: unknown) => boolean
 
@@ -68,6 +69,25 @@ const isTimerSession: ResponseFieldCheck = (value) => {
     && nullableValue(isFiniteNumberValue)(session.pausedSinceMs)
     && isFiniteNumberValue(session.startedAtMs)
     && nullableValue(isFiniteNumberValue)(session.endedAtMs)
+}
+
+const ACTION_COUNTER_STATE_CONTRACT: ResponseContract = {
+  label: 'ActionCounterState',
+  fields: {
+    actionWords: arrayOfValue(isStringValue),
+    animationEnabled: (value) => typeof value === 'boolean',
+    clickCount: (value) => isFiniteNumberValue(value) && Number(value) >= 0,
+    configRevision: (value) => isFiniteNumberValue(value) && Number(value) >= 0,
+    counterEpoch: (value) => isFiniteNumberValue(value) && Number(value) >= 1,
+    createdAtMs: nullableValue(isFiniteNumberValue),
+    effectPreset: (value) => value === 'float',
+    hapticEnabled: (value) => typeof value === 'boolean',
+    lastClickedAtMs: nullableValue(isFiniteNumberValue),
+    note: isStringValue,
+    scopeKey: isStringValue,
+    scopeType: isStringValue,
+    updatedAtMs: nullableValue(isFiniteNumberValue),
+  } satisfies Record<keyof ActionCounterState, ResponseFieldCheck>,
 }
 
 const isSourceArtifactPart: ResponseFieldCheck = (value) => {
@@ -171,11 +191,15 @@ const TIMER_RECORD_PAGE_CONTRACT: ResponseContract = {
 
 // 中文注释：响应校验注册表。渐进接入：先覆盖返回 AppData 的核心命令，避免一次性给全部命令建模。
 const RESPONSE_CONTRACTS: Partial<Record<string, ResponseContract>> = {
+  increment_action_counter: ACTION_COUNTER_STATE_CONTRACT,
   load_app_data: APP_DATA_CONTRACT,
+  load_action_counter: ACTION_COUNTER_STATE_CONTRACT,
   load_app_resources: APP_DATA_RESOURCES_CONTRACT,
   get_material_detail: MATERIAL_DETAIL_CONTRACT,
   list_timer_records: TIMER_RECORD_PAGE_CONTRACT,
   load_timer_state: TIMER_STATE_CONTRACT,
+  reset_action_counter: ACTION_COUNTER_STATE_CONTRACT,
+  save_action_counter_config: ACTION_COUNTER_STATE_CONTRACT,
   initialize_database: APP_DATA_CONTRACT,
   save_app_settings: APP_DATA_CONTRACT,
 }

@@ -25,6 +25,7 @@ import {
 import { AppToolbar, NativeButton, NativePopover } from '../ui/native'
 import type { QuoteSpotlightProps } from './QuoteSpotlight'
 import { SystemStatusNotice } from './systemStatusNotice'
+import { ActionCounterWidget } from './ActionCounterWidget'
 import { TimerWidget } from './TimerWidget'
 import type { ResolvedThemeMode } from './userExperience'
 import { WorkspaceIcon } from './workspaceIdentity'
@@ -122,14 +123,17 @@ export function WorkspaceTopbar({
         </span>
         <SystemStatusNotice {...statusNotice} />
       </div>
-      <TimerWidget
-        contextLabel={selectedGroupName ?? workspaceRegistration(module).label}
-        contextModule={module}
-        enabled={statusOk}
-      />
       {quoteSpotlight.visibility !== 'hidden' ? (
         <QuoteSpotlight {...quoteSpotlight} />
       ) : null}
+      <div className="topbar-activity-rail" aria-label="顶栏活动">
+        <TimerWidget
+          contextLabel={selectedGroupName ?? workspaceRegistration(module).label}
+          contextModule={module}
+          enabled={statusOk}
+        />
+        <ActionCounterWidget enabled={statusOk} scopeKey="topbar" scopeType="global" />
+      </div>
       <div className="topbar-actions" role="toolbar" aria-label="全局操作">
         <NativeButton
           className={globalSearchOpen ? 'native-icon-action active' : 'native-icon-action'}

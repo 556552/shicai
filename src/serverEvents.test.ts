@@ -67,6 +67,23 @@ describe('HTTP mutation invalidations', () => {
     expect(patches).toEqual([{ quoteClick: { id: 7, clickCount: 4, lastClickedAt: '2026-08-09 12:00:00' } }])
   })
 
+  it('keeps action counter patches separate from quote usage', () => {
+    const patches: unknown[] = []
+    const state = {
+      scopeType: 'global', scopeKey: 'topbar', note: '整理素材', actionWords: ['点击', '踩'],
+      effectPreset: 'float', animationEnabled: true, hapticEnabled: false, clickCount: 12,
+      lastClickedAtMs: 100, configRevision: 1, counterEpoch: 1, createdAtMs: 1, updatedAtMs: 100,
+    }
+    const unsubscribe = subscribeServerChanges(['action-counter'], (event) => patches.push(event.resources[0]?.patch))
+    publishBackendInvalidation({
+      command: 'increment_action_counter',
+      eventId: 9003,
+      resources: [{ name: 'action-counter', patch: { actionCounter: state }, version: 1 }],
+    })
+    unsubscribe()
+    expect(patches).toEqual([{ actionCounter: state }])
+  })
+
   it('dispatches an invalidation response once when its own SSE arrives before HTTP', () => {
     const events: number[] = []
     const payload = {

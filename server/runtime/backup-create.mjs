@@ -21,6 +21,7 @@ import {
   loadBackupLearningFeedbackRows,
 } from './backup-create-learning-feedback.mjs'
 import { loadBackupTimers } from './backup-timers.mjs'
+import { loadBackupActionCounters } from './backup-action-counters.mjs'
 
 export async function createBackupData(conn, options = {}) {
   await conn.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
@@ -58,6 +59,7 @@ async function collectBackupData(conn, options = {}) {
   const learningFeedbackRows = await loadBackupLearningFeedbackRows(conn)
   const settingsRows = await loadBackupSettingsRows(conn)
   const timerRows = await loadBackupTimers(conn)
+  const actionCounters = await loadBackupActionCounters(conn)
   const preparedMaterials = await prepareBackupMaterials(conn, materialRows, { assetMode, settings, zipFiles })
 
   // 中文注释：所有数据库行已装入内存后立即释放一致性快照，媒体文件 I/O 不再长期占用事务和 undo 历史。
@@ -102,6 +104,7 @@ async function collectBackupData(conn, options = {}) {
     feedbackEvents: learningFeedback.feedbackEvents,
     materialRelationTypes: materials.materialRelationTypes,
     materialRelations: materials.materialRelations,
+    actionCounters,
     ...timerRows,
   }
 }

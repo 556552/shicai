@@ -116,4 +116,18 @@ describe('core command response contracts', () => {
     expect(() => validateCommandResponse('list_timer_records', { ...page, items: [{}] }))
       .toThrowError(/list_timer_records.*items/)
   })
+
+  it('validates independent action counter responses', () => {
+    const state = {
+      scopeType: 'global', scopeKey: 'topbar', note: '', actionWords: ['点击', '踩'],
+      effectPreset: 'float', animationEnabled: true, hapticEnabled: false, clickCount: 4,
+      lastClickedAtMs: null, configRevision: 1, counterEpoch: 1, createdAtMs: 1, updatedAtMs: 2,
+    }
+    expect(validateCommandResponse('load_action_counter', state)).toBe(state)
+    expect(validateCommandResponse('increment_action_counter', state)).toBe(state)
+    expect(() => validateCommandResponse('load_action_counter', { ...state, actionWords: '点击' }))
+      .toThrowError(/load_action_counter.*actionWords/)
+    expect(() => validateCommandResponse('reset_action_counter', { ...state, counterEpoch: 0 }))
+      .toThrowError(/reset_action_counter.*counterEpoch/)
+  })
 })

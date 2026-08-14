@@ -1,4 +1,5 @@
 import { plainObject } from './commandSchemaUtils.mjs'
+import { ACTION_COUNTER_COMMAND_PAYLOAD_SCHEMAS } from './actionCounterCommandSchemas.mjs'
 import { AUTOMATION_COMMAND_PAYLOAD_SCHEMAS } from './automationCommandSchemas.mjs'
 import { APP_RESOURCE_COMMAND_PAYLOAD_SCHEMAS } from './appResourceCommandSchemas.mjs'
 import { BACKGROUND_COMMAND_PAYLOAD_SCHEMAS } from './backgroundCommandSchemas.mjs'
@@ -30,6 +31,7 @@ import { WEBHOOK_COMMAND_PAYLOAD_SCHEMAS } from './webhookCommandSchemas.mjs'
 import { WORKFLOW_COMMAND_PAYLOAD_SCHEMAS } from './workflowCommandSchemas.mjs'
 
 const COMMAND_PAYLOAD_SCHEMAS = {
+  ...ACTION_COUNTER_COMMAND_PAYLOAD_SCHEMAS,
   ...AUTOMATION_COMMAND_PAYLOAD_SCHEMAS,
   ...APP_RESOURCE_COMMAND_PAYLOAD_SCHEMAS,
   ...BACKGROUND_COMMAND_PAYLOAD_SCHEMAS,

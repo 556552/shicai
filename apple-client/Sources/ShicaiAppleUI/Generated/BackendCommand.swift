@@ -80,6 +80,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case graph_projection_status
     case import_feedback_archive
     case import_text_file
+    case increment_action_counter
     case initialize_database
     case install_workflow
     case issue_api_token
@@ -92,6 +93,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case list_smart_views
     case list_timer_records
     case load_access_audit
+    case load_action_counter
     case load_analytics_report
     case load_app_data
     case load_app_resources
@@ -153,6 +155,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case rename_material_category
     case rename_quote_group
     case rename_tag
+    case reset_action_counter
     case resolve_memory_card_snapshot
     case restart_local_service
     case restore_backup
@@ -170,6 +173,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case run_media_consistency_check
     case run_release_preflight
     case save_access_mode
+    case save_action_counter_config
     case save_app_settings
     case save_auto_tag_rule
     case save_automation_state
@@ -248,6 +252,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .list_smart_views,
         .list_timer_records,
         .load_access_audit,
+        .load_action_counter,
         .load_analytics_report,
         .load_app_data,
         .load_app_resources,

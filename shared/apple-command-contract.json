@@ -475,6 +475,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "increment_action_counter",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
       "name": "initialize_database",
       "public": false,
       "retryable": false,
@@ -542,6 +548,12 @@
     },
     {
       "name": "load_access_audit",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
+      "name": "load_action_counter",
       "public": false,
       "retryable": true,
       "invalidationResponse": false
@@ -913,6 +925,12 @@
       "invalidationResponse": true
     },
     {
+      "name": "reset_action_counter",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
       "name": "resolve_memory_card_snapshot",
       "public": false,
       "retryable": false,
@@ -1010,6 +1028,12 @@
     },
     {
       "name": "save_access_mode",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "save_action_counter_config",
       "public": false,
       "retryable": false,
       "invalidationResponse": false

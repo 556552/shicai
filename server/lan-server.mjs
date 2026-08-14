@@ -26,6 +26,7 @@ import { createLearningCommands } from './domain/learning.mjs'
 import { createFeedbackCommands } from './domain/feedback.mjs'
 import { createRelationsCommands } from './domain/relations.mjs'
 import { createWorkflowsCommands } from './domain/workflows.mjs'
+import { createActionCounterCommands } from './domain/action-counters.mjs'
 import { createTimerCommands } from './domain/timers.mjs'
 import { GRAPH_PROJECTION_POLL_MS, neo4jGraphEnabled } from './graph/config.mjs'
 import { enqueueGraphRebuildIfNeeded, runGraphProjectionOnce } from './graph/graph-projector.mjs'
@@ -216,6 +217,7 @@ sharedChangeEvents?.start()
 
 // Browser 后端按业务域组合命令，路由层仍只依赖扁平 commands 表。
 const commands = mergeCommandDomains({
+  actionCounters: createActionCounterCommands(commandContext),
   access: createAccessCommands(commandContext),
   imports: createImportsCommands(commandContext),
   materials: createMaterialsCommands(commandContext),

@@ -113,6 +113,7 @@ import type {
 import type { FeedbackEvent, FeedbackSettings, FeedbackState } from './feedbackSystem'
 import type { WorkflowInstallPayload, WorkflowInstallResult, WorkflowLauncherMode, WorkflowLauncherState } from './workflowTypes'
 import type { TimerRecordPage, TimerState } from './timerTypes'
+import type { ActionCounterState } from './actionCounterTypes'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
 
@@ -1021,5 +1022,40 @@ export function useTimerBackend() {
       callBackend<TimerState>('delete_timer_record', { id, expectedRevision, requestId }),
     savePreferences: (notificationsEnabled: boolean, requestId: string) =>
       callBackend<TimerState>('save_timer_preferences', { notificationsEnabled, requestId }),
+  }), [])
+}
+
+export function useActionCounterBackend() {
+  return useMemo(() => ({
+    load: (scopeType: string, scopeKey: string, options?: BackendRequestOptions) =>
+      callBackend<ActionCounterState>('load_action_counter', { scopeType, scopeKey }, options),
+    saveConfig: (state: ActionCounterState, payload: {
+      actionWords: string[]
+      animationEnabled: boolean
+      hapticEnabled: boolean
+      note: string
+      requestId: string
+    }) => callBackend<ActionCounterState>('save_action_counter_config', {
+      scopeType: state.scopeType,
+      scopeKey: state.scopeKey,
+      effectPreset: state.effectPreset,
+      expectedConfigRevision: state.configRevision,
+      ...payload,
+    }),
+    increment: (state: ActionCounterState, delta: number, requestId: string, expectedCounterEpoch = state.counterEpoch) =>
+      callBackend<ActionCounterState>('increment_action_counter', {
+        scopeType: state.scopeType,
+        scopeKey: state.scopeKey,
+        delta,
+        expectedCounterEpoch,
+        requestId,
+      }),
+    reset: (state: ActionCounterState, requestId: string) =>
+      callBackend<ActionCounterState>('reset_action_counter', {
+        scopeType: state.scopeType,
+        scopeKey: state.scopeKey,
+        expectedCounterEpoch: state.counterEpoch,
+        requestId,
+      }),
   }), [])
 }

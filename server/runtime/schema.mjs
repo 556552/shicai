@@ -92,6 +92,30 @@ async function createTimerSchema(conn) {
   )
 }
 
+async function createActionCounterSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS action_counters (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      scope_type VARCHAR(40) NOT NULL,
+      scope_key VARCHAR(120) NOT NULL,
+      note LONGTEXT NOT NULL,
+      action_words_json LONGTEXT NOT NULL,
+      effect_preset VARCHAR(20) NOT NULL DEFAULT 'float',
+      animation_enabled TINYINT(1) NOT NULL DEFAULT 1,
+      haptic_enabled TINYINT(1) NOT NULL DEFAULT 0,
+      click_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      last_clicked_at_ms BIGINT UNSIGNED NULL,
+      config_revision INT UNSIGNED NOT NULL DEFAULT 0,
+      counter_epoch INT UNSIGNED NOT NULL DEFAULT 1,
+      created_at_ms BIGINT UNSIGNED NOT NULL,
+      updated_at_ms BIGINT UNSIGNED NOT NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_action_counter_scope (scope_type, scope_key),
+      KEY idx_action_counter_updated (updated_at_ms, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 async function createWorkflowLauncherSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS workflow_instances (
@@ -3454,6 +3478,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v65-20260814-r1',
     implementationHash: '4ad3e8b6fd974ea420f2c836db5d7a8866c37bf07f072fd9101d24852714e2f9',
     up: createTimerSchema,
+  },
+  {
+    version: 66,
+    name: 'scoped_action_counters',
+    fingerprint: 'schema-v66-20260814-r1',
+    implementationHash: '70a5554d0ed8d36db9345e8b09d4f1f53a82b364430b7127cdf337a78a5f1d4a',
+    up: createActionCounterSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

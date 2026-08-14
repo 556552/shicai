@@ -12,13 +12,14 @@ import { restoreBackupSettings } from './backup-restore-settings.mjs'
 import { restoreBackupHistory } from './backup-restore-history.mjs'
 import { restoreBackupLearningAndFeedback } from './backup-restore-learning-feedback.mjs'
 import { restoreBackupTimers } from './backup-timers.mjs'
+import { restoreBackupActionCounters } from './backup-action-counters.mjs'
 
 export async function restoreBackupData(conn, backup, options = {}) {
   if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !Array.isArray(backup.groups)) {
     throw new Error('备份文件格式不正确')
   }
   const collectionFields = [
-    'backgroundAssets', 'categories', 'feedbackEvents', 'groups', 'history', 'learningAttempts',
+    'actionCounters', 'backgroundAssets', 'categories', 'feedbackEvents', 'groups', 'history', 'learningAttempts',
     'learningSessions', 'memoryCards', 'memoryPlans', 'memoryReviewLogs', 'memoryReviews', 'presets',
     'quoteGroups', 'smartViews', 'timerSessions',
   ]
@@ -141,6 +142,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
     })
     await restoreBackupLearningAndFeedback(conn, backup, { historyKeyToId, itemKeyToId })
     await restoreBackupTimers(conn, backup)
+    await restoreBackupActionCounters(conn, backup)
 
     await rebuildTagIndex(conn)
     await options.afterRestore?.({ backup, defaultGroupId: restoredSettings.defaultGroupId })

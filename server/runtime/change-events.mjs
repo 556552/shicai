@@ -14,6 +14,7 @@ const FULL_INVALIDATION_COMMANDS = new Set([
 
 const FULL_INVALIDATION_RESOURCES = [
   'access',
+  'action-counter',
   'analytics',
   'automation',
   'backgrounds',
@@ -41,6 +42,7 @@ const FULL_INVALIDATION_RESOURCES = [
 // 中文注释：命令必须精确登记，禁止用子串推断资源。比如 stage 中包含 tag、import item
 // 中包含 item，模糊匹配会把一次暂存误判为标签和素材变化，触发整套首屏数据重算。
 const RESOURCE_COMMANDS = new Map(Object.entries({
+  'action-counter': ['increment_action_counter', 'reset_action_counter', 'save_action_counter_config'],
   access: [
     'issue_api_token', 'revoke_access_sessions', 'save_access_mode', 'save_open_capabilities',
   ],
@@ -158,6 +160,37 @@ function positiveId(value) {
   return Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
+function normalizedActionCounter(value) {
+  if (!value || typeof value !== 'object') return null
+  const scopeType = `${value.scopeType ?? ''}`
+  const scopeKey = `${value.scopeKey ?? ''}`
+  const clickCount = Math.floor(Number(value.clickCount))
+  const configRevision = Math.floor(Number(value.configRevision))
+  const counterEpoch = Math.floor(Number(value.counterEpoch))
+  const actionWords = Array.isArray(value.actionWords)
+    ? value.actionWords.map((word) => `${word}`.trim()).filter(Boolean).slice(0, 20)
+    : []
+  if (!/^[a-z][a-z0-9_-]{0,39}$/.test(scopeType) || !scopeKey || !actionWords.length) return null
+  if (!Number.isSafeInteger(clickCount) || clickCount < 0) return null
+  if (!Number.isSafeInteger(configRevision) || configRevision < 0) return null
+  if (!Number.isSafeInteger(counterEpoch) || counterEpoch < 1) return null
+  return {
+    scopeType,
+    scopeKey,
+    note: `${value.note ?? ''}`.slice(0, 2_000),
+    actionWords,
+    effectPreset: value.effectPreset === 'float' ? 'float' : 'float',
+    animationEnabled: value.animationEnabled !== false,
+    hapticEnabled: Boolean(value.hapticEnabled),
+    clickCount,
+    lastClickedAtMs: value.lastClickedAtMs === null ? null : Math.max(0, Number(value.lastClickedAtMs) || 0),
+    configRevision,
+    counterEpoch,
+    createdAtMs: value.createdAtMs === null ? null : Math.max(0, Number(value.createdAtMs) || 0),
+    updatedAtMs: value.updatedAtMs === null ? null : Math.max(0, Number(value.updatedAtMs) || 0),
+  }
+}
+
 function affectedGroupIds(command, payload, result) {
   const source = payload && typeof payload === 'object' ? payload : {}
   const ids = [
@@ -201,11 +234,19 @@ export function changeResourcesForCommand(command, payload = {}, result = undefi
           },
         }
       : {}),
+    ...(resource === 'action-counter' && normalizedActionCounter(result)
+      ? { patch: { actionCounter: normalizedActionCounter(result) } }
+      : {}),
   }))
 }
 
 function normalizedResourcePatch(name, patch) {
-  if (name !== 'quote-usage' || !patch || typeof patch !== 'object') return null
+  if (!patch || typeof patch !== 'object') return null
+  if (name === 'action-counter') {
+    const actionCounter = normalizedActionCounter(patch.actionCounter)
+    return actionCounter ? { actionCounter } : null
+  }
+  if (name !== 'quote-usage') return null
   const id = positiveId(patch.quoteClick?.id)
   const clickCount = Math.floor(Number(patch.quoteClick?.clickCount))
   if (!id || !Number.isSafeInteger(clickCount) || clickCount < 0) return null
