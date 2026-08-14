@@ -208,6 +208,10 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
       setError('请至少保留一个动作词')
       return
     }
+    if (actionWords.length > 20) {
+      setError('动作词不能超过 20 个')
+      return
+    }
     if (actionWords.some((word) => word.length > 20)) {
       setError('单个动作词不能超过 20 个字')
       return
@@ -317,7 +321,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
         <small>最多 20 个，每个不超过 20 个字；动画会尽量避免连续重复。</small>
       </label>
       <div className="action-counter-options">
-        <NativeCheckbox checked={animationDraft} label="显示点击飘字动画" onChange={(event) => setAnimationDraft(event.target.checked)} />
+        <NativeCheckbox checked={animationDraft} label="显示点击冲击动画" onChange={(event) => setAnimationDraft(event.target.checked)} />
         <NativeCheckbox checked={hapticDraft} label="允许触感反馈" onChange={(event) => setHapticDraft(event.target.checked)} />
       </div>
       {error ? <p className="action-counter-error" role="alert">{error}</p> : null}

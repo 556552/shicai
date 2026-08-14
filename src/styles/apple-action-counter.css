@@ -190,6 +190,7 @@
   position: fixed;
   inset: 0;
   z-index: var(--apple-z-popover);
+  contain: layout paint style;
   overflow: hidden;
   pointer-events: none;
 }
@@ -198,53 +199,189 @@
   --action-click-primary: var(--apple-accent);
   --action-click-secondary: var(--apple-danger);
   --action-click-spark: var(--apple-yellow);
-  --action-click-mid-x: -9px;
-  --action-click-exit-x: -26px;
-  --action-click-tilt: -7deg;
+  --action-click-entry-tilt: -6deg;
+  --action-click-entry-scale: 1.08;
+  --action-click-rest-scale: 1;
+  --action-click-impact-entry: -24deg;
+  --action-click-impact-hit: 6deg;
+  --action-click-lattice-entry: -22deg;
+  --action-click-lattice-exit: 16deg;
+  --action-click-word-entry: -13deg;
+  --action-click-word-skew: -5deg;
   position: absolute;
-  width: 220px;
-  height: 220px;
+  width: 240px;
+  height: 240px;
   transform: translate(-50%, -50%);
+  transform-style: preserve-3d;
   isolation: isolate;
-  animation: action-click-scene 1.1s cubic-bezier(0.16, 0.78, 0.2, 1) both;
+  animation: action-click-scene 980ms cubic-bezier(0.16, 0.78, 0.2, 1) both;
   will-change: transform, opacity;
 }
 
-.action-click-burst-1 {
+.action-click-variant-slash {
   --action-click-primary: var(--apple-danger);
   --action-click-secondary: var(--apple-blue);
   --action-click-spark: var(--apple-yellow);
+  --action-click-entry-tilt: 8deg;
+  --action-click-impact-entry: 22deg;
+  --action-click-impact-hit: -5deg;
+  --action-click-lattice-entry: 26deg;
+  --action-click-lattice-exit: -18deg;
+  --action-click-word-entry: 16deg;
+  --action-click-word-skew: 7deg;
 }
 
-.action-click-burst-2 {
+.action-click-variant-stamp {
   --action-click-primary: var(--apple-yellow);
   --action-click-secondary: var(--apple-accent);
   --action-click-spark: var(--apple-danger);
+  --action-click-entry-tilt: -2deg;
+  --action-click-impact-entry: -8deg;
+  --action-click-impact-hit: 2deg;
+  --action-click-lattice-entry: -12deg;
+  --action-click-lattice-exit: 8deg;
+  --action-click-word-entry: -4deg;
+  --action-click-word-skew: -2deg;
 }
 
-.action-click-burst.drift-right {
-  --action-click-mid-x: 9px;
-  --action-click-exit-x: 26px;
-  --action-click-tilt: 7deg;
+.action-click-variant-echo {
+  --action-click-primary: var(--apple-green);
+  --action-click-secondary: var(--apple-orange);
+  --action-click-spark: var(--apple-blue);
+  --action-click-entry-tilt: 5deg;
+  --action-click-impact-entry: 28deg;
+  --action-click-impact-hit: -8deg;
+  --action-click-lattice-entry: -30deg;
+  --action-click-lattice-exit: 24deg;
+  --action-click-word-entry: 10deg;
+  --action-click-word-skew: 4deg;
 }
 
+.action-click-combo-2 {
+  --action-click-entry-scale: 1.13;
+  --action-click-rest-scale: 1.03;
+}
+
+.action-click-combo-3 {
+  --action-click-entry-scale: 1.18;
+  --action-click-rest-scale: 1.07;
+}
+
+.action-click-origin,
+.action-click-panels,
 .action-click-impact,
 .action-click-halftone,
 .action-click-lattice,
 .action-click-rays,
 .action-click-particles,
+.action-click-core,
+.action-click-combo,
+.action-click-foreground,
 .action-click-word {
   position: absolute;
   left: 50%;
   top: 50%;
 }
 
+.action-click-origin {
+  z-index: 7;
+  width: 8px;
+  height: 8px;
+  transform: translate(calc(-50% + var(--action-click-origin-x)), calc(-50% + var(--action-click-origin-y)));
+  animation: action-click-origin 460ms var(--apple-ease) both;
+}
+
+.action-click-origin::before,
+.action-click-origin::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+.action-click-origin::before {
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--action-click-spark);
+  background: var(--apple-surface-solid);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.action-click-origin::after {
+  width: var(--action-click-origin-distance);
+  height: 2px;
+  background: color-mix(in srgb, var(--action-click-primary) 64%, transparent);
+  transform: rotate(var(--action-click-origin-angle)) scaleX(0);
+  transform-origin: 0 50%;
+  animation: action-click-origin-vector 420ms var(--apple-ease) both;
+}
+
+.action-click-panels {
+  z-index: 0;
+  inset: 0;
+  transform: translate(-50%, -50%);
+  transform-style: preserve-3d;
+}
+
+.action-click-panels > span {
+  --action-click-panel-x: -18px;
+  --action-click-panel-y: 10px;
+  --action-click-panel-turn: -13deg;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 148px;
+  height: 94px;
+  border: 2px solid color-mix(in srgb, var(--action-click-primary) 48%, transparent);
+  clip-path: polygon(7% 5%, 96% 0, 100% 86%, 88% 100%, 0 91%, 4% 17%);
+  animation: action-click-panel 760ms var(--apple-ease) both;
+}
+
+.action-click-panels > span:nth-child(2) {
+  --action-click-panel-x: 28px;
+  --action-click-panel-y: -16px;
+  --action-click-panel-turn: 17deg;
+  width: 176px;
+  height: 112px;
+  border-color: color-mix(in srgb, var(--action-click-secondary) 38%, transparent);
+  animation-delay: 28ms;
+}
+
+.action-click-panels > span:nth-child(3) {
+  --action-click-panel-x: 6px;
+  --action-click-panel-y: 30px;
+  --action-click-panel-turn: -28deg;
+  width: 112px;
+  height: 142px;
+  border-color: color-mix(in srgb, var(--action-click-spark) 42%, transparent);
+  animation-delay: 56ms;
+}
+
 .action-click-impact {
+  z-index: 3;
   width: 132px;
   height: 112px;
   background: color-mix(in srgb, var(--action-click-primary) 24%, transparent);
   clip-path: polygon(50% 0, 61% 28%, 86% 10%, 78% 38%, 100% 50%, 74% 58%, 88% 88%, 59% 72%, 50% 100%, 39% 72%, 12% 90%, 25% 59%, 0 50%, 24% 39%, 12% 12%, 39% 29%);
-  animation: action-click-impact 720ms var(--apple-spring-bounce) both;
+  animation: action-click-impact 680ms var(--apple-spring-bounce) both;
+}
+
+.action-click-variant-slash .action-click-impact {
+  width: 164px;
+  height: 88px;
+  clip-path: polygon(0 39%, 34% 25%, 48% 0, 59% 29%, 100% 17%, 73% 52%, 96% 86%, 58% 70%, 43% 100%, 34% 69%, 4% 83%, 25% 53%);
+}
+
+.action-click-variant-stamp .action-click-impact {
+  width: 122px;
+  height: 122px;
+  clip-path: polygon(50% 0, 65% 24%, 94% 18%, 79% 47%, 100% 67%, 69% 70%, 58% 100%, 40% 73%, 10% 88%, 22% 56%, 0 36%, 34% 31%);
+}
+
+.action-click-variant-echo .action-click-impact {
+  width: 146px;
+  height: 104px;
+  clip-path: polygon(2% 23%, 36% 28%, 50% 0, 61% 32%, 96% 18%, 76% 51%, 100% 77%, 62% 69%, 47% 100%, 36% 68%, 0 82%, 24% 51%);
 }
 
 .action-click-impact::before,
@@ -268,6 +405,7 @@
 }
 
 .action-click-halftone {
+  z-index: 1;
   width: 4px;
   height: 4px;
   color: color-mix(in srgb, var(--action-click-primary) 52%, transparent);
@@ -292,16 +430,28 @@
     24px 36px currentColor,
     0 48px currentColor,
     12px 48px currentColor;
-  animation: action-click-halftone 860ms var(--apple-ease) both;
+  animation: action-click-halftone 760ms var(--apple-ease) both;
+}
+
+.action-click-halftone::before {
+  content: '';
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: currentColor;
+  border-radius: 50%;
+  box-shadow: inherit;
+  transform: translate(-54px, -54px) rotate(180deg) scale(0.72);
 }
 
 .action-click-lattice {
+  z-index: 1;
   width: 220px;
   height: 220px;
   overflow: visible;
   color: color-mix(in srgb, var(--action-click-primary) 72%, transparent);
-  transform: translate(-50%, -50%) rotate(-8deg);
-  animation: action-click-lattice-turn 900ms var(--apple-ease) both;
+  transform: translate(-50%, -50%);
+  animation: action-click-lattice-turn 760ms var(--apple-ease) both;
 }
 
 .action-click-lattice path {
@@ -334,8 +484,17 @@
   animation-delay: 70ms;
 }
 
+.action-click-lattice-slices path {
+  stroke: var(--action-click-secondary);
+  stroke-width: 2.5;
+  stroke-dasharray: 22 14;
+  stroke-dashoffset: 48;
+  animation: action-click-lattice-slice 620ms var(--apple-ease) 50ms both;
+}
+
 .action-click-rays,
 .action-click-particles {
+  z-index: 2;
   inset: 0;
   transform: translate(-50%, -50%);
 }
@@ -382,7 +541,18 @@
 .action-click-particle:nth-child(6) { --action-click-particle-x: -96px; --action-click-particle-y: 18px; --action-click-particle-rotate: 278deg; background: var(--action-click-primary); animation-delay: 25ms; }
 .action-click-particle:nth-child(7) { --action-click-particle-x: 20px; --action-click-particle-y: -90px; --action-click-particle-rotate: 326deg; background: var(--action-click-secondary); animation-delay: 50ms; }
 
+.action-click-core {
+  z-index: 4;
+  width: 24px;
+  height: 24px;
+  border: 3px solid var(--apple-surface-solid);
+  background: var(--action-click-spark);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  animation: action-click-core 560ms var(--apple-spring-bounce) both;
+}
+
 .action-click-word {
+  z-index: 5;
   min-width: 72px;
   max-width: min(420px, 70vw);
   padding: 8px 15px 9px;
@@ -403,8 +573,32 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   transform: translate(-50%, -50%);
-  animation: action-click-word 1s var(--apple-spring-bounce) both;
+  animation: action-click-word 880ms var(--apple-spring-bounce) both;
   will-change: transform, opacity;
+}
+
+.action-click-length-short .action-click-word {
+  min-width: 78px;
+  padding: 9px 18px 10px;
+  font-size: clamp(30px, 3.4vw, 40px);
+  letter-spacing: 0.12em;
+}
+
+.action-click-length-medium .action-click-word {
+  font-size: clamp(25px, 2.8vw, 34px);
+}
+
+.action-click-length-long .action-click-word {
+  width: min(300px, 72vw);
+  min-width: 0;
+  max-height: calc(2.16em + 17px);
+  padding: 8px 13px 9px;
+  font-size: clamp(19px, 2.2vw, 27px);
+  letter-spacing: 0.03em;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  white-space: normal;
 }
 
 .action-click-word::before,
@@ -421,42 +615,118 @@
 .action-click-word::before {
   color: var(--action-click-primary);
   clip-path: inset(0 0 54% 0);
-  animation: action-click-chroma-before 560ms steps(2, end) 80ms both;
+  animation: action-click-chroma-before 360ms steps(2, end) 35ms both;
 }
 
 .action-click-word::after {
   color: var(--action-click-secondary);
   clip-path: inset(55% 0 0 0);
-  animation: action-click-chroma-after 620ms steps(2, end) 110ms both;
+  animation: action-click-chroma-after 390ms steps(2, end) 55ms both;
+}
+
+.action-click-combo {
+  z-index: 6;
+  min-width: 34px;
+  padding: 3px 7px;
+  color: var(--apple-surface-solid);
+  background: var(--action-click-secondary);
+  clip-path: polygon(8% 0, 100% 10%, 91% 100%, 0 88%);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+  animation: action-click-combo 900ms var(--apple-spring-bounce) both;
+}
+
+.action-click-foreground {
+  z-index: 8;
+  inset: 0;
+  transform: translate(-50%, -50%);
+}
+
+.action-click-foreground > span {
+  --action-click-foreground-x: 104px;
+  --action-click-foreground-y: -72px;
+  --action-click-foreground-turn: 48deg;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 13px;
+  background: color-mix(in srgb, var(--action-click-primary) 72%, transparent);
+  clip-path: polygon(0 22%, 100% 0, 72% 100%, 14% 78%);
+  animation: action-click-foreground 600ms cubic-bezier(0.12, 0.72, 0.24, 1) both;
+}
+
+.action-click-foreground > span:nth-child(2) {
+  --action-click-foreground-x: -94px;
+  --action-click-foreground-y: 76px;
+  --action-click-foreground-turn: -64deg;
+  width: 27px;
+  height: 18px;
+  background: color-mix(in srgb, var(--action-click-secondary) 66%, transparent);
+  animation-delay: 45ms;
 }
 
 @keyframes action-click-scene {
   0% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.48) rotate(-5deg);
+    transform: translate(-50%, -50%) scale(0.42) rotate(var(--action-click-entry-tilt));
   }
 
-  14% {
+  8% {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(0.72) rotate(var(--action-click-entry-tilt));
+  }
+
+  16%,
+  22% {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1.05) rotate(0);
+    transform: translate(-50%, -50%) scale(var(--action-click-entry-scale)) rotate(0);
+  }
+
+  34% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.98) rotate(-1deg);
   }
 
   64% {
     opacity: 1;
-    transform: translate(calc(-50% + var(--action-click-mid-x)), calc(-50% - 22px)) scale(1);
+    transform: translate(calc(-50% + var(--action-click-mid-x)), calc(-50% + var(--action-click-mid-y))) scale(var(--action-click-rest-scale));
   }
 
   100% {
     opacity: 0;
-    transform: translate(calc(-50% + var(--action-click-exit-x)), calc(-50% - 104px)) scale(0.88) rotate(var(--action-click-tilt));
+    transform: translate(calc(-50% + var(--action-click-exit-x)), calc(-50% + var(--action-click-exit-y))) scale(0.86) rotate(var(--action-click-tilt));
   }
 }
 
+@keyframes action-click-origin {
+  0% { opacity: 0; transform: translate(calc(-50% + var(--action-click-origin-x)), calc(-50% + var(--action-click-origin-y))) scale(0.2); }
+  24%, 48% { opacity: 1; transform: translate(calc(-50% + var(--action-click-origin-x)), calc(-50% + var(--action-click-origin-y))) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--action-click-origin-x)), calc(-50% + var(--action-click-origin-y))) scale(1.5); }
+}
+
+@keyframes action-click-origin-vector {
+  0% { opacity: 0; transform: rotate(var(--action-click-origin-angle)) scaleX(0); }
+  30%, 58% { opacity: 0.76; transform: rotate(var(--action-click-origin-angle)) scaleX(1); }
+  100% { opacity: 0; transform: rotate(var(--action-click-origin-angle)) scaleX(0.25); }
+}
+
+@keyframes action-click-panel {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--action-click-panel-turn)) scale(0.34); }
+  22% { opacity: 0.72; transform: translate(-50%, -50%) rotate(0) scale(0.96); }
+  48% { opacity: 0.48; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--action-click-panel-x)), calc(-50% + var(--action-click-panel-y))) rotate(var(--action-click-panel-turn)) scale(1.38); }
+}
+
 @keyframes action-click-impact {
-  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-24deg) scale(0.2); }
-  22% { opacity: 1; transform: translate(-50%, -50%) rotate(6deg) scale(1.18); }
-  58% { opacity: 0.72; transform: translate(-50%, -50%) rotate(-3deg) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -50%) rotate(10deg) scale(1.42); }
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--action-click-impact-entry)) scale(0.18); }
+  18%, 25% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--action-click-impact-hit)) scale(1.2); }
+  54% { opacity: 0.68; transform: translate(-50%, -50%) rotate(-2deg) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(10deg) scale(1.48); }
 }
 
 @keyframes action-click-core-ring {
@@ -467,15 +737,15 @@
 
 @keyframes action-click-halftone {
   0% { opacity: 0; transform: translate(-62px, -58px) rotate(-24deg) scale(0.4); }
-  28% { opacity: 0.72; transform: translate(-62px, -58px) rotate(-12deg) scale(1); }
+  20%, 34% { opacity: 0.72; transform: translate(-62px, -58px) rotate(-12deg) scale(1); }
   100% { opacity: 0; transform: translate(-70px, -76px) rotate(4deg) scale(1.26); }
 }
 
 @keyframes action-click-lattice-turn {
-  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-24deg) scale(0.36); }
-  24% { opacity: 1; transform: translate(-50%, -50%) rotate(5deg) scale(1); }
-  72% { opacity: 0.5; }
-  100% { opacity: 0; transform: translate(-50%, -50%) rotate(18deg) scale(1.3); }
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--action-click-lattice-entry)) scale(0.34); }
+  20%, 28% { opacity: 0.9; transform: translate(-50%, -50%) rotate(3deg) scale(1); }
+  68% { opacity: 0.42; }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--action-click-lattice-exit)) scale(1.34); }
 }
 
 @keyframes action-click-lattice-draw {
@@ -486,6 +756,12 @@
 @keyframes action-click-lattice-ring {
   0% { opacity: 0; stroke-dashoffset: 72; }
   24% { opacity: 1; }
+  100% { opacity: 0; stroke-dashoffset: 0; }
+}
+
+@keyframes action-click-lattice-slice {
+  0% { opacity: 0; stroke-dashoffset: 48; }
+  24%, 56% { opacity: 0.82; }
   100% { opacity: 0; stroke-dashoffset: 0; }
 }
 
@@ -503,32 +779,59 @@
   100% { opacity: 0; transform: translate(calc(-50% + var(--action-click-particle-x)), calc(-50% + var(--action-click-particle-y))) rotate(var(--action-click-particle-rotate)) scale(0.2); }
 }
 
+@keyframes action-click-core {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(0) scale(0.12); }
+  16%, 24% { opacity: 1; transform: translate(-50%, -50%) rotate(45deg) scale(1.28); }
+  52% { opacity: 0.52; transform: translate(-50%, -50%) rotate(78deg) scale(0.82); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(135deg) scale(2.2); }
+}
+
 @keyframes action-click-word {
-  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-14deg) skew(-9deg) scale(0.18); }
-  18% { opacity: 1; transform: translate(-50%, -50%) rotate(4deg) skew(-5deg) scale(1.18); }
-  34% { transform: translate(-50%, -50%) rotate(-2deg) skew(-5deg) scale(0.96); }
-  62% { opacity: 1; transform: translate(-50%, calc(-50% - 8px)) rotate(0) skew(-5deg) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, calc(-50% - 48px)) rotate(var(--action-click-tilt)) skew(-5deg) scale(0.9); }
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--action-click-word-entry)) skew(var(--action-click-word-skew)) scale(0.16); }
+  16%, 23% { opacity: 1; transform: translate(-50%, -50%) rotate(3deg) skew(var(--action-click-word-skew)) scale(1.16); }
+  34% { transform: translate(-50%, -50%) rotate(-1deg) skew(var(--action-click-word-skew)) scale(0.96); }
+  66% { opacity: 1; transform: translate(-50%, calc(-50% - 5px)) rotate(0) skew(var(--action-click-word-skew)) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, calc(-50% - 17px)) rotate(var(--action-click-tilt)) skew(var(--action-click-word-skew)) scale(0.9); }
 }
 
 @keyframes action-click-chroma-before {
   0%, 100% { opacity: 0; transform: translate(0); }
-  24% { opacity: 0.84; transform: translate(-6px, 2px); }
-  54% { opacity: 0.45; transform: translate(4px, -1px); }
+  20% { opacity: 0.68; transform: translate(-5px, 2px); }
+  44% { opacity: 0.3; transform: translate(3px, -1px); }
+  62% { opacity: 0; transform: translate(0); }
 }
 
 @keyframes action-click-chroma-after {
   0%, 100% { opacity: 0; transform: translate(0); }
-  18% { opacity: 0.78; transform: translate(6px, -2px); }
-  58% { opacity: 0.4; transform: translate(-3px, 1px); }
+  18% { opacity: 0.62; transform: translate(5px, -2px); }
+  46% { opacity: 0.28; transform: translate(-3px, 1px); }
+  64% { opacity: 0; transform: translate(0); }
+}
+
+@keyframes action-click-combo {
+  0% { opacity: 0; transform: translate(-50%, 20px) rotate(-10deg) scale(0.2); }
+  20%, 34% { opacity: 1; transform: translate(-50%, 32px) rotate(4deg) scale(1.12); }
+  62% { opacity: 0.9; transform: translate(-50%, 34px) rotate(-2deg) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, 48px) rotate(8deg) scale(0.82); }
+}
+
+@keyframes action-click-foreground {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(0) scale(0.18); }
+  18% { opacity: 0.82; }
+  54% { opacity: 0.56; transform: translate(calc(-50% + var(--action-click-foreground-x)), calc(-50% + var(--action-click-foreground-y))) rotate(var(--action-click-foreground-turn)) scale(1.18); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--action-click-foreground-x)), calc(-50% + var(--action-click-foreground-y))) rotate(var(--action-click-foreground-turn)) scale(1.9); }
 }
 
 @media (forced-colors: active) {
+  .action-click-origin,
+  .action-click-panels,
   .action-click-impact,
   .action-click-halftone,
   .action-click-lattice,
   .action-click-rays,
-  .action-click-particles {
+  .action-click-particles,
+  .action-click-core,
+  .action-click-foreground {
     display: none;
   }
 
@@ -537,6 +840,23 @@
     color: CanvasText;
     background: Canvas;
     box-shadow: none;
+  }
+
+  .action-click-combo {
+    color: CanvasText;
+    background: Canvas;
+  }
+
+  .action-click-word::before,
+  .action-click-word::after {
+    display: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .action-click-word::before,
+  .action-click-word::after {
+    display: none;
   }
 }
 
@@ -547,6 +867,13 @@
 }
 
 @media (max-width: 480px) {
+  .action-click-panels,
+  .action-click-halftone,
+  .action-click-lattice-slices,
+  .action-click-foreground {
+    display: none;
+  }
+
   .action-click-burst,
   .action-click-lattice {
     width: 200px;
@@ -556,6 +883,12 @@
   .action-click-word {
     padding: 7px 12px 8px;
     font-size: 25px;
+  }
+
+  .action-click-length-long .action-click-word {
+    width: min(280px, 74vw);
+    max-height: calc(2.16em + 15px);
+    font-size: 20px;
   }
 }
 
