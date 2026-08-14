@@ -1,8 +1,8 @@
 import type { MaterialItemType } from './resultTypes'
 import { isSafeRegexPattern } from '../shared/safeRegex.mjs'
-import { hasMathSignal, hasMermaidSignal, readableMarkdownTitle } from './markdownUtils'
+import { hasMathSignal, hasMermaidSignal, isStandaloneMermaidSource, readableMarkdownTitle } from './markdownUtils'
 
-export const DISPLAY_ALGORITHM_VERSION = 'display-v2.4'
+export const DISPLAY_ALGORITHM_VERSION = 'display-v2.5'
 export const DISPLAY_CONFIG_VERSION = 6
 export const DEFAULT_MARKDOWN_RENDER_CHARS = 8 * 1024 * 1024
 export const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS = 20000
@@ -1117,7 +1117,9 @@ function classifyDisplayKind(
   if (itemType === 'mixed' || assetCount > 0) return metrics.charCount ? 'mixed' : 'media'
   if (!metrics.charCount) return 'plain'
   if (config.fieldSource.type !== 'auto') return config.fieldSource.type === 'separator' ? 'table' : 'structured'
-  if (hasMermaidSignal(metrics.normalized) || hasFencedCodeBlock(metrics.normalized)) return 'code'
+  if (isStandaloneMermaidSource(metrics.normalized) || isStandaloneFencedCodeBlock(metrics.normalized)) return 'code'
+  // Markdown 文稿中的代码或 Mermaid 是正文组成部分，不能据此把整篇文章标记为代码。
+  if (hasMermaidSignal(metrics.normalized) || hasFencedCodeBlock(metrics.normalized)) return 'longText'
   if (metrics.codeLike) return 'code'
   if (metrics.tableLike) return 'table'
   if (hasMarkdownSignal(metrics.normalized)) return 'longText'
@@ -1753,7 +1755,11 @@ function isCodeLike(text: string, lines: string[]) {
 }
 
 function hasFencedCodeBlock(text: string) {
-  return /```[\s\S]*?```/.test(text)
+  return /(`{3,}|~{3,})[\s\S]*?\1/.test(text)
+}
+
+function isStandaloneFencedCodeBlock(text: string) {
+  return /^\s*((?:`{3,}|~{3,}))[^\n]*\n[\s\S]*\n\1\s*$/.test(text)
 }
 
 function hasMarkdownSignal(text: string) {

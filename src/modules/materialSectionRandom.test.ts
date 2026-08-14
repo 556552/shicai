@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   analyzeMaterialSections,
+  extractMaterialOutlineHeadings,
   generateMaterialSectionSelection,
   materialSectionExport,
   parseMaterialSectionHeadingRules,
@@ -14,6 +15,25 @@ const majorOptions: MaterialSectionSplitOptions = {
 }
 
 describe('material section random', () => {
+  it('extracts the complete heading hierarchy while ignoring fenced examples', () => {
+    const headings = extractMaterialOutlineHeadings([
+      '# 使用说明',
+      '一、总体要求',
+      '（一）执行原则',
+      '```text',
+      '二、代码中的伪标题',
+      '```',
+      '1.2 分级要求',
+    ].join('\n'))
+
+    expect(headings).toEqual([
+      { text: '使用说明', level: 1, lineNumber: 1 },
+      { text: '一、总体要求', level: 1, lineNumber: 2 },
+      { text: '（一）执行原则', level: 2, lineNumber: 3 },
+      { text: '1.2 分级要求', level: 2, lineNumber: 7 },
+    ])
+  })
+
   it('keeps nested Chinese headings inside their major section', () => {
     const analysis = analyzeMaterialSections(
       '一、总体要求\n正文一\n（一）执行原则\n原则正文\n二、保障措施\n正文二',

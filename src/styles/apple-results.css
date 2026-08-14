@@ -968,6 +968,17 @@
   overflow: visible;
 }
 
+/* 详情正文统一交给 material-detail-body 纵向滚动，原文或代码降级时也不能重新截成小窗。 */
+.material-detail-preview-stack .media-result-content > pre,
+.material-detail-preview-stack .display-code-body {
+  max-height: none;
+}
+
+.material-detail-preview-stack .display-code-body {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
 .result-display-mode.native-select-field label {
   background: var(--apple-control);
 }

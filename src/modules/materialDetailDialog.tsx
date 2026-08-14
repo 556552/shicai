@@ -1,11 +1,11 @@
-import { Copy, GraduationCap, History, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, ShieldCheck, Star, X } from 'lucide-react'
+import { ArrowUp, Copy, GraduationCap, History, ListTree, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, ShieldCheck, Star, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import type { MaterialDetailViewer, MaterialGroup, MaterialItem, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
 import { materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
 import { MediaResultGrid } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
-import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeTable, NativeTextArea } from '../ui/native'
+import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeSheet, NativeTable, NativeTextArea } from '../ui/native'
 import { DialogPortal } from '../ui/DialogPortal'
 import { runUiAction } from '../ui/asyncAction'
 import type { MaterialFieldSchema } from '../customFields'
@@ -19,6 +19,92 @@ const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPan
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 type MaterialSectionRandomPanelProps = ComponentProps<typeof import('./materialSectionRandomPanel').MaterialSectionRandomPanel>
 export type MaterialDetailMode = 'preview' | 'relations' | 'reading' | 'versions' | 'random'
+
+type MaterialOutlineEntry = {
+  id: string
+  level: number
+  text: string
+}
+
+type MaterialOutlineTarget = HTMLElement | Range
+const EMPTY_MATERIAL_OUTLINE: MaterialOutlineEntry[] = []
+
+function materialOutlineTargetRect(target: MaterialOutlineTarget) {
+  return target.getBoundingClientRect()
+}
+
+function materialOutlineTextRanges(root: HTMLElement, headings: Array<{ text: string }>) {
+  const nodes: Text[] = []
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  let node = walker.nextNode()
+  while (node) {
+    if (node instanceof Text && node.data) nodes.push(node)
+    node = walker.nextNode()
+  }
+
+  const segments: Array<{ node: Text; start: number; end: number }> = []
+  let source = ''
+  nodes.forEach((textNode) => {
+    const start = source.length
+    source += textNode.data
+    segments.push({ node: textNode, start, end: source.length })
+  })
+
+  let cursor = 0
+  return headings.map((heading) => {
+    const start = source.indexOf(heading.text, cursor)
+    if (start < 0) return null
+    const end = start + heading.text.length
+    const startSegment = segments.find((segment) => start >= segment.start && start < segment.end)
+    const endSegment = segments.find((segment) => end > segment.start && end <= segment.end)
+    if (!startSegment || !endSegment) return null
+    const range = document.createRange()
+    range.setStart(startSegment.node, start - startSegment.start)
+    range.setEnd(endSegment.node, end - endSegment.start)
+    cursor = end
+    return range
+  })
+}
+
+function MaterialTextOutline({
+  activeId,
+  entries,
+  onScrollTop,
+  onSelect,
+}: {
+  activeId: string
+  entries: MaterialOutlineEntry[]
+  onScrollTop: () => void
+  onSelect: (entry: MaterialOutlineEntry) => void
+}) {
+  const baseLevel = Math.min(...entries.map((entry) => entry.level))
+  return (
+    <nav className="material-text-outline" aria-label="正文目录">
+      <header className="material-text-outline-header">
+        <span><ListTree size={15} />目录 <small>{entries.length}</small></span>
+        <NativeButton className="material-text-outline-top" type="button" onClick={onScrollTop}>
+          <ArrowUp size={14} />
+          <span>顶部</span>
+        </NativeButton>
+      </header>
+      <ol className="material-text-outline-list">
+        {entries.map((entry) => (
+          <li key={entry.id} data-depth={Math.min(5, Math.max(0, entry.level - baseLevel))}>
+            <button
+              aria-current={activeId === entry.id ? 'location' : undefined}
+              className={activeId === entry.id ? 'active' : undefined}
+              title={entry.text}
+              type="button"
+              onClick={() => onSelect(entry)}
+            >
+              {entry.text}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )
+}
 
 const MATERIAL_SOURCE_DETAIL_LABELS: Record<string, string> = {
   author: '作者',
@@ -172,12 +258,193 @@ export function MaterialDetailDialog({
   const noteDraft = noteDraftState.itemId === viewer.item.id && noteDraftState.sourceNote === sourceNote
     ? noteDraftState.value
     : sourceNote
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const previewRef = useRef<HTMLDivElement>(null)
+  const outlineTargetsRef = useRef(new Map<string, MaterialOutlineTarget>())
+  const outlineSignatureRef = useRef('')
+  const committedOutlineKeyRef = useRef('')
+  const outlineIdPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, '') || 'material-outline'
+  const outlineSourceKey = `${viewer.item.id}:${viewer.item.revision ?? ''}:${viewer.item.updatedAt}:${viewer.item.value.length}`
+  const [outlineState, setOutlineState] = useState<{ entries: MaterialOutlineEntry[]; key: string }>({ entries: [], key: '' })
+  const [activeOutlineId, setActiveOutlineId] = useState('')
+  const [openOutlineSheetKey, setOpenOutlineSheetKey] = useState<string | null>(null)
+  const showOutline = Boolean(displayConfig?.reader?.showOutline)
+  const outlineEntries = outlineState.key === outlineSourceKey ? outlineState.entries : EMPTY_MATERIAL_OUTLINE
+  const outlineVisible = mode === 'preview' && showOutline && outlineEntries.length > 0
+  const outlineSheetOpen = outlineVisible && openOutlineSheetKey === outlineSourceKey
+
+  useEffect(() => {
+    if (mode !== 'preview' || !showOutline || viewer.loading || !payload) {
+      outlineTargetsRef.current = new Map()
+      outlineSignatureRef.current = ''
+      return
+    }
+    const previewRoot = previewRef.current
+    if (!previewRoot) return
+    let cancelled = false
+    let frame = 0
+    let refreshSerial = 0
+
+    const removeControlledIds = () => {
+      previewRoot.querySelectorAll<HTMLElement>('[data-material-outline-owner]').forEach((heading) => {
+        if (heading.dataset.materialOutlineOwner !== outlineIdPrefix) return
+        heading.removeAttribute('data-material-outline-owner')
+        heading.removeAttribute('id')
+        heading.removeAttribute('tabindex')
+      })
+    }
+
+    const refresh = async () => {
+      const serial = ++refreshSerial
+      const contentRoot = previewRoot.querySelector<HTMLElement>('.display-markdown')
+        ?? previewRoot.querySelector<HTMLElement>('.media-result-content > pre')
+      if (!contentRoot) return
+      removeControlledIds()
+
+      const candidates: Array<{ level: number; target: MaterialOutlineTarget; text: string }> = []
+      const renderedHeadingCounts = new Map<string, number>()
+      contentRoot.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6').forEach((heading) => {
+        if (heading.id === 'user-content-footnote-label' || heading.closest('[data-footnotes]')) return
+        const text = heading.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+        if (!text) return
+        const level = Number(heading.tagName.slice(1)) || 1
+        renderedHeadingCounts.set(text, (renderedHeadingCounts.get(text) ?? 0) + 1)
+        candidates.push({ level, target: heading, text })
+      })
+
+      try {
+        const { extractMaterialOutlineHeadings } = await import('./materialSectionRandom')
+        const sourceHeadings = extractMaterialOutlineHeadings(viewer.item.value)
+        const ranges = materialOutlineTextRanges(contentRoot, sourceHeadings)
+        sourceHeadings.forEach((heading, index) => {
+          const renderedCount = renderedHeadingCounts.get(heading.text) ?? 0
+          if (renderedCount > 0) {
+            renderedHeadingCounts.set(heading.text, renderedCount - 1)
+            return
+          }
+          const range = ranges[index]
+          if (range) candidates.push({ level: heading.level, target: range, text: heading.text })
+        })
+      } catch {
+        // 目录后备识别失败不应影响正文展示；已渲染的 Markdown 标题仍然可用。
+      }
+
+      if (cancelled || serial !== refreshSerial) return
+      candidates.sort((left, right) => materialOutlineTargetRect(left.target).top - materialOutlineTargetRect(right.target).top)
+      const targets = new Map<string, MaterialOutlineTarget>()
+      const entries = candidates.map((candidate, index) => {
+        const id = `${outlineIdPrefix}-heading-${index + 1}`
+        targets.set(id, candidate.target)
+        if (candidate.target instanceof HTMLElement) {
+          candidate.target.id = id
+          candidate.target.tabIndex = -1
+          candidate.target.dataset.materialOutlineOwner = outlineIdPrefix
+        }
+        return { id, level: candidate.level, text: candidate.text }
+      })
+      const signature = `${outlineSourceKey}\n${entries.map((entry) => `${entry.level}:${entry.text}`).join('\n')}`
+      outlineTargetsRef.current = targets
+      if (signature !== outlineSignatureRef.current) {
+        outlineSignatureRef.current = signature
+        setOutlineState({ entries, key: outlineSourceKey })
+      }
+      const sameSource = committedOutlineKeyRef.current === outlineSourceKey
+      committedOutlineKeyRef.current = outlineSourceKey
+      setActiveOutlineId((current) => sameSource && entries.some((entry) => entry.id === current) ? current : entries[0]?.id ?? '')
+    }
+
+    const scheduleRefresh = () => {
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(() => void refresh())
+    }
+    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(scheduleRefresh)
+    observer?.observe(previewRoot, { childList: true, subtree: true })
+    scheduleRefresh()
+
+    return () => {
+      cancelled = true
+      refreshSerial += 1
+      observer?.disconnect()
+      window.cancelAnimationFrame(frame)
+      removeControlledIds()
+    }
+  }, [displayConfig?.markdown?.autoDetect, displayConfig?.markdown?.enabled, outlineIdPrefix, outlineSourceKey, payload, showOutline, viewer.item.value, viewer.loading, mode])
+
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!body || !outlineVisible) return
+    let frame = 0
+    const updateActiveHeading = () => {
+      frame = 0
+      const bodyRect = body.getBoundingClientRect()
+      const scrollPadding = Number.parseFloat(window.getComputedStyle(body).scrollPaddingTop) || 0
+      let activeId = outlineEntries[0]?.id ?? ''
+      outlineEntries.forEach((entry) => {
+        const target = outlineTargetsRef.current.get(entry.id)
+        if (target && materialOutlineTargetRect(target).top <= bodyRect.top + scrollPadding + 1) activeId = entry.id
+      })
+      if (body.scrollTop + body.clientHeight >= body.scrollHeight - 2) {
+        activeId = outlineEntries.at(-1)?.id ?? activeId
+      }
+      setActiveOutlineId((current) => current === activeId ? current : activeId)
+    }
+    const scheduleUpdate = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(updateActiveHeading)
+    }
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleUpdate)
+    resizeObserver?.observe(body)
+    if (previewRef.current) resizeObserver?.observe(previewRef.current)
+    body.addEventListener('scroll', scheduleUpdate, { passive: true })
+    window.addEventListener('resize', scheduleUpdate)
+    scheduleUpdate()
+    return () => {
+      body.removeEventListener('scroll', scheduleUpdate)
+      window.removeEventListener('resize', scheduleUpdate)
+      resizeObserver?.disconnect()
+      window.cancelAnimationFrame(frame)
+    }
+  }, [outlineEntries, outlineVisible])
+
+  function scrollToOutlineEntry(entry: MaterialOutlineEntry) {
+    const body = bodyRef.current
+    const target = outlineTargetsRef.current.get(entry.id)
+    if (!body || !target) return
+    const bodyRect = body.getBoundingClientRect()
+    const targetRect = materialOutlineTargetRect(target)
+    const scrollPadding = Number.parseFloat(window.getComputedStyle(body).scrollPaddingTop) || 0
+    const top = Math.max(0, body.scrollTop + targetRect.top - bodyRect.top - scrollPadding)
+    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    body.scrollTo({ top, behavior })
+    setActiveOutlineId(entry.id)
+    if (target instanceof HTMLElement) target.focus({ preventScroll: true })
+  }
+
+  function selectOutlineEntry(entry: MaterialOutlineEntry) {
+    if (!outlineSheetOpen) {
+      scrollToOutlineEntry(entry)
+      return
+    }
+    setOpenOutlineSheetKey(null)
+    window.requestAnimationFrame(() => scrollToOutlineEntry(entry))
+  }
+
+  function scrollMaterialToTop() {
+    const body = bodyRef.current
+    if (!body) return
+    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    setOpenOutlineSheetKey(null)
+    body.scrollTo({ top: 0, behavior })
+    setActiveOutlineId(outlineEntries[0]?.id ?? '')
+  }
+
   function setNoteDraft(value: string) {
     setNoteDraftState({ itemId: viewer.item.id, sourceNote, value })
   }
 
   return (
     <DialogPortal>
+    <>
     <section
       className="material-detail-overlay"
       role="dialog"
@@ -191,7 +458,7 @@ export function MaterialDetailDialog({
       }}
     >
       <div
-        className="material-detail-dialog"
+        className={outlineVisible ? 'material-detail-dialog has-outline' : 'material-detail-dialog'}
         ref={dialogRef}
         tabIndex={-1}
         onKeyDown={onDialogKeyDown}
@@ -212,7 +479,10 @@ export function MaterialDetailDialog({
               className="material-detail-mode-toggle"
               label="素材详情视图"
               value={mode}
-              onChange={onModeChange}
+              onChange={(nextMode) => {
+                setOpenOutlineSheetKey(null)
+                onModeChange(nextMode)
+              }}
               options={[
                 { value: 'preview', label: '预览' },
                 { value: 'relations', label: '关系', title: '查看双向链接和局部知识图谱' },
@@ -221,6 +491,18 @@ export function MaterialDetailDialog({
                 { value: 'random', label: '随机', title: '按正文标题切分并随机生成' },
               ]}
             />
+            {outlineVisible ? (
+              <NativeButton
+                className="native-action-button material-outline-trigger"
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={outlineSheetOpen}
+                onClick={() => setOpenOutlineSheetKey(outlineSourceKey)}
+              >
+                <ListTree size={17} />
+                <span>目录 {outlineEntries.length}</span>
+              </NativeButton>
+            ) : null}
             <NativeButton className="native-action-button primary" type="button" onClick={onStartLearning}>
               <GraduationCap size={17} />
               <span>开始学习</span>
@@ -261,7 +543,18 @@ export function MaterialDetailDialog({
           </div>
         </header>
 
-        <div className="material-detail-body">
+        <div className="material-detail-content">
+          {outlineVisible ? (
+            <aside className="material-detail-outline material-detail-outline-desktop">
+              <MaterialTextOutline
+                activeId={activeOutlineId}
+                entries={outlineEntries}
+                onScrollTop={scrollMaterialToTop}
+                onSelect={selectOutlineEntry}
+              />
+            </aside>
+          ) : null}
+        <div className="material-detail-body" ref={bodyRef}>
           {viewer.errorMessage ? (
             <div className="material-detail-error" role="alert">
               <div>
@@ -277,7 +570,7 @@ export function MaterialDetailDialog({
           {viewer.loading ? (
             <div className="native-empty-state" role="status" aria-live="polite">正在读取素材详情...</div>
           ) : (
-            <Suspense fallback={<div className="native-empty-state">正在加载面板组件...</div>}>
+            <Suspense fallback={<div className="native-empty-state" role="status" aria-live="polite">正在加载面板组件...</div>}>
               {mode === 'reading' ? (
                 <ReadingWorkspacePanel item={viewer.item} groups={groups} />
               ) : mode === 'relations' ? (
@@ -310,7 +603,7 @@ export function MaterialDetailDialog({
                   onSaveHistory={onSaveRandomHistory}
                 />
               ) : (
-                <div className="material-detail-preview-stack native-dialog-body native-inspector-section-body">
+                <div ref={previewRef} className="material-detail-preview-stack native-dialog-body native-inspector-section-body">
                   {payload ? (
                     <MediaResultGrid
                       payload={payload}
@@ -323,9 +616,12 @@ export function MaterialDetailDialog({
                       richTextPreview
                       expandedKeys={expandedKeys}
                       showDiagnostics={showDiagnostics}
-                      onCopyDisplay={(display) => void onCopyText(viewer.sourceArtifact
-                        ? sourceArtifactCanonicalText(viewer.sourceArtifact)
-                        : display.rawText)}
+                      onCopyDisplay={(display) => {
+                        const sourceText = viewer.sourceArtifact?.integrityVerified === false
+                          ? ''
+                          : sourceArtifactCanonicalText(viewer.sourceArtifact)
+                        void onCopyText(sourceText || display.rawText)
+                      }}
                       onToggleExpanded={onToggleExpanded}
                       fullscreen
                       onOpenImage={onOpenImage}
@@ -344,8 +640,26 @@ export function MaterialDetailDialog({
             </Suspense>
           )}
         </div>
+        </div>
       </div>
     </section>
+    {outlineSheetOpen && outlineVisible ? (
+      <NativeSheet
+        className="material-outline-sheet"
+        description="选择标题后将跳转到正文中的对应位置。"
+        label="正文目录"
+        onClose={() => setOpenOutlineSheetKey(null)}
+        title={`目录 · ${outlineEntries.length} 项`}
+      >
+        <MaterialTextOutline
+          activeId={activeOutlineId}
+          entries={outlineEntries}
+          onScrollTop={scrollMaterialToTop}
+          onSelect={selectOutlineEntry}
+        />
+      </NativeSheet>
+    ) : null}
+    </>
     </DialogPortal>
   )
 }

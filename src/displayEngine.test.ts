@@ -160,12 +160,19 @@ describe('display engine', () => {
     ].join('\n')
     const display = item(source, { config: { featureFlags: { visualScoring: true } } })
 
-    expect(display.kind).toBe('code')
+    expect(display.kind).toBe('longText')
     expect(display.preferredMode).toBe('reader')
     expect(display.quality.score).toBeGreaterThanOrEqual(75)
     expect(display.riskFlags).not.toContain('body_too_long')
     expect(display.riskFlags).not.toContain('too_narrow')
     expect(display.riskFlags).not.toContain('important_text_clipped')
+  })
+
+  it('keeps standalone fenced source classified as code', () => {
+    const display = item('```java\nclass Warehouse {}\n```')
+
+    expect(display.kind).toBe('code')
+    expect(display.body).toContain('class Warehouse')
   })
 
   it('detects standalone Mermaid with leading comments but avoids loading renderers eagerly', () => {

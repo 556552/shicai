@@ -100,11 +100,13 @@ async function expectOverlayOnTop(page: Page, selector: string) {
 }
 
 async function openFixtureLibrary(page: Page) {
+  const serviceAlert = page.getByRole('alert').filter({ hasText: '服务请求失败' })
+  if (await serviceAlert.isVisible()) await serviceAlert.getByRole('button', { name: '关闭' }).click()
   await page.locator('.material-library-card-main').filter({ hasText: '详情样例库' }).click()
   await expect(page.locator('.material-library-dialog')).toBeVisible()
 }
 
-function appData(itemCount = 4) {
+function appData(itemCount = 4, showOutline = false) {
   const seedItems = [
     {
       id: 1,
@@ -207,7 +209,7 @@ function appData(itemCount = 4) {
         fieldLabels: [],
         fieldMappings: [],
         templates: {},
-        reader: { fontScale: 'standard', lineHeight: 'standard', highlightKeywords: ['详情'] },
+        reader: { fontScale: 'standard', lineHeight: 'standard', highlightKeywords: ['详情'], showOutline },
         featureFlags: { diagnostics: false, visualScoring: false, worker: false, safeRenderer: true },
       },
       createdAt: FIXTURE_DATE,
@@ -247,8 +249,8 @@ function appData(itemCount = 4) {
   }
 }
 
-async function mockApp(page: Page, options: { failFirstDetail?: boolean; itemCount?: number } = {}) {
-  const data = appData(options.itemCount)
+async function mockApp(page: Page, options: { failFirstDetail?: boolean; itemCount?: number; showOutline?: boolean } = {}) {
+  const data = appData(options.itemCount, options.showOutline)
   let detailRequests = 0
   const historyRequests: Array<Record<string, unknown>> = []
   const serverRandomRequests: Array<Record<string, unknown>> = []
@@ -266,6 +268,22 @@ async function mockApp(page: Page, options: { failFirstDetail?: boolean; itemCou
   )
   await page.route('**/api/load_app_data', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
+  )
+  await page.route('**/api/load_app_resources', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        resources: {
+          history: { history: data.history, historyPage: data.historyPage },
+          materials: { activeGroupId: data.activeGroupId, categories: [], groups: data.groups, items: data.items, materialPage: data.materialPage },
+          memory: { memory: data.memory },
+          quotes: { quoteGroups: data.quoteGroups, quoteItems: data.quoteItems, quoteItemsTotal: 0, quoteItemsTruncated: false },
+          settings: { presets: data.presets, settings: data.settings },
+          tags: { tagStats: data.tagStats },
+        },
+        versions: { history: 1, materials: 1, memory: 1, quotes: 1, settings: 1, tags: 1 },
+      }),
+    }),
   )
   await page.route('**/api/load_material_page', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: data.items, total: data.items.length, limit: 120, offset: 0, hasMore: false }) }),
@@ -507,6 +525,36 @@ test('material detail closes from keyboard and overlay, then jumps to edit', asy
   await expect(page.locator('.material-editor-dialog')).toBeVisible()
   await expect(page.locator('.material-library-dialog')).toBeVisible()
   await expectOverlayOnTop(page, '.material-editor-overlay')
+})
+
+test('material detail shows the complete outline and jumps within the existing scroll body', async ({ page }) => {
+  await mockApp(page, { showOutline: true })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.locator('.material-display-button').first().click()
+
+  const dialog = page.locator('.material-detail-dialog')
+  const body = dialog.locator('.material-detail-body')
+  const outline = dialog.getByRole('navigation', { name: '正文目录' })
+  await expect(outline).toBeVisible()
+  await expect(outline.locator('li')).toHaveCount(4)
+  await expect(outline.getByRole('button', { name: '（一）执行原则' })).toBeVisible()
+  await outline.getByRole('button', { name: '三、验收要求' }).click()
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await expect(outline.getByRole('button', { name: '三、验收要求' })).toHaveAttribute('aria-current', 'location')
+  await expect.poll(() => dialog.evaluate((element) => element.clientWidth)).toBeGreaterThan(1000)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(outline).toBeHidden()
+  await dialog.getByRole('button', { name: '目录 4' }).click()
+  const sheet = page.getByRole('dialog', { name: '正文目录' })
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole('button', { name: '二、保障措施' }).click()
+  await expect(sheet).toBeHidden()
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  const overflow = await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(2)
 })
 
 test('material detail splits major headings and generates selected sections inline', async ({ page }) => {

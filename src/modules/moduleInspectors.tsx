@@ -518,6 +518,24 @@ export function DisplayConfigInspectorPanel({
         <label className="native-toggle">
           <NativeTextField
             type="checkbox"
+            checked={Boolean(config.reader?.showOutline)}
+            onChange={
+              (event) =>
+              onUpdateConfig(
+                (current) => ({
+                  ...editableDisplayConfig(current),
+                  reader: {
+                    ...editableDisplayConfig(current).reader,
+                    showOutline: event.target.checked,
+                  },
+                }))
+            }
+          />
+          <span>显示正文目录</span>
+        </label>
+        <label className="native-toggle">
+          <NativeTextField
+            type="checkbox"
             checked={config.markdown?.enabled !== false}
             onChange={
               (event) =>

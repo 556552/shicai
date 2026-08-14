@@ -46,6 +46,12 @@ export type MaterialSectionHeadingRuleParseResult = {
   errors: string[]
 }
 
+export type MaterialOutlineHeading = {
+  text: string
+  level: number
+  lineNumber: number
+}
+
 export type MaterialSectionExport = {
   fileName: string
   content: string
@@ -395,6 +401,31 @@ function classifyHeading(
     return { family: 'named-outline', level: 1, label: '命名标题' }
   }
   return null
+}
+
+/** 中文注释：目录只读取标题行，不复用章节合并结果，确保子标题层级和原始顺序完整保留。 */
+export function extractMaterialOutlineHeadings(sourceText: string): MaterialOutlineHeading[] {
+  const lines = typeof sourceText === 'string' ? sourceText.replace(/\r\n?/g, '\n').split('\n') : []
+  const headings: MaterialOutlineHeading[] = []
+  let fence: { marker: string; length: number } | null = null
+
+  lines.forEach((line, index) => {
+    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0]
+      if (!fence) fence = { marker, length: fenceMatch[1].length }
+      else if (fence.marker === marker && fenceMatch[1].length >= fence.length) fence = null
+      return
+    }
+    if (fence) return
+    const heading = classifyHeading(line)
+    if (!heading) return
+    const text = displayHeading(line)
+    if (!text) return
+    headings.push({ text, level: Math.min(6, Math.max(1, heading.level)), lineNumber: index + 1 })
+  })
+
+  return headings
 }
 
 function normalizedHeadingLine(sourceLine: string) {

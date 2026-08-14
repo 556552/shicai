@@ -1074,7 +1074,7 @@ function ResultDisplayCard({
       </article>
   )
 
-  return safeRenderer ? <DisplayCardBoundary display={display}>{card}</DisplayCardBoundary> : card
+  return safeRenderer ? <DisplayCardBoundary display={display} onCopy={onCopyDisplay}>{card}</DisplayCardBoundary> : card
 }
 
 function normalizeDisplayFragment(value: string) {
@@ -1084,13 +1084,14 @@ function normalizeDisplayFragment(value: string) {
 function displayKindLabel(kind: DisplayItem['kind']) {
   return ({
     code: '代码',
-    list: '列表',
-    markdown: '文稿',
+    longText: '文稿',
     media: '媒体',
+    missing: '缺失',
     mixed: '混合',
+    plain: '文本',
+    structured: '结构化',
     table: '表格',
-    text: '文本',
-  } as Partial<Record<DisplayItem['kind'], string>>)[kind] ?? '内容'
+  } satisfies Record<DisplayItem['kind'], string>)[kind]
 }
 
 function highlightReaderText(text: string, readerConfig?: DisplayReaderConfig) {
@@ -1133,13 +1134,17 @@ function DisplayDiagnosticsPanel({ display }: { display: DisplayItem }) {
 }
 
 class DisplayCardBoundary extends Component<
-  { display: DisplayItem; children: ReactNode },
+  { display: DisplayItem; children: ReactNode; onCopy?: () => void },
   { failed: boolean }
 > {
   state = { failed: false }
 
   static getDerivedStateFromError() {
     return { failed: true }
+  }
+
+  componentDidUpdate(previous: Readonly<{ display: DisplayItem; children: ReactNode; onCopy?: () => void }>) {
+    if (this.state.failed && previous.display !== this.props.display) this.setState({ failed: false })
   }
 
   render() {
@@ -1154,6 +1159,9 @@ class DisplayCardBoundary extends Component<
                 <strong>展示失败，已切换原文</strong>
                 <em>{this.props.display.subtitle}</em>
               </div>
+              {this.props.onCopy ? (
+                <NativeButton className="native-action-button" type="button" onClick={this.props.onCopy}>复制原文</NativeButton>
+              ) : null}
             </div>
             <pre className="display-raw-text">{rawText}</pre>
           </div>
