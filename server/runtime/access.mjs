@@ -92,6 +92,8 @@ const READ_COMMANDS = new Set([
   'load_memory_timeline',
   'load_learning_overview',
   'load_feedback_state',
+  'load_timer_state',
+  'list_timer_records',
   'load_learning_source',
   'graph_projection_status',
   'search_material_relation_targets',

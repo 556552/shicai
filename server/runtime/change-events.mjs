@@ -34,6 +34,7 @@ const FULL_INVALIDATION_RESOURCES = [
   'settings',
   'smart-views',
   'tags',
+  'timer',
   'workflows',
 ]
 
@@ -139,6 +140,10 @@ const RESOURCE_COMMANDS = new Map(Object.entries({
     'save_auto_tag_rule', 'delete_auto_tag_rule', 'update_complex_item', 'update_item',
     'update_item_custom_fields', 'update_item_meta', 'update_quote', 'update_tag_meta',
     'install_workflow', 'undo_workflow_install',
+  ],
+  timer: [
+    'delete_timer_record', 'discard_timer', 'finish_timer', 'pause_timer', 'resume_timer',
+    'save_timer_preferences', 'start_timer', 'update_timer_record',
   ],
   workflows: ['dismiss_workflow_launcher', 'install_workflow', 'undo_workflow_install'],
 }))

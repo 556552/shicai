@@ -58,6 +58,8 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case delete_reading_annotation
     case delete_smart_view
     case delete_tag
+    case delete_timer_record
+    case discard_timer
     case dismiss_workflow_launcher
     case enqueue_import_session
     case export_diagnostic_bundle
@@ -67,6 +69,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case export_text_file
     case fetch_web_document
     case find_material_relation_path
+    case finish_timer
     case generate_random_selection
     case generate_reading_insights
     case get_import_item_asset
@@ -87,6 +90,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case list_managed_backups
     case list_material_relation_types
     case list_smart_views
+    case list_timer_records
     case load_access_audit
     case load_analytics_report
     case load_app_data
@@ -122,6 +126,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_sync_conflict_snapshots
     case load_tag_center
     case load_tag_suggestions
+    case load_timer_state
     case load_webhook_deliveries
     case load_workflow_launcher_state
     case local_service_status
@@ -131,6 +136,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case move_items_to_new_group
     case move_material_category
     case pause_import_session
+    case pause_timer
     case pick_background_asset
     case pick_quote_spotlight
     case prepare_release_update
@@ -154,6 +160,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case restore_material_version
     case restore_object_version
     case restore_recycle_entry
+    case resume_timer
     case retry_failed_import_items
     case retry_import_item
     case retry_webhook_delivery
@@ -181,11 +188,13 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case save_reading_progress
     case save_release_policy
     case save_smart_view
+    case save_timer_preferences
     case search_material_relation_targets
     case snapshot_code_repository
     case snooze_memory_reminders
     case stage_import_item_asset
     case start_learning_session
+    case start_timer
     case sync_feedback_watch_actions
     case sync_memory_cards
     case test_connection
@@ -208,6 +217,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case update_memory_review_status
     case update_quote
     case update_tag_meta
+    case update_timer_record
     case upload_background_asset
     case upsert_import_items
     case verify_access
@@ -236,6 +246,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .list_managed_backups,
         .list_material_relation_types,
         .list_smart_views,
+        .list_timer_records,
         .load_access_audit,
         .load_analytics_report,
         .load_app_data,
@@ -270,6 +281,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_sync_conflict_snapshots,
         .load_tag_center,
         .load_tag_suggestions,
+        .load_timer_state,
         .load_webhook_deliveries,
         .load_workflow_launcher_state,
         .pick_background_asset,

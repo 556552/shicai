@@ -435,6 +435,7 @@ export {
   setAccessCookie,
   verifyAccessToken,
   withConfiguredConn,
+  withConfiguredReadConn,
   writeBackupStatus,
   writeRestoreOperationJournal,
 }

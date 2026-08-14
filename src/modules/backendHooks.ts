@@ -112,6 +112,7 @@ import type {
 } from './materialRelations'
 import type { FeedbackEvent, FeedbackSettings, FeedbackState } from './feedbackSystem'
 import type { WorkflowInstallPayload, WorkflowInstallResult, WorkflowLauncherMode, WorkflowLauncherState } from './workflowTypes'
+import type { TimerRecordPage, TimerState } from './timerTypes'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
 
@@ -990,4 +991,35 @@ export function dispatchOfflineMutationCommandBackend(
 ): Promise<MutationResult> {
   const invoker = callBackend as (cmd: string, p: unknown, opts?: BackendRequestOptions) => Promise<MutationResult>
   return invoker(command, payload, options)
+}
+
+export function useTimerBackend() {
+  return useMemo(() => ({
+    load: (options?: BackendRequestOptions) => callBackend<TimerState>('load_timer_state', {}, options),
+    list: (payload: { limit?: number; offset?: number; search?: string; status?: 'all' | 'completed' | 'cancelled' }, options?: BackendRequestOptions) =>
+      callBackend<TimerRecordPage>('list_timer_records', payload, options),
+    start: (payload: {
+      clientSessionId: string
+      contextLabel?: string
+      contextModule?: string
+      name: string
+      requestId: string
+      startedAtMs: number
+      targetDurationMs?: number | null
+    }) => callBackend<TimerState>('start_timer', payload),
+    pause: (id: number, expectedRevision: number, requestId: string) =>
+      callBackend<TimerState>('pause_timer', { id, expectedRevision, requestId }),
+    resume: (id: number, expectedRevision: number, requestId: string) =>
+      callBackend<TimerState>('resume_timer', { id, expectedRevision, requestId }),
+    finish: (id: number, expectedRevision: number, name: string, note: string, requestId: string) =>
+      callBackend<TimerState>('finish_timer', { id, expectedRevision, name, note, requestId }),
+    discard: (id: number, expectedRevision: number, requestId: string) =>
+      callBackend<TimerState>('discard_timer', { id, expectedRevision, requestId }),
+    update: (id: number, expectedRevision: number, name: string, note: string, requestId: string) =>
+      callBackend<TimerState>('update_timer_record', { id, expectedRevision, name, note, requestId }),
+    remove: (id: number, expectedRevision: number, requestId: string) =>
+      callBackend<TimerState>('delete_timer_record', { id, expectedRevision, requestId }),
+    savePreferences: (notificationsEnabled: boolean, requestId: string) =>
+      callBackend<TimerState>('save_timer_preferences', { notificationsEnabled, requestId }),
+  }), [])
 }

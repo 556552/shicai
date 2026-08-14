@@ -343,6 +343,18 @@
       "invalidationResponse": false
     },
     {
+      "name": "delete_timer_record",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "discard_timer",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
       "name": "dismiss_workflow_launcher",
       "public": false,
       "retryable": false,
@@ -394,6 +406,12 @@
       "name": "find_material_relation_path",
       "public": false,
       "retryable": true,
+      "invalidationResponse": false
+    },
+    {
+      "name": "finish_timer",
+      "public": false,
+      "retryable": false,
       "invalidationResponse": false
     },
     {
@@ -512,6 +530,12 @@
     },
     {
       "name": "list_smart_views",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
+      "name": "list_timer_records",
       "public": false,
       "retryable": true,
       "invalidationResponse": false
@@ -727,6 +751,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "load_timer_state",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
       "name": "load_webhook_deliveries",
       "public": false,
       "retryable": true,
@@ -776,6 +806,12 @@
     },
     {
       "name": "pause_import_session",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "pause_timer",
       "public": false,
       "retryable": false,
       "invalidationResponse": false
@@ -914,6 +950,12 @@
     },
     {
       "name": "restore_recycle_entry",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "resume_timer",
       "public": false,
       "retryable": false,
       "invalidationResponse": false
@@ -1081,6 +1123,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "save_timer_preferences",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
       "name": "search_material_relation_targets",
       "public": false,
       "retryable": true,
@@ -1106,6 +1154,12 @@
     },
     {
       "name": "start_learning_session",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "start_timer",
       "public": false,
       "retryable": false,
       "invalidationResponse": false
@@ -1241,6 +1295,12 @@
       "public": false,
       "retryable": false,
       "invalidationResponse": true
+    },
+    {
+      "name": "update_timer_record",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
     },
     {
       "name": "upload_background_asset",

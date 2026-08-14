@@ -70,6 +70,7 @@ describe('schema migration order', () => {
       { version: 62, name: 'hybrid_model_search', fingerprint: 'schema-v62-20260811-r1' },
       { version: 63, name: 'random_stats_group_rounds', fingerprint: 'schema-v63-20260813-r1' },
       { version: 64, name: 'material_page_full_text_search', fingerprint: 'schema-v64-20260813-r1' },
+      { version: 65, name: 'named_timer_sessions', fingerprint: 'schema-v65-20260814-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -136,6 +137,7 @@ describe('schema migration order', () => {
       '56ef4adf92d78fce22805069bad4045726044d3485c2dfe7302195f9a1c6f1b2',
       '27cb7fa6b0966505272f15307726b33f4afb9f4efb6be1b1895f59dbefb04d38',
       '04f874399dae248b273549b78858c9bf0f55e468d847f8c418acaab571417bac',
+      '4ad3e8b6fd974ea420f2c836db5d7a8866c37bf07f072fd9101d24852714e2f9',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

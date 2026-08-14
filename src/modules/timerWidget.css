@@ -1,0 +1,263 @@
+.timer-widget {
+  position: relative;
+  min-width: 0;
+  flex: 0 1 236px;
+  -webkit-app-region: no-drag;
+}
+
+.timer-widget > .native-popover-anchor {
+  width: 100%;
+}
+
+.timer-trigger {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 11px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text);
+  background: var(--apple-control-bg);
+  text-align: left;
+}
+
+.timer-trigger:hover,
+.timer-trigger[aria-expanded='true'] {
+  border-color: color-mix(in srgb, var(--apple-accent) 40%, var(--apple-separator));
+  background: var(--apple-control-hover);
+}
+
+.timer-trigger-copy {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  flex: 1;
+}
+
+.timer-trigger-copy small,
+.timer-trigger-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timer-trigger-copy small {
+  color: var(--apple-text-secondary);
+  font-size: 10px;
+}
+
+.timer-trigger-copy strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-running-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--apple-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--apple-accent) 16%, transparent);
+}
+
+.timer-trigger.target-reached .timer-running-dot {
+  background: var(--apple-success);
+}
+
+.timer-widget .native-popover {
+  width: min(390px, calc(100vw - 28px));
+  max-height: min(660px, calc(100vh - 96px));
+  padding: 0;
+  overflow: auto;
+}
+
+.timer-panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.timer-panel-head,
+.timer-actions,
+.timer-record,
+.timer-record-actions,
+.timer-pagination,
+.timer-notification-setting {
+  display: flex;
+  align-items: center;
+}
+
+.timer-panel-head {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.timer-panel-head > div {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.timer-panel-head small,
+.timer-current-meta span,
+.timer-record-main > span,
+.timer-context-note {
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.timer-current,
+.timer-start,
+.timer-history {
+  display: grid;
+  gap: 12px;
+}
+
+.timer-clock {
+  padding: 14px;
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-fill-quaternary);
+  font-size: clamp(34px, 7vw, 48px);
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+}
+
+.timer-current-meta {
+  display: grid;
+  gap: 3px;
+  text-align: center;
+}
+
+.timer-actions {
+  gap: 8px;
+}
+
+.timer-actions > button {
+  flex: 1;
+}
+
+.timer-field {
+  display: grid;
+  gap: 5px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.timer-field :is(input, textarea) {
+  width: 100%;
+}
+
+.timer-discard {
+  justify-self: center;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.timer-context-note {
+  margin: -3px 0 0;
+}
+
+.timer-notification-setting {
+  justify-content: center;
+  gap: 7px;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.timer-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--apple-radius-small);
+  color: var(--apple-danger);
+  background: color-mix(in srgb, var(--apple-danger) 9%, transparent);
+  font-size: 12px;
+}
+
+.timer-history-filters {
+  display: grid;
+  gap: 8px;
+}
+
+.timer-record {
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--apple-separator);
+}
+
+.timer-record-main {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  flex: 1;
+}
+
+.timer-record-main p {
+  margin: 2px 0 0;
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.timer-record-actions {
+  gap: 4px;
+}
+
+.timer-record-actions button {
+  padding-inline: 7px;
+  font-size: 12px;
+}
+
+.timer-empty {
+  min-height: 130px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--apple-text-tertiary);
+  font-size: 13px;
+}
+
+.timer-pagination {
+  justify-content: center;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.timer-sheet {
+  max-height: min(86dvh, 760px);
+}
+
+.timer-sheet > .native-sheet-body {
+  padding: 0;
+}
+
+@media (max-width: 1080px) {
+  .timer-widget {
+    flex-basis: 170px;
+  }
+}
+
+@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+  .timer-widget {
+    grid-column: 2 / 3;
+    grid-row: 1;
+    width: 44px;
+    flex: none;
+  }
+
+  .timer-trigger {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .timer-trigger-copy {
+    display: none;
+  }
+}

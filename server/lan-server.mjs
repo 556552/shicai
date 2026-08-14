@@ -26,6 +26,7 @@ import { createLearningCommands } from './domain/learning.mjs'
 import { createFeedbackCommands } from './domain/feedback.mjs'
 import { createRelationsCommands } from './domain/relations.mjs'
 import { createWorkflowsCommands } from './domain/workflows.mjs'
+import { createTimerCommands } from './domain/timers.mjs'
 import { GRAPH_PROJECTION_POLL_MS, neo4jGraphEnabled } from './graph/config.mjs'
 import { enqueueGraphRebuildIfNeeded, runGraphProjectionOnce } from './graph/graph-projector.mjs'
 import { closeGraphDriver } from './graph/neo4j-client.mjs'
@@ -237,6 +238,7 @@ const commands = mergeCommandDomains({
   feedback: createFeedbackCommands(commandContext),
   relations: createRelationsCommands(commandContext),
   workflows: createWorkflowsCommands(commandContext),
+  timers: createTimerCommands(commandContext),
 })
 const notifyingCommands = withChangeNotifications(commands, changeEvents)
 

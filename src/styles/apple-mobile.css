@@ -102,7 +102,7 @@
     z-index: 820;
     min-height: auto;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: stretch;
     gap: 6px;
     padding:
@@ -192,7 +192,7 @@
   }
 
   .topbar-actions {
-    grid-column: 2 / 3;
+    grid-column: 3 / 4;
     grid-row: 1;
     width: auto;
     align-self: stretch;

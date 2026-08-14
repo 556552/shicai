@@ -1,0 +1,343 @@
+import {
+  Bell,
+  Check,
+  Clock3,
+  History,
+  Pause,
+  Pencil,
+  Play,
+  RotateCcw,
+  Square,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  DialogPortal,
+  NativeButton,
+  NativePopover,
+  NativeSegmentedControl,
+  NativeSheet,
+  NativeTextArea,
+  NativeTextField,
+} from '../ui/native'
+import { requestSystemNotificationPermission, showSystemNotification } from './desktopNotifications'
+import { useTimerBackend } from './backendHooks'
+import { subscribeServerChanges } from '../serverEvents'
+import type { TimerRecordPage, TimerState } from './timerTypes'
+import { formatTimerDuration, timerElapsedMs } from './timerUtils'
+import './timerWidget.css'
+
+const TIMER_CACHE_KEY = 'shicai.timer.state.v1'
+const MOBILE_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
+
+function requestId(prefix: string) {
+  const suffix = globalThis.crypto?.randomUUID?.()
+    ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  return `${prefix}:${suffix}`
+}
+
+function readCachedState() {
+  if (typeof localStorage === 'undefined') return null
+  try {
+    const parsed = JSON.parse(localStorage.getItem(TIMER_CACHE_KEY) ?? 'null') as TimerState | null
+    return parsed && typeof parsed.serverNowMs === 'number' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function cacheState(state: TimerState) {
+  if (typeof localStorage === 'undefined') return
+  try { localStorage.setItem(TIMER_CACHE_KEY, JSON.stringify(state)) } catch { /* 缓存失败不影响服务端记录。 */ }
+}
+
+function formatRecordDate(value: number) {
+  return new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(value)
+}
+
+function useMobileLayout() {
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches)
+  useEffect(() => {
+    const query = window.matchMedia(MOBILE_QUERY)
+    const update = () => setMobile(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return mobile
+}
+
+type TimerWidgetProps = {
+  contextLabel: string
+  contextModule: string
+  enabled: boolean
+}
+
+export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidgetProps) {
+  const backend = useTimerBackend()
+  const mobile = useMobileLayout()
+  const anchorRef = useRef<HTMLSpanElement | null>(null)
+  const finishSessionIdRef = useRef<number | null>(null)
+  const notificationSessionRef = useRef<number | null>(null)
+  const [open, setOpen] = useState(false)
+  const [tab, setTab] = useState<'timer' | 'history'>('timer')
+  const [state, setState] = useState<TimerState | null>(() => readCachedState())
+  const [receivedAtMs, setReceivedAtMs] = useState(0)
+  const [nowMs, setNowMs] = useState(0)
+  const [offline, setOffline] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [name, setName] = useState('')
+  const [targetMinutes, setTargetMinutes] = useState('')
+  const [finishName, setFinishName] = useState('')
+  const [finishNote, setFinishNote] = useState('')
+  const [historySearch, setHistorySearch] = useState('')
+  const [historyStatus, setHistoryStatus] = useState<'all' | 'completed' | 'cancelled'>('all')
+  const [historyOffset, setHistoryOffset] = useState(0)
+  const [historyPage, setHistoryPage] = useState<TimerRecordPage | null>(null)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editingName, setEditingName] = useState('')
+  const [editingNote, setEditingNote] = useState('')
+
+  const applyState = useCallback((next: TimerState) => {
+    const received = Date.now()
+    setState(next)
+    setReceivedAtMs(received)
+    setNowMs(received)
+    if (next.activeSession && finishSessionIdRef.current !== next.activeSession.id) {
+      finishSessionIdRef.current = next.activeSession.id
+      setFinishName(next.activeSession.name)
+      setFinishNote(next.activeSession.note)
+    }
+    if (!next.activeSession) finishSessionIdRef.current = null
+    setOffline(false)
+    setError('')
+    cacheState(next)
+  }, [])
+
+  const load = useCallback(async () => {
+    if (!enabled) return
+    try {
+      applyState(await backend.load())
+    } catch {
+      setOffline(Boolean(readCachedState()))
+    }
+  }, [applyState, backend, enabled])
+
+  const loadHistory = useCallback(async () => {
+    if (!enabled) return
+    try {
+      setHistoryPage(await backend.list({ limit: 50, offset: historyOffset, search: historySearch, status: historyStatus }))
+      setOffline(false)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '计时记录读取失败')
+    }
+  }, [backend, enabled, historyOffset, historySearch, historyStatus])
+
+  useEffect(() => { void Promise.resolve().then(load) }, [load])
+  useEffect(() => subscribeServerChanges(['timer'], () => { void load(); if (tab === 'history') void loadHistory() }), [load, loadHistory, tab])
+  useEffect(() => {
+    if (!open || tab !== 'history') return
+    const timer = window.setTimeout(() => { void loadHistory() }, 180)
+    return () => window.clearTimeout(timer)
+  }, [loadHistory, open, tab])
+  useEffect(() => {
+    const update = () => { if (navigator.onLine) void load() }
+    window.addEventListener('online', update)
+    window.addEventListener('focus', update)
+    return () => { window.removeEventListener('online', update); window.removeEventListener('focus', update) }
+  }, [load])
+  useEffect(() => {
+    if (state?.activeSession?.status !== 'running') return
+    const timer = window.setInterval(() => setNowMs(Date.now()), document.visibilityState === 'visible' ? 1_000 : 15_000)
+    return () => window.clearInterval(timer)
+  }, [state?.activeSession?.status])
+  useEffect(() => {
+    if (!open || mobile) return
+    const handlePointer = (event: PointerEvent) => {
+      if (!anchorRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const handleKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', handlePointer)
+    document.addEventListener('keydown', handleKey)
+    return () => { document.removeEventListener('pointerdown', handlePointer); document.removeEventListener('keydown', handleKey) }
+  }, [mobile, open])
+
+  const active = state?.activeSession ?? null
+  const canonicalNow = receivedAtMs > 0
+    ? (state?.serverNowMs ?? receivedAtMs) + (nowMs - receivedAtMs)
+    : nowMs || state?.serverNowMs || 0
+  const elapsedMs = timerElapsedMs(active, canonicalNow)
+  const targetReached = Boolean(active?.targetDurationMs && elapsedMs >= active.targetDurationMs)
+
+  useEffect(() => {
+    if (!active?.targetDurationMs || !targetReached || !state?.preferences.notificationsEnabled) return
+    if (notificationSessionRef.current === active.id) return
+    notificationSessionRef.current = active.id
+    void showSystemNotification('计时目标已达成', `${active.name}已达到 ${formatTimerDuration(active.targetDurationMs)}`)
+  }, [active, state?.preferences.notificationsEnabled, targetReached])
+
+  async function run(action: () => Promise<TimerState>) {
+    setBusy(true)
+    setError('')
+    try {
+      applyState(await action())
+      if (tab === 'history') void loadHistory()
+      return true
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '计时操作失败')
+      void load()
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const triggerLabel = active ? `${active.name}，${formatTimerDuration(elapsedMs)}` : '开始计时'
+  const trigger = (
+    <NativeButton
+      className={`timer-trigger${active ? ` is-${active.status}` : ''}${targetReached ? ' target-reached' : ''}`}
+      aria-expanded={open}
+      aria-label={triggerLabel}
+      onClick={() => {
+        if (active) {
+          setFinishName(active.name)
+          setFinishNote(active.note)
+        }
+        setOpen((value) => !value)
+      }}
+      title={triggerLabel}
+    >
+      <Clock3 size={17} aria-hidden="true" />
+      <span className="timer-trigger-copy">
+        <small>{active ? active.name : '计时器'}</small>
+        <strong role="timer" aria-label={`已计时 ${formatTimerDuration(elapsedMs)}`}>{active ? formatTimerDuration(elapsedMs) : '开始'}</strong>
+      </span>
+      {active?.status === 'running' ? <span className="timer-running-dot" aria-hidden="true" /> : null}
+    </NativeButton>
+  )
+
+  const content = (
+    <div className="timer-panel">
+      <header className="timer-panel-head">
+        <div><strong>计时器</strong><small>{offline ? '离线快照，联网后自动校准' : '记录每一次专注用时'}</small></div>
+        {!mobile ? <NativeButton className="native-icon-action" title="关闭计时器" onClick={() => setOpen(false)}><X size={17} /></NativeButton> : null}
+      </header>
+      <NativeSegmentedControl
+        label="计时器视图"
+        value={tab}
+        onChange={setTab}
+        options={[{ value: 'timer', label: '计时' }, { value: 'history', label: '记录' }]}
+      />
+      {error ? <p className="timer-error" role="alert">{error}</p> : null}
+      {tab === 'timer' ? (
+        active ? (
+          <div className="timer-current">
+            <div className="timer-clock" role="timer" aria-label={`已计时 ${formatTimerDuration(elapsedMs)}`}>{formatTimerDuration(elapsedMs)}</div>
+            <div className="timer-current-meta">
+              <strong>{active.name}</strong>
+              <span>{active.status === 'paused' ? '已暂停' : targetReached ? '目标已达成' : '计时中'}{active.targetDurationMs ? ` · 目标 ${formatTimerDuration(active.targetDurationMs)}` : ''}</span>
+            </div>
+            <div className="timer-actions">
+              {active.status === 'running' ? (
+                <NativeButton disabled={busy || offline} onClick={() => run(() => backend.pause(active.id, active.revision, requestId('timer-pause')))}><Pause size={16} />暂停</NativeButton>
+              ) : (
+                <NativeButton disabled={busy || offline} onClick={() => run(() => backend.resume(active.id, active.revision, requestId('timer-resume')))}><Play size={16} />继续</NativeButton>
+              )}
+              <NativeButton variant="primary" disabled={busy || offline} onClick={() => run(() => backend.finish(active.id, active.revision, finishName, finishNote, requestId('timer-finish')))}><Square size={16} />完成</NativeButton>
+            </div>
+            <label className="timer-field"><span>计时名称</span><NativeTextField maxLength={80} value={finishName} onChange={(event) => setFinishName(event.target.value)} /></label>
+            <label className="timer-field"><span>备注</span><NativeTextArea maxLength={2000} rows={3} value={finishNote} onChange={(event) => setFinishNote(event.target.value)} placeholder="可选：记录完成内容或下一步" /></label>
+            <NativeButton className="timer-discard" disabled={busy || offline} onClick={() => run(() => backend.discard(active.id, active.revision, requestId('timer-discard')))}><Trash2 size={15} />取消并保留记录</NativeButton>
+          </div>
+        ) : (
+          <div className="timer-start">
+            <label className="timer-field"><span>计时名称</span><NativeTextField autoFocus maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="例如：整理 813 素材库" /></label>
+            <label className="timer-field"><span>目标分钟（可选）</span><NativeTextField min={1} max={525600} inputMode="numeric" type="number" value={targetMinutes} onChange={(event) => setTargetMinutes(event.target.value)} placeholder="25" /></label>
+            <p className="timer-context-note">当前上下文：{contextLabel || '全局工作区'}</p>
+            <NativeButton variant="primary" busy={busy} disabled={!enabled || !name.trim()} onClick={() => run(async () => {
+              const next = await backend.start({
+                clientSessionId: requestId('timer-session'),
+                contextLabel,
+                contextModule,
+                name: name.trim(),
+                requestId: requestId('timer-start'),
+                startedAtMs: Date.now(),
+                targetDurationMs: targetMinutes ? Number(targetMinutes) * 60_000 : null,
+              })
+              setName('')
+              setTargetMinutes('')
+              return next
+            })}><Play size={16} />开始计时</NativeButton>
+            <label className="timer-notification-setting">
+              <input type="checkbox" checked={state?.preferences.notificationsEnabled ?? false} disabled={!enabled || busy} onChange={(event) => { void (async () => {
+                const checked = event.target.checked
+                if (checked && !await requestSystemNotificationPermission()) {
+                  setError('系统通知未授权')
+                  return
+                }
+                void run(() => backend.savePreferences(checked, requestId('timer-preferences')))
+              })() }} />
+              <Bell size={15} />达到目标时提醒
+            </label>
+          </div>
+        )
+      ) : (
+        <div className="timer-history">
+          <div className="timer-history-filters">
+            <NativeTextField aria-label="搜索计时记录" value={historySearch} onChange={(event) => { setHistorySearch(event.target.value); setHistoryOffset(0) }} placeholder="搜索名称或备注" />
+            <NativeSegmentedControl
+              label="计时记录状态"
+              value={historyStatus}
+              onChange={(value) => { setHistoryStatus(value); setHistoryOffset(0) }}
+              options={[{ value: 'all', label: '全部' }, { value: 'completed', label: '完成' }, { value: 'cancelled', label: '取消' }]}
+            />
+          </div>
+          {historyPage?.items.length ? historyPage.items.map((record) => (
+            <article className="timer-record" key={record.id}>
+              <div className="timer-record-main">
+                {editingId === record.id ? (
+                  <>
+                    <NativeTextField aria-label="计时记录名称" maxLength={80} value={editingName} onChange={(event) => setEditingName(event.target.value)} />
+                    <NativeTextArea aria-label="计时记录备注" maxLength={2000} rows={2} value={editingNote} onChange={(event) => setEditingNote(event.target.value)} />
+                  </>
+                ) : <strong>{record.name}</strong>}
+                <span>{formatRecordDate(record.startedAtMs)} · {formatTimerDuration(record.accumulatedMs)} · {record.status === 'completed' ? '已完成' : '已取消'}</span>
+                {editingId !== record.id && record.note ? <p>{record.note}</p> : null}
+              </div>
+              <div className="timer-record-actions">
+                {editingId === record.id ? (
+                  <>
+                    <NativeButton title="保存修改" disabled={busy || !editingName.trim()} onClick={() => { void run(() => backend.update(record.id, record.revision, editingName, editingNote, requestId('timer-update'))).then((saved) => { if (saved) setEditingId(null) }) }}><Check size={15} /></NativeButton>
+                    <NativeButton title="取消修改" onClick={() => setEditingId(null)}><X size={15} /></NativeButton>
+                  </>
+                ) : (
+                  <>
+                    <NativeButton title="使用同一名称重新计时" disabled={Boolean(active) || busy} onClick={() => { setTab('timer'); setName(record.name) }}><RotateCcw size={15} />再来一次</NativeButton>
+                    <NativeButton title="编辑记录" disabled={busy} onClick={() => { setEditingId(record.id); setEditingName(record.name); setEditingNote(record.note) }}><Pencil size={15} /></NativeButton>
+                    <NativeButton title="删除记录" disabled={busy} onClick={() => { if (window.confirm('确定删除这条计时记录吗？')) void run(() => backend.remove(record.id, record.revision, requestId('timer-delete'))) }}><Trash2 size={15} /></NativeButton>
+                  </>
+                )}
+              </div>
+            </article>
+          )) : <div className="timer-empty"><History size={24} /><span>{historyPage ? '暂无匹配的计时记录' : '正在读取记录'}</span></div>}
+          {historyPage && historyPage.total > historyPage.limit ? (
+            <div className="timer-pagination">
+              <NativeButton disabled={historyOffset === 0} onClick={() => setHistoryOffset(Math.max(0, historyOffset - 50))}>上一页</NativeButton>
+              <span>{Math.floor(historyOffset / 50) + 1} / {Math.ceil(historyPage.total / 50)}</span>
+              <NativeButton disabled={!historyPage.hasMore} onClick={() => setHistoryOffset(historyOffset + 50)}>下一页</NativeButton>
+            </div>
+          ) : null}
+        </div>
+      )}
+      <span className="visually-hidden" aria-live="polite">{active?.status === 'paused' ? '计时已暂停' : active?.status === 'running' ? '计时进行中' : '当前没有正在进行的计时'}</span>
+    </div>
+  )
+
+  return (
+    <span className="timer-widget" ref={anchorRef}>
+      {mobile ? trigger : <NativePopover open={open} placement="bottom-start" aria-label="计时器" anchor={trigger}>{content}</NativePopover>}
+      {mobile && open ? <DialogPortal><NativeSheet className="timer-sheet" label="计时器" title="计时器" onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal> : null}
+    </span>
+  )
+}

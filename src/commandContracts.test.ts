@@ -393,5 +393,18 @@ describe('command contracts', () => {
     expect(() => validateCommandPayload('cleanup_import_sessions', {
       statuses: ['bad'],
     })).toThrow(/导入状态/)
+    expect(validateCommandPayload('start_timer', {
+      clientSessionId: 'timer-session:12345678',
+      name: '  整理素材  ',
+      targetDurationMs: 1_500_000,
+      requestId: 'timer-start:12345678',
+    })).toMatchObject({ name: '整理素材', targetDurationMs: 1_500_000 })
+    expect(validateCommandPayload('list_timer_records', { status: 'completed' })).toMatchObject({
+      limit: 50,
+      offset: 0,
+      status: 'completed',
+    })
+    expect(() => validateCommandPayload('start_timer', { name: '没有编号' })).toThrow(/客户端计时编号/)
+    expect(() => validateCommandPayload('list_timer_records', { status: 'running' })).toThrow(/计时状态/)
   })
 })

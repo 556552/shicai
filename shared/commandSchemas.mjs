@@ -24,6 +24,7 @@ import { SOURCE_COMMAND_PAYLOAD_SCHEMAS } from './sourceCommandSchemas.mjs'
 import { SYNC_CONFLICT_COMMAND_PAYLOAD_SCHEMAS } from './syncConflictCommandSchemas.mjs'
 import { SYSTEM_COMMAND_PAYLOAD_SCHEMAS } from './systemCommandSchemas.mjs'
 import { TAG_COMMAND_PAYLOAD_SCHEMAS } from './tagCommandSchemas.mjs'
+import { TIMER_COMMAND_PAYLOAD_SCHEMAS } from './timerCommandSchemas.mjs'
 import { VERSION_OPERATION_COMMAND_PAYLOAD_SCHEMAS } from './versionOperationCommandSchemas.mjs'
 import { WEBHOOK_COMMAND_PAYLOAD_SCHEMAS } from './webhookCommandSchemas.mjs'
 import { WORKFLOW_COMMAND_PAYLOAD_SCHEMAS } from './workflowCommandSchemas.mjs'
@@ -54,6 +55,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   ...SYNC_CONFLICT_COMMAND_PAYLOAD_SCHEMAS,
   ...SYSTEM_COMMAND_PAYLOAD_SCHEMAS,
   ...TAG_COMMAND_PAYLOAD_SCHEMAS,
+  ...TIMER_COMMAND_PAYLOAD_SCHEMAS,
   ...VERSION_OPERATION_COMMAND_PAYLOAD_SCHEMAS,
   ...WEBHOOK_COMMAND_PAYLOAD_SCHEMAS,
   ...WORKFLOW_COMMAND_PAYLOAD_SCHEMAS,

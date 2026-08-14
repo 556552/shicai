@@ -25,6 +25,7 @@ import {
 import { AppToolbar, NativeButton, NativePopover } from '../ui/native'
 import type { QuoteSpotlightProps } from './QuoteSpotlight'
 import { SystemStatusNotice } from './systemStatusNotice'
+import { TimerWidget } from './TimerWidget'
 import type { ResolvedThemeMode } from './userExperience'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { workspaceRegistration, type WorkspaceModule } from './workspaceRegistry'
@@ -121,6 +122,11 @@ export function WorkspaceTopbar({
         </span>
         <SystemStatusNotice {...statusNotice} />
       </div>
+      <TimerWidget
+        contextLabel={selectedGroupName ?? workspaceRegistration(module).label}
+        contextModule={module}
+        enabled={statusOk}
+      />
       {quoteSpotlight.visibility !== 'hidden' ? (
         <QuoteSpotlight {...quoteSpotlight} />
       ) : null}

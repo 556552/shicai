@@ -4,6 +4,7 @@
 // 这里按「存量渐进治理」的方式先覆盖 AppData 这类核心响应；
 // 未注册的命令保持原样透传，后续命令按需在注册表登记即可。
 import type { AppData, AppDataResourceResponse, MaterialDetail } from './modules/appSupport'
+import type { TimerRecordPage, TimerState } from './modules/timerTypes'
 
 export type ResponseFieldCheck = (value: unknown) => boolean
 
@@ -51,6 +52,22 @@ const isMaterialDetailAsset: ResponseFieldCheck = (value) => {
   return isFiniteNumberValue(asset.itemId)
     && typeof asset.fileName === 'string'
     && typeof asset.mimeType === 'string'
+}
+
+const isTimerSession: ResponseFieldCheck = (value) => {
+  if (!isEntityRecord(value)) return false
+  const session = value as Record<string, unknown>
+  return isFiniteNumberValue(session.revision)
+    && isStringValue(session.clientSessionId)
+    && isStringValue(session.name)
+    && isStringValue(session.note)
+    && typeof session.status === 'string'
+    && ['running', 'paused', 'completed', 'cancelled'].includes(session.status)
+    && isFiniteNumberValue(session.accumulatedMs)
+    && nullableValue(isFiniteNumberValue)(session.runningSinceMs)
+    && nullableValue(isFiniteNumberValue)(session.pausedSinceMs)
+    && isFiniteNumberValue(session.startedAtMs)
+    && nullableValue(isFiniteNumberValue)(session.endedAtMs)
 }
 
 const isSourceArtifactPart: ResponseFieldCheck = (value) => {
@@ -131,11 +148,34 @@ const MATERIAL_DETAIL_CONTRACT: ResponseContract = {
   } satisfies Record<keyof MaterialDetail, ResponseFieldCheck>,
 }
 
+const TIMER_STATE_CONTRACT: ResponseContract = {
+  label: 'TimerState',
+  fields: {
+    activeSession: nullableValue(isTimerSession),
+    preferences: isRecordValue,
+    recentRecords: arrayOfValue(isTimerSession),
+    serverNowMs: isFiniteNumberValue,
+  } satisfies Record<keyof TimerState, ResponseFieldCheck>,
+}
+
+const TIMER_RECORD_PAGE_CONTRACT: ResponseContract = {
+  label: 'TimerRecordPage',
+  fields: {
+    hasMore: (value) => typeof value === 'boolean',
+    items: arrayOfValue(isTimerSession),
+    limit: isFiniteNumberValue,
+    offset: isFiniteNumberValue,
+    total: isFiniteNumberValue,
+  } satisfies Record<keyof TimerRecordPage, ResponseFieldCheck>,
+}
+
 // 中文注释：响应校验注册表。渐进接入：先覆盖返回 AppData 的核心命令，避免一次性给全部命令建模。
 const RESPONSE_CONTRACTS: Partial<Record<string, ResponseContract>> = {
   load_app_data: APP_DATA_CONTRACT,
   load_app_resources: APP_DATA_RESOURCES_CONTRACT,
   get_material_detail: MATERIAL_DETAIL_CONTRACT,
+  list_timer_records: TIMER_RECORD_PAGE_CONTRACT,
+  load_timer_state: TIMER_STATE_CONTRACT,
   initialize_database: APP_DATA_CONTRACT,
   save_app_settings: APP_DATA_CONTRACT,
 }

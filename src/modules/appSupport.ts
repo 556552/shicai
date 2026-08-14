@@ -1159,6 +1159,8 @@ export type BackupData = {
   memoryReviewLogs?: Array<Record<string, unknown>>
   learningSessions?: Array<Record<string, unknown>>
   learningAttempts?: Array<Record<string, unknown>>
+  timerSessions?: Array<Record<string, unknown>>
+  timerPreferences?: { notificationsEnabled?: boolean }
   feedbackPreferences?: Record<string, unknown> | null
   feedbackEvents?: Array<Record<string, unknown>>
   materialRelationTypes?: MaterialRelationType[]

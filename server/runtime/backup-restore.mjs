@@ -11,6 +11,7 @@ import { restoreBackupMaterials } from './backup-restore-materials.mjs'
 import { restoreBackupSettings } from './backup-restore-settings.mjs'
 import { restoreBackupHistory } from './backup-restore-history.mjs'
 import { restoreBackupLearningAndFeedback } from './backup-restore-learning-feedback.mjs'
+import { restoreBackupTimers } from './backup-timers.mjs'
 
 export async function restoreBackupData(conn, backup, options = {}) {
   if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !Array.isArray(backup.groups)) {
@@ -19,7 +20,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
   const collectionFields = [
     'backgroundAssets', 'categories', 'feedbackEvents', 'groups', 'history', 'learningAttempts',
     'learningSessions', 'memoryCards', 'memoryPlans', 'memoryReviewLogs', 'memoryReviews', 'presets',
-    'quoteGroups', 'smartViews',
+    'quoteGroups', 'smartViews', 'timerSessions',
   ]
   for (const field of collectionFields) {
     if (backup[field] !== undefined && !Array.isArray(backup[field])) {
@@ -139,6 +140,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
       writtenPaths,
     })
     await restoreBackupLearningAndFeedback(conn, backup, { historyKeyToId, itemKeyToId })
+    await restoreBackupTimers(conn, backup)
 
     await rebuildTagIndex(conn)
     await options.afterRestore?.({ backup, defaultGroupId: restoredSettings.defaultGroupId })

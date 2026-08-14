@@ -86,4 +86,34 @@ describe('core command response contracts', () => {
 
     expect(validateCommandResponse('load_app_data', withOptional)).toBe(withOptional)
   })
+
+  it('validates timer state and paged history before rendering the toolbar', () => {
+    const record = {
+      id: 1,
+      revision: 1,
+      clientSessionId: 'timer-session:test',
+      name: '整理素材',
+      note: '',
+      status: 'completed',
+      accumulatedMs: 1_000,
+      runningSinceMs: null,
+      pausedSinceMs: null,
+      startedAtMs: 1,
+      endedAtMs: 1_001,
+    }
+    const state = {
+      activeSession: record,
+      preferences: { notificationsEnabled: false },
+      recentRecords: [],
+      serverNowMs: 1_000,
+    }
+    const page = { items: [record], total: 1, limit: 50, offset: 0, hasMore: false }
+
+    expect(validateCommandResponse('load_timer_state', state)).toBe(state)
+    expect(validateCommandResponse('list_timer_records', page)).toBe(page)
+    expect(() => validateCommandResponse('load_timer_state', { ...state, serverNowMs: 'now' }))
+      .toThrowError(/load_timer_state.*serverNowMs/)
+    expect(() => validateCommandResponse('list_timer_records', { ...page, items: [{}] }))
+      .toThrowError(/list_timer_records.*items/)
+  })
 })

@@ -49,6 +49,49 @@ async function createMutationRequestSchema(conn) {
   `)
 }
 
+async function createTimerSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS timer_sessions (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      revision INT UNSIGNED NOT NULL DEFAULT 1,
+      client_session_id VARCHAR(80) NOT NULL,
+      name VARCHAR(80) NOT NULL,
+      note LONGTEXT NOT NULL,
+      status VARCHAR(16) NOT NULL,
+      target_duration_ms BIGINT UNSIGNED NULL,
+      accumulated_ms BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      running_since_ms BIGINT UNSIGNED NULL,
+      paused_since_ms BIGINT UNSIGNED NULL,
+      started_at_ms BIGINT UNSIGNED NOT NULL,
+      ended_at_ms BIGINT UNSIGNED NULL,
+      context_module VARCHAR(40) NOT NULL,
+      context_label VARCHAR(120) NOT NULL,
+      deleted_at_ms BIGINT UNSIGNED NULL,
+      created_at_ms BIGINT UNSIGNED NOT NULL,
+      updated_at_ms BIGINT UNSIGNED NOT NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_timer_client_session (client_session_id),
+      KEY idx_timer_history (deleted_at_ms, status, ended_at_ms, id),
+      KEY idx_timer_updated (updated_at_ms, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS timer_runtime (
+      id INT UNSIGNED NOT NULL,
+      active_session_id BIGINT UNSIGNED NULL,
+      notifications_enabled TINYINT(1) NOT NULL DEFAULT 0,
+      updated_at_ms BIGINT UNSIGNED NOT NULL,
+      PRIMARY KEY (id),
+      KEY idx_timer_runtime_active (active_session_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.execute(
+    `INSERT IGNORE INTO timer_runtime (id, active_session_id, notifications_enabled, updated_at_ms)
+     VALUES (1, NULL, 0, ?)`,
+    [Date.now()],
+  )
+}
+
 async function createWorkflowLauncherSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS workflow_instances (
@@ -3404,6 +3447,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v64-20260813-r1',
     implementationHash: '04f874399dae248b273549b78858c9bf0f55e468d847f8c418acaab571417bac',
     up: addMaterialPageFullTextSchema,
+  },
+  {
+    version: 65,
+    name: 'named_timer_sessions',
+    fingerprint: 'schema-v65-20260814-r1',
+    implementationHash: '4ad3e8b6fd974ea420f2c836db5d7a8866c37bf07f072fd9101d24852714e2f9',
+    up: createTimerSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,
