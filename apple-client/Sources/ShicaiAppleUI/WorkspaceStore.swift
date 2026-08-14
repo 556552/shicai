@@ -1671,9 +1671,11 @@ public final class WorkspaceStore: ObservableObject {
                 throw WorkspaceOperationError(capacity["warning"]?.stringValue ?? "服务端可用空间不足，无法开始导入")
             }
             let sessionKey = "apple-images-\(UUID().uuidString.lowercased())"
-            var hasher = SHA256()
-            for image in images { hasher.update(data: image.data) }
-            let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+            let digest = await Task.detached(priority: .utility) {
+                var hasher = SHA256()
+                for image in images { hasher.update(data: image.data) }
+                return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+            }.value
             let itemCount = combinesAsGallery ? 1 : images.count
             let displayTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
             let sourceFileName = combinesAsGallery
@@ -1726,12 +1728,15 @@ public final class WorkspaceStore: ObservableObject {
                 }
                 for (index, image) in images.enumerated() {
                     let clientItemID = combinesAsGallery ? "gallery-1" : "image-\(index + 1)"
-                    _ = try await self.client.call(.stage_import_item_asset, payload: .object([
-                        "sessionId": .number(Double(sessionID)), "clientItemId": .string(clientItemID),
-                        "assetIndex": .number(Double(combinesAsGallery ? index : 0)),
-                        "fileName": .string(image.fileName), "mimeType": .string(image.mimeType),
-                        "dataBase64": .string(image.data.base64EncodedString()),
-                    ]))
+                    // 二进制专用端点避免在 MainActor 生成一份更大的 Base64 + JSON 副本。
+                    _ = try await self.client.stageImportAsset(
+                        sessionID: sessionID,
+                        clientItemID: clientItemID,
+                        assetIndex: combinesAsGallery ? index : 0,
+                        fileName: image.fileName,
+                        mimeType: image.mimeType,
+                        data: image.data
+                    )
                 }
                 _ = try await self.client.call(.update_import_session, payload: .object([
                     "sessionId": .number(Double(sessionID)), "status": .string("preparing"),

@@ -12,6 +12,8 @@ const IMPORT_QUEUE_HEARTBEAT_MS = readNumberEnv('RTS_IMPORT_QUEUE_HEARTBEAT_MS',
 const IMPORT_QUEUE_MAX_RETRIES = readNumberEnv('RTS_IMPORT_QUEUE_MAX_RETRIES', 5, { integer: true, min: 0, max: 20 })
 const IMPORT_QUEUE_RETRY_BASE_MS = readNumberEnv('RTS_IMPORT_QUEUE_RETRY_BASE_MS', 5000, { integer: true, min: 1000, max: 10 * 60_000 })
 const IMPORT_QUEUE_RETRY_MAX_MS = readNumberEnv('RTS_IMPORT_QUEUE_RETRY_MAX_MS', 10 * 60_000, { integer: true, min: 1000, max: 60 * 60_000 })
+let knownImportFailuresRecovered = false
+let lastStaleImportRecoveryAt = 0
 const importQueueWorkerHost = os.hostname().replace(/[^A-Za-z0-9_.-]/g, '_')
 const importQueueWorkerId = `lan-${importQueueWorkerHost}-${process.pid}`.slice(0, 80)
 const transientImportErrorCodes = new Set([
@@ -171,8 +173,7 @@ async function withImportHeartbeat(session, task) {
 async function claimQueuedImportSession() {
   return withConfiguredConn(async (conn) => {
     const workerId = importQueueWorkerId
-    await recoverKnownImportFailures(conn)
-    await recoverStaleImportSessions(conn)
+    await recoverImportQueueIfDue(conn)
     const [rows] = await conn.execute(
       `SELECT id, session_key, target_group_id
        FROM import_sessions
@@ -203,6 +204,17 @@ async function claimQueuedImportSession() {
       workerId,
     }
   })
+}
+
+async function recoverImportQueueIfDue(conn, now = Date.now()) {
+  if (!knownImportFailuresRecovered) {
+    await recoverKnownImportFailures(conn)
+    knownImportFailuresRecovered = true
+  }
+  // 中文注释：故障恢复是低频维护，不应成为每次队列 claim 的固定成本。
+  if (now - lastStaleImportRecoveryAt < 60_000) return
+  await recoverStaleImportSessions(conn)
+  lastStaleImportRecoveryAt = now
 }
 
 async function recoverKnownImportFailures(conn) {

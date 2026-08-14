@@ -3,7 +3,7 @@ import { jsonText } from '../utils/json.mjs'
 import { uniqueGroupName } from '../utils/names.mjs'
 import { normalizedBackupDateTime } from '../utils/validation.mjs'
 import { MAX_GENERATION_COUNT } from '../../shared/commandSchemaUtils.mjs'
-import { assetStoredPaths, decodeBackupImageBuffer, saveBackgroundAsset } from '../media/assets.mjs'
+import { assetStoredPaths, saveBackgroundAsset } from '../media/assets.mjs'
 import { normalizeBackgroundMotionPreset, normalizeBackgroundPalette } from '../media/backgrounds.mjs'
 import { normalizedWeight } from './backup-data-helpers.mjs'
 import { optionalTitle } from './material-helpers.mjs'
@@ -98,8 +98,7 @@ export async function restoreBackupSettings(conn, backup, {
   const backgroundAssets = Array.isArray(backup.backgroundAssets) ? backup.backgroundAssets : []
   for (const asset of backgroundAssets) {
     const restoredAsset = await requireBackupAssetBuffer(asset)
-    const image = decodeBackupImageBuffer(restoredAsset.asset, restoredAsset.buffer, restoredAsset.thumbnailBuffer)
-    const savedAsset = await saveBackgroundAsset(image)
+    const savedAsset = await saveBackgroundAsset(restoredAsset.image)
     writtenPaths.push(...assetStoredPaths(savedAsset))
     await conn.execute(
       `INSERT INTO background_assets

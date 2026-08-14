@@ -845,7 +845,7 @@ export const DEFAULT_DOCUMENT_IMPORT_POLICY: DocumentImportPolicy = Object.freez
   maxPreviewItems: null,
   maxPreviewImageBytes: null,
   maxDirectSaveImageBytes: null,
-  rangeChunkBytes: 16 * 1024 * 1024,
+  rangeChunkBytes: 1024 * 1024,
 })
 
 export type MutationResult = {

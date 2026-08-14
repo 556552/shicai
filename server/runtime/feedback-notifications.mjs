@@ -8,6 +8,9 @@ import {
 const MODE_BUDGET = Object.freeze({ active: 3, balanced: 2, gentle: 1 })
 const MAX_DELIVERY_ATTEMPTS = 5
 const DELIVERY_RETENTION_DAYS = Math.max(30, Math.min(730, Number(process.env.FEEDBACK_NOTIFICATION_LOG_DAYS) || 180))
+const MAX_FEEDBACK_EVENT_ROWS = Math.max(1000, Math.min(20000, Number(process.env.FEEDBACK_NOTIFICATION_EVENT_ROWS) || 5000))
+const MAX_PUSH_SUBSCRIPTIONS = Math.max(1, Math.min(2000, Number(process.env.WEB_PUSH_MAX_SUBSCRIPTIONS) || 500))
+const PUSH_CONCURRENCY = Math.max(1, Math.min(16, Number(process.env.WEB_PUSH_CONCURRENCY) || 4))
 
 function boundedNumber(value, fallback, minimum, maximum) {
   const parsed = Number(value)
@@ -122,6 +125,19 @@ export function feedbackReminderCandidates(events, now = new Date()) {
   }).sort((left, right) => Date.parse(left.dueAt) - Date.parse(right.dueAt))
 }
 
+async function mapWithConcurrency(values, concurrency, mapper) {
+  const results = new Array(values.length)
+  let cursor = 0
+  await Promise.all(Array.from({ length: Math.min(concurrency, values.length) }, async () => {
+    while (cursor < values.length) {
+      const index = cursor
+      cursor += 1
+      results[index] = await mapper(values[index], index)
+    }
+  }))
+  return results
+}
+
 export function feedbackReminderDispatchState(settings, options = {}) {
   const date = options.date ?? new Date()
   const policy = options.policy ?? DEFAULT_NOTIFICATION_POLICY
@@ -234,28 +250,31 @@ export function feedbackResearchAssignment(candidate, date = new Date(), options
   return (hash >>> 0) / 2 ** 32 < probability ? 'verify' : 'none'
 }
 
-export async function dispatchFeedbackWebPush(conn, date = new Date()) {
-  const [[preferenceRows], [eventRows], [subscriptions]] = await Promise.all([
-    conn.query(
-      `SELECT enabled, training_reminders, quiet_hours_start, quiet_hours_end, coaching_mode, sensitive_mode,
-         adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled,
-         allow_experimental_interventions, research_design
-       FROM feedback_preferences WHERE id = 1 LIMIT 1`,
-    ),
-    conn.query(
-      `SELECT event_uid, context, loop_uid, value, meta_json, created_at
-       FROM feedback_events ORDER BY id DESC LIMIT 20000`,
-    ),
-    conn.query(
-      `SELECT endpoint_hash, endpoint, p256dh, auth_secret, expiration_time, time_zone
-       FROM memory_push_subscriptions WHERE enabled = 1 ORDER BY updated_at DESC`,
-    ),
-  ])
+export async function dispatchFeedbackWebPush(withConnection, date = new Date()) {
+  const { preferenceRows, eventRows, subscriptions } = await withConnection(async (conn) => {
+    const [[preferences], [events], [subscriptionRows]] = await Promise.all([
+      conn.query(
+        `SELECT enabled, training_reminders, quiet_hours_start, quiet_hours_end, coaching_mode, sensitive_mode,
+           adaptive_interventions_enabled, fade_out_enabled, research_mode_enabled,
+           allow_experimental_interventions, research_design
+         FROM feedback_preferences WHERE id = 1 LIMIT 1`,
+      ),
+      conn.query(
+        `SELECT event_uid, context, loop_uid, value, meta_json, created_at
+         FROM feedback_events ORDER BY id DESC LIMIT ${MAX_FEEDBACK_EVENT_ROWS}`,
+      ),
+      conn.query(
+        `SELECT endpoint_hash, endpoint, p256dh, auth_secret, expiration_time, time_zone
+         FROM memory_push_subscriptions WHERE enabled = 1 ORDER BY updated_at DESC LIMIT ${MAX_PUSH_SUBSCRIPTIONS}`,
+      ),
+    ])
+    await conn.execute(
+      'DELETE FROM feedback_notification_deliveries WHERE updated_at < ?',
+      [dateText(date.getTime() - DELIVERY_RETENTION_DAYS * 24 * 60 * 60 * 1_000)],
+    )
+    return { preferenceRows: preferences, eventRows: events, subscriptions: subscriptionRows }
+  })
   const row = preferenceRows[0]
-  await conn.execute(
-    'DELETE FROM feedback_notification_deliveries WHERE updated_at < ?',
-    [dateText(date.getTime() - DELIVERY_RETENTION_DAYS * 24 * 60 * 60 * 1_000)],
-  )
   const settings = {
     adaptiveInterventionsEnabled: row ? Number(row.adaptive_interventions_enabled ?? 1) !== 0 : true,
     coachingMode: row?.coaching_mode ?? 'balanced',
@@ -289,101 +308,143 @@ export async function dispatchFeedbackWebPush(conn, date = new Date()) {
     : researchDesign === 'micro-randomized' ? (assignment === 'verify' ? 'intervention' : 'holdout')
       : researchDesign === 'shadow' ? 'shadow' : null
   if (researchDesign === 'shadow' || (researchDesign === 'micro-randomized' && assignment === 'none')) {
-    await recordPolicyDecision(conn, researchCandidate, date, 'none', researchDesign, researchArm, policy, opportunityId)
+    await withConnection((conn) => recordPolicyDecision(conn, researchCandidate, date, 'none', researchDesign, researchArm, policy, opportunityId))
     return { delivered: 0, failed: 0, dueCount: candidates.length, skipped: subscriptions.length }
   }
   let delivered = 0
   let failed = 0
   let skipped = 0
+  const activeSubscriptions = []
+  const expiredEndpointHashes = []
   for (const subscription of subscriptions) {
     const expiresAt = Number(subscription.expiration_time)
     if (Number.isFinite(expiresAt) && expiresAt > 0 && expiresAt <= date.getTime()) {
-      await conn.execute(
-        'UPDATE memory_push_subscriptions SET enabled = 0, last_error = ? WHERE endpoint_hash = ?',
-        ['Web Push 订阅已过期', subscription.endpoint_hash],
-      )
+      expiredEndpointHashes.push(subscription.endpoint_hash)
       skipped += 1
       continue
     }
-    const deliveredAfter = dateText(date.getTime() - 24 * 60 * 60 * 1_000)
-    const [countRows] = await conn.execute(
-      `SELECT COUNT(*) AS count FROM feedback_notification_deliveries
-       WHERE endpoint_hash = ? AND status = 'delivered' AND delivered_at >= ?`,
-      [subscription.endpoint_hash, deliveredAfter],
-    )
-    const state = feedbackReminderDispatchState(settings, {
-      date,
-      deliveredToday: Number(countRows[0]?.count ?? 0),
-      dueCount: candidates.length,
-      profile,
-      policy,
-      timeZone: subscription.time_zone,
-    })
-    if (!state.ready) {
-      skipped += 1
-      continue
+    activeSubscriptions.push(subscription)
+  }
+  if (expiredEndpointHashes.length) {
+    await withConnection((conn) => conn.execute(
+      `UPDATE memory_push_subscriptions SET enabled = 0, last_error = ?
+       WHERE endpoint_hash IN (${expiredEndpointHashes.map(() => '?').join(',')})`,
+      ['Web Push 订阅已过期', ...expiredEndpointHashes],
+    ))
+  }
+  if (!activeSubscriptions.length) return { delivered, failed, dueCount: candidates.length, skipped }
+  const endpointHashes = activeSubscriptions.map((subscription) => subscription.endpoint_hash)
+  const deliveryKeys = candidates.map((candidate) => `verification:${candidate.loopId}:${candidate.dueAt}`)
+  const [dailyRows, existingDeliveryRows] = await withConnection(async (conn) => {
+    const [dailyResult, deliveryResult] = await Promise.all([
+      conn.query(
+        `SELECT endpoint_hash, COUNT(*) AS count FROM feedback_notification_deliveries
+         WHERE endpoint_hash IN (${endpointHashes.map(() => '?').join(',')})
+           AND status = 'delivered' AND delivered_at >= ?
+         GROUP BY endpoint_hash`,
+        [...endpointHashes, dateText(date.getTime() - 24 * 60 * 60 * 1_000)],
+      ),
+      conn.query(
+        `SELECT endpoint_hash, delivery_key, status, attempt_count, next_attempt_at
+         FROM feedback_notification_deliveries
+         WHERE endpoint_hash IN (${endpointHashes.map(() => '?').join(',')})
+           AND delivery_key IN (${deliveryKeys.map(() => '?').join(',')})`,
+        [...endpointHashes, ...deliveryKeys],
+      ),
+    ])
+    return [dailyResult[0], deliveryResult[0]]
+  })
+  const deliveredToday = new Map(dailyRows.map((row) => [row.endpoint_hash, Number(row.count ?? 0)]))
+  const deliveryByKey = new Map(existingDeliveryRows.map((row) => [`${row.endpoint_hash}:${row.delivery_key}`, row]))
+  const outbound = []
+  await withConnection(async (conn) => {
+    for (const subscription of activeSubscriptions) {
+      const state = feedbackReminderDispatchState(settings, {
+        date,
+        deliveredToday: deliveredToday.get(subscription.endpoint_hash) ?? 0,
+        dueCount: candidates.length,
+        profile,
+        policy,
+        timeZone: subscription.time_zone,
+      })
+      if (!state.ready) {
+        skipped += 1
+        continue
+      }
+      let selected = null
+      let existing = null
+      for (const candidate of candidates) {
+        const deliveryKey = `verification:${candidate.loopId}:${candidate.dueAt}`
+        const delivery = deliveryByKey.get(`${subscription.endpoint_hash}:${deliveryKey}`)
+        if (delivery?.status === 'delivered' || Number(delivery?.attempt_count ?? 0) >= MAX_DELIVERY_ATTEMPTS) continue
+        if (delivery?.next_attempt_at && Date.parse(delivery.next_attempt_at) > date.getTime()) continue
+        selected = candidate
+        existing = delivery
+        break
+      }
+      if (!selected) {
+        skipped += 1
+        continue
+      }
+      const attempt = Number(existing?.attempt_count ?? 0) + 1
+      const deliveryKey = `verification:${selected.loopId}:${selected.dueAt}`
+      await recordAttempt(conn, subscription.endpoint_hash, selected, attempt)
+      const payload = JSON.stringify({
+        badge: 'pwa-192.png',
+        body: settings.sensitiveMode ? '一个调整已经可以验证' : `“${selected.title}”产生了什么变化？`,
+        deliveryKey,
+        icon: 'pwa-192.png',
+        kind: 'feedback-verification',
+        title: '蓍蔡反馈训练',
+        url: `./?feedback=1&loopId=${encodeURIComponent(selected.loopId)}`,
+      })
+      outbound.push({ attempt, deliveryKey, payload, selected, subscription })
     }
-    let selected = null
-    let existing = null
-    for (const candidate of candidates) {
-      const deliveryKey = `verification:${candidate.loopId}:${candidate.dueAt}`
-      const [rows] = await conn.execute(
-        `SELECT status, attempt_count, next_attempt_at FROM feedback_notification_deliveries
-         WHERE endpoint_hash = ? AND delivery_key = ? LIMIT 1`,
-        [subscription.endpoint_hash, deliveryKey],
-      )
-      const delivery = rows[0]
-      if (delivery?.status === 'delivered' || Number(delivery?.attempt_count ?? 0) >= MAX_DELIVERY_ATTEMPTS) continue
-      if (delivery?.next_attempt_at && Date.parse(delivery.next_attempt_at) > date.getTime()) continue
-      selected = candidate
-      existing = delivery
-      break
-    }
-    if (!selected) {
-      skipped += 1
-      continue
-    }
-    const attempt = Number(existing?.attempt_count ?? 0) + 1
-    const deliveryKey = `verification:${selected.loopId}:${selected.dueAt}`
-    await recordAttempt(conn, subscription.endpoint_hash, selected, attempt)
-    const payload = JSON.stringify({
-      badge: 'pwa-192.png',
-      body: settings.sensitiveMode ? '一个调整已经可以验证' : `“${selected.title}”产生了什么变化？`,
-      deliveryKey,
-      icon: 'pwa-192.png',
-      kind: 'feedback-verification',
-      title: '蓍蔡反馈训练',
-      url: `./?feedback=1&loopId=${encodeURIComponent(selected.loopId)}`,
-    })
+  })
+  const outcomes = await mapWithConcurrency(outbound, PUSH_CONCURRENCY, async (entry) => {
     try {
       await sendWebPushNotification({
-        endpoint: subscription.endpoint,
-        keys: { p256dh: subscription.p256dh, auth: subscription.auth_secret },
-      }, payload, { TTL: 12 * 60 * 60, urgency: 'normal' })
-      delivered += 1
-      await recordPolicyDecision(conn, selected, date, 'verify', researchDesign, researchArm, policy, opportunityId)
-      await conn.execute(
-        `UPDATE feedback_notification_deliveries
-         SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP, next_attempt_at = NULL, last_error = ''
-         WHERE endpoint_hash = ? AND delivery_key = ?`,
-        [subscription.endpoint_hash, deliveryKey],
-      )
+        endpoint: entry.subscription.endpoint,
+        keys: { p256dh: entry.subscription.p256dh, auth: entry.subscription.auth_secret },
+      }, entry.payload, { TTL: 12 * 60 * 60, urgency: 'normal' })
+      return { ...entry, ok: true }
     } catch (error) {
-      failed += 1
-      const statusCode = Number(error?.statusCode ?? 0)
-      const expired = statusCode === 404 || statusCode === 410
-      const retryMinutes = Math.min(360, 5 * 3 ** Math.max(0, attempt - 1))
-      await conn.execute(
-        `UPDATE feedback_notification_deliveries
-         SET status = 'failed', next_attempt_at = ?, last_error = ?
-         WHERE endpoint_hash = ? AND delivery_key = ?`,
-        [dateText(date.getTime() + retryMinutes * 60 * 1_000), `${error?.message ?? 'Web Push 发送失败'}`.slice(0, 500), subscription.endpoint_hash, deliveryKey],
-      )
-      if (expired) await conn.execute(
-        'UPDATE memory_push_subscriptions SET enabled = 0, last_error = ? WHERE endpoint_hash = ?',
-        ['Web Push 订阅已失效', subscription.endpoint_hash],
-      )
+      return { ...entry, error, ok: false }
     }
-  }
+  })
+  let policyDecisionRecorded = false
+  await withConnection(async (conn) => {
+    for (const outcome of outcomes) {
+      const { attempt, deliveryKey, error, selected, subscription } = outcome
+      if (outcome.ok) {
+        delivered += 1
+        if (!policyDecisionRecorded) {
+          await recordPolicyDecision(conn, selected, date, 'verify', researchDesign, researchArm, policy, opportunityId)
+          policyDecisionRecorded = true
+        }
+        await conn.execute(
+          `UPDATE feedback_notification_deliveries
+           SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP, next_attempt_at = NULL, last_error = ''
+           WHERE endpoint_hash = ? AND delivery_key = ?`,
+          [subscription.endpoint_hash, deliveryKey],
+        )
+      } else {
+        failed += 1
+        const statusCode = Number(error?.statusCode ?? 0)
+        const expired = statusCode === 404 || statusCode === 410
+        const retryMinutes = Math.min(360, 5 * 3 ** Math.max(0, attempt - 1))
+        await conn.execute(
+          `UPDATE feedback_notification_deliveries
+           SET status = 'failed', next_attempt_at = ?, last_error = ?
+           WHERE endpoint_hash = ? AND delivery_key = ?`,
+          [dateText(date.getTime() + retryMinutes * 60 * 1_000), `${error?.message ?? 'Web Push 发送失败'}`.slice(0, 500), subscription.endpoint_hash, deliveryKey],
+        )
+        if (expired) await conn.execute(
+          'UPDATE memory_push_subscriptions SET enabled = 0, last_error = ? WHERE endpoint_hash = ?',
+          ['Web Push 订阅已失效', subscription.endpoint_hash],
+        )
+      }
+    }
+  })
   return { delivered, failed, dueCount: candidates.length, skipped }
 }

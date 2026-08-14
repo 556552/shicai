@@ -108,7 +108,9 @@ export function estimateImportItems(items: DocumentPreviewItem[]) {
   const imageCount = items.reduce((sum, item) => sum + item.images.length, 0)
   const imageItemCount = items.filter((item) => item.images.length).length
   const textCount = items.length - imageItemCount
-  const textBytes = new TextEncoder().encode(items.map((item) => `${item.title}\n${item.text}\n${item.sourceLabel}`).join('\n')).byteLength
+  const encoder = new TextEncoder()
+  // 分项编码避免先构造一份与全部正文等大的拼接字符串。
+  const textBytes = items.reduce((sum, item) => sum + encoder.encode(`${item.title}\n${item.text}\n${item.sourceLabel}\n`).byteLength, 0)
   // 图片会以 multipart/base64 等形式传输，文本则按 UTF-8 加上每条记录的少量结构开销估算。
   const estimatedRequestBytes = Math.round(imageBytes * 1.35) + textBytes + items.length * 256
   const estimatedBatches = Math.max(1, Math.ceil(estimatedRequestBytes / (48 * 1024 * 1024)))
@@ -125,10 +127,34 @@ export function duplicatePreviewKeys(items: DocumentPreviewItem[]) {
 }
 
 export function previewDuplicateKey(item: DocumentPreviewItem) {
-  if (item.text.trim()) return `text:${item.text.replace(/\s+/g, ' ').trim().toLowerCase()}`
+  if (item.text.trim()) return compactNormalizedTextKey(item.text)
   if (item.images.length) return `image:${item.images.map(
     (file) => `${file.type}:${file.size}`).join('|')}`
   return ''
+}
+
+function compactNormalizedTextKey(value: string) {
+  let firstHash = 0x811c9dc5
+  let secondHash = 0x9e3779b9
+  let normalizedLength = 0
+  let pendingSpace = false
+  for (const character of value.trim().toLowerCase()) {
+    if (/\s/u.test(character)) {
+      pendingSpace = normalizedLength > 0
+      continue
+    }
+    if (pendingSpace) {
+      firstHash = Math.imul(firstHash ^ 32, 0x01000193)
+      secondHash = Math.imul(secondHash ^ 32, 0x85ebca6b)
+      normalizedLength += 1
+      pendingSpace = false
+    }
+    const point = character.codePointAt(0) ?? 0
+    firstHash = Math.imul(firstHash ^ point, 0x01000193)
+    secondHash = Math.imul(secondHash ^ point, 0x85ebca6b)
+    normalizedLength += 1
+  }
+  return `text:${normalizedLength}:${(firstHash >>> 0).toString(36)}:${(secondHash >>> 0).toString(36)}`
 }
 
 export function matchesPreviewFilter(

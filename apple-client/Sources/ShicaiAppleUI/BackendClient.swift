@@ -137,6 +137,68 @@ public actor BackendClient {
         }
     }
 
+    public func stageImportAsset(
+        sessionID: Int,
+        clientItemID: String,
+        assetIndex: Int,
+        fileName: String,
+        mimeType: String,
+        data: Data
+    ) async throws -> JSONValue {
+        try await withAuthenticationRefresh { endpoint in
+            try await self.stageImportAsset(
+                sessionID: sessionID,
+                clientItemID: clientItemID,
+                assetIndex: assetIndex,
+                fileName: fileName,
+                mimeType: mimeType,
+                data: data,
+                endpoint: endpoint
+            )
+        }
+    }
+
+    private func stageImportAsset(
+        sessionID: Int,
+        clientItemID: String,
+        assetIndex: Int,
+        fileName: String,
+        mimeType: String,
+        data: Data,
+        endpoint: BackendEndpoint
+    ) async throws -> JSONValue {
+        let requestID = UUID().uuidString.lowercased()
+        var request = URLRequest(url: endpoint.baseURL.appendingPathComponent("api/stage_import_item_asset_binary"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 90
+        request.setValue("application/octet-stream", forHTTPHeaderField: "content-type")
+        request.setValue(requestID, forHTTPHeaderField: "x-request-id")
+        request.setValue("invalidation", forHTTPHeaderField: "x-response-mode")
+        request.setValue(String(sessionID), forHTTPHeaderField: "x-import-session-id")
+        request.setValue(percentEncodedHeader(clientItemID), forHTTPHeaderField: "x-import-client-item-id")
+        request.setValue(String(assetIndex), forHTTPHeaderField: "x-import-asset-index")
+        request.setValue(percentEncodedHeader(fileName), forHTTPHeaderField: "x-import-file-name")
+        request.setValue(mimeType, forHTTPHeaderField: "x-import-mime-type")
+        request.setValue(String(data.count), forHTTPHeaderField: "x-import-file-size")
+        request.setValue("0", forHTTPHeaderField: "x-import-thumbnail-size")
+        if let token = endpoint.accessToken, !token.isEmpty {
+            request.setValue(token, forHTTPHeaderField: "x-access-token")
+        }
+        let (responseData, response) = try await session.upload(
+            for: request,
+            from: data,
+            delegate: SameOriginRedirectDelegate(endpoint.baseURL)
+        )
+        guard let http = response as? HTTPURLResponse else { throw BackendClientError.invalidResponse }
+        let decoded = try? decoder.decode(JSONValue.self, from: responseData)
+        guard (200..<300).contains(http.statusCode) else {
+            let message = decoded?["error"]?.stringValue ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
+            let responseID = http.value(forHTTPHeaderField: "x-request-id") ?? decoded?["requestId"]?.stringValue ?? requestID
+            throw BackendClientError.rejected(status: http.statusCode, message: message, requestID: responseID)
+        }
+        return decoded ?? .null
+    }
+
     private func restoreBackupArchive(_ data: Data, endpoint: BackendEndpoint) async throws -> JSONValue {
         let requestID = UUID().uuidString.lowercased()
         var request = URLRequest(url: endpoint.baseURL.appendingPathComponent("api/restore_backup_zip"))
@@ -211,6 +273,10 @@ public actor BackendClient {
         }
         return decoded ?? .null
     }
+}
+
+private func percentEncodedHeader(_ value: String) -> String {
+    value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? value
 }
 
 private func sameOrigin(_ candidate: URL, _ expected: URL) -> Bool {

@@ -1,7 +1,7 @@
 import { normalizeDesiredRetention } from '../db/settings.mjs'
 import { optionalLabel, uniqueGroupName } from '../utils/names.mjs'
 import { allowedValue, normalizedBackupDateTime } from '../utils/validation.mjs'
-import { assetStoredPaths, decodeBackupImageBuffer, saveMaterialAsset } from '../media/assets.mjs'
+import { assetStoredPaths, saveMaterialAsset } from '../media/assets.mjs'
 import { normalizedWeight, remapRuleSnapshotGroupIds } from './backup-data-helpers.mjs'
 import { MEMORY_ALGORITHM_VERSION } from './schema.mjs'
 import { optionalTitle } from './material-helpers.mjs'
@@ -62,10 +62,9 @@ export async function restoreBackupHistory(conn, backup, {
         const assetIds = []
         for (const [assetIndex, asset] of (mediaItem.assets ?? []).entries()) {
           const restoredAsset = await requireBackupAssetBuffer(asset)
-          const image = decodeBackupImageBuffer(restoredAsset.asset, restoredAsset.buffer, restoredAsset.thumbnailBuffer)
           const savedAsset = await saveMaterialAsset(
             sourceItemId,
-            image,
+            restoredAsset.image,
             Number.isFinite(Number(asset.sortOrder)) ? Number(asset.sortOrder) : assetIndex,
           )
           writtenPaths.push(...assetStoredPaths(savedAsset))
@@ -180,10 +179,9 @@ export async function restoreBackupHistory(conn, backup, {
       const assetIds = []
       for (const [assetIndex, asset] of (Array.isArray(card.mediaAssets) ? card.mediaAssets : []).entries()) {
         const restoredAsset = await requireBackupAssetBuffer(asset)
-        const image = decodeBackupImageBuffer(restoredAsset.asset, restoredAsset.buffer, restoredAsset.thumbnailBuffer)
         const savedAsset = await saveMaterialAsset(
           snapshotSourceItemId,
-          image,
+          restoredAsset.image,
           Number.isFinite(Number(asset.sortOrder)) ? Number(asset.sortOrder) : assetIndex,
         )
         writtenPaths.push(...assetStoredPaths(savedAsset))

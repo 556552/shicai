@@ -154,8 +154,18 @@ export function useOfflineEditQueue({
     requestId?: string,
     notice?: string,
   ) => {
-    const { queue: nextQueue, compacted } = await appendOfflineEditQueue(payload, requestId)
-    setQueue(nextQueue)
+    const { entry, compacted } = await appendOfflineEditQueue(payload, requestId)
+    // IndexedDB 已按主键/合并键定位，本地状态只替换对应项，避免每次写入再克隆整个队列。
+    setQueue((current) => {
+      const index = current.findIndex((item) => item.id === entry.id || (
+        entry.compactKey && item.compactKey === entry.compactKey
+      ))
+      if (index < 0) return [...current, entry]
+      if (current[index] === entry) return current
+      const next = [...current]
+      next[index] = entry
+      return next
+    })
     const operation = 'command' in payload ? payload : null
     const description = operation?.description
       ?? (payload.target === 'material' ? '新增素材' : '新增语录')

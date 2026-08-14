@@ -1,5 +1,5 @@
 const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
-const OFFLINE_DATABASE_VERSION = 3
+const OFFLINE_DATABASE_VERSION = 4
 const SNAPSHOT_STORE = 'snapshots'
 const QUEUE_STORE = 'queue'
 const OFFLINE_SCOPE_STORAGE_KEY = 'random-token-studio:offline-snapshot-scope'
@@ -204,37 +204,33 @@ export async function appendOfflineQueueRecord<T extends {
 }>(
   record: T,
   maxEntries: number,
-): Promise<{ entry: T; records: T[]; compacted: boolean }> {
+): Promise<{ entry: T; compacted: boolean }> {
   if (!offlineDatabaseSupported()) throw new Error('当前环境不支持 IndexedDB，无法离线暂存')
   const db = await openOfflineDatabase()
   const transaction = db.transaction(QUEUE_STORE, 'readwrite')
   const store = transaction.objectStore(QUEUE_STORE)
-  const records = await requestResult<T[]>(store.getAll())
-  const repeated = records.find((entry) => entry.id === record.id)
+  const repeated = await requestResult<T | undefined>(store.get(record.id))
   if (repeated) {
     await transactionDone(transaction)
-    return { entry: repeated, records: sortQueueRecords(records), compacted: false }
+    return { entry: repeated, compacted: false }
   }
   const compacted = record.compactKey
-    ? records.find((entry) => entry.compactKey === record.compactKey)
+    ? await requestResult<T | undefined>(store.index('compactKey').get(record.compactKey))
     : undefined
   if (compacted) {
     const merged = compactOfflineQueueRecord(compacted, record)
     store.put(merged)
     await transactionDone(transaction)
-    return {
-      entry: merged,
-      records: sortQueueRecords(records.map((entry) => entry.id === compacted.id ? merged : entry)),
-      compacted: true,
-    }
+    return { entry: merged, compacted: true }
   }
-  if (records.length >= maxEntries) {
+  const count = await requestResult<number>(store.count())
+  if (count >= maxEntries) {
     transaction.abort()
     throw new Error(`离线队列已满（${maxEntries} 项），本次内容未暂存；请联网同步或清理失败项后重试`)
   }
   store.add(record)
   await transactionDone(transaction)
-  return { entry: record, records: sortQueueRecords([...records, record]), compacted: false }
+  return { entry: record, compacted: false }
 }
 
 export function compactOfflineQueueRecord<T extends {
@@ -354,10 +350,12 @@ function openOfflineDatabase() {
         const queue = db.createObjectStore(QUEUE_STORE, { keyPath: 'id' })
         queue.createIndex('createdAt', 'createdAt')
         queue.createIndex('entityKey', 'entityKey')
+        queue.createIndex('compactKey', 'compactKey')
       } else {
         const queue = request.transaction?.objectStore(QUEUE_STORE)
         if (queue && !queue.indexNames.contains('createdAt')) queue.createIndex('createdAt', 'createdAt')
         if (queue && !queue.indexNames.contains('entityKey')) queue.createIndex('entityKey', 'entityKey')
+        if (queue && !queue.indexNames.contains('compactKey')) queue.createIndex('compactKey', 'compactKey')
       }
     }
     request.onsuccess = () => {

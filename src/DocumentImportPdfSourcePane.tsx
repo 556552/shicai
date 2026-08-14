@@ -2,6 +2,8 @@ import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEv
 import { ImagePlus } from 'lucide-react'
 import { NativeButton } from './ui/native'
 
+const MAX_VISIBLE_PAGE_THUMBNAILS = 80
+
 export type PdfSourcePanePage = {
   id: string
   sourceId: string
@@ -62,7 +64,20 @@ export function DocumentImportPdfSourcePane({
 }: DocumentImportPdfSourcePaneProps) {
   const sourcePage = currentPageForPdfSource(source)
   const renderedPagesByNumber = useMemo(() => new Map(source.pages.map((page) => [page.pageNumber, page])), [source.pages])
-  const sourcePageNumbers = useMemo(() => Array.from({ length: source.pageCount }, (_, index) => index + 1), [source.pageCount])
+  const sourcePageNumbers = useMemo(() => {
+    if (source.pageCount <= MAX_VISIBLE_PAGE_THUMBNAILS) {
+      return Array.from({ length: source.pageCount }, (_, index) => index + 1)
+    }
+    const activePageNumber = sourcePage?.pageNumber ?? 1
+    const windowLength = MAX_VISIBLE_PAGE_THUMBNAILS - 2
+    const start = Math.max(1, Math.min(activePageNumber - Math.floor(windowLength / 2), source.pageCount - windowLength + 1))
+    // 始终保留首尾页作为跳转入口，中间窗口会随当前页移动，不牺牲大 PDF 的可达性。
+    return [...new Set([
+      1,
+      ...Array.from({ length: windowLength }, (_, index) => start + index),
+      source.pageCount,
+    ])].sort((left, right) => left - right)
+  }, [source.pageCount, sourcePage?.pageNumber])
   const sourceZoomWidth = `${Math.round(viewScale * 100)}%`
   return (
     <div className={active ? 'pdf-source-pane active' : 'pdf-source-pane'} key={source.id}>

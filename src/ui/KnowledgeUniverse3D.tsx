@@ -66,7 +66,14 @@ export function KnowledgeUniverse3D({
     let renderWidth = 720
     let renderHeight = 420
     let renderScale = 1
+    let inViewport = true
+    let pageVisible = document.visibilityState === 'visible'
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    const scheduleRender = () => {
+      if (animId || (!reduceMotion && (!inViewport || !pageVisible))) return
+      animId = requestAnimationFrame(render)
+    }
 
     function resizeCanvas() {
       const rect = canvasElement.getBoundingClientRect()
@@ -80,6 +87,7 @@ export function KnowledgeUniverse3D({
     }
 
     function render() {
+      animId = 0
       ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0)
       const width = renderWidth
       const height = renderHeight
@@ -89,18 +97,18 @@ export function KnowledgeUniverse3D({
 
       ctx.clearRect(0, 0, width, height)
       const rotation = rotationRef.current
+      const cosY = Math.cos(rotation.y)
+      const sinY = Math.sin(rotation.y)
+      const cosX = Math.cos(rotation.x)
+      const sinX = Math.sin(rotation.x)
 
       // Project 3D to 2D
       const projected = nodes.map((node) => {
         // Rotate Y
-        const cosY = Math.cos(rotation.y)
-        const sinY = Math.sin(rotation.y)
         const x1 = node.x * cosY - node.z * sinY
         let z1 = node.z * cosY + node.x * sinY
 
         // Rotate X
-        const cosX = Math.cos(rotation.x)
-        const sinX = Math.sin(rotation.x)
         const y1 = node.y * cosX - z1 * sinX
         z1 = z1 * cosX + node.y * sinX
 
@@ -112,12 +120,13 @@ export function KnowledgeUniverse3D({
         return { ...node, px, py, pr, z1 }
       })
       projectedNodesRef.current = projected
+      const projectedById = new Map(projected.map((node) => [node.id, node]))
 
       // Draw links
       ctx.lineWidth = 1
       links.forEach((link) => {
-        const sourceNode = projected.find((n) => n.id === link.source)
-        const targetNode = projected.find((n) => n.id === link.target)
+        const sourceNode = projectedById.get(link.source)
+        const targetNode = projectedById.get(link.target)
         if (sourceNode && targetNode) {
           const grad = ctx.createLinearGradient(sourceNode.px, sourceNode.py, targetNode.px, targetNode.py)
           grad.addColorStop(0, sourceNode.color || 'rgba(0,113,227,0.4)')
@@ -148,23 +157,43 @@ export function KnowledgeUniverse3D({
           ctx.fillText(node.label, node.px + node.pr + 6, node.py + 4)
         })
 
-      if (!reduceMotion) {
+      if (!reduceMotion && inViewport && pageVisible) {
         rotationRef.current.y += 0.002
-        animId = requestAnimationFrame(render)
+        scheduleRender()
       }
     }
 
     resizeCanvas()
     const resizeObserver = new ResizeObserver(() => {
       resizeCanvas()
-      if (reduceMotion) render()
+      scheduleRender()
     })
     resizeObserver.observe(canvasElement)
-    requestRenderRef.current = reduceMotion ? render : () => undefined
-    render()
+    const intersectionObserver = new IntersectionObserver(([entry]) => {
+      inViewport = entry?.isIntersecting ?? false
+      if (inViewport) scheduleRender()
+      else if (animId) {
+        cancelAnimationFrame(animId)
+        animId = 0
+      }
+    })
+    intersectionObserver.observe(canvasElement)
+    const handleVisibilityChange = () => {
+      pageVisible = document.visibilityState === 'visible'
+      if (pageVisible) scheduleRender()
+      else if (animId) {
+        cancelAnimationFrame(animId)
+        animId = 0
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    requestRenderRef.current = scheduleRender
+    scheduleRender()
 
     return () => {
       resizeObserver.disconnect()
+      intersectionObserver.disconnect()
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
       cancelAnimationFrame(animId)
       requestRenderRef.current = () => undefined
     }

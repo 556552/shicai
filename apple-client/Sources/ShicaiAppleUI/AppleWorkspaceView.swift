@@ -853,11 +853,16 @@ private struct MaterialImageImportResult: Sendable {
 }
 
 private let materialImageMaximumBytes = 10 * 1_024 * 1_024
+private let materialImageMaximumTotalBytes = max(
+    materialImageMaximumBytes,
+    min(1_024 * 1_024 * 1_024, Int(ProcessInfo.processInfo.environment["SHICAI_IMAGE_IMPORT_MAX_TOTAL_BYTES"] ?? "") ?? 256 * 1_024 * 1_024)
+)
 
 private func readMaterialImages(_ urls: [URL]) async -> MaterialImageImportResult {
     await Task.detached(priority: .userInitiated) {
         var images: [MaterialImageUpload] = []
         var rejected: [String] = []
+        var totalBytes = 0
         if urls.count > 120 { rejected.append("一次最多选择 120 张图片") }
         for url in urls.prefix(120) {
             let scoped = url.startAccessingSecurityScopedResource()
@@ -879,13 +884,53 @@ private func readMaterialImages(_ urls: [URL]) async -> MaterialImageImportResul
                     rejected.append("\(url.lastPathComponent)：超过 10 MB")
                     continue
                 }
+                guard totalBytes + data.count <= materialImageMaximumTotalBytes else {
+                    rejected.append("\(url.lastPathComponent)：超过本次导入总容量上限")
+                    continue
+                }
                 images.append(MaterialImageUpload(fileName: url.lastPathComponent, mimeType: mimeType, data: data))
+                totalBytes += data.count
             } catch {
                 rejected.append("\(url.lastPathComponent)：无法读取")
             }
         }
         let message = rejected.prefix(8).joined(separator: "\n") + (rejected.count > 8 ? "\n其他 \(rejected.count - 8) 个文件也未加入" : "")
         return MaterialImageImportResult(images: images, message: message)
+    }.value
+}
+
+private struct MaterialDocumentImportResult: Sendable {
+    let data: Data
+    let message: String
+    let sourceType: String
+    let text: String
+}
+
+private func readMaterialDocument(_ url: URL) async -> MaterialDocumentImportResult {
+    await Task.detached(priority: .userInitiated) {
+        if let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+           let fileSize = values.fileSize,
+           fileSize > 64 * 1_024 * 1_024 {
+            return MaterialDocumentImportResult(data: Data(), message: "\(url.lastPathComponent)：文件超过 64 MB", sourceType: "", text: "")
+        }
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), !data.isEmpty else {
+            return MaterialDocumentImportResult(data: Data(), message: "\(url.lastPathComponent)：文件为空或无法读取", sourceType: "", text: "")
+        }
+        if url.pathExtension.lowercased() == "pdf" {
+            #if canImport(PDFKit)
+            guard let text = PDFDocument(data: data)?.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return MaterialDocumentImportResult(data: Data(), message: "\(url.lastPathComponent)：没有可提取的文本", sourceType: "", text: "")
+            }
+            return MaterialDocumentImportResult(data: data, message: "", sourceType: "pdf", text: text)
+            #else
+            return MaterialDocumentImportResult(data: Data(), message: "当前系统不支持 PDF 文本提取", sourceType: "", text: "")
+            #endif
+        }
+        guard let text = String(data: data, encoding: .utf8) else {
+            return MaterialDocumentImportResult(data: Data(), message: "\(url.lastPathComponent)：文本编码不是 UTF-8", sourceType: "", text: "")
+        }
+        let sourceType = url.pathExtension.lowercased() == "md" ? "markdown" : "text"
+        return MaterialDocumentImportResult(data: data, message: "", sourceType: sourceType, text: text)
     }.value
 }
 
@@ -1640,24 +1685,14 @@ private struct ImportsView: View {
                 guard case .success(let urls) = result, let url = urls.first else { return }
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), !data.isEmpty else {
-                    documentImportMessage = "\(url.lastPathComponent)：文件为空或无法读取"
-                    return
-                }
-                if url.pathExtension.lowercased() == "pdf" {
-                    #if canImport(PDFKit)
-                    guard let text = PDFDocument(data: data)?.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                        documentImportMessage = "\(url.lastPathComponent)：没有可提取的文本"
-                        return
-                    }
-                    await store.importDocument(text: text, sourceData: data, fileName: url.lastPathComponent, sourceType: "pdf")
-                    #endif
-                } else if let text = String(data: data, encoding: .utf8) {
-                    let sourceType = url.pathExtension.lowercased() == "md" ? "markdown" : "text"
-                    await store.importDocument(text: text, sourceData: data, fileName: url.lastPathComponent, sourceType: sourceType)
-                } else {
-                    documentImportMessage = "\(url.lastPathComponent)：文本编码不是 UTF-8"
-                }
+                let imported = await readMaterialDocument(url)
+                guard imported.message.isEmpty else { documentImportMessage = imported.message; return }
+                await store.importDocument(
+                    text: imported.text,
+                    sourceData: imported.data,
+                    fileName: url.lastPathComponent,
+                    sourceType: imported.sourceType
+                )
             }
         }
         .fileImporter(isPresented: $showingImageImporter, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in

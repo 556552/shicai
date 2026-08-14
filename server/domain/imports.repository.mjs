@@ -816,15 +816,60 @@ export function createImportsRepository(ctx) {
         const targetGroupIds = [
           ...new Set(items.map((item) => item.targetGroupId || defaultGroupId).filter(Boolean)),
         ]
-        for (const groupId of targetGroupIds) {
-          if (!(await groupExists(conn, groupId))) throw new Error(`目标素材库不存在：${groupId}`)
+        if (targetGroupIds.length) {
+          const [groupRows] = await conn.query(
+            `SELECT id FROM material_groups
+             WHERE id IN (${targetGroupIds.map(() => '?').join(',')}) AND deleted_at IS NULL AND archived = 0`,
+            targetGroupIds,
+          )
+          const existingGroupIds = new Set(groupRows.map((row) => Number(row.id)))
+          const missingGroupId = targetGroupIds.find((groupId) => !existingGroupIds.has(Number(groupId)))
+          if (missingGroupId) throw new Error(`目标素材库不存在：${missingGroupId}`)
+        }
+
+        const preparedItems = new Map()
+        const incomingHashesByGroup = new Map()
+        for (const item of items) {
+          const targetGroupId = item.targetGroupId || defaultGroupId
+          const stagedAssets = assetsByClientId.get(item.clientItemId) ?? []
+          if (!targetGroupId || (item.itemType !== 'text' && !stagedAssets.length)) continue
+          try {
+            const imageDescriptors = stagedAssets.map((asset) => ({
+              fileName: asset.fileName,
+              hash: asset.contentHash || sha256(JSON.stringify({
+                fileName: asset.fileName,
+                fileSize: asset.fileSize,
+                stagingFilePath: asset.stagingFilePath,
+              })),
+            }))
+            const text = sourceArtifactPreferredCanonicalText(item.sourceArtifact, item.textContent ?? item.textPreview ?? '')
+            if (!text && !imageDescriptors.length) continue
+            const itemType = materialItemType(text, imageDescriptors.length)
+            const title = materialTitle(item.title, text, imageDescriptors)
+            const value = materialValue(text, imageDescriptors)
+            const contentHash = sha256(JSON.stringify({ text, imageHashes: imageDescriptors.map((image) => image.hash) }))
+            const sourceMeta = item.sourceMeta ?? {}
+            const tags = normalizeTags([...(item.tags ?? []), ...importSourceTags(sourceMeta)], title, value)
+            preparedItems.set(item.id, { contentHash, itemType, sourceMeta, tags, text, title, value })
+            const hashes = incomingHashesByGroup.get(targetGroupId) ?? new Set()
+            hashes.add(contentHash)
+            incomingHashesByGroup.set(targetGroupId, hashes)
+          } catch (error) {
+            preparedItems.set(item.id, { error })
+          }
         }
 
         const seenByGroup = new Map()
         for (const groupId of targetGroupIds) {
-          const [hashRows] = await conn.execute(
-            'SELECT content_hash FROM material_items WHERE group_id = ? AND content_hash IS NOT NULL AND deleted_at IS NULL',
-            [groupId],
+          const hashes = [...(incomingHashesByGroup.get(groupId) ?? [])]
+          if (!hashes.length) {
+            seenByGroup.set(groupId, new Set())
+            continue
+          }
+          const [hashRows] = await conn.query(
+            `SELECT content_hash FROM material_items
+             WHERE group_id = ? AND content_hash IN (${hashes.map(() => '?').join(',')}) AND deleted_at IS NULL`,
+            [groupId, ...hashes],
           )
           seenByGroup.set(groupId, new Set(hashRows.map((row) => row.content_hash)))
         }
@@ -868,16 +913,9 @@ export function createImportsRepository(ctx) {
               const stagedAssets = assetsByClientId.get(item.clientItemId) ?? []
               const needsImage = item.itemType !== 'text'
               if (needsImage && !stagedAssets.length) throw new Error('图片暂存文件缺失，请重新导入该项')
-              const imageDescriptors = stagedAssets.map((asset) => ({
-                fileName: asset.fileName,
-                hash: asset.contentHash || sha256(JSON.stringify({
-                  fileName: asset.fileName,
-                  fileSize: asset.fileSize,
-                  stagingFilePath: asset.stagingFilePath,
-                })),
-              }))
-              const text = sourceArtifactPreferredCanonicalText(item.sourceArtifact, item.textContent ?? item.textPreview ?? '')
-              if (!text && !imageDescriptors.length) {
+              const prepared = preparedItems.get(item.id)
+              if (prepared?.error) throw prepared.error
+              if (!prepared) {
                 await conn.execute(
                   "UPDATE import_items SET status = 'skipped', error_message = NULL WHERE id = ?",
                   [item.id],
@@ -885,18 +923,7 @@ export function createImportsRepository(ctx) {
                 skippedItems.push({ clientItemId: item.clientItemId, status: 'skipped', targetGroupId })
                 continue
               }
-
-              const imageHashes = imageDescriptors.map((image) => image.hash)
-              const itemType = materialItemType(text, imageDescriptors.length)
-              const title = materialTitle(item.title, text, imageDescriptors)
-              const value = materialValue(text, imageDescriptors)
-              const contentHash = sha256(JSON.stringify({ text, imageHashes }))
-              const sourceMeta = item.sourceMeta ?? {}
-              const tags = normalizeTags(
-                [...(item.tags ?? []), ...importSourceTags(sourceMeta)],
-                title,
-                value,
-              )
+              const { contentHash, itemType, sourceMeta, tags, text, title, value } = prepared
               const seen = seenByGroup.get(targetGroupId) ?? new Set()
               if (payload.autoDeduplicate !== false && seen.has(contentHash)) {
                 await conn.execute(

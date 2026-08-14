@@ -4,6 +4,9 @@ import type { PdfRenderWorkerPage, PdfRenderWorkerRequest, PdfRenderWorkerRespon
 type PdfDocument = Awaited<ReturnType<typeof loadPdfDocument>>
 
 const documents = new Map<string, PdfDocument>()
+const sourceTasks = new Map<string, Promise<void>>()
+const releasedSources = new Set<string>()
+const activeRenderTasks = new Map<string, { cancel: () => void }>()
 const workerScope = globalThis as unknown as {
   addEventListener: (type: 'message', listener: (event: MessageEvent<PdfRenderWorkerRequest>) => void) => void
   location: Location
@@ -13,7 +16,18 @@ const workerScope = globalThis as unknown as {
 ensurePdfRuntimeCompatibility()
 
 workerScope.addEventListener('message', (event) => {
-  void handleRequest(event.data)
+  const request = event.data
+  if (request.type === 'release') {
+    releasedSources.add(request.sourceId)
+    activeRenderTasks.get(request.sourceId)?.cancel()
+  }
+  const previous = sourceTasks.get(request.sourceId) ?? Promise.resolve()
+  // 同一 PDF 来源严格串行，避免 render/release/register 互相穿插。
+  const task = previous.catch(() => undefined).then(() => handleRequest(request))
+  sourceTasks.set(request.sourceId, task)
+  void task.finally(() => {
+    if (sourceTasks.get(request.sourceId) === task) sourceTasks.delete(request.sourceId)
+  })
 })
 
 async function handleRequest(request: PdfRenderWorkerRequest) {
@@ -21,6 +35,7 @@ async function handleRequest(request: PdfRenderWorkerRequest) {
     const document = documents.get(request.sourceId)
     documents.delete(request.sourceId)
     await document?.destroy()
+    releasedSources.delete(request.sourceId)
     return
   }
   try {
@@ -28,6 +43,10 @@ async function handleRequest(request: PdfRenderWorkerRequest) {
       const previous = documents.get(request.sourceId)
       if (previous) await previous.destroy()
       const document = await loadPdfDocument(request.file, request.rangeChunkBytes)
+      if (releasedSources.has(request.sourceId)) {
+        await document.destroy()
+        return
+      }
       documents.set(request.sourceId, document)
       workerScope.postMessage({ pageCount: document.proxy.numPages, requestId: request.requestId, type: 'registered' })
       return
@@ -36,28 +55,40 @@ async function handleRequest(request: PdfRenderWorkerRequest) {
     if (!document) throw new Error('PDF 渲染源已释放')
     const pages: PdfRenderWorkerPage[] = []
     for (const pageNumber of request.pageNumbers) {
+      if (releasedSources.has(request.sourceId)) throw new Error('PDF 渲染源已释放')
       workerScope.postMessage({ pageNumber, requestId: request.requestId, type: 'progress' })
       const page = await document.proxy.getPage(pageNumber)
-      const viewport = page.getViewport({ scale: request.scale })
-      const width = Math.max(1, Math.ceil(viewport.width))
-      const height = Math.max(1, Math.ceil(viewport.height))
-      const canvas = new OffscreenCanvas(width, height)
-      const context = canvas.getContext('2d')
-      if (!context) throw new Error('无法创建 PDF 离屏画布')
-      context.fillStyle = request.background
-      context.fillRect(0, 0, width, height)
-      await page.render({
-        background: request.background,
-        canvas: canvas as unknown as HTMLCanvasElement,
-        canvasContext: context as unknown as CanvasRenderingContext2D,
-        viewport,
-      }).promise
-      pages.push({
-        blob: await canvasBlob(canvas, request.mimeType, request.quality),
-        height,
-        pageNumber,
-        width,
-      })
+      try {
+        const viewport = page.getViewport({ scale: request.scale })
+        const width = Math.max(1, Math.ceil(viewport.width))
+        const height = Math.max(1, Math.ceil(viewport.height))
+        const canvas = new OffscreenCanvas(width, height)
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('无法创建 PDF 离屏画布')
+        context.fillStyle = request.background
+        context.fillRect(0, 0, width, height)
+        const renderTask = page.render({
+          background: request.background,
+          canvas: canvas as unknown as HTMLCanvasElement,
+          canvasContext: context as unknown as CanvasRenderingContext2D,
+          viewport,
+        })
+        activeRenderTasks.set(request.sourceId, renderTask)
+        try {
+          await renderTask.promise
+        } finally {
+          if (activeRenderTasks.get(request.sourceId) === renderTask) activeRenderTasks.delete(request.sourceId)
+        }
+        if (releasedSources.has(request.sourceId)) throw new Error('PDF 渲染源已释放')
+        pages.push({
+          blob: await canvasBlob(canvas, request.mimeType, request.quality),
+          height,
+          pageNumber,
+          width,
+        })
+      } finally {
+        page.cleanup()
+      }
     }
     workerScope.postMessage({ pages, requestId: request.requestId, type: 'rendered' })
   } catch (error) {

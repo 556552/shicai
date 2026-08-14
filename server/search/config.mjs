@@ -62,7 +62,8 @@ export const SEARCH_CONFIG = Object.freeze({
 })
 
 export function effectiveExactVectorLimit(config = SEARCH_CONFIG) {
-  const bytesPerVector = Math.max(1, Number(config.embeddingDimensions) || 1) * 4
+  // 中文注释：除了 Float32 本体，还为 DB Buffer、元数据和行对象预留空间。
+  const bytesPerVector = Math.ceil(Math.max(1, Number(config.embeddingDimensions) || 1) * 4 * 2.5 + 512)
   return Math.max(1, Math.min(
     Number(config.maximumExactVectors) || 1_000,
     Math.floor((Number(config.vectorCacheMaxBytes) || 64 * 1024 * 1024) / bytesPerVector),

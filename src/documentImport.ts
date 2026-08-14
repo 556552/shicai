@@ -474,6 +474,7 @@ function splitSmartTextParts(text: string, separator: string, mode: SmartSeparat
   let currentStartLine = 1
   let currentReason: SmartSeparatorBoundaryReason = 'start'
   let currentScore = 100
+  let currentContentChars = 0
 
   const flushCurrent = () => {
     const value = trimBlockLines(current)
@@ -486,6 +487,7 @@ function splitSmartTextParts(text: string, separator: string, mode: SmartSeparat
       })
     }
     current = []
+    currentContentChars = 0
   }
 
   const startNextBlock = (candidate: SmartBoundaryCandidate, lineNumber: number) => {
@@ -511,9 +513,10 @@ function splitSmartTextParts(text: string, separator: string, mode: SmartSeparat
     }
 
     if (!insideFence && !trimmed) {
+      if (!currentContentChars) continue
       const next = nextMeaningfulLine(lines, index + 1)
       const candidate = hasMeaningfulLine(current) && next
-        ? blankBoundaryCandidate(current, next.line, next.index + 1, mode)
+        ? blankBoundaryCandidate(current, currentContentChars, next.line, next.index + 1, mode)
         : null
       if (candidate && next) {
         startNextBlock(candidate, next.index + 1)
@@ -521,6 +524,8 @@ function splitSmartTextParts(text: string, separator: string, mode: SmartSeparat
         continue
       }
       if (current.length && current[current.length - 1] !== '') current.push('')
+      // 连续空行只保留一个，直接跳到下一条有效行，避免为同一空行段反复向后扫描。
+      if (next) index = next.index - 1
       continue
     }
 
@@ -533,6 +538,7 @@ function splitSmartTextParts(text: string, separator: string, mode: SmartSeparat
 
     if (!hasMeaningfulLine(current)) currentStartLine = index + 1
     current.push(line)
+    currentContentChars += line.replace(/\s/g, '').length
     if (fenceLine) inFence = !inFence
   }
 
@@ -542,6 +548,7 @@ function splitSmartTextParts(text: string, separator: string, mode: SmartSeparat
 
 function blankBoundaryCandidate(
   currentLines: string[],
+  currentContentChars: number,
   nextLine: string,
   lineNumber: number,
   mode: SmartSeparatorMode,
@@ -556,10 +563,10 @@ function blankBoundaryCandidate(
       score: Math.max(direct.score - 4, SMART_MODE_THRESHOLDS[mode]),
     }
   }
-  if (mode === 'aggressive' && (hasEnoughContentForBlankSplit(currentLines) || isLikelyStandaloneTitle(trimmedNext))) {
+  if (mode === 'aggressive' && (currentContentChars >= 24 || isLikelyStandaloneTitle(trimmedNext))) {
     return { reason: 'blank-aggressive', score: 52, lineNumber }
   }
-  if (mode === 'balanced' && hasEnoughContentForBlankSplit(currentLines) && isLikelyStandaloneTitle(trimmedNext)) {
+  if (mode === 'balanced' && currentContentChars >= 24 && isLikelyStandaloneTitle(trimmedNext)) {
     return { reason: 'blank-structured', score: 70, lineNumber }
   }
   return null
@@ -736,10 +743,6 @@ function isLikelyStandaloneTitle(trimmedLine: string) {
     !isContinuationLine(plain) &&
     !isProtectedInlineLine(plain) &&
     !isMarkdownTableLine(plain)
-}
-
-function hasEnoughContentForBlankSplit(lines: string[]) {
-  return trimBlockLines(lines).replace(/\s/g, '').length >= 24
 }
 
 function analyzeSmartSeparatorResult(

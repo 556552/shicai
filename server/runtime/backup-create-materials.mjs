@@ -3,7 +3,7 @@ import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { sha256 } from '../media/assets.mjs'
 import { createCustomFieldBackupMapper } from './custom-field-backup.mjs'
 import { loadMaterialRelationBackup } from './material-relation-backup.mjs'
-import { MAX_BACKUP_ASSET_BYTES } from './config.mjs'
+import { MAX_BACKUP_ASSET_BYTES, MAX_JSON_BODY_BYTES } from './config.mjs'
 import { loadMaterialSourceArtifactBackup, losslessBackupMaterialValue } from './source-artifacts.mjs'
 import { backupAssetArchivePath } from './backup-zip.mjs'
 import { addBackupZipEntry, createBackupFileReader } from './backup-stream.mjs'
@@ -49,8 +49,11 @@ export async function loadBackupMaterialRows(conn, assetMode) {
     ) unique_files
   `)
   const estimatedAssetBytes = Number(backupSizeRows[0]?.total_bytes ?? 0)
-  if (assetMode !== 'omit' && estimatedAssetBytes > MAX_BACKUP_ASSET_BYTES) {
-    throw new Error(`图片数据超过 ${formatBytes(MAX_BACKUP_ASSET_BYTES)}，请分批导出素材或先清理不需要的图片`)
+  const assetByteLimit = assetMode === 'base64'
+    ? Math.min(MAX_BACKUP_ASSET_BYTES, Math.floor(MAX_JSON_BODY_BYTES / 2))
+    : MAX_BACKUP_ASSET_BYTES
+  if (assetMode !== 'omit' && estimatedAssetBytes > assetByteLimit) {
+    throw new Error(`图片数据超过 ${formatBytes(assetByteLimit)}，请分批导出素材或先清理不需要的图片`)
   }
   const [categoryRows] = await conn.query('SELECT id, name, parent_id, sort_order FROM material_categories ORDER BY sort_order ASC, id ASC')
   const [groupRows] = await conn.query('SELECT id, name, category_id, sort_order, display_config_json, field_schema_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC')

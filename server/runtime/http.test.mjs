@@ -18,7 +18,9 @@ test('precompressed static assets select the highest accepted quality', async ()
   try {
     await Promise.all([writeFile(filePath, ''), writeFile(`${filePath}.br`, ''), writeFile(`${filePath}.gz`, '')])
     const selected = await compressedFileVariant({ headers: { 'accept-encoding': 'br;q=0.4, gzip;q=0.9' } }, filePath)
-    assert.deepEqual(selected, { encoding: 'gzip', filePath: `${filePath}.gz` })
+    assert.equal(selected.encoding, 'gzip')
+    assert.equal(selected.filePath, `${filePath}.gz`)
+    assert.equal(selected.fileStat.isFile(), true)
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

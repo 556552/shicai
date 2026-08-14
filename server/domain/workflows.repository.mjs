@@ -1,4 +1,4 @@
-import { insertMaterialSourceArtifact } from '../runtime/source-artifacts.mjs'
+import { insertInitialMaterialSourceArtifacts } from '../runtime/source-artifacts.mjs'
 
 const WORKFLOW_SETTING_KEYS = [
   'defaultGroupId',
@@ -293,7 +293,10 @@ export function createWorkflowsRepository(ctx) {
           const instanceId = Number(instanceResult.insertId)
           const installedItemIds = []
           const installedItemFingerprints = []
-          for (const [index, item] of payload.items.entries()) {
+          const autoIncrementStep = conn.driver === 'mysql'
+            ? Number((await conn.query('SELECT @@auto_increment_increment AS value'))[0][0]?.value ?? 1) || 1
+            : 1
+          const preparedItems = payload.items.map((item, index) => {
             const contentHash = sha256(JSON.stringify({ text: item.text, images: [] }))
             const sourceMeta = {
               source: 'workflow_launcher',
@@ -304,37 +307,36 @@ export function createWorkflowsRepository(ctx) {
             }
             const tagsJson = mergedTagsJson(item.tags, item.title, item.text)
             const sourceMetaJson = JSON.stringify(sourceMeta)
-            const [itemResult] = await conn.execute(
+            return { contentHash, item, sourceMetaJson, tagsJson }
+          })
+          for (let offset = 0; offset < preparedItems.length; offset += 500) {
+            const batch = preparedItems.slice(offset, offset + 500)
+            const [itemResult] = await conn.query(
               `INSERT INTO material_items
                 (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
                  source_meta_json, custom_fields_json)
-               VALUES (?, 'text', ?, ?, ?, 1, 1, ?, ?, '{}')`,
-              [
-                groupId,
-                item.title,
-                item.text,
-                tagsJson,
-                contentHash,
-                sourceMetaJson,
-              ],
+               VALUES ?`,
+              [batch.map(({ contentHash, item, sourceMetaJson, tagsJson }) => [
+                groupId, 'text', item.title, item.text, tagsJson, 1, 1, contentHash, sourceMetaJson, '{}',
+              ])],
             )
-            const itemId = Number(itemResult.insertId)
-            installedItemIds.push(itemId)
-            installedItemFingerprints.push({
-              id: itemId,
-              fingerprint: itemInstallFingerprint(sha256, {
-                title: item.title,
-                value: item.text,
-                tags_json: tagsJson,
-                enabled: 1,
-                weight: 1,
-                content_hash: contentHash,
-                source_meta_json: sourceMetaJson,
-                custom_fields_json: '{}',
-              }),
+            const firstId = Number(itemResult.insertId)
+            if (!firstId) throw new Error('工作流素材写入后无法确定记录编号')
+            batch.forEach(({ contentHash, item, sourceMetaJson, tagsJson }, index) => {
+              const itemId = firstId + index * autoIncrementStep
+              installedItemIds.push(itemId)
+              installedItemFingerprints.push({
+                id: itemId,
+                fingerprint: itemInstallFingerprint(sha256, {
+                  title: item.title, value: item.text, tags_json: tagsJson, enabled: 1, weight: 1,
+                  content_hash: contentHash, source_meta_json: sourceMetaJson, custom_fields_json: '{}',
+                }),
+              })
             })
-            await insertMaterialSourceArtifact(conn, itemId, null, item.text)
           }
+          await insertInitialMaterialSourceArtifacts(conn, preparedItems.map(({ item }, index) => ({
+            itemId: installedItemIds[index], source: null, canonicalText: item.text, assets: [],
+          })))
           const outputFormat = ['lines', 'comma', 'space', 'tab', 'table', 'template'].includes(randomConfig.outputFormat)
             ? randomConfig.outputFormat
             : settingsBefore.defaultOutputFormat

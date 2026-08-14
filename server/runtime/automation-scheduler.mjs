@@ -695,7 +695,7 @@ async function executeBackupTask(job, services) {
 }
 
 async function executeMemoryReminderTask(services) {
-  const result = await services.withConfiguredConn(async (conn) => {
+  const result = await services.withConfiguredReadConn(async (conn) => {
     const settings = await loadSettings(conn)
     const pause = memoryPauseSql(settings)
     const [rows] = await conn.query(
@@ -706,14 +706,18 @@ async function executeMemoryReminderTask(services) {
        WHERE r.status IN ('pending', 'postponed')
          AND p.enabled = 1
          AND h.deleted_at IS NULL
-         AND COALESCE(r.postponed_until, r.due_at) <= CURRENT_TIMESTAMP
+         AND ((r.status = 'pending' AND r.due_at <= CURRENT_TIMESTAMP)
+           OR (r.status = 'postponed' AND (r.postponed_until <= CURRENT_TIMESTAMP
+             OR (r.postponed_until IS NULL AND r.due_at <= CURRENT_TIMESTAMP))))
          ${pause.sql}`,
       pause.params,
     )
     const dueCount = Number(rows[0]?.count ?? 0)
-    const push = await dispatchMemoryWebPush(conn, settings, dueCount)
-    return { dueCount, push }
+    return { dueCount, settings }
   })
+  const push = await dispatchMemoryWebPush(services.withConfiguredConn, result.settings, result.dueCount)
+  result.push = push
+  delete result.settings
   const pushMessage = result.push.delivered
     ? `，已推送到 ${result.push.delivered} 台设备`
     : result.push.failed
@@ -728,7 +732,7 @@ async function executeMemoryReminderTask(services) {
 }
 
 async function executeFeedbackReminderTask(services) {
-  const result = await services.withConfiguredConn((conn) => dispatchFeedbackWebPush(conn))
+  const result = await dispatchFeedbackWebPush(services.withConfiguredConn)
   return {
     message: result.dueCount
       ? `反馈提醒检查完成：到期 ${result.dueCount} 条，送达 ${result.delivered}，失败 ${result.failed}`

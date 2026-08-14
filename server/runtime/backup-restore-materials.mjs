@@ -4,7 +4,7 @@ import { normalizedBackupDateTime } from '../utils/validation.mjs'
 import { normalizeCustomFieldValues, normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
 import { restoreCustomFieldValuesFromBackup, restoreFieldSchemaFromBackup } from './custom-field-backup.mjs'
 import { restoreMaterialRelationBackup } from './material-relation-backup.mjs'
-import { assetStoredPaths, decodeBackupImageBuffer, saveMaterialAsset } from '../media/assets.mjs'
+import { assetStoredPaths, saveMaterialAsset } from '../media/assets.mjs'
 import { losslessBackupMaterialValue, restoreMaterialSourceArtifactBackup } from './source-artifacts.mjs'
 import { normalizedWeight } from './backup-data-helpers.mjs'
 import { normalizeGroupDisplayConfig } from './app-data.mjs'
@@ -167,10 +167,9 @@ export async function restoreBackupMaterials(conn, backup, {
 
       for (const [assetIndex, asset] of backupAssets.entries()) {
         const restoredAsset = await requireBackupAssetBuffer(asset)
-        const image = decodeBackupImageBuffer(restoredAsset.asset, restoredAsset.buffer, restoredAsset.thumbnailBuffer)
         const savedAsset = await saveMaterialAsset(
           itemId,
-          image,
+          restoredAsset.image,
           Number.isFinite(Number(asset.sortOrder)) ? Number(asset.sortOrder) : assetIndex,
         )
         writtenPaths.push(...assetStoredPaths(savedAsset))

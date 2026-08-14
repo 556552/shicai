@@ -8,6 +8,8 @@ type PendingRequest = {
   onProgress?: (pageNumber: number) => void
   reject: (error: Error) => void
   resolve: (value: unknown) => void
+  sourceId: string
+  timer: number
 }
 
 type RequestWithoutId<Request> = Request extends { requestId: number } ? Omit<Request, 'requestId'> : never
@@ -18,6 +20,7 @@ let requestId = 0
 let idleTimer: number | null = null
 const pending = new Map<number, PendingRequest>()
 const registeredSources = new Set<string>()
+const PDF_WORKER_REQUEST_TIMEOUT_MS = 120_000
 
 export function pdfRenderWorkerSupported() {
   return typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
@@ -29,7 +32,10 @@ function clearWorker(error: Error) {
   worker?.terminate()
   worker = null
   registeredSources.clear()
-  for (const request of pending.values()) request.reject(error)
+  for (const request of pending.values()) {
+    window.clearTimeout(request.timer)
+    request.reject(error)
+  }
   pending.clear()
 }
 
@@ -54,6 +60,7 @@ function pdfWorker() {
       return
     }
     pending.delete(response.requestId)
+    window.clearTimeout(request.timer)
     if (response.type === 'error') request.reject(new Error(response.error))
     else if (response.type === 'registered') request.resolve(response.pageCount)
     else request.resolve(response.pages)
@@ -71,8 +78,28 @@ function callWorker<Result>(
   requestId += 1
   const message = { ...request, requestId } as PdfRenderWorkerRequest
   return new Promise<Result>((resolve, reject) => {
-    pending.set(requestId, { onProgress, reject, resolve: resolve as (value: unknown) => void })
-    pdfWorker().postMessage(message)
+    const currentRequestId = requestId
+    const timer = window.setTimeout(() => {
+      const current = pending.get(currentRequestId)
+      if (!current) return
+      pending.delete(currentRequestId)
+      current.reject(new Error('PDF 渲染 Worker 请求超时'))
+      scheduleWorkerTermination()
+    }, PDF_WORKER_REQUEST_TIMEOUT_MS)
+    pending.set(currentRequestId, {
+      onProgress,
+      reject,
+      resolve: resolve as (value: unknown) => void,
+      sourceId: request.sourceId,
+      timer,
+    })
+    try {
+      pdfWorker().postMessage(message)
+    } catch (error) {
+      window.clearTimeout(timer)
+      pending.delete(currentRequestId)
+      reject(error instanceof Error ? error : new Error('PDF 渲染 Worker 请求失败'))
+    }
   })
 }
 
@@ -119,6 +146,12 @@ export function renderPdfPagesWithWorker(
 
 export function releasePdfRenderSource(sourceId: string) {
   registeredSources.delete(sourceId)
+  for (const [id, request] of pending) {
+    if (request.sourceId !== sourceId) continue
+    window.clearTimeout(request.timer)
+    request.reject(new Error('PDF 渲染源已释放'))
+    pending.delete(id)
+  }
   worker?.postMessage({ sourceId, type: 'release' } satisfies PdfRenderWorkerRequest)
   scheduleWorkerTermination()
 }

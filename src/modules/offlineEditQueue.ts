@@ -124,9 +124,6 @@ export async function appendOfflineEditQueue(
     const result = await appendOfflineQueueRecord(entry, maxEntries)
     return {
       entry: result.entry,
-      queue: result.records
-        .map(normalizeOfflineEditEntry)
-        .filter((item): item is OfflineEditQueueEntry => Boolean(item)),
       compacted: result.compacted,
     }
   } catch (error) {

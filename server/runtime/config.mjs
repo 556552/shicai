@@ -25,6 +25,8 @@ export const auditLogPath = path.join(logsDir, 'audit.log')
 export const performanceMetricsLogPath = path.join(logsDir, 'performance-metrics.log')
 export const productAnalyticsLogPath = path.join(logsDir, 'product-analytics.log')
 export const productAnalyticsSettingsPath = path.join(dataDir, 'product-analytics.json')
+export const PRODUCT_ANALYTICS_REPORT_MAX_ROWS = readNumberEnv('PRODUCT_ANALYTICS_REPORT_MAX_ROWS', 50_000, { integer: true, min: 1000, max: 250_000 })
+export const PRODUCT_ANALYTICS_REPORT_MAX_BYTES = readNumberEnv('PRODUCT_ANALYTICS_REPORT_MAX_BYTES', 16 * 1024 * 1024, { integer: true, min: 1024 * 1024, max: 64 * 1024 * 1024 })
 export const backupStatePath = path.join(dataDir, 'backup-status.json')
 export const remoteBackupStatePath = path.join(dataDir, 'remote-backup-status.json')
 export const alertStatePath = path.join(dataDir, 'ops-alert-status.json')
@@ -38,6 +40,7 @@ export const LOG_ARCHIVE_MAX_BYTES = readNumberEnv('LOG_ARCHIVE_MAX_BYTES', 512 
 export const HTTP_HEADERS_TIMEOUT_MS = readNumberEnv('HTTP_HEADERS_TIMEOUT_MS', 15_000, { integer: true, min: 1000, max: 120_000 })
 export const HTTP_REQUEST_TIMEOUT_MS = readNumberEnv('HTTP_REQUEST_TIMEOUT_MS', 5 * 60_000, { integer: true, min: 10_000, max: 60 * 60_000 })
 export const HTTP_KEEP_ALIVE_TIMEOUT_MS = readNumberEnv('HTTP_KEEP_ALIVE_TIMEOUT_MS', 5_000, { integer: true, min: 1000, max: 120_000 })
+export const WEB_PUSH_TIMEOUT_MS = readNumberEnv('WEB_PUSH_TIMEOUT_MS', 15_000, { integer: true, min: 1000, max: 120_000 })
 
 export const IMPORT_DISK_WATERMARK_BYTES = readNumberEnv('IMPORT_DISK_WATERMARK_BYTES', 512 * 1024 * 1024, { min: 0 })
 export const IMPORT_LIBRARY_QUOTA_BYTES = readNumberEnv('IMPORT_LIBRARY_QUOTA_BYTES', 0, { min: 0 })
@@ -67,7 +70,17 @@ export const MUTATION_REQUEST_TTL_DAYS = readNumberEnv('MUTATION_REQUEST_TTL_DAY
 export const DEFAULT_BACKUP_ASSET_BYTES = 128 * 1024 * 1024
 export const MAX_BACKUP_ASSET_BYTES = readNumberEnv('MAX_BACKUP_ASSET_BYTES', DEFAULT_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
 export const MAX_ZIP_RESTORE_BYTES = readNumberEnv('MAX_ZIP_RESTORE_BYTES', Math.max(MAX_BACKUP_ASSET_BYTES, 160 * 1024 * 1024), { integer: true, min: 1024 * 1024 })
-export const MAX_JSON_BODY_BYTES = readNumberEnv('MAX_JSON_BODY_BYTES', 128 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
+// 通用命令避免接受会在解析阶段形成多份副本的超大 JSON；大型备份/媒体使用流式专用入口。
+export const MAX_JSON_BODY_BYTES = readNumberEnv('MAX_JSON_BODY_BYTES', 32 * 1024 * 1024, {
+  integer: true,
+  min: 1024 * 1024,
+  max: 128 * 1024 * 1024,
+})
+export const MAX_RANDOM_CANDIDATE_ITEMS = readNumberEnv('MAX_RANDOM_CANDIDATE_ITEMS', 50_000, {
+  integer: true,
+  min: 1000,
+  max: 1_000_000,
+})
 export const MAX_PERFORMANCE_METRICS_BODY_BYTES = readNumberEnv('MAX_PERFORMANCE_METRICS_BODY_BYTES', 32 * 1024, { integer: true, min: 1024, max: 1024 * 1024 })
 export const WEB_DOCUMENT_MAX_BYTES = readNumberEnv('WEB_DOCUMENT_MAX_BYTES', 4 * 1024 * 1024, { integer: true, min: 64 * 1024, max: 32 * 1024 * 1024 })
 export const WEB_DOCUMENT_FETCH_TIMEOUT_MS = readNumberEnv('WEB_DOCUMENT_FETCH_TIMEOUT_MS', 15000, { integer: true, min: 1000, max: 60000 })
@@ -81,8 +94,14 @@ export const WEB_DOCUMENT_ALLOWED_PORTS = new Set(
 export const MAX_ZIP_RESTORE_ENTRIES = readNumberEnv('MAX_ZIP_RESTORE_ENTRIES', 10000, { integer: true, min: 1, max: 100000 })
 export const MAX_ZIP_ENTRY_BYTES = readNumberEnv('MAX_ZIP_ENTRY_BYTES', MAX_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
 export const MAX_ZIP_MANIFEST_BYTES = readNumberEnv('MAX_ZIP_MANIFEST_BYTES', MAX_JSON_BODY_BYTES, { integer: true, min: 1024 * 1024 })
+// 备份装配仍需要业务对象映射，先用源数据预算给这一阶段设置明确上限。
+export const MAX_BACKUP_SOURCE_BYTES = readNumberEnv('MAX_BACKUP_SOURCE_BYTES', 24 * 1024 * 1024, {
+  integer: true,
+  min: 1024 * 1024,
+  max: 256 * 1024 * 1024,
+})
 // 首屏只携带语录摘要窗口，完整数据继续通过 load_quote_page 分页读取。
-export const MAX_APP_QUOTE_ITEMS = readNumberEnv('MAX_APP_QUOTE_ITEMS', 500, { integer: true, min: 100, max: 1000000 })
+export const MAX_APP_QUOTE_ITEMS = readNumberEnv('MAX_APP_QUOTE_ITEMS', 500, { integer: true, min: 100, max: 10000 })
 export const APP_INITIAL_LOAD_CONCURRENCY = readNumberEnv('APP_INITIAL_LOAD_CONCURRENCY', 4, { integer: true, min: 1, max: 16 })
 
 export function normalizePublicOrigin(value) {

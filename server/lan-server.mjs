@@ -714,7 +714,9 @@ searchIndexTimer = SEARCH_CONFIG.enabled
   ? createAdaptiveBackgroundTask('hybrid-search-index', runSearchIndexOnce, SEARCH_CONFIG.pollMs, SEARCH_CONFIG.idleMaxPollMs)
   : null
 const graphProjectionTimer = neo4jGraphEnabled()
-  ? setInterval(() => runBackgroundTask('graph-projection', runGraphProjectionOnce), GRAPH_PROJECTION_POLL_MS)
+  ? createAdaptiveBackgroundTask(
+      'graph-projection', runGraphProjectionOnce, GRAPH_PROJECTION_POLL_MS, Math.max(GRAPH_PROJECTION_POLL_MS, 30_000),
+    )
   : null
 const stagingCleanupTimer = setInterval(() => runBackgroundTask('import-staging-cleanup', cleanupExpiredImportStaging), 60 * 60 * 1000)
 let parentMonitorTimer = null
@@ -727,7 +729,7 @@ function shutdown(reason, exitCode = 0) {
   webhookDeliveryTimer.close()
   clearInterval(releaseUpdateTimer)
   searchIndexTimer?.close()
-  if (graphProjectionTimer) clearInterval(graphProjectionTimer)
+  graphProjectionTimer?.close()
   clearInterval(stagingCleanupTimer)
   sharedChangeEvents?.close()
   changeEvents.close()

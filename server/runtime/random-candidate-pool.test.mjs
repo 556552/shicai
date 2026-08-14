@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createRandomRepository } from '../domain/random.repository.mjs'
 import { generateRandomSelection } from '../random-engine.mjs'
+import { generateRandomSelectionAsync } from './random-worker-client.mjs'
 
 test('ephemeral candidate pools use server random without opening the database', async () => {
   const commands = createRandomRepository({
@@ -39,4 +40,18 @@ test('server random filters ephemeral candidates by custom field values', () => 
     { id: 2, value: '乙', customFields: { department: '市场' }, item: { id: 2 } },
   ])
   assert.deepEqual(result.itemIds, [1])
+})
+
+test('large server random pools run in the bounded worker without changing seeded results', async () => {
+  const candidates = Array.from({ length: 2_100 }, (_, index) => ({
+    id: index + 1,
+    value: `素材 ${index + 1}`,
+    weight: index % 5 + 1,
+    uniqueKey: `item-${index + 1}`,
+  }))
+  const rule = { count: 8, allowRepeat: false, seed: 'worker-seed', weightMode: 'item' }
+  const expected = generateRandomSelection(rule, candidates, {})
+  const actual = await generateRandomSelectionAsync(rule, candidates, {})
+  assert.deepEqual(actual.itemIds, expected.itemIds)
+  assert.equal(actual.meta.poolHash, expected.meta.poolHash)
 })

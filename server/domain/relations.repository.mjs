@@ -4,7 +4,7 @@ import {
   normalizeClientRequestId,
 } from '../runtime/idempotency.mjs'
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
-import { GRAPH_ENGINE, neo4jGraphEnabled } from '../graph/config.mjs'
+import { GRAPH_ENGINE, GRAPH_QUERY_MAX_NODES, neo4jGraphEnabled } from '../graph/config.mjs'
 import { findNeo4jMaterialPath, loadNeo4jNeighborhood } from '../graph/graph-query.mjs'
 
 function relationTypeFromRow(row) {
@@ -121,15 +121,20 @@ async function sqlShortestPath(conn, sourceItemId, targetItemId, maxDepth) {
   if (sourceId === targetId) return { itemIds: [sourceId], relationIds: [] }
   const parents = new Map([[sourceId, null]])
   let frontier = [sourceId]
-  for (let depth = 0; depth < maxDepth && frontier.length; depth += 1) {
+  const edgeLimit = Math.max(1000, GRAPH_QUERY_MAX_NODES * 8)
+  for (let depth = 0; depth < maxDepth && frontier.length && parents.size < GRAPH_QUERY_MAX_NODES; depth += 1) {
+    // 中文注释：防止稠密连通图生成超大 IN 语句并一次载入所有边。
+    if (frontier.length > 500) throw new Error('图关系过密，请缩小查询深度或使用 Neo4j 图引擎')
     const placeholders = frontier.map(() => '?').join(',')
     const [rows] = await conn.query(
       `SELECT id, source_item_id, target_item_id
        FROM material_relations
        WHERE source_item_id IN (${placeholders}) OR target_item_id IN (${placeholders})
-       ORDER BY id`,
-      [...frontier, ...frontier],
+       ORDER BY id
+       LIMIT ?`,
+      [...frontier, ...frontier, edgeLimit],
     )
+    if (rows.length >= edgeLimit) throw new Error('图关系过密，请缩小查询深度或使用 Neo4j 图引擎')
     const frontierSet = new Set(frontier)
     const next = []
     for (const row of rows) {
@@ -137,7 +142,7 @@ async function sqlShortestPath(conn, sourceItemId, targetItemId, maxDepth) {
       const target = Number(row.target_item_id)
       const current = frontierSet.has(source) ? source : target
       const neighbor = current === source ? target : source
-      if (parents.has(neighbor)) continue
+      if (parents.has(neighbor) || parents.size >= GRAPH_QUERY_MAX_NODES) continue
       parents.set(neighbor, { itemId: current, relationId: Number(row.id) })
       if (neighbor === targetId) {
         const itemIds = [targetId]
@@ -156,6 +161,9 @@ async function sqlShortestPath(conn, sourceItemId, targetItemId, maxDepth) {
     }
     frontier = next
   }
+  if (frontier.length && parents.size >= GRAPH_QUERY_MAX_NODES) {
+    throw new Error(`图查询超过 ${GRAPH_QUERY_MAX_NODES} 个节点，请缩小范围`)
+  }
   return { itemIds: [], relationIds: [] }
 }
 
@@ -172,7 +180,7 @@ async function graphProjectionReady(conn) {
   if (!neo4jGraphEnabled()) return false
   const [rows] = await conn.query(
     `SELECT s.status,
-       (SELECT COUNT(*) FROM graph_projection_outbox WHERE processed_at IS NULL) AS pending
+       EXISTS(SELECT 1 FROM graph_projection_outbox WHERE processed_at IS NULL LIMIT 1) AS pending
      FROM graph_projection_state s
      WHERE s.id = 1`,
   )

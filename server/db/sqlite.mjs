@@ -200,16 +200,19 @@ export class SqliteConnection {
     this.closed = false
     this.statementCache = new Map()
     // 中文注释：WAL 下 synchronous=NORMAL 是官方推荐组合（掉电最多丢最后一笔事务、不会坏库）；
-    // 默认 2MB 页缓存/零 mmap 让大库永远冷读，放大到 64MB 缓存 + 256MB mmap + 内存临时表。
+    // 页缓存和 mmap 按单连接配置，避免连接池把默认内存预算放大数倍。
+    const cacheKiB = Math.max(1024, Math.floor(Number(options.cacheKiB) || 16 * 1024))
+    const mmapBytes = Math.max(0, Math.floor(Number(options.mmapBytes) || 0))
     database.exec(this.readOnly
-      ? 'PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA query_only = ON; PRAGMA cache_size = -65536; PRAGMA mmap_size = 268435456;'
+      ? `PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA query_only = ON; PRAGMA cache_size = -${cacheKiB}; PRAGMA mmap_size = ${mmapBytes};`
       : 'PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; ' +
-        'PRAGMA synchronous = NORMAL; PRAGMA cache_size = -65536; PRAGMA mmap_size = 268435456; PRAGMA temp_store = MEMORY;')
+        `PRAGMA synchronous = NORMAL; PRAGMA cache_size = -${cacheKiB}; PRAGMA mmap_size = ${mmapBytes}; PRAGMA temp_store = MEMORY;`)
     database.function('CONCAT', { varargs: true }, (...values) => values.filter((value) => value !== null).join(''))
     database.function('GREATEST', { varargs: true }, (...values) => Math.max(...values.map(Number)))
     database.function('LEAST', { varargs: true }, (...values) => Math.min(...values.map(Number)))
     database.function('IF', (condition, truthy, falsy) => condition ? truthy : falsy)
     database.function('CHAR_LENGTH', { deterministic: true }, (value) => [...`${value ?? ''}`].length)
+    database.function('OCTET_LENGTH', { deterministic: true }, (value) => Buffer.byteLength(`${value ?? ''}`, 'utf8'))
     database.function('FIELD', { varargs: true }, (value, ...candidates) => candidates.findIndex((candidate) => candidate === value) + 1)
     database.function('STR_TO_DATE', (value, format) => {
       void format
@@ -321,50 +324,89 @@ export async function createSqliteConnection(config) {
   const databasePath = path.resolve(config.path)
   const readOnly = config.readOnly === true
   if (!readOnly) await mkdir(path.dirname(databasePath), { recursive: true })
-  return new SqliteConnection(new DatabaseSync(databasePath, { readOnly }), databasePath, { readOnly })
+  return new SqliteConnection(new DatabaseSync(databasePath, { readOnly }), databasePath, {
+    cacheKiB: config.cacheKiB,
+    mmapBytes: config.mmapBytes,
+    readOnly,
+  })
 }
 
 export function createSqliteWorkerConnection(config) {
-  const worker = new Worker(new URL('./sqlite-worker.mjs', import.meta.url), {
-    workerData: { path: path.resolve(config.path), readOnly: config.readOnly === true },
-  })
   const pending = new Map()
+  const queryTimeoutMs = Math.max(1000, Number(config.queryTimeoutMs) || 45_000)
   let requestId = 0
   let closed = false
   let fatalError = null
-  worker.unref()
+  let worker = null
 
-  const rejectPending = (error) => {
+  const rejectPending = (error, instance = worker) => {
+    if (instance !== worker) return
     fatalError = error
-    for (const request of pending.values()) request.reject(error)
-    pending.clear()
-    worker.unref()
-  }
-  worker.on('message', (message) => {
-    const request = pending.get(message?.id)
-    if (!request) return
-    pending.delete(message.id)
-    if (!pending.size) worker.unref()
-    if (message.ok) request.resolve(restoreWorkerBuffers(message.result))
-    else {
-      const error = new Error(message.error?.message ?? 'SQLite Worker 执行失败')
-      Object.assign(error, message.error ?? {})
+    for (const request of pending.values()) {
+      clearTimeout(request.timeoutId)
       request.reject(error)
     }
-  })
-  worker.on('error', rejectPending)
-  worker.on('exit', (code) => {
-    if (!closed && code !== 0) rejectPending(new Error(`SQLite Worker 异常退出：${code}`))
-  })
+    pending.clear()
+    instance?.unref()
+  }
+
+  const startWorker = () => {
+    const instance = new Worker(new URL('./sqlite-worker.mjs', import.meta.url), {
+      workerData: {
+        path: path.resolve(config.path),
+        cacheKiB: config.cacheKiB,
+        mmapBytes: config.mmapBytes,
+        readOnly: config.readOnly === true,
+      },
+    })
+    worker = instance
+    fatalError = null
+    instance.unref()
+    instance.on('message', (message) => {
+      if (instance !== worker) return
+      const request = pending.get(message?.id)
+      if (!request) return
+      pending.delete(message.id)
+      clearTimeout(request.timeoutId)
+      if (!pending.size) instance.unref()
+      if (message.ok) request.resolve(restoreWorkerBuffers(message.result))
+      else {
+        const error = new Error(message.error?.message ?? 'SQLite Worker 执行失败')
+        Object.assign(error, message.error ?? {})
+        request.reject(error)
+      }
+    })
+    instance.on('error', (error) => rejectPending(error, instance))
+    instance.on('exit', (code) => {
+      if (instance !== worker) return
+      if (!closed && code !== 0) rejectPending(new Error(`SQLite Worker 异常退出：${code}`), instance)
+      worker = null
+    })
+    return instance
+  }
+
+  startWorker()
 
   const call = (method, args = []) => {
     if (closed) return Promise.reject(new Error('SQLite Worker 已关闭'))
+    if (!worker) startWorker()
     if (fatalError) return Promise.reject(fatalError)
     requestId += 1
     return new Promise((resolve, reject) => {
-      worker.ref()
-      pending.set(requestId, { resolve, reject })
-      worker.postMessage({ id: requestId, method, args })
+      const instance = worker
+      const currentRequestId = requestId
+      instance.ref()
+      const timeoutId = setTimeout(() => {
+        if (pending.get(currentRequestId)?.timeoutId !== timeoutId) return
+        const error = new Error(`SQLite 查询执行超过 ${queryTimeoutMs}ms`)
+        error.code = 'DB_QUERY_TIMEOUT'
+        rejectPending(error, instance)
+        worker = null
+        void instance.terminate()
+      }, queryTimeoutMs)
+      timeoutId.unref?.()
+      pending.set(currentRequestId, { resolve, reject, timeoutId })
+      instance.postMessage({ id: currentRequestId, method, args })
     })
   }
 
@@ -381,7 +423,9 @@ export function createSqliteWorkerConnection(config) {
       if (closed) return
       await call('close').catch(() => undefined)
       closed = true
-      await worker.terminate()
+      const instance = worker
+      worker = null
+      await instance?.terminate()
       rejectPending(new Error('SQLite Worker 已关闭'))
     },
   }
@@ -446,7 +490,13 @@ export function createSqlitePool(config, options = {}) {
       })
       }
       try {
-        state.connectionPromise ??= Promise.resolve(createSqliteWorkerConnection({ ...config, readOnly }))
+        state.connectionPromise ??= Promise.resolve(createSqliteWorkerConnection({
+          ...config,
+          cacheKiB: options.cacheKiB,
+          mmapBytes: options.mmapBytes,
+          queryTimeoutMs: options.queryTimeoutMs,
+          readOnly,
+        }))
         const conn = await state.connectionPromise
         let released = false
         return {

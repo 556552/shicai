@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { gzip } from 'node:zlib'
+import { createGzip } from 'node:zlib'
 import { httpError } from '../utils/errors.mjs'
 import { isPathInside } from '../utils/paths.mjs'
 import {
@@ -13,6 +13,20 @@ import {
 } from './config.mjs'
 
 const MIN_COMPRESSIBLE_JSON_BYTES = 8 * 1024
+const immutableFileStats = new Map()
+
+async function staticFileStat(filePath, immutable = false) {
+  if (!immutable) return stat(filePath)
+  let cached = immutableFileStats.get(filePath)
+  if (!cached) {
+    cached = stat(filePath).catch((error) => {
+      immutableFileStats.delete(filePath)
+      throw error
+    })
+    immutableFileStats.set(filePath, cached)
+  }
+  return cached
+}
 
 function acceptedEncodingQuality(header, targetEncoding) {
   let wildcardQuality = 0
@@ -61,16 +75,14 @@ function sendJson(res, statusCode, body) {
       res.end(payload)
       return
     }
-    gzip(payload, { level: 6 }, (error, compressed) => {
-      if (res.destroyed || res.writableEnded) return
-      const responsePayload = error ? payload : compressed
-      res.writeHead(statusCode, {
-        ...headers,
-        ...(error ? {} : { 'content-encoding': 'gzip', vary: 'Accept-Encoding' }),
-        'content-length': responsePayload.length,
-      })
-      res.end(responsePayload)
+    // 中文注释：动态大 JSON 用流式 gzip，不再同时保留完整原文和压缩结果 Buffer。
+    res.writeHead(statusCode, { ...headers, 'content-encoding': 'gzip', vary: 'Accept-Encoding' })
+    const compressor = createGzip({ level: 6 })
+    compressor.on('error', (error) => {
+      if (!res.destroyed) res.destroy(error)
     })
+    compressor.pipe(res)
+    compressor.end(payload)
   } catch (error) {
     if (!res.destroyed) res.destroy(error instanceof Error ? error : undefined)
   }
@@ -186,11 +198,24 @@ async function readLimitedBody(req, limitBytes) {
 }
 
 async function readJsonBody(req, limitBytes = MAX_JSON_BODY_BYTES) {
-  const body = await readLimitedBody(req, limitBytes)
-  if (!body.length) return {}
+  const header = req.headers['content-length']
+  const contentLength = Number(Array.isArray(header) ? header[0] : header ?? 0)
+  if (Number.isFinite(contentLength) && contentLength > limitBytes) throw httpError('请求内容过大', 413)
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let body = ''
+  let size = 0
   try {
-    return JSON.parse(body.toString('utf8'))
-  } catch {
+    // 边接收边解码，避免 chunks、Buffer.concat 和 UTF-8 字符串三份大对象同时驻留。
+    for await (const chunk of req) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      size += buffer.length
+      if (size > limitBytes) throw httpError('请求内容过大', 413)
+      body += decoder.decode(buffer, { stream: true })
+    }
+    body += decoder.decode()
+    return body ? JSON.parse(body) : {}
+  } catch (error) {
+    if (error?.statusCode === 413) throw error
     throw httpError('请求 JSON 格式不正确', 400)
   }
 }
@@ -270,7 +295,7 @@ async function readRawBodyPartsToFiles(req, parts, limitBytes) {
   }
 }
 
-async function compressedFileVariant(req, filePath) {
+async function compressedFileVariant(req, filePath, immutable = false) {
   const candidates = [['br', '.br'], ['gzip', '.gz']]
     .map(([encoding, suffix]) => ({ encoding, suffix, quality: acceptedEncodingQuality(req.headers['accept-encoding'], encoding) }))
     .filter((candidate) => candidate.quality > 0)
@@ -278,12 +303,13 @@ async function compressedFileVariant(req, filePath) {
   for (const { encoding, suffix } of candidates) {
     const candidate = `${filePath}${suffix}`
     try {
-      if ((await stat(candidate)).isFile()) return { encoding, filePath: candidate }
+      const fileStat = await staticFileStat(candidate, immutable)
+      if (fileStat.isFile()) return { encoding, filePath: candidate, fileStat }
     } catch {
       // 预压缩文件是可选产物；不存在时回退原文件。
     }
   }
-  return { encoding: '', filePath }
+  return { encoding: '', filePath, fileStat: await staticFileStat(filePath, immutable) }
 }
 
 async function serveStatic(req, res) {
@@ -299,9 +325,10 @@ async function serveStatic(req, res) {
   }
 
   try {
-    const fileStat = await stat(filePath)
+    const immutable = normalized.startsWith('assets/')
+    const fileStat = await staticFileStat(filePath, immutable)
     if (!fileStat.isFile()) throw new Error('not a file')
-    const selected = await compressedFileVariant(req, filePath)
+    const selected = await compressedFileVariant(req, filePath, immutable)
 
     const cacheControl =
       normalized === 'index.html' || normalized === 'sw.js' || normalized === 'build-info.json'
@@ -310,13 +337,23 @@ async function serveStatic(req, res) {
           ? 'public, max-age=31536000, immutable'
           : 'public, max-age=3600'
 
-    res.writeHead(200, {
+    const entityTag = `W/"${selected.fileStat.size.toString(16)}-${Math.floor(selected.fileStat.mtimeMs).toString(16)}-${selected.encoding || 'raw'}"`
+    const headers = {
       ...SECURITY_HEADERS,
       'content-type': mimeTypes.get(path.extname(filePath)) ?? 'application/octet-stream',
       'cache-control': cacheControl,
+      'content-length': selected.fileStat.size,
+      etag: entityTag,
+      'last-modified': selected.fileStat.mtime.toUTCString(),
       ...(selected.encoding ? { 'content-encoding': selected.encoding, vary: 'Accept-Encoding' } : {}),
       ...(normalized.startsWith('assets/') ? { 'x-app-build-id': process.env.APP_BUILD_ID ?? '' } : {}),
-    })
+    }
+    if (`${req.headers['if-none-match'] ?? ''}`.split(',').map((value) => value.trim()).includes(entityTag)) {
+      res.writeHead(304, headers)
+      res.end()
+      return
+    }
+    res.writeHead(200, headers)
     if (req.method === 'HEAD') {
       res.end()
       return
@@ -338,10 +375,22 @@ async function serveStatic(req, res) {
     try {
       const indexStat = await stat(indexPath)
       if (!indexStat.isFile()) throw new Error('not a file')
-      res.writeHead(200, {
+      const entityTag = `W/"${indexStat.size.toString(16)}-${Math.floor(indexStat.mtimeMs).toString(16)}-raw"`
+      const headers = {
         ...SECURITY_HEADERS,
         'content-type': 'text/html;charset=utf-8',
         'cache-control': 'no-store',
+        'content-length': indexStat.size,
+        etag: entityTag,
+        'last-modified': indexStat.mtime.toUTCString(),
+      }
+      if (`${req.headers['if-none-match'] ?? ''}`.split(',').map((value) => value.trim()).includes(entityTag)) {
+        res.writeHead(304, headers)
+        res.end()
+        return
+      }
+      res.writeHead(200, {
+        ...headers,
       })
       if (req.method === 'HEAD') {
         res.end()

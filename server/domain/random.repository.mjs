@@ -6,6 +6,7 @@ export function createRandomRepository(ctx) {
   const {
     clearRandomStatsRows,
     generateRandomSelection,
+    generateRandomSelectionAsync,
     loadItems,
     loadItemsByIds,
     loadItemsForGroups,
@@ -23,7 +24,11 @@ export function createRandomRepository(ctx) {
       if (!payload || typeof payload !== 'object') payload = {}
       const rule = normalizeRandomRulePayload(payload.rule)
       if (Array.isArray(payload.candidates) && payload.candidates.length) {
-        const result = generateRandomSelection(rule, payload.candidates, normalizeRandomPreviousPayload(payload.previous))
+        const result = await (generateRandomSelectionAsync ?? generateRandomSelection)(
+          rule,
+          payload.candidates,
+          normalizeRandomPreviousPayload(payload.previous),
+        )
         return payload.compact ? compactRandomSelectionResult(result) : result
       }
 
@@ -72,28 +77,27 @@ export function createRandomRepository(ctx) {
               schemas.set(Number(row.id), normalizeMaterialFieldSchema(value))
             }
           }
-          return {
-            items,
-            schemas,
-          }
-        })
-        const { items, schemas } = bundle
-        if (requestedSource.smartViewId) requestedGroupIds.push(...new Set(items.map((item) => item.groupId)))
+          const candidates = materialRandomCandidates(items, schemas, { includeItem: false })
+          return { candidates }
+        }, { estimateBytes: estimateCandidateBundleBytes })
+        const { candidates } = bundle
+        const candidateIds = candidates.map((item) => item.id)
+        if (requestedSource.smartViewId) requestedGroupIds.push(...new Set(candidates.map((item) => item.groupId)))
         const previous = normalizeRandomPreviousPayload(payload.previous)
         const recentItemIds = await loadRecentHistoryItemIds(conn, {
           groupId: resolvedGroupId,
           groupIds: requestedGroupIds,
           limit: payload.recentHistoryLimit,
-          candidateIds: items.map((item) => item.id),
+          candidateIds,
         })
         if (recentItemIds.length) {
           previous.selectedItemIds = [...new Set([...(previous.selectedItemIds ?? []), ...recentItemIds])]
         }
         // 公平统计每轮读取最新值；素材和字段 schema 仍复用缓存，保存历史不会再让大候选集失效。
         previous.statsByItemId = rule.fairness?.enabled && rule.fairness.mode !== 'off'
-          ? await loadRandomItemStats(conn, items.map((item) => item.id))
+          ? await loadRandomItemStats(conn, candidateIds)
           : {}
-        const result = generateRandomSelection(rule, materialRandomCandidates(items, schemas), previous)
+        const result = await (generateRandomSelectionAsync ?? generateRandomSelection)(rule, candidates, previous)
         if (payload.compact) return compactRandomSelectionResult(result)
         const selectedItems = await loadItemsByIds(conn, result.itemIds)
         const selectedById = new Map(selectedItems.map((item) => [Number(item.id), item]))
@@ -119,6 +123,18 @@ export function createRandomRepository(ctx) {
   return {
     ...randomCommands,
   }
+}
+
+function estimateCandidateBundleBytes(bundle) {
+  let bytes = 0
+  for (const candidate of bundle?.candidates ?? []) {
+    bytes += 160
+    bytes += `${candidate.value ?? ''}`.length * 2
+    bytes += `${candidate.uniqueKey ?? ''}`.length * 2
+    for (const tag of candidate.tags ?? []) bytes += `${tag}`.length * 2 + 16
+    try { bytes += JSON.stringify(candidate.customFields ?? {}).length * 2 } catch { bytes += 256 }
+  }
+  return bytes
 }
 
 function compactRandomSelectionResult(result) {

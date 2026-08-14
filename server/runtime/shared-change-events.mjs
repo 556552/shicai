@@ -23,7 +23,9 @@ export function createSharedChangeEventStore(options) {
   let initialized = false
   let lastEventId = 0
   let pollTimer = null
-  let writeQueue = Promise.resolve()
+  const pendingEvents = []
+  const maxPendingEvents = Math.max(20, Number(options.maxPendingEvents) || 1000)
+  let writeQueue = null
   let persistedCount = 0
   let idleDelay = pollMs
 
@@ -78,30 +80,50 @@ export function createSharedChangeEventStore(options) {
 
   function persist(event) {
     if (closed) return Promise.resolve()
-    writeQueue = writeQueue.catch(() => undefined).then(async () => {
-      await initialize()
-      idleDelay = pollMs
-      await withConnection((conn) => conn.execute(
-        `INSERT INTO resource_change_events
-           (instance_id, command_name, resources_json, source_client_id)
-         VALUES (?, ?, ?, ?)`,
-        [
-          instanceId,
-          `${event.command ?? ''}`.slice(0, 100),
-          JSON.stringify(event.resources ?? []),
-          `${event.sourceClientId ?? ''}`.slice(0, 80) || null,
-        ],
-      ))
-      persistedCount += 1
-      if (persistedCount % 100 === 0) {
-        await withConnection((conn) => conn.execute(
-          `DELETE FROM resource_change_events
-           WHERE created_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)`,
-          [retentionDays],
-        ))
-      }
-    })
+    const normalizedEvent = {
+      command: `${event.command ?? ''}`.slice(0, 100),
+      resources: Array.isArray(event.resources) ? event.resources : [],
+      sourceClientId: `${event.sourceClientId ?? ''}`.slice(0, 80),
+    }
+    if (pendingEvents.length >= maxPendingEvents) {
+      // 队列饱和时把失效范围合并到尾项，避免丢失一致性同时保持内存有界。
+      const tail = pendingEvents[pendingEvents.length - 1]
+      const resources = new Map((tail.resources ?? []).map((resource) => [JSON.stringify(resource), resource]))
+      for (const resource of normalizedEvent.resources) resources.set(JSON.stringify(resource), resource)
+      tail.command = 'coalesced_invalidation'
+      tail.resources = [...resources.values()]
+      tail.sourceClientId = ''
+    } else {
+      pendingEvents.push(normalizedEvent)
+    }
+    if (!writeQueue) writeQueue = drainWrites()
     return writeQueue
+  }
+
+  async function drainWrites() {
+    try {
+      await initialize()
+      while (!closed && pendingEvents.length) {
+        const event = pendingEvents.shift()
+        idleDelay = pollMs
+        await withConnection((conn) => conn.execute(
+          `INSERT INTO resource_change_events
+             (instance_id, command_name, resources_json, source_client_id)
+           VALUES (?, ?, ?, ?)`,
+          [instanceId, event.command, JSON.stringify(event.resources), event.sourceClientId || null],
+        ))
+        persistedCount += 1
+        if (persistedCount % 100 === 0) {
+          await withConnection((conn) => conn.execute(
+            `DELETE FROM resource_change_events
+             WHERE created_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)`,
+            [retentionDays],
+          ))
+        }
+      }
+    } finally {
+      writeQueue = null
+    }
   }
 
   return {

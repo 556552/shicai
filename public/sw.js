@@ -4,6 +4,8 @@ const ASSET_CACHE_NAME = 'random-token-studio-assets-immutable-v1'
 const RUNTIME_CACHE_NAME = `random-token-studio-runtime-${BUILD_ID}`
 const MAX_ASSET_ENTRIES = 240
 const MAX_RUNTIME_ENTRIES = 80
+const MAX_ASSET_CACHE_BYTES = 96 * 1024 * 1024
+const MAX_RUNTIME_CACHE_BYTES = 24 * 1024 * 1024
 const MAX_OFFLINE_SNAPSHOT_BYTES = 5 * 1024 * 1024
 const SCOPE_URL = new URL(self.registration.scope)
 const scopePath = (path) => new URL(path, SCOPE_URL).pathname
@@ -16,7 +18,7 @@ const CORE_ASSETS = [
 const INDEX_CACHE_PATH = scopePath('index.html')
 const API_PATHS = ['/api/', scopePath('api/')]
 const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
-const OFFLINE_DATABASE_VERSION = 3
+const OFFLINE_DATABASE_VERSION = 4
 const OFFLINE_SNAPSHOT_STORE = 'snapshots'
 const MAX_OFFLINE_SNAPSHOTS = Math.min(
   1000,
@@ -154,12 +156,12 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.pathname.includes('/assets/')) {
-    const strategy = cacheFirst(request, ASSET_CACHE_NAME, MAX_ASSET_ENTRIES)
+    const strategy = cacheFirst(request, ASSET_CACHE_NAME, MAX_ASSET_ENTRIES, MAX_ASSET_CACHE_BYTES)
     event.respondWith(strategy.response)
     event.waitUntil(strategy.background)
     return
   }
-  const strategy = staleWhileRevalidate(request, RUNTIME_CACHE_NAME, MAX_RUNTIME_ENTRIES)
+  const strategy = staleWhileRevalidate(request, RUNTIME_CACHE_NAME, MAX_RUNTIME_ENTRIES, MAX_RUNTIME_CACHE_BYTES)
   event.respondWith(strategy.response)
   event.waitUntil(strategy.background)
 })
@@ -178,9 +180,19 @@ async function networkFirstShell(request) {
   }
 }
 
-async function trimCache(cache, maxEntries) {
+async function trimCache(cache, maxEntries, maxBytes) {
   const keys = await cache.keys()
-  await Promise.all(keys.slice(0, Math.max(0, keys.length - maxEntries)).map((key) => cache.delete(key)))
+  const sizes = await Promise.all(keys.map(async (key) => {
+    const response = await cache.match(key)
+    return Math.max(0, Number(response?.headers.get('content-length') ?? 0))
+  }))
+  let totalBytes = sizes.reduce((total, size) => total + size, 0)
+  let removeCount = Math.max(0, keys.length - maxEntries)
+  while (removeCount < keys.length && totalBytes > maxBytes) {
+    totalBytes -= sizes[removeCount]
+    removeCount += 1
+  }
+  await Promise.all(keys.slice(0, removeCount).map((key) => cache.delete(key)))
 }
 
 function backgroundStrategy(operation) {
@@ -193,30 +205,32 @@ function backgroundStrategy(operation) {
   return { background, response }
 }
 
-function cacheFirst(request, cacheName, maxEntries) {
+function cacheFirst(request, cacheName, maxEntries, maxBytes) {
   return backgroundStrategy(async (runInBackground) => {
     const cache = await caches.open(cacheName)
     const cached = await cache.match(request)
     if (cached) {
-      runInBackground()
+      // 命中后重插入到队尾，使清理顺序等价于 LRU，而不是永远 FIFO。
+      const lruCopy = cached.clone()
+      runInBackground(cache.delete(request).then(() => cache.put(request, lruCopy)))
       return cached
     }
     const response = await fetch(request)
     runInBackground(response.ok && response.type !== 'opaque'
-      ? cache.put(request, response.clone()).then(() => trimCache(cache, maxEntries))
+      ? cache.put(request, response.clone()).then(() => trimCache(cache, maxEntries, maxBytes))
       : undefined)
     return response
   })
 }
 
-function staleWhileRevalidate(request, cacheName, maxEntries) {
+function staleWhileRevalidate(request, cacheName, maxEntries, maxBytes) {
   return backgroundStrategy(async (runInBackground) => {
     const cache = await caches.open(cacheName)
     const cached = await cache.match(request)
     const update = fetch(request).then(async (response) => {
       if (response.ok && response.type !== 'opaque') {
         await cache.put(request, response.clone())
-        await trimCache(cache, maxEntries)
+        await trimCache(cache, maxEntries, maxBytes)
       }
       return response
     }).catch(() => null)
@@ -352,10 +366,12 @@ function openOfflineDatabase() {
         const queue = db.createObjectStore('queue', { keyPath: 'id' })
         queue.createIndex('createdAt', 'createdAt')
         queue.createIndex('entityKey', 'entityKey')
+        queue.createIndex('compactKey', 'compactKey')
       } else {
         const queue = request.transaction?.objectStore('queue')
         if (queue && !queue.indexNames.contains('createdAt')) queue.createIndex('createdAt', 'createdAt')
         if (queue && !queue.indexNames.contains('entityKey')) queue.createIndex('entityKey', 'entityKey')
+        if (queue && !queue.indexNames.contains('compactKey')) queue.createIndex('compactKey', 'compactKey')
       }
     }
     let settled = false

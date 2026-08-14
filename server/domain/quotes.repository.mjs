@@ -89,6 +89,7 @@ export function createQuotesRepository(ctx) {
     withConfiguredConn,
     withConfiguredReadConn,
     writeDataVersion,
+    writeDataVersions,
     writeOperationJournal,
   } = ctx
   const withReadConn = withConfiguredReadConn ?? withConfiguredConn
@@ -389,12 +390,20 @@ export function createQuotesRepository(ctx) {
             tags: extractTags(values[index]),
           })))
           const insertedQuotes = await loadQuoteSnapshots(conn, insertedIds)
-          for (const quote of insertedQuotes) {
-            await writeDataVersion(conn, 'quote_item', quote.id, 'add_quotes', null, quote, null, actor, {
+          const versionEntries = insertedQuotes.map((quote) => ({
+            targetType: 'quote_item', targetId: quote.id, action: 'add_quotes', before: null, after: quote,
+            operationKey: null, actor,
+            metadata: {
               sourceDevice: sourceDeviceLabel(req, payload),
               targetKey: quote.id,
               targetLabel: quote.value.slice(0, 80),
-            })
+            },
+          }))
+          if (writeDataVersions) await writeDataVersions(conn, versionEntries)
+          else {
+            for (const entry of versionEntries) {
+              await writeDataVersion(conn, entry.targetType, entry.targetId, entry.action, entry.before, entry.after, null, actor, entry.metadata)
+            }
           }
           await writeOperationJournal(conn, {
             action: 'add_quotes',

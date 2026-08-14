@@ -3,6 +3,7 @@ import {
   GRAPH_NEO4J_PASSWORD,
   GRAPH_NEO4J_URI,
   GRAPH_NEO4J_USER,
+  GRAPH_QUERY_TIMEOUT_MS,
   neo4jGraphEnabled,
 } from './config.mjs'
 
@@ -15,7 +16,11 @@ async function graphDriver() {
       neo4j.driver(
         GRAPH_NEO4J_URI,
         neo4j.auth.basic(GRAPH_NEO4J_USER, GRAPH_NEO4J_PASSWORD),
-        { disableLosslessIntegers: true },
+        {
+          disableLosslessIntegers: true,
+          connectionAcquisitionTimeout: GRAPH_QUERY_TIMEOUT_MS,
+          connectionTimeout: GRAPH_QUERY_TIMEOUT_MS,
+        },
       ))
   }
   return driverPromise
@@ -26,6 +31,7 @@ export async function executeGraphQuery(query, parameters = {}, options = {}) {
   return driver.executeQuery(query, parameters, {
     database: GRAPH_NEO4J_DATABASE,
     routing: options.routing ?? 'WRITE',
+    transactionConfig: { timeout: options.timeout ?? GRAPH_QUERY_TIMEOUT_MS },
   })
 }
 

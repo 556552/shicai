@@ -29,6 +29,12 @@ export const GRAPH_QUERY_MAX_NODES = boundedInteger(
   10,
   1000,
 )
+export const GRAPH_QUERY_TIMEOUT_MS = boundedInteger(
+  process.env.RTS_GRAPH_QUERY_TIMEOUT_MS,
+  15_000,
+  1000,
+  120_000,
+)
 
 export function neo4jGraphEnabled() {
   return GRAPH_ENGINE === 'neo4j' && Boolean(GRAPH_NEO4J_URI && GRAPH_NEO4J_USER && GRAPH_NEO4J_PASSWORD)

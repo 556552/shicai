@@ -520,45 +520,45 @@ function emptyGlobalSearch(parsed) {
 async function loadGlobalSearchResults(conn, parsed, limit, historyLikePattern) {
   const candidateLimit = Math.min(500, Math.max(120, limit * 32))
   const materialRows = rankGlobalSearchRows(
-    mergeGlobalSearchRows(
-      await loadMaterialSearchRows(conn, parsed, candidateLimit, true, historyLikePattern),
-      await loadMaterialSearchRows(conn, parsed, candidateLimit, false, historyLikePattern),
+    await loadSearchRowsWithFallback(
+      (withText) => loadMaterialSearchRows(conn, parsed, candidateLimit, withText, historyLikePattern),
+      limit,
     ),
     parsed,
     (row) => [row.title, row.value, row.tags_json, row.note, row.item_type, row.group_name].join(' '),
     limit,
   )
   const quoteRows = rankGlobalSearchRows(
-    mergeGlobalSearchRows(
-      await loadQuoteSearchRows(conn, parsed, candidateLimit, true, historyLikePattern),
-      await loadQuoteSearchRows(conn, parsed, candidateLimit, false, historyLikePattern),
+    await loadSearchRowsWithFallback(
+      (withText) => loadQuoteSearchRows(conn, parsed, candidateLimit, withText, historyLikePattern),
+      limit,
     ),
     parsed,
     (row) => [row.value, row.tags_json, row.group_name].join(' '),
     limit,
   )
   const historyRows = rankGlobalSearchRows(
-    mergeGlobalSearchRows(
-      await loadHistorySearchRows(conn, parsed, candidateLimit, true, historyLikePattern),
-      await loadHistorySearchRows(conn, parsed, candidateLimit, false, historyLikePattern),
+    await loadSearchRowsWithFallback(
+      (withText) => loadHistorySearchRows(conn, parsed, candidateLimit, withText, historyLikePattern),
+      limit,
     ),
     parsed,
     (row) => [row.result_name, row.source_label, row.result, row.rule_snapshot].join(' '),
     limit,
   )
   const importRows = rankGlobalSearchRows(
-    mergeGlobalSearchRows(
-      await loadImportSearchRows(conn, parsed, candidateLimit, true, historyLikePattern),
-      await loadImportSearchRows(conn, parsed, candidateLimit, false, historyLikePattern),
+    await loadSearchRowsWithFallback(
+      (withText) => loadImportSearchRows(conn, parsed, candidateLimit, withText, historyLikePattern),
+      limit,
     ),
     parsed,
     (row) => [row.id, row.session_key, row.status, row.source_file_name, row.group_name, row.match_text].join(' '),
     limit,
   )
   const tagRows = rankGlobalSearchRows(
-    mergeGlobalSearchRows(
-      await loadTagSearchRows(conn, parsed, candidateLimit, true, historyLikePattern),
-      await loadTagSearchRows(conn, parsed, candidateLimit, false, historyLikePattern),
+    await loadSearchRowsWithFallback(
+      (withText) => loadTagSearchRows(conn, parsed, candidateLimit, withText, historyLikePattern),
+      limit,
     ),
     parsed,
     (row) => [row.name, row.group_name].join(' '),
@@ -629,6 +629,13 @@ async function loadGlobalSearchResults(conn, parsed, limit, historyLikePattern) 
     syntax: globalSearchSyntaxPayload(parsed),
     groups,
   }
+}
+
+async function loadSearchRowsWithFallback(loader, sufficientCount) {
+  const indexedRows = await loader(true)
+  // 中文注释：索引已给出足够候选时不再扫描通用字段；仅结果不足时保留兼容回退。
+  if (indexedRows.length >= sufficientCount) return indexedRows
+  return mergeGlobalSearchRows(indexedRows, await loader(false))
 }
 
 async function loadMaterialSearchRows(conn, parsed, limit, withText, historyLikePattern) {

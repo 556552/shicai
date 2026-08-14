@@ -268,8 +268,6 @@ function safeRecordValue<T = unknown>(value: unknown, key: string): T | undefine
 const DISPLAY_CACHE_LIMIT = 1600
 // 展示缓存字节预算：估算总量超过该值后按插入序淘汰，防止长文本条目占满内存（可按需调整）
 const DISPLAY_CACHE_BYTE_BUDGET = 32 * 1024 * 1024
-// 字节淘汰时保留的最少条数，保证近期条目仍能命中缓存
-const DISPLAY_CACHE_MIN_ENTRIES = 200
 // 单条 DisplayItem 除文本外的固定结构开销估算值
 const DISPLAY_ITEM_BASE_BYTES = 512
 
@@ -309,8 +307,13 @@ export function setDisplayCacheEntry(cache: Map<string, DisplayItem>, key: strin
   const accounting = ensureDisplayCacheAccounting(cache)
   const previousBytes = accounting.entryBytes.get(key)
   if (previousBytes !== undefined) accounting.totalBytes -= previousBytes
-  cache.set(key, item)
   const bytes = estimateDisplayItemBytes(item)
+  if (bytes > DISPLAY_CACHE_BYTE_BUDGET) {
+    cache.delete(key)
+    accounting.entryBytes.delete(key)
+    return
+  }
+  cache.set(key, item)
   accounting.entryBytes.set(key, bytes)
   accounting.totalBytes += bytes
 }
@@ -327,12 +330,10 @@ export function clearDisplayCache(cache: Map<string, DisplayItem>) {
 
 export function trimDisplayCache(cache: Map<string, DisplayItem>) {
   const accounting = displayCacheAccounting.get(cache)
-  // 条数超上限，或估算字节超预算且条数仍高于保留底线时，按插入序淘汰最旧条目
+  // 字节预算是硬边界；超长条目不会因为“最少保留条数”突破预算。
   while (
     cache.size > DISPLAY_CACHE_LIMIT ||
-    (accounting !== undefined &&
-      accounting.totalBytes > DISPLAY_CACHE_BYTE_BUDGET &&
-      cache.size > DISPLAY_CACHE_MIN_ENTRIES)
+    (accounting !== undefined && accounting.totalBytes > DISPLAY_CACHE_BYTE_BUDGET)
   ) {
     const firstKey = cache.keys().next().value
     if (!firstKey) return

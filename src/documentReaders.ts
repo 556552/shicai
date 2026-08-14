@@ -42,6 +42,7 @@ const MAX_EXPANDED_BYTES = configuredPositiveInteger(
   DEFAULT_MAX_EXPANDED_BYTES,
 )
 const ARCHIVE_TEXT_FILE_PATTERN = /\.(?:xml|rels|opf|ncx|xhtml|html|htm)$/i
+const archivePathIndexes = new WeakMap<object, Map<string, string>>()
 
 export async function readImportDocument(file: File): Promise<ReadableImportDocument> {
   const sourceType = documentSourceType(file.name)
@@ -537,7 +538,12 @@ function unzipTextArchive(data: Uint8Array) {
 function archiveText(archive: Unzipped, path: string) {
   if (!path) return ''
   const normalized = normalizeArchivePath(path)
-  const entry = archive[normalized] ?? archive[Object.keys(archive).find((key) => key.toLowerCase() === normalized.toLowerCase()) ?? '']
+  let pathIndex = archivePathIndexes.get(archive)
+  if (!pathIndex) {
+    pathIndex = new Map(Object.keys(archive).map((key) => [key.toLowerCase(), key]))
+    archivePathIndexes.set(archive, pathIndex)
+  }
+  const entry = archive[normalized] ?? archive[pathIndex.get(normalized.toLowerCase()) ?? '']
   return entry ? strFromU8(entry) : ''
 }
 

@@ -485,15 +485,23 @@ async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags
 
 async function rewriteAutoTagRuleTargets(conn, normalizeTags, transformTags) {
   const [rows] = await conn.query('SELECT id, target_tags_json FROM auto_tag_rules')
-  let changedRuleCount = 0
+  const updates = []
   for (const row of rows) {
     const currentTags = normalizeTags(parseJsonStringArray(row.target_tags_json))
     const nextTags = normalizeTags(transformTags(currentTags))
     if (sameTags(currentTags, nextTags)) continue
-    await conn.execute('UPDATE auto_tag_rules SET target_tags_json = ? WHERE id = ?', [JSON.stringify(nextTags), row.id])
-    changedRuleCount += 1
+    updates.push({ id: Number(row.id), value: JSON.stringify(nextTags) })
   }
-  return changedRuleCount
+  for (let start = 0; start < updates.length; start += 200) {
+    const batch = updates.slice(start, start + 200)
+    await conn.execute(
+      `UPDATE auto_tag_rules SET target_tags_json = CASE id
+         ${batch.map(() => 'WHEN ? THEN ?').join(' ')} ELSE target_tags_json END
+       WHERE id IN (${batch.map(() => '?').join(',')})`,
+      [...batch.flatMap((update) => [update.id, update.value]), ...batch.map((update) => update.id)],
+    )
+  }
+  return updates.length
 }
 
 function tagCenterRow(row) {

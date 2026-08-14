@@ -8,6 +8,7 @@ import {
 } from '../../shared/customFields.mjs'
 import { customFieldIndexQuery, syncMaterialCustomFieldIndex } from './custom-field-index.mjs'
 import { decodePageCursor, encodePageCursor, pageCursorSeek } from './page-cursor.mjs'
+import { MAX_RANDOM_CANDIDATE_ITEMS } from './config.mjs'
 
 const DEFAULT_MATERIAL_PAGE_SIZE = 200
 const MAX_MATERIAL_PAGE_SIZE = 500
@@ -177,20 +178,24 @@ async function loadRandomCandidateItems(conn, baseClause, params) {
   const batchSize = 5000
   let afterId = 0
   while (true) {
+    const currentBatchSize = Math.min(batchSize, MAX_RANDOM_CANDIDATE_ITEMS - items.length + 1)
     const [rows] = await conn.query(
       `
       SELECT ${MATERIAL_RANDOM_CANDIDATE_SELECT_SQL}
       FROM material_items
       WHERE ${activeClause} AND id > ?
       ORDER BY id ASC
-      LIMIT ${batchSize}
+      LIMIT ${currentBatchSize}
       `,
       [...params, afterId],
     )
     if (!rows.length) break
     items.push(...rows.map(mapMaterialItem))
+    if (items.length > MAX_RANDOM_CANDIDATE_ITEMS) {
+      throw new Error(`随机候选超过 ${MAX_RANDOM_CANDIDATE_ITEMS} 条，请缩小素材库范围或调整 MAX_RANDOM_CANDIDATE_ITEMS`)
+    }
     afterId = Number(rows.at(-1)?.id ?? afterId)
-    if (rows.length < batchSize) break
+    if (rows.length < currentBatchSize) break
   }
   return items
 }

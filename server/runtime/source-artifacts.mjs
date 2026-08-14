@@ -35,6 +35,46 @@ export async function insertMaterialSourceArtifact(conn, itemId, source, canonic
   return { ...artifact, revision, manifestSha256, byteLength }
 }
 
+export async function insertInitialMaterialSourceArtifacts(conn, entries) {
+  let values = []
+  let batchBytes = 0
+  const flush = async () => {
+    if (!values.length) return
+    await conn.query(
+      `INSERT INTO material_source_artifacts
+        (item_id, revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
+         byte_length, captured_at, artifact_json)
+       VALUES ?`,
+      [values],
+    )
+    values = []
+    batchBytes = 0
+  }
+  for (const entry of entries) {
+    const prepared = prepareMaterialSourceArtifact(entry.source, entry.canonicalText, entry.assets)
+    const artifactBytes = Buffer.byteLength(prepared.artifactJson)
+    if (values.length && (values.length >= 100 || batchBytes + artifactBytes > 4 * 1024 * 1024)) {
+      await flush()
+    }
+    values.push([
+      entry.itemId, 1, prepared.artifact.schemaVersion, prepared.artifact.sourceKind,
+      prepared.artifact.primaryMimeType, prepared.manifestSha256, prepared.byteLength,
+      sqlDateText(prepared.artifact.capturedAt), prepared.artifactJson,
+    ])
+    batchBytes += artifactBytes
+  }
+  await flush()
+}
+
+function prepareMaterialSourceArtifact(source, canonicalText, assets = []) {
+  const artifact = normalizeSourceArtifact(source, canonicalText, assets)
+  const artifactJson = JSON.stringify(artifact)
+  const manifestSha256 = sha256(artifactJson)
+  const byteLength = artifact.parts.reduce((total, part) => total + part.byteLength, 0)
+    + artifact.files.reduce((total, file) => total + file.byteLength, 0)
+  return { artifact, artifactJson, manifestSha256, byteLength }
+}
+
 export async function loadLatestMaterialSourceArtifact(conn, itemId) {
   const [rows] = await conn.execute(
     `SELECT revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
@@ -65,7 +105,7 @@ export async function loadMaterialSourceArtifactBackup(conn, options = {}) {
   const latestArtifactByItemId = new Map()
   let lastId = 0
   while (true) {
-    // 中文注释：逐条读取避免历史修订总量直接变成备份进程的峰值内存；ZIP 模式只在清单保留小型引用。
+    // 中文注释：小批游标读取同时限制峰值内存和数据库往返次数。
     const [rows] = await conn.execute(
       `SELECT a.id, a.item_id, a.revision, a.manifest_sha256, a.byte_length, a.artifact_json, a.created_at
        FROM material_source_artifacts a
@@ -73,43 +113,49 @@ export async function loadMaterialSourceArtifactBackup(conn, options = {}) {
        INNER JOIN material_groups g ON g.id = i.group_id
        WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL AND a.id > ?
        ORDER BY a.id ASC
-       LIMIT 1`,
+       LIMIT 500`,
       [lastId],
     )
-    const row = rows[0]
-    if (!row) break
-    lastId = Number(row.id)
-    const artifactJson = typeof row.artifact_json === 'string' ? row.artifact_json : JSON.stringify(row.artifact_json)
-    if (row.manifest_sha256 && sha256(artifactJson) !== row.manifest_sha256) {
-      throw new Error(`素材 ${row.item_id} 的原始来源快照完整性校验失败`)
+    if (!rows.length) break
+    for (const row of rows) {
+      lastId = Number(row.id)
+      const artifactJson = typeof row.artifact_json === 'string' ? row.artifact_json : JSON.stringify(row.artifact_json)
+      if (row.manifest_sha256 && sha256(artifactJson) !== row.manifest_sha256) {
+        throw new Error(`素材 ${row.item_id} 的原始来源快照完整性校验失败`)
+      }
+      const artifact = parseSourceArtifactJson(artifactJson)
+      if (!artifact) throw new Error(`素材 ${row.item_id} 的原始来源快照无法解析`)
+      const itemId = Number(row.item_id)
+      const materialArtifact = {
+        ...artifact,
+        revision: Number(row.revision),
+        manifestSha256: row.manifest_sha256,
+        byteLength: Number(row.byte_length ?? 0),
+        createdAt: row.created_at,
+      }
+      const current = artifactsByItemId.get(itemId) ?? []
+      if (typeof options.addArtifact === 'function') {
+        const artifactPath = `source-artifacts/${itemId}/${materialArtifact.revision}-${materialArtifact.manifestSha256}.json`
+        await options.addArtifact(artifactPath, Buffer.from(artifactJson))
+        current.push({
+          artifactPath,
+          revision: materialArtifact.revision,
+          manifestSha256: materialArtifact.manifestSha256,
+          byteLength: materialArtifact.byteLength,
+          createdAt: materialArtifact.createdAt,
+        })
+      } else {
+        current.push(materialArtifact)
+      }
+      artifactsByItemId.set(itemId, current)
+      const latest = latestArtifactByItemId.get(itemId)
+      if (!latest || materialArtifact.revision >= latest.revision) {
+        // ZIP 只需保留最新正文，完整修订已写入独立 entry，避免再在内存驻留一份。
+        latestArtifactByItemId.set(itemId, typeof options.addArtifact === 'function'
+          ? { revision: materialArtifact.revision, canonicalText: sourceArtifactCanonicalText(materialArtifact) }
+          : materialArtifact)
+      }
     }
-    const artifact = parseSourceArtifactJson(artifactJson)
-    if (!artifact) throw new Error(`素材 ${row.item_id} 的原始来源快照无法解析`)
-    const itemId = Number(row.item_id)
-    const materialArtifact = {
-      ...artifact,
-      revision: Number(row.revision),
-      manifestSha256: row.manifest_sha256,
-      byteLength: Number(row.byte_length ?? 0),
-      createdAt: row.created_at,
-    }
-    const current = artifactsByItemId.get(itemId) ?? []
-    if (typeof options.addArtifact === 'function') {
-      const artifactPath = `source-artifacts/${itemId}/${materialArtifact.revision}-${materialArtifact.manifestSha256}.json`
-      await options.addArtifact(artifactPath, Buffer.from(artifactJson))
-      current.push({
-        artifactPath,
-        revision: materialArtifact.revision,
-        manifestSha256: materialArtifact.manifestSha256,
-        byteLength: materialArtifact.byteLength,
-        createdAt: materialArtifact.createdAt,
-      })
-    } else {
-      current.push(materialArtifact)
-    }
-    artifactsByItemId.set(itemId, current)
-    const latest = latestArtifactByItemId.get(itemId)
-    if (!latest || materialArtifact.revision >= latest.revision) latestArtifactByItemId.set(itemId, materialArtifact)
   }
   for (const artifacts of artifactsByItemId.values()) artifacts.sort((left, right) => left.revision - right.revision)
   return { artifactsByItemId, latestArtifactByItemId }
@@ -122,8 +168,10 @@ export async function loadMaterialSourceArtifactsForBackup(conn) {
 export function losslessBackupMaterialValue(value, assets = [], sourceArtifacts = []) {
   // 备份主正文也优先采用已校验工件，避免只依赖数据库字符列才能恢复原始码元。
   const latestArtifact = Array.isArray(sourceArtifacts) ? sourceArtifacts.at(-1) : sourceArtifacts
+  const hasCanonicalText = typeof latestArtifact?.canonicalText === 'string'
   const hasCanonicalPart = latestArtifact?.parts?.some((part) => part?.role === 'canonical') === true
-  const source = hasCanonicalPart ? sourceArtifactCanonicalText(latestArtifact) : `${value ?? ''}`
+  const source = hasCanonicalText ? latestArtifact.canonicalText
+    : hasCanonicalPart ? sourceArtifactCanonicalText(latestArtifact) : `${value ?? ''}`
   if (source.length) return source
   return assets.map((asset) => `${asset?.fileName ?? ''}`.trim()).filter(Boolean).join('\n')
 }

@@ -22,6 +22,7 @@ import {
 } from './backup-create-learning-feedback.mjs'
 import { loadBackupTimers } from './backup-timers.mjs'
 import { loadBackupActionCounters } from './backup-action-counters.mjs'
+import { assertBackupSourceBudget } from './backup-budget.mjs'
 
 export async function createBackupData(conn, options = {}) {
   await conn.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
@@ -50,6 +51,7 @@ export async function createBackupData(conn, options = {}) {
 async function collectBackupData(conn, options = {}) {
   const assetMode = options.assetMode ?? 'base64'
   const zipFiles = options.zipFiles
+  await assertBackupSourceBudget(conn, assetMode)
   const settings = await loadSettings(conn)
   // 数据库读取顺序是备份一致性契约的一部分，各领域 loader 必须按此顺序执行。
   const materialRows = await loadBackupMaterialRows(conn, assetMode)

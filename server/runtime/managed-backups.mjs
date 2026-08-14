@@ -108,10 +108,11 @@ export async function listManagedBackups() {
     .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
 }
 
-async function verifyManagedBackupInternal(backupId) {
+async function verifyManagedBackupInternal(backupId, expectedChecksum = '') {
   const filePath = managedBackupPath(backupId)
   const checkedAt = new Date().toISOString()
-  const fileChecksum = await checksumFile(filePath)
+  // 中文注释：新建备份在写入时已累计哈希，手动校验才需再读取一次文件。
+  const fileChecksum = expectedChecksum || await checksumFile(filePath)
   try {
     const inspected = await inspectBackupZipFile(filePath)
     const currentMetadata = await readMetadata(backupId)
@@ -186,7 +187,7 @@ export async function createManagedBackup(services, policy) {
     }))
     await rename(temporary, target)
     promoted = true
-    await verifyManagedBackupInternal(fileName)
+    await verifyManagedBackupInternal(fileName, created.checksum)
     verified = true
     await pruneManagedBackups(policy.backupRetentionCount)
     await services.writeBackupStatus({

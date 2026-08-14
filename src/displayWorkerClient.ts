@@ -23,6 +23,11 @@ function closeWorkerWhenIdle() {
   if (jobsById.size || !worker) return
   if (idleTimer !== null) window.clearTimeout(idleTimer)
   idleTimer = window.setTimeout(() => {
+    // 空闲窗口内可能复用现有 Worker 启动新任务，到期时必须再次确认。
+    if (jobsById.size) {
+      idleTimer = null
+      return
+    }
     worker?.terminate()
     worker = null
     idleTimer = null
@@ -41,6 +46,10 @@ function failAllJobs() {
 }
 
 function displayWorker() {
+  if (idleTimer !== null) {
+    window.clearTimeout(idleTimer)
+    idleTimer = null
+  }
   if (worker) return worker
   worker = new Worker(new URL('./displayWorker.ts', import.meta.url), { type: 'module' })
   worker.onmessage = (event: MessageEvent<DisplayWorkerResponse>) => {

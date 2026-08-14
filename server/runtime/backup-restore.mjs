@@ -1,7 +1,6 @@
 import { errorMessage } from '../utils/errors.mjs'
 import { resetMaterialRelationBackupData } from './material-relation-backup.mjs'
 import {
-  decodeBackupImageBuffer,
   removeMaterialFiles,
   removeUnreferencedMaterialFiles,
 } from '../media/assets.mjs'
@@ -13,6 +12,7 @@ import { restoreBackupHistory } from './backup-restore-history.mjs'
 import { restoreBackupLearningAndFeedback } from './backup-restore-learning-feedback.mjs'
 import { restoreBackupTimers } from './backup-timers.mjs'
 import { restoreBackupActionCounters } from './backup-action-counters.mjs'
+import { prepareBackupRestoreAssets } from './backup-restore-assets.mjs'
 
 export async function restoreBackupData(conn, backup, options = {}) {
   if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !Array.isArray(backup.groups)) {
@@ -41,50 +41,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
   const restoreFallbackDateTime = new Date().toISOString().slice(0, 19).replace('T', ' ')
 
   const writtenPaths = []
-  const readAssetBuffer = options.readAssetBuffer ?? (async () => null)
-  const backupAssetBuffer = async (asset) => {
-    if (asset?.dataBase64) return Buffer.from(`${asset.dataBase64}`.replace(/^data:[^;]+;base64,/, ''), 'base64')
-    if (asset?.assetPath) return readAssetBuffer(asset)
-    return null
-  }
-  const backupAssetThumbnailBuffer = async (asset) => {
-    if (asset?.thumbnailDataBase64) return Buffer.from(`${asset.thumbnailDataBase64}`.replace(/^data:[^;]+;base64,/, ''), 'base64')
-    if (asset?.thumbnailAssetPath) {
-      try {
-        return await readAssetBuffer({
-          ...asset,
-          fileName: `${asset?.fileName ?? '图片'} 缩略图`,
-          assetPath: asset.thumbnailAssetPath,
-        })
-      } catch {
-        return null
-      }
-    }
-    return null
-  }
-  const requireBackupAssetBuffer = async (asset) => {
-    const buffer = await backupAssetBuffer(asset)
-    if (!buffer?.length) {
-      throw new Error(`备份缺少图片数据：${asset?.fileName ?? asset?.assetPath ?? '未知图片'}`)
-    }
-    const thumbnailBuffer = await backupAssetThumbnailBuffer(asset)
-    return {
-      buffer,
-      thumbnailBuffer,
-      asset,
-    }
-  }
-
-  const assetsToValidate = [
-    ...backup.groups.flatMap((group) => (group.items ?? []).flatMap((item) => item?.assets ?? [])),
-    ...(backup.backgroundAssets ?? []),
-    ...(backup.history ?? []).flatMap((entry) => entry?.media?.items?.flatMap((item) => item?.assets ?? []) ?? []),
-    ...(backup.memoryCards ?? []).flatMap((card) => card?.mediaAssets ?? []),
-  ]
-  for (const asset of assetsToValidate) {
-    const restoredAsset = await requireBackupAssetBuffer(asset)
-    decodeBackupImageBuffer(restoredAsset.asset, restoredAsset.buffer, restoredAsset.thumbnailBuffer)
-  }
+  const requireBackupAssetBuffer = await prepareBackupRestoreAssets(backup, options)
 
   // 中文注释：结构、图片格式、大小与哈希全部通过后才读取旧清单并开启破坏性事务。
   const [oldAssetRows] = await conn.query(`

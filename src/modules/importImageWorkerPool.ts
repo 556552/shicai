@@ -3,6 +3,7 @@ type ImportWorkerResponse = { type?: string; message?: string } & Record<string,
 type QueuedTask = {
   payload: Record<string, unknown>
   timeoutMs: number
+  queueTimer: number
   resolve: (value: ImportWorkerResponse) => void
   reject: (error: Error) => void
 }
@@ -15,6 +16,7 @@ type WorkerSlot = {
 }
 
 const MAX_WORKERS = 2
+const MAX_QUEUED_TASKS = 64
 const IDLE_TIMEOUT_MS = 60_000
 const queue: QueuedTask[] = []
 const slots: WorkerSlot[] = []
@@ -71,6 +73,7 @@ function dispatch() {
     if (!slot) return
     const task = queue.shift()
     if (!task) return
+    window.clearTimeout(task.queueTimer)
     if (slot.idleTimer !== null) window.clearTimeout(slot.idleTimer)
     slot.idleTimer = null
     slot.task = task
@@ -89,13 +92,37 @@ export function runImportImageWorker(
 ): Promise<ImportWorkerResponse> | null {
   if (!supported()) return null
   return new Promise((resolve, reject) => {
-    queue.push({ payload, timeoutMs: Math.max(1000, timeoutMs), resolve, reject })
+    if (queue.length >= MAX_QUEUED_TASKS) {
+      reject(new Error('图片处理队列繁忙，请等待当前任务完成后重试'))
+      return
+    }
+    const normalizedTimeoutMs = Math.max(1000, timeoutMs)
+    const task = {
+      payload,
+      timeoutMs: normalizedTimeoutMs,
+      queueTimer: 0,
+      resolve,
+      reject,
+    }
+    // 排队时间也计入超时，避免未分配 Worker 的 File/rect 长期滞留。
+    task.queueTimer = window.setTimeout(() => {
+      const index = queue.indexOf(task)
+      if (index < 0) return
+      queue.splice(index, 1)
+      reject(new Error('图片处理排队超时'))
+    }, normalizedTimeoutMs)
+    queue.push(task)
     dispatch()
   })
 }
 
 export function closeImportImageWorkerPool() {
-  while (queue.length) queue.shift()?.reject(new Error('图片 Worker 池已关闭'))
+  while (queue.length) {
+    const task = queue.shift()
+    if (!task) continue
+    window.clearTimeout(task.queueTimer)
+    task.reject(new Error('图片 Worker 池已关闭'))
+  }
   for (const slot of [...slots]) {
     slot.task?.reject(new Error('图片 Worker 池已关闭'))
     slot.task = null

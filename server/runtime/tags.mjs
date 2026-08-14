@@ -152,23 +152,31 @@ async function syncQuoteGroupTags(conn, groupId) {
 
 async function rebuildTagIndex(conn) {
   await conn.query('DELETE FROM item_tags')
-  const [materialRows] = await conn.query(`
-    SELECT DISTINCT i.group_id
-    FROM material_items i
-    INNER JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
-    WHERE i.deleted_at IS NULL
-  `)
-  for (const row of materialRows) {
-    await syncMaterialGroupTags(conn, Number(row.group_id))
-  }
-  const [quoteRows] = await conn.query(`
-    SELECT DISTINCT q.group_id
-    FROM quote_items q
-    INNER JOIN quote_groups g ON g.id = q.group_id AND g.deleted_at IS NULL
-    WHERE q.deleted_at IS NULL
-  `)
-  for (const row of quoteRows) {
-    await syncQuoteGroupTags(conn, Number(row.group_id))
+  for (const definition of [
+    {
+      targetType: 'material',
+      sql: `SELECT i.id, i.title, i.value, i.tags_json
+        FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id
+        WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL AND i.id > ? ORDER BY i.id LIMIT 1000`,
+    },
+    {
+      targetType: 'quote',
+      sql: `SELECT q.id, NULL AS title, q.value, q.tags_json
+        FROM quote_items q INNER JOIN quote_groups g ON g.id = q.group_id
+        WHERE q.deleted_at IS NULL AND g.deleted_at IS NULL AND q.id > ? ORDER BY q.id LIMIT 1000`,
+    },
+  ]) {
+    let lastId = 0
+    while (true) {
+      const [rows] = await conn.query(definition.sql, [lastId])
+      if (!rows.length) break
+      await syncItemTagsBatch(conn, rows.map((row) => ({
+        targetType: definition.targetType,
+        itemId: Number(row.id),
+        tags: normalizeTags(parseJsonStringArray(row.tags_json), row.title, row.value),
+      })))
+      lastId = Number(rows.at(-1).id)
+    }
   }
 }
 

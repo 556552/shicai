@@ -27,12 +27,13 @@ const ctx = self as unknown as {
 }
 
 const cancelledJobs = new Set<number>()
+const activeJobs = new Set<number>()
 
 ctx.onmessage = (event: MessageEvent<DisplayWorkerRequest | DisplayWorkerCancelRequest>) => {
   const request = event.data && typeof event.data === 'object' ? event.data : {} as DisplayWorkerRequest
   const jobId = normalizeWorkerNumber(request.jobId, 0)
   if (request.type === 'cancel') {
-    cancelledJobs.add(jobId)
+    if (activeJobs.has(jobId)) cancelledJobs.add(jobId)
     return
   }
   void renderDisplayItems(request, jobId)
@@ -41,6 +42,7 @@ ctx.onmessage = (event: MessageEvent<DisplayWorkerRequest | DisplayWorkerCancelR
 async function renderDisplayItems(request: DisplayWorkerRequest, jobId: number) {
   const inputs = Array.isArray(request.inputs) ? request.inputs : []
   const batchSize = Math.min(500, Math.max(1, normalizeWorkerNumber(request.batchSize, 100)))
+  activeJobs.add(jobId)
   try {
     for (let start = 0; start < inputs.length; start += batchSize) {
       if (cancelledJobs.has(jobId)) return
@@ -48,7 +50,8 @@ async function renderDisplayItems(request: DisplayWorkerRequest, jobId: number) 
       ctx.postMessage({
         jobId,
         start,
-        items: slice.map(buildDisplayItem),
+        // 正文已随输入复制到 Worker；返回时只传派生结果，主线程按索引重新挂接正文。
+        items: slice.map((input) => ({ ...buildDisplayItem(input), body: '', rawText: '' })),
         done: start + batchSize >= inputs.length,
       } satisfies DisplayWorkerResponse)
       await new Promise((resolve) => setTimeout(resolve, 0))
@@ -65,6 +68,7 @@ async function renderDisplayItems(request: DisplayWorkerRequest, jobId: number) 
       error: error instanceof Error ? error.message : safeWorkerText(error) || 'display worker failed',
     } satisfies DisplayWorkerResponse)
   } finally {
+    activeJobs.delete(jobId)
     cancelledJobs.delete(jobId)
   }
 }

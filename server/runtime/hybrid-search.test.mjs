@@ -72,7 +72,7 @@ test('精确向量快照同时受数量和内存预算约束', () => {
     embeddingDimensions: 384,
     maximumExactVectors: 100_000,
     vectorCacheMaxBytes: 64 * 1024 * 1024,
-  }), 43_690)
+  }), 15_420)
   assert.equal(effectiveExactVectorLimit({
     embeddingDimensions: 3,
     maximumExactVectors: 1_000,

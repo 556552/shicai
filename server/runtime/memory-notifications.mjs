@@ -4,11 +4,13 @@ import path from 'node:path'
 import moment from 'moment-timezone'
 import webPush from 'web-push'
 import { ensurePrivateFileMode, writePrivateTextFileAtomic } from '../utils/private-files.mjs'
-import { dataDir } from './config.mjs'
+import { dataDir, WEB_PUSH_TIMEOUT_MS } from './config.mjs'
 
 const WEB_PUSH_CONFIG_PATH = path.join(dataDir, 'web-push.json')
 const DEFAULT_VAPID_SUBJECT = 'mailto:notifications@shicai.local'
 const NOTIFICATION_ACTION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000
+const MAX_PUSH_SUBSCRIPTIONS = Math.max(1, Math.min(2000, Number(process.env.WEB_PUSH_MAX_SUBSCRIPTIONS) || 500))
+const PUSH_CONCURRENCY = Math.max(1, Math.min(16, Number(process.env.WEB_PUSH_CONCURRENCY) || 4))
 let webPushConfigPromise
 
 function validWebPushConfig(value) {
@@ -67,7 +69,7 @@ async function configuredWebPush() {
 /** 中文注释：不同提醒域复用同一 VAPID 配置，但各自维护幂等送达账本与节奏策略。 */
 export async function sendWebPushNotification(subscription, payload, options) {
   await configuredWebPush()
-  return webPush.sendNotification(subscription, payload, options)
+  return webPush.sendNotification(subscription, payload, { timeout: WEB_PUSH_TIMEOUT_MS, ...options })
 }
 
 export async function getWebPushPublicConfig() {
@@ -243,28 +245,31 @@ export async function applyMemoryNotificationAction(conn, payload, date = new Da
   return { message: `已稍后 ${minutes} 分钟提醒`, snoozedUntil }
 }
 
-export async function dispatchMemoryWebPush(conn, settings, dueCount, date = new Date()) {
+export async function dispatchMemoryWebPush(withConnection, settings, dueCount, date = new Date()) {
   if (!settings.memoryEnabled) return { ready: false, reason: 'disabled', delivered: 0, failed: 0 }
   if (!settings.memoryWebPushEnabled) return { ready: false, reason: 'channel_disabled', delivered: 0, failed: 0 }
   if (Number(dueCount) <= 0) return { ready: false, reason: 'nothing_due', delivered: 0, failed: 0 }
-  const [rows] = await conn.query(
-    `SELECT endpoint_hash, endpoint, p256dh, auth_secret, expiration_time, time_zone, last_delivery_key
-     FROM memory_push_subscriptions
-     WHERE enabled = 1
-     ORDER BY updated_at DESC`,
-  )
+  const rows = await withConnection(async (conn) => {
+    const [subscriptions] = await conn.query(
+      `SELECT endpoint_hash, endpoint, p256dh, auth_secret, expiration_time, time_zone, last_delivery_key
+       FROM memory_push_subscriptions
+       WHERE enabled = 1
+       ORDER BY updated_at DESC
+       LIMIT ${MAX_PUSH_SUBSCRIPTIONS}`,
+    )
+    return subscriptions
+  })
   if (!rows.length) return { ready: false, reason: 'no_subscriptions', delivered: 0, failed: 0 }
   const config = await configuredWebPush()
   let delivered = 0
   let failed = 0
   let ready = 0
+  const outbound = []
+  const expiredEndpointHashes = []
   for (const row of rows) {
     const expirationTime = Number(row.expiration_time)
     if (Number.isFinite(expirationTime) && expirationTime > 0 && expirationTime <= date.getTime()) {
-      await conn.execute(
-        'UPDATE memory_push_subscriptions SET enabled = 0, last_error = ? WHERE endpoint_hash = ?',
-        ['Web Push 订阅已过期', row.endpoint_hash],
-      )
+      expiredEndpointHashes.push(row.endpoint_hash)
       continue
     }
     const state = memoryReminderDispatchState(settings, dueCount, date, row.time_zone)
@@ -290,33 +295,60 @@ export async function dispatchMemoryWebPush(conn, settings, dueCount, date = new
       snoozeMinutes: settings.memorySnoozeMinutes,
       actionToken,
     })
-    try {
-      await sendWebPushNotification({
-        endpoint: row.endpoint,
-        keys: { p256dh: row.p256dh, auth: row.auth_secret },
-      }, payload, { TTL: 12 * 60 * 60, urgency: 'normal' })
-      delivered += 1
-      await conn.execute(
-        `UPDATE memory_push_subscriptions
-         SET last_delivery_key = ?, last_success_at = CURRENT_TIMESTAMP,
-             failure_count = 0, last_error = ''
-         WHERE endpoint_hash = ?`,
-        [state.deliveryKey, row.endpoint_hash],
-      )
-    } catch (error) {
-      failed += 1
-      const statusCode = Number(error?.statusCode ?? 0)
-      const expired = statusCode === 404 || statusCode === 410
-      await conn.execute(
-        `UPDATE memory_push_subscriptions
-         SET failure_count = failure_count + 1,
-             enabled = CASE WHEN ? = 1 OR failure_count >= 4 THEN 0 ELSE enabled END,
-             last_error = ?
-         WHERE endpoint_hash = ?`,
-        [expired ? 1 : 0, `${error?.message ?? 'Web Push 发送失败'}`.slice(0, 500), row.endpoint_hash],
-      )
-    }
+    outbound.push({ payload, row, state })
   }
+  if (expiredEndpointHashes.length) {
+    await withConnection((conn) => conn.execute(
+      `UPDATE memory_push_subscriptions SET enabled = 0, last_error = ?
+       WHERE endpoint_hash IN (${expiredEndpointHashes.map(() => '?').join(',')})`,
+      ['Web Push 订阅已过期', ...expiredEndpointHashes],
+    ))
+  }
+  const outcomes = new Array(outbound.length)
+  let cursor = 0
+  await Promise.all(Array.from({ length: Math.min(PUSH_CONCURRENCY, outbound.length) }, async () => {
+    while (cursor < outbound.length) {
+      const index = cursor
+      cursor += 1
+      const entry = outbound[index]
+      try {
+        await sendWebPushNotification({
+          endpoint: entry.row.endpoint,
+          keys: { p256dh: entry.row.p256dh, auth: entry.row.auth_secret },
+        }, entry.payload, { TTL: 12 * 60 * 60, urgency: 'normal' })
+        outcomes[index] = { ...entry, ok: true }
+      } catch (error) {
+        outcomes[index] = { ...entry, error, ok: false }
+      }
+    }
+  }))
+  await withConnection(async (conn) => {
+    for (const outcome of outcomes) {
+      const { error, row, state } = outcome
+      if (outcome.ok) {
+        delivered += 1
+        await conn.execute(
+          `UPDATE memory_push_subscriptions
+           SET last_delivery_key = ?, last_success_at = CURRENT_TIMESTAMP,
+               failure_count = 0, last_error = ''
+           WHERE endpoint_hash = ?`,
+          [state.deliveryKey, row.endpoint_hash],
+        )
+      } else {
+        failed += 1
+        const statusCode = Number(error?.statusCode ?? 0)
+        const expired = statusCode === 404 || statusCode === 410
+        await conn.execute(
+          `UPDATE memory_push_subscriptions
+           SET failure_count = failure_count + 1,
+               enabled = CASE WHEN ? = 1 OR failure_count >= 4 THEN 0 ELSE enabled END,
+               last_error = ?
+           WHERE endpoint_hash = ?`,
+          [expired ? 1 : 0, `${error?.message ?? 'Web Push 发送失败'}`.slice(0, 500), row.endpoint_hash],
+        )
+      }
+    }
+  })
   return {
     ready: ready > 0,
     reason: ready > 0 ? 'ready' : 'not_due',

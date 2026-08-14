@@ -177,12 +177,11 @@ async function optimizeImage(request: OptimizeImageRequest) {
     const width = Math.max(1, Math.round(bitmap.width * scale))
     const height = Math.max(1, Math.round(bitmap.height * scale))
     const canvas = new OffscreenCanvas(width, height)
-    const context = canvas.getContext('2d', { willReadFrequently: true })
+    const context = canvas.getContext('2d')
     if (!context) throw new Error('当前环境不支持 Worker 图片压缩')
     context.drawImage(bitmap, 0, 0, width, height)
-    const targetMimeType = file.type === 'image/png' && canvasHasTransparency(canvas)
-      ? 'image/png'
-      : 'image/webp'
+    // WebP 原生支持 alpha，直接编码即可，避免为 PNG 读取并扫描整张 RGBA 像素缓冲。
+    const targetMimeType = 'image/webp'
     const blob = await canvas.convertToBlob({ type: targetMimeType, quality })
     if (!blob || blob.size >= file.size) {
       self.postMessage({
@@ -386,16 +385,6 @@ function analyzeBitmapRect(bitmap: ImageBitmap, rect: ReturnType<typeof normaliz
       ? scaledTrimRect(rect, sampleWidth, sampleHeight, minX, minY, maxX, maxY)
       : rect,
   }
-}
-
-function canvasHasTransparency(canvas: OffscreenCanvas) {
-  const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) return false
-  const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
-  for (let index = 3; index < data.length; index += 4) {
-    if (data[index] < 255) return true
-  }
-  return false
 }
 
 function normalizeCropRect(

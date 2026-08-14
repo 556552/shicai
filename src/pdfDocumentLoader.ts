@@ -8,6 +8,7 @@ export type PdfViewportLike = {
 }
 
 export type PdfPageLike = {
+  cleanup?: () => void
   getViewport: (params: { scale: number }) => PdfViewportLike
   render: (params: {
     background?: string
@@ -23,7 +24,7 @@ export type PdfDocumentLike = {
   destroy?: () => Promise<void>
 }
 
-export async function loadPdfDocument(source: File | ArrayBuffer, rangeChunkBytes = 16 * 1024 * 1024) {
+export async function loadPdfDocument(source: File | ArrayBuffer, rangeChunkBytes = 1024 * 1024) {
   ensurePdfRuntimeCompatibility()
   const pdfjs = await import('pdfjs-dist')
   const workerUrl = new URL('pdfjs-dist/build/pdf.worker.mjs', import.meta.url)

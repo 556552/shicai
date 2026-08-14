@@ -12,6 +12,8 @@ import {
   DB_POOL_RESERVED_CONNECTIONS,
   DB_QUERY_TIMEOUT_MS,
   DB_SERVER_MAX_CONNECTIONS,
+  SQLITE_CACHE_KIB,
+  SQLITE_MMAP_BYTES,
   SQLITE_READ_POOL_CONNECTION_LIMIT,
   SQLITE_WRITE_POOL_CONNECTION_LIMIT,
   readDbConfig,
@@ -114,16 +116,24 @@ export function createMysqlPool(config) {
 export async function createDatabaseConnection(config, includeDatabase = true) {
   validateDbConfig(config)
   return config.driver === 'sqlite'
-    ? createSqliteWorkerConnection(config)
+    ? createSqliteWorkerConnection({
+        ...config,
+        cacheKiB: SQLITE_CACHE_KIB,
+        mmapBytes: SQLITE_MMAP_BYTES,
+        queryTimeoutMs: DB_QUERY_TIMEOUT_MS,
+      })
     : createMysqlConnection(config, includeDatabase)
 }
 
 export function createDatabasePool(config) {
   validateDbConfig(config)
   return config.driver === 'sqlite'
-    ? createSqlitePool(config, {
+      ? createSqlitePool(config, {
         acquireTimeoutMs: DB_ACQUIRE_TIMEOUT_MS,
+        cacheKiB: SQLITE_CACHE_KIB,
+        mmapBytes: SQLITE_MMAP_BYTES,
         queueLimit: DB_POOL_QUEUE_LIMIT,
+        queryTimeoutMs: DB_QUERY_TIMEOUT_MS,
         readConnectionLimit: SQLITE_READ_POOL_CONNECTION_LIMIT,
         writeConnectionLimit: SQLITE_WRITE_POOL_CONNECTION_LIMIT,
       })

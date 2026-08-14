@@ -1,4 +1,5 @@
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
+import { MAX_RANDOM_CANDIDATE_ITEMS } from './config.mjs'
 
 const SMART_VIEW_FIELDS = new Set([
   'created_at',
@@ -351,9 +352,13 @@ export async function loadSmartViewItems(conn, rule, options = {}) {
        LEFT JOIN random_item_stats rs ON rs.item_id = i.id
        LEFT JOIN random_group_stats rgs ON rgs.group_id = i.group_id
        WHERE ${where.sql}
-       ORDER BY i.id ASC`,
+       ORDER BY i.id ASC
+       LIMIT ${MAX_RANDOM_CANDIDATE_ITEMS + 1}`,
       where.params,
     )
+    if (rows.length > MAX_RANDOM_CANDIDATE_ITEMS) {
+      throw new Error(`随机候选超过 ${MAX_RANDOM_CANDIDATE_ITEMS} 条，请缩小智能集合范围或调整 MAX_RANDOM_CANDIDATE_ITEMS`)
+    }
     return rows.map(mapSmartViewMaterial)
   }
   const [rows] = await conn.query(

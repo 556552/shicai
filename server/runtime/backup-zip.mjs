@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 import { open, stat, unlink } from 'node:fs/promises'
-import { crc32 as nativeCrc32, inflateRaw, inflateRawSync } from 'node:zlib'
+import { crc32 as nativeCrc32, deflateRaw, deflateRawSync, inflateRaw, inflateRawSync } from 'node:zlib'
 import { imageExtension, sha256 } from '../media/assets.mjs'
 import { safeZipPath } from '../utils/paths.mjs'
 import {
@@ -19,6 +20,11 @@ const MAX_ZIP_ENTRY_COUNT = 0xffff
 const MAX_BACKUP_ZIP_ENTRY_COUNT = Math.min(MAX_ZIP_ENTRY_COUNT, MAX_ZIP_RESTORE_ENTRIES)
 const MAX_ZIP_UINT32 = 0xffffffff
 const inflateRawAsync = promisify(inflateRaw)
+const deflateRawAsync = promisify(deflateRaw)
+
+function shouldCompressZipEntry(name, contentLength) {
+  return contentLength >= 256 && (name === 'manifest.json' || name.endsWith('.json'))
+}
 
 function checkedBackupEntryTotal(currentTotal, name, contentLength) {
   const entryLimit = name === 'manifest.json' ? MAX_ZIP_MANIFEST_BYTES : MAX_ZIP_ENTRY_BYTES
@@ -73,31 +79,34 @@ function createZipArchive(entries) {
       throw new Error('备份 ZIP 超过普通 ZIP 格式上限，请分批导出')
     }
     const checksum = crc32(content)
+    const compressed = shouldCompressZipEntry(name, content.length) ? deflateRawSync(content, { level: 6 }) : content
+    const stored = compressed.length < content.length ? compressed : content
+    const method = stored === content ? 0 : 8
 
     const localHeader = Buffer.alloc(30)
     localHeader.writeUInt32LE(0x04034b50, 0)
     localHeader.writeUInt16LE(20, 4)
     localHeader.writeUInt16LE(0, 6)
-    localHeader.writeUInt16LE(0, 8)
+    localHeader.writeUInt16LE(method, 8)
     localHeader.writeUInt16LE(time, 10)
     localHeader.writeUInt16LE(day, 12)
     localHeader.writeUInt32LE(checksum, 14)
-    localHeader.writeUInt32LE(content.length, 18)
+    localHeader.writeUInt32LE(stored.length, 18)
     localHeader.writeUInt32LE(content.length, 22)
     localHeader.writeUInt16LE(nameBuffer.length, 26)
     localHeader.writeUInt16LE(0, 28)
-    fileParts.push(localHeader, nameBuffer, content)
+    fileParts.push(localHeader, nameBuffer, stored)
 
     const centralHeader = Buffer.alloc(46)
     centralHeader.writeUInt32LE(0x02014b50, 0)
     centralHeader.writeUInt16LE(20, 4)
     centralHeader.writeUInt16LE(20, 6)
     centralHeader.writeUInt16LE(0, 8)
-    centralHeader.writeUInt16LE(0, 10)
+    centralHeader.writeUInt16LE(method, 10)
     centralHeader.writeUInt16LE(time, 12)
     centralHeader.writeUInt16LE(day, 14)
     centralHeader.writeUInt32LE(checksum, 16)
-    centralHeader.writeUInt32LE(content.length, 20)
+    centralHeader.writeUInt32LE(stored.length, 20)
     centralHeader.writeUInt32LE(content.length, 24)
     centralHeader.writeUInt16LE(nameBuffer.length, 28)
     centralHeader.writeUInt16LE(0, 30)
@@ -107,7 +116,7 @@ function createZipArchive(entries) {
     centralHeader.writeUInt32LE(0, 38)
     centralHeader.writeUInt32LE(offset, 42)
     centralParts.push(centralHeader, nameBuffer)
-    offset += localHeader.length + nameBuffer.length + content.length
+    offset += localHeader.length + nameBuffer.length + stored.length
   }
 
   const centralDirectory = Buffer.concat(centralParts)
@@ -131,6 +140,7 @@ function createZipArchive(entries) {
 
 async function createZipFileWriter(filePath) {
   const handle = await open(filePath, 'w', 0o600)
+  const fileHash = createHash('sha256')
   const entries = []
   const names = new Set()
   let offset = 0
@@ -143,6 +153,7 @@ async function createZipFileWriter(filePath) {
       const result = await handle.write(buffer, written, buffer.length - written, offset + written)
       written += result.bytesWritten
     }
+    fileHash.update(buffer)
     offset += buffer.length
   }
 
@@ -158,24 +169,29 @@ async function createZipFileWriter(filePath) {
         throw new Error('备份 ZIP 超过普通 ZIP 格式上限，请分批导出')
       }
       const checksum = crc32(content)
+      const compressed = shouldCompressZipEntry(name, content.length)
+        ? await deflateRawAsync(content, { level: 6 })
+        : content
+      const stored = compressed.length < content.length ? compressed : content
+      const method = stored === content ? 0 : 8
       const { time, day } = zipDateTime()
       const localOffset = offset
       const localHeader = Buffer.alloc(30)
       localHeader.writeUInt32LE(0x04034b50, 0)
       localHeader.writeUInt16LE(20, 4)
       localHeader.writeUInt16LE(0, 6)
-      localHeader.writeUInt16LE(0, 8)
+      localHeader.writeUInt16LE(method, 8)
       localHeader.writeUInt16LE(time, 10)
       localHeader.writeUInt16LE(day, 12)
       localHeader.writeUInt32LE(checksum, 14)
-      localHeader.writeUInt32LE(content.length, 18)
+      localHeader.writeUInt32LE(stored.length, 18)
       localHeader.writeUInt32LE(content.length, 22)
       localHeader.writeUInt16LE(nameBuffer.length, 26)
       await write(localHeader)
       await write(nameBuffer)
-      await write(content)
+      await write(stored)
       names.add(name)
-      entries.push({ checksum, contentLength: content.length, day, localOffset, nameBuffer, time })
+      entries.push({ checksum, compressedLength: stored.length, contentLength: content.length, day, localOffset, method, nameBuffer, time })
     },
     async finalize() {
       const centralOffset = offset
@@ -185,11 +201,11 @@ async function createZipFileWriter(filePath) {
         centralHeader.writeUInt16LE(20, 4)
         centralHeader.writeUInt16LE(20, 6)
         centralHeader.writeUInt16LE(0, 8)
-        centralHeader.writeUInt16LE(0, 10)
+        centralHeader.writeUInt16LE(entry.method, 10)
         centralHeader.writeUInt16LE(entry.time, 12)
         centralHeader.writeUInt16LE(entry.day, 14)
         centralHeader.writeUInt32LE(entry.checksum, 16)
-        centralHeader.writeUInt32LE(entry.contentLength, 20)
+        centralHeader.writeUInt32LE(entry.compressedLength, 20)
         centralHeader.writeUInt32LE(entry.contentLength, 24)
         centralHeader.writeUInt16LE(entry.nameBuffer.length, 28)
         centralHeader.writeUInt32LE(entry.localOffset, 42)
@@ -208,7 +224,12 @@ async function createZipFileWriter(filePath) {
       await handle.sync()
       await handle.close()
       closed = true
-      return { entryCount: entries.length, sizeBytes: offset, totalUncompressedBytes: totalUncompressed }
+      return {
+        checksum: fileHash.digest('hex'),
+        entryCount: entries.length,
+        sizeBytes: offset,
+        totalUncompressedBytes: totalUncompressed,
+      }
     },
     async abort() {
       if (!closed) await handle.close().catch(() => undefined)

@@ -37,6 +37,8 @@ const WEAK_ACCESS_PASSWORD_PLACEHOLDERS = new Set(['change-this-mobile-access-pa
 const ACCESS_PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 let accessConfig = null
 const logWriteQueues = new Map()
+const logWriteDepths = new Map()
+const MAX_PENDING_LOG_WRITES = 2000
 const logRetentionChecked = new Set()
 const logByteEstimates = new Map()
 let logArchiveSequence = 0
@@ -734,6 +736,9 @@ function desktopServiceProof(challenge) {
 }
 
 function appendJsonLog(filePath, entry, options = {}) {
+  const depth = logWriteDepths.get(filePath) ?? 0
+  if (depth >= MAX_PENDING_LOG_WRITES && !options.required) return Promise.resolve()
+  logWriteDepths.set(filePath, depth + 1)
   const line = `${JSON.stringify(entry)}\n`
   const lineBytes = Buffer.byteLength(line)
   const previous = logWriteQueues.get(filePath) ?? Promise.resolve()
@@ -761,6 +766,7 @@ function appendJsonLog(filePath, entry, options = {}) {
   })
   logWriteQueues.set(filePath, pending)
   void pending.finally(() => {
+    logWriteDepths.set(filePath, Math.max(0, (logWriteDepths.get(filePath) ?? 1) - 1))
     if (logWriteQueues.get(filePath) === pending) logWriteQueues.delete(filePath)
   }).catch(() => undefined)
   return pending

@@ -490,9 +490,11 @@ function useDisplayItems(inputs: DisplayInput[]) {
             ? [...current.items]
             : [...(initialWorkerItems ?? [])]
         message.items.forEach((item, offset) => {
-          next[message.start + offset] = item
           const sourceInput = inputs[message.start + offset]
-          if (sourceInput) setDisplayCacheEntry(displayCache, displayRuntimeCacheKey(sourceInput), item)
+          const sourceText = typeof sourceInput?.text === 'string' ? sourceInput.text : ''
+          const hydratedItem = { ...item, body: sourceText, rawText: sourceText }
+          next[message.start + offset] = hydratedItem
+          if (sourceInput) setDisplayCacheEntry(displayCache, displayRuntimeCacheKey(sourceInput), hydratedItem)
         })
         trimDisplayCache(displayCache)
         return { inputKey, items: next }

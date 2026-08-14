@@ -142,3 +142,28 @@ export async function writeDataVersion(conn, targetType, targetId, action, befor
   )
   await cleanupDataVersions(conn)
 }
+
+export async function writeDataVersions(conn, entries) {
+  const values = entries.map((entry) => [
+    `${entry.targetType}`.slice(0, 40),
+    Number(entry.targetId),
+    `${entry.metadata?.targetKey ?? entry.targetId}`.slice(0, 160),
+    optionalLabel(entry.metadata?.targetLabel)?.slice(0, 160) ?? null,
+    `${entry.action}`.slice(0, 60),
+    entry.operationKey ?? null,
+    optionalLabel(entry.actor),
+    `${entry.metadata?.sourceDevice ?? ''}`.trim().slice(0, 500) || null,
+    jsonText(entry.before),
+    jsonText(entry.after),
+  ])
+  for (let offset = 0; offset < values.length; offset += 100) {
+    await conn.query(
+      `INSERT INTO data_versions
+        (target_type, target_id, target_key, target_label, action, operation_key, actor_label, source_device, before_json, after_json)
+       VALUES ?`,
+      [values.slice(offset, offset + 100)],
+    )
+  }
+  versionWriteTick += Math.max(0, values.length - 1)
+  await cleanupDataVersions(conn)
+}

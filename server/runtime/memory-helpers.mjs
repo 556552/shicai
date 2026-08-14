@@ -625,12 +625,47 @@ async function createPlanForMemoryCard(conn, historyId, cardId, planSettings) {
 async function ensureMemoryCardsForHistory(conn, historyId, settingsOrRetention = 0.9) {
   const planSettings = memoryPlanSettings(settingsOrRetention)
   const candidates = await loadHistoryMemoryCardCandidates(conn, historyId)
-  let created = 0
-  for (const candidate of candidates) {
-    const cardId = await insertMemoryCardCandidate(conn, historyId, candidate)
-    if (await createPlanForMemoryCard(conn, historyId, cardId, planSettings)) created += 1
-  }
-  return created
+  if (!candidates.length) return 0
+  await conn.query(
+    `INSERT IGNORE INTO memory_cards
+      (history_id, source_item_id, item_key, position, front, answer, hint, explanation,
+       snapshot_json, source_revision, source_checked_revision, source_hash, source_checked_hash)
+     VALUES ?`,
+    [candidates.map((candidate) => [
+      historyId,
+      candidate.sourceItemId,
+      candidate.itemKey,
+      candidate.position,
+      memoryCardText(candidate.front, 10_000),
+      memoryCardText(candidate.answer, 200_000),
+      memoryCardText(candidate.hint, 10_000) || null,
+      memoryCardText(candidate.explanation, 200_000) || null,
+      JSON.stringify(candidate.snapshot),
+      candidate.sourceRevision,
+      candidate.sourceRevision,
+      candidate.sourceHash,
+      candidate.sourceHash,
+    ])],
+  )
+  const [planResult] = await conn.execute(
+    `INSERT IGNORE INTO memory_plans
+      (history_id, card_id, desired_retention, due_at, algorithm_version)
+     SELECT ?, c.id, ?, DATE_ADD(h.created_at, INTERVAL 10 MINUTE), ?
+     FROM memory_cards c
+     INNER JOIN generation_history h ON h.id = c.history_id AND h.deleted_at IS NULL
+     WHERE c.history_id = ?`,
+    [historyId, planSettings.desiredRetention, memoryAlgorithmVersion(planSettings.algorithmMode), historyId],
+  )
+  await conn.execute(
+    `INSERT INTO memory_reviews (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
+     SELECT p.id, p.history_id, 1, 10, '10 分钟', DATE_ADD(h.created_at, INTERVAL 10 MINUTE)
+     FROM memory_plans p
+     INNER JOIN generation_history h ON h.id = p.history_id
+     WHERE p.history_id = ?
+       AND NOT EXISTS (SELECT 1 FROM memory_reviews r WHERE r.plan_id = p.id)`,
+    [historyId],
+  )
+  return Number(planResult.affectedRows ?? 0)
 }
 
 async function loadMemoryCardCandidates(conn, historyId) {
@@ -850,7 +885,8 @@ async function loadMemoryDataUncached(conn, settings) {
 
   const [dueRows] = await conn.query(
     memoryReviewSelectSql(
-      `AND COALESCE(r.postponed_until, r.due_at) <= NOW()
+      `AND ((r.status = 'pending' AND r.due_at <= NOW())
+        OR (r.status = 'postponed' AND (r.postponed_until <= NOW() OR (r.postponed_until IS NULL AND r.due_at <= NOW()))))
        ${pause.sql}`,
       'ORDER BY p.lapse_count DESC, COALESCE(r.postponed_until, r.due_at) ASC',
       `LIMIT ${limit}`,
@@ -859,7 +895,8 @@ async function loadMemoryDataUncached(conn, settings) {
   )
   const [upcomingRows] = await conn.query(
     memoryReviewSelectSql(
-      `AND COALESCE(r.postponed_until, r.due_at) > NOW()
+      `AND ((r.status = 'pending' AND r.due_at > NOW())
+        OR (r.status = 'postponed' AND (r.postponed_until > NOW() OR (r.postponed_until IS NULL AND r.due_at > NOW()))))
        ${pause.sql}`,
       'ORDER BY COALESCE(r.postponed_until, r.due_at) ASC, r.stage ASC',
       'LIMIT 20',
@@ -881,9 +918,9 @@ async function loadMemoryDataUncached(conn, settings) {
     SELECT
       SUM(r.status <> 'superseded') AS total_reviews,
       COUNT(DISTINCT CASE WHEN r.status IN ('pending', 'postponed') AND ${pausePredicate} THEN r.plan_id END) AS pending_count,
-      COUNT(DISTINCT CASE WHEN r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW() AND ${pausePredicate} THEN r.plan_id END) AS due_count,
-      COUNT(DISTINCT CASE WHEN r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) < CURDATE() AND ${pausePredicate} THEN r.plan_id END) AS overdue_count,
-      COUNT(DISTINCT CASE WHEN r.status IN ('pending', 'postponed') AND DATE(COALESCE(r.postponed_until, r.due_at)) = CURDATE() AND ${pausePredicate} THEN r.plan_id END) AS today_due_count
+      COUNT(DISTINCT CASE WHEN ((r.status = 'pending' AND r.due_at <= NOW()) OR (r.status = 'postponed' AND (r.postponed_until <= NOW() OR (r.postponed_until IS NULL AND r.due_at <= NOW())))) AND ${pausePredicate} THEN r.plan_id END) AS due_count,
+      COUNT(DISTINCT CASE WHEN ((r.status = 'pending' AND r.due_at < CURDATE()) OR (r.status = 'postponed' AND (r.postponed_until < CURDATE() OR (r.postponed_until IS NULL AND r.due_at < CURDATE())))) AND ${pausePredicate} THEN r.plan_id END) AS overdue_count,
+      COUNT(DISTINCT CASE WHEN ((r.status = 'pending' AND r.due_at >= CURDATE() AND r.due_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)) OR (r.status = 'postponed' AND ((r.postponed_until >= CURDATE() AND r.postponed_until < DATE_ADD(CURDATE(), INTERVAL 1 DAY)) OR (r.postponed_until IS NULL AND r.due_at >= CURDATE() AND r.due_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY))))) AND ${pausePredicate} THEN r.plan_id END) AS today_due_count
     FROM memory_reviews r
     INNER JOIN memory_plans p ON p.id = r.plan_id
     INNER JOIN generation_history h ON h.id = r.history_id
@@ -918,7 +955,9 @@ async function loadMemoryDataUncached(conn, settings) {
         AND h.deleted_at IS NULL
         AND r.status IN ('pending', 'postponed')
         ${pause.sql}
-        AND DATE(COALESCE(r.postponed_until, r.due_at)) BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 29 DAY)
+        AND ((r.status = 'pending' AND r.due_at >= CURDATE() AND r.due_at < DATE_ADD(CURDATE(), INTERVAL 30 DAY))
+          OR (r.status = 'postponed' AND ((r.postponed_until >= CURDATE() AND r.postponed_until < DATE_ADD(CURDATE(), INTERVAL 30 DAY))
+            OR (r.postponed_until IS NULL AND r.due_at >= CURDATE() AND r.due_at < DATE_ADD(CURDATE(), INTERVAL 30 DAY)))))
     ) AS due_days
     GROUP BY day_date
     ORDER BY day_date ASC
@@ -936,7 +975,8 @@ async function loadMemoryDataUncached(conn, settings) {
     INNER JOIN generation_history h ON h.id = l.history_id
     WHERE l.undone = 0
       AND h.deleted_at IS NULL
-      AND DATE(l.reviewed_at) BETWEEN DATE_SUB(CURDATE(), INTERVAL 29 DAY) AND CURDATE()
+      AND l.reviewed_at >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)
+      AND l.reviewed_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
     GROUP BY DATE_FORMAT(l.reviewed_at, '%Y-%m-%d')
     ORDER BY date ASC
   `)
@@ -947,7 +987,7 @@ async function loadMemoryDataUncached(conn, settings) {
     INNER JOIN generation_history h ON h.id = l.history_id
     WHERE l.undone = 0
       AND h.deleted_at IS NULL
-      AND DATE(l.reviewed_at) >= DATE_SUB(CURDATE(), INTERVAL 365 DAY)
+      AND l.reviewed_at >= DATE_SUB(CURDATE(), INTERVAL 365 DAY)
     GROUP BY DATE_FORMAT(l.reviewed_at, '%Y-%m-%d')
     ORDER BY date ASC
   `)
@@ -957,7 +997,7 @@ async function loadMemoryDataUncached(conn, settings) {
       h.group_id,
       COALESCE(g.name, h.source_label, '未分组') AS group_name,
       COUNT(DISTINCT p.id) AS total_plans,
-      COUNT(DISTINCT CASE WHEN r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW() ${pause.sql} THEN r.plan_id END) AS due_count,
+      COUNT(DISTINCT CASE WHEN ((r.status = 'pending' AND r.due_at <= NOW()) OR (r.status = 'postponed' AND (r.postponed_until <= NOW() OR (r.postponed_until IS NULL AND r.due_at <= NOW())))) ${pause.sql} THEN r.plan_id END) AS due_count,
       COUNT(DISTINCT l.id) AS reviewed_count,
       COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) AS recall_rate
     FROM memory_plans p
@@ -974,7 +1014,7 @@ async function loadMemoryDataUncached(conn, settings) {
     SELECT
       p.state,
       COUNT(DISTINCT p.id) AS total_plans,
-      COUNT(DISTINCT CASE WHEN r.status IN ('pending', 'postponed') AND COALESCE(r.postponed_until, r.due_at) <= NOW() THEN r.plan_id END) AS due_count,
+      COUNT(DISTINCT CASE WHEN (r.status = 'pending' AND r.due_at <= NOW()) OR (r.status = 'postponed' AND (r.postponed_until <= NOW() OR (r.postponed_until IS NULL AND r.due_at <= NOW()))) THEN r.plan_id END) AS due_count,
       COUNT(DISTINCT l.id) AS reviewed_count,
       COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) AS recall_rate
     FROM memory_plans p

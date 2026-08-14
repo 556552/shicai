@@ -1,8 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { downloadTextFileFromBrowser } from '../backend'
 import {
-  generateRandomSelection,
-  inspectRandomSelectionPool,
+  prepareRandomSampler,
   type RandomExcludeScope,
   type RandomFairnessRule,
   type RandomSelectionRule,
@@ -201,9 +200,9 @@ export function useRandomSimulation({
         selectedUniqueKeys: [...lastGeneratedUniqueKeys],
         statsByItemId,
       }
-      const inspected = inspectRandomSelectionPool(rule, candidates, previousRandomState, candidates.length)
+      const sampler = prepareRandomSampler(rule, candidates, previousRandomState, candidates.length)
       const expectedByItemId = new Map<string, number>()
-      const expectedSnapshot = rule.allowRepeat ? inspected.poolSnapshot : inspected.selectionPoolSnapshot
+      const expectedSnapshot = rule.allowRepeat ? sampler.poolSnapshot : sampler.selectionPoolSnapshot
       const totalEffectiveWeight = expectedSnapshot.totalEffectiveWeight || 0
       expectedSnapshot.items.forEach((item) => {
         expectedByItemId.set(String(item.id), totalEffectiveWeight > 0 ? item.effectiveWeight / totalEffectiveWeight : 0)
@@ -211,12 +210,8 @@ export function useRandomSimulation({
       const hits = new Map<string, { itemId: number | string; value: string; hits: number }>()
       for (let index = 0; index < effectiveIterations; index += 1) {
         if (index > 0 && index % RANDOM_SIMULATION_BATCH_SIZE === 0) await yieldToMainThread()
-        const result = generateRandomSelection(
-          { ...rule, seed: seed ? `${seed}:simulation:${index}` : `${unseededRunSeed}:${index}` },
-          candidates,
-          previousRandomState,
-        )
-        result.selections.forEach((selection) => {
+        const selections = sampler.sample(seed ? `${seed}:simulation:${index}` : `${unseededRunSeed}:${index}`)
+        selections.forEach((selection) => {
           const id = String(selection.id)
           const current = hits.get(id) ?? { itemId: selection.id, value: selection.value, hits: 0 }
           current.hits += 1

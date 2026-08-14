@@ -225,18 +225,42 @@ export async function withMigratedConnection(migrations, handler, options = {}) 
 
   let conn
   let scope
+  let transactionActive = false
   entry.leases += 1
   try {
     await entry.ready
-    conn = await (options.readOnly && entry.pool.getReadConnection
+    const leasedConn = await (options.readOnly && entry.pool.getReadConnection
       ? entry.pool.getReadConnection()
       : entry.pool.getConnection())
+    // 租约包装器每次重建，不修改池化连接本身，避免重复包装事务方法。
+    conn = {
+      driver: leasedConn.driver,
+      databasePath: leasedConn.databasePath,
+      query: (...args) => leasedConn.query(...args),
+      execute: (...args) => leasedConn.execute(...args),
+      async beginTransaction(...args) {
+        const result = await leasedConn.beginTransaction(...args)
+        transactionActive = true
+        return result
+      },
+      async commit(...args) {
+        const result = await leasedConn.commit(...args)
+        transactionActive = false
+        return result
+      },
+      async rollback(...args) {
+        const result = await leasedConn.rollback(...args)
+        transactionActive = false
+        return result
+      },
+      release: () => leasedConn.release(),
+    }
     scope = { active: true, conn, entry, readOnly: options.readOnly === true && conn.driver === 'sqlite' }
     return await connectionScope.run(scope, () => handler(conn))
   } finally {
     if (scope) scope.active = false
     if (conn) {
-      await conn.rollback().catch(() => undefined)
+      if (transactionActive) await conn.rollback().catch(() => undefined)
       conn.release()
     }
     entry.leases -= 1

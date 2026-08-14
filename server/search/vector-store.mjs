@@ -1,4 +1,5 @@
 import { SEARCH_CONFIG, effectiveExactVectorLimit, searchModelKey } from './config.mjs'
+import { endianness } from 'node:os'
 
 let vectorSnapshot = null
 
@@ -11,6 +12,10 @@ export function encodeSearchVector(vector) {
 export function decodeSearchVector(value, dimensions) {
   const buffer = Buffer.isBuffer(value) ? value : Buffer.from(value ?? [])
   if (!dimensions || buffer.byteLength !== dimensions * 4) return null
+  if (endianness() === 'LE' && buffer.byteOffset % 4 === 0) {
+    // 中文注释：小端且对齐时直接建立视图，其他架构继续逐值解码以保持备份可移植性。
+    return new Float32Array(buffer.buffer, buffer.byteOffset, dimensions)
+  }
   const vector = new Float32Array(dimensions)
   for (let index = 0; index < dimensions; index += 1) vector[index] = buffer.readFloatLE(index * 4)
   return vector
@@ -142,11 +147,44 @@ export async function searchExactVectors(conn, queryVector, parsed, config = SEA
       bestByDocument.set(key, { ...result, score })
     }
   }
-  const results = [...bestByDocument.values()]
-    .sort((left, right) => right.score - left.score)
-    .slice(0, config.vectorCandidates)
+  const results = topVectorResults(bestByDocument.values(), config.vectorCandidates)
   return {
     truncated: snapshot.truncated,
     results: await hydrateVectorResults(conn, results),
   }
+}
+
+function topVectorResults(values, limit) {
+  const heap = []
+  const swap = (left, right) => { [heap[left], heap[right]] = [heap[right], heap[left]] }
+  const bubbleUp = (index) => {
+    while (index > 0) {
+      const parent = Math.floor((index - 1) / 2)
+      if (heap[parent].score <= heap[index].score) break
+      swap(parent, index)
+      index = parent
+    }
+  }
+  const bubbleDown = (index) => {
+    while (true) {
+      const left = index * 2 + 1
+      const right = left + 1
+      let smallest = index
+      if (left < heap.length && heap[left].score < heap[smallest].score) smallest = left
+      if (right < heap.length && heap[right].score < heap[smallest].score) smallest = right
+      if (smallest === index) break
+      swap(index, smallest)
+      index = smallest
+    }
+  }
+  for (const value of values) {
+    if (heap.length < limit) {
+      heap.push(value)
+      bubbleUp(heap.length - 1)
+    } else if (value.score > heap[0].score) {
+      heap[0] = value
+      bubbleDown(0)
+    }
+  }
+  return heap.sort((left, right) => right.score - left.score)
 }

@@ -3562,17 +3562,21 @@ export function DocumentImportDialog({
 
   async function renderPdfPageImage(pdf: PdfDocumentLike, sourceId: string, name: string, pageNumber: number) {
     const page = await pdf.getPage(pageNumber)
-    const viewport = page.getViewport({ scale: renderScale })
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.ceil(viewport.width)
-    canvas.height = Math.ceil(viewport.height)
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('无法创建 PDF 渲染画布')
-    context.fillStyle = PDF_RENDER_BACKGROUND
-    context.fillRect(0, 0, canvas.width, canvas.height)
-    await page.render({ background: PDF_RENDER_BACKGROUND, canvas, canvasContext: context, viewport }).promise
-    const blob = await canvasToImageBlob(canvas, 'image/webp', 0.9)
-    return pdfPageImageFromBlob(blob, canvas.width, canvas.height, sourceId, name, pageNumber)
+    try {
+      const viewport = page.getViewport({ scale: renderScale })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.ceil(viewport.width)
+      canvas.height = Math.ceil(viewport.height)
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('无法创建 PDF 渲染画布')
+      context.fillStyle = PDF_RENDER_BACKGROUND
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      await page.render({ background: PDF_RENDER_BACKGROUND, canvas, canvasContext: context, viewport }).promise
+      const blob = await canvasToImageBlob(canvas, 'image/webp', 0.9)
+      return pdfPageImageFromBlob(blob, canvas.width, canvas.height, sourceId, name, pageNumber)
+    } finally {
+      page.cleanup?.()
+    }
   }
 
   function pdfPageImageFromBlob(

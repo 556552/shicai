@@ -147,6 +147,13 @@ export type RandomSelectionResult<T> = {
   diagnostics: RandomSelectionDiagnostics
 }
 
+export type PreparedRandomSampler<T> = {
+  diagnostics: RandomSelectionDiagnostics
+  poolSnapshot: RandomPoolSnapshot
+  selectionPoolSnapshot: RandomPoolSnapshot
+  sample: (seed?: string) => RandomSelection<T>[]
+}
+
 const RANDOM_WEIGHT_MODES = new Set<RandomWeightMode>(['item', 'groupRatio', 'equal'])
 const RANDOM_EXCLUDE_SCOPES = new Set<RandomExcludeScope>(['itemId', 'uniqueKey', 'both'])
 const RANDOM_FAIRNESS_MODES = new Set<RandomFairnessMode>(['off', 'cooldown', 'decay', 'pity', 'balanced'])
@@ -206,6 +213,34 @@ export function inspectRandomSelectionPool<T>(
     poolHash: fingerprintPool(prepared.pool),
     poolSnapshot: snapshotPool(prepared.pool, snapshotLimit),
     selectionPoolSnapshot: snapshotPool(selectionPool, snapshotLimit),
+  }
+}
+
+export function prepareRandomSampler<T>(
+  rule: RandomSelectionRule = DEFAULT_RANDOM_RULE,
+  candidates: RandomCandidate<T>[] = [],
+  previous: RandomPreviousState = {},
+  snapshotLimit = 200,
+): PreparedRandomSampler<T> {
+  const normalizedRule = normalizeRule(rule)
+  const prepared = prepareRandomPool(normalizedRule, candidates, previous)
+  const pool = normalizedRule.allowRepeat ? prepared.pool : prepared.uniquePool
+  if (!prepared.pool.length) throw new Error('没有可随机抽取的素材')
+  if (!pool.length) throw new Error('当前随机策略没有可用素材')
+  if (!normalizedRule.allowRepeat && normalizedRule.count > pool.length) {
+    throw new Error(`不重复模式最多生成 ${pool.length} 条`)
+  }
+  // 模拟和批量评估复用规范化、过滤、排序后的池，每轮只创建 RNG 并执行采样。
+  return {
+    diagnostics: prepared.diagnostics,
+    poolSnapshot: snapshotPool(prepared.pool, snapshotLimit),
+    selectionPoolSnapshot: snapshotPool(pool, snapshotLimit),
+    sample(seed = normalizedRule.seed) {
+      const random = seed ? createSeededRandom(seed) : randomFloat
+      return normalizedRule.allowRepeat
+        ? pickWithRepeat(pool, normalizedRule.count, random)
+        : weightedSampleWithoutRepeat(pool, normalizedRule.count, random)
+    },
   }
 }
 

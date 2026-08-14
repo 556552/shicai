@@ -9,7 +9,7 @@ test('文档导入策略默认不设容量和数量上限', () => {
     maxPreviewItems: null,
     maxPreviewImageBytes: null,
     maxDirectSaveImageBytes: null,
-    rangeChunkBytes: 16 * 1024 * 1024,
+    rangeChunkBytes: 1024 * 1024,
   })
 })
 

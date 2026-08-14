@@ -6,6 +6,8 @@ import {
 import { executeGraphQuery } from './neo4j-client.mjs'
 import { withConfiguredConn } from '../runtime/schema.mjs'
 
+let graphProjectionRunning = false
+
 function errorMessage(error) {
   return `${error?.message ?? error ?? '未知错误'}`.slice(0, 1000)
 }
@@ -69,7 +71,7 @@ async function projectRelationBatch(rows) {
   )
 }
 
-async function rebuildProjection(conn) {
+async function rebuildProjection() {
   await executeGraphQuery(
     `CREATE CONSTRAINT rts_material_space_item IF NOT EXISTS
      FOR (node:RTSMaterial) REQUIRE (node.space, node.itemId) IS UNIQUE`,
@@ -84,24 +86,27 @@ async function rebuildProjection(conn) {
   )
   let cursor = 0
   while (true) {
-    const [rows] = await conn.execute(
-      `SELECT id, source_item_id, target_item_id, type_key, revision, updated_at
-       FROM material_relations
-       WHERE id > ?
-       ORDER BY id ASC
-       LIMIT ?`,
-      [cursor, GRAPH_PROJECTION_BATCH_SIZE],
-    )
+    const rows = await withConfiguredConn(async (conn) => {
+      const [batch] = await conn.execute(
+        `SELECT id, source_item_id, target_item_id, type_key, revision, updated_at
+         FROM material_relations
+         WHERE id > ?
+         ORDER BY id ASC
+         LIMIT ?`,
+        [cursor, GRAPH_PROJECTION_BATCH_SIZE],
+      )
+      return batch
+    })
     if (!rows.length) break
     await projectRelationBatch(rows)
     cursor = Number(rows.at(-1).id)
   }
 }
 
-async function projectEvent(conn, event) {
+async function projectEvent(event) {
   let payload
   try { payload = JSON.parse(event.payload_json || '{}') } catch { payload = {} }
-  if (event.event_type === 'rebuild') return rebuildProjection(conn)
+  if (event.event_type === 'rebuild') return rebuildProjection()
   if (event.event_type === 'relation_upsert') return projectRelation(payload)
   if (event.event_type === 'relation_delete') return deleteRelation(payload)
   throw new Error(`未知图投影事件：${event.event_type}`)
@@ -143,27 +148,44 @@ export async function enqueueGraphRebuildIfNeeded() {
 }
 
 export async function runGraphProjectionOnce() {
-  if (!neo4jGraphEnabled()) return false
-  return withConfiguredConn(async (conn) => {
-    const [lockRows] = await conn.query("SELECT GET_LOCK('rts-graph-projection', 0) AS acquired")
-    if (Number(lockRows[0]?.acquired ?? 0) !== 1) return false
-    try {
-      // 全局按 outbox ID 严格处理；较早事件退避时不越过它，避免旧事件覆盖新投影。
-      const [events] = await conn.execute(
-        `SELECT id, event_type, entity_key, payload_json, attempts,
-           IF(next_attempt_at IS NULL OR next_attempt_at <= CURRENT_TIMESTAMP, 1, 0) AS due
-         FROM graph_projection_outbox
-         WHERE processed_at IS NULL
-         ORDER BY id ASC
-         LIMIT ?`,
-        [GRAPH_PROJECTION_BATCH_SIZE],
-      )
-      if (!events.length || Number(events[0].due) !== 1) return false
-      await conn.query("UPDATE graph_projection_state SET status = 'syncing', last_error = NULL WHERE id = 1")
-      for (const event of events) {
-        if (Number(event.due) !== 1) break
-        try {
-          await projectEvent(conn, event)
+  if (!neo4jGraphEnabled() || graphProjectionRunning) return false
+  graphProjectionRunning = true
+  try {
+    const events = await withConfiguredConn(async (conn) => {
+      const [lockRows] = await conn.query("SELECT GET_LOCK('rts-graph-projection', 0) AS acquired")
+      if (Number(lockRows[0]?.acquired ?? 0) !== 1) return []
+      try {
+        const [rows] = await conn.execute(
+          `SELECT id, event_type, entity_key, payload_json, attempts,
+             IF(next_attempt_at IS NULL OR next_attempt_at <= CURRENT_TIMESTAMP, 1, 0) AS due
+           FROM graph_projection_outbox
+           WHERE processed_at IS NULL
+           ORDER BY id ASC
+           LIMIT ?`,
+          [GRAPH_PROJECTION_BATCH_SIZE],
+        )
+        const firstDeferred = rows.findIndex((row) => Number(row.due) !== 1)
+        const dueRows = rows.slice(0, firstDeferred < 0 ? rows.length : firstDeferred)
+        if (!dueRows.length) return []
+        const ids = dueRows.map((event) => Number(event.id))
+        // 先领取再释放 SQL 连接，Bolt 网络期间不占用写连接。
+        await conn.execute(
+          `UPDATE graph_projection_outbox
+           SET next_attempt_at = DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 5 MINUTE)
+           WHERE id IN (${ids.map(() => '?').join(',')}) AND processed_at IS NULL`,
+          ids,
+        )
+        await conn.query("UPDATE graph_projection_state SET status = 'syncing', last_error = NULL WHERE id = 1")
+        return dueRows
+      } finally {
+        await conn.query("SELECT RELEASE_LOCK('rts-graph-projection') AS released").catch(() => undefined)
+      }
+    })
+    if (!events.length) return false
+    for (const event of events) {
+      try {
+        await projectEvent(event)
+        await withConfiguredConn(async (conn) => {
           await conn.execute(
             'UPDATE graph_projection_outbox SET processed_at = CURRENT_TIMESTAMP, last_error = NULL WHERE id = ?',
             [Number(event.id)],
@@ -175,31 +197,27 @@ export async function runGraphProjectionOnce() {
              WHERE id = 1`,
             [Number(event.id), event.event_type],
           )
-        } catch (error) {
-          const attempts = Number(event.attempts ?? 0) + 1
-          const message = errorMessage(error)
+        })
+      } catch (error) {
+        const attempts = Number(event.attempts ?? 0) + 1
+        const message = errorMessage(error)
+        await withConfiguredConn(async (conn) => {
           await conn.execute(
-            `UPDATE graph_projection_outbox
-             SET attempts = ?, next_attempt_at = ?, last_error = ?
-             WHERE id = ?`,
+            `UPDATE graph_projection_outbox SET attempts = ?, next_attempt_at = ?, last_error = ? WHERE id = ?`,
             [attempts, nextRetryAt(attempts), message, Number(event.id)],
           )
-          await conn.execute(
-            "UPDATE graph_projection_state SET status = 'error', last_error = ? WHERE id = 1",
-            [message],
-          )
-          throw error
-        }
+          await conn.execute("UPDATE graph_projection_state SET status = 'error', last_error = ? WHERE id = 1", [message])
+        })
+        throw error
       }
-      await conn.query(
-        `DELETE FROM graph_projection_outbox
-         WHERE processed_at IS NOT NULL
-           AND processed_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY)
-         LIMIT 1000`,
-      )
-      return true
-    } finally {
-      await conn.query("SELECT RELEASE_LOCK('rts-graph-projection') AS released").catch(() => undefined)
     }
-  })
+    await withConfiguredConn((conn) => conn.query(
+      `DELETE FROM graph_projection_outbox
+       WHERE processed_at IS NOT NULL AND processed_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY)
+       LIMIT 1000`,
+    ))
+    return true
+  } finally {
+    graphProjectionRunning = false
+  }
 }

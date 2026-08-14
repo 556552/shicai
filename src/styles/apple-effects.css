@@ -509,12 +509,8 @@
 }
 
 .fullscreen-background.webgl-ready > img {
-  opacity: 0.42;
-  filter:
-    blur(calc(var(--fullscreen-background-blur, 46px) + 10px))
-    saturate(var(--fullscreen-vibrancy, 1.32))
-    contrast(var(--fullscreen-background-contrast, 1.06))
-    brightness(var(--fullscreen-background-brightness, 0.92));
+  opacity: 0;
+  filter: none;
 }
 
 .fullscreen-background-color {
@@ -544,7 +540,8 @@
 }
 
 .fullscreen-background.webgl-ready .fullscreen-background-flow {
-  opacity: 0.62;
+  opacity: 0;
+  filter: none;
 }
 
 .fullscreen-background-scrim {
@@ -2051,7 +2048,8 @@
 }
 
 .fullscreen-background.render-style-appleAmbient.webgl-ready > img {
-  opacity: 0.008;
+  opacity: 0;
+  filter: none;
 }
 
 .fullscreen-background.render-style-appleAmbient .fullscreen-background-color {
@@ -2107,7 +2105,8 @@
 }
 
 .fullscreen-background.render-style-appleAmbient.webgl-ready .fullscreen-background-flow {
-  opacity: 0.16;
+  opacity: 0;
+  filter: none;
 }
 
 .fullscreen-background.render-style-appleAmbient .fullscreen-background-scrim {

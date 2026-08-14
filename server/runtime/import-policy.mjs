@@ -19,7 +19,7 @@ export function resolveDocumentImportPolicy(env = process.env) {
     maxPreviewItems: optionalPositiveLimit(env, 'DOCUMENT_IMPORT_MAX_PREVIEW_ITEMS'),
     maxPreviewImageBytes: optionalPositiveLimit(env, 'DOCUMENT_IMPORT_MAX_PREVIEW_IMAGE_BYTES'),
     maxDirectSaveImageBytes: optionalPositiveLimit(env, 'DOCUMENT_IMPORT_MAX_DIRECT_SAVE_IMAGE_BYTES'),
-    rangeChunkBytes: positiveInteger(env, 'DOCUMENT_IMPORT_RANGE_CHUNK_BYTES', 16 * 1024 * 1024, 64 * 1024, 16 * 1024 * 1024),
+    rangeChunkBytes: positiveInteger(env, 'DOCUMENT_IMPORT_RANGE_CHUNK_BYTES', 1024 * 1024, 64 * 1024, 16 * 1024 * 1024),
   })
 }
 

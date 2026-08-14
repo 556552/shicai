@@ -11,6 +11,7 @@ import {
   saveSettingsToDb,
 } from '../db/settings.mjs'
 import { generateRandomSelection } from '../random-engine.mjs'
+import { generateRandomSelectionAsync } from './random-worker-client.mjs'
 import { errorMessage } from '../utils/errors.mjs'
 import { jsonText, parseJsonObject } from '../utils/json.mjs'
 import { nonEmptyName, optionalLabel, parseLines } from '../utils/names.mjs'
@@ -120,7 +121,7 @@ import {
   runMediaConsistencyCheck,
   writeBackupStatus,
 } from './ops.mjs'
-import { writeDataVersion, writeOperationJournal, writeRestoreOperationJournal } from './operation-journal.mjs'
+import { writeDataVersion, writeDataVersions, writeOperationJournal, writeRestoreOperationJournal } from './operation-journal.mjs'
 import {
   appData,
   appResources,
@@ -260,6 +261,7 @@ export function createServerCommandContext() {
   errorMessage,
   extractTags,
   generateRandomSelection,
+  generateRandomSelectionAsync,
   getWebPushPublicConfig,
   groupExists,
   historyLikePattern,
@@ -389,6 +391,7 @@ export function createServerCommandContext() {
   withConfiguredReadConn,
   writeBackupStatus,
   writeDataVersion,
+  writeDataVersions,
   writeDbConfig,
   writeFile,
   writeImportAudit,

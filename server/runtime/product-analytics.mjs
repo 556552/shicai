@@ -4,6 +4,8 @@ import path from 'node:path'
 import { appendJsonLog, readJsonLogLines } from './access.mjs'
 import {
   PRODUCT_ANALYTICS_MODE,
+  PRODUCT_ANALYTICS_REPORT_MAX_BYTES,
+  PRODUCT_ANALYTICS_REPORT_MAX_ROWS,
   PRODUCT_ANALYTICS_RETENTION_DAYS,
   logsDir,
   productAnalyticsLogPath,
@@ -12,7 +14,6 @@ import {
 import { writePrivateTextFileAtomic } from '../utils/private-files.mjs'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const MAX_EVENT_ROWS = 250_000
 const PRODUCT_EVENT_NAMES = new Set([
   'client_error',
   'generation_copied',
@@ -279,8 +280,8 @@ function parsedProductEvent(line) {
 async function readProductEvents(retentionDays, now = new Date()) {
   const cutoff = now.getTime() - retentionDays * DAY_MS
   const lines = await readJsonLogLines(productAnalyticsLogPath, {
-    maxBytes: 64 * 1024 * 1024,
-    maxLines: MAX_EVENT_ROWS,
+    maxBytes: PRODUCT_ANALYTICS_REPORT_MAX_BYTES,
+    maxLines: PRODUCT_ANALYTICS_REPORT_MAX_ROWS,
     retentionDays,
   })
   return lines
@@ -295,6 +296,11 @@ function percent(numerator, denominator) {
 function percentile(values, fraction) {
   if (!values.length) return null
   const sorted = [...values].sort((left, right) => left - right)
+  return percentileFromSorted(sorted, fraction)
+}
+
+function percentileFromSorted(sorted, fraction) {
+  if (!sorted.length) return null
   return sorted[Math.max(0, Math.ceil(sorted.length * fraction) - 1)]
 }
 
@@ -346,11 +352,12 @@ function importFunnelSummary(entries) {
     if (step === 'completed' || entry.context?.outcome === 'completed') current.completed = true
     flows.set(flowId, current)
   }
+  const flowValues = [...flows.values()]
   const stages = IMPORT_STEPS.map((step, index) => {
-    const reached = [...flows.values()].filter((flow) => flow.maxStep >= index).length
+    const reached = flowValues.filter((flow) => flow.maxStep >= index).length
     const nextReached = index === IMPORT_STEPS.length - 1
       ? reached
-      : [...flows.values()].filter((flow) => flow.maxStep > index).length
+      : flowValues.filter((flow) => flow.maxStep > index).length
     return {
       abandoned: index === IMPORT_STEPS.length - 1 ? 0 : Math.max(0, reached - nextReached),
       dropOffRate: index === IMPORT_STEPS.length - 1 ? 0 : percent(Math.max(0, reached - nextReached), reached),
@@ -359,7 +366,7 @@ function importFunnelSummary(entries) {
     }
   })
   return {
-    completed: [...flows.values()].filter((flow) => flow.completed).length,
+    completed: flowValues.filter((flow) => flow.completed).length,
     flows: flows.size,
     stages,
   }
@@ -489,11 +496,9 @@ function reliabilitySummary(entries) {
   const clientErrorCount = entries.filter((entry) => entry.event === 'client_error').length
   const durations = commands.map((entry) => Number(entry.durationMs)).filter(Number.isFinite)
   const errorCount = commands.filter((entry) => entry.outcome === 'error').length
-  const buckets = ['<100 ms', '100–299 ms', '300–999 ms', '1–2.9 s', '≥3 s']
-    .map((bucket) => ({
-      bucket,
-      count: durations.filter((duration) => durationBucket(duration) === bucket).length,
-    }))
+  const bucketCounts = new Map(['<100 ms', '100–299 ms', '300–999 ms', '1–2.9 s', '≥3 s'].map((bucket) => [bucket, 0]))
+  for (const duration of durations) bucketCounts.set(durationBucket(duration), bucketCounts.get(durationBucket(duration)) + 1)
+  const buckets = [...bucketCounts].map(([bucket, count]) => ({ bucket, count }))
   const grouped = new Map()
   for (const entry of commands) {
     const values = grouped.get(entry.command) ?? []
@@ -517,10 +522,17 @@ function reliabilitySummary(entries) {
     durationBuckets: buckets,
     errorCount,
     errorRate: percent(errorCount, commands.length),
-    p50Ms: percentile(durations, 0.5),
-    p75Ms: percentile(durations, 0.75),
-    p95Ms: percentile(durations, 0.95),
+    ...reliabilityPercentiles(durations),
     requestCount: commands.length,
+  }
+}
+
+function reliabilityPercentiles(durations) {
+  const sorted = [...durations].sort((left, right) => left - right)
+  return {
+    p50Ms: percentileFromSorted(sorted, 0.5),
+    p75Ms: percentileFromSorted(sorted, 0.75),
+    p95Ms: percentileFromSorted(sorted, 0.95),
   }
 }
 
