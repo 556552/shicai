@@ -29,7 +29,10 @@ function mysqlStatementWithTimeout(statement) {
 }
 
 function withMysqlCommandTimeouts(conn) {
-  if (!conn || conn[MYSQL_TIMEOUT_WRAPPED]) return conn
+  if (!conn) return conn
+  // 中文注释：运行时 SQL 兼容分支依赖统一的驱动标识，mysql2 原生连接不会自行提供该字段。
+  if (!conn.driver) Object.defineProperty(conn, 'driver', { value: 'mysql' })
+  if (conn[MYSQL_TIMEOUT_WRAPPED]) return conn
   const query = conn.query.bind(conn)
   const execute = conn.execute.bind(conn)
   conn.query = (statement, values) => query(mysqlStatementWithTimeout(statement), values)
