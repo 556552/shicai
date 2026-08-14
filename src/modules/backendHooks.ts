@@ -566,8 +566,8 @@ export function useMaterialBackend() {
       callBackend<MaterialDetail>('get_material_detail', { id }, options),
     loadMaterialPage: (query: MaterialQueryPayload, options?: BackendRequestOptions) =>
       callBackend<PagedResult<MaterialItem>>('load_material_page', query, options),
-    loadMaterialVersions: (targetId: number, limit = 30) =>
-      callBackend<MaterialVersionEntry[]>('load_material_versions', { targetType: 'material_item', targetId, limit }),
+    loadMaterialVersions: (targetId: number, limit = 30, options?: BackendRequestOptions) =>
+      callBackend<MaterialVersionEntry[]>('load_material_versions', { targetType: 'material_item', targetId, limit }, options),
     restoreMaterialVersion: (versionId: number, targetId: number, groupId: number | null) =>
       callBackend<MutationResult>('restore_material_version', { versionId, targetId, groupId }),
     loadItemsForGroups: (groupIds: number[], includeDisabled = false) =>

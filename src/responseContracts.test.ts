@@ -47,6 +47,22 @@ describe('core command response contracts', () => {
       .toThrowError(/load_app_resources.*versions/)
   })
 
+  it('validates material detail responses before the viewer consumes them', () => {
+    const body = {
+      item: { id: 7, groupId: 2, itemType: 'text', value: '正文' },
+      assets: [{ id: 9, itemId: 7, fileName: 'image.png', mimeType: 'image/png' }],
+      sourceArtifact: null,
+    }
+
+    expect(validateCommandResponse('get_material_detail', body)).toBe(body)
+    expect(() => validateCommandResponse('get_material_detail', { ...body, item: { id: 7 } }))
+      .toThrowError(/get_material_detail.*item/)
+    expect(() => validateCommandResponse('get_material_detail', { ...body, assets: [{ id: 9 }] }, 'detail-1'))
+      .toThrowError(/get_material_detail.*assets.*detail-1/)
+    expect(() => validateCommandResponse('get_material_detail', { ...body, sourceArtifact: {} }))
+      .toThrowError(/get_material_detail.*sourceArtifact/)
+  })
+
   it('rejects malformed core responses with command, field and request id', () => {
     expect(() => validateCommandResponse('load_app_data', null, 'req-1'))
       .toThrowError(/load_app_data.*整体结构.*req-1/)

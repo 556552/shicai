@@ -20,3 +20,13 @@ test('continuous reading mode and code preferences survive server normalization'
   assert.equal(config.markdown.showCodeHeader, false)
   assert.equal(config.markdown.maxHighlightChars, 1200)
 })
+
+test('outline mode defaults to auto and keeps legacy explicit choices', () => {
+  assert.equal(normalizeGroupDisplayConfig({ reader: {} }).reader.outlineMode, 'auto')
+  assert.equal(normalizeGroupDisplayConfig({ presetId: 'exam' }).reader.outlineMode, 'always')
+  assert.equal(normalizeGroupDisplayConfig({ presetId: 'exam' }).reader.lineHeight, 'relaxed')
+  assert.equal(normalizeGroupDisplayConfig({ presetId: 'longform' }).reader.outlineMode, 'always')
+  assert.equal(normalizeGroupDisplayConfig({ reader: { showOutline: true } }).reader.outlineMode, 'always')
+  assert.equal(normalizeGroupDisplayConfig({ reader: { showOutline: false } }).reader.outlineMode, 'off')
+  assert.equal(normalizeGroupDisplayConfig({ reader: { outlineMode: 'off', showOutline: true } }).reader.outlineMode, 'off')
+})

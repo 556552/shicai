@@ -1,6 +1,7 @@
 import {
   DISPLAY_ALGORITHM_VERSION,
   buildDisplayItem,
+  buildPendingDisplayItem,
   normalizeDisplayConfig,
   type DisplayInput,
   type DisplayItem,
@@ -16,6 +17,11 @@ export type DisplayWorkerResponse = {
 
 const DISPLAY_KINDS = new Set(['plain', 'structured', 'table', 'longText', 'media', 'mixed', 'code', 'missing'])
 const DISPLAY_MODES = new Set(['card', 'list', 'table', 'raw', 'reader'])
+export const DISPLAY_SYNC_TEXT_BUDGET = 64 * 1024
+const DISPLAY_READER_HIGHLIGHT_MAX_CHARS = 200000
+const DISPLAY_READER_HIGHLIGHT_MAX_MATCHES = 1000
+const runtimeInputIds = new WeakMap<object, number>()
+let nextRuntimeInputId = 0
 
 export function displayCacheKey(input: unknown) {
   const text = cacheText(safeRecordValue(input, 'text'))
@@ -36,6 +42,76 @@ export function displayCacheKey(input: unknown) {
 export function displayInputsCacheKey(inputs: unknown) {
   if (!Array.isArray(inputs)) return `${DISPLAY_ALGORITHM_VERSION}:0`
   return `${inputs.length}:${fingerprint(inputs.map(displayCacheKey))}`
+}
+
+// 超长正文不在主线程计算全文指纹；输入对象变化时使用新的运行期标识，避免复用过期 Worker 结果。
+export function displayRuntimeCacheKey(input: unknown) {
+  const text = cacheText(safeRecordValue(input, 'text'))
+  if (text.length <= DISPLAY_SYNC_TEXT_BUDGET || !isRecord(input)) return displayCacheKey(input)
+  let runtimeId = runtimeInputIds.get(input)
+  if (!runtimeId) {
+    nextRuntimeInputId += 1
+    runtimeId = nextRuntimeInputId
+    runtimeInputIds.set(input, runtimeId)
+  }
+  return fingerprint([
+    DISPLAY_ALGORITHM_VERSION,
+    `runtime:${runtimeId}`,
+    cacheText(safeRecordValue(input, 'id')),
+    cacheText(safeRecordValue(input, 'index')),
+    `${text.length}`,
+    JSON.stringify(safeNormalizedConfig(safeRecordValue(input, 'config'))),
+  ])
+}
+
+export function displayInputsRuntimeKey(inputs: unknown) {
+  if (!Array.isArray(inputs)) return `${DISPLAY_ALGORITHM_VERSION}:0`
+  return `${inputs.length}:${fingerprint(inputs.map(displayRuntimeCacheKey))}`
+}
+
+export function displayInputsExceedSyncBudget(inputs: unknown, itemBudget: number) {
+  if (!Array.isArray(inputs)) return false
+  const safeItemBudget = Math.max(0, Math.floor(finiteNumber(itemBudget) ?? 0))
+  if (inputs.length > safeItemBudget) return true
+  let textChars = 0
+  for (const input of inputs) {
+    textChars += cacheText(safeRecordValue(input, 'text')).length
+    if (textChars > DISPLAY_SYNC_TEXT_BUDGET) return true
+  }
+  return false
+}
+
+export function displayReaderHighlightWithinBudget(text: string, pattern: RegExp) {
+  if (text.length > DISPLAY_READER_HIGHLIGHT_MAX_CHARS) return false
+  let matchCount = 0
+  while (pattern.exec(text)) {
+    matchCount += 1
+    if (matchCount > DISPLAY_READER_HIGHLIGHT_MAX_MATCHES) return false
+  }
+  pattern.lastIndex = 0
+  return true
+}
+
+export function initialDisplayWorkerItems(
+  cache: Map<string, DisplayItem>,
+  inputs: DisplayInput[],
+  cachedItemLimit: number,
+) {
+  const safeLimit = Math.max(0, Math.floor(finiteNumber(cachedItemLimit) ?? 0))
+  // 首屏只复用已完成缓存；未命中时生成有界占位，禁止在 Worker 启动前同步 buildDisplayItem。
+  return inputs.map((input, index) =>
+    (index < safeLimit ? cache.get(displayRuntimeCacheKey(input)) : undefined) ?? buildPendingDisplayItem(input),
+  )
+}
+
+export function boundedSynchronousDisplayItem(cache: Map<string, DisplayItem>, input: DisplayInput) {
+  const key = displayRuntimeCacheKey(input)
+  const cached = cache.get(key)
+  if (cached) return cached
+  if ((typeof input.text === 'string' ? input.text.length : 0) > DISPLAY_SYNC_TEXT_BUDGET) {
+    return buildPendingDisplayItem(input, 'fallback')
+  }
+  return cachedDisplayItem(cache, input)
 }
 
 export function normalizeDisplayWorkerResponse(

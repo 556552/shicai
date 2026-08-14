@@ -1233,6 +1233,8 @@ export const MAX_COMPLEX_BATCH_BYTES = 48 * 1024 * 1024
 export const MEDIA_RESULT_PAGE_SIZE = 40
 export const COMPACT_RESULT_PAGE_SIZE = 80
 export const MATERIAL_DETAIL_CACHE_LIMIT = 80
+export const MATERIAL_DETAIL_CACHE_MAX_BYTES = 32 * 1024 * 1024
+export const MATERIAL_DETAIL_CACHE_MAX_ENTRY_BYTES = 8 * 1024 * 1024
 export const DEFAULT_TEMPLATE = '{序号}. {内容}'
 export const MEMORY_REVIEW_PAGE_SIZE = 80
 export const IMPORT_CLEANUP_SCOPES: Record<ImportCleanupScope, { label: string; statuses: ImportSessionStatus[] }> = {
@@ -1610,14 +1612,63 @@ export function materialDetailCacheKey(item: Pick<MaterialItem, 'id' | 'updatedA
   return [item.id, item.updatedAt, item.assetCount, item.contentHash ?? ''].join(':')
 }
 
-export function rememberMaterialDetail(cache: Map<string, MaterialDetail>, key: string, detail: MaterialDetail) {
+export type MaterialDetailCacheLimits = {
+  maxEntries?: number
+  maxBytes?: number
+  maxEntryBytes?: number
+}
+
+// 中文注释：详情同时包含正文、附件 data URL 和无损来源，按浏览器实际字符串内存粗略计费，避免只限制条数时被少量超大素材占满内存。
+export function materialDetailCacheByteSize(detail: MaterialDetail) {
+  return cachedValueByteSize(detail, new WeakSet<object>())
+}
+
+export function rememberMaterialDetail(
+  cache: Map<string, MaterialDetail>,
+  key: string,
+  detail: MaterialDetail,
+  limits: MaterialDetailCacheLimits = {},
+) {
+  const maxEntries = normalizedCacheLimit(limits.maxEntries, MATERIAL_DETAIL_CACHE_LIMIT)
+  const maxBytes = normalizedCacheLimit(limits.maxBytes, MATERIAL_DETAIL_CACHE_MAX_BYTES)
+  const maxEntryBytes = normalizedCacheLimit(limits.maxEntryBytes, MATERIAL_DETAIL_CACHE_MAX_ENTRY_BYTES)
   cache.delete(key)
+  const detailBytes = materialDetailCacheByteSize(detail)
+  if (!maxEntries || !maxBytes || detailBytes > Math.min(maxEntryBytes, maxBytes)) return
+
+  let totalBytes = detailBytes
+  for (const cached of cache.values()) totalBytes += materialDetailCacheByteSize(cached)
   cache.set(key, detail)
-  while (cache.size > MATERIAL_DETAIL_CACHE_LIMIT) {
+
+  while (cache.size > maxEntries || totalBytes > maxBytes) {
     const oldestKey = cache.keys().next().value
-    if (!oldestKey) break
+    if (oldestKey === undefined) break
+    const oldest = cache.get(oldestKey)
     cache.delete(oldestKey)
+    if (oldest) totalBytes -= materialDetailCacheByteSize(oldest)
   }
+}
+
+function normalizedCacheLimit(value: number | undefined, fallback: number) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : fallback
+}
+
+function cachedValueByteSize(value: unknown, seen: WeakSet<object>): number {
+  if (value === null || value === undefined) return 0
+  if (typeof value === 'string') return value.length * 2
+  if (typeof value === 'number' || typeof value === 'boolean') return 8
+  if (typeof value !== 'object' || seen.has(value)) return 0
+  seen.add(value)
+
+  if (Array.isArray(value)) {
+    let total = 24
+    for (const entry of value as unknown[]) total += cachedValueByteSize(entry, seen)
+    return total
+  }
+  return 32 + Object.entries(value).reduce(
+    (total, [field, fieldValue]) => total + field.length * 2 + cachedValueByteSize(fieldValue, seen),
+    0,
+  )
 }
 
 export function focusableElements(root: HTMLElement) {

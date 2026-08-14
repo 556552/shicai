@@ -1,7 +1,7 @@
 import { MoreHorizontal } from 'lucide-react'
-import { Component, lazy, type ReactNode, Suspense } from 'react'
+import { Component, lazy, type ReactNode, Suspense, useMemo, useState } from 'react'
 import {
-  DEFAULT_MARKDOWN_RENDER_CHARS,
+  markdownRenderDecision,
   normalizeDisplayConfig,
   type DisplayItem,
   type DisplayMarkdownConfig,
@@ -35,17 +35,41 @@ export function ResultDocumentItem({
   onCopyDisplay?: () => void
   measureRef?: (element: HTMLElement | null) => void
 }) {
-  const normalizedMarkdownConfig = normalizeDisplayConfig({ markdown: markdownConfig }).markdown
-  const documentMarkdownConfig = {
-    ...normalizedMarkdownConfig,
-    // 连续阅读以正文为主，不显示编辑器式行号；其余代码选项继续服从素材库配置。
-    showLineNumbers: false,
-  }
-  const usesMarkdown = normalizedMarkdownConfig.enabled && rawText.length <= (normalizedMarkdownConfig.maxRenderChars ?? DEFAULT_MARKDOWN_RENDER_CHARS)
+  const [forcedMarkdownText, setForcedMarkdownText] = useState('')
+  const normalizedMarkdownConfig = useMemo(
+    () => normalizeDisplayConfig({ markdown: markdownConfig }).markdown,
+    [markdownConfig],
+  )
+  const documentMarkdownConfig = useMemo(
+    () => ({
+      ...normalizedMarkdownConfig,
+      // 连续阅读以正文为主，不显示编辑器式行号；其余代码选项继续服从素材库配置。
+      showLineNumbers: false,
+    }),
+    [normalizedMarkdownConfig],
+  )
+  const markdownDecision = useMemo(
+    () => markdownRenderDecision(rawText, display.kind, normalizedMarkdownConfig, {
+      allowComplex: forcedMarkdownText === rawText,
+    }),
+    [display.kind, forcedMarkdownText, normalizedMarkdownConfig, rawText],
+  )
+  const rendererResetKey = `${forcedMarkdownText === rawText ? 'forced' : 'auto'}:${JSON.stringify(documentMarkdownConfig)}`
+  const markdownFallbackReason = markdownDecision.reason === 'max_chars' || markdownDecision.reason === 'complexity'
+    ? markdownDecision.reason
+    : null
   const document = (
     <article className={`result-document-item kind-${display.kind}`} ref={measureRef} aria-label={`第 ${display.index + 1} 条生成内容`}>
+      {markdownFallbackReason ? (
+        <div className="display-markdown-fallback" role="status">
+          <span>{markdownFallbackReason === 'max_chars' ? '正文超过安全排版上限，已显示完整原文。' : '正文结构较复杂，已显示完整原文。'}</span>
+          {markdownDecision.canForce ? (
+            <NativeButton className="native-action-button compact" type="button" onClick={() => setForcedMarkdownText(rawText)}>尝试排版</NativeButton>
+          ) : null}
+        </div>
+      ) : null}
       {rawText ? (
-        usesMarkdown ? (
+        markdownDecision.render ? (
           <Suspense fallback={<pre className="result-document-raw">{rawText}</pre>}>
             <LazyMarkdownDisplay source={rawText} config={documentMarkdownConfig} />
           </Suspense>
@@ -75,14 +99,20 @@ export function ResultDocumentItem({
       ) : null}
     </article>
   )
-  return safeRenderer ? <ResultDocumentBoundary rawText={rawText}>{document}</ResultDocumentBoundary> : document
+  return safeRenderer ? <ResultDocumentBoundary rawText={rawText} resetKey={rendererResetKey}>{document}</ResultDocumentBoundary> : document
 }
 
-class ResultDocumentBoundary extends Component<{ rawText: string; children: ReactNode }, { failed: boolean }> {
+class ResultDocumentBoundary extends Component<{ rawText: string; resetKey: string; children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
 
   static getDerivedStateFromError() {
     return { failed: true }
+  }
+
+  componentDidUpdate(previous: Readonly<{ rawText: string; resetKey: string; children: ReactNode }>) {
+    if (this.state.failed && (previous.rawText !== this.props.rawText || previous.resetKey !== this.props.resetKey)) {
+      this.setState({ failed: false })
+    }
   }
 
   render() {

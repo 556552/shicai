@@ -46,6 +46,18 @@
 
 .display-markdown audio { width: min(100%, 560px); }
 
+.display-markdown-media-error {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--semantic-status-danger-border);
+  border-radius: var(--apple-radius-control);
+  background: var(--semantic-status-danger-bg);
+  color: var(--apple-text-secondary);
+}
+
 .display-markdown details {
   padding: 8px 10px;
   border: 1px solid var(--apple-separator);

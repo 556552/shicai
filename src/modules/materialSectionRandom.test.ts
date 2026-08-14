@@ -34,6 +34,40 @@ describe('material section random', () => {
     ])
   })
 
+  it('does not treat Markdown ordered-list items as outline headings', () => {
+    const headings = extractMaterialOutlineHeadings([
+      '一、操作步骤',
+      '1. 打开设置',
+      '2) 保存配置',
+      '1.2 高级设置',
+      '3、补充说明',
+    ].join('\n'))
+
+    expect(headings).toEqual([
+      { text: '一、操作步骤', level: 1, lineNumber: 1 },
+      { text: '1.2 高级设置', level: 2, lineNumber: 4 },
+      { text: '3、补充说明', level: 1, lineNumber: 5 },
+    ])
+  })
+
+  it('keeps headings hidden until a valid longer closing fence', () => {
+    const headings = extractMaterialOutlineHeadings([
+      '~~~text',
+      '一、代码中的标题',
+      '~~~not-a-close',
+      '二、仍在代码中',
+      '~~~~',
+      '三、正文标题',
+    ].join('\n'))
+
+    expect(headings).toEqual([{ text: '三、正文标题', level: 1, lineNumber: 6 }])
+  })
+
+  it('stops outline extraction at the configured safety limit', () => {
+    const source = Array.from({ length: 100 }, (_, index) => `## 标题 ${index + 1}`).join('\n')
+    expect(extractMaterialOutlineHeadings(source, 12)).toHaveLength(12)
+  })
+
   it('keeps nested Chinese headings inside their major section', () => {
     const analysis = analyzeMaterialSections(
       '一、总体要求\n正文一\n（一）执行原则\n原则正文\n二、保障措施\n正文二',

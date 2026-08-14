@@ -1,8 +1,10 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MarkdownDisplay } from './MarkdownDisplay'
 import { segmentMarkdownSource } from './markdownSegmentation'
+import { safeMarkdownUrl } from './markdownSecurity'
+import { enqueueCancelableTask } from './mermaidRenderQueue'
 import { buildDisplayItem, normalizeDisplayConfig } from './displayEngine'
 
 const nodeFsSpecifier = 'node:fs'
@@ -179,6 +181,58 @@ describe('MarkdownDisplay', () => {
     }
   })
 
+  it('keeps oversized Mermaid source without sending it to the diagram renderer', () => {
+    const source = `flowchart TD\n${Array.from({ length: 1501 }, (_, index) => `N${index} --> N${index + 1}`).join('\n')}`
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: `\`\`\`mermaid\n${source}\n\`\`\``,
+      config: { renderMermaid: true, highlightCode: false },
+    }))
+
+    expect(html).toContain('超过安全渲染上限')
+    expect(html).toContain('已保留 Mermaid 源码')
+    expect(html).not.toContain('display-mermaid-loading')
+  })
+
+  it('rejects single-line Mermaid statement and relation floods', () => {
+    const sources = [
+      `flowchart LR;${Array.from({ length: 1601 }, (_, index) => `N${index}-->N${index + 1}`).join(';')}`,
+      `flowchart LR;${Array.from({ length: 1602 }, (_, index) => `N${index}`).join('-->')}`,
+      `flowchart LR;${Array.from({ length: 1602 }, (_, index) => `N${index}`).join(' & ')} --> Z`,
+      `erDiagram\nA { ${Array.from({ length: 3100 }, (_, index) => `string f${index}`).join(' ')} }`,
+    ]
+
+    sources.forEach((source) => {
+      expect(source.length).toBeLessThan(100_000)
+      const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+        source: `\`\`\`mermaid\n${source}\n\`\`\``,
+        config: { renderMermaid: true, highlightCode: false },
+      }))
+      expect(html).toContain('超过安全渲染上限')
+      expect(html).not.toContain('display-mermaid-loading')
+    })
+  })
+
+  it('skips a cancelled Mermaid task before it starts in the render queue', async () => {
+    let releaseFirst: () => void = () => undefined
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = () => resolve() })
+    const firstTask = vi.fn(async () => {
+      await firstGate
+      return 'first'
+    })
+    const first = enqueueCancelableTask(Promise.resolve(), firstTask, () => false)
+    let cancelled = false
+    const secondTask = vi.fn(() => Promise.resolve('second'))
+    const second = enqueueCancelableTask(first.tail, secondTask, () => cancelled)
+
+    await vi.waitFor(() => expect(firstTask).toHaveBeenCalledOnce())
+    cancelled = true
+    releaseFirst()
+
+    await expect(first.result).resolves.toBe('first')
+    await expect(second.result).resolves.toBeNull()
+    expect(secondTask).not.toHaveBeenCalled()
+  })
+
   it('keeps Mermaid accessibility and large-canvas style contracts', () => {
     expect(markdownStyles).toContain('@media (prefers-reduced-transparency: reduce)')
     expect(markdownStyles).toContain('@media (prefers-contrast: more)')
@@ -246,6 +300,28 @@ describe('MarkdownDisplay', () => {
     expect(html).toContain('loading="lazy"')
     expect(html).toContain('referrerPolicy="no-referrer"')
     expect(html).toContain('https://example.com/chart.png')
+  })
+
+  it('keeps same-page fragments local while opening external links separately', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '[跳转章节](#chapter) · [外部资料](https://example.com)\n\n## 章节',
+    }))
+
+    expect(html).toContain('<a href="#chapter">跳转章节</a>')
+    expect(html).toContain('href="https://example.com" target="_blank" rel="noreferrer"')
+    expect(safeMarkdownUrl('#user-content-fn-1', 'href', undefined, 'tauri://localhost/')).toBe('#user-content-fn-1')
+    expect(safeMarkdownUrl('guide.html', 'href', undefined, 'tauri://localhost/')).toBe('')
+    expect(safeMarkdownUrl('javascript:alert(1)', 'href', undefined, 'tauri://localhost/')).toBe('')
+    expect(safeMarkdownUrl('https://example.com/guide', 'href', undefined, 'tauri://localhost/')).toBe('https://example.com/guide')
+  })
+
+  it('uses bounded loading defaults for Markdown audio and video', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '<audio src="https://example.com/audio.mp3"></audio><video src="https://example.com/video.mp4"></video>',
+    }))
+
+    expect(html).toContain('<audio src="https://example.com/audio.mp3" controls="" preload="metadata"></audio>')
+    expect(html).toContain('<video src="https://example.com/video.mp4" controls="" preload="metadata" playsInline=""></video>')
   })
 
   it('preserves task lists and citation-style footnotes', () => {

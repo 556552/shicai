@@ -43,7 +43,7 @@ const DEFAULT_GROUP_DISPLAY_CONFIG = {
     fontScale: 'standard',
     lineHeight: 'standard',
     highlightKeywords: [],
-    showOutline: false,
+    outlineMode: 'auto',
   },
   markdown: {
     enabled: true,
@@ -65,9 +65,13 @@ const DEFAULT_GROUP_DISPLAY_CONFIG = {
 }
 function normalizeGroupDisplayConfig(config = null) {
   const source = config && typeof config === 'object' && !Array.isArray(config) ? config : {}
+  const presetId = DISPLAY_PRESET_IDS.has(`${source.presetId ?? ''}`) ? `${source.presetId}` : 'default'
+  const presetReader = presetId === 'exam' || presetId === 'longform'
+    ? { lineHeight: 'relaxed', outlineMode: 'always' }
+    : undefined
   return {
     version: DISPLAY_CONFIG_VERSION,
-    presetId: DISPLAY_PRESET_IDS.has(`${source.presetId ?? ''}`) ? `${source.presetId}` : 'default',
+    presetId,
     defaultMode: normalizeResultDisplayMode(source.defaultMode ?? DEFAULT_GROUP_DISPLAY_CONFIG.defaultMode),
     preferReaderForLongText: source.preferReaderForLongText !== false,
     forceRawWhenLowConfidence: Boolean(source.forceRawWhenLowConfidence ?? DEFAULT_GROUP_DISPLAY_CONFIG.forceRawWhenLowConfidence),
@@ -77,7 +81,7 @@ function normalizeGroupDisplayConfig(config = null) {
     fieldMappings: normalizeFieldMappings(source.fieldMappings),
     fieldSource: normalizeFieldSource(source.fieldSource),
     templates: normalizeDisplayTemplates(source.templates),
-    reader: normalizeReaderConfig(source.reader),
+    reader: normalizeReaderConfig(source.reader ?? presetReader),
     markdown: normalizeMarkdownConfig(source.markdown, Number(source.version ?? 0) < DISPLAY_CONFIG_VERSION),
     featureFlags: normalizeDisplayFeatureFlags(source.featureFlags),
     algorithmVariant: source.algorithmVariant === 'next' ? 'next' : 'stable',
@@ -148,11 +152,19 @@ function normalizeTemplateValue(value) {
 
 function normalizeReaderConfig(value) {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  const outlineMode = ['auto', 'always', 'off'].includes(source.outlineMode)
+    ? source.outlineMode
+    : source.showOutline === true
+      ? 'always'
+      : source.showOutline === false
+        ? 'off'
+        : 'auto'
   return {
     fontScale: ['small', 'standard', 'large'].includes(source.fontScale) ? source.fontScale : 'standard',
     lineHeight: ['compact', 'standard', 'relaxed'].includes(source.lineHeight) ? source.lineHeight : 'standard',
     highlightKeywords: normalizeStringList(source.highlightKeywords, 24),
-    showOutline: Boolean(source.showOutline),
+    outlineMode,
+    ...(outlineMode === 'auto' ? {} : { showOutline: outlineMode === 'always' }),
   }
 }
 

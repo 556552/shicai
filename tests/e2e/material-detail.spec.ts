@@ -78,6 +78,7 @@ const SECTIONED_DETAIL = [
   '（一）执行原则',
   '这一层属于总体要求下的子标题，不应在大标题模式中单独拆出。'.repeat(4),
   '二、保障措施',
+  '这里提前引用“三、验收要求”，但它只是正文，不是标题。',
   '这是用于验证随机候选展示的保障措施说明。'.repeat(7),
   '三、验收要求',
   '这是用于验证多条不重复随机生成的验收要求说明。'.repeat(7),
@@ -106,7 +107,7 @@ async function openFixtureLibrary(page: Page) {
   await expect(page.locator('.material-library-dialog')).toBeVisible()
 }
 
-function appData(itemCount = 4, showOutline = false) {
+function appData(itemCount = 4, showOutline = false, outlineMode?: 'auto' | 'always' | 'off') {
   const seedItems = [
     {
       id: 1,
@@ -166,6 +167,20 @@ function appData(itemCount = 4, showOutline = false) {
       createdAt: FIXTURE_DATE,
       updatedAt: FIXTURE_DATE,
     },
+    {
+      id: 5,
+      groupId: 1,
+      itemType: 'text',
+      title: '空正文素材',
+      value: '',
+      tags: [],
+      enabled: true,
+      weight: 1,
+      contentHash: 'empty-detail',
+      assetCount: 0,
+      createdAt: FIXTURE_DATE,
+      updatedAt: FIXTURE_DATE,
+    },
   ]
   const items = [
     ...seedItems.slice(0, itemCount),
@@ -209,7 +224,12 @@ function appData(itemCount = 4, showOutline = false) {
         fieldLabels: [],
         fieldMappings: [],
         templates: {},
-        reader: { fontScale: 'standard', lineHeight: 'standard', highlightKeywords: ['详情'], showOutline },
+        reader: {
+          fontScale: 'standard',
+          lineHeight: 'standard',
+          highlightKeywords: ['详情'],
+          ...(outlineMode ? { outlineMode } : { showOutline }),
+        },
         featureFlags: { diagnostics: false, visualScoring: false, worker: false, safeRenderer: true },
       },
       createdAt: FIXTURE_DATE,
@@ -249,9 +269,12 @@ function appData(itemCount = 4, showOutline = false) {
   }
 }
 
-async function mockApp(page: Page, options: { failFirstDetail?: boolean; itemCount?: number; showOutline?: boolean } = {}) {
-  const data = appData(options.itemCount, options.showOutline)
+async function mockApp(page: Page, options: { delayFirstDetail?: boolean; delayFirstVersions?: boolean; failFirstDetail?: boolean; invalidSourceArtifact?: boolean; itemCount?: number; outlineMode?: 'auto' | 'always' | 'off'; showOutline?: boolean } = {}) {
+  const data = appData(options.itemCount, options.showOutline, options.outlineMode)
   let detailRequests = 0
+  let versionRequests = 0
+  let delayedFirstDetail = false
+  let delayedFirstVersions = false
   const historyRequests: Array<Record<string, unknown>> = []
   const serverRandomRequests: Array<Record<string, unknown>> = []
   const backgroundPage = {
@@ -361,7 +384,8 @@ async function mockApp(page: Page, options: { failFirstDetail?: boolean; itemCou
   )
   await page.route('**/api/get_material_detail', (route) => {
     detailRequests += 1
-    if (options.failFirstDetail && detailRequests === 1) {
+    // get_material_detail 是幂等读请求；首次操作的三次自动尝试均失败后才展示手动重试入口。
+    if (options.failFirstDetail && detailRequests <= 3) {
       route.fulfill({
         status: 500,
         contentType: 'application/json',
@@ -370,14 +394,15 @@ async function mockApp(page: Page, options: { failFirstDetail?: boolean; itemCou
       return
     }
 
-    const payload = route.request().postDataJSON() as { id?: number }
-    const item = data.items.find((entry) => entry.id === payload.id) ?? data.items[1]
-    route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({
-        item,
-        assets: item.assetCount
-          ? [{
+    const fulfillDetail = () => {
+      const payload = route.request().postDataJSON() as { id?: number }
+      const item = data.items.find((entry) => entry.id === payload.id) ?? data.items[1]
+      return route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          item,
+          assets: item.assetCount
+            ? [{
             id: 1,
             itemId: item.id,
             fileName: 'detail.png',
@@ -394,9 +419,56 @@ async function mockApp(page: Page, options: { failFirstDetail?: boolean; itemCou
             sortOrder: 1,
             dataUrl: TINY_PNG,
           }]
-          : [],
-      }),
+            : [],
+          sourceArtifact: options.invalidSourceArtifact ? {
+            schemaVersion: 1,
+            sourceKind: 'manual-edit',
+            captureMode: 'manual-edit',
+            capturedAt: FIXTURE_DATE,
+            primaryMimeType: 'text/plain',
+            parts: [],
+            files: [],
+            revision: 1,
+            manifestSha256: 'invalid-fixture',
+            byteLength: 0,
+            createdAt: FIXTURE_DATE,
+            integrityVerified: false,
+          } : undefined,
+        }),
+      })
+    }
+    const payload = route.request().postDataJSON() as { id?: number }
+    if (options.delayFirstDetail && payload.id === 1 && !delayedFirstDetail) {
+      delayedFirstDetail = true
+      setTimeout(() => { void fulfillDetail().catch(() => undefined) }, 500)
+      return
+    }
+    void fulfillDetail()
+  })
+  await page.route('**/api/load_material_versions', (route) => {
+    versionRequests += 1
+    const payload = route.request().postDataJSON() as { targetId?: number }
+    const targetId = Number(payload.targetId) || 0
+    const fulfillVersions = () => route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify([{
+        id: targetId * 100,
+        targetType: 'material_item',
+        targetId,
+        action: 'update',
+        operationKey: null,
+        actorLabel: `素材 ${targetId} 的版本`,
+        before: null,
+        after: null,
+        createdAt: FIXTURE_DATE,
+      }]),
     })
+    if (options.delayFirstVersions && targetId === 1 && !delayedFirstVersions) {
+      delayedFirstVersions = true
+      setTimeout(() => { void fulfillVersions().catch(() => undefined) }, 800)
+      return
+    }
+    void fulfillVersions()
   })
 
   return {
@@ -404,6 +476,7 @@ async function mockApp(page: Page, options: { failFirstDetail?: boolean; itemCou
     historyRequestCount: () => historyRequests.length,
     lastHistoryRequest: () => historyRequests.at(-1),
     serverRandomRequestCount: () => serverRandomRequests.length,
+    versionRequestCount: () => versionRequests,
   }
 }
 
@@ -528,10 +601,11 @@ test('material detail closes from keyboard and overlay, then jumps to edit', asy
 })
 
 test('material detail shows the complete outline and jumps within the existing scroll body', async ({ page }) => {
-  await mockApp(page, { showOutline: true })
+  await mockApp(page, { outlineMode: 'always' })
   await page.goto('/')
   await openFixtureLibrary(page)
   await page.setViewportSize({ width: 1280, height: 720 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.locator('.material-display-button').first().click()
 
   const dialog = page.locator('.material-detail-dialog')
@@ -540,9 +614,26 @@ test('material detail shows the complete outline and jumps within the existing s
   await expect(outline).toBeVisible()
   await expect(outline.locator('li')).toHaveCount(4)
   await expect(outline.getByRole('button', { name: '（一）执行原则' })).toBeVisible()
+  await expect(outline.getByRole('heading', { name: '（一）执行原则', level: 2 })).toBeVisible()
   await outline.getByRole('button', { name: '三、验收要求' }).click()
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
   await expect(outline.getByRole('button', { name: '三、验收要求' })).toHaveAttribute('aria-current', 'location')
+  await expect.poll(() => body.evaluate((element) => {
+    const active = document.activeElement
+    return Boolean(active && element.contains(active))
+  })).toBe(true)
+  await body.evaluate((element) => { element.scrollTop = 0 })
+  await expect(outline.getByRole('button', { name: '一、总体要求' })).toHaveAttribute('aria-current', 'location')
+  await body.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  await expect(outline.getByRole('button', { name: '三、验收要求' })).toHaveAttribute('aria-current', 'location')
+  await body.evaluate((element) => { element.scrollTop = 0 })
+  const textViewToggle = dialog.getByRole('radiogroup', { name: '正文展示方式' })
+  await expect(textViewToggle.getByRole('radio', { name: '自动' })).toHaveAttribute('aria-checked', 'true')
+  await textViewToggle.getByRole('radio', { name: '原文' }).click()
+  await expect(dialog.locator('pre.display-raw-text')).toBeVisible()
+  await textViewToggle.getByRole('radio', { name: 'Markdown' }).click()
+  await expect(dialog.locator('.display-markdown')).toBeVisible()
+  await textViewToggle.getByRole('radio', { name: '自动' }).click()
   await expect.poll(() => dialog.evaluate((element) => element.clientWidth)).toBeGreaterThan(1000)
 
   await page.setViewportSize({ width: 390, height: 844 })
@@ -555,6 +646,21 @@ test('material detail shows the complete outline and jumps within the existing s
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
   const overflow = await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)
   expect(overflow).toBeLessThanOrEqual(2)
+})
+
+test('material detail automatically shows a useful outline and honors the off mode', async ({ page }) => {
+  await mockApp(page, { outlineMode: 'auto' })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').first().click()
+  await expect(page.getByRole('navigation', { name: '正文目录' })).toBeVisible()
+
+  await page.unrouteAll({ behavior: 'wait' })
+  await mockApp(page, { outlineMode: 'off' })
+  await page.reload()
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').first().click()
+  await expect(page.getByRole('navigation', { name: '正文目录' })).toHaveCount(0)
 })
 
 test('material detail splits major headings and generates selected sections inline', async ({ page }) => {
@@ -656,17 +762,17 @@ test('material detail retries failed asset loading and reopens from cache', asyn
   await expect(mixedMaterial).toBeVisible()
   await mixedMaterial.click()
   await expect(page.locator('.material-detail-error')).toContainText('附件读取失败')
-  expect(api.detailRequestCount()).toBe(1)
+  expect(api.detailRequestCount()).toBe(3)
 
   await page.locator('.material-detail-error').getByRole('button', { name: '重试' }).click()
   await expect(page.locator('.material-detail-dialog .media-result-images')).toBeVisible()
-  expect(api.detailRequestCount()).toBe(2)
+  expect(api.detailRequestCount()).toBe(4)
 
   await page.locator('.material-detail-dialog').getByTitle('关闭').click()
   await expect(page.locator('.material-detail-dialog')).toBeHidden()
   await mixedMaterial.click()
   await expect(page.locator('.material-detail-dialog .media-result-images')).toBeVisible()
-  expect(api.detailRequestCount()).toBe(2)
+  expect(api.detailRequestCount()).toBe(4)
 
   await page.setViewportSize({ width: 390, height: 844 })
   const mobileOverflow = await page.locator('.material-detail-dialog').evaluate((dialog) => ({
@@ -676,6 +782,72 @@ test('material detail retries failed asset loading and reopens from cache', asyn
   }))
   expect(mobileOverflow.dialog).toBeLessThanOrEqual(2)
   expect(mobileOverflow.body).toBeLessThanOrEqual(2)
+})
+
+test('material detail ignores a delayed response after closing and switching materials', async ({ page }) => {
+  await mockApp(page, { delayFirstDetail: true })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+
+  await page.locator('.material-display-button').first().click()
+  let dialog = page.locator('.material-detail-dialog')
+  await expect(dialog.getByRole('status').filter({ hasText: '正在读取素材详情' })).toBeVisible()
+  await dialog.getByTitle('关闭').click()
+  await page.locator('.material-display-button').nth(1).click()
+
+  dialog = page.locator('.material-detail-dialog')
+  await expect(dialog.locator('.material-detail-header strong').first()).toHaveText('图文素材')
+  await expect(dialog.locator('.media-result-images')).toBeVisible()
+  await page.waitForTimeout(650)
+  await expect(dialog.locator('.material-detail-header strong').first()).toHaveText('图文素材')
+  await expect(dialog.locator('.media-result-images')).toBeVisible()
+})
+
+test('material detail ignores a delayed version list after switching materials', async ({ page }) => {
+  const api = await mockApp(page, { delayFirstVersions: true })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+
+  await page.locator('.material-display-button').first().click()
+  let dialog = page.locator('.material-detail-dialog')
+  await dialog.getByRole('radio', { name: '版本' }).click()
+  await expect.poll(api.versionRequestCount).toBe(1)
+  await dialog.getByTitle('关闭').click()
+  await page.locator('.material-display-button').nth(1).click()
+
+  dialog = page.locator('.material-detail-dialog')
+  await expect(dialog.locator('.media-result-images')).toBeVisible()
+  await dialog.getByRole('radio', { name: '版本' }).click()
+  await expect(dialog).toContainText('素材 2 的版本')
+  await page.waitForTimeout(950)
+  await expect(dialog).toContainText('素材 2 的版本')
+  await expect(dialog).not.toContainText('素材 1 的版本')
+})
+
+test('material detail explains empty text and protects invalid source snapshots', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text: string) => { sessionStorage.setItem('e2e-copied-text', text) } },
+    })
+  })
+  await mockApp(page, { invalidSourceArtifact: true, itemCount: 5 })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+
+  await page.locator('.material-display-button').filter({ hasText: '空正文素材' }).click()
+  const dialog = page.locator('.material-detail-dialog')
+  await expect(dialog.getByRole('status').filter({ hasText: '暂无正文' })).toBeVisible()
+  await dialog.getByText('来源快照校验异常').click()
+  await expect(dialog.getByText('完整性校验未通过，复制时将使用当前素材正文，原始 HTML 已停用。')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '复制当前正文' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '复制原始 HTML' })).toHaveCount(0)
+
+  await dialog.getByTitle('关闭').click()
+  await page.locator('.material-display-button').first().click()
+  await dialog.getByText('来源快照校验异常').click()
+  await dialog.getByRole('button', { name: '复制当前正文' }).click()
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('e2e-copied-text'))).toBe(SECTIONED_DETAIL)
 })
 
 test('material detail renders indented Mermaid without header overlap on desktop and mobile', async ({ page }) => {

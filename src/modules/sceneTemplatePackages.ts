@@ -182,7 +182,7 @@ export const BUILT_IN_SCENE_TEMPLATE_PACKAGES: BuiltInSceneTemplatePackage[] = [
       { title: '欢迎使用每日阅读', text: '把待读文章粘贴或导入到这里。系统会每天选择一篇，并优先使用适合长文的阅读展示。', tags: ['每日阅读', '使用说明'] },
       { title: '阅读后的三个问题', text: '1. 作者最重要的观点是什么？\n2. 哪个例子最有说服力？\n3. 我能把哪个观点用于今天？', tags: ['每日阅读', '复盘'] },
     ], {
-      display: { presetId: 'longform', defaultMode: 'document', preferReaderForLongText: true, reader: { lineHeight: 'relaxed', showOutline: true } },
+      display: { presetId: 'longform', defaultMode: 'document', preferReaderForLongText: true, reader: { lineHeight: 'relaxed', outlineMode: 'always' } },
       importConfig: {
         splitOptions: { mode: 'heading', separator: '---', minChars: 100, maxChars: 50000, smartMode: 'conservative', sourceType: 'markdown' },
         titleTemplate: '{文件名}-{序号}',

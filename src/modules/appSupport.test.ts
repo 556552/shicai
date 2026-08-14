@@ -23,6 +23,8 @@ import {
   materialListFormattedPreview,
   materialListPreview,
   materialListTooltip,
+  materialDetailCacheByteSize,
+  type MaterialDetail,
   materialPayloadFromItem,
   materialRandomCandidates,
   materialsTextForGroup,
@@ -34,6 +36,7 @@ import {
   normalizeEditableFieldMappings,
   normalizedWeight,
   normalizeTagInput,
+  rememberMaterialDetail,
   normalizeSmartSeparatorSettings,
   parseFieldMappings,
   parseMaterialLines,
@@ -221,6 +224,12 @@ describe('app support random helpers', () => {
     expect(memorySourceName(null as never)).toBe('未知来源')
   })
 
+  it('keeps the canonical outline mode when preparing display config edits', () => {
+    expect(editableDisplayConfig({ reader: { outlineMode: 'auto' } }).reader).toMatchObject({ outlineMode: 'auto' })
+    expect(editableDisplayConfig({ reader: { outlineMode: 'off' } }).reader).toMatchObject({ outlineMode: 'off', showOutline: false })
+    expect(editableDisplayConfig({ reader: { showOutline: true } }).reader).toMatchObject({ outlineMode: 'always', showOutline: true })
+  })
+
   it('echoes only text material values for the active library', () => {
     const items = [
       { id: 5, groupId: 1, itemType: 'text', value: '第二条文字' },
@@ -250,6 +259,32 @@ describe('app support random helpers', () => {
       text: source,
       assetIds: [8],
     })
+  })
+
+  it('bounds material detail cache by entry count and estimated bytes', () => {
+    const detail = (id: number, value: string) => ({
+      item: { id, groupId: 1, itemType: 'text', value },
+      assets: [],
+    }) as unknown as MaterialDetail
+    const cache = new Map<string, MaterialDetail>()
+
+    rememberMaterialDetail(cache, 'one', detail(1, 'first'), { maxEntries: 2, maxBytes: 1_000, maxEntryBytes: 500 })
+    rememberMaterialDetail(cache, 'two', detail(2, 'second'), { maxEntries: 2, maxBytes: 1_000, maxEntryBytes: 500 })
+    rememberMaterialDetail(cache, 'three', detail(3, 'third'), { maxEntries: 2, maxBytes: 1_000, maxEntryBytes: 500 })
+    expect([...cache.keys()]).toEqual(['two', 'three'])
+
+    const byteBoundedCache = new Map<string, MaterialDetail>()
+    const equalSize = detail(1, 'same')
+    const twoEntryBudget = materialDetailCacheByteSize(equalSize) * 2
+    rememberMaterialDetail(byteBoundedCache, 'one', equalSize, { maxEntries: 10, maxBytes: twoEntryBudget, maxEntryBytes: 500 })
+    rememberMaterialDetail(byteBoundedCache, 'two', detail(2, 'same'), { maxEntries: 10, maxBytes: twoEntryBudget, maxEntryBytes: 500 })
+    rememberMaterialDetail(byteBoundedCache, 'three', detail(3, 'same'), { maxEntries: 10, maxBytes: twoEntryBudget, maxEntryBytes: 500 })
+    expect([...byteBoundedCache.keys()]).toEqual(['two', 'three'])
+
+    const oversized = detail(4, 'x'.repeat(300))
+    expect(materialDetailCacheByteSize(oversized)).toBeGreaterThan(500)
+    rememberMaterialDetail(cache, 'oversized', oversized, { maxEntries: 2, maxBytes: 1_000, maxEntryBytes: 500 })
+    expect(cache.has('oversized')).toBe(false)
   })
 
   it('keeps full import report items when list refresh returns only a preview window', () => {

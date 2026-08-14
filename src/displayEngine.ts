@@ -5,7 +5,12 @@ import { hasMathSignal, hasMermaidSignal, isStandaloneMermaidSource, readableMar
 export const DISPLAY_ALGORITHM_VERSION = 'display-v2.5'
 export const DISPLAY_CONFIG_VERSION = 6
 export const DEFAULT_MARKDOWN_RENDER_CHARS = 8 * 1024 * 1024
+export const DEFAULT_MARKDOWN_AUTO_RENDER_CHARS = 1024 * 1024
 export const DEFAULT_MARKDOWN_CODE_HIGHLIGHT_CHARS = 20000
+const MARKDOWN_SIGNAL_SAMPLE_CHARS = 32 * 1024
+const MARKDOWN_MATH_EXPRESSION_MAX_CHARS = 12000
+const MARKDOWN_MATH_TOTAL_MAX_CHARS = 80000
+const MARKDOWN_MATH_EXPRESSION_MAX_COUNT = 2000
 const DISPLAY_REGEX_MAX_PATTERN_CHARS = 240
 const DISPLAY_REGEX_MAX_INPUT_CHARS = 12000
 const DISPLAY_ANALYSIS_MAX_CHARS = 200000
@@ -66,8 +71,12 @@ export type DisplayReaderConfig = {
   fontScale?: 'small' | 'standard' | 'large'
   lineHeight?: 'compact' | 'standard' | 'relaxed'
   highlightKeywords?: string[]
+  outlineMode?: DisplayOutlineMode
+  /** @deprecated 旧配置兼容；新配置请使用 outlineMode。 */
   showOutline?: boolean
 }
+
+export type DisplayOutlineMode = 'auto' | 'always' | 'off'
 
 export type DisplayMarkdownConfig = {
   enabled?: boolean
@@ -78,6 +87,12 @@ export type DisplayMarkdownConfig = {
   showLineNumbers?: boolean
   showCodeHeader?: boolean
   maxHighlightChars?: number
+}
+
+export type MarkdownRenderDecision = {
+  render: boolean
+  reason: 'disabled' | 'empty' | 'max_chars' | 'complexity' | 'unsupported' | null
+  canForce: boolean
 }
 
 export type DisplayFeatureFlags = {
@@ -290,7 +305,7 @@ export const DISPLAY_PRESETS: Array<{
       fieldLabels: ['编号', '题干', '选项', '答案', '解析'],
       actionWords: ['判断', '选择', '回答', '解析'],
       resultWords: ['答案', '解析', '考点'],
-      reader: { lineHeight: 'relaxed', showOutline: true },
+      reader: { lineHeight: 'relaxed', outlineMode: 'always' },
     },
   },
   {
@@ -333,7 +348,7 @@ export const DISPLAY_PRESETS: Array<{
     config: {
       defaultMode: 'auto',
       preferReaderForLongText: true,
-      reader: { lineHeight: 'relaxed', showOutline: true },
+      reader: { lineHeight: 'relaxed', outlineMode: 'always' },
     },
   },
   {
@@ -432,10 +447,13 @@ function buildDisplayItemInternal(input: DisplayInput): DisplayItem {
   }
 }
 
-export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
+export function buildPendingDisplayItem(input: DisplayInput, status: 'pending' | 'fallback' = 'pending'): DisplayItem {
   const source = input && typeof input === 'object' ? input : {} as DisplayInput
   const rawText = safeText(safeRecordValue(source, 'text'))
-  const title = normalizeInline(safeRecordValue(source, 'title')) || clampText(firstMeaningfulLine(rawText) || '正在排版', 80)
+  const pending = status === 'pending'
+  // Worker 返回前只读取有限前缀，避免超长正文仍在主线程执行整篇换行和词元统计。
+  const analysisText = rawText.slice(0, 4096)
+  const title = normalizeInline(safeText(safeRecordValue(source, 'title')).slice(0, 320)) || clampText(firstMeaningfulLine(analysisText) || (pending ? '正在排版' : '正文'), 80)
   const quality: DisplayQuality = {
     score: 70,
     duplicated: false,
@@ -445,7 +463,7 @@ export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
     bodyTooLong: rawText.length > 260,
     lowStructureConfidence: false,
     importantTextClipped: false,
-    reasons: ['worker_pending'],
+    reasons: [pending ? 'worker_pending' : 'bounded_fallback'],
     recommendedFallback: rawText.length > 260 ? 'raw' : undefined,
   }
 
@@ -458,30 +476,32 @@ export function buildPendingDisplayItem(input: DisplayInput): DisplayItem {
     confidence: 0.45,
     riskFlags: rawText.length > 420 ? ['overflow_risk'] : [],
     title,
-    subtitle: '异步排版中',
-    summary: clampText(firstMeaningfulLine(rawText), 140),
+    subtitle: pending ? '异步排版中' : '已安全展示原文',
+    summary: clampText(firstMeaningfulLine(analysisText), 140),
     fields: [],
-    body: rawText,
+    body: analysisText.length > 1200 ? `${analysisText.slice(0, 1199)}…` : analysisText,
     rawText,
     duplicateBody: false,
     complexity: 1,
     quality,
     rules: [{
-      id: 'worker-pending',
-      label: '异步排版',
-      reason: '展示算法正在 Web Worker 中分批计算，先使用轻量占位保证页面可交互。',
+      id: pending ? 'worker-pending' : 'bounded-fallback',
+      label: pending ? '异步排版' : '安全原文',
+      reason: pending
+        ? '展示算法正在 Web Worker 中分批计算，先使用轻量占位保证页面可交互。'
+        : '当前环境无法异步分析超长正文，已使用有界原文视图保证页面可交互。',
       impact: 'fallback',
     }],
     diagnostics: {
       algorithmVersion: DISPLAY_ALGORITHM_VERSION,
       configVersion: DISPLAY_CONFIG_VERSION,
       presetId: 'default',
-      modeReason: 'worker pending',
-      qualityReason: 'worker_pending',
+      modeReason: pending ? 'worker pending' : 'bounded fallback',
+      qualityReason: pending ? 'worker_pending' : 'bounded_fallback',
       metrics: {
         charCount: rawText.length,
-        lineCount: rawText ? normalizeLineBreaks(rawText).split('\n').length : 0,
-        tokenCount: rawText ? rawText.split(/\s+/).filter(Boolean).length : 0,
+        lineCount: analysisText ? normalizeLineBreaks(analysisText).split('\n').length : 0,
+        tokenCount: analysisText ? analysisText.split(/\s+/).filter(Boolean).length : 0,
         cjkRatio: 0,
         tableLike: false,
         codeLike: false,
@@ -569,7 +589,7 @@ export function resolveResultDisplayMode(
   if (!sourceItems.length) return 'card'
 
   const documentCount = sourceItems.filter((item) =>
-    item.preferredMode === 'reader' && (item.kind === 'code' || item.rawText.includes('\n')),
+    item.preferredMode === 'reader' && (item.kind === 'code' || item.diagnostics.metrics.lineCount > 1),
   ).length
   if (documentCount >= Math.max(1, Math.ceil(sourceItems.length * DOCUMENT_AUTO_MODE_RATIO))) return 'document'
   const lowQualityCount = sourceItems.filter((item) => item.quality.score < 60).length
@@ -756,16 +776,52 @@ export function shouldRenderMarkdownDisplay(
   text: string,
   kind: DisplayKind,
   config?: DisplayMarkdownConfig | null,
+  options?: { allowComplex?: boolean; force?: boolean },
 ) {
+  return markdownRenderDecision(text, kind, config, options).render
+}
+
+export function markdownRenderDecision(
+  text: string,
+  kind: DisplayKind,
+  config?: DisplayMarkdownConfig | null,
+  options?: { allowComplex?: boolean; force?: boolean },
+): MarkdownRenderDecision {
   const markdown = normalizeMarkdownConfig(config)
+  if (!markdown.enabled) return { render: false, reason: 'disabled', canForce: false }
+  // 超长正文只采样首尾识别能力，避免自动模式在主线程反复扫描整段原文。
+  if (text.length > markdown.maxRenderChars) return { render: false, reason: 'max_chars', canForce: false }
+  const signalText = !options?.allowComplex && text.length > DEFAULT_MARKDOWN_AUTO_RENDER_CHARS
+    ? markdownSignalSample(text)
+    : text
+  if (!/\S/.test(signalText)) {
+    return { render: false, reason: text.length === signalText.length ? 'empty' : 'unsupported', canForce: false }
+  }
+  const supported = options?.force ||
+    (markdown.renderMermaid && hasMermaidSignal(signalText)) ||
+    hasMathSignal(signalText) ||
+    (markdown.autoDetect && (
+      kind === 'mixed' ||
+      hasMarkdownSignal(signalText) ||
+      (kind === 'code' && hasFencedCodeBlock(signalText))
+    ))
+  if (!supported) return { render: false, reason: 'unsupported', canForce: false }
+  if (!options?.allowComplex && text.length > DEFAULT_MARKDOWN_AUTO_RENDER_CHARS) {
+    if (exceedsMarkdownMathHardBudget(signalText)) return { render: false, reason: 'complexity', canForce: false }
+    return { render: false, reason: 'complexity', canForce: true }
+  }
+  // 单个超大公式会让 KaTeX 成倍扩增 DOM；这是不可通过“尝试排版”绕过的硬限制。
+  if (exceedsMarkdownMathHardBudget(text)) return { render: false, reason: 'complexity', canForce: false }
+  if (exceedsMarkdownAbsoluteNodeBudget(text)) return { render: false, reason: 'complexity', canForce: false }
   const normalized = normalizeLineBreaks(text).trim()
-  if (!markdown.enabled || !normalized) return false
-  if (normalized.length > markdown.maxRenderChars) return false
-  if (markdown.renderMermaid && hasMermaidSignal(normalized)) return true
-  if (hasMathSignal(normalized)) return true
-  if (!markdown.autoDetect) return false
-  if (kind === 'plain' || kind === 'longText' || kind === 'mixed') return true
-  return hasMarkdownSignal(normalized) || (kind === 'code' && hasFencedCodeBlock(normalized))
+  if (normalized.length > markdown.maxRenderChars) return { render: false, reason: 'max_chars', canForce: false }
+  if (!options?.allowComplex && normalized.length > DEFAULT_MARKDOWN_AUTO_RENDER_CHARS) {
+    return { render: false, reason: 'complexity', canForce: true }
+  }
+  if (!options?.allowComplex && exceedsAutomaticMarkdownBudget(normalized)) {
+    return { render: false, reason: 'complexity', canForce: true }
+  }
+  return { render: true, reason: null, canForce: false }
 }
 
 export function displayCopyText(item: DisplayItem, config?: MaterialGroupDisplayConfig | null) {
@@ -972,12 +1028,22 @@ function normalizeReaderConfig(value: unknown): DisplayReaderConfig {
   const source = value && typeof value === 'object' && !Array.isArray(value)
     ? value as Partial<DisplayReaderConfig>
     : {}
+  const outlineMode = displayOutlineMode(source)
   return {
     fontScale: source.fontScale === 'small' || source.fontScale === 'large' ? source.fontScale : 'standard',
     lineHeight: source.lineHeight === 'compact' || source.lineHeight === 'relaxed' ? source.lineHeight : 'standard',
     highlightKeywords: normalizeConfigStringList(source.highlightKeywords, 24),
-    showOutline: Boolean(source.showOutline),
+    outlineMode,
+    ...(outlineMode === 'auto' ? {} : { showOutline: outlineMode === 'always' }),
   }
+}
+
+export function displayOutlineMode(value?: DisplayReaderConfig | null): DisplayOutlineMode {
+  if (value?.outlineMode === 'always' || value?.outlineMode === 'off') return value.outlineMode
+  if (value?.outlineMode === 'auto') return 'auto'
+  if (value?.showOutline === true) return 'always'
+  if (value?.showOutline === false) return 'off'
+  return 'auto'
 }
 
 export function normalizeMarkdownConfig(value: unknown, migrateLegacyDefault = false): Required<DisplayMarkdownConfig> {
@@ -1008,8 +1074,12 @@ export function richTextPreviewMarkdownConfig(value?: DisplayMarkdownConfig | nu
     ...markdown,
     enabled: true,
     autoDetect: true,
-    maxRenderChars: Math.max(markdown.maxRenderChars, DEFAULT_MARKDOWN_RENDER_CHARS),
   }
+}
+
+export function forcedMarkdownDisplayConfig(value?: DisplayMarkdownConfig | null) {
+  const markdown = normalizeMarkdownConfig(value)
+  return { ...markdown, enabled: true, autoDetect: true }
 }
 
 function normalizeFeatureFlags(value: unknown): DisplayFeatureFlags {
@@ -1117,7 +1187,11 @@ function classifyDisplayKind(
   if (itemType === 'mixed' || assetCount > 0) return metrics.charCount ? 'mixed' : 'media'
   if (!metrics.charCount) return 'plain'
   if (config.fieldSource.type !== 'auto') return config.fieldSource.type === 'separator' ? 'table' : 'structured'
-  if (isStandaloneMermaidSource(metrics.normalized) || isStandaloneFencedCodeBlock(metrics.normalized)) return 'code'
+  if (
+    isStandaloneMermaidSource(metrics.normalized) ||
+    isStandaloneFencedCodeBlock(metrics.normalized) ||
+    isFencedCodeDominant(metrics.normalized)
+  ) return 'code'
   // Markdown 文稿中的代码或 Mermaid 是正文组成部分，不能据此把整篇文章标记为代码。
   if (hasMermaidSignal(metrics.normalized) || hasFencedCodeBlock(metrics.normalized)) return 'longText'
   if (metrics.codeLike) return 'code'
@@ -1270,6 +1344,7 @@ function scoreDisplayQuality(input: {
   complexity: number
 }): DisplayQuality {
   const usesCompleteReader = input.kind === 'code' ||
+    input.kind === 'longText' ||
     input.kind === 'mixed' ||
     shouldRenderMarkdownDisplay(input.rawText, input.kind)
   const titleTooLong = input.title.length > 90
@@ -1754,12 +1829,125 @@ function isCodeLike(text: string, lines: string[]) {
     lines.some((line) => /[{}()[\];]|=>|<\/?[a-z][\s>]/i.test(line)) && lines.length > 1
 }
 
+function exceedsAutomaticMarkdownBudget(text: string) {
+  if (text.length > DEFAULT_MARKDOWN_AUTO_RENDER_CHARS) return true
+  // 大量块级、行内公式、表格单元格或 HTML 标记都会放大渲染节点；达到上限后先展示无损原文。
+  return exceedsPatternMatches(text, /(^|\n)[ \t]{0,3}(?:#{1,6}[ \t]+|>[ \t]+|(?:[-*+]|\d+[.)])[ \t]+|(?:`{3,}|~{3,})|\|)|(?:\$\$|\\\[|!\[|\]\(|\*\*|__|~~)/g, 2000) ||
+    exceedsPatternMatches(text, /^[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*(?:mermaid|mmd)\b/gim, 24) ||
+    exceedsPatternMatches(text, /^[ \t]*(?:\$\$|\\\[)[ \t]*$/gm, 256) ||
+    exceedsPatternMatches(text, /(?<!\\)\$(?!\$)/g, 1024) ||
+    exceedsPatternMatches(text, /\|/g, 4000) ||
+    exceedsPatternMatches(text, /<\/?[A-Za-z][^>\n]{0,500}>/g, 1000)
+}
+
+function exceedsMarkdownAbsoluteNodeBudget(text: string) {
+  // 手动排版可放宽自动预算，但仍禁止会一次生成数万 DOM 节点的输入。
+  return exceedsPatternMatches(text, /(^|\n)[ \t]{0,3}(?:#{1,6}[ \t]+|>[ \t]+|(?:[-*+]|\d+[.)])[ \t]+|(?:`{3,}|~{3,})|\|)|(?:\$\$|\\\[|!\[|\]\(|\*\*|__|~~)/g, 12000) ||
+    exceedsPatternMatches(text, /\n/g, 12000) ||
+    exceedsPatternMatches(text, /[$`*_]/g, 12000) ||
+    exceedsPatternMatches(text, /\|/g, 20000) ||
+    exceedsPatternMatches(text, /<\/?[A-Za-z][^>\n]{0,500}>/g, 5000)
+}
+
+function markdownSignalSample(text: string) {
+  if (text.length <= MARKDOWN_SIGNAL_SAMPLE_CHARS * 2) return text
+  return `${text.slice(0, MARKDOWN_SIGNAL_SAMPLE_CHARS)}\n${text.slice(-MARKDOWN_SIGNAL_SAMPLE_CHARS)}`
+}
+
+function exceedsMarkdownMathHardBudget(text: string) {
+  let delimiterLength = 0
+  let expressionStart = 0
+  let expressionCount = 0
+  let totalExpressionChars = 0
+  const exceedsExpressionBudget = (expressionChars: number) => {
+    expressionCount += 1
+    if (expressionCount > MARKDOWN_MATH_EXPRESSION_MAX_COUNT) return true
+    if (expressionChars > MARKDOWN_MATH_EXPRESSION_MAX_CHARS) return true
+    totalExpressionChars += Math.max(0, expressionChars)
+    return totalExpressionChars > MARKDOWN_MATH_TOTAL_MAX_CHARS
+  }
+  for (let index = text.indexOf('$'); index >= 0; index = text.indexOf('$', index + 1)) {
+    let slashCount = 0
+    for (let cursor = index - 1; cursor >= 0 && text[cursor] === '\\'; cursor -= 1) slashCount += 1
+    if (slashCount % 2) continue
+    const currentDelimiterLength = text[index + 1] === '$' ? 2 : 1
+    if (!delimiterLength) {
+      delimiterLength = currentDelimiterLength
+      expressionStart = index + currentDelimiterLength
+    } else if (delimiterLength === currentDelimiterLength) {
+      const expressionChars = index - expressionStart
+      if (exceedsExpressionBudget(expressionChars)) return true
+      delimiterLength = 0
+    }
+    if (currentDelimiterLength === 2) index += 1
+  }
+  for (const [open, close] of [['\\(', '\\)'], ['\\[', '\\]']] as const) {
+    let cursor = 0
+    while (cursor < text.length) {
+      const start = findUnescapedMathDelimiter(text, open, cursor)
+      if (start < 0) break
+      const end = findUnescapedMathDelimiter(text, close, start + open.length)
+      if (end < 0) break
+      if (exceedsExpressionBudget(end - start - open.length)) return true
+      cursor = end + close.length
+    }
+  }
+  return false
+}
+
+function findUnescapedMathDelimiter(text: string, delimiter: string, fromIndex: number) {
+  let index = text.indexOf(delimiter, fromIndex)
+  while (index >= 0) {
+    let slashCount = 0
+    for (let cursor = index - 1; cursor >= 0 && text[cursor] === '\\'; cursor -= 1) slashCount += 1
+    if (slashCount % 2 === 0) return index
+    index = text.indexOf(delimiter, index + delimiter.length)
+  }
+  return -1
+}
+
+function exceedsPatternMatches(text: string, pattern: RegExp, limit: number) {
+  let count = 0
+  while (pattern.exec(text)) {
+    count += 1
+    if (count > limit) return true
+  }
+  return false
+}
+
 function hasFencedCodeBlock(text: string) {
-  return /(`{3,}|~{3,})[\s\S]*?\1/.test(text)
+  return Boolean(fencedCodeBlockRange(text))
 }
 
 function isStandaloneFencedCodeBlock(text: string) {
-  return /^\s*((?:`{3,}|~{3,}))[^\n]*\n[\s\S]*\n\1\s*$/.test(text)
+  const range = fencedCodeBlockRange(text)
+  return Boolean(range && !text.slice(0, range.start).trim() && !text.slice(range.end).trim())
+}
+
+function isFencedCodeDominant(text: string) {
+  const range = fencedCodeBlockRange(text)
+  if (!range || text.length < 500) return false
+  return (range.end - range.start) / text.length >= 0.8
+}
+
+function fencedCodeBlockRange(text: string) {
+  const fenceLines = /^[ \t]{0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/gm
+  let opening: { marker: string; length: number; start: number } | null = null
+  let match: RegExpExecArray | null
+  while ((match = fenceLines.exec(text))) {
+    const fence = match[1] ?? ''
+    const suffix = match[2] ?? ''
+    if (!opening) {
+      // CommonMark 不允许反引号围栏的信息字符串继续包含反引号。
+      if (fence[0] === '`' && suffix.includes('`')) continue
+      opening = { marker: fence[0] ?? '', length: fence.length, start: match.index }
+      continue
+    }
+    if (fence[0] === opening.marker && fence.length >= opening.length && !suffix.trim()) {
+      return { start: opening.start, end: fenceLines.lastIndex }
+    }
+  }
+  return null
 }
 
 function hasMarkdownSignal(text: string) {

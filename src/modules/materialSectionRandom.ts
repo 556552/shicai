@@ -404,26 +404,35 @@ function classifyHeading(
 }
 
 /** 中文注释：目录只读取标题行，不复用章节合并结果，确保子标题层级和原始顺序完整保留。 */
-export function extractMaterialOutlineHeadings(sourceText: string): MaterialOutlineHeading[] {
+export function extractMaterialOutlineHeadings(sourceText: string, maxHeadings = Number.POSITIVE_INFINITY): MaterialOutlineHeading[] {
   const lines = typeof sourceText === 'string' ? sourceText.replace(/\r\n?/g, '\n').split('\n') : []
   const headings: MaterialOutlineHeading[] = []
   let fence: { marker: string; length: number } | null = null
+  const headingLimit = Number.isFinite(maxHeadings) ? Math.max(0, Math.floor(maxHeadings)) : Number.POSITIVE_INFINITY
 
-  lines.forEach((line, index) => {
-    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
+  for (let index = 0; index < lines.length && headings.length < headingLimit; index += 1) {
+    const line = lines[index]
+    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})([^\r\n]*)$/.exec(line)
     if (fenceMatch) {
       const marker = fenceMatch[1][0]
-      if (!fence) fence = { marker, length: fenceMatch[1].length }
-      else if (fence.marker === marker && fenceMatch[1].length >= fence.length) fence = null
-      return
+      const suffix = fenceMatch[2] ?? ''
+      if (!fence) {
+        if (marker === '`' && suffix.includes('`')) continue
+        fence = { marker, length: fenceMatch[1].length }
+      } else if (fence.marker === marker && fenceMatch[1].length >= fence.length && !suffix.trim()) {
+        fence = null
+      }
+      continue
     }
-    if (fence) return
+    if (fence) continue
+    // Markdown 的“1. 内容 / 1) 内容”是有序列表；仅保留 1.2、1、等不与列表语法冲突的数字标题。
+    if (/^\s{0,3}\d{1,9}[.)]\s+\S/.test(line)) continue
     const heading = classifyHeading(line)
-    if (!heading) return
+    if (!heading) continue
     const text = displayHeading(line)
-    if (!text) return
+    if (!text) continue
     headings.push({ text, level: Math.min(6, Math.max(1, heading.level)), lineNumber: index + 1 })
-  })
+  }
 
   return headings
 }

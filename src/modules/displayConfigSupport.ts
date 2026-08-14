@@ -223,7 +223,8 @@ export function editableDisplayConfig(config: MaterialGroupDisplayConfig | null 
       fontScale: base.reader.fontScale,
       lineHeight: base.reader.lineHeight,
       highlightKeywords: displayConfigStringList(source?.reader?.highlightKeywords, 24),
-      showOutline: Boolean(source?.reader?.showOutline),
+      outlineMode: base.reader.outlineMode,
+      ...(base.reader.outlineMode === 'auto' ? {} : { showOutline: base.reader.outlineMode === 'always' }),
     },
     markdown: {
       enabled: source?.markdown?.enabled !== false,

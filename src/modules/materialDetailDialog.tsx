@@ -1,9 +1,9 @@
 import { ArrowUp, Copy, GraduationCap, History, ListTree, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, ShieldCheck, Star, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { MaterialDetailViewer, MaterialGroup, MaterialItem, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
 import { materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
-import { MediaResultGrid } from '../resultView'
+import { MediaResultGrid, type ResultTextViewMode } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
 import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeSheet, NativeTable, NativeTextArea } from '../ui/native'
 import { DialogPortal } from '../ui/DialogPortal'
@@ -12,6 +12,7 @@ import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
 import { readableMarkdownTitle } from '../markdownUtils'
 import { sourceArtifactCanonicalText, sourceArtifactOriginalText } from '../sourceArtifact'
+import { displayOutlineMode } from '../displayEngine'
 const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
 const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
 const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPanel').then((m) => ({ default: m.MaterialSectionRandomPanel })))
@@ -27,43 +28,110 @@ type MaterialOutlineEntry = {
 }
 
 type MaterialOutlineTarget = HTMLElement | Range
+type MaterialOutlinePosition = {
+  id: string
+  top: number
+}
 const EMPTY_MATERIAL_OUTLINE: MaterialOutlineEntry[] = []
+const MATERIAL_OUTLINE_MAX_ENTRIES = 2000
+const MATERIAL_OUTLINE_SCAN_MAX_CHARS = 2 * 1024 * 1024
+const MATERIAL_VISIBLE_TEXT_SCAN_MAX_CHARS = 64 * 1024
+
+function hasVisibleMaterialText(text: string) {
+  if (!text) return false
+  if (/\S/.test(text.slice(0, MATERIAL_VISIBLE_TEXT_SCAN_MAX_CHARS))) return true
+  // 超长正文不在渲染期全量扫描；无法在预算内证明为空时保守地按有内容展示。
+  return text.length > MATERIAL_VISIBLE_TEXT_SCAN_MAX_CHARS
+}
 
 function materialOutlineTargetRect(target: MaterialOutlineTarget) {
   return target.getBoundingClientRect()
 }
 
-function materialOutlineTextRanges(root: HTMLElement, headings: Array<{ text: string }>) {
+function materialOutlineTextRanges(
+  root: HTMLElement,
+  sourceText: string,
+  headings: Array<{ lineNumber: number; text: string }>,
+) {
   const nodes: Text[] = []
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   let node = walker.nextNode()
-  while (node) {
-    if (node instanceof Text && node.data) nodes.push(node)
+  let scannedCharacters = 0
+  while (node && scannedCharacters < MATERIAL_OUTLINE_SCAN_MAX_CHARS) {
+    if (node instanceof Text && node.data) {
+      nodes.push(node)
+      scannedCharacters += node.data.length
+    }
     node = walker.nextNode()
   }
 
   const segments: Array<{ node: Text; start: number; end: number }> = []
   let source = ''
   nodes.forEach((textNode) => {
+    const visibleText = textNode.data.slice(0, Math.max(0, MATERIAL_OUTLINE_SCAN_MAX_CHARS - source.length))
     const start = source.length
-    source += textNode.data
+    source += visibleText
     segments.push({ node: textNode, start, end: source.length })
   })
+  const segmentAt = (offset: number) => {
+    let left = 0
+    let right = segments.length - 1
+    while (left <= right) {
+      const middle = Math.floor((left + right) / 2)
+      const segment = segments[middle]
+      if (offset < segment.start) right = middle - 1
+      else if (offset >= segment.end) left = middle + 1
+      else return segment
+    }
+    return undefined
+  }
 
+  const normalizedSource = sourceText.replace(/\r\n?/g, '\n')
+  const sourceLines = normalizedSource.split('\n')
+  const lineOffsets: number[] = []
+  let lineOffset = 0
+  sourceLines.forEach((line) => {
+    lineOffsets.push(lineOffset)
+    lineOffset += line.length + 1
+  })
+
+  let sourceCursor = 0
   let cursor = 0
   return headings.map((heading) => {
-    const start = source.indexOf(heading.text, cursor)
+    const sourceLine = sourceLines[heading.lineNumber - 1] ?? ''
+    const headingOffsetInLine = sourceLine.indexOf(heading.text)
+    const headingSourceOffset = (lineOffsets[heading.lineNumber - 1] ?? 0) + Math.max(0, headingOffsetInLine)
+    let remainingOccurrences = 0
+    let occurrence = normalizedSource.indexOf(heading.text, sourceCursor)
+    while (occurrence >= 0 && occurrence < headingSourceOffset) {
+      remainingOccurrences += 1
+      occurrence = normalizedSource.indexOf(heading.text, occurrence + heading.text.length)
+    }
+    sourceCursor = headingSourceOffset + heading.text.length
+
+    let start = source.indexOf(heading.text, cursor)
+    while (start >= 0 && remainingOccurrences > 0) {
+      remainingOccurrences -= 1
+      start = source.indexOf(heading.text, start + heading.text.length)
+    }
     if (start < 0) return null
     const end = start + heading.text.length
-    const startSegment = segments.find((segment) => start >= segment.start && start < segment.end)
-    const endSegment = segments.find((segment) => end > segment.start && end <= segment.end)
+    const startSegment = segmentAt(start)
+    const endSegment = segmentAt(end - 1)
     if (!startSegment || !endSegment) return null
     const range = document.createRange()
     range.setStart(startSegment.node, start - startSegment.start)
     range.setEnd(endSegment.node, end - endSegment.start)
-    cursor = end
+    cursor = Math.max(cursor, end)
     return range
   })
+}
+
+function materialOutlineFocusTarget(target: MaterialOutlineTarget) {
+  if (target instanceof HTMLElement) return target
+  const node = target.startContainer
+  const element = node instanceof HTMLElement ? node : node.parentElement
+  return element?.closest<HTMLElement>('h1, h2, h3, h4, h5, h6, p, li, blockquote, pre') ?? element
 }
 
 function MaterialTextOutline({
@@ -71,17 +139,24 @@ function MaterialTextOutline({
   entries,
   onScrollTop,
   onSelect,
+  scanLimited,
+  truncated,
 }: {
   activeId: string
   entries: MaterialOutlineEntry[]
   onScrollTop: () => void
   onSelect: (entry: MaterialOutlineEntry) => void
+  scanLimited: boolean
+  truncated: boolean
 }) {
   const baseLevel = Math.min(...entries.map((entry) => entry.level))
+  const outlineLimitTitle = truncated
+    ? `超大目录已安全展示前 ${entries.length} 项`
+    : scanLimited ? '超长正文仅扫描前 2 MiB，后续标题未计入目录' : undefined
   return (
     <nav className="material-text-outline" aria-label="正文目录">
       <header className="material-text-outline-header">
-        <span><ListTree size={15} />目录 <small>{entries.length}</small></span>
+        <span><ListTree size={15} />目录 <small title={outlineLimitTitle}>{entries.length}{truncated ? '+' : ''}{scanLimited && !truncated ? '*' : ''}</small></span>
         <NativeButton className="material-text-outline-top" type="button" onClick={onScrollTop}>
           <ArrowUp size={14} />
           <span>顶部</span>
@@ -90,15 +165,17 @@ function MaterialTextOutline({
       <ol className="material-text-outline-list">
         {entries.map((entry) => (
           <li key={entry.id} data-depth={Math.min(5, Math.max(0, entry.level - baseLevel))}>
-            <button
-              aria-current={activeId === entry.id ? 'location' : undefined}
-              className={activeId === entry.id ? 'active' : undefined}
-              title={entry.text}
-              type="button"
-              onClick={() => onSelect(entry)}
-            >
-              {entry.text}
-            </button>
+            <div role="heading" aria-level={entry.level}>
+              <button
+                aria-current={activeId === entry.id ? 'location' : undefined}
+                className={activeId === entry.id ? 'active' : undefined}
+                title={entry.text}
+                type="button"
+                onClick={() => onSelect(entry)}
+              >
+                {entry.text}
+              </button>
+            </div>
           </li>
         ))}
       </ol>
@@ -246,10 +323,16 @@ export function MaterialDetailDialog({
   fieldSchema,
   groups,
 }: MaterialDetailDialogProps) {
-  const tags = materialTags(viewer.item)
+  const tags = useMemo(() => materialTags({
+    ...viewer.item,
+    value: viewer.item.value.slice(0, MATERIAL_VISIBLE_TEXT_SCAN_MAX_CHARS),
+  }), [viewer.item])
   const sourceNote = viewer.item.note ?? ''
-  const sourceTitle = viewer.item.title?.trim() || materialValuePreview(viewer.item.value).slice(0, 30)
-  const viewerTitle = viewer.item.itemType === 'mixed' ? readableMarkdownTitle(sourceTitle) : sourceTitle
+  const viewerTitle = useMemo(() => {
+    const sourceTitle = viewer.item.title?.slice(0, 320).trim()
+      || materialValuePreview(viewer.item.value.slice(0, 4096)).slice(0, 30)
+    return viewer.item.itemType === 'mixed' ? readableMarkdownTitle(sourceTitle) : sourceTitle
+  }, [viewer.item])
   const [noteDraftState, setNoteDraftState] = useState(() => ({
     itemId: viewer.item.id,
     sourceNote,
@@ -261,23 +344,41 @@ export function MaterialDetailDialog({
   const bodyRef = useRef<HTMLDivElement>(null)
   const previewRef = useRef<HTMLDivElement>(null)
   const outlineTargetsRef = useRef(new Map<string, MaterialOutlineTarget>())
+  const outlinePositionsRef = useRef<MaterialOutlinePosition[]>([])
   const outlineSignatureRef = useRef('')
   const committedOutlineKeyRef = useRef('')
   const outlineIdPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, '') || 'material-outline'
-  const outlineSourceKey = `${viewer.item.id}:${viewer.item.revision ?? ''}:${viewer.item.updatedAt}:${viewer.item.value.length}`
-  const [outlineState, setOutlineState] = useState<{ entries: MaterialOutlineEntry[]; key: string }>({ entries: [], key: '' })
+  const outlineSourceKey = `${viewer.item.groupId}:${viewer.item.id}:${viewer.item.revision ?? ''}:${viewer.item.updatedAt}:${viewer.item.value.length}`
+  const [outlineState, setOutlineState] = useState<{ entries: MaterialOutlineEntry[]; key: string; scanLimited: boolean; truncated: boolean }>({ entries: [], key: '', scanLimited: false, truncated: false })
   const [activeOutlineId, setActiveOutlineId] = useState('')
   const [openOutlineSheetKey, setOpenOutlineSheetKey] = useState<string | null>(null)
-  const showOutline = Boolean(displayConfig?.reader?.showOutline)
+  const [textViewState, setTextViewState] = useState<{ key: string; mode: ResultTextViewMode }>({ key: '', mode: 'auto' })
+  const detailDisplayConfig = displayConfigs?.get(viewer.item.groupId) ?? displayConfig
+  const outlineMode = displayOutlineMode(detailDisplayConfig?.reader)
+  const outlineEnabled = outlineMode !== 'off'
   const outlineEntries = outlineState.key === outlineSourceKey ? outlineState.entries : EMPTY_MATERIAL_OUTLINE
-  const outlineVisible = mode === 'preview' && showOutline && outlineEntries.length > 0
+  const outlineScanLimited = outlineState.key === outlineSourceKey && outlineState.scanLimited
+  const outlineTruncated = outlineState.key === outlineSourceKey && outlineState.truncated
+  const minimumOutlineEntries = outlineMode === 'auto' ? 2 : 1
+  const outlineVisible = mode === 'preview' && outlineEnabled && !viewer.loading && !viewer.errorMessage && Boolean(payload) && outlineEntries.length >= minimumOutlineEntries
   const outlineSheetOpen = outlineVisible && openOutlineSheetKey === outlineSourceKey
+  const payloadBodyText = payload?.items[String(viewer.item.id)]?.text ?? ''
+  const payloadBodyVisible = useMemo(() => hasVisibleMaterialText(payloadBodyText), [payloadBodyText])
+  const previewBodyEmpty = Boolean(payload) && !viewer.loading && !viewer.errorMessage && !payloadBodyVisible && viewer.assets.length === 0
+  const textViewMode = textViewState.key === outlineSourceKey ? textViewState.mode : 'auto'
 
   useEffect(() => {
-    if (mode !== 'preview' || !showOutline || viewer.loading || !payload) {
+    if (mode !== 'preview' || !outlineEnabled || viewer.loading || viewer.errorMessage || !payload) {
       outlineTargetsRef.current = new Map()
+      outlinePositionsRef.current = []
       outlineSignatureRef.current = ''
-      return
+      committedOutlineKeyRef.current = ''
+      const clearTimer = window.setTimeout(() => {
+        setOutlineState((current) => current.entries.length > 0 || Boolean(current.key) ? { entries: [], key: '', scanLimited: false, truncated: false } : current)
+        setActiveOutlineId('')
+        setOpenOutlineSheetKey(null)
+      }, 0)
+      return () => window.clearTimeout(clearTimer)
     }
     const previewRoot = previewRef.current
     if (!previewRoot) return
@@ -292,6 +393,11 @@ export function MaterialDetailDialog({
         heading.removeAttribute('id')
         heading.removeAttribute('tabindex')
       })
+      previewRoot.querySelectorAll<HTMLElement>('[data-material-outline-focus-owner]').forEach((element) => {
+        if (element.dataset.materialOutlineFocusOwner !== outlineIdPrefix) return
+        element.removeAttribute('data-material-outline-focus-owner')
+        element.removeAttribute('tabindex')
+      })
     }
 
     const refresh = async () => {
@@ -302,28 +408,40 @@ export function MaterialDetailDialog({
       removeControlledIds()
 
       const candidates: Array<{ level: number; target: MaterialOutlineTarget; text: string }> = []
-      const renderedHeadingCounts = new Map<string, number>()
-      contentRoot.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6').forEach((heading) => {
-        if (heading.id === 'user-content-footnote-label' || heading.closest('[data-footnotes]')) return
+      const renderedHeadings = contentRoot.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')
+      const scanLimited = viewer.item.value.length > MATERIAL_OUTLINE_SCAN_MAX_CHARS
+      let truncated = false
+      for (const heading of renderedHeadings) {
+        if (heading.id === 'user-content-footnote-label' || heading.closest('[data-footnotes]')) continue
         const text = heading.textContent?.replace(/\s+/g, ' ').trim() ?? ''
-        if (!text) return
+        if (!text) continue
+        if (candidates.length >= MATERIAL_OUTLINE_MAX_ENTRIES) {
+          truncated = true
+          break
+        }
         const level = Number(heading.tagName.slice(1)) || 1
-        renderedHeadingCounts.set(text, (renderedHeadingCounts.get(text) ?? 0) + 1)
         candidates.push({ level, target: heading, text })
-      })
+      }
 
       try {
         const { extractMaterialOutlineHeadings } = await import('./materialSectionRandom')
-        const sourceHeadings = extractMaterialOutlineHeadings(viewer.item.value)
-        const ranges = materialOutlineTextRanges(contentRoot, sourceHeadings)
-        sourceHeadings.forEach((heading, index) => {
-          const renderedCount = renderedHeadingCounts.get(heading.text) ?? 0
-          if (renderedCount > 0) {
-            renderedHeadingCounts.set(heading.text, renderedCount - 1)
-            return
-          }
+        const outlineSource = viewer.item.value.slice(0, MATERIAL_OUTLINE_SCAN_MAX_CHARS)
+        const sourceHeadings = extractMaterialOutlineHeadings(
+          outlineSource,
+          MATERIAL_OUTLINE_MAX_ENTRIES + 1,
+        )
+        const ranges = materialOutlineTextRanges(contentRoot, outlineSource, sourceHeadings)
+        sourceHeadings.some((heading, index) => {
           const range = ranges[index]
-          if (range) candidates.push({ level: heading.level, target: range, text: heading.text })
+          const rangeElement = range ? materialOutlineFocusTarget(range) : null
+          if (rangeElement?.closest('h1, h2, h3, h4, h5, h6')) return false
+          if (!range) return false
+          if (candidates.length >= MATERIAL_OUTLINE_MAX_ENTRIES) {
+            truncated = true
+            return true
+          }
+          candidates.push({ level: heading.level, target: range, text: heading.text })
+          return false
         })
       } catch {
         // 目录后备识别失败不应影响正文展示；已渲染的 Markdown 标题仍然可用。
@@ -339,14 +457,21 @@ export function MaterialDetailDialog({
           candidate.target.id = id
           candidate.target.tabIndex = -1
           candidate.target.dataset.materialOutlineOwner = outlineIdPrefix
+        } else {
+          const focusTarget = materialOutlineFocusTarget(candidate.target)
+          if (focusTarget && !focusTarget.hasAttribute('tabindex')) {
+            focusTarget.tabIndex = -1
+            focusTarget.dataset.materialOutlineFocusOwner = outlineIdPrefix
+          }
         }
         return { id, level: candidate.level, text: candidate.text }
       })
-      const signature = `${outlineSourceKey}\n${entries.map((entry) => `${entry.level}:${entry.text}`).join('\n')}`
+      const signature = `${outlineSourceKey}:${truncated ? 'truncated' : 'complete'}:${scanLimited ? 'scan-limited' : 'full-scan'}\n${entries.map((entry) => `${entry.level}:${entry.text}`).join('\n')}`
       outlineTargetsRef.current = targets
+      outlinePositionsRef.current = []
       if (signature !== outlineSignatureRef.current) {
         outlineSignatureRef.current = signature
-        setOutlineState({ entries, key: outlineSourceKey })
+        setOutlineState({ entries, key: outlineSourceKey, scanLimited, truncated })
       }
       const sameSource = committedOutlineKeyRef.current === outlineSourceKey
       committedOutlineKeyRef.current = outlineSourceKey
@@ -366,23 +491,42 @@ export function MaterialDetailDialog({
       refreshSerial += 1
       observer?.disconnect()
       window.cancelAnimationFrame(frame)
+      outlinePositionsRef.current = []
       removeControlledIds()
     }
-  }, [displayConfig?.markdown?.autoDetect, displayConfig?.markdown?.enabled, outlineIdPrefix, outlineSourceKey, payload, showOutline, viewer.item.value, viewer.loading, mode])
+  }, [detailDisplayConfig?.markdown?.autoDetect, detailDisplayConfig?.markdown?.enabled, outlineEnabled, outlineIdPrefix, outlineSourceKey, payload, textViewMode, viewer.errorMessage, viewer.item.value, viewer.loading, mode])
 
   useEffect(() => {
     const body = bodyRef.current
     if (!body || !outlineVisible) return
     let frame = 0
+    const measureOutlinePositions = () => {
+      const bodyRect = body.getBoundingClientRect()
+      outlinePositionsRef.current = outlineEntries.flatMap((entry) => {
+        const target = outlineTargetsRef.current.get(entry.id)
+        if (!target) return []
+        return [{ id: entry.id, top: body.scrollTop + materialOutlineTargetRect(target).top - bodyRect.top }]
+      }).sort((left, right) => left.top - right.top)
+    }
     const updateActiveHeading = () => {
       frame = 0
-      const bodyRect = body.getBoundingClientRect()
+      if (!outlinePositionsRef.current.length) measureOutlinePositions()
       const scrollPadding = Number.parseFloat(window.getComputedStyle(body).scrollPaddingTop) || 0
-      let activeId = outlineEntries[0]?.id ?? ''
-      outlineEntries.forEach((entry) => {
-        const target = outlineTargetsRef.current.get(entry.id)
-        if (target && materialOutlineTargetRect(target).top <= bodyRect.top + scrollPadding + 1) activeId = entry.id
-      })
+      const positions = outlinePositionsRef.current
+      const threshold = body.scrollTop + scrollPadding + 1
+      let left = 0
+      let right = positions.length - 1
+      let activeIndex = 0
+      while (left <= right) {
+        const middle = Math.floor((left + right) / 2)
+        if (positions[middle].top <= threshold) {
+          activeIndex = middle
+          left = middle + 1
+        } else {
+          right = middle - 1
+        }
+      }
+      let activeId = positions[activeIndex]?.id ?? outlineEntries[0]?.id ?? ''
       if (body.scrollTop + body.clientHeight >= body.scrollHeight - 2) {
         activeId = outlineEntries.at(-1)?.id ?? activeId
       }
@@ -392,15 +536,19 @@ export function MaterialDetailDialog({
       if (frame) return
       frame = window.requestAnimationFrame(updateActiveHeading)
     }
-    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleUpdate)
+    const scheduleMeasure = () => {
+      outlinePositionsRef.current = []
+      scheduleUpdate()
+    }
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleMeasure)
     resizeObserver?.observe(body)
     if (previewRef.current) resizeObserver?.observe(previewRef.current)
     body.addEventListener('scroll', scheduleUpdate, { passive: true })
-    window.addEventListener('resize', scheduleUpdate)
-    scheduleUpdate()
+    window.addEventListener('resize', scheduleMeasure)
+    scheduleMeasure()
     return () => {
       body.removeEventListener('scroll', scheduleUpdate)
-      window.removeEventListener('resize', scheduleUpdate)
+      window.removeEventListener('resize', scheduleMeasure)
       resizeObserver?.disconnect()
       window.cancelAnimationFrame(frame)
     }
@@ -417,7 +565,7 @@ export function MaterialDetailDialog({
     const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
     body.scrollTo({ top, behavior })
     setActiveOutlineId(entry.id)
-    if (target instanceof HTMLElement) target.focus({ preventScroll: true })
+    materialOutlineFocusTarget(target)?.focus({ preventScroll: true })
   }
 
   function selectOutlineEntry(entry: MaterialOutlineEntry) {
@@ -551,6 +699,8 @@ export function MaterialDetailDialog({
                 entries={outlineEntries}
                 onScrollTop={scrollMaterialToTop}
                 onSelect={selectOutlineEntry}
+                scanLimited={outlineScanLimited}
+                truncated={outlineTruncated}
               />
             </aside>
           ) : null}
@@ -569,7 +719,7 @@ export function MaterialDetailDialog({
           ) : null}
           {viewer.loading ? (
             <div className="native-empty-state" role="status" aria-live="polite">正在读取素材详情...</div>
-          ) : (
+          ) : viewer.errorMessage ? null : (
             <Suspense fallback={<div className="native-empty-state" role="status" aria-live="polite">正在加载面板组件...</div>}>
               {mode === 'reading' ? (
                 <ReadingWorkspacePanel item={viewer.item} groups={groups} />
@@ -594,7 +744,7 @@ export function MaterialDetailDialog({
               ) : mode === 'random' ? (
                 <MaterialSectionRandomPanel
                   item={viewer.item}
-                  displayConfig={displayConfig}
+                  displayConfig={detailDisplayConfig}
                   showDiagnostics={showDiagnostics}
                   onCopyDisplay={onCopyDisplay}
                   onCopyText={onCopyText}
@@ -604,22 +754,45 @@ export function MaterialDetailDialog({
                 />
               ) : (
                 <div ref={previewRef} className="material-detail-preview-stack native-dialog-body native-inspector-section-body">
-                  {payload ? (
+                  {payload && payloadBodyVisible ? (
+                    <div className="material-text-view-toolbar">
+                      <NativeSegmentedControl<ResultTextViewMode>
+                        className="material-text-view-toggle"
+                        label="正文展示方式"
+                        value={textViewMode}
+                        onChange={(nextMode) => setTextViewState({ key: outlineSourceKey, mode: nextMode })}
+                        options={[
+                          { value: 'auto', label: '自动' },
+                          { value: 'markdown', label: 'Markdown' },
+                          { value: 'raw', label: '原文' },
+                        ]}
+                      />
+                    </div>
+                  ) : null}
+                  {previewBodyEmpty ? (
+                    <NativeEmptyState
+                      role="status"
+                      aria-live="polite"
+                      title="暂无正文"
+                      description="当前素材没有可展示的正文内容。"
+                    />
+                  ) : payload ? (
                     <MediaResultGrid
                       payload={payload}
                       assets={viewer.assets}
                       visibleLimit={1}
                       density="standard"
                       displayMode="card"
-                      displayConfig={displayConfig}
+                      displayConfig={detailDisplayConfig}
                       displayConfigs={displayConfigs}
                       richTextPreview
+                      textViewMode={textViewMode}
                       expandedKeys={expandedKeys}
                       showDiagnostics={showDiagnostics}
                       onCopyDisplay={(display) => {
-                        const sourceText = viewer.sourceArtifact?.integrityVerified === false
-                          ? ''
-                          : sourceArtifactCanonicalText(viewer.sourceArtifact)
+                        const sourceText = viewer.sourceArtifact?.integrityVerified === true
+                          ? sourceArtifactCanonicalText(viewer.sourceArtifact)
+                          : ''
                         void onCopyText(sourceText || display.rawText)
                       }}
                       onToggleExpanded={onToggleExpanded}
@@ -656,6 +829,8 @@ export function MaterialDetailDialog({
           entries={outlineEntries}
           onScrollTop={scrollMaterialToTop}
           onSelect={selectOutlineEntry}
+          scanLimited={outlineScanLimited}
+          truncated={outlineTruncated}
         />
       </NativeSheet>
     ) : null}
@@ -686,6 +861,10 @@ function MaterialMetaPanel({
   const technicalDetails = details.filter((entry) => MATERIAL_SOURCE_TECHNICAL_KEYS.has(entry.key))
   const customFields = materialCustomFieldEntries(viewer.item, fieldSchema)
   const noteChanged = noteDraft !== (viewer.item.note ?? '')
+  const sourceArtifactVerified = viewer.sourceArtifact?.integrityVerified === true
+  const sourceArtifactHtml = sourceArtifactVerified && viewer.sourceArtifact
+    ? sourceArtifactOriginalText(viewer.sourceArtifact, 'text/html')
+    : ''
 
   return (
     <section className="material-source-panel native-inspector-section" aria-label="素材来源详情">
@@ -733,7 +912,12 @@ function MaterialMetaPanel({
       )}
       {viewer.sourceArtifact ? (
         <details className="material-source-technical-details">
-          <summary><ShieldCheck size={15} aria-hidden="true" /> {viewer.sourceArtifact.integrityVerified === false ? '来源快照校验异常' : '无损来源快照已校验'} · 修订 {viewer.sourceArtifact.revision}</summary>
+          <summary><ShieldCheck size={15} aria-hidden="true" /> {sourceArtifactVerified
+            ? '无损来源快照已校验'
+            : viewer.sourceArtifact.integrityVerified === false ? '来源快照校验异常' : '来源快照尚未校验'} · 修订 {viewer.sourceArtifact.revision}</summary>
+          {!sourceArtifactVerified ? (
+            <small className="material-source-empty" role="status">完整性校验未通过，复制时将使用当前素材正文，原始 HTML 已停用。</small>
+          ) : null}
           <NativeTable className="material-source-details">
             <tbody>
               <tr><th scope="row">完整性哈希</th><td>{viewer.sourceArtifact.manifestSha256}</td></tr>
@@ -743,11 +927,11 @@ function MaterialMetaPanel({
             </tbody>
           </NativeTable>
           <div className="button-row">
-            <NativeButton className="native-action-button" type="button" onClick={() => void onCopyText(sourceArtifactCanonicalText(viewer.sourceArtifact))}>
-              <Copy size={15} aria-hidden="true" /><span>复制无损正文</span>
+            <NativeButton className="native-action-button" type="button" onClick={() => void onCopyText(sourceArtifactVerified ? sourceArtifactCanonicalText(viewer.sourceArtifact) : viewer.item.value)}>
+              <Copy size={15} aria-hidden="true" /><span>{sourceArtifactVerified ? '复制无损正文' : '复制当前正文'}</span>
             </NativeButton>
-            {sourceArtifactOriginalText(viewer.sourceArtifact, 'text/html') ? (
-              <NativeButton className="native-action-button" type="button" onClick={() => void onCopyText(sourceArtifactOriginalText(viewer.sourceArtifact, 'text/html'))}>
+            {sourceArtifactHtml ? (
+              <NativeButton className="native-action-button" type="button" onClick={() => void onCopyText(sourceArtifactHtml)}>
                 <Copy size={15} aria-hidden="true" /><span>复制原始 HTML</span>
               </NativeButton>
             ) : null}

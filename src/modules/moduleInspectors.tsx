@@ -27,7 +27,9 @@ import {
 } from './appSupport'
 import {
   DISPLAY_PRESETS,
+  displayOutlineMode,
   displayModeLabel,
+  type DisplayOutlineMode,
   type MaterialGroupDisplayConfig,
   type ResultDisplayMode,
 } from '../displayEngine'
@@ -515,23 +517,28 @@ export function DisplayConfigInspectorPanel({
             placeholder="风险，重点，答案"
           />
         </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
-            checked={Boolean(config.reader?.showOutline)}
-            onChange={
-              (event) =>
+        <label>
+          <span>正文目录</span>
+          <NativeMenu
+            value={displayOutlineMode(config.reader)}
+            onChange={(event) => {
+              const outlineMode = event.target.value as DisplayOutlineMode
               onUpdateConfig(
                 (current) => ({
                   ...editableDisplayConfig(current),
                   reader: {
                     ...editableDisplayConfig(current).reader,
-                    showOutline: event.target.checked,
+                    outlineMode,
+                    showOutline: outlineMode === 'auto' ? undefined : outlineMode === 'always',
                   },
-                }))
-            }
-          />
-          <span>显示正文目录</span>
+                }),
+              )
+            }}
+          >
+            <option value="auto">自动识别</option>
+            <option value="always">始终显示</option>
+            <option value="off">关闭</option>
+          </NativeMenu>
         </label>
         <label className="native-toggle">
           <NativeTextField

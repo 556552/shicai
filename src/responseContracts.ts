@@ -3,7 +3,7 @@
 // 代理错误页、旧版服务或字段缺失会以更深层的运行时错误暴露、难以定位。
 // 这里按「存量渐进治理」的方式先覆盖 AppData 这类核心响应；
 // 未注册的命令保持原样透传，后续命令按需在注册表登记即可。
-import type { AppData, AppDataResourceResponse } from './modules/appSupport'
+import type { AppData, AppDataResourceResponse, MaterialDetail } from './modules/appSupport'
 
 export type ResponseFieldCheck = (value: unknown) => boolean
 
@@ -19,6 +19,7 @@ export const isRecordValue: ResponseFieldCheck = (value) =>
 export const isArrayValue: ResponseFieldCheck = (value) => Array.isArray(value)
 export const isFiniteNumberValue: ResponseFieldCheck = (value) =>
   typeof value === 'number' && Number.isFinite(value)
+export const isStringValue: ResponseFieldCheck = (value) => typeof value === 'string'
 
 export function nullableValue(check: ResponseFieldCheck): ResponseFieldCheck {
   return (value) => value === null || check(value)
@@ -35,6 +36,61 @@ export function arrayOfValue(check: ResponseFieldCheck): ResponseFieldCheck {
 /** 列表实体的最低要求：对象且带有限数值 id，深层字段仍由消费方按需规整。 */
 const isEntityRecord: ResponseFieldCheck = (value) =>
   isRecordValue(value) && isFiniteNumberValue((value as { id?: unknown }).id)
+
+const isMaterialDetailItem: ResponseFieldCheck = (value) => {
+  if (!isEntityRecord(value)) return false
+  const item = value as Record<string, unknown>
+  return isFiniteNumberValue(item.groupId)
+    && typeof item.value === 'string'
+    && (item.itemType === 'text' || item.itemType === 'image' || item.itemType === 'gallery' || item.itemType === 'mixed')
+}
+
+const isMaterialDetailAsset: ResponseFieldCheck = (value) => {
+  if (!isEntityRecord(value)) return false
+  const asset = value as Record<string, unknown>
+  return isFiniteNumberValue(asset.itemId)
+    && typeof asset.fileName === 'string'
+    && typeof asset.mimeType === 'string'
+}
+
+const isSourceArtifactPart: ResponseFieldCheck = (value) => {
+  if (!isRecordValue(value)) return false
+  const part = value as Record<string, unknown>
+  return isStringValue(part.mimeType)
+    && (part.role === 'canonical' || part.role === 'original')
+    && part.encoding === 'utf-16le-code-units'
+    && isStringValue(part.dataBase64)
+    && isFiniteNumberValue(part.byteLength)
+    && isStringValue(part.sha256)
+}
+
+const isSourceArtifactFile: ResponseFieldCheck = (value) => {
+  if (!isRecordValue(value)) return false
+  const file = value as Record<string, unknown>
+  return isFiniteNumberValue(file.sortOrder)
+    && isStringValue(file.fileName)
+    && isStringValue(file.mimeType)
+    && isFiniteNumberValue(file.byteLength)
+    && isFiniteNumberValue(file.lastModified)
+    && isStringValue(file.sha256)
+}
+
+const isMaterialSourceArtifact: ResponseFieldCheck = (value) => {
+  if (!isRecordValue(value)) return false
+  const artifact = value as Record<string, unknown>
+  return artifact.schemaVersion === 1
+    && isStringValue(artifact.sourceKind)
+    && isStringValue(artifact.captureMode)
+    && isStringValue(artifact.capturedAt)
+    && isStringValue(artifact.primaryMimeType)
+    && arrayOfValue(isSourceArtifactPart)(artifact.parts)
+    && arrayOfValue(isSourceArtifactFile)(artifact.files)
+    && isFiniteNumberValue(artifact.revision)
+    && isStringValue(artifact.manifestSha256)
+    && isFiniteNumberValue(artifact.byteLength)
+    && isStringValue(artifact.createdAt)
+    && (artifact.integrityVerified === undefined || typeof artifact.integrityVerified === 'boolean')
+}
 
 // 中文注释：AppData 是应用启动与多数写操作的共同返回体；
 // 字段清单通过 satisfies 与 src/modules/appSupport.ts 的 AppData 类型对齐，防止拼写漂移。
@@ -66,10 +122,20 @@ const APP_DATA_RESOURCES_CONTRACT: ResponseContract = {
   } satisfies Record<keyof AppDataResourceResponse, ResponseFieldCheck>,
 }
 
+const MATERIAL_DETAIL_CONTRACT: ResponseContract = {
+  label: 'MaterialDetail',
+  fields: {
+    item: isMaterialDetailItem,
+    assets: arrayOfValue(isMaterialDetailAsset),
+    sourceArtifact: optionalValue(nullableValue(isMaterialSourceArtifact)),
+  } satisfies Record<keyof MaterialDetail, ResponseFieldCheck>,
+}
+
 // 中文注释：响应校验注册表。渐进接入：先覆盖返回 AppData 的核心命令，避免一次性给全部命令建模。
 const RESPONSE_CONTRACTS: Partial<Record<string, ResponseContract>> = {
   load_app_data: APP_DATA_CONTRACT,
   load_app_resources: APP_DATA_RESOURCES_CONTRACT,
+  get_material_detail: MATERIAL_DETAIL_CONTRACT,
   initialize_database: APP_DATA_CONTRACT,
   save_app_settings: APP_DATA_CONTRACT,
 }

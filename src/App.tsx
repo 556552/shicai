@@ -720,6 +720,14 @@ function App() {
   const currentImportSessionRef = useRef<ImportTaskSession | null>(null)
   const syncedCompletedImportRef = useRef<Set<string>>(new Set())
   const materialDetailCacheRef = useRef(new Map<string, MaterialDetail>())
+  const materialDetailRequestRef = useRef<{ sequence: number; controller: AbortController | null }>({
+    sequence: 0,
+    controller: null,
+  })
+  const materialVersionRequestRef = useRef<{ sequence: number; controller: AbortController | null }>({
+    sequence: 0,
+    controller: null,
+  })
   const materialDetailTriggerRef = useRef<HTMLElement | null>(null)
   const materialDetailDialogRef = useRef<HTMLDivElement | null>(null)
   const documentImportTriggerRef = useRef<HTMLElement | null>(null)
@@ -729,11 +737,29 @@ function App() {
   const inspectorTriggerRef = useRef<HTMLButtonElement | null>(null)
   const generationCancelRequestedRef = useRef(false)
   const generationAbortControllerRef = useRef<AbortController | null>(null)
+  const invalidateMaterialDetailRequest = useCallback(() => {
+    const current = materialDetailRequestRef.current
+    current.controller?.abort()
+    const sequence = current.sequence + 1
+    materialDetailRequestRef.current = { sequence, controller: null }
+    return sequence
+  }, [])
+  const invalidateMaterialVersionRequest = useCallback(() => {
+    const current = materialVersionRequestRef.current
+    current.controller?.abort()
+    const sequence = current.sequence + 1
+    materialVersionRequestRef.current = { sequence, controller: null }
+    return sequence
+  }, [])
   const browserMode = isBrowserRuntime()
   // 中文注释：只有 AccessGate 验证成功或确认存在离线快照后才会加载本组件，鉴权状态保持单一来源。
   const accessUnlocked = true
   const browserAddress = typeof window === 'undefined' ? '' : window.location.origin
   const themeMode = normalizeThemeMode(data?.settings.theme)
+  useEffect(() => () => {
+    materialDetailRequestRef.current.controller?.abort()
+    materialVersionRequestRef.current.controller?.abort()
+  }, [])
   const {
     inspectorModeFor,
     moveWorkspaceModulePreference,
@@ -1045,8 +1071,11 @@ function App() {
     }
     if (root.classList.contains('material-detail-overlay')) {
       const trigger = materialDetailTriggerRef.current
+      invalidateMaterialDetailRequest()
+      invalidateMaterialVersionRequest()
       setMaterialDetailViewer(null)
       setMaterialDetailExpandedKeys(new Set())
+      dispatchMaterialDetailVersion({ type: 'reset' })
       materialDetailTriggerRef.current = null
       if (trigger?.isConnected) {
         window.requestAnimationFrame(() => trigger.focus({ preventScroll: true }))
@@ -1139,6 +1168,8 @@ function App() {
     closeMaterialLibraryDialog,
     closeMysqlSettingsDialog,
     confirmAction,
+    invalidateMaterialDetailRequest,
+    invalidateMaterialVersionRequest,
     pendingBatchDeleteIds.length,
     pendingClearGroup,
     pendingDeleteGroup,
@@ -2384,6 +2415,7 @@ function App() {
   }
 
   function resetMaterialDetailVersionState() {
+    invalidateMaterialVersionRequest()
     dispatchMaterialDetailVersion({ type: 'reset' })
   }
   function applyHistoryDetail(entry: GenerationHistory, detail: HistoryResultDetail, fullscreen = false) {
@@ -3078,6 +3110,7 @@ function App() {
   }
   function closeMaterialDetailViewer(restoreFocus = true) {
     const trigger = materialDetailTriggerRef.current
+    invalidateMaterialDetailRequest()
     setMaterialDetailViewer(null)
     setMaterialDetailExpandedKeys(new Set())
     resetMaterialDetailVersionState()
@@ -3099,6 +3132,8 @@ function App() {
     openWorkspaceModule('memory')
   }
   async function openMaterialDetailViewer(item: MaterialItem, trigger: HTMLElement | null) {
+    // 中文注释：素材 ID 相同的重试也必须用独立代次；只比较 ID 会让较早请求覆盖较新的正文或错误状态。
+    const requestSequence = invalidateMaterialDetailRequest()
     materialDetailTriggerRef.current = trigger
     resetMaterialDetailVersionState()
     const cacheKey = materialDetailCacheKey(item)
@@ -3113,17 +3148,27 @@ function App() {
     setMaterialDetailViewer({ item, assets: [], loading: true, errorMessage: undefined })
     setMaterialDetailExpandedKeys(new Set())
 
+    const controller = new AbortController()
+    materialDetailRequestRef.current = { sequence: requestSequence, controller }
     try {
-      const detail = await materialBackend.getMaterialDetail(item.id)
+      const detail = await materialBackend.getMaterialDetail(item.id, { signal: controller.signal })
+      if (controller.signal.aborted || materialDetailRequestRef.current.sequence !== requestSequence) return
       rememberMaterialDetail(materialDetailCacheRef.current, cacheKey, detail)
-      setMaterialDetailViewer((current) =>
-        current?.item.id === item.id ? { ...detail, loading: false, errorMessage: undefined } : current,
-      )
+      setMaterialDetailViewer({ ...detail, loading: false, errorMessage: undefined })
     } catch (error) {
+      if (
+        controller.signal.aborted
+        || materialDetailRequestRef.current.sequence !== requestSequence
+        || isBackendAbortError(error)
+      ) return
       const message = errorMessage(error)
       setMaterialDetailViewer((current) =>
         current?.item.id === item.id ? { ...current, loading: false, errorMessage: message } : current,
       )
+    } finally {
+      if (materialDetailRequestRef.current.sequence === requestSequence) {
+        materialDetailRequestRef.current = { sequence: requestSequence, controller: null }
+      }
     }
   }
   function retryMaterialDetailViewer() {
@@ -3144,12 +3189,25 @@ function App() {
   })
   async function loadMaterialDetailVersions(itemId = materialDetailViewer?.item.id) {
     if (!itemId) return
+    const requestSequence = invalidateMaterialVersionRequest()
+    const controller = new AbortController()
+    materialVersionRequestRef.current = { sequence: requestSequence, controller }
     dispatchMaterialDetailVersion({ type: 'loadStart' })
     try {
-      const versions = await materialBackend.loadMaterialVersions(itemId, 30)
+      const versions = await materialBackend.loadMaterialVersions(itemId, 30, { signal: controller.signal })
+      if (controller.signal.aborted || materialVersionRequestRef.current.sequence !== requestSequence) return
       dispatchMaterialDetailVersion({ type: 'loadSuccess', versions })
     } catch (error) {
+      if (
+        controller.signal.aborted
+        || materialVersionRequestRef.current.sequence !== requestSequence
+        || isBackendAbortError(error)
+      ) return
       dispatchMaterialDetailVersion({ type: 'loadError', message: errorMessage(error) })
+    } finally {
+      if (materialVersionRequestRef.current.sequence === requestSequence) {
+        materialVersionRequestRef.current = { sequence: requestSequence, controller: null }
+      }
     }
   }
   function changeMaterialDetailMode(mode: MaterialDetailMode) {
@@ -3180,6 +3238,7 @@ function App() {
     }
     const snapshot = version.before
     if (!snapshot) return
+    const detailRequestSequence = invalidateMaterialDetailRequest()
     dispatchMaterialDetailVersion({ type: 'restoreStart', versionId: version.id })
     try {
       await runAction(async () => {
@@ -3191,15 +3250,39 @@ function App() {
         applyData(result.data)
         materialDetailCacheRef.current.clear()
         const nextItem = result.data.items.find((item) => item.id === snapshot.id)
-        if (nextItem) {
-          const detail = nextItem.assetCount > 0
-            ? await materialBackend.getMaterialDetail(nextItem.id)
-            : { item: nextItem, assets: [] }
-          setMaterialDetailViewer({ ...detail, loading: false, errorMessage: undefined })
-          setMaterialDetailExpandedKeys(new Set())
-          dispatchMaterialDetailVersion({ type: 'setMode', mode: 'versions' })
-          await loadMaterialDetailVersions(nextItem.id)
+        if (!nextItem) {
+          if (materialDetailRequestRef.current.sequence === detailRequestSequence) setMaterialDetailViewer(null)
+          setNotice('版本已恢复，但素材已不在当前列表中')
+          return
         }
+        if (materialDetailRequestRef.current.sequence !== detailRequestSequence) return
+        // 恢复成功后立即换成新条目，避免详情回读期间继续展示恢复前的旧正文。
+        setMaterialDetailViewer({ item: nextItem, assets: [], loading: true, errorMessage: undefined })
+        const controller = new AbortController()
+        materialDetailRequestRef.current = { sequence: detailRequestSequence, controller }
+        let detail: MaterialDetail
+        try {
+          detail = await materialBackend.getMaterialDetail(nextItem.id, { signal: controller.signal })
+        } catch (error) {
+          if (
+            controller.signal.aborted
+            || materialDetailRequestRef.current.sequence !== detailRequestSequence
+            || isBackendAbortError(error)
+          ) return
+          setMaterialDetailViewer({ item: nextItem, assets: [], loading: false, errorMessage: errorMessage(error) })
+          setMaterialDetailExpandedKeys(new Set())
+          setNotice(`已恢复到 ${version.createdAt} 之前的版本，但详情读取失败，请重试`)
+          return
+        } finally {
+          if (materialDetailRequestRef.current.sequence === detailRequestSequence) {
+            materialDetailRequestRef.current = { sequence: detailRequestSequence, controller: null }
+          }
+        }
+        if (materialDetailRequestRef.current.sequence !== detailRequestSequence) return
+        setMaterialDetailViewer({ ...detail, loading: false, errorMessage: undefined })
+        setMaterialDetailExpandedKeys(new Set())
+        dispatchMaterialDetailVersion({ type: 'setMode', mode: 'versions' })
+        await loadMaterialDetailVersions(nextItem.id)
         setNotice(`已恢复到 ${version.createdAt} 之前的版本`)
       })
     } finally {

@@ -227,6 +227,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .fetch_web_document,
         .find_material_relation_path,
         .generate_random_selection,
+        .get_material_detail,
         .get_reading_workspace,
         .global_search,
         .graph_projection_status,

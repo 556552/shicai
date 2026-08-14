@@ -445,6 +445,20 @@
   text-underline-offset: 3px;
 }
 
+.display-markdown-fallback {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-font-size-caption);
+}
+
 .media-result-card.low-quality,
 .media-result-card.display-card-error,
 .import-report-item.failed {

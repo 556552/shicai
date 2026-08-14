@@ -417,7 +417,7 @@
     {
       "name": "get_material_detail",
       "public": false,
-      "retryable": false,
+      "retryable": true,
       "invalidationResponse": false
     },
     {

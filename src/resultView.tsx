@@ -18,10 +18,11 @@ import {
 import {
   buildPendingDisplayItem,
   displayModeLabel,
+  forcedMarkdownDisplayConfig,
+  markdownRenderDecision,
   normalizeDisplayConfig,
   richTextPreviewMarkdownConfig,
   resolveResultDisplayMode,
-  shouldRenderMarkdownDisplay,
   visibleRawText,
   type DisplayInput,
   type DisplayItem,
@@ -33,12 +34,16 @@ import {
 } from './displayEngine'
 import {
   buildVirtualOffsets,
-  cachedDisplayItem,
+  boundedSynchronousDisplayItem,
   clearDisplayCache,
-  displayCacheKey,
-  displayInputsCacheKey,
+  DISPLAY_SYNC_TEXT_BUDGET,
+  displayInputsExceedSyncBudget,
+  displayInputsRuntimeKey,
+  displayReaderHighlightWithinBudget,
+  displayRuntimeCacheKey,
   displayWorkerTimeoutMs,
   findVirtualIndex,
+  initialDisplayWorkerItems,
   normalizeDisplayWorkerResponse,
   setDisplayCacheEntry,
   trimDisplayCache,
@@ -71,6 +76,7 @@ const DISPLAY_WORKER_TIMEOUT_MS = 4000
 const FAILED_IMAGE_SRC_CACHE_LIMIT = 300
 const failedImageSrcCache = new Set<string>()
 const emptyVirtualHeights = new Map<number, number>()
+export type ResultTextViewMode = 'auto' | 'markdown' | 'raw'
 const LazyMarkdownDisplay = lazy(() =>
   import('./MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),
 )
@@ -188,6 +194,7 @@ export function MediaResultGrid({
   displayConfig = null,
   displayConfigs = new Map<number, MaterialGroupDisplayConfig>(),
   richTextPreview = false,
+  textViewMode = 'auto',
   expandedKeys = new Set<string>(),
   fullscreen = false,
   showMediaDetails = true,
@@ -205,6 +212,7 @@ export function MediaResultGrid({
   displayConfig?: MaterialGroupDisplayConfig | null
   displayConfigs?: Map<number, MaterialGroupDisplayConfig>
   richTextPreview?: boolean
+  textViewMode?: ResultTextViewMode
   expandedKeys?: Set<string>
   fullscreen?: boolean
   showMediaDetails?: boolean
@@ -271,7 +279,7 @@ export function MediaResultGrid({
     })
   }, [assets, displayConfig, displayConfigs, payload.items, payload.sequence, visibleLimit])
   const displayInputs = useMemo(() => entrySources.map((source) => source.displayInput), [entrySources])
-  const displayInputKey = useMemo(() => displayInputsCacheKey(displayInputs), [displayInputs])
+  const displayInputKey = useMemo(() => displayInputsRuntimeKey(displayInputs), [displayInputs])
   const displayItems = useDisplayItems(displayInputs)
   const resultImages: PreviewImage[] = []
   const entryModels = entrySources.map((source, sourceIndex) => {
@@ -333,9 +341,19 @@ export function MediaResultGrid({
   const renderModel = (model: typeof entryModels[number]) => {
     const cardKey = `media-${model.index}`
     // 素材详情应始终展示排版后的图文；原始文本仍由复制和编辑入口保留。
-    const isExpanded = !richTextPreview && expandedKeys.has(cardKey)
-    const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, model.display)
-    const itemMarkdownConfig = normalizeDisplayConfig(model.displayInput.config).markdown
+    const isExpanded = textViewMode === 'auto' && !richTextPreview && expandedKeys.has(cardKey)
+    const itemMode = textViewMode === 'raw'
+      ? 'raw'
+      : textViewMode === 'markdown'
+        ? 'reader'
+        : resolveItemDisplayMode(displayMode, resolvedMode, model.display)
+    const itemDisplayConfig = normalizeDisplayConfig(model.displayInput.config)
+    const itemMarkdownConfig = itemDisplayConfig.markdown
+    const resolvedMarkdownConfig = textViewMode === 'markdown'
+      ? forcedMarkdownDisplayConfig(itemMarkdownConfig)
+      : richTextPreview && model.display.kind === 'mixed'
+        ? richTextPreviewMarkdownConfig(itemMarkdownConfig)
+        : itemMarkdownConfig
 
     return (
       <ResultDisplayCard
@@ -343,11 +361,10 @@ export function MediaResultGrid({
         display={model.display}
         mode={itemMode}
         isExpanded={isExpanded}
-        readerConfig={displayConfig?.reader}
-        markdownConfig={richTextPreview && model.display.kind === 'mixed'
-          ? richTextPreviewMarkdownConfig(itemMarkdownConfig)
-          : itemMarkdownConfig}
-        safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
+        readerConfig={itemDisplayConfig.reader}
+        markdownConfig={resolvedMarkdownConfig}
+        forceMarkdown={textViewMode === 'markdown'}
+        safeRenderer={itemDisplayConfig.featureFlags.safeRenderer !== false}
         showDiagnostics={showDiagnostics}
         onFeedback={
           () => onFeedback?.(model.display)}
@@ -428,7 +445,7 @@ export function TextResultPreview({
     }),
   ), [displayConfig, visibleRawItems])
   const displayItems = useDisplayItems(displayInputs)
-  const displayInputKey = useMemo(() => displayInputsCacheKey(displayInputs), [displayInputs])
+  const displayInputKey = useMemo(() => displayInputsRuntimeKey(displayInputs), [displayInputs])
   const markdownConfig = useMemo(() => normalizeDisplayConfig(displayConfig).markdown, [displayConfig])
   const resolvedMode = resolveResultDisplayMode(displayMode, displayItems, items.length)
   const [setColumnContainer, virtualColumns] = useResultGridColumns(fullscreen, resolvedMode, density)
@@ -511,14 +528,13 @@ export function TextResultPreview({
 
 function useDisplayItems(inputs: DisplayInput[]) {
   const [displayCache] = useState(() => new Map<string, DisplayItem>())
-  const inputKey = useMemo(() => displayInputsCacheKey(inputs), [inputs])
+  const inputKey = useMemo(() => displayInputsRuntimeKey(inputs), [inputs])
   const workerEnabled = shouldUseDisplayWorker(inputs)
   const [workerItems, setWorkerItems] = useState<{ inputKey: string; items: DisplayItem[] } | null>(null)
+  const [workerFailureKey, setWorkerFailureKey] = useState('')
   const initialWorkerItems = useMemo(() => {
     if (!workerEnabled) return null
-    return inputs.map((input, index) =>
-      index < DISPLAY_WORKER_FIRST_BATCH ? cachedDisplayItem(displayCache, input) : buildPendingDisplayItem(input),
-    )
+    return initialDisplayWorkerItems(displayCache, inputs, DISPLAY_WORKER_FIRST_BATCH)
   }, [displayCache, inputs, workerEnabled])
 
   useEffect(() => {
@@ -542,6 +558,7 @@ function useDisplayItems(inputs: DisplayInput[]) {
       cancelled = true
       subscription.cancel()
       setWorkerItems(null)
+      setWorkerFailureKey(inputKey)
     }, Math.max(DISPLAY_WORKER_TIMEOUT_MS, displayWorkerTimeoutMs(inputs)))
 
     const subscription = subscribeDisplayWorker(inputKey, inputs, DISPLAY_WORKER_BATCH_SIZE, {
@@ -552,12 +569,14 @@ function useDisplayItems(inputs: DisplayInput[]) {
         clearWorkerTimeout()
         subscription.cancel()
         setWorkerItems(null)
+        setWorkerFailureKey(inputKey)
         return
       }
       if (message.error) {
         clearWorkerTimeout()
         subscription.cancel()
         setWorkerItems(null)
+        setWorkerFailureKey(inputKey)
         return
       }
       setWorkerItems((current) => {
@@ -568,7 +587,7 @@ function useDisplayItems(inputs: DisplayInput[]) {
         message.items.forEach((item, offset) => {
           next[message.start + offset] = item
           const sourceInput = inputs[message.start + offset]
-          if (sourceInput) setDisplayCacheEntry(displayCache, displayCacheKey(sourceInput), item)
+          if (sourceInput) setDisplayCacheEntry(displayCache, displayRuntimeCacheKey(sourceInput), item)
         })
         trimDisplayCache(displayCache)
         return { inputKey, items: next }
@@ -580,7 +599,10 @@ function useDisplayItems(inputs: DisplayInput[]) {
       },
       onError: () => {
         clearWorkerTimeout()
-        if (!cancelled) setWorkerItems(null)
+        if (!cancelled) {
+          setWorkerItems(null)
+          setWorkerFailureKey(inputKey)
+        }
       },
     })
     jobId = subscription.jobId
@@ -601,14 +623,13 @@ function useDisplayItems(inputs: DisplayInput[]) {
     if (workerEnabled && workerItems?.inputKey === inputKey && workerItems.items.length === inputs.length) {
       return workerItems.items
     }
-    if (workerEnabled) return initialWorkerItems ?? []
-    return inputs.map((input) => cachedDisplayItem(displayCache, input))
-  }, [displayCache, initialWorkerItems, inputKey, inputs, workerEnabled, workerItems])
+    if (workerEnabled && workerFailureKey !== inputKey) return initialWorkerItems ?? []
+    return inputs.map((input) => boundedSynchronousDisplayItem(displayCache, input))
+  }, [displayCache, initialWorkerItems, inputKey, inputs, workerEnabled, workerFailureKey, workerItems])
 }
 
 function shouldUseDisplayWorker(inputs: DisplayInput[]) {
-  const textChars = inputs.reduce((total, input) => total + `${input.text ?? ''}`.length, 0)
-  if (inputs.length <= DISPLAY_WORKER_THRESHOLD && textChars <= 64 * 1024) return false
+  if (!displayInputsExceedSyncBudget(inputs, DISPLAY_WORKER_THRESHOLD)) return false
   if (typeof window === 'undefined' || typeof Worker === 'undefined') return false
   return inputs.some((input) => normalizeDisplayConfig(input.config).featureFlags.worker)
 }
@@ -855,6 +876,7 @@ function ResultDisplayCard({
   isExpanded,
   readerConfig,
   markdownConfig,
+  forceMarkdown = false,
   safeRenderer = true,
   showDiagnostics,
   assetSlots = [],
@@ -871,6 +893,7 @@ function ResultDisplayCard({
   isExpanded: boolean
   readerConfig?: DisplayReaderConfig
   markdownConfig?: DisplayMarkdownConfig
+  forceMarkdown?: boolean
   safeRenderer?: boolean
   showDiagnostics?: boolean
   assetSlots?: Array<MaterialAsset | null>
@@ -883,6 +906,7 @@ function ResultDisplayCard({
   measureRef?: (element: HTMLElement | null) => void
 }) {
   const [actionsOpen, setActionsOpen] = useState(false)
+  const [forcedMarkdownText, setForcedMarkdownText] = useState('')
   const hasMedia = Boolean(assetSlots.length || display.kind === 'media' || display.kind === 'mixed')
   const rawText = visibleRawText(display)
   const normalizedTitle = normalizeDisplayFragment(display.title)
@@ -900,19 +924,30 @@ function ResultDisplayCard({
   const showReader = mode === 'reader'
   const showFields = mode !== 'raw' && mode !== 'reader' && mode !== 'list' && visibleFields.length > 0
   const showFieldTable = showFields && (mode === 'table' || display.kind === 'table')
-  const bodyText = showRaw
+  const bodyText = forceMarkdown
     ? rawText
-    : showReader
-      ? display.body || display.summary || rawText
-      : mode === 'list' || showFields
-        ? ''
-        : display.body
+    : showRaw
+      ? rawText
+      : showReader
+        ? display.body || display.summary || rawText
+        : mode === 'list' || showFields
+          ? ''
+          : display.body
   const titleRepeatedByBody = display.kind === 'code'
-  const showMarkdown = !showRaw && shouldRenderMarkdownDisplay(bodyText, display.kind, markdownConfig)
-  const normalizedRawText = normalizeDisplayFragment(rawText)
-  const rawTextAlreadyVisible = normalizedRawText === normalizedTitle ||
-    normalizedRawText === normalizeDisplayFragment(bodyText) ||
-    (mode === 'list' && normalizedRawText === normalizeDisplayFragment(listSummary))
+  const markdownDecision = useMemo(
+    () => markdownRenderDecision(bodyText, display.kind, markdownConfig, {
+      allowComplex: forceMarkdown || forcedMarkdownText === bodyText,
+      force: forceMarkdown,
+    }),
+    [bodyText, display.kind, forceMarkdown, forcedMarkdownText, markdownConfig],
+  )
+  const showMarkdown = !showRaw && markdownDecision.render
+  const markdownFallbackReason = !showRaw && (markdownDecision.reason === 'max_chars' || markdownDecision.reason === 'complexity')
+    ? markdownDecision.reason
+    : null
+  const rawTextAlreadyVisible = equivalentDisplayText(rawText, display.title) ||
+    equivalentDisplayText(rawText, bodyText) ||
+    (mode === 'list' && equivalentDisplayText(rawText, listSummary))
   const canExpand =
     mode !== 'raw' &&
     Boolean(rawText) &&
@@ -920,8 +955,8 @@ function ResultDisplayCard({
     (display.duplicateBody ||
       display.fields.length > 0 ||
       rawText.length > 180 ||
-      rawText.split(/\r\n|\r|\n/).length > 5)
-  const compactContent = !hasMedia && display.kind === 'plain' && rawText.length <= 180 && rawText.split(/\r\n|\r|\n/).length <= 3 && !showFields && !showMarkdown
+      display.diagnostics.metrics.lineCount > 5)
+  const compactContent = !hasMedia && display.kind === 'plain' && rawText.length <= 180 && display.diagnostics.metrics.lineCount <= 3 && !showFields && !showMarkdown
   const cardClass = [
     'media-result-card',
     `kind-${display.kind}`,
@@ -1038,13 +1073,26 @@ function ResultDisplayCard({
             </div>
           ) : null}
 
+          {markdownFallbackReason ? (
+            <div className="display-markdown-fallback" role="status">
+              <span>{markdownFallbackReason === 'max_chars' ? '正文超过安全排版上限，已显示完整原文。' : '正文结构较复杂，已显示完整原文。'}</span>
+              {markdownDecision.canForce ? (
+                <NativeButton className="native-action-button compact" type="button" onClick={() => setForcedMarkdownText(bodyText)}>
+                  尝试排版
+                </NativeButton>
+              ) : null}
+            </div>
+          ) : null}
+
           {bodyText ? (
             showMarkdown ? (
-              <Suspense fallback={<pre>{bodyText}</pre>}>
+              <Suspense fallback={<pre className="display-raw-text" aria-label="正在加载排版">{bodyText}</pre>}>
                 <LazyMarkdownDisplay source={bodyText} config={markdownConfig} />
               </Suspense>
             ) : (
-              <pre className={showRaw ? 'display-raw-text' : ''}>{highlightReaderText(bodyText, readerConfig)}</pre>
+              <pre className={showRaw || markdownFallbackReason ? 'display-raw-text' : ''}>
+                {showRaw || markdownFallbackReason ? bodyText : highlightReaderText(bodyText, readerConfig)}
+              </pre>
             )
           ) : null}
 
@@ -1074,11 +1122,32 @@ function ResultDisplayCard({
       </article>
   )
 
-  return safeRenderer ? <DisplayCardBoundary display={display} onCopy={onCopyDisplay}>{card}</DisplayCardBoundary> : card
+  const rendererResetKey = [
+    mode,
+    forceMarkdown ? 'forced' : 'auto',
+    markdownConfig?.enabled,
+    markdownConfig?.autoDetect,
+    markdownConfig?.renderMermaid,
+    markdownConfig?.maxRenderChars,
+    markdownConfig?.highlightCode,
+    markdownConfig?.showLineNumbers,
+    markdownConfig?.showCodeHeader,
+    markdownConfig?.maxHighlightChars,
+  ].join(':')
+  return safeRenderer ? <DisplayCardBoundary display={display} resetKey={rendererResetKey} onCopy={onCopyDisplay}>{card}</DisplayCardBoundary> : card
 }
 
 function normalizeDisplayFragment(value: string) {
   return value.normalize('NFKC').toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
+}
+
+function equivalentDisplayText(first: string, second: string) {
+  if (first.length > DISPLAY_SYNC_TEXT_BUDGET || second.length > DISPLAY_SYNC_TEXT_BUDGET) {
+    // 展示正文只会由原文裁剪而来；超出同步预算时以长度判定，避免相等字符串比较扫描整篇正文。
+    return first.length === second.length
+  }
+  if (first === second) return true
+  return normalizeDisplayFragment(first) === normalizeDisplayFragment(second)
 }
 
 function displayKindLabel(kind: DisplayItem['kind']) {
@@ -1098,6 +1167,7 @@ function highlightReaderText(text: string, readerConfig?: DisplayReaderConfig) {
   const keywords = readerConfig?.highlightKeywords?.filter(Boolean).slice(0, 8) ?? []
   if (!keywords.length) return text
   const pattern = new RegExp(`(${keywords.map(escapeRegExp).join('|')})`, 'gi')
+  if (!displayReaderHighlightWithinBudget(text, pattern)) return text
   return text.split(pattern).map((part, index) =>
     keywords.some((keyword) => part.toLowerCase() === keyword.toLowerCase())
       ? <mark key={`${part}-${index}`}>{part}</mark>
@@ -1133,8 +1203,8 @@ function DisplayDiagnosticsPanel({ display }: { display: DisplayItem }) {
   )
 }
 
-class DisplayCardBoundary extends Component<
-  { display: DisplayItem; children: ReactNode; onCopy?: () => void },
+export class DisplayCardBoundary extends Component<
+  { display: DisplayItem; resetKey: string; children: ReactNode; onCopy?: () => void },
   { failed: boolean }
 > {
   state = { failed: false }
@@ -1143,33 +1213,39 @@ class DisplayCardBoundary extends Component<
     return { failed: true }
   }
 
-  componentDidUpdate(previous: Readonly<{ display: DisplayItem; children: ReactNode; onCopy?: () => void }>) {
-    if (this.state.failed && previous.display !== this.props.display) this.setState({ failed: false })
+  componentDidUpdate(previous: Readonly<{ display: DisplayItem; resetKey: string; children: ReactNode; onCopy?: () => void }>) {
+    const contentChanged = previous.display.id !== this.props.display.id ||
+      visibleRawText(previous.display) !== visibleRawText(this.props.display) ||
+      previous.resetKey !== this.props.resetKey
+    if (this.state.failed && contentChanged) this.setState({ failed: false })
   }
 
   render() {
     if (this.state.failed) {
-      const rawText = visibleRawText(this.props.display)
-      return (
-        <article className="media-result-card mode-raw layout-raw display-card-error">
-          <span className="media-result-index">{this.props.display.index + 1}</span>
-          <div className="media-result-content">
-            <div className="media-result-card-head">
-              <div>
-                <strong>展示失败，已切换原文</strong>
-                <em>{this.props.display.subtitle}</em>
-              </div>
-              {this.props.onCopy ? (
-                <NativeButton className="native-action-button" type="button" onClick={this.props.onCopy}>复制原文</NativeButton>
-              ) : null}
-            </div>
-            <pre className="display-raw-text">{rawText}</pre>
-          </div>
-        </article>
-      )
+      return <DisplayCardErrorFallback display={this.props.display} onCopy={this.props.onCopy} />
     }
     return this.props.children
   }
+}
+
+export function DisplayCardErrorFallback({ display, onCopy }: { display: DisplayItem; onCopy?: () => void }) {
+  return (
+    <article className="media-result-card mode-raw layout-raw display-card-error">
+      <span className="media-result-index">{display.index + 1}</span>
+      <div className="media-result-content">
+        <div className="media-result-card-head">
+          <div>
+            <strong>展示失败，已切换原文</strong>
+            <em>{display.subtitle}</em>
+          </div>
+          {onCopy ? (
+            <NativeButton className="native-action-button" type="button" onClick={onCopy}>复制原文</NativeButton>
+          ) : null}
+        </div>
+        <pre className="display-raw-text">{visibleRawText(display)}</pre>
+      </div>
+    </article>
+  )
 }
 
 function ResultImageThumb({

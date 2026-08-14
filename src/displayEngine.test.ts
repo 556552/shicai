@@ -5,7 +5,10 @@ import {
   buildDisplayItem,
   compareDisplayAlgorithms,
   displayCopyText,
+  displayOutlineMode,
   displayModeLabel,
+  forcedMarkdownDisplayConfig,
+  markdownRenderDecision,
   normalizeDisplayConfig,
   resolveResultDisplayMode,
   richTextPreviewMarkdownConfig,
@@ -175,6 +178,16 @@ describe('display engine', () => {
     expect(display.body).toContain('class Warehouse')
   })
 
+  it('accepts CommonMark closing fences that are longer than their opening fence', () => {
+    expect(item('```java\nclass Warehouse {}\n````').kind).toBe('code')
+    expect(item('~~~text\n库存记录\n~~~~~').kind).toBe('code')
+  })
+
+  it('keeps a dominant fenced implementation as code when it has a short introduction', () => {
+    const implementation = Array.from({ length: 120 }, (_, index) => `const value${index} = ${index};`).join('\n')
+    expect(item(`下面是完整实现：\n\n\`\`\`ts\n${implementation}\n\`\`\``).kind).toBe('code')
+  })
+
   it('detects standalone Mermaid with leading comments but avoids loading renderers eagerly', () => {
     const mermaid = '%% comment\nflowchart TD\n  A --> B'
 
@@ -207,6 +220,82 @@ describe('display engine', () => {
     expect(shouldRenderMarkdownDisplay('\\[x=\\frac{1}{2}\\]', 'plain')).toBe(true)
     expect(shouldRenderMarkdownDisplay('答案是 **B**', 'plain')).toBe(true)
     expect(shouldRenderMarkdownDisplay('<details><summary>说明</summary>内容</details>', 'plain')).toBe(true)
+    expect(shouldRenderMarkdownDisplay('普通纯文本', 'plain')).toBe(false)
+    expect(shouldRenderMarkdownDisplay('<script>示例代码</script>', 'plain')).toBe(false)
+  })
+
+  it('falls back before automatic Markdown rendering exceeds its safe complexity budget', () => {
+    const source = Array.from({ length: 2100 }, (_, index) => `- 第 ${index + 1} 项`).join('\n')
+    const decision = markdownRenderDecision(source, 'longText', { maxRenderChars: 100_000 })
+
+    expect(decision).toEqual({ render: false, reason: 'complexity', canForce: true })
+    expect(markdownRenderDecision(source, 'longText', { maxRenderChars: 100_000 }, { allowComplex: true }).render).toBe(true)
+    expect(markdownRenderDecision(source, 'longText', { maxRenderChars: 1000 })).toEqual({ render: false, reason: 'max_chars', canForce: false })
+  })
+
+  it('also budgets dense inline formulas, wide tables, and raw HTML nodes', () => {
+    const inlineMath = Array.from({ length: 600 }, () => '$x$').join(' ')
+    const wideTable = `|${Array.from({ length: 2100 }, () => '值').join('|')}|\n|${Array.from({ length: 2100 }, () => '---').join('|')}|`
+    const rawHtml = Array.from({ length: 1100 }, () => '<mark>值</mark>').join('')
+
+    for (const source of [inlineMath, wideTable, rawHtml]) {
+      expect(markdownRenderDecision(source, 'longText', { maxRenderChars: 100_000 })).toEqual({
+        render: false,
+        reason: 'complexity',
+        canForce: true,
+      })
+    }
+  })
+
+  it('does not offer Markdown forcing for unsupported long plain text', () => {
+    const source = '普通正文。'.repeat(220_000)
+
+    expect(markdownRenderDecision(source, 'longText', { maxRenderChars: 2_000_000 })).toEqual({
+      render: false,
+      reason: 'unsupported',
+      canForce: false,
+    })
+  })
+
+  it('never renders an oversized single math expression', () => {
+    const source = `$${'x+'.repeat(7000)}x$`
+    const bracketedSource = `\\(${'x+'.repeat(7000)}x\\)`
+
+    for (const mathSource of [source, bracketedSource]) {
+      expect(markdownRenderDecision(mathSource, 'longText', { maxRenderChars: 100_000 })).toEqual({
+        render: false,
+        reason: 'complexity',
+        canForce: false,
+      })
+      expect(markdownRenderDecision(mathSource, 'longText', { maxRenderChars: 100_000 }, { allowComplex: true })).toEqual({
+        render: false,
+        reason: 'complexity',
+        canForce: false,
+      })
+    }
+  })
+
+  it('keeps an absolute node budget when complex Markdown is forced', () => {
+    const sources = [
+      '- 列表项\n'.repeat(13000),
+      '普通段落\n\n'.repeat(7000),
+      '`x` '.repeat(7000),
+      '*x* '.repeat(7000),
+      Array.from({ length: 2100 }, () => '$x$').join(' '),
+    ]
+
+    for (const source of sources) {
+      expect(markdownRenderDecision(source, 'mixed', { maxRenderChars: 1_000_000 })).toEqual({
+        render: false,
+        reason: 'complexity',
+        canForce: false,
+      })
+      expect(markdownRenderDecision(source, 'mixed', { maxRenderChars: 1_000_000 }, { allowComplex: true, force: true })).toEqual({
+        render: false,
+        reason: 'complexity',
+        canForce: false,
+      })
+    }
   })
 
   it('keeps mixed Markdown as one readable body instead of extracting broken fields', () => {
@@ -257,8 +346,22 @@ describe('display engine', () => {
     })
     const source = '# **黑白球图形的对称性**\n\n完整图文说明。'
 
-    expect(config).toMatchObject({ enabled: true, autoDetect: true, maxRenderChars: 8 * 1024 * 1024 })
+    expect(config).toMatchObject({ enabled: true, autoDetect: true, maxRenderChars: 1000 })
     expect(shouldRenderMarkdownDisplay(source, 'mixed', config)).toBe(true)
+    expect(forcedMarkdownDisplayConfig({ enabled: false, autoDetect: false, maxRenderChars: 1200 })).toMatchObject({
+      enabled: true,
+      autoDetect: true,
+      maxRenderChars: 1200,
+    })
+  })
+
+  it('normalizes configurable outline modes while preserving legacy booleans', () => {
+    expect(normalizeDisplayConfig({ reader: {} }).reader.outlineMode).toBe('auto')
+    expect(normalizeDisplayConfig({ presetId: 'exam' }).reader.outlineMode).toBe('always')
+    expect(normalizeDisplayConfig({ presetId: 'longform' }).reader.outlineMode).toBe('always')
+    expect(normalizeDisplayConfig({ reader: { showOutline: true } }).reader.outlineMode).toBe('always')
+    expect(normalizeDisplayConfig({ reader: { showOutline: false } }).reader.outlineMode).toBe('off')
+    expect(displayOutlineMode({ outlineMode: 'off', showOutline: true })).toBe('off')
   })
 
   it('keeps legacy mixed Markdown while removing only its repeated title line', () => {

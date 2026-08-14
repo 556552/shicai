@@ -25,6 +25,7 @@ describe('command contracts', () => {
       'load_app_data',
       'global_search',
       'generate_random_selection',
+      'get_material_detail',
     ]))
     expect(RETRYABLE_BACKEND_COMMAND_NAMES.every((command) => commandSet.has(command))).toBe(true)
     expect(isBackendCommandName('load_app_data')).toBe(true)

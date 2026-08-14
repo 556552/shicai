@@ -1,6 +1,6 @@
 import { Code2, Minimize2, Minus, Network, Plus, Scan, StretchHorizontal } from 'lucide-react'
-import { Children, isValidElement, memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
+import { Children, isValidElement, memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type AudioHTMLAttributes, type CSSProperties, type ImgHTMLAttributes, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type VideoHTMLAttributes } from 'react'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
@@ -13,6 +13,8 @@ import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
 import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters, normalizeNestedMarkdownFences } from './markdownUtils'
+import { safeMarkdownUrl } from './markdownSecurity'
+import { enqueueCancelableTask } from './mermaidRenderQueue'
 import { useDialogA11y } from './modules/dialogA11y'
 import { DialogPortal } from './ui/DialogPortal'
 import { NativeButton } from './ui/NativeButton'
@@ -64,6 +66,12 @@ const MERMAID_ZOOM_MAX = 2
 const MERMAID_ZOOM_STEP = 0.15
 const MERMAID_VIEWPORT_PADDING = 48
 const MERMAID_MARKDOWN_MAX_DEPTH = 4
+const MERMAID_SOURCE_MAX_CHARS = 100_000
+const MERMAID_SOURCE_MAX_LINES = 1500
+const MERMAID_SOURCE_MAX_STATEMENTS = 1500
+const MERMAID_SOURCE_MAX_RELATIONS = 1500
+const MERMAID_SOURCE_MAX_BATCH_LINKS = 1500
+const MERMAID_SOURCE_MAX_TOKENS = 6000
 const MERMAID_CODE_LANGUAGES = new Set(['mermaid', 'mmd'])
 const MERMAID_WRAPPER_LANGUAGES = new Set(['', 'md', 'markdown', 'plain', 'plaintext', 'text', 'txt'])
 
@@ -107,14 +115,26 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }:
     [deferredSource, markdownConfig.renderMermaid],
   )
   const components = useMemo<Components>(() => ({
-    a({ href, children }) {
+    a({ node, href, children, ...props }) {
+      void node
       const safeHref = safeMarkdownUrl(href ?? '')
       if (!safeHref) return <span>{children}</span>
-      return <a href={safeHref} target="_blank" rel="noreferrer">{children}</a>
+      const samePageFragment = safeHref.startsWith('#')
+      return (
+        <a
+          {...props}
+          href={safeHref}
+          target={samePageFragment ? undefined : '_blank'}
+          rel={samePageFragment ? undefined : 'noreferrer'}
+          onClick={samePageFragment ? handleMarkdownFragmentClick : undefined}
+        >
+          {children}
+        </a>
+      )
     },
     img({ node, ...props }) {
       void node
-      return <img {...props} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+      return <MarkdownImage {...props} />
     },
     table({ node, children, ...props }) {
       void node
@@ -122,11 +142,11 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }:
     },
     audio({ node, ...props }) {
       void node
-      return <audio {...props} controls preload="metadata" />
+      return <MarkdownAudio {...props} />
     },
     video({ node, ...props }) {
       void node
-      return <video {...props} controls preload="metadata" playsInline />
+      return <MarkdownVideo {...props} />
     },
     code({ className, children }) {
       const language = markdownCodeLanguage(className)
@@ -169,6 +189,87 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }:
     </div>
   )
 }, (previous, next) => previous.source === next.source && JSON.stringify(previous.config) === JSON.stringify(next.config))
+
+function MarkdownImage(props: ImgHTMLAttributes<HTMLImageElement>) {
+  const [retryKey, setRetryKey] = useState(0)
+  const [failedRequest, setFailedRequest] = useState<{ src: string | undefined; retryKey: number } | null>(null)
+
+  if (failedRequest && failedRequest.src === props.src && failedRequest.retryKey === retryKey) {
+    return <MarkdownMediaFallback label="图片加载失败" onRetry={() => setRetryKey((key) => key + 1)} />
+  }
+  return (
+    <img
+      {...props}
+      key={retryKey}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={(event) => { props.onError?.(event); setFailedRequest({ src: props.src, retryKey }) }}
+    />
+  )
+}
+
+function MarkdownAudio(props: AudioHTMLAttributes<HTMLAudioElement>) {
+  const [retryKey, setRetryKey] = useState(0)
+  const [failedRequest, setFailedRequest] = useState<{ src: string | undefined; retryKey: number } | null>(null)
+
+  if (failedRequest && failedRequest.src === props.src && failedRequest.retryKey === retryKey) {
+    return <MarkdownMediaFallback label="音频加载失败" onRetry={() => setRetryKey((key) => key + 1)} />
+  }
+  return <audio {...props} key={retryKey} controls preload="metadata" onError={(event) => { props.onError?.(event); setFailedRequest({ src: props.src, retryKey }) }} />
+}
+
+function MarkdownVideo(props: VideoHTMLAttributes<HTMLVideoElement>) {
+  const [retryKey, setRetryKey] = useState(0)
+  const [failedRequest, setFailedRequest] = useState<{ src: string | undefined; retryKey: number } | null>(null)
+
+  if (failedRequest && failedRequest.src === props.src && failedRequest.retryKey === retryKey) {
+    return <MarkdownMediaFallback label="视频加载失败" onRetry={() => setRetryKey((key) => key + 1)} />
+  }
+  return <video {...props} key={retryKey} controls preload="metadata" playsInline onError={(event) => { props.onError?.(event); setFailedRequest({ src: props.src, retryKey }) }} />
+}
+
+function MarkdownMediaFallback({ label, onRetry }: { label: string; onRetry: () => void }) {
+  return (
+    <span className="display-markdown-media-error" role="status">
+      <span>{label}</span>
+      <NativeButton className="native-action-button compact" type="button" onClick={onRetry}>重试</NativeButton>
+    </span>
+  )
+}
+
+function handleMarkdownFragmentClick(event: ReactMouseEvent<HTMLAnchorElement>) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  const fragment = event.currentTarget.getAttribute('href') ?? ''
+  const markdownRoot = event.currentTarget.closest<HTMLElement>('.display-markdown')
+  if (!markdownRoot || !fragment.startsWith('#')) return
+  // 同一页面可同时显示多张卡片，脚注 ID 会重复；目标必须限定在当前 Markdown 根节点内。
+  const targetId = fragment.slice(1)
+  const target = Array.from(markdownRoot.querySelectorAll<HTMLElement>('[id]')).find((element) => element.id === targetId)
+  if (!target) return
+
+  event.preventDefault()
+  const scrollRoot = nearestMarkdownScrollRoot(markdownRoot)
+  const reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (scrollRoot) {
+    const top = scrollRoot.scrollTop + target.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top
+    scrollRoot.scrollTo({ top, behavior: reducedMotion ? 'auto' : 'smooth' })
+  } else {
+    target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' })
+  }
+  if (!target.hasAttribute('tabindex')) target.tabIndex = -1
+  target.focus({ preventScroll: true })
+}
+
+function nearestMarkdownScrollRoot(start: HTMLElement) {
+  let element: HTMLElement | null = start
+  while (element) {
+    const overflowY = window.getComputedStyle(element).overflowY
+    if (/(?:auto|scroll|overlay)/.test(overflowY) && element.scrollHeight > element.clientHeight) return element
+    element = element.parentElement
+  }
+  return null
+}
 
 const MarkdownSegment = memo(function MarkdownSegment({
   components,
@@ -220,7 +321,53 @@ function MermaidDiagram({ source }: { source: string }) {
   const diagramMeta = useMemo(() => mermaidDiagramMeta(source), [source])
   const theme = useMermaidTheme()
   const renderKey = useMemo(() => [diagramId, theme, source].join('\u0000'), [diagramId, source, theme])
+  if (mermaidSourceExceedsLimit(source)) {
+    return (
+      <figure className="display-mermaid failed" data-mermaid-kind={diagramMeta.kind}>
+        <figcaption className="display-mermaid-caption">
+          <Network size={16} aria-hidden="true" />
+          <span>{diagramMeta.label}</span>
+        </figcaption>
+        <div className="display-mermaid-error" role="status">
+          <p>{diagramMeta.label}超过安全渲染上限，已保留 Mermaid 源码。</p>
+          <pre><code className="language-mermaid">{source}</code></pre>
+        </div>
+      </figure>
+    )
+  }
   return <MermaidDiagramReader key={renderKey} diagramId={diagramId} diagramMeta={diagramMeta} renderKey={renderKey} source={source} theme={theme} />
+}
+
+function mermaidSourceExceedsLimit(source: string) {
+  if (source.length > MERMAID_SOURCE_MAX_CHARS) return true
+  let lines = 1
+  let statements = 1
+  let tokens = 0
+  let insideToken = false
+  for (let index = 0; index < source.length; index += 1) {
+    const code = source.charCodeAt(index)
+    if (code === 10) lines += 1
+    else if (code === 59) statements += 1
+    const whitespace = code === 9 || code === 10 || code === 13 || code === 32
+    if (!whitespace && !insideToken) tokens += 1
+    insideToken = !whitespace
+    if (lines > MERMAID_SOURCE_MAX_LINES || statements > MERMAID_SOURCE_MAX_STATEMENTS || tokens > MERMAID_SOURCE_MAX_TOKENS) return true
+  }
+  // 一条语句可以串联大量节点；额外限制常见 Mermaid 关系运算符，避免单行链式图绕过行数和语句预算。
+  let relations = 0
+  const relationPattern = /-\.+-?>|--+|==+|\.\.+|->+|~{3,}/g
+  while (relationPattern.exec(source)) {
+    relations += 1
+    if (relations > MERMAID_SOURCE_MAX_RELATIONS) return true
+  }
+  // flowchart 的 `A & B --> C` 会在一个关系符里批量展开节点，需单独限制批连接数量。
+  let batchLinks = 0
+  const batchLinkPattern = /(?<!\\)&(?![A-Za-z][A-Za-z0-9]+;|#\d+;)/g
+  while (batchLinkPattern.exec(source)) {
+    batchLinks += 1
+    if (batchLinks > MERMAID_SOURCE_MAX_BATCH_LINKS) return true
+  }
+  return false
 }
 
 function MermaidDiagramReader({
@@ -273,8 +420,8 @@ function MermaidDiagramReader({
 
     async function renderDiagram() {
       try {
-        const svg = await enqueueMermaidRender(diagramId, source, theme)
-        if (cancelled) return
+        const svg = await enqueueMermaidRender(diagramId, source, theme, () => cancelled)
+        if (cancelled || svg === null) return
         setState({ key: renderKey, status: 'rendered', svg, error: '' })
       } catch (error) {
         if (cancelled) return
@@ -524,22 +671,6 @@ function MermaidDiagramReader({
   )
 }
 
-function safeMarkdownUrl(value: string, key = 'href', node?: { tagName?: string }) {
-  const mediaSource = key === 'src' && ['audio', 'img', 'source', 'video'].includes(node?.tagName ?? '')
-  if (mediaSource && /^(?:asset:|blob:|data:(?:audio|image|video)\/|https?:)/i.test(value)) return value
-  // Tauri 页面使用自定义协议；受控同页片段需在 URL 解析前保留，脚注才能可靠跳转。
-  if (key === 'href' && /^#[A-Za-z][\w:.-]*$/.test(value)) return value
-  const transformed = defaultUrlTransform(value)
-  if (!transformed) return ''
-  try {
-    const baseUrl = typeof window === 'undefined' ? 'http://localhost/' : window.location.href
-    const url = new URL(transformed, baseUrl)
-    return url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'mailto:' ? String(transformed) : ''
-  } catch {
-    return ''
-  }
-}
-
 function markdownCodeLanguage(className: string | undefined) {
   const match = /(?:^|\s)language-([^\s]+)/.exec(className ?? '')
   return match?.[1]?.toLowerCase() ?? ''
@@ -668,11 +799,14 @@ function useMermaidTheme(): MermaidTheme {
   return theme
 }
 
-function enqueueMermaidRender(id: string, source: string, theme: MermaidTheme) {
-  const task = () => renderMermaidSvg(id, source, theme)
-  const next = mermaidRenderQueue.then(task, task)
-  mermaidRenderQueue = next.then(() => undefined, () => undefined)
-  return next
+function enqueueMermaidRender(id: string, source: string, theme: MermaidTheme, isCancelled: () => boolean) {
+  const queued = enqueueCancelableTask(
+    mermaidRenderQueue,
+    () => renderMermaidSvg(id, source, theme),
+    isCancelled,
+  )
+  mermaidRenderQueue = queued.tail
+  return queued.result
 }
 
 async function renderMermaidSvg(id: string, source: string, theme: MermaidTheme) {
