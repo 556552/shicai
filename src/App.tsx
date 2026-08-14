@@ -1534,40 +1534,49 @@ function App() {
     if (!data?.status.ok || !isOnline || !deferredResources?.length) return
     const requestId = dataLoadRequestRef.current
     let cancelled = false
+    let retryTimer = 0
+    let retryCount = 0
     const controller = new AbortController()
-    void appBackend.loadAppResources({
-      resources: deferredResources,
-      versions: {},
-      groupId: data.activeGroupId,
-      includeMaterialPage: false,
-      historyQuery: historyQueryPayload,
-    }, { signal: controller.signal }).then((response) => {
-      if (cancelled || requestId !== dataLoadRequestRef.current) return
-      const { history, memory, quotes, tags } = response.resources
-      setData((current) => {
-        if (!current || requestId !== dataLoadRequestRef.current || !current.deferredResources?.length) return current
-        const next = {
-          ...current,
-          ...history,
-          ...memory,
-          ...quotes,
-          ...tags,
-          deferredResources: undefined,
+    const loadDeferredResources = () => {
+      void appBackend.loadAppResources({
+        resources: deferredResources,
+        versions: {},
+        groupId: data.activeGroupId,
+        includeMaterialPage: false,
+        historyQuery: historyQueryPayload,
+      }, { signal: controller.signal }).then((response) => {
+        if (cancelled || requestId !== dataLoadRequestRef.current) return
+        const { history, memory, quotes, tags } = response.resources
+        setData((current) => {
+          if (!current || requestId !== dataLoadRequestRef.current || !current.deferredResources?.length) return current
+          const next = {
+            ...current,
+            ...history,
+            ...memory,
+            ...quotes,
+            ...tags,
+            deferredResources: undefined,
+          }
+          if (browserMode) scheduleOfflineAppDataSnapshot(next)
+          return next
+        })
+        if (history) loadedHistoryQueryKeyRef.current = historyQueryKey(historyQueryPayload)
+        if (quotes) {
+          setSelectedQuoteGroupId((current) => current && quotes.quoteGroups.some((group) => group.id === current)
+            ? current
+            : quotes.quoteGroups[0]?.id ?? null)
         }
-        if (browserMode) scheduleOfflineAppDataSnapshot(next)
-        return next
+      }).catch((error) => {
+        if (cancelled || requestId !== dataLoadRequestRef.current || isBackendAbortError(error)) return
+        retryCount += 1
+        if (retryCount === 1) setNotice(`${errorMessage(error)}，正在重试延迟资源`)
+        retryTimer = window.setTimeout(loadDeferredResources, Math.min(30_000, 2_000 * 2 ** (retryCount - 1)))
       })
-      if (history) loadedHistoryQueryKeyRef.current = historyQueryKey(historyQueryPayload)
-      if (quotes) {
-        setSelectedQuoteGroupId((current) => current && quotes.quoteGroups.some((group) => group.id === current)
-          ? current
-          : quotes.quoteGroups[0]?.id ?? null)
-      }
-    }).catch((error) => {
-      if (!cancelled && requestId === dataLoadRequestRef.current && !isBackendAbortError(error)) setNotice(errorMessage(error))
-    })
+    }
+    loadDeferredResources()
     return () => {
       cancelled = true
+      window.clearTimeout(retryTimer)
       controller.abort()
     }
   }, [
@@ -4958,6 +4967,7 @@ function App() {
           <VirtualFixedList
             items={filteredItems}
             threshold={MATERIAL_VIRTUAL_THRESHOLD}
+            virtualizationEnabled={editingItemId === null}
             rowHeight={materialVirtualRowHeight}
             overscan={IMPORT_REPORT_OVERSCAN}
             className="material-list"

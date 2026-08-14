@@ -456,7 +456,7 @@
   border-radius: var(--apple-radius-control);
   background: var(--apple-control);
   color: var(--apple-text-secondary);
-  font-size: var(--apple-font-size-caption);
+  font-size: var(--apple-type-caption);
 }
 
 .media-result-card.low-quality,

@@ -123,7 +123,17 @@ if ! git -C "${PROJECT_DIR}" diff --quiet || ! git -C "${PROJECT_DIR}" diff --ca
   exit 1
 fi
 
-SSH_BASE=(ssh -i "${CLOUD_SSH_KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no)
+CLOUD_KNOWN_HOSTS_FILE="${CLOUD_KNOWN_HOSTS_FILE:-${HOME}/.ssh/known_hosts}"
+CLOUD_STRICT_HOST_KEY_CHECKING="${CLOUD_STRICT_HOST_KEY_CHECKING:-yes}"
+if [[ "${CLOUD_STRICT_HOST_KEY_CHECKING}" != "yes" && "${CLOUD_STRICT_HOST_KEY_CHECKING}" != "accept-new" ]]; then
+  echo "CLOUD_STRICT_HOST_KEY_CHECKING 仅支持 yes 或 accept-new" >&2
+  exit 1
+fi
+if [[ "${CLOUD_STRICT_HOST_KEY_CHECKING}" == "yes" && ! -r "${CLOUD_KNOWN_HOSTS_FILE}" ]]; then
+  echo "SSH known_hosts 不可读：${CLOUD_KNOWN_HOSTS_FILE}；请先通过受信渠道核对并写入主机指纹" >&2
+  exit 1
+fi
+SSH_BASE=(ssh -i "${CLOUD_SSH_KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o "StrictHostKeyChecking=${CLOUD_STRICT_HOST_KEY_CHECKING}" -o "UserKnownHostsFile=${CLOUD_KNOWN_HOSTS_FILE}")
 
 remote() {
   "${SSH_BASE[@]}" "${CLOUD_USER}@${CLOUD_HOST}" "$@"

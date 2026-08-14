@@ -4,6 +4,8 @@ set -euo pipefail
 CLOUD_HOST="${CLOUD_HOST:?请设置 CLOUD_HOST}"
 CLOUD_USER="${CLOUD_USER:-root}"
 CLOUD_SSH_KEY="${CLOUD_SSH_KEY:?请设置 CLOUD_SSH_KEY}"
+CLOUD_KNOWN_HOSTS_FILE="${CLOUD_KNOWN_HOSTS_FILE:-${HOME}/.ssh/known_hosts}"
+CLOUD_STRICT_HOST_KEY_CHECKING="${CLOUD_STRICT_HOST_KEY_CHECKING:-yes}"
 REMOTE_ROOT="${REMOTE_ROOT:-/opt/random-token-studio}"
 APP_DIR="${APP_DIR:-${REMOTE_ROOT}/app}"
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-app}"
@@ -12,7 +14,15 @@ ROLLBACK_RELEASE="${ROLLBACK_RELEASE:-}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 UNDO_DIR="${REMOTE_ROOT}/app.prev-manual-${TIMESTAMP}"
 REMOTE_COMPOSE='compose() { if docker compose version >/dev/null 2>&1; then docker compose "$@"; elif command -v docker-compose >/dev/null 2>&1; then docker-compose "$@"; else echo "缺少 Docker Compose" >&2; return 1; fi; };'
-SSH_BASE=(ssh -i "${CLOUD_SSH_KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no)
+if [[ "${CLOUD_STRICT_HOST_KEY_CHECKING}" != "yes" && "${CLOUD_STRICT_HOST_KEY_CHECKING}" != "accept-new" ]]; then
+  echo "CLOUD_STRICT_HOST_KEY_CHECKING 仅支持 yes 或 accept-new" >&2
+  exit 1
+fi
+if [[ "${CLOUD_STRICT_HOST_KEY_CHECKING}" == "yes" && ! -r "${CLOUD_KNOWN_HOSTS_FILE}" ]]; then
+  echo "SSH known_hosts 不可读：${CLOUD_KNOWN_HOSTS_FILE}；请先通过受信渠道核对并写入主机指纹" >&2
+  exit 1
+fi
+SSH_BASE=(ssh -i "${CLOUD_SSH_KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o "StrictHostKeyChecking=${CLOUD_STRICT_HOST_KEY_CHECKING}" -o "UserKnownHostsFile=${CLOUD_KNOWN_HOSTS_FILE}")
 
 remote() {
   "${SSH_BASE[@]}" "${CLOUD_USER}@${CLOUD_HOST}" "$@"

@@ -1,7 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { strFromU8, unzipSync } from 'fflate'
+import { strFromU8, unzip } from 'fflate'
 import { isSafeRegexPattern } from '../../shared/safeRegex.mjs'
+import {
+  AUTOMATION_IMPORT_MAX_ARCHIVE_ENTRIES,
+  AUTOMATION_IMPORT_MAX_EXPANDED_BYTES,
+} from './config.mjs'
 
 export const DIRECTORY_IMPORT_EXTENSIONS = new Set([
   '.txt',
@@ -61,10 +65,10 @@ export async function parseDirectoryImportFile(filePath) {
       .filter(Boolean)
       .map((row) => sheets.length > 1 ? `[${sheet}]\t${row}` : row))
   } else if (extension === '.docx') {
-    content = docxText(await readFile(filePath))
+    content = await docxText(await readFile(filePath))
     sourceType = 'directory-docx'
   } else if (extension === '.epub') {
-    content = epubText(await readFile(filePath))
+    content = await epubText(await readFile(filePath))
     sourceType = 'directory-epub'
   } else if (extension === '.html' || extension === '.htm') {
     content = htmlText(await readFile(filePath, 'utf8'))
@@ -250,8 +254,8 @@ function delimitedRows(content, delimiter) {
   return rows.map((columns) => columns.map((value) => value.trim()).filter(Boolean).join('\t')).filter(Boolean)
 }
 
-function docxText(buffer) {
-  const archive = unzipSync(new Uint8Array(buffer), { filter: (file) => /^(?:word\/document|docProps\/core)\.xml$/i.test(file.name) })
+async function docxText(buffer) {
+  const archive = await unzipTextArchive(buffer, /^(?:word\/document|docProps\/core)\.xml$/i)
   const xml = archiveText(archive, 'word/document.xml')
   if (!xml) throw new Error('DOCX 缺少正文内容')
   return normalizeText(xml
@@ -264,8 +268,8 @@ function docxText(buffer) {
     .replace(/&amp;/gi, '&'))
 }
 
-function epubText(buffer) {
-  const archive = unzipSync(new Uint8Array(buffer), { filter: (file) => /\.(?:opf|xhtml|html|htm)$/i.test(file.name) })
+async function epubText(buffer) {
+  const archive = await unzipTextArchive(buffer, /\.(?:opf|xhtml|html|htm)$/i)
   const chapters = Object.entries(archive)
     .filter(([name]) => /\.(?:xhtml|html|htm)$/i.test(name))
     .sort(([left], [right]) => left.localeCompare(right))
@@ -273,6 +277,34 @@ function epubText(buffer) {
     .filter(Boolean)
   if (!chapters.length) throw new Error('EPUB 没有可导入的正文内容')
   return chapters.join('\n\n')
+}
+
+function unzipTextArchive(buffer, pattern) {
+  let entryCount = 0
+  let expandedBytes = 0
+  let limitError = ''
+  return new Promise((resolve, reject) => {
+    unzip(new Uint8Array(buffer), {
+      filter: (file) => {
+        entryCount += 1
+        if (entryCount > AUTOMATION_IMPORT_MAX_ARCHIVE_ENTRIES) {
+          limitError = `压缩包条目超过 ${AUTOMATION_IMPORT_MAX_ARCHIVE_ENTRIES} 个`
+          return false
+        }
+        if (!pattern.test(file.name)) return false
+        expandedBytes += Math.max(0, Number(file.originalSize) || 0)
+        if (expandedBytes > AUTOMATION_IMPORT_MAX_EXPANDED_BYTES) {
+          limitError = `解压后文本超过 ${AUTOMATION_IMPORT_MAX_EXPANDED_BYTES} 字节`
+          return false
+        }
+        return true
+      },
+    }, (error, archive) => {
+      if (limitError) reject(new Error(`${limitError}，请拆分后导入`))
+      else if (error) reject(new Error('文档压缩包无法读取', { cause: error }))
+      else resolve(archive)
+    })
+  })
 }
 
 function htmlText(html) {

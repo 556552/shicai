@@ -72,7 +72,7 @@ export async function snapshotCodeRepository(input = {}) {
 
   try {
     const repositoryPath = resolvedSource.kind === 'remote'
-      ? await fetchRemoteRepository(resolvedSource.url, ref, workspace, limits.gitTimeoutMs)
+      ? await fetchRemoteRepository(resolvedSource.url, resolvedSource.curlResolve, ref, workspace, limits.gitTimeoutMs)
       : resolvedSource.path
     const commitSha = await gitText(repositoryPath, ['rev-parse', resolvedSource.kind === 'remote' ? 'FETCH_HEAD^{commit}' : `${ref}^{commit}`], limits.gitTimeoutMs)
     const optionsFingerprint = sha256(JSON.stringify({ options, limits: manifestLimits(limits) }))
@@ -204,10 +204,11 @@ export async function snapshotCodeRepository(input = {}) {
 
 async function resolveRepositorySource(source, ref, allowedLocalRoots, allowedRemoteHosts) {
   if (/^https?:\/\//i.test(source)) {
-    const url = await validateRemoteRepositoryUrl(source, allowedRemoteHosts)
+    const { url, curlResolve } = await validateRemoteRepositoryUrl(source, allowedRemoteHosts)
     return {
       kind: 'remote',
       url: url.href,
+      curlResolve,
       identity: url.href,
       publicSource: url.href,
       name: path.posix.basename(url.pathname).replace(/\.git$/i, '') || url.hostname,
@@ -254,14 +255,15 @@ async function validateRemoteRepositoryUrl(source, allowedRemoteHosts) {
   if (!addresses.length || addresses.some((entry) => isPrivateNetworkAddress(entry.address))) {
     throw new Error('不能读取本机、内网或保留地址中的 Git 仓库')
   }
-  return url
+  const address = addresses[0].address.includes(':') ? `[${addresses[0].address}]` : addresses[0].address
+  return { url, curlResolve: `${url.hostname}:${port}:${address}` }
 }
 
-async function fetchRemoteRepository(url, ref, workspace, timeoutMs) {
+async function fetchRemoteRepository(url, curlResolve, ref, workspace, timeoutMs) {
   const repositoryPath = path.join(workspace, 'repository.git')
   await mkdir(repositoryPath, { recursive: false })
   await git(repositoryPath, ['init', '--bare', repositoryPath], timeoutMs, { repositoryArgument: false })
-  await git(repositoryPath, ['fetch', '--no-tags', '--depth=1', url, ref], timeoutMs)
+  await git(repositoryPath, ['fetch', '--no-tags', '--depth=1', url, ref], timeoutMs, { curlResolve })
   return repositoryPath
 }
 
@@ -421,6 +423,7 @@ function gitGlobalArguments(repositoryPath, args, options = {}) {
     '-c', 'protocol.file.allow=never',
     '-c', 'protocol.ext.allow=never',
     '-c', 'http.followRedirects=false',
+    ...(options.curlResolve ? ['-c', `http.curloptResolve=+${options.curlResolve}`] : []),
     ...(options.repositoryArgument === false ? [] : ['-C', repositoryPath]),
     ...args,
   ]

@@ -5,6 +5,8 @@ export type VirtualFixedListProps<Item> = {
   items: readonly Item[]
   /** 超过该条数才启用虚拟化，未超过时整列表直出。 */
   threshold: number
+  /** 编辑等需要保留行内状态的场景可临时关闭虚拟化。 */
+  virtualizationEnabled?: boolean
   /** 固定行高（px），用于换算可见窗口与前后占位高度。 */
   rowHeight: number
   /** 可见窗口上下各多渲染的行数，缓解快速滚动时的白屏。 */
@@ -36,6 +38,7 @@ function initialVirtualRange(total: number, rowHeight: number, overscan: number)
 function VirtualFixedListInner<Item>({
   items,
   threshold,
+  virtualizationEnabled = true,
   rowHeight,
   overscan,
   className,
@@ -47,7 +50,7 @@ function VirtualFixedListInner<Item>({
 }: VirtualFixedListProps<Item>) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [range, setRange] = useState<VirtualRange>(() => initialVirtualRange(items.length, rowHeight, overscan))
-  const enabled = items.length > threshold
+  const enabled = virtualizationEnabled && items.length > threshold
 
   useEffect(() => {
     const container = containerRef.current

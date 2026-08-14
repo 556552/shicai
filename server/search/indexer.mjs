@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { withConfiguredConn, withConfiguredReadConn } from '../runtime/schema.mjs'
 import { chunkSearchDocument } from './chunking.mjs'
-import { SEARCH_CONFIG, SEARCH_DOCUMENT_VERSION, searchModelKey } from './config.mjs'
+import { SEARCH_CONFIG, SEARCH_DOCUMENT_VERSION, effectiveExactVectorLimit, searchModelKey } from './config.mjs'
 import { createEmbeddingProvider } from './model-providers.mjs'
 import { encodeSearchVector, invalidateSearchVectorSnapshot } from './vector-store.mjs'
 
@@ -351,7 +351,7 @@ export async function loadSearchIndexOverview(conn, config = SEARCH_CONFIG) {
       model: config.rerankModel,
     },
     indexHistory: config.indexHistory,
-    maximumExactVectors: config.maximumExactVectors,
+    maximumExactVectors: effectiveExactVectorLimit(config),
     counts: {
       documents: Number(counts?.document_count ?? 0),
       chunks: Number(counts?.chunk_count ?? 0),

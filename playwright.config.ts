@@ -62,7 +62,7 @@ export default defineConfig({
   webServer: {
     command: useViteDevServer
       ? `npx vite --host 127.0.0.1 --port ${port}`
-      : `MOBILE_PORT=${port} MOBILE_ACCESS_PASSWORD=e2e-test DB_DRIVER=sqlite SQLITE_PATH=/tmp/random-token-studio-e2e-${port}.sqlite3 node server/lan-server.mjs`,
+      : `node scripts/run-e2e-server.mjs ${port}`,
     url: useViteDevServer ? `http://127.0.0.1:${port}` : `http://127.0.0.1:${port}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: serverTimeout,

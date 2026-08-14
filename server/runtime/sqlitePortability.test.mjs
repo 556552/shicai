@@ -65,3 +65,31 @@ test('SQLite 重复补列通过表元数据保持幂等', async () => {
     await connection.end()
   }
 })
+
+test('SQLite 兼容 MySQL 自动更新时间戳和带精度的当前时间', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await connection.query(`
+      CREATE TABLE timestamp_probe (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        note VARCHAR(100) NOT NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    `)
+    await connection.execute(
+      'INSERT INTO timestamp_probe (note, updated_at) VALUES (?, ?)',
+      ['before', '2000-01-01 00:00:00'],
+    )
+    await connection.execute('UPDATE timestamp_probe SET note = ? WHERE id = ?', ['after', 1])
+    const [[row]] = await connection.query(
+      'SELECT note, updated_at, CURRENT_TIMESTAMP(3) AS precise_now FROM timestamp_probe WHERE id = 1',
+    )
+
+    assert.equal(row.note, 'after')
+    assert.notEqual(row.updated_at, '2000-01-01 00:00:00')
+    assert.ok(row.precise_now)
+  } finally {
+    await connection.end()
+  }
+})

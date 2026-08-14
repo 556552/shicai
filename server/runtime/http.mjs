@@ -42,7 +42,7 @@ function sendJson(res, statusCode, body) {
       ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
       ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
       'access-control-allow-methods': 'GET,POST,OPTIONS',
-      'access-control-allow-headers': 'content-type, last-event-id, x-access-token, x-analytics-id, x-client-id, x-import-asset-index, x-import-client-item-id, x-import-file-name, x-import-file-size, x-import-mime-type, x-import-session-id, x-import-thumbnail-mime-type, x-import-thumbnail-size, x-offline-scope, x-request-id, x-session-id',
+      'access-control-allow-headers': 'content-type, last-event-id, x-access-token, x-analytics-id, x-client-id, x-import-asset-index, x-import-client-item-id, x-import-file-name, x-import-file-size, x-import-mime-type, x-import-session-id, x-import-thumbnail-mime-type, x-import-thumbnail-size, x-offline-scope, x-request-id, x-response-mode, x-session-id',
       'access-control-expose-headers': 'x-request-id',
       ...(res.requestId ? { 'x-request-id': res.requestId } : {}),
       ...(res.extraHeaders ?? {}),

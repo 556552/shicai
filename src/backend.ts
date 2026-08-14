@@ -24,6 +24,7 @@ function serviceWorkerOwnsOfflineSnapshots() {
 }
 
 export type BackendRequestOptions = {
+  keepalive?: boolean
   signal?: AbortSignal
 }
 
@@ -410,6 +411,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
           ...(invalidationResponse ? { 'x-response-mode': 'invalidation' } : {}),
         }),
         credentials: 'include',
+        keepalive: options.keepalive === true,
         body: JSON.stringify(validatedPayload),
         signal: timeout.signal,
       })

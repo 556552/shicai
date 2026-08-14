@@ -20,6 +20,9 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'eslint.config.js'
+      - 'playwright.config.ts'
+      - 'vite.config.ts'
+      - 'tsconfig*.json'
       - '.github/workflows/structure-governance.yml'
   push:
     branches:
@@ -42,6 +45,9 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'eslint.config.js'
+      - 'playwright.config.ts'
+      - 'vite.config.ts'
+      - 'tsconfig*.json'
       - '.github/workflows/structure-governance.yml'
   workflow_dispatch:
 
@@ -55,6 +61,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm test
       - run: npx tsc -b --noEmit --pretty false
@@ -63,3 +70,5 @@ jobs:
       - run: npm run validate:ops
       - run: cargo check --manifest-path src-tauri/Cargo.toml --locked
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit --file src-tauri/Cargo.lock

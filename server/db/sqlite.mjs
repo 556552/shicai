@@ -78,6 +78,9 @@ function createTableSql(source) {
   // CREATE INDEX 伴随语句（query() 检测多语句走 exec）。FULLTEXT KEY 仍剥除：
   // B-tree 复制全文对 LIKE 查询无收益，只有写放大与库膨胀。
   const tableName = source.match(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?/i)?.[1] ?? ''
+  const automaticTimestampColumns = [...source.matchAll(
+    /\b(\w+)\s+TIMESTAMP\b[^,\n]*\bON\s+UPDATE\s+CURRENT_TIMESTAMP\b/gi,
+  )].map((match) => match[1])
   const extraIndexes = []
   let sql = source
     .replace(/\)\s*ENGINE\s*=\s*\w+[\s\S]*$/i, ')')
@@ -101,7 +104,13 @@ function createTableSql(source) {
   }
   sql = normalizeColumnTypes(sql)
     .replace(/,\s*\)/g, '\n)')
-  return extraIndexes.length ? `${sql};\n${extraIndexes.join(';\n')}` : sql
+  const timestampTriggers = tableName ? automaticTimestampColumns.map((column) =>
+    // 中文注释：SQLite 没有 ON UPDATE 列语法；启动时为既有表幂等补齐等价触发器。
+    `CREATE TRIGGER IF NOT EXISTS ${tableName}_${column}_touch AFTER UPDATE ON ${tableName}
+     FOR EACH ROW WHEN NEW.${column} IS OLD.${column}
+     BEGIN UPDATE ${tableName} SET ${column} = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END`) : []
+  const companions = [...extraIndexes, ...timestampTriggers]
+  return companions.length ? `${sql};\n${companions.join(';\n')}` : sql
 }
 
 function intervalSql(sql) {
@@ -151,6 +160,7 @@ export function translateMysqlSql(source) {
     .replace(/^UPDATE\s+(\w+)\s+(\w+)\s+SET\s+\2\./i, 'UPDATE $1 AS $2 SET ')
     .replace(/INSERT\s+IGNORE/gi, 'INSERT OR IGNORE')
     .replace(/\s+FOR\s+UPDATE\b/gi, '')
+    .replace(/\bCURRENT_TIMESTAMP\s*\(\s*\d+\s*\)/gi, 'CURRENT_TIMESTAMP')
     .replace(/\bNOW\(\)/gi, 'CURRENT_TIMESTAMP')
     .replace(/\bCURDATE\(\)/gi, "date('now')")
     .replace(/DATE_SUB\(CURRENT_TIMESTAMP,\s*INTERVAL\s+\?\s+DAY\)/gi, "datetime(CURRENT_TIMESTAMP, '-' || ? || ' days')")
@@ -462,7 +472,8 @@ export function createSqlitePool(config, options = {}) {
     }
   }
 
-  const acquireWrite = createLeaseGroup(1, false)
+  // 中文注释：模型推理可在无事务阶段占用连接；少量独立写租约避免普通保存被网络/模型等待拖死。
+  const acquireWrite = createLeaseGroup(Math.max(1, Math.floor(Number(options.writeConnectionLimit ?? 1) || 1)), false)
   const acquireRead = createLeaseGroup(Math.max(1, Math.floor(Number(options.readConnectionLimit) || 3)), true)
 
   return {

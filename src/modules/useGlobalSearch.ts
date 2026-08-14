@@ -52,6 +52,9 @@ export function useGlobalSearch(
     if (!enabled) return
     let cancelled = false
     let timer: number | undefined
+    const schedule = (delay: number) => {
+      if (!cancelled) timer = window.setTimeout(refresh, delay)
+    }
     const refresh = () => {
       backend.loadSearchIndexStatus()
         .then((next) => {
@@ -62,10 +65,11 @@ export function useGlobalSearch(
           if (becameReady) setSearchRevision((current) => current + 1)
           if (next.status !== 'ready' || next.pendingCount > 0) {
             const delay = next.status === 'indexing' || next.pendingCount > 0 ? 2_000 : 10_000
-            timer = window.setTimeout(refresh, delay)
+            schedule(delay)
           }
         })
-        .catch(() => undefined)
+        // 中文注释：索引状态是最终一致投影，短暂失败后继续低频探测，避免界面永久停在旧状态。
+        .catch(() => schedule(5_000))
     }
     refresh()
     return () => {

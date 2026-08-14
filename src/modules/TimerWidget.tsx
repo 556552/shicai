@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   DialogPortal,
   NativeButton,
+  NativeCheckbox,
   NativePopover,
   NativeSegmentedControl,
   NativeSheet,
@@ -26,7 +27,7 @@ import { useTimerBackend } from './backendHooks'
 import { subscribeServerChanges } from '../serverEvents'
 import type { TimerRecordPage, TimerState } from './timerTypes'
 import { formatTimerDuration, timerElapsedMs } from './timerUtils'
-import './timerWidget.css'
+import '../styles/apple-timer.css'
 
 const TIMER_CACHE_KEY = 'shicai.timer.state.v1'
 const MOBILE_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
@@ -149,8 +150,24 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   }, [load])
   useEffect(() => {
     if (state?.activeSession?.status !== 'running') return
-    const timer = window.setInterval(() => setNowMs(Date.now()), document.visibilityState === 'visible' ? 1_000 : 15_000)
-    return () => window.clearInterval(timer)
+    let timer = 0
+    const schedule = () => {
+      window.clearInterval(timer)
+      timer = window.setInterval(
+        () => setNowMs(Date.now()),
+        document.visibilityState === 'visible' ? 1_000 : 15_000,
+      )
+    }
+    const handleVisibilityChange = () => {
+      setNowMs(Date.now())
+      schedule()
+    }
+    schedule()
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
   }, [state?.activeSession?.status])
   useEffect(() => {
     if (!open || mobile) return
@@ -269,17 +286,14 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
               setTargetMinutes('')
               return next
             })}><Play size={16} />开始计时</NativeButton>
-            <label className="timer-notification-setting">
-              <input type="checkbox" checked={state?.preferences.notificationsEnabled ?? false} disabled={!enabled || busy} onChange={(event) => { void (async () => {
+            <NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.notificationsEnabled ?? false} disabled={!enabled || busy} onChange={(event) => { void (async () => {
                 const checked = event.target.checked
                 if (checked && !await requestSystemNotificationPermission()) {
                   setError('系统通知未授权')
                   return
                 }
                 void run(() => backend.savePreferences(checked, requestId('timer-preferences')))
-              })() }} />
-              <Bell size={15} />达到目标时提醒
-            </label>
+              })() }} label={<><Bell size={15} />达到目标时提醒</>} />
           </div>
         )
       ) : (

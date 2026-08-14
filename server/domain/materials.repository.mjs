@@ -83,6 +83,13 @@ export function createMaterialsRepository(ctx) {
     writeDataVersion,
     writeOperationJournal,
   } = ctx
+  const scheduleCustomFieldIndexSync = (groupId) => {
+    const immediate = setImmediate(() => {
+      withConfiguredConn((conn) => syncMaterialCustomFieldIndex(conn, groupId))
+        .catch((error) => console.warn(`[custom-field-index] ${error?.message ?? error}`))
+    })
+    immediate.unref?.()
+  }
   const withReadConn = withConfiguredReadConn ?? withConfiguredConn
 
   const copyNameCandidate = (baseName, index) => {
@@ -1093,6 +1100,7 @@ export function createMaterialsRepository(ctx) {
             after: { fieldSchema },
           })
           await conn.commit()
+          scheduleCustomFieldIndexSync(id)
         } catch (error) {
           await conn.rollback()
           throw error

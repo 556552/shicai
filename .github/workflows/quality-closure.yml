@@ -12,6 +12,8 @@ on:
       - 'scripts/test-import-*.mjs'
       - 'performance-budget.json'
       - 'playwright.config.ts'
+      - 'vite.config.ts'
+      - 'tsconfig*.json'
       - 'package*.json'
       - 'Dockerfile'
       - 'docker-compose.yml'
@@ -32,6 +34,8 @@ on:
       - 'scripts/test-import-*.mjs'
       - 'performance-budget.json'
       - 'playwright.config.ts'
+      - 'vite.config.ts'
+      - 'tsconfig*.json'
       - 'package*.json'
       - 'Dockerfile'
       - 'docker-compose.yml'
@@ -64,6 +68,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run check:version
       - run: npm run check:sqlite
       - run: npm run check:desktop
@@ -104,6 +109,7 @@ jobs:
         working-directory: src-tauri
       - run: npx playwright install chromium webkit
       - run: npm run build
+      - run: npm run test:e2e:ci
       - run: npm run test:quality
       - run: npm run test:devices
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

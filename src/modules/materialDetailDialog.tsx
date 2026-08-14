@@ -166,15 +166,15 @@ function MaterialTextOutline({
         {entries.map((entry) => (
           <li key={entry.id} data-depth={Math.min(5, Math.max(0, entry.level - baseLevel))}>
             <div role="heading" aria-level={entry.level}>
-              <button
+              <NativeButton
                 aria-current={activeId === entry.id ? 'location' : undefined}
-                className={activeId === entry.id ? 'active' : undefined}
+                className={activeId === entry.id ? 'material-text-outline-link active' : 'material-text-outline-link'}
                 title={entry.text}
                 type="button"
                 onClick={() => onSelect(entry)}
               >
                 {entry.text}
-              </button>
+              </NativeButton>
             </div>
           </li>
         ))}

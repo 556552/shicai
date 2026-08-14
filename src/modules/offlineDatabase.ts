@@ -1,5 +1,5 @@
 const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
-const OFFLINE_DATABASE_VERSION = 2
+const OFFLINE_DATABASE_VERSION = 3
 const SNAPSHOT_STORE = 'snapshots'
 const QUEUE_STORE = 'queue'
 const OFFLINE_SCOPE_STORAGE_KEY = 'random-token-studio:offline-snapshot-scope'
@@ -270,15 +270,13 @@ export async function updateOfflineQueueRecord<T extends { id: string }>(
   id: string,
   patch: Partial<T>,
 ) {
-  if (!offlineDatabaseSupported()) return [] as T[]
+  if (!offlineDatabaseSupported()) return
   const db = await openOfflineDatabase()
   const transaction = db.transaction(QUEUE_STORE, 'readwrite')
   const store = transaction.objectStore(QUEUE_STORE)
   const record = await requestResult<T | undefined>(store.get(id))
   if (record) store.put({ ...record, ...patch })
-  const records = await requestResult<T[]>(store.getAll())
   await transactionDone(transaction)
-  return sortQueueRecords(records.map((entry) => entry.id === id ? { ...entry, ...patch } : entry))
 }
 
 export async function updateOfflineQueueEntityRevision<T extends {
@@ -292,22 +290,19 @@ export async function updateOfflineQueueEntityRevision<T extends {
   const db = await openOfflineDatabase()
   const transaction = db.transaction(QUEUE_STORE, 'readwrite')
   const store = transaction.objectStore(QUEUE_STORE)
-  const records = await requestResult<T[]>(store.getAll())
+  const records = await requestResult<T[]>(store.index('entityKey').getAll(entityKey))
   records
     .filter((record) => record.entityKey === entityKey)
     .forEach((record) => store.put({ ...record, expectedRevision: revision }))
   await transactionDone(transaction)
 }
 
-export async function deleteOfflineQueueRecord<T>(id: string) {
-  if (!offlineDatabaseSupported()) return [] as T[]
+export async function deleteOfflineQueueRecord(id: string) {
+  if (!offlineDatabaseSupported()) return
   const db = await openOfflineDatabase()
   const transaction = db.transaction(QUEUE_STORE, 'readwrite')
-  const store = transaction.objectStore(QUEUE_STORE)
-  store.delete(id)
-  const records = await requestResult<T[]>(store.getAll())
+  transaction.objectStore(QUEUE_STORE).delete(id)
   await transactionDone(transaction)
-  return sortQueueRecords(records.filter((record) => (record as { id?: string }).id !== id))
 }
 
 export async function deleteOfflineQueueRecords<T>(ids: string[]) {
@@ -358,6 +353,11 @@ function openOfflineDatabase() {
       if (!db.objectStoreNames.contains(QUEUE_STORE)) {
         const queue = db.createObjectStore(QUEUE_STORE, { keyPath: 'id' })
         queue.createIndex('createdAt', 'createdAt')
+        queue.createIndex('entityKey', 'entityKey')
+      } else {
+        const queue = request.transaction?.objectStore(QUEUE_STORE)
+        if (queue && !queue.indexNames.contains('createdAt')) queue.createIndex('createdAt', 'createdAt')
+        if (queue && !queue.indexNames.contains('entityKey')) queue.createIndex('entityKey', 'entityKey')
       }
     }
     request.onsuccess = () => {

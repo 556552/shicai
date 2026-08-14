@@ -19,7 +19,7 @@
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
-  background: var(--apple-control-bg);
+  background: var(--apple-control);
   text-align: left;
 }
 

@@ -53,12 +53,21 @@ export const SEARCH_CONFIG = Object.freeze({
   vectorCandidates: integerEnv('SEARCH_VECTOR_CANDIDATES', 48, 8, 200),
   rerankCandidates: integerEnv('SEARCH_RERANK_CANDIDATES', 24, 0, 100),
   maximumExactVectors: integerEnv('SEARCH_MAX_EXACT_VECTORS', 100_000, 1_000, 2_000_000),
+  vectorCacheMaxBytes: integerEnv('SEARCH_VECTOR_CACHE_MAX_BYTES', 64 * 1024 * 1024, 8 * 1024 * 1024, 2 * 1024 * 1024 * 1024),
   rrfConstant: numberEnv('SEARCH_RRF_CONSTANT', 60, 1, 1_000),
   lexicalWeight: numberEnv('SEARCH_LEXICAL_WEIGHT', 1, 0, 10),
   vectorWeight: numberEnv('SEARCH_VECTOR_WEIGHT', 1, 0, 10),
   rerankTimeoutMs: integerEnv('SEARCH_RERANK_TIMEOUT_MS', 2_500, 100, 30_000),
   modelRequestTimeoutMs: integerEnv('SEARCH_MODEL_REQUEST_TIMEOUT_MS', 30_000, 1_000, 180_000),
 })
+
+export function effectiveExactVectorLimit(config = SEARCH_CONFIG) {
+  const bytesPerVector = Math.max(1, Number(config.embeddingDimensions) || 1) * 4
+  return Math.max(1, Math.min(
+    Number(config.maximumExactVectors) || 1_000,
+    Math.floor((Number(config.vectorCacheMaxBytes) || 64 * 1024 * 1024) / bytesPerVector),
+  ))
+}
 
 export function searchModelKey(config = SEARCH_CONFIG) {
   return `${config.embeddingProvider}:${config.embeddingModel}:${config.embeddingDimensions}`.slice(0, 240)

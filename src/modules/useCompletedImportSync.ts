@@ -5,6 +5,7 @@ import { materialQueryKey } from './appStateHelpers'
 import {
   errorMessage,
   materialsTextForGroup,
+  SAMPLE_TEXT,
   type AppData,
   type AppDataResourceRequest,
   type AppDataResourceResponse,
@@ -34,7 +35,7 @@ type CompletedImportSyncOptions = {
   }
   selectedGroupId: number | null
   setters: {
-    setBulkInput: (value: string) => void
+    setBulkInput: Dispatch<SetStateAction<string>>
     setData: Dispatch<SetStateAction<AppData | null>>
     setNotice: (message: string) => void
     setSelectedItemIds: (value: Set<number>) => void
@@ -109,9 +110,14 @@ export function useCompletedImportSync({
         loadedMaterialQueryKey.current = materialQueryKey(materialQueryPayload)
         setSelectedItemIds(new Set())
         const nextBulkInput = materialsTextForGroup(materials.items, materials.activeGroupId)
+        const groupChanged = bulkInputGroup.current !== materials.activeGroupId
         bulkInputGroup.current = materials.activeGroupId
-        bulkInputSnapshot.current = nextBulkInput
-        setBulkInput(nextBulkInput)
+        setBulkInput((current) => {
+          // 中文注释：后台导入完成只刷新未编辑草稿，保持与普通资源刷新相同的数据保护语义。
+          if (!groupChanged && current !== bulkInputSnapshot.current && current !== SAMPLE_TEXT) return current
+          bulkInputSnapshot.current = nextBulkInput
+          return nextBulkInput
+        })
       }
       if (refreshedSmartViews) setSmartViews(refreshedSmartViews)
       pendingSyncKeys.forEach((syncKey) => synchronizedImports.current.add(syncKey))

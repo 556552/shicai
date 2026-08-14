@@ -9,6 +9,7 @@ import { transformSync } from 'esbuild'
 import { createFrontendBuildIdentity } from './server/runtime/build-identity.mjs'
 
 const PDFJS_ASSET_DIRS = ['cmaps', 'iccs', 'standard_fonts', 'wasm']
+const UNUSED_PDFJS_WASM_ASSETS = ['quickjs-eval.js', 'quickjs-eval.wasm']
 
 function copyPdfJsAssets(): Plugin {
   let outDir = ''
@@ -27,6 +28,8 @@ function copyPdfJsAssets(): Plugin {
         rmSync(target, { force: true, recursive: true })
         cpSync(join(sourceRoot, dir), target, { recursive: true })
       }
+      // 中文注释：应用只做分页解析与画布渲染，没有启用 PDFScriptingManager；不发布不会被请求的脚本沙箱。
+      for (const asset of UNUSED_PDFJS_WASM_ASSETS) rmSync(join(targetRoot, 'wasm', asset), { force: true })
     },
   }
 }

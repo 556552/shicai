@@ -17,12 +17,19 @@ import { mergeActionCounterState } from './actionCounterUtils'
 import { performSensoryFeedback } from './sensoryFeedback'
 
 const MOBILE_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
+const ACTION_COUNTER_FLUSH_MAX_WAIT_MS = 1_000
+const ACTION_COUNTER_RETRY_MAX_MS = 60_000
 const countFormatter = new Intl.NumberFormat('zh-CN')
 
 type PendingBatch = {
   counterEpoch: number
   delta: number
   requestId: string
+}
+
+type StoredPendingState = {
+  pendingDelta: number
+  retryBatch: PendingBatch | null
 }
 
 type ActionCounterWidgetProps = {
@@ -33,6 +40,43 @@ type ActionCounterWidgetProps = {
 
 function requestId(prefix: string) {
   return `${prefix}:${crypto.randomUUID()}`
+}
+
+function pendingStorageKey(scopeType: string, scopeKey: string) {
+  return `random-token-studio:action-counter-pending:${encodeURIComponent(scopeType)}:${encodeURIComponent(scopeKey)}`
+}
+
+function readStoredPending(scopeType: string, scopeKey: string): StoredPendingState {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(pendingStorageKey(scopeType, scopeKey)) ?? '{}')
+    const source = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : {}
+    const pendingDelta = Math.max(0, Math.min(1_000_000, Math.trunc(Number(source.pendingDelta) || 0)))
+    const batch = source.retryBatch && typeof source.retryBatch === 'object' && !Array.isArray(source.retryBatch)
+      ? source.retryBatch as Record<string, unknown>
+      : null
+    const retryBatch = batch && Number.isSafeInteger(Number(batch.counterEpoch)) && Number(batch.delta) > 0 && typeof batch.requestId === 'string'
+      ? {
+          counterEpoch: Number(batch.counterEpoch),
+          delta: Math.min(1_000, Math.trunc(Number(batch.delta))),
+          requestId: batch.requestId.slice(0, 200),
+        }
+      : null
+    return { pendingDelta, retryBatch }
+  } catch {
+    return { pendingDelta: 0, retryBatch: null }
+  }
+}
+
+function writeStoredPending(scopeType: string, scopeKey: string, state: StoredPendingState) {
+  try {
+    const key = pendingStorageKey(scopeType, scopeKey)
+    if (!state.pendingDelta && !state.retryBatch) window.localStorage.removeItem(key)
+    else window.localStorage.setItem(key, JSON.stringify(state))
+  } catch {
+    // 本地存储不可用时仍保留当前页面生命周期内的增量重试。
+  }
 }
 
 function useMobileLayout() {
@@ -49,12 +93,16 @@ function useMobileLayout() {
 export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCounterWidgetProps) {
   const backend = useActionCounterBackend()
   const mobile = useMobileLayout()
+  const [restoredPending] = useState(() => readStoredPending(scopeType, scopeKey))
+  const [initialFlushDeadline] = useState(() => restoredPending.pendingDelta ? Date.now() + 180 : 0)
   const rootRef = useRef<HTMLSpanElement | null>(null)
   const stateRef = useRef<ActionCounterState | null>(null)
   const displayCountRef = useRef(0)
-  const optimisticDeltaRef = useRef(0)
-  const pendingDeltaRef = useRef(0)
-  const retryBatchRef = useRef<PendingBatch | null>(null)
+  const optimisticDeltaRef = useRef(restoredPending.pendingDelta + (restoredPending.retryBatch?.delta ?? 0))
+  const pendingDeltaRef = useRef(restoredPending.pendingDelta)
+  const pendingFlushDeadlineRef = useRef(initialFlushDeadline)
+  const retryBatchRef = useRef<PendingBatch | null>(restoredPending.retryBatch)
+  const retryAttemptRef = useRef(0)
   const retryAtMsRef = useRef(0)
   const inFlightRef = useRef(false)
   const deferredRemoteRef = useRef<ActionCounterState | null>(null)
@@ -90,6 +138,13 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
     }
   }, [])
 
+  const persistPending = useCallback(() => {
+    writeStoredPending(scopeType, scopeKey, {
+      pendingDelta: pendingDeltaRef.current,
+      retryBatch: retryBatchRef.current,
+    })
+  }, [scopeKey, scopeType])
+
   const load = useCallback(async () => {
     if (!enabled) return
     try {
@@ -104,10 +159,11 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
     void Promise.resolve().then(load)
     return () => {
       mountedRef.current = false
+      persistPending()
       if (flushTimerRef.current) window.clearTimeout(flushTimerRef.current)
       if (announceTimerRef.current) window.clearTimeout(announceTimerRef.current)
     }
-  }, [load])
+  }, [load, persistPending])
 
   useEffect(() => subscribeServerChanges(['action-counter'], (event) => {
     const incoming = event.resources
@@ -137,7 +193,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
     }
   }, [mobile, open])
 
-  const flush = useCallback(async () => {
+  const flush = useCallback(async (keepalive = false) => {
     const current = stateRef.current
     if (!enabled || !current || inFlightRef.current) return
     let batch = retryBatchRef.current
@@ -145,23 +201,36 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
       const delta = Math.min(1_000, pendingDeltaRef.current)
       if (!delta) return
       pendingDeltaRef.current -= delta
+      pendingFlushDeadlineRef.current = pendingDeltaRef.current ? Date.now() + ACTION_COUNTER_FLUSH_MAX_WAIT_MS : 0
       batch = { counterEpoch: current.counterEpoch, delta, requestId: requestId('action-counter-increment') }
       retryBatchRef.current = batch
+      persistPending()
     }
     inFlightRef.current = true
     setSyncing(true)
     try {
-      const result = await backend.increment(stateRef.current ?? current, batch.delta, batch.requestId, batch.counterEpoch)
+      const result = await backend.increment(
+        stateRef.current ?? current,
+        batch.delta,
+        batch.requestId,
+        batch.counterEpoch,
+        keepalive ? { keepalive: true } : undefined,
+      )
       retryBatchRef.current = null
+      retryAttemptRef.current = 0
       retryAtMsRef.current = 0
       optimisticDeltaRef.current = Math.max(0, optimisticDeltaRef.current - batch.delta)
+      persistPending()
       const reconciled = deferredRemoteRef.current
         ? mergeActionCounterState(result, deferredRemoteRef.current)
         : result
       deferredRemoteRef.current = null
       applyState(reconciled)
     } catch (reason) {
-      retryAtMsRef.current = Date.now() + 2_000
+      retryAttemptRef.current += 1
+      const retryDelay = Math.min(ACTION_COUNTER_RETRY_MAX_MS, 2_000 * 2 ** (retryAttemptRef.current - 1))
+      retryAtMsRef.current = Date.now() + (document.visibilityState === 'visible' ? retryDelay : Math.max(15_000, retryDelay))
+      persistPending()
       if (mountedRef.current) setError(reason instanceof Error ? reason.message : '点击计数同步失败，正在重试')
       if (reason instanceof BackendResponseError && reason.code === 'REVISION_CONFLICT') {
         try {
@@ -177,12 +246,30 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
         setFlushVersion((version) => version + 1)
       }
     }
-  }, [applyState, backend, enabled, scopeKey, scopeType])
+  }, [applyState, backend, enabled, persistPending, scopeKey, scopeType])
+
+  useEffect(() => {
+    const handlePageHide = () => {
+      persistPending()
+      void flush(true)
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') void flush()
+    }
+    window.addEventListener('pagehide', handlePageHide)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [flush, persistPending])
 
   useEffect(() => {
     if (!enabled || inFlightRef.current || (!retryBatchRef.current && !pendingDeltaRef.current)) return
     if (flushTimerRef.current) window.clearTimeout(flushTimerRef.current)
-    const delay = retryBatchRef.current ? Math.max(0, retryAtMsRef.current - Date.now()) : 180
+    const delay = retryBatchRef.current
+      ? Math.max(0, retryAtMsRef.current - Date.now())
+      : Math.max(0, Math.min(180, pendingFlushDeadlineRef.current - Date.now()))
     flushTimerRef.current = window.setTimeout(() => { void flush() }, delay)
     return () => {
       if (flushTimerRef.current) window.clearTimeout(flushTimerRef.current)
@@ -259,8 +346,10 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
     if (!stateRef.current) return
     triggerActionEffect(event)
     if (stateRef.current.hapticEnabled) performSensoryFeedback('selection')
+    if (!pendingDeltaRef.current) pendingFlushDeadlineRef.current = Date.now() + ACTION_COUNTER_FLUSH_MAX_WAIT_MS
     optimisticDeltaRef.current += 1
     pendingDeltaRef.current += 1
+    persistPending()
     const nextCount = displayCountRef.current + 1
     displayCountRef.current = nextCount
     setDisplayCount(nextCount)

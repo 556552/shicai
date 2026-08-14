@@ -6,6 +6,8 @@ import { dataDir } from './config.mjs'
 
 const DEFAULT_CONCURRENCY = 2
 const DEFAULT_TIMEOUT_MS = 2 * 60 * 1000
+const DEFAULT_QUEUE_LIMIT = 32
+const DEFAULT_QUEUE_TIMEOUT_MS = 2 * 60 * 1000
 const conversionConcurrency = boundedInteger(
   process.env.SOURCE_CONVERSION_CONCURRENCY,
   DEFAULT_CONCURRENCY,
@@ -16,6 +18,13 @@ const conversionTimeoutMs = boundedInteger(
   process.env.SOURCE_CONVERSION_TIMEOUT_MS,
   DEFAULT_TIMEOUT_MS,
   10_000,
+  15 * 60 * 1000,
+)
+const conversionQueueLimit = boundedInteger(process.env.SOURCE_CONVERSION_QUEUE_LIMIT, DEFAULT_QUEUE_LIMIT, 1, 1_000)
+const conversionQueueTimeoutMs = boundedInteger(
+  process.env.SOURCE_CONVERSION_QUEUE_TIMEOUT_MS,
+  DEFAULT_QUEUE_TIMEOUT_MS,
+  1_000,
   15 * 60 * 1000,
 )
 const snapshotRoot = path.resolve(
@@ -37,8 +46,19 @@ export function convertCodeRepository(payload) {
   const key = requestKey('code-repository', payload)
   const pending = pendingByKey.get(key)
   if (pending) return pending
+  if (queue.length >= conversionQueueLimit) {
+    return Promise.reject(new Error(`代码仓库转换队列已满（${conversionQueueLimit} 项），请稍后重试`))
+  }
   const task = new Promise((resolve, reject) => {
-    queue.push({ key, payload, resolve, reject })
+    const queued = { key, payload, resolve, reject, timeoutId: null }
+    queued.timeoutId = setTimeout(() => {
+      const index = queue.indexOf(queued)
+      if (index < 0) return
+      queue.splice(index, 1)
+      reject(new Error('代码仓库转换排队超时，请稍后重试'))
+    }, conversionQueueTimeoutMs)
+    queued.timeoutId.unref?.()
+    queue.push(queued)
     drainQueue()
   }).finally(() => pendingByKey.delete(key))
   pendingByKey.set(key, task)
@@ -48,6 +68,7 @@ export function convertCodeRepository(payload) {
 function drainQueue() {
   while (activeConversions < conversionConcurrency && queue.length) {
     const task = queue.shift()
+    clearTimeout(task.timeoutId)
     activeConversions += 1
     void runCodeRepositoryWorker(task.payload)
       .then(task.resolve, task.reject)

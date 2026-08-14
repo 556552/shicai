@@ -13,6 +13,7 @@ import {
   DB_QUERY_TIMEOUT_MS,
   DB_SERVER_MAX_CONNECTIONS,
   SQLITE_READ_POOL_CONNECTION_LIMIT,
+  SQLITE_WRITE_POOL_CONNECTION_LIMIT,
   readDbConfig,
   validateDbConfig,
 } from './config.mjs'
@@ -121,6 +122,7 @@ export function createDatabasePool(config) {
         acquireTimeoutMs: DB_ACQUIRE_TIMEOUT_MS,
         queueLimit: DB_POOL_QUEUE_LIMIT,
         readConnectionLimit: SQLITE_READ_POOL_CONNECTION_LIMIT,
+        writeConnectionLimit: SQLITE_WRITE_POOL_CONNECTION_LIMIT,
       })
     : createMysqlPool(config)
 }

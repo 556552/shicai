@@ -127,7 +127,7 @@ function quotedValues(source, pattern, label) {
 }
 
 const domainEntries = (await readdir(new URL('server/domain/', root), { withFileTypes: true }))
-  .filter((entry) => entry.isFile() && /^[a-z]+\.mjs$/.test(entry.name))
+  .filter((entry) => entry.isFile() && /^[a-z][a-z-]*\.mjs$/.test(entry.name))
   .map((entry) => entry.name)
   .sort()
 const { createServerCommandContext } = await import('../server/runtime/core.mjs')
@@ -138,11 +138,16 @@ const domainFactories = []
 for (const fileName of domainEntries) {
   const domainSource = await read(`server/domain/${fileName}`)
   const proxy = domainSource.trim().match(
-    /^export \{ (create[A-Za-z]+Repository) as (create[A-Za-z]+Commands) \} from '\.\/([a-z]+)\.repository\.mjs'$/,
+    /^export \{ (create[A-Za-z]+Repository) as (create[A-Za-z]+Commands) \} from '\.\/([a-z][a-z-]*)\.repository\.mjs'$/,
   )
   assert(proxy, `server/domain/${fileName} 必须只直接导出对应 repository command factory`)
   const [, repositoryFactory, commandFactory, repositoryBase] = proxy
-  assert(fileName === `${repositoryBase}.mjs`, `server/domain/${fileName} repository 名称不一致`)
+  // 中文注释：业务域允许使用可读的 kebab-case，repository 兼容既有的紧凑文件名。
+  const domainBase = fileName.slice(0, -4)
+  assert(
+    domainBase === repositoryBase || domainBase.replaceAll('-', '') === repositoryBase.replaceAll('-', ''),
+    `server/domain/${fileName} repository 名称不一致`,
+  )
   const repositoryFile = `server/domain/${repositoryBase}.repository.mjs`
   const repositorySource = await read(repositoryFile)
   assert(

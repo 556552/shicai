@@ -126,6 +126,29 @@ export function useOfflineEditQueue({
     return () => window.clearTimeout(timer)
   }, [browserMode, refresh])
 
+  useEffect(() => {
+    if (!browserMode || isOnline || typeof navigator === 'undefined' || !navigator.onLine) return
+    let cancelled = false
+    let delay = 5_000
+    let timer = 0
+    const probe = async () => {
+      const loaded = await loadDataForGroup(selectedGroupId)
+      if (cancelled) return
+      if (loaded !== false) {
+        setIsOnline(true)
+        setNotice('服务已恢复，正在同步离线队列')
+        return
+      }
+      delay = Math.min(30_000, delay * 2)
+      timer = window.setTimeout(() => void probe(), delay)
+    }
+    timer = window.setTimeout(() => void probe(), delay)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [browserMode, isOnline, loadDataForGroup, selectedGroupId, setIsOnline, setNotice])
+
   const enqueueMutation = useCallback(async (
     payload: OfflineEditPayload,
     requestId?: string,
@@ -274,7 +297,6 @@ export function useOfflineEditQueue({
           errorMessage: null,
           serverRevision: null,
         })
-        await refresh()
         try {
           const result = await dispatchOfflineMutationCommandBackend(entry.command, {
             ...(payloads[entry.id] ?? entry.payload),
@@ -286,7 +308,6 @@ export function useOfflineEditQueue({
           await removeOfflineEditQueueEntry(entry.id)
           await advanceOfflineEntityRevision(entry.entityKey, result.revision)
           if (entry.entityKey && result.revision) entityRevisions.set(entry.entityKey, result.revision)
-          await refresh()
         } catch (error) {
           if (isOfflineConflictError(error)) {
             await updateOfflineEditQueueEntry(entry.id, {
@@ -302,12 +323,10 @@ export function useOfflineEditQueue({
             })
             if (isOfflineQueueableError(error)) {
               setIsOnline(false)
-              await refresh()
               break
             }
             failedEntries += 1
           }
-          await refresh()
         }
       }
       if (syncedEntries) {

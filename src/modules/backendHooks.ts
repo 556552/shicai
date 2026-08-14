@@ -1042,14 +1042,20 @@ export function useActionCounterBackend() {
       expectedConfigRevision: state.configRevision,
       ...payload,
     }),
-    increment: (state: ActionCounterState, delta: number, requestId: string, expectedCounterEpoch = state.counterEpoch) =>
+    increment: (
+      state: ActionCounterState,
+      delta: number,
+      requestId: string,
+      expectedCounterEpoch = state.counterEpoch,
+      options?: BackendRequestOptions,
+    ) =>
       callBackend<ActionCounterState>('increment_action_counter', {
         scopeType: state.scopeType,
         scopeKey: state.scopeKey,
         delta,
         expectedCounterEpoch,
         requestId,
-      }),
+      }, options),
     reset: (state: ActionCounterState, requestId: string) =>
       callBackend<ActionCounterState>('reset_action_counter', {
         scopeType: state.scopeType,

@@ -33,6 +33,7 @@ LABEL org.opencontainers.image.revision=${APP_RELEASE_SHA}
 LABEL org.opencontainers.image.source="random-token-studio"
 
 WORKDIR /app
+ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
 
 COPY package*.json ./
 RUN npm_registry_arg=""; \
@@ -42,6 +43,9 @@ RUN npm_registry_arg=""; \
 COPY . .
 RUN if [ -n "$NODE_BUILD_MAX_OLD_SPACE_SIZE" ]; then NODE_OPTIONS="--max-old-space-size=$NODE_BUILD_MAX_OLD_SPACE_SIZE" npm run build; else npm run build; fi
 RUN npm prune --omit=dev
+RUN if [ -d node_modules/onnxruntime-node/bin/napi-v3 ]; then \
+      find node_modules/onnxruntime-node/bin/napi-v3 -mindepth 2 -maxdepth 2 -type d ! -path '*/linux/x64' -exec rm -rf {} +; \
+    fi
 
 FROM ${NODE_IMAGE}
 

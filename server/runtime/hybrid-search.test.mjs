@@ -7,7 +7,7 @@ import { createSqliteConnection } from '../db/sqlite.mjs'
 import { defaultDbConfig } from '../db/config.mjs'
 import { ensureDatabase } from './schema.mjs'
 import { chunkSearchDocument, estimateSearchTokens } from '../search/chunking.mjs'
-import { SEARCH_CONFIG } from '../search/config.mjs'
+import { SEARCH_CONFIG, effectiveExactVectorLimit } from '../search/config.mjs'
 import { runHybridGlobalSearch, reciprocalRankFusion } from '../search/hybrid-search.mjs'
 import { evaluateSearchRankings } from '../search/evaluation.mjs'
 import {
@@ -65,6 +65,19 @@ test('Float32 向量可无损持久化并计算真实余弦相似度', () => {
   assert.deepEqual([...restored], [...source])
   assert.ok(cosineSearchScore(source, restored) > 0.9999)
   assert.equal(cosineSearchScore(source, Float32Array.from([-0.25, 0.5, -0.75])), -1)
+})
+
+test('精确向量快照同时受数量和内存预算约束', () => {
+  assert.equal(effectiveExactVectorLimit({
+    embeddingDimensions: 384,
+    maximumExactVectors: 100_000,
+    vectorCacheMaxBytes: 64 * 1024 * 1024,
+  }), 43_690)
+  assert.equal(effectiveExactVectorLimit({
+    embeddingDimensions: 3,
+    maximumExactVectors: 1_000,
+    vectorCacheMaxBytes: 64 * 1024 * 1024,
+  }), 1_000)
 })
 
 test('RRF 使用排名融合不同分值体系', () => {

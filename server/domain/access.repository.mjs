@@ -53,10 +53,12 @@ export function createAccessRepository(ctx) {
     verifyAccessPassword,
     verifyAccessToken,
     withConfiguredConn,
+    withConfiguredReadConn,
     writeDataVersion,
     writeOperationJournal,
     writeDbConfig,
   } = ctx
+  const withReadConn = withConfiguredReadConn ?? withConfiguredConn
   let databaseInitializationQueue = Promise.resolve()
 
   const accessCommands = {
@@ -298,7 +300,7 @@ export function createAccessRepository(ctx) {
       const parsed = parseGlobalSearchQuery(payload.query)
       const limit = Math.min(12, Math.max(3, Math.floor(Number(payload.limit) || 8)))
       if (!parsed.query) return emptyGlobalSearch(parsed)
-      return withConfiguredConn((conn) => runHybridGlobalSearch({
+      return withReadConn((conn) => runHybridGlobalSearch({
         conn,
         parsed,
         limit,
@@ -308,7 +310,7 @@ export function createAccessRepository(ctx) {
     },
 
     async load_search_index_status() {
-      return withConfiguredConn((conn) => loadSearchIndexOverview(conn, SEARCH_CONFIG))
+      return withReadConn((conn) => loadSearchIndexOverview(conn, SEARCH_CONFIG))
     },
 
     async rebuild_search_index() {

@@ -138,7 +138,7 @@ export async function appendOfflineEditQueue(
 }
 
 export async function removeOfflineEditQueueEntry(id: string) {
-  return deleteOfflineQueueRecord<OfflineEditQueueEntry>(id)
+  return deleteOfflineQueueRecord(id)
 }
 
 export async function removeOfflineEditQueueEntries(ids: string[]) {

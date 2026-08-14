@@ -39,6 +39,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   // Registered lazy workspaces may load only their matching design-system stylesheet.
   ['src/modules/baziWorkspace.tsx', new Set(["../styles/apple-bazi.css"])],
   ['src/modules/examWorkspace.tsx', new Set(["../styles/apple-exam.css"])],
+  ['src/modules/feedbackCenter.tsx', new Set(["../styles/apple-feedback.css"])],
   ['src/modules/generatorInspector.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-generator-source.css"])],
   ['src/modules/knowledgeWorkspace.tsx', new Set(["../styles/apple-knowledge.css"])],
   ['src/modules/learningWorkspace.tsx', new Set(["../styles/apple-learning-source.css", "../styles/apple-learning-workspace.css"])],
@@ -46,6 +47,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/readingWorkspace.tsx', new Set(["../styles/apple-reading-workspace.css"])],
   ['src/modules/releaseCenterPanel.tsx', new Set(["../styles/apple-release-center.css"])],
   ['src/modules/syncConflictCenter.tsx', new Set(["../styles/apple-sync-conflicts.css"])],
+  ['src/modules/TimerWidget.tsx', new Set(["../styles/apple-timer.css"])],
   ['src/modules/backgroundsWorkspacePage.tsx', new Set(["../styles/apple-effects.css"])],
   ['src/modules/FullscreenDynamicBackground.tsx', new Set(["../styles/apple-effects.css"])],
   ['src/modules/QuoteSpotlightDetail.tsx', new Set(["../styles/apple-quote-spotlight-detail.css"])],
@@ -68,7 +70,8 @@ const CORE_PRODUCT_COPY_FILES = new Set([
   'src/resultView.tsx',
 ])
 const STYLE_SYSTEM_BUDGET = {
-  maxPhysicalLines: 26_500,
+  // 中文注释：反馈中心和计时器各自按需加载样式；物理行预算覆盖完整设计系统，字节体积另由性能门禁约束。
+  maxPhysicalLines: 28_500,
   maxRawColorsOutsideTokensAndEffects: 65,
 }
 
