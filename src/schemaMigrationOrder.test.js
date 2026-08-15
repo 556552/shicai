@@ -73,6 +73,7 @@ describe('schema migration order', () => {
       { version: 65, name: 'named_timer_sessions', fingerprint: 'schema-v65-20260814-r1' },
       { version: 66, name: 'scoped_action_counters', fingerprint: 'schema-v66-20260814-r1' },
       { version: 67, name: 'explicit_timer_modes', fingerprint: 'schema-v67-20260815-r1' },
+      { version: 68, name: 'timer_completion_and_feedback', fingerprint: 'schema-v68-20260815-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -142,6 +143,7 @@ describe('schema migration order', () => {
       '4ad3e8b6fd974ea420f2c836db5d7a8866c37bf07f072fd9101d24852714e2f9',
       '70a5554d0ed8d36db9345e8b09d4f1f53a82b364430b7127cdf337a78a5f1d4a',
       '77b45d434c188b1cb564dff16ebde2a2eeb9e9e003f66a5a4f86af112a426985',
+      '9c567fe09f4b2ee78c6a3c624531447b1cff7806a264ac5c940af28937d5fc3d',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)
@@ -258,6 +260,18 @@ describe('schema migration order', () => {
     expect(queries).toEqual([
       "ALTER TABLE timer_sessions ADD COLUMN timer_mode VARCHAR(16) NOT NULL DEFAULT 'countup'",
       "UPDATE timer_sessions SET timer_mode = 'open_ended' WHERE target_duration_ms IS NULL",
+    ])
+  })
+
+  it('adds countdown completion and local feedback settings', async () => {
+    const migration = SCHEMA_MIGRATIONS.find((item) => item.name === 'timer_completion_and_feedback')
+    const queries = []
+    await migration.up({ query: async (sql) => queries.push(sql) })
+
+    expect(queries).toEqual([
+      "ALTER TABLE timer_sessions ADD COLUMN completion_policy VARCHAR(16) NOT NULL DEFAULT 'manual'",
+      'ALTER TABLE timer_runtime ADD COLUMN sound_enabled TINYINT(1) NOT NULL DEFAULT 0',
+      'ALTER TABLE timer_runtime ADD COLUMN haptics_enabled TINYINT(1) NOT NULL DEFAULT 0',
     ])
   })
 

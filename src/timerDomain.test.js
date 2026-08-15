@@ -22,12 +22,14 @@ describe('timer domain', () => {
       await SCHEMA_MIGRATIONS.find((migration) => migration.version === 26).up(connection)
       await SCHEMA_MIGRATIONS.find((migration) => migration.version === 65).up(connection)
       await SCHEMA_MIGRATIONS.find((migration) => migration.version === 67).up(connection)
+      await SCHEMA_MIGRATIONS.find((migration) => migration.version === 68).up(connection)
       const repository = createTimersRepository({
         withConfiguredConn: (handler) => handler(connection),
         withConfiguredReadConn: (handler) => handler(connection),
       })
       const started = await repository.start_timer({
         clientSessionId: 'timer-session:domain-test',
+        completionPolicy: 'manual',
         contextLabel: '工作',
         contextModule: 'materials',
         mode: 'countup',
@@ -63,29 +65,42 @@ describe('timer domain', () => {
       expect(completed.activeSession).toBeNull()
       expect(completed.recentRecords[0]).toMatchObject({ status: 'completed', note: '已完成分类' })
 
-      const page = await repository.list_timer_records({ limit: 50, offset: 0, search: '整理', status: 'completed' })
+      const page = await repository.list_timer_records({ limit: 50, mode: 'countup', offset: 0, search: '整理', status: 'completed' })
       expect(page).toMatchObject({ total: 1, hasMore: false })
+      expect(page.summary).toMatchObject({ completedCount: 1, countupCount: 1 })
       expect(page.items).toHaveLength(1)
 
       const countdown = await repository.start_timer({
         clientSessionId: 'timer-session:countdown-test',
+        completionPolicy: 'auto_finish',
         contextLabel: '工作',
         contextModule: 'materials',
         mode: 'countdown',
         name: '倒计时测试',
         requestId: 'timer-start:countdown-test',
-        startedAtMs: Date.now(),
-        targetDurationMs: 60_000,
+        startedAtMs: Date.now() - 2_000,
+        targetDurationMs: 1_000,
       })
-      expect(countdown.activeSession).toMatchObject({ mode: 'countdown', targetDurationMs: 60_000 })
-      await repository.discard_timer({
+      expect(countdown.activeSession).toMatchObject({ completionPolicy: 'auto_finish', mode: 'countdown', targetDurationMs: 1_000 })
+      const autoCompleted = await repository.finish_timer({
         id: countdown.activeSession.id,
         expectedRevision: 1,
-        requestId: 'timer-discard:countdown-test',
+        name: countdown.activeSession.name,
+        note: '',
+        requestId: 'timer-finish:countdown-test',
       })
+      expect(autoCompleted.recentRecords[0]).toMatchObject({ accumulatedMs: 1_000, completionPolicy: 'auto_finish' })
+
+      const preferred = await repository.save_timer_preferences({
+        soundEnabled: true,
+        hapticsEnabled: true,
+        requestId: 'timer-preferences:domain-test',
+      })
+      expect(preferred.preferences).toEqual({ hapticsEnabled: true, notificationsEnabled: false, soundEnabled: true })
 
       await repository.start_timer({
         clientSessionId: 'timer-session:backup-test',
+        completionPolicy: 'manual',
         contextLabel: '工作',
         contextModule: 'materials',
         mode: 'open_ended',
@@ -99,6 +114,7 @@ describe('timer domain', () => {
       const restored = await repository.load_timer_state()
       expect(restored.activeSession).toMatchObject({ mode: 'open_ended', name: '备份中的计时', status: 'paused' })
       expect(restored.activeSession.runningSinceMs).toBeNull()
+      expect(restored.preferences).toEqual({ hapticsEnabled: true, notificationsEnabled: false, soundEnabled: true })
     } finally {
       connection.close()
     }

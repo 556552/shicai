@@ -325,6 +325,7 @@ docker image prune -f
 - `65 named_timer_sessions`：保存具名计时器配置、运行会话和到时状态，支持桌面与浏览器共享恢复。
 - `66 scoped_action_counters`：保存按作用域隔离的动作计数、展示设置和幂等增量请求。
 - `67 explicit_timer_modes`：为倒计时、目标正向计时和无限计时保存明确模式，并按原有语义迁移历史记录。
+- `68 timer_completion_and_feedback`：保存倒计时自动完成策略，以及声音、系统通知和振动提醒偏好。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。
 

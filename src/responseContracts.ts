@@ -60,9 +60,10 @@ const isTimerSession: ResponseFieldCheck = (value) => {
   const session = value as Record<string, unknown>
   return isFiniteNumberValue(session.revision)
     && isStringValue(session.clientSessionId)
+    && ['manual', 'auto_finish'].includes(String(session.completionPolicy))
     && isStringValue(session.name)
     && isStringValue(session.note)
-    && ['countdown', 'countup', 'open_ended'].includes(`${session.mode}`)
+    && ['countdown', 'countup', 'open_ended'].includes(String(session.mode))
     && typeof session.status === 'string'
     && ['running', 'paused', 'completed', 'cancelled'].includes(session.status)
     && isFiniteNumberValue(session.accumulatedMs)
@@ -174,7 +175,10 @@ const TIMER_STATE_CONTRACT: ResponseContract = {
   label: 'TimerState',
   fields: {
     activeSession: nullableValue(isTimerSession),
-    preferences: isRecordValue,
+    preferences: (value) => isRecordValue(value)
+      && typeof (value as Record<string, unknown>).notificationsEnabled === 'boolean'
+      && typeof (value as Record<string, unknown>).soundEnabled === 'boolean'
+      && typeof (value as Record<string, unknown>).hapticsEnabled === 'boolean',
     recentRecords: arrayOfValue(isTimerSession),
     serverNowMs: isFiniteNumberValue,
   } satisfies Record<keyof TimerState, ResponseFieldCheck>,
@@ -187,6 +191,9 @@ const TIMER_RECORD_PAGE_CONTRACT: ResponseContract = {
     items: arrayOfValue(isTimerSession),
     limit: isFiniteNumberValue,
     offset: isFiniteNumberValue,
+    summary: (value) => isRecordValue(value)
+      && ['cancelledCount', 'completedCount', 'countdownCount', 'countupCount', 'openEndedCount', 'totalDurationMs']
+        .every((field) => isFiniteNumberValue((value as Record<string, unknown>)[field])),
     total: isFiniteNumberValue,
   } satisfies Record<keyof TimerRecordPage, ResponseFieldCheck>,
 }

@@ -100,6 +100,15 @@ async function addTimerModes(conn) {
   await conn.query("UPDATE timer_sessions SET timer_mode = 'open_ended' WHERE target_duration_ms IS NULL")
 }
 
+async function addTimerCompletionAndFeedback(conn) {
+  const addColumn = async (sql) => conn.query(sql).catch((error) => {
+    if (error?.code !== 'ER_DUP_FIELDNAME' && !/duplicate column name/i.test(`${error?.message ?? ''}`)) throw error
+  })
+  await addColumn("ALTER TABLE timer_sessions ADD COLUMN completion_policy VARCHAR(16) NOT NULL DEFAULT 'manual'")
+  await addColumn('ALTER TABLE timer_runtime ADD COLUMN sound_enabled TINYINT(1) NOT NULL DEFAULT 0')
+  await addColumn('ALTER TABLE timer_runtime ADD COLUMN haptics_enabled TINYINT(1) NOT NULL DEFAULT 0')
+}
+
 async function createActionCounterSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS action_counters (
@@ -3500,6 +3509,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v67-20260815-r1',
     implementationHash: '77b45d434c188b1cb564dff16ebde2a2eeb9e9e003f66a5a4f86af112a426985',
     up: addTimerModes,
+  },
+  {
+    version: 68,
+    name: 'timer_completion_and_feedback',
+    fingerprint: 'schema-v68-20260815-r1',
+    implementationHash: '9c567fe09f4b2ee78c6a3c624531447b1cff7806a264ac5c940af28937d5fc3d',
+    up: addTimerCompletionAndFeedback,
   },
 ].map((migration) => Object.freeze({
   ...migration,

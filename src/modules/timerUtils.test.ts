@@ -6,6 +6,7 @@ function session(overrides: Partial<TimerSession> = {}): TimerSession {
   return {
     accumulatedMs: 12_000,
     clientSessionId: 'timer-session:test',
+    completionPolicy: 'manual',
     contextLabel: '工作',
     contextModule: 'materials',
     createdAtMs: 1_000,

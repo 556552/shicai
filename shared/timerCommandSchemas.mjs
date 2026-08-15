@@ -1,9 +1,9 @@
 import {
   allowedValue,
-  booleanValue,
   boundedInteger,
   emptyPayload,
   optionalClientRequestId,
+  optionalBoolean,
   optionalString,
   plainObject,
   positiveInteger,
@@ -12,6 +12,7 @@ import {
 
 const TIMER_STATUSES = new Set(['all', 'completed', 'cancelled'])
 const TIMER_MODES = new Set(['countdown', 'countup', 'open_ended'])
+const TIMER_COMPLETION_POLICIES = new Set(['manual', 'auto_finish'])
 
 function mutationFields(source) {
   return {
@@ -28,6 +29,7 @@ export const TIMER_COMMAND_PAYLOAD_SCHEMAS = {
       ...validateLimitOffset(source, { defaultLimit: 50, maxLimit: 100, maxOffset: 100_000 }),
       search: optionalString(source.search, '计时记录搜索', 80) ?? '',
       status: allowedValue(source.status, TIMER_STATUSES, '计时状态', 'all'),
+      mode: allowedValue(source.mode, new Set(['all', ...TIMER_MODES]), '计时模式', 'all'),
     }
   },
   start_timer: (payload) => {
@@ -43,8 +45,11 @@ export const TIMER_COMMAND_PAYLOAD_SCHEMAS = {
       : allowedValue(source.mode, TIMER_MODES, '计时模式', 'countup')
     if (mode === 'open_ended' && targetDurationMs !== null) throw new Error('无限计时不能设置目标时长')
     if (mode !== 'open_ended' && targetDurationMs === null) throw new Error('倒计时和正向计时必须设置目标时长')
+    const completionPolicy = allowedValue(source.completionPolicy, TIMER_COMPLETION_POLICIES, '倒计时完成策略', 'manual')
+    if (mode !== 'countdown' && completionPolicy !== 'manual') throw new Error('只有倒计时支持自动完成')
     return {
       clientSessionId,
+      completionPolicy,
       contextLabel: optionalString(source.contextLabel, '计时上下文', 120) ?? '',
       contextModule: optionalString(source.contextModule, '计时模块', 40) ?? '',
       mode,
@@ -90,8 +95,16 @@ export const TIMER_COMMAND_PAYLOAD_SCHEMAS = {
   },
   save_timer_preferences: (payload) => {
     const source = plainObject(payload)
+    const notificationsEnabled = optionalBoolean(source.notificationsEnabled, '系统通知提醒')
+    const soundEnabled = optionalBoolean(source.soundEnabled, '声音提醒')
+    const hapticsEnabled = optionalBoolean(source.hapticsEnabled, '振动提醒')
+    if (notificationsEnabled === undefined && soundEnabled === undefined && hapticsEnabled === undefined) {
+      throw new Error('至少需要设置一种计时提醒')
+    }
     return {
-      notificationsEnabled: booleanValue(source.notificationsEnabled, '计时提醒', false),
+      notificationsEnabled,
+      soundEnabled,
+      hapticsEnabled,
       requestId: optionalClientRequestId(source.requestId),
     }
   },

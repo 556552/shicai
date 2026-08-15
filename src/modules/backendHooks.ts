@@ -112,7 +112,7 @@ import type {
 } from './materialRelations'
 import type { FeedbackEvent, FeedbackSettings, FeedbackState } from './feedbackSystem'
 import type { WorkflowInstallPayload, WorkflowInstallResult, WorkflowLauncherMode, WorkflowLauncherState } from './workflowTypes'
-import type { TimerMode, TimerRecordPage, TimerState } from './timerTypes'
+import type { TimerCompletionPolicy, TimerMode, TimerModeFilter, TimerPreferences, TimerRecordPage, TimerState } from './timerTypes'
 import type { ActionCounterState } from './actionCounterTypes'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
@@ -997,10 +997,11 @@ export function dispatchOfflineMutationCommandBackend(
 export function useTimerBackend() {
   return useMemo(() => ({
     load: (options?: BackendRequestOptions) => callBackend<TimerState>('load_timer_state', {}, options),
-    list: (payload: { limit?: number; offset?: number; search?: string; status?: 'all' | 'completed' | 'cancelled' }, options?: BackendRequestOptions) =>
+    list: (payload: { limit?: number; mode?: TimerModeFilter; offset?: number; search?: string; status?: 'all' | 'completed' | 'cancelled' }, options?: BackendRequestOptions) =>
       callBackend<TimerRecordPage>('list_timer_records', payload, options),
     start: (payload: {
       clientSessionId: string
+      completionPolicy: TimerCompletionPolicy
       contextLabel?: string
       contextModule?: string
       mode: TimerMode
@@ -1021,8 +1022,8 @@ export function useTimerBackend() {
       callBackend<TimerState>('update_timer_record', { id, expectedRevision, name, note, requestId }),
     remove: (id: number, expectedRevision: number, requestId: string) =>
       callBackend<TimerState>('delete_timer_record', { id, expectedRevision, requestId }),
-    savePreferences: (notificationsEnabled: boolean, requestId: string) =>
-      callBackend<TimerState>('save_timer_preferences', { notificationsEnabled, requestId }),
+    savePreferences: (preferences: Partial<TimerPreferences>, requestId: string) =>
+      callBackend<TimerState>('save_timer_preferences', { ...preferences, requestId }),
   }), [])
 }
 

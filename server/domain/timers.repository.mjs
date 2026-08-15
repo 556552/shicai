@@ -6,7 +6,7 @@ import {
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 
 const TIMER_SELECT = `
-  id, revision, client_session_id, name, note, status, timer_mode, target_duration_ms,
+  id, revision, client_session_id, name, note, status, timer_mode, completion_policy, target_duration_ms,
   accumulated_ms, running_since_ms, paused_since_ms, started_at_ms, ended_at_ms,
   context_module, context_label, created_at_ms, updated_at_ms`
 
@@ -16,6 +16,7 @@ function timerRow(row) {
     id: Number(row.id),
     revision: Math.max(1, Number(row.revision) || 1),
     clientSessionId: row.client_session_id,
+    completionPolicy: row.completion_policy,
     mode: row.timer_mode,
     name: row.name,
     note: row.note ?? '',
@@ -35,9 +36,10 @@ function timerRow(row) {
 
 async function loadRuntime(conn, forUpdate = false) {
   const [rows] = await conn.query(
-    `SELECT active_session_id, notifications_enabled FROM timer_runtime WHERE id = 1${forUpdate ? ' FOR UPDATE' : ''}`,
+    `SELECT active_session_id, notifications_enabled, sound_enabled, haptics_enabled
+     FROM timer_runtime WHERE id = 1${forUpdate ? ' FOR UPDATE' : ''}`,
   )
-  return rows[0] ?? { active_session_id: null, notifications_enabled: 0 }
+  return rows[0] ?? { active_session_id: null, notifications_enabled: 0, sound_enabled: 0, haptics_enabled: 0 }
 }
 
 async function loadSession(conn, id, forUpdate = false) {
@@ -59,7 +61,11 @@ async function loadTimerState(conn) {
   return {
     serverNowMs: Date.now(),
     activeSession: timerRow(active),
-    preferences: { notificationsEnabled: Number(runtime.notifications_enabled) !== 0 },
+    preferences: {
+      notificationsEnabled: Number(runtime.notifications_enabled) !== 0,
+      soundEnabled: Number(runtime.sound_enabled) !== 0,
+      hapticsEnabled: Number(runtime.haptics_enabled) !== 0,
+    },
     recentRecords: recentRows.map(timerRow),
   }
 }
@@ -121,6 +127,10 @@ export function createTimersRepository(ctx) {
           conditions.push('status = ?')
           params.push(payload.status)
         }
+        if (payload.mode && payload.mode !== 'all') {
+          conditions.push('timer_mode = ?')
+          params.push(payload.mode)
+        }
         if (payload.search) {
           conditions.push(`(LOWER(name) LIKE ? ESCAPE '\\\\' OR LOWER(note) LIKE ? ESCAPE '\\\\')`)
           const term = `%${payload.search.toLowerCase().replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`
@@ -129,15 +139,39 @@ export function createTimersRepository(ctx) {
         const where = conditions.join(' AND ')
         const limit = Math.min(100, Math.max(1, Math.trunc(Number(payload.limit) || 50)))
         const offset = Math.min(100_000, Math.max(0, Math.trunc(Number(payload.offset) || 0)))
-        const [countRows] = await conn.execute(`SELECT COUNT(*) AS total FROM timer_sessions WHERE ${where}`, params)
+        const [summaryRows] = await conn.execute(
+          `SELECT COUNT(*) AS total, COALESCE(SUM(accumulated_ms), 0) AS total_duration_ms,
+           COALESCE(SUM(status = 'completed'), 0) AS completed_count,
+           COALESCE(SUM(status = 'cancelled'), 0) AS cancelled_count,
+           COALESCE(SUM(timer_mode = 'countdown'), 0) AS countdown_count,
+           COALESCE(SUM(timer_mode = 'countup'), 0) AS countup_count,
+           COALESCE(SUM(timer_mode = 'open_ended'), 0) AS open_ended_count
+           FROM timer_sessions WHERE ${where}`,
+          params,
+        )
         // MySQL 9 的原生预处理在部分 LIMIT/OFFSET 参数组合上会返回 1210；数值已在命令边界和这里双重限界，可安全内联。
         const [rows] = await conn.execute(
           `SELECT ${TIMER_SELECT} FROM timer_sessions WHERE ${where}
            ORDER BY ended_at_ms DESC, id DESC LIMIT ${limit} OFFSET ${offset}`,
           params,
         )
-        const total = Number(countRows[0]?.total ?? 0)
-        return { items: rows.map(timerRow), total, limit, offset, hasMore: offset + rows.length < total }
+        const summaryRow = summaryRows[0] ?? {}
+        const total = Number(summaryRow.total ?? 0)
+        return {
+          items: rows.map(timerRow),
+          total,
+          limit,
+          offset,
+          hasMore: offset + rows.length < total,
+          summary: {
+            totalDurationMs: Number(summaryRow.total_duration_ms ?? 0),
+            completedCount: Number(summaryRow.completed_count ?? 0),
+            cancelledCount: Number(summaryRow.cancelled_count ?? 0),
+            countdownCount: Number(summaryRow.countdown_count ?? 0),
+            countupCount: Number(summaryRow.countup_count ?? 0),
+            openEndedCount: Number(summaryRow.open_ended_count ?? 0),
+          },
+        }
       })
     },
 
@@ -173,10 +207,10 @@ export function createTimersRepository(ctx) {
           const startedAt = Math.min(now, Math.max(now - 30 * 24 * 60 * 60 * 1_000, Number(payload.startedAtMs) || now))
           const [result] = await conn.execute(
             `INSERT INTO timer_sessions
-             (client_session_id, name, note, status, timer_mode, target_duration_ms, accumulated_ms, running_since_ms,
+             (client_session_id, name, note, status, timer_mode, completion_policy, target_duration_ms, accumulated_ms, running_since_ms,
               started_at_ms, context_module, context_label, created_at_ms, updated_at_ms)
-             VALUES (?, ?, '', 'running', ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
-            [payload.clientSessionId, payload.name, payload.mode, payload.targetDurationMs, startedAt, startedAt,
+             VALUES (?, ?, '', 'running', ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+            [payload.clientSessionId, payload.name, payload.mode, payload.completionPolicy, payload.targetDurationMs, startedAt, startedAt,
               payload.contextModule, payload.contextLabel, now, now],
           )
           await conn.execute('UPDATE timer_runtime SET active_session_id = ?, updated_at_ms = ? WHERE id = 1', [Number(result.insertId), now])
@@ -213,11 +247,16 @@ export function createTimersRepository(ctx) {
 
     async finish_timer(payload) {
       return mutateActive(ctx, 'finish_timer', payload, async (conn, row, now) => {
+        const elapsed = activeElapsed(row, now)
+        // 自动完成的倒计时以目标值入账，避免后台标签页的低频刷新制造虚假超时。
+        const recordedElapsed = row.timer_mode === 'countdown' && row.completion_policy === 'auto_finish'
+          ? Math.min(elapsed, Number(row.target_duration_ms) || elapsed)
+          : elapsed
         await conn.execute(
           `UPDATE timer_sessions SET status = 'completed', name = ?, note = ?, accumulated_ms = ?,
            running_since_ms = NULL, paused_since_ms = NULL, ended_at_ms = ?, revision = revision + 1,
            updated_at_ms = ? WHERE id = ?`,
-          [payload.name || row.name, payload.note ?? row.note ?? '', activeElapsed(row, now), now, now, payload.id],
+          [payload.name || row.name, payload.note ?? row.note ?? '', recordedElapsed, now, now, payload.id],
         )
         await conn.execute('UPDATE timer_runtime SET active_session_id = NULL, updated_at_ms = ? WHERE id = 1', [now])
       })
@@ -290,9 +329,16 @@ export function createTimersRepository(ctx) {
         await conn.beginTransaction()
         try {
           if (!(await recordMutation(conn, 'save_timer_preferences', payload))) {
+            const runtime = await loadRuntime(conn, true)
             await conn.execute(
-              'UPDATE timer_runtime SET notifications_enabled = ?, updated_at_ms = ? WHERE id = 1',
-              [payload.notificationsEnabled ? 1 : 0, Date.now()],
+              `UPDATE timer_runtime SET notifications_enabled = ?, sound_enabled = ?, haptics_enabled = ?,
+               updated_at_ms = ? WHERE id = 1`,
+              [
+                payload.notificationsEnabled === undefined ? runtime.notifications_enabled : payload.notificationsEnabled ? 1 : 0,
+                payload.soundEnabled === undefined ? runtime.sound_enabled : payload.soundEnabled ? 1 : 0,
+                payload.hapticsEnabled === undefined ? runtime.haptics_enabled : payload.hapticsEnabled ? 1 : 0,
+                Date.now(),
+              ],
             )
           }
           await conn.commit()

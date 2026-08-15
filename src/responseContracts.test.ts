@@ -92,6 +92,7 @@ describe('core command response contracts', () => {
       id: 1,
       revision: 1,
       clientSessionId: 'timer-session:test',
+      completionPolicy: 'manual',
       mode: 'countup',
       name: '整理素材',
       note: '',
@@ -105,11 +106,14 @@ describe('core command response contracts', () => {
     }
     const state = {
       activeSession: record,
-      preferences: { notificationsEnabled: false },
+      preferences: { hapticsEnabled: false, notificationsEnabled: false, soundEnabled: false },
       recentRecords: [],
       serverNowMs: 1_000,
     }
-    const page = { items: [record], total: 1, limit: 50, offset: 0, hasMore: false }
+    const page = {
+      items: [record], total: 1, limit: 50, offset: 0, hasMore: false,
+      summary: { cancelledCount: 0, completedCount: 1, countdownCount: 0, countupCount: 1, openEndedCount: 0, totalDurationMs: 1_000 },
+    }
 
     expect(validateCommandResponse('load_timer_state', state)).toBe(state)
     expect(validateCommandResponse('list_timer_records', page)).toBe(page)

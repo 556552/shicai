@@ -9,6 +9,8 @@ import {
   RotateCcw,
   Square,
   Trash2,
+  Vibrate,
+  Volume2,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -18,6 +20,7 @@ import {
   NativeCheckbox,
   NativePopover,
   NativeSegmentedControl,
+  NativeSelectField,
   NativeSheet,
   NativeTextArea,
   NativeTextField,
@@ -25,12 +28,14 @@ import {
 import { requestSystemNotificationPermission, showSystemNotification } from './desktopNotifications'
 import { useTimerBackend } from './backendHooks'
 import { subscribeServerChanges } from '../serverEvents'
-import type { TimerMode, TimerRecordPage, TimerState } from './timerTypes'
+import type { TimerCompletionPolicy, TimerMode, TimerModeFilter, TimerRecordPage, TimerState } from './timerTypes'
+import { performTimerAlertHaptics, playTimerAlertSound, prepareTimerAlertSound } from './timerFeedback'
 import { formatTimerDuration, timerClockText, timerElapsedMs, timerMode, timerModeLabel } from './timerUtils'
 import '../styles/apple-timer.css'
 
 const TIMER_CACHE_KEY = 'shicai.timer.state.v1'
 const MOBILE_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
+const TIMER_PRESET_MINUTES = [5, 15, 25, 45, 60]
 
 function requestId(prefix: string) {
   const suffix = globalThis.crypto?.randomUUID?.()
@@ -86,7 +91,8 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   const mobile = useMobileLayout()
   const anchorRef = useRef<HTMLSpanElement | null>(null)
   const finishSessionIdRef = useRef<number | null>(null)
-  const notificationSessionRef = useRef<number | null>(null)
+  const feedbackSessionRef = useRef<number | null>(null)
+  const autoFinishSessionRef = useRef<number | null>(null)
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<'timer' | 'history'>('timer')
   const [state, setState] = useState<TimerState | null>(() => readCachedState())
@@ -98,10 +104,12 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   const [name, setName] = useState('')
   const [startMode, setStartMode] = useState<TimerMode>('countup')
   const [targetMinutes, setTargetMinutes] = useState('25')
+  const [completionPolicy, setCompletionPolicy] = useState<TimerCompletionPolicy>('manual')
   const [finishName, setFinishName] = useState('')
   const [finishNote, setFinishNote] = useState('')
   const [historySearch, setHistorySearch] = useState('')
   const [historyStatus, setHistoryStatus] = useState<'all' | 'completed' | 'cancelled'>('all')
+  const [historyMode, setHistoryMode] = useState<TimerModeFilter>('all')
   const [historyOffset, setHistoryOffset] = useState(0)
   const [historyPage, setHistoryPage] = useState<TimerRecordPage | null>(null)
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -118,7 +126,10 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
       setFinishName(next.activeSession.name)
       setFinishNote(next.activeSession.note)
     }
-    if (!next.activeSession) finishSessionIdRef.current = null
+    if (!next.activeSession) {
+      finishSessionIdRef.current = null
+      autoFinishSessionRef.current = null
+    }
     setOffline(false)
     setError('')
     cacheState(next)
@@ -136,12 +147,12 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   const loadHistory = useCallback(async () => {
     if (!enabled) return
     try {
-      setHistoryPage(await backend.list({ limit: 50, offset: historyOffset, search: historySearch, status: historyStatus }))
+      setHistoryPage(await backend.list({ limit: 50, mode: historyMode, offset: historyOffset, search: historySearch, status: historyStatus }))
       setOffline(false)
     } catch (reason) {
       setError(timerFailureMessage(reason, '计时记录读取失败'))
     }
-  }, [backend, enabled, historyOffset, historySearch, historyStatus])
+  }, [backend, enabled, historyMode, historyOffset, historySearch, historyStatus])
 
   useEffect(() => { void Promise.resolve().then(load) }, [load])
   useEffect(() => subscribeServerChanges(['timer'], () => { void load(); if (tab === 'history') void loadHistory() }), [load, loadHistory, tab])
@@ -202,17 +213,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
       : `剩余 ${clockText}`
     : `已计时 ${formatTimerDuration(elapsedMs)}`
 
-  useEffect(() => {
-    if (!active?.targetDurationMs || !targetReached || !state?.preferences.notificationsEnabled) return
-    if (notificationSessionRef.current === active.id) return
-    notificationSessionRef.current = active.id
-    void showSystemNotification(
-      activeMode === 'countdown' ? '倒计时已结束' : '计时目标已达成',
-      activeMode === 'countdown' ? `${active.name}已进入超时计时` : `${active.name}已达到 ${formatTimerDuration(active.targetDurationMs)}`,
-    )
-  }, [active, activeMode, state?.preferences.notificationsEnabled, targetReached])
-
-  async function run(action: () => Promise<TimerState>) {
+  const run = useCallback(async (action: () => Promise<TimerState>) => {
     setBusy(true)
     setError('')
     try {
@@ -226,7 +227,29 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
     } finally {
       setBusy(false)
     }
-  }
+  }, [applyState, load, loadHistory, tab])
+
+  useEffect(() => {
+    if (!active?.targetDurationMs || !targetReached || feedbackSessionRef.current === active.id) return
+    feedbackSessionRef.current = active.id
+    if (state?.preferences.notificationsEnabled) {
+      void showSystemNotification(
+        activeMode === 'countdown' ? '倒计时已结束' : '计时目标已达成',
+        activeMode === 'countdown'
+          ? `${active.name}${active.completionPolicy === 'auto_finish' ? '已自动完成' : '已进入超时计时'}`
+          : `${active.name}已达到 ${formatTimerDuration(active.targetDurationMs)}`,
+      )
+    }
+    if (state?.preferences.soundEnabled) void playTimerAlertSound()
+    if (state?.preferences.hapticsEnabled) performTimerAlertHaptics()
+  }, [active, activeMode, state?.preferences, targetReached])
+
+  useEffect(() => {
+    if (!active || active.status !== 'running' || activeMode !== 'countdown' || !targetReached) return
+    if (active.completionPolicy !== 'auto_finish' || autoFinishSessionRef.current === active.id) return
+    autoFinishSessionRef.current = active.id
+    void run(() => backend.finish(active.id, active.revision, active.name, active.note, requestId('timer-auto-finish')))
+  }, [active, activeMode, backend, run, targetReached])
 
   const triggerLabel = active ? `${active.name}，${clockAria}` : '开始计时'
   const trigger = (
@@ -307,11 +330,14 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
             />
             <label className="timer-field"><span>计时名称</span><NativeTextField autoFocus maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="例如：整理 813 素材库" /></label>
             {startMode !== 'open_ended' ? <label className="timer-field"><span>{startMode === 'countdown' ? '倒计时分钟' : '目标分钟'}</span><NativeTextField min={1} max={525600} inputMode="numeric" type="number" value={targetMinutes} onChange={(event) => setTargetMinutes(event.target.value)} placeholder="25" /></label> : null}
-            <p className="timer-mode-note">{startMode === 'countdown' ? '归零后提醒并继续记录超时时间，直到手动完成。' : startMode === 'countup' ? '从零开始正向累计，达到目标后提醒并继续计时。' : '从零开始持续累计，不设目标时间。'}</p>
+            {startMode !== 'open_ended' ? <div className="timer-presets" aria-label="快捷时长">{TIMER_PRESET_MINUTES.map((minutes) => <NativeButton className={targetMinutes === `${minutes}` ? 'is-selected' : ''} key={minutes} onClick={() => setTargetMinutes(`${minutes}`)}>{minutes} 分</NativeButton>)}</div> : null}
+            {startMode === 'countdown' ? <NativeCheckbox rootClassName="timer-notification-setting" checked={completionPolicy === 'auto_finish'} onChange={(event) => setCompletionPolicy(event.target.checked ? 'auto_finish' : 'manual')} label="归零后自动完成" /> : null}
+            <p className="timer-mode-note">{startMode === 'countdown' ? completionPolicy === 'auto_finish' ? '归零后自动完成，实际用时按目标时长记录。' : '归零后继续记录超时时间，直到手动完成。' : startMode === 'countup' ? '从零开始正向累计，达到目标后提醒并继续计时。' : '从零开始持续累计，不设目标时间。'}</p>
             <p className="timer-context-note">当前上下文：{contextLabel || '全局工作区'}</p>
             <NativeButton variant="primary" busy={busy} disabled={!enabled || !name.trim() || (startMode !== 'open_ended' && (!Number.isFinite(Number(targetMinutes)) || Number(targetMinutes) < 1 || Number(targetMinutes) > 525600))} onClick={() => run(async () => {
               const next = await backend.start({
                 clientSessionId: requestId('timer-session'),
+                completionPolicy: startMode === 'countdown' ? completionPolicy : 'manual',
                 contextLabel,
                 contextModule,
                 mode: startMode,
@@ -323,14 +349,16 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
               setName('')
               return next
             })}><Play size={16} />开始计时</NativeButton>
-            {startMode !== 'open_ended' ? <NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.notificationsEnabled ?? false} disabled={!enabled || busy} onChange={(event) => { void (async () => {
+            {startMode !== 'open_ended' ? <div className="timer-feedback-settings"><NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.notificationsEnabled ?? false} disabled={!enabled || busy} onChange={(event) => { void (async () => {
                 const checked = event.target.checked
                 if (checked && !await requestSystemNotificationPermission()) {
                   setError('系统通知未授权')
                   return
                 }
-                void run(() => backend.savePreferences(checked, requestId('timer-preferences')))
-              })() }} label={<><Bell size={15} />到达目标时提醒</>} /> : null}
+                void run(() => backend.savePreferences({ notificationsEnabled: checked }, requestId('timer-preferences')))
+              })() }} label={<><Bell size={15} />系统通知</>} />
+              <NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.soundEnabled ?? false} disabled={!enabled || busy} onChange={(event) => { const checked = event.target.checked; if (checked) void prepareTimerAlertSound(); void run(() => backend.savePreferences({ soundEnabled: checked }, requestId('timer-preferences'))) }} label={<><Volume2 size={15} />声音</>} />
+              <NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.hapticsEnabled ?? false} disabled={!enabled || busy} onChange={(event) => { void run(() => backend.savePreferences({ hapticsEnabled: event.target.checked }, requestId('timer-preferences'))) }} label={<><Vibrate size={15} />振动</>} /></div> : null}
           </div>
         )
       ) : (
@@ -343,7 +371,19 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
               onChange={(value) => { setHistoryStatus(value); setHistoryOffset(0) }}
               options={[{ value: 'all', label: '全部' }, { value: 'completed', label: '完成' }, { value: 'cancelled', label: '取消' }]}
             />
+            <NativeSelectField<TimerModeFilter>
+              label="计时模式"
+              value={historyMode}
+              onChange={(value) => { setHistoryMode(value); setHistoryOffset(0) }}
+              options={[
+                { value: 'all', label: '全部模式' },
+                { value: 'countdown', label: '倒计时' },
+                { value: 'countup', label: '正向计时' },
+                { value: 'open_ended', label: '无限计时' },
+              ]}
+            />
           </div>
+          {historyPage ? <div className="timer-history-summary" aria-label="计时记录统计"><span><strong>{historyPage.total}</strong> 次</span><span><strong>{formatTimerDuration(historyPage.summary.totalDurationMs)}</strong> 总用时</span><span><strong>{historyPage.summary.completedCount}</strong> 完成</span></div> : null}
           {historyPage?.items.length ? historyPage.items.map((record) => (
             <article className="timer-record" key={record.id}>
               <div className="timer-record-main">
@@ -364,7 +404,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
                   </>
                 ) : (
                   <>
-                    <NativeButton title="使用同一设置重新计时" disabled={Boolean(active) || busy} onClick={() => { setTab('timer'); setName(record.name); setStartMode(timerMode(record)); if (record.targetDurationMs) setTargetMinutes(`${Math.max(1, Math.round(record.targetDurationMs / 60_000))}`) }}><RotateCcw size={15} />再来一次</NativeButton>
+                    <NativeButton title="使用同一设置重新计时" disabled={Boolean(active) || busy} onClick={() => { setTab('timer'); setName(record.name); setStartMode(timerMode(record)); setCompletionPolicy(record.completionPolicy ?? 'manual'); if (record.targetDurationMs) setTargetMinutes(`${Math.max(1, Math.round(record.targetDurationMs / 60_000))}`) }}><RotateCcw size={15} />再来一次</NativeButton>
                     <NativeButton title="编辑记录" disabled={busy} onClick={() => { setEditingId(record.id); setEditingName(record.name); setEditingNote(record.note) }}><Pencil size={15} /></NativeButton>
                     <NativeButton title="删除记录" disabled={busy} onClick={() => { if (window.confirm('确定删除这条计时记录吗？')) void run(() => backend.remove(record.id, record.revision, requestId('timer-delete'))) }}><Trash2 size={15} /></NativeButton>
                   </>

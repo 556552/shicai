@@ -403,11 +403,12 @@ describe('command contracts', () => {
     })).toThrow(/导入状态/)
     expect(validateCommandPayload('start_timer', {
       clientSessionId: 'timer-session:12345678',
+      completionPolicy: 'auto_finish',
       mode: 'countdown',
       name: '  整理素材  ',
       targetDurationMs: 1_500_000,
       requestId: 'timer-start:12345678',
-    })).toMatchObject({ mode: 'countdown', name: '整理素材', targetDurationMs: 1_500_000 })
+    })).toMatchObject({ completionPolicy: 'auto_finish', mode: 'countdown', name: '整理素材', targetDurationMs: 1_500_000 })
     expect(validateCommandPayload('start_timer', {
       clientSessionId: 'timer-session:open-ended',
       mode: 'open_ended',
@@ -426,10 +427,16 @@ describe('command contracts', () => {
     })).toThrow(/不能设置目标时长/)
     expect(validateCommandPayload('list_timer_records', { status: 'completed' })).toMatchObject({
       limit: 50,
+      mode: 'all',
       offset: 0,
       status: 'completed',
     })
     expect(() => validateCommandPayload('start_timer', { name: '没有编号' })).toThrow(/客户端计时编号/)
     expect(() => validateCommandPayload('list_timer_records', { status: 'running' })).toThrow(/计时状态/)
+    expect(() => validateCommandPayload('start_timer', {
+      clientSessionId: 'timer-session:bad-auto', completionPolicy: 'auto_finish', mode: 'countup', targetDurationMs: 60_000,
+    })).toThrow(/只有倒计时/)
+    expect(validateCommandPayload('save_timer_preferences', { soundEnabled: true })).toMatchObject({ soundEnabled: true })
+    expect(() => validateCommandPayload('save_timer_preferences', {})).toThrow(/至少需要设置/)
   })
 })

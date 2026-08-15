@@ -81,12 +81,34 @@
 
 .timer-panel-head,
 .timer-actions,
+.timer-feedback-settings,
+.timer-history-summary,
+.timer-presets,
 .timer-record,
 .timer-record-actions,
 .timer-pagination,
 .timer-notification-setting {
   display: flex;
   align-items: center;
+}
+
+.timer-feedback-settings,
+.timer-presets {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.timer-presets button {
+  min-height: 30px;
+  padding-inline: 10px;
+  font-size: 12px;
+}
+
+.timer-presets button.is-selected {
+  color: var(--apple-accent);
+  border-color: color-mix(in srgb, var(--apple-accent) 45%, var(--apple-separator));
+  background: color-mix(in srgb, var(--apple-accent) 9%, transparent);
 }
 
 .timer-panel-head {
@@ -186,6 +208,27 @@
 .timer-history-filters {
   display: grid;
   gap: 8px;
+}
+
+.timer-history-summary {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: var(--apple-radius-small);
+  color: var(--apple-text-secondary);
+  background: var(--apple-fill-quaternary);
+  font-size: 11px;
+}
+
+.timer-history-summary span {
+  display: grid;
+  gap: 2px;
+}
+
+.timer-history-summary strong {
+  color: var(--apple-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .timer-record {
