@@ -107,7 +107,7 @@ npm run check:structure
 - `MUTATION_REQUEST_TTL_DAYS`：离线写入幂等请求记录保留天数，默认 30 天。
 - `MAX_APP_QUOTE_ITEMS`：单次应用数据响应最多携带的语录数量，默认 20000；超大语录库可按部署容量调整。
 - `DOCUMENT_IMPORT_MAX_FILE_BYTES` / `DOCUMENT_IMPORT_MAX_TOTAL_BYTES` / `DOCUMENT_IMPORT_MAX_PREVIEW_ITEMS` / `DOCUMENT_IMPORT_MAX_PREVIEW_IMAGE_BYTES` / `DOCUMENT_IMPORT_MAX_DIRECT_SAVE_IMAGE_BYTES`：可选的文档导入运行时上限，全部默认不限制；仅在受控部署确有配额需求时设置，修改后重启服务即生效，无需重新构建前端。
-- `DOCUMENT_IMPORT_RANGE_CHUNK_BYTES`：PDF 按需分段读取块大小，默认 16 MiB，有效范围 64 KiB–16 MiB；低内存设备可主动调低。
+- `DOCUMENT_IMPORT_RANGE_CHUNK_BYTES`：PDF 按需分段读取块大小，默认 1 MiB，有效范围 64 KiB–16 MiB；可按部署环境主动调整。
 - `RTS_IMPORT_QUEUE_BATCH_LIMIT` / `RTS_IMPORT_QUEUE_BATCH_MAX_BYTES`：后台导入单批条数与暂存图片字节上限，默认 80 条 / 48 MiB，任一上限达到即提交当前批次。
 - `RTS_IMPORT_QUEUE_HEARTBEAT_MS` / `RTS_IMPORT_QUEUE_MAX_RETRIES` / `RTS_IMPORT_QUEUE_RETRY_BASE_MS` / `RTS_IMPORT_QUEUE_RETRY_MAX_MS`：导入任务心跳与瞬时故障指数退避参数，默认 10 秒、5 次、5 秒、10 分钟。
 - `RTS_CHANGE_EVENTS_ENABLED`：是否启用 `/api/events` SSE 资源变更通知，默认开启。

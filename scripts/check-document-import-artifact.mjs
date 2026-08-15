@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 
 const distDir = path.resolve('dist')
-const DEFAULT_RANGE_CHUNK_BYTES = 16 * 1024 * 1024
+const DEFAULT_RANGE_CHUNK_BYTES = 1024 * 1024
 const buildInfo = JSON.parse(await readFile(path.join(distDir, 'build-info.json'), 'utf8'))
 if (!buildInfo.buildId || !buildInfo.revision || !buildInfo.sourceFingerprint) {
   throw new Error('前端构建身份不完整')
@@ -34,9 +34,9 @@ const [composeSource, envExampleSource, operationsSource, policySource, appSuppo
 const rangeChunkContracts = [
   [composeSource, `DOCUMENT_IMPORT_RANGE_CHUNK_BYTES:-${DEFAULT_RANGE_CHUNK_BYTES}`],
   [envExampleSource, `DOCUMENT_IMPORT_RANGE_CHUNK_BYTES=${DEFAULT_RANGE_CHUNK_BYTES}`],
-  [operationsSource, '默认 16 MiB'],
-  [policySource, "'DOCUMENT_IMPORT_RANGE_CHUNK_BYTES', 16 * 1024 * 1024"],
-  [appSupportSource, 'rangeChunkBytes: 16 * 1024 * 1024'],
+  [operationsSource, '默认 1 MiB'],
+  [policySource, "'DOCUMENT_IMPORT_RANGE_CHUNK_BYTES', 1024 * 1024"],
+  [appSupportSource, 'rangeChunkBytes: 1024 * 1024'],
 ]
 for (const [contractSource, expected] of rangeChunkContracts) {
   if (!contractSource.includes(expected)) throw new Error(`PDF 分段读取默认值不一致：缺少 ${expected}`)
