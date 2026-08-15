@@ -62,9 +62,11 @@ const isTimerSession: ResponseFieldCheck = (value) => {
     && isStringValue(session.clientSessionId)
     && isStringValue(session.name)
     && isStringValue(session.note)
+    && ['countdown', 'countup', 'open_ended'].includes(`${session.mode}`)
     && typeof session.status === 'string'
     && ['running', 'paused', 'completed', 'cancelled'].includes(session.status)
     && isFiniteNumberValue(session.accumulatedMs)
+    && nullableValue(isFiniteNumberValue)(session.targetDurationMs)
     && nullableValue(isFiniteNumberValue)(session.runningSinceMs)
     && nullableValue(isFiniteNumberValue)(session.pausedSinceMs)
     && isFiniteNumberValue(session.startedAtMs)

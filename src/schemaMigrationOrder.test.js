@@ -72,6 +72,7 @@ describe('schema migration order', () => {
       { version: 64, name: 'material_page_full_text_search', fingerprint: 'schema-v64-20260813-r1' },
       { version: 65, name: 'named_timer_sessions', fingerprint: 'schema-v65-20260814-r1' },
       { version: 66, name: 'scoped_action_counters', fingerprint: 'schema-v66-20260814-r1' },
+      { version: 67, name: 'explicit_timer_modes', fingerprint: 'schema-v67-20260815-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -140,6 +141,7 @@ describe('schema migration order', () => {
       '04f874399dae248b273549b78858c9bf0f55e468d847f8c418acaab571417bac',
       '4ad3e8b6fd974ea420f2c836db5d7a8866c37bf07f072fd9101d24852714e2f9',
       '70a5554d0ed8d36db9345e8b09d4f1f53a82b364430b7127cdf337a78a5f1d4a',
+      '77b45d434c188b1cb564dff16ebde2a2eeb9e9e003f66a5a4f86af112a426985',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)
@@ -246,6 +248,17 @@ describe('schema migration order', () => {
     expect(queries.some((sql) => sql.includes('UNIQUE KEY uniq_action_counter_scope'))).toBe(true)
     expect(queries.some((sql) => sql.includes('config_revision'))).toBe(true)
     expect(queries.some((sql) => sql.includes('counter_epoch'))).toBe(true)
+  })
+
+  it('preserves existing timer semantics while adding explicit modes', async () => {
+    const migration = SCHEMA_MIGRATIONS.find((item) => item.name === 'explicit_timer_modes')
+    const queries = []
+    await migration.up({ query: async (sql) => queries.push(sql) })
+
+    expect(queries).toEqual([
+      "ALTER TABLE timer_sessions ADD COLUMN timer_mode VARCHAR(16) NOT NULL DEFAULT 'countup'",
+      "UPDATE timer_sessions SET timer_mode = 'open_ended' WHERE target_duration_ms IS NULL",
+    ])
   })
 
   it('adds material categories without moving existing libraries', async () => {

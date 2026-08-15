@@ -1,4 +1,10 @@
-import type { TimerSession } from './timerTypes'
+import type { TimerMode, TimerSession } from './timerTypes'
+
+export function timerMode(session: { mode?: TimerMode; targetDurationMs: number | null }): TimerMode {
+  if (session.mode === 'countdown' || session.mode === 'countup' || session.mode === 'open_ended') return session.mode
+  // 兼容升级前写入本地缓存、尚未携带 mode 的计时快照。
+  return session.targetDurationMs === null ? 'open_ended' : 'countup'
+}
 
 export function timerElapsedMs(session: TimerSession | null, canonicalNowMs: number) {
   if (!session) return 0
@@ -14,4 +20,18 @@ export function formatTimerDuration(value: number) {
   const minutes = Math.floor(seconds % 3_600 / 60)
   const remainder = seconds % 60
   return `${hours > 0 ? `${hours}:` : ''}${`${minutes}`.padStart(2, '0')}:${`${remainder}`.padStart(2, '0')}`
+}
+
+export function timerClockText(session: TimerSession | null, elapsedMs: number) {
+  if (!session || timerMode(session) !== 'countdown' || session.targetDurationMs === null) {
+    return formatTimerDuration(elapsedMs)
+  }
+  const remainingMs = session.targetDurationMs - elapsedMs
+  return remainingMs >= 0 ? formatTimerDuration(remainingMs) : `+${formatTimerDuration(-remainingMs)}`
+}
+
+export function timerModeLabel(mode: TimerMode) {
+  if (mode === 'countdown') return '倒计时'
+  if (mode === 'countup') return '正向计时'
+  return '无限计时'
 }

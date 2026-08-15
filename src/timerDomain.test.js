@@ -21,6 +21,7 @@ describe('timer domain', () => {
     try {
       await SCHEMA_MIGRATIONS.find((migration) => migration.version === 26).up(connection)
       await SCHEMA_MIGRATIONS.find((migration) => migration.version === 65).up(connection)
+      await SCHEMA_MIGRATIONS.find((migration) => migration.version === 67).up(connection)
       const repository = createTimersRepository({
         withConfiguredConn: (handler) => handler(connection),
         withConfiguredReadConn: (handler) => handler(connection),
@@ -29,12 +30,13 @@ describe('timer domain', () => {
         clientSessionId: 'timer-session:domain-test',
         contextLabel: '工作',
         contextModule: 'materials',
+        mode: 'countup',
         name: '整理素材',
         requestId: 'timer-start:domain-test',
         startedAtMs: Date.now() - 2_000,
         targetDurationMs: 60_000,
       })
-      expect(started.activeSession).toMatchObject({ name: '整理素材', status: 'running', revision: 1 })
+      expect(started.activeSession).toMatchObject({ mode: 'countup', name: '整理素材', status: 'running', revision: 1 })
 
       const paused = await repository.pause_timer({
         id: started.activeSession.id,
@@ -65,10 +67,28 @@ describe('timer domain', () => {
       expect(page).toMatchObject({ total: 1, hasMore: false })
       expect(page.items).toHaveLength(1)
 
+      const countdown = await repository.start_timer({
+        clientSessionId: 'timer-session:countdown-test',
+        contextLabel: '工作',
+        contextModule: 'materials',
+        mode: 'countdown',
+        name: '倒计时测试',
+        requestId: 'timer-start:countdown-test',
+        startedAtMs: Date.now(),
+        targetDurationMs: 60_000,
+      })
+      expect(countdown.activeSession).toMatchObject({ mode: 'countdown', targetDurationMs: 60_000 })
+      await repository.discard_timer({
+        id: countdown.activeSession.id,
+        expectedRevision: 1,
+        requestId: 'timer-discard:countdown-test',
+      })
+
       await repository.start_timer({
         clientSessionId: 'timer-session:backup-test',
         contextLabel: '工作',
         contextModule: 'materials',
+        mode: 'open_ended',
         name: '备份中的计时',
         requestId: 'timer-start:backup-test',
         startedAtMs: Date.now() - 1_000,
@@ -77,10 +97,27 @@ describe('timer domain', () => {
       const backup = await loadBackupTimers(connection)
       await restoreBackupTimers(connection, backup)
       const restored = await repository.load_timer_state()
-      expect(restored.activeSession).toMatchObject({ name: '备份中的计时', status: 'paused' })
+      expect(restored.activeSession).toMatchObject({ mode: 'open_ended', name: '备份中的计时', status: 'paused' })
       expect(restored.activeSession.runningSinceMs).toBeNull()
     } finally {
       connection.close()
     }
+  })
+
+  it('uses bounded numeric pagination without MySQL LIMIT statement parameters', async () => {
+    const statements = []
+    const repository = createTimersRepository({
+      withConfiguredConn: (handler) => handler({
+        execute: async (sql, params) => {
+          statements.push({ sql, params })
+          return sql.includes('COUNT(*)') ? [[{ total: 0 }]] : [[]]
+        },
+      }),
+    })
+
+    await repository.list_timer_records({ limit: 1_000, offset: -10, search: '', status: 'all' })
+    expect(statements[1].sql).toContain('LIMIT 100 OFFSET 0')
+    expect(statements[1].sql).not.toContain('LIMIT ?')
+    expect(statements[1].params).toEqual([])
   })
 })

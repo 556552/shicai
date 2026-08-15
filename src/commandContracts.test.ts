@@ -403,10 +403,27 @@ describe('command contracts', () => {
     })).toThrow(/导入状态/)
     expect(validateCommandPayload('start_timer', {
       clientSessionId: 'timer-session:12345678',
+      mode: 'countdown',
       name: '  整理素材  ',
       targetDurationMs: 1_500_000,
       requestId: 'timer-start:12345678',
-    })).toMatchObject({ name: '整理素材', targetDurationMs: 1_500_000 })
+    })).toMatchObject({ mode: 'countdown', name: '整理素材', targetDurationMs: 1_500_000 })
+    expect(validateCommandPayload('start_timer', {
+      clientSessionId: 'timer-session:open-ended',
+      mode: 'open_ended',
+      name: '自由记录',
+    })).toMatchObject({ mode: 'open_ended', targetDurationMs: null })
+    expect(() => validateCommandPayload('start_timer', {
+      clientSessionId: 'timer-session:missing-target',
+      mode: 'countdown',
+      name: '缺少时长',
+    })).toThrow(/必须设置目标时长/)
+    expect(() => validateCommandPayload('start_timer', {
+      clientSessionId: 'timer-session:bad-open-ended',
+      mode: 'open_ended',
+      name: '错误无限计时',
+      targetDurationMs: 60_000,
+    })).toThrow(/不能设置目标时长/)
     expect(validateCommandPayload('list_timer_records', { status: 'completed' })).toMatchObject({
       limit: 50,
       offset: 0,

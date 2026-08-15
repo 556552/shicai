@@ -11,6 +11,7 @@ import {
 } from './commandSchemaUtils.mjs'
 
 const TIMER_STATUSES = new Set(['all', 'completed', 'cancelled'])
+const TIMER_MODES = new Set(['countdown', 'countup', 'open_ended'])
 
 function mutationFields(source) {
   return {
@@ -33,16 +34,24 @@ export const TIMER_COMMAND_PAYLOAD_SCHEMAS = {
     const source = plainObject(payload)
     const clientSessionId = optionalClientRequestId(source.clientSessionId, '客户端计时编号')
     if (!clientSessionId) throw new Error('客户端计时编号不能为空')
+    const targetDurationMs = source.targetDurationMs === undefined || source.targetDurationMs === null || source.targetDurationMs === ''
+      ? null
+      : boundedInteger(source.targetDurationMs, '目标时长', 1_000, 365 * 24 * 60 * 60 * 1_000)
+    // 旧客户端没有 mode：按现有语义兼容为“有目标正向计时、无目标无限计时”。
+    const mode = source.mode === undefined
+      ? (targetDurationMs === null ? 'open_ended' : 'countup')
+      : allowedValue(source.mode, TIMER_MODES, '计时模式', 'countup')
+    if (mode === 'open_ended' && targetDurationMs !== null) throw new Error('无限计时不能设置目标时长')
+    if (mode !== 'open_ended' && targetDurationMs === null) throw new Error('倒计时和正向计时必须设置目标时长')
     return {
       clientSessionId,
       contextLabel: optionalString(source.contextLabel, '计时上下文', 120) ?? '',
       contextModule: optionalString(source.contextModule, '计时模块', 40) ?? '',
+      mode,
       name: optionalString(source.name, '计时名称', 80) || '未命名计时',
       requestId: optionalClientRequestId(source.requestId),
       startedAtMs: boundedInteger(source.startedAtMs, '开始时间', 1, Number.MAX_SAFE_INTEGER, Date.now()),
-      targetDurationMs: source.targetDurationMs === undefined || source.targetDurationMs === null || source.targetDurationMs === ''
-        ? null
-        : boundedInteger(source.targetDurationMs, '目标时长', 1_000, 365 * 24 * 60 * 60 * 1_000),
+      targetDurationMs,
     }
   },
   pause_timer: (payload) => {

@@ -92,6 +92,14 @@ async function createTimerSchema(conn) {
   )
 }
 
+async function addTimerModes(conn) {
+  await conn.query("ALTER TABLE timer_sessions ADD COLUMN timer_mode VARCHAR(16) NOT NULL DEFAULT 'countup'").catch((error) => {
+    if (error?.code !== 'ER_DUP_FIELDNAME') throw error
+  })
+  // 旧实现有目标时一直显示累计值，无目标时无限累计；迁移必须保持这两种既有语义。
+  await conn.query("UPDATE timer_sessions SET timer_mode = 'open_ended' WHERE target_duration_ms IS NULL")
+}
+
 async function createActionCounterSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS action_counters (
@@ -3485,6 +3493,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v66-20260814-r1',
     implementationHash: '70a5554d0ed8d36db9345e8b09d4f1f53a82b364430b7127cdf337a78a5f1d4a',
     up: createActionCounterSchema,
+  },
+  {
+    version: 67,
+    name: 'explicit_timer_modes',
+    fingerprint: 'schema-v67-20260815-r1',
+    implementationHash: '77b45d434c188b1cb564dff16ebde2a2eeb9e9e003f66a5a4f86af112a426985',
+    up: addTimerModes,
   },
 ].map((migration) => Object.freeze({
   ...migration,

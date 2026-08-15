@@ -112,7 +112,7 @@ import type {
 } from './materialRelations'
 import type { FeedbackEvent, FeedbackSettings, FeedbackState } from './feedbackSystem'
 import type { WorkflowInstallPayload, WorkflowInstallResult, WorkflowLauncherMode, WorkflowLauncherState } from './workflowTypes'
-import type { TimerRecordPage, TimerState } from './timerTypes'
+import type { TimerMode, TimerRecordPage, TimerState } from './timerTypes'
 import type { ActionCounterState } from './actionCounterTypes'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
@@ -1003,6 +1003,7 @@ export function useTimerBackend() {
       clientSessionId: string
       contextLabel?: string
       contextModule?: string
+      mode: TimerMode
       name: string
       requestId: string
       startedAtMs: number

@@ -6,7 +6,7 @@ import {
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 
 const TIMER_SELECT = `
-  id, revision, client_session_id, name, note, status, target_duration_ms,
+  id, revision, client_session_id, name, note, status, timer_mode, target_duration_ms,
   accumulated_ms, running_since_ms, paused_since_ms, started_at_ms, ended_at_ms,
   context_module, context_label, created_at_ms, updated_at_ms`
 
@@ -16,6 +16,7 @@ function timerRow(row) {
     id: Number(row.id),
     revision: Math.max(1, Number(row.revision) || 1),
     clientSessionId: row.client_session_id,
+    mode: row.timer_mode,
     name: row.name,
     note: row.note ?? '',
     status: row.status,
@@ -126,14 +127,17 @@ export function createTimersRepository(ctx) {
           params.push(term, term)
         }
         const where = conditions.join(' AND ')
+        const limit = Math.min(100, Math.max(1, Math.trunc(Number(payload.limit) || 50)))
+        const offset = Math.min(100_000, Math.max(0, Math.trunc(Number(payload.offset) || 0)))
         const [countRows] = await conn.execute(`SELECT COUNT(*) AS total FROM timer_sessions WHERE ${where}`, params)
+        // MySQL 9 的原生预处理在部分 LIMIT/OFFSET 参数组合上会返回 1210；数值已在命令边界和这里双重限界，可安全内联。
         const [rows] = await conn.execute(
           `SELECT ${TIMER_SELECT} FROM timer_sessions WHERE ${where}
-           ORDER BY ended_at_ms DESC, id DESC LIMIT ? OFFSET ?`,
-          [...params, payload.limit, payload.offset],
+           ORDER BY ended_at_ms DESC, id DESC LIMIT ${limit} OFFSET ${offset}`,
+          params,
         )
         const total = Number(countRows[0]?.total ?? 0)
-        return { items: rows.map(timerRow), total, limit: payload.limit, offset: payload.offset, hasMore: payload.offset + rows.length < total }
+        return { items: rows.map(timerRow), total, limit, offset, hasMore: offset + rows.length < total }
       })
     },
 
@@ -169,10 +173,10 @@ export function createTimersRepository(ctx) {
           const startedAt = Math.min(now, Math.max(now - 30 * 24 * 60 * 60 * 1_000, Number(payload.startedAtMs) || now))
           const [result] = await conn.execute(
             `INSERT INTO timer_sessions
-             (client_session_id, name, note, status, target_duration_ms, accumulated_ms, running_since_ms,
+             (client_session_id, name, note, status, timer_mode, target_duration_ms, accumulated_ms, running_since_ms,
               started_at_ms, context_module, context_label, created_at_ms, updated_at_ms)
-             VALUES (?, ?, '', 'running', ?, 0, ?, ?, ?, ?, ?, ?)`,
-            [payload.clientSessionId, payload.name, payload.targetDurationMs, startedAt, startedAt,
+             VALUES (?, ?, '', 'running', ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+            [payload.clientSessionId, payload.name, payload.mode, payload.targetDurationMs, startedAt, startedAt,
               payload.contextModule, payload.contextLabel, now, now],
           )
           await conn.execute('UPDATE timer_runtime SET active_session_id = ?, updated_at_ms = ? WHERE id = 1', [Number(result.insertId), now])

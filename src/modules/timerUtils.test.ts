@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TimerSession } from './timerTypes'
-import { formatTimerDuration, timerElapsedMs } from './timerUtils'
+import { formatTimerDuration, timerClockText, timerElapsedMs, timerMode } from './timerUtils'
 
 function session(overrides: Partial<TimerSession> = {}): TimerSession {
   return {
@@ -11,6 +11,7 @@ function session(overrides: Partial<TimerSession> = {}): TimerSession {
     createdAtMs: 1_000,
     endedAtMs: null,
     id: 1,
+    mode: 'open_ended',
     name: '整理素材',
     note: '',
     pausedSinceMs: null,
@@ -34,5 +35,17 @@ describe('timer utilities', () => {
     expect(timerElapsedMs(session(), 10_000)).toBe(12_000)
     expect(formatTimerDuration(3_661_999)).toBe('1:01:01')
     expect(formatTimerDuration(0)).toBe('00:00')
+  })
+
+  it('renders countdown, target count-up and open-ended clocks from one elapsed value', () => {
+    expect(timerClockText(session({ mode: 'countdown', targetDurationMs: 60_000 }), 25_000)).toBe('00:35')
+    expect(timerClockText(session({ mode: 'countdown', targetDurationMs: 60_000 }), 65_000)).toBe('+00:05')
+    expect(timerClockText(session({ mode: 'countup', targetDurationMs: 60_000 }), 65_000)).toBe('01:05')
+    expect(timerClockText(session({ mode: 'open_ended' }), 65_000)).toBe('01:05')
+  })
+
+  it('infers legacy cached modes without changing their former meaning', () => {
+    expect(timerMode({ targetDurationMs: 60_000 })).toBe('countup')
+    expect(timerMode({ targetDurationMs: null })).toBe('open_ended')
   })
 })

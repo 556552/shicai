@@ -1,4 +1,5 @@
 export type TimerStatus = 'running' | 'paused' | 'completed' | 'cancelled'
+export type TimerMode = 'countdown' | 'countup' | 'open_ended'
 
 export type TimerSession = {
   accumulatedMs: number
@@ -8,6 +9,7 @@ export type TimerSession = {
   createdAtMs: number
   endedAtMs: number | null
   id: number
+  mode: TimerMode
   name: string
   note: string
   pausedSinceMs: number | null
