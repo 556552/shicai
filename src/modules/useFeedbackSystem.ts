@@ -9,13 +9,14 @@ import {
   feedbackId,
   feedbackInsights,
   feedbackLoops,
-  feedbackSummary,
+  feedbackSummaryFromLoops,
   generationFollowUpAt,
   mergeFeedbackStates,
   normalizeFeedbackState,
-  pendingFeedbackLoops,
+  pendingFeedbackLoopsFromLoops,
   privacySafeSystemNotice,
   readFeedbackState,
+  syncedFeedbackEventIds,
   writeFeedbackState,
   type FeedbackContext,
   type FeedbackActionRequest,
@@ -110,13 +111,10 @@ export function useFeedbackSystem() {
   const lastFeedbackDecisionRef = useRef('')
   const [initialSync] = useState(() => {
     const metadata = readFeedbackSyncMetadata()
-    return { metadata, syncedEventIds: new Set(
-      metadata.initialized
-      ? state.events
-        .map((event) => event.id)
-        .filter((id) => !metadata.pendingIds.includes(id))
-      : [],
-    ) }
+    return {
+      metadata,
+      syncedEventIds: syncedFeedbackEventIds(state.events, metadata.pendingIds, metadata.initialized),
+    }
   })
   const syncMetadataRef = useRef(initialSync.metadata)
   const syncedEventIdsRef = useRef(initialSync.syncedEventIds)
@@ -125,6 +123,9 @@ export function useFeedbackSystem() {
   const syncQueueRef = useRef<Promise<void>>(Promise.resolve())
   const syncRetryTimerRef = useRef<number | null>(null)
   const [syncRetryToken, setSyncRetryToken] = useState(0)
+  const loops = useMemo(() => feedbackLoops(state.events), [state.events])
+  const pending = useMemo(() => pendingFeedbackLoopsFromLoops(loops), [loops])
+  const trainingRecords = useMemo(() => feedbackTrainingRecords(state.events), [state.events])
 
   useEffect(() => {
     writeFeedbackState(state, typeof window === 'undefined' ? undefined : window.localStorage)
@@ -264,8 +265,8 @@ export function useFeedbackSystem() {
     const nextMidnight = new Date(current)
     nextMidnight.setHours(24, 0, 0, 50)
     const nextFollowUp = [
-      ...pendingFeedbackLoops(state.events).map((loop) => loop.followUpAt),
-      ...feedbackTrainingRecords(state.events)
+      ...pending.map((loop) => loop.followUpAt),
+      ...trainingRecords
         .filter((record) => record.status === 'pending')
         .map((record) => record.followUpAt),
     ]
@@ -286,10 +287,10 @@ export function useFeedbackSystem() {
       Math.max(50, refreshAt - current.getTime()),
     )
     return () => window.clearTimeout(timer)
-  }, [state.events, state.settings.allowExperimentalInterventions, state.settings.researchDesign, state.settings.researchModeEnabled, summaryNow])
+  }, [pending, state.settings.allowExperimentalInterventions, state.settings.researchDesign, state.settings.researchModeEnabled, summaryNow, trainingRecords])
 
   useEffect(() => {
-    const records = feedbackTrainingRecords(state.events).filter((record) => record.status === 'pending')
+    const records = trainingRecords.filter((record) => record.status === 'pending')
     const dueAt = records
       .map((record) => record.followUpAt)
       .filter((value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)))
@@ -306,7 +307,7 @@ export function useFeedbackSystem() {
       quietHoursEnd: state.settings.quietHoursEnd,
       quietHoursStart: state.settings.quietHoursStart,
     })
-  }, [state.events, state.settings, summaryNow])
+  }, [state.events, state.settings, summaryNow, trainingRecords])
 
   useEffect(() => {
     if (isTauriRuntime() || !state.settings.enabled || !state.settings.trainingReminders) return
@@ -542,7 +543,7 @@ export function useFeedbackSystem() {
       value: 'captured',
     })
     const assignment = input.experimentId && input.experimentRandomized && state.settings.researchModeEnabled
-      ? randomFeedbackExperimentCondition(feedbackTrainingRecords(state.events)
+      ? randomFeedbackExperimentCondition(trainingRecords
           .filter((record) => record.experimentId === input.experimentId?.trim())
           .map((record) => record.experimentCondition)
           .filter((condition): condition is NonNullable<typeof condition> => Boolean(condition)))
@@ -589,7 +590,7 @@ export function useFeedbackSystem() {
       value: 'predicted',
     })
     return loopId
-  }, [record, state.events, state.settings.researchModeEnabled, state.settings.sensitiveMode])
+  }, [record, state.settings.researchModeEnabled, state.settings.sensitiveMode, trainingRecords])
 
   const recordFeedbackTrainingStageDisposition = useCallback((
     loopId: string,
@@ -725,7 +726,7 @@ export function useFeedbackSystem() {
     note?: string,
     prompted = true,
   ) => {
-    const current = feedbackTrainingRecords(state.events).find((record) => record.id === loopId)
+    const current = trainingRecords.find((record) => record.id === loopId)
     // 中文注释：未到观察窗口的主观感受不能写成延迟验证，否则会把即时效果污染为长期保持证据。
     if (!current || !isFeedbackTrainingDue(current)) return
     const initialHorizon = current?.adjustmentEvent && current.followUpAt
@@ -763,7 +764,7 @@ export function useFeedbackSystem() {
       value,
     })
     setSummaryNow(new Date())
-  }, [record, state.events, state.settings.sensitiveMode])
+  }, [record, state.settings.sensitiveMode, trainingRecords])
 
   const reviseFeedbackTraining = useCallback((
     loopId: string,
@@ -771,7 +772,7 @@ export function useFeedbackSystem() {
     stage: FeedbackTrainingRevisionStage,
     note: string,
   ) => {
-    const current = feedbackTrainingRecords(state.events).find((item) => item.id === loopId)
+    const current = trainingRecords.find((item) => item.id === loopId)
     const previousEvent = current?.revisions[stage]?.at(-1)
       ?? (stage === 'adjustment' ? current?.adjustmentEvent
         : stage === 'calibration' ? current?.calibrationEvent
@@ -813,7 +814,7 @@ export function useFeedbackSystem() {
       source: 'explicit',
       value: 'revised',
     })
-  }, [record, state.events, state.settings.sensitiveMode])
+  }, [record, state.settings.sensitiveMode, trainingRecords])
 
   const setFeedbackTrainingStrategy = useCallback((
     loopId: string,
@@ -1018,12 +1019,9 @@ export function useFeedbackSystem() {
     }
   }, [backend])
 
-  const loops = useMemo(() => feedbackLoops(state.events), [state.events])
-  const pending = useMemo(() => pendingFeedbackLoops(state.events), [state.events])
   const summary = useMemo(() => {
-    const base = feedbackSummary(state.events, summaryNow)
-    const training = feedbackTrainingRecords(state.events)
-    const trainingPending = training.filter((record) => record.status === 'pending')
+    const base = feedbackSummaryFromLoops(loops, summaryNow)
+    const trainingPending = trainingRecords.filter((record) => record.status === 'pending')
     const trainingDue = trainingPending.filter((record) => isFeedbackTrainingDue(record, summaryNow)).length
     return {
       ...base,
@@ -1031,7 +1029,7 @@ export function useFeedbackSystem() {
       pendingCount: base.pendingCount + trainingPending.length,
       scheduledCount: base.scheduledCount + trainingPending.length - trainingDue,
     }
-  }, [state.events, summaryNow])
+  }, [loops, summaryNow, trainingRecords])
   const insights = useMemo(() => feedbackInsights(state.events), [state.events])
 
   return {

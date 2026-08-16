@@ -11,11 +11,11 @@ button, input { font: inherit; }
 
 .access-gate-shell,
 .app-error-fallback {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 18px;
+  padding: max(18px, env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px));
   color: var(--apple-text, CanvasText);
   background: var(--apple-bg, Canvas);
 }
@@ -57,5 +57,5 @@ button, input { font: inherit; }
 .app-error-card span { color: var(--apple-text-secondary, GrayText); line-height: 1.5; }
 
 @media (max-width: 640px) {
-  .access-gate-shell { justify-content: flex-start; overflow-y: auto; padding-bottom: calc(48px + env(safe-area-inset-bottom)); }
+  .access-gate-shell { justify-content: flex-start; overflow-y: auto; padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px)); scroll-padding-block: 18px calc(48px + env(safe-area-inset-bottom, 0px)); }
 }

@@ -1,12 +1,29 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import {
+  ACTION_EFFECT_CLEANUP_MS,
+  ACTION_EFFECT_COMBO_WINDOW_MS,
+  ACTION_EFFECT_MAX_COMBO,
   actionWordLengthClass,
   createActionBurstMotion,
+  latestCinematicBurstId,
   normalizeActionWords,
   selectActionBurstVariant,
   selectActionWord,
+  shouldRemoveCompletedActionBurst,
 } from './ActionClickEffect'
-import { createSpiderVerseGeometry } from './spiderVerseGeometry'
+import {
+  createSpiderVerseGeometry,
+  createSpiderVerseVenomArcs,
+  createSpiderVerseWebBloom,
+} from './spiderVerseGeometry'
+import { SpiderVerseEffect } from './SpiderVerseEffect'
+import {
+  SPIDER_VERSE_SEQUENCE_LENGTH,
+  spiderVerseScene,
+  spiderVerseSequenceStep,
+} from './spiderVerseSequence'
 
 describe('shared action click effect', () => {
   it('normalizes configurable words without duplicates', () => {
@@ -48,6 +65,16 @@ describe('shared action click effect', () => {
     expect(actionWordLengthClass('这是一个很长的动作词')).toBe('long')
     expect(selectActionBurstVariant(2, '踩', 3)).toBe('echo')
     expect(selectActionBurstVariant(2, '踩', 1)).toBe('punch')
+  })
+
+  it('keeps only the newest burst eligible for the full-viewport cinematic layer', () => {
+    expect(latestCinematicBurstId([])).toBe(null)
+    expect(latestCinematicBurstId([{ id: 4 }, { id: 9 }, { id: 12 }])).toBe(12)
+    expect(shouldRemoveCompletedActionBurst(9, 12)).toBe(true)
+    expect(shouldRemoveCompletedActionBurst(12, 12)).toBe(false)
+    expect(ACTION_EFFECT_CLEANUP_MS).toBeGreaterThanOrEqual(1_600)
+    expect(ACTION_EFFECT_COMBO_WINDOW_MS).toBeGreaterThan(420)
+    expect(ACTION_EFFECT_MAX_COMBO).toBe(7)
   })
 
   it('builds a viewport-wide web sling toward the opposite edge', () => {
@@ -102,5 +129,164 @@ describe('shared action click effect', () => {
     }
     expect(geometry.primaryPath).not.toMatch(/NaN|Infinity/)
     expect(geometry.crossPath).not.toMatch(/NaN|Infinity/)
+  })
+
+  it('creates a varied local web bloom without invalid SVG coordinates', () => {
+    const geometry = createSpiderVerseGeometry(160, 260, 1280, 900, 7)
+    const bloom = createSpiderVerseWebBloom(geometry, 7)
+    expect(bloom.threads).toHaveLength(10)
+    expect(bloom.rings).toHaveLength(3)
+    expect(bloom.nodes).toHaveLength(10)
+    expect(new Set(bloom.threads).size).toBeGreaterThan(8)
+    for (const path of [...bloom.threads, ...bloom.rings]) expect(path).not.toMatch(/NaN|Infinity/)
+    for (const node of bloom.nodes) {
+      expect(Number.isFinite(node.x)).toBe(true)
+      expect(Number.isFinite(node.y)).toBe(true)
+    }
+  })
+
+  it('keeps the web bloom finite for malformed geometry', () => {
+    const bloom = createSpiderVerseWebBloom({
+      anchorX: Number.NaN,
+      anchorY: Number.POSITIVE_INFINITY,
+      crossControlX: Number.NaN,
+      crossControlY: Number.NaN,
+      crossPath: '',
+      echoPath: '',
+      primaryPath: '',
+      pointerX: Number.NaN,
+      pointerY: Number.POSITIVE_INFINITY,
+      secondaryAnchorX: Number.NaN,
+      secondaryAnchorY: Number.NaN,
+      viewportHeight: 1,
+      viewportWidth: 1,
+    }, Number.NaN)
+    expect(bloom.threads.every((path) => !/NaN|Infinity/.test(path))).toBe(true)
+    expect(bloom.rings.every((path) => !/NaN|Infinity/.test(path))).toBe(true)
+    expect(bloom.nodes.every((node) => Number.isFinite(node.x) && Number.isFinite(node.y))).toBe(true)
+  })
+
+  it('keeps an edge bloom inside the viewport instead of clipping its web origin', () => {
+    const geometry = createSpiderVerseGeometry(0, 0, 390, 844, 8)
+    const bloom = createSpiderVerseWebBloom(geometry, 8)
+    for (const node of bloom.nodes) {
+      expect(node.x).toBeGreaterThanOrEqual(0)
+      expect(node.x).toBeLessThanOrEqual(390)
+      expect(node.y).toBeGreaterThanOrEqual(0)
+      expect(node.y).toBeLessThanOrEqual(844)
+    }
+    expect(bloom.threads.every((path) => !/NaN|Infinity/.test(path))).toBe(true)
+  })
+
+  it('renders a nine-beat reel independently from rapid-click combo timing', () => {
+    const geometry = createSpiderVerseGeometry(240, 180, 1200, 800, 9, {
+      height: 42,
+      left: 210,
+      top: 158,
+      width: 190,
+    })
+    const render = (sequence: number, variant: 'echo' | 'punch' | 'slash' | 'stamp') => renderToStaticMarkup(createElement(SpiderVerseEffect, {
+      combo: 1,
+      geometry,
+      id: 9,
+      sequence,
+      variant,
+    }))
+    const first = render(1, 'punch')
+    const second = render(2, 'slash')
+    const third = render(3, 'echo')
+    const fourth = render(4, 'echo')
+    const fifth = render(5, 'echo')
+    const sixth = render(6, 'echo')
+    const seventh = render(7, 'echo')
+    const eighth = render(8, 'punch')
+    const ninth = render(9, 'echo')
+    const tenth = render(10, 'punch')
+    expect(first).toContain('spider-verse-refraction-lens')
+    expect(first).toContain('spider-verse-mask')
+    expect(first).toContain('data-scene="sense"')
+    expect(first).not.toContain('spider-verse-dimensional-rift')
+    expect(first).not.toContain('spider-verse-rider-main')
+    expect(second).toContain('spider-verse-dimensional-rift')
+    expect(second).toContain('data-scene="swing"')
+    expect(second).toContain('spider-verse-hero-body')
+    expect(second).toContain('spider-verse-hero-web-fan')
+    expect(second).toContain('spider-verse-hero-afterimage')
+    expect(second).toContain('spider-verse-hero-web-spray')
+    expect(second).toContain('spider-verse-rider-main')
+    expect(second).toContain('spider-verse-target-web-frame')
+    expect(third).toContain('spider-verse-rider-echo-red')
+    expect(third).toContain('spider-verse-venom-arcs')
+    expect(third).toContain('data-scene="threat"')
+    expect(third).toContain('spider-verse-mask')
+    expect(third).not.toContain('spider-verse-fight-scene')
+    expect(first).toContain('spider-verse-portrait-bust')
+    expect(fourth).toContain('spider-verse-fight-scene')
+    expect(fourth).toContain('spider-verse-venom-fighter')
+    expect(fourth).toContain('spider-verse-fight-web-cage')
+    expect(fourth).toContain('spider-verse-venom-lash')
+    expect(fourth).not.toContain('spider-verse-fight-scene-climax')
+    expect(fourth).not.toContain('spider-verse-kiss-scene')
+    expect(fifth).toContain('spider-verse-kiss-scene')
+    expect(fifth).toContain('spider-verse-kiss-spider')
+    expect(fifth).toContain('spider-verse-kiss-partner')
+    expect(fifth).toContain('spider-verse-kiss-contact')
+    expect(fifth).not.toContain('spider-verse-fight-scene')
+    expect(sixth).toContain('data-scene="boss"')
+    expect(sixth).toContain('spider-verse-fight-scene-climax')
+    expect(sixth).toContain('spider-verse-boss-storm')
+    expect(sixth).toContain('spider-verse-boss-web-shield')
+    expect(sixth).toContain('spider-verse-boss-shockwave')
+    expect(sixth).not.toContain('spider-verse-rest-scene')
+    expect(seventh).toContain('data-scene="rest"')
+    expect(seventh).toContain('spider-verse-rest-scene')
+    expect(seventh).toContain('spider-verse-rest-web-rim')
+    expect(seventh).toContain('spider-verse-rest-spider')
+    expect(seventh).toContain('spider-verse-rest-partner')
+    expect(seventh).toContain('spider-verse-rest-joined-hands')
+    expect(seventh).not.toContain('spider-verse-fight-scene')
+    expect(eighth).toContain('data-sequence-step="8"')
+    expect(eighth).toContain('data-scene="boss"')
+    expect(eighth).toContain('data-scene-variant="spider-3"')
+    expect(eighth).toContain('spider-verse-boss3-scene')
+    expect(ninth).toContain('data-sequence-step="9"')
+    expect(ninth).toContain('data-scene="girlfriend"')
+    expect(ninth).toContain('data-scene-variant="partner-coda"')
+    expect(ninth).toContain('spider-verse-girlfriend-scene')
+    expect(tenth).toContain('data-sequence-step="1"')
+    expect(tenth).toContain('data-scene="sense"')
+    expect([first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth].every((markup) => !/NaN|Infinity/.test(markup))).toBe(true)
+  })
+
+  it('cycles stable scene numbers and clamps malformed sequence inputs', () => {
+    expect(SPIDER_VERSE_SEQUENCE_LENGTH).toBe(9)
+    expect(Array.from({ length: 9 }, (_, index) => spiderVerseSequenceStep(index + 1))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(Array.from({ length: 9 }, (_, index) => spiderVerseScene(index + 1))).toEqual([
+      'sense',
+      'swing',
+      'threat',
+      'clash',
+      'kiss',
+      'boss',
+      'rest',
+      'boss',
+      'girlfriend',
+    ])
+    expect(spiderVerseSequenceStep(10)).toBe(1)
+    expect(spiderVerseSequenceStep(18)).toBe(9)
+    expect(spiderVerseSequenceStep(0)).toBe(1)
+    expect(spiderVerseSequenceStep(-4)).toBe(1)
+    expect(spiderVerseSequenceStep(Number.NaN)).toBe(1)
+    expect(spiderVerseSequenceStep(Number.POSITIVE_INFINITY)).toBe(1)
+  })
+
+  it('routes third-hit venom arcs to both web anchors', () => {
+    const geometry = createSpiderVerseGeometry(160, 260, 1280, 900, 7)
+    const arcs = createSpiderVerseVenomArcs(geometry, 7)
+    expect(arcs).toHaveLength(2)
+    expect(arcs[0]).toMatch(/^M 160 260 L /)
+    expect(arcs[0]).toContain(`L ${geometry.anchorX} ${geometry.anchorY}`)
+    expect(arcs[1]).toContain(`L ${geometry.secondaryAnchorX} ${geometry.secondaryAnchorY}`)
+    expect(arcs.every((path) => !/NaN|Infinity/.test(path))).toBe(true)
   })
 })

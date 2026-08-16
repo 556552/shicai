@@ -791,7 +791,8 @@
 
   .system-settings-drawer {
     width: 100%;
-    height: calc(100dvh - 20px);
+    height: 100%;
+    max-height: 100%;
   }
 
   .system-settings-header {
@@ -2018,9 +2019,46 @@
   /* 全屏弹层的背景延伸到屏幕边缘，重要内容只在头部消费一次系统安全区。 */
   body .material-detail-header,
   body .native-dialog-header,
+  body .document-import-header,
+  body .import-report-header,
+  body .material-editor-header,
+  body .quote-manager-header,
+  body .memory-study-header,
+  body .material-library-dialog-header,
   body .native-sheet:not(.mobile-more-sheet) > .native-sheet-header {
     padding-top: calc(8px + var(--apple-safe-area-top));
+    padding-right: calc(12px + var(--apple-safe-area-right));
+    padding-left: calc(12px + var(--apple-safe-area-left));
     background: var(--apple-toolbar);
+  }
+
+  body .document-import-header > .native-icon-action {
+    top: calc(8px + var(--apple-safe-area-top));
+    right: calc(12px + var(--apple-safe-area-right));
+  }
+
+  body .document-import-header {
+    padding-right: calc(12px + var(--apple-touch-height) + var(--apple-safe-area-right));
+  }
+
+  body .document-import-footer,
+  body .material-editor-footer,
+  body .memory-rating-bar,
+  body .native-dialog-footer,
+  body .native-sheet:not(.mobile-more-sheet) > .native-sheet-footer {
+    padding-right: calc(12px + var(--apple-safe-area-right));
+    padding-bottom: calc(12px + var(--apple-safe-area-bottom));
+    padding-left: calc(12px + var(--apple-safe-area-left));
+  }
+
+  body .import-report-list {
+    padding-bottom: calc(16px + var(--apple-safe-area-bottom));
+  }
+
+  body .quote-manager-body,
+  body .material-editor-body,
+  body .memory-study-body {
+    padding-bottom: var(--apple-safe-area-bottom);
   }
 
   body .native-sheet:not(.mobile-more-sheet) > .native-sheet-body {

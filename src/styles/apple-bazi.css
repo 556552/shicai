@@ -62,6 +62,8 @@
   margin-top: 14px;
 }
 
+.bazi-workbench > *, .bazi-input-card > *, .bazi-results > * { min-width: 0; }
+
 .bazi-input-card,
 .bazi-results,
 .bazi-empty-state {
@@ -440,6 +442,8 @@
   padding: 12px 14px 9px;
 }
 
+.bazi-candidate-detail > header > * { min-width: 0; }
+
 .bazi-candidate-detail > header span {
   display: inline-flex;
   align-items: center;
@@ -773,7 +777,7 @@
 
 .bazi-archive-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 10px;
 }
 
@@ -899,6 +903,11 @@
   .bazi-archive-panel {
     padding: 14px;
   }
+
+  .bazi-archive-list { grid-template-columns: minmax(0, 1fr); }
+  .bazi-candidate-detail > header { align-items: flex-start; flex-wrap: wrap; }
+  .bazi-candidate-detail > header h3 { flex: 1 1 160px; }
+  .bazi-candidate-detail > header > span { flex: 0 0 auto; }
 
   .bazi-lunar-fields,
   .bazi-archive-save {

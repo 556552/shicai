@@ -262,7 +262,7 @@
   --action-click-rest-scale: 1.03;
 }
 
-.action-click-combo-3 {
+.action-click-combo-3,.action-click-combo-high {
   --action-click-entry-scale: 1.18;
   --action-click-rest-scale: 1.07;
 }
@@ -937,7 +937,8 @@
     background: var(--apple-control);
   }
 
-  .action-counter-trigger-copy {
+  .action-counter-trigger-copy,
+  .action-counter-showcase-launch {
     display: none;
   }
 }

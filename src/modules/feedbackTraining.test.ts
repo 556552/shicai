@@ -33,6 +33,12 @@ function trainingEvent(
 }
 
 describe('feedback training records', () => {
+  it('reuses the derived record list for the same immutable event snapshot', () => {
+    const events = [trainingEvent('prediction', 'prediction', 'intent', 'predicted')]
+    const first = feedbackTrainingRecords(events)
+    expect(feedbackTrainingRecords(events)).toBe(first)
+  })
+
   it('keeps an Apple Watch signal as a resumable cross-device draft', () => {
     const signal = trainingEvent('watch-signal-1', 'signal', 'intent', 'captured', {
       context: 'learning',

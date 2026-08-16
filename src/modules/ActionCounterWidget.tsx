@@ -1,5 +1,5 @@
-import { Check, MousePointerClick, RotateCcw, Settings2, X } from 'lucide-react'
-import { type MouseEvent as ReactMouseEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { Check, MousePointerClick, RotateCcw, Settings2, Sparkles, X } from 'lucide-react'
+import { lazy, Suspense, type MouseEvent as ReactMouseEvent, useCallback, useEffect, useRef, useState } from 'react'
 import {
   DialogPortal,
   NativeButton,
@@ -15,6 +15,8 @@ import { DEFAULT_ACTION_WORDS, normalizeActionWords, useActionClickEffect } from
 import type { ActionCounterState } from './actionCounterTypes'
 import { mergeActionCounterState } from './actionCounterUtils'
 import { performSensoryFeedback } from './sensoryFeedback'
+
+const SpiderVerseShowcase = lazy(() => import('./SpiderVerseShowcase').then(({ SpiderVerseShowcase: Showcase }) => ({ default: Showcase })))
 
 const MOBILE_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
 const ACTION_COUNTER_FLUSH_MAX_WAIT_MS = 1_000
@@ -112,6 +114,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
   const [state, setState] = useState<ActionCounterState | null>(null)
   const [displayCount, setDisplayCount] = useState(0)
   const [open, setOpen] = useState(false)
+  const [showcaseOpen, setShowcaseOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState('')
@@ -121,6 +124,14 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
   const [animationDraft, setAnimationDraft] = useState(true)
   const [hapticDraft, setHapticDraft] = useState(false)
   const [, setFlushVersion] = useState(0)
+  const openShowcase = useCallback(() => {
+    void Promise.all([
+      import('./SpiderVerseShowcase'),
+      import('./spiderVerseStyleLoader'),
+    ]).then(() => {
+      if (mountedRef.current) setShowcaseOpen(true)
+    })
+  }, [])
   const { actionEffectLayer, triggerActionEffect } = useActionClickEffect(
     state?.actionWords ?? DEFAULT_ACTION_WORDS,
     state?.animationEnabled ?? true,
@@ -392,7 +403,18 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
     <div className="action-counter-panel">
       <header className="action-counter-panel-head">
         <div><strong>动作计数器</strong><small>备注、计数和语录统计彼此独立</small></div>
-        {!mobile ? <NativeButton className="native-icon-action" title="关闭设置" onClick={() => setOpen(false)}><X size={17} /></NativeButton> : null}
+        <span className="action-counter-panel-head-actions">
+          <NativeButton
+            className="action-counter-showcase-button"
+            title="打开 Spider-Verse 展台"
+            aria-label="打开 Spider-Verse 展台"
+            leadingIcon={<Sparkles size={15} />}
+            onClick={openShowcase}
+          >
+            展台
+          </NativeButton>
+          {!mobile ? <NativeButton className="native-icon-action" title="关闭设置" onClick={() => setOpen(false)}><X size={17} /></NativeButton> : null}
+        </span>
       </header>
       {mobile ? (
         <NativeButton className="action-counter-sheet-click" disabled={!enabled || !state} onClick={incrementCounter}>
@@ -424,6 +446,15 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
   return (
     <span className="action-counter-widget" ref={rootRef}>
       {trigger}
+      <NativeButton
+        className="native-icon-action action-counter-showcase-launch"
+        title="打开 Spider-Verse 展台"
+        aria-label="打开 Spider-Verse 展台"
+        onClick={openShowcase}
+        disabled={!enabled}
+      >
+        <Sparkles size={16} />
+      </NativeButton>
       {!mobile ? (
         <NativePopover open={open} placement="bottom-end" aria-label="动作计数器设置" anchor={settingsTrigger}>{content}</NativePopover>
       ) : null}
@@ -431,6 +462,9 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
       {mobile && open ? (
         <DialogPortal><NativeSheet className="action-counter-sheet" label="动作计数器设置" title="动作计数器" onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal>
       ) : null}
+      <Suspense fallback={null}>
+        {showcaseOpen ? <SpiderVerseShowcase open onClose={() => setShowcaseOpen(false)} /> : null}
+      </Suspense>
       <span className="visually-hidden" aria-live="polite">{announcement}</span>
     </span>
   )

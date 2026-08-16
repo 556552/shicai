@@ -12,7 +12,9 @@ import {
   timeValue,
   uniqueTags,
   type AppData,
+  type GenerationHistory,
   type HistoryQueryPayload,
+  type MaterialItem,
   type HistorySortMode,
   type MaterialQueryPayload,
   type MaterialSortMode,
@@ -24,6 +26,85 @@ import { HISTORY_PAGE_SIZE, MATERIAL_PAGE_SIZE } from './appStateHelpers'
 import { materialSourceLabel, materialSourceSearchText } from './importTaskSupport'
 
 const QUERY_DEBOUNCE_MS = 250
+const EMPTY_HISTORY: GenerationHistory[] = []
+const EMPTY_ITEMS: MaterialItem[] = []
+
+export type IndexedMaterialItem = {
+  createdAt: number
+  item: MaterialItem
+  searchText: string
+  sourceLabel: string
+  tagSearchText: string[]
+  tags: string[]
+  typeLabel: string
+  updatedAt: number
+  weight: number
+}
+
+export type LocalMaterialQuery = {
+  keyword: string
+  sortMode: MaterialSortMode
+  sourceFilter: string
+  statusFilter: MaterialStatusFilter
+  tagFilter: string
+  typeFilter: MaterialTypeFilter
+  weightFilter: MaterialWeightFilter
+}
+
+export function createMaterialQueryIndex(items: readonly MaterialItem[]): IndexedMaterialItem[] {
+  return items.map((item) => {
+    const tags = materialTags(item)
+    const sourceLabel = materialSourceLabel(item)
+    const typeLabel = materialTypeLabel(item)
+    return {
+      createdAt: timeValue(item.createdAt),
+      item,
+      searchText: [
+        item.value,
+        item.title ?? '',
+        materialSourceSearchText(item),
+        typeLabel,
+      ].join('\n').toLocaleLowerCase('zh-CN'),
+      sourceLabel: sourceLabel.toLocaleLowerCase('zh-CN'),
+      tagSearchText: tags.map((tag) => tag.toLocaleLowerCase('zh-CN')),
+      tags,
+      typeLabel,
+      updatedAt: timeValue(item.updatedAt),
+      weight: normalizedWeight(item.weight),
+    }
+  })
+}
+
+export function queryLocalMaterials(
+  index: readonly IndexedMaterialItem[],
+  query: LocalMaterialQuery,
+): MaterialItem[] {
+  const keyword = query.keyword.trim().toLocaleLowerCase('zh-CN')
+  const sourceFilter = query.sourceFilter.trim().toLocaleLowerCase('zh-CN')
+  return index
+    .filter((entry) => {
+      const { item, tags } = entry
+      if (query.statusFilter === 'enabled' && !item.enabled) return false
+      if (query.statusFilter === 'disabled' && item.enabled) return false
+      if (!matchesMaterialType(item, query.typeFilter)) return false
+      if (!matchesWeight(item.weight, query.weightFilter)) return false
+      if (query.tagFilter && !tags.includes(query.tagFilter)) return false
+      if (sourceFilter && !entry.sourceLabel.includes(sourceFilter)) return false
+      return !keyword
+        || entry.searchText.includes(keyword)
+        || entry.tagSearchText.some((tag) => tag.includes(keyword.replace(/^#/, '')))
+    })
+    .sort((left, right) => {
+      if (query.sortMode === 'created_desc') return right.createdAt - left.createdAt
+      if (query.sortMode === 'weight_desc') return right.weight - left.weight
+      if (query.sortMode === 'weight_asc') return left.weight - right.weight
+      if (query.sortMode === 'type_asc') {
+        return left.typeLabel.localeCompare(right.typeLabel, 'zh-Hans-CN')
+      }
+      return right.updatedAt - left.updatedAt
+    })
+    .map((entry) => entry.item)
+}
 
 function useDebouncedTextState(initialValue = '') {
   const [value, setValue] = useState(initialValue)
@@ -78,6 +159,11 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
   const [favoriteHistoryIds, setFavoriteHistoryIds] = useState<Set<number>>(() =>
     readStoredNumberSet(HISTORY_FAVORITES_KEY),
   )
+  const historyEntries = data?.history ?? EMPTY_HISTORY
+  const historyPage = data?.historyPage
+  const materialItems = data?.items ?? EMPTY_ITEMS
+  const materialPage = data?.materialPage
+  const tagStats = data?.tagStats
 
   const selectedGroup = useMemo(
     () => data?.groups.find((group) => group.id === selectedGroupId) ?? null,
@@ -145,10 +231,11 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
   ])
 
   const selectedHistory = useMemo(() => {
-    if (data?.historyPage) return data.history
+    if (historyPage) return historyEntries
     const date = historyDateFilter.trim()
-    const entries = data?.history ?? []
-    return entries
+    const keyword = historySearch.query.trim().toLocaleLowerCase('zh-CN')
+    const timestamps = new Map(historyEntries.map((entry) => [entry.id, timeValue(entry.createdAt)]))
+    return historyEntries
       .filter((entry) => {
         if (historyGroupFilter === 'current' && entry.groupId !== selectedGroupId) return false
         if (historyGroupFilter === 'mixed' && !entry.sourceLabel) return false
@@ -158,6 +245,12 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
         }
         if (historyFavoriteOnly && !historyFavorite(entry, favoriteHistoryIds)) return false
         if (date && !entry.createdAt.startsWith(date)) return false
+        if (keyword && ![
+          entry.groupName,
+          entry.sourceLabel,
+          entry.resultName,
+          entry.resultPreview,
+        ].some((value) => value?.toLocaleLowerCase('zh-CN').includes(keyword))) return false
         return true
       })
       .sort((left, right) => {
@@ -165,70 +258,61 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
           Number(historyFavorite(right, favoriteHistoryIds)) -
           Number(historyFavorite(left, favoriteHistoryIds))
         if (favoriteDelta) return favoriteDelta
-        if (historySortMode === 'oldest') return timeValue(left.createdAt) - timeValue(right.createdAt)
+        if (historySortMode === 'oldest') return (timestamps.get(left.id) ?? 0) - (timestamps.get(right.id) ?? 0)
         if (historySortMode === 'count_desc') return right.countRequested - left.countRequested
         if (historySortMode === 'length_desc') return right.resultLength - left.resultLength
-        return timeValue(right.createdAt) - timeValue(left.createdAt)
+        return (timestamps.get(right.id) ?? 0) - (timestamps.get(left.id) ?? 0)
       })
   }, [
-    data,
     favoriteHistoryIds,
+    historyEntries,
     historyDateFilter,
     historyFavoriteOnly,
     historyGroupFilter,
+    historyPage,
+    historySearch.query,
     historySortMode,
     selectedGroupId,
   ])
 
   const currentItems = useMemo(() => {
-    if (!data || selectedGroupId === null) return []
-    return data.items.filter((item) => item.groupId === selectedGroupId)
-  }, [data, selectedGroupId])
+    if (selectedGroupId === null) return EMPTY_ITEMS
+    return materialItems.filter((item) => item.groupId === selectedGroupId)
+  }, [materialItems, selectedGroupId])
 
-  const materialTagOptions = useMemo(
-    () => data?.tagStats?.length
-      ? uniqueTags(data.tagStats.filter((tag) => tag.materialCount > 0).map((tag) => tag.name))
-      : uniqueTags(currentItems.flatMap(materialTags)),
-    [currentItems, data],
-  )
-
-  const materialSourceOptions = useMemo(
-    () => uniqueTags(currentItems.map(materialSourceLabel).filter(Boolean)),
+  const materialQueryIndex = useMemo(
+    () => createMaterialQueryIndex(currentItems),
     [currentItems],
   )
 
+  const materialTagOptions = useMemo(
+    () => tagStats?.length
+      ? uniqueTags(tagStats.filter((tag) => tag.materialCount > 0).map((tag) => tag.name))
+      : uniqueTags(materialQueryIndex.flatMap((entry) => entry.tags)),
+    [materialQueryIndex, tagStats],
+  )
+
+  const materialSourceOptions = useMemo(
+    () => uniqueTags(materialQueryIndex.map((entry) => materialSourceLabel(entry.item)).filter(Boolean)),
+    [materialQueryIndex],
+  )
+
   const filteredItems = useMemo(() => {
-    if (data?.materialPage) return currentItems
-    const keyword = materialSearch.value.trim().toLowerCase()
-    return currentItems
-      .filter((item) => {
-        if (materialStatusFilter === 'enabled' && !item.enabled) return false
-        if (materialStatusFilter === 'disabled' && item.enabled) return false
-        if (!matchesMaterialType(item, materialTypeFilter)) return false
-        if (!matchesWeight(item.weight, materialWeightFilter)) return false
-        const tags = materialTags(item)
-        if (materialTagFilter && !tags.includes(materialTagFilter)) return false
-        if (materialSourceFilter && !materialSourceLabel(item).toLowerCase().includes(materialSourceFilter.toLowerCase())) return false
-        if (!keyword) return true
-        return (
-          item.value.toLowerCase().includes(keyword) ||
-          item.title?.toLowerCase().includes(keyword) ||
-          materialSourceSearchText(item).toLowerCase().includes(keyword) ||
-          materialTypeLabel(item).toLowerCase().includes(keyword) ||
-          tags.some((tag) => tag.includes(keyword.replace(/^#/, '')))
-        )
-      })
-      .sort((left, right) => {
-        if (materialSortMode === 'created_desc') return timeValue(right.createdAt) - timeValue(left.createdAt)
-        if (materialSortMode === 'weight_desc') return normalizedWeight(right.weight) - normalizedWeight(left.weight)
-        if (materialSortMode === 'weight_asc') return normalizedWeight(left.weight) - normalizedWeight(right.weight)
-        if (materialSortMode === 'type_asc') return materialTypeLabel(left).localeCompare(materialTypeLabel(right), 'zh-Hans-CN')
-        return timeValue(right.updatedAt) - timeValue(left.updatedAt)
-      })
+    if (materialPage) return currentItems
+    return queryLocalMaterials(materialQueryIndex, {
+      keyword: materialSearch.query,
+      sortMode: materialSortMode,
+      sourceFilter: materialSourceFilter,
+      statusFilter: materialStatusFilter,
+      tagFilter: materialTagFilter,
+      typeFilter: materialTypeFilter,
+      weightFilter: materialWeightFilter,
+    })
   }, [
     currentItems,
-    data?.materialPage,
-    materialSearch.value,
+    materialQueryIndex,
+    materialSearch.query,
+    materialPage,
     materialSortMode,
     materialSourceFilter,
     materialStatusFilter,

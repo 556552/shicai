@@ -113,7 +113,7 @@ export function useAppShellFoundation({
 }: AppShellFoundationOptions) {
   const { core, generation, importsMemory, material, overlays, quote } = state
   const viewportWidthBucket = useViewportWidth()
-  const materialListViewportBucket = useViewportWidth(1440, MATERIAL_LIST_VIEWPORT_BREAKPOINTS)
+  const materialListViewportBucket = useViewportWidth(1440, MATERIAL_LIST_VIEWPORT_BREAKPOINTS, { compactLandscape: false })
   const materialVirtualRowHeight = materialListViewportBucket >= MATERIAL_LIST_VIEWPORT_BREAKPOINTS[0]
     ? MATERIAL_VIRTUAL_ROW_HEIGHT
     : MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT

@@ -50,6 +50,8 @@
   padding: 28px;
 }
 
+.learning-today-hero > div, .learning-practice-builder > header > div, .learning-session > header > div, .learning-method-library > header > div, .learning-method-editor > header > div { min-width: 0; }
+
 .learning-today-hero h2,
 .learning-practice-builder h2,
 .learning-method-library h2 {
@@ -179,7 +181,7 @@
 
 .learning-builder-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(180px, 0.6fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(min(100%, 180px), 0.6fr);
   gap: 12px;
 }
 
@@ -206,7 +208,7 @@
 
 .learning-method-preview {
   display: grid;
-  grid-template-columns: auto minmax(160px, 0.7fr) minmax(0, 1.3fr);
+  grid-template-columns: auto minmax(min(100%, 160px), 0.7fr) minmax(0, 1.3fr);
   align-items: center;
   gap: 12px;
   padding: 14px;
@@ -216,6 +218,7 @@
 }
 
 .learning-method-preview span {
+  min-width: 0;
   display: grid;
   gap: 3px;
 }
@@ -279,12 +282,12 @@
 
 .learning-method-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
   gap: 12px;
 }
 
 .learning-method-grid.compact {
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
 }
 
 .learning-method-card {
@@ -354,6 +357,8 @@
   justify-content: space-between;
   gap: 18px;
 }
+
+.learning-session > header > div, .learning-session article, .learning-session-feedback, .learning-session > footer { min-width: 0; }
 
 .learning-session > header > div {
   display: grid;
@@ -492,7 +497,7 @@
 
 .learning-skill-states > div {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 10px;
 }
 
@@ -657,6 +662,8 @@
   justify-content: flex-end;
 }
 
+.learning-method-editor p, .learning-method-card p, .learning-session article h2, .learning-skill-states article p { overflow-wrap: anywhere; }
+
 @media (max-width: 760px) {
   .learning-workspace {
     gap: 12px;
@@ -673,9 +680,15 @@
     padding: 18px;
   }
 
+  .learning-today-hero, .learning-practice-builder > header, .learning-session > header, .learning-method-library > header, .learning-method-editor > header, .learning-method-editor-steps > header { align-items: stretch; flex-direction: column; }
+
   .learning-primary-action {
     width: 100%;
   }
+
+  .learning-scheduled-reviews > header, .learning-scheduled-reviews article { align-items: stretch; flex-direction: column; }
+  .learning-scheduled-reviews article > span, .learning-scheduled-reviews article > .native-action-button { width: 100%; }
+  .learning-scheduled-reviews article > .native-action-button, .learning-method-library > header > .native-action-button { justify-content: center; }
 
   .learning-today-summary,
   .learning-progress-hero,
@@ -687,6 +700,8 @@
   .learning-method-preview {
     grid-template-columns: auto 1fr;
   }
+
+  .learning-method-preview ol { min-width: 0; }
 
   .learning-method-library > header {
     align-items: stretch;
@@ -707,6 +722,9 @@
     grid-template-columns: 1fr;
   }
 
+  .learning-method-editor-steps article { grid-template-columns: 28px minmax(0, 1fr); }
+  .learning-method-editor-steps article > .native-icon-action { grid-column: 2; justify-self: start; }
+
   .learning-method-editor-prompt {
     grid-column: auto;
   }
@@ -720,6 +738,17 @@
   .learning-session {
     padding: 18px;
   }
+
+  .learning-session > header {
+    gap: 10px;
+  }
+
+  .learning-session > header > .native-icon-action, .learning-session > footer > .native-action-button { align-self: flex-start; }
+  .learning-session > footer > .native-action-button { width: 100%; justify-content: center; }
+  .learning-choice-row .native-action-button { min-width: 0; flex: 1 1 120px; justify-content: center; }
+  .learning-method-card-actions { justify-content: flex-start; flex-wrap: wrap; }
+  .learning-method-editor > footer { justify-content: stretch; flex-wrap: wrap; }
+  .learning-method-editor > footer > .native-action-button { flex: 1 1 120px; justify-content: center; }
 
   .learning-session article textarea {
     min-height: 150px;

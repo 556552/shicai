@@ -19,6 +19,8 @@
   gap: 10px;
 }
 
+.reading-main > *, .reading-inspector > * { min-width: 0; }
+
 .reading-toolbar,
 .reading-selection-tools,
 .reading-tts-actions,
@@ -37,6 +39,7 @@
 }
 
 .reading-progress-copy {
+  min-width: 0;
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: baseline;
@@ -53,6 +56,8 @@
 .reading-empty-copy {
   color: var(--apple-text-secondary);
 }
+
+.reading-progress-copy span, .reading-card-heading > small, .reading-error { overflow-wrap: anywhere; }
 
 .reading-selection-tools {
   padding: 8px 10px;
@@ -140,6 +145,7 @@
 }
 
 .reading-card-heading > small {
+  min-width: 0;
   text-align: right;
 }
 
@@ -226,6 +232,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
   color: var(--apple-danger, #c9342f);
   background: color-mix(in srgb, var(--apple-danger, #c9342f) 9%, transparent);
 }
@@ -248,6 +256,14 @@
   .reading-document {
     height: min(68vh, 720px);
   }
+
+  .reading-toolbar { align-items: stretch; justify-content: flex-start; }
+  .reading-toolbar > .native-segmented, .reading-toolbar > .native-action-button { flex: 1 1 180px; min-width: 0; }
+  .reading-toolbar > .native-action-button { justify-content: center; }
+  .reading-selection-tools { align-items: stretch; }
+  .reading-selection-tools > span { flex: 1 1 100%; width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .reading-selection-tools > .native-action-button { flex: 1 1 120px; justify-content: center; }
+  .reading-error > .native-action-button { margin-left: auto; }
 }
 
 /* Zen Focus Mode & Ambient Sound Capsule */

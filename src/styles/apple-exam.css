@@ -70,6 +70,8 @@
 .exam-entry-actions {
   display: flex;
   align-items: center;
+  min-width: 0;
+  flex-wrap: wrap;
   gap: 7px;
 }
 
@@ -105,6 +107,8 @@
 .exam-toolbar .native-segmented {
   min-width: 330px;
 }
+
+.exam-toolbar > *, .exam-filterbar > *, .exam-filter-controls > *, .exam-article-header > *, .exam-evidence-card > *, .exam-publication-row > summary > * { min-width: 0; }
 
 .exam-filterbar {
   min-width: 0;
@@ -390,6 +394,7 @@
   line-height: 1.14;
   letter-spacing: -0.035em;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .exam-aliases {
@@ -404,6 +409,7 @@
   color: var(--apple-text-secondary);
   font-size: 17px;
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 .exam-article > section {
@@ -836,7 +842,7 @@
 .exam-publication-row > summary {
   min-height: 66px;
   display: grid;
-  grid-template-columns: minmax(92px, 0.25fr) minmax(280px, 1fr) minmax(150px, 0.35fr);
+  grid-template-columns: minmax(min(100%, 92px), 0.25fr) minmax(0, 1fr) minmax(min(100%, 150px), 0.35fr);
   align-items: center;
   gap: 12px;
   padding: 10px 14px;
@@ -902,6 +908,7 @@
   color: var(--apple-text-secondary);
   font-size: 11px;
   line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .exam-publication-row > div a {
@@ -1129,6 +1136,14 @@
   }
 }
 
+@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+  .workspace-module-exam .workspace,
+  .workspace-module-exam .workspace.inspector-visible:not(.inspector-sheet) {
+    grid-template-areas: "content";
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 700px) {
   .exam-page .workspace-page-header {
     align-items: flex-start;
@@ -1141,6 +1156,8 @@
 
   .exam-page .workspace-page-header-actions {
     align-self: center;
+    max-width: 100%;
+    flex-wrap: wrap;
   }
 
   .exam-saved-toggle span {
@@ -1159,6 +1176,8 @@
   .exam-toolbar .native-segmented {
     overflow-x: auto;
   }
+
+  .exam-toolbar .native-segmented, .exam-toolbar .native-text-field { min-width: 0; }
 
   .exam-filterbar {
     padding-inline: 10px;
@@ -1189,7 +1208,10 @@
     position: static;
     grid-row: 2;
     justify-self: start;
+    max-width: 100%;
   }
+
+  .exam-entry-actions .exam-bookmark-button { min-width: 0; flex: 0 1 auto; }
 
   .exam-article h2 {
     margin-top: 8px;

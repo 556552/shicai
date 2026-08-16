@@ -200,6 +200,16 @@ export function feedbackExperimentRecommendedSampleSize(input: {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
+const OPTIONAL_TRAINING_STAGES = new Set<FeedbackTrainingOptionalStage>([
+  'action',
+  'adjustment',
+  'calibration',
+  'criterion',
+  'evidence',
+  'prediction',
+  'signal',
+  'transfer',
+])
 
 function safeNumber(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
@@ -214,7 +224,10 @@ function trainingStage(event: FeedbackEvent) {
 }
 
 function latestStageEvent(events: FeedbackEvent[], stage: FeedbackTrainingStage) {
-  return [...events].reverse().find((event) => trainingStage(event) === stage)
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    if (trainingStage(events[index]) === stage) return events[index]
+  }
+  return undefined
 }
 
 function stageEvents(events: FeedbackEvent[], stage: FeedbackTrainingStage) {
@@ -228,7 +241,11 @@ function localDayKey(value: string | Date) {
 }
 
 /** 中文注释：训练记录从不可变反馈事件派生，跨设备合并时不会覆盖另一端已经完成的步骤。 */
+const feedbackTrainingRecordsCache = new WeakMap<readonly FeedbackEvent[], FeedbackTrainingRecord[]>()
+
 export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): FeedbackTrainingRecord[] {
+  const cached = feedbackTrainingRecordsCache.get(events)
+  if (cached) return cached
   const grouped = new Map<string, FeedbackEvent[]>()
   activeFeedbackEvents(events).forEach((event) => {
     if (!event.loopId || event.meta?.training !== true) return
@@ -237,7 +254,7 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
     grouped.set(event.loopId, current)
   })
 
-  return [...grouped.entries()].flatMap(([id, rawEvents]) => {
+  const records = [...grouped.entries()].flatMap(([id, rawEvents]) => {
     const sorted = [...rawEvents].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
     const signalEvent = latestStageEvent(sorted, 'signal')
     const predictionEvents = stageEvents(sorted, 'prediction')
@@ -249,12 +266,12 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
     const resultEvent = resultEvents.at(-1)
     const outcomeMarkerEvent = latestStageEvent(sorted, 'result_marker')
     const markerOutcome = outcomeMarkerEvent?.value
-    const resultOutcomeEvent = [...resultEvents].reverse().find((event) => event.value in FEEDBACK_TRAINING_OUTCOME_LABELS)
+    const resultOutcomeEvent = resultEvents.findLast((event) => event.value in FEEDBACK_TRAINING_OUTCOME_LABELS)
       ?? (markerOutcome && markerOutcome in FEEDBACK_TRAINING_OUTCOME_LABELS ? outcomeMarkerEvent : undefined)
     const calibrationEvent = latestStageEvent(sorted, 'calibration')
     const adjustmentEvents = stageEvents(sorted, 'adjustment')
     const adjustmentEvent = adjustmentEvents.at(-1)
-    const scheduledAdjustmentEvent = [...adjustmentEvents].reverse().find((event) => safeText(event.meta?.followUpAt))
+    const scheduledAdjustmentEvent = adjustmentEvents.findLast((event) => safeText(event.meta?.followUpAt))
     const verificationEvents = stageEvents(sorted, 'verification')
     const latestVerificationEvent = verificationEvents.at(-1)
     const activeVerificationEvent = latestVerificationEvent
@@ -289,13 +306,12 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
       : 'lower'
     const rawDurationMinutes = safeNumber(resultEvent?.meta?.durationMinutes)
       ?? safeNumber(resultOutcomeEvent?.meta?.durationMinutes)
-    const optionalStages = new Set<FeedbackTrainingOptionalStage>(['action', 'adjustment', 'calibration', 'criterion', 'evidence', 'prediction', 'signal', 'transfer'])
     const skippedStages = [
       ...(safeText(initialPredictionEvent?.meta?.skippedStages) ?? '').split(',').filter(Boolean),
       ...sorted.filter((event) => event.meta?.trainingStage === 'stage_control'
         && (event.value === 'skipped' || event.value === 'not-applicable'))
         .map((event) => safeText(event.meta?.controlledStage)),
-    ].filter((stage): stage is FeedbackTrainingOptionalStage => optionalStages.has(stage as FeedbackTrainingOptionalStage))
+    ].filter((stage): stage is FeedbackTrainingOptionalStage => OPTIONAL_TRAINING_STAGES.has(stage as FeedbackTrainingOptionalStage))
     const record: FeedbackTrainingRecord = {
       adjustment: adjustmentEvent?.note,
       adjustmentEvent,
@@ -381,6 +397,8 @@ export function feedbackTrainingRecords(events: readonly FeedbackEvent[]): Feedb
     record.status = activeVerificationCompleted && !nextVerificationAt ? 'verified' : record.status
     return [record]
   }).sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+  feedbackTrainingRecordsCache.set(events, records)
+  return records
 }
 
 export function isFeedbackTrainingDue(record: FeedbackTrainingRecord, now = new Date()) {
@@ -482,6 +500,7 @@ export function feedbackTrainingCapabilities(events: readonly FeedbackEvent[]): 
     return Math.max(0.35, 2 ** (-ageDays / 180))
   }
   const recentRecords = records.filter((record) => Date.parse(record.createdAt) >= Date.now() - 30 * DAY_MS)
+  const recentRecordSet = new Set(recentRecords)
   const weightedRatio = (predicate: (record: FeedbackTrainingRecord) => boolean, excludedStage?: FeedbackTrainingOptionalStage, source = records, quality = (record: FeedbackTrainingRecord) =>
     record.evidenceSource ? sourceWeight[record.evidenceSource] : 0.7) => feedbackWeightedEvidenceInterval(source.filter((record) =>
       !excludedStage || !record.skippedStages.includes(excludedStage)).map((record) => ({
@@ -531,7 +550,7 @@ export function feedbackTrainingCapabilities(events: readonly FeedbackEvent[]): 
       label: '预测校准',
       interval: calibration,
       nextTraining: '用明确达到或未达到的结果校准一次预测。',
-      recentInterval: feedbackCalibrationInterval(withBinaryOutcome.filter((record) => recentRecords.includes(record)).map((record) => ({
+      recentInterval: feedbackCalibrationInterval(withBinaryOutcome.filter((record) => recentRecordSet.has(record)).map((record) => ({
         achieved: record.criterionResult === 'met',
         confidencePercent: record.confidence,
       }))),
@@ -543,8 +562,8 @@ export function feedbackTrainingCapabilities(events: readonly FeedbackEvent[]): 
       label: '调整与迁移',
       nextTraining: '把一个已验证调整带到新的时间、任务或场景。',
       recentInterval: ratio(
-        verifiedTransfers.filter((record) => recentRecords.includes(record)).length,
-        transferred.filter((record) => recentRecords.includes(record)).length,
+        verifiedTransfers.filter((record) => recentRecordSet.has(record)).length,
+        transferred.filter((record) => recentRecordSet.has(record)).length,
       ),
     },
   ]

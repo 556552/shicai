@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ServerInvalidation } from '../serverEvents'
 import refreshSource from './useAppResourceRefresh.ts?raw'
 import {
+  createVisibleFallbackCoordinator,
   isAppResourceRefreshCurrent,
   mergeAppResourceRefreshEvent,
   type AppResourceRefreshEntry,
@@ -78,5 +79,33 @@ describe('application resource refresh coordination', () => {
     expect(refreshSource).toContain('fullPending = true\n              break')
     expect(refreshSource).toContain('Math.max(1000, debounceMs)')
     expect(refreshSource).toContain('window.clearTimeout(retryTimer)')
+  })
+
+  it('does not run the full consistency fallback while the page is hidden', () => {
+    let visible = true
+    let refreshCount = 0
+    const coordinator = createVisibleFallbackCoordinator(() => visible, () => { refreshCount += 1 })
+
+    visible = false
+    coordinator.onVisibilityChange()
+    visible = true
+    coordinator.onVisibilityChange()
+    expect(refreshCount).toBe(0)
+
+    coordinator.onTick()
+    expect(refreshCount).toBe(1)
+    visible = false
+    coordinator.onTick()
+    coordinator.onTick()
+    expect(refreshCount).toBe(1)
+    visible = true
+    coordinator.onVisibilityChange()
+    coordinator.onVisibilityChange()
+    expect(refreshCount).toBe(2)
+
+    expect(refreshSource).toContain('window.setInterval(fallbackCoordinator.onTick, fallbackMs)')
+    expect(refreshSource).toContain("document.addEventListener('visibilitychange', fallbackCoordinator.onVisibilityChange)")
+    expect(refreshSource).toContain("document.removeEventListener('visibilitychange', fallbackCoordinator.onVisibilityChange)")
+    expect(refreshSource).not.toContain('window.setInterval(queueFullRefresh, fallbackMs)')
   })
 })

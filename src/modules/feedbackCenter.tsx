@@ -115,6 +115,7 @@ import {
 type FeedbackCenterView = 'capability' | 'coach' | 'focus' | 'governance' | 'history' | 'mechanism' | 'more' | 'review' | 'settings' | 'strategy' | 'train'
 
 const FEEDBACK_ADVANCED_VIEWS: readonly FeedbackCenterView[] = ['mechanism', 'coach', 'strategy', 'capability', 'settings', 'governance']
+const EMPTY_FEEDBACK_EVENTS: readonly FeedbackEvent[] = Object.freeze([])
 
 export type FeedbackCenterProps = {
   events: readonly FeedbackEvent[]
@@ -318,6 +319,7 @@ export function FeedbackCenter({
   onVerifyTraining,
   pending,
   settings,
+  summary,
 }: FeedbackCenterProps) {
   const [view, setView] = useState<FeedbackCenterView>(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('feedback') === 'review'
@@ -384,17 +386,29 @@ export function FeedbackCenter({
   const importInputRef = useRef<HTMLInputElement>(null)
   const generationPendingRef = useRef<HTMLElement>(null)
 
+  const capabilityEvents = view === 'capability' ? events : EMPTY_FEEDBACK_EVENTS
+  const coachEvents = view === 'coach' ? events : EMPTY_FEEDBACK_EVENTS
+  const governanceEvents = view === 'governance' ? events : EMPTY_FEEDBACK_EVENTS
+  const historyEvents = view === 'history' ? events : EMPTY_FEEDBACK_EVENTS
+  const reviewEvents = view === 'review' ? events : EMPTY_FEEDBACK_EVENTS
+  const summaryEvents = view === 'focus' ? EMPTY_FEEDBACK_EVENTS : events
+  const strategyEvents = view === 'history' || view === 'strategy' ? events : EMPTY_FEEDBACK_EVENTS
+  const decisionEvents = view === 'focus' || view === 'settings' ? events : EMPTY_FEEDBACK_EVENTS
+  const inboxEvents = view === 'focus' || view === 'review' ? events : EMPTY_FEEDBACK_EVENTS
+  // Reuse the controller's scheduled summary refresh so form keystrokes do not redo due-state work.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const now = useMemo(() => new Date(), [events, summary, view])
   const records = useMemo(() => feedbackTrainingRecords(events), [events])
-  const trainingSummary = useMemo(() => feedbackTrainingSummary(events), [events])
-  const capabilities = useMemo(() => feedbackTrainingCapabilities(events), [events])
-  const effectInterval = useMemo(() => feedbackTrainingEffectInterval(events), [events])
-  const experiments = useMemo(() => feedbackTrainingExperiments(events), [events])
-  const personalBaseline = useMemo(() => feedbackTrainingPersonalBaseline(events), [events])
-  const retention = useMemo(() => feedbackTrainingRetention(events), [events])
-  const longitudinal = useMemo(() => feedbackLongitudinalOutcomes(events), [events])
-  const decisionStudy = useMemo(() => feedbackDecisionStudyReport(events), [events])
-  const validationProtocols = useMemo(() => feedbackValidationProtocols(events), [events])
-  const coachDecision = useMemo(() => feedbackCoachDecision(events), [events])
+  const trainingSummary = useMemo(() => feedbackTrainingSummary(summaryEvents), [summaryEvents])
+  const capabilities = useMemo(() => feedbackTrainingCapabilities(capabilityEvents), [capabilityEvents])
+  const effectInterval = useMemo(() => feedbackTrainingEffectInterval(capabilityEvents), [capabilityEvents])
+  const experiments = useMemo(() => feedbackTrainingExperiments(capabilityEvents), [capabilityEvents])
+  const personalBaseline = useMemo(() => feedbackTrainingPersonalBaseline(capabilityEvents), [capabilityEvents])
+  const retention = useMemo(() => feedbackTrainingRetention(capabilityEvents), [capabilityEvents])
+  const longitudinal = useMemo(() => feedbackLongitudinalOutcomes(governanceEvents), [governanceEvents])
+  const decisionStudy = useMemo(() => feedbackDecisionStudyReport(governanceEvents), [governanceEvents])
+  const validationProtocols = useMemo(() => feedbackValidationProtocols(governanceEvents), [governanceEvents])
+  const coachDecision = useMemo(() => feedbackCoachDecision(coachEvents), [coachEvents])
   // 中文注释：界面只展示通过批评、证据验证与策略选择的候选，不绕过教练审计链。
   const coachAdviceAvailable = coachDecision.mode === 'advice' && coachDecision.action !== 'none' && coachDecision.confidence >= 0.5
   const visibleCoachInsights = coachAdviceAvailable
@@ -408,11 +422,11 @@ export function FeedbackCenter({
         title: coachDecision.title,
       }]
     : []
-  const curriculum = useMemo(() => feedbackTrainingCurriculum(events), [events])
+  const curriculum = useMemo(() => feedbackTrainingCurriculum(coachEvents), [coachEvents])
   const currentCurriculum = curriculum.find((unit) => unit.status === 'current') ?? curriculum.at(-1)
-  const growth = useMemo(() => feedbackTrainingGrowth(events), [events])
-  const strategies = useMemo(() => feedbackTrainingStrategies(events), [events])
-  const dailyCounts = useMemo(() => feedbackTrainingDailyCounts(events), [events])
+  const growth = useMemo(() => feedbackTrainingGrowth(summaryEvents), [summaryEvents])
+  const strategies = useMemo(() => feedbackTrainingStrategies(strategyEvents), [strategyEvents])
+  const dailyCounts = useMemo(() => feedbackTrainingDailyCounts(reviewEvents), [reviewEvents])
   const maxDailyCount = Math.max(1, ...dailyCounts.map((item) => item.count))
   const activeRecord = records.find((record) => record.id === activeTrainingId)
   const selectedRecord = records.find((record) => record.id === selectedRecordId) ?? records[0]
@@ -420,32 +434,36 @@ export function FeedbackCenter({
   const selectedCompletedVerification = selectedRecord ? feedbackCompletedVerificationEvents(selectedRecord).at(-1) : undefined
   const selectedStrategy = selectedRecord ? strategies.find((strategy) => strategy.id === selectedRecord.id) : undefined
   const selectedVersions = selectedRecord ? feedbackTrainingStageVersions(selectedRecord, revisionStage) : []
-  const filteredRecords = records.filter((record) => {
+  const filteredRecords = useMemo(() => {
     const query = historySearch.trim().toLocaleLowerCase('zh-CN')
-    const textMatches = !query || [record.title, record.signal, record.prediction, record.result, record.calibration, record.adjustment, record.verification]
-      .filter(Boolean)
-      .join(' ')
-      .toLocaleLowerCase('zh-CN')
-      .includes(query)
-    return textMatches
-      && (historyContext === 'all' || record.context === historyContext)
-      && (historyStatus === 'all' || record.status === historyStatus)
-  })
+    return records.filter((record) => {
+      const textMatches = !query || [record.title, record.signal, record.prediction, record.result, record.calibration, record.adjustment, record.verification]
+        .filter(Boolean)
+        .join(' ')
+        .toLocaleLowerCase('zh-CN')
+        .includes(query)
+      return textMatches
+        && (historyContext === 'all' || record.context === historyContext)
+        && (historyStatus === 'all' || record.status === historyStatus)
+    })
+  }, [historyContext, historySearch, historyStatus, records])
   const historyPageSize = 12
   const historyPageCount = Math.max(1, Math.ceil(filteredRecords.length / historyPageSize))
   const safeHistoryPage = Math.min(historyPage, historyPageCount)
   const visibleRecords = filteredRecords.slice((safeHistoryPage - 1) * historyPageSize, safeHistoryPage * historyPageSize)
-  const dueTrainingRecords = records.filter((record) => isFeedbackTrainingDue(record))
-  const recentEvents = feedbackTimelineEvents(events)
-  const latestCheckIns = latestFeedbackCheckIns(events)
-  const now = new Date()
-  const inboxItems = feedbackInbox(events, now)
-  const trajectories = useMemo(() => feedbackTrajectories(events), [events])
-  const platformMetrics = useMemo(() => feedbackPlatformMetrics(events), [events])
-  const notificationDecision = feedbackInterventionDecision(events, settings, now, {
+  const dueTrainingRecords = useMemo(
+    () => records.filter((record) => isFeedbackTrainingDue(record, now)),
+    [now, records],
+  )
+  const recentEvents = useMemo(() => feedbackTimelineEvents(historyEvents), [historyEvents])
+  const latestCheckIns = useMemo(() => latestFeedbackCheckIns(events), [events])
+  const inboxItems = useMemo(() => feedbackInbox(inboxEvents, now), [inboxEvents, now])
+  const trajectories = useMemo(() => feedbackTrajectories(historyEvents), [historyEvents])
+  const platformMetrics = useMemo(() => feedbackPlatformMetrics(reviewEvents), [reviewEvents])
+  const notificationDecision = useMemo(() => feedbackInterventionDecision(decisionEvents, settings, now, {
     availability: navigator.onLine ? document.visibilityState === 'visible' ? 'available' : 'busy' : 'offline',
     device: 'web',
-  })
+  }), [decisionEvents, now, settings])
   const recommendedExperimentTarget = feedbackExperimentRecommendedSampleSize({
     autocorrelation,
     desiredPower,
@@ -453,11 +471,11 @@ export function FeedbackCenter({
     expectedStandardDeviation: Number(expectedStandardDeviation),
     minimumMeaningfulDifference: Number(minimumMeaningfulDifference),
   })
-  const sortedPending = [...pending].sort((left, right) => {
+  const sortedPending = useMemo(() => [...pending].sort((left, right) => {
     const dueDelta = Number(isFeedbackLoopDue(right, now)) - Number(isFeedbackLoopDue(left, now))
     if (dueDelta) return dueDelta
     return Date.parse(left.followUpAt ?? left.createdAt) - Date.parse(right.followUpAt ?? right.createdAt)
-  })
+  }), [now, pending])
 
   function resetTraining() {
     setActiveTrainingId(null)

@@ -59,6 +59,9 @@ function GateCard({ busy, error, onSubmit }: {
   onSubmit?: (password: string) => Promise<void>
 }) {
   const [password, setPassword] = useState('')
+  const shouldAutoFocus = typeof window === 'undefined'
+    || typeof window.matchMedia !== 'function'
+    || !window.matchMedia('(pointer: coarse)').matches
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!onSubmit || !password.trim()) return
@@ -87,7 +90,7 @@ function GateCard({ busy, error, onSubmit }: {
               aria-label="配对码或访问密码"
               autoComplete="current-password"
               placeholder="配对码或访问密码"
-              autoFocus
+              autoFocus={shouldAutoFocus}
             />
             <NativeBoundaryButton className="access-gate-submit" type="submit" disabled={busy || !password.trim()}>进入</NativeBoundaryButton>
             <em>配对码仅显示一次；忘记时可在电脑运行 npm run mobile:reset-access 后重启服务。</em>

@@ -57,6 +57,25 @@ export function isAppResourceRefreshCurrent(
   return !fullPending && (latestVersions.get(name) ?? version) <= version
 }
 
+export function createVisibleFallbackCoordinator(isVisible: () => boolean, refresh: () => void) {
+  let missedFallback = false
+  return {
+    onTick() {
+      if (!isVisible()) {
+        missedFallback = true
+        return
+      }
+      missedFallback = false
+      refresh()
+    },
+    onVisibilityChange() {
+      if (!isVisible() || !missedFallback) return
+      missedFallback = false
+      refresh()
+    },
+  }
+}
+
 export function useAppResourceRefresh({
   debounceMs = 120,
   enabled,
@@ -145,10 +164,18 @@ export function useAppResourceRefresh({
     }
 
     const unsubscribe = subscribeServerChanges(APP_DATA_CHANGE_RESOURCES, queueResources)
-    const fallbackTimer = fallbackMs > 0 ? window.setInterval(queueFullRefresh, fallbackMs) : 0
+    const fallbackCoordinator = createVisibleFallbackCoordinator(
+      () => document.visibilityState === 'visible',
+      queueFullRefresh,
+    )
+    const fallbackTimer = fallbackMs > 0
+      ? window.setInterval(fallbackCoordinator.onTick, fallbackMs)
+      : 0
+    if (fallbackMs > 0) document.addEventListener('visibilitychange', fallbackCoordinator.onVisibilityChange)
     return () => {
       disposed = true
       unsubscribe()
+      document.removeEventListener('visibilitychange', fallbackCoordinator.onVisibilityChange)
       window.clearTimeout(refreshTimer)
       window.clearTimeout(retryTimer)
       window.clearInterval(fallbackTimer)

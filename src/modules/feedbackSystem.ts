@@ -657,11 +657,17 @@ export function appendFeedbackEvent(state: FeedbackState, event: FeedbackEvent, 
 }
 
 /** 中文注释：删除记录以墓碑事件跨设备传播；所有派生视图统一隐藏对应闭环及其原始内容。 */
+const activeFeedbackEventsCache = new WeakMap<readonly FeedbackEvent[], FeedbackEvent[]>()
+
 export function activeFeedbackEvents(events: readonly FeedbackEvent[]) {
+  const cached = activeFeedbackEventsCache.get(events)
+  if (cached) return cached
   const deletedLoopIds = new Set(events
     .filter((event) => event.loopId && event.meta?.deleted === true)
     .map((event) => event.loopId as string))
-  return events.filter((event) => !event.loopId || !deletedLoopIds.has(event.loopId))
+  const active = events.filter((event) => !event.loopId || !deletedLoopIds.has(event.loopId))
+  activeFeedbackEventsCache.set(events, active)
+  return active
 }
 
 export type FeedbackConnectivityNoticeState = 'offline' | 'online'
@@ -738,7 +744,11 @@ function validDateMeta(value: unknown) {
   return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : undefined
 }
 
+const feedbackLoopsCache = new WeakMap<readonly FeedbackEvent[], FeedbackLoop[]>()
+
 export function feedbackLoops(events: readonly FeedbackEvent[]): FeedbackLoop[] {
+  const cached = feedbackLoopsCache.get(events)
+  if (cached) return cached
   const grouped = new Map<string, FeedbackEvent[]>()
   activeFeedbackEvents(events).forEach((event) => {
     if (!event.loopId) return
@@ -746,13 +756,14 @@ export function feedbackLoops(events: readonly FeedbackEvent[]): FeedbackLoop[] 
     current.push(event)
     grouped.set(event.loopId, current)
   })
-  return [...grouped.entries()].map(([id, loopEvents]) => {
+  const loops = [...grouped.entries()].map(([id, loopEvents]) => {
     const sorted = [...loopEvents].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+    const reversed = [...sorted].reverse()
     const intent = sorted.find((event) => event.phase === 'intent')
     const outcome = sorted.find((event) => event.phase === 'outcome')
-    const assessment = [...sorted].reverse().find((event) => event.phase === 'assessment')
-    const reflection = [...sorted].reverse().find((event) => event.phase === 'reflection')
-    const historyLink = [...sorted].reverse().find((event) =>
+    const assessment = reversed.find((event) => event.phase === 'assessment')
+    const reflection = reversed.find((event) => event.phase === 'reflection')
+    const historyLink = reversed.find((event) =>
       Number.isInteger(event.meta?.historyId) && Number(event.meta?.historyId) > 0)
     const closedAt = reflection?.createdAt
       ?? (assessment?.value === 'irrelevant' ? assessment.createdAt : undefined)
@@ -771,14 +782,20 @@ export function feedbackLoops(events: readonly FeedbackEvent[]): FeedbackLoop[] 
       reflection,
     }
   }).sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+  feedbackLoopsCache.set(events, loops)
+  return loops
 }
 
-export function pendingFeedbackLoops(events: readonly FeedbackEvent[]) {
-  return feedbackLoops(events).filter((loop) => {
+export function pendingFeedbackLoopsFromLoops(loops: readonly FeedbackLoop[]) {
+  return loops.filter((loop) => {
     if (loop.context !== 'generation' || loop.closedAt) return false
     if (loop.outcome?.value !== 'generated') return false
     return !loop.assessment || ['adopted', 'inspired', 'later'].includes(loop.assessment.value)
   })
+}
+
+export function pendingFeedbackLoops(events: readonly FeedbackEvent[]) {
+  return pendingFeedbackLoopsFromLoops(feedbackLoops(events))
 }
 
 export function isFeedbackLoopDue(loop: FeedbackLoop, now = new Date()) {
@@ -810,9 +827,8 @@ function sameLocalDay(left: Date, right: Date) {
     && left.getDate() === right.getDate()
 }
 
-export function feedbackSummary(events: readonly FeedbackEvent[], now = new Date()): FeedbackSummary {
-  const loops = feedbackLoops(events)
-  const pending = pendingFeedbackLoops(events)
+export function feedbackSummaryFromLoops(loops: readonly FeedbackLoop[], now = new Date()): FeedbackSummary {
+  const pending = pendingFeedbackLoopsFromLoops(loops)
   const dueCount = pending.filter((loop) => isFeedbackLoopDue(loop, now)).length
   const sevenDayStart = now.getTime() - 7 * DAY_MS
   const recent = loops.filter((loop) => Date.parse(loop.createdAt) >= sevenDayStart)
@@ -825,6 +841,20 @@ export function feedbackSummary(events: readonly FeedbackEvent[], now = new Date
     scheduledCount: pending.length - dueCount,
     sevenDayCount: recent.length,
   }
+}
+
+export function feedbackSummary(events: readonly FeedbackEvent[], now = new Date()): FeedbackSummary {
+  return feedbackSummaryFromLoops(feedbackLoops(events), now)
+}
+
+export function syncedFeedbackEventIds(
+  events: readonly FeedbackEvent[],
+  pendingIds: readonly string[],
+  initialized: boolean,
+) {
+  if (!initialized) return new Set<string>()
+  const pending = new Set(pendingIds)
+  return new Set(events.map((event) => event.id).filter((id) => !pending.has(id)))
 }
 
 function mostCommon(values: string[]) {

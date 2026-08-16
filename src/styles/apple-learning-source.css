@@ -14,6 +14,8 @@
   gap: 8px;
 }
 
+.learning-source-reference > div > span, .learning-source-reference > div > span > * { min-width: 0; }
+
 .learning-source-reference > div {
   justify-content: space-between;
 }
@@ -26,6 +28,7 @@
 
 .learning-source-reference > p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .learning-source-reference section {

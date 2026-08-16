@@ -355,6 +355,7 @@ const DEFAULT_APPLE_AMBIENT_PALETTE: AppleAmbientPalette = {
 }
 
 const appleAmbientPaletteCache = new Map<string, AppleAmbientPalette>()
+const dynamicImageLoadPromises = new Map<string, Promise<HTMLImageElement>>()
 
 export function FullscreenDynamicBackground({
   asset,
@@ -558,8 +559,11 @@ export function FullscreenDynamicBackground({
       // 渲染帧内避免 getBoundingClientRect 触发强制同步布局：CSS 尺寸由 ResizeObserver 维护缓存
       const supportsResizeObserver = typeof ResizeObserver !== 'undefined'
       const cssSize = { width: 0, height: 0 }
+      const drawingSize = { width: 1, height: 1 }
+      let sizeDirty = true
       const measureCssSize = () => {
         const rect = canvas.getBoundingClientRect()
+        if (cssSize.width !== rect.width || cssSize.height !== rect.height) sizeDirty = true
         cssSize.width = rect.width
         cssSize.height = rect.height
       }
@@ -569,16 +573,20 @@ export function FullscreenDynamicBackground({
       const resize = () => {
         // 不支持 ResizeObserver 的环境退回每帧测量，保持原有行为
         if (!supportsResizeObserver) measureCssSize()
-        // canvasScale 每帧重新读取 devicePixelRatio，保留 DPR 变化处理与像素上限逻辑
         const scale = canvasScale(cssSize.width, cssSize.height, renderSettings)
         const width = Math.max(1, Math.round(cssSize.width * scale))
         const height = Math.max(1, Math.round(cssSize.height * scale))
+        if (!sizeDirty && canvas.width === width && canvas.height === height
+          && drawingSize.width === width && drawingSize.height === height) return drawingSize
         if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width
           canvas.height = height
         }
         gl.viewport(0, 0, width, height)
-        return { width, height }
+        drawingSize.width = width
+        drawingSize.height = height
+        sizeDirty = false
+        return drawingSize
       }
 
       const scheduleNextFrame = () => {
@@ -655,12 +663,19 @@ export function FullscreenDynamicBackground({
             // 尺寸变化时更新缓存并立即按新尺寸重设缓冲区，渲染帧内只读缓存
             const entry = entries[entries.length - 1]
             if (entry) {
+              if (cssSize.width !== entry.contentRect.width || cssSize.height !== entry.contentRect.height) {
+                sizeDirty = true
+              }
               cssSize.width = entry.contentRect.width
               cssSize.height = entry.contentRect.height
             }
             resize()
           })
         : null
+      const handleWindowResize = () => {
+        sizeDirty = true
+        measureCssSize()
+      }
       const handleVisibilityChange = () => {
         paused = document.visibilityState === 'hidden'
         if (paused && frame) {
@@ -671,12 +686,14 @@ export function FullscreenDynamicBackground({
         if (!paused && animate && !frame) render(performance.now())
       }
       observer?.observe(canvas)
+      window.addEventListener('resize', handleWindowResize, { passive: true })
       document.addEventListener('visibilitychange', handleVisibilityChange)
       render(0)
 
       return () => {
         requestPaletteRedrawRef.current = null
         document.removeEventListener('visibilitychange', handleVisibilityChange)
+        window.removeEventListener('resize', handleWindowResize)
         observer?.disconnect()
         if (frame) window.cancelAnimationFrame(frame)
         if (imageTexture) gl.deleteTexture(imageTexture)
@@ -968,19 +985,29 @@ function clamp(value: number, min: number, max: number) {
 }
 
 function loadDynamicImage(sources: string[]) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const [source, ...rest] = sources
-    if (!source) {
-      reject(new Error('missing source'))
-      return
+  const candidates = [...new Set(sources.filter(Boolean))]
+  if (!candidates.length) return Promise.reject(new Error('missing source'))
+  const key = candidates.join('\n')
+  const inFlight = dynamicImageLoadPromises.get(key)
+  if (inFlight) return inFlight
+  const request = loadDynamicImageCandidates(candidates)
+  dynamicImageLoadPromises.set(key, request)
+  const release = () => {
+    if (dynamicImageLoadPromises.get(key) === request) dynamicImageLoadPromises.delete(key)
+  }
+  void request.then(release, release)
+  return request
+}
+
+async function loadDynamicImageCandidates(sources: readonly string[]) {
+  for (const source of sources) {
+    try {
+      return await loadDynamicImageSource(source)
+    } catch {
+      // Continue with the thumbnail or next candidate.
     }
-    void loadDynamicImageSource(source)
-      .then(resolve)
-      .catch(() => {
-        if (rest.length) void loadDynamicImage(rest).then(resolve, reject)
-        else reject(new Error('image load failed'))
-      })
-  })
+  }
+  throw new Error('image load failed')
 }
 
 async function loadDynamicImageSource(source: string) {

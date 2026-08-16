@@ -11,28 +11,56 @@ import {
 } from './appRuntime'
 import type { DesktopMenuHandlers } from './desktopMenuBridge'
 
-// 中文注释：视口宽度桶的默认断点，覆盖 App 布局当前用到的 1440/1680 两档；调用方可按需传入其他断点。
-const DEFAULT_VIEWPORT_WIDTH_BREAKPOINTS: readonly number[] = [1024, 1440, 1680]
+// 中文注释：桶边界必须覆盖所有参与 JS 布局判断的断点，避免 CSS 已进入桌面布局而状态仍停在移动端。
+const DEFAULT_VIEWPORT_WIDTH_BREAKPOINTS: readonly number[] = [781, 1024, 1440, 1680]
+const LANDSCAPE_MOBILE_MAX_WIDTH = 920
+const LANDSCAPE_MOBILE_MAX_HEIGHT = 520
 
-// 中文注释：把像素宽度折算成"已达到的最大断点"（均未达到时为 0），供桶化比较使用。
-function viewportWidthBucket(width: number, breakpoints: readonly number[]) {
+export type ViewportWidthBucketOptions = {
+  compactLandscape?: boolean
+}
+
+// 中文注释：把像素宽度折算成"已达到的最大断点"（均未达到时为 0）；横屏手机必须与 CSS 的复合媒体查询保持一致。
+export function viewportWidthBucket(width: number, breakpoints?: readonly number[]): number
+export function viewportWidthBucket(width: number, height: number, breakpoints?: readonly number[], options?: ViewportWidthBucketOptions): number
+export function viewportWidthBucket(
+  width: number,
+  heightOrBreakpoints: number | readonly number[] = Number.POSITIVE_INFINITY,
+  providedBreakpoints: readonly number[] = DEFAULT_VIEWPORT_WIDTH_BREAKPOINTS,
+  options: ViewportWidthBucketOptions = {},
+) {
+  const height = typeof heightOrBreakpoints === 'number' ? heightOrBreakpoints : Number.POSITIVE_INFINITY
+  const breakpoints = typeof heightOrBreakpoints === 'number' ? providedBreakpoints : heightOrBreakpoints
+  if (options.compactLandscape !== false
+    && width <= LANDSCAPE_MOBILE_MAX_WIDTH
+    && height <= LANDSCAPE_MOBILE_MAX_HEIGHT) return 0
   return breakpoints.reduce((bucket, breakpoint) => width >= breakpoint && breakpoint > bucket ? breakpoint : bucket, 0)
 }
 
 // 中文注释：按断点桶返回视口宽度档位而非原始像素值——resize 回调经 rAF 节流，
 // 桶值未跨断点时复用旧 state 短路更新，避免逐像素 setState 触发 App 整树重渲染。
-// 返回值与 `>= 断点` / `< 断点` 的比较语义兼容；第二参数 breakpoints 请传稳定引用（如模块级常量）。
+// 返回值与 `>= 断点` / `< 断点` 的比较语义兼容；breakpoints 请传稳定引用（如模块级常量）。
 // fallback 保留为首参数，兼容原有调用方式。
-export function useViewportWidth(fallback = 1440, breakpoints: readonly number[] = DEFAULT_VIEWPORT_WIDTH_BREAKPOINTS) {
+export function useViewportWidth(
+  fallback = 1440,
+  breakpoints: readonly number[] = DEFAULT_VIEWPORT_WIDTH_BREAKPOINTS,
+  options: ViewportWidthBucketOptions = {},
+) {
+  const compactLandscape = options.compactLandscape !== false
   const [bucket, setBucket] = useState(() =>
-    viewportWidthBucket(typeof window === 'undefined' ? fallback : window.innerWidth, breakpoints),
+    viewportWidthBucket(
+      typeof window === 'undefined' ? fallback : window.innerWidth,
+      typeof window === 'undefined' ? Number.POSITIVE_INFINITY : window.innerHeight,
+      breakpoints,
+      { compactLandscape },
+    ),
   )
 
   useEffect(() => {
     let frame: number | null = null
     const syncBucket = () => {
       frame = null
-      const next = viewportWidthBucket(window.innerWidth, breakpoints)
+      const next = viewportWidthBucket(window.innerWidth, window.innerHeight, breakpoints, { compactLandscape })
       setBucket((current) => current === next ? current : next)
     }
     const onResize = () => {
@@ -45,7 +73,7 @@ export function useViewportWidth(fallback = 1440, breakpoints: readonly number[]
       if (frame !== null) window.cancelAnimationFrame(frame)
       window.removeEventListener('resize', onResize)
     }
-  }, [breakpoints])
+  }, [breakpoints, compactLandscape])
 
   return bucket
 }

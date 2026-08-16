@@ -2,14 +2,20 @@ import {
   Fragment,
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useRef,
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { SpiderVerseEffect } from './SpiderVerseEffect'
 import { createSpiderVerseGeometry, type SpiderVerseGeometry } from './spiderVerseGeometry'
+import { spiderVerseSequenceStep } from './spiderVerseSequence'
+
+// The full SVG reel is deliberately kept out of the authenticated shell until an action is used.
+// eslint-disable-next-line react-refresh/only-export-components -- This lazy boundary keeps the cinematic chunk out of the authenticated shell.
+const SpiderVerseEffect = lazy(() => import('./SpiderVerseEffect').then(({ SpiderVerseEffect: Effect }) => ({ default: Effect })))
 
 export const DEFAULT_ACTION_WORDS = Object.freeze(['点击', '踩', '踩踏', '践踏'])
 
@@ -24,6 +30,7 @@ type ActionBurst = {
   originDistance: number
   originX: number
   originY: number
+  sequenceStep: number
   exitX: number
   exitY: number
   tilt: number
@@ -38,6 +45,10 @@ export type ActionWordLengthClass = 'long' | 'medium' | 'short'
 
 const ACTION_EFFECT_RAYS = Array.from({ length: 8 }, (_, index) => index)
 const ACTION_EFFECT_PARTICLES = Array.from({ length: 7 }, (_, index) => index)
+export const ACTION_EFFECT_MAX_COMBO = 7
+export const ACTION_EFFECT_CLEANUP_MS = 2_850
+export const ACTION_EFFECT_COMBO_WINDOW_MS = 900
+const ACTION_EFFECT_COMBO_DISTANCE_PX = 120
 
 function finiteOr(value: number, fallback: number) {
   return Number.isFinite(value) ? value : fallback
@@ -81,6 +92,14 @@ export function selectActionBurstVariant(id: number, word: string, combo: number
   if (safeCombo >= 3) return 'echo'
   const variants: ActionBurstVariant[] = ['punch', 'slash', 'stamp', 'echo']
   return variants[(safeId + Array.from(`${word ?? ''}`).length + safeCombo) % variants.length]
+}
+
+export function latestCinematicBurstId(bursts: readonly { id: number }[]) {
+  return bursts.at(-1)?.id ?? null
+}
+
+export function shouldRemoveCompletedActionBurst(burstId: number, cinematicBurstId: number | null) {
+  return burstId !== cinematicBurstId
 }
 
 /** 将点击坐标编排为朝视口内部运动的微型镜头，保证边缘点击仍能完整显示。 */
@@ -162,21 +181,27 @@ export function useActionClickEffect(
       })
   }, [])
 
+  useEffect(() => {
+    if (!enabled || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    // Prewarm the split CSS chunk so the first interaction starts with a complete cinematic frame.
+    loadSpiderVerseStyles()
+  }, [enabled, loadSpiderVerseStyles])
+
   const triggerActionEffect = useCallback((event: ReactMouseEvent<HTMLElement>) => {
     if (!enabled || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
     loadSpiderVerseStyles()
-    const targetRect = event.currentTarget.getBoundingClientRect()
     // Keyboard activation reports a zero-coordinate click with detail=0; a real corner click still has detail>0.
     const pointerOrigin = event.clientX !== 0 || event.clientY !== 0 || event.detail > 0
+    const targetRect = event.currentTarget.getBoundingClientRect()
     const pointerLeft = pointerOrigin ? event.clientX : targetRect.left + targetRect.width / 2
     const pointerTop = pointerOrigin ? event.clientY : targetRect.top + targetRect.height / 2
     const id = ++sequenceRef.current
     const word = selectActionWord(words, lastWordRef.current)
     const now = window.performance.now()
     const previousCombo = comboRef.current
-    const continuesCombo = now - previousCombo.triggeredAt <= 420
-      && Math.hypot(pointerLeft - previousCombo.left, pointerTop - previousCombo.top) <= 90
-    const combo = continuesCombo ? Math.min(3, previousCombo.count + 1) : 1
+    const continuesCombo = now - previousCombo.triggeredAt <= ACTION_EFFECT_COMBO_WINDOW_MS
+      && Math.hypot(pointerLeft - previousCombo.left, pointerTop - previousCombo.top) <= ACTION_EFFECT_COMBO_DISTANCE_PX
+    const combo = continuesCombo ? Math.min(ACTION_EFFECT_MAX_COMBO, previousCombo.count + 1) : 1
     comboRef.current = { count: combo, left: pointerLeft, top: pointerTop, triggeredAt: now }
     const lengthClass = actionWordLengthClass(word)
     const motion = createActionBurstMotion(pointerLeft, pointerTop, window.innerWidth, window.innerHeight, id, lengthClass)
@@ -185,8 +210,14 @@ export function useActionClickEffect(
       combo,
       id,
       lengthClass,
+      sequenceStep: spiderVerseSequenceStep(id),
       variant: selectActionBurstVariant(id, word, combo),
-      webGeometry: createSpiderVerseGeometry(pointerLeft, pointerTop, window.innerWidth, window.innerHeight, id),
+      webGeometry: createSpiderVerseGeometry(pointerLeft, pointerTop, window.innerWidth, window.innerHeight, id, {
+        height: targetRect.height,
+        left: targetRect.left,
+        top: targetRect.top,
+        width: targetRect.width,
+      }),
       word,
       ...motion,
     }
@@ -195,18 +226,26 @@ export function useActionClickEffect(
       ? [...current.slice(0, -1), nextBurst]
       : [...current.slice(-2), nextBurst])
     window.clearTimeout(cleanupTimerRef.current)
-    cleanupTimerRef.current = window.setTimeout(() => setBursts([]), 1_250)
+    cleanupTimerRef.current = window.setTimeout(() => setBursts([]), ACTION_EFFECT_CLEANUP_MS)
   }, [enabled, loadSpiderVerseStyles, words])
 
+  const cinematicBurstId = latestCinematicBurstId(bursts)
   const actionEffectLayer = bursts.length > 0 && typeof document !== 'undefined' ? createPortal(
     <span className="action-click-effect-layer" aria-hidden="true">
       {bursts.map((burst) => (
         <Fragment key={burst.id}>
-          {spiderVerseStylesReady ? <SpiderVerseEffect combo={burst.combo} geometry={burst.webGeometry} id={burst.id} variant={burst.variant} /> : null}
+          {spiderVerseStylesReady && burst.id === cinematicBurstId
+            ? (
+              <Suspense fallback={null}>
+                <SpiderVerseEffect combo={burst.combo} geometry={burst.webGeometry} id={burst.id} sequence={burst.sequenceStep} variant={burst.variant} />
+              </Suspense>
+            )
+            : null}
           <span
-            className={`action-click-burst action-click-variant-${burst.variant} action-click-length-${burst.lengthClass} action-click-combo-${burst.combo}`}
+            className={`action-click-burst action-click-variant-${burst.variant} action-click-length-${burst.lengthClass} action-click-combo-${burst.combo}${burst.combo >= 3 ? ' action-click-combo-high' : ''}`}
             onAnimationEnd={(event) => {
-              if (event.currentTarget === event.target) removeBurst(burst.id)
+              if (event.currentTarget === event.target
+                && shouldRemoveCompletedActionBurst(burst.id, cinematicBurstId)) removeBurst(burst.id)
             }}
             style={{
               left: burst.left,

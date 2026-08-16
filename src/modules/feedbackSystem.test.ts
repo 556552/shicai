@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   CHECK_IN_DEFINITIONS,
   FEEDBACK_DEFAULT_SETTINGS,
+  activeFeedbackEvents,
   appendFeedbackEvent,
   feedbackConnectivityNoticeState,
   feedbackInsights,
   feedbackLoops,
   feedbackSummary,
+  feedbackSummaryFromLoops,
   feedbackTimelineEvents,
   generationFollowUpAt,
   isFeedbackLoopDue,
@@ -14,6 +16,7 @@ import {
   latestFeedbackCheckIns,
   normalizeFeedbackState,
   pendingFeedbackLoops,
+  syncedFeedbackEventIds,
   privacySafeSystemNotice,
   type FeedbackEvent,
   type FeedbackState,
@@ -49,6 +52,25 @@ function state(events: FeedbackEvent[] = []): FeedbackState {
 }
 
 describe('feedback system', () => {
+  it('reuses immutable event projections without changing their values', () => {
+    const events = [
+      event('intent', 'intent', 'learn'),
+      event('outcome', 'outcome', 'generated'),
+    ]
+    const active = activeFeedbackEvents(events)
+    const loops = feedbackLoops(events)
+
+    expect(activeFeedbackEvents(events)).toBe(active)
+    expect(feedbackLoops(events)).toBe(loops)
+    expect(feedbackSummaryFromLoops(loops, NOW)).toEqual(feedbackSummary(events, NOW))
+  })
+
+  it('initializes synced event IDs with constant-time pending membership checks', () => {
+    const events = [event('synced', 'intent', 'learn'), event('pending', 'outcome', 'generated')]
+    expect(syncedFeedbackEventIds(events, ['pending'], true)).toEqual(new Set(['synced']))
+    expect(syncedFeedbackEventIds(events, ['pending'], false)).toEqual(new Set())
+  })
+
   it('normalizes settings, rejects malformed events, and applies retention', () => {
     const normalized = normalizeFeedbackState({
       settings: { enabled: false, retentionDays: 30 },

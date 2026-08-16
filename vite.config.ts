@@ -74,8 +74,10 @@ function precompressStaticAssets(): Plugin {
           if (!compressible.test(filePath) || /\.(?:br|gz)$/i.test(filePath)) continue
           const content = readFileSync(filePath)
           if (content.byteLength < 1024) continue
+          // Quality 9 keeps the published sidecar close to quality 11 while avoiding
+          // multi-second synchronous compression stalls for every asset on each build.
           writeFileSync(`${filePath}.br`, brotliCompressSync(content, {
-            params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11 },
+            params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9 },
           }))
           writeFileSync(`${filePath}.gz`, gzipSync(content, { level: 9 }))
         }
