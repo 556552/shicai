@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import appSource from './App.tsx?raw'
+import generationControllerSource from './modules/useAppGenerationDomainController.ts?raw'
 import memoryActionsSource from './modules/useMemoryActions.ts?raw'
 
 describe('memory actions contract', () => {
   it('keeps memory review mutations outside the application shell', () => {
-    expect(appSource).toContain('useMemoryActions({')
-    expect(appSource).not.toContain('async function rateMemoryReview')
-    expect(appSource).not.toContain('async function saveMemoryCardSelection')
+    expect(generationControllerSource).toContain('useMemoryActions({')
+    expect(generationControllerSource).not.toContain('async function rateMemoryReview')
+    expect(generationControllerSource).not.toContain('async function saveMemoryCardSelection')
   })
 
   it('keeps retry review state before the ordinary close path', () => {

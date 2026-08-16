@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import appSource from './App.tsx?raw'
+import quoteControllerSource from './modules/useQuoteDomainController.ts?raw'
 import actionsSource from './modules/useQuoteWorkspaceActions.ts?raw'
 
 describe('quote workspace actions contract', () => {
   it('keeps quote mutations outside the application shell', () => {
-    expect(appSource).toContain('useQuoteWorkspaceActions({')
-    expect(appSource).not.toContain('async function recordCurrentQuoteClick')
-    expect(appSource).not.toContain('async function addQuotes')
-    expect(appSource).not.toContain('async function updateQuoteItem')
+    expect(quoteControllerSource).toContain('useQuoteWorkspaceActions({')
+    expect(quoteControllerSource).not.toContain('async function recordCurrentQuoteClick')
+    expect(quoteControllerSource).not.toContain('async function addQuotes')
+    expect(quoteControllerSource).not.toContain('async function updateQuoteItem')
   })
 
   it('preserves optimistic click updates and failure rollback ordering', () => {

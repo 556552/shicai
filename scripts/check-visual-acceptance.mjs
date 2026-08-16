@@ -13,6 +13,18 @@ const optionalFile = (path) => {
 
 const sources = {
   app: file('src/App.tsx'),
+  appWorkspaceView: file('src/modules/AppWorkspaceView.tsx'),
+  appWorkspaceViewPresenter: file('src/modules/appWorkspaceViewPresenter.ts'),
+  appGeneratorRoute: file('src/modules/appGeneratorRoute.tsx'),
+  generatorViewModels: file('src/modules/generatorViewModels.ts'),
+  appMaterialsRoute: file('src/modules/appMaterialsRoute.tsx'),
+  appMaterialsRoutePresenter: file('src/modules/appMaterialsRoutePresenter.tsx'),
+  appLibraryDialogs: file('src/modules/appLibraryDialogs.tsx'),
+  libraryDialogsPresenter: file('src/modules/libraryDialogsPresenter.ts'),
+  appSystemDialogs: file('src/modules/appSystemDialogs.tsx'),
+  systemDialogsPresenter: file('src/modules/systemDialogsPresenter.ts'),
+  appWorkspaceInspector: file('src/modules/appWorkspaceInspector.tsx'),
+  appDialogController: file('src/modules/useAppDialogController.ts'),
   governance: file('docs/apple-native-ui-governance.md'),
   prTemplate: optionalFile('.github/pull_request_template.md'),
   nativeWorkflow: file('.github/workflows/native-ui-governance.yml'),
@@ -133,14 +145,40 @@ function cssRuleOwnerAt(source, index) {
   return ''
 }
 
+// 中文注释：页面激活已分散到入口、route presenter 与纯视图，按真实装配链检查，避免重新把 App 当成唯一 JSX 宿主。
 const workspacePages = [
-  ['generator', 'generator-workspace-page'],
-  ['materials', 'material-library-page'],
-  ['history', 'HistoryPanel'],
-  ['memory', 'memory-page workspace-module-page'],
+  {
+    module: 'generator',
+    pageClass: 'generator-workspace-page',
+    activationSource: [sources.app, sources.generatorViewModels, sources.appGeneratorRoute].join('\n'),
+    activationTokens: ["active: activeWorkspaceModule === 'generator'", 'active: route.active', 'if (!active) return null'],
+  },
+  {
+    module: 'materials',
+    pageClass: 'material-library-page',
+    activationSource: [sources.appMaterialsRoutePresenter, sources.appMaterialsRoute].join('\n'),
+    activationTokens: ["active: runtime.activeWorkspaceModule === 'materials'", 'if (!active) return null'],
+  },
+  {
+    module: 'history',
+    pageClass: 'HistoryPanel',
+    activationSource: sources.appWorkspaceView,
+    activationTokens: ["activeModule === 'history'", '<HistoryPanel'],
+  },
+  {
+    module: 'memory',
+    pageClass: 'memory-page workspace-module-page',
+    activationSource: sources.appWorkspaceView,
+    activationTokens: ["activeModule === 'memory'", '<MemoryWorkspace'],
+  },
 ]
 const workspacePageSources = [
-  sources.app,
+  sources.appWorkspaceView,
+  sources.appWorkspaceViewPresenter,
+  sources.appGeneratorRoute,
+  sources.generatorViewModels,
+  sources.appMaterialsRoute,
+  sources.appMaterialsRoutePresenter,
   sources.generatorInspector,
   sources.historyPanel,
   sources.materialLibraryWorkspace,
@@ -149,8 +187,8 @@ const workspacePageSources = [
   sources.memoryWorkspace,
 ].join('\n')
 
-for (const [module, pageClass] of workspacePages) {
-  check(`页面覆盖 ${module}`, sources.app.includes(`activeWorkspaceModule === '${module}'`), '缺少工作区模块分支')
+for (const { activationSource, activationTokens, module, pageClass } of workspacePages) {
+  check(`页面覆盖 ${module}`, includesAll(activationSource, activationTokens), '缺少工作区模块装配链')
   check(`页面内容 ${module}`, workspacePageSources.includes(pageClass) || workspacePageSources.includes(`<${pageClass}`), `缺少 ${pageClass}`)
 }
 
@@ -162,7 +200,13 @@ check('Inspector 承载诊断指标', includesAll(sources.moduleInspectors, ['mo
 check('个性化页签承载背景库', workspacePageSources.includes('background-workspace-page') && workspacePageSources.includes('背景库摘要'), '缺少背景库个性化面板')
 check('设置对话框个性化分段', (sources.systemSettingsDialog ?? '').includes("value: 'personalization'"), '缺少个性化分段')
 check('素材库工具栏导入任务入口', sources.materialLibraryWorkspace.includes('data-import-tasks-trigger'), '缺少导入任务 pill')
-check('导入任务 Sheet 面板', sources.importTasksSheet.includes('ImportTaskPanel') && sources.app.includes('<ImportTasksSheet'), '缺少导入任务 Sheet')
+check(
+  '导入任务 Sheet 面板',
+  sources.importTasksSheet.includes('ImportTaskPanel')
+    && sources.appLibraryDialogs.includes('<ImportTasksSheet')
+    && sources.libraryDialogsPresenter.includes('importTasks: imports.tasksSheetOpen ?'),
+  '缺少导入任务 Sheet 装配链',
+)
 
 // 中文注释：更深一步 IA——记忆/历法收进「更多」折叠分组：注册表统一归属、桌面侧栏折叠开关、e2e 走展开路径，防回涨。
 check('注册表驱动更多分组', includesAll(sources.workspaceRegistry, ["sidebarPlacement: 'more'", 'workspaceSidebarPlacement']), '缺少更多分组归属')
@@ -171,9 +215,15 @@ check('Playwright 更多分组验收', sources.nativeVisualTest.includes('module
 
 check(
   '系统设置页面覆盖',
-  includesAll(sources.app + sources.systemSettingsDialog, ['system-settings-overlay', 'system-settings-summary', 'OpsGovernancePanel']),
+  includesAll(sources.systemSettingsDialog, ['system-settings-overlay', 'system-settings-summary', 'OpsGovernancePanel'])
+    && sources.appSystemDialogs.includes('<SystemSettingsDialog')
+    && sources.systemDialogsPresenter.includes('systemSettings: systemOverlay.settingsOpen ?'),
 )
-check('Inspector 覆盖所有模块', sources.app.includes('module-inspector-${activeWorkspaceModule}'))
+check(
+  'Inspector 覆盖所有模块',
+  sources.appWorkspaceView.includes('<AppWorkspaceInspector')
+    && sources.appWorkspaceInspector.includes('module-inspector-${activeModule}'),
+)
 check('左侧素材库重复列表清除', !sources.materialPanels.includes('group-list') && !sources.materialPanels.includes('group-create'))
 check('唯一样式入口', !sources.app.includes("import './App.css'") && sources.app.includes("import './styles/apple-system.css'"))
 check(
@@ -236,7 +286,11 @@ for (const sourceName of ['controls', 'primitives', 'dialogs', 'shell', 'effects
   check(`控件尺寸无旧值 ${sourceName}`, !disallowedControlSize.test(source), '发现 30/36/38/50px 控件旧尺寸')
 }
 
-check('旧 panel 精确类已移除', !/(^|[\s,{])\.panel(?:[\s,{:]|$)/m.test(css) && !sources.app.includes('className="panel '))
+check(
+  '旧 panel 精确类已移除',
+  !/(^|[\s,{])\.panel(?:[\s,{:]|$)/m.test(css)
+    && !workspacePageSources.includes('className="panel '),
+)
 
 check('分层圆角 token', includesAll(sources.tokens, ['--apple-radius-control: 8px;', '--apple-radius-panel: 14px;', '--apple-radius-overlay: 18px;']))
 const disallowedRadius = /border-radius:\s*(?:4|6|7|10|12|14|16|18)px\b/g
@@ -409,7 +463,14 @@ for (const sourceName of ['app', 'documentImport', 'nativeDialog', 'nativeSheet'
   })
 }
 
-check('系统设置 Escape 覆盖', includesAll(sources.app, ['mysqlSettingsOpen', "root.classList.contains('system-settings-overlay')"]))
+check(
+  '系统设置 Escape 覆盖',
+  includesAll(sources.appDialogController, [
+    "root.classList.contains('system-settings-overlay')",
+    'closers.settings.close()',
+    'onEscape: closeTopDialog',
+  ]),
+)
 check('busy 弹层不关闭', sources.dialogA11y.includes("root.dataset.dialogBusy === 'true'"))
 check('关闭后焦点恢复', sources.dialogA11y.includes('previousActive.focus'))
 check('背景 inert 隔离', includesAll(sources.dialogA11y, ["setAttribute('inert'", "setAttribute('aria-hidden'"]))

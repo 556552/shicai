@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import dialogSource from './DocumentImportDialog.tsx?raw'
-import appSource from './App.tsx?raw'
+import materialComposerActionsSource from './modules/useMaterialComposerActions.ts?raw'
 import pdfLoaderSource from './pdfDocumentLoader.ts?raw'
 import readerSource from './documentReaders.ts?raw'
 import backendHooksSource from './modules/backendHooks.ts?raw'
@@ -35,7 +35,8 @@ describe('document import dialog contract', () => {
     expect(dialogSource).not.toMatch(/bandRects\.slice\(|rects\.slice\(/)
     expect(dialogSource).toContain('importPolicy.maxPreviewItems && items.length + nextItems.length > importPolicy.maxPreviewItems')
     expect(dialogSource).not.toContain('VITE_DOCUMENT_IMPORT_MAX_ITEMS')
-    expect(appSource).toContain('saveDocumentDraftBatches(drafts, MAX_COMPLEX_MATERIAL_ITEMS')
+    expect(materialComposerActionsSource).toContain('positiveLimit(limits?.maxComplexItems, MAX_COMPLEX_MATERIAL_ITEMS)')
+    expect(materialComposerActionsSource).toContain('saveDocumentDraftBatches(drafts, maxComplexItems')
   })
 
   it('renders the complete requested PDF page range in bounded batches', () => {

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import appSource from './App.tsx?raw'
+import generationControllerSource from './modules/useAppGenerationDomainController.ts?raw'
 import historySource from './modules/useHistoryActions.ts?raw'
 import presetSource from './modules/useGenerationPresetActions.ts?raw'
 
 describe('history and preset actions contract', () => {
   it('keeps history and preset mutations outside the application shell', () => {
-    expect(appSource).toContain('useHistoryActions({')
-    expect(appSource).toContain('useGenerationPresetActions({')
-    expect(appSource).not.toContain('async function toggleHistoryFavorite')
-    expect(appSource).not.toContain('async function savePreset')
+    expect(generationControllerSource).toContain('useHistoryActions({')
+    expect(generationControllerSource).toContain('useGenerationPresetActions({')
+    expect(generationControllerSource).not.toContain('async function toggleHistoryFavorite')
+    expect(generationControllerSource).not.toContain('async function savePreset')
   })
 
   it('keeps online history favorites and offline fallback on the same mutation path', () => {

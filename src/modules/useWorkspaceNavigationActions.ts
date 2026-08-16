@@ -1,0 +1,338 @@
+import type { MouseEvent as ReactMouseEvent } from 'react'
+import type {
+  MaterialGroup,
+  MaterialStatusFilter,
+  MaterialTypeFilter,
+  MaterialWeightFilter,
+  MobileView,
+  QuoteStatusFilter,
+} from './appSupport'
+import type { GlobalSearchResponse, GlobalSearchResult } from './globalSearchTypes'
+import { mobileViewForWorkspace } from './appRuntime'
+import type { QuoteSpotlightPreference } from './quoteSpotlightPreferences'
+import type { SystemSettingsLevel } from './systemSettingsDialog'
+import { workspaceModuleLabel, type RecentOpenEntry } from './userExperience'
+import {
+  preloadWorkspaceModule,
+  workspaceRegistration,
+  type WorkspaceModule,
+} from './workspaceRegistry'
+
+type WorkspaceDependencies = {
+  activeModule: WorkspaceModule
+  mobileView: MobileView
+  rememberRecentOpen: (entry: Omit<RecentOpenEntry, 'openedAt'>) => void
+  setMobileView: (view: MobileView) => void
+  updateActiveModule: (module: WorkspaceModule) => void
+  viewportWidth: number
+}
+
+type OverlayDependencies = {
+  closeBackgroundLibrary: () => void
+  setMaterialLibraryOpen: (open: boolean) => void
+}
+
+type GlobalSearchDependencies = {
+  blurInput: () => void
+  focusInput: (options?: FocusOptions) => void
+  query: string
+  result: GlobalSearchResponse | null
+  setQuery: (query: string) => void
+}
+
+type MaterialNavigationDependencies = {
+  busy: boolean
+  getBulkInputReloadGroup: () => number | null
+  groups: MaterialGroup[]
+  loadResource: (name: 'materials', groupIds: number[]) => Promise<boolean>
+  selectedGroupId: number | null
+  selectGroup: (groupId: number) => Promise<boolean>
+  setBulkInputReloadGroup: (groupId: number | null) => void
+  setLibraryTrigger: (trigger: HTMLElement | null) => void
+  setSearchImmediate: (query: string) => void
+  setSourceFilter: (source: string) => void
+  setStatusFilter: (status: MaterialStatusFilter) => void
+  setTagFilter: (tag: string) => void
+  setTypeFilter: (type: MaterialTypeFilter) => void
+  setWeightFilter: (weight: MaterialWeightFilter) => void
+  statusOk: boolean
+}
+
+type QuoteNavigationDependencies = {
+  selectGroup: (groupId: number | null) => void
+  setCurrentQuoteId: (id: number | null) => void
+  setManagerOpen: (open: boolean) => void
+  setSearchTerm: (query: string) => void
+  setStatusFilter: (status: QuoteStatusFilter) => void
+  setTagFilter: (tag: string) => void
+  updateSpotlightPreference: (
+    partial: Partial<Pick<QuoteSpotlightPreference, 'fixedQuoteId' | 'mode' | 'visibility'>>,
+  ) => void
+}
+
+type HistoryNavigationDependencies = {
+  setDateFilter: (date: string) => void
+  setFavoriteOnly: (favoriteOnly: boolean) => void
+  setGroupFilter: (group: string) => void
+  setSearchImmediate: (query: string) => void
+}
+
+type ImportNavigationDependencies = {
+  openDocumentImport: () => void
+  setTaskSearch: (query: string) => void
+  setTasksSheetOpen: (open: boolean) => void
+}
+
+type SettingsNavigationDependencies = {
+  setInitialLevel: (level: SystemSettingsLevel) => void
+  setOpen: (open: boolean) => void
+  setTagSearchTerm: (query: string) => void
+}
+
+export type WorkspaceNavigationActionDependencies = {
+  globalSearch: GlobalSearchDependencies
+  history: HistoryNavigationDependencies
+  imports: ImportNavigationDependencies
+  materials: MaterialNavigationDependencies
+  overlays: OverlayDependencies
+  quotes: QuoteNavigationDependencies
+  setNotice: (message: string) => void
+  settings: SettingsNavigationDependencies
+  workspace: WorkspaceDependencies
+}
+
+/**
+ * 中文注释：统一编排工作区、搜索结果和弹层跳转；各业务域仅暴露必要的导航接口。
+ * 输入焦点和 reload group 使用读写函数而非泄漏 ref，让 controller 保持可复用。
+ */
+export function useWorkspaceNavigationActions({
+  globalSearch,
+  history,
+  imports,
+  materials,
+  overlays,
+  quotes,
+  setNotice,
+  settings,
+  workspace,
+}: WorkspaceNavigationActionDependencies) {
+  function openWorkspaceModule(module: WorkspaceModule) {
+    void preloadWorkspaceModule(module)
+    workspace.updateActiveModule(module)
+    overlays.setMaterialLibraryOpen(false)
+    overlays.closeBackgroundLibrary()
+    workspace.setMobileView(mobileViewForWorkspace(module))
+    workspace.rememberRecentOpen({
+      id: `module:${module}`,
+      kind: 'module',
+      title: workspaceModuleLabel(module),
+      subtitle: workspaceRegistration(module).section,
+      module,
+    })
+  }
+
+  function openGlobalSearchCommand(query = '') {
+    if (workspace.viewportWidth < 781 && workspace.mobileView === 'groups' && !query.trim()) {
+      globalSearch.blurInput()
+      workspace.setMobileView(mobileViewForWorkspace(workspace.activeModule))
+      return
+    }
+    overlays.setMaterialLibraryOpen(false)
+    overlays.closeBackgroundLibrary()
+    workspace.setMobileView('groups')
+    if (query.trim()) {
+      const normalizedQuery = query.trim()
+      globalSearch.setQuery(normalizedQuery)
+      workspace.rememberRecentOpen({
+        id: `global-search:${normalizedQuery}`,
+        kind: 'global_search',
+        title: normalizedQuery,
+        subtitle: '全局搜索',
+        query: normalizedQuery,
+      })
+    }
+    window.requestAnimationFrame(() => globalSearch.focusInput({ preventScroll: true }))
+  }
+
+  function openSystemSettings(level: SystemSettingsLevel) {
+    settings.setInitialLevel(level)
+    settings.setTagSearchTerm('')
+    settings.setOpen(true)
+  }
+
+  function openSystemSettingsCommand() {
+    openSystemSettings('basic')
+  }
+
+  /** 中文注释：素材库工具栏与命令面板的「背景库」入口直达个性化页签。 */
+  function openSystemSettingsPersonalization() {
+    openSystemSettings('personalization')
+  }
+
+  function openSystemDiagnosticsCommand() {
+    openSystemSettings('advanced')
+  }
+
+  function openDocumentImportCommand() {
+    openWorkspaceModule('materials')
+    imports.openDocumentImport()
+  }
+
+  function globalSearchNavigationQuery(result: GlobalSearchResult) {
+    const syntaxTerms = globalSearch.result?.syntax?.terms ?? []
+    const rawQuery = syntaxTerms.length
+      ? syntaxTerms.join(' ')
+      : (globalSearch.result?.query || globalSearch.query || result.title)
+    const cleaned = rawQuery
+      .replace(/(^|\s)(tag|标签|type|类型|kind|module|模块):("[^"]+"|'[^']+'|\S+)/gi, ' ')
+      .replace(/(^|\s)weight(?:>=|<=|>|<|=)-?\d+(?:\.\d+)?/gi, ' ')
+      .trim()
+      .replace(/^#/, '')
+    return cleaned || result.title.replace(/^#/, '')
+  }
+
+  async function openGlobalSearchResult(result: GlobalSearchResult) {
+    const query = globalSearchNavigationQuery(result)
+    const syntax = globalSearch.result?.syntax
+    overlays.setMaterialLibraryOpen(false)
+    overlays.closeBackgroundLibrary()
+    workspace.rememberRecentOpen({
+      id: `global-search-result:${result.kind}:${result.targetId}:${result.groupId ?? 'none'}`,
+      kind: result.kind === 'material' && result.groupId ? 'material_group' : 'global_search',
+      title: result.title,
+      subtitle: result.sourceLabel || '全局搜索结果',
+      module: result.kind === 'material'
+        ? 'materials'
+        : result.kind === 'history'
+          ? 'history'
+          : undefined,
+      groupId: result.groupId ?? undefined,
+      query,
+    })
+
+    if (result.kind === 'material') {
+      if (result.groupId && result.groupId !== materials.selectedGroupId) {
+        const opened = await materials.selectGroup(result.groupId)
+        if (!opened) return
+      }
+      materials.setSearchImmediate(query)
+      materials.setStatusFilter('all')
+      materials.setTypeFilter(
+        syntax?.typeFilter === 'image' || syntax?.typeFilter === 'gallery' || syntax?.typeFilter === 'text' || syntax?.typeFilter === 'mixed'
+          ? syntax.typeFilter
+          : 'all',
+      )
+      materials.setWeightFilter('all')
+      materials.setTagFilter(syntax?.tags[0] ?? '')
+      materials.setSourceFilter('')
+      workspace.updateActiveModule('materials')
+      workspace.setMobileView('materials')
+      setNotice(`已定位到素材：${result.title}`)
+      return
+    }
+
+    if (result.kind === 'quote') {
+      if (result.groupId) quotes.selectGroup(result.groupId)
+      quotes.updateSpotlightPreference({ mode: 'random' })
+      quotes.setCurrentQuoteId(result.targetId)
+      quotes.setSearchTerm(query)
+      quotes.setStatusFilter('all')
+      quotes.setTagFilter(syntax?.tags[0] ?? '')
+      quotes.setManagerOpen(true)
+      setNotice(`已打开语录：${result.title}`)
+      return
+    }
+
+    if (result.kind === 'history') {
+      history.setSearchImmediate(query)
+      history.setGroupFilter(result.groupId ? `group:${result.groupId}` : 'all')
+      history.setDateFilter('')
+      history.setFavoriteOnly(false)
+      workspace.updateActiveModule('history')
+      workspace.setMobileView('history')
+      setNotice(`已定位到历史：${result.title}`)
+      return
+    }
+
+    if (result.kind === 'import') {
+      imports.setTaskSearch(query || String(result.targetId))
+      openWorkspaceModule('materials')
+      imports.setTasksSheetOpen(true)
+      setNotice(`已定位到导入任务：${result.title}`)
+      return
+    }
+
+    settings.setTagSearchTerm(query)
+    settings.setOpen(true)
+    setNotice(`已打开标签中心：${result.title}`)
+  }
+
+  async function openMaterialLibrary(groupId: number, event?: ReactMouseEvent<HTMLElement>) {
+    if (!materials.statusOk || materials.busy) return false
+    materials.setLibraryTrigger(event?.currentTarget ?? (document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null))
+    workspace.updateActiveModule('materials')
+    workspace.setMobileView('materials')
+    materials.setBulkInputReloadGroup(groupId)
+    const loaded = groupId !== materials.selectedGroupId
+      ? await materials.selectGroup(groupId)
+      : await materials.loadResource('materials', [groupId])
+    if (!loaded) {
+      if (materials.getBulkInputReloadGroup() === groupId) materials.setBulkInputReloadGroup(null)
+      return false
+    }
+    overlays.setMaterialLibraryOpen(true)
+    const group = materials.groups.find((item) => item.id === groupId)
+    workspace.rememberRecentOpen({
+      id: `material-group:${groupId}`,
+      kind: 'material_group',
+      title: group?.name ?? `素材库 ${groupId}`,
+      subtitle: group ? `${group.itemCount} 条素材` : '素材库',
+      module: 'materials',
+      groupId,
+    })
+    return true
+  }
+
+  function openRecentEntry(entry: RecentOpenEntry) {
+    if (entry.kind === 'material_group' && entry.groupId) {
+      void openMaterialLibrary(entry.groupId)
+      return
+    }
+    if (entry.kind === 'global_search') {
+      openGlobalSearchCommand(entry.query || entry.title)
+      return
+    }
+    if (entry.module) openWorkspaceModule(entry.module)
+  }
+
+  function showMobileView(view: MobileView) {
+    if (view === 'mysql') {
+      settings.setTagSearchTerm('')
+      settings.setOpen(true)
+      return
+    }
+    workspace.setMobileView(view)
+    if (view === 'groups' || view === 'materials') {
+      workspace.updateActiveModule('materials')
+    }
+    if (view === 'generator' || view === 'history' || view === 'memory' || view === 'exam' || view === 'knowledge' || view === 'bazi') {
+      workspace.updateActiveModule(view)
+    }
+  }
+
+  return {
+    globalSearchNavigationQuery,
+    openDocumentImportCommand,
+    openGlobalSearchCommand,
+    openGlobalSearchResult,
+    openMaterialLibrary,
+    openRecentEntry,
+    openSystemDiagnosticsCommand,
+    openSystemSettingsCommand,
+    openSystemSettingsPersonalization,
+    openWorkspaceModule,
+    showMobileView,
+  }
+}

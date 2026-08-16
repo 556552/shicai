@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import appSource from './App.tsx?raw'
+import generationControllerSource from './modules/useAppGenerationCoreController.ts?raw'
 import executionSource from './modules/useRandomGenerationExecution.ts?raw'
 
 describe('random generation execution contract', () => {
   it('keeps generation orchestration outside the application shell', () => {
-    expect(appSource).toContain('useRandomGenerationExecution({')
-    expect(appSource).not.toContain('async function drawRandomBatch')
-    expect(appSource).not.toContain('async function drawRandomSelections')
-    expect(appSource).not.toContain('async function generate()')
+    expect(generationControllerSource).toContain('useRandomGenerationExecution({')
+    expect(generationControllerSource).not.toContain('async function drawRandomBatch')
+    expect(generationControllerSource).not.toContain('async function drawRandomSelections')
+    expect(generationControllerSource).not.toContain('async function generate()')
   })
 
   it('keeps server-first fallback and result persistence ordering', () => {

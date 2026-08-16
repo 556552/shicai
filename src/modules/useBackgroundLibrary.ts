@@ -268,6 +268,7 @@ export function useBackgroundLibrary({
       ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     setLibraryOpen(true)
   }, [])
+  const getLibraryTrigger = useCallback(() => libraryTriggerRef.current, [])
 
   const updateQuery = useCallback((patch: Partial<BackgroundQueryPayload>) => {
     setQuery((current) => patchBackgroundQuery(current, patch))
@@ -424,7 +425,6 @@ export function useBackgroundLibrary({
     enabledCount: summary.enabledCount,
     fullscreenBackground,
     libraryOpen,
-    libraryTriggerRef,
     loading,
     motionActive,
     motionEnabled,
@@ -441,6 +441,7 @@ export function useBackgroundLibrary({
     weightTotal: summary.totalWeight,
     loadAssets,
     loadMore,
+    getLibraryTrigger,
     openLibrary,
     pick,
     refreshAfterRestore,

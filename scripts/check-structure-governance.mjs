@@ -83,10 +83,67 @@ const frontendDomainPhysicalBudgets = [
   guidance: '前端领域模块只承接对应流程；超过预算时按状态、动作或展示继续拆分，不得回填 App 壳层。',
 }))
 
+const appCompositionPhysicalBudgets = [
+  'AppWorkspaceView.tsx',
+  'appGeneratorRoute.tsx',
+  'appImportDialogs.tsx',
+  'appLibraryDialogs.tsx',
+  'appMaterialsRoute.tsx',
+  'appMaterialsRoutePresenter.tsx',
+  'appMemoryDialogs.tsx',
+  'appSystemDialogs.tsx',
+  'appWorkspaceInspector.tsx',
+  'appWorkspaceViewPresenter.ts',
+  'automationTaskRunner.ts',
+  'createComplexMaterialEditorActions.ts',
+  'createImportPreviewActions.ts',
+  'generatorViewModels.ts',
+  'importMemoryDialogsPresenter.ts',
+  'libraryDialogsPresenter.ts',
+  'systemDialogsPresenter.ts',
+  'useAppCommandCenter.ts',
+  'useAppDataController.ts',
+  'useAppDialogController.ts',
+  'useAppGenerationCoreController.ts',
+  'useAppGenerationDomainController.ts',
+  'useAppMaterialDomainController.ts',
+  'useAppOverlayState.ts',
+  'useAppShellFoundation.ts',
+  'useAppSystemFacade.ts',
+  'useAppWorkspaceState.ts',
+  'useConfirmDialogKeyboard.ts',
+  'useDisplayFeedbackActions.ts',
+  'useDocumentImportFocus.ts',
+  'useGenerationResultState.ts',
+  'useGenerationSourceActions.ts',
+  'useImportMemoryState.ts',
+  'useLatestHistoryResultSync.ts',
+  'useMaterialComposerActions.ts',
+  'useMaterialDetailActions.ts',
+  'useMemoryLifecycle.ts',
+  'useOpenCapabilityActions.ts',
+  'useOpsSettingsLifecycle.ts',
+  'useQuoteDomainController.ts',
+  'useResultPresentationActions.ts',
+  'useResultWorkflowActions.ts',
+  'useSystemGovernanceActions.ts',
+  'useTagCenterActions.ts',
+  'useWorkspaceDerivedView.ts',
+  'useWorkspaceInspectorController.ts',
+  'useWorkspaceNavigationActions.ts',
+  'useWorkspaceQueries.ts',
+  'useWorkspaceResourceController.ts',
+  'workspaceInspectorPresenter.ts',
+].map((file) => ({
+  file: `src/modules/${file}`,
+  maxLines: 699,
+  guidance: 'App 编排模块应保持单一责任；达到上限前按领域、动作或展示继续拆分。',
+}))
+
 const fileBudgets = [
   {
     file: 'src/App.tsx',
-    maxLines: 6000,
+    maxLines: 999,
     guidance: 'App 只保留跨模块状态与页面编排；新增领域流程、弹层或 Inspector UI 应放到 src/modules 或 src/ui。',
   },
   {
@@ -119,7 +176,7 @@ const fileBudgets = [
 const physicalFileBudgets = [
   {
     file: 'src/App.tsx',
-    maxLines: 6200,
+    maxLines: 999,
     guidance: 'App 只保留跨模块状态与页面编排。棘轮预算：每次抽离后同步下调，不允许回涨。',
   },
   {
@@ -169,6 +226,7 @@ const physicalFileBudgets = [
   },
   ...serverRuntimePhysicalBudgets,
   ...frontendDomainPhysicalBudgets,
+  ...appCompositionPhysicalBudgets,
   ...commandSchemaPhysicalBudgets,
 ]
 
@@ -176,16 +234,16 @@ const callExpressionBudgets = [
   {
     file: 'src/App.tsx',
     label: 'App.tsx useState',
-    max: 120,
+    max: 2,
     callExpression: 'useState',
-    guidance: '新增页面状态应优先进入领域 hook 或独立组件。',
+    guidance: 'App 只保留通知与全局忙碌态；新增页面状态应进入领域 hook 或独立组件。',
   },
   {
     file: 'src/App.tsx',
     label: 'App.tsx useEffect',
-    max: 22,
+    max: 0,
     callExpression: 'useEffect',
-    guidance: '新增副作用应优先进入领域 hook，避免 App 继续承担编排细节。',
+    guidance: 'App 不直接承载副作用；新增副作用应进入对应领域 hook。',
   },
   {
     file: 'src/App.tsx',

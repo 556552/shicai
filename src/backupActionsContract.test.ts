@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import appSource from './App.tsx?raw'
+import systemFacadeSource from './modules/useAppSystemFacade.ts?raw'
 import backupActionsSource from './modules/useBackupActions.ts?raw'
 
 describe('backup actions contract', () => {
   it('keeps backup import and export orchestration outside the application shell', () => {
-    expect(appSource).toContain('useBackupActions({')
-    expect(appSource).not.toContain('async function restoreBackupFromFile')
-    expect(appSource).not.toContain('async function exportBackup')
+    expect(systemFacadeSource).toContain('useBackupActions({')
+    expect(systemFacadeSource).not.toContain('async function restoreBackupFromFile')
+    expect(systemFacadeSource).not.toContain('async function exportBackup')
   })
 
   it('keeps ZIP restore, data refresh, and media refresh in order', () => {

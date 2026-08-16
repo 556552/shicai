@@ -1,0 +1,245 @@
+import { ArrowRight, RefreshCw, X } from 'lucide-react'
+import { Suspense, type ComponentProps, type Ref } from 'react'
+import {
+  AppShell,
+  ContentPane,
+  NativeButton,
+  Workspace,
+} from '../ui/native'
+import { AppGeneratorRoute } from './appGeneratorRoute'
+import { AppImportDialogs } from './appImportDialogs'
+import { AppLibraryDialogs } from './appLibraryDialogs'
+import { AppMaterialsRoute } from './appMaterialsRoute'
+import { AppMemoryDialogs } from './appMemoryDialogs'
+import { AppSystemDialogs } from './appSystemDialogs'
+import { AppWorkspaceInspector } from './appWorkspaceInspector'
+import {
+  ExamWorkspace,
+  HistoryPanel,
+  MemoryWorkspace,
+  MobileWorkspaceNavigation,
+} from './appLazyComponents'
+import { DeferredDialogLoading } from './deferredDialogLoading'
+import { AuxiliaryWorkspaceSurface } from './auxiliaryWorkspaceSurface'
+import { MaterialGroupPanel } from './materialPanels'
+import type { MobileView, UploadProgress } from './appSupport'
+import { WorkspaceTopbar } from './workspaceTopbar'
+import {
+  WorkspaceNavigation,
+  WorkspaceSystemButton,
+} from './workspaceShell'
+import {
+  AppInitialLoading,
+  WorkspaceModuleLoading,
+} from './workspaceIdentity'
+import type { WorkspaceModule } from './workspaceRegistry'
+
+type OfflineEditStats = {
+  conflict: number
+  failed: number
+  history: number
+  material: number
+  pending: number
+  quote: number
+  total: number
+}
+
+type ConnectionView = {
+  browserMode: boolean
+  busy: boolean
+  isOnline: boolean
+  offlineEdits: {
+    paused: boolean
+    syncing: boolean
+    sync: (retryFailed?: boolean) => Promise<unknown>
+  }
+  stats: OfflineEditStats
+  onOpenConflictCenter: () => void
+  onRefresh: () => void | Promise<unknown>
+}
+
+type UploadView = {
+  progress: UploadProgress
+  onCancel: () => void
+}
+
+type WorkspaceRoutes = {
+  activeModule: WorkspaceModule
+  generator: ComponentProps<typeof AppGeneratorRoute>
+  history: ComponentProps<typeof HistoryPanel>
+  materials: ComponentProps<typeof AppMaterialsRoute>
+  memory: ComponentProps<typeof MemoryWorkspace>
+}
+
+type WorkspaceView = {
+  inspector: ComponentProps<typeof AppWorkspaceInspector>
+  inspectorUsesSheet: boolean
+  navigation: ComponentProps<typeof WorkspaceNavigation>
+  routes: WorkspaceRoutes
+  systemButton: ComponentProps<typeof WorkspaceSystemButton>
+}
+
+type AppDialogsView = {
+  import: ComponentProps<typeof AppImportDialogs>
+  library: ComponentProps<typeof AppLibraryDialogs>
+  memory: ComponentProps<typeof AppMemoryDialogs>
+  onDeferredReady: () => void
+  system: ComponentProps<typeof AppSystemDialogs>
+}
+
+export type AppWorkspaceViewProps = {
+  connection: ConnectionView
+  dialogs: AppDialogsView
+  loading: ComponentProps<typeof AppInitialLoading> | null
+  mobileNavigation: ComponentProps<typeof MobileWorkspaceNavigation> | null
+  shell: {
+    activeModule: WorkspaceModule
+    busy: boolean
+    hasData: boolean
+    mobileView: MobileView
+  }
+  topbar: ComponentProps<typeof WorkspaceTopbar>
+  upload: UploadView | null
+  workspace: WorkspaceView
+  workspaceRef: Ref<HTMLElement>
+}
+
+/** Pure application shell: runtime controllers supply stable, domain-sized prop bags. */
+export function AppWorkspaceView({
+  connection,
+  dialogs,
+  loading,
+  mobileNavigation,
+  shell,
+  topbar,
+  upload,
+  workspace,
+  workspaceRef,
+}: AppWorkspaceViewProps) {
+  const { activeModule, busy, hasData, mobileView } = shell
+  const { offlineEdits, stats } = connection
+  const { routes } = workspace
+
+  return (
+    <AppShell
+      className={`ambient-workbench workspace-module-${activeModule} mobile-view-${mobileView} ${hasData ? 'app-ready' : 'app-loading'} ${busy ? 'app-busy' : ''}`}
+      aria-busy={!hasData || busy}
+      data-app-focus-root
+      data-active-workspace={activeModule}
+      tabIndex={-1}
+    >
+      <WorkspaceTopbar {...topbar} />
+
+      {loading ? <AppInitialLoading {...loading} /> : null}
+
+      {!connection.isOnline ? (
+        <div className="connection-banner offline" role="alert" aria-live="polite">
+          <span>
+            网络已断开，当前使用 IndexedDB 快照；素材、语录、标签、收藏和权重修改会先暂存到本机。
+            {stats.total ? ` 待同步 ${stats.total} 项。` : ''}
+          </span>
+          <NativeButton className="native-action-button" onClick={connection.onRefresh} disabled={connection.busy}>
+            <RefreshCw size={17} />
+            <span>重试</span>
+          </NativeButton>
+        </div>
+      ) : null}
+
+      {connection.browserMode && stats.total ? (
+        <div className="connection-banner" role="status" aria-live="polite">
+          <span>
+            {offlineEdits.syncing
+              ? `正在同步离线队列：待处理 ${stats.pending} 项`
+              : `${offlineEdits.paused ? '离线队列已暂停' : '离线队列'}：待同步 ${stats.pending} 项，冲突 ${stats.conflict} 项，失败 ${stats.failed} 项（素材 ${stats.material}，语录 ${stats.quote}，历史 ${stats.history}）`}
+          </span>
+          {stats.pending ? (
+            <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync()} disabled={connection.busy || !connection.isOnline || offlineEdits.syncing}>
+              <RefreshCw size={17} />
+              <span>{offlineEdits.syncing ? '同步中' : '同步'}</span>
+            </NativeButton>
+          ) : null}
+          {stats.failed ? (
+            <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync(true)} disabled={connection.busy || !connection.isOnline || offlineEdits.syncing}>
+              <RefreshCw size={17} />
+              <span>重试失败</span>
+            </NativeButton>
+          ) : null}
+          {stats.conflict ? (
+            <NativeButton className="native-action-button" onClick={connection.onOpenConflictCenter} disabled={connection.busy || offlineEdits.syncing}>
+              <ArrowRight size={17} />
+              <span>处理冲突</span>
+            </NativeButton>
+          ) : null}
+          {!stats.conflict ? (
+            <NativeButton className="native-action-button" onClick={connection.onOpenConflictCenter} disabled={connection.busy || offlineEdits.syncing}>
+              <ArrowRight size={17} />
+              <span>队列管理</span>
+            </NativeButton>
+          ) : null}
+        </div>
+      ) : null}
+
+      {upload ? (
+        <div className="upload-progress" role="status" aria-live="polite">
+          <span>
+            {upload.progress.phase ?? '正在处理图片'} {upload.progress.done} / {upload.progress.total}
+            {upload.progress.label ? `：${upload.progress.label}` : ''}
+          </span>
+          <progress value={upload.progress.done} max={Math.max(1, upload.progress.total)} />
+          {upload.progress.cancelable ? (
+            <NativeButton className="native-action-button quiet" onClick={upload.onCancel}>
+              <X size={15} />
+              <span>取消</span>
+            </NativeButton>
+          ) : null}
+        </div>
+      ) : null}
+
+      {mobileNavigation ? (
+        <Suspense fallback={null}>
+          <MobileWorkspaceNavigation {...mobileNavigation} />
+        </Suspense>
+      ) : null}
+
+      <Workspace
+        ref={workspaceRef}
+        className={`${workspace.inspector.visible ? 'inspector-visible' : 'inspector-hidden'} ${workspace.inspectorUsesSheet ? 'inspector-sheet' : ''}`}
+      >
+        <MaterialGroupPanel
+          navigation={<WorkspaceNavigation {...workspace.navigation} />}
+          footer={<WorkspaceSystemButton {...workspace.systemButton} />}
+        />
+        <ContentPane>
+          <AppMaterialsRoute {...routes.materials} />
+
+          {activeModule === 'bazi' ? <AuxiliaryWorkspaceSurface surface="bazi" /> : null}
+
+          <AppGeneratorRoute {...routes.generator} />
+
+          {activeModule === 'history' ? (
+            <Suspense fallback={<WorkspaceModuleLoading module="history" />}>
+              <HistoryPanel {...routes.history} />
+            </Suspense>
+          ) : null}
+
+          {activeModule === 'memory' ? (
+            <Suspense fallback={<WorkspaceModuleLoading module="memory" />}>
+              <MemoryWorkspace {...routes.memory} />
+            </Suspense>
+          ) : null}
+          {activeModule === 'exam' ? <Suspense fallback={<WorkspaceModuleLoading module="exam" />}><ExamWorkspace /></Suspense> : null}
+          {activeModule === 'knowledge' ? <AuxiliaryWorkspaceSurface surface="knowledge" /> : null}
+        </ContentPane>
+
+        <AppWorkspaceInspector {...workspace.inspector} />
+      </Workspace>
+
+      <Suspense fallback={<DeferredDialogLoading label="工具" onReady={dialogs.onDeferredReady} />}>
+        <AppSystemDialogs {...dialogs.system} />
+        <AppLibraryDialogs {...dialogs.library} />
+        <AppImportDialogs {...dialogs.import} />
+        <AppMemoryDialogs {...dialogs.memory} />
+      </Suspense>
+    </AppShell>
+  )
+}

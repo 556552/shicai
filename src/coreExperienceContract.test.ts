@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import appSource from './App.tsx?raw'
+import appGeneratorRouteSource from './modules/appGeneratorRoute.tsx?raw'
+import appLibraryDialogsSource from './modules/appLibraryDialogs.tsx?raw'
 import appLazyComponentsSource from './modules/appLazyComponents.tsx?raw'
+import appMaterialsRouteSource from './modules/appMaterialsRoute.tsx?raw'
+import appMaterialsRoutePresenterSource from './modules/appMaterialsRoutePresenter.tsx?raw'
+import appWorkspaceInspectorSource from './modules/appWorkspaceInspector.tsx?raw'
+import appWorkspaceViewSource from './modules/AppWorkspaceView.tsx?raw'
 import commandPaletteDialogSource from './modules/commandPaletteDialog.tsx?raw'
 import generatorEmptyGuideSource from './modules/generatorEmptyGuide.tsx?raw'
 import generatorInspectorSource from './modules/generatorInspector.tsx?raw'
@@ -16,6 +21,7 @@ import quoteManagerDialogSource from './modules/quoteManagerDialog.tsx?raw'
 import quoteSpotlightSource from './modules/QuoteSpotlight.tsx?raw'
 import systemSettingsSource from './modules/systemSettingsDialog.tsx?raw'
 import workspaceShellSource from './modules/workspaceShell.tsx?raw'
+import workspaceNavigationActionsSource from './modules/useWorkspaceNavigationActions.ts?raw'
 import workspaceTopbarSource from './modules/workspaceTopbar.tsx?raw'
 import bufferedSearchSource from './ui/BufferedSearchField.tsx?raw'
 import bufferedInputSource from './ui/useBufferedInputValue.ts?raw'
@@ -50,8 +56,9 @@ describe('core experience contract', () => {
     // 中文注释：背景库入口留在素材库工具栏，但目的地改为设置「个性化」页签；导入任务降级为工具栏动词。
     expect(materialWorkspaceSource).toContain("<span>背景库 · {backgroundAssetTotalCount}</span>")
     expect(materialWorkspaceSource).toContain('data-import-tasks-trigger')
-    expect(appSource).toContain('openSystemSettingsPersonalization')
-    expect(appSource).toContain('<ImportTasksSheet')
+    expect(workspaceNavigationActionsSource).toContain('function openSystemSettingsPersonalization()')
+    expect(workspaceNavigationActionsSource).toContain("openSystemSettings('personalization')")
+    expect(appLibraryDialogsSource).toContain('<ImportTasksSheet')
   })
 
   it('connects global search, saved searches, and recent opens in the workspace navigation', () => {
@@ -77,7 +84,7 @@ describe('core experience contract', () => {
     expect(randomPanelsSource).toContain('data-settings-level={level}')
     expect(randomPanelsSource).toContain("{ value: 'basic', label: '基础' }")
     expect(randomPanelsSource).toContain("{ value: 'advanced', label: '高级', testId: 'generation-advanced-toggle' }")
-    expect(appSource).toContain('<GeneratorInspector')
+    expect(appWorkspaceInspectorSource).toContain('<GeneratorInspector')
     expect(generatorInspectorSource).toContain('<GenerationSettingsLayers')
     expect(systemSettingsSource).toContain('data-settings-level={settingsLevel}')
     expect(systemSettingsSource).toContain("settingsLevel === 'basic'")
@@ -87,13 +94,13 @@ describe('core experience contract', () => {
   })
 
   it('keeps low-frequency management views outside the startup component', () => {
-    expect(appSource).toContain("from './modules/appLazyComponents'")
+    expect(appWorkspaceViewSource).toContain("from './appLazyComponents'")
     expect(appLazyComponentsSource).toContain("import('./commandPaletteDialog')")
     expect(appLazyComponentsSource).toContain("import('./quoteManagerDialog')")
-    // 中文注释：语录聚光灯随顶栏抽离到 workspaceTopbar——App 渲染顶栏、顶栏承载聚光灯，管理弹层保持懒加载。
-    expect(appSource).toContain('<WorkspaceTopbar')
+    // 中文注释：语录聚光灯随顶栏抽离到 workspaceTopbar——工作区视图渲染顶栏、顶栏承载聚光灯，管理弹层保持懒加载。
+    expect(appWorkspaceViewSource).toContain('<WorkspaceTopbar')
     expect(workspaceTopbarSource).toContain('<QuoteSpotlight')
-    expect(appSource).not.toContain('className="quote-manager-overlay"')
+    expect(appWorkspaceViewSource).not.toContain('className="quote-manager-overlay"')
     expect(commandPaletteDialogSource).toContain('export function CommandPaletteDialog')
     expect(quoteManagerDialogSource).toContain('export function QuoteManagerDialog')
     expect(quoteSpotlightSource).toContain('data-quote-action="detail"')
@@ -102,22 +109,22 @@ describe('core experience contract', () => {
   })
 
   it('keeps material governance and result actions progressively disclosed', () => {
-    expect(appSource).toContain('<MaterialComposerPanel')
+    expect(appMaterialsRouteSource).toContain('<MaterialComposerPanel')
     expect(materialComposerSource).toContain('className="material-add-disclosure"')
     expect(materialPanelsSource).toContain('筛选与库操作')
     expect(materialPanelsSource).toContain('export function MaterialRowActions')
-    expect(appSource).toContain('<MaterialListRow')
+    expect(appMaterialsRoutePresenterSource).toContain('<MaterialListRow')
     expect(materialListRowSource).toContain('<MaterialRowActions')
     expect(materialListRowSource).toContain('useState(item.value)')
-    expect(appSource).not.toContain('setEditingValue')
+    expect(appMaterialsRoutePresenterSource).not.toContain('setEditingValue')
     expect(resultViewSource).toContain("compactContent ? 'compact-content' : ''")
     expect(resultViewSource).toContain('!rawTextAlreadyVisible')
   })
 
   it('keeps first-run actions singular, actionable, and truthful', () => {
     // 中文注释：首启空态已抽离到 generatorEmptyGuide——素材库整体为空时只保留「载入示例素材」一个主操作，
-    // 文案如实描述两条路径（示例试用 / 自己添加），App 负责渲染该引导组件。
-    expect(appSource).toContain('<GeneratorEmptyGuide')
+    // 文案如实描述两条路径（示例试用 / 自己添加），生成器路由负责渲染该引导组件。
+    expect(appGeneratorRouteSource).toContain('<GeneratorEmptyGuide')
     expect(generatorEmptyGuideSource).toContain('还没有素材。可以先载入一组示例素材立即试用，或自己添加内容。')
     expect(generatorEmptyGuideSource).toContain('<span>载入示例素材</span>')
     expect(generatorEmptyGuideSource).toContain('添加第一批素材')

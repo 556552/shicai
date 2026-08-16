@@ -1,0 +1,221 @@
+import type {
+  ClipboardEvent,
+  Dispatch,
+  RefObject,
+  SetStateAction,
+} from 'react'
+import type { CustomFieldValue } from '../customFields'
+import { clipboardImageFiles, pasteRichTextAtSelection } from './materialRichPaste'
+import {
+  errorMessage,
+  materialImagePayloads,
+  MAX_IMAGES_PER_MATERIAL,
+  moveArrayItem,
+  normalizedWeight,
+  randomId,
+  validateMaterialImages,
+  type AppData,
+  type MaterialItem,
+  type UploadProgress,
+} from './appSupport'
+import type { ComplexEditorState } from './appStateHelpers'
+import type { useMaterialBackend } from './backendHooks'
+
+type ComplexMaterialEditorBackend = Pick<ReturnType<typeof useMaterialBackend>,
+  'getMaterialDetail' | 'updateComplexItem'
+>
+
+type ComplexEditorSetters = {
+  setComplexEditorAssets: Dispatch<SetStateAction<ComplexEditorState['complexEditorAssets']>>
+  setComplexEditorEnabled: Dispatch<SetStateAction<ComplexEditorState['complexEditorEnabled']>>
+  setComplexEditorItem: Dispatch<SetStateAction<ComplexEditorState['complexEditorItem']>>
+  setComplexEditorLoading: Dispatch<SetStateAction<ComplexEditorState['complexEditorLoading']>>
+  setComplexEditorNewImages: Dispatch<SetStateAction<ComplexEditorState['complexEditorNewImages']>>
+  setComplexEditorText: Dispatch<SetStateAction<ComplexEditorState['complexEditorText']>>
+  setComplexEditorTitle: Dispatch<SetStateAction<ComplexEditorState['complexEditorTitle']>>
+  setComplexEditorWeight: Dispatch<SetStateAction<ComplexEditorState['complexEditorWeight']>>
+  setIsDraggingEditorImages: Dispatch<SetStateAction<ComplexEditorState['isDraggingEditorImages']>>
+}
+
+type CreateComplexMaterialEditorActionsOptions = {
+  backend: ComplexMaterialEditorBackend
+  config: {
+    autoDeduplicate: boolean
+    maxImagesPerMaterial?: number
+  }
+  persistence: {
+    applyData: (data: AppData | null | undefined) => unknown
+    runAction: (action: () => Promise<void>) => Promise<boolean>
+  }
+  refs: {
+    imageInput: RefObject<HTMLInputElement | null>
+    textarea: RefObject<HTMLTextAreaElement | null>
+  }
+  setters: ComplexEditorSetters & {
+    setCustomFields: Dispatch<SetStateAction<Record<string, CustomFieldValue>>>
+    setNotice: (message: string) => void
+    setUploadProgress: Dispatch<SetStateAction<UploadProgress | null>>
+  }
+  state: ComplexEditorState & {
+    customFields: Record<string, CustomFieldValue>
+  }
+}
+
+function positiveLimit(value: number | undefined, fallback: number) {
+  return Number.isFinite(value) && Number(value) > 0 ? Math.floor(Number(value)) : fallback
+}
+
+/** 封装复杂素材详情的加载、图片编排与保存。 */
+export function createComplexMaterialEditorActions({
+  backend,
+  config,
+  persistence,
+  refs,
+  setters,
+  state,
+}: CreateComplexMaterialEditorActionsOptions) {
+  const maxImagesPerMaterial = positiveLimit(config.maxImagesPerMaterial, MAX_IMAGES_PER_MATERIAL)
+
+  function closeComplexMaterialEditor() {
+    setters.setComplexEditorItem(null)
+    setters.setComplexEditorAssets([])
+    setters.setComplexEditorNewImages([])
+    setters.setComplexEditorTitle('')
+    setters.setComplexEditorText('')
+    setters.setComplexEditorEnabled(true)
+    setters.setComplexEditorWeight(1)
+    setters.setCustomFields({})
+    setters.setComplexEditorLoading(false)
+    setters.setIsDraggingEditorImages(false)
+  }
+
+  async function openComplexMaterialEditor(item: MaterialItem) {
+    setters.setComplexEditorItem(item)
+    setters.setComplexEditorAssets([])
+    setters.setComplexEditorNewImages([])
+    setters.setComplexEditorTitle(item.title ?? '')
+    setters.setComplexEditorText(item.itemType === 'text' ? item.value : '')
+    setters.setComplexEditorEnabled(item.enabled)
+    setters.setComplexEditorWeight(normalizedWeight(item.weight))
+    setters.setCustomFields(item.customFields ?? {})
+    setters.setComplexEditorLoading(true)
+    try {
+      const detail = await backend.getMaterialDetail(item.id)
+      setters.setComplexEditorItem(detail.item)
+      setters.setComplexEditorAssets(detail.assets)
+      setters.setComplexEditorTitle(detail.item.title ?? '')
+      setters.setComplexEditorText(
+        detail.item.itemType === 'image' || detail.item.itemType === 'gallery' ? '' : detail.item.value,
+      )
+      setters.setComplexEditorEnabled(detail.item.enabled)
+      setters.setComplexEditorWeight(normalizedWeight(detail.item.weight))
+      setters.setCustomFields(detail.item.customFields ?? {})
+    } catch (error) {
+      closeComplexMaterialEditor()
+      setters.setNotice(errorMessage(error))
+    } finally {
+      setters.setComplexEditorLoading(false)
+    }
+  }
+
+  function addComplexEditorImages(files: File[]) {
+    const { accepted, warning } = validateMaterialImages(files)
+    if (warning) setters.setNotice(warning)
+    setters.setComplexEditorNewImages((current) => {
+      const available = Math.max(0, maxImagesPerMaterial - state.complexEditorAssets.length)
+      const next = [...current]
+      const existing = new Set(current.map((file) => `${file.name}:${file.size}:${file.lastModified}`))
+      for (const file of accepted) {
+        const key = `${file.name}:${file.size}:${file.lastModified}`
+        if (!existing.has(key) && next.length < available) {
+          existing.add(key)
+          next.push(file)
+        }
+      }
+      if (accepted.length && next.length >= available) {
+        setters.setNotice(`单条素材最多保留 ${maxImagesPerMaterial} 张图片`)
+      }
+      return next
+    })
+  }
+
+  function moveComplexEditorAsset(index: number, direction: -1 | 1) {
+    setters.setComplexEditorAssets((current) => moveArrayItem(current, index, index + direction))
+  }
+
+  function moveComplexEditorNewImage(index: number, direction: -1 | 1) {
+    setters.setComplexEditorNewImages((current) => moveArrayItem(current, index, index + direction))
+  }
+
+  function handleComplexEditorPaste(event: ClipboardEvent) {
+    const files = clipboardImageFiles(event, 'pasted-edit-image')
+    if (!files.length) return
+    event.preventDefault()
+    addComplexEditorImages(files)
+    setters.setNotice(`已粘贴 ${files.length} 张图片`)
+  }
+
+  function handleComplexEditorTextPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    void pasteRichTextAtSelection(event, {
+      currentValue: state.complexEditorText,
+      imagePrefix: 'pasted-edit-image',
+      targetRef: refs.textarea,
+      update: setters.setComplexEditorText,
+      onImages: addComplexEditorImages,
+      onNotice: setters.setNotice,
+    })
+  }
+
+  async function saveComplexMaterialEditor() {
+    if (!state.complexEditorItem) return
+    if (
+      !state.complexEditorText.trim()
+      && !state.complexEditorAssets.length
+      && !state.complexEditorNewImages.length
+    ) {
+      setters.setNotice('素材必须包含文本或图片')
+      return
+    }
+
+    const item = state.complexEditorItem
+    await persistence.runAction(async () => {
+      const newImages = await materialImagePayloads(state.complexEditorNewImages, (done, total, label) =>
+        setters.setUploadProgress({ done, total, label }),
+      )
+      const result = await backend.updateComplexItem({
+        id: item.id,
+        title: state.complexEditorTitle,
+        text: state.complexEditorText,
+        enabled: state.complexEditorEnabled,
+        weight: normalizedWeight(state.complexEditorWeight),
+        keepAssetIds: state.complexEditorAssets.map((asset) => asset.id),
+        newImages,
+        customFields: state.customFields,
+        autoDeduplicate: config.autoDeduplicate,
+        expectedRevision: item.revision,
+        requestId: randomId(),
+      })
+      closeComplexMaterialEditor()
+      persistence.applyData(result.data)
+      setters.setNotice(result.message)
+      setters.setUploadProgress(null)
+    })
+  }
+
+  return {
+    actions: {
+      addComplexEditorImages,
+      closeComplexMaterialEditor,
+      handleComplexEditorPaste,
+      handleComplexEditorTextPaste,
+      moveComplexEditorAsset,
+      moveComplexEditorNewImage,
+      openComplexMaterialEditor,
+      saveComplexMaterialEditor,
+    },
+    refs: {
+      imageInput: refs.imageInput,
+      textarea: refs.textarea,
+    },
+  }
+}

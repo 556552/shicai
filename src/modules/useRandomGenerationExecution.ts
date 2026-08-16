@@ -49,6 +49,7 @@ import type { useFeedbackSystem } from './useFeedbackSystem'
 
 type MutableValue<T> = { current: T }
 type GenerationProgress = {
+  cancelRequested?: boolean
   current: number
   detail: string
   label: string
@@ -607,7 +608,12 @@ export function useRandomGenerationExecution({
   function cancelGeneration() {
     refs.cancelRequested.current = true
     refs.abortController.current?.abort()
-    setGenerationProgress((current) => current ? { ...current, detail: '正在停止当前请求', label: '正在取消' } : null)
+    setGenerationProgress((current) => current ? {
+      ...current,
+      cancelRequested: true,
+      detail: '正在停止当前请求',
+      label: '正在取消',
+    } : null)
   }
 
   return {

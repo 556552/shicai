@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import appSource from './App.tsx?raw'
+import generationControllerSource from './modules/useAppGenerationDomainController.ts?raw'
 import simulationSource from './modules/useRandomSimulation.ts?raw'
 
 describe('random simulation actions contract', () => {
   it('keeps simulation and statistics actions outside the application shell', () => {
-    expect(appSource).toContain('useRandomSimulation({')
-    expect(appSource).not.toContain('async function runRandomSimulation')
-    expect(appSource).not.toContain('function requestClearRandomStats')
+    expect(generationControllerSource).toContain('useRandomSimulation({')
+    expect(generationControllerSource).not.toContain('async function runRandomSimulation')
+    expect(generationControllerSource).not.toContain('function requestClearRandomStats')
   })
 
   it('keeps simulations bounded and yields between batches', () => {

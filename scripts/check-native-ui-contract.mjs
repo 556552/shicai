@@ -327,7 +327,7 @@ function readRegisteredDialogSelectors() {
 // Modals whose root class is supplied by the caller (not a literal in the modal's own file).
 // The mapped class must itself be registered; verified at the call site before adding an entry.
 const EXTERNALIZED_DIALOG_ROOTS = new Map([
-  // ResultFullscreenDialog gets backgroundClassName="result-fullscreen ..." from src/App.tsx:2349 -> :7706.
+  // ResultFullscreenDialog receives the result-fullscreen class from useBackgroundLibrary via systemDialogsPresenter.
   ['src/modules/resultFullscreenDialog.tsx', 'result-fullscreen'],
 ])
 

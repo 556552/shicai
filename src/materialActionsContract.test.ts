@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import appSource from './App.tsx?raw'
+import materialControllerSource from './modules/useAppMaterialDomainController.ts?raw'
 import itemActionsSource from './modules/useMaterialItemActions.ts?raw'
 import libraryActionsSource from './modules/useMaterialLibraryActions.ts?raw'
 
 describe('material actions contract', () => {
   it('keeps item and library mutations outside the application shell', () => {
-    expect(appSource).toContain('useMaterialItemActions({')
-    expect(appSource).toContain('useMaterialLibraryActions({')
-    expect(appSource).not.toContain('async function saveItem(')
-    expect(appSource).not.toContain('async function createMaterialCategory(')
+    expect(materialControllerSource).toContain('useMaterialItemActions({')
+    expect(materialControllerSource).toContain('useMaterialLibraryActions({')
+    expect(materialControllerSource).not.toContain('async function saveItem(')
+    expect(materialControllerSource).not.toContain('async function createMaterialCategory(')
   })
 
   it('keeps material edits on one online and offline mutation path', () => {
