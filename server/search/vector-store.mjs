@@ -3,6 +3,18 @@ import { endianness } from 'node:os'
 
 let vectorSnapshot = null
 
+// 当前生产 MySQL 的原生预处理不接受 LIMIT 参数；只允许边界归一后的整数字面量进入 SQL。
+export function boundedSearchSqlLimit(value, maximum, label = '搜索查询条数') {
+  const numeric = Number(value)
+  const upperBound = Math.trunc(Number(maximum))
+  if (!Number.isFinite(numeric) || !Number.isSafeInteger(upperBound) || upperBound < 1) {
+    throw new TypeError(`${label}必须是有界数值`)
+  }
+  const normalized = Math.trunc(numeric)
+  if (!Number.isSafeInteger(normalized)) throw new TypeError(`${label}必须是安全整数`)
+  return Math.min(upperBound, Math.max(1, normalized))
+}
+
 export function encodeSearchVector(vector) {
   const buffer = Buffer.allocUnsafe(vector.length * 4)
   for (let index = 0; index < vector.length; index += 1) buffer.writeFloatLE(Number(vector[index]) || 0, index * 4)
@@ -70,7 +82,8 @@ function documentAllowed(row, parsed) {
 
 async function loadVectorSnapshot(conn, config) {
   const modelKey = searchModelKey(config)
-  const vectorLimit = effectiveExactVectorLimit(config)
+  const vectorLimit = boundedSearchSqlLimit(effectiveExactVectorLimit(config), 2_000_000, '精确向量数量')
+  const snapshotLimit = boundedSearchSqlLimit(vectorLimit + 1, 2_000_001, '向量快照条数')
   const [[status]] = await conn.query(
     'SELECT index_uid, generation FROM search_index_status WHERE id = 1 LIMIT 1',
   )
@@ -85,8 +98,8 @@ async function loadVectorSnapshot(conn, config) {
      INNER JOIN search_documents d ON d.id = c.document_id
      WHERE e.model_key = ?
      ORDER BY d.id ASC, c.ordinal ASC
-     LIMIT ?`,
-    [modelKey, vectorLimit + 1],
+     LIMIT ${snapshotLimit}`,
+    [modelKey],
   )
   vectorSnapshot = {
     key: snapshotKey,

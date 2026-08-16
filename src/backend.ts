@@ -25,7 +25,9 @@ function serviceWorkerOwnsOfflineSnapshots() {
 
 export type BackendRequestOptions = {
   keepalive?: boolean
+  maxAttempts?: number
   signal?: AbortSignal
+  timeoutMs?: number
 }
 
 export function isBackendAbortError(error: unknown) {
@@ -119,6 +121,7 @@ const NATIVE_TAURI_COMMANDS = new Set<BackendCommandName>(['export_text_file', '
 let accessToken = ''
 let desktopApiBase = ''
 let desktopApiBasePromise: Promise<string> | null = null
+let desktopConnectionEpoch = 0
 let desktopServiceGeneration = 0
 let desktopServiceListenerPromise: Promise<void> | null = null
 let analyticsId = ''
@@ -218,6 +221,35 @@ function requestTimeoutSignal(ms: number, externalSignal?: AbortSignal) {
       externalSignal?.removeEventListener('abort', abortFromExternal)
     },
   }
+}
+
+function awaitWithRequestSignal<T>(promise: Promise<T>, signal: AbortSignal) {
+  const requestError = (reason: unknown, fallback: string) => reason instanceof Error
+    ? reason
+    : new Error(typeof reason === 'string' && reason ? reason : fallback)
+  if (signal.aborted) return Promise.reject(requestError(signal.reason, '请求已取消'))
+  return new Promise<T>((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener('abort', handleAbort)
+    const handleAbort = () => {
+      cleanup()
+      reject(requestError(signal.reason, '请求已取消'))
+    }
+    signal.addEventListener('abort', handleAbort, { once: true })
+    void promise.then(
+      (value) => { cleanup(); resolve(value) },
+      (error: unknown) => { cleanup(); reject(requestError(error, '桌面服务连接失败')) },
+    )
+  })
+}
+
+function boundedRequestTimeoutMs(value: number | undefined, fallback: number) {
+  if (!Number.isFinite(value)) return fallback
+  return Math.max(500, Math.min(LARGE_TRANSFER_TIMEOUT_MS, Math.trunc(value as number)))
+}
+
+function boundedRequestAttempts(value: number | undefined, fallback: number) {
+  if (!Number.isFinite(value)) return fallback
+  return Math.max(1, Math.min(3, Math.trunc(value as number)))
 }
 
 function friendlyErrorMessage(message: string, status?: number, id?: string) {
@@ -364,6 +396,7 @@ function rejectCurrentAccess() {
 }
 
 function invalidateDesktopServiceConnection(generation = 0) {
+  desktopConnectionEpoch += 1
   accessToken = ''
   desktopApiBase = ''
   desktopApiBasePromise = null
@@ -390,17 +423,21 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
   const id = requestId()
   const retryable = RETRYABLE_COMMANDS.has(command)
   const invalidationResponse = INVALIDATION_RESPONSE_COMMANDS.has(command)
-  const maxAttempts = retryable ? 3 : 1
+  const maxAttempts = retryable ? boundedRequestAttempts(options.maxAttempts, 3) : 1
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     let response: Response
     let body: unknown
     const timeout = requestTimeoutSignal(
-      retryable ? RETRYABLE_REQUEST_TIMEOUT_MS : MUTATION_REQUEST_TIMEOUT_MS,
+      boundedRequestTimeoutMs(
+        options.timeoutMs,
+        retryable ? RETRYABLE_REQUEST_TIMEOUT_MS : MUTATION_REQUEST_TIMEOUT_MS,
+      ),
       options.signal,
     )
     try {
-      const apiBase = await resolveApiBase()
+      // 中文注释：截止时间覆盖桌面 sidecar 握手，避免服务恢复流程卡住时请求永久停在 fetch 之前。
+      const apiBase = await awaitWithRequestSignal(resolveApiBase(), timeout.signal)
       assertBackendRequestActive(options.signal)
       response = await fetch(`${apiBase}/api/${command}`, {
         method: 'POST',
@@ -419,13 +456,13 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
       body = await readJsonBody(response)
     } catch (error) {
       assertBackendRequestActive(options.signal)
+      if (isTauriRuntime()) invalidateDesktopServiceConnection()
       if (!retryable && timeout.timedOut()) {
         throw new Error(`等待服务器确认操作结果超时；操作可能已经完成，请先刷新数据后再决定是否重试（请求 ID：${id}）`, {
           cause: error,
         })
       }
       if (attempt < maxAttempts) {
-        if (isTauriRuntime()) invalidateDesktopServiceConnection()
         await sleep(350 * attempt)
         continue
       }
@@ -445,10 +482,12 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
       const fields = errorResponseFields(body)
       if (response.status === 401) {
         rejectCurrentAccess()
-        if (isTauriRuntime() && attempt < maxAttempts) {
+        if (isTauriRuntime()) {
           invalidateDesktopServiceConnection()
-          await sleep(350 * attempt)
-          continue
+          if (attempt < maxAttempts) {
+            await sleep(350 * attempt)
+            continue
+          }
         }
       }
       if (response.status >= 500 && attempt < maxAttempts) {
@@ -653,20 +692,23 @@ async function resolveApiBase() {
       desktopServiceListenerPromise = null
     })
   }
-  if (!desktopApiBasePromise) desktopApiBasePromise = loadDesktopService()
+  if (!desktopApiBasePromise) desktopApiBasePromise = loadDesktopService(desktopConnectionEpoch)
   return desktopApiBasePromise
 }
 
-async function loadDesktopService() {
+async function loadDesktopService(connectionEpoch: number) {
   try {
     const { resolveDesktopService } = await import('./desktopService')
     const service = await resolveDesktopService()
+    if (connectionEpoch !== desktopConnectionEpoch) {
+      throw new DOMException('桌面服务连接已更新', 'AbortError')
+    }
     accessToken = service.accessToken
     desktopApiBase = service.baseUrl
     desktopServiceGeneration = service.generation
     return service.baseUrl
   } catch (error) {
-    desktopApiBasePromise = null
+    if (connectionEpoch === desktopConnectionEpoch) desktopApiBasePromise = null
     throw error
   }
 }

@@ -994,11 +994,43 @@ export function dispatchOfflineMutationCommandBackend(
   return invoker(command, payload, options)
 }
 
+const timerRuntimeEnvironment = import.meta.env as unknown as Record<string, unknown>
+
+function boundedTimerTimeout(value: unknown, fallback: number, min: number, max: number) {
+  if (typeof value !== 'number' && typeof value !== 'string') return fallback
+  const source = typeof value === 'string' ? value.trim() : value
+  if (source === '') return fallback
+  const timeout = Math.trunc(Number(source))
+  return Number.isFinite(timeout) ? Math.max(min, Math.min(max, timeout)) : fallback
+}
+
+// 中文注释：计时器请求单独使用短截止时间，避免服务重启时长时间占用浏览器和连接池。
+const TIMER_READ_TIMEOUT_MS = boundedTimerTimeout(
+  timerRuntimeEnvironment.VITE_TIMER_READ_TIMEOUT_MS,
+  6_000,
+  2_000,
+  15_000,
+)
+const TIMER_ACTION_TIMEOUT_MS = boundedTimerTimeout(
+  timerRuntimeEnvironment.VITE_TIMER_ACTION_TIMEOUT_MS,
+  15_000,
+  5_000,
+  60_000,
+)
+
+function timerReadOptions(options?: BackendRequestOptions): BackendRequestOptions {
+  return {
+    ...options,
+    maxAttempts: 1,
+    timeoutMs: boundedTimerTimeout(options?.timeoutMs, TIMER_READ_TIMEOUT_MS, 2_000, 15_000),
+  }
+}
+
 export function useTimerBackend() {
   return useMemo(() => ({
-    load: (options?: BackendRequestOptions) => callBackend<TimerState>('load_timer_state', {}, options),
+    load: (options?: BackendRequestOptions) => callBackend<TimerState>('load_timer_state', {}, timerReadOptions(options)),
     list: (payload: { limit?: number; mode?: TimerModeFilter; offset?: number; search?: string; status?: 'all' | 'completed' | 'cancelled' }, options?: BackendRequestOptions) =>
-      callBackend<TimerRecordPage>('list_timer_records', payload, options),
+      callBackend<TimerRecordPage>('list_timer_records', payload, timerReadOptions(options)),
     start: (payload: {
       clientSessionId: string
       completionPolicy: TimerCompletionPolicy
@@ -1009,21 +1041,21 @@ export function useTimerBackend() {
       requestId: string
       startedAtMs: number
       targetDurationMs?: number | null
-    }) => callBackend<TimerState>('start_timer', payload),
+    }) => callBackend<TimerState>('start_timer', payload, { timeoutMs: TIMER_ACTION_TIMEOUT_MS }),
     pause: (id: number, expectedRevision: number, requestId: string) =>
-      callBackend<TimerState>('pause_timer', { id, expectedRevision, requestId }),
+      callBackend<TimerState>('pause_timer', { id, expectedRevision, requestId }, { timeoutMs: TIMER_ACTION_TIMEOUT_MS }),
     resume: (id: number, expectedRevision: number, requestId: string) =>
-      callBackend<TimerState>('resume_timer', { id, expectedRevision, requestId }),
+      callBackend<TimerState>('resume_timer', { id, expectedRevision, requestId }, { timeoutMs: TIMER_ACTION_TIMEOUT_MS }),
     finish: (id: number, expectedRevision: number, name: string, note: string, requestId: string) =>
-      callBackend<TimerState>('finish_timer', { id, expectedRevision, name, note, requestId }),
+      callBackend<TimerState>('finish_timer', { id, expectedRevision, name, note, requestId }, { timeoutMs: TIMER_ACTION_TIMEOUT_MS }),
     discard: (id: number, expectedRevision: number, requestId: string) =>
-      callBackend<TimerState>('discard_timer', { id, expectedRevision, requestId }),
+      callBackend<TimerState>('discard_timer', { id, expectedRevision, requestId }, { timeoutMs: TIMER_ACTION_TIMEOUT_MS }),
     update: (id: number, expectedRevision: number, name: string, note: string, requestId: string) =>
-      callBackend<TimerState>('update_timer_record', { id, expectedRevision, name, note, requestId }),
+      callBackend<TimerState>('update_timer_record', { id, expectedRevision, name, note, requestId }, { timeoutMs: TIMER_ACTION_TIMEOUT_MS }),
     remove: (id: number, expectedRevision: number, requestId: string) =>
-      callBackend<TimerState>('delete_timer_record', { id, expectedRevision, requestId }),
+      callBackend<TimerState>('delete_timer_record', { id, expectedRevision, requestId }, { timeoutMs: TIMER_ACTION_TIMEOUT_MS }),
     savePreferences: (preferences: Partial<TimerPreferences>, requestId: string) =>
-      callBackend<TimerState>('save_timer_preferences', { ...preferences, requestId }),
+      callBackend<TimerState>('save_timer_preferences', { ...preferences, requestId }, { timeoutMs: TIMER_ACTION_TIMEOUT_MS }),
   }), [])
 }
 

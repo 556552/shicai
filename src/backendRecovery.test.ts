@@ -31,7 +31,46 @@ describe('desktop backend request recovery', () => {
     vi.unstubAllGlobals()
   })
 
-  it('re-handshakes after a retryable request receives an expired sidecar token', async () => {
+  it('applies the request deadline while desktop service discovery is stalled', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('window', {
+      __TAURI_INTERNALS__: {},
+      setTimeout,
+      clearTimeout,
+    })
+    let resolveStale!: (service: { accessToken: string; baseUrl: string; generation: number }) => void
+    resolveDesktopServiceMock
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveStale = resolve }))
+      .mockResolvedValueOnce({
+        accessToken: 'current-token',
+        baseUrl: 'http://127.0.0.1:42002',
+        generation: 2,
+      })
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ templates: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'expired' }), { status: 401 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const request = expect(callBackend('load_config_templates', {}, {
+      maxAttempts: 1,
+      timeoutMs: 500,
+    })).rejects.toThrow('请求超时')
+    await vi.advanceTimersByTimeAsync(500)
+    await request
+    await expect(callBackend('load_config_templates', {}, { maxAttempts: 1, timeoutMs: 500 })).resolves.toEqual({ templates: [] })
+    resolveStale({ accessToken: 'stale-token', baseUrl: 'http://127.0.0.1:42001', generation: 1 })
+    await Promise.resolve()
+    await expect(callBackend('load_config_templates', {}, { maxAttempts: 1, timeoutMs: 500 })).rejects.toThrow('登录已过期')
+
+    expect(resolveDesktopServiceMock).toHaveBeenCalledTimes(2)
+    const fetchCalls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>
+    expect(fetchCalls.map(([url]) => url)).toEqual([
+      'http://127.0.0.1:42002/api/load_config_templates',
+      'http://127.0.0.1:42002/api/load_config_templates',
+    ])
+  })
+
+  it('re-handshakes on the next single-attempt request after an expired sidecar token', async () => {
     resolveDesktopServiceMock
       .mockResolvedValueOnce({
         accessToken: 'old-token',
@@ -48,7 +87,8 @@ describe('desktop backend request recovery', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ templates: [] }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(callBackend('load_config_templates')).resolves.toEqual({ templates: [] })
+    await expect(callBackend('load_config_templates', {}, { maxAttempts: 1 })).rejects.toThrow('登录已过期')
+    await expect(callBackend('load_config_templates', {}, { maxAttempts: 1 })).resolves.toEqual({ templates: [] })
     const fetchCalls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>
     expect(fetchCalls.map(([url]) => url)).toEqual([
       'http://127.0.0.1:41001/api/load_config_templates',

@@ -4,11 +4,15 @@ import { withConfiguredConn, withConfiguredReadConn } from '../runtime/schema.mj
 import { chunkSearchDocument } from './chunking.mjs'
 import { SEARCH_CONFIG, SEARCH_DOCUMENT_VERSION, effectiveExactVectorLimit, searchModelKey } from './config.mjs'
 import { createEmbeddingProvider } from './model-providers.mjs'
-import { encodeSearchVector, invalidateSearchVectorSnapshot } from './vector-store.mjs'
+import { boundedSearchSqlLimit, encodeSearchVector, invalidateSearchVectorSnapshot } from './vector-store.mjs'
 
 let indexing = false
 let embeddingFailureCount = 0
 let embeddingRetryAt = 0
+
+function indexBatchSize(config) {
+  return boundedSearchSqlLimit(config.indexBatchSize, 100, '搜索索引批次')
+}
 
 function sha256(value) {
   return createHash('sha256').update(`${value ?? ''}`).digest('hex')
@@ -79,7 +83,7 @@ function sourceDocument(row, sourceType) {
 
 async function changedSourceRows(conn, sourceType, config) {
   // 中文注释：多读取一条仅用于判断本轮之后是否仍有源数据待投影，实际处理量仍受批次上限约束。
-  const limit = config.indexBatchSize + 1
+  const limit = boundedSearchSqlLimit(indexBatchSize(config) + 1, 101, '搜索索引扫描条数')
   if (sourceType === 'material') {
     const [rows] = await conn.execute(
       `SELECT i.id AS source_id, i.revision AS source_revision, i.group_id, i.item_type,
@@ -96,8 +100,8 @@ async function changedSourceRows(conn, sourceType, config) {
          AND (d.id IS NULL OR d.source_revision <> i.revision
            OR d.context_version <> DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') OR d.document_version <> ?)
        ORDER BY i.id ASC
-       LIMIT ?`,
-      [SEARCH_DOCUMENT_VERSION, limit],
+       LIMIT ${limit}`,
+      [SEARCH_DOCUMENT_VERSION],
     )
     return rows
   }
@@ -117,8 +121,8 @@ async function changedSourceRows(conn, sourceType, config) {
          AND (d.id IS NULL OR d.source_revision <> q.revision
            OR d.context_version <> DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') OR d.document_version <> ?)
        ORDER BY q.id ASC
-       LIMIT ?`,
-      [SEARCH_DOCUMENT_VERSION, limit],
+       LIMIT ${limit}`,
+      [SEARCH_DOCUMENT_VERSION],
     )
     return rows
   }
@@ -140,8 +144,8 @@ async function changedSourceRows(conn, sourceType, config) {
            OR d.context_version <> COALESCE(DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s'), '')
            OR d.document_version <> ?)
        ORDER BY h.id ASC
-       LIMIT ?`,
-      [SEARCH_DOCUMENT_VERSION, limit],
+       LIMIT ${limit}`,
+      [SEARCH_DOCUMENT_VERSION],
     )
     return rows
   }
@@ -210,6 +214,8 @@ async function replaceDocumentProjection(conn, document, config) {
 }
 
 async function deleteStaleDocuments(conn, sourceType, config) {
+  const batchSize = indexBatchSize(config)
+  const limit = boundedSearchSqlLimit(batchSize + 1, 101, '过期搜索投影条数')
   let activeSql
   if (sourceType === 'material') {
     activeSql = `SELECT 1 FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id
@@ -226,12 +232,12 @@ async function deleteStaleDocuments(conn, sourceType, config) {
   const [rows] = await conn.execute(
     `SELECT d.id FROM search_documents d
      WHERE d.source_type = ? AND NOT EXISTS (${activeSql})
-     ORDER BY d.id ASC LIMIT ?`,
-    [sourceType, config.indexBatchSize + 1],
+     ORDER BY d.id ASC LIMIT ${limit}`,
+    [sourceType],
   )
   if (!rows.length) return { changed: 0, pending: false }
-  const pending = rows.length > config.indexBatchSize
-  const ids = rows.slice(0, config.indexBatchSize).map((row) => Number(row.id))
+  const pending = rows.length > batchSize
+  const ids = rows.slice(0, batchSize).map((row) => Number(row.id))
   const [result] = await conn.query(`DELETE FROM search_documents WHERE id IN (${ids.map(() => '?').join(',')})`, ids)
   return { changed: Number(result.affectedRows ?? 0), pending }
 }
@@ -245,14 +251,15 @@ async function embedMissingChunks(conn, config, providerOverride) {
     return { embedded: 0, error: '未配置可用的 Embedding 模型' }
   }
   const modelKey = searchModelKey(config)
+  const limit = boundedSearchSqlLimit(config.embeddingBatchSize, 64, 'Embedding 批次')
   const [rows] = await conn.execute(
     `SELECT c.id, c.content_hash, c.embedding_text
      FROM search_chunks c
      LEFT JOIN search_chunk_embeddings e ON e.chunk_id = c.id AND e.model_key = ?
      WHERE e.chunk_id IS NULL
      ORDER BY c.id ASC
-     LIMIT ?`,
-    [modelKey, config.embeddingBatchSize],
+     LIMIT ${limit}`,
+    [modelKey],
   )
   if (!rows.length) {
     embeddingFailureCount = 0
@@ -410,6 +417,7 @@ export async function requestSearchIndexRebuild(config = SEARCH_CONFIG, { schedu
 }
 
 export async function syncSearchIndexConnection(conn, config = SEARCH_CONFIG, providers = {}) {
+  const batchSize = indexBatchSize(config)
   await ensureSearchIndexIdentity(conn)
   await conn.query(
     `UPDATE search_index_status
@@ -421,8 +429,8 @@ export async function syncSearchIndexConnection(conn, config = SEARCH_CONFIG, pr
   let sourcePending = false
   for (const sourceType of ['material', 'quote', 'history']) {
     const sourceRows = await changedSourceRows(conn, sourceType, config)
-    sourcePending ||= sourceRows.length > config.indexBatchSize
-    for (const row of sourceRows.slice(0, config.indexBatchSize)) {
+    sourcePending ||= sourceRows.length > batchSize
+    for (const row of sourceRows.slice(0, batchSize)) {
       changed += await replaceDocumentProjection(conn, sourceDocument(row, sourceType), config) ? 1 : 0
     }
     const stale = await deleteStaleDocuments(conn, sourceType, config)

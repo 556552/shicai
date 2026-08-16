@@ -27,6 +27,7 @@ import {
 } from '../ui/native'
 import { requestSystemNotificationPermission, showSystemNotification } from './desktopNotifications'
 import { useTimerBackend } from './backendHooks'
+import { createLatestSingleFlight } from './latestSingleFlight'
 import { subscribeServerChanges } from '../serverEvents'
 import type { TimerCompletionPolicy, TimerMode, TimerModeFilter, TimerRecordPage, TimerState } from './timerTypes'
 import { performTimerAlertHaptics, playTimerAlertSound, prepareTimerAlertSound } from './timerFeedback'
@@ -96,9 +97,11 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<'timer' | 'history'>('timer')
   const [state, setState] = useState<TimerState | null>(() => readCachedState())
+  const [loadFlight] = useState(() => createLatestSingleFlight<TimerState>())
   const [receivedAtMs, setReceivedAtMs] = useState(0)
   const [nowMs, setNowMs] = useState(0)
   const [offline, setOffline] = useState(false)
+  const [serviceReady, setServiceReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [name, setName] = useState('')
@@ -130,31 +133,50 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
       finishSessionIdRef.current = null
       autoFinishSessionRef.current = null
     }
+    setServiceReady(true)
     setOffline(false)
     setError('')
     cacheState(next)
   }, [])
 
   const load = useCallback(async () => {
-    if (!enabled) return
-    try {
-      applyState(await backend.load())
-    } catch {
-      setOffline(Boolean(readCachedState()))
+    if (!enabled) {
+      loadFlight.cancel()
+      setServiceReady(false)
+      setOffline(true)
+      setError('计时服务当前不可用，请等待素材库连接恢复')
+      return false
     }
-  }, [applyState, backend, enabled])
+    try {
+      return await loadFlight.run(
+        (signal) => backend.load({ signal }),
+        applyState,
+      )
+    } catch (reason) {
+      setServiceReady(false)
+      setOffline(true)
+      setError(`计时服务暂不可用：${timerFailureMessage(reason, '请稍后重试')}`)
+      return false
+    }
+  }, [applyState, backend, enabled, loadFlight])
 
   const loadHistory = useCallback(async () => {
     if (!enabled) return
     try {
       setHistoryPage(await backend.list({ limit: 50, mode: historyMode, offset: historyOffset, search: historySearch, status: historyStatus }))
-      setOffline(false)
     } catch (reason) {
       setError(timerFailureMessage(reason, '计时记录读取失败'))
     }
   }, [backend, enabled, historyMode, historyOffset, historySearch, historyStatus])
 
-  useEffect(() => { void Promise.resolve().then(load) }, [load])
+  useEffect(() => {
+    let disposed = false
+    void Promise.resolve().then(() => { if (!disposed) void load() })
+    return () => {
+      disposed = true
+      loadFlight.cancel()
+    }
+  }, [load, loadFlight])
   useEffect(() => subscribeServerChanges(['timer'], () => { void load(); if (tab === 'history') void loadHistory() }), [load, loadHistory, tab])
   useEffect(() => {
     if (!open || tab !== 'history') return
@@ -214,10 +236,14 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
     : `已计时 ${formatTimerDuration(elapsedMs)}`
 
   const run = useCallback(async (action: () => Promise<TimerState>) => {
+    // 中文注释：写操作前后都作废旧读取，防止迟到快照把新计时状态覆盖回去。
+    loadFlight.cancel()
     setBusy(true)
     setError('')
     try {
-      applyState(await action())
+      const next = await action()
+      loadFlight.cancel()
+      applyState(next)
       if (tab === 'history') void loadHistory()
       return true
     } catch (reason) {
@@ -227,7 +253,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
     } finally {
       setBusy(false)
     }
-  }, [applyState, load, loadHistory, tab])
+  }, [applyState, load, loadFlight, loadHistory, tab])
 
   useEffect(() => {
     if (!active?.targetDurationMs || !targetReached || feedbackSessionRef.current === active.id) return
@@ -251,7 +277,12 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
     void run(() => backend.finish(active.id, active.revision, active.name, active.note, requestId('timer-auto-finish')))
   }, [active, activeMode, backend, run, targetReached])
 
-  const triggerLabel = active ? `${active.name}，${clockAria}` : '开始计时'
+  const timerUnavailable = offline && !serviceReady
+  const timerConnecting = !serviceReady && !offline
+  const timerControlsDisabled = busy || !serviceReady || offline
+  const triggerLabel = active
+    ? `${active.name}${timerUnavailable ? '，离线快照' : ''}，${clockAria}`
+    : timerUnavailable ? '计时服务暂不可用' : timerConnecting ? '正在连接计时服务' : '开始计时'
   const trigger = (
     <NativeButton
       className={`timer-trigger${active ? ` is-${active.status}` : ''}${targetReached ? ' target-reached' : ''}`}
@@ -268,8 +299,8 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
     >
       <Clock3 size={17} aria-hidden="true" />
       <span className="timer-trigger-copy">
-        <small>{active ? active.name : '计时器'}</small>
-        <strong role="timer" aria-label={active ? clockAria : '开始计时'}>{active ? clockText : '开始'}</strong>
+        <small>{active ? `${active.name}${timerUnavailable ? ' · 离线' : ''}` : timerUnavailable ? '计时器不可用' : '计时器'}</small>
+        <strong role="timer" aria-label={triggerLabel}>{active ? clockText : timerUnavailable ? '不可用' : timerConnecting ? '连接中' : '开始'}</strong>
       </span>
       {active?.status === 'running' ? <span className="timer-running-dot" aria-hidden="true" /> : null}
     </NativeButton>
@@ -278,7 +309,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   const content = (
     <div className="timer-panel">
       <header className="timer-panel-head">
-        <div><strong>计时器</strong><small>{offline ? '离线快照，联网后自动校准' : '记录每一次专注用时'}</small></div>
+        <div><strong>计时器</strong><small>{timerUnavailable ? state ? '离线快照，联网后自动校准' : '计时服务暂不可用' : timerConnecting ? '正在校准计时状态' : '记录每一次专注用时'}</small></div>
         {!mobile ? <NativeButton className="native-icon-action" title="关闭计时器" onClick={() => setOpen(false)}><X size={17} /></NativeButton> : null}
       </header>
       <NativeSegmentedControl
@@ -305,15 +336,15 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
             </div>
             <div className="timer-actions">
               {active.status === 'running' ? (
-                <NativeButton disabled={busy || offline} onClick={() => run(() => backend.pause(active.id, active.revision, requestId('timer-pause')))}><Pause size={16} />暂停</NativeButton>
+                <NativeButton disabled={timerControlsDisabled} onClick={() => run(() => backend.pause(active.id, active.revision, requestId('timer-pause')))}><Pause size={16} />暂停</NativeButton>
               ) : (
-                <NativeButton disabled={busy || offline} onClick={() => run(() => backend.resume(active.id, active.revision, requestId('timer-resume')))}><Play size={16} />继续</NativeButton>
+                <NativeButton disabled={timerControlsDisabled} onClick={() => run(() => backend.resume(active.id, active.revision, requestId('timer-resume')))}><Play size={16} />继续</NativeButton>
               )}
-              <NativeButton variant="primary" disabled={busy || offline} onClick={() => run(() => backend.finish(active.id, active.revision, finishName, finishNote, requestId('timer-finish')))}><Square size={16} />完成</NativeButton>
+              <NativeButton variant="primary" disabled={timerControlsDisabled} onClick={() => run(() => backend.finish(active.id, active.revision, finishName, finishNote, requestId('timer-finish')))}><Square size={16} />完成</NativeButton>
             </div>
             <label className="timer-field"><span>计时名称</span><NativeTextField maxLength={80} value={finishName} onChange={(event) => setFinishName(event.target.value)} /></label>
             <label className="timer-field"><span>备注</span><NativeTextArea maxLength={2000} rows={3} value={finishNote} onChange={(event) => setFinishNote(event.target.value)} placeholder="可选：记录完成内容或下一步" /></label>
-            <NativeButton className="timer-discard" disabled={busy || offline} onClick={() => run(() => backend.discard(active.id, active.revision, requestId('timer-discard')))}><Trash2 size={15} />取消并保留记录</NativeButton>
+            <NativeButton className="timer-discard" disabled={timerControlsDisabled} onClick={() => run(() => backend.discard(active.id, active.revision, requestId('timer-discard')))}><Trash2 size={15} />取消并保留记录</NativeButton>
           </div>
         ) : (
           <div className="timer-start">
@@ -334,7 +365,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
             {startMode === 'countdown' ? <NativeCheckbox rootClassName="timer-notification-setting" checked={completionPolicy === 'auto_finish'} onChange={(event) => setCompletionPolicy(event.target.checked ? 'auto_finish' : 'manual')} label="归零后自动完成" /> : null}
             <p className="timer-mode-note">{startMode === 'countdown' ? completionPolicy === 'auto_finish' ? '归零后自动完成，实际用时按目标时长记录。' : '归零后继续记录超时时间，直到手动完成。' : startMode === 'countup' ? '从零开始正向累计，达到目标后提醒并继续计时。' : '从零开始持续累计，不设目标时间。'}</p>
             <p className="timer-context-note">当前上下文：{contextLabel || '全局工作区'}</p>
-            <NativeButton variant="primary" busy={busy} disabled={!enabled || !name.trim() || (startMode !== 'open_ended' && (!Number.isFinite(Number(targetMinutes)) || Number(targetMinutes) < 1 || Number(targetMinutes) > 525600))} onClick={() => run(async () => {
+            <NativeButton variant="primary" busy={busy} disabled={!enabled || timerControlsDisabled || !name.trim() || (startMode !== 'open_ended' && (!Number.isFinite(Number(targetMinutes)) || Number(targetMinutes) < 1 || Number(targetMinutes) > 525600))} onClick={() => run(async () => {
               const next = await backend.start({
                 clientSessionId: requestId('timer-session'),
                 completionPolicy: startMode === 'countdown' ? completionPolicy : 'manual',
@@ -349,7 +380,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
               setName('')
               return next
             })}><Play size={16} />开始计时</NativeButton>
-            {startMode !== 'open_ended' ? <div className="timer-feedback-settings"><NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.notificationsEnabled ?? false} disabled={!enabled || busy} onChange={(event) => { void (async () => {
+            {startMode !== 'open_ended' ? <div className="timer-feedback-settings"><NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.notificationsEnabled ?? false} disabled={!enabled || timerControlsDisabled} onChange={(event) => { void (async () => {
                 const checked = event.target.checked
                 if (checked && !await requestSystemNotificationPermission()) {
                   setError('系统通知未授权')
@@ -357,8 +388,8 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
                 }
                 void run(() => backend.savePreferences({ notificationsEnabled: checked }, requestId('timer-preferences')))
               })() }} label={<><Bell size={15} />系统通知</>} />
-              <NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.soundEnabled ?? false} disabled={!enabled || busy} onChange={(event) => { const checked = event.target.checked; if (checked) void prepareTimerAlertSound(); void run(() => backend.savePreferences({ soundEnabled: checked }, requestId('timer-preferences'))) }} label={<><Volume2 size={15} />声音</>} />
-              <NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.hapticsEnabled ?? false} disabled={!enabled || busy} onChange={(event) => { void run(() => backend.savePreferences({ hapticsEnabled: event.target.checked }, requestId('timer-preferences'))) }} label={<><Vibrate size={15} />振动</>} /></div> : null}
+              <NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.soundEnabled ?? false} disabled={!enabled || timerControlsDisabled} onChange={(event) => { const checked = event.target.checked; if (checked) void prepareTimerAlertSound(); void run(() => backend.savePreferences({ soundEnabled: checked }, requestId('timer-preferences'))) }} label={<><Volume2 size={15} />声音</>} />
+              <NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.hapticsEnabled ?? false} disabled={!enabled || timerControlsDisabled} onChange={(event) => { void run(() => backend.savePreferences({ hapticsEnabled: event.target.checked }, requestId('timer-preferences'))) }} label={<><Vibrate size={15} />振动</>} /></div> : null}
           </div>
         )
       ) : (

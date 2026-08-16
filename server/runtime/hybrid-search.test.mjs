@@ -15,7 +15,14 @@ import {
   resetSearchIndexConnection,
   syncSearchIndexConnection,
 } from '../search/indexer.mjs'
-import { cosineSearchScore, decodeSearchVector, encodeSearchVector } from '../search/vector-store.mjs'
+import {
+  boundedSearchSqlLimit,
+  cosineSearchScore,
+  decodeSearchVector,
+  encodeSearchVector,
+  invalidateSearchVectorSnapshot,
+  searchExactVectors,
+} from '../search/vector-store.mjs'
 
 const TEST_SEARCH_CONFIG = Object.freeze({
   ...SEARCH_CONFIG,
@@ -65,6 +72,45 @@ test('Float32 向量可无损持久化并计算真实余弦相似度', () => {
   assert.deepEqual([...restored], [...source])
   assert.ok(cosineSearchScore(source, restored) > 0.9999)
   assert.equal(cosineSearchScore(source, Float32Array.from([-0.25, 0.5, -0.75])), -1)
+})
+
+test('MySQL 搜索 LIMIT 使用有界整数字面量', async () => {
+  assert.equal(boundedSearchSqlLimit(7.9, 64), 7)
+  assert.equal(boundedSearchSqlLimit(-10, 64), 1)
+  assert.equal(boundedSearchSqlLimit(1_000, 64), 64)
+  assert.throws(() => boundedSearchSqlLimit('1; DROP TABLE search_documents', 64), /有界数值/)
+
+  const statements = []
+  const record = async (sql, params = []) => {
+    statements.push({ sql, params })
+    if (/SELECT index_uid, generation/.test(sql)) return [[{ generation: 1, index_uid: 'snapshot-test' }], []]
+    if (/SELECT index_uid FROM/.test(sql)) return [[{ index_uid: 'indexer-test' }], []]
+    return [[], []]
+  }
+  const conn = { driver: 'mysql', execute: record, query: record }
+  const config = {
+    ...TEST_SEARCH_CONFIG,
+    embeddingBatchSize: 7,
+    indexBatchSize: 2,
+    indexHistory: true,
+    maximumExactVectors: 9,
+  }
+
+  await syncSearchIndexConnection(conn, config, { embedding: { embed: async () => [] } })
+  invalidateSearchVectorSnapshot()
+  await searchExactVectors(conn, Float32Array.from([1, 0, 0]), {
+    kinds: [],
+    tags: [],
+    typeFilter: null,
+    weight: null,
+  }, config)
+
+  assert.equal(statements.filter(({ sql }) => /LIMIT\s+3\b/i.test(sql)).length, 6)
+  const embeddingBatch = statements.find(({ sql }) => /FROM search_chunks c[\s\S]*LIMIT\s+7\b/i.test(sql))
+  const vectorSnapshot = statements.find(({ sql }) => /FROM search_chunk_embeddings e[\s\S]*LIMIT\s+10\b/i.test(sql))
+  assert.equal(embeddingBatch?.params.length, 1)
+  assert.equal(vectorSnapshot?.params.length, 1)
+  assert.ok(statements.every(({ sql }) => !/LIMIT\s+\?/i.test(sql)))
 })
 
 test('精确向量快照同时受数量和内存预算约束', () => {

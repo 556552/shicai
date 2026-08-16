@@ -214,14 +214,22 @@ function normalizeExplicitEvent(payload = {}) {
   }
 }
 
-async function appendProductEvent(event, req, settings) {
+// 中文注释：自动命令统计可在队列饱和时丢弃，显式关键事件仍可要求可靠写入。
+export function productAnalyticsLogOptions(settings, options = {}) {
+  return {
+    required: options.required === true,
+    retentionDays: settings.retentionDays,
+  }
+}
+
+async function appendProductEvent(event, req, settings, options = {}) {
   const entry = {
     ...eventIdentity(req, settings),
     ...event,
     time: new Date().toISOString(),
     version: 1,
   }
-  await appendJsonLog(productAnalyticsLogPath, entry, { required: true, retentionDays: settings.retentionDays })
+  await appendJsonLog(productAnalyticsLogPath, entry, productAnalyticsLogOptions(settings, options))
   return entry
 }
 
@@ -229,7 +237,7 @@ export async function recordProductAnalyticsEvent(payload, req) {
   const settings = await loadProductAnalyticsSettings()
   if (!settings.enabled) return { accepted: false, reason: 'disabled' }
   const normalized = normalizeExplicitEvent(payload)
-  const entry = await appendProductEvent(normalized, req, settings)
+  const entry = await appendProductEvent(normalized, req, settings, { required: true })
   return { accepted: true, capturedAt: entry.time }
 }
 

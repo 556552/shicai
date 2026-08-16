@@ -1,10 +1,23 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { summarizeProductAnalyticsEvents } from './product-analytics.mjs'
+import { productAnalyticsLogOptions, summarizeProductAnalyticsEvents } from './product-analytics.mjs'
 
 function event(time, actorId, sessionId, values) {
   return { actorId, sessionId, time, version: 1, ...values }
 }
+
+test('keeps automatic command analytics inside the bounded best-effort log queue', () => {
+  const settings = { retentionDays: 90 }
+
+  assert.deepEqual(productAnalyticsLogOptions(settings), {
+    required: false,
+    retentionDays: 90,
+  })
+  assert.deepEqual(productAnalyticsLogOptions(settings, { required: true }), {
+    required: true,
+    retentionDays: 90,
+  })
+})
 
 test('summarizes onboarding, retention, import drop-off and post-generation conversion', () => {
   const events = [
