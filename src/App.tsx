@@ -23,8 +23,8 @@ import { createWorkspaceInspectorPresenter } from './modules/workspaceInspectorP
 import { useAppCommandCenter, useAppGlobalSearch } from './modules/useAppCommandCenter'
 import { useBackgroundLibrary } from './modules/useBackgroundLibrary'
 import { useFeedbackSystem } from './modules/useFeedbackSystem'
+import { materialPayloadFromItem } from './modules/appSupport'
 import {
-  materialPayloadFromItem,
   useAccessBackend,
   useAppBackend,
   useConfigTemplateBackend,
@@ -41,7 +41,7 @@ import {
   useRandomSelectionBackend,
   useSmartViewBackend,
   useTagBackend,
-} from './modules'
+} from './modules/backendHooks'
 import {
   normalizeThemeMode,
   type UserThemeMode,
@@ -50,7 +50,7 @@ import {
 import type {
   AppSettings,
   ConfirmAction,
-} from './modules'
+} from './modules/appSupport'
 function App() {
   const appWorkspaceState = useAppWorkspaceState()
   const {
