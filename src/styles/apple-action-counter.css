@@ -245,9 +245,9 @@
 }
 
 .action-click-variant-echo {
-  --action-click-primary: var(--apple-green);
-  --action-click-secondary: var(--apple-orange);
-  --action-click-spark: var(--apple-blue);
+  --action-click-primary: var(--apple-danger);
+  --action-click-secondary: var(--apple-blue);
+  --action-click-spark: var(--apple-yellow);
   --action-click-entry-tilt: 5deg;
   --action-click-impact-entry: 28deg;
   --action-click-impact-hit: -8deg;
