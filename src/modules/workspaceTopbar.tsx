@@ -18,21 +18,28 @@ import {
   type Dispatch,
   lazy,
   type Ref,
+  Suspense,
   type SetStateAction,
   useEffect,
   useRef,
 } from 'react'
 import { AppToolbar, NativeButton, NativePopover } from '../ui/native'
 import type { QuoteSpotlightProps } from './QuoteSpotlight'
-import { SystemStatusNotice } from './systemStatusNotice'
-import { ActionCounterWidget } from './ActionCounterWidget'
-import { TimerWidget } from './TimerWidget'
 import type { ResolvedThemeMode } from './userExperience'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { workspaceRegistration, type WorkspaceModule } from './workspaceRegistry'
 
 const QuoteSpotlight = lazy(() =>
   import('./QuoteSpotlight').then((module) => ({ default: module.QuoteSpotlight })),
+)
+const SystemStatusNotice = lazy(() =>
+  import('./systemStatusNotice').then((module) => ({ default: module.SystemStatusNotice })),
+)
+const TimerWidget = lazy(() =>
+  import('./TimerWidget').then((module) => ({ default: module.TimerWidget })),
+)
+const ActionCounterWidget = lazy(() =>
+  import('./ActionCounterWidget').then((module) => ({ default: module.ActionCounterWidget })),
 )
 
 export type WorkspaceTopbarProps = {
@@ -121,18 +128,22 @@ export function WorkspaceTopbar({
             ? selectedGroupName ?? '尚未选择素材库'
             : workspaceRegistration(module).label}</strong>
         </span>
-        <SystemStatusNotice {...statusNotice} />
+        <Suspense fallback={null}>
+          <SystemStatusNotice {...statusNotice} />
+        </Suspense>
       </div>
       {quoteSpotlight.visibility !== 'hidden' ? (
         <QuoteSpotlight {...quoteSpotlight} />
       ) : null}
       <div className="topbar-activity-rail" aria-label="顶栏活动">
-        <TimerWidget
-          contextLabel={selectedGroupName ?? workspaceRegistration(module).label}
-          contextModule={module}
-          enabled={statusOk}
-        />
-        <ActionCounterWidget enabled={statusOk} scopeKey="topbar" scopeType="global" />
+        <Suspense fallback={null}>
+          <TimerWidget
+            contextLabel={selectedGroupName ?? workspaceRegistration(module).label}
+            contextModule={module}
+            enabled={statusOk}
+          />
+          <ActionCounterWidget enabled={statusOk} scopeKey="topbar" scopeType="global" />
+        </Suspense>
       </div>
       <div className="topbar-actions" role="toolbar" aria-label="全局操作">
         <NativeButton
