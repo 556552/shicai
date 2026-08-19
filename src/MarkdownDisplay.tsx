@@ -1,5 +1,5 @@
 import { Code2, Minimize2, Minus, Network, Plus, Scan, StretchHorizontal } from 'lucide-react'
-import { Children, isValidElement, memo, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type AudioHTMLAttributes, type CSSProperties, type ImgHTMLAttributes, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type VideoHTMLAttributes } from 'react'
+import { Children, isValidElement, memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type AudioHTMLAttributes, type CSSProperties, type ImgHTMLAttributes, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type VideoHTMLAttributes } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
@@ -12,6 +12,7 @@ import type { Plugin } from 'unified'
 import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
 import { resolvedColorSchemeSnapshot, subscribeResolvedColorScheme, type ResolvedColorScheme } from './colorScheme'
+import { measureDisplayTask, recordDisplayDuration } from './displayTelemetry'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
 import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters, normalizeNestedMarkdownFences } from './markdownUtils'
 import { safeMarkdownUrl } from './markdownSecurity'
@@ -334,6 +335,13 @@ const MarkdownSegment = memo(function MarkdownSegment({
   config: DisplayMarkdownConfig
   source: string
 }) {
+  // 解析与 reconcile 都发生在渲染阶段，包不进回调里；在渲染入口掐表、在 DOM 提交后停表，量到的正是
+  // 「这篇正文多久才出现在屏幕上」。
+  const renderStartedAt = useRef(0)
+  renderStartedAt.current = performance.now()
+  useLayoutEffect(() => {
+    recordDisplayDuration('markdown-render', performance.now() - renderStartedAt.current)
+  })
   return (
     <ReactMarkdown
       components={components}
@@ -854,7 +862,11 @@ function enqueueMermaidRender(id: string, source: string, theme: MermaidTheme, i
   return queued.result
 }
 
-async function renderMermaidSvg(id: string, source: string, theme: MermaidTheme) {
+function renderMermaidSvg(id: string, source: string, theme: MermaidTheme) {
+  return measureDisplayTask('mermaid-render', () => renderMermaidSvgSource(id, source, theme))
+}
+
+async function renderMermaidSvgSource(id: string, source: string, theme: MermaidTheme) {
   const [{ default: mermaid }, { default: DOMPurify }] = await Promise.all([
     import('mermaid'),
     import('dompurify'),

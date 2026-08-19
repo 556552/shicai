@@ -10,6 +10,7 @@ import {
   subscribePreferredColorScheme,
   writeCodeBlockClipboardText,
 } from './codeBlockUtils'
+import { measureDisplayTask } from './displayTelemetry'
 import { NativeButton } from './ui/NativeButton'
 
 export type CodeBlockProps = {
@@ -238,6 +239,10 @@ function ensureShikiTheme(highlighter: HighlighterCore, theme: string) {
 async function highlightCodeSource(source: string, language: string, theme: ReturnType<typeof codeThemeForColorScheme>) {
   const resolvedLanguage = resolveShikiLanguage(language)
   if (!resolvedLanguage) return null
+  return measureDisplayTask('code-highlight', () => runShikiHighlight(source, resolvedLanguage, theme))
+}
+
+async function runShikiHighlight(source: string, resolvedLanguage: string, theme: ReturnType<typeof codeThemeForColorScheme>) {
   const [highlighter, { default: DOMPurify }] = await Promise.all([
     acquireShikiHighlighter(),
     import('dompurify'),
