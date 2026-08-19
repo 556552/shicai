@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 import { open, stat, unlink } from 'node:fs/promises'
-import { crc32 as nativeCrc32, deflateRaw, deflateRawSync, inflateRaw, inflateRawSync } from 'node:zlib'
+import { crc32 as nativeCrc32, deflateRaw, inflateRaw } from 'node:zlib'
 import { imageExtension, sha256 } from '../media/assets.mjs'
 import { safeZipPath } from '../utils/paths.mjs'
 import {
@@ -60,7 +60,9 @@ function zipDateTime(date = new Date()) {
   return { time, day }
 }
 
-function createZipArchive(entries) {
+// 中文注释：压缩走异步 zlib。deflate 是 CPU 密集操作，大备份用同步版会把事件循环整段冻住，
+// 期间所有请求（含健康检查）都无法响应；异步版把压缩交给 libuv 线程池。
+async function createZipArchive(entries) {
   if (entries.size > MAX_BACKUP_ZIP_ENTRY_COUNT) {
     throw new Error(`备份 ZIP 文件数量超过 ${MAX_BACKUP_ZIP_ENTRY_COUNT}，请分批导出`)
   }
@@ -79,7 +81,7 @@ function createZipArchive(entries) {
       throw new Error('备份 ZIP 超过普通 ZIP 格式上限，请分批导出')
     }
     const checksum = crc32(content)
-    const compressed = shouldCompressZipEntry(name, content.length) ? deflateRawSync(content, { level: 6 }) : content
+    const compressed = shouldCompressZipEntry(name, content.length) ? await deflateRawAsync(content, { level: 6 }) : content
     const stored = compressed.length < content.length ? compressed : content
     const method = stored === content ? 0 : 8
 
@@ -338,18 +340,6 @@ function validatedZipContent(entry, content) {
   return content
 }
 
-function readZipEntry(buffer, entry, options = {}) {
-  const payload = compressedZipEntry(buffer, entry, options)
-  if (!payload) return null
-  const content =
-    entry.method === 0
-      ? payload.compressed
-      : entry.method === 8
-        ? inflateRawSync(payload.compressed, { maxOutputLength: Math.max(1, Math.min(entry.uncompressedSize, payload.maxBytes)) })
-        : null
-  return validatedZipContent(entry, content)
-}
-
 async function readZipEntryAsync(buffer, entry, options = {}) {
   const payload = compressedZipEntry(buffer, entry, options)
   if (!payload) return null
@@ -366,8 +356,10 @@ function openZipArchive(buffer) {
   return {
     entries: index.entries,
     totalUncompressed: index.totalUncompressed,
+    // 中文注释：内存归档与文件归档的 readFile 统一为异步解压，模块内不再残留会阻塞事件循环的
+    // inflateRawSync；readFileAsync 保留为同义别名，避免改动既有调用点。
     readFile(name, options) {
-      return readZipEntry(buffer, index.entries.get(safeZipPath(name)), options)
+      return readZipEntryAsync(buffer, index.entries.get(safeZipPath(name)), options)
     },
     readFileAsync(name, options) {
       return readZipEntryAsync(buffer, index.entries.get(safeZipPath(name)), options)
@@ -470,11 +462,11 @@ async function openZipFileArchive(filePath) {
   }
 }
 
-function parseZipArchive(buffer) {
+async function parseZipArchive(buffer) {
   const archive = openZipArchive(buffer)
   const files = new Map()
   for (const name of archive.entries.keys()) {
-    files.set(name, archive.readFile(name))
+    files.set(name, await archive.readFile(name))
   }
   return files
 }
@@ -491,7 +483,7 @@ async function createBackupZip(conn, options = {}) {
   entries.set('manifest.json', Buffer.from(JSON.stringify(backup, null, 2)))
   for (const entry of assetFiles) entries.set(entry[0], entry[1])
   return {
-    buffer: createZipArchive(entries),
+    buffer: await createZipArchive(entries),
     backup,
     assetBytes: backup.assetBytes ?? 0,
     warningCount: backup.warnings?.length ?? 0,
@@ -522,9 +514,9 @@ async function createBackupZipFile(conn, filePath, options = {}) {
   }
 }
 
-function inspectBackupZip(buffer) {
+async function inspectBackupZip(buffer) {
   const archive = openZipArchive(buffer)
-  const manifest = archive.readFile('manifest.json', { maxBytes: MAX_ZIP_MANIFEST_BYTES })
+  const manifest = await archive.readFile('manifest.json', { maxBytes: MAX_ZIP_MANIFEST_BYTES })
   if (!manifest) throw new Error('备份 ZIP 缺少 manifest.json')
   let backup
   try {
@@ -536,7 +528,7 @@ function inspectBackupZip(buffer) {
     throw new Error('备份 ZIP manifest.json 内容不正确')
   }
   // 中文注释：读取全部条目会执行目录、大小与 CRC 校验，不能只校验 manifest。
-  for (const name of archive.entries.keys()) archive.readFile(name)
+  for (const name of archive.entries.keys()) await archive.readFile(name)
   return {
     backup,
     entryCount: archive.entries.size,

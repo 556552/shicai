@@ -45,7 +45,7 @@ test('managed ZIP can omit media and still passes structural verification', asyn
       }
     },
   })
-  const inspected = inspectBackupZip(created.buffer)
+  const inspected = await inspectBackupZip(created.buffer)
   assert.equal(receivedOptions.assetMode, 'omit')
   assert.equal(inspected.backup.includesMedia, false)
   assert.equal(inspected.entryCount, 1)
