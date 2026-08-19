@@ -12,6 +12,7 @@ import { restoreBackupHistory } from './backup-restore-history.mjs'
 import { restoreBackupLearningAndFeedback } from './backup-restore-learning-feedback.mjs'
 import { restoreBackupTimers } from './backup-timers.mjs'
 import { restoreBackupActionCounters } from './backup-action-counters.mjs'
+import { restoreBackupLocalAutomation } from './backup-local-automation.mjs'
 import { prepareBackupRestoreAssets } from './backup-restore-assets.mjs'
 
 export async function restoreBackupData(conn, backup, options = {}) {
@@ -100,6 +101,8 @@ export async function restoreBackupData(conn, backup, options = {}) {
     await restoreBackupLearningAndFeedback(conn, backup, { historyKeyToId, itemKeyToId })
     await restoreBackupTimers(conn, backup)
     await restoreBackupActionCounters(conn, backup)
+    // 恢复会连同设备与配对一起清空：旧库遗留的代理令牌不得在换库后继续可用。
+    await restoreBackupLocalAutomation(conn, backup)
 
     await rebuildTagIndex(conn)
     await options.afterRestore?.({ backup, defaultGroupId: restoredSettings.defaultGroupId })

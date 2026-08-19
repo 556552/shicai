@@ -1,11 +1,11 @@
-import { ArrowUp, Copy, GraduationCap, History, ListTree, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, ShieldCheck, Star, X } from 'lucide-react'
+import { ArrowUp, Copy, Download, GraduationCap, History, ListTree, Pencil, Pin, RefreshCw, RotateCcw, Save, Search, Settings, ShieldCheck, Star, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { MaterialDetailViewer, MaterialGroup, MaterialItem, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
 import { materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
 import { MediaResultGrid, type ResultTextViewMode } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
-import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeSheet, NativeTable, NativeTextArea, useDismissTransition } from '../ui/native'
+import { NativeButton, NativeEmptyState, NativePopover, NativeSegmentedControl, NativeSheet, NativeTable, NativeTextArea, useDismissTransition } from '../ui/native'
 import { DialogPortal } from '../ui/DialogPortal'
 import { runUiAction } from '../ui/asyncAction'
 import type { MaterialFieldSchema } from '../customFields'
@@ -13,9 +13,12 @@ import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFi
 import { readableMarkdownTitle } from '../markdownUtils'
 import { sourceArtifactCanonicalText, sourceArtifactOriginalText } from '../sourceArtifact'
 import { displayOutlineMode } from '../displayEngine'
+import { useDisplayAreaTools } from './useDisplayAreaTools'
 const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
 const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
 const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPanel').then((m) => ({ default: m.MaterialSectionRandomPanel })))
+// 查找条只在按下 ⌘F 或点开按钮后才需要；整套检索逻辑不该压在详情弹层的首次打开上。
+const FindInPageBar = lazy(() => import('./FindInPageBar').then((m) => ({ default: m.FindInPageBar })))
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 type MaterialSectionRandomPanelProps = ComponentProps<typeof import('./materialSectionRandomPanel').MaterialSectionRandomPanel>
@@ -353,6 +356,7 @@ export function MaterialDetailDialog({
   const [activeOutlineId, setActiveOutlineId] = useState('')
   const [openOutlineSheetKey, setOpenOutlineSheetKey] = useState<string | null>(null)
   const [textViewState, setTextViewState] = useState<{ key: string; mode: ResultTextViewMode }>({ key: '', mode: 'auto' })
+  const [exportOpen, setExportOpen] = useState(false)
   const detailDisplayConfig = displayConfigs?.get(viewer.item.groupId) ?? displayConfig
   const outlineMode = displayOutlineMode(detailDisplayConfig?.reader)
   const outlineEnabled = outlineMode !== 'off'
@@ -366,6 +370,12 @@ export function MaterialDetailDialog({
   const payloadBodyVisible = useMemo(() => hasVisibleMaterialText(payloadBodyText), [payloadBodyText])
   const previewBodyEmpty = Boolean(payload) && !viewer.loading && !viewer.errorMessage && !payloadBodyVisible && viewer.assets.length === 0
   const textViewMode = textViewState.key === outlineSourceKey ? textViewState.mode : 'auto'
+  // 查找与复制排版和结果区共用一套实现，快捷键与反馈不会两处漂移。
+  const tools = useDisplayAreaTools({
+    contentKey: `${outlineSourceKey}:${mode}`,
+    exportName: viewerTitle,
+    plainText: payloadBodyText || viewer.item.value,
+  })
 
   useEffect(() => {
     if (mode !== 'preview' || !outlineEnabled || viewer.loading || viewer.errorMessage || !payload) {
@@ -448,9 +458,17 @@ export function MaterialDetailDialog({
       }
 
       if (cancelled || serial !== refreshSerial) return
-      candidates.sort((left, right) => materialOutlineTargetRect(left.target).top - materialOutlineTargetRect(right.target).top)
+      // 中文注释：先一次性读完全部 top 再排序。比较器里直接调 materialOutlineTargetRect 会让布局读取
+      // 变成 O(n log n) 次——上限 MATERIAL_OUTLINE_MAX_ENTRIES 时是上千次强制同步布局，
+      // 而实际只需要 n 次。排序改在预读结果上进行，顺序语义不变。
+      const measured = candidates.map((candidate) => ({
+        candidate,
+        top: materialOutlineTargetRect(candidate.target).top,
+      }))
+      measured.sort((left, right) => left.top - right.top)
+      const orderedCandidates = measured.map((item) => item.candidate)
       const targets = new Map<string, MaterialOutlineTarget>()
-      const entries = candidates.map((candidate, index) => {
+      const entries = orderedCandidates.map((candidate, index) => {
         const id = `${outlineIdPrefix}-heading-${index + 1}`
         targets.set(id, candidate.target)
         if (candidate.target instanceof HTMLElement) {
@@ -611,7 +629,10 @@ export function MaterialDetailDialog({
         className={`material-detail-dialog${outlineVisible ? ' has-outline' : ''}${closing ? ' closing' : ''}`}
         ref={dialogRef}
         tabIndex={-1}
-        onKeyDown={onDialogKeyDown}
+        onKeyDown={(event) => {
+          if (tools.handleFindShortcut(event)) return
+          onDialogKeyDown(event)
+        }}
       >
         <header className="material-detail-header native-dialog-header">
           <div>
@@ -653,6 +674,18 @@ export function MaterialDetailDialog({
                 <span>目录 {outlineEntries.length}</span>
               </NativeButton>
             ) : null}
+            {tools.findAvailable ? (
+              <NativeButton
+                className={tools.findOpen ? 'native-icon-action active' : 'native-icon-action'}
+                type="button"
+                title="在正文中查找（⌘F）"
+                aria-label="在正文中查找"
+                aria-pressed={tools.findOpen}
+                onClick={tools.toggleFind}
+              >
+                <Search size={17} />
+              </NativeButton>
+            ) : null}
             <NativeButton className="native-action-button primary" type="button" onClick={onStartLearning}>
               <GraduationCap size={17} />
               <span>开始学习</span>
@@ -692,6 +725,16 @@ export function MaterialDetailDialog({
             </NativeButton>
           </div>
         </header>
+
+        {tools.findOpen && tools.findAvailable ? (
+          <Suspense fallback={null}>
+            <FindInPageBar
+              containerRef={bodyRef}
+              contentKey={`${outlineSourceKey}:${mode}:${textViewMode}`}
+              onClose={tools.closeFind}
+            />
+          </Suspense>
+        ) : null}
 
         <div className="material-detail-content">
           {outlineVisible ? (
@@ -755,7 +798,14 @@ export function MaterialDetailDialog({
                   onSaveHistory={onSaveRandomHistory}
                 />
               ) : (
-                <div ref={previewRef} className="material-detail-preview-stack native-dialog-body native-inspector-section-body">
+                <div
+                  className="material-detail-preview-stack native-dialog-body native-inspector-section-body"
+                  ref={(node) => {
+                    previewRef.current = node
+                    // 复制排版只取渲染后的正文，不含检索用的整个滚动体。
+                    tools.copySourceRef.current = node
+                  }}
+                >
                   {payload && payloadBodyVisible ? (
                     <div className="material-text-view-toolbar">
                       <NativeSegmentedControl<ResultTextViewMode>
@@ -769,6 +819,39 @@ export function MaterialDetailDialog({
                           { value: 'raw', label: '原文' },
                         ]}
                       />
+                      <NativeButton
+                        className="native-action-button"
+                        type="button"
+                        title="连排版一起复制，粘到文档或邮件里保留标题、列表和表格"
+                        onClick={() => void runUiAction(tools.copyRich)}
+                      >
+                        <Copy size={15} aria-hidden="true" />
+                        <span>{tools.richCopyLabel}</span>
+                      </NativeButton>
+                      <span
+                        className="material-text-export-anchor"
+                        onBlur={(event) => {
+                          if (!event.currentTarget.contains(event.relatedTarget)) setExportOpen(false)
+                        }}
+                      >
+                        <NativePopover
+                          open={exportOpen}
+                          placement="bottom-end"
+                          aria-label="导出正文"
+                          anchor={(
+                            <NativeButton className="native-action-button" type="button" aria-expanded={exportOpen} onClick={() => setExportOpen((open) => !open)}>
+                              <Download size={15} aria-hidden="true" />
+                              <span>导出</span>
+                            </NativeButton>
+                          )}
+                        >
+                          <div className="display-card-menu">
+                            <NativeButton type="button" onClick={() => { setExportOpen(false); tools.exportMarkdown() }}>Markdown</NativeButton>
+                            <NativeButton type="button" title="带排版的独立网页" onClick={() => { setExportOpen(false); tools.exportHtml() }}>HTML</NativeButton>
+                            <NativeButton type="button" title="使用系统打印对话框的「存为 PDF」" onClick={() => { setExportOpen(false); tools.exportPdf() }}>打印 / PDF</NativeButton>
+                          </div>
+                        </NativePopover>
+                      </span>
                     </div>
                   ) : null}
                   {previewBodyEmpty ? (

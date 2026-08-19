@@ -51,6 +51,7 @@ import {
 import { subscribeDisplayWorker } from './displayWorkerClient'
 import { materialAssetImageSrc } from './modules/appSupport'
 import { DisplayBodyClamp } from './modules/displayBodyClamp'
+import { copyRenderedElement, DISPLAY_CARD_SELECTOR } from './richCopy'
 import type { ImagePreviewViewerProps } from './modules/resultViewImageViewer'
 import { ResultDocumentItem } from './resultDocumentView'
 import {
@@ -949,6 +950,12 @@ function ResultDisplayCard({
                 >
                   <div className="display-card-menu">
                     {onCopyDisplay ? <NativeButton type="button" onClick={() => { setActionsOpen(false); onCopyDisplay() }}>复制</NativeButton> : null}
+                    {/* 复制排版取这张卡渲染后的 DOM，粘到文档里保留标题、列表与表格。 */}
+                    <NativeButton type="button" onClick={(event) => {
+                      const card = event.currentTarget.closest(DISPLAY_CARD_SELECTOR)
+                      setActionsOpen(false)
+                      void copyRenderedElement(card, rawText)
+                    }}>复制排版</NativeButton>
                     {onFeedback ? <NativeButton type="button" onClick={() => { setActionsOpen(false); onFeedback() }}>展示反馈</NativeButton> : null}
                   </div>
                 </NativePopover>
@@ -994,7 +1001,10 @@ function ResultDisplayCard({
           ) : null}
 
           {bodyText ? (
-            <DisplayBodyClamp label={`第 ${display.index + 1} 条正文`}>
+            <DisplayBodyClamp
+              label={`第 ${display.index + 1} 条正文`}
+              contentKey={`${display.id}:${showMarkdown ? 'md' : showRaw || markdownFallbackReason ? 'raw' : 'text'}`}
+            >
               {showMarkdown ? (
                 <Suspense fallback={<pre className="display-raw-text" aria-label="正在加载排版">{bodyText}</pre>}>
                   <LazyMarkdownDisplay source={bodyText} config={markdownConfig} />

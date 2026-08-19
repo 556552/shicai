@@ -6,11 +6,16 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { createSpiderVerseGeometry, type SpiderVerseGeometry } from './spiderVerseGeometry'
+import {
+  resolveSpiderVerseRenderConfig,
+  type SpiderVerseRenderConfigInput,
+} from './spiderVerseRenderConfig'
 import { spiderVerseSequenceStep } from './spiderVerseSequence'
 
 // The full SVG reel is deliberately kept out of the authenticated shell until an action is used.
@@ -145,7 +150,9 @@ export function createActionBurstMotion(
 export function useActionClickEffect(
   words: readonly string[] = DEFAULT_ACTION_WORDS,
   enabled = true,
+  spiderVerse?: SpiderVerseRenderConfigInput,
 ) {
+  const renderConfig = useMemo(() => resolveSpiderVerseRenderConfig(spiderVerse), [spiderVerse])
   const [bursts, setBursts] = useState<ActionBurst[]>([])
   const [spiderVerseStylesReady, setSpiderVerseStylesReady] = useState(false)
   const sequenceRef = useRef(0)
@@ -210,7 +217,7 @@ export function useActionClickEffect(
       combo,
       id,
       lengthClass,
-      sequenceStep: spiderVerseSequenceStep(id),
+      sequenceStep: spiderVerseSequenceStep(id, renderConfig.sequence),
       variant: selectActionBurstVariant(id, word, combo),
       webGeometry: createSpiderVerseGeometry(pointerLeft, pointerTop, window.innerWidth, window.innerHeight, id, {
         height: targetRect.height,
@@ -227,7 +234,7 @@ export function useActionClickEffect(
       : [...current.slice(-2), nextBurst])
     window.clearTimeout(cleanupTimerRef.current)
     cleanupTimerRef.current = window.setTimeout(() => setBursts([]), ACTION_EFFECT_CLEANUP_MS)
-  }, [enabled, loadSpiderVerseStyles, words])
+  }, [enabled, loadSpiderVerseStyles, renderConfig, words])
 
   const cinematicBurstId = latestCinematicBurstId(bursts)
   const actionEffectLayer = bursts.length > 0 && typeof document !== 'undefined' ? createPortal(
@@ -237,7 +244,7 @@ export function useActionClickEffect(
           {spiderVerseStylesReady && burst.id === cinematicBurstId
             ? (
               <Suspense fallback={null}>
-                <SpiderVerseEffect combo={burst.combo} geometry={burst.webGeometry} id={burst.id} sequence={burst.sequenceStep} variant={burst.variant} />
+                <SpiderVerseEffect combo={burst.combo} geometry={burst.webGeometry} id={burst.id} renderConfig={renderConfig} sequence={burst.sequenceStep} variant={burst.variant} />
               </Suspense>
             )
             : null}

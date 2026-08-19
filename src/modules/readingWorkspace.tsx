@@ -4,7 +4,9 @@ import {
   Brain,
   Highlighter,
   LoaderCircle,
+  Maximize2,
   MessageSquareText,
+  Minimize2,
   Pause,
   Play,
   RefreshCw,
@@ -56,6 +58,7 @@ export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelPro
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [selection, setSelection] = useState<SelectedTextRange | null>(null)
+  const [zenMode, setZenMode] = useState(false)
   const [noteDraft, setNoteDraft] = useState('')
   const [highlightColor, setHighlightColor] = useState(DEFAULT_HIGHLIGHT_COLOR)
   const [editingAnnotation, setEditingAnnotation] = useState<ReadingAnnotation | null>(null)
@@ -64,6 +67,16 @@ export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelPro
   const [voiceUri, setVoiceUri] = useState(tts.voiceUri)
   const [voices, setVoices] = useState(() => readingSpeechVoices())
   const [showAllVoices, setShowAllVoices] = useState(false)
+
+  // 专注模式不做焦点陷阱：读者要能自由选中文字、滚动正文，只需要 Esc 能退出。
+  useEffect(() => {
+    if (!zenMode) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.isComposing) setZenMode(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [zenMode])
 
   const loadWorkspace = useCallback(async () => {
     try {
@@ -422,8 +435,8 @@ export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelPro
   }
 
   return (
-    <section className="reading-workspace" aria-label="阅读工作区">
-      <div className="reading-main">
+    <section className={zenMode ? 'reading-workspace is-zen' : 'reading-workspace'} aria-label="阅读工作区">
+      <div className={zenMode ? 'reading-main zen-focus-mode' : 'reading-main'}>
         <div className="reading-toolbar">
           <div className="reading-progress-copy">
             <strong>{Math.round((workspace?.state.progress ?? 0) * 100)}%</strong>
@@ -441,6 +454,16 @@ export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelPro
           />
           <NativeButton className="native-action-button" type="button" disabled={working} onClick={saveBookmark}>
             <Bookmark size={15} /><span>当前位置书签</span>
+          </NativeButton>
+          <NativeButton
+            className={zenMode ? 'native-action-button active' : 'native-action-button'}
+            type="button"
+            aria-pressed={zenMode}
+            title={zenMode ? '退出专注阅读（Esc）' : '只留正文，其余界面退场'}
+            onClick={() => setZenMode((current) => !current)}
+          >
+            {zenMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            <span>{zenMode ? '退出专注' : '专注阅读'}</span>
           </NativeButton>
         </div>
 

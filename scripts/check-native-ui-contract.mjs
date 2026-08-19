@@ -54,7 +54,9 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/FullscreenDynamicBackground.tsx', new Set(["../styles/apple-effects.css"])],
   ['src/modules/QuoteSpotlightDetail.tsx', new Set(["../styles/apple-quote-spotlight-detail.css"])],
   ['src/modules/quoteManagerDialog.tsx', new Set(["../styles/apple-quote-manager-enhancements.css"])],
-  ['src/modules/spiderVerseStyleLoader.ts', new Set(["../styles/apple-spider-verse.css", "../styles/apple-spider-verse-scenes.css", "../styles/apple-spider-verse-showcase.css", "../styles/apple-spider-verse-showcase-enhanced.css", "../styles/apple-spider-verse-kiss.css", "../styles/apple-spider-verse-finale.css"])],
+  ['src/modules/spiderVerseStyleLoader.ts', new Set(["../styles/apple-spider-verse.css", "../styles/apple-spider-verse-scenes.css", "../styles/apple-spider-verse-showcase.css", "../styles/apple-spider-verse-showcase-enhanced.css", "../styles/apple-spider-verse-kiss.css", "../styles/apple-spider-verse-finale.css", "../styles/apple-spider-verse-cinematic.css"])],
+  // 打印样式只在打印时有用，做成独立 chunk 由展示区域空闲预热，不常驻首屏样式表。
+  ['src/modules/printStyleLoader.ts', new Set(["../styles/apple-print.css"])],
   ['src/DocumentImportDialog.tsx', new Set(["./styles/apple-document-import.css"])],
   ['src/MarkdownDisplay.tsx', new Set(["./styles/apple-markdown.css"])],
   ['src/modules/MobileWorkspaceNavigation.tsx', new Set(["../styles/apple-mobile.css"])],
@@ -72,6 +74,97 @@ const CORE_PRODUCT_COPY_FILES = new Set([
   'src/modules/importTasksSheet.tsx',
   'src/resultView.tsx',
 ])
+/*
+ * 中文注释：展示功能的「双向契约类」。
+ *
+ * 这些类名是功能开关：组件负责挂上它，样式表负责解释它。缺任何一侧，功能都会静默失效——不报错、不白屏，
+ * 只是用户改了设置没有反应。两个方向都真实发生过：
+ *   · 阅读字号与行距的档位类（reader-font-* / reader-line-*）被组件挂在 DOM 上，样式表里却一条规则都没有，
+ *     素材库里的「阅读字号」调了整整一版都没人发现它不生效；
+ *   · .zen-focus-mode 的样式写得很完整（含 820px 阅读宽度），却没有任何组件引用它，是一段用户永远走不到
+ *     的死代码。
+ *
+ * 因此每个条目都要求类名同时出现在样式表和组件代码里。第二个元素是组件侧要匹配的字面量——档位类在代码里
+ * 是拼接出来的（`reader-font-${scale}`），只能按前缀核对。
+ */
+const DISPLAY_CONTRACT_CLASSES = [
+  ['reader-font-small', 'reader-font-'],
+  ['reader-font-standard', 'reader-font-'],
+  ['reader-font-large', 'reader-font-'],
+  ['reader-line-compact', 'reader-line-'],
+  ['reader-line-standard', 'reader-line-'],
+  ['reader-line-relaxed', 'reader-line-'],
+  ['display-body-clamp'],
+  ['display-body-clamp-content'],
+  ['display-body-clamp-toggle'],
+  ['display-find-bar'],
+  ['display-find-count'],
+  ['display-markdown-image'],
+  ['display-markdown-pending'],
+  ['display-code-tools'],
+  ['display-code-expand'],
+  ['display-code-diff-line'],
+  ['markdown-image-viewer'],
+  ['markdown-image-viewer-toolbar'],
+  ['result-body-host'],
+  ['skip-link'],
+  ['zen-focus-mode'],
+]
+
+/*
+ * 中文注释：生效配色只能有一个判定入口（src/colorScheme.ts）。
+ *
+ * 代码高亮曾经只看 prefers-color-scheme：用户在系统深色下把应用手动切成浅色时，白底正文里会嵌进一块
+ * github-dark 的深色代码块。首帧主题脚本和 data-theme 覆盖做的所有努力，在这些自带配色的渲染器上全部失效。
+ * useExperiencePreferences 是例外——它就是「跟随系统」这个选项本身的实现，必须直接读系统偏好。
+ */
+const COLOR_SCHEME_SOURCE_ALLOWLIST = new Set([
+  'src/colorScheme.ts',
+  'src/modules/useExperiencePreferences.ts',
+])
+
+/*
+ * 中文注释：硬编码字号的棘轮上限。
+ *
+ * 设计系统已经有一套 --apple-type-* 阶梯，但历史样式里还有五百多处写死的 px 字号，它们不随视口缩放、也
+ * 不受阅读字号档影响。一次性全量替换不可行：token 是 clamp 区间而字面量是定值，替换等于同时改动几百处
+ * 界面的视觉尺寸，无法逐一验收。
+ *
+ * 所以这里用棘轮而不是一刀切：现有数量被钉住，新增会立即失败；某个文件迁移到 token 之后同步下调它的数字，
+ * 数值只能降不能升。展示链路（results / markdown / typography）已经收敛完毕，markdown 剩下的那一处是
+ * mermaid 时序图的 SVG 字号——它必须与 JS 侧算框宽用的 15 逐字一致，换成 clamp 会让文字溢出自己的框。
+ */
+const HARDCODED_TYPE_SCALE_RATCHET = {
+  'apple-access-gate.css': 3,
+  'apple-accessibility.css': 4,
+  'apple-action-counter.css': 9,
+  'apple-bazi.css': 38,
+  'apple-behavior-mechanisms.css': 15,
+  'apple-controls.css': 4,
+  'apple-custom-fields.css': 9,
+  'apple-dialogs.css': 25,
+  'apple-document-import.css': 36,
+  'apple-effects.css': 26,
+  'apple-exam.css': 51,
+  'apple-feedback-base.css': 10,
+  'apple-feedback.css': 60,
+  'apple-generator-source.css': 5,
+  'apple-identity.css': 3,
+  'apple-knowledge.css': 1,
+  'apple-markdown.css': 1,
+  'apple-mobile.css': 12,
+  'apple-panels.css': 47,
+  'apple-primitives.css': 14,
+  'apple-quote-spotlight-detail.css': 5,
+  'apple-reading-workspace.css': 2,
+  'apple-release-center.css': 6,
+  'apple-shell.css': 97,
+  'apple-spider-verse-showcase.css': 6,
+  'apple-sync-conflicts.css': 14,
+  'apple-timer.css': 14,
+  'apple-workflow-launcher.css': 12,
+}
+
 const STYLE_SYSTEM_BUDGET = {
   // 中文注释：预算按声明数与字节计量，两者都不受压缩格式影响。早先按物理行计量会把压缩成单行的
   // 样式表算作一行，等于奖励不可读的压缩、惩罚格式化良好的样式，无法反映设计系统的真实成本。
@@ -206,6 +299,76 @@ function scanMaterialLadder(file, source) {
   })
 }
 
+function scanColorSchemeSingleSource(file, source) {
+  if (COLOR_SCHEME_SOURCE_ALLOWLIST.has(file)) return
+  const match = /prefers-color-scheme/.exec(source)
+  if (!match) return
+  addViolation(
+    'color-scheme-source',
+    file,
+    lineNumberAt(source, match.index),
+    '生效配色只能通过 src/colorScheme.ts 判定：直接读 prefers-color-scheme 会漏掉 data-theme 的手动覆盖，' +
+    '用户在系统深色下把应用切成浅色时，这里会和界面其余部分对不上。',
+  )
+}
+
+/**
+ * 中文注释：正文字号与行距只能有一个来源。
+ *
+ * `.display-markdown` 结尾的选择器不得自己设 font-size / line-height——正文排版由 apple-typography 的
+ * 阅读变量统一给出。曾经卡片档、连续阅读档、素材预览各写一套，其中卡片那份还因为样式表加载顺序而从未生效：
+ * 改一处得到两种结果，删一处什么都不变。需要更小或更紧的场景请覆盖 --apple-reader-font-scale 与
+ * --apple-reader-leading，这样用户选的阅读档位仍然叠加有效。
+ */
+function scanReadingTypographySingleSource(file, source) {
+  if (file === 'src/styles/apple-typography.css') return
+  const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, '')
+  for (const match of withoutComments.matchAll(/([^{}]*\.display-markdown)\s*\{([^{}]*)\}/g)) {
+    const declarations = match[2] ?? ''
+    const offending = /(?:^|;)\s*(font-size|line-height)\s*:/.exec(declarations)
+    if (!offending) continue
+    addViolation(
+      'reading-typography-source',
+      file,
+      lineNumberAt(source, source.indexOf(match[0])),
+      `${match[1].trim().split('\n').pop()} 自己设了 ${offending[1]}；正文排版的唯一来源是 apple-typography 的` +
+      '阅读变量。需要更小或更紧时覆盖 --apple-reader-font-scale / --apple-reader-leading。',
+    )
+  }
+}
+
+/** 中文注释：正文链接必须用 --apple-link。accent 兼作按钮底色，深色档压在卡片面上只有 4.14:1，达不到 AA。 */
+function scanBodyLinkColor(file, source) {
+  // 打印样式例外：纸上没有深浅色，链接本就该是黑的。
+  if (file === 'src/styles/apple-print.css') return
+  const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, '')
+  for (const match of withoutComments.matchAll(/([^{}]*\.display-markdown a(?:\[[^\]]*\])?)\s*\{([^{}]*)\}/g)) {
+    const color = /(?:^|;)\s*color\s*:\s*([^;]+)/.exec(match[2] ?? '')
+    if (!color || color[1].includes('var(--apple-link)')) continue
+    addViolation(
+      'body-link-contrast',
+      file,
+      lineNumberAt(source, source.indexOf(match[0])),
+      `正文链接的 color 是 ${color[1].trim()}；必须用 var(--apple-link)。accent 还要兼作按钮底色，` +
+      '它的深色档压在卡片面上只有 4.14:1，达不到 WCAG AA 的 4.5:1。',
+    )
+  }
+}
+
+function scanHardcodedTypeScale(file, source) {
+  const name = file.replace('src/styles/', '')
+  const actual = (source.match(/font-size:\s*[0-9.]+px/g) ?? []).length
+  const allowed = HARDCODED_TYPE_SCALE_RATCHET[name] ?? 0
+  if (actual <= allowed) return
+  addViolation(
+    'type-scale-ratchet',
+    file,
+    1,
+    `写死的 px 字号有 ${actual} 处，棘轮上限是 ${allowed}。新样式请使用 --apple-type-* 阶梯；` +
+    '确有必须固定像素的理由（例如需与 JS 侧的布局测量逐字一致）时，在该行注明原因并上调棘轮。',
+  )
+}
+
 function scanPressFeedbackScale(file, source) {
   // 按压反馈的手感必须全站一致：审查时实测 :active 用了 0.96/0.975/0.98/0.985/0.99/0.995
   // 六种缩放，同一次点击在不同控件上的力度不同，而这种差异只有并排对比才看得出来，
@@ -328,9 +491,12 @@ function scanCssFileGovernance(file, source) {
     addViolation('css-location', file, 1, 'style system files must be named apple-*.css')
   }
   if (file !== 'src/styles/apple-tokens.css') {
-    const localTokenPattern = /--apple-[\w-]+\s*:/g
+    const localTokenPattern = /(--apple-[\w-]+)\s*:/g
     let match
     while ((match = localTokenPattern.exec(source))) {
+      // --apple-reader-* 是设计上就要被场景覆盖的阅读档位（字号缩放、行距、行宽）：小预览调紧一档、
+      // 阅读器调松一档，都是覆盖取值而不是新定义 token。默认值仍然只在 apple-tokens.css 里给。
+      if (match[1].startsWith('--apple-reader-')) continue
       addViolation('token-source', file, lineNumberAt(source, match.index), 'apple tokens may only be defined in apple-tokens.css')
     }
   }
@@ -342,6 +508,9 @@ function scanCssFileGovernance(file, source) {
   scanBootCriticalFallbacks(file, source)
   scanMotionLiterals(file, source)
   scanLayoutTransitions(file, source)
+  scanHardcodedTypeScale(file, source)
+  scanReadingTypographySingleSource(file, source)
+  scanBodyLinkColor(file, source)
   if (file.startsWith('src/styles/apple-')) {
     appleStyleDeclarations += (source.match(CSS_DECLARATION_PATTERN) ?? []).length
     // 逐文件压缩、拼起来再 gzip，与 vite 产出的单张样式表口径一致。
@@ -405,6 +574,7 @@ for (const absolute of listFiles(SRC_ROOT)) {
     scanBusinessVisualHardcoding(file, source)
     scanCoreProductCopy(file, source)
     scanCssImports(file, source)
+    scanColorSchemeSingleSource(file, source)
   }
 
   if (CSS_EXTENSIONS.has(extension)) {
@@ -551,6 +721,31 @@ function scanDialogA11yCoverage() {
   for (const selector of registered) {
     if (!seen.has(selector)) {
       addViolation('dialog-a11y-coverage', 'src/modules/dialogA11y.ts', 1, `registered dialog selector .${selector} matches no modal; remove the stale entry or restore its dialog`)
+    }
+  }
+}
+
+function scanDisplayContractClasses() {
+  // 注释里出现的类名不算定义——否则「这段样式已废弃」的说明反而会让检查以为规则还在。
+  const styleSource = listFiles(join(SRC_ROOT, 'styles'))
+    .filter((absolute) => extname(absolute) === '.css')
+    .map((absolute) => readFileSync(absolute, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''))
+    .join('\n')
+  // 测试文件不算功能引用：断言里提到类名，不代表有哪个组件真的会把它挂到 DOM 上。
+  const componentSource = listFiles(SRC_ROOT)
+    .filter((absolute) => SCANNED_EXTENSIONS.has(extname(absolute)) && !/\.test\.[jt]sx?$/.test(absolute))
+    .map((absolute) => readFileSync(absolute, 'utf8'))
+    .join('\n')
+
+  for (const [className, componentToken = className] of DISPLAY_CONTRACT_CLASSES) {
+    // 类名可能出现在选择器的任意位置，但后面必须是选择器边界，避免 .foo 命中 .foo-bar。
+    const styled = new RegExp(`\\.${className}(?![\\w-])`).test(styleSource)
+    const wired = componentSource.includes(componentToken)
+    if (!styled) {
+      addViolation('display-contract-class', 'src/styles', 1, `组件会挂上 .${className}，但没有任何样式表解释它；这个功能会静默失效。`)
+    }
+    if (!wired) {
+      addViolation('display-contract-class', 'src/styles', 1, `样式表定义了 .${className}，但没有组件引用「${componentToken}」；这是用户走不到的死代码。`)
     }
   }
 }
@@ -724,6 +919,7 @@ scanDialogA11yCoverage()
 scanDanglingCssVars()
 scanDismissContract()
 scanGlassFallback()
+scanDisplayContractClasses()
 scanFirstPaintTheme()
 scanDarkPaletteParity()
 scanPrimitiveInventory()

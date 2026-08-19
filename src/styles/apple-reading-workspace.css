@@ -266,7 +266,7 @@
   .reading-error > .native-action-button { margin-left: auto; }
 }
 
-/* Zen Focus Mode & Ambient Sound Capsule */
+/* 专注阅读：全屏只留正文与一条最小工具栏，其余界面退场。 */
 .zen-focus-mode {
   position: fixed;
   inset: 0;
@@ -274,18 +274,38 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: min(8vh, var(--apple-space-16)) min(6vw, var(--apple-space-12));
+  gap: var(--apple-space-3);
+  padding:
+    max(min(8vh, var(--apple-space-16)), env(safe-area-inset-top))
+    max(min(6vw, var(--apple-space-12)), env(safe-area-inset-right))
+    max(min(6vh, var(--apple-space-10)), env(safe-area-inset-bottom))
+    max(min(6vw, var(--apple-space-12)), env(safe-area-inset-left));
+  /* 背景是完全不透明的 --apple-surface，叠 backdrop-filter 看不到任何效果，却仍会让浏览器建一层
+     backdrop 合成层并采样模糊背后整屏内容。需要模糊感应改用半透明 surface，不要在实色上白付一次全屏合成。 */
   background: var(--apple-surface);
-  backdrop-filter: var(--apple-material-chrome);
+}
+
+/* 工具栏与正文共用同一条阅读栏宽度，正文吃掉剩余高度并自己滚动——长文在专注模式下同样要读得完。 */
+.zen-focus-mode .reading-toolbar,
+.zen-focus-mode .reading-selection-tools {
+  width: 100%;
+  max-width: 820px;
+  flex: 0 0 auto;
 }
 
 .zen-focus-mode .reading-document {
   max-width: 820px;
   width: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
   border: 0;
   box-shadow: none;
   background: transparent;
+}
+
+/* 专注时检查器（朗读、批注、书签）整块退场：正文已经全屏盖住它，留着只会被读屏念到。 */
+.reading-workspace.is-zen > .reading-inspector {
+  display: none;
 }
 
 .ambient-audio-capsule {

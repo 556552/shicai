@@ -478,11 +478,12 @@ async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags
       for (const row of rows) {
         lastId = Number(row.id)
         const currentTags = normalizeTags(parseJsonStringArray(row.tags_json), row.title, row.value)
-        // 整条内容只小写一次，供本行全部规则复用。
+        // 整条内容只小写、trim 一次，供本行全部规则复用。
         const matchText = `${row.title ?? ''}\n${row.value ?? ''}`.toLowerCase()
+        const trimmedMatchText = matchText.trim()
         const tagsToAdd = []
         for (const rule of targetRules) {
-          if (autoTagRuleMatches(rule, matchText, currentTags)) tagsToAdd.push(...rule.targetTags)
+          if (autoTagRuleMatches(rule, matchText, trimmedMatchText, currentTags)) tagsToAdd.push(...rule.targetTags)
         }
         if (!tagsToAdd.length) continue
         const nextTags = normalizeTags([...currentTags, ...tagsToAdd])
@@ -554,15 +555,20 @@ function autoTagRuleRow(row) {
   }
 }
 
-// 中文注释：matchText 由调用方按行预先小写，rule.normalizedPattern 由调用方按规则预先归一，
-// 两者都不在这里重复计算——否则成本会是「内容条数 × 规则条数」倍。
-function autoTagRuleMatches(rule, matchText, currentTags) {
+// 中文注释：matchText / trimmedMatchText 由调用方按行预先算好，rule.normalizedPattern 由调用方按规则
+// 预先归一，都不在这里重复计算——否则成本会是「内容条数 × 规则条数」倍。
+//
+// starts_with 与 ends_with 必须比对 trimmedMatchText。匹配文本是 `${title}\n${value}` 拼出来的：
+// 标题为空时字符串以换行符开头，startsWith 永远不成立；正文尾部带空白时 endsWith 同样失效。
+// 语录查询的 title 恒为 NULL，因此这两种模式此前对语录完全无效。equals 一直是按 trim 后比对的，
+// 三种边界敏感模式现在口径一致。
+function autoTagRuleMatches(rule, matchText, trimmedMatchText, currentTags) {
   if (rule.matchMode === 'tagless') return currentTags.length === 0
   const pattern = rule.normalizedPattern
   if (!pattern) return false
-  if (rule.matchMode === 'starts_with') return matchText.startsWith(pattern)
-  if (rule.matchMode === 'ends_with') return matchText.endsWith(pattern)
-  if (rule.matchMode === 'equals') return matchText.trim() === pattern
+  if (rule.matchMode === 'starts_with') return trimmedMatchText.startsWith(pattern)
+  if (rule.matchMode === 'ends_with') return trimmedMatchText.endsWith(pattern)
+  if (rule.matchMode === 'equals') return trimmedMatchText === pattern
   return matchText.includes(pattern)
 }
 

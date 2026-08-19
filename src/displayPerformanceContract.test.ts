@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest'
+import clampSource from './modules/displayBodyClamp.tsx?raw'
+import findBarSource from './modules/FindInPageBar.tsx?raw'
+import materialDetailSource from './modules/materialDetailDialog.tsx?raw'
+import resultViewSource from './resultView.tsx?raw'
+
+// CSS 用 ?raw 导入在本仓库的 vitest 配置下会拿到空串，与既有 visualSystemContract.test.ts 一致，
+// 改为在测试期直接读文件；同时把 node:fs 的引用挡在应用构建的类型面之外。
+const nodeFsSpecifier = 'node:fs'
+const { readFileSync } = await import(/* @vite-ignore */ nodeFsSpecifier) as unknown as {
+  readFileSync: (path: URL, encoding: 'utf8') => string
+}
+const readingWorkspaceStyles = readFileSync(
+  new URL('./styles/apple-reading-workspace.css', import.meta.url),
+  'utf8',
+)
+
+// 中文注释：这几处优化都发生在渲染/交互热路径上，行为本身需要客户端渲染与计时器推进才能断言，
+// 而仓库目前没有 jsdom / testing-library（现有 .test.tsx 用的是 renderToStaticMarkup）。
+// 因此沿用项目既有的源码契约测试范式（见 documentImportDialogContract.test.ts），
+// 锁住「不能退回去」的关键结构，避免后人无意间把开销改回逐键 / 逐渲染。
+
+describe('find-in-page keeps scanning off the keystroke path', () => {
+  it('debounces the query before scanning instead of searching on every keystroke', () => {
+    // 输入框绑 query 保持跟手，检索只认防抖后的 searchTerm。
+    expect(findBarSource).toContain('const [searchTerm, setSearchTerm] = useState(')
+    expect(findBarSource).toContain('setSearchTerm(query), FIND_IN_PAGE_DEBOUNCE_MS')
+    expect(findBarSource).toContain('findTextRanges(container, searchTerm)')
+    // 检索 effect 不得再直接依赖 query，否则防抖形同虚设。
+    expect(findBarSource).toContain('}, [containerRef, contentKey, searchTerm])')
+    expect(findBarSource).not.toContain('}, [containerRef, contentKey, query])')
+    expect(findBarSource).not.toContain('findTextRanges(container, query)')
+  })
+
+  it('flushes the pending term on Enter so the key never feels dead', () => {
+    expect(findBarSource).toContain('if (query !== searchTerm) {')
+    expect(findBarSource).toContain('setSearchTerm(query)')
+  })
+
+  it('reports the count for the term that is actually highlighted', () => {
+    // 用 query 判断会在防抖窗口内先闪一下「没有匹配」。
+    expect(findBarSource).toContain('const countLabel = searchTerm.trim()')
+    expect(findBarSource).not.toContain('const countLabel = query.trim()')
+  })
+
+  it('keeps content changes immediate because ranges point at unmounted nodes', () => {
+    // contentKey 不参与防抖：正文一换，旧 Range 必须立刻失效。
+    expect(findBarSource).toContain('contentKey, searchTerm]')
+  })
+})
+
+describe('display body clamp does not rebuild its observer every render', () => {
+  it('depends on a short content key rather than the children element', () => {
+    // children 每次父渲染都是新引用，放进依赖会让 ResizeObserver 反复 disconnect/observe
+    // 并各读一次 offsetHeight（强制同步布局），而结果列表每张卡片都包了一层。
+    expect(clampSource).toContain('}, [maxHeight, contentKey])')
+    expect(clampSource).not.toContain('}, [maxHeight, children])')
+    expect(clampSource).toContain('contentKey?: string')
+  })
+
+  it('is given a stable content key at the result card call site', () => {
+    expect(resultViewSource).toContain('contentKey={`${display.id}:')
+  })
+})
+
+describe('material outline sorting reads layout once per heading', () => {
+  it('prereads every top before sorting instead of measuring inside the comparator', () => {
+    // 比较器里调 rect 会让布局读取变成 O(n log n) 次；上限条目数下是上千次强制同步布局。
+    expect(materialDetailSource).toContain('top: materialOutlineTargetRect(candidate.target).top')
+    expect(materialDetailSource).toContain('measured.sort((left, right) => left.top - right.top)')
+    expect(materialDetailSource).not.toContain(
+      'candidates.sort((left, right) => materialOutlineTargetRect(left.target).top',
+    )
+  })
+})
+
+describe('zen focus mode does not blur behind an opaque surface', () => {
+  it('keeps the opaque background without paying for a backdrop compositing layer', () => {
+    // 先剥掉注释再断言：块内的说明文字本身会提到该属性名，按声明而非文本判断才准确。
+    const declarations = readingWorkspaceStyles.replace(/\/\*[\s\S]*?\*\//g, '')
+    const zenBlock = declarations.slice(
+      declarations.indexOf('.zen-focus-mode {'),
+      declarations.indexOf('.zen-focus-mode .reading-toolbar'),
+    )
+    expect(zenBlock).toContain('background: var(--apple-surface)')
+    // --apple-surface 解析到 light-dark() 的两个实色，完全不透明，模糊背后内容看不到任何效果。
+    expect(zenBlock).not.toContain('backdrop-filter')
+  })
+})

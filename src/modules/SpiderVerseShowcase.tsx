@@ -29,11 +29,18 @@ import {
   SpiderVenomFightScene,
   SpiderWebRestScene,
 } from './SpiderVerseEffect'
+import { SpiderVerseCinematicLayer } from './SpiderVerseCinematicLayer'
 import { createSpiderVerseGeometry } from './spiderVerseGeometry'
+import {
+  resolveSpiderVerseRenderConfig,
+  type SpiderVerseRenderConfigInput,
+} from './spiderVerseRenderConfig'
 
 export type SpiderVerseShowcaseProps = {
   onClose: () => void
   open: boolean
+  /** 与点击特效共用一份渲染配置，展台与实际特效的观感保持一致。 */
+  renderConfig?: SpiderVerseRenderConfigInput
 }
 
 type ShowcaseScene = 'portrait' | 'swing' | 'clash' | 'threat' | 'kiss' | 'boss' | 'rest' | 'breakthrough' | 'girlfriend'
@@ -394,7 +401,8 @@ function ShowcaseArt({ scene, cycle }: { cycle: number; scene: ShowcaseScene }) 
   )
 }
 
-export function SpiderVerseShowcase({ onClose, open }: SpiderVerseShowcaseProps) {
+export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerseShowcaseProps) {
+  const config = useMemo(() => resolveSpiderVerseRenderConfig(renderConfig), [renderConfig])
   const [scene, setScene] = useState<ShowcaseScene>('portrait')
   const [playing, setPlaying] = useState(true)
   const [cycle, setCycle] = useState(0)
@@ -543,6 +551,7 @@ export function SpiderVerseShowcase({ onClose, open }: SpiderVerseShowcaseProps)
             <span className="spider-verse-showcase-stage-grid" />
             <ShowcaseWebField />
             <ShowcaseArt cycle={cycle} scene={scene} />
+            {config.mode === 'vector' ? null : <SpiderVerseCinematicLayer grade={config.grade} key={`${scene}-${cycle}`} seed={cycle} sustained />}
             <div className="spider-verse-showcase-shot-meta" aria-hidden="true">
               <span>SHOT {shotNumber(activeScene.shot)}</span>
               <i />

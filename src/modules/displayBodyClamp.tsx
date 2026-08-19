@@ -12,6 +12,12 @@ export type DisplayBodyClampProps = {
   maxHeight?: number
   /** 用于拼接无障碍标签，例如「第 3 条正文」。 */
   label?: string
+  /**
+   * 正文内容的短标识。用来在换了内容时重新测量，替代把 children 放进依赖——
+   * children 每次父渲染都是新引用，会让 ResizeObserver 反复重建。
+   * 没有 ResizeObserver 的环境也只能靠它触发重测。
+   */
+  contentKey?: string
 }
 
 /**
@@ -21,11 +27,20 @@ export type DisplayBodyClampProps = {
  * 先把这张卡滚到底才能继续滚列表；一页里正文、代码块、图表还会叠成三层滚动容器。改成截断 + 底部渐隐
  * + 展开按钮后，滚轮始终属于页面，想读全文再展开。
  */
-export function DisplayBodyClamp({ children, maxHeight = DEFAULT_CLAMP_HEIGHT, label = '正文' }: DisplayBodyClampProps) {
+export function DisplayBodyClamp({
+  children,
+  maxHeight = DEFAULT_CLAMP_HEIGHT,
+  label = '正文',
+  contentKey = '',
+}: DisplayBodyClampProps) {
   const innerRef = useRef<HTMLDivElement | null>(null)
   const [overflowing, setOverflowing] = useState(false)
   const [expanded, setExpanded] = useState(false)
 
+  // 中文注释：依赖里放 contentKey 而不是 children。children 每次父渲染都是新引用，会让这个 effect
+  // 每次都 disconnect/observe 一遍 ResizeObserver 并读一次 offsetHeight（强制同步布局）；
+  // 结果列表里每张卡片都包了一层，可见卡片数会把这份开销成倍放大。
+  // 内容高度的后续变化（如 Markdown 懒加载完成）由 ResizeObserver 本身负责，不需要靠依赖变化触发。
   useEffect(() => {
     const inner = innerRef.current
     if (!inner) return
@@ -36,7 +51,7 @@ export function DisplayBodyClamp({ children, maxHeight = DEFAULT_CLAMP_HEIGHT, l
     const observer = new ResizeObserver(measure)
     observer.observe(inner)
     return () => observer.disconnect()
-  }, [maxHeight, children])
+  }, [maxHeight, contentKey])
 
   const clamped = overflowing && !expanded
   const clampStyle = { '--display-clamp-height': `${maxHeight}px` } as CSSProperties

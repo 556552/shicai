@@ -271,10 +271,11 @@
 .material-image-tile,
 .memory-timeline-node,
 .random-table-row {
-  border-color: var(--apple-separator);
+  border-color: transparent;
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-solid);
-  box-shadow: none;
+  /* 描边由 raised 档的 0.5px 环提供：1px 实线边框在暖底上会显得脏，半像素环只勾出边界。 */
+  box-shadow: var(--apple-shadow-raised);
 }
 
 .media-result-card {
@@ -311,8 +312,9 @@
 
 .media-result-card:hover {
   border-color: transparent;
-  background: color-mix(in srgb, var(--apple-surface-solid), var(--apple-control) 22%);
-  box-shadow: 0 0 0 1px var(--apple-separator);
+  background: var(--apple-surface-solid);
+  /* 悬停不改底色、只抬一档层次：改底色会让整列卡片在鼠标划过时闪烁，抬层次只影响被指向的那一张。 */
+  box-shadow: var(--apple-shadow-card);
   transform: none;
 }
 
@@ -360,7 +362,9 @@
 
 .media-result-index {
   color: var(--apple-text-tertiary);
-  font-weight: 700;
+  /* 序号是定位用的刻度，不是强调：等宽对齐、字重收到 semibold，让它稳定在同一列而不抢标题。 */
+  font-weight: var(--apple-weight-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 .media-result-card-meta {
@@ -386,6 +390,8 @@
   overflow: hidden;
   margin: 0;
   color: inherit;
+  /* em 的默认斜体在中文下是合成倾斜，笔画会糊；这里只借它的语义，不要它的字形。 */
+  font-style: normal;
   font-size: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -631,7 +637,7 @@
   border: 1px solid transparent;
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-solid);
-  box-shadow: 0 0 0 1px var(--apple-separator);
+  box-shadow: var(--apple-shadow-raised);
 }
 
 .media-result-card.compact-content,
@@ -706,6 +712,65 @@
   justify-self: start;
 }
 
+/*
+ * 正文内查找。
+ * 高亮用 CSS Custom Highlight API 而不是往正文里插 <mark>：不改动 DOM，就不会和 React 的渲染打架，
+ * 退出搜索也不需要复原。::highlight() 只接受少量属性（颜色、文字装饰、描边），这里只用得到底色和字色。
+ */
+::highlight(display-find-match) {
+  background-color: var(--apple-yellow-soft);
+  color: var(--apple-text);
+}
+
+::highlight(display-find-active) {
+  background-color: var(--apple-accent);
+  color: white;
+}
+
+.display-find-bar {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--apple-space-1);
+  padding: var(--apple-space-1) var(--apple-space-1-5);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-control);
+  color: var(--apple-text-secondary);
+}
+
+.display-find-input.native-text-field {
+  min-width: 0;
+  flex: 1 1 auto;
+  padding-block: var(--apple-space-0-5);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.display-find-count {
+  flex: 0 0 auto;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 详情弹层里查找条夹在标题栏与正文之间，横向对齐弹层内容的内边距。 */
+.material-detail-dialog > .display-find-bar {
+  flex: 0 0 auto;
+  margin: 0 var(--apple-space-4) var(--apple-space-2);
+}
+
+/*
+ * 查找与复制排版需要一个共同的宿主元素来界定范围，但结果区的两种展示形态各自是外层 flex 的直接子项。
+ * display: contents 让这一层不产生布局盒，原有的 flex 关系保持不变；检索走 TreeWalker、复制取
+ * innerHTML，都不依赖它自身有盒子。
+ */
+.result-body-host {
+  display: contents;
+}
+
 @media (prefers-reduced-transparency: reduce) {
   /* 渐隐靠透明度实现，降透明偏好下换成实线分隔，避免正文末行被淡出到看不清。 */
   .display-body-clamp.is-clamped > .display-body-clamp-content {
@@ -776,7 +841,7 @@
   min-width: 0;
   color: var(--apple-text-secondary);
   font-family: var(--apple-mono);
-  font-size: var(--apple-type-subheadline);
+  font-size: var(--apple-type-caption);
   line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -801,6 +866,106 @@
 .display-code-copy:focus-visible {
   color: var(--apple-text);
   background: var(--apple-control-hover);
+}
+
+.display-code-tools {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--apple-space-0-5);
+}
+
+.display-code-copy[aria-pressed='true'] {
+  color: var(--semantic-action-on-soft);
+  background: var(--apple-action-soft);
+}
+
+/* 自动换行：长行不再横向滚动。此时行号列已由组件隐藏，因为折行后两列无法逐行对齐。 */
+.display-code-block.soft-wrap .display-code-body {
+  overflow-x: hidden;
+}
+
+.display-code-block.soft-wrap :is(.display-code-html, .display-code-plain) {
+  min-width: 0;
+}
+
+.display-markdown .display-code-block.soft-wrap :is(.display-code-html pre, .display-code-plain) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * 长代码块折叠。高度按「保留行数 × 行高」算，因此跟随字号与阅读档位一起缩放，不写死像素；
+ * 底部渐隐提示下面还有内容。
+ */
+.display-code-block.is-collapsed .display-code-body {
+  max-height: calc(var(--display-code-visible-lines, 14) * 0.85em * var(--apple-leading-code) + 28px);
+  overflow-y: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - 40px), transparent);
+}
+
+.display-code-expand {
+  width: 100%;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--apple-space-1-5);
+  border: 0;
+  border-top: 1px solid var(--apple-separator);
+  border-radius: 0;
+  color: var(--semantic-action-on-soft);
+  background: var(--apple-toolbar);
+  font-size: var(--apple-type-caption);
+  font-weight: var(--apple-weight-medium);
+}
+
+.display-code-expand:hover:not(:disabled) {
+  background: var(--apple-control-hover);
+}
+
+/*
+ * diff：需要的是「哪行加了、哪行删了」一眼可辨，所以走行级底色而不是语法着色。
+ * 用左侧色条加淡底，既在深浅两色下都清楚，也不依赖颜色本身传达信息（有 + / - 前缀作为冗余通道）。
+ */
+.display-code-diff-line {
+  display: block;
+  margin-inline: calc(var(--apple-space-4) * -1);
+  padding-inline: var(--apple-space-3-5) var(--apple-space-4);
+  border-left: 3px solid transparent;
+}
+
+.display-code-diff-line.kind-added {
+  border-left-color: var(--semantic-status-success-visual);
+  background: var(--semantic-status-success-bg);
+}
+
+.display-code-diff-line.kind-removed {
+  border-left-color: var(--semantic-destructive);
+  background: var(--semantic-status-danger-bg);
+}
+
+.display-code-diff-line:is(.kind-hunk, .kind-meta) {
+  color: var(--apple-text-secondary);
+}
+
+.display-code-diff-line.kind-hunk {
+  background: var(--apple-control);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .display-code-block.is-collapsed .display-code-body {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  /* 高对比下淡底会被压平，靠加粗左侧色条继续区分增删。 */
+  .display-code-diff-line:is(.kind-added, .kind-removed) {
+    border-left-width: 5px;
+  }
 }
 
 /* 触屏笔记本与平板的桌面模式既进不了移动断点、又是粗指针，这类设备上按钮必须够得着。 */

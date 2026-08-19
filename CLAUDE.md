@@ -17,10 +17,52 @@
 - 不要顺手整理、格式化与本次改动无关的代码。
 - 写的代码要加上合适的注释，风格与整体项目保持一致。
 
+## 性能纪律
+
+性能是本项目的核心指标。动展示链路、素材写入、样式聚合、导入解析之前，**先读 `docs/performance-governance.md`**——
+那里记着已经踩过的坑、每个坑的实测数据，以及五项经测量后主动放弃的改动（避免重复评估）。
+
+首屏预算几乎没有余量（CSS gzip 仅剩数百字节、登录壳请求数已顶格），加任何进首屏的东西前先确认它必须在首屏。
+
+`npm run check:perf-guardrails` 会拦下已知的错误写法，它在 `npm run build` 链路里。规则与实测依据写在
+`scripts/check-performance-guardrails.mjs` 的注释里。确需例外时用 `perf-allow <规则名>: <理由>` 标注，
+理由要写清楚——目的是把静默的性能决定变成有据可查的决定，不是把门禁绕过去。
+
+几条最常踩的：
+
+- 循环里不要发 SQL。批量工具已就位：`server/utils/sql-batch.mjs`、`insertMaterialSourceArtifacts`、
+  `syncItemTagsBatch`。写循环前先找现成的批量版本。
+- 遍历全表要用主键游标分批，不要一次 `SELECT` 到内存。
+- 昂贵计算不要挂在每一次按键上。防抖间隔统一放 `src/modules/appRuntimeConstants.ts`。
+  持续性操作（如落盘）用节流而非防抖，否则连点时会被无限推迟。
+- `getBoundingClientRect` / `offsetHeight` / `getComputedStyle` 都是强制同步布局，
+  不要放进循环或排序比较器，先批量读完再统一处理。
+- effect 依赖里不要放 `children` 或长字符串，用短的 `contentKey`。
+- `@keyframes` 只插值 `transform` 与 `opacity`，其余属性会掉回 Paint。
+- 不透明背景上不要叠 `backdrop-filter`，模糊不可见但仍付全屏合成成本。
+- 组件级样式由组件自己 `import`，不要加进 `apple-system.css`（那是首屏聚合入口）。
+
 ## 编译验证
 
 - 写完代码后做编译验证，但不要弄得太复杂，不要浪费时间。
 - 不要运行耗时的完整构建，用最小代价验证改动即可。
+
+### 性能改动的验证要求
+
+性能改动最容易出的问题不是改错，而是改了却说不清有没有用，或顺手改坏了行为却没人发现。因此：
+
+- 报收益要有**改造前后的 A/B 实测**，不要只写理论值；并说明测量环境
+  （SQLite 内存库会掩盖往返延迟，本地数字不等于生产收益）。
+- 纯性能改动要有**差分测试**证明行为等价：把改造前的实现原样保留作参照，对大量样本逐项比对。
+  参考 `src/displayEngineTextMetrics.test.ts`。
+- 新写的测试要**拿到改造前的代码上跑一遍**，确认它会失败。测试通过不等于测试有效。
+- 工作区常有他人未提交的改动，用 `git worktree add --detach /tmp/verify HEAD` 检出纯净 HEAD
+  叠加自己的文件再验证，才能区分「不是我造成的失败」。
+- 行为无法直接断言时（仓库暂无 jsdom），写源码契约测试兜底，
+  参考 `src/displayPerformanceContract.test.ts`。这是权宜之计，不是首选。
+- **改之前先确认问题真的存在**：静态读代码容易高估。要确认它真的在热路径上、
+  真的没有被内层 `useMemo` / `memo` 保护。测不出收益的改动不要做，尤其是那种漏一项依赖
+  就会导致「界面不更新」的大范围 memo 化。
 
 ## Git 提交规范
 

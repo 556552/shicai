@@ -114,6 +114,17 @@ import type { FeedbackEvent, FeedbackSettings, FeedbackState } from './feedbackS
 import type { WorkflowInstallPayload, WorkflowInstallResult, WorkflowLauncherMode, WorkflowLauncherState } from './workflowTypes'
 import type { TimerCompletionPolicy, TimerMode, TimerModeFilter, TimerPreferences, TimerRecordPage, TimerState } from './timerTypes'
 import type { ActionCounterState } from './actionCounterTypes'
+import type {
+  LocalAutomationDevice,
+  LocalAutomationPairingDraft,
+  LocalAutomationPairingResult,
+  LocalAutomationPlan,
+  LocalAutomationPlanRequest,
+  LocalAutomationRecipe,
+  LocalAutomationRecipeDraft,
+  LocalAutomationRun,
+  LocalAutomationState,
+} from './localAutomationTypes'
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
 
@@ -191,6 +202,43 @@ export const automationBackend = {
     callBackend<AutomationStateResponse>('update_automation_task', { kind, patch }),
   runTask: (kind: AutomationTaskKind) =>
     callBackend<{ message: string; state: AutomationStateResponse }>('run_automation_task', { kind }),
+}
+
+// 中文注释：本机自动化中心与 automationBackend 同构——不是 React 数据源，保留稳定对象供领域 hook 调用。
+// 这一层的职责是把 hook 侧的位置参数映射成服务端命令的 payload 字段名：
+// 服务端读的是 deviceId / planId / runId，而 hook 传的是实体自身的 id，两边不能直接对接。
+// 字段名与类型以 shared/localAutomationCommandSchemas.mjs 为准（deviceId 是不透明字符串，其余是正整数）。
+export const localAutomationBackend = {
+  loadState: () =>
+    callBackend<LocalAutomationState>('load_local_automation_state'),
+  createRecipe: (recipe: LocalAutomationRecipeDraft) =>
+    callBackend<{ recipe: LocalAutomationRecipe }>('create_local_automation_recipe', recipe),
+  updateRecipe: (id: number, recipe: LocalAutomationRecipeDraft & { expectedRevision?: number }) =>
+    callBackend<{ recipe: LocalAutomationRecipe; cancelledPlanCount: number }>(
+      'update_local_automation_recipe',
+      { ...recipe, id },
+    ),
+  deleteRecipe: (id: number) =>
+    callBackend<{ deleted: boolean; id: number; cancelledPlanCount: number }>(
+      'delete_local_automation_recipe',
+      { id },
+    ),
+  createPairing: (pairing: LocalAutomationPairingDraft) =>
+    callBackend<LocalAutomationPairingResult>('create_local_automation_pairing', pairing),
+  createPlan: (request: LocalAutomationPlanRequest) =>
+    callBackend<{ plan: LocalAutomationPlan }>('create_local_automation_plan', request),
+  approvePlan: (planId: number) =>
+    callBackend<{ plan: LocalAutomationPlan; run: LocalAutomationRun; reused?: boolean }>(
+      'approve_local_automation_plan',
+      { planId },
+    ),
+  cancelRun: (runId: number) =>
+    callBackend<{ run: LocalAutomationRun; changed: boolean }>('cancel_local_automation_run', { runId }),
+  revokeDevice: (deviceId: string) =>
+    callBackend<{ device: LocalAutomationDevice; revoked: boolean }>(
+      'revoke_local_automation_device',
+      { deviceId },
+    ),
 }
 
 export type OperationJournalQuery = {

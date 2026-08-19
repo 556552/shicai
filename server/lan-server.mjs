@@ -17,6 +17,7 @@ import { createNotificationsCommands } from './domain/notifications.mjs'
 import { createBackupCommands } from './domain/backup.mjs'
 import { createAnalyticsCommands } from './domain/analytics.mjs'
 import { createAutomationCommands } from './domain/automation.mjs'
+import { createLocalAutomationCommands } from './domain/local-automation.mjs'
 import { createSmartViewsCommands } from './domain/smartviews.mjs'
 import { createVersionsCommands } from './domain/versions.mjs'
 import { createReleaseCommands } from './domain/releases.mjs'
@@ -231,6 +232,7 @@ const commands = mergeCommandDomains({
   backup: createBackupCommands(commandContext),
   analytics: createAnalyticsCommands(commandContext),
   automation: createAutomationCommands(commandContext),
+  localAutomation: createLocalAutomationCommands(commandContext),
   smartViews: createSmartViewsCommands(commandContext),
   versions: createVersionsCommands(commandContext),
   releases: createReleaseCommands(commandContext),

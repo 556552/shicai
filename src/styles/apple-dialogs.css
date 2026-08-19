@@ -1823,12 +1823,14 @@
   font-weight: var(--apple-weight-regular);
 }
 
+/* 列表里的小预览需要更小更紧，但走阅读变量而不是另写一套字号：正文字号只有一个来源，
+   否则同一个组件在第四个文件里又多一种尺寸，而用户的阅读档位在这里会失效。 */
 .material-library-dialog .material-formatted-preview .display-markdown {
+  --apple-reader-font-scale: 0.86;
+  --apple-reader-leading: var(--apple-leading-body);
   min-width: 0;
   color: var(--apple-text);
-  font-size: var(--apple-type-subheadline);
   font-weight: var(--apple-weight-regular);
-  line-height: 1.48;
   overflow-wrap: anywhere;
 }
 

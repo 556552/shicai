@@ -51,6 +51,29 @@ describe('scroll behavior contract', () => {
     ])
   })
 
+  it('keeps display surfaces out of the nested vertical scroll business', () => {
+    /*
+     * 展示内容里不允许再出现纵向滚动窗口。
+     *
+     * 卡片正文曾经是 max-height + overflow: auto 的小窗：鼠标滚到卡片上，滚轮被内层吃掉，用户必须先把这张
+     * 卡滚到底才能继续滚列表；一页里正文、代码块、图表还会叠成三层。改成截断 + 渐隐 + 展开按钮之后滚轮
+     * 始终属于页面，这条断言负责让它别再长回来。
+     *
+     * 有意保留的例外只有 Mermaid 画布——图表是二维平移的对象，它必须自己有视口；它已在上一条断言里
+     * 被要求留在纵向滚动链上。
+     */
+    const scrollingDisplaySurfaces = ['.display-markdown', '.display-code-body', '.media-result-content > pre', '.text-result-card pre']
+    const source = [styleSources['apple-results.css'] ?? '', styleSources['apple-markdown.css'] ?? ''].join('\n')
+
+    for (const selector of scrollingDisplaySurfaces) {
+      for (const block of selectorBlocks(source, selector)) {
+        const scrollsVertically = /overflow(?:-y)?:\s*(?:auto|scroll)/.test(block)
+        const limitsHeight = /max-height:/.test(block)
+        expect(scrollsVertically && limitsHeight, `${selector} 又变回了内滚动窗口`).toBe(false)
+      }
+    }
+  })
+
   it('keeps nested reading and list surfaces in the vertical scroll chain', () => {
     const dialogBlocks = selectorBlocks(styleSources['apple-dialogs.css'] ?? '', '.material-detail-preview-stack')
     const documentBlocks = selectorBlocks(styleSources['apple-document-import.css'] ?? '', '.document-pdf-workbench')

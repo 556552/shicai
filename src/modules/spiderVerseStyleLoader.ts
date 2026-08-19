@@ -4,6 +4,7 @@ import '../styles/apple-spider-verse-showcase.css'
 import '../styles/apple-spider-verse-showcase-enhanced.css'
 import '../styles/apple-spider-verse-kiss.css'
 import '../styles/apple-spider-verse-finale.css'
+import '../styles/apple-spider-verse-cinematic.css'
 
 export function spiderVerseStylesLoaded() {
   return true

@@ -149,21 +149,33 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-text-secondary);
 }
 
+/* 语录是氛围信息，不是主任务。原先它顶着完整的玻璃描边加投影钉在视口正中，视觉权重全页第一、
+   信息价值全页最低。这里只保留最薄的一档材质，去掉描边与投影，让它退回顶栏的同一层。 */
 .quote-widget {
   flex: 1 1 auto;
   min-width: 260px;
-  max-width: 720px;
+  max-width: 640px;
   display: flex;
   align-items: center;
   gap: var(--apple-space-1);
-  padding: var(--apple-space-1) var(--apple-space-1-5) var(--apple-space-1) var(--apple-space-2-5);
-  min-height: 48px;
-  border: 1px solid var(--apple-functional-glass-border);
+  padding: var(--apple-space-1) var(--apple-space-1) var(--apple-space-1) var(--apple-space-2);
+  min-height: var(--apple-touch-height);
+  border: 1px solid transparent;
   border-radius: var(--apple-radius-panel);
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: var(--apple-material-ultra-thin);
+  backdrop-filter: var(--apple-material-ultra-thin);
+  transition:
+    background var(--apple-motion-fast) var(--apple-ease),
+    border-color var(--apple-motion-fast) var(--apple-ease);
+}
+
+/* 只有被指向时才浮起来——需要读它的人能拿到反馈，不需要的人眼里它就不存在。 */
+.quote-widget:hover,
+.quote-widget:focus-within {
+  border-color: var(--apple-functional-glass-border);
   background: var(--apple-functional-glass);
-  box-shadow: var(--apple-functional-glass-shadow);
-  -webkit-backdrop-filter: var(--apple-material-regular);
-  backdrop-filter: var(--apple-material-regular);
 }
 
 .quote-widget-icon,
@@ -233,8 +245,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
   box-shadow: var(--apple-focus-ring);
 }
 
+/* 语录图标改用品牌朱砂：它是产品的"印"，出现在这里刚好，也让顶栏唯一的色点不再是一枚蓝。 */
 .quote-widget-icon {
-  color: var(--apple-accent);
+  color: var(--apple-brand);
 }
 
 .quote-widget-content {
@@ -330,12 +343,21 @@ html[data-desktop-platform='macos'] .app-toolbar {
   background: transparent;
 }
 
-.quote-widget-icon,
 .image-drop-zone > svg,
 .display-card-tools button,
-.result-expand-button,
 .material-display-button:hover .material-title,
 .material-display-button:hover .material-value {
+  color: var(--apple-accent);
+}
+
+/* 每张结果卡底部都挂一个蓝色"查看原文"，整列扫下来是一道蓝竖纹，比正文还抢眼。它是次级动作，
+   静息态收成次级文字色，指向时才亮起来。 */
+.result-expand-button {
+  color: var(--apple-text-secondary);
+}
+
+.result-expand-button:hover:not(:disabled),
+.result-expand-button:focus-visible {
   color: var(--apple-accent);
 }
 
@@ -455,7 +477,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .topbar-context-copy small {
   color: var(--apple-text-tertiary);
-  font-size: var(--apple-type-micro);
+  /* 10px 在中文下已经低于可辨认下限，笔画多的字会糊成一团。 */
+  font-size: var(--apple-type-caption-2);
   letter-spacing: 0.04em;
 }
 
@@ -1118,7 +1141,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-selected);
   background: var(--apple-selection-soft);
   border-radius: var(--apple-radius-control);
-  box-shadow: var(--apple-hairline-highlight);
+  /* 白色内高光是深色玻璃上的做法，压在浅色朱砂底上只会多出一条脏线。 */
+  box-shadow: none;
 }
 
 .material-panel {
@@ -1135,7 +1159,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .side-panel {
   display: flex;
   flex-direction: column;
-  background: var(--apple-sidebar);
+  background: var(--apple-toolbar);
 }
 
 .module-inspector-page {
@@ -1201,10 +1225,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   overflow: hidden;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-overlay);
+  /* 背景是不透明实色，材质模糊看不到效果却仍要建 backdrop 合成层采样背后整屏，故不加。
+     层叠上下文由本块的 overflow: hidden 负责，不依赖 backdrop-filter 的副作用。 */
   background: var(--apple-surface-solid);
   box-shadow: var(--apple-shadow-strong);
-  -webkit-backdrop-filter: var(--apple-material-thick);
-  backdrop-filter: var(--apple-material-thick);
 }
 
 .system-settings-header {
@@ -1965,10 +1989,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   z-index: 1;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
+  /* 同上：不透明实色背景不叠材质模糊。这里的层叠上下文由本块的 position + z-index 建立。
+     解锁页是首屏第一眼，更不该为看不见的模糊付一次全屏合成。 */
   background: var(--apple-surface);
   box-shadow: var(--apple-shadow-strong);
-  -webkit-backdrop-filter: var(--apple-material-thick);
-  backdrop-filter: var(--apple-material-thick);
 }
 
 .access-card {
@@ -2176,6 +2200,33 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .material-library-header-actions .material-library-create {
   width: min(360px, 38vw);
+}
+
+/*
+ * 四个灰底按钮并排、权重完全相同，等于没有层级——用户得逐个读完标签才知道该点哪个。这里只做主次：
+ * 「新建素材库」是这一页的主动作，填实；其余三个降为无底色的次级动作，指向时才给底色。按钮总数、
+ * 顺序和行为都不动。
+ */
+.material-library-header-actions > .native-action-button {
+  background: transparent;
+}
+
+.material-library-header-actions > .native-action-button:hover:not(:disabled) {
+  background: var(--apple-control-hover);
+}
+
+.material-library-header-actions > .material-library-create-toggle {
+  color: var(--semantic-text-inverse);
+  background: var(--apple-accent);
+}
+
+.material-library-header-actions > .material-library-create-toggle:hover:not(:disabled) {
+  background: var(--apple-accent-hover);
+}
+
+.material-library-header-actions > .material-library-create-toggle:disabled {
+  color: var(--apple-text-secondary);
+  background: var(--apple-control);
 }
 
 .material-library-browser {
@@ -4152,10 +4203,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border-color: var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   color: var(--apple-text);
+  /* 与桌面档同理：不透明实色背景不叠材质模糊。移动端 GPU 更弱，这处白付的全屏合成代价更高。 */
   background: var(--apple-surface);
   box-shadow: var(--apple-shadow);
-  -webkit-backdrop-filter: var(--apple-material-thick);
-  backdrop-filter: var(--apple-material-thick);
 }
 
 .access-card::before {

@@ -786,26 +786,41 @@ kbd,
   text-align: center;
 }
 
+/*
+ * 空态此前每个模块长得都不一样：历史是图标底座加标题加说明加动作，生成只有标题加说明，学习又是
+ * 另一套间距。同一个产品出现三套空态规格，用户会以为自己进了不同的应用。这里把图标底座、标题档、
+ * 说明宽度与动作间距全部收进 primitive，凡是走 NativeEmptyState 的页面自动一致；底座取所在工作区
+ * 的模块色，空态因此也带着模块身份，而不是一团灰。
+ */
 .native-empty-state-icon {
+  width: 44px;
+  height: 44px;
   display: inline-flex;
-  color: var(--apple-text-tertiary);
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--apple-space-1);
+  border-radius: var(--apple-radius-panel);
+  color: var(--workspace-accent, var(--apple-text-tertiary));
+  background: var(--workspace-accent-soft, var(--apple-control));
 }
 
 .native-empty-state strong {
   color: var(--apple-text);
-  font-size: var(--apple-type-body);
+  font-size: var(--apple-type-title-3);
+  font-weight: var(--apple-weight-semibold);
+  line-height: var(--apple-leading-title);
 }
 
 .native-empty-state p {
-  max-width: 48ch;
+  max-width: 46ch;
   margin: 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-subheadline);
-  line-height: 1.45;
+  line-height: var(--apple-leading-body);
 }
 
 .native-empty-state-action {
-  margin-top: var(--apple-space-1);
+  margin-top: var(--apple-space-2);
 }
 
 @media (pointer: coarse) {

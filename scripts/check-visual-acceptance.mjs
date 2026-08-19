@@ -391,16 +391,31 @@ check(
   effectGradientOwners.every((owner) => owner.includes('.fullscreen-background')),
   `发现非全屏背景渐变：${effectGradientOwners.filter((owner) => !owner.includes('.fullscreen-background')).join('；')}`,
 )
+// 这条规则曾经写成「普通面板必须 box-shadow: none」。它防住了廉价投影，也顺手取消了层次本身——
+// 画布、纸面、浮层被压在同一个平面上，界面只剩「白底加灰字」一种表达。现在改为：层次必须来自
+// 四档阶梯（raised 贴合 / card 抬起 / overlay 浮起 / floating 悬停），厚度由 token 单源决定，
+// 业务样式只能引用、不能自己配方。禁止的是「随手写一个投影」，不是「有层次」。
 check(
-  '平面材质 token',
+  '层次阶梯 token',
   includesAll(sources.tokens, [
-    '--apple-shadow: none;',
+    '--semantic-shadow-raised:',
+    '--semantic-shadow-card:',
+    '--semantic-shadow-overlay:',
+    '--semantic-shadow-floating:',
+    '--apple-shadow: var(--semantic-shadow-raised);',
     '--apple-bg: var(--semantic-canvas);',
     '--apple-surface: var(--semantic-surface);',
-    '--semantic-canvas: light-dark(#f4f4f6, #1f1f1f);',
-    '--semantic-surface: light-dark(#ffffff, #262628);',
-  ]),
-  '语义别名、两侧基底和普通面板阴影必须与 Apple Music 平面层级保持一致',
+  ])
+    // 画布与纸面只要求成对声明浅深两侧；锁死具体色值等于把色板焊死，换不了主题。
+    && /--semantic-canvas:\s*light-dark\([^)]+\);/.test(sources.tokens)
+    && /--semantic-surface:\s*light-dark\([^)]+\);/.test(sources.tokens),
+  '层次必须来自四档阴影阶梯，画布与纸面必须成对声明 light-dark()',
+)
+// 阶梯之外的字面量阴影是存量债务，按现状封顶，只许还不许借。
+check(
+  'CSS 字面量阴影债务不增长',
+  occurrenceCount(componentCss, /box-shadow:(?!\s*(?:none|var\())[^;}]+/g) <= 38,
+  '新增阴影必须引用 --apple-shadow-* 阶梯，不得就地配方',
 )
 check(
   '色板单一真相源',

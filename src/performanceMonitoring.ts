@@ -1,4 +1,17 @@
-export type PerformanceMetricName = 'CLS' | 'FCP' | 'FRAME_DROP' | 'INP' | 'LCP' | 'LOAF' | 'LONG_TASK' | 'TTFB'
+import { displayTaskFromMeasureName, type DisplayTaskName } from './displayTelemetry'
+
+export type PerformanceMetricName =
+  | 'CLS'
+  | 'CODE_HIGHLIGHT'
+  | 'FCP'
+  | 'FRAME_DROP'
+  | 'INP'
+  | 'LCP'
+  | 'LOAF'
+  | 'LONG_TASK'
+  | 'MARKDOWN_RENDER'
+  | 'MERMAID_RENDER'
+  | 'TTFB'
 export type PerformanceMetricRating = 'good' | 'needs-improvement' | 'poor'
 
 export type PerformanceMetric = {
@@ -27,15 +40,25 @@ type InteractionEntry = PerformanceEntry & {
 
 const THRESHOLDS: Record<PerformanceMetricName, readonly [number, number]> = {
   CLS: [0.1, 0.25],
+  // 展示链路三档按「用户是否察觉」定：正文一屏之内要跟手，代码高亮是渐进增强可以慢一点，
+  // 图表本来就重，超过一秒才算失控。
+  CODE_HIGHLIGHT: [80, 300],
   FCP: [1800, 3000],
   FRAME_DROP: [0.05, 0.15],
   INP: [200, 500],
   LCP: [2500, 4000],
   LOAF: [50, 200],
   LONG_TASK: [200, 600],
+  MARKDOWN_RENDER: [100, 400],
+  MERMAID_RENDER: [300, 1000],
   TTFB: [800, 1800],
 }
 const MAX_INTERACTION_SAMPLES = 5000
+const DISPLAY_TASK_METRICS: Record<DisplayTaskName, PerformanceMetricName> = {
+  'code-highlight': 'CODE_HIGHLIGHT',
+  'markdown-render': 'MARKDOWN_RENDER',
+  'mermaid-render': 'MERMAID_RENDER',
+}
 
 let monitoringStarted = false
 
@@ -158,6 +181,17 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
   observe('longtask', (entries) => {
     const longest = Math.max(0, ...entries.map((entry) => entry.duration))
     if (longest) report('LONG_TASK', longest)
+  })
+
+  // 展示链路的自定义计时。一次会话里同一环节会跑很多次，留最差的那次——那才是用户抱怨卡的时刻。
+  observe('measure', (entries) => {
+    for (const entry of entries) {
+      const task = displayTaskFromMeasureName(entry.name)
+      if (!task) continue
+      const name = DISPLAY_TASK_METRICS[task]
+      if ((latest.get(name)?.value ?? 0) >= entry.duration) continue
+      report(name, entry.duration)
+    }
   })
   observe('long-animation-frame', (entries) => {
     const longest = Math.max(0, ...entries.map((entry) => entry.duration))

@@ -8,6 +8,40 @@ select:focus-visible,
   outline-offset: 2px;
 }
 
+/* 跳到主内容。平时收在视口上沿之外，只有被 Tab 聚焦时才滑出来，不占视觉空间也不会被鼠标用户看到。 */
+.skip-link {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  z-index: var(--apple-z-toast);
+  padding: var(--apple-space-2-5) var(--apple-space-5);
+  transform: translate(-50%, -140%);
+  border: 1px solid var(--apple-separator);
+  border-radius: 0 0 var(--apple-radius-panel) var(--apple-radius-panel);
+  background: var(--apple-surface-solid);
+  color: var(--apple-link);
+  font-size: var(--apple-type-callout);
+  font-weight: var(--apple-weight-semibold);
+  text-decoration: none;
+  box-shadow: var(--apple-shadow-strong);
+  transition: transform var(--apple-motion-fast) var(--apple-ease);
+}
+
+.skip-link:focus-visible {
+  transform: translate(-50%, 0);
+}
+
+/* 主内容区靠 tabindex="-1" 承接跳转焦点，本身不该显示焦点环。 */
+.workspace:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skip-link {
+    transition: none;
+  }
+}
+
 .visually-hidden {
   position: absolute !important;
   width: 1px !important;

@@ -1,5 +1,5 @@
 import { ListPlus, Pencil, Save, X } from 'lucide-react'
-import { Suspense, type ComponentProps } from 'react'
+import { lazy, Suspense, type ComponentProps } from 'react'
 import type { ResultDisplayMode } from '../displayEngine'
 import { NativeButton, NativeTextField } from '../ui/native'
 import { AmbientSurface } from './AmbientSurface'
@@ -12,6 +12,10 @@ import {
 import { GenerationFeedbackPanel, GenerationIntentPanel } from './feedbackPanels'
 import { GeneratorEmptyGuide, generatorEmptyGuideText } from './generatorEmptyGuide'
 import { ResultActions, ResultDraftEditor } from './resultActions'
+import { useDisplayAreaTools } from './useDisplayAreaTools'
+
+// 查找条只在按下 ⌘F 或点开按钮后才需要，整套检索逻辑不该压在生成页首屏。
+const FindInPageBar = lazy(() => import('./FindInPageBar').then((module) => ({ default: module.FindInPageBar })))
 
 export type AppGenerationProgressView = {
   cancelDisabled: boolean
@@ -67,6 +71,11 @@ export type AppGeneratorRouteProps = {
 
 /** Generator route with presentation-only branching isolated from application orchestration. */
 export function AppGeneratorRoute({ active, intent, overview, progress, result }: AppGeneratorRouteProps) {
+  const tools = useDisplayAreaTools({
+    contentKey: `${result.count}:${result.displayMode}:${result.sourceLabel ?? ''}`,
+    exportName: result.editor?.name?.trim() || result.sourceLabel?.trim() || '生成结果',
+    plainText: result.text,
+  })
   if (!active) return null
 
   return (
@@ -103,8 +112,25 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result }
             <strong>{result.count} 条</strong>
             {result.sourceLabel ? <span className="result-source">{result.sourceLabel}</span> : null}
           </div>
-          {result.actions ? <ResultActions {...result.actions} /> : null}
+          {result.actions ? (
+            <ResultActions
+              {...result.actions}
+              find={tools.findAvailable ? { active: tools.findOpen, onToggle: tools.toggleFind } : null}
+              copyRich={{ label: tools.richCopyLabel, onCopy: tools.copyRich }}
+              exportAs={{ onHtml: tools.exportHtml, onMarkdown: tools.exportMarkdown, onPdf: tools.exportPdf }}
+            />
+          ) : null}
         </div>
+
+        {tools.findOpen && tools.findAvailable ? (
+          <Suspense fallback={null}>
+            <FindInPageBar
+              containerRef={tools.findScopeRef}
+              contentKey={`${result.count}:${result.displayMode}`}
+              onClose={tools.closeFind}
+            />
+          </Suspense>
+        ) : null}
 
         {result.feedback ? <GenerationFeedbackPanel {...result.feedback} /> : null}
 
@@ -134,26 +160,39 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result }
           </div>
         ) : null}
 
-        {result.presentation.kind === 'structured' ? (
-          <div className="media-result-box">
-            <MediaResultGrid {...result.presentation.grid} />
-            <LoadMoreButton {...result.loadMore} />
-          </div>
-        ) : (
-          <>
-            <TextResultPreview
-              {...result.presentation.text.preview}
-              emptyText={generatorEmptyGuideText(
-                result.presentation.text.libraryEmpty,
-                result.presentation.text.currentGroupEmpty,
-              )}
-              emptyAction={result.presentation.text.emptyGuide
-                ? <GeneratorEmptyGuide {...result.presentation.text.emptyGuide} />
-                : undefined}
-            />
-            <LoadMoreButton {...result.loadMore} />
-          </>
-        )}
+        {/*
+          * 查找范围与复制源都指向这一层。它用 display: contents 不产生盒子，因此两种展示形态原来的
+          * flex 布局关系不变；检索走 TreeWalker、复制取 innerHTML，都不依赖它自身有布局盒。
+          */}
+        <div
+          className="result-body-host"
+          ref={(node) => {
+            tools.findScopeRef.current = node
+            tools.copySourceRef.current = node
+          }}
+          onKeyDown={(event) => tools.handleFindShortcut(event)}
+        >
+          {result.presentation.kind === 'structured' ? (
+            <div className="media-result-box">
+              <MediaResultGrid {...result.presentation.grid} />
+              <LoadMoreButton {...result.loadMore} />
+            </div>
+          ) : (
+            <>
+              <TextResultPreview
+                {...result.presentation.text.preview}
+                emptyText={generatorEmptyGuideText(
+                  result.presentation.text.libraryEmpty,
+                  result.presentation.text.currentGroupEmpty,
+                )}
+                emptyAction={result.presentation.text.emptyGuide
+                  ? <GeneratorEmptyGuide {...result.presentation.text.emptyGuide} />
+                  : undefined}
+              />
+              <LoadMoreButton {...result.loadMore} />
+            </>
+          )}
+        </div>
       </AmbientSurface>
     </section>
   )

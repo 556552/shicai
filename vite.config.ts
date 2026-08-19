@@ -169,5 +169,11 @@ export default defineConfig({
   define: {
     'import.meta.env.VITE_APP_BUILD_ID': JSON.stringify(buildIdentity.buildId),
   },
+  worker: {
+    // 中文注释：Worker 产物必须是 ES 格式，否则 Worker 内部的动态 import 会被整体内联——代码高亮 Worker
+    // 会因此把全部 Shiki 语言包打成一个 2MB 的包，按需加载的边界在 Worker 里就失效了。
+    // 三个 Worker 本来就以 { type: 'module' } 创建，产物换成 ES 不改变调用方式。
+    format: 'es',
+  },
   plugins: [react(), normalizeFontLoading(), copyPdfJsAssets(), emitBuildIdentity(), minifyPublicServiceWorker(), precompressStaticAssets()],
 })

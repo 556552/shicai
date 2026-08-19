@@ -15,12 +15,16 @@ import { DEFAULT_ACTION_WORDS, normalizeActionWords, useActionClickEffect } from
 import type { ActionCounterState } from './actionCounterTypes'
 import { mergeActionCounterState } from './actionCounterUtils'
 import { performSensoryFeedback } from './sensoryFeedback'
+import type { SpiderVerseRenderConfigInput } from './spiderVerseRenderConfig'
 
 const SpiderVerseShowcase = lazy(() => import('./SpiderVerseShowcase').then(({ SpiderVerseShowcase: Showcase }) => ({ default: Showcase })))
 
 const MOBILE_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
 const ACTION_COUNTER_FLUSH_MAX_WAIT_MS = 1_000
 const ACTION_COUNTER_RETRY_MAX_MS = 60_000
+// 连点时把待提交增量的落盘合并到这个节流窗口内。localStorage.setItem 是同步写，
+// 逐次落盘会挤占「点击 → 视觉反馈」的关键路径；持久化关键点仍立即写，见 persistPendingNow。
+const ACTION_COUNTER_PERSIST_THROTTLE_MS = 200
 const countFormatter = new Intl.NumberFormat('zh-CN')
 
 type PendingBatch = {
@@ -38,6 +42,8 @@ type ActionCounterWidgetProps = {
   enabled: boolean
   scopeKey: string
   scopeType: string
+  /** Spider-Verse 特效的渲染方式与素材源；留空即用内置矢量分镜加电影级后期。 */
+  spiderVerse?: SpiderVerseRenderConfigInput
 }
 
 function requestId(prefix: string) {
@@ -92,7 +98,7 @@ function useMobileLayout() {
   return mobile
 }
 
-export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCounterWidgetProps) {
+export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse }: ActionCounterWidgetProps) {
   const backend = useActionCounterBackend()
   const mobile = useMobileLayout()
   const [restoredPending] = useState(() => readStoredPending(scopeType, scopeKey))
@@ -110,6 +116,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
   const deferredRemoteRef = useRef<ActionCounterState | null>(null)
   const flushTimerRef = useRef<number | null>(null)
   const announceTimerRef = useRef<number | null>(null)
+  const persistTimerRef = useRef(0)
   const mountedRef = useRef(true)
   const [state, setState] = useState<ActionCounterState | null>(null)
   const [displayCount, setDisplayCount] = useState(0)
@@ -135,6 +142,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
   const { actionEffectLayer, triggerActionEffect } = useActionClickEffect(
     state?.actionWords ?? DEFAULT_ACTION_WORDS,
     state?.animationEnabled ?? true,
+    spiderVerse,
   )
 
   const applyState = useCallback((incoming: ActionCounterState, preserveDisplay = false) => {
@@ -150,10 +158,28 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
   }, [])
 
   const persistPending = useCallback(() => {
+    if (persistTimerRef.current) {
+      window.clearTimeout(persistTimerRef.current)
+      persistTimerRef.current = 0
+    }
     writeStoredPending(scopeType, scopeKey, {
       pendingDelta: pendingDeltaRef.current,
       retryBatch: retryBatchRef.current,
     })
+  }, [scopeKey, scopeType])
+
+  // 中文注释：连点路径改为节流落盘——首次点击后最多等一个窗口就写一次，窗口内的后续点击不再各写一次。
+  // 采用节流而非防抖：持续连点时也能周期性落盘，崩溃丢失窗口恒定不超过 ACTION_COUNTER_PERSIST_THROTTLE_MS。
+  // 页面隐藏 / pagehide / 卸载 / 网络回执这些持久化关键点仍调 persistPending 立即写。
+  const schedulePersistPending = useCallback(() => {
+    if (persistTimerRef.current) return
+    persistTimerRef.current = window.setTimeout(() => {
+      persistTimerRef.current = 0
+      writeStoredPending(scopeType, scopeKey, {
+        pendingDelta: pendingDeltaRef.current,
+        retryBatch: retryBatchRef.current,
+      })
+    }, ACTION_COUNTER_PERSIST_THROTTLE_MS)
   }, [scopeKey, scopeType])
 
   const load = useCallback(async () => {
@@ -360,7 +386,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
     if (!pendingDeltaRef.current) pendingFlushDeadlineRef.current = Date.now() + ACTION_COUNTER_FLUSH_MAX_WAIT_MS
     optimisticDeltaRef.current += 1
     pendingDeltaRef.current += 1
-    persistPending()
+    schedulePersistPending()
     const nextCount = displayCountRef.current + 1
     displayCountRef.current = nextCount
     setDisplayCount(nextCount)
@@ -463,7 +489,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
         <DialogPortal><NativeSheet className="action-counter-sheet" label="动作计数器设置" title="动作计数器" onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal>
       ) : null}
       <Suspense fallback={null}>
-        {showcaseOpen ? <SpiderVerseShowcase open onClose={() => setShowcaseOpen(false)} /> : null}
+        {showcaseOpen ? <SpiderVerseShowcase open onClose={() => setShowcaseOpen(false)} renderConfig={spiderVerse} /> : null}
       </Suspense>
       <span className="visually-hidden" aria-live="polite">{announcement}</span>
     </span>
