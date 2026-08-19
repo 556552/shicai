@@ -27,8 +27,12 @@ function selectorBlock(source: string, selector: string) {
   return end < 0 ? '' : source.slice(bodyStart, end)
 }
 
-function hexToken(source: string, name: string) {
-  return source.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`))?.[1] ?? ''
+/** 色板是 light-dark(浅, 深) 的单一真相源，取哪一侧由参数决定；对比度仍要两侧分别校验。 */
+function themeHex(source: string, name: string, theme: 'light' | 'dark') {
+  const declaration = source.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1]?.trim() ?? ''
+  const pair = /^light-dark\(\s*(#[0-9a-fA-F]{6})\s*,\s*(#[0-9a-fA-F]{6})\s*\)$/.exec(declaration)
+  if (pair) return theme === 'light' ? pair[1] : pair[2]
+  return /^#[0-9a-fA-F]{6}$/.test(declaration) ? declaration : ''
 }
 
 function relativeLuminance(hex: string) {
@@ -69,17 +73,14 @@ describe('visual system contract', () => {
   })
 
   it('maintains readable text and primary actions in light and dark themes', () => {
-    const lightBlock = selectorBlock(tokenStyles, ':root')
-    const darkBlock = selectorBlock(tokenStyles, ':root[data-theme="dark"]')
+    const palette = selectorBlock(tokenStyles, ':root')
 
-    expect(contrastRatio(hexToken(lightBlock, 'semantic-text-secondary'), hexToken(lightBlock, 'semantic-surface'))).toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(hexToken(lightBlock, 'semantic-text-tertiary'), hexToken(lightBlock, 'semantic-surface'))).toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(hexToken(lightBlock, 'semantic-text-inverse'), hexToken(lightBlock, 'semantic-action-primary'))).toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(hexToken(darkBlock, 'semantic-text-secondary'), hexToken(darkBlock, 'semantic-surface'))).toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(hexToken(darkBlock, 'semantic-text-tertiary'), hexToken(darkBlock, 'semantic-surface'))).toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(hexToken(darkBlock, 'semantic-text-inverse'), hexToken(darkBlock, 'semantic-action-primary'))).toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(hexToken(lightBlock, 'semantic-focus-ring'), hexToken(lightBlock, 'semantic-canvas'))).toBeGreaterThanOrEqual(3)
-    expect(contrastRatio(hexToken(darkBlock, 'semantic-focus-ring'), hexToken(darkBlock, 'semantic-canvas'))).toBeGreaterThanOrEqual(3)
+    for (const theme of ['light', 'dark'] as const) {
+      expect(contrastRatio(themeHex(palette, 'semantic-text-secondary', theme), themeHex(palette, 'semantic-surface', theme))).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(themeHex(palette, 'semantic-text-tertiary', theme), themeHex(palette, 'semantic-surface', theme))).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(themeHex(palette, 'semantic-text-inverse', theme), themeHex(palette, 'semantic-action-primary', theme))).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(themeHex(palette, 'semantic-focus-ring', theme), themeHex(palette, 'semantic-canvas', theme))).toBeGreaterThanOrEqual(3)
+    }
   })
 
   it('uses one icon geometry and one page hierarchy across the core pages', () => {

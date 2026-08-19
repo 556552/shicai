@@ -466,6 +466,34 @@ function scanDanglingCssVars() {
   }
 }
 
+function scanDarkPaletteParity() {
+  // 色板已经合并进 light-dark()，只剩阴影这类「几何 + 颜色」的复合值仍要分叉：
+  // @media (prefers-color-scheme: dark) 服务跟随系统，[data-theme="dark"] 服务显式选择。
+  // 两块必须逐字节一致——改了一处漏了另一处，只有在特定主题路径下才看得出来。
+  const file = 'src/styles/apple-tokens.css'
+  const source = readFileSync(join(ROOT, file), 'utf8')
+  const bodyOf = (header) => {
+    const start = source.indexOf(header)
+    if (start < 0) return null
+    const bodyStart = source.indexOf('{', start)
+    let depth = 0
+    for (let cursor = bodyStart; cursor < source.length; cursor += 1) {
+      if (source[cursor] === '{') depth += 1
+      else if (source[cursor] === '}' && --depth === 0) {
+        // 两块缩进层级不同（一块在 @media 里），按行去掉缩进再比。
+        return source.slice(bodyStart + 1, cursor).replace(/^[ \t]+|[ \t]+$/gm, '').trim()
+      }
+    }
+    return null
+  }
+  const followsSystem = bodyOf(':root:not([data-theme="light"]) {')
+  const explicitDark = bodyOf(':root[data-theme="dark"] {')
+  if (followsSystem === null || explicitDark === null) return
+  if (followsSystem !== explicitDark) {
+    addViolation('dark-palette-parity', file, lineNumberAt(source, source.indexOf(':root[data-theme="dark"] {')), 'the system-dark and explicit-dark blocks have drifted apart; they must declare exactly the same overrides')
+  }
+}
+
 function scanFirstPaintTheme() {
   // 首帧脚本必须内联在 index.html：任何外链脚本都要等一次网络往返，那一帧已经画完了。
   // 它读的键名无法被打包器检查，写错了不会报错、只会静默退回浅色首帧，所以在这里比对。
@@ -526,6 +554,7 @@ scanDialogA11yCoverage()
 scanDanglingCssVars()
 scanDismissContract()
 scanFirstPaintTheme()
+scanDarkPaletteParity()
 scanPrimitiveInventory()
 
 if (violations.length) {

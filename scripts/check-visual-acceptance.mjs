@@ -394,10 +394,19 @@ check(
     '--apple-shadow: none;',
     '--apple-bg: var(--semantic-canvas);',
     '--apple-surface: var(--semantic-surface);',
-    '--semantic-canvas: #1f1f1f;',
-    '--semantic-surface: #262628;',
+    '--semantic-canvas: light-dark(#f4f4f6, #1f1f1f);',
+    '--semantic-surface: light-dark(#ffffff, #262628);',
   ]),
-  '语义别名、暗色基底和普通面板阴影必须与 Apple Music 平面层级保持一致',
+  '语义别名、两侧基底和普通面板阴影必须与 Apple Music 平面层级保持一致',
+)
+check(
+  '色板单一真相源',
+  /:root\s*\{[^}]*color-scheme:\s*light dark;/.test(sources.tokens)
+    && (sources.tokens.match(/light-dark\(/g) ?? []).length > 50
+    // 深色分叉块只允许留下 light-dark() 装不下的复合值（阴影是几何 + 颜色，两侧连模糊半径都不同）。
+    && [...sources.tokens.matchAll(/\[data-theme="dark"\]\)?\s*\{([\s\S]*?)\n\s*\}/g)]
+      .every(([, body]) => [...body.matchAll(/(--[a-z0-9-]+):/g)].every(([, name]) => name.includes('shadow'))),
+  '浅深两套色值必须写在同一行 light-dark() 里；分成两个块维护会静默漂移，只有阴影这类复合值可以例外',
 )
 check(
   '材质阶梯齐备',

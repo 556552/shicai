@@ -864,52 +864,76 @@ function readMermaidThemeVariables(theme: MermaidTheme) {
   const token = (name: string, defaultValue = '') => {
     return styles?.getPropertyValue(name).trim() || defaultValue
   }
+  // 色板是 light-dark(浅, 深)，而 light-dark() 只在真正当成颜色使用时才挑边——
+  // 直接读自定义属性拿到的是未解析的 light-dark(...) 字面量，mermaid 不认识。
+  // 把令牌喂给一个隐藏探针的 color，再读回计算值，就是当前主题下的实际颜色。
+  const probe = typeof document === 'undefined' ? null : document.createElement('span')
+  if (probe) {
+    probe.style.display = 'none'
+    document.documentElement.append(probe)
+  }
+  const color = (name: string, defaultValue = 'transparent') => {
+    if (!probe) return defaultValue
+    probe.style.color = ''
+    probe.style.setProperty('color', `var(${name})`)
+    const resolved = getComputedStyle(probe).color.trim()
+    return resolved || defaultValue
+  }
+  const variables = buildMermaidThemeVariables(theme, token, color)
+  probe?.remove()
+  return variables
+}
 
+function buildMermaidThemeVariables(
+  theme: MermaidTheme,
+  token: (name: string, defaultValue?: string) => string,
+  color: (name: string, defaultValue?: string) => string,
+) {
   return {
     darkMode: theme === 'dark',
-    background: token('--apple-surface'),
+    background: color('--apple-surface'),
     fontFamily: token('--apple-font', '-apple-system, BlinkMacSystemFont, sans-serif'),
     fontSize: '15px',
     fontWeight: '500',
     radius: 10,
     strokeWidth: 1,
     useGradient: false,
-    dropShadow: `drop-shadow(0 3px 7px ${token('--apple-separator')})`,
-    lineColor: token('--apple-accent'),
-    arrowheadColor: token('--apple-accent'),
-    defaultLinkColor: token('--apple-accent'),
-    textColor: token('--apple-text'),
-    mainBkg: token('--apple-surface-solid'),
-    nodeBorder: token('--apple-separator-strong'),
-    primaryBorderColor: token('--apple-separator-strong'),
-    primaryColor: token('--apple-surface-solid'),
-    primaryTextColor: token('--apple-text'),
-    secondaryBorderColor: token('--apple-accent'),
-    secondaryColor: token('--apple-action-soft'),
-    secondaryTextColor: token('--apple-text'),
-    tertiaryBorderColor: token('--apple-separator'),
-    tertiaryColor: token('--apple-surface-secondary'),
-    tertiaryTextColor: token('--apple-text-secondary'),
-    clusterBkg: token('--apple-bg-elevated'),
-    clusterBorder: token('--apple-separator'),
-    edgeLabelBackground: token('--apple-surface-solid'),
-    actorBkg: token('--apple-surface-solid'),
-    actorBorder: token('--apple-accent'),
-    actorTextColor: token('--apple-text'),
-    actorLineColor: token('--apple-separator-strong'),
-    signalColor: token('--apple-accent'),
-    signalTextColor: token('--apple-text'),
-    labelBoxBkgColor: token('--apple-surface-solid'),
-    labelBoxBorderColor: token('--apple-separator-strong'),
-    activationBkgColor: token('--apple-action-soft'),
-    activationBorderColor: token('--apple-accent'),
-    noteBkgColor: token('--apple-yellow-soft'),
-    noteBorderColor: token('--semantic-status-warning-border'),
-    noteTextColor: token('--semantic-status-warning'),
-    stateBkg: token('--apple-surface-solid'),
-    stateLabelColor: token('--apple-text'),
-    transitionColor: token('--apple-accent'),
-    transitionLabelColor: token('--apple-text-secondary'),
+    dropShadow: `drop-shadow(0 3px 7px ${color('--apple-separator')})`,
+    lineColor: color('--apple-accent'),
+    arrowheadColor: color('--apple-accent'),
+    defaultLinkColor: color('--apple-accent'),
+    textColor: color('--apple-text'),
+    mainBkg: color('--apple-surface-solid'),
+    nodeBorder: color('--apple-separator-strong'),
+    primaryBorderColor: color('--apple-separator-strong'),
+    primaryColor: color('--apple-surface-solid'),
+    primaryTextColor: color('--apple-text'),
+    secondaryBorderColor: color('--apple-accent'),
+    secondaryColor: color('--apple-action-soft'),
+    secondaryTextColor: color('--apple-text'),
+    tertiaryBorderColor: color('--apple-separator'),
+    tertiaryColor: color('--apple-surface-secondary'),
+    tertiaryTextColor: color('--apple-text-secondary'),
+    clusterBkg: color('--apple-bg-elevated'),
+    clusterBorder: color('--apple-separator'),
+    edgeLabelBackground: color('--apple-surface-solid'),
+    actorBkg: color('--apple-surface-solid'),
+    actorBorder: color('--apple-accent'),
+    actorTextColor: color('--apple-text'),
+    actorLineColor: color('--apple-separator-strong'),
+    signalColor: color('--apple-accent'),
+    signalTextColor: color('--apple-text'),
+    labelBoxBkgColor: color('--apple-surface-solid'),
+    labelBoxBorderColor: color('--apple-separator-strong'),
+    activationBkgColor: color('--apple-action-soft'),
+    activationBorderColor: color('--apple-accent'),
+    noteBkgColor: color('--apple-yellow-soft'),
+    noteBorderColor: color('--semantic-status-warning-border'),
+    noteTextColor: color('--semantic-status-warning'),
+    stateBkg: color('--apple-surface-solid'),
+    stateLabelColor: color('--apple-text'),
+    transitionColor: color('--apple-accent'),
+    transitionLabelColor: color('--apple-text-secondary'),
   }
 }
 
