@@ -75,6 +75,7 @@ describe('schema migration order', () => {
       { version: 67, name: 'explicit_timer_modes', fingerprint: 'schema-v67-20260815-r1' },
       { version: 68, name: 'timer_completion_and_feedback', fingerprint: 'schema-v68-20260815-r1' },
       { version: 69, name: 'local_automation_agents', fingerprint: 'schema-v69-20260818-r1' },
+      { version: 70, name: 'background_effect_bindings', fingerprint: 'schema-v70-20260819-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -146,6 +147,7 @@ describe('schema migration order', () => {
       '77b45d434c188b1cb564dff16ebde2a2eeb9e9e003f66a5a4f86af112a426985',
       '9c567fe09f4b2ee78c6a3c624531447b1cff7806a264ac5c940af28937d5fc3d',
       'd802130d910987e19968bbf69b504995a366fc2eabb56041c6fd962af156fd7f',
+      'be227799b932429fa3bc47a13c00d6db73806f9e0c233c75082d87c996862e1d',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)
@@ -169,6 +171,18 @@ describe('schema migration order', () => {
       'ALTER TABLE background_assets ADD COLUMN deleted_at TIMESTAMP NULL',
       'ALTER TABLE background_assets ADD COLUMN deleted_by VARCHAR(120) NULL',
       'ALTER TABLE background_assets ADD KEY idx_background_assets_deleted (deleted_at, updated_at)',
+    ])
+  })
+
+  it('adds the click-effect binding columns to existing background libraries', async () => {
+    const migration = SCHEMA_MIGRATIONS.find((item) => item.name === 'background_effect_bindings')
+    const queries = []
+    await migration.up({ query: async (sql) => queries.push(sql) })
+
+    expect(queries).toEqual([
+      'ALTER TABLE background_assets ADD COLUMN effect_beat INT UNSIGNED NULL',
+      'ALTER TABLE background_assets ADD COLUMN effect_scene VARCHAR(32) NULL',
+      'ALTER TABLE background_assets ADD KEY idx_background_assets_effect_beat (effect_beat, deleted_at, weight, id)',
     ])
   })
 

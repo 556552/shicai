@@ -2,6 +2,10 @@ import { assetMediaPath } from './assets.mjs'
 import { getBackgroundSummaryCache, setBackgroundSummaryCache } from './cache.mjs'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { pageLimit, pageOffset } from '../utils/numbers.mjs'
+import {
+  normalizeSpiderVerseEffectBeat,
+  normalizeSpiderVerseEffectScene,
+} from '../../shared/spiderVerseEffectBinding.mjs'
 
 const DEFAULT_BACKGROUND_PAGE_SIZE = 80
 const MAX_BACKGROUND_PAGE_SIZE = 240
@@ -45,6 +49,8 @@ export function backgroundAssetFromRow(row) {
     weight: Number(row.weight ?? 1),
     enabled: Number(row.enabled) !== 0,
     motionPreset: normalizeBackgroundMotionPreset(row.motion_preset),
+    effectBeat: normalizeSpiderVerseEffectBeat(row.effect_beat),
+    effectScene: normalizeSpiderVerseEffectScene(row.effect_scene),
     url: assetMediaPath('background', row, 'original'),
     thumbnailUrl: assetMediaPath('background', row, thumbnailVariant),
     createdAt: row.created_at ?? null,
@@ -61,6 +67,7 @@ export function normalizeBackgroundQuery(payload = {}) {
     searchTerm: `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120),
     statusFilter: ['enabled', 'disabled'].includes(payload.statusFilter) ? payload.statusFilter : 'all',
     motionFilter: ['still', 'slow', 'soft'].includes(payload.motionFilter) ? payload.motionFilter : 'all',
+    effectFilter: ['bound', 'unbound'].includes(payload.effectFilter) ? payload.effectFilter : 'all',
     sortMode: ['created_desc', 'weight_desc', 'weight_asc', 'title_asc'].includes(payload.sortMode)
       ? payload.sortMode
       : 'updated_desc',
@@ -81,6 +88,8 @@ export function backgroundWhereClause(filters = {}) {
     conditions.push('motion_preset = ?')
     params.push(query.motionFilter)
   }
+  if (query.effectFilter === 'bound') conditions.push('effect_beat IS NOT NULL')
+  if (query.effectFilter === 'unbound') conditions.push('effect_beat IS NULL')
   if (query.searchTerm) {
     const keyword = backgroundLikePattern(query.searchTerm)
     conditions.push(`(

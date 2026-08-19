@@ -1782,6 +1782,31 @@ async function addBackgroundAssetSoftDeleteSchema(conn) {
   await addIndex('ALTER TABLE background_assets ADD KEY idx_background_assets_deleted (deleted_at, updated_at)')
 }
 
+// 中文注释：背景图片可以认领点击特效编排里的某一拍——effect_beat 记第几拍（1 起算，
+// NULL 表示不参与），effect_scene 可选地覆盖该拍原本的分镜。绑定跟着资产走，
+// 图片进回收站时绑定自然一起失效，不需要额外的清理任务。
+async function addBackgroundEffectBindingSchema(conn) {
+  // 中文注释：与 restoreSqliteInlineIndexes 同理——从旧版本一路升级的库在本迁移时点
+  // 可能还没有 background_assets（例如仅含 v27 核心形状），缺表时跳过即可，
+  // 建表路径随后会带上这两列。SQLite 缺表错误无 MySQL 码映射，按报错文案识别。
+  const alterTable = async (sql, duplicateCode) => {
+    await conn.query(sql).catch((error) => {
+      if (error?.code === duplicateCode) return
+      const message = `${error?.message ?? ''}`
+      if (error?.code === 'ER_NO_SUCH_TABLE' || /no such table/i.test(message)) return
+      throw error
+    })
+  }
+
+  await alterTable('ALTER TABLE background_assets ADD COLUMN effect_beat INT UNSIGNED NULL', 'ER_DUP_FIELDNAME')
+  await alterTable('ALTER TABLE background_assets ADD COLUMN effect_scene VARCHAR(32) NULL', 'ER_DUP_FIELDNAME')
+  // 取某一拍的候选图是热路径（每次点击特效都要查），按拍号加权排序建索引。
+  await alterTable(
+    'ALTER TABLE background_assets ADD KEY idx_background_assets_effect_beat (effect_beat, deleted_at, weight, id)',
+    'ER_DUP_KEYNAME',
+  )
+}
+
 // 中文注释：素材库大类只维护上层整理关系，不改变素材库和素材本身的归属。
 async function addMaterialCategorySchema(conn) {
   await conn.query(`
@@ -3662,6 +3687,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v69-20260818-r1',
     implementationHash: 'd802130d910987e19968bbf69b504995a366fc2eabb56041c6fd962af156fd7f',
     up: createLocalAutomationSchema,
+  },
+  {
+    version: 70,
+    name: 'background_effect_bindings',
+    fingerprint: 'schema-v70-20260819-r1',
+    implementationHash: 'be227799b932429fa3bc47a13c00d6db73806f9e0c233c75082d87c996862e1d',
+    up: addBackgroundEffectBindingSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

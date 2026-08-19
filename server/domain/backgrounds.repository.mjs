@@ -1,4 +1,8 @@
 import { decodePageCursor, encodePageCursor, pageCursorSeek } from '../runtime/page-cursor.mjs'
+import {
+  normalizeSpiderVerseEffectBeat,
+  normalizeSpiderVerseEffectScene,
+} from '../../shared/spiderVerseEffectBinding.mjs'
 
 function backgroundCursorColumns(sortMode, row = {}) {
   const columns = []
@@ -61,7 +65,7 @@ export function createBackgroundsRepository(ctx) {
         const [rows] = await conn.query(`
           SELECT id, title, display_title, file_name, file_path, mime_type, file_size, content_hash,
             thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
-            weight, enabled, motion_preset,
+            weight, enabled, motion_preset, effect_beat, effect_scene,
             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
           FROM background_assets
@@ -134,7 +138,7 @@ export function createBackgroundsRepository(ctx) {
         const [assetRows] = await conn.query(`
           SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
             thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
-            weight, enabled, motion_preset,
+            weight, enabled, motion_preset, effect_beat, effect_scene,
             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
           FROM background_assets
@@ -178,7 +182,7 @@ export function createBackgroundsRepository(ctx) {
           const [rows] = await conn.execute(
             `SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
               thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
-              weight, enabled, motion_preset,
+              weight, enabled, motion_preset, effect_beat, effect_scene,
               DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
               DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
              FROM background_assets
@@ -226,6 +230,12 @@ export function createBackgroundsRepository(ctx) {
           fields.push('tags_json = ?')
           values.push(JSON.stringify(normalizeTags(payload.tags)))
         }
+        // 解绑与改绑走同一条路径：拍号为空即清空该图的特效绑定，附带分镜随之作废。
+        if (Object.hasOwn(payload, 'effectBeat')) {
+          const beat = normalizeSpiderVerseEffectBeat(payload.effectBeat)
+          fields.push('effect_beat = ?', 'effect_scene = ?')
+          values.push(beat, beat === null ? null : normalizeSpiderVerseEffectScene(payload.effectScene) || null)
+        }
         if (fields.length) {
           await conn.execute(
             `UPDATE background_assets SET ${fields.join(', ')} WHERE id = ? AND deleted_at IS NULL`,
@@ -235,7 +245,7 @@ export function createBackgroundsRepository(ctx) {
         const [rows] = await conn.execute(
           `SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
             thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
-            weight, enabled, motion_preset,
+            weight, enabled, motion_preset, effect_beat, effect_scene,
             DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
             DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
            FROM background_assets
