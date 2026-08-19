@@ -46,7 +46,7 @@
 }
 
 .action-counter-trigger:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: var(--apple-active-scale);
 }
 
 .action-counter-trigger > svg {

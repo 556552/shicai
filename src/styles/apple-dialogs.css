@@ -735,7 +735,7 @@
 }
 
 .material-version-row:active {
-  transform: scale(0.99);
+  transform: var(--apple-active-scale);
 }
 
 .material-version-row.active {
@@ -1385,7 +1385,7 @@
 }
 
 .image-viewer-nav:active:not(:disabled) {
-  transform: translateY(-50%) scale(0.96);
+  transform: translateY(-50%) var(--apple-active-scale);
 }
 
 .image-viewer-nav:focus-visible {
@@ -1443,7 +1443,7 @@
   }
 
   .image-viewer-nav:active:not(:disabled) {
-    transform: scale(0.96);
+    transform: var(--apple-active-scale);
   }
 
   .image-viewer-nav.previous {

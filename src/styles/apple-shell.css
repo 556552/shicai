@@ -223,7 +223,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .quote-click-target:active:not(:disabled) {
   background: var(--apple-control-active);
-  transform: scale(0.995);
+  transform: var(--apple-active-scale);
 }
 
 .quote-click-target:focus-visible {

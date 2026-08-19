@@ -26,7 +26,7 @@
 }
 
 .native-button:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: var(--apple-active-scale);
 }
 
 .native-button-primary {
@@ -479,7 +479,7 @@ kbd,
 }
 
 .native-segmented-option:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: var(--apple-active-scale);
 }
 
 /* Selected segment is a raised neutral thumb, never an accent fill — accent stays reserved for primary actions. */

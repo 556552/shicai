@@ -103,7 +103,7 @@ select:focus,
 .image-viewer-group-button:active:not(:disabled),
 .memory-show-more:active:not(:disabled),
 .compact-toggle:active:not(:disabled) {
-  transform: var(--apple-active-scale, scale(0.975));
+  transform: var(--apple-active-scale);
 }
 
 /* Asymmetric press timing: instant press-down, spring release.
@@ -169,7 +169,7 @@ select:focus,
 .generate-button:active:not(:disabled),
 .tab:active,
 .load-more-button:active {
-  transform: scale(0.98);
+  transform: var(--apple-active-scale);
 }
 
 .native-action-button.primary,

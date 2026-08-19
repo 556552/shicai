@@ -84,13 +84,13 @@ select,
   .quote-manager,
   .memory-study-panel,
   .native-sheet {
-    animation: apple-sheet-enter var(--apple-motion-standard) var(--apple-spring) both;
+    animation: apple-sheet-enter var(--apple-motion-standard) var(--apple-spring-real) both;
   }
 
   .confirm-dialog,
   .memory-timeline-dialog,
   .native-dialog {
-    animation: apple-pop-enter var(--apple-motion-standard) var(--apple-spring) both;
+    animation: apple-pop-enter var(--apple-motion-standard) var(--apple-spring-real) both;
   }
 
   .document-import-overlay,
@@ -167,9 +167,11 @@ select,
   }
 }
 
+/* 遮罩用 opacity 而不是 background：动 background 每帧都要重新绘制整块遮罩区域，
+   而 opacity 由合成器处理，不触发重绘。遮罩铺满视口，是全站最贵的一处重绘。 */
 @keyframes apple-backdrop-enter {
   from {
-    background: transparent;
+    opacity: 0;
   }
 }
 
@@ -201,7 +203,7 @@ select,
 
 @keyframes apple-backdrop-exit {
   to {
-    background: transparent;
+    opacity: 0;
   }
 }
 

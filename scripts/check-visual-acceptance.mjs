@@ -439,7 +439,23 @@ check(
     && blocksFor('.ambient-shader-backdrop').some((block) => /display:\s*none/.test(block)),
 )
 check('动效 token 唯一来源', includesAll(sources.tokens, ['--apple-motion-fast:', '--apple-motion-standard:', '--apple-motion-slow:', '--apple-spring:']) && !sources.motion.includes('--apple-motion-fast:'))
-check('动效使用 token', includesAll(sources.motion, ['var(--apple-motion-fast)', 'var(--apple-motion-standard)', 'var(--apple-spring)', 'prefers-reduced-motion']))
+check('动效使用 token', includesAll(sources.motion, ['var(--apple-motion-fast)', 'var(--apple-motion-standard)', 'prefers-reduced-motion']))
+check(
+  '弹层入场用真实弹簧',
+  includesAll(sources.motion, [
+    'apple-sheet-enter var(--apple-motion-standard) var(--apple-spring-real)',
+    'apple-pop-enter var(--apple-motion-standard) var(--apple-spring-real)',
+  ]),
+  'cubic-bezier 只能减速到位、不会回弹；弹层入场要用 linear() 弹簧，否则 --apple-spring-real 定义了也等于没启用',
+)
+const backdropKeyframeBodies = [...sources.motion.matchAll(/@keyframes apple-backdrop-(?:enter|exit)\s*\{([\s\S]*?)\n\}/g)]
+  .map((match) => match[1])
+check(
+  '遮罩进出场走合成层',
+  backdropKeyframeBodies.length === 2
+    && backdropKeyframeBodies.every((body) => !body.includes('background:') && body.includes('opacity:')),
+  '遮罩铺满视口，动 background 每帧都要整块重绘；只能动 opacity 交给合成器',
+)
 check('动效标准覆盖 hover transform', sources.motion.includes('transform: translateY(-1px);'))
 check('触控密度标准', includesAll(sources.mobile + sources.motion + sources.controls, ['var(--apple-touch-height)', 'var(--apple-control-height)', 'gap:']))
 

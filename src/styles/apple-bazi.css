@@ -397,7 +397,7 @@
 }
 
 .bazi-timeline button:active {
-  transform: scale(.98);
+  transform: var(--apple-active-scale);
 }
 
 .bazi-timeline button.active {

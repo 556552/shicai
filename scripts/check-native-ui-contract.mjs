@@ -199,6 +199,19 @@ function scanMaterialLadder(file, source) {
   })
 }
 
+function scanPressFeedbackScale(file, source) {
+  // 按压反馈的手感必须全站一致：审查时实测 :active 用了 0.96/0.975/0.98/0.985/0.99/0.995
+  // 六种缩放，同一次点击在不同控件上的力度不同，而这种差异只有并排对比才看得出来，
+  // 所以没人会主动发现。缩放幅度只能由 --apple-active-scale 决定。
+  if (!file.startsWith('src/styles/')) return
+  for (const match of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!match[1].includes(':active')) continue
+    const scale = /transform:[^;]*?\bscale\(\s*[\d.]/.exec(match[2])
+    if (!scale) continue
+    addViolation('press-feedback', file, lineNumberAt(source, match.index + match[1].length + scale.index), 'press feedback must scale via var(--apple-active-scale)')
+  }
+}
+
 function scanCssFileGovernance(file, source) {
   if (!file.startsWith('src/styles/') && CSS_EXTENSIONS.has(extname(file)) && !ALLOWED_NON_APPLE_CSS.has(file)) {
     addViolation('css-location', file, 1, 'new UI CSS must live in src/styles/apple-*.css')
@@ -214,6 +227,7 @@ function scanCssFileGovernance(file, source) {
     }
   }
   scanMaterialLadder(file, source)
+  scanPressFeedbackScale(file, source)
   if (file.startsWith('src/styles/apple-')) {
     appleStyleDeclarations += (source.match(CSS_DECLARATION_PATTERN) ?? []).length
     appleStyleBytes += Buffer.byteLength(source)
