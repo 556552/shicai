@@ -271,10 +271,11 @@
 .material-image-tile,
 .memory-timeline-node,
 .random-table-row {
-  border-color: var(--apple-separator);
+  border-color: transparent;
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-solid);
-  box-shadow: none;
+  /* 描边由 raised 档的 0.5px 环提供：1px 实线边框在暖底上会显得脏，半像素环只勾出边界。 */
+  box-shadow: var(--apple-shadow-raised);
 }
 
 .media-result-card {
@@ -311,8 +312,9 @@
 
 .media-result-card:hover {
   border-color: transparent;
-  background: color-mix(in srgb, var(--apple-surface-solid), var(--apple-control) 22%);
-  box-shadow: 0 0 0 1px var(--apple-separator);
+  background: var(--apple-surface-solid);
+  /* 悬停不改底色、只抬一档层次：改底色会让整列卡片在鼠标划过时闪烁，抬层次只影响被指向的那一张。 */
+  box-shadow: var(--apple-shadow-card);
   transform: none;
 }
 
@@ -360,7 +362,9 @@
 
 .media-result-index {
   color: var(--apple-text-tertiary);
-  font-weight: 700;
+  /* 序号是定位用的刻度，不是强调：等宽对齐、字重收到 semibold，让它稳定在同一列而不抢标题。 */
+  font-weight: var(--apple-weight-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 .media-result-card-meta {
@@ -386,6 +390,8 @@
   overflow: hidden;
   margin: 0;
   color: inherit;
+  /* em 的默认斜体在中文下是合成倾斜，笔画会糊；这里只借它的语义，不要它的字形。 */
+  font-style: normal;
   font-size: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -631,7 +637,7 @@
   border: 1px solid transparent;
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-solid);
-  box-shadow: 0 0 0 1px var(--apple-separator);
+  box-shadow: var(--apple-shadow-raised);
 }
 
 .media-result-card.compact-content,
