@@ -15,6 +15,7 @@ import { DEFAULT_ACTION_WORDS, normalizeActionWords, useActionClickEffect } from
 import type { ActionCounterState } from './actionCounterTypes'
 import { mergeActionCounterState } from './actionCounterUtils'
 import { performSensoryFeedback } from './sensoryFeedback'
+import type { SpiderVerseRenderConfigInput } from './spiderVerseRenderConfig'
 
 const SpiderVerseShowcase = lazy(() => import('./SpiderVerseShowcase').then(({ SpiderVerseShowcase: Showcase }) => ({ default: Showcase })))
 
@@ -41,6 +42,8 @@ type ActionCounterWidgetProps = {
   enabled: boolean
   scopeKey: string
   scopeType: string
+  /** Spider-Verse 特效的渲染方式与素材源；留空即用内置矢量分镜加电影级后期。 */
+  spiderVerse?: SpiderVerseRenderConfigInput
 }
 
 function requestId(prefix: string) {
@@ -95,7 +98,7 @@ function useMobileLayout() {
   return mobile
 }
 
-export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCounterWidgetProps) {
+export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse }: ActionCounterWidgetProps) {
   const backend = useActionCounterBackend()
   const mobile = useMobileLayout()
   const [restoredPending] = useState(() => readStoredPending(scopeType, scopeKey))
@@ -139,6 +142,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
   const { actionEffectLayer, triggerActionEffect } = useActionClickEffect(
     state?.actionWords ?? DEFAULT_ACTION_WORDS,
     state?.animationEnabled ?? true,
+    spiderVerse,
   )
 
   const applyState = useCallback((incoming: ActionCounterState, preserveDisplay = false) => {
@@ -485,7 +489,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
         <DialogPortal><NativeSheet className="action-counter-sheet" label="动作计数器设置" title="动作计数器" onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal>
       ) : null}
       <Suspense fallback={null}>
-        {showcaseOpen ? <SpiderVerseShowcase open onClose={() => setShowcaseOpen(false)} /> : null}
+        {showcaseOpen ? <SpiderVerseShowcase open onClose={() => setShowcaseOpen(false)} renderConfig={spiderVerse} /> : null}
       </Suspense>
       <span className="visually-hidden" aria-live="polite">{announcement}</span>
     </span>

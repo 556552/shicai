@@ -1,15 +1,24 @@
 import type { CSSProperties } from 'react'
+import { SpiderVerseCinematicLayer } from './SpiderVerseCinematicLayer'
+import { SpiderVerseMediaScene } from './SpiderVerseMediaScene'
 import {
   createSpiderVerseVenomArcs,
   createSpiderVerseWebBloom,
   type SpiderVerseGeometry,
 } from './spiderVerseGeometry'
+import {
+  DEFAULT_SPIDER_VERSE_RENDER_CONFIG,
+  spiderVerseSceneMedia,
+  type SpiderVerseRenderConfig,
+} from './spiderVerseRenderConfig'
+import { registerSpiderVerseScene, spiderVerseSceneDefinition } from './spiderVerseSceneRegistry'
 import { spiderVerseScene, spiderVerseSequenceStep } from './spiderVerseSequence'
 
 type SpiderVerseEffectProps = {
   combo: number
   geometry: SpiderVerseGeometry
   id: number
+  renderConfig?: SpiderVerseRenderConfig
   sequence?: number
   variant: 'echo' | 'punch' | 'slash' | 'stamp'
 }
@@ -583,16 +592,32 @@ export function SpiderGirlfriendScene() {
   )
 }
 
-export function SpiderVerseEffect({ combo, geometry, id, sequence = combo, variant }: SpiderVerseEffectProps) {
-  const sequenceStep = spiderVerseSequenceStep(sequence)
-  const scene = spiderVerseScene(sequenceStep)
-  const bossBreakthrough = scene === 'boss' && sequenceStep === 8
+// 内置九拍。每个分镜只声明自己需要的图层，新增手绘场景照此登记一条即可。
+registerSpiderVerseScene('sense', { art: () => <SpiderSenseMask /> })
+registerSpiderVerseScene('swing', { art: () => <SpiderHeroFullBody /> })
+registerSpiderVerseScene('threat', { art: () => <SpiderSenseMask />, venomArcs: true })
+registerSpiderVerseScene('clash', { art: () => <SpiderVenomFightScene />, venomArcs: true })
+registerSpiderVerseScene('kiss', { art: () => <SpiderUpsideDownKissScene /> })
+registerSpiderVerseScene('boss', {
+  art: ({ sequenceStep }) => sequenceStep === 8 ? <SpiderBoss3FightScene /> : <SpiderVenomFightScene climax />,
+  variant: ({ sequenceStep }) => sequenceStep === 8 ? 'spider-3' : undefined,
+  venomArcs: true,
+})
+registerSpiderVerseScene('rest', { art: () => <SpiderWebRestScene />, webField: false })
+registerSpiderVerseScene('girlfriend', { art: () => <SpiderGirlfriendScene />, variant: () => 'partner-coda' })
+
+export function SpiderVerseEffect({ combo, geometry, id, renderConfig, sequence = combo, variant }: SpiderVerseEffectProps) {
+  const config = renderConfig ?? DEFAULT_SPIDER_VERSE_RENDER_CONFIG
+  const sequenceStep = spiderVerseSequenceStep(sequence, config.sequence)
+  const scene = spiderVerseScene(sequenceStep, config.sequence)
+  const definition = spiderVerseSceneDefinition(scene)
+  const sceneContext = { sequenceStep }
+  const sceneArt = definition?.art(sceneContext) ?? null
+  const sceneMedia = spiderVerseSceneMedia(config, scene)
   const effectLevel = Math.max(combo, Math.min(sequenceStep, 5))
   const speedLines = createSpeedLines(geometry, id)
   const webBloom = createSpiderVerseWebBloom(geometry, id)
-  const venomArcs = scene === 'threat' || scene === 'clash' || scene === 'boss'
-    ? createSpiderVerseVenomArcs(geometry, id)
-    : []
+  const venomArcs = definition?.venomArcs ? createSpiderVerseVenomArcs(geometry, id) : []
   const ringBase = Math.max(36, Math.min(geometry.viewportWidth, geometry.viewportHeight) * 0.075)
   const normalizedX = geometry.pointerX / Math.max(1, geometry.viewportWidth) - 0.5
   const normalizedY = geometry.pointerY / Math.max(1, geometry.viewportHeight) - 0.5
@@ -610,9 +635,9 @@ export function SpiderVerseEffect({ combo, geometry, id, sequence = combo, varia
   } as CSSProperties
 
   return (
-    <span className={`spider-verse-viewport spider-verse-variant-${variant} spider-verse-combo-${combo} spider-verse-step-${sequenceStep} spider-verse-scene-${scene}`} data-scene={scene} data-scene-variant={bossBreakthrough ? 'spider-3' : scene === 'girlfriend' ? 'partner-coda' : undefined} data-sequence-step={sequenceStep} style={style}>
+    <span className={`spider-verse-viewport spider-verse-variant-${variant} spider-verse-combo-${combo} spider-verse-step-${sequenceStep} spider-verse-scene-${scene}`} data-scene={scene} data-scene-variant={definition?.variant?.(sceneContext)} data-render-mode={config.mode} data-sequence-step={sequenceStep} style={style}>
       <span className="spider-verse-halftone-field" />
-      {scene !== 'rest' ? (
+      {definition?.webField !== false ? (
         <>
           <span className="spider-verse-flash" />
           {sequenceStep > 1 ? <span className="spider-verse-dimensional-rift" /> : null}
@@ -703,13 +728,10 @@ export function SpiderVerseEffect({ combo, geometry, id, sequence = combo, varia
           </svg>
         </>
       ) : null}
-      {scene === 'swing' ? <SpiderHeroFullBody /> : null}
-      {scene === 'clash' ? <SpiderVenomFightScene /> : null}
-      {scene === 'boss' ? (bossBreakthrough ? <SpiderBoss3FightScene /> : <SpiderVenomFightScene climax />) : null}
-      {scene === 'kiss' ? <SpiderUpsideDownKissScene /> : null}
-      {scene === 'rest' ? <SpiderWebRestScene /> : null}
-      {scene === 'girlfriend' ? <SpiderGirlfriendScene /> : null}
-      {scene === 'sense' || scene === 'threat' ? <SpiderSenseMask /> : null}
+      {sceneMedia
+        ? <SpiderVerseMediaScene fallback={sceneArt} media={sceneMedia} sceneId={scene} />
+        : sceneArt}
+      {config.mode === 'vector' ? null : <SpiderVerseCinematicLayer grade={config.grade} seed={id} />}
       <span className="spider-verse-vignette" />
     </span>
   )

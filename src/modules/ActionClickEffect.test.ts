@@ -19,6 +19,8 @@ import {
   createSpiderVerseWebBloom,
 } from './spiderVerseGeometry'
 import { SpiderVerseEffect } from './SpiderVerseEffect'
+import { resolveSpiderVerseRenderConfig } from './spiderVerseRenderConfig'
+import { registeredSpiderVerseScenes, registerSpiderVerseScene } from './spiderVerseSceneRegistry'
 import {
   SPIDER_VERSE_SEQUENCE_LENGTH,
   spiderVerseScene,
@@ -288,5 +290,84 @@ describe('shared action click effect', () => {
     expect(arcs[0]).toContain(`L ${geometry.anchorX} ${geometry.anchorY}`)
     expect(arcs[1]).toContain(`L ${geometry.secondaryAnchorX} ${geometry.secondaryAnchorY}`)
     expect(arcs.every((path) => !/NaN|Infinity/.test(path))).toBe(true)
+  })
+})
+
+describe('spider-verse render configuration', () => {
+  const renderEffect = (renderConfig: ReturnType<typeof resolveSpiderVerseRenderConfig>, sequence: number) =>
+    renderToStaticMarkup(createElement(SpiderVerseEffect, {
+      combo: 1,
+      geometry: createSpiderVerseGeometry(240, 180, 1200, 800, 4),
+      id: 4,
+      renderConfig,
+      sequence,
+      variant: 'punch',
+    }))
+
+  it('falls back to the cinematic default whenever the input is missing or unknown', () => {
+    expect(resolveSpiderVerseRenderConfig(null)).toEqual({ grade: 'standard', media: {}, mode: 'cinematic', sequence: [] })
+    expect(resolveSpiderVerseRenderConfig({ grade: 'wild', mode: 'holo' })).toMatchObject({ grade: 'standard', mode: 'cinematic' })
+    expect(resolveSpiderVerseRenderConfig({ grade: 'soft', mode: 'vector' })).toMatchObject({ grade: 'soft', mode: 'vector' })
+  })
+
+  it('accepts only same-origin paths and safe protocols as media sources', () => {
+    const config = resolveSpiderVerseRenderConfig({
+      media: {
+        'Bad Id': { image: '/rejected.png' },
+        boss: { poster: '/poster-without-frame.jpg' },
+        clash: { fit: 'contain', image: '/media/clash.webp', opacity: 2 },
+        kiss: { video: 'javascript:alert(1)' },
+        rest: { video: '//evil.example.com/steal.mp4' },
+        swing: { video: 'https://cdn.example.com/swing.mp4' },
+      },
+      mode: 'media',
+    })
+    expect(Object.keys(config.media).sort()).toEqual(['clash', 'swing'])
+    expect(config.media.clash).toMatchObject({ fit: 'contain', image: '/media/clash.webp', opacity: 1 })
+    expect(config.media.swing.video).toBe('https://cdn.example.com/swing.mp4')
+  })
+
+  it('drives the beat count from a custom sequence while keeping the built-in reel intact', () => {
+    expect(resolveSpiderVerseRenderConfig({ sequence: 'swing, clash、KISS; !!' }).sequence).toEqual(['swing', 'clash', 'kiss'])
+    expect(spiderVerseSequenceStep(3, ['swing', 'clash'])).toBe(1)
+    expect(spiderVerseScene(2, ['swing', 'clash'])).toBe('clash')
+    expect(spiderVerseScene(4)).toBe('clash')
+  })
+
+  it('swaps the render layer by mode without dropping the vector art', () => {
+    const vector = renderEffect(resolveSpiderVerseRenderConfig({ mode: 'vector' }), 4)
+    const cinematic = renderEffect(resolveSpiderVerseRenderConfig({ grade: 'strong', mode: 'cinematic' }), 4)
+    expect(vector).toContain('spider-verse-fight-scene')
+    expect(vector).not.toContain('spider-verse-cinematic')
+    expect(cinematic).toContain('spider-verse-cinematic-strong')
+    expect(cinematic).toContain('spider-verse-fight-scene')
+    expect(cinematic).toContain('spider-verse-cinematic-grain')
+  })
+
+  it('plays configured footage and keeps the vector art for scenes without media', () => {
+    const config = resolveSpiderVerseRenderConfig({
+      media: { clash: { video: 'https://cdn.example.com/clash.mp4' } },
+      mode: 'media',
+    })
+    const configured = renderEffect(config, 4)
+    const unconfigured = renderEffect(config, 5)
+    expect(configured).toContain('spider-verse-media-scene')
+    expect(configured).toContain('https://cdn.example.com/clash.mp4')
+    expect(configured).not.toContain('spider-verse-fight-scene')
+    expect(unconfigured).not.toContain('spider-verse-media-scene')
+    expect(unconfigured).toContain('spider-verse-kiss-scene')
+  })
+
+  it('renders a newly registered scene once the sequence references it', () => {
+    expect(registerSpiderVerseScene('Night Fall', { art: () => null })).toBe(false)
+    expect(registerSpiderVerseScene('nightfall', {
+      art: () => createElement('span', { className: 'custom-nightfall' }),
+      webField: false,
+    })).toBe(true)
+    const markup = renderEffect(resolveSpiderVerseRenderConfig({ mode: 'vector', sequence: ['nightfall'] }), 1)
+    expect(registeredSpiderVerseScenes()).toContain('nightfall')
+    expect(markup).toContain('data-scene="nightfall"')
+    expect(markup).toContain('custom-nightfall')
+    expect(markup).not.toContain('spider-verse-web-field')
   })
 })
