@@ -10,28 +10,28 @@
 .custom-field-card{border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface)}
 .custom-field-card summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;cursor:pointer}
 .custom-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 14px 12px}
-.custom-field-grid label,.custom-field-template,.custom-field-values-editor>label,.custom-field-value-control{display:grid;gap:6px;font-size:12px;color:var(--apple-text-secondary)}
+.custom-field-grid label,.custom-field-template,.custom-field-values-editor>label,.custom-field-value-control{display:grid;gap:6px;font-size: var(--apple-type-caption);color:var(--apple-text-secondary)}
 .custom-field-grid .wide{grid-column:1/-1}
 .custom-field-grid select,.custom-field-mapping select,.custom-field-values-editor select{min-height:36px;padding:0 10px;border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-surface-secondary);color:var(--apple-text)}
 .custom-field-flags{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--apple-separator)}
-.custom-field-flags label{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--apple-text-secondary)}
+.custom-field-flags label{display:inline-flex;align-items:center;gap:5px;font-size: var(--apple-type-caption);color:var(--apple-text-secondary)}
 .custom-field-flags .danger-text{margin-left:auto}
 .custom-field-template textarea{min-height:72px}
 .custom-field-import-panel{padding:14px;border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface)}
-.custom-field-mapping{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px;font-size:13px}
+.custom-field-mapping{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px;font-size: var(--apple-type-subheadline)}
 .custom-field-error{margin:0 18px 12px;padding:10px 12px;border-radius:var(--apple-radius-control);background:var(--apple-destructive-soft);color:var(--apple-destructive)}
 .custom-field-values-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .custom-field-values-editor output{min-height:36px;padding:9px 10px;border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text)}
 .material-custom-field-line{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
-.material-custom-field-line span{padding:2px 7px;border-radius:999px;background:var(--apple-control);color:var(--apple-text-secondary);font-size:11px}
+.material-custom-field-line span{padding:2px 7px;border-radius:999px;background:var(--apple-control);color:var(--apple-text-secondary);font-size: var(--apple-type-caption-2)}
 .material-relations-panel{display:grid;align-content:start;gap:14px;min-height:0}
 .material-relations-toolbar,.material-graph-meta,.material-projection-status{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .material-relations-toolbar>div:first-child,.material-projection-status>div{display:grid;gap:3px}
 .material-relations-toolbar small,.material-projection-status small,.material-graph-meta small{color:var(--apple-text-secondary)}
-.material-relations-notice{padding:10px 12px;border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text-secondary);font-size:13px}
+.material-relations-notice{padding:10px 12px;border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text-secondary);font-size: var(--apple-type-subheadline)}
 .material-relation-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px;border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface)}
 .material-relation-editor>.native-segmented-control,.material-relation-search,.material-relation-targets,.material-relation-context,.material-relation-editor>.button-row{grid-column:1/-1}
-.material-relation-search,.material-relation-context,.material-relation-type-editor>label{display:grid;gap:6px;color:var(--apple-text-secondary);font-size:12px}
+.material-relation-search,.material-relation-context,.material-relation-type-editor>label{display:grid;gap:6px;color:var(--apple-text-secondary);font-size: var(--apple-type-caption)}
 .material-relation-targets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:210px;overflow:auto}
 .material-relation-target,.material-relation-card,.material-relation-open{display:flex;min-width:0;text-align:left}
 .material-relation-target{display:grid;gap:3px;padding:9px 11px;border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text)}
@@ -45,16 +45,16 @@
 .material-relation-open{flex:1;align-items:flex-start;gap:9px;padding:10px 11px;background:transparent;color:var(--apple-text)}
 .material-relation-open>span,.material-graph-node-list .material-relation-card>span{display:grid;gap:2px;min-width:0}
 .material-relation-open strong,.material-graph-node-list strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.material-relation-open em{margin-top:3px;color:var(--apple-text-secondary);font-size:12px;font-style:normal;white-space:normal}
+.material-relation-open em{margin-top:3px;color:var(--apple-text-secondary);font-size: var(--apple-type-caption);font-style:normal;white-space:normal}
 .material-graph-stack{display:grid;gap:10px}
 .material-graph-meta span{display:inline-flex;align-items:center;gap:6px}
 .material-graph-canvas{width:100%;min-height:320px;border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface)}
 .material-graph-canvas line{stroke-width:1.5;opacity:.7}
-.material-graph-canvas>g>text{fill:var(--apple-text-secondary);font-size:10px;paint-order:stroke;stroke:var(--apple-surface-solid);stroke-width:4px}
+.material-graph-canvas>g>text{fill:var(--apple-text-secondary);font-size: var(--apple-type-micro);paint-order:stroke;stroke:var(--apple-surface-solid);stroke-width:4px}
 .material-graph-node{cursor:pointer}
 .material-graph-node circle{fill:var(--apple-control);stroke:var(--apple-separator);stroke-width:2}
 .material-graph-node.root circle{fill:color-mix(in srgb,var(--apple-accent) 16%,var(--apple-surface));stroke:var(--apple-accent)}
-.material-graph-node text{fill:var(--apple-text);font-size:11px;pointer-events:none}
+.material-graph-node text{fill:var(--apple-text);font-size: var(--apple-type-caption-2);pointer-events:none}
 .material-graph-node-list{display:flex;gap:8px;overflow:auto}
 .material-graph-node-list .material-relation-card{align-items:center;gap:8px;min-width:190px;padding:9px 11px;color:var(--apple-text)}
 .material-relation-settings{border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface)}

@@ -47,7 +47,7 @@
 .bazi-page-title {
   margin: 0;
   color: inherit;
-  font-size: 24px;
+  font-size: var(--apple-type-title-1);
   font-weight: var(--apple-weight-semibold);
   line-height: 1.12;
   letter-spacing: var(--apple-tracking-display);
@@ -91,7 +91,7 @@
 .bazi-section-heading > h2 {
   margin: 0;
   color: var(--apple-text);
-  font-size: 16px;
+  font-size: var(--apple-type-title-3);
   font-weight: var(--apple-weight-bold);
 }
 
@@ -121,7 +121,7 @@
 .bazi-field-label,
 .bazi-input-card .native-select-field label > span {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -132,7 +132,7 @@
 .bazi-zone-description,
 .bazi-range-helper {
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   line-height: 1.45;
 }
 
@@ -148,7 +148,7 @@
 }
 
 .bazi-helper {
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.5;
 }
 
@@ -168,7 +168,7 @@
   gap: 6px;
   color: var(--apple-text-secondary);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   font-weight: var(--apple-weight-semibold);
   list-style: none;
 }
@@ -185,7 +185,7 @@
 .bazi-trace summary small {
   margin-left: auto;
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -222,7 +222,7 @@
 .bazi-submit-row p {
   gap: 6px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.4;
 }
 
@@ -255,12 +255,12 @@
 .bazi-form-dirty strong,
 .bazi-stale-banner strong {
   color: var(--apple-text);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .bazi-form-dirty small,
 .bazi-stale-banner small {
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   line-height: 1.4;
 }
 
@@ -282,7 +282,7 @@
   gap: 6px;
   margin: 12px 0 0;
   color: var(--semantic-status-success);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .bazi-message-error {
@@ -310,19 +310,19 @@
   color: var(--workspace-identity-accent);
   background: var(--workspace-identity-soft);
   font-family: "Songti SC", "STSong", serif;
-  font-size: 34px;
+  font-size: var(--apple-type-large-title);
 }
 
 .bazi-empty-state h2 {
   margin: 0;
   color: var(--apple-text);
-  font-size: 16px;
+  font-size: var(--apple-type-title-3);
 }
 
 .bazi-empty-state p {
   max-width: 420px;
   margin: 8px 0 0;
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   line-height: 1.6;
 }
 
@@ -333,7 +333,7 @@
   gap: 8px 14px;
   margin-top: 20px;
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .bazi-empty-steps span {
@@ -351,7 +351,7 @@
   /* 中文注释：步骤序号是操作引导而非图标，按单强调色纪律用全局 accent。 */
   color: var(--apple-accent);
   background: var(--apple-action-soft);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .bazi-warning-list {
@@ -362,7 +362,7 @@
   border-radius: var(--apple-radius-control);
   color: var(--semantic-status-warning);
   background: color-mix(in srgb, #e2a320 10%, var(--apple-surface));
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.45;
 }
 
@@ -409,14 +409,14 @@
 }
 
 .bazi-timeline button span {
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   font-weight: var(--apple-weight-bold);
 }
 
 .bazi-timeline button small,
 .bazi-timeline button i {
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-style: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -449,14 +449,14 @@
   align-items: center;
   gap: 5px;
   color: var(--apple-accent);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: 700;
 }
 
 .bazi-candidate-detail > header h3 {
   margin: 0;
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-bold);
   letter-spacing: .04em;
 }
@@ -482,7 +482,7 @@
 .bazi-explanation-grid span,
 .bazi-interval-list > small {
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-bold);
   letter-spacing: .03em;
 }
@@ -490,7 +490,7 @@
 .bazi-explanation-grid p {
   margin: 5px 0 0;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.5;
 }
 
@@ -521,7 +521,7 @@
 
 .bazi-pillar small {
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .bazi-pillar strong {
@@ -529,7 +529,7 @@
   gap: 1px;
   color: var(--apple-text);
   font-family: "Songti SC", "STSong", serif;
-  font-size: 22px;
+  font-size: var(--apple-type-title-1);
   font-weight: var(--apple-weight-semibold);
   line-height: 1.05;
 }
@@ -538,7 +538,7 @@
   display: grid;
   gap: 7px;
   padding: 10px 14px 12px;
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.4;
 }
 
@@ -551,7 +551,7 @@
 
 .bazi-interval-list > div span {
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   text-align: right;
 }
 
@@ -571,7 +571,7 @@
 
 .bazi-interval-list p small {
   color: var(--apple-accent);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -605,13 +605,13 @@
 }
 
 .bazi-trace-grid span {
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .bazi-trace-grid code {
   overflow-wrap: anywhere;
   color: var(--apple-text);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .bazi-boundary-list {
@@ -630,7 +630,7 @@
   gap: 8px;
   padding-bottom: 7px;
   border-bottom: 1px solid var(--apple-separator);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .bazi-boundary-list time {
@@ -656,7 +656,7 @@
   min-height: var(--apple-control-height);
   gap: 8px;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -704,7 +704,7 @@
 
 .bazi-place-results button span {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .bazi-place-results button small {
@@ -718,7 +718,7 @@
   padding: 9px;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .bazi-location-fields .bazi-zone-field {
@@ -745,7 +745,7 @@
 .bazi-solar-time-card span,
 .bazi-solar-time-card small {
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   overflow-wrap: anywhere;
 }
 
@@ -765,7 +765,7 @@
   gap: 7px;
   margin: 0;
   color: var(--apple-text);
-  font-size: 16px;
+  font-size: var(--apple-type-title-3);
 }
 
 .bazi-archive-save {
@@ -809,7 +809,7 @@
   overflow: hidden;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -848,7 +848,7 @@
   width: 100%;
   min-width: 620px;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .bazi-comparison th,

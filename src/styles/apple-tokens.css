@@ -213,9 +213,23 @@
   --apple-type-title-3: clamp(0.9375rem, calc(0.9375rem + var(--apple-type-adjustment)), 1.125rem);
   --apple-type-headline: clamp(0.875rem, calc(0.875rem + var(--apple-type-adjustment)), 1rem);
   --apple-type-body: clamp(0.9375rem, calc(0.9375rem + var(--apple-type-adjustment)), 1.125rem);
+  /* 移动端表单控件的字号下限：iOS Safari 在聚焦一个小于 16px 的输入框时会自动放大整页，之后用户
+     得手动缩回去。所以这不是排版偏好而是硬约束，单列一档，不要按视觉大小去并进别的档位。 */
+  --apple-type-form-mobile: 1rem;
+  /* 静态 17px：主行动按钮的标签与需要通读的题干。刻意不带 vw 项——按钮宽度会跟着标签变，题干在宽屏
+     上再放大会超出舒适行宽，这两类都不该随窗口连续缩放，而 title-2 在桌面上会长到 19.6px。 */
+  --apple-type-body-large: clamp(1.0625rem, calc(1.0625rem + var(--apple-type-adjustment)), 1.1875rem);
   --apple-type-callout: clamp(0.8125rem, calc(0.875rem + var(--apple-type-adjustment)), 1rem);
   --apple-type-subheadline: clamp(0.8125rem, calc(0.8125rem + var(--apple-type-adjustment)), 0.9375rem);
   --apple-type-caption: clamp(0.75rem, calc(0.75rem + var(--apple-type-adjustment)), 0.8125rem);
+  /* caption 以下原先没有档位，于是 11px、10px、9px 三种字号在各模块里手写了 165 处。补两档收口：
+     caption-2 对应 Apple 的 11pt 说明文字；micro 只给等宽或全大写的计量标签（编号、角标、轴标），
+     正文永远不该走到这一档——10px 的中文正文已经低于可读下限。 */
+  --apple-type-caption-2: clamp(0.6875rem, calc(0.6875rem + var(--apple-type-adjustment)), 0.75rem);
+  --apple-type-micro: clamp(0.625rem, calc(0.625rem + var(--apple-type-adjustment)), 0.6875rem);
+  /* 大号数字（计时器、抽取结果、考试倒计时）比 large-title 还要大一档，而且必须跟着视口连续变化，
+     否则窄屏上会撑破一行。原先各模块自己写 clamp，7 处 7 种区间。 */
+  --apple-type-display: clamp(1.5625rem, calc(1.375rem + 1.4vw + var(--apple-type-adjustment)), 2.75rem);
   --apple-weight-regular: 400;
   --apple-weight-medium: 500;
   --apple-weight-semibold: 600;

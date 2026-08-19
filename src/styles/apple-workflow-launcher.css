@@ -22,13 +22,13 @@
 }
 
 .workflow-launcher-dialog > .native-dialog-header h2 {
-  font-size: clamp(28px, 4vw, 42px);
+  font-size: var(--apple-type-display);
   letter-spacing: 0;
 }
 
 .workflow-launcher-dialog > .native-dialog-header p {
   max-width: 720px;
-  font-size: 15px;
+  font-size: var(--apple-type-body);
   line-height: 1.65;
 }
 
@@ -59,14 +59,14 @@
 
 .workflow-purpose > header strong,
 .workflow-recents > header strong {
-  font-size: 16px;
+  font-size: var(--apple-type-title-3);
   letter-spacing: 0;
 }
 
 .workflow-purpose > header span,
 .workflow-recents > header span {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .workflow-card-grid {
@@ -111,7 +111,7 @@
 }
 
 .workflow-card strong {
-  font-size: 15px;
+  font-size: var(--apple-type-body);
 }
 
 .workflow-card small {
@@ -193,14 +193,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   font-weight: 650;
 }
 
 .workflow-field > span small,
 .workflow-field > em {
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-style: normal;
   font-weight: 500;
 }
@@ -248,7 +248,7 @@
   align-items: center;
   cursor: pointer;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .workflow-advanced-preview > div {
@@ -263,7 +263,7 @@
   align-items: center;
   gap: 7px;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .workflow-advanced-preview svg {
@@ -276,7 +276,7 @@
   padding: 10px 12px;
   color: var(--apple-text);
   background: color-mix(in srgb, var(--apple-orange) 13%, transparent);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .workflow-setup-actions,
@@ -333,13 +333,13 @@
 
 .workflow-success dt {
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .workflow-success dd {
   overflow: hidden;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -348,7 +348,7 @@
 .workflow-success > p {
   margin: 0;
   color: var(--apple-text-secondary);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .workflow-success footer {

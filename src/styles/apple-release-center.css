@@ -34,12 +34,12 @@
 .release-preflight span,
 .release-prepared small {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .release-center-summary strong {
   overflow: hidden;
-  font-size: 15px;
+  font-size: var(--apple-type-body);
   text-overflow: ellipsis;
 }
 
@@ -63,7 +63,7 @@
   display: grid;
   gap: 7px;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .release-policy-grid .native-switch-control {
@@ -79,7 +79,7 @@
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
   color: var(--apple-text-secondary);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .release-notes,
@@ -102,7 +102,7 @@
   margin: 0;
   padding-inline-start: 20px;
   color: var(--apple-text-secondary);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .release-note-links {
@@ -114,7 +114,7 @@
 .release-note-links a {
   width: fit-content;
   color: var(--apple-accent);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .release-preflight-list {

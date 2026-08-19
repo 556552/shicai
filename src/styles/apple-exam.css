@@ -33,14 +33,14 @@
 
 .exam-page .workspace-page-header-copy > h1 {
   font-family: var(--apple-serif-font);
-  font-size: 25px;
+  font-size: var(--apple-type-large-title);
   font-weight: 600;
   letter-spacing: -0.025em;
 }
 
 .exam-page .workspace-page-header-copy .eyebrow {
   color: var(--semantic-module-exam);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   font-weight: var(--apple-weight-semibold);
   letter-spacing: 0.05em;
 }
@@ -164,7 +164,7 @@
   border-radius: 999px;
   color: var(--apple-text-tertiary);
   background: var(--apple-control);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   text-align: center;
 }
 
@@ -187,13 +187,13 @@
 
 .exam-filter-controls .native-select-field label > span {
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .exam-filter-controls .native-select {
   min-height: 30px;
   padding-block: 3px;
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .exam-reader-layout {
@@ -233,13 +233,13 @@
 
 .exam-index > header > span {
   color: var(--apple-text);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
 }
 
 .exam-index > header > small {
   color: var(--apple-text-tertiary);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   line-height: 1.45;
 }
 
@@ -287,13 +287,13 @@
 }
 
 .exam-strategy-row strong {
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
 }
 
 .exam-strategy-row small {
   color: var(--apple-text-tertiary);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
 }
 
 .exam-evidence-badge {
@@ -304,7 +304,7 @@
   border-radius: 999px;
   color: var(--semantic-status-info);
   background: var(--semantic-status-info-bg);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   font-weight: var(--apple-weight-semibold);
   white-space: nowrap;
 }
@@ -333,7 +333,7 @@
   color: var(--semantic-module-exam-contrast);
   background: var(--semantic-module-exam-soft);
   font-family: var(--apple-font);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   font-weight: var(--apple-weight-semibold);
   white-space: nowrap;
 }
@@ -369,7 +369,7 @@
   align-items: center;
   gap: 3px;
   color: var(--semantic-module-exam);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -382,14 +382,14 @@
 
 .exam-bookmark-button {
   font-family: var(--apple-font);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .exam-article h2 {
   margin: 4px 0 0;
   outline: none;
   color: var(--apple-text);
-  font-size: clamp(29px, 3.5vw, 42px);
+  font-size: var(--apple-type-display);
   font-weight: 600;
   line-height: 1.14;
   letter-spacing: -0.035em;
@@ -401,13 +401,13 @@
   margin: 0;
   color: var(--apple-text-tertiary);
   font-family: var(--apple-font);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .exam-deck {
   margin: 6px 0 0;
   color: var(--apple-text-secondary);
-  font-size: 17px;
+  font-size: var(--apple-type-body-large);
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -420,7 +420,7 @@
   margin: 0 0 9px;
   color: var(--apple-text);
   font-family: var(--apple-font);
-  font-size: 15px;
+  font-size: var(--apple-type-title-3);
   font-weight: var(--apple-weight-bold);
 }
 
@@ -428,7 +428,7 @@
 .exam-article ol {
   margin: 0;
   color: var(--apple-text-secondary);
-  font-size: 15px;
+  font-size: var(--apple-type-body);
 }
 
 .exam-article ol {
@@ -461,7 +461,7 @@
   margin-bottom: 4px;
   color: var(--semantic-status-warning);
   font-family: var(--apple-font);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .exam-boundary-note[data-level='boundary'] strong {
@@ -471,7 +471,7 @@
 .exam-boundary-note p {
   color: var(--apple-text);
   font-family: var(--apple-font);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.55;
 }
 
@@ -488,7 +488,7 @@
   border-radius: 999px;
   color: var(--apple-text-tertiary);
   background: var(--apple-control);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
 }
 
 .exam-evidence-rail {
@@ -505,7 +505,7 @@
 
 .exam-evidence-rail > header > span {
   color: var(--semantic-module-exam);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   font-weight: var(--apple-weight-semibold);
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -524,13 +524,13 @@
 .exam-custom-source small,
 .exam-custom-source span {
   color: var(--apple-text-tertiary);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
 }
 
 .exam-custom-source p {
   margin: 0;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -564,13 +564,13 @@
   justify-content: space-between;
   gap: 8px;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
 }
 
 .exam-knowledge-field small {
   color: var(--apple-text-tertiary);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   font-weight: var(--apple-weight-regular);
 }
 
@@ -587,7 +587,7 @@
 .exam-knowledge-error {
   margin: 0;
   color: var(--semantic-status-danger);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .exam-knowledge-form-actions {
@@ -612,12 +612,12 @@
 }
 
 .exam-evidence-rail > header > strong {
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .exam-evidence-rail > header > small {
   color: var(--apple-text-tertiary);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   line-height: 1.45;
 }
 
@@ -651,20 +651,20 @@
   border-radius: 50%;
   color: var(--semantic-module-exam);
   background: var(--semantic-module-exam-soft);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   font-weight: var(--apple-weight-bold);
 }
 
 .exam-evidence-card small,
 .exam-evidence-card p {
   color: var(--apple-text-secondary);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   line-height: 1.5;
 }
 
 .exam-evidence-card > strong {
   font-family: var(--apple-serif-font);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   line-height: 1.35;
 }
 
@@ -679,7 +679,7 @@
 
 .exam-evidence-card summary {
   color: var(--apple-text-secondary);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   cursor: pointer;
 }
 
@@ -695,7 +695,7 @@
   gap: 4px;
   width: fit-content;
   color: var(--semantic-module-exam);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   font-weight: var(--apple-weight-semibold);
   text-decoration: none;
 }
@@ -718,7 +718,7 @@
 
 .exam-overview-page > header > span {
   color: var(--semantic-module-exam);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -727,7 +727,7 @@
 .exam-overview-page > header h2 {
   margin: 4px 0 8px;
   font-family: var(--apple-serif-font);
-  font-size: clamp(28px, 4vw, 42px);
+  font-size: var(--apple-type-display);
   font-weight: 600;
   letter-spacing: -0.03em;
 }
@@ -768,7 +768,7 @@
 .exam-map-index {
   color: var(--apple-text-tertiary);
   font-family: var(--apple-mono);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .exam-map-copy {
@@ -785,17 +785,17 @@
 }
 
 .exam-map-copy strong {
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .exam-map-copy small {
   color: var(--apple-text-tertiary);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
 }
 
 .exam-map-count {
   color: var(--semantic-module-exam);
-  font-size: 16px;
+  font-size: var(--apple-type-title-3);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -825,7 +825,7 @@
 .exam-paper-summary strong {
   color: var(--semantic-module-exam);
   font-family: var(--apple-serif-font);
-  font-size: 28px;
+  font-size: var(--apple-type-large-title);
 }
 
 .exam-publication-list {
@@ -863,7 +863,7 @@
   display: grid;
   gap: 3px;
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .exam-publication-row > summary > span:last-child {
@@ -882,7 +882,7 @@
 .exam-publication-row > summary strong {
   color: var(--apple-text);
   font-family: var(--apple-serif-font);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .exam-publication-row > div {
@@ -900,20 +900,20 @@
 }
 
 .exam-publication-row > div section strong {
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .exam-publication-row > div section p {
   margin: 0;
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
 .exam-publication-row > div a {
   grid-column: 1 / -1;
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .exam-coverage-statement {
@@ -960,18 +960,18 @@
   grid-row: 1 / 3;
   color: var(--semantic-module-exam);
   font-family: var(--apple-mono);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .exam-protocol-grid strong {
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .exam-protocol-grid p,
 .exam-protocol-caveat p {
   margin: 0;
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   line-height: 1.55;
 }
 
@@ -987,7 +987,7 @@
 
 .exam-protocol-caveat strong {
   color: var(--semantic-status-warning);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .exam-index-empty,
@@ -1010,7 +1010,7 @@
   border-top: 1px solid var(--apple-separator);
   color: var(--apple-text-tertiary);
   background: var(--apple-bg-elevated);
-  font-size: 9px;
+  font-size: var(--apple-type-micro);
   letter-spacing: 0.04em;
 }
 
@@ -1215,11 +1215,11 @@
 
   .exam-article h2 {
     margin-top: 8px;
-    font-size: 31px;
+    font-size: var(--apple-type-large-title);
   }
 
   .exam-deck {
-    font-size: 16px;
+    font-size: var(--apple-type-title-3);
   }
 
   .exam-evidence-map,

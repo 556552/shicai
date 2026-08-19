@@ -37,15 +37,15 @@ button, input { font: inherit; }
 
 .access-gate-poem { display: grid; gap: 6px; padding: 24px 22px; text-align: center; }
 .access-gate-poem p, .access-gate-poem strong { margin: 0; line-height: 1.55; text-wrap: balance; }
-.access-gate-poem p { font-size: clamp(17px, 1.65vw, 24px); font-weight: 560; }
-.access-gate-poem strong { font-size: clamp(25px, 3.1vw, 40px); line-height: 1.42; }
+.access-gate-poem p { font-size: var(--apple-type-title-2); font-weight: 560; }
+.access-gate-poem strong { font-size: var(--apple-type-display); line-height: 1.42; }
 .access-gate-poem span { width: min(260px, 44%); height: 1px; margin: 8px auto 6px; background: var(--apple-separator-strong, GrayText); }
 
 .access-gate-card { width: min(420px, 100%); display: grid; gap: 14px; padding: 22px; }
 .access-gate-card small { color: var(--apple-text-secondary, GrayText); font-weight: 650; }
-.access-gate-card h1 { margin: 0; font-size: 30px; }
+.access-gate-card h1 { margin: 0; font-size: var(--apple-type-large-title); }
 .access-gate-card p, .access-gate-card em { margin: 0; color: var(--apple-text-secondary, GrayText); font-style: normal; line-height: 1.45; }
-.access-gate-card em { font-size: 12px; }
+.access-gate-card em { font-size: var(--apple-type-caption); }
 .access-gate-input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--apple-separator-strong, GrayText); border-radius: 12px; background: var(--apple-input, Field); color: var(--apple-text, FieldText); }
 .access-gate-submit,
 .app-error-button { min-height: 44px; border: 0; border-radius: 12px; color: var(--semantic-text-inverse, AccentColorText); background: var(--apple-accent, AccentColor); cursor: pointer; }
@@ -53,7 +53,7 @@ button, input { font: inherit; }
 .access-gate-notice { padding: 10px 12px; border-radius: 12px; color: var(--apple-destructive, MarkText); background: var(--apple-destructive-soft, Mark); }
 
 .app-error-card { width: min(420px, 100%); display: grid; gap: 12px; padding: 20px; }
-.app-error-card strong { font-size: 18px; }
+.app-error-card strong { font-size: var(--apple-type-title-2); }
 .app-error-card span { color: var(--apple-text-secondary, GrayText); line-height: 1.5; }
 
 @media (max-width: 640px) {

@@ -253,6 +253,20 @@ function scanLayoutTransitions(file, source) {
   }
 }
 
+function scanTypeScale(file, source) {
+  // 字号双轨是最难自查的一类不一致：审查时实测 44 种字面量字号共 565 处，其中 12px 与 11px 各占
+  // 200 上下，同一层级的说明文字在相邻两块面板上差 1px——单看每块面都对，并排才看得出来。
+  // 而且写死 px 会绕过 --apple-type-adjustment，用户在设置里放大文字对这些地方完全无效。
+  // em / % / inherit 不算违规：markdown 正文刻意按自身字号成比例缩放，跟着阅读档位一起变。
+  if (!file.startsWith('src/styles/')) return
+  for (const match of source.matchAll(/font-size\s*:\s*([^;}!]+)/g)) {
+    const value = match[1].trim()
+    if (/var\(--apple-type-/.test(value)) continue
+    if (/^(?:inherit|unset|revert|[\d.]+(?:em|%))$/.test(value)) continue
+    addViolation('type-scale', file, lineNumberAt(source, match.index), `font-size must read a var(--apple-type-*) level instead of ${value}`)
+  }
+}
+
 function scanCssFileGovernance(file, source) {
   if (!file.startsWith('src/styles/') && CSS_EXTENSIONS.has(extname(file)) && !ALLOWED_NON_APPLE_CSS.has(file)) {
     addViolation('css-location', file, 1, 'new UI CSS must live in src/styles/apple-*.css')
@@ -269,6 +283,7 @@ function scanCssFileGovernance(file, source) {
   }
   scanMaterialLadder(file, source)
   scanPressFeedbackScale(file, source)
+  scanTypeScale(file, source)
   scanMotionLiterals(file, source)
   scanLayoutTransitions(file, source)
   if (file.startsWith('src/styles/apple-')) {

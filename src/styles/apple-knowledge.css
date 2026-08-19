@@ -317,7 +317,7 @@
   color: var(--apple-accent);
   border-radius: 999px;
   background: var(--apple-action-soft);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   font-style: normal;
   font-weight: 650;
 }

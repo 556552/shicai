@@ -42,13 +42,13 @@
 .generator-source-trigger small,
 .generator-source-dialog small {
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: 600;
 }
 
 .generator-source-trigger strong {
   overflow: hidden;
-  font-size: 15px;
+  font-size: var(--apple-type-body);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -92,7 +92,7 @@
 }
 
 .generator-source-dialog > header strong {
-  font-size: 18px;
+  font-size: var(--apple-type-title-2);
 }
 
 .generator-source-dialog > footer {
@@ -263,7 +263,7 @@
   .generator-source-mode .native-segmented-option {
     min-width: 0;
     padding-inline: 8px;
-    font-size: 12px;
+    font-size: var(--apple-type-caption);
   }
 
   .generator-source-search {
@@ -422,7 +422,7 @@
 
 .smart-view-no-value {
   color: var(--apple-text-secondary);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 @media (max-width: 780px) {

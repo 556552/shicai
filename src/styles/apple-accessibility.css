@@ -139,7 +139,7 @@ select:focus-visible,
   bottom: 18px;
   margin: 0;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .app-initial-loading > .app-initial-loading-error {
@@ -211,7 +211,7 @@ select:focus-visible,
 
 .generation-progress small,
 .generation-progress em {
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-style: normal;
 }
 
@@ -237,7 +237,7 @@ select:focus-visible,
   justify-content: center;
   gap: 6px;
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .document-import-stages li:not(:last-child)::after {
@@ -256,7 +256,7 @@ select:focus-visible,
   place-items: center;
   border-radius: 50%;
   background: var(--apple-control);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .document-import-stages li[data-state='active'] {

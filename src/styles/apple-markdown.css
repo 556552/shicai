@@ -662,7 +662,7 @@
  */
 .display-mermaid[data-mermaid-kind='sequence'] .display-mermaid-svg svg text {
   font-family: var(--apple-font);
-  font-size: 15px;
+  font-size: var(--apple-type-body);
   font-weight: var(--apple-weight-medium);
 }
 

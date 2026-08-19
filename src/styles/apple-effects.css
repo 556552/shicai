@@ -252,7 +252,7 @@
   .result-fullscreen-toolbar .result-density-toggle button {
     min-width: 0;
     padding: 0 8px;
-    font-size: 12px;
+    font-size: var(--apple-type-caption);
   }
 
   .result-fullscreen-toolbar .native-action-button {
@@ -301,7 +301,7 @@
 .ambient-group-row .group-main span {
   overflow: hidden;
   color: var(--apple-text);
-  font-size: 14px;
+  font-size: var(--apple-type-headline);
   font-weight: var(--apple-weight-bold);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -312,7 +312,7 @@
   min-width: 0;
   padding: 2px 7px;
   border-radius: var(--apple-radius-pill);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .ambient-history-row {
@@ -687,7 +687,7 @@
 
 .result-fullscreen-ambient strong {
   color: var(--apple-immersive-text);
-  font-size: 24px;
+  font-size: var(--apple-type-title-1);
   line-height: 1.18;
   overflow-wrap: anywhere;
 }
@@ -695,7 +695,7 @@
 .result-fullscreen-ambient p {
   margin: 0;
   color: var(--apple-immersive-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .result-fullscreen-ambient-empty {
@@ -783,14 +783,14 @@
 .background-library-header strong {
   display: block;
   color: var(--apple-text);
-  font-size: 20px;
+  font-size: var(--apple-type-title-2);
   line-height: 1.2;
 }
 
 .background-library-header p {
   margin: 4px 0 0;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .background-library-summary {
@@ -812,7 +812,7 @@
   padding: 4px 9px;
   color: var(--apple-text-secondary);
   background: var(--apple-control);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -847,7 +847,7 @@
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
   background: var(--apple-surface-secondary);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .background-library-dropzone svg {
@@ -958,7 +958,7 @@
     transform var(--apple-motion-fast) var(--apple-ease);
   -webkit-backdrop-filter: var(--apple-material-thin);
   backdrop-filter: var(--apple-material-thin);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -985,7 +985,7 @@
   background: var(--apple-immersive-surface);
   -webkit-backdrop-filter: var(--apple-material-thin);
   backdrop-filter: var(--apple-material-thin);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: 700;
 }
 
@@ -1016,7 +1016,7 @@
 .background-library-meta strong {
   overflow: hidden;
   color: var(--apple-text);
-  font-size: 14px;
+  font-size: var(--apple-type-headline);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1025,7 +1025,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1033,7 +1033,7 @@
 .background-library-meta span,
 .background-library-controls span {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .background-library-title-field {
@@ -1107,7 +1107,7 @@
 }
 
 .background-library-empty span {
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .background-library-virtual-spacer,
@@ -1199,7 +1199,7 @@
 .background-detail-section strong {
   display: block;
   color: var(--apple-text);
-  font-size: 15px;
+  font-size: var(--apple-type-body);
 }
 
 .background-detail-meta {
@@ -1224,7 +1224,7 @@
 
 .background-detail-meta dt {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -1233,7 +1233,7 @@
   margin: 0;
   overflow: hidden;
   color: var(--apple-text);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1270,7 +1270,7 @@
   }
 
   .result-fullscreen-ambient strong {
-    font-size: 20px;
+    font-size: var(--apple-type-title-2);
   }
 
   .result-fullscreen-ambient-empty {
@@ -1444,14 +1444,14 @@
 
 .result-fullscreen .result-fullscreen-header .eyebrow {
   color: var(--apple-immersive-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: 600;
   letter-spacing: 0;
 }
 
 .result-fullscreen .result-fullscreen-header strong {
   color: var(--apple-immersive-text);
-  font-size: 17px;
+  font-size: var(--apple-type-title-2);
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
@@ -1701,7 +1701,7 @@
   padding-top: 2px;
   color: var(--apple-immersive-text-quaternary);
   background: transparent;
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1711,14 +1711,14 @@
 
 .result-fullscreen .media-result-card-head strong {
   color: var(--apple-immersive-text);
-  font-size: 14px;
+  font-size: var(--apple-type-headline);
   font-weight: 600;
   line-height: 1.35;
 }
 
 .result-fullscreen .media-result-card-head em {
   color: var(--apple-immersive-text-tertiary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.45;
 }
 
@@ -1793,7 +1793,7 @@
   border-top: 1px solid var(--apple-immersive-hairline);
   color: var(--apple-immersive-text-tertiary);
   background: var(--apple-immersive-well-raised);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   line-height: 1.3;
   text-align: left;
   text-overflow: ellipsis;
@@ -1928,7 +1928,7 @@
 
 .result-fullscreen-menu small {
   color: var(--apple-immersive-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   letter-spacing: 0;
 }
 

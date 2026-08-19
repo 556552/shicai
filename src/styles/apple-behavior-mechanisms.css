@@ -17,7 +17,7 @@
   background: var(--semantic-surface-muted);
 }
 .behavior-mechanism-library-stats strong {
-  font-size: 20px;
+  font-size: var(--apple-type-title-2);
 }
 .behavior-mechanism-filters {
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -35,7 +35,7 @@
   border-radius: var(--apple-radius-pill);
   background: var(--semantic-surface);
   color: var(--semantic-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 .behavior-mechanism-definition,
 .behavior-mechanism-evidence-note,
@@ -71,7 +71,7 @@
 .behavior-mechanism-global-boundary p {
   margin: 0;
   color: var(--semantic-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.5;
 }
 .behavior-mechanism-point-grid,
@@ -123,7 +123,7 @@
 .behavior-mechanism-reference-list p {
   margin: 0;
   color: var(--semantic-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.45;
 }
 .behavior-mechanism-axis-list {
@@ -274,7 +274,7 @@
   max-width: 42%;
   overflow: hidden;
   color: var(--semantic-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -287,7 +287,7 @@
   display: grid;
   grid-template-columns: 54px minmax(0, 1fr);
   gap: 7px;
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 .behavior-alignment-results article dt {
   color: var(--semantic-text-secondary);
@@ -305,19 +305,19 @@
   align-items: center;
   gap: 4px;
   color: var(--semantic-action-primary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   text-decoration: none;
 }
 .behavior-alignment-theory-graph > button {
   color: var(--semantic-action-primary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 .behavior-alignment-theory-graph > ol {
   max-height: 220px;
   margin: 7px 0 0;
   padding-left: 22px;
   overflow: auto;
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   line-height: 1.5;
 }
 .behavior-alignment-more {
@@ -366,7 +366,7 @@
 .behavior-discipline-directory article p {
   margin: 0;
   color: var(--semantic-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.45;
 }
 .behavior-discipline-directory article > div,
@@ -385,7 +385,7 @@
   border-radius: var(--apple-radius-pill);
   background: var(--semantic-action-soft);
   color: var(--semantic-action-primary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 .behavior-mechanism-distinction-list {
   display: grid;
@@ -410,14 +410,14 @@
 }
 .behavior-mechanism-distinction-list i {
   color: var(--semantic-status-warning);
-  font-size: 16px;
+  font-size: var(--apple-type-title-3);
   font-style: normal;
   font-weight: 700;
 }
 .behavior-mechanism-distinction-list p {
   margin: 0;
   color: var(--semantic-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.5;
 }
 .behavior-mechanism-distinction-list dl {
@@ -431,11 +431,11 @@
 }
 .behavior-mechanism-distinction-list dt {
   color: var(--semantic-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 .behavior-mechanism-distinction-list dd {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.45;
 }
 .behavior-mechanism-distinction-list.compact {

@@ -151,7 +151,7 @@ select:focus,
   min-height: var(--apple-control-height);
   margin-left: 8px;
   padding: 2px 7px;
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .native-action-button:hover:not(:disabled),
@@ -209,7 +209,7 @@ select:focus,
 
 .generate-button {
   min-height: var(--apple-touch-height);
-  font-size: 17px;
+  font-size: var(--apple-type-body-large);
   letter-spacing: -0.01em;
   box-shadow: none;
 }
@@ -291,7 +291,7 @@ select:focus,
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--apple-type-headline);
   user-select: none;
 }
 
@@ -429,7 +429,7 @@ progress {
   border-right: 1px solid var(--apple-separator);
   color: var(--apple-text);
   font-variant-numeric: tabular-nums;
-  font-size: 14px;
+  font-size: var(--apple-type-headline);
   font-weight: var(--apple-weight-medium);
   text-align: center;
   line-height: var(--apple-control-height);

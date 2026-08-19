@@ -47,7 +47,7 @@
 }
 
 .reading-progress-copy strong {
-  font-size: 19px;
+  font-size: var(--apple-type-title-2);
 }
 
 .reading-progress-copy span,
@@ -92,7 +92,7 @@
   background: var(--apple-surface);
   color: var(--apple-text);
   font-family: var(--apple-serif-font, "Songti SC", "STSong", serif);
-  font-size: clamp(17px, 1.25vw, 20px);
+  font-size: var(--apple-type-title-2);
   line-height: 1.9;
   letter-spacing: 0.015em;
   white-space: pre-wrap;
@@ -198,7 +198,7 @@
 .reading-annotation-actions .native-action-button {
   min-height: 28px;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .reading-summary {

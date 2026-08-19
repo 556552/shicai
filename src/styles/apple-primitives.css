@@ -138,7 +138,7 @@ kbd,
   height: 20px;
   padding: 0 5px;
   font-family: var(--apple-mono);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: 500;
   color: var(--apple-text-secondary);
   background: var(--apple-control);
@@ -208,7 +208,7 @@ kbd,
   align-items: center;
   gap: 8px;
   color: var(--apple-text-secondary);
-  font-size: 14px;
+  font-size: var(--apple-type-headline);
   user-select: none;
 }
 
@@ -370,7 +370,7 @@ kbd,
   width: 100%;
   border-collapse: collapse;
   color: var(--apple-text);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .native-table th,
@@ -413,13 +413,13 @@ kbd,
 
 .native-inspector-section-header span {
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
 }
 
 .native-inspector-section-header strong {
   color: var(--apple-text);
-  font-size: 14px;
+  font-size: var(--apple-type-headline);
   line-height: 1.25;
 }
 
@@ -511,7 +511,7 @@ kbd,
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
   background: var(--apple-surface-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -575,13 +575,13 @@ kbd,
 
 .native-toolbar-title strong {
   color: var(--apple-text);
-  font-size: 15px;
+  font-size: var(--apple-type-body);
   line-height: 1.2;
 }
 
 .native-toolbar-title small {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.2;
 }
 
@@ -620,7 +620,7 @@ kbd,
 .native-sidebar-section-title {
   padding: 4px 8px;
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
   letter-spacing: 0;
   text-transform: uppercase;
@@ -669,7 +669,7 @@ kbd,
 .native-sidebar-row-main small,
 .native-sidebar-row-count {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .native-dialog-overlay,
@@ -738,7 +738,7 @@ kbd,
 .native-sheet-header strong {
   display: block;
   color: var(--apple-text);
-  font-size: 16px;
+  font-size: var(--apple-type-title-3);
   line-height: 1.25;
 }
 
@@ -746,7 +746,7 @@ kbd,
 .native-sheet-header p {
   margin: 4px 0 0;
   color: var(--apple-text-secondary);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   line-height: 1.4;
 }
 
@@ -778,14 +778,14 @@ kbd,
 
 .native-empty-state strong {
   color: var(--apple-text);
-  font-size: 15px;
+  font-size: var(--apple-type-body);
 }
 
 .native-empty-state p {
   max-width: 48ch;
   margin: 0;
   color: var(--apple-text-secondary);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   line-height: 1.45;
 }
 

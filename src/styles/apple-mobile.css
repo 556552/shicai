@@ -44,7 +44,7 @@
   }
 
   .topbar-context-copy strong {
-    font-size: 13px;
+    font-size: var(--apple-type-subheadline);
   }
 
   .ambient-workbench .workspace.inspector-sheet > .inspector-pane {
@@ -132,7 +132,7 @@
   .workspace-module-generator .topbar-context-copy small,
   .workspace-module-materials .topbar-context-copy small {
     color: var(--apple-text);
-    font-size: 15px;
+    font-size: var(--apple-type-title-3);
     font-weight: var(--apple-weight-semibold);
     letter-spacing: 0;
   }
@@ -155,7 +155,7 @@
   }
 
   .brand-title span {
-    font-size: 19px;
+    font-size: var(--apple-type-title-2);
   }
 
   .brand-title small {
@@ -233,7 +233,7 @@
   .topbar .status {
     min-height: 30px;
     padding: 3px 8px;
-    font-size: 12px;
+    font-size: var(--apple-type-caption);
   }
 
   .notice,
@@ -338,7 +338,7 @@
       calc(10px + env(safe-area-inset-right))
       4px
       calc(10px + env(safe-area-inset-left));
-    font-size: 11px;
+    font-size: var(--apple-type-caption-2);
   }
 
   .ambient-workbench .workspace {
@@ -416,9 +416,13 @@
     min-height: var(--apple-touch-height);
   }
 
-  :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='file']) {
+  /* 第二条选择器是补权重用的：typography.css 按类给字段设了 body 档（0,1,0），纯元素选择器
+     （0,0,1）压不住它，于是这条 16px 下限一直没生效、iOS 聚焦输入框仍会放大整页。而本文件由组件
+     按需引入、在产物里的先后顺序不稳定，不能靠层叠顺序取胜，所以叠一层元素条件提到 0,1,1。 */
+  :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='file']),
+  :is(.native-input, .native-text-field, .native-text-area, .native-menu):is(input, select, textarea) {
     min-height: var(--apple-touch-height);
-    font-size: 16px;
+    font-size: var(--apple-type-form-mobile);
   }
 
   .native-toggle {
@@ -1068,7 +1072,7 @@
     flex: 1 1 max-content;
     justify-content: center;
     padding: 3px 8px;
-    font-size: 11px;
+    font-size: var(--apple-type-caption-2);
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -1206,7 +1210,7 @@
     min-width: 0;
     gap: 6px;
     padding-inline: 8px;
-    font-size: 14px;
+    font-size: var(--apple-type-headline);
     white-space: nowrap;
   }
 
@@ -1375,7 +1379,7 @@
   .mobile-nav-item span {
     max-width: 100%;
     overflow: hidden;
-    font-size: 11px;
+    font-size: var(--apple-type-caption-2);
     line-height: 1.15;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1426,7 +1430,7 @@
 
   .mobile-more-grid small {
     color: var(--apple-text-secondary);
-    font-size: 11px;
+    font-size: var(--apple-type-caption-2);
   }
 
   .document-import-dialog,
@@ -1559,7 +1563,7 @@
   }
 
   .document-import-header strong {
-    font-size: clamp(22px, 7vw, 32px);
+    font-size: var(--apple-type-title-1);
     line-height: 1.12;
   }
 
@@ -1725,11 +1729,11 @@
   .document-import-footer .native-action-button {
     padding-right: 6px;
     padding-left: 6px;
-    font-size: 14px;
+    font-size: var(--apple-type-headline);
   }
 
   .document-import-overlay .native-action-button.compact {
-    font-size: 14px;
+    font-size: var(--apple-type-headline);
   }
 
   .import-tasks-sheet .import-task-panel-head {
