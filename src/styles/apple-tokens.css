@@ -289,3 +289,23 @@
   --semantic-segment-thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.42), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
   --semantic-switch-knob-shadow: 0 1px 4px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
 }
+
+/*
+ * 没有 backdrop-filter 时的玻璃层降级。全站 61 个玻璃面里有 27 个的底色直接读下面这几个 token，
+ * 所以降级只需在这里改底色，不必去每个面上写一遍 @supports——那样每加一块玻璃就得记着补一条。
+ *
+ * 半透明底色靠模糊把身后的内容揉成色块才能读；模糊一旦不生效，工具栏和浮层上的文字就直接压在
+ * 下层文字上。所以承载文字的面（toolbar / popover / functional-glass）在这里全部换成不透明同色，
+ * 取的是各自 light-dark 值合成到白底 / 深底后的等效色，视觉上只少了背景的透色，层级不变。
+ *
+ * 遮罩（overlay）反过来要加深：它身后的内容本就不需要读，原先是「薄墨 + 模糊」共同把弹层和页面
+ * 拉开距离，模糊缺席后只剩薄墨，层级会塌，所以补足到单靠明度也能分开的程度。
+ */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  :root {
+    --semantic-surface-toolbar: light-dark(#fcfcfd, #272729);
+    --semantic-surface-popover: light-dark(#fcfcfd, #2e2e32);
+    --semantic-functional-glass: light-dark(#fafafc, #262628);
+    --semantic-surface-overlay: light-dark(rgba(18, 18, 20, 0.58), rgba(0, 0, 0, 0.76));
+  }
+}

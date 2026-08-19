@@ -554,6 +554,57 @@ function scanFirstPaintTheme() {
   }
 }
 
+function scanGlassFallback() {
+  // 半透明底色要靠 backdrop-filter 把身后内容揉成色块才能读；模糊不生效时（旧 Firefox、关掉
+  // 硬件加速、部分嵌入式 WebView），工具栏与浮层上的文字就直接压在下层文字上。上一轮 61 个玻璃面
+  // 只有 1 个写了降级，而缺降级在支持模糊的机器上永远看不出来，所以必须由门禁盯。
+  // 收口方式是在 apple-tokens.css 的 @supports not 块里把底色 token 换成不透明色：一处生效、
+  // 不必每加一块玻璃就补一条 @supports。因此这里只要求「玻璃面读的底色 token 要么本身不透明、
+  // 要么在降级块里被覆盖」。
+  const tokensFile = 'src/styles/apple-tokens.css'
+  const tokensSource = readFileSync(join(ROOT, tokensFile), 'utf8')
+  const fallbackStart = tokensSource.search(/@supports\s+not\s*\([^{]*backdrop-filter/)
+  const fallbackBlock = fallbackStart < 0 ? '' : tokensSource.slice(fallbackStart, tokensSource.indexOf('\n}\n', fallbackStart) + 1)
+  const definitions = new Map()
+  for (const match of tokensSource.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+)/g)) {
+    if (!definitions.has(match[1])) definitions.set(match[1], match[2].trim())
+  }
+  // token 常是别名链（--apple-toolbar → --semantic-surface-toolbar → light-dark(rgba(...))）：
+  // 要顺着链走到底才知道最终值带不带 alpha，而降级覆盖挂在链上任意一环都算生效。
+  const chainOf = (name) => {
+    const chain = []
+    let current = name
+    while (definitions.has(current) && !chain.includes(current)) {
+      chain.push(current)
+      const alias = /^var\(\s*(--[a-z0-9-]+)\s*\)$/.exec(definitions.get(current))
+      if (!alias) break
+      current = alias[1]
+    }
+    return chain
+  }
+  const resolve = (name) => {
+    const chain = chainOf(name)
+    return definitions.get(chain[chain.length - 1]) ?? ''
+  }
+  const isTranslucent = (value) => /rgba\(|hsla\(|transparent|color-mix|#[0-9a-fA-F]{4}\b|#[0-9a-fA-F]{8}\b/.test(value)
+  for (const absolute of listFiles(join(SRC_ROOT, 'styles'))) {
+    const file = relativePath(absolute)
+    if (!/\/apple-[a-z0-9-]+\.css$/.test(file)) continue
+    const source = readFileSync(absolute, 'utf8')
+    for (const rule of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const body = rule[2]
+      if (!/(?:-webkit-)?backdrop-filter\s*:\s*(?!none)/.test(body)) continue
+      const background = /(?:^|[;\s])background(?:-color)?\s*:\s*var\(\s*(--[a-z0-9-]+)\s*\)\s*(?:;|$)/.exec(body)
+      if (!background) continue
+      const token = background[1]
+      if (!definitions.has(token)) continue
+      if (!isTranslucent(resolve(token))) continue
+      if (chainOf(token).some((link) => fallbackBlock.includes(`${link}:`))) continue
+      addViolation('glass-fallback', file, lineNumberAt(source, rule.index), `${token} is translucent and only readable behind a blur; give it an opaque value in the @supports not backdrop-filter block of apple-tokens.css`)
+    }
+  }
+}
+
 function scanDismissContract() {
   // 退场动画只在 JS 把 .closing 挂上去时才播放，两侧分居 CSS 与 TSX，谁都不会因为对侧缺失而报错——
   // 上一轮就是 20 个选择器全都写好了关键帧、却没有任何组件切换这个类，弹层一律瞬间消失。
@@ -594,6 +645,7 @@ scanStylesheetWiring()
 scanDialogA11yCoverage()
 scanDanglingCssVars()
 scanDismissContract()
+scanGlassFallback()
 scanFirstPaintTheme()
 scanDarkPaletteParity()
 scanPrimitiveInventory()
