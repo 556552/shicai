@@ -10,7 +10,7 @@ import type {
 import { materialAssetImageSrc, memoryRatingLabel, memorySourceName } from './appSupport'
 import { LEARNING_CONFIDENCE_DEFINITION, type LearningConfidence } from './feedbackSystem'
 import { MediaResultGrid } from '../resultView'
-import { DialogPortal, NativeButton, NativeTextArea, NativeTextField } from '../ui/native'
+import { DialogPortal, NativeButton, NativeTextArea, NativeTextField, useDismissTransition } from '../ui/native'
 import { runUiAction } from '../ui/asyncAction'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
@@ -82,18 +82,19 @@ export function MemoryStudyDialog({
   const itemId = payload?.sequence[0]
   const item = itemId === undefined ? null : payload?.items[String(itemId)]
   const hasMedia = Boolean(assets.length || (item && item.itemType !== 'text'))
+  const { closing, requestClose } = useDismissTransition(onClose)
 
   return (
     <DialogPortal>
     <section
-      className="memory-study-overlay"
+      className={`memory-study-overlay${closing ? ' closing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="主动回忆"
       aria-busy={busy}
       data-dialog-busy={busy ? 'true' : undefined}
     >
-      <div className="memory-study-panel">
+      <div className={`memory-study-panel${closing ? ' closing' : ''}`}>
         <header className="memory-study-header">
           <div>
             <span className="eyebrow">主动回忆</span>
@@ -108,7 +109,7 @@ export function MemoryStudyDialog({
             className="native-icon-action"
             title="关闭复习"
             aria-label="关闭复习"
-            onClick={onClose}
+            onClick={requestClose}
             disabled={busy}
           >
             <X size={20} />
@@ -285,17 +286,18 @@ export function MemoryCardManagerDialog({
   const updateDraft = (position: number, patch: Partial<MemoryCardCandidate>) => {
     setDrafts((current) => current.map((card) => card.position === position ? { ...card, ...patch } : card))
   }
+  const { closing, requestClose } = useDismissTransition(onClose)
 
   return (
     <DialogPortal>
-      <section className="confirm-overlay" role="dialog" aria-modal="true" aria-label="管理原子记忆卡片">
-        <div className="confirm-dialog memory-card-manager-dialog">
+      <section className={`confirm-overlay${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label="管理原子记忆卡片">
+        <div className={`confirm-dialog memory-card-manager-dialog${closing ? ' closing' : ''}`}>
           <div className="memory-section-head">
             <div>
               <span className="eyebrow">原子记忆卡片</span>
               <strong>已选择 {selectedCount} / {drafts.length} 个结果项</strong>
             </div>
-            <NativeButton className="native-icon-action" title="关闭" aria-label="关闭" onClick={onClose} disabled={busy}>
+            <NativeButton className="native-icon-action" title="关闭" aria-label="关闭" onClick={requestClose} disabled={busy}>
               <X size={17} />
             </NativeButton>
           </div>
@@ -350,7 +352,7 @@ export function MemoryCardManagerDialog({
             ))}
           </div>
           <div className="button-row memory-card-manager-footer">
-            <NativeButton className="native-action-button" onClick={onClose} disabled={busy}>取消</NativeButton>
+            <NativeButton className="native-action-button" onClick={requestClose} disabled={busy}>取消</NativeButton>
             <NativeButton
               className="native-action-button primary"
               onClick={() => void onSave(drafts.filter((card) => card.selected).map((card) => ({
@@ -382,10 +384,11 @@ export function MemoryTimelineDialog({
   reviews,
   onClose,
 }: MemoryTimelineDialogProps) {
+  const { closing, requestClose } = useDismissTransition(onClose)
   return (
     <DialogPortal>
-    <section className="confirm-overlay" role="dialog" aria-modal="true" aria-label="完整复习时间轴">
-      <div className="confirm-dialog memory-timeline-dialog">
+    <section className={`confirm-overlay${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label="完整复习时间轴">
+      <div className={`confirm-dialog memory-timeline-dialog${closing ? ' closing' : ''}`}>
         <div className="memory-section-head">
           <div>
             <span className="eyebrow">完整时间轴</span>
@@ -395,7 +398,7 @@ export function MemoryTimelineDialog({
             className="native-icon-action"
             title="关闭时间轴"
             aria-label="关闭时间轴"
-            onClick={onClose}
+            onClick={requestClose}
           >
             <X size={17} />
           </NativeButton>

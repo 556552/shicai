@@ -7,6 +7,7 @@ import {
 } from 'react'
 import { createImageViewerState } from '../imageViewerNavigation'
 import type { ImageViewerState, PreviewImage } from '../resultTypes'
+import { dismissOverlayElement } from '../ui/useDismissTransition'
 import type { SourceArtifactDraft } from '../sourceArtifact'
 import {
   errorMessage,
@@ -172,7 +173,7 @@ export function useAppDialogController({
     return closers.documentImport.resolveRestoreFocusTarget()
   })
 
-  const closeTopDialog = useStableEvent((root: HTMLElement) => {
+  const dispatchTopDialogClose = useStableEvent((root: HTMLElement) => {
     if (root.classList.contains('sync-conflict-overlay')) {
       closers.overlays.closeConflictCenter()
       return
@@ -272,6 +273,22 @@ export function useAppDialogController({
       return
     }
     if (confirmation.hasPendingGroupItems) confirmation.clearPendingGroupItems()
+  })
+
+  /**
+   * Escape 关闭的弹层同样要走退场动画。这里只包一层而不是逐个改上面二十多个分支：
+   * 退场状态挂在 DOM 而不是某个组件里，收口拿到的正是弹层根节点。
+   */
+  const closeTopDialog = useStableEvent((root: HTMLElement) => {
+    // 语录管理在行内编辑时按 Escape 只退出编辑、弹层不关，不能标记退场，
+    // 否则弹层会淡出却仍留在原地。
+    const editingInPlace = root.classList.contains('quote-manager-overlay')
+      && Boolean(root.querySelector('.quote-item-row.editing'))
+    if (editingInPlace) {
+      dispatchTopDialogClose(root)
+      return
+    }
+    dismissOverlayElement(root, () => dispatchTopDialogClose(root))
   })
 
   useDialogA11y({

@@ -6,7 +6,7 @@ import {
   type RefObject,
   Suspense,
 } from 'react'
-import { DialogPortal, NativeButton, NativeEmptyState, NativeTextArea, NativeTextField } from '../ui/native'
+import { DialogPortal, NativeButton, NativeEmptyState, NativeTextArea, NativeTextField, useDismissTransition } from '../ui/native'
 import type { MaterialAsset, PreviewImage } from '../resultTypes'
 import type { StateUpdate } from './appStateHelpers'
 import type { CustomFieldValue, MaterialFieldSchema } from '../customFields'
@@ -101,11 +101,13 @@ export function ComplexMaterialEditorDialog({
   setComplexEditorCustomFields,
   setIsDraggingEditorImages,
 }: ComplexMaterialEditorDialogProps) {
+  // Hook 必须在早退之前调用，否则素材为空时的那一次渲染会打乱 Hook 顺序。
+  const { closing, requestClose } = useDismissTransition(closeComplexMaterialEditor)
   if (!complexEditorItem) return null
   return (
     <DialogPortal>
     <section
-      className="material-editor-overlay"
+      className={`material-editor-overlay${closing ? ' closing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="编辑复杂素材"
@@ -113,13 +115,13 @@ export function ComplexMaterialEditorDialog({
       data-dialog-busy={busy || complexEditorLoading ? 'true' : undefined}
       onPaste={handleComplexEditorPaste}
     >
-      <div className="material-editor-dialog">
+      <div className={`material-editor-dialog${closing ? ' closing' : ''}`}>
         <header className="material-editor-header">
           <div>
             <span className="eyebrow">{materialTypeLabel(complexEditorItem)}</span>
             <strong>编辑复杂素材</strong>
           </div>
-          <NativeButton className="native-icon-action" title="关闭" onClick={closeComplexMaterialEditor}>
+          <NativeButton className="native-icon-action" title="关闭" onClick={requestClose}>
             <X size={20} />
           </NativeButton>
         </header>
@@ -415,7 +417,7 @@ export function ComplexMaterialEditorDialog({
         <footer className="material-editor-footer">
           <span>删除图片、追加图片等修改仅在保存后生效</span>
           <div className="button-row">
-            <NativeButton className="native-action-button" onClick={closeComplexMaterialEditor}>
+            <NativeButton className="native-action-button" onClick={requestClose}>
               取消
             </NativeButton>
             <NativeButton

@@ -5,7 +5,7 @@ import type { MaterialDetailViewer, MaterialGroup, MaterialItem, MaterialItemMet
 import { materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
 import { MediaResultGrid, type ResultTextViewMode } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
-import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeSheet, NativeTable, NativeTextArea } from '../ui/native'
+import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeSheet, NativeTable, NativeTextArea, useDismissTransition } from '../ui/native'
 import { DialogPortal } from '../ui/DialogPortal'
 import { runUiAction } from '../ui/asyncAction'
 import type { MaterialFieldSchema } from '../customFields'
@@ -590,11 +590,13 @@ export function MaterialDetailDialog({
     setNoteDraftState({ itemId: viewer.item.id, sourceNote, value })
   }
 
+  const { closing, requestClose } = useDismissTransition(onClose)
+
   return (
     <DialogPortal>
     <>
     <section
-      className="material-detail-overlay"
+      className={`material-detail-overlay${closing ? ' closing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="素材详情"
@@ -602,11 +604,11 @@ export function MaterialDetailDialog({
       data-dialog-busy={viewer.loading ? 'true' : undefined}
       onClick={
         (event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (event.target === event.currentTarget) requestClose()
       }}
     >
       <div
-        className={outlineVisible ? 'material-detail-dialog has-outline' : 'material-detail-dialog'}
+        className={`material-detail-dialog${outlineVisible ? ' has-outline' : ''}${closing ? ' closing' : ''}`}
         ref={dialogRef}
         tabIndex={-1}
         onKeyDown={onDialogKeyDown}
@@ -685,7 +687,7 @@ export function MaterialDetailDialog({
               <Settings size={17} />
               <span>诊断</span>
             </NativeButton>
-            <NativeButton className="native-icon-action" title="关闭" onClick={onClose}>
+            <NativeButton className="native-icon-action" title="关闭" onClick={requestClose}>
               <X size={20} />
             </NativeButton>
           </div>

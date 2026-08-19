@@ -53,3 +53,23 @@ export function useDismissTransition(onClose: (() => void) | undefined) {
 
   return { closing, requestClose }
 }
+
+/**
+ * 给拿不到组件状态的调用方用的命令式版本——Escape 统一收口只拿到弹层根节点，
+ * 关闭动作分散在各自的 closer 里，没有一个组件能持有这次退场的状态。
+ *
+ * 遮罩与面板的退场关键帧挂在不同选择器上（backdrop 淡出 vs sheet/pop 落下），
+ * 所以根节点和它的直接子节点都要标记，缺一个就只有半截动画。
+ */
+export function dismissOverlayElement(root: HTMLElement, close: () => void) {
+  // 连按 Escape 不该叠加计时器，否则同一个 closer 会被执行多次。
+  if (root.classList.contains('closing')) return
+  const duration = prefersReducedMotion() ? 0 : exitDurationMs()
+  if (!duration) {
+    close()
+    return
+  }
+  root.classList.add('closing')
+  for (const child of Array.from(root.children)) child.classList.add('closing')
+  setTimeout(close, duration)
+}

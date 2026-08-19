@@ -17,7 +17,8 @@ import {
   DialogPortal,
   NativeButton,
   NativeMenu,
-  NativeTextField
+  NativeTextField,
+  useDismissTransition
 } from '../ui/native'
 
 export function SmartSeparatorPreviewDialog({
@@ -35,11 +36,12 @@ export function SmartSeparatorPreviewDialog({
 }) {
   const { result, settings } = preview
   const previewBlocks = result.blockDetails.slice(0, 80)
+  const { closing, requestClose } = useDismissTransition(onCancel)
 
   return (
     <DialogPortal>
-    <section className="confirm-overlay smart-separator-overlay" role="dialog" aria-modal="true" aria-label="智能分隔预览">
-      <div className="confirm-dialog smart-separator-dialog">
+    <section className={`confirm-overlay smart-separator-overlay${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label="智能分隔预览">
+      <div className={`confirm-dialog smart-separator-dialog${closing ? ' closing' : ''}`}>
         <header className="smart-separator-header">
           <div>
             <span className="eyebrow">智能分隔预览</span>
@@ -48,7 +50,7 @@ export function SmartSeparatorPreviewDialog({
               新增 {result.insertedCount} 个分隔符 · 置信度 {smartSeparatorConfidenceLabel(result.confidence)}
             </small>
           </div>
-          <NativeButton className="native-icon-action" leadingIcon={<X size={18} />} title="关闭" onClick={onCancel} />
+          <NativeButton className="native-icon-action" leadingIcon={<X size={18} />} title="关闭" onClick={requestClose} />
         </header>
 
         <div className="smart-separator-controls">
@@ -113,7 +115,7 @@ export function SmartSeparatorPreviewDialog({
         </div>
 
         <div className="button-row stretch">
-          <NativeButton className="native-action-button" leadingIcon={<X size={17} />} onClick={onCancel}>
+          <NativeButton className="native-action-button" leadingIcon={<X size={17} />} onClick={requestClose}>
             取消
           </NativeButton>
           <NativeButton className="native-action-button" leadingIcon={<Save size={17} />} onClick={
@@ -155,24 +157,25 @@ export function ConfirmDialog({
   onCancel: () => void
   onConfirm: () => void
 }) {
+  const { closing, requestClose } = useDismissTransition(onCancel)
   return (
     <DialogPortal>
     <section
-      className="confirm-overlay"
+      className={`confirm-overlay${closing ? ' closing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={eyebrow || title}
       aria-busy={busy}
       data-dialog-busy={busy ? 'true' : undefined}
     >
-      <div className="confirm-dialog">
+      <div className={`confirm-dialog${closing ? ' closing' : ''}`}>
         <div>
           <span className="eyebrow">{eyebrow}</span>
           <strong>{title}</strong>
           <p>{description}</p>
         </div>
         <div className="button-row stretch">
-          <NativeButton className="native-action-button" disabled={busy} leadingIcon={<X size={17} />} onClick={onCancel}>
+          <NativeButton className="native-action-button" disabled={busy} leadingIcon={<X size={17} />} onClick={requestClose}>
             取消
           </NativeButton>
           <NativeButton
@@ -206,17 +209,18 @@ export function ImportPreviewDialog({
 }) {
   const counts = importPreviewCounts(preview.rows)
   const acceptedCount = importAcceptedCount(preview, counts)
+  const { closing, requestClose } = useDismissTransition(onCancel)
   return (
     <DialogPortal>
     <section
-      className="confirm-overlay"
+      className={`confirm-overlay${closing ? ' closing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={preview.target === 'materials' ? '素材导入预览' : '语录导入预览'}
       aria-busy={busy}
       data-dialog-busy={busy ? 'true' : undefined}
     >
-      <div className="confirm-dialog import-preview-dialog">
+      <div className={`confirm-dialog import-preview-dialog${closing ? ' closing' : ''}`}>
         <div>
           <span className="eyebrow">{preview.target === 'materials' ? '素材导入预览' : '语录导入预览'}</span>
           <strong>{preview.fileName}</strong>
@@ -254,7 +258,7 @@ export function ImportPreviewDialog({
         </div>
 
         <div className="button-row stretch">
-          <NativeButton className="native-action-button" disabled={busy} leadingIcon={<X size={17} />} onClick={onCancel}>
+          <NativeButton className="native-action-button" disabled={busy} leadingIcon={<X size={17} />} onClick={requestClose}>
             取消
           </NativeButton>
           <NativeButton

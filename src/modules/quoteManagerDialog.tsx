@@ -1,7 +1,7 @@
 import { Check, Download, MoreHorizontal, Pencil, Pin, Plus, Quote, RefreshCw, Save, Shuffle, Trash2, Upload, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { isBackendAbortError, type BackendRequestOptions } from '../backend'
-import { BufferedSearchField, DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeTextArea, NativeTextField } from '../ui/native'
+import { BufferedSearchField, DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeTextArea, NativeTextField, useDismissTransition } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import '../styles/apple-quote-manager-enhancements.css'
 import {
@@ -296,20 +296,22 @@ export function QuoteManagerDialog({
     void action(quote)
   }
 
+  const { closing, requestClose } = useDismissTransition(onClose)
+
   return (
     <DialogPortal>
       <section
-        className="quote-manager-overlay"
+        className={`quote-manager-overlay${closing ? ' closing' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label="随机语录管理"
         aria-busy={busy || loading}
         data-dialog-busy={busy ? 'true' : undefined}
       >
-        <div className="quote-manager">
+        <div className={`quote-manager${closing ? ' closing' : ''}`}>
           <header className="quote-manager-header">
             <div><span className="eyebrow">语录库</span><strong>随机语录管理</strong></div>
-            <NativeButton className="native-icon-action" title="关闭" onClick={onClose}><X size={20} /></NativeButton>
+            <NativeButton className="native-icon-action" title="关闭" onClick={requestClose}><X size={20} /></NativeButton>
           </header>
 
           <div className="quote-manager-body">

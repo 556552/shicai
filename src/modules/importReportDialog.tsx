@@ -8,7 +8,7 @@ import {
   importPriorityLabel,
   importTaskStatusLabel,
 } from './appSupport'
-import { DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeSearchField } from '../ui/native'
+import { DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeSearchField, useDismissTransition } from '../ui/native'
 import { IMPORT_REPORT_OVERSCAN, IMPORT_REPORT_ROW_HEIGHT, IMPORT_REPORT_VIRTUAL_THRESHOLD } from './appRuntimeConstants'
 import { VirtualFixedList } from './VirtualFixedList'
 
@@ -46,17 +46,18 @@ export function ImportReportDialog({
   onExportCsv,
 }: ImportReportDialogProps) {
   const retryAvailable = ['failed', 'paused', 'cancelled'].includes(session.status)
+  const { closing, requestClose } = useDismissTransition(onClose)
   return (
     <DialogPortal>
     <section
-      className="import-report-overlay"
+      className={`import-report-overlay${closing ? ' closing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="导入报告"
       aria-busy={busy}
       data-dialog-busy={busy ? 'true' : undefined}
     >
-      <div className="import-report-dialog">
+      <div className={`import-report-dialog${closing ? ' closing' : ''}`}>
         <header className="import-report-header">
           <div>
             <span className="eyebrow">导入报告</span>
@@ -83,7 +84,7 @@ export function ImportReportDialog({
               <Download size={17} />
               <span>CSV</span>
             </NativeButton>
-            <NativeButton className="native-icon-action" title="关闭" onClick={onClose}>
+            <NativeButton className="native-icon-action" title="关闭" onClick={requestClose}>
               <X size={20} />
             </NativeButton>
           </div>

@@ -9,7 +9,7 @@ import {
   TextResultPreview,
 } from '../resultView'
 import type { MaterialAsset, MediaHistoryPayload, PreviewImage, ResultDensity } from '../resultTypes'
-import { DialogPortal, NativeButton, NativePopover } from '../ui/native'
+import { DialogPortal, NativeButton, NativePopover, useDismissTransition } from '../ui/native'
 import type { BackgroundAsset } from './backgrounds'
 import type { BackgroundRenderProfile, BackgroundRenderQuality } from './backgroundColorPipeline'
 import { FullscreenDynamicBackground } from './FullscreenDynamicBackground'
@@ -91,10 +91,12 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
     action()
   }
 
+  const { closing, requestClose } = useDismissTransition(props.onClose)
+
   return (
     <DialogPortal>
       <section
-        className={`${props.backgroundClassName} ${controlsVisible || moreOpen ? 'controls-visible' : 'controls-hidden'}`}
+        className={`${props.backgroundClassName} ${controlsVisible || moreOpen ? 'controls-visible' : 'controls-hidden'}${closing ? ' closing' : ''}`}
         style={props.backgroundStyle}
         role="dialog"
         aria-modal="true"
@@ -155,7 +157,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                   </div>
                 </NativePopover>
               </span>
-              <NativeButton className="native-icon-action" type="button" title="关闭全屏预览" aria-label="关闭全屏预览" onClick={props.onClose}><X size={20} /></NativeButton>
+              <NativeButton className="native-icon-action" type="button" title="关闭全屏预览" aria-label="关闭全屏预览" onClick={requestClose}><X size={20} /></NativeButton>
             </div>
           </header>
 

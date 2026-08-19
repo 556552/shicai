@@ -236,3 +236,18 @@ select,
     animation: apple-backdrop-exit var(--apple-motion-fast) var(--apple-ease) both;
   }
 }
+
+/* 退场期间弹层还在 DOM 里但已在淡出，此时的点击既看不出反馈也可能落到即将卸载的控件上。
+   写在动画媒体查询之外：降低动态效果时弹层瞬间关闭，这一帧同样不该接受输入。 */
+.native-dialog-overlay.closing,
+.native-sheet-overlay.closing,
+.document-import-overlay.closing,
+.import-report-overlay.closing,
+.confirm-overlay.closing,
+.material-editor-overlay.closing,
+.material-detail-overlay.closing,
+.quote-manager-overlay.closing,
+.memory-study-overlay.closing,
+.result-fullscreen.closing {
+  pointer-events: none;
+}

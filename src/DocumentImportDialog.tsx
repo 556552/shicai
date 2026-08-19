@@ -75,7 +75,8 @@ import {
   NativeButton,
   NativeEmptyState,
   NativeMenu,
-  NativeTextField
+  NativeTextField,
+  useDismissTransition
 } from './ui/native'
 import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
 import { liveRegionRole } from './modules/a11yStatus'
@@ -1882,14 +1883,19 @@ export function DocumentImportDialog({
     })
   }
 
+  // 清理放在退场之后：resetImportState 会把预览列表清空，提前执行会让弹层在动画期间先变成空壳。
+  const { closing, requestClose } = useDismissTransition(() => {
+    resetImportState()
+    onClose()
+  })
+
   function closeDialog(outcome: 'abandoned' | 'completed' = 'abandoned') {
     trackProductEvent('import_closed', {
       correlationId: analyticsFlowIdRef.current,
       outcome,
       step: outcome === 'completed' ? 'completed' : undefined,
     })
-    resetImportState()
-    onClose()
+    requestClose()
   }
 
   function resetImportState(clearSourceUrl = true) {
@@ -2345,7 +2351,7 @@ export function DocumentImportDialog({
   return (
     <DialogPortal>
       <section
-        className={pdfFullscreen ? 'document-import-overlay pdf-fullscreen-open' : 'document-import-overlay'}
+        className={`document-import-overlay${pdfFullscreen ? ' pdf-fullscreen-open' : ''}${closing ? ' closing' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label="文档导入拆分"
@@ -2355,7 +2361,7 @@ export function DocumentImportDialog({
           if (event.target === event.currentTarget) closeDialog()
         }}
       >
-      <div className={pdfFullscreen ? 'document-import-dialog pdf-fullscreen-dialog' : 'document-import-dialog'}>
+      <div className={`document-import-dialog${pdfFullscreen ? ' pdf-fullscreen-dialog' : ''}${closing ? ' closing' : ''}`}>
         <header className="document-import-header">
           <div>
             <span className="eyebrow">统一文档导入中心</span>

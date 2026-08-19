@@ -452,10 +452,46 @@ function scanDanglingCssVars() {
   }
 }
 
+function scanDismissContract() {
+  // 退场动画只在 JS 把 .closing 挂上去时才播放，两侧分居 CSS 与 TSX，谁都不会因为对侧缺失而报错——
+  // 上一轮就是 20 个选择器全都写好了关键帧、却没有任何组件切换这个类，弹层一律瞬间消失。
+  // 这里要求每个注册了退场动画的类，都能在某个 TSX 里与 useDismissTransition / dismissOverlayElement 同时出现。
+  const motionFile = 'src/styles/apple-motion.css'
+  const motionSource = readFileSync(join(ROOT, motionFile), 'utf8')
+  const animated = new Set(
+    [...motionSource.matchAll(/\.([a-z][a-z0-9-]*)\.closing\b/g)].map((match) => match[1]),
+  )
+  if (!animated.size) return
+  const wired = new Set()
+  for (const absolute of listFiles(SRC_ROOT)) {
+    if (extname(absolute) !== '.tsx') continue
+    const source = readFileSync(absolute, 'utf8')
+    if (!/useDismissTransition|dismissOverlayElement/.test(source)) continue
+    // 类名常由模板串拼出（`quote-manager${closing ? ' closing' : ''}`），按类名允许的字符切词才能取到。
+    for (const literal of extractStringLiterals(source)) {
+      for (const token of literal.value.split(/[^a-z0-9-]+/)) {
+        if (animated.has(token)) wired.add(token)
+      }
+    }
+  }
+  // Escape 收口是命令式地给根节点加类，拿不到组件里的字面量，按它自己的分派表补上。
+  const controllerSource = readFileSync(join(ROOT, 'src/modules/useAppDialogController.ts'), 'utf8')
+  if (controllerSource.includes('dismissOverlayElement')) {
+    for (const match of controllerSource.matchAll(/contains\('([a-z][a-z0-9-]*)'\)/g)) {
+      if (animated.has(match[1])) wired.add(match[1])
+    }
+  }
+  for (const className of animated) {
+    if (wired.has(className)) continue
+    addViolation('dismiss-contract', motionFile, lineNumberAt(motionSource, motionSource.indexOf(`.${className}.closing`)), `.${className}.closing has an exit animation but no component drives it; wire useDismissTransition or drop the keyframes`)
+  }
+}
+
 scanAppleSystemImports()
 scanStylesheetWiring()
 scanDialogA11yCoverage()
 scanDanglingCssVars()
+scanDismissContract()
 scanPrimitiveInventory()
 
 if (violations.length) {
