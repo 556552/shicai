@@ -280,9 +280,10 @@
     max(min(6vw, 48px), env(safe-area-inset-right))
     max(min(6vh, 40px), env(safe-area-inset-bottom))
     max(min(6vw, 48px), env(safe-area-inset-left));
+  /* 背景是完全不透明的 --apple-surface（light-dark(#ffffff, #262628)），
+     叠 backdrop-filter 看不到任何效果，却仍会让浏览器建一层 backdrop 合成层并采样模糊背后整屏内容。
+     这里刻意不加材质模糊：需要模糊感时应改用半透明 surface，而不是在实色上白付一次全屏合成。 */
   background: var(--apple-surface);
-  -webkit-backdrop-filter: var(--apple-material-chrome);
-  backdrop-filter: var(--apple-material-chrome);
 }
 
 /* 工具栏与正文共用同一条阅读栏宽度，正文吃掉剩余高度并自己滚动——长文在专注模式下同样要读得完。 */
