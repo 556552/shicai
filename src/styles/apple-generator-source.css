@@ -347,7 +347,7 @@
   gap: var(--apple-space-2);
   padding: var(--apple-space-2);
   border: 1px solid var(--apple-separator);
-  border-radius: 12px;
+  border-radius: var(--apple-radius-card);
   background: var(--apple-fill-quaternary);
 }
 
@@ -386,13 +386,13 @@
   gap: var(--apple-space-2);
   padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
-  border-radius: 12px;
+  border-radius: var(--apple-radius-card);
 }
 
 .smart-view-scope-chip {
   min-height: 28px;
   padding: var(--apple-space-1) var(--apple-space-2-5);
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-fill-tertiary);
 }
 
@@ -406,7 +406,7 @@
   display: grid;
   gap: var(--apple-space-1);
   padding: var(--apple-space-2-5) var(--apple-space-3);
-  border-radius: 10px;
+  border-radius: var(--apple-radius-card);
   background: var(--apple-fill-tertiary);
 }
 

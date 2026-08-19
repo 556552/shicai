@@ -1598,7 +1598,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   height: 10px;
   flex: 0 0 auto;
   border: 1px solid var(--apple-separator);
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-surface-secondary);
 }
 
@@ -1814,7 +1814,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .scene-template-highlights span {
   padding: var(--apple-space-1) var(--apple-space-2);
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
   background: var(--apple-control);
@@ -1932,7 +1932,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   flex: 0 0 auto;
   padding: var(--apple-space-1) var(--apple-space-2);
   border: 1px solid var(--apple-separator);
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
 }
 
 .tag-center-rule-status.active {
@@ -2136,7 +2136,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   align-items: center;
   flex: 0 0 auto;
   padding: var(--apple-space-1) var(--apple-space-2-5);
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   font-size: var(--apple-type-caption);
@@ -2349,14 +2349,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .material-library-page::-webkit-scrollbar-track,
 .material-library-grid::-webkit-scrollbar-track {
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: color-mix(in srgb, var(--apple-surface-secondary), transparent 22%);
 }
 
 .material-library-page::-webkit-scrollbar-thumb,
 .material-library-grid::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: color-mix(in srgb, var(--apple-text-secondary), transparent 18%);
   background-clip: content-box;
 }
@@ -2444,7 +2444,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: grid;
   place-items: center;
   border: 1px solid var(--apple-separator-strong);
-  border-radius: 8px;
+  border-radius: var(--apple-radius-control);
   color: #ffffff;
   background: var(--apple-surface-secondary);
 }
@@ -2654,7 +2654,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   place-items: center;
   overflow: hidden;
   border: 1px solid var(--apple-separator);
-  border-radius: 8px;
+  border-radius: var(--apple-radius-control);
   background: var(--apple-control);
 }
 
@@ -2680,7 +2680,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 28px;
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   padding: var(--apple-space-1-5) var(--apple-space-2-5);
   color: var(--apple-text-secondary);
   background: var(--apple-control);
@@ -3063,13 +3063,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .workspace-module-history .history-list.virtualized::-webkit-scrollbar-track {
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: rgba(114, 128, 145, 0.12);
 }
 
 .workspace-module-history .history-list.virtualized::-webkit-scrollbar-thumb {
   border: 3px solid rgba(0, 0, 0, 0);
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: rgba(114, 128, 145, 0.68);
   background-clip: content-box;
 }
@@ -4015,7 +4015,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   height: 4px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-separator);
 }
 
@@ -4047,7 +4047,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .analytics-hour-strip i {
   width: 9px;
   justify-self: center;
-  border-radius: 999px 999px 3px 3px;
+  border-radius: var(--apple-radius-pill) var(--apple-radius-pill) var(--apple-radius-inner) var(--apple-radius-inner);
   background: var(--apple-green);
 }
 

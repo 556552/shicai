@@ -275,6 +275,21 @@ function scanSpacingScale(file, source) {
   }
 }
 
+function scanRadiusScale(file, source) {
+  // 圆角同理：审查时实测 73 处字面量，2 / 3 / 5 / 6 / 8 / 9 / 10 / 11 / 12px 九种值混用，相邻两块
+  // 卡片的转角差 1px。允许 50%（正圆）与 calc(...var(...)) —— 后者是同心圆角的正确写法：
+  // 内圆角 = 外圆角 − 内边距，外层一改内层跟着走，不该拆成固定档位。
+  if (!file.startsWith('src/styles/') || file === 'src/styles/apple-tokens.css') return
+  for (const match of source.matchAll(/((?:border-[a-z-]*)?radius)\s*:\s*([^;{}!]+)/g)) {
+    if (match[1].startsWith('--')) continue
+    const value = match[2]
+    if (/var\(/.test(value)) continue
+    const offender = /(?<![\w.-])(\d*\.?\d+)px/.exec(value)
+    if (!offender) continue
+    addViolation('radius-scale', file, lineNumberAt(source, match.index), `${match[1]} must read a var(--apple-radius-*) step instead of ${offender[0]}`)
+  }
+}
+
 function scanTypeScale(file, source) {
   // 字号双轨是最难自查的一类不一致：审查时实测 44 种字面量字号共 565 处，其中 12px 与 11px 各占
   // 200 上下，同一层级的说明文字在相邻两块面板上差 1px——单看每块面都对，并排才看得出来。
@@ -306,6 +321,7 @@ function scanCssFileGovernance(file, source) {
   scanMaterialLadder(file, source)
   scanPressFeedbackScale(file, source)
   scanSpacingScale(file, source)
+  scanRadiusScale(file, source)
   scanTypeScale(file, source)
   scanMotionLiterals(file, source)
   scanLayoutTransitions(file, source)

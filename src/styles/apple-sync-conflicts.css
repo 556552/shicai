@@ -13,7 +13,7 @@
 .sync-conflict-list article strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size: var(--apple-type-subheadline)}
 .sync-conflict-list article small{display:block;margin-top:var(--apple-space-1);overflow:hidden;color:var(--apple-text-secondary);font-size: var(--apple-type-caption-2);text-overflow:ellipsis;white-space:nowrap}
 .sync-conflict-list article small.error{color:var(--semantic-status-danger)}
-.sync-conflict-status{flex:0 0 auto;padding:var(--apple-space-0-5) var(--apple-space-1-5);border-radius:999px;color:var(--apple-text-secondary);background:var(--apple-fill-tertiary)}
+.sync-conflict-status{flex:0 0 auto;padding:var(--apple-space-0-5) var(--apple-space-1-5);border-radius:var(--apple-radius-pill);color:var(--apple-text-secondary);background:var(--apple-fill-tertiary)}
 .sync-conflict-status.conflict{color:var(--semantic-status-warning);background:var(--semantic-status-warning-bg)}
 .sync-conflict-status.failed{color:var(--semantic-status-danger);background:var(--semantic-status-danger-bg)}
 .sync-conflict-detail{min-width:0;min-height:0;overflow:auto;padding:var(--apple-space-4)}

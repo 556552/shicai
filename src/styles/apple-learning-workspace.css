@@ -376,7 +376,7 @@
 .learning-session-progress {
   height: 4px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-control);
 }
 
@@ -540,7 +540,7 @@
 
 .learning-weak-errors > div span {
   padding: var(--apple-space-1-5) var(--apple-space-2-5);
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   font-size: var(--apple-type-caption);

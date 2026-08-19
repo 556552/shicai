@@ -46,7 +46,7 @@
   padding: 0 var(--apple-space-2);
   color: var(--semantic-module-knowledge);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--semantic-module-knowledge-soft);
   font-size: var(--apple-type-caption);
 }
@@ -230,7 +230,7 @@
   height: 36px;
   place-items: center;
   color: var(--semantic-module-knowledge);
-  border-radius: 10px;
+  border-radius: var(--apple-radius-card);
   background: var(--semantic-module-knowledge-soft);
 }
 
@@ -285,7 +285,7 @@
   height: 38px;
   place-items: center;
   color: var(--semantic-module-knowledge);
-  border-radius: 11px;
+  border-radius: var(--apple-radius-card);
   background: var(--semantic-module-knowledge-soft);
 }
 
@@ -315,7 +315,7 @@
   flex: none;
   padding: var(--apple-space-0-5) var(--apple-space-1-5);
   color: var(--apple-accent);
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-action-soft);
   font-size: var(--apple-type-micro);
   font-style: normal;
@@ -368,7 +368,7 @@
   height: 40px;
   place-items: center;
   color: var(--semantic-module-knowledge);
-  border-radius: 12px;
+  border-radius: var(--apple-radius-card);
   background: var(--semantic-module-knowledge-soft);
 }
 
@@ -417,7 +417,7 @@
   height: 48px;
   place-items: center;
   color: var(--semantic-module-knowledge);
-  border-radius: 14px;
+  border-radius: var(--apple-radius-panel);
   background: var(--semantic-module-knowledge-soft);
 }
 
@@ -533,7 +533,7 @@
 .knowledge-inspector-tags span {
   padding: var(--apple-space-1) var(--apple-space-2-5);
   color: var(--apple-text-secondary);
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-control);
   font-size: var(--apple-type-caption);
 }

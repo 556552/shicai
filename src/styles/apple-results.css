@@ -419,7 +419,7 @@
 .display-card-tools button {
   min-height: 26px;
   border: 0;
-  border-radius: calc(var(--apple-radius-control) - 2px);
+  border-radius: calc(var(--apple-radius-control) - var(--apple-radius-pill));
   color: var(--apple-text-secondary);
   background: transparent;
 }
@@ -754,7 +754,7 @@
 
 .mode-document .display-code-block {
   margin: var(--apple-space-4) 0;
-  border-radius: 8px;
+  border-radius: var(--apple-radius-control);
 }
 
 .display-code-header {
@@ -787,7 +787,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: calc(var(--apple-radius-control) - 2px);
+  border-radius: calc(var(--apple-radius-control) - var(--apple-radius-pill));
   color: var(--apple-text-secondary);
   background: transparent;
   cursor: pointer;

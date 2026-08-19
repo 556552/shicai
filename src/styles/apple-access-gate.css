@@ -30,7 +30,7 @@ button, input { font: inherit; }
 .app-error-card {
   width: min(760px, 100%);
   border: 1px solid var(--apple-separator, color-mix(in srgb, CanvasText 18%, transparent));
-  border-radius: 22px;
+  border-radius: var(--apple-radius-sheet);
   background: var(--apple-surface, Canvas);
   box-shadow: 0 14px 42px color-mix(in srgb, CanvasText 8%, transparent);
 }
@@ -46,11 +46,11 @@ button, input { font: inherit; }
 .access-gate-card h1 { margin: 0; font-size: var(--apple-type-large-title); }
 .access-gate-card p, .access-gate-card em { margin: 0; color: var(--apple-text-secondary, GrayText); font-style: normal; line-height: 1.45; }
 .access-gate-card em { font-size: var(--apple-type-caption); }
-.access-gate-input { width: 100%; min-height: 44px; padding: var(--apple-space-2-5) var(--apple-space-3); border: 1px solid var(--apple-separator-strong, GrayText); border-radius: 12px; background: var(--apple-input, Field); color: var(--apple-text, FieldText); }
+.access-gate-input { width: 100%; min-height: 44px; padding: var(--apple-space-2-5) var(--apple-space-3); border: 1px solid var(--apple-separator-strong, GrayText); border-radius: var(--apple-radius-card); background: var(--apple-input, Field); color: var(--apple-text, FieldText); }
 .access-gate-submit,
-.app-error-button { min-height: 44px; border: 0; border-radius: 12px; color: var(--semantic-text-inverse, AccentColorText); background: var(--apple-accent, AccentColor); cursor: pointer; }
+.app-error-button { min-height: 44px; border: 0; border-radius: var(--apple-radius-card); color: var(--semantic-text-inverse, AccentColorText); background: var(--apple-accent, AccentColor); cursor: pointer; }
 .access-gate-submit:disabled { cursor: default; opacity: 0.5; }
-.access-gate-notice { padding: var(--apple-space-2-5) var(--apple-space-3); border-radius: 12px; color: var(--apple-destructive, MarkText); background: var(--apple-destructive-soft, Mark); }
+.access-gate-notice { padding: var(--apple-space-2-5) var(--apple-space-3); border-radius: var(--apple-radius-card); color: var(--apple-destructive, MarkText); background: var(--apple-destructive-soft, Mark); }
 
 .app-error-card { width: min(420px, 100%); display: grid; gap: var(--apple-space-3); padding: var(--apple-space-5); }
 .app-error-card strong { font-size: var(--apple-type-title-2); }

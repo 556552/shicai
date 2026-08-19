@@ -96,13 +96,13 @@
 .workspace-identity-page {
   width: 46px;
   height: 46px;
-  border-radius: 11px;
+  border-radius: var(--apple-radius-card);
 }
 
 .workspace-identity-empty {
   width: 48px;
   height: 48px;
-  border-radius: 12px;
+  border-radius: var(--apple-radius-card);
 }
 
 .module-nav-row > .workspace-identity-icon {

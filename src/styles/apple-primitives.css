@@ -143,7 +143,7 @@ kbd,
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   border: 1px solid var(--apple-separator-strong);
-  border-radius: 5px;
+  border-radius: var(--apple-radius-inner);
   box-shadow: var(--apple-kbd-shadow);
 }
 
@@ -710,6 +710,21 @@ kbd,
 
 .native-sheet {
   width: min(820px, 100%);
+}
+
+/*
+ * 连续圆角。Apple 的浮层转角不是圆弧而是超椭圆：圆弧在接上直边的那一点曲率从 1/r 突降到 0，边缘会
+ * 出现一处极轻微的折角，尺寸越大越明显；超椭圆的曲率是连续的，所以大面上看起来更「软」。
+ *
+ * 只加在最大的几块面上：转角越大越看得出差别，按钮那种 8px 圆角上肉眼分不出，不值得为它们再写一遍。
+ * corner-shape 目前只有 Chromium 实现，Safari 与 Firefox 会忽略这条声明、退回普通圆角——这是纯粹的
+ * 锦上添花，不引 JS polyfill：为一处几乎看不出的曲率差异去接管浏览器的绘制不划算。
+ * 半径刻意不动：头部、底栏那些规则各自读同一个 token 拼出局部圆角，这里一改就会和外框对不上。
+ */
+@supports (corner-shape: squircle) {
+  :is(.native-dialog, .native-sheet, .native-popover, .apple-desktop-widget) {
+    corner-shape: squircle;
+  }
 }
 
 .native-dialog-header,

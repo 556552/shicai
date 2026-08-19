@@ -306,7 +306,7 @@
   margin-bottom: var(--apple-space-4-5);
   /* 中文注释：空状态字形属于图标底座，模块色相经 identity 变量单源引用。 */
   border: 1px solid color-mix(in srgb, var(--workspace-identity-accent) 22%, var(--apple-separator));
-  border-radius: 22px;
+  border-radius: var(--apple-radius-sheet);
   color: var(--workspace-identity-accent);
   background: var(--workspace-identity-soft);
   font-family: "Songti SC", "STSong", serif;
@@ -475,7 +475,7 @@
 .bazi-explanation-grid > div {
   min-width: 0;
   padding: var(--apple-space-2-5) var(--apple-space-3);
-  border-radius: 11px;
+  border-radius: var(--apple-radius-card);
   background: color-mix(in srgb, var(--apple-accent) 4%, var(--apple-surface));
 }
 
@@ -501,7 +501,7 @@
   margin: 0 var(--apple-space-2-5);
   overflow: hidden;
   border: 1px solid var(--apple-separator);
-  border-radius: 11px;
+  border-radius: var(--apple-radius-card);
   background: var(--apple-separator);
 }
 

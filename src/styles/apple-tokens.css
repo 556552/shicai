@@ -180,9 +180,14 @@
   --apple-safe-area-bottom: env(safe-area-inset-bottom, 0px);
   --apple-safe-area-left: env(safe-area-inset-left, 0px);
   --mobile-nav-height: 0px;
+  /* 圆角阶梯按「盒子有多大」分档，越大的面圆角越大，同一档的面并排时转角才对齐。inner 给嵌在别的面
+     里的小件（代码片、角标、缩略图），card 给列表里的卡片，sheet 给整块浮起来的大面。 */
+  --apple-radius-inner: 4px;
   --apple-radius-control: 8px;
+  --apple-radius-card: 12px;
   --apple-radius-panel: 14px;
   --apple-radius-overlay: 18px;
+  --apple-radius-sheet: 22px;
   --apple-selection-soft: var(--semantic-selected-bg);
   --apple-destructive-soft: var(--semantic-status-danger-bg);
   --apple-action-soft: var(--semantic-action-soft);
