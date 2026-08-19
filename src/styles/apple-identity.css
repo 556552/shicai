@@ -207,8 +207,13 @@
   gap: 8px !important;
 }
 
+/* 页头图标一直在 DOM 里，之前被整条藏掉，标题就成了三行悬空的灰字。放回来它是这一页唯一的色彩落点，
+   模块身份、页面重心和左侧导航的选中项因此对得上。 */
 .workspace-page-header .workspace-identity-icon {
-  display: none;
+  width: 38px;
+  height: 38px;
+  color: var(--workspace-accent);
+  background: var(--workspace-accent-soft);
 }
 
 .workspace-module-loading {

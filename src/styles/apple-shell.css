@@ -147,21 +147,33 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-text-secondary);
 }
 
+/* 语录是氛围信息，不是主任务。原先它顶着完整的玻璃描边加投影钉在视口正中，视觉权重全页第一、
+   信息价值全页最低。这里只保留最薄的一档材质，去掉描边与投影，让它退回顶栏的同一层。 */
 .quote-widget {
   flex: 1 1 auto;
   min-width: 260px;
-  max-width: 720px;
+  max-width: 640px;
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 5px 4px 10px;
-  min-height: 48px;
-  border: 1px solid var(--apple-functional-glass-border);
+  padding: 4px 5px 4px 8px;
+  min-height: 44px;
+  border: 1px solid transparent;
   border-radius: var(--apple-radius-panel);
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: var(--apple-material-ultra-thin);
+  backdrop-filter: var(--apple-material-ultra-thin);
+  transition:
+    background var(--apple-motion-fast) var(--apple-ease),
+    border-color var(--apple-motion-fast) var(--apple-ease);
+}
+
+/* 只有被指向时才浮起来——需要读它的人能拿到反馈，不需要的人眼里它就不存在。 */
+.quote-widget:hover,
+.quote-widget:focus-within {
+  border-color: var(--apple-functional-glass-border);
   background: var(--apple-functional-glass);
-  box-shadow: var(--apple-functional-glass-shadow);
-  -webkit-backdrop-filter: var(--apple-material-regular);
-  backdrop-filter: var(--apple-material-regular);
 }
 
 .quote-widget-icon,
@@ -231,8 +243,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
   box-shadow: var(--apple-focus-ring);
 }
 
+/* 语录图标改用品牌朱砂：它是产品的"印"，出现在这里刚好，也让顶栏唯一的色点不再是一枚蓝。 */
 .quote-widget-icon {
-  color: var(--apple-accent);
+  color: var(--apple-brand);
 }
 
 .quote-widget-content {
@@ -328,7 +341,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   background: transparent;
 }
 
-.quote-widget-icon,
 .image-drop-zone > svg,
 .display-card-tools button,
 .result-expand-button,
@@ -453,7 +465,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .topbar-context-copy small {
   color: var(--apple-text-tertiary);
-  font-size: 10px;
+  /* 10px 在中文下已经低于可辨认下限，笔画多的字会糊成一团。 */
+  font-size: 11px;
   letter-spacing: 0.04em;
 }
 
@@ -1114,11 +1127,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-selected);
   background: var(--apple-selection-soft);
   border-radius: var(--apple-radius-control);
-  box-shadow: var(--apple-hairline-highlight);
+  /* 白色内高光是深色玻璃上的做法，压在浅色朱砂底上只会多出一条脏线。 */
+  box-shadow: none;
 }
 
 .material-panel {
-  border-color: rgba(60, 60, 67, 0.12);
+  border-color: var(--apple-separator);
   background: var(--apple-surface);
 }
 
@@ -1131,7 +1145,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .side-panel {
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--apple-toolbar);
 }
 
 .module-inspector-page {
