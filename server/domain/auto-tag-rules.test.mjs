@@ -106,18 +106,59 @@ test('auto tag rules honour every match mode against the prepared lowercase text
   }
 })
 
-// 中文注释：记录既有语义缺口——匹配文本恒为 `${title}\n${value}`，标题为空时开头就是换行符，
-// starts_with 因此永远不成立；语录的 title 恒为 NULL，该模式对语录完全失效。
-// 这属于功能缺陷而非性能问题，修它会改变既有库的打标结果，故此处只锁定现状、不在性能改造里顺手改。
-test('known gap: starts_with never fires when the row has no title', async () => {
+// 中文注释：匹配文本是 `${title}\n${value}` 拼出来的，标题为空时字符串以换行符开头。
+// starts_with 曾因此永远不成立（语录的 title 恒为 NULL，该模式对语录完全无效）。
+// 现在三种边界敏感模式统一按 trim 后的文本比对，这几条用例锁定修复不再回退。
+test('starts_with fires on a row that has no title', async () => {
   const { connection, repository } = await openRepository([])
   try {
-    await seedMaterials(connection, ['Alpha 开头但没有标题'])
+    await seedMaterials(connection, ['Alpha 开头但没有标题', '不以关键词开头的内容'])
     await addRule(repository, { name: '前缀', matchMode: 'starts_with', pattern: 'alpha', targetTags: ['starts'] })
 
-    const result = await repository.apply_auto_tag_rules({}, {})
+    await repository.apply_auto_tag_rules({}, {})
 
-    assert.match(result.message, /自动打标签已应用到 0 条内容/)
+    const [rows] = await connection.query('SELECT value, tags_json FROM material_items ORDER BY id ASC', [])
+    assert.deepEqual(JSON.parse(rows[0].tags_json ?? '[]'), ['starts'])
+    // 前缀模式不能退化成「任意位置包含」。
+    assert.deepEqual(JSON.parse(rows[1].tags_json ?? '[]'), [])
+  } finally {
+    await connection.end()
+  }
+})
+
+test('starts_with and ends_with work on quotes, whose title is always null', async () => {
+  const { connection, repository } = await openRepository([])
+  try {
+    const [quoteGroup] = await connection.execute('INSERT INTO quote_groups (name) VALUES (?)', ['语录'])
+    const groupId = Number(quoteGroup.insertId)
+    for (const value of ['开头命中的语录', '语录结尾命中']) {
+      await connection.execute('INSERT INTO quote_items (group_id, value) VALUES (?, ?)', [groupId, value])
+    }
+    await addRule(repository, { name: '前缀', sourceType: 'quote', matchMode: 'starts_with', pattern: '开头', targetTags: ['q-starts'] })
+    await addRule(repository, { name: '后缀', sourceType: 'quote', matchMode: 'ends_with', pattern: '命中', targetTags: ['q-ends'] })
+
+    await repository.apply_auto_tag_rules({}, {})
+
+    const [rows] = await connection.query('SELECT value, tags_json FROM quote_items ORDER BY id ASC', [])
+    assert.deepEqual(JSON.parse(rows[0].tags_json ?? '[]'), ['q-starts'])
+    assert.deepEqual(JSON.parse(rows[1].tags_json ?? '[]'), ['q-ends'])
+  } finally {
+    await connection.end()
+  }
+})
+
+test('boundary modes ignore surrounding whitespace on both ends', async () => {
+  const { connection, repository } = await openRepository([])
+  try {
+    // 正文首尾带空白：修复前 starts_with 与 ends_with 都会因为空白而失配。
+    await seedMaterials(connection, ['  \t前后都有空白的内容\n  '])
+    await addRule(repository, { name: '前缀', matchMode: 'starts_with', pattern: '前后', targetTags: ['starts'] })
+    await addRule(repository, { name: '后缀', matchMode: 'ends_with', pattern: '内容', targetTags: ['ends'] })
+
+    await repository.apply_auto_tag_rules({}, {})
+
+    const [rows] = await connection.query('SELECT tags_json FROM material_items', [])
+    assert.deepEqual(JSON.parse(rows[0].tags_json ?? '[]'), ['starts', 'ends'])
   } finally {
     await connection.end()
   }
