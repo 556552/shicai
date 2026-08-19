@@ -21,6 +21,9 @@ const SpiderVerseShowcase = lazy(() => import('./SpiderVerseShowcase').then(({ S
 const MOBILE_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
 const ACTION_COUNTER_FLUSH_MAX_WAIT_MS = 1_000
 const ACTION_COUNTER_RETRY_MAX_MS = 60_000
+// 连点时把待提交增量的落盘合并到这个节流窗口内。localStorage.setItem 是同步写，
+// 逐次落盘会挤占「点击 → 视觉反馈」的关键路径；持久化关键点仍立即写，见 persistPendingNow。
+const ACTION_COUNTER_PERSIST_THROTTLE_MS = 200
 const countFormatter = new Intl.NumberFormat('zh-CN')
 
 type PendingBatch = {
@@ -110,6 +113,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
   const deferredRemoteRef = useRef<ActionCounterState | null>(null)
   const flushTimerRef = useRef<number | null>(null)
   const announceTimerRef = useRef<number | null>(null)
+  const persistTimerRef = useRef(0)
   const mountedRef = useRef(true)
   const [state, setState] = useState<ActionCounterState | null>(null)
   const [displayCount, setDisplayCount] = useState(0)
@@ -150,10 +154,28 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
   }, [])
 
   const persistPending = useCallback(() => {
+    if (persistTimerRef.current) {
+      window.clearTimeout(persistTimerRef.current)
+      persistTimerRef.current = 0
+    }
     writeStoredPending(scopeType, scopeKey, {
       pendingDelta: pendingDeltaRef.current,
       retryBatch: retryBatchRef.current,
     })
+  }, [scopeKey, scopeType])
+
+  // 中文注释：连点路径改为节流落盘——首次点击后最多等一个窗口就写一次，窗口内的后续点击不再各写一次。
+  // 采用节流而非防抖：持续连点时也能周期性落盘，崩溃丢失窗口恒定不超过 ACTION_COUNTER_PERSIST_THROTTLE_MS。
+  // 页面隐藏 / pagehide / 卸载 / 网络回执这些持久化关键点仍调 persistPending 立即写。
+  const schedulePersistPending = useCallback(() => {
+    if (persistTimerRef.current) return
+    persistTimerRef.current = window.setTimeout(() => {
+      persistTimerRef.current = 0
+      writeStoredPending(scopeType, scopeKey, {
+        pendingDelta: pendingDeltaRef.current,
+        retryBatch: retryBatchRef.current,
+      })
+    }, ACTION_COUNTER_PERSIST_THROTTLE_MS)
   }, [scopeKey, scopeType])
 
   const load = useCallback(async () => {
@@ -360,7 +382,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType }: ActionCoun
     if (!pendingDeltaRef.current) pendingFlushDeadlineRef.current = Date.now() + ACTION_COUNTER_FLUSH_MAX_WAIT_MS
     optimisticDeltaRef.current += 1
     pendingDeltaRef.current += 1
-    persistPending()
+    schedulePersistPending()
     const nextCount = displayCountRef.current + 1
     displayCountRef.current = nextCount
     setDisplayCount(nextCount)

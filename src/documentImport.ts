@@ -414,14 +414,16 @@ function splitByMarkdownHeadings(
     if (/^\s*(```|~~~)/.test(line)) inFence = !inFence
     const heading = !inFence ? line.match(/^#{1,6}\s+(.+?)\s*#*\s*$/) : null
     if (heading) {
-      if (current?.lines.join('\n').trim()) blocks.push(current)
+      // 中文注释：判空复用 hasMeaningfulLine，避免为了「拼完再 trim 看是否为空」而把整块正文
+      // 多物化一遍字符串；命中首个非空行即短路，与 lines.join('\n').trim() 的真假值完全等价。
+      if (current && hasMeaningfulLine(current.lines)) blocks.push(current)
       current = { title: heading[1].trim(), lines: [line] }
       continue
     }
     if (!current) current = { title: sourceLabel, lines: [] }
     current.lines.push(line)
   }
-  if (current?.lines.join('\n').trim()) blocks.push(current)
+  if (current && hasMeaningfulLine(current.lines)) blocks.push(current)
 
   return blocks.length
     ? blocks.map((block) => ({
