@@ -7,6 +7,8 @@ const TAG_CENTER_MAX_LIMIT = 500
 const AUTO_TAG_SOURCE_TYPES = new Set(['all', 'material', 'quote'])
 const AUTO_TAG_MATCH_MODES = new Set(['contains', 'starts_with', 'ends_with', 'equals', 'tagless'])
 const TAG_UPDATE_BATCH_SIZE = 200
+// 自动打标签要遍历全库内容，按主键游标分批读取把峰值内存压到单批大小。
+const AUTO_TAG_SCAN_BATCH_SIZE = 500
 
 async function updateTaggedItemsBatch(conn, assignments) {
   for (const targetType of ['material', 'quote']) {
@@ -436,7 +438,6 @@ async function loadAutoTagRules(conn) {
 async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTagsBatch) {
   let changedItemCount = 0
   let addedTagCount = 0
-  const assignments = []
   const targets = [
     {
       targetType: 'material',
@@ -444,7 +445,9 @@ async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags
         SELECT i.id, i.title, i.value, i.tags_json
         FROM material_items i
         INNER JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
-        WHERE i.deleted_at IS NULL
+        WHERE i.deleted_at IS NULL AND i.id > ?
+        ORDER BY i.id ASC
+        LIMIT ${AUTO_TAG_SCAN_BATCH_SIZE}
       `,
     },
     {
@@ -453,32 +456,48 @@ async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags
         SELECT i.id, NULL AS title, i.value, i.tags_json
         FROM quote_items i
         INNER JOIN quote_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
-        WHERE i.deleted_at IS NULL
+        WHERE i.deleted_at IS NULL AND i.id > ?
+        ORDER BY i.id ASC
+        LIMIT ${AUTO_TAG_SCAN_BATCH_SIZE}
       `,
     },
   ]
 
   for (const target of targets) {
-    const targetRules = rules.filter((rule) => rule.sourceType === 'all' || rule.sourceType === target.targetType)
+    // 规则模式在扫描前归一一次，避免「每条内容 × 每条规则」重复 trim/toLowerCase。
+    const targetRules = rules
+      .filter((rule) => rule.sourceType === 'all' || rule.sourceType === target.targetType)
+      .map((rule) => ({ ...rule, normalizedPattern: `${rule.pattern ?? ''}`.trim().toLowerCase() }))
     if (!targetRules.length) continue
-    const [rows] = await conn.query(target.sql)
-    for (const row of rows) {
-      const currentTags = normalizeTags(parseJsonStringArray(row.tags_json), row.title, row.value)
-      const tagsToAdd = []
-      for (const rule of targetRules) {
-        if (autoTagRuleMatches(rule, row, currentTags)) tagsToAdd.push(...rule.targetTags)
+    // 中文注释：按主键游标分批扫描，避免一次把整库内容读进内存；写入仍在外层事务里，回滚语义不变。
+    let lastId = 0
+    for (;;) {
+      const [rows] = await conn.query(target.sql, [lastId])
+      if (!rows.length) break
+      const assignments = []
+      for (const row of rows) {
+        lastId = Number(row.id)
+        const currentTags = normalizeTags(parseJsonStringArray(row.tags_json), row.title, row.value)
+        // 整条内容只小写一次，供本行全部规则复用。
+        const matchText = `${row.title ?? ''}\n${row.value ?? ''}`.toLowerCase()
+        const tagsToAdd = []
+        for (const rule of targetRules) {
+          if (autoTagRuleMatches(rule, matchText, currentTags)) tagsToAdd.push(...rule.targetTags)
+        }
+        if (!tagsToAdd.length) continue
+        const nextTags = normalizeTags([...currentTags, ...tagsToAdd])
+        if (sameTags(currentTags, nextTags)) continue
+        assignments.push({ targetType: target.targetType, itemId: Number(row.id), tags: nextTags })
+        changedItemCount += 1
+        addedTagCount += nextTags.length - currentTags.length
       }
-      if (!tagsToAdd.length) continue
-      const nextTags = normalizeTags([...currentTags, ...tagsToAdd])
-      if (sameTags(currentTags, nextTags)) continue
-      assignments.push({ targetType: target.targetType, itemId: Number(row.id), tags: nextTags })
-      changedItemCount += 1
-      addedTagCount += nextTags.length - currentTags.length
+      if (assignments.length) {
+        await updateTaggedItemsBatch(conn, assignments)
+        await syncItemTagsBatch(conn, assignments)
+      }
+      if (rows.length < AUTO_TAG_SCAN_BATCH_SIZE) break
     }
   }
-
-  await updateTaggedItemsBatch(conn, assignments)
-  await syncItemTagsBatch(conn, assignments)
 
   return { changedItemCount, addedTagCount, ruleCount: rules.length }
 }
@@ -535,15 +554,16 @@ function autoTagRuleRow(row) {
   }
 }
 
-function autoTagRuleMatches(rule, item, currentTags) {
+// 中文注释：matchText 由调用方按行预先小写，rule.normalizedPattern 由调用方按规则预先归一，
+// 两者都不在这里重复计算——否则成本会是「内容条数 × 规则条数」倍。
+function autoTagRuleMatches(rule, matchText, currentTags) {
   if (rule.matchMode === 'tagless') return currentTags.length === 0
-  const pattern = `${rule.pattern ?? ''}`.trim().toLowerCase()
+  const pattern = rule.normalizedPattern
   if (!pattern) return false
-  const text = `${item.title ?? ''}\n${item.value ?? ''}`.toLowerCase()
-  if (rule.matchMode === 'starts_with') return text.startsWith(pattern)
-  if (rule.matchMode === 'ends_with') return text.endsWith(pattern)
-  if (rule.matchMode === 'equals') return text.trim() === pattern
-  return text.includes(pattern)
+  if (rule.matchMode === 'starts_with') return matchText.startsWith(pattern)
+  if (rule.matchMode === 'ends_with') return matchText.endsWith(pattern)
+  if (rule.matchMode === 'equals') return matchText.trim() === pattern
+  return matchText.includes(pattern)
 }
 
 function normalizeTagCenterQuery(payload) {
