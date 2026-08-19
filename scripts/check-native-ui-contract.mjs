@@ -268,11 +268,26 @@ function scanSpacingScale(file, source) {
   if (!file.startsWith('src/styles/')) return
   for (const match of source.matchAll(/([-a-z]+)\s*:\s*([^;{}!]+)/g)) {
     if (!SPACING_PROPERTY.test(match[1])) continue
-    // env() 的兜底值写成 0px 是规范要求（不带单位的 0 在部分实现里被拒），不算债务。
-    const value = match[2].replace(/env\([^)]*\)/g, 'env()')
+    // env() 的兜底值写成 0px 是规范要求（不带单位的 0 在部分实现里被拒），不算债务；
+    // var(--token, 12px) 的兜底同理——令牌仍是真相源，字面量只在令牌尚未加载时兜住首屏。
+    const value = match[2]
+      .replace(/env\([^)]*\)/g, 'env()')
+      .replace(/var\(\s*--[\w-]+\s*,[^()]*(?:\([^()]*\)[^()]*)*\)/g, 'var()')
     const offender = /(?<![\w.-])(\d*\.?\d+)px/.exec(value)
     if (!offender || Number(offender[1]) === 0) continue
     addViolation('spacing-scale', file, lineNumberAt(source, match.index), `${match[1]} must read a var(--apple-space-*) step instead of ${offender[0]}`)
+  }
+}
+
+// 首屏关键样式表随门禁组件一起进初始包，完整令牌要等 AuthenticatedApp 懒加载才到位。
+// 这类文件里的 var() 一律要写兜底，否则首屏会在令牌到位前塌成裸样式——审查时就踩过这一脚。
+const BOOT_CRITICAL_STYLES = new Set(['src/styles/apple-access-gate.css'])
+
+function scanBootCriticalFallbacks(file, source) {
+  if (!BOOT_CRITICAL_STYLES.has(file)) return
+  for (const match of source.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g)) {
+    if (match[2] === ',') continue
+    addViolation('boot-fallback', file, lineNumberAt(source, match.index), `${match[1]} must carry a literal fallback: boot styles load before the token sheet`)
   }
 }
 
@@ -324,6 +339,7 @@ function scanCssFileGovernance(file, source) {
   scanSpacingScale(file, source)
   scanRadiusScale(file, source)
   scanTypeScale(file, source)
+  scanBootCriticalFallbacks(file, source)
   scanMotionLiterals(file, source)
   scanLayoutTransitions(file, source)
   if (file.startsWith('src/styles/apple-')) {

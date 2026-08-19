@@ -19,6 +19,20 @@ const GLOBAL_SEARCH_MODE_KEY = 'random-token-studio:global-search:mode'
 const MAX_RECENT_SEARCHES = 8
 const MAX_SAVED_SEARCHES = 16
 
+// 中文注释：索引概览是诊断投影，后端降级或旧版本可能少字段；在入口补齐计数，避免一处缺失把整个工作台交给错误边界。
+function normalizeIndexOverview(overview: SearchIndexOverview): SearchIndexOverview {
+  const counts = overview.counts
+  if (counts && typeof counts.embeddings === 'number') return overview
+  return {
+    ...overview,
+    counts: {
+      documents: Number(counts?.documents ?? 0),
+      chunks: Number(counts?.chunks ?? 0),
+      embeddings: Number(counts?.embeddings ?? 0),
+    },
+  }
+}
+
 export function useGlobalSearch(
   backend: GlobalSearchBackend,
   enabled: boolean,
@@ -57,8 +71,9 @@ export function useGlobalSearch(
     }
     const refresh = () => {
       backend.loadSearchIndexStatus()
-        .then((next) => {
+        .then((payload) => {
           if (cancelled) return
+          const next = normalizeIndexOverview(payload)
           const becameReady = Boolean(indexStatusRef.current) && indexStatusRef.current !== 'ready' && next.status === 'ready'
           indexStatusRef.current = next.status
           setIndexOverview(next)
@@ -91,7 +106,7 @@ export function useGlobalSearch(
             rememberRecentSearch(keyword, setRecentSearches)
             setSearchState({ keyword, mode, result: next, loading: false })
             if (next.retrieval?.index) {
-              setIndexOverview((current) => current ? { ...current, ...next.retrieval?.index } : current)
+              setIndexOverview((current) => current ? normalizeIndexOverview({ ...current, ...next.retrieval?.index }) : current)
             }
           }
         })
@@ -120,7 +135,7 @@ export function useGlobalSearch(
     try {
       const result = await backend.rebuildSearchIndex()
       indexStatusRef.current = result.index.status
-      setIndexOverview(result.index)
+      setIndexOverview(normalizeIndexOverview(result.index))
       if (result.started) setSearchRevision((current) => current + 1)
       return result.started
     } catch (error) {

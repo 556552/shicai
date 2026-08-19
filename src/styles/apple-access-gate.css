@@ -1,3 +1,5 @@
+/* 中文注释：访问门禁是首屏唯一样式表——完整令牌随 AuthenticatedApp 懒加载，此处必须自给自足。
+   因此每个 var() 都带上与令牌等值的兜底，令牌仍是唯一真相源，令牌未到位时首屏也不会塌成裸样式。 */
 :root {
   color-scheme: light dark;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
@@ -15,14 +17,14 @@ button, input { font: inherit; }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: max(var(--apple-space-4-5), env(safe-area-inset-top, 0px)) max(var(--apple-space-4-5), env(safe-area-inset-right, 0px)) max(var(--apple-space-4-5), env(safe-area-inset-bottom, 0px)) max(var(--apple-space-4-5), env(safe-area-inset-left, 0px));
+  padding: max(var(--apple-space-4-5, 18px), env(safe-area-inset-top, 0px)) max(var(--apple-space-4-5, 18px), env(safe-area-inset-right, 0px)) max(var(--apple-space-4-5, 18px), env(safe-area-inset-bottom, 0px)) max(var(--apple-space-4-5, 18px), env(safe-area-inset-left, 0px));
   color: var(--apple-text, CanvasText);
   background: var(--apple-bg, Canvas);
 }
 
 .access-gate-shell {
   flex-direction: column;
-  gap: var(--apple-space-8);
+  gap: var(--apple-space-8, 32px);
 }
 
 .access-gate-poem,
@@ -30,32 +32,32 @@ button, input { font: inherit; }
 .app-error-card {
   width: min(760px, 100%);
   border: 1px solid var(--apple-separator, color-mix(in srgb, CanvasText 18%, transparent));
-  border-radius: var(--apple-radius-sheet);
+  border-radius: var(--apple-radius-sheet, 22px);
   background: var(--apple-surface, Canvas);
   box-shadow: 0 14px 42px color-mix(in srgb, CanvasText 8%, transparent);
 }
 
-.access-gate-poem { display: grid; gap: var(--apple-space-1-5); padding: var(--apple-space-6) var(--apple-space-5-5); text-align: center; }
+.access-gate-poem { display: grid; gap: var(--apple-space-1-5, 6px); padding: var(--apple-space-6, 24px) var(--apple-space-5-5, 22px); text-align: center; }
 .access-gate-poem p, .access-gate-poem strong { margin: 0; line-height: 1.55; text-wrap: balance; }
-.access-gate-poem p { font-size: var(--apple-type-title-2); font-weight: 560; }
-.access-gate-poem strong { font-size: var(--apple-type-display); line-height: 1.42; }
-.access-gate-poem span { width: min(260px, 44%); height: 1px; margin: var(--apple-space-2) auto var(--apple-space-1-5); background: var(--apple-separator-strong, GrayText); }
+.access-gate-poem p { font-size: var(--apple-type-title-2, clamp(1.0625rem, calc(1rem + 0.25vw), 1.25rem)); font-weight: 560; }
+.access-gate-poem strong { font-size: var(--apple-type-display, clamp(1.5625rem, calc(1.375rem + 1.4vw), 2.75rem)); line-height: 1.42; }
+.access-gate-poem span { width: min(260px, 44%); height: 1px; margin: var(--apple-space-2, 8px) auto var(--apple-space-1-5, 6px); background: var(--apple-separator-strong, GrayText); }
 
-.access-gate-card { width: min(420px, 100%); display: grid; gap: var(--apple-space-3-5); padding: var(--apple-space-5-5); }
+.access-gate-card { width: min(420px, 100%); display: grid; gap: var(--apple-space-3-5, 14px); padding: var(--apple-space-5-5, 22px); }
 .access-gate-card small { color: var(--apple-text-secondary, GrayText); font-weight: 650; }
-.access-gate-card h1 { margin: 0; font-size: var(--apple-type-large-title); }
+.access-gate-card h1 { margin: 0; font-size: var(--apple-type-large-title, clamp(1.75rem, calc(1.5rem + 0.8vw), 2.25rem)); }
 .access-gate-card p, .access-gate-card em { margin: 0; color: var(--apple-text-secondary, GrayText); font-style: normal; line-height: 1.45; }
-.access-gate-card em { font-size: var(--apple-type-caption); }
-.access-gate-input { width: 100%; min-height: 44px; padding: var(--apple-space-2-5) var(--apple-space-3); border: 1px solid var(--apple-separator-strong, GrayText); border-radius: var(--apple-radius-card); background: var(--apple-input, Field); color: var(--apple-text, FieldText); }
+.access-gate-card em { font-size: var(--apple-type-caption, clamp(0.75rem, 0.75rem, 0.8125rem)); }
+.access-gate-input { width: 100%; min-height: 44px; padding: var(--apple-space-2-5, 10px) var(--apple-space-3, 12px); border: 1px solid var(--apple-separator-strong, GrayText); border-radius: var(--apple-radius-card, 12px); background: var(--apple-input, Field); color: var(--apple-text, FieldText); }
 .access-gate-submit,
-.app-error-button { min-height: 44px; border: 0; border-radius: var(--apple-radius-card); color: var(--semantic-text-inverse, AccentColorText); background: var(--apple-accent, AccentColor); cursor: pointer; }
+.app-error-button { min-height: 44px; border: 0; border-radius: var(--apple-radius-card, 12px); color: var(--semantic-text-inverse, AccentColorText); background: var(--apple-accent, AccentColor); cursor: pointer; }
 .access-gate-submit:disabled { cursor: default; opacity: 0.5; }
-.access-gate-notice { padding: var(--apple-space-2-5) var(--apple-space-3); border-radius: var(--apple-radius-card); color: var(--apple-destructive, MarkText); background: var(--apple-destructive-soft, Mark); }
+.access-gate-notice { padding: var(--apple-space-2-5, 10px) var(--apple-space-3, 12px); border-radius: var(--apple-radius-card, 12px); color: var(--apple-destructive, MarkText); background: var(--apple-destructive-soft, Mark); }
 
-.app-error-card { width: min(420px, 100%); display: grid; gap: var(--apple-space-3); padding: var(--apple-space-5); }
-.app-error-card strong { font-size: var(--apple-type-title-2); }
+.app-error-card { width: min(420px, 100%); display: grid; gap: var(--apple-space-3, 12px); padding: var(--apple-space-5, 20px); }
+.app-error-card strong { font-size: var(--apple-type-title-2, clamp(1.0625rem, calc(1rem + 0.25vw), 1.25rem)); }
 .app-error-card span { color: var(--apple-text-secondary, GrayText); line-height: 1.5; }
 
 @media (max-width: 640px) {
-  .access-gate-shell { justify-content: flex-start; overflow-y: auto; padding-bottom: calc(var(--apple-space-12) + env(safe-area-inset-bottom, 0px)); scroll-padding-block: 18px calc(48px + env(safe-area-inset-bottom, 0px)); }
+  .access-gate-shell { justify-content: flex-start; overflow-y: auto; padding-bottom: calc(var(--apple-space-12, 48px) + env(safe-area-inset-bottom, 0px)); scroll-padding-block: var(--apple-space-4-5, 18px) calc(var(--apple-space-12, 48px) + env(safe-area-inset-bottom, 0px)); }
 }
