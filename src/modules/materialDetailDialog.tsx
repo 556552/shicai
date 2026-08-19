@@ -11,6 +11,7 @@ import { runUiAction } from '../ui/asyncAction'
 import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
 import { readableMarkdownTitle } from '../markdownUtils'
+import { richHtmlFromElement, writeRichClipboard } from '../richClipboard'
 import { sourceArtifactCanonicalText, sourceArtifactOriginalText } from '../sourceArtifact'
 import { displayOutlineMode } from '../displayEngine'
 import { FindInPageBar } from './FindInPageBar'
@@ -358,6 +359,7 @@ export function MaterialDetailDialog({
   const [findOpen, setFindOpen] = useState(false)
   // 浏览器不支持 CSS Custom Highlight API 时整条查找能力不出现，而不是给一个点了没反应的按钮。
   const findAvailable = supportsTextHighlight()
+  const [richCopyState, setRichCopyState] = useState<'idle' | 'rich' | 'plain'>('idle')
   const detailDisplayConfig = displayConfigs?.get(viewer.item.groupId) ?? displayConfig
   const outlineMode = displayOutlineMode(detailDisplayConfig?.reader)
   const outlineEnabled = outlineMode !== 'off'
@@ -371,6 +373,20 @@ export function MaterialDetailDialog({
   const payloadBodyVisible = useMemo(() => hasVisibleMaterialText(payloadBodyText), [payloadBodyText])
   const previewBodyEmpty = Boolean(payload) && !viewer.loading && !viewer.errorMessage && !payloadBodyVisible && viewer.assets.length === 0
   const textViewMode = textViewState.key === outlineSourceKey ? textViewState.mode : 'auto'
+
+  useEffect(() => {
+    if (richCopyState === 'idle') return
+    const timer = window.setTimeout(() => setRichCopyState('idle'), 1600)
+    return () => window.clearTimeout(timer)
+  }, [richCopyState])
+
+  // 复制排版：源是已经渲染好的正文，所见即所得地落到支持富文本的目标里。
+  async function copyRenderedBody() {
+    const container = previewRef.current
+    if (!container) return
+    const wroteRich = await writeRichClipboard(richHtmlFromElement(container), payloadBodyText || viewer.item.value)
+    setRichCopyState(wroteRich ? 'rich' : 'plain')
+  }
 
   useEffect(() => {
     if (mode !== 'preview' || !outlineEnabled || viewer.loading || viewer.errorMessage || !payload) {
@@ -802,6 +818,17 @@ export function MaterialDetailDialog({
                           { value: 'raw', label: '原文' },
                         ]}
                       />
+                      <NativeButton
+                        className="native-action-button"
+                        type="button"
+                        title="连排版一起复制，粘到文档或邮件里保留标题、列表和表格"
+                        onClick={() => void runUiAction(copyRenderedBody)}
+                      >
+                        <Copy size={15} aria-hidden="true" />
+                        <span>
+                          {richCopyState === 'rich' ? '已复制排版' : richCopyState === 'plain' ? '已复制文本' : '复制排版'}
+                        </span>
+                      </NativeButton>
                     </div>
                   ) : null}
                   {previewBodyEmpty ? (

@@ -25,9 +25,14 @@ type MobileTabBarProps<T extends string> = Omit<HTMLAttributes<HTMLElement>, 'on
   onChange: (value: T) => void
 }
 
+/** 主内容区的锚点。跳过链接与 Workspace 共用这个 id，两处必须一致。 */
+export const APP_MAIN_CONTENT_ID = 'app-main-content'
+
 export function AppShell({ children, className, ...props }: AppShellProps) {
   return (
     <main className={nativeClassNames('app-shell app-native-shell', className)} {...props}>
+      {/* 键盘与读屏用户否则每次进页面都要先穿过顶栏和侧栏才能到正文。平时不可见，获得焦点时滑出。 */}
+      <a className="skip-link" href={`#${APP_MAIN_CONTENT_ID}`}>跳到主内容</a>
       {children}
       <SiteComplianceFooter />
     </main>
@@ -42,9 +47,9 @@ export function AppToolbar({ children, className, ...props }: AppToolbarProps) {
   )
 }
 
-export function Workspace({ children, className, ref, ...props }: WorkspaceProps) {
+export function Workspace({ children, className, id = APP_MAIN_CONTENT_ID, ref, ...props }: WorkspaceProps) {
   return (
-    <section ref={ref} className={nativeClassNames('workspace app-workspace', className)} {...props}>
+    <section ref={ref} id={id} className={nativeClassNames('workspace app-workspace', className)} tabIndex={-1} {...props}>
       {children}
     </section>
   )
