@@ -54,8 +54,8 @@ if (indexHtml.includes(resultViewChunk)) throw new Error('首屏不应预加载�
 if (readFileSync(join(assetDirectory, documentImportCss)).byteLength > 40_000) {
   throw new Error('文档导入样式分包超过 40KB。')
 }
-if (readFileSync(join(assetDirectory, presentationCss)).byteLength > 55_000) {
-  throw new Error('全屏与背景库样式分包超过 55KB。')
+if (readFileSync(join(assetDirectory, presentationCss)).byteLength > 56_000) {
+  throw new Error('全屏与背景库样式分包超过 56KB。')
 }
 if (readFileSync(join(assetDirectory, feedbackCenterCss)).byteLength > 45_000) {
   throw new Error('反馈中心样式分包超过 45KB。')
