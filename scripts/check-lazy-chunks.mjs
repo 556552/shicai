@@ -117,4 +117,25 @@ for (const [name, maximum] of [
   }
 }
 
+/*
+ * Worker 产物不得把依赖内联进去。
+ *
+ * Vite 的 worker.format 默认是 iife，而 iife 不支持代码分割——Worker 里的动态 import 会被整体内联。
+ * 代码高亮 Worker 因此一度打成 2117KB（全部 Shiki 语言包），pdfRenderWorker 也内联了 432KB 的 pdfjs。
+ * 它们本该只是薄薄一层调度代码，真正的依赖走共享 chunk 按需加载。
+ *
+ * 这条断言盯住那个配置：一旦 worker.format 被改回 iife，或者新 Worker 静态引入了大依赖，产物立刻超标。
+ */
+const WORKER_SHELL_MAX_BYTES = 64_000
+for (const name of readdirSync(assetDirectory)) {
+  if (!/Worker-[^.]+\.js$/.test(name)) continue
+  const bytes = readFileSync(join(assetDirectory, name)).byteLength
+  if (bytes <= WORKER_SHELL_MAX_BYTES) continue
+  throw new Error(
+    `${name} 有 ${bytes} bytes，超过 Worker 外壳预算 ${WORKER_SHELL_MAX_BYTES} bytes。` +
+    'Worker 只该是调度层，依赖应经共享 chunk 按需加载；请确认 vite.config 的 worker.format 仍为 es，' +
+    '以及 Worker 没有静态引入大依赖。',
+  )
+}
+
 console.log('Lazy feature chunk check passed.')
