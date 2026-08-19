@@ -353,11 +353,7 @@
 }
 
 .workflow-spin {
-  animation: workflow-spin 900ms linear infinite;
-}
-
-@keyframes workflow-spin {
-  to { transform: rotate(360deg); }
+  animation: apple-spin 900ms linear infinite;
 }
 
 @media (max-width: 780px) {

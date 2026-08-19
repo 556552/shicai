@@ -71,13 +71,18 @@ const CORE_PRODUCT_COPY_FILES = new Set([
   'src/resultView.tsx',
 ])
 const STYLE_SYSTEM_BUDGET = {
-  // 中文注释：反馈中心和计时器各自按需加载样式；物理行预算覆盖完整设计系统，字节体积另由性能门禁约束。
-  maxPhysicalLines: 28_500,
+  // 中文注释：预算按声明数与字节计量，两者都不受压缩格式影响。早先按物理行计量会把压缩成单行的
+  // 样式表算作一行，等于奖励不可读的压缩、惩罚格式化良好的样式，无法反映设计系统的真实成本。
+  maxDeclarations: 19_000,
+  maxBytes: 840_000,
   maxRawColorsOutsideTokensAndEffects: 65,
 }
+/** 声明即一条 `属性: 值`，压缩与展开写法计数一致，因此可以作为设计系统体量的稳定口径。 */
+const CSS_DECLARATION_PATTERN = /[-\w]+\s*:\s*[^;{}]+[;}]/g
 
 const violations = []
-let appleStylePhysicalLines = 0
+let appleStyleDeclarations = 0
+let appleStyleBytes = 0
 let rawAppleStyleColors = 0
 
 function listFiles(dir) {
@@ -193,8 +198,8 @@ function scanCssFileGovernance(file, source) {
     }
   }
   if (file.startsWith('src/styles/apple-')) {
-    const lines = source.split(/\r\n|\r|\n/)
-    appleStylePhysicalLines += lines[lines.length - 1] === '' ? lines.length - 1 : lines.length
+    appleStyleDeclarations += (source.match(CSS_DECLARATION_PATTERN) ?? []).length
+    appleStyleBytes += Buffer.byteLength(source)
     if (file !== 'src/styles/apple-tokens.css' && file !== 'src/styles/apple-effects.css') {
       rawAppleStyleColors += (source.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) ?? []).length
     }
@@ -258,8 +263,11 @@ for (const absolute of listFiles(SRC_ROOT)) {
   }
 }
 
-if (appleStylePhysicalLines > STYLE_SYSTEM_BUDGET.maxPhysicalLines) {
-  addViolation('style-budget', 'src/styles/apple-system.css', 1, `apple styles use ${appleStylePhysicalLines} physical lines; maximum is ${STYLE_SYSTEM_BUDGET.maxPhysicalLines}`)
+if (appleStyleDeclarations > STYLE_SYSTEM_BUDGET.maxDeclarations) {
+  addViolation('style-budget', 'src/styles/apple-system.css', 1, `apple styles declare ${appleStyleDeclarations} properties; maximum is ${STYLE_SYSTEM_BUDGET.maxDeclarations}`)
+}
+if (appleStyleBytes > STYLE_SYSTEM_BUDGET.maxBytes) {
+  addViolation('style-budget', 'src/styles/apple-system.css', 1, `apple styles total ${appleStyleBytes} bytes; maximum is ${STYLE_SYSTEM_BUDGET.maxBytes}`)
 }
 if (rawAppleStyleColors > STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokensAndEffects) {
   addViolation('style-budget', 'src/styles/apple-tokens.css', 1, `raw colors outside tokens/effects total ${rawAppleStyleColors}; maximum is ${STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokensAndEffects}`)

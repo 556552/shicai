@@ -74,11 +74,7 @@
   border-right-color: transparent;
   border-radius: var(--apple-radius-pill);
   opacity: 0.72;
-  animation: native-button-spin 700ms linear infinite;
-}
-
-@keyframes native-button-spin {
-  to { transform: rotate(360deg); }
+  animation: apple-spin 700ms linear infinite;
 }
 
 .native-button-label,

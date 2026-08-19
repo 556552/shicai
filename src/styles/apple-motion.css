@@ -160,6 +160,13 @@ select,
   }
 }
 
+/* Single rotation keyframe for every spinner; each call site keeps its own cadence. */
+@keyframes apple-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @keyframes apple-backdrop-enter {
   from {
     background: transparent;

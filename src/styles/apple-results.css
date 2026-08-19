@@ -1018,13 +1018,7 @@
   border-right-color: transparent;
   border-radius: var(--apple-radius-pill);
   opacity: 0.72;
-  animation: load-more-sentinel-spin 0.8s linear infinite;
-}
-
-@keyframes load-more-sentinel-spin {
-  to {
-    transform: rotate(360deg);
-  }
+  animation: apple-spin 0.8s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
