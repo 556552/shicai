@@ -24,6 +24,25 @@ describe('MarkdownDisplay', () => {
     expect(segments.some((segment) => segment.includes(fenced))).toBe(true)
   })
 
+  it('never cuts between list items, quotes or table rows', () => {
+    // 松散列表项之间有空行，切在那里会让有序列表从 1 重新数、引用块与表格断成两截。
+    const looseList = ['1. one', '', '2. two', '', '3. three'].join('\n')
+    const quote = ['> first', '', '> second'].join('\n')
+    const table = ['| a | b |', '| - | - |', '| 1 | 2 |'].join('\n')
+    const source = `${'a'.repeat(70)}\n\n${looseList}\n\n${quote}\n\n${table}\n\n${'b'.repeat(70)}`
+
+    for (const segment of segmentMarkdownSource(source, 64)) {
+      expect(segment.trimStart()).not.toMatch(/^(?:\d+[.)]\s|[-*+]\s|>|\|)/)
+    }
+  })
+
+  it('keeps footnote documents whole so references never outlive their definitions', () => {
+    // 脚注定义通常在文末、引用在文中；一旦分片，引用就会指向另一段里不存在的锚点。
+    const source = `${'a'.repeat(200)}\n\n正文引用[^1]\n\n${'b'.repeat(200)}\n\n[^1]: 脚注内容`
+
+    expect(segmentMarkdownSource(source, 64)).toEqual([source])
+  })
+
   it('routes fenced code blocks to CodeBlock and preserves punctuation languages', () => {
     const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
       source: '```c++\nint main() { return 0; }\n```',

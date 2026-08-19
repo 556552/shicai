@@ -354,6 +354,13 @@
   }
 }
 
+/* 超长正文分段渲染时的进度提示。它是最后一个顶层元素，读者滚到这里才会看到。 */
+.display-markdown-pending {
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-subheadline);
+  font-variant-numeric: tabular-nums;
+}
+
 .display-markdown-media-error {
   display: inline-flex;
   max-width: 100%;

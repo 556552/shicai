@@ -14,6 +14,7 @@ import { CodeBlock } from './CodeBlock'
 import { resolvedColorSchemeSnapshot, subscribeResolvedColorScheme, type ResolvedColorScheme } from './colorScheme'
 import { measureDisplayTask, recordDisplayDuration } from './displayTelemetry'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
+import { segmentMarkdownSource } from './markdownSegmentation'
 import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters, normalizeNestedMarkdownFences } from './markdownUtils'
 import { safeMarkdownUrl } from './markdownSecurity'
 import { enqueueCancelableTask } from './mermaidRenderQueue'
@@ -198,10 +199,65 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }:
   }), [markdownConfig.highlightCode, markdownConfig.maxHighlightChars, markdownConfig.renderMermaid, markdownConfig.showCodeHeader, markdownConfig.showLineNumbers])
   return (
     <div className="display-markdown">
-      <MarkdownSegment components={components} config={markdownConfig} source={markdownSource} />
+      <MarkdownSegments components={components} config={markdownConfig} source={markdownSource} />
     </div>
   )
 }, (previous, next) => previous.source === next.source && sameMarkdownConfig(previous.config, next.config))
+
+/**
+ * 超长正文的渐进渲染。
+ *
+ * 整篇一次性解析时，一份几百 KB 的文稿会把主线程占住到全部解析完才出现第一行字。这里先渲染第一段，其余
+ * 在空闲时逐段追加——读者从最上面开始读，后面的段落在他读完第一屏之前就已经就位。
+ *
+ * 分片只在 segmentMarkdownSource 判定安全时发生（不含脚注与链接引用定义、不切进代码围栏、只切在真正的
+ * 段落边界）；它返回单段时这里就是原来的整篇渲染，没有额外开销。
+ * 每段各自输出顶层元素而不套容器，所以 .display-markdown 的垂直节奏规则照旧生效。
+ */
+function MarkdownSegments({
+  components,
+  config,
+  source,
+}: {
+  components: Components
+  config: DisplayMarkdownConfig
+  source: string
+}) {
+  const segments = useMemo(() => segmentMarkdownSource(source), [source])
+  const [visibleCount, setVisibleCount] = useState(1)
+  const pending = visibleCount < segments.length
+
+  useEffect(() => {
+    setVisibleCount(1)
+  }, [segments])
+
+  useEffect(() => {
+    if (!pending) return
+    const release = () => setVisibleCount((current) => Math.min(current + 1, segments.length))
+    if (typeof window.requestIdleCallback !== 'function') {
+      const timer = window.setTimeout(release, 32)
+      return () => window.clearTimeout(timer)
+    }
+    const idle = window.requestIdleCallback(release, { timeout: 600 })
+    return () => window.cancelIdleCallback(idle)
+  }, [pending, segments.length])
+
+  if (segments.length === 1) {
+    return <MarkdownSegment components={components} config={config} source={source} />
+  }
+  return (
+    <>
+      {segments.slice(0, visibleCount).map((segment, index) => (
+        <MarkdownSegment components={components} config={config} key={index} source={segment} />
+      ))}
+      {pending ? (
+        <p className="display-markdown-pending" role="status" aria-live="polite">
+          正在排版后续内容（{visibleCount} / {segments.length}）…
+        </p>
+      ) : null}
+    </>
+  )
+}
 
 const MARKDOWN_CONFIG_KEYS = [
   'enabled',
