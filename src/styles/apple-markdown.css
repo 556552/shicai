@@ -261,6 +261,10 @@
   animation: display-markdown-image-shimmer 1.5s ease-in-out infinite;
 }
 
+/* perf-allow non-composited: background-position 每帧触发重绘。合成友好的写法是把渐变放到伪元素上
+   动画 transform，但扫光直接挂在 <img> 上，而替换元素不渲染 ::before/::after——要改成 transform
+   就得先在 MarkdownDisplay 里给图片套一层包裹元素。当前代价有界：只在单张图片加载期间运行，
+   区域约等于 min-height 140px 的占位块，加载完成即停。若日后给图片加了包裹层，应改回 transform。 */
 @keyframes display-markdown-image-shimmer {
   from { background-position: 130% 0; }
   to { background-position: -30% 0; }

@@ -1197,10 +1197,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   overflow: hidden;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-overlay);
+  /* 背景是不透明实色，材质模糊看不到效果却仍要建 backdrop 合成层采样背后整屏，故不加。
+     层叠上下文由本块的 overflow: hidden 负责，不依赖 backdrop-filter 的副作用。 */
   background: var(--apple-surface-solid);
   box-shadow: var(--apple-shadow-strong);
-  -webkit-backdrop-filter: var(--apple-material-thick);
-  backdrop-filter: var(--apple-material-thick);
 }
 
 .system-settings-header {
@@ -1961,10 +1961,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   z-index: 1;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
+  /* 同上：不透明实色背景不叠材质模糊。这里的层叠上下文由本块的 position + z-index 建立。
+     解锁页是首屏第一眼，更不该为看不见的模糊付一次全屏合成。 */
   background: var(--apple-surface);
   box-shadow: var(--apple-shadow-strong);
-  -webkit-backdrop-filter: var(--apple-material-thick);
-  backdrop-filter: var(--apple-material-thick);
 }
 
 .access-card {
@@ -4148,10 +4148,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border-color: var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   color: var(--apple-text);
+  /* 与桌面档同理：不透明实色背景不叠材质模糊。移动端 GPU 更弱，这处白付的全屏合成代价更高。 */
   background: var(--apple-surface);
   box-shadow: var(--apple-shadow);
-  -webkit-backdrop-filter: var(--apple-material-thick);
-  backdrop-filter: var(--apple-material-thick);
 }
 
 .access-card::before {
