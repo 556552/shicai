@@ -75,9 +75,16 @@ export function validateAppResources(payload) {
   }
 }
 
+// 中文注释：素材分页始终按素材分页契约归一，避免服务端另一套默认页大小让冷启动比客户端实际分页多传素材；
+// 历史查询只在客户端显式传入时归一，因为冷启动分支是「默认在前、入参在后」展开，补全默认值会覆盖掉按当前素材库过滤的条件。
 function validateLoadAppData(payload) {
   const { deferResources, ...source } = validateGroupIdPayload(payload)
-  return deferResources === true ? { ...source, deferResources: true } : source
+  return {
+    ...source,
+    materialQuery: validateMaterialPage(objectOrEmpty(source.materialQuery, '素材分页')),
+    ...(source.historyQuery === undefined ? {} : { historyQuery: validateHistoryPage(source.historyQuery) }),
+    ...(deferResources === true ? { deferResources: true } : {}),
+  }
 }
 
 export const APP_RESOURCE_COMMAND_PAYLOAD_SCHEMAS = {

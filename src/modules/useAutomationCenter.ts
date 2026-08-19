@@ -12,6 +12,7 @@ import {
 import { LIBRARY_NOT_READY } from './readinessCopy'
 import { errorMessage } from './appSupport'
 import { automationBackend } from './backendHooks'
+import { createVisibleFallbackCoordinator } from './useAppResourceRefresh'
 import { CHANGE_EVENTS_FALLBACK_POLL_MS, subscribeServerChanges } from '../serverEvents'
 
 const AUTOMATION_STORAGE_KEY = 'random-token-studio-automation-center'
@@ -118,12 +119,17 @@ export function useAutomationCenter(
     const unsubscribe = subscribeServerChanges(['automation'], () => {
       void refreshState().catch(() => undefined)
     })
-    const timer = window.setInterval(() => {
-      void refreshState().catch(() => undefined)
-    }, CHANGE_EVENTS_FALLBACK_POLL_MS)
+    // 中文注释：兜底轮询只在页面可见时发请求，后台标签页跳过并在切回前台时补一次，避免长期挂着的窗口空转拉状态。
+    const fallbackCoordinator = createVisibleFallbackCoordinator(
+      () => document.visibilityState === 'visible',
+      () => { void refreshState().catch(() => undefined) },
+    )
+    const timer = window.setInterval(fallbackCoordinator.onTick, CHANGE_EVENTS_FALLBACK_POLL_MS)
+    document.addEventListener('visibilitychange', fallbackCoordinator.onVisibilityChange)
     return () => {
       cancelled = true
       unsubscribe()
+      document.removeEventListener('visibilitychange', fallbackCoordinator.onVisibilityChange)
       window.clearInterval(timer)
     }
   }, [refreshState, statusOk])

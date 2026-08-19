@@ -536,7 +536,7 @@
   filter: blur(40px) saturate(1.35);
   mix-blend-mode: screen;
   transform: translate3d(-4%, -2%, 0) scale(1.08);
-  will-change: transform, opacity, filter;
+  will-change: transform, opacity;
 }
 
 .fullscreen-background.webgl-ready .fullscreen-background-flow {
@@ -1367,22 +1367,21 @@
   }
 }
 
+/* 动效只插值 transform/opacity；模糊固定在 .fullscreen-background-flow 的静态 filter 上（取原 keyframes 中间值），
+   避免逐帧重算全屏大半径 blur */
 @keyframes fullscreen-background-flow {
   0% {
     opacity: 0.48;
-    filter: blur(40px) saturate(1.28);
     transform: translate3d(-5%, -3%, 0) scale(1.08) rotate(-2deg);
   }
 
   48% {
     opacity: 0.7;
-    filter: blur(34px) saturate(1.52);
     transform: translate3d(5%, 1.5%, 0) scale(1.14) rotate(1deg);
   }
 
   100% {
     opacity: 0.56;
-    filter: blur(46px) saturate(1.42);
     transform: translate3d(-1%, 4%, 0) scale(1.1) rotate(3deg);
   }
 }

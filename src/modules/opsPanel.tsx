@@ -13,7 +13,9 @@ import {
   type ServerOpsStatus,
 } from './appSupport'
 import type { AccessAuditState, AccessSessionRevokeMode } from './accessAuditTypes'
+import { MANAGED_BACKUP_POLL_MS } from './appRuntimeConstants'
 import { useOpsBackend, type OperationJournalQuery } from './backendHooks'
+import { createVisibleFallbackCoordinator } from './useAppResourceRefresh'
 import type { AutomationTaskConfig, AutomationTaskPatch } from './automationTypes'
 import { ConfirmDialog } from './dialogs'
 import {
@@ -602,9 +604,16 @@ export function OpsGovernancePanel({
   useEffect(() => {
     if (!statusOk) return
     const refreshTimer = window.setTimeout(() => void refreshManagedBackups())
-    const timer = window.setInterval(() => void refreshManagedBackups(), 10_000)
+    // 中文注释：备份列表轮询较密，页面不可见时跳过并在切回前台时补一次，避免运维面板长期挂着时空转拉列表。
+    const coordinator = createVisibleFallbackCoordinator(
+      () => document.visibilityState === 'visible',
+      () => void refreshManagedBackups(),
+    )
+    const timer = window.setInterval(coordinator.onTick, MANAGED_BACKUP_POLL_MS)
+    document.addEventListener('visibilitychange', coordinator.onVisibilityChange)
     return () => {
       window.clearTimeout(refreshTimer)
+      document.removeEventListener('visibilitychange', coordinator.onVisibilityChange)
       window.clearInterval(timer)
     }
   }, [refreshManagedBackups, statusOk])

@@ -11,6 +11,7 @@ export const HISTORY_VIRTUAL_ROW_HEIGHT = 190
 export const IMPORT_SESSION_POLL_MS = 5000
 export const IMPORT_SESSION_IDLE_POLL_MS = 30000
 export const IMPORT_SESSION_FAILURE_BACKOFF_MS = 30000
+export const MANAGED_BACKUP_POLL_MS = 10000
 
 export type PoolRiskState = {
   availableCount: number
