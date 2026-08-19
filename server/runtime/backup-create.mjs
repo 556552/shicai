@@ -22,6 +22,7 @@ import {
 } from './backup-create-learning-feedback.mjs'
 import { loadBackupTimers } from './backup-timers.mjs'
 import { loadBackupActionCounters } from './backup-action-counters.mjs'
+import { loadBackupLocalAutomationRecipes } from './backup-local-automation.mjs'
 import { assertBackupSourceBudget } from './backup-budget.mjs'
 
 export async function createBackupData(conn, options = {}) {
@@ -62,6 +63,8 @@ async function collectBackupData(conn, options = {}) {
   const settingsRows = await loadBackupSettingsRows(conn)
   const timerRows = await loadBackupTimers(conn)
   const actionCounters = await loadBackupActionCounters(conn)
+  // 只备份启用中的配方定义；设备、配对、计划与任务属于本机运行态，其中还含代理令牌与配对码摘要，不出库。
+  const localAutomationRecipes = await loadBackupLocalAutomationRecipes(conn)
   const preparedMaterials = await prepareBackupMaterials(conn, materialRows, { assetMode, settings, zipFiles })
 
   // 中文注释：所有数据库行已装入内存后立即释放一致性快照，媒体文件 I/O 不再长期占用事务和 undo 历史。
@@ -107,6 +110,7 @@ async function collectBackupData(conn, options = {}) {
     materialRelationTypes: materials.materialRelationTypes,
     materialRelations: materials.materialRelations,
     actionCounters,
+    localAutomationRecipes,
     ...timerRows,
   }
 }

@@ -458,9 +458,17 @@ export function MaterialDetailDialog({
       }
 
       if (cancelled || serial !== refreshSerial) return
-      candidates.sort((left, right) => materialOutlineTargetRect(left.target).top - materialOutlineTargetRect(right.target).top)
+      // 中文注释：先一次性读完全部 top 再排序。比较器里直接调 materialOutlineTargetRect 会让布局读取
+      // 变成 O(n log n) 次——上限 MATERIAL_OUTLINE_MAX_ENTRIES 时是上千次强制同步布局，
+      // 而实际只需要 n 次。排序改在预读结果上进行，顺序语义不变。
+      const measured = candidates.map((candidate) => ({
+        candidate,
+        top: materialOutlineTargetRect(candidate.target).top,
+      }))
+      measured.sort((left, right) => left.top - right.top)
+      const orderedCandidates = measured.map((item) => item.candidate)
       const targets = new Map<string, MaterialOutlineTarget>()
-      const entries = candidates.map((candidate, index) => {
+      const entries = orderedCandidates.map((candidate, index) => {
         const id = `${outlineIdPrefix}-heading-${index + 1}`
         targets.set(id, candidate.target)
         if (candidate.target instanceof HTMLElement) {

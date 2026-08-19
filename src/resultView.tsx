@@ -1001,7 +1001,10 @@ function ResultDisplayCard({
           ) : null}
 
           {bodyText ? (
-            <DisplayBodyClamp label={`第 ${display.index + 1} 条正文`}>
+            <DisplayBodyClamp
+              label={`第 ${display.index + 1} 条正文`}
+              contentKey={`${display.id}:${showMarkdown ? 'md' : showRaw || markdownFallbackReason ? 'raw' : 'text'}`}
+            >
               {showMarkdown ? (
                 <Suspense fallback={<pre className="display-raw-text" aria-label="正在加载排版">{bodyText}</pre>}>
                   <LazyMarkdownDisplay source={bodyText} config={markdownConfig} />

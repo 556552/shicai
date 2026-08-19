@@ -7,6 +7,7 @@ import {
   revealTextRange,
 } from './findInPage'
 import { supportsTextHighlight } from './textHighlightSupport'
+import { FIND_IN_PAGE_DEBOUNCE_MS } from './appRuntimeConstants'
 import { NativeButton } from '../ui/NativeButton'
 import { NativeTextField } from '../ui/NativeTextField'
 
@@ -29,6 +30,7 @@ export type FindInPageBarProps = {
  */
 export function FindInPageBar({ containerRef, contentKey = '', onClose }: FindInPageBarProps) {
   const [query, setQuery] = useState('')
+  const [searchTerm, setSearchTerm] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const [matches, setMatches] = useState<{ ranges: Range[]; truncated: boolean }>({ ranges: [], truncated: false })
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -43,19 +45,30 @@ export function FindInPageBar({ containerRef, contentKey = '', onClose }: FindIn
     return clearTextHighlights
   }, [])
 
-  // 内容或关键词变化就重新检索。Range 绑定在具体文本节点上，正文一换就必须整批重建。
+  // 中文注释：输入框绑 query 保持跟手，检索用防抖后的 searchTerm。findTextRanges 要遍历全部文本节点、
+  // 拼出整篇正文再逐个 indexOf（上限 40 万字符 / 500 命中），逐键触发时长文下每秒要付数百毫秒主线程。
+  // 防抖同时消掉了下游的连带开销：matches 只在检索完成时变一次，因此下面那个 effect 的
+  // getBoundingClientRect 与平滑滚动也从「每键一次」变成「每次检索一次」。
+  useEffect(() => {
+    if (query === searchTerm) return
+    const timer = window.setTimeout(() => setSearchTerm(query), FIND_IN_PAGE_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [query, searchTerm])
+
+  // 内容或关键词变化就重新检索。Range 绑定在具体文本节点上，正文一换就必须整批重建，
+  // 因此 contentKey 不参与防抖——旧 Range 指向已卸载节点，必须立刻失效。
   useEffect(() => {
     const container = containerRef.current
-    if (!container || !query.trim()) {
+    if (!container || !searchTerm.trim()) {
       setMatches({ ranges: [], truncated: false })
       setActiveIndex(0)
       clearTextHighlights()
       return
     }
-    const found = findTextRanges(container, query)
+    const found = findTextRanges(container, searchTerm)
     setMatches(found)
     setActiveIndex((current) => (current < found.ranges.length ? current : 0))
-  }, [containerRef, contentKey, query])
+  }, [containerRef, contentKey, searchTerm])
 
   useEffect(() => {
     paintTextHighlights(matches.ranges, activeIndex)
@@ -74,6 +87,11 @@ export function FindInPageBar({ containerRef, contentKey = '', onClose }: FindIn
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
       event.preventDefault()
+      // 防抖窗口内按回车时检索还没跑，此时先把关键词落地，否则这一下会像「按了没反应」。
+      if (query !== searchTerm) {
+        setSearchTerm(query)
+        return
+      }
       step(event.shiftKey ? -1 : 1)
       return
     }
@@ -86,7 +104,8 @@ export function FindInPageBar({ containerRef, contentKey = '', onClose }: FindIn
   if (!supportsTextHighlight()) return null
 
   const total = matches.ranges.length
-  const countLabel = query.trim()
+  // 计数以 searchTerm 为准而非 query：否则防抖窗口内会先闪一下「没有匹配」，与实际高亮不一致。
+  const countLabel = searchTerm.trim()
     ? total
       ? `第 ${activeIndex + 1} / ${total}${matches.truncated ? '+' : ''} 处`
       : '没有匹配'
