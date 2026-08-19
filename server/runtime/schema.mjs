@@ -133,6 +133,145 @@ async function createActionCounterSchema(conn) {
   `)
 }
 
+async function createLocalAutomationSchema(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS local_automation_recipes (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      revision INT UNSIGNED NOT NULL DEFAULT 1,
+      name VARCHAR(120) NOT NULL,
+      recipe_type VARCHAR(48) NOT NULL,
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
+      definition_json LONGTEXT NOT NULL,
+      created_by VARCHAR(160) NOT NULL DEFAULT '',
+      deleted_at_ms BIGINT UNSIGNED NULL,
+      created_at_ms BIGINT UNSIGNED NOT NULL,
+      updated_at_ms BIGINT UNSIGNED NOT NULL,
+      PRIMARY KEY (id),
+      KEY idx_local_automation_recipes_active (deleted_at_ms, enabled, updated_at_ms, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS local_automation_devices (
+      id VARCHAR(80) NOT NULL,
+      label VARCHAR(120) NOT NULL,
+      platform VARCHAR(32) NOT NULL DEFAULT 'unknown',
+      capabilities_json LONGTEXT NOT NULL,
+      public_key VARCHAR(512) NOT NULL,
+      agent_token_hash CHAR(64) NULL,
+      agent_version VARCHAR(80) NOT NULL DEFAULT '',
+      status VARCHAR(20) NOT NULL DEFAULT 'active',
+      paired_at_ms BIGINT UNSIGNED NOT NULL,
+      last_seen_at_ms BIGINT UNSIGNED NULL,
+      revoked_at_ms BIGINT UNSIGNED NULL,
+      created_at_ms BIGINT UNSIGNED NOT NULL,
+      updated_at_ms BIGINT UNSIGNED NOT NULL,
+      PRIMARY KEY (id),
+      KEY idx_local_automation_devices_status (status, last_seen_at_ms, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS local_automation_pairings (
+      id VARCHAR(80) NOT NULL,
+      device_label VARCHAR(120) NOT NULL,
+      platform VARCHAR(32) NOT NULL DEFAULT 'unknown',
+      capabilities_json LONGTEXT NOT NULL,
+      pairing_code_hash CHAR(64) NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'pending',
+      expires_at_ms BIGINT UNSIGNED NOT NULL,
+      device_id VARCHAR(80) NULL,
+      claimed_at_ms BIGINT UNSIGNED NULL,
+      created_by VARCHAR(160) NOT NULL DEFAULT '',
+      created_at_ms BIGINT UNSIGNED NOT NULL,
+      updated_at_ms BIGINT UNSIGNED NOT NULL,
+      PRIMARY KEY (id),
+      KEY idx_local_automation_pairings_expiry (status, expires_at_ms),
+      KEY idx_local_automation_pairings_device (device_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS local_automation_plans (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      recipe_id BIGINT UNSIGNED NULL,
+      recipe_snapshot_json LONGTEXT NOT NULL,
+      device_id VARCHAR(80) NOT NULL,
+      status VARCHAR(24) NOT NULL DEFAULT 'draft',
+      status_message VARCHAR(1000) NOT NULL DEFAULT '',
+      dry_run TINYINT(1) NOT NULL DEFAULT 1,
+      input_json LONGTEXT NOT NULL,
+      preview_json LONGTEXT NOT NULL,
+      action_kind VARCHAR(80) NOT NULL,
+      action_payload_json LONGTEXT NOT NULL,
+      expires_at_ms BIGINT UNSIGNED NOT NULL,
+      created_by VARCHAR(160) NOT NULL DEFAULT '',
+      approved_by VARCHAR(160) NOT NULL DEFAULT '',
+      approved_at_ms BIGINT UNSIGNED NULL,
+      cancelled_at_ms BIGINT UNSIGNED NULL,
+      created_at_ms BIGINT UNSIGNED NOT NULL,
+      updated_at_ms BIGINT UNSIGNED NOT NULL,
+      PRIMARY KEY (id),
+      KEY idx_local_automation_plans_device (device_id, status, updated_at_ms, id),
+      KEY idx_local_automation_plans_expiry (status, expires_at_ms, id),
+      KEY idx_local_automation_plans_recipe (recipe_id, updated_at_ms, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS local_automation_runs (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      plan_id BIGINT UNSIGNED NOT NULL,
+      device_id VARCHAR(80) NOT NULL,
+      status VARCHAR(24) NOT NULL DEFAULT 'queued',
+      status_message VARCHAR(1000) NOT NULL DEFAULT '',
+      action_kind VARCHAR(80) NOT NULL,
+      action_payload_json LONGTEXT NOT NULL,
+      completed_at_ms BIGINT UNSIGNED NULL,
+      created_at_ms BIGINT UNSIGNED NOT NULL,
+      updated_at_ms BIGINT UNSIGNED NOT NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_local_automation_run_plan (plan_id),
+      KEY idx_local_automation_runs_device (device_id, status, updated_at_ms, id),
+      KEY idx_local_automation_runs_status (status, updated_at_ms, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS local_automation_jobs (
+      id VARCHAR(80) NOT NULL,
+      run_id BIGINT UNSIGNED NOT NULL,
+      device_id VARCHAR(80) NOT NULL,
+      status VARCHAR(24) NOT NULL DEFAULT 'queued',
+      status_message VARCHAR(1000) NOT NULL DEFAULT '',
+      action_kind VARCHAR(80) NOT NULL,
+      action_payload_json LONGTEXT NOT NULL,
+      lease_token_hash CHAR(64) NULL,
+      lease_expires_at_ms BIGINT UNSIGNED NULL,
+      claimed_at_ms BIGINT UNSIGNED NULL,
+      cancel_requested_at_ms BIGINT UNSIGNED NULL,
+      item_results_json LONGTEXT NOT NULL,
+      completed_at_ms BIGINT UNSIGNED NULL,
+      created_at_ms BIGINT UNSIGNED NOT NULL,
+      updated_at_ms BIGINT UNSIGNED NOT NULL,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_local_automation_job_run (run_id),
+      KEY idx_local_automation_jobs_claim (device_id, status, created_at_ms, id),
+      KEY idx_local_automation_jobs_lease (device_id, status, lease_expires_at_ms),
+      KEY idx_local_automation_jobs_run (run_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS local_automation_events (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      entity_type VARCHAR(32) NOT NULL,
+      entity_id VARCHAR(80) NOT NULL,
+      event_type VARCHAR(48) NOT NULL,
+      actor VARCHAR(160) NOT NULL DEFAULT 'system',
+      details_json LONGTEXT NOT NULL,
+      created_at_ms BIGINT UNSIGNED NOT NULL,
+      PRIMARY KEY (id),
+      KEY idx_local_automation_events_entity (entity_type, entity_id, created_at_ms, id),
+      KEY idx_local_automation_events_created (created_at_ms, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+}
+
 async function createWorkflowLauncherSchema(conn) {
   await conn.query(`
     CREATE TABLE IF NOT EXISTS workflow_instances (
@@ -3516,6 +3655,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v68-20260815-r1',
     implementationHash: '9c567fe09f4b2ee78c6a3c624531447b1cff7806a264ac5c940af28937d5fc3d',
     up: addTimerCompletionAndFeedback,
+  },
+  {
+    version: 69,
+    name: 'local_automation_agents',
+    fingerprint: 'schema-v69-20260818-r1',
+    implementationHash: 'd802130d910987e19968bbf69b504995a366fc2eabb56041c6fd962af156fd7f',
+    up: createLocalAutomationSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,
