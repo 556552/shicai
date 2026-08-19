@@ -1,3 +1,5 @@
+import { supportsTextHighlight } from './textHighlightSupport'
+
 const HIGHLIGHT_ALL = 'display-find-match'
 const HIGHLIGHT_ACTIVE = 'display-find-active'
 // 超长正文不做全文标注：命中太多时高亮本身就失去了指引作用，扫描成本也不该由输入的每一次按键承担。
@@ -9,10 +11,7 @@ export type FindInPageResult = {
   truncated: boolean
 }
 
-/** 浏览器是否支持 CSS Custom Highlight API。不支持时调用方应隐藏搜索入口而不是退化成改 DOM。 */
-export function supportsTextHighlight() {
-  return typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight === 'function'
-}
+export { supportsTextHighlight } from './textHighlightSupport'
 
 /**
  * 在容器里找出关键词的所有出现位置。

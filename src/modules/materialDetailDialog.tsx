@@ -11,14 +11,15 @@ import { runUiAction } from '../ui/asyncAction'
 import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
 import { readableMarkdownTitle } from '../markdownUtils'
-import { richHtmlFromElement, writeRichClipboard } from '../richClipboard'
+import { richHtmlFromElement, writeRichClipboard } from '../richCopy'
 import { sourceArtifactCanonicalText, sourceArtifactOriginalText } from '../sourceArtifact'
 import { displayOutlineMode } from '../displayEngine'
-import { FindInPageBar } from './FindInPageBar'
-import { supportsTextHighlight } from './findInPage'
+import { supportsTextHighlight } from './textHighlightSupport'
 const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
 const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
 const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPanel').then((m) => ({ default: m.MaterialSectionRandomPanel })))
+// 查找条只在按下 ⌘F 或点开按钮后才需要；整套检索逻辑不该压在详情弹层的首次打开上。
+const FindInPageBar = lazy(() => import('./FindInPageBar').then((m) => ({ default: m.FindInPageBar })))
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 type MaterialSectionRandomPanelProps = ComponentProps<typeof import('./materialSectionRandomPanel').MaterialSectionRandomPanel>
@@ -735,11 +736,13 @@ export function MaterialDetailDialog({
         </header>
 
         {findOpen && findAvailable ? (
-          <FindInPageBar
-            containerRef={bodyRef}
-            contentKey={`${outlineSourceKey}:${mode}:${textViewMode}`}
-            onClose={() => setFindOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <FindInPageBar
+              containerRef={bodyRef}
+              contentKey={`${outlineSourceKey}:${mode}:${textViewMode}`}
+              onClose={() => setFindOpen(false)}
+            />
+          </Suspense>
         ) : null}
 
         <div className="material-detail-content">

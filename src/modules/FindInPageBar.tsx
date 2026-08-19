@@ -5,8 +5,8 @@ import {
   findTextRanges,
   paintTextHighlights,
   revealTextRange,
-  supportsTextHighlight,
 } from './findInPage'
+import { supportsTextHighlight } from './textHighlightSupport'
 import { NativeButton } from '../ui/NativeButton'
 import { NativeTextField } from '../ui/NativeTextField'
 
