@@ -17,7 +17,7 @@
   opacity: 0;
   filter: saturate(1.35) contrast(1.08);
   mix-blend-mode: screen;
-  transition: opacity 420ms var(--apple-ease);
+  transition: opacity var(--apple-motion-ambient) var(--apple-ease);
 }
 
 .ambient-shader-backdrop.ready {
@@ -664,20 +664,51 @@
   min-width: 0;
 }
 
+/* 纵向不再内滚动：高度上限统一交给 .display-body-clamp，卡片里就不会出现截获滚轮的滚动容器。 */
 .media-result-content > pre,
 .text-result-card pre {
-  max-height: 360px;
-  overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: var(--apple-type-body);
-  line-height: var(--apple-leading-reading);
+  font-size: calc(var(--apple-type-body) * var(--apple-reader-font-scale));
+  line-height: var(--apple-reader-leading);
 }
 
 .media-result-card.kind-code .media-result-content > pre {
+  overflow-x: auto;
   white-space: pre;
   overflow-wrap: normal;
   word-break: normal;
+}
+
+/*
+ * 卡片正文用「截断 + 底部渐隐 + 展开按钮」，而不是内滚动窗口。滚动窗口会吃掉滚轮，用户必须先把这张卡
+ * 滚到底才能继续滚列表；一页里正文、代码块、图表还会叠成三层滚动容器。截断之后滚轮始终属于页面。
+ */
+.display-body-clamp {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  gap: var(--apple-space-2);
+}
+
+.display-body-clamp.is-clamped > .display-body-clamp-content {
+  max-height: var(--display-clamp-height, 520px);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 72px), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - 72px), transparent);
+}
+
+.display-body-clamp-toggle {
+  justify-self: start;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  /* 渐隐靠透明度实现，降透明偏好下换成实线分隔，避免正文末行被淡出到看不清。 */
+  .display-body-clamp.is-clamped > .display-body-clamp-content {
+    -webkit-mask-image: none;
+    mask-image: none;
+    border-bottom: 1px solid var(--apple-separator);
+  }
 }
 
 .media-result-grid.media-details-hidden .media-result-card.has-media {
@@ -690,128 +721,26 @@
   display: none;
 }
 
+/*
+ * 字号与行高统一由 apple-typography 的阅读变量给出，正文内部的排版（节奏、标题、列表、引用、行内代码）
+ * 集中在 apple-markdown.css 随渲染器懒加载。这里只留结果场景的布局。
+ *
+ * 过去卡片档和连续阅读档各自写死 16px/1.625，其中卡片档因为 typography 后加载而从未生效，同一份内容
+ * 在两种模式下会得到不同的字号与行距；标题字号还在三个文件里各写了一份。
+ *
+ * max-width 给正文一个舒适行宽上限；连续阅读档由 .result-document-item 统一控宽居中，不再叠加。
+ */
 .display-markdown {
-  max-height: 520px;
-  overflow: auto;
+  max-width: var(--apple-reader-measure);
   display: block;
   color: var(--apple-text);
-  font-size: 16px;
-  line-height: 1.625;
   overflow-wrap: break-word;
 }
 
-.mode-document .display-markdown {
-  max-height: none;
-  overflow: visible;
-  display: block;
-  font-size: 16px;
-  line-height: 1.625;
-  overflow-wrap: break-word;
-}
-
-.mode-document .display-markdown > * + *,
-.display-markdown > * + * {
-  margin-top: 1em;
-}
-
-.mode-document .display-markdown h1,
-.mode-document .display-markdown h2,
-.mode-document .display-markdown h3,
-.mode-document .display-markdown h4 {
-  margin-top: 1.5em;
-  line-height: 1.333;
-  letter-spacing: -0.012em;
-  font-weight: 600;
-}
-
-.mode-document .display-markdown h1 { font-size: 1.5em; }
-.mode-document .display-markdown h2 { font-size: 1.25em; }
-.mode-document .display-markdown h3 { font-size: 1.125em; }
-.mode-document .display-markdown h4 { font-size: 1em; }
-
-.mode-document .display-markdown p,
-.mode-document .display-markdown ul,
-.mode-document .display-markdown ol,
-.mode-document .display-markdown blockquote {
-  margin-top: 1em;
-}
-
-.mode-document .display-markdown ul,
-.mode-document .display-markdown ol {
-  padding-left: 1.625em;
-}
-
-.mode-document .display-markdown li + li {
-  margin-top: 0.25em;
-}
-
-.mode-document .display-markdown > :first-child {
-  margin-top: 0;
-}
-
-.display-markdown > * {
-  margin: 0;
-}
-
-.display-markdown h1,
-.display-markdown h2,
-.display-markdown h3,
-.display-markdown h4 {
-  color: var(--apple-text);
-  line-height: 1.333;
-  letter-spacing: -0.012em;
-  font-weight: 600;
-}
-
-.display-markdown h1 { font-size: 1.5em; }
-.display-markdown h2 { font-size: 1.25em; }
-.display-markdown h3 { font-size: 1.125em; }
-.display-markdown h4 { font-size: 1em; }
-
-.display-markdown p,
-.display-markdown ul,
-.display-markdown ol,
-.display-markdown blockquote {
-  margin: 0;
-}
-
-.display-markdown ul,
-.display-markdown ol {
-  padding-left: 1.625em;
-}
-
-.display-markdown blockquote {
-  padding: 0 0 0 1em;
-  border-left: 2px solid var(--apple-separator-strong);
-  color: var(--apple-text-secondary);
-}
-
-.display-markdown pre,
-.display-mermaid.failed pre {
-  max-height: 360px;
-  margin: 0;
-  overflow: auto;
-  padding: 10px;
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-control);
-  background: var(--apple-control);
-  color: var(--apple-text);
-  font-family: var(--apple-mono);
-  white-space: pre;
-}
-
-.display-markdown code {
-  padding: 1px 4px;
-  border-radius: 5px;
-  background: var(--apple-control);
-  font-family: var(--apple-mono);
-}
-
-.display-markdown pre code,
-.display-mermaid.failed pre code {
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
+.mode-document .display-markdown,
+.result-fullscreen .display-markdown,
+.material-detail-preview-stack .display-markdown {
+  max-width: none;
 }
 
 .display-code-block {
@@ -851,9 +780,9 @@
 }
 
 .display-code-copy {
-  width: 28px;
-  min-height: 28px;
-  flex: 0 0 28px;
+  width: 32px;
+  min-height: 32px;
+  flex: 0 0 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -870,20 +799,29 @@
   background: var(--apple-control-hover);
 }
 
+/* 触屏笔记本与平板的桌面模式既进不了移动断点、又是粗指针，这类设备上按钮必须够得着。 */
+@media (pointer: coarse) {
+  .display-code-header {
+    min-height: calc(var(--apple-touch-height) + 4px);
+  }
+
+  .display-code-copy {
+    width: var(--apple-touch-height);
+    min-height: var(--apple-touch-height);
+    flex-basis: var(--apple-touch-height);
+  }
+}
+
+/* 只保留横向滚动。纵向内滚动会和卡片、列表叠成三层滚动容器；代码块的高度上限统一由外层
+   .display-body-clamp 负责。 */
 .display-code-body {
-  max-height: 360px;
   min-width: 0;
   display: grid;
   grid-template-columns: auto minmax(max-content, 1fr);
-  overflow: auto;
-  background: color-mix(in srgb, var(--apple-control), transparent 32%);
-  scrollbar-gutter: stable;
-}
-
-.mode-document .display-code-body {
-  max-height: none;
   overflow-x: auto;
   overflow-y: hidden;
+  background: color-mix(in srgb, var(--apple-control), transparent 32%);
+  scrollbar-gutter: stable;
 }
 
 .mode-document .display-code-block.without-lines .display-code-body {
@@ -894,6 +832,7 @@
   grid-template-columns: minmax(max-content, 1fr);
 }
 
+/* 行号与代码正文用同一个 em 比例和同一个行高 token：字号跟随阅读档缩放，两列始终逐行对齐。 */
 .display-code-lines {
   position: sticky;
   left: 0;
@@ -904,8 +843,8 @@
   background: var(--apple-bg-elevated);
   color: var(--apple-text-tertiary);
   font-family: var(--apple-mono);
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: 0.85em;
+  line-height: var(--apple-leading-code);
   list-style: none;
   text-align: right;
   user-select: none;
@@ -913,7 +852,7 @@
 
 .display-code-lines li {
   min-width: 2ch;
-  height: 1.55em;
+  height: calc(1em * var(--apple-leading-code));
 }
 
 .display-code-html,
@@ -923,7 +862,6 @@
 
 .display-markdown .display-code-html pre,
 .display-markdown .display-code-plain {
-  max-height: none;
   margin: 0;
   overflow: visible;
   padding: 14px 16px;
@@ -932,8 +870,8 @@
   background: transparent !important;
   color: var(--apple-text);
   font-family: var(--apple-mono);
-  font-size: 13.5px;
-  line-height: 1.5;
+  font-size: 0.85em;
+  line-height: var(--apple-leading-code);
   white-space: pre;
 }
 
@@ -946,51 +884,13 @@
 }
 
 .display-code-html .line {
-  min-height: 1.55em;
+  min-height: calc(1em * var(--apple-leading-code));
 }
 
-.display-markdown table {
-  width: max-content;
-  min-width: 100%;
-  border-collapse: collapse;
-}
-
-.display-markdown th,
-.display-markdown td {
-  padding: 8px 12px;
-  border: 1px solid var(--apple-separator);
-  text-align: left;
-  vertical-align: top;
-}
-
-.display-markdown th {
-  background: var(--apple-control);
-  color: var(--apple-text);
-  font-weight: 700;
-}
-
-.display-markdown a {
-  color: var(--apple-accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
+/* 详情正文统一交给 material-detail-body 纵向滚动；正文本身不再限高，原文与代码降级也不会重新截成小窗。 */
 .material-detail-preview-stack .display-markdown {
   width: min(100%, 640px);
-  max-height: none;
   margin-inline: auto;
-  overflow: visible;
-}
-
-/* 详情正文统一交给 material-detail-body 纵向滚动，原文或代码降级时也不能重新截成小窗。 */
-.material-detail-preview-stack .media-result-content > pre,
-.material-detail-preview-stack .display-code-body {
-  max-height: none;
-}
-
-.material-detail-preview-stack .display-code-body {
-  overflow-x: auto;
-  overflow-y: hidden;
 }
 
 .result-display-mode.native-select-field label {

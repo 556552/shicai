@@ -456,7 +456,7 @@
   color: var(--apple-text-secondary);
   font-size: 18px;
   transform: rotate(0deg);
-  transition: transform 160ms ease;
+  transition: transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .material-section-random-rule-editor[open] summary::before {

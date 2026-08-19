@@ -65,7 +65,7 @@ export function AppleDesktopWidget({
         <div className="apple-widget-progress">
           <div
             className="apple-widget-progress-bar"
-            style={{ width: `${progress}%` }}
+            style={{ transform: `scaleX(${progress / 100})` }}
           />
         </div>
         <span className="apple-widget-badge tabular-nums">{progress}% 复习</span>

@@ -1603,7 +1603,7 @@
 .apple-widget-content{margin:0;font-size:13px;line-height:1.45;color:var(--apple-text);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .apple-widget-footer{display:flex;align-items:center;gap:8px;font-size:11px}
 .apple-widget-progress{flex:1;height:4px;border-radius:2px;background:var(--apple-fill-quaternary);overflow:hidden}
-.apple-widget-progress-bar{height:100%;border-radius:2px;background:var(--apple-accent);transition:width var(--apple-motion-standard) var(--apple-ease)}
+.apple-widget-progress-bar{width:100%;height:100%;transform-origin:left center;background:var(--apple-accent);transition:transform var(--apple-motion-standard) var(--apple-ease)}
 .apple-widget-badge{font-weight:600;color:var(--apple-text-secondary)}
 .apple-widget-complete-btn{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border:0;border-radius:var(--apple-radius-pill);font-size:11px;font-weight:600;color:var(--semantic-text-inverse);background:var(--apple-accent);cursor:pointer}
 

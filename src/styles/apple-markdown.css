@@ -1,21 +1,88 @@
 /* 公式样式跟随富文本渲染器按需加载，避免增加应用首屏样式体积。 */
 @import 'katex/dist/katex.min.css';
 
+/*
+ * Markdown 正文排版的唯一来源。字号与行高来自 apple-typography 的阅读变量，这里定义正文内部的节奏与
+ * 元素外观；卡片档与连续阅读档共用同一套，切换展示模式时正文不会重排成另一种节奏。结果场景只在
+ * apple-results.css 里覆盖布局（行宽、居中），不再重复定义排版。
+ */
+
+.display-markdown {
+  /* 外链角标用 mask 绘制，颜色取 currentColor，深浅色与高对比模式都不需要另配一份资源。 */
+  --display-external-link-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='M21 3 11 13'/%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3C/svg%3E");
+  /* 表头吸顶的落点。默认贴着滚动容器顶边，带固定顶栏的场景把它覆盖成顶栏高度即可。 */
+  --display-sticky-top: 0px;
+  /* 正文会出现在检查器、详情弹层、连续阅读等宽度差别很大的位置，而这些容器的宽度和视口宽度无关。
+     以自身为查询容器，窄栏里的排版就不用靠视口断点去猜。 */
+  container-type: inline-size;
+  container-name: markdown;
+}
+
+/* 垂直节奏：子元素 margin 归零，间距只由相邻兄弟给出，既避免 margin 塌陷也让规则可预测。 */
+.display-markdown > * {
+  margin: 0;
+}
+
+.display-markdown > * + * {
+  margin-top: 1em;
+}
+
+.display-markdown > :first-child {
+  margin-top: 0;
+}
+
+/* 标题前留更大的呼吸、与紧随其后的正文靠紧，是「标题属于下文」这层关系的排版表达。 */
+.display-markdown > * + :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 1.6em;
+}
+
+.display-markdown > :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-top: 0.5em;
+}
+
+.display-markdown :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--apple-text);
+  font-weight: var(--apple-weight-semibold);
+  line-height: var(--apple-leading-heading);
+  letter-spacing: var(--apple-tracking-title);
+  text-wrap: balance;
+}
+
+/* 负字距是给西文做视觉补偿的，套到中日韩标题上只会把字挤在一起。 */
+:is(:lang(zh), :lang(ja), :lang(ko)) .display-markdown :is(h1, h2, h3, h4, h5, h6) {
+  letter-spacing: 0;
+}
+
 .display-markdown h1 { font-size: 1.5em; }
 .display-markdown h2 { font-size: 1.25em; }
 .display-markdown h3 { font-size: 1.125em; }
-.display-markdown h4 { font-size: 1em; }
+.display-markdown :is(h4, h5, h6) { font-size: 1em; }
+
 .display-markdown h5,
 .display-markdown h6 {
-  color: var(--apple-text);
-  font-size: 1em;
-  line-height: 1.35;
+  color: var(--apple-text-secondary);
+}
+
+.display-markdown ul,
+.display-markdown ol {
+  padding-left: 1.625em;
 }
 
 .display-markdown li + li,
 .display-markdown li > ul,
 .display-markdown li > ol {
-  margin-top: 4px;
+  margin-top: 0.25em;
+}
+
+/* 引用块里可以有多个段落；正文的兄弟间距只作用于直接子元素，这里补齐引用块内部的节奏。 */
+.display-markdown blockquote {
+  padding: 0 0 0 1em;
+  border-left: 2px solid var(--apple-separator-strong);
+  color: var(--apple-text-secondary);
+}
+
+.display-markdown blockquote > * + * {
+  margin-top: 0.75em;
 }
 
 .display-markdown hr {
@@ -24,12 +91,132 @@
   border-top: 1px solid var(--apple-separator);
 }
 
+.display-markdown code {
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: var(--apple-control);
+  font-family: var(--apple-mono);
+  font-size: 0.9em;
+}
+
+.display-markdown pre {
+  overflow-x: auto;
+  padding: 10px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
+  color: var(--apple-text);
+  font-family: var(--apple-mono);
+  font-size: 0.85em;
+  line-height: var(--apple-leading-code);
+  white-space: pre;
+}
+
+.display-markdown pre code {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+.display-markdown a {
+  color: var(--apple-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: from-font;
+}
+
+.display-markdown a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* 外链带一个角标，读者不用把指针停在链接上才知道会跳出应用。包着图片的链接不加，避免压在图上。 */
+.display-markdown a[target='_blank']:not(:has(img))::after {
+  content: '';
+  width: 0.7em;
+  height: 0.7em;
+  display: inline-block;
+  margin-left: 0.24em;
+  vertical-align: baseline;
+  background-color: currentColor;
+  -webkit-mask: var(--display-external-link-glyph) no-repeat center / contain;
+  mask: var(--display-external-link-glyph) no-repeat center / contain;
+}
+
+/*
+ * 表格：横向滚动时两侧给出渐隐阴影，让「右边还有列」可见。
+ * 四层背景里 local 两层随内容滚动、scroll 两层钉在容器上；滚到头时 local 的实色盖住 scroll 的阴影，
+ * 滚开后阴影露出来，纯 CSS 就能表达还剩多少可滚。
+ */
 .display-markdown-table {
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
   border-radius: var(--apple-radius-control);
   scrollbar-gutter: stable;
+  background-repeat: no-repeat;
+  background-position: left center, right center, left center, right center;
+  background-size: 28px 100%, 28px 100%, 14px 100%, 14px 100%;
+  background-attachment: local, local, scroll, scroll;
+  background-image:
+    linear-gradient(to right, var(--apple-surface-solid), transparent),
+    linear-gradient(to left, var(--apple-surface-solid), transparent),
+    linear-gradient(to right, color-mix(in srgb, var(--apple-separator-strong) 65%, transparent), transparent),
+    linear-gradient(to left, color-mix(in srgb, var(--apple-separator-strong) 65%, transparent), transparent);
+}
+
+.display-markdown-table:focus-visible {
+  outline: 3px solid var(--semantic-focus-ring);
+  outline-offset: 2px;
+}
+
+.display-markdown table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+}
+
+.display-markdown th,
+.display-markdown td {
+  padding: 8px 12px;
+  border: 1px solid var(--apple-separator);
+  text-align: left;
+  vertical-align: top;
+}
+
+/* 长表格纵向滚出视野时保留表头。 */
+.display-markdown thead th {
+  position: sticky;
+  top: var(--display-sticky-top);
+  z-index: 1;
+  background: var(--apple-control-hover);
+  background-clip: padding-box;
+  color: var(--apple-text);
+  font-weight: var(--apple-weight-semibold);
+}
+
+.display-markdown caption {
+  padding-bottom: 6px;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-subheadline);
+  text-align: left;
+}
+
+@container markdown (max-width: 430px) {
+  /* 窄栏里标题跨度收一档，避免二级标题几乎和正文一样宽却断成三行。 */
+  .display-markdown h1 { font-size: 1.32em; }
+  .display-markdown h2 { font-size: 1.16em; }
+  .display-markdown h3 { font-size: 1.06em; }
+
+  .display-markdown ul,
+  .display-markdown ol {
+    padding-left: 1.25em;
+  }
+
+  .display-markdown th,
+  .display-markdown td {
+    padding: 6px 9px;
+  }
 }
 
 .display-markdown img,
@@ -45,6 +232,127 @@
 }
 
 .display-markdown audio { width: min(100%, 560px); }
+
+/* 正文图片可以点开放大，指针形态要如实反映这一点。 */
+.display-markdown-image {
+  cursor: zoom-in;
+}
+
+.display-markdown-image:focus-visible {
+  outline: 3px solid var(--semantic-focus-ring);
+  outline-offset: 2px;
+}
+
+/*
+ * Markdown 图片通常不带宽高，落地前占 0 高度、落地后骤然撑开，正在读的段落会被顶走。
+ * 加载期间先占一块最小高度并给出扫光骨架，把这段跳动压到最小。
+ */
+.display-markdown-image.is-loading {
+  min-height: 140px;
+  border: 1px solid var(--apple-separator);
+  background-color: var(--apple-control);
+  background-image: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in srgb, var(--apple-surface-solid) 60%, transparent) 42%,
+    transparent 64%
+  );
+  background-size: 220% 100%;
+  animation: display-markdown-image-shimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes display-markdown-image-shimmer {
+  from { background-position: 130% 0; }
+  to { background-position: -30% 0; }
+}
+
+/* 正文图片的放大预览。Mermaid 全屏同样走 DialogPortal，两者的层级与安全区处理保持一致。 */
+.markdown-image-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--apple-z-viewer);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding:
+    max(var(--apple-space-12), env(safe-area-inset-top))
+    max(var(--apple-space-6), env(safe-area-inset-right))
+    max(var(--apple-space-10), env(safe-area-inset-bottom))
+    max(var(--apple-space-6), env(safe-area-inset-left));
+  background: var(--apple-overlay);
+  -webkit-backdrop-filter: var(--apple-material-thick);
+  backdrop-filter: var(--apple-material-thick);
+}
+
+.markdown-image-viewer-toolbar {
+  position: absolute;
+  top: max(var(--apple-space-3), env(safe-area-inset-top));
+  right: max(var(--apple-space-3), env(safe-area-inset-right));
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--apple-functional-glass-border);
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-functional-glass);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
+  box-shadow: var(--apple-functional-glass-shadow);
+}
+
+.markdown-image-viewer-scale {
+  min-width: 46px;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.markdown-image-viewer-image {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--apple-radius-panel);
+  object-fit: contain;
+  touch-action: none;
+  transition: transform var(--apple-motion-fast) var(--apple-ease);
+}
+
+.markdown-image-viewer-image[data-grabbable] {
+  cursor: grab;
+}
+
+.markdown-image-viewer-image[data-grabbable]:active {
+  cursor: grabbing;
+}
+
+.markdown-image-viewer-caption {
+  position: absolute;
+  bottom: max(var(--apple-space-4), env(safe-area-inset-bottom));
+  left: 50%;
+  max-width: min(80%, 620px);
+  margin: 0;
+  padding: 6px 14px;
+  transform: translateX(-50%);
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-functional-glass);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-subheadline);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .display-markdown-image.is-loading {
+    background-image: none;
+    animation: none;
+  }
+
+  .markdown-image-viewer-image {
+    transition: none;
+  }
+}
 
 .display-markdown-media-error {
   display: inline-flex;
@@ -231,6 +539,16 @@
   background: transparent;
 }
 
+/* 粗指针设备（触屏笔记本、平板桌面模式）进不了移动断点，同样需要 44pt 的触控目标。 */
+@media (pointer: coarse) {
+  .display-mermaid-action.native-icon-action {
+    width: var(--apple-touch-height);
+    min-width: var(--apple-touch-height);
+    height: var(--apple-touch-height);
+    min-height: var(--apple-touch-height);
+  }
+}
+
 .display-mermaid-action.native-icon-action:hover:not(:disabled) {
   color: var(--apple-text);
   background: var(--apple-control-hover);
@@ -288,13 +606,13 @@
   padding: 24px;
 }
 
+/* 这一层的宽高由缩放倍数算出，它同时也是滚动区的内容尺寸，所以不能换成 transform——缩放后
+   滚动条与居中都要跟着变。也正因为它是真实盒子，宽高不做过渡：缩放一档要把整张图重新布局，
+   过渡意味着 150ms 内逐帧重排一整棵 SVG，大图上会明显掉帧，而缩放本身是离散的一档一跳。 */
 .display-mermaid-stage {
   flex: 0 0 auto;
   min-width: 1px;
   min-height: 1px;
-  transition:
-    width var(--apple-motion-fast) var(--apple-ease),
-    height var(--apple-motion-fast) var(--apple-ease);
 }
 
 .display-mermaid-svg,

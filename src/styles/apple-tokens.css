@@ -97,6 +97,9 @@
   --apple-accent: var(--semantic-action-primary);
   --apple-accent-hover: var(--semantic-action-hover);
   --apple-accent-pressed: var(--semantic-action-pressed);
+  /* 正文链接不能复用 accent：accent 还要当按钮底色，深色档 #0a84ff 压在卡片面上只有 4.14:1，达不到
+     WCAG AA 的 4.5:1。on-soft 档本就是「柔和背景上的动作色」，浅深两侧分别是 6.2:1 和 6.3:1。 */
+  --apple-link: var(--semantic-action-on-soft);
   --apple-brand: var(--semantic-brand);
   --apple-brand-soft: var(--semantic-brand-soft);
   --apple-selected: var(--semantic-selected);
@@ -139,7 +142,9 @@
   --apple-shadow-strong: var(--semantic-shadow-floating);
   --apple-focus-ring: 0 0 0 3px color-mix(in srgb, var(--semantic-focus-ring) 60%, transparent), 0 0 8px color-mix(in srgb, var(--semantic-focus-ring) 30%, transparent);
   --apple-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --apple-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* 末尾两个中文字体不是等宽字体，而是 CJK 回退：西文等宽字体不含汉字，缺了这段，代码里的中文注释会
+     掉到系统默认字体上，和相邻英文的字重与基线对不齐。 */
+  --apple-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
   --apple-type-adjustment: 0rem;
   --apple-type-large-title: clamp(1.75rem, calc(1.5rem + 0.8vw + var(--apple-type-adjustment)), 2.25rem);
   --apple-type-title-1: clamp(1.25rem, calc(1.125rem + 0.5vw + var(--apple-type-adjustment)), 1.5rem);
@@ -159,13 +164,28 @@
   --apple-leading-ui: 1.35;
   --apple-leading-body: 1.52;
   --apple-leading-reading: 1.68;
+  --apple-leading-loose: 1.9;
+  --apple-leading-heading: 1.32;
+  /* 代码行高：行号列与高亮正文是两棵独立的 DOM 子树，必须读同一个值才能逐行对齐。 */
+  --apple-leading-code: 1.55;
   --apple-tracking-display: -0.018em;
   --apple-tracking-title: -0.012em;
   --apple-tracking-ui: 0;
+  /* 阅读排版三件套。正文只读这三个变量，字号档与行距档由下面的 .reader-* 类覆盖，阅读器一类的场景可以
+     再覆盖一层，正文规则本身不必为每个场景重写一遍。 */
+  --apple-reader-font-scale: 1;
+  --apple-reader-leading: var(--apple-leading-reading);
+  /* 行宽用 em 而不是 ch：em 跟随自身字号，放大字号时每行字数不变；ch 量的是数字 0 的宽度，对中文无意义。
+     36em 约合中文 36 字 / 西文 72 字符，落在 45–75 字符舒适区的上沿。 */
+  --apple-reader-measure: 36em;
   --apple-ease: cubic-bezier(0.2, 0, 0, 1);
+  /* 按下必须即时、松开才回弹；按 fast 走会让点击像有延迟。这是唯一比 fast 更短的一档。 */
+  --apple-motion-press: 50ms;
   --apple-motion-fast: 150ms;
   --apple-motion-standard: 240ms;
   --apple-motion-slow: 360ms;
+  /* 全屏氛围层的照片交叉淡入。它铺满视口、又在文字后面，按 UI 档位切换会显得突兀，所以单列最慢一档。 */
+  --apple-motion-ambient: 520ms;
   --apple-spring: cubic-bezier(0.25, 1, 0.5, 1);
   --apple-spring-smooth: cubic-bezier(0.25, 1, 0.5, 1);
   --apple-spring-bounce: cubic-bezier(0.175, 0.885, 0.32, 1.275);
@@ -235,6 +255,18 @@
   /* Fully-rounded pill for capsule controls and status chips. */
   --apple-radius-pill: 999px;
 }
+
+/*
+ * 阅读字号与行距的档位。这两组类只覆盖阅读变量、不直接写任何字号，正文、原文降级视图、代码块等所有读
+ * 这两个变量的后代都会一起换档；类名由 readerTypographyClassNames 按素材库的 reader 配置挂到卡片和
+ * 连续阅读条目上。因为它们改的是 token 取值而不是排版规则，按设计系统契约留在 token 表里。
+ */
+.reader-font-small { --apple-reader-font-scale: 0.9; }
+.reader-font-standard { --apple-reader-font-scale: 1; }
+.reader-font-large { --apple-reader-font-scale: 1.15; }
+.reader-line-compact { --apple-reader-leading: var(--apple-leading-body); }
+.reader-line-standard { --apple-reader-leading: var(--apple-leading-reading); }
+.reader-line-relaxed { --apple-reader-leading: var(--apple-leading-loose); }
 
 :root[data-theme="light"] {
   color-scheme: light;

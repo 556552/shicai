@@ -556,7 +556,7 @@ export function SpiderVerseShowcase({ onClose, open }: SpiderVerseShowcaseProps)
               </div>
               <div className="spider-verse-showcase-hud-meter">
                 <span>ENERGY</span>
-                <i><b style={{ width: `${activeScene.energy}%` }} /></i>
+                <i><b style={{ transform: `scaleX(${activeScene.energy / 100})` }} /></i>
                 <strong>{activeScene.energy}%</strong>
               </div>
             </div>

@@ -25,6 +25,7 @@ const FULL_INVALIDATION_RESOURCES = [
   'materials',
   'memory',
   'learning',
+  'local-automation',
   'feedback',
   'material-graph',
   'notifications',
@@ -72,6 +73,16 @@ const RESOURCE_COMMANDS = new Map(Object.entries({
     'update_import_session_priority', 'upsert_import_items',
   ],
   learning: ['abandon_learning_session', 'advance_learning_session', 'start_learning_session'],
+  // 中文注释：设备心跳也在列，它按分钟节流落库并改变设备在线态，必须让面板看到，
+  // 否则会掉进未登记写命令的 operations 兜底，把运维视图误标为变化。
+  'local-automation': [
+    'agent_claim_local_automation_job', 'agent_heartbeat_local_automation_device',
+    'agent_report_local_automation_job', 'approve_local_automation_plan',
+    'cancel_local_automation_run', 'claim_local_automation_pairing',
+    'create_local_automation_pairing', 'create_local_automation_plan',
+    'create_local_automation_recipe', 'delete_local_automation_recipe',
+    'revoke_local_automation_device', 'update_local_automation_recipe',
+  ],
   'material-graph': [
     'delete_material_relation', 'delete_material_relation_type', 'rebuild_graph_projection',
     'save_material_relation', 'save_material_relation_type',

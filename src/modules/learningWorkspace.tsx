@@ -209,7 +209,7 @@ function LearningSessionRunner({
         </NativeButton>
       </header>
       <div className="learning-session-progress" aria-hidden="true">
-        <i style={{ width: `${Math.max(4, session.currentStep / session.steps.length * 100)}%` }} />
+        <i style={{ transform: `scaleX(${Math.max(0.04, session.currentStep / session.steps.length)})` }} />
       </div>
       <article>
         <span>{step.title}</span>

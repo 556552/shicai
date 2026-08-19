@@ -380,12 +380,15 @@
   background: var(--apple-control);
 }
 
+/* 用 scaleX 而不是 width：改 width 每帧都要重排，而这条进度条每答一步就动一次。
+   外层已经 overflow: hidden 且是胶囊圆角，填充块自己不带圆角，缩放就不会把圆角压扁。 */
 .learning-session-progress i {
   display: block;
+  width: 100%;
   height: 100%;
-  border-radius: inherit;
+  transform-origin: left center;
   background: var(--apple-accent);
-  transition: width 180ms ease;
+  transition: transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .learning-session article {

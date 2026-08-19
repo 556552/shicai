@@ -12,6 +12,7 @@ export const DEFAULT_DIALOG_ROOT_SELECTORS = [
   '.quote-manager-overlay',
   '.memory-study-overlay',
   '.image-viewer-overlay',
+  '.markdown-image-viewer',
   '[data-mermaid-fullscreen]',
   '.result-fullscreen',
   '.background-library-backdrop',

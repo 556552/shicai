@@ -88,7 +88,7 @@ select:focus,
     background var(--apple-motion-fast) var(--apple-ease),
     color var(--apple-motion-fast) var(--apple-ease),
     border-color var(--apple-motion-fast) var(--apple-ease),
-    transform 200ms var(--apple-spring),
+    transform var(--apple-motion-standard) var(--apple-spring),
     box-shadow var(--apple-motion-fast) var(--apple-ease);
 }
 
@@ -121,8 +121,8 @@ select:focus,
 .memory-show-more:active:not(:disabled),
 .compact-toggle:active:not(:disabled) {
   transition-property: transform;
-  transition-duration: 50ms;
-  transition-timing-function: ease-out;
+  transition-duration: var(--apple-motion-press);
+  transition-timing-function: var(--apple-ease);
 }
 
 .native-icon-action {
@@ -408,7 +408,7 @@ progress {
   background: var(--apple-surface);
   transition:
     background var(--apple-motion-fast) var(--apple-ease),
-    transform 200ms var(--apple-spring);
+    transform var(--apple-motion-standard) var(--apple-spring);
 }
 
 .native-stepper-button:hover:not(:disabled) {
@@ -418,8 +418,8 @@ progress {
 .native-stepper-button:active:not(:disabled) {
   transform: var(--apple-active-scale);
   transition-property: transform;
-  transition-duration: 50ms;
-  transition-timing-function: ease-out;
+  transition-duration: var(--apple-motion-press);
+  transition-timing-function: var(--apple-ease);
 }
 
 .native-stepper-value {

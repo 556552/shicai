@@ -20,6 +20,7 @@ import {
   forcedMarkdownDisplayConfig,
   markdownRenderDecision,
   normalizeDisplayConfig,
+  readerTypographyClassNames,
   richTextPreviewMarkdownConfig,
   resolveResultDisplayMode,
   visibleRawText,
@@ -49,6 +50,7 @@ import {
 } from './displayRuntime'
 import { subscribeDisplayWorker } from './displayWorkerClient'
 import { materialAssetImageSrc } from './modules/appSupport'
+import { DisplayBodyClamp } from './modules/displayBodyClamp'
 import type { ImagePreviewViewerProps } from './modules/resultViewImageViewer'
 import { ResultDocumentItem } from './resultDocumentView'
 import {
@@ -872,8 +874,7 @@ function ResultDisplayCard({
     hasMedia ? 'has-media' : 'text-only',
     isExpanded ? 'expanded' : '',
     display.quality.score < 75 ? 'low-quality' : '',
-    readerConfig?.fontScale ? `reader-font-${readerConfig.fontScale}` : '',
-    readerConfig?.lineHeight ? `reader-line-${readerConfig.lineHeight}` : '',
+    ...readerTypographyClassNames(readerConfig),
     compactContent ? 'compact-content' : '',
   ].filter(Boolean).join(' ')
 
@@ -882,6 +883,7 @@ function ResultDisplayCard({
       <ResultDocumentItem
         display={display}
         rawText={rawText}
+        readerClassName={readerTypographyClassNames(readerConfig).join(' ')}
         markdownConfig={markdownConfig}
         safeRenderer={safeRenderer}
         actionsOpen={actionsOpen}
@@ -992,15 +994,17 @@ function ResultDisplayCard({
           ) : null}
 
           {bodyText ? (
-            showMarkdown ? (
-              <Suspense fallback={<pre className="display-raw-text" aria-label="正在加载排版">{bodyText}</pre>}>
-                <LazyMarkdownDisplay source={bodyText} config={markdownConfig} />
-              </Suspense>
-            ) : (
-              <pre className={showRaw || markdownFallbackReason ? 'display-raw-text' : ''}>
-                {showRaw || markdownFallbackReason ? bodyText : highlightReaderText(bodyText, readerConfig)}
-              </pre>
-            )
+            <DisplayBodyClamp label={`第 ${display.index + 1} 条正文`}>
+              {showMarkdown ? (
+                <Suspense fallback={<pre className="display-raw-text" aria-label="正在加载排版">{bodyText}</pre>}>
+                  <LazyMarkdownDisplay source={bodyText} config={markdownConfig} />
+                </Suspense>
+              ) : (
+                <pre className={showRaw || markdownFallbackReason ? 'display-raw-text' : ''}>
+                  {showRaw || markdownFallbackReason ? bodyText : highlightReaderText(bodyText, readerConfig)}
+                </pre>
+              )}
+            </DisplayBodyClamp>
           ) : null}
 
           {canExpand ? (

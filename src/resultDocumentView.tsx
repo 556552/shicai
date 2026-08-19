@@ -16,6 +16,7 @@ export function ResultDocumentItem({
   display,
   rawText,
   markdownConfig,
+  readerClassName = '',
   safeRenderer,
   actionsOpen,
   children,
@@ -27,6 +28,8 @@ export function ResultDocumentItem({
   display: DisplayItem
   rawText: string
   markdownConfig?: DisplayMarkdownConfig
+  /** 阅读字号与行距档位的类名；连续阅读同样要跟随素材库的阅读设置。 */
+  readerClassName?: string
   safeRenderer: boolean
   actionsOpen: boolean
   children?: ReactNode
@@ -59,7 +62,7 @@ export function ResultDocumentItem({
     ? markdownDecision.reason
     : null
   const document = (
-    <article className={`result-document-item kind-${display.kind}`} ref={measureRef} aria-label={`第 ${display.index + 1} 条生成内容`}>
+    <article className={['result-document-item', `kind-${display.kind}`, readerClassName].filter(Boolean).join(' ')} ref={measureRef} aria-label={`第 ${display.index + 1} 条生成内容`}>
       {markdownFallbackReason ? (
         <div className="display-markdown-fallback" role="status">
           <span>{markdownFallbackReason === 'max_chars' ? '正文超过安全排版上限，已显示完整原文。' : '正文结构较复杂，已显示完整原文。'}</span>

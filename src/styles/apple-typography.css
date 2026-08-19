@@ -207,12 +207,14 @@ input[type='number'] {
   font-variant-numeric: tabular-nums;
 }
 
+/* 正文字号与行距经阅读变量给出，用户在素材库里选的字号档与行距档因此能落到所有正文表现上。 */
 .display-markdown,
 .display-summary,
 .text-result-card pre,
+.result-document-raw,
 .media-result-card.layout-reader .media-result-content {
-  font-size: var(--apple-type-body);
-  line-height: var(--apple-leading-reading);
+  font-size: calc(var(--apple-type-body) * var(--apple-reader-font-scale));
+  line-height: var(--apple-reader-leading);
   letter-spacing: 0;
 }
 

@@ -212,6 +212,45 @@ function scanPressFeedbackScale(file, source) {
   }
 }
 
+// prefers-reduced-motion 的总闸：那 1ms 不是一档时长，而是「几乎立即结束」的关闭手段，
+// 给它建 token 反而会让人以为可以拿来做动效。
+const MOTION_LITERAL_EXEMPT_FILES = new Set(['src/styles/apple-accessibility.css'])
+
+function scanMotionLiterals(file, source) {
+  // 时长与曲线一旦按面写，全站节奏就散了：审查时实测 transition 里出现过 50/150/160/180/200/
+  // 240/420/520ms 八种时长，同一个 hover 在相邻两块面板上快慢不同。档位只能来自
+  // --apple-motion-* 与 --apple-ease / --apple-spring-*，改一处才能改全站。
+  // 只管 transition：keyframes 的 animation 时长常与关键帧节奏绑定，不该被拉平成 UI 档位。
+  if (!file.startsWith('src/styles/') || MOTION_LITERAL_EXEMPT_FILES.has(file)) return
+  for (const match of source.matchAll(/transition(?:-duration|-timing-function)?\s*:\s*([^;}!]+)/g)) {
+    // 先摘掉 var(...)，否则 var(--apple-ease) 里的 ease、var(--apple-motion-fast) 里的数字都会误报。
+    const literal = match[1].replace(/var\([^)]*\)/g, '')
+    const offender = /[\d.]+m?s|cubic-bezier|linear\(|\b(?:ease|ease-in|ease-out|ease-in-out|steps)\b/.exec(literal)
+    if (!offender) continue
+    addViolation('motion-literal', file, lineNumberAt(source, match.index), `transition must read a motion token instead of the literal ${offender[0]}`)
+  }
+}
+
+// 这些属性的过渡每帧都要重排：进度条动 width，父级就得重新布局所有子节点；动 top/left 还会
+// 绕开合成层。尺寸与位移统一走 transform（配 transform-origin），显隐走 opacity。
+const LAYOUT_TRANSITION_PROPERTIES = new Set([
+  'width', 'min-width', 'max-width', 'height', 'min-height', 'max-height',
+  'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'margin-inline', 'margin-block',
+  'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'padding-inline', 'padding-block',
+  'top', 'right', 'bottom', 'left', 'inset', 'gap', 'flex-basis', 'font-size', 'line-height', 'border-width',
+])
+
+function scanLayoutTransitions(file, source) {
+  if (!file.startsWith('src/styles/')) return
+  for (const match of source.matchAll(/transition(?:-property)?\s*:\s*([^;}!]+)/g)) {
+    for (const part of match[1].replace(/var\([^)]*\)/g, ' ').split(',')) {
+      const property = part.trim().split(/\s+/)[0]
+      if (!LAYOUT_TRANSITION_PROPERTIES.has(property)) continue
+      addViolation('layout-transition', file, lineNumberAt(source, match.index), `animate transform/opacity instead of ${property}, which relayouts every frame`)
+    }
+  }
+}
+
 function scanCssFileGovernance(file, source) {
   if (!file.startsWith('src/styles/') && CSS_EXTENSIONS.has(extname(file)) && !ALLOWED_NON_APPLE_CSS.has(file)) {
     addViolation('css-location', file, 1, 'new UI CSS must live in src/styles/apple-*.css')
@@ -228,6 +267,8 @@ function scanCssFileGovernance(file, source) {
   }
   scanMaterialLadder(file, source)
   scanPressFeedbackScale(file, source)
+  scanMotionLiterals(file, source)
+  scanLayoutTransitions(file, source)
   if (file.startsWith('src/styles/apple-')) {
     appleStyleDeclarations += (source.match(CSS_DECLARATION_PATTERN) ?? []).length
     appleStyleBytes += Buffer.byteLength(source)

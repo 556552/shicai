@@ -518,7 +518,10 @@
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-solid);
   cursor: pointer;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+  transition:
+    border-color var(--apple-motion-fast) var(--apple-ease),
+    box-shadow var(--apple-motion-fast) var(--apple-ease),
+    background var(--apple-motion-fast) var(--apple-ease);
 }
 
 .pdf-page-strip .pdf-page-thumb:hover {

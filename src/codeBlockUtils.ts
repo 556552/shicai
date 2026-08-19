@@ -1,4 +1,4 @@
-const CODE_THEME_QUERY = '(prefers-color-scheme: dark)'
+import { resolvedColorSchemeSnapshot, subscribeResolvedColorScheme } from './colorScheme'
 
 export function normalizeCodeSource(value: string) {
   return value
@@ -17,17 +17,13 @@ export function codeThemeForColorScheme(prefersDark: boolean) {
   return prefersDark ? 'github-dark' : 'github-light'
 }
 
+// 高亮主题跟随「生效配色」而不是系统偏好：手动把应用切成浅色时，代码块必须一起变浅。
 export function subscribePreferredColorScheme(onStoreChange: () => void) {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => undefined
-  const query = window.matchMedia(CODE_THEME_QUERY)
-  query.addEventListener('change', onStoreChange)
-  return () => query.removeEventListener('change', onStoreChange)
+  return subscribeResolvedColorScheme(onStoreChange)
 }
 
 export function preferredDarkColorSchemeSnapshot() {
-  return typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia(CODE_THEME_QUERY).matches
+  return resolvedColorSchemeSnapshot() === 'dark'
 }
 
 export async function writeCodeBlockClipboardText(text: string) {

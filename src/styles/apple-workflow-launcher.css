@@ -87,7 +87,10 @@
   color: var(--apple-text);
   background: color-mix(in srgb, var(--apple-surface-secondary) 78%, transparent);
   text-align: left;
-  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+  transition:
+    border-color var(--apple-motion-fast) var(--apple-ease),
+    background var(--apple-motion-fast) var(--apple-ease),
+    transform var(--apple-motion-fast) var(--apple-ease);
 }
 
 .workflow-card:hover {

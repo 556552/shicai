@@ -1038,6 +1038,17 @@ function normalizeReaderConfig(value: unknown): DisplayReaderConfig {
   }
 }
 
+/**
+ * 阅读字号与行距档位对应的 CSS 类。样式在 apple-tokens.css 里把它们翻译成阅读变量，正文、原文降级视图
+ * 与代码块都读同一组变量，因此一个类名就能整体换档，不必逐个元素改字号。
+ */
+export function readerTypographyClassNames(value?: DisplayReaderConfig | null) {
+  return [
+    value?.fontScale ? `reader-font-${value.fontScale}` : '',
+    value?.lineHeight ? `reader-line-${value.lineHeight}` : '',
+  ].filter(Boolean)
+}
+
 export function displayOutlineMode(value?: DisplayReaderConfig | null): DisplayOutlineMode {
   if (value?.outlineMode === 'always' || value?.outlineMode === 'off') return value.outlineMode
   if (value?.outlineMode === 'auto') return 'auto'

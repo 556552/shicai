@@ -478,7 +478,7 @@
   filter:
     saturate(var(--fullscreen-vibrancy, 1.35))
     contrast(var(--fullscreen-background-contrast, 1.06));
-  transition: opacity 520ms var(--apple-ease);
+  transition: opacity var(--apple-motion-ambient) var(--apple-ease);
 }
 
 .fullscreen-background > img {
@@ -927,7 +927,7 @@
   display: block;
   border-radius: var(--apple-radius-panel);
   object-fit: contain;
-  transition: filter 180ms var(--apple-ease);
+  transition: filter var(--apple-motion-fast) var(--apple-ease);
 }
 
 .background-library-preview:hover img {
@@ -1881,7 +1881,7 @@
 .result-fullscreen .result-fullscreen-header {
   grid-template-columns: auto auto;
   justify-content: space-between;
-  transition: opacity var(--apple-motion-fast) ease;
+  transition: opacity var(--apple-motion-fast) var(--apple-ease);
 }
 
 .result-fullscreen.controls-hidden .result-fullscreen-header:not(:focus-within) {

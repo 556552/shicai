@@ -11,11 +11,13 @@ import type { Code, Parent, Root, RootContent } from 'mdast'
 import type { Plugin } from 'unified'
 import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
+import { resolvedColorSchemeSnapshot, subscribeResolvedColorScheme, type ResolvedColorScheme } from './colorScheme'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
 import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters, normalizeNestedMarkdownFences } from './markdownUtils'
 import { safeMarkdownUrl } from './markdownSecurity'
 import { enqueueCancelableTask } from './mermaidRenderQueue'
 import { useDialogA11y } from './modules/dialogA11y'
+import { MarkdownImageViewer } from './modules/markdownImageViewer'
 import { DialogPortal } from './ui/DialogPortal'
 import { NativeButton } from './ui/NativeButton'
 
@@ -29,7 +31,7 @@ type MermaidState =
   | { key: string; status: 'rendered'; svg: string; error: string }
   | { key: string; status: 'failed'; svg: string; error: string }
 
-type MermaidTheme = 'light' | 'dark'
+type MermaidTheme = ResolvedColorScheme
 type MermaidDimensions = { width: number; height: number }
 type MermaidDiagramMeta = { kind: string; label: string }
 type MermaidRemarkOptions = { enabled?: boolean }
@@ -138,7 +140,17 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }:
     },
     table({ node, children, ...props }) {
       void node
-      return <div className="display-markdown-table"><table {...props}>{children}</table></div>
+      // 表格自己是一块可横向滚动的区域，给它 tabindex 与 role 才能被键盘滚动、被读屏当作区域宣告。
+      return (
+        <div className="display-markdown-table" role="region" aria-label="表格" tabIndex={0}>
+          <table {...props}>{children}</table>
+        </div>
+      )
+    },
+    th({ node, children, ...props }) {
+      void node
+      // GFM 表格只有列表头；显式声明 scope 才能让读屏在念单元格时带上对应的列名。
+      return <th scope="col" {...props}>{children}</th>
     },
     audio({ node, ...props }) {
       void node
@@ -188,24 +200,66 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }:
       <MarkdownSegment components={components} config={markdownConfig} source={markdownSource} />
     </div>
   )
-}, (previous, next) => previous.source === next.source && JSON.stringify(previous.config) === JSON.stringify(next.config))
+}, (previous, next) => previous.source === next.source && sameMarkdownConfig(previous.config, next.config))
 
-function MarkdownImage(props: ImgHTMLAttributes<HTMLImageElement>) {
+const MARKDOWN_CONFIG_KEYS = [
+  'enabled',
+  'autoDetect',
+  'renderMermaid',
+  'maxRenderChars',
+  'highlightCode',
+  'showLineNumbers',
+  'showCodeHeader',
+  'maxHighlightChars',
+] as const satisfies ReadonlyArray<keyof DisplayMarkdownConfig>
+
+const EMPTY_MARKDOWN_CONFIG: DisplayMarkdownConfig = {}
+
+// 配置只有八个标量字段。逐字段比较比序列化整个对象便宜得多，而父组件几乎每次渲染都会传入新的对象引用。
+function sameMarkdownConfig(previous?: DisplayMarkdownConfig | null, next?: DisplayMarkdownConfig | null) {
+  if (previous === next) return true
+  const left = previous ?? EMPTY_MARKDOWN_CONFIG
+  const right = next ?? EMPTY_MARKDOWN_CONFIG
+  return MARKDOWN_CONFIG_KEYS.every((key) => left[key] === right[key])
+}
+
+function MarkdownImage({ alt, ...props }: ImgHTMLAttributes<HTMLImageElement>) {
   const [retryKey, setRetryKey] = useState(0)
   const [failedRequest, setFailedRequest] = useState<{ src: string | undefined; retryKey: number } | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [zoomed, setZoomed] = useState(false)
+  // 作者没写 alt 时给空串而不是漏掉这个属性：漏掉时读屏会把整串文件名念出来。
+  const description = alt ?? ''
 
   if (failedRequest && failedRequest.src === props.src && failedRequest.retryKey === retryKey) {
     return <MarkdownMediaFallback label="图片加载失败" onRetry={() => setRetryKey((key) => key + 1)} />
   }
   return (
-    <img
-      {...props}
-      key={retryKey}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      onError={(event) => { props.onError?.(event); setFailedRequest({ src: props.src, retryKey }) }}
-    />
+    <>
+      <img
+        {...props}
+        alt={description}
+        key={retryKey}
+        className={loaded ? 'display-markdown-image is-loaded' : 'display-markdown-image is-loading'}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        role="button"
+        tabIndex={0}
+        aria-label={description ? `放大图片：${description}` : '放大图片'}
+        onClick={() => setZoomed(true)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return
+          event.preventDefault()
+          setZoomed(true)
+        }}
+        onLoad={(event) => { props.onLoad?.(event); setLoaded(true) }}
+        onError={(event) => { props.onError?.(event); setFailedRequest({ src: props.src, retryKey }) }}
+      />
+      {zoomed && props.src ? (
+        <MarkdownImageViewer src={props.src} alt={description} onClose={() => setZoomed(false)} />
+      ) : null}
+    </>
   )
 }
 
@@ -775,25 +829,16 @@ function containsMermaidCode(parent: Parent): boolean {
 }
 
 function useMermaidTheme(): MermaidTheme {
-  const [theme, setTheme] = useState<MermaidTheme>(resolveMermaidTheme)
+  const [theme, setTheme] = useState<MermaidTheme>(resolvedColorSchemeSnapshot)
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof document === 'undefined') return
-    const query = typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-color-scheme: dark)')
-      : null
     const updateTheme = () => {
+      // 主题变了，上一套解析出来的具体颜色全部作废。
       mermaidThemeVariableCache.clear()
-      setTheme(resolveMermaidTheme())
+      setTheme(resolvedColorSchemeSnapshot())
     }
-    const observer = new MutationObserver(updateTheme)
     updateTheme()
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    query?.addEventListener('change', updateTheme)
-    return () => {
-      observer.disconnect()
-      query?.removeEventListener('change', updateTheme)
-    }
+    return subscribeResolvedColorScheme(updateTheme)
   }, [])
 
   return theme
@@ -839,24 +884,47 @@ async function renderMermaidSvg(id: string, source: string, theme: MermaidTheme)
   })
 }
 
-function resolveMermaidTheme(): MermaidTheme {
-  if (typeof document !== 'undefined') {
-    const explicitTheme = document.documentElement.dataset.theme
-    if (explicitTheme === 'dark' || explicitTheme === 'light') return explicitTheme
-  }
-  return typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-color-scheme: dark)').matches
-    ? 'dark'
-    : 'light'
-}
-
 function mermaidThemeVariables(theme: MermaidTheme) {
   const cached = mermaidThemeVariableCache.get(theme)
   if (cached) return cached
   const variables = readMermaidThemeVariables(theme)
   mermaidThemeVariableCache.set(theme, variables)
   return variables
+}
+
+// 一个探针元素上每个颜色属性能承载一个令牌。逐个「写一次、读一次」会让每个令牌都强制一次样式重算，
+// 分批写满这些属性再统一读回，三十来个令牌的解析成本就从三十次重算降到三次。
+const COLOR_PROBE_PROPERTIES = [
+  'color',
+  'background-color',
+  'border-top-color',
+  'border-right-color',
+  'border-bottom-color',
+  'border-left-color',
+  'outline-color',
+  'text-decoration-color',
+  'caret-color',
+  'column-rule-color',
+] as const
+
+function resolveThemeColorTokens(names: readonly string[]) {
+  const resolved = new Map<string, string>()
+  if (typeof document === 'undefined') return resolved
+  const unique = [...new Set(names)]
+  const probe = document.createElement('span')
+  probe.style.display = 'none'
+  document.documentElement.append(probe)
+  const probeStyles = getComputedStyle(probe)
+  for (let start = 0; start < unique.length; start += COLOR_PROBE_PROPERTIES.length) {
+    const batch = unique.slice(start, start + COLOR_PROBE_PROPERTIES.length)
+    batch.forEach((name, index) => probe.style.setProperty(COLOR_PROBE_PROPERTIES[index], `var(${name})`))
+    batch.forEach((name, index) => {
+      const value = probeStyles.getPropertyValue(COLOR_PROBE_PROPERTIES[index]).trim()
+      if (value) resolved.set(name, value)
+    })
+  }
+  probe.remove()
+  return resolved
 }
 
 function readMermaidThemeVariables(theme: MermaidTheme) {
@@ -866,22 +934,21 @@ function readMermaidThemeVariables(theme: MermaidTheme) {
   }
   // 色板是 light-dark(浅, 深)，而 light-dark() 只在真正当成颜色使用时才挑边——
   // 直接读自定义属性拿到的是未解析的 light-dark(...) 字面量，mermaid 不认识。
-  // 把令牌喂给一个隐藏探针的 color，再读回计算值，就是当前主题下的实际颜色。
-  const probe = typeof document === 'undefined' ? null : document.createElement('span')
-  if (probe) {
-    probe.style.display = 'none'
-    document.documentElement.append(probe)
-  }
-  const color = (name: string, defaultValue = 'transparent') => {
-    if (!probe) return defaultValue
-    probe.style.color = ''
-    probe.style.setProperty('color', `var(${name})`)
-    const resolved = getComputedStyle(probe).color.trim()
-    return resolved || defaultValue
-  }
-  const variables = buildMermaidThemeVariables(theme, token, color)
-  probe?.remove()
-  return variables
+  // 把令牌喂给隐藏探针的颜色属性，再读回计算值，就是当前主题下的实际颜色。
+  //
+  // 构建跑两遍：第一遍只登记用到了哪些令牌（纯对象拼装，不碰样式），批量解析后第二遍照表取值。
+  // 这样新增令牌不需要同步维护一份名单，也不会为每个令牌各付一次强制样式重算。
+  const requested: string[] = []
+  buildMermaidThemeVariables(theme, token, (name) => {
+    requested.push(name)
+    return ''
+  })
+  const resolved = resolveThemeColorTokens(requested)
+  return buildMermaidThemeVariables(
+    theme,
+    token,
+    (name, defaultValue = 'transparent') => resolved.get(name) || defaultValue,
+  )
 }
 
 function buildMermaidThemeVariables(
