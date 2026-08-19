@@ -5,6 +5,7 @@ import type {
   RefObject,
   SetStateAction,
 } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   saveDocumentDraftBatches,
   type DocumentImportDraft,
@@ -31,6 +32,7 @@ import {
 import type { useMaterialBackend } from './backendHooks'
 import type { MaterialComposerState } from './appStateHelpers'
 import { yieldToMainThread } from './appRuntime'
+import { SMART_SEPARATOR_PREVIEW_DEBOUNCE_MS } from './appRuntimeConstants'
 import { useComplexMaterialPaste } from './useComplexMaterialPaste'
 import type { useOfflineEditQueue } from './useOfflineEditQueue'
 
@@ -123,6 +125,9 @@ export function useMaterialComposerActions({
   ui,
 }: UseMaterialComposerActionsOptions) {
   const maxComplexItems = positiveLimit(limits?.maxComplexItems, MAX_COMPLEX_MATERIAL_ITEMS)
+  const smartSeparatorPreviewTimerRef = useRef(0)
+  const pendingSmartSeparatorPreviewRef = useRef(false)
+  useEffect(() => () => window.clearTimeout(smartSeparatorPreviewTimerRef.current), [])
   const maxImagesPerMaterial = positiveLimit(limits?.maxImagesPerMaterial, MAX_IMAGES_PER_MATERIAL)
 
   function addComplexImages(files: File[]) {
@@ -286,12 +291,21 @@ export function useMaterialComposerActions({
     setters.setSmartSeparatorPreview(createSmartSeparatorPreview(sourceText, settings))
   }
 
+  // 中文注释：分隔符与最小/最大字数都是逐键触发的输入，而 smartInsertSeparators 要对整篇文档重新分段，
+  // 长文调参时每敲一个键就是一次全量重算。这里让参数立即落地保证输入框跟手，重分段延后到停止调参后再跑一次。
   function updateSmartSeparatorPreview(partial: Partial<MaterialComposerState['smartSeparatorSettings']>) {
     setters.setSmartSeparatorPreview((current) => {
       if (!current) return current
-      const settings = normalizeSmartSeparatorSettings({ ...current.settings, ...partial })
-      return createSmartSeparatorPreview(current.sourceText, settings)
+      return { ...current, settings: normalizeSmartSeparatorSettings({ ...current.settings, ...partial }) }
     })
+    window.clearTimeout(smartSeparatorPreviewTimerRef.current)
+    pendingSmartSeparatorPreviewRef.current = true
+    smartSeparatorPreviewTimerRef.current = window.setTimeout(() => {
+      pendingSmartSeparatorPreviewRef.current = false
+      setters.setSmartSeparatorPreview((current) => (
+        current ? createSmartSeparatorPreview(current.sourceText, current.settings) : current
+      ))
+    }, SMART_SEPARATOR_PREVIEW_DEBOUNCE_MS)
   }
 
   function saveSmartSeparatorSettings(settings: MaterialComposerState['smartSeparatorSettings']) {
@@ -305,12 +319,19 @@ export function useMaterialComposerActions({
   function applySmartSeparatorPreview() {
     const preview = state.smartSeparatorPreview
     if (!preview) return
-    saveSmartSeparatorSettings(preview.settings)
-    setters.setComplexText(preview.result.text)
+    // 防抖期间点应用时结果还停留在上一组参数上，这里取消待执行的重算并按当前参数补算一次，
+    // 保证落地文本与随之保存的配置一致；已落地的情况直接复用，不多付一次全量分段。
+    window.clearTimeout(smartSeparatorPreviewTimerRef.current)
+    const settled = pendingSmartSeparatorPreviewRef.current
+      ? createSmartSeparatorPreview(preview.sourceText, preview.settings)
+      : preview
+    pendingSmartSeparatorPreviewRef.current = false
+    saveSmartSeparatorSettings(settled.settings)
+    setters.setComplexText(settled.result.text)
     setters.setSmartSeparatorPreview(null)
     setters.setNotice(smartSeparatorNotice(
-      preview.result,
-      state.complexDrafts.length + preview.result.blockCount > maxComplexItems,
+      settled.result,
+      state.complexDrafts.length + settled.result.blockCount > maxComplexItems,
     ))
     ui.focusAfterStateUpdate(refs.complexTextarea.current)
   }

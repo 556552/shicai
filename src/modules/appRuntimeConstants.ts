@@ -12,6 +12,8 @@ export const IMPORT_SESSION_POLL_MS = 5000
 export const IMPORT_SESSION_IDLE_POLL_MS = 30000
 export const IMPORT_SESSION_FAILURE_BACKOFF_MS = 30000
 export const MANAGED_BACKUP_POLL_MS = 10000
+// 智能分隔调参会对整篇文档重新分段，停手后再算一次即可。
+export const SMART_SEPARATOR_PREVIEW_DEBOUNCE_MS = 250
 
 export type PoolRiskState = {
   availableCount: number

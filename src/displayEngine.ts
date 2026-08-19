@@ -1149,17 +1149,72 @@ function buildMissingItem(input: DisplayInput): DisplayItem {
   }
 }
 
+const CJK_FIRST_CODE = 0x4e00
+const CJK_LAST_CODE = 0x9fa5
+const STRUCTURAL_PUNCTUATION_CODES = new Set(
+  [...'，。；、,.|:：;()[]{}'].map((char) => char.charCodeAt(0)),
+)
+
+// JavaScript 正则 \s 的完整字符集，展开成 charCode 判断以避免逐字符跑正则。
+function isWhitespaceCode(code: number) {
+  return code === 0x20
+    || (code >= 0x09 && code <= 0x0d)
+    || code === 0xa0
+    || code === 0x1680
+    || (code >= 0x2000 && code <= 0x200a)
+    || code === 0x2028
+    || code === 0x2029
+    || code === 0x202f
+    || code === 0x205f
+    || code === 0x3000
+    || code === 0xfeff
+}
+
+/**
+ * 中文注释：结构指标原本由 4 次 match(/g) 全量扫描 + 1 次 split(/\s+/) 得出，每次都要为「每一个命中」
+ * 分配字符串并组成数组，只为读取 .length。200KB 中文正文一次就会产生十万级的临时字符串。
+ * 这里合并为单趟 charCode 遍历，计数过程零分配；语义与原正则逐条对齐，由
+ * displayEngineTextMetrics.test.ts 的差分用例保证等价。
+ */
+export function scanTextMetrics(text: string) {
+  let tokenCount = 0
+  let cjkCount = 0
+  let punctuationCount = 0
+  let tabCount = 0
+  let longSpaceCount = 0
+  let inToken = false
+  let inlineSpaceRun = 0
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code >= CJK_FIRST_CODE && code <= CJK_LAST_CODE) cjkCount += 1
+    if (STRUCTURAL_PUNCTUATION_CODES.has(code)) punctuationCount += 1
+    if (code === 0x09) tabCount += 1
+    const whitespace = isWhitespaceCode(code)
+    // token 数等于「非空白极大连续段」的个数，与 split(/\s+/).filter(Boolean).length 一致。
+    if (whitespace) {
+      inToken = false
+    } else if (!inToken) {
+      inToken = true
+      tokenCount += 1
+    }
+    // [^\S\r\n]{2,} 统计的是「不含换行的空白」连续 2 个及以上的极大段落数。
+    if (whitespace && code !== 0x0a && code !== 0x0d) {
+      inlineSpaceRun += 1
+      if (inlineSpaceRun === 2) longSpaceCount += 1
+    } else {
+      inlineSpaceRun = 0
+    }
+  }
+  return { tokenCount, cjkCount, punctuationCount, tabCount, longSpaceCount }
+}
+
 function analyzeText(text: string): TextMetrics {
   const fullText = normalizeLineBreaks(text).trim()
   // Bound structural analysis memory while preserving the complete raw text for viewing and export.
   const normalized = fullText.slice(0, DISPLAY_ANALYSIS_MAX_CHARS)
   const lines = normalized.split('\n').map((line) => line.trim()).filter(Boolean)
   const charCount = fullText.length
-  const tokenCount = normalized ? normalized.split(/\s+/).filter(Boolean).length : 0
-  const cjkCount = (normalized.match(/[\u4e00-\u9fa5]/g) ?? []).length
-  const punctuationCount = (normalized.match(/[，。；、,.|:：;()[\]{}]/g) ?? []).length
-  const tabCount = (normalized.match(/\t/g) ?? []).length
-  const longSpaceCount = (normalized.match(/[^\S\r\n]{2,}/g) ?? []).length
+  const { tokenCount, cjkCount, punctuationCount, tabCount, longSpaceCount } = scanTextMetrics(normalized)
   const analyzedCharCount = normalized.length
 
   return {

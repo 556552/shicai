@@ -638,9 +638,22 @@ function normalizeCandidateFilters(value: unknown): Required<RandomCandidateFilt
   }
 }
 
+function normalizedFilterText(value: unknown) {
+  return candidateText(value).trim().replace(/^#+/, '').toLowerCase()
+}
+
 function normalizeFilterTexts(value: unknown) {
   if (!Array.isArray(value)) return []
-  return [...new Set(value.map((item) => candidateText(item).trim().replace(/^#+/, '').toLowerCase()).filter(Boolean))]
+  return [...new Set(value.map(normalizedFilterText).filter(Boolean))]
+}
+
+function collectNormalizedTags(target: Set<string>, value: unknown) {
+  if (!Array.isArray(value)) return target
+  for (const item of value) {
+    const tag = normalizedFilterText(item)
+    if (tag) target.add(tag)
+  }
+  return target
 }
 
 function normalizeFilterGroupIds(value: unknown) {
@@ -658,17 +671,38 @@ function compactCandidateFilters(filters: Required<RandomCandidateFilters>): Ran
   return Object.keys(compact).length ? compact : undefined
 }
 
+// 中文注释：候选过滤是逐条调用的热路径（池上限由 MAX_RANDOM_POOL_SNAPSHOT 控制），
+// groupIds/itemTypes 用数组 includes 会退化成「候选数 × 过滤项数」。按 filters 对象缓存一次性
+// 构建的 Set：调用方无需改动，同一轮抽取里 prepareRandomPool 与 groupWeightTotals 两处也能共用。
+const preparedFilterLookups = new WeakMap<Required<RandomCandidateFilters>, {
+  groupIds: Set<number>
+  itemTypes: Set<string>
+}>()
+
+function filterLookups(filters: Required<RandomCandidateFilters>) {
+  const cached = preparedFilterLookups.get(filters)
+  if (cached) return cached
+  const prepared = {
+    groupIds: new Set(filters.groupIds),
+    itemTypes: new Set(filters.itemTypes),
+  }
+  preparedFilterLookups.set(filters, prepared)
+  return prepared
+}
+
 function candidateMatchesFilters<T>(candidate: RandomCandidate<T>, filters: Required<RandomCandidateFilters>) {
-  if (filters.groupIds.length && !filters.groupIds.includes(normalizedGroupId(candidate.groupId) ?? 0)) return false
+  const lookups = filterLookups(filters)
+  if (filters.groupIds.length && !lookups.groupIds.has(normalizedGroupId(candidate.groupId) ?? 0)) return false
   const itemType = candidateText(candidate.itemType || recordValue(candidate.item, 'itemType')).trim().toLowerCase()
-  if (filters.itemTypes.length && !filters.itemTypes.includes(itemType)) return false
+  if (filters.itemTypes.length && !lookups.itemTypes.has(itemType)) return false
   if (filters.customFields.length && !filters.customFields.every((filter) => customFieldValueMatches(candidate.customFields?.[filter.fieldId] ?? null, filter))) return false
   if (!filters.tags.length) return true
 
-  const candidateTags = new Set([
-    ...normalizeFilterTexts(candidate.tags),
-    ...normalizeFilterTexts(recordValue(candidate.item, 'tags')),
-  ])
+  // 直接往同一个 Set 里收集，避免每条候选都产生「两个中间 Set + 三个中间数组」的临时分配。
+  const candidateTags = collectNormalizedTags(
+    collectNormalizedTags(new Set<string>(), candidate.tags),
+    recordValue(candidate.item, 'tags'),
+  )
   if (!candidateTags.size) return false
   return filters.tagMatch === 'all'
     ? filters.tags.every((tag) => candidateTags.has(tag))
