@@ -1,7 +1,7 @@
 .quote-detail-content {
   display: grid;
-  gap: 14px;
-  padding: 16px;
+  gap: var(--apple-space-3-5);
+  padding: var(--apple-space-4);
 }
 
 .quote-detail-header,
@@ -15,12 +15,12 @@
 .quote-detail-header,
 .quote-detail-mode-row {
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .quote-detail-header > span {
   min-width: 0;
-  gap: 8px;
+  gap: var(--apple-space-2);
   color: var(--apple-accent);
 }
 
@@ -47,11 +47,11 @@
 .quote-detail-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: var(--apple-space-2);
 }
 
 .quote-detail-tags span {
-  padding: 3px 8px;
+  padding: var(--apple-space-1) var(--apple-space-2);
   border-radius: var(--apple-radius-control);
   color: var(--apple-accent);
   background: var(--apple-action-soft);
@@ -64,8 +64,8 @@
 
 .quote-detail-settings {
   display: grid;
-  gap: 10px;
-  padding: 12px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-3);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
@@ -77,7 +77,7 @@
   display: grid;
   grid-template-columns: 76px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
 }
@@ -96,7 +96,7 @@
   display: grid;
   place-items: center;
   align-content: center;
-  gap: 7px;
+  gap: var(--apple-space-2);
   color: var(--apple-text-secondary);
   text-align: center;
 }
@@ -108,8 +108,8 @@
 @media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
   .quote-detail-overlay {
     z-index: 1600;
-    padding: 12px;
-    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    padding: var(--apple-space-3);
+    padding-bottom: calc(var(--apple-space-3) + env(safe-area-inset-bottom));
   }
 
   .quote-detail-sheet {
@@ -138,6 +138,6 @@
   .quote-detail-settings > label,
   .quote-detail-mode-row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
+    gap: var(--apple-space-1-5);
   }
 }

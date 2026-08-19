@@ -5,13 +5,13 @@
 .behavior-mechanism-library-stats {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
-  padding-top: 4px;
+  gap: var(--apple-space-2);
+  padding-top: var(--apple-space-1);
 }
 .behavior-mechanism-library-stats > span {
   display: grid;
-  gap: 2px;
-  padding: 9px 11px;
+  gap: var(--apple-space-0-5);
+  padding: var(--apple-space-2-5) var(--apple-space-3);
   border: 1px solid var(--semantic-border);
   border-radius: var(--apple-radius-control);
   background: var(--semantic-surface-muted);
@@ -28,10 +28,10 @@
 .behavior-mechanism-discipline-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
 }
 .behavior-mechanism-discipline-tags > span {
-  padding: 4px 8px;
+  padding: var(--apple-space-1) var(--apple-space-2);
   border-radius: var(--apple-radius-pill);
   background: var(--semantic-surface);
   color: var(--semantic-text-secondary);
@@ -42,8 +42,8 @@
 .behavior-mechanism-global-boundary {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  padding: 12px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-3);
   border: 1px solid var(--semantic-status-info-border);
   border-radius: var(--apple-radius-control);
   background: var(--semantic-status-info-bg);
@@ -59,7 +59,7 @@
 .behavior-mechanism-global-boundary > span {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
 }
 .behavior-mechanism-global-boundary {
   border-color: var(--semantic-status-warning-border);
@@ -78,14 +78,14 @@
 .behavior-mechanism-example-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 .behavior-mechanism-point-grid > article,
 .behavior-mechanism-example-list > article {
   min-width: 0;
   display: grid;
-  gap: 4px;
-  padding: 11px;
+  gap: var(--apple-space-1);
+  padding: var(--apple-space-3);
   border: 1px solid var(--semantic-border);
   border-radius: var(--apple-radius-control);
   background: var(--semantic-surface);
@@ -103,13 +103,13 @@
 }
 .behavior-mechanism-reference-list {
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 .behavior-mechanism-reference-list > a,
 .behavior-mechanism-reference-list > article {
   display: grid;
-  gap: 3px;
-  padding: 10px 11px;
+  gap: var(--apple-space-1);
+  padding: var(--apple-space-2-5) var(--apple-space-3);
   border: 1px solid var(--semantic-border);
   border-radius: var(--apple-radius-control);
   background: var(--semantic-surface);
@@ -128,7 +128,7 @@
 }
 .behavior-mechanism-axis-list {
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 .behavior-mechanism-axis-list > details {
   border: 1px solid var(--semantic-border);
@@ -140,8 +140,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 11px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-2) var(--apple-space-3);
   cursor: pointer;
 }
 .behavior-mechanism-axis-list > details > summary > small {
@@ -150,13 +150,13 @@
 .behavior-mechanism-axis-list > details > div {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  padding: 0 10px 10px;
+  gap: var(--apple-space-2);
+  padding: 0 var(--apple-space-2-5) var(--apple-space-2-5);
 }
 .behavior-mechanism-axis-list article {
   display: grid;
-  gap: 4px;
-  padding: 10px;
+  gap: var(--apple-space-1);
+  padding: var(--apple-space-2-5);
   border-radius: var(--apple-radius-control);
   background: var(--semantic-surface-muted);
 }
@@ -172,15 +172,15 @@
 .behavior-mechanism-related {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 .behavior-mechanism-related > button {
   min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 9px;
-  padding: 10px 11px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-2-5) var(--apple-space-3);
   border: 1px solid var(--semantic-border);
   border-radius: var(--apple-radius-control);
   background: var(--semantic-surface);
@@ -190,7 +190,7 @@
 .behavior-mechanism-related > button > span {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 .behavior-mechanism-related > button > svg {
   flex: 0 0 auto;
@@ -198,8 +198,8 @@
 }
 .behavior-mechanism-application {
   display: grid;
-  gap: 12px;
-  padding: 14px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-3-5);
   border: 1px solid var(--semantic-border);
   border-radius: var(--apple-radius-panel);
   background: var(--semantic-surface);
@@ -207,20 +207,20 @@
 .behavior-mechanism-application > header > span {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--apple-space-2-5);
 }
 .behavior-mechanism-application > header > span > svg {
   color: var(--semantic-action-primary);
 }
 .behavior-mechanism-application > header > span > span {
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 .behavior-mechanism-application > footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 .behavior-mechanism-application > footer > small {
   max-width: 440px;
@@ -230,7 +230,7 @@
 .behavior-alignment-directory {
   min-width: 0;
   display: grid;
-  gap: 14px;
+  gap: var(--apple-space-3-5);
 }
 .behavior-alignment-provenance > header,
 .behavior-alignment-results > header,
@@ -239,18 +239,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 .behavior-alignment-provenance > header > span {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 .behavior-alignment-provenance > header > span > span,
 .behavior-alignment-results article > header > span {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 .behavior-alignment-provenance > header svg {
   color: var(--semantic-action-primary);
@@ -280,13 +280,13 @@
 }
 .behavior-alignment-results article dl {
   display: grid;
-  gap: 5px;
+  gap: var(--apple-space-1-5);
   margin: 0;
 }
 .behavior-alignment-results article dl > div {
   display: grid;
   grid-template-columns: 54px minmax(0, 1fr);
-  gap: 7px;
+  gap: var(--apple-space-2);
   font-size: var(--apple-type-caption-2);
 }
 .behavior-alignment-results article dt {
@@ -303,7 +303,7 @@
 .behavior-alignment-results article > footer > a {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--apple-space-1);
   color: var(--semantic-action-primary);
   font-size: var(--apple-type-caption-2);
   text-decoration: none;
@@ -314,8 +314,8 @@
 }
 .behavior-alignment-theory-graph > ol {
   max-height: 220px;
-  margin: 7px 0 0;
-  padding-left: 22px;
+  margin: var(--apple-space-2) 0 0;
+  padding-left: var(--apple-space-5-5);
   overflow: auto;
   font-size: var(--apple-type-caption-2);
   line-height: 1.5;
@@ -326,18 +326,18 @@
 .behavior-discipline-directory > section {
   min-width: 0;
   display: grid;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 .behavior-discipline-directory > section > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 .behavior-discipline-directory > section > header > span {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--apple-space-2);
 }
 .behavior-discipline-directory > section > header svg {
   color: var(--semantic-action-primary);
@@ -348,20 +348,20 @@
 .behavior-discipline-directory > section > div {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
+  gap: var(--apple-space-2-5);
 }
 .behavior-discipline-directory article {
   min-width: 0;
   display: grid;
-  gap: 10px;
-  padding: 13px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-3-5);
   border: 1px solid var(--semantic-border);
   border-radius: var(--apple-radius-panel);
   background: var(--semantic-surface-muted);
 }
 .behavior-discipline-directory article > span {
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
 }
 .behavior-discipline-directory article p {
   margin: 0;
@@ -373,15 +373,15 @@
 .behavior-mechanism-distinction-list footer {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
 }
 .behavior-discipline-directory article > div > button,
 .behavior-mechanism-distinction-list footer > button {
   min-height: 28px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
+  gap: var(--apple-space-1-5);
+  padding: var(--apple-space-1) var(--apple-space-2);
   border-radius: var(--apple-radius-pill);
   background: var(--semantic-action-soft);
   color: var(--semantic-action-primary);
@@ -390,13 +390,13 @@
 .behavior-mechanism-distinction-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
+  gap: var(--apple-space-2-5);
 }
 .behavior-mechanism-distinction-list > article {
   min-width: 0;
   display: grid;
-  gap: 9px;
-  padding: 13px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-3-5);
   border: 1px solid var(--semantic-border);
   border-radius: var(--apple-radius-panel);
   background: var(--semantic-surface-muted);
@@ -406,7 +406,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 .behavior-mechanism-distinction-list i {
   color: var(--semantic-status-warning);
@@ -422,12 +422,12 @@
 }
 .behavior-mechanism-distinction-list dl {
   display: grid;
-  gap: 7px;
+  gap: var(--apple-space-2);
   margin: 0;
 }
 .behavior-mechanism-distinction-list dl > div {
   display: grid;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 .behavior-mechanism-distinction-list dt {
   color: var(--semantic-text-secondary);

@@ -52,7 +52,7 @@
 }
 
 .knowledge-welcome {
-  padding: clamp(var(--apple-space-5), 5vw, var(--apple-space-8));
+  padding: var(--apple-gutter-page);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background:
@@ -313,7 +313,7 @@
 
 .knowledge-entry-copy i {
   flex: none;
-  padding: 2px 6px;
+  padding: var(--apple-space-0-5) var(--apple-space-1-5);
   color: var(--apple-accent);
   border-radius: 999px;
   background: var(--apple-action-soft);
@@ -325,7 +325,7 @@
 .knowledge-entry-copy > small {
   display: block;
   overflow: hidden;
-  margin-top: 3px;
+  margin-top: var(--apple-space-1);
   color: var(--apple-text-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -531,7 +531,7 @@
 
 .knowledge-tag-list span,
 .knowledge-inspector-tags span {
-  padding: 4px 9px;
+  padding: var(--apple-space-1) var(--apple-space-2-5);
   color: var(--apple-text-secondary);
   border-radius: 999px;
   background: var(--apple-control);
@@ -564,7 +564,7 @@
 .knowledge-related-topics small,
 .knowledge-reference-list small,
 .knowledge-custom-source small {
-  margin-top: 3px;
+  margin-top: var(--apple-space-1);
   color: var(--apple-text-tertiary);
 }
 

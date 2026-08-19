@@ -23,7 +23,7 @@ select:focus-visible,
   min-block-size: 0 !important;
   max-block-size: 1px !important;
   padding: 0 !important;
-  margin: -1px !important;
+  margin: -var(--apple-space-px) !important;
   overflow: hidden !important;
   clip: rect(0, 0, 0, 0) !important;
   clip-path: inset(50%) !important;
@@ -59,7 +59,7 @@ select:focus-visible,
   inset: 78px 20px 42px;
   display: grid;
   grid-template-columns: minmax(180px, 252px) minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--apple-space-3);
   overflow: hidden;
 }
 
@@ -68,8 +68,8 @@ select:focus-visible,
   min-width: 0;
   display: grid;
   align-content: start;
-  gap: 12px;
-  padding: 18px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-4-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-solid);
@@ -93,7 +93,7 @@ select:focus-visible,
 
 .app-initial-loading header {
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .app-initial-loading header span {
@@ -109,7 +109,7 @@ select:focus-visible,
 .app-initial-loading section {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .app-initial-loading section i {
@@ -118,8 +118,8 @@ select:focus-visible,
 
 .app-initial-loading article {
   display: grid;
-  gap: 11px;
-  padding: 22px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-5-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
 }
@@ -146,9 +146,9 @@ select:focus-visible,
   max-width: min(420px, calc(100% - 36px));
   max-height: calc(100% - 36px);
   display: grid;
-  gap: 5px;
+  gap: var(--apple-space-1-5);
   overflow: auto;
-  padding: 12px;
+  padding: var(--apple-space-3);
   border: 1px solid var(--semantic-status-danger-border);
   border-radius: var(--apple-radius-panel);
   color: var(--semantic-status-danger);
@@ -159,7 +159,7 @@ select:focus-visible,
 .app-initial-loading-error button {
   justify-self: start;
   min-height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--apple-space-3);
   border: 0;
   border-radius: var(--apple-radius-control);
   color: #ffffff;
@@ -173,7 +173,7 @@ select:focus-visible,
 .workspace-module-loading > i {
   flex-basis: min(360px, 82%);
   display: grid;
-  gap: 7px;
+  gap: var(--apple-space-2);
 }
 
 .workspace-module-loading > i b {
@@ -195,8 +195,8 @@ select:focus-visible,
   display: grid;
   grid-template-columns: minmax(180px, 1fr) minmax(120px, 0.7fr) auto;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-2-5) var(--apple-space-3);
   border: 1px solid var(--semantic-status-info-border);
   border-radius: var(--apple-radius-panel);
   color: var(--semantic-status-info);
@@ -206,7 +206,7 @@ select:focus-visible,
 .generation-progress > span {
   min-width: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 
 .generation-progress small,
@@ -223,9 +223,9 @@ select:focus-visible,
 .document-import-stages {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
+  gap: var(--apple-space-px);
   margin: 0;
-  padding: 8px 14px;
+  padding: var(--apple-space-2) var(--apple-space-3-5);
   border-bottom: 1px solid var(--apple-separator);
   list-style: none;
 }
@@ -235,7 +235,7 @@ select:focus-visible,
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption-2);
 }

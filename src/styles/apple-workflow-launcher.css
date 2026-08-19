@@ -4,7 +4,7 @@
   background: color-mix(in srgb, var(--apple-bg) 58%, transparent);
   -webkit-backdrop-filter: var(--apple-material-thin);
   backdrop-filter: var(--apple-material-thin);
-  padding: clamp(12px, 3vw, 40px);
+  padding: var(--apple-gutter-overlay);
 }
 
 .workflow-launcher-dialog {
@@ -18,7 +18,7 @@
 }
 
 .workflow-launcher-dialog > .native-dialog-header {
-  padding: clamp(24px, 4vw, 42px) clamp(22px, 5vw, 54px) 22px;
+  padding: var(--apple-gutter-page) var(--apple-gutter-reading) var(--apple-space-5-5);
 }
 
 .workflow-launcher-dialog > .native-dialog-header h2 {
@@ -34,19 +34,19 @@
 
 .workflow-launcher-dialog > .native-dialog-body {
   overflow: auto;
-  padding: 0 clamp(22px, 5vw, 54px) clamp(24px, 4vw, 44px);
+  padding: 0 var(--apple-gutter-reading) var(--apple-gutter-page);
 }
 
 .workflow-catalog,
 .workflow-setup,
 .workflow-success {
   display: grid;
-  gap: 24px;
+  gap: var(--apple-space-6);
 }
 
 .workflow-purpose {
   display: grid;
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .workflow-purpose > header,
@@ -54,7 +54,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--apple-space-4);
 }
 
 .workflow-purpose > header strong,
@@ -72,18 +72,18 @@
 .workflow-card-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .workflow-card {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
+  gap: var(--apple-space-3-5);
   min-height: 94px;
   border: 1px solid color-mix(in srgb, var(--apple-separator) 84%, transparent);
   border-radius: var(--apple-radius-panel);
-  padding: 16px;
+  padding: var(--apple-space-4);
   color: var(--apple-text);
   background: color-mix(in srgb, var(--apple-surface-secondary) 78%, transparent);
   text-align: left;
@@ -107,7 +107,7 @@
 .workflow-card > span:nth-child(2) {
   display: grid;
   min-width: 0;
-  gap: 5px;
+  gap: var(--apple-space-1-5);
 }
 
 .workflow-card strong {
@@ -133,15 +133,15 @@
 
 .workflow-recents {
   display: grid;
-  gap: 12px;
+  gap: var(--apple-space-3);
   border-top: 1px solid var(--apple-separator);
-  padding-top: 22px;
+  padding-top: var(--apple-space-5-5);
 }
 
 .workflow-recents > div {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .workflow-recents button small {
@@ -151,17 +151,17 @@
 .workflow-mode-picker {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .workflow-mode-option {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--apple-space-3);
   min-height: 78px;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-overlay);
-  padding: 14px 16px;
+  padding: var(--apple-space-3-5) var(--apple-space-4);
   color: var(--apple-text);
   background: var(--apple-surface-secondary);
   text-align: left;
@@ -175,7 +175,7 @@
 
 .workflow-mode-option > span {
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .workflow-mode-option small,
@@ -185,14 +185,14 @@
 
 .workflow-field {
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .workflow-field > span {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--apple-space-3);
   font-size: var(--apple-type-subheadline);
   font-weight: 650;
 }
@@ -223,23 +223,23 @@
 .workflow-import-handoff {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--apple-space-3-5);
   border: 1px dashed color-mix(in srgb, var(--workflow-accent) 38%, var(--apple-separator));
   border-radius: var(--apple-radius-overlay);
-  padding: 18px;
+  padding: var(--apple-space-4-5);
   color: var(--workflow-accent);
   background: color-mix(in srgb, var(--workflow-accent) 6%, transparent);
 }
 
 .workflow-import-handoff > span {
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
   color: var(--apple-text);
 }
 
 .workflow-advanced-preview {
   border-top: 1px solid var(--apple-separator);
-  padding-top: 14px;
+  padding-top: var(--apple-space-3-5);
 }
 
 .workflow-advanced-preview summary {
@@ -254,14 +254,14 @@
 .workflow-advanced-preview > div {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  padding-top: 12px;
+  gap: var(--apple-space-2);
+  padding-top: var(--apple-space-3);
 }
 
 .workflow-advanced-preview span {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--apple-space-2);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
 }
@@ -273,7 +273,7 @@
 .workflow-notice {
   margin: 0;
   border-radius: var(--apple-radius-control);
-  padding: 10px 12px;
+  padding: var(--apple-space-2-5) var(--apple-space-3);
   color: var(--apple-text);
   background: color-mix(in srgb, var(--apple-orange) 13%, transparent);
   font-size: var(--apple-type-caption);
@@ -283,9 +283,9 @@
 .workflow-success footer {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
   border-top: 1px solid var(--apple-separator);
-  padding-top: 18px;
+  padding-top: var(--apple-space-4-5);
 }
 
 .workflow-setup-actions .primary,
@@ -296,7 +296,7 @@
 
 .workflow-success {
   justify-items: center;
-  padding: 10px 0 0;
+  padding: var(--apple-space-2-5) 0 0;
   text-align: center;
 }
 
@@ -323,8 +323,8 @@
 
 .workflow-success dl > div {
   display: grid;
-  gap: 5px;
-  padding: 16px;
+  gap: var(--apple-space-1-5);
+  padding: var(--apple-space-4);
 }
 
 .workflow-success dl > div + div {
@@ -383,7 +383,7 @@
   .workflow-launcher-dialog > .native-dialog-header {
     flex-direction: row;
     align-items: flex-start;
-    padding: 16px 16px 14px;
+    padding: var(--apple-space-4) var(--apple-space-4) var(--apple-space-3-5);
   }
   .workflow-launcher-dialog > .native-dialog-header .native-icon-button {
     width: var(--apple-touch-height);
@@ -391,12 +391,12 @@
     min-height: var(--apple-touch-height);
     flex-basis: var(--apple-touch-height);
   }
-  .workflow-launcher-dialog > .native-dialog-body { padding: 0 16px max(24px, var(--apple-safe-area-bottom)); }
+  .workflow-launcher-dialog > .native-dialog-body { padding: 0 var(--apple-space-4) max(var(--apple-space-6), var(--apple-safe-area-bottom)); }
   .workflow-card-grid,
   .workflow-mode-picker,
   .workflow-advanced-preview > div { grid-template-columns: 1fr; }
   .workflow-purpose > header,
-  .workflow-recents > header { align-items: flex-start; flex-direction: column; gap: 3px; }
+  .workflow-recents > header { align-items: flex-start; flex-direction: column; gap: var(--apple-space-1); }
   .workflow-success dl { grid-template-columns: 1fr; }
   .workflow-success dl > div + div { border-top: 1px solid var(--apple-separator); border-left: 0; }
 }

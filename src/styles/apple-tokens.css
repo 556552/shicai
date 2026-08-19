@@ -271,19 +271,42 @@
   --apple-button-shadow-hover: var(--apple-hairline-highlight), 0 2px 6px rgba(0, 0, 0, 0.18);
   --apple-button-shadow-generate: var(--apple-hairline-highlight), 0 2px 8px rgba(0, 113, 227, 0.28);
   --apple-kbd-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1.5px 0 rgba(0, 0, 0, 0.15);
-  /* Spacing scale - 4pt base on an 8pt rhythm. Single source for page padding, panel gaps and insets. */
+  /*
+   * Spacing scale - 4pt base on an 8pt rhythm. Single source for page padding, panel gaps and insets.
+   * 半档（-0-5 结尾）是 2px 分辨率的补充：这套界面是桌面密度，chip、角标、工具条内边距普遍落在
+   * 6 / 10 / 14 / 18 / 22px 上，只给 4 的倍数会逼着每个密集组件自己写字面量——审查前就是这样，
+   * 2,431 处间距里只有 104 处读了 token。命名沿用「值 ÷ 4」，所以 -2-5 一眼能读成 2.5 档 = 10px。
+   * 到 24px 为止是节奏区间，再往上是版面尺寸，不进这套阶梯（见下面的 layout 尺寸注释）。
+   */
   --apple-space-px: 1px;
+  --apple-space-0-5: 2px;
   --apple-space-1: 4px;
+  --apple-space-1-5: 6px;
   --apple-space-2: 8px;
+  --apple-space-2-5: 10px;
   --apple-space-3: 12px;
+  --apple-space-3-5: 14px;
   --apple-space-4: 16px;
+  --apple-space-4-5: 18px;
   --apple-space-5: 20px;
+  --apple-space-5-5: 22px;
   --apple-space-6: 24px;
   --apple-space-7: 28px;
   --apple-space-8: 32px;
   --apple-space-10: 40px;
+  --apple-space-11: 44px;
   --apple-space-12: 48px;
+  --apple-space-14: 56px;
   --apple-space-16: 64px;
+  /*
+   * 页面留白三档。原先 8 个容器各写一条 clamp，区间从 (14,2vw,28) 到 (22,6vw,76) 各不相同：
+   * 同一个宽度下，全屏结果、题目正文、阅读视图的左右留白互不相等，而这种差异只有把两个页面
+   * 来回切换才看得出来。这三档按「浮层 / 页面 / 通读」分，容器只需挑角色，不再自己调区间。
+   * 留白必须随视口连续变化：固定值在 1440px 上显得挤、在 390px 上又会把内容挤成窄条。
+   */
+  --apple-gutter-overlay: clamp(var(--apple-space-4-5), 3vw, var(--apple-space-10));
+  --apple-gutter-page: clamp(var(--apple-space-6), 4vw, var(--apple-space-12));
+  --apple-gutter-reading: clamp(var(--apple-space-5-5), 5.5vw, var(--apple-space-16));
   /* Z-index ladder — mirrors the live stacking order. The content-dialog band (1150–1210) stays as
      literals in apple-dialogs / apple-shell because those overlays can stack together and need a
      fine-grained sub-order; every other layer references these named tokens. */

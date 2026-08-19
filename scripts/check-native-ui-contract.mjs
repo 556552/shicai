@@ -1,4 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
+import { transform } from 'lightningcss'
 import { extname, join, relative } from 'node:path'
 import ts from 'typescript'
 
@@ -74,7 +76,9 @@ const STYLE_SYSTEM_BUDGET = {
   // 中文注释：预算按声明数与字节计量，两者都不受压缩格式影响。早先按物理行计量会把压缩成单行的
   // 样式表算作一行，等于奖励不可读的压缩、惩罚格式化良好的样式，无法反映设计系统的真实成本。
   maxDeclarations: 19_000,
-  maxBytes: 840_000,
+  // 体量按产物的 gzip 字节计，不按源码字节：源码口径会惩罚令牌化——把 10px 写成
+  // var(--apple-space-2-5) 是更好的代码，字节却多了三倍，而重复出现的变量名压缩后几乎不占体积。
+  maxGzipBytes: 118_000,
   // 沉浸式色板收编后 effects.css 也进了这道预算：它剩下的字面量只有照片合成用的渐变色标，
   // 以及 alpha 由运行时变量给出的可配置材质（那类不计数，见 scanCssFileGovernance）。
   maxRawColorsOutsideTokens: 80,
@@ -84,7 +88,7 @@ const CSS_DECLARATION_PATTERN = /[-\w]+\s*:\s*[^;{}]+[;}]/g
 
 const violations = []
 let appleStyleDeclarations = 0
-let appleStyleBytes = 0
+const appleStyleMinified = []
 let rawAppleStyleColors = 0
 
 function listFiles(dir) {
@@ -253,6 +257,24 @@ function scanLayoutTransitions(file, source) {
   }
 }
 
+const SPACING_PROPERTY = /^(?:margin|padding)(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?$|^(?:gap|row-gap|column-gap)$/
+
+function scanSpacingScale(file, source) {
+  // 间距是全站最大的一笔双轨债：审查时实测 2,431 处裸 px，只有 104 处读了 token。后果是没有节奏——
+  // 同一类卡片在两个模块里内边距差 2px，谁都不会为此提 issue，但堆在一屏里就是「不够精致」的来源。
+  // 允许的例外只有两类：一是 env() / vw / vh / % / em 这些不属于阶梯的相对量；二是提到具名局部变量
+  // 上的一次性版面尺寸（给系统窗口按钮、绝对定位标签让位），那类值由外物决定，不该硬塞进阶梯。
+  if (!file.startsWith('src/styles/')) return
+  for (const match of source.matchAll(/([-a-z]+)\s*:\s*([^;{}!]+)/g)) {
+    if (!SPACING_PROPERTY.test(match[1])) continue
+    // env() 的兜底值写成 0px 是规范要求（不带单位的 0 在部分实现里被拒），不算债务。
+    const value = match[2].replace(/env\([^)]*\)/g, 'env()')
+    const offender = /(?<![\w.-])(\d*\.?\d+)px/.exec(value)
+    if (!offender || Number(offender[1]) === 0) continue
+    addViolation('spacing-scale', file, lineNumberAt(source, match.index), `${match[1]} must read a var(--apple-space-*) step instead of ${offender[0]}`)
+  }
+}
+
 function scanTypeScale(file, source) {
   // 字号双轨是最难自查的一类不一致：审查时实测 44 种字面量字号共 565 处，其中 12px 与 11px 各占
   // 200 上下，同一层级的说明文字在相邻两块面板上差 1px——单看每块面都对，并排才看得出来。
@@ -283,12 +305,14 @@ function scanCssFileGovernance(file, source) {
   }
   scanMaterialLadder(file, source)
   scanPressFeedbackScale(file, source)
+  scanSpacingScale(file, source)
   scanTypeScale(file, source)
   scanMotionLiterals(file, source)
   scanLayoutTransitions(file, source)
   if (file.startsWith('src/styles/apple-')) {
     appleStyleDeclarations += (source.match(CSS_DECLARATION_PATTERN) ?? []).length
-    appleStyleBytes += Buffer.byteLength(source)
+    // 逐文件压缩、拼起来再 gzip，与 vite 产出的单张样式表口径一致。
+    appleStyleMinified.push(transform({ filename: file, code: Buffer.from(source), minify: true }).code)
     if (file !== 'src/styles/apple-tokens.css') {
       // alpha 由运行时变量给出的颜色不算债务：全屏材质的不透明度是用户可调项，只能在用到的地方
       // 现算，做不成静态 token。其余字面量都要收进色板。
@@ -358,8 +382,9 @@ for (const absolute of listFiles(SRC_ROOT)) {
 if (appleStyleDeclarations > STYLE_SYSTEM_BUDGET.maxDeclarations) {
   addViolation('style-budget', 'src/styles/apple-system.css', 1, `apple styles declare ${appleStyleDeclarations} properties; maximum is ${STYLE_SYSTEM_BUDGET.maxDeclarations}`)
 }
-if (appleStyleBytes > STYLE_SYSTEM_BUDGET.maxBytes) {
-  addViolation('style-budget', 'src/styles/apple-system.css', 1, `apple styles total ${appleStyleBytes} bytes; maximum is ${STYLE_SYSTEM_BUDGET.maxBytes}`)
+const appleStyleGzipBytes = gzipSync(Buffer.concat(appleStyleMinified)).length
+if (appleStyleGzipBytes > STYLE_SYSTEM_BUDGET.maxGzipBytes) {
+  addViolation('style-budget', 'src/styles/apple-system.css', 1, `apple styles gzip to ${appleStyleGzipBytes} bytes; maximum is ${STYLE_SYSTEM_BUDGET.maxGzipBytes}`)
 }
 if (rawAppleStyleColors > STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokens) {
   addViolation('style-budget', 'src/styles/apple-tokens.css', 1, `raw colors outside tokens total ${rawAppleStyleColors}; maximum is ${STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokens}`)

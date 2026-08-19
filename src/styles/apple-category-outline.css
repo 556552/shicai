@@ -4,7 +4,7 @@
   min-width: 0;
   display: grid;
   align-content: start;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 
 .category-outline-row {
@@ -14,8 +14,8 @@
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 5px;
-  padding: 3px 8px 3px calc(6px + var(--category-outline-indent));
+  gap: var(--apple-space-1-5);
+  padding: var(--apple-space-1) var(--apple-space-2) var(--apple-space-1) calc(var(--apple-space-1-5) + var(--category-outline-indent));
   border: 1px solid transparent;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
@@ -75,7 +75,7 @@
 .category-outline-copy {
   min-width: 0;
   display: grid;
-  gap: 1px;
+  gap: var(--apple-space-px);
   overflow: hidden;
 }
 
@@ -117,12 +117,12 @@
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .category-outline-comfortable .category-outline-row {
   min-height: 48px;
-  padding-block: 6px;
+  padding-block: var(--apple-space-1-5);
 }
 
 .category-outline-mobile {
@@ -151,7 +151,7 @@
   .category-outline-mobile {
     min-width: 0;
     display: grid;
-    gap: 4px;
+    gap: var(--apple-space-1);
   }
 
   .category-outline-mobile-level {
@@ -166,7 +166,7 @@
   .category-outline-mobile-level > span:last-child {
     min-width: 0;
     display: grid;
-    gap: 1px;
+    gap: var(--apple-space-px);
   }
 
   .category-outline-mobile-level small {
@@ -221,8 +221,8 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: 7px;
-    padding: 5px 8px;
+    gap: var(--apple-space-2);
+    padding: var(--apple-space-1-5) var(--apple-space-2);
     color: inherit;
     background: transparent;
     text-align: start;
@@ -233,7 +233,7 @@
     min-height: var(--apple-touch-height);
     display: flex;
     align-items: center;
-    padding: 5px 8px;
+    padding: var(--apple-space-1-5) var(--apple-space-2);
   }
 
   .category-outline-mobile-edit .native-text-field {

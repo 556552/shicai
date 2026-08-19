@@ -3,7 +3,7 @@
   flex: 0 1 430px;
   display: flex;
   align-items: stretch;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
 }
 
 .topbar-activity-rail > .timer-widget {
@@ -16,8 +16,8 @@
   flex: 1 1 200px;
   display: flex;
   align-items: stretch;
-  gap: 2px;
-  padding: 3px;
+  gap: var(--apple-space-0-5);
+  padding: var(--apple-space-1);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-control);
@@ -31,8 +31,8 @@
   flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-1) var(--apple-space-2);
   border: 0;
   border-radius: var(--apple-radius-small);
   color: var(--apple-text);
@@ -57,7 +57,7 @@
 .action-counter-trigger-copy {
   min-width: 0;
   display: grid;
-  gap: 1px;
+  gap: var(--apple-space-px);
   flex: 1 1 auto;
 }
 
@@ -99,8 +99,8 @@
 
 .action-counter-panel {
   display: grid;
-  gap: 13px;
-  padding: 14px;
+  gap: var(--apple-space-3-5);
+  padding: var(--apple-space-3-5);
 }
 
 .action-counter-panel-head,
@@ -108,13 +108,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .action-counter-panel-head > div {
   min-width: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 
 .action-counter-panel-head small,
@@ -126,7 +126,7 @@
 
 .action-counter-field {
   display: grid;
-  gap: 5px;
+  gap: var(--apple-space-1-5);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
 }
@@ -137,12 +137,12 @@
 
 .action-counter-options {
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .action-counter-error {
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--apple-space-2) var(--apple-space-2-5);
   border-radius: var(--apple-radius-small);
   color: var(--apple-danger);
   background: color-mix(in srgb, var(--apple-danger) 9%, transparent);
@@ -166,14 +166,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: var(--apple-space-3);
   border-color: color-mix(in srgb, var(--apple-accent) 38%, var(--apple-separator));
   background: color-mix(in srgb, var(--apple-accent) 8%, var(--apple-control));
 }
 
 .action-counter-sheet-click > span {
   display: grid;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
   text-align: left;
 }
 
@@ -555,7 +555,7 @@
   z-index: 5;
   min-width: 72px;
   max-width: min(420px, 70vw);
-  padding: 8px 15px 9px;
+  padding: var(--apple-space-2) var(--apple-space-4) var(--apple-space-2-5);
   border: 2px solid var(--apple-surface-solid);
   color: var(--apple-bg);
   background: var(--apple-text);
@@ -579,7 +579,7 @@
 
 .action-click-length-short .action-click-word {
   min-width: 78px;
-  padding: 9px 18px 10px;
+  padding: var(--apple-space-2-5) var(--apple-space-4-5) var(--apple-space-2-5);
   font-size: var(--apple-type-display);
   letter-spacing: 0.12em;
 }
@@ -592,7 +592,7 @@
   width: min(300px, 72vw);
   min-width: 0;
   max-height: calc(2.16em + 17px);
-  padding: 8px 13px 9px;
+  padding: var(--apple-space-2) var(--apple-space-3-5) var(--apple-space-2-5);
   font-size: var(--apple-type-title-1);
   letter-spacing: 0.03em;
   line-height: 1.08;
@@ -627,7 +627,7 @@
 .action-click-combo {
   z-index: 6;
   min-width: 34px;
-  padding: 3px 7px;
+  padding: var(--apple-space-1) var(--apple-space-2);
   color: var(--apple-surface-solid);
   background: var(--action-click-secondary);
   clip-path: polygon(8% 0, 100% 10%, 91% 100%, 0 88%);
@@ -881,7 +881,7 @@
   }
 
   .action-click-word {
-    padding: 7px 12px 8px;
+    padding: var(--apple-space-2) var(--apple-space-3) var(--apple-space-2);
     font-size: var(--apple-type-large-title);
   }
 

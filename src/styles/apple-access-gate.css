@@ -15,14 +15,14 @@ button, input { font: inherit; }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: max(18px, env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px));
+  padding: max(var(--apple-space-4-5), env(safe-area-inset-top, 0px)) max(var(--apple-space-4-5), env(safe-area-inset-right, 0px)) max(var(--apple-space-4-5), env(safe-area-inset-bottom, 0px)) max(var(--apple-space-4-5), env(safe-area-inset-left, 0px));
   color: var(--apple-text, CanvasText);
   background: var(--apple-bg, Canvas);
 }
 
 .access-gate-shell {
   flex-direction: column;
-  gap: 30px;
+  gap: var(--apple-space-8);
 }
 
 .access-gate-poem,
@@ -35,27 +35,27 @@ button, input { font: inherit; }
   box-shadow: 0 14px 42px color-mix(in srgb, CanvasText 8%, transparent);
 }
 
-.access-gate-poem { display: grid; gap: 6px; padding: 24px 22px; text-align: center; }
+.access-gate-poem { display: grid; gap: var(--apple-space-1-5); padding: var(--apple-space-6) var(--apple-space-5-5); text-align: center; }
 .access-gate-poem p, .access-gate-poem strong { margin: 0; line-height: 1.55; text-wrap: balance; }
 .access-gate-poem p { font-size: var(--apple-type-title-2); font-weight: 560; }
 .access-gate-poem strong { font-size: var(--apple-type-display); line-height: 1.42; }
-.access-gate-poem span { width: min(260px, 44%); height: 1px; margin: 8px auto 6px; background: var(--apple-separator-strong, GrayText); }
+.access-gate-poem span { width: min(260px, 44%); height: 1px; margin: var(--apple-space-2) auto var(--apple-space-1-5); background: var(--apple-separator-strong, GrayText); }
 
-.access-gate-card { width: min(420px, 100%); display: grid; gap: 14px; padding: 22px; }
+.access-gate-card { width: min(420px, 100%); display: grid; gap: var(--apple-space-3-5); padding: var(--apple-space-5-5); }
 .access-gate-card small { color: var(--apple-text-secondary, GrayText); font-weight: 650; }
 .access-gate-card h1 { margin: 0; font-size: var(--apple-type-large-title); }
 .access-gate-card p, .access-gate-card em { margin: 0; color: var(--apple-text-secondary, GrayText); font-style: normal; line-height: 1.45; }
 .access-gate-card em { font-size: var(--apple-type-caption); }
-.access-gate-input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--apple-separator-strong, GrayText); border-radius: 12px; background: var(--apple-input, Field); color: var(--apple-text, FieldText); }
+.access-gate-input { width: 100%; min-height: 44px; padding: var(--apple-space-2-5) var(--apple-space-3); border: 1px solid var(--apple-separator-strong, GrayText); border-radius: 12px; background: var(--apple-input, Field); color: var(--apple-text, FieldText); }
 .access-gate-submit,
 .app-error-button { min-height: 44px; border: 0; border-radius: 12px; color: var(--semantic-text-inverse, AccentColorText); background: var(--apple-accent, AccentColor); cursor: pointer; }
 .access-gate-submit:disabled { cursor: default; opacity: 0.5; }
-.access-gate-notice { padding: 10px 12px; border-radius: 12px; color: var(--apple-destructive, MarkText); background: var(--apple-destructive-soft, Mark); }
+.access-gate-notice { padding: var(--apple-space-2-5) var(--apple-space-3); border-radius: 12px; color: var(--apple-destructive, MarkText); background: var(--apple-destructive-soft, Mark); }
 
-.app-error-card { width: min(420px, 100%); display: grid; gap: 12px; padding: 20px; }
+.app-error-card { width: min(420px, 100%); display: grid; gap: var(--apple-space-3); padding: var(--apple-space-5); }
 .app-error-card strong { font-size: var(--apple-type-title-2); }
 .app-error-card span { color: var(--apple-text-secondary, GrayText); line-height: 1.5; }
 
 @media (max-width: 640px) {
-  .access-gate-shell { justify-content: flex-start; overflow-y: auto; padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px)); scroll-padding-block: 18px calc(48px + env(safe-area-inset-bottom, 0px)); }
+  .access-gate-shell { justify-content: flex-start; overflow-y: auto; padding-bottom: calc(var(--apple-space-12) + env(safe-area-inset-bottom, 0px)); scroll-padding-block: 18px calc(48px + env(safe-area-inset-bottom, 0px)); }
 }
