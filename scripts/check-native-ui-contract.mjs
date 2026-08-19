@@ -183,6 +183,22 @@ function scanCoreProductCopy(file, source) {
   }
 }
 
+function scanMaterialLadder(file, source) {
+  // A literal blur() in backdrop-filter is how the ladder rotted last time: every new glass surface
+  // picked its own radius, so 48 surfaces ended up with 8 blur radii and 15 saturations that no one
+  // could tune together. Blur driven by a runtime custom property stays allowed — the fullscreen
+  // material is user-configurable by design — and so does the @supports feature test.
+  if (!file.startsWith('src/styles/')) return
+  const lines = source.split('\n')
+  lines.forEach((line, index) => {
+    if (line.includes('@supports')) return
+    for (const match of line.matchAll(/backdrop-filter:\s*([^;}!]+)/g)) {
+      if (!/blur\(\s*[\d.]/.test(match[1])) continue
+      addViolation('material-ladder', file, index + 1, `backdrop-filter must use var(--apple-material-*) instead of the literal ${match[1].trim()}`)
+    }
+  })
+}
+
 function scanCssFileGovernance(file, source) {
   if (!file.startsWith('src/styles/') && CSS_EXTENSIONS.has(extname(file)) && !ALLOWED_NON_APPLE_CSS.has(file)) {
     addViolation('css-location', file, 1, 'new UI CSS must live in src/styles/apple-*.css')
@@ -197,6 +213,7 @@ function scanCssFileGovernance(file, source) {
       addViolation('token-source', file, lineNumberAt(source, match.index), 'apple tokens may only be defined in apple-tokens.css')
     }
   }
+  scanMaterialLadder(file, source)
   if (file.startsWith('src/styles/apple-')) {
     appleStyleDeclarations += (source.match(CSS_DECLARATION_PATTERN) ?? []).length
     appleStyleBytes += Buffer.byteLength(source)

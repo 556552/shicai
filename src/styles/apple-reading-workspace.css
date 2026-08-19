@@ -277,7 +277,7 @@
   justify-content: center;
   padding: min(8vh, 64px) min(6vw, 48px);
   background: var(--apple-surface);
-  backdrop-filter: blur(32px) saturate(1.8);
+  backdrop-filter: var(--apple-material-chrome);
 }
 
 .zen-focus-mode .reading-document {
@@ -301,7 +301,7 @@
   border-radius: var(--apple-radius-pill);
   color: var(--apple-text);
   background: var(--apple-functional-glass);
-  backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: var(--apple-material-regular);
   box-shadow: var(--apple-hairline-highlight), var(--apple-shadow-strong);
   transform: translateX(-50%);
   transition: transform var(--apple-motion-fast) var(--apple-ease);

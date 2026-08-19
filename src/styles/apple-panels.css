@@ -81,7 +81,7 @@
   border: 1px solid var(--apple-functional-glass-border);
   border-radius: var(--apple-radius-pill);
   background: var(--apple-functional-glass);
-  backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: var(--apple-material-regular);
   box-shadow: var(--apple-hairline-highlight), var(--apple-shadow-strong);
   transform: translateX(-50%);
   transform-origin: center top;
@@ -992,8 +992,8 @@
   padding-bottom: 8px;
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
-  -webkit-backdrop-filter: blur(20px) saturate(1.6);
-  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
 }
 
 .import-task-list {
@@ -1493,8 +1493,8 @@
 .memory-rating-bar {
   border-radius: var(--apple-radius-panel);
   box-shadow: 0 -14px 38px rgba(0, 0, 0, 0.16);
-  -webkit-backdrop-filter: blur(24px) saturate(1.7);
-  backdrop-filter: blur(24px) saturate(1.7);
+  -webkit-backdrop-filter: var(--apple-material-thick);
+  backdrop-filter: var(--apple-material-thick);
 }
 
 .memory-rating {

@@ -112,8 +112,8 @@
   border-bottom: 1px solid var(--apple-separator);
   border-radius: 0;
   background: color-mix(in srgb, var(--apple-surface), transparent 4%);
-  -webkit-backdrop-filter: blur(12px) saturate(1.15);
-  backdrop-filter: blur(12px) saturate(1.15);
+  -webkit-backdrop-filter: var(--apple-material-ultra-thin);
+  backdrop-filter: var(--apple-material-ultra-thin);
 }
 
 .result-header > div:first-child {
@@ -497,8 +497,8 @@
   display: flex;
   padding: 14px;
   background: var(--apple-overlay);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  backdrop-filter: blur(18px) saturate(1.45);
+  -webkit-backdrop-filter: var(--apple-material-thin);
+  backdrop-filter: var(--apple-material-thin);
 }
 
 .result-fullscreen-panel {
@@ -521,8 +521,8 @@
   padding: 12px 16px;
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
-  -webkit-backdrop-filter: blur(24px) saturate(1.8);
-  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: var(--apple-material-thick);
+  backdrop-filter: var(--apple-material-thick);
 }
 
 .result-box,

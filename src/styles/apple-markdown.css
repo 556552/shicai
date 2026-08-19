@@ -171,8 +171,8 @@
   padding: var(--apple-space-2) var(--apple-space-3) var(--apple-space-2) var(--apple-space-4);
   border-bottom: 1px solid var(--apple-separator);
   background: color-mix(in srgb, var(--apple-toolbar) 82%, transparent);
-  -webkit-backdrop-filter: blur(22px) saturate(1.7);
-  backdrop-filter: blur(22px) saturate(1.7);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
 }
 
 .display-mermaid-caption {

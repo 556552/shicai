@@ -200,10 +200,17 @@
   --apple-z-viewer: 1800;
   --apple-z-command: 1900;
   --apple-z-toast: 2000;
-  /* Material ladder — canonical vibrancy recipes. Chrome selectors keep literal blur+saturate per governance; these tokens are the single reference those literals track. */
+  /* Material ladder — the only vibrancy recipes allowed in backdrop-filter, enforced by the material
+     lint in scripts/check-native-ui-contract.mjs. Thickness rises with how far a surface floats from
+     the content behind it: scrims and bars that sit on content stay thin, menus and drawers that float
+     above everything go thick. The immersive tier keeps saturation near 1 on purpose — those panels sit
+     on a user photo, and boosting its saturation tints the image instead of the glass. */
+  --apple-material-ultra-thin: blur(12px) saturate(1.25);
   --apple-material-thin: blur(18px) saturate(1.5);
   --apple-material-regular: blur(22px) saturate(1.6);
   --apple-material-thick: blur(26px) saturate(1.7);
+  --apple-material-chrome: blur(32px) saturate(1.8);
+  --apple-material-immersive: blur(22px) saturate(1.1);
   /* Scrollbar — one system tint across every overflow surface. */
   --apple-scrollbar: rgba(118, 118, 128, 0.36);
   --apple-scrollbar-hover: rgba(118, 118, 128, 0.55);

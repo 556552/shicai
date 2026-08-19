@@ -1,4 +1,4 @@
-.custom-fields-overlay{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:24px;background:var(--apple-overlay);backdrop-filter:blur(10px)}
+.custom-fields-overlay{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:24px;background:var(--apple-overlay);backdrop-filter:var(--apple-material-ultra-thin)}
 .custom-fields-dialog{display:flex;flex-direction:column;width:min(960px,100%);max-height:min(860px,calc(100vh - 48px));overflow:hidden;border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface-solid);box-shadow:var(--apple-shadow-strong)}
 .custom-fields-toolbar,.custom-fields-dialog .native-dialog-footer{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--apple-separator);border-bottom:1px solid var(--apple-separator)}
 .custom-fields-dialog .native-dialog-footer{justify-content:flex-end;border-bottom:0}

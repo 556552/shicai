@@ -2,8 +2,8 @@
   --workflow-accent: var(--apple-accent);
   align-items: center;
   background: color-mix(in srgb, var(--apple-bg) 58%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(1.18);
-  backdrop-filter: blur(18px) saturate(1.18);
+  -webkit-backdrop-filter: var(--apple-material-thin);
+  backdrop-filter: var(--apple-material-thin);
   padding: clamp(12px, 3vw, 40px);
 }
 
@@ -361,8 +361,8 @@
     align-items: flex-end;
     padding: 0;
     background: color-mix(in srgb, var(--apple-bg) 58%, transparent);
-    -webkit-backdrop-filter: blur(18px) saturate(1.18);
-    backdrop-filter: blur(18px) saturate(1.18);
+    -webkit-backdrop-filter: var(--apple-material-thin);
+    backdrop-filter: var(--apple-material-thin);
   }
   body .native-dialog.workflow-launcher-dialog {
     width: 100vw;

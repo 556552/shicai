@@ -987,8 +987,8 @@
   overflow: auto;
   padding: 5px 7px;
   box-shadow: var(--apple-shadow-strong);
-  -webkit-backdrop-filter: blur(22px) saturate(1.45);
-  backdrop-filter: blur(22px) saturate(1.45);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
 }
 
 .pdf-fullscreen-dialog .pdf-crop-selection-preview {
@@ -1033,8 +1033,8 @@
   border-radius: var(--apple-radius-panel);
   background: color-mix(in srgb, var(--apple-surface), transparent 10%);
   box-shadow: var(--apple-shadow-strong);
-  -webkit-backdrop-filter: blur(22px) saturate(1.45);
-  backdrop-filter: blur(22px) saturate(1.45);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
 }
 
 .pdf-fullscreen-dialog .document-pdf-workbench > .pdf-slice-actions label {

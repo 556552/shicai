@@ -1352,8 +1352,8 @@
     border-radius: var(--apple-radius-overlay);
     background: var(--apple-functional-glass);
     box-shadow: var(--apple-functional-glass-shadow);
-    -webkit-backdrop-filter: blur(24px) saturate(1.35);
-    backdrop-filter: blur(24px) saturate(1.35);
+    -webkit-backdrop-filter: var(--apple-material-thick);
+    backdrop-filter: var(--apple-material-thick);
   }
 
   .mobile-nav::-webkit-scrollbar {

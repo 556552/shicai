@@ -14,7 +14,7 @@
   width: 100vw;
   height: 100dvh;
   background: var(--apple-overlay);
-  backdrop-filter: blur(20px) saturate(1.8);
+  backdrop-filter: var(--apple-material-thin);
   box-sizing: border-box;
 }
 
@@ -284,8 +284,8 @@
 .material-detail-header {
   border-color: var(--apple-separator);
   background: var(--apple-toolbar);
-  -webkit-backdrop-filter: blur(20px) saturate(1.6);
-  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
 }
 
 .document-import-footer,
@@ -1292,8 +1292,8 @@
 .image-viewer-collapsed-actions .native-icon-action {
   color: #f5f5f7;
   background: rgba(44, 44, 46, 0.72);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: var(--apple-material-thin);
+  backdrop-filter: var(--apple-material-thin);
 }
 
 .image-viewer-strip {
@@ -1361,8 +1361,8 @@
   color: #ffffff;
   background: rgba(44, 44, 46, 0.72);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.26);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: var(--apple-material-thin);
+  backdrop-filter: var(--apple-material-thin);
   transform: translateY(-50%);
   transition:
     background var(--apple-motion-fast) var(--apple-ease),
@@ -1500,8 +1500,8 @@
   overflow: visible;
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
-  -webkit-backdrop-filter: blur(20px) saturate(1.55);
-  backdrop-filter: blur(20px) saturate(1.55);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
 }
 
 .material-add-disclosure {
@@ -1966,8 +1966,8 @@
 .memory-rating-bar {
   border-color: rgba(235, 235, 245, 0.18);
   background: rgba(28, 28, 30, 0.72);
-  -webkit-backdrop-filter: blur(22px) saturate(1.5);
-  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: var(--apple-material-thick);
+  backdrop-filter: var(--apple-material-thick);
 }
 
 .image-viewer-toolbar strong,

@@ -126,8 +126,10 @@ function blocksFor(selector) {
   return blocks
 }
 
-function hasBlurSaturate(selector) {
-  return blocksFor(selector).some((block) => /backdrop-filter:\s*blur\([^)]*\)\s+saturate\([^)]*\)/.test(block))
+function hasMaterialToken(selector) {
+  // 材质档位只能来自 --apple-material-* 阶梯。写死 blur+saturate 会让厚度在 12/18/20/22/24/26/32px
+  // 之间漂移——审查时实测过 48 个玻璃面用了 15 种饱和度，肉眼看不出规律，也无法整体调整。
+  return blocksFor(selector).some((block) => /backdrop-filter:\s*var\(--apple-material-[a-z-]+\)/.test(block))
 }
 
 function cssRuleOwnerAt(source, index) {
@@ -310,7 +312,7 @@ for (const selector of [
   '.native-sheet-overlay',
   '.import-task-panel-head',
 ]) {
-  check(`材质 blur/saturate ${selector}`, hasBlurSaturate(selector), '缺少 blur+saturate backdrop-filter')
+  check(`材质档位 token ${selector}`, hasMaterialToken(selector), '玻璃层必须用 var(--apple-material-*) 声明厚度')
 }
 
 check('hover 状态', css.includes(':hover'))
@@ -395,6 +397,18 @@ check(
     '--semantic-surface: #262628;',
   ]),
   '语义别名、暗色基底和普通面板阴影必须与 Apple Music 平面层级保持一致',
+)
+check(
+  '材质阶梯齐备',
+  includesAll(sources.tokens, [
+    '--apple-material-ultra-thin:',
+    '--apple-material-thin:',
+    '--apple-material-regular:',
+    '--apple-material-thick:',
+    '--apple-material-chrome:',
+    '--apple-material-immersive:',
+  ]),
+  '材质阶梯必须覆盖从贴合内容到浮于一切之上的全部档位，沉浸式档单列以免染色用户照片',
 )
 check(
   '功能层材质 token',

@@ -290,8 +290,8 @@ kbd,
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-popover);
   box-shadow: var(--apple-shadow-strong);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: var(--apple-material-thick);
+  backdrop-filter: var(--apple-material-thick);
 }
 
 .native-context-menu > .native-button {
@@ -310,8 +310,8 @@ kbd,
   color: var(--apple-text);
   background: var(--apple-surface-popover);
   box-shadow: var(--apple-shadow-strong);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: var(--apple-material-thick);
+  backdrop-filter: var(--apple-material-thick);
 }
 
 .native-popover-anchor[data-placement='bottom-start'] .native-popover,
@@ -563,8 +563,8 @@ kbd,
   padding: 8px 12px;
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
-  -webkit-backdrop-filter: blur(22px) saturate(1.7);
-  backdrop-filter: blur(22px) saturate(1.7);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
 }
 
 .native-toolbar-title {
@@ -681,8 +681,8 @@ kbd,
   justify-content: center;
   padding: 20px;
   background: var(--apple-overlay);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  backdrop-filter: blur(18px) saturate(1.45);
+  -webkit-backdrop-filter: var(--apple-material-thin);
+  backdrop-filter: var(--apple-material-thin);
 }
 
 .native-dialog-overlay {

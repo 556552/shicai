@@ -44,8 +44,8 @@ body,
   font-size: 12px;
   line-height: 1.35;
   text-align: center;
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: var(--apple-material-thin);
+  backdrop-filter: var(--apple-material-thin);
 }
 
 .site-compliance-link {
@@ -160,8 +160,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border-radius: var(--apple-radius-panel);
   background: var(--apple-functional-glass);
   box-shadow: var(--apple-functional-glass-shadow);
-  -webkit-backdrop-filter: blur(22px) saturate(1.45);
-  backdrop-filter: blur(22px) saturate(1.45);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
 }
 
 .quote-widget-icon,
@@ -319,8 +319,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border-radius: var(--apple-radius-panel);
   background: var(--apple-functional-glass);
   box-shadow: var(--apple-functional-glass-shadow);
-  -webkit-backdrop-filter: blur(22px) saturate(1.35);
-  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
 }
 
 .topbar-actions > .native-icon-action,
@@ -1184,8 +1184,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   place-items: center;
   padding: clamp(18px, 3vw, 40px);
   background: var(--apple-overlay);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  backdrop-filter: blur(18px) saturate(1.45);
+  -webkit-backdrop-filter: var(--apple-material-thin);
+  backdrop-filter: var(--apple-material-thin);
 }
 
 .system-settings-drawer {
@@ -1199,8 +1199,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border-radius: var(--apple-radius-overlay);
   background: var(--apple-surface-solid);
   box-shadow: var(--apple-shadow-strong);
-  -webkit-backdrop-filter: blur(26px) saturate(1.65);
-  backdrop-filter: blur(26px) saturate(1.65);
+  -webkit-backdrop-filter: var(--apple-material-thick);
+  backdrop-filter: var(--apple-material-thick);
 }
 
 .system-settings-header {
@@ -1213,8 +1213,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   padding: 14px 16px;
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
-  -webkit-backdrop-filter: blur(22px) saturate(1.7);
-  backdrop-filter: blur(22px) saturate(1.7);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
 }
 
 .system-settings-level-switch {
@@ -1963,8 +1963,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
   box-shadow: var(--apple-shadow-strong);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: var(--apple-material-thick);
+  backdrop-filter: var(--apple-material-thick);
 }
 
 .access-card {
@@ -2048,8 +2048,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   padding: 10px;
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
-  -webkit-backdrop-filter: blur(22px) saturate(1.7);
-  backdrop-filter: blur(22px) saturate(1.7);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
 }
 
 .group-panel .panel-heading,
@@ -2706,8 +2706,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   place-items: center;
   padding: 18px;
   background: var(--apple-overlay);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  backdrop-filter: blur(18px) saturate(1.45);
+  -webkit-backdrop-filter: var(--apple-material-thin);
+  backdrop-filter: var(--apple-material-thin);
 }
 
 .material-library-dialog {
@@ -2732,8 +2732,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   padding: 12px 14px;
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
-  -webkit-backdrop-filter: blur(22px) saturate(1.7);
-  backdrop-filter: blur(22px) saturate(1.7);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
 }
 
 .material-library-dialog-header > div {
@@ -3007,8 +3007,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-toolbar);
-  -webkit-backdrop-filter: blur(22px) saturate(1.7);
-  backdrop-filter: blur(22px) saturate(1.7);
+  -webkit-backdrop-filter: var(--apple-material-regular);
+  backdrop-filter: var(--apple-material-regular);
 }
 
 .workspace-module-history .history-page {
@@ -4150,8 +4150,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-text);
   background: var(--apple-surface);
   box-shadow: var(--apple-shadow);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: var(--apple-material-thick);
+  backdrop-filter: var(--apple-material-thick);
 }
 
 .access-card::before {
