@@ -20,9 +20,13 @@
 **这意味着：任何进入首屏的新增样式或模块都可能直接撞破预算。** 首屏 CSS 只剩几百字节，登录壳请求数已经顶格。
 加东西之前先想清楚它是否必须在首屏，而不是等构建失败再回头拆。
 
-减负的可行方向（已确认可行但尚未实施）：`apple-action-counter.css`（5,049 B gzip）与
-`apple-feedback-base.css`（1,255 B gzip）对应的组件都是 `lazy()`，样式却在首屏聚合里；
-`apple-print.css`（1,789 B gzip）只在打印时生效。三者合计约 8 KB gzip，占 CSS 预算 17%。
+减负的可行方向：`apple-action-counter.css`（5,049 B gzip）与 `apple-feedback-base.css`（1,255 B gzip）
+对应的组件都是 `lazy()`，样式却仍在首屏聚合里，合计约 6.3 KB gzip。
+
+打印样式已经这么做过一次，可以照抄：`apple-print.css`（1,789 B gzip）原先在首屏聚合里，
+现由 `src/modules/printStyleLoader.ts` 作为独立 chunk 懒加载。这里有个容易踩的细节——
+浏览器原生 ⌘P 不会等你的动态 import，所以它由展示区域在**空闲时预热**，
+应用自己的打印入口再 `await` 一次加载，两条路径都不会出现无样式打印。
 
 ---
 
@@ -223,8 +227,8 @@ CSS 断言有两个坑：`?raw` 导入 CSS 在本仓库 vitest 配置下会拿�
    改造要同步四端：服务端响应结构、`backendHooks` 返回类型、`useAppDataController` 的取值、
    Apple 端 `WorkspaceStore` 的两处 `WorkspaceSnapshot(data)`。
 
-2. **首屏 CSS 拆分**：见第一节，约 8 KB gzip 可释放。打印样式不能简单懒加载
-   （按 Cmd+P 时样式必须已就位），建议改用 `<link media="print">` 低优先级引入。
+2. **首屏 CSS 继续拆分**：见第一节，`apple-action-counter.css` 与 `apple-feedback-base.css`
+   合计约 6.3 KB gzip 仍在首屏，而对应组件都是 `lazy()`。打印样式已按同样思路移出，可照抄其做法。
 
 3. **DOCX/HTML 解析仍在主线程**（30MB 文档冻结 2–10 秒）。
    障碍是 `documentReaders` 经 `richClipboard` 依赖 `turndown`，而 turndown 需要 DOM，
