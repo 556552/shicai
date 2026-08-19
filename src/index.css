@@ -47,7 +47,8 @@ body {
 }
 
 .app-error-card strong {
-  font-size: 18px;
+  /* 这张卡片可能在样式系统就绪前就要显示，因此和本文件其余声明一样带上字面量兜底。 */
+  font-size: var(--apple-type-title-2, 18px);
 }
 
 .app-error-card span {

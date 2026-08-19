@@ -72,6 +72,48 @@ const CORE_PRODUCT_COPY_FILES = new Set([
   'src/modules/importTasksSheet.tsx',
   'src/resultView.tsx',
 ])
+/*
+ * 中文注释：硬编码字号的棘轮上限。
+ *
+ * 设计系统已经有一套 --apple-type-* 阶梯，但历史样式里还有五百多处写死的 px 字号，它们不随视口缩放、也
+ * 不受阅读字号档影响。一次性全量替换不可行：token 是 clamp 区间而字面量是定值，替换等于同时改动几百处
+ * 界面的视觉尺寸，无法逐一验收。
+ *
+ * 所以这里用棘轮而不是一刀切：现有数量被钉住，新增会立即失败；某个文件迁移到 token 之后同步下调它的数字，
+ * 数值只能降不能升。展示链路（results / markdown / typography）已经收敛完毕，markdown 剩下的那一处是
+ * mermaid 时序图的 SVG 字号——它必须与 JS 侧算框宽用的 15 逐字一致，换成 clamp 会让文字溢出自己的框。
+ */
+const HARDCODED_TYPE_SCALE_RATCHET = {
+  'apple-access-gate.css': 3,
+  'apple-accessibility.css': 4,
+  'apple-action-counter.css': 9,
+  'apple-bazi.css': 38,
+  'apple-behavior-mechanisms.css': 15,
+  'apple-controls.css': 4,
+  'apple-custom-fields.css': 9,
+  'apple-dialogs.css': 25,
+  'apple-document-import.css': 36,
+  'apple-effects.css': 26,
+  'apple-exam.css': 51,
+  'apple-feedback-base.css': 10,
+  'apple-feedback.css': 60,
+  'apple-generator-source.css': 5,
+  'apple-identity.css': 3,
+  'apple-knowledge.css': 1,
+  'apple-markdown.css': 1,
+  'apple-mobile.css': 12,
+  'apple-panels.css': 47,
+  'apple-primitives.css': 14,
+  'apple-quote-spotlight-detail.css': 5,
+  'apple-reading-workspace.css': 2,
+  'apple-release-center.css': 6,
+  'apple-shell.css': 97,
+  'apple-spider-verse-showcase.css': 6,
+  'apple-sync-conflicts.css': 14,
+  'apple-timer.css': 14,
+  'apple-workflow-launcher.css': 12,
+}
+
 const STYLE_SYSTEM_BUDGET = {
   // 中文注释：预算按声明数与字节计量，两者都不受压缩格式影响。早先按物理行计量会把压缩成单行的
   // 样式表算作一行，等于奖励不可读的压缩、惩罚格式化良好的样式，无法反映设计系统的真实成本。
@@ -201,6 +243,20 @@ function scanMaterialLadder(file, source) {
   })
 }
 
+function scanHardcodedTypeScale(file, source) {
+  const name = file.replace('src/styles/', '')
+  const actual = (source.match(/font-size:\s*[0-9.]+px/g) ?? []).length
+  const allowed = HARDCODED_TYPE_SCALE_RATCHET[name] ?? 0
+  if (actual <= allowed) return
+  addViolation(
+    'type-scale-ratchet',
+    file,
+    1,
+    `写死的 px 字号有 ${actual} 处，棘轮上限是 ${allowed}。新样式请使用 --apple-type-* 阶梯；` +
+    '确有必须固定像素的理由（例如需与 JS 侧的布局测量逐字一致）时，在该行注明原因并上调棘轮。',
+  )
+}
+
 function scanPressFeedbackScale(file, source) {
   // 按压反馈的手感必须全站一致：审查时实测 :active 用了 0.96/0.975/0.98/0.985/0.99/0.995
   // 六种缩放，同一次点击在不同控件上的力度不同，而这种差异只有并排对比才看得出来，
@@ -271,6 +327,7 @@ function scanCssFileGovernance(file, source) {
   scanPressFeedbackScale(file, source)
   scanMotionLiterals(file, source)
   scanLayoutTransitions(file, source)
+  scanHardcodedTypeScale(file, source)
   if (file.startsWith('src/styles/apple-')) {
     appleStyleDeclarations += (source.match(CSS_DECLARATION_PATTERN) ?? []).length
     appleStyleBytes += Buffer.byteLength(source)

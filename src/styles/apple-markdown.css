@@ -669,6 +669,8 @@
  */
 .display-mermaid[data-mermaid-kind='sequence'] .display-mermaid-svg svg text {
   font-family: var(--apple-font);
+  /* 这里不能换成 type token：mermaid 是按 15px 算好每个 actor 的框宽再输出 SVG 的，字号一旦随视口浮动，
+     文字就会溢出它自己算出来的框。数值必须与 MarkdownDisplay 里 MERMAID_RENDER_CONFIG 的 15 保持一致。 */
   font-size: 15px;
   font-weight: var(--apple-weight-medium);
 }
