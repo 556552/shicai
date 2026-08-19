@@ -73,6 +73,7 @@ export type AppGeneratorRouteProps = {
 export function AppGeneratorRoute({ active, intent, overview, progress, result }: AppGeneratorRouteProps) {
   const tools = useDisplayAreaTools({
     contentKey: `${result.count}:${result.displayMode}:${result.sourceLabel ?? ''}`,
+    exportName: result.editor?.name?.trim() || result.sourceLabel?.trim() || '生成结果',
     plainText: result.text,
   })
   if (!active) return null
@@ -116,6 +117,7 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result }
               {...result.actions}
               find={tools.findAvailable ? { active: tools.findOpen, onToggle: tools.toggleFind } : null}
               copyRich={{ label: tools.richCopyLabel, onCopy: tools.copyRich }}
+              exportAs={{ onHtml: tools.exportHtml, onMarkdown: tools.exportMarkdown, onPdf: tools.exportPdf }}
             />
           ) : null}
         </div>

@@ -1,11 +1,11 @@
-import { ArrowUp, Copy, GraduationCap, History, ListTree, Pencil, Pin, RefreshCw, RotateCcw, Save, Search, Settings, ShieldCheck, Star, X } from 'lucide-react'
+import { ArrowUp, Copy, Download, GraduationCap, History, ListTree, Pencil, Pin, RefreshCw, RotateCcw, Save, Search, Settings, ShieldCheck, Star, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { MaterialDetailViewer, MaterialGroup, MaterialItem, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
 import { materialSourceDetails, materialSourceLabel, materialTags, materialTypeLabel, materialValuePreview, normalizedWeight } from './appSupport'
 import { MediaResultGrid, type ResultTextViewMode } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
-import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeSheet, NativeTable, NativeTextArea, useDismissTransition } from '../ui/native'
+import { NativeButton, NativeEmptyState, NativePopover, NativeSegmentedControl, NativeSheet, NativeTable, NativeTextArea, useDismissTransition } from '../ui/native'
 import { DialogPortal } from '../ui/DialogPortal'
 import { runUiAction } from '../ui/asyncAction'
 import type { MaterialFieldSchema } from '../customFields'
@@ -356,6 +356,7 @@ export function MaterialDetailDialog({
   const [activeOutlineId, setActiveOutlineId] = useState('')
   const [openOutlineSheetKey, setOpenOutlineSheetKey] = useState<string | null>(null)
   const [textViewState, setTextViewState] = useState<{ key: string; mode: ResultTextViewMode }>({ key: '', mode: 'auto' })
+  const [exportOpen, setExportOpen] = useState(false)
   const detailDisplayConfig = displayConfigs?.get(viewer.item.groupId) ?? displayConfig
   const outlineMode = displayOutlineMode(detailDisplayConfig?.reader)
   const outlineEnabled = outlineMode !== 'off'
@@ -372,6 +373,7 @@ export function MaterialDetailDialog({
   // 查找与复制排版和结果区共用一套实现，快捷键与反馈不会两处漂移。
   const tools = useDisplayAreaTools({
     contentKey: `${outlineSourceKey}:${mode}`,
+    exportName: viewerTitle,
     plainText: payloadBodyText || viewer.item.value,
   })
 
@@ -818,6 +820,30 @@ export function MaterialDetailDialog({
                         <Copy size={15} aria-hidden="true" />
                         <span>{tools.richCopyLabel}</span>
                       </NativeButton>
+                      <span
+                        className="material-text-export-anchor"
+                        onBlur={(event) => {
+                          if (!event.currentTarget.contains(event.relatedTarget)) setExportOpen(false)
+                        }}
+                      >
+                        <NativePopover
+                          open={exportOpen}
+                          placement="bottom-end"
+                          aria-label="导出正文"
+                          anchor={(
+                            <NativeButton className="native-action-button" type="button" aria-expanded={exportOpen} onClick={() => setExportOpen((open) => !open)}>
+                              <Download size={15} aria-hidden="true" />
+                              <span>导出</span>
+                            </NativeButton>
+                          )}
+                        >
+                          <div className="display-card-menu">
+                            <NativeButton type="button" onClick={() => { setExportOpen(false); tools.exportMarkdown() }}>Markdown</NativeButton>
+                            <NativeButton type="button" title="带排版的独立网页" onClick={() => { setExportOpen(false); tools.exportHtml() }}>HTML</NativeButton>
+                            <NativeButton type="button" title="使用系统打印对话框的「存为 PDF」" onClick={() => { setExportOpen(false); tools.exportPdf() }}>打印 / PDF</NativeButton>
+                          </div>
+                        </NativePopover>
+                      </span>
                     </div>
                   ) : null}
                   {previewBodyEmpty ? (

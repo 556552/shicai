@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  displayExportFileName,
+  downloadDisplayFile,
+  printDisplayDocument,
+  standaloneHtmlDocument,
+} from '../displayExport'
 import { richHtmlFromElement, writeRichClipboard } from '../richCopy'
 import { supportsTextHighlight } from './textHighlightSupport'
 
@@ -7,8 +13,10 @@ const RICH_COPY_FEEDBACK_MS = 1600
 export type DisplayAreaToolsOptions = {
   /** 正文内容的标识。内容一换，查找结果里的 Range 就指向已卸载的节点，必须重新检索。 */
   contentKey: string
-  /** 富文本复制的纯文本兜底，用于不支持富文本的粘贴目标。 */
+  /** 富文本复制与导出的纯文本兜底，同时也是 Markdown 导出的内容——正文本身就是 Markdown。 */
   plainText: string
+  /** 导出文件名与 HTML 文档标题的基名。 */
+  exportName?: string
 }
 
 export type RichCopyState = 'idle' | 'rich' | 'plain'
@@ -22,7 +30,7 @@ export type RichCopyState = 'idle' | 'rich' | 'plain'
  * 查找范围与复制源分成两个 ref：多数场景是同一个元素，但素材详情的检索范围是整个滚动体、复制源只取
  * 渲染后的正文，两者并不重合。
  */
-export function useDisplayAreaTools({ contentKey, plainText }: DisplayAreaToolsOptions) {
+export function useDisplayAreaTools({ contentKey, exportName = '导出内容', plainText }: DisplayAreaToolsOptions) {
   const findScopeRef = useRef<HTMLDivElement | null>(null)
   const copySourceRef = useRef<HTMLDivElement | null>(null)
   const [findOpen, setFindOpen] = useState(false)
@@ -60,9 +68,26 @@ export function useDisplayAreaTools({ contentKey, plainText }: DisplayAreaToolsO
     setRichCopyState(wroteRich ? 'rich' : 'plain')
   }, [plainText])
 
+  // 正文本身就是 Markdown，导出就是换个扩展名与 MIME，不做任何转换。
+  const exportMarkdown = useCallback(() => {
+    if (!plainText.trim()) return
+    downloadDisplayFile(displayExportFileName(exportName, 'markdown'), plainText, 'markdown')
+  }, [exportName, plainText])
+
+  // HTML 导出以渲染后的 DOM 为源，因此代码高亮、公式、图表都保留在产物里。
+  const exportHtml = useCallback(() => {
+    const source = copySourceRef.current
+    if (!source) return
+    const document = standaloneHtmlDocument({ bodyHtml: richHtmlFromElement(source), title: exportName })
+    downloadDisplayFile(displayExportFileName(exportName, 'html'), document, 'html')
+  }, [exportName])
+
   return {
     copyRich,
     copySourceRef,
+    exportHtml,
+    exportMarkdown,
+    exportPdf: printDisplayDocument,
     findAvailable,
     findOpen,
     findScopeRef,
