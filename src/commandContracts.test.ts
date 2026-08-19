@@ -314,6 +314,21 @@ describe('command contracts', () => {
       weight: 0,
       tags: ['展示'],
     })
+    expect(validateCommandPayload('update_background_asset', { id: 4, title: '背景' })).not.toHaveProperty('effectBeat')
+    expect(validateCommandPayload('update_background_asset', {
+      id: 4,
+      effectBeat: 3,
+      effectScene: 'Swing',
+    })).toMatchObject({
+      effectBeat: 3,
+      effectScene: 'swing',
+    })
+    expect(validateCommandPayload('update_background_asset', { id: 4, effectBeat: null })).toMatchObject({
+      effectBeat: null,
+    })
+    expect(validateCommandPayload('list_background_assets', { effectFilter: 'bound' })).toMatchObject({
+      effectFilter: 'bound',
+    })
     expect(() => validateCommandPayload('save_generation_history', {
       countRequested: 1,
       allowRepeat: true,

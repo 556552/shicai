@@ -1,5 +1,5 @@
 import { Check, MousePointerClick, RotateCcw, Settings2, Sparkles, X } from 'lucide-react'
-import { lazy, Suspense, type MouseEvent as ReactMouseEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, type MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DialogPortal,
   NativeButton,
@@ -10,12 +10,16 @@ import {
 } from '../ui/native'
 import { subscribeServerChanges } from '../serverEvents'
 import { BackendResponseError } from '../backend'
-import { useActionCounterBackend } from './backendHooks'
+import { useActionCounterBackend, useBackgroundBackend } from './backendHooks'
 import { DEFAULT_ACTION_WORDS, normalizeActionWords, useActionClickEffect } from './ActionClickEffect'
 import type { ActionCounterState } from './actionCounterTypes'
+import type { BackgroundAsset } from './backgrounds'
 import { mergeActionCounterState } from './actionCounterUtils'
 import { performSensoryFeedback } from './sensoryFeedback'
-import type { SpiderVerseRenderConfigInput } from './spiderVerseRenderConfig'
+import {
+  spiderVerseConfigFromBackgroundBindings,
+  type SpiderVerseRenderConfigInput,
+} from './spiderVerseRenderConfig'
 
 const SpiderVerseShowcase = lazy(() => import('./SpiderVerseShowcase').then(({ SpiderVerseShowcase: Showcase }) => ({ default: Showcase })))
 
@@ -100,7 +104,9 @@ function useMobileLayout() {
 
 export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse }: ActionCounterWidgetProps) {
   const backend = useActionCounterBackend()
+  const backgroundBackend = useBackgroundBackend()
   const mobile = useMobileLayout()
+  const [backgroundBindings, setBackgroundBindings] = useState<BackgroundAsset[]>([])
   const [restoredPending] = useState(() => readStoredPending(scopeType, scopeKey))
   const [initialFlushDeadline] = useState(() => restoredPending.pendingDelta ? Date.now() + 180 : 0)
   const rootRef = useRef<HTMLSpanElement | null>(null)
@@ -139,10 +145,27 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
       if (mountedRef.current) setShowcaseOpen(true)
     })
   }, [])
+  const bindingConfig = useMemo(
+    () => spiderVerseConfigFromBackgroundBindings(backgroundBindings),
+    [backgroundBindings],
+  )
+  const spiderVerseConfig = useMemo((): SpiderVerseRenderConfigInput => {
+    if (!spiderVerse && !bindingConfig) return undefined
+    const override = spiderVerse && typeof spiderVerse === 'object' ? spiderVerse : {}
+    return {
+      ...bindingConfig,
+      ...override,
+      media: {
+        ...(bindingConfig?.media ?? {}),
+        ...(override.media && typeof override.media === 'object' && !Array.isArray(override.media) ? override.media : {}),
+      },
+      sequence: Array.isArray(override.sequence) && override.sequence.length ? override.sequence : bindingConfig?.sequence,
+    }
+  }, [bindingConfig, spiderVerse])
   const { actionEffectLayer, triggerActionEffect } = useActionClickEffect(
     state?.actionWords ?? DEFAULT_ACTION_WORDS,
     state?.animationEnabled ?? true,
-    spiderVerse,
+    spiderVerseConfig,
   )
 
   const applyState = useCallback((incoming: ActionCounterState, preserveDisplay = false) => {
@@ -201,6 +224,35 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
       if (announceTimerRef.current) window.clearTimeout(announceTimerRef.current)
     }
   }, [load, persistPending])
+
+  useEffect(() => {
+    if (!enabled) return
+    let refreshTimer = 0
+    const loadBindings = () => {
+      void backgroundBackend.listBackgroundAssets({
+        searchTerm: '',
+        statusFilter: 'all',
+        motionFilter: 'all',
+        effectFilter: 'bound',
+        sortMode: 'weight_desc',
+        limit: 32,
+        offset: 0,
+      }).then((page) => {
+        if (mountedRef.current) setBackgroundBindings(page.items)
+      }).catch(() => {
+        // 背景列表失败不应关掉点击特效，只是没有用户上传的分镜素材。
+      })
+    }
+    loadBindings()
+    const unsubscribe = subscribeServerChanges(['backgrounds'], () => {
+      window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(loadBindings, 100)
+    })
+    return () => {
+      window.clearTimeout(refreshTimer)
+      unsubscribe()
+    }
+  }, [backgroundBackend, enabled])
 
   useEffect(() => subscribeServerChanges(['action-counter'], (event) => {
     const incoming = event.resources
@@ -489,7 +541,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
         <DialogPortal><NativeSheet className="action-counter-sheet" label="动作计数器设置" title="动作计数器" onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal>
       ) : null}
       <Suspense fallback={null}>
-        {showcaseOpen ? <SpiderVerseShowcase open onClose={() => setShowcaseOpen(false)} renderConfig={spiderVerse} /> : null}
+        {showcaseOpen ? <SpiderVerseShowcase open onClose={() => setShowcaseOpen(false)} renderConfig={spiderVerseConfig} /> : null}
       </Suspense>
       <span className="visually-hidden" aria-live="polite">{announcement}</span>
     </span>

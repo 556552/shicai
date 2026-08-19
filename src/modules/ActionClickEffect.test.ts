@@ -19,7 +19,7 @@ import {
   createSpiderVerseWebBloom,
 } from './spiderVerseGeometry'
 import { SpiderVerseEffect } from './SpiderVerseEffect'
-import { resolveSpiderVerseRenderConfig } from './spiderVerseRenderConfig'
+import { resolveSpiderVerseRenderConfig, spiderVerseConfigFromBackgroundBindings } from './spiderVerseRenderConfig'
 import { registeredSpiderVerseScenes, registerSpiderVerseScene } from './spiderVerseSceneRegistry'
 import {
   SPIDER_VERSE_SEQUENCE_LENGTH,
@@ -369,5 +369,28 @@ describe('spider-verse render configuration', () => {
     expect(markup).toContain('data-scene="nightfall"')
     expect(markup).toContain('custom-nightfall')
     expect(markup).not.toContain('spider-verse-web-field')
+  })
+
+  it('turns background beat bindings into a media reel', () => {
+    expect(spiderVerseConfigFromBackgroundBindings([])).toBeNull()
+    expect(spiderVerseConfigFromBackgroundBindings([
+      { effectBeat: null, url: '/media/unbound.webp' },
+      { effectBeat: 2, effectScene: '', id: 1, url: 'javascript:alert(1)' },
+    ])).toBeNull()
+
+    const config = spiderVerseConfigFromBackgroundBindings([
+      { effectBeat: 2, effectScene: '', id: 1, url: '/media/swing.webp', weight: 1 },
+      { effectBeat: 2, effectScene: '', id: 2, url: '/media/swing-heavy.webp', weight: 3 },
+      { effectBeat: 4, effectScene: 'kiss', id: 3, thumbnailUrl: '/media/kiss-thumb.webp', url: '/media/kiss.webp', weight: 1 },
+    ])
+    expect(config).toMatchObject({
+      mode: 'media',
+      media: {
+        swing: { image: '/media/swing-heavy.webp' },
+        kiss: { image: '/media/kiss.webp', poster: '/media/kiss-thumb.webp' },
+      },
+    })
+    expect(config?.sequence[1]).toBe('swing')
+    expect(config?.sequence[3]).toBe('kiss')
   })
 })

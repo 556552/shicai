@@ -1092,6 +1092,52 @@
   padding: 0 var(--apple-space-2-5);
 }
 
+.background-library-effect-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--apple-radius-pill);
+  padding: var(--apple-space-1) var(--apple-space-2);
+  color: var(--apple-immersive-text);
+  background: color-mix(in srgb, var(--apple-accent), var(--apple-canvas-immersive) 28%);
+  font-size: var(--apple-type-caption);
+  font-weight: 700;
+}
+
+.background-library-effect {
+  display: grid;
+  gap: var(--apple-space-2);
+}
+
+.background-library-effect-toggle {
+  min-height: 34px;
+  justify-content: flex-start;
+}
+
+.background-library-effect-toggle.is-bound {
+  color: var(--apple-accent);
+}
+
+.background-library-effect-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--apple-space-2);
+}
+
+.background-library-effect-fields label {
+  min-width: 0;
+  display: grid;
+  gap: var(--apple-space-1);
+}
+
+.background-library-effect-fields select {
+  width: 100%;
+  height: 34px;
+}
+
 .background-library-empty {
   min-height: 220px;
   grid-column: 1 / -1;

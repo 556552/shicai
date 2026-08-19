@@ -11,9 +11,14 @@ import {
   validateIdPayload,
   validateLimitOffset,
 } from './commandSchemaUtils.mjs'
+import {
+  normalizeSpiderVerseEffectBeat,
+  normalizeSpiderVerseEffectScene,
+} from './spiderVerseEffectBinding.mjs'
 
 const BACKGROUND_STATUS_FILTERS = new Set(['all', 'enabled', 'disabled'])
 const BACKGROUND_MOTION_FILTERS = new Set(['all', 'still', 'slow', 'soft'])
+const BACKGROUND_EFFECT_FILTERS = new Set(['all', 'bound', 'unbound'])
 const BACKGROUND_SORT_MODES = new Set(['updated_desc', 'created_desc', 'weight_desc', 'weight_asc', 'title_asc'])
 
 function validateBackgroundPage(payload) {
@@ -24,6 +29,7 @@ function validateBackgroundPage(payload) {
     searchTerm: limitedSearchText(source.searchTerm),
     statusFilter: allowedValue(source.statusFilter, BACKGROUND_STATUS_FILTERS, '背景状态', 'all'),
     motionFilter: allowedValue(source.motionFilter, BACKGROUND_MOTION_FILTERS, '背景动效', 'all'),
+    effectFilter: allowedValue(source.effectFilter, BACKGROUND_EFFECT_FILTERS, '特效绑定', 'all'),
     sortMode: allowedValue(source.sortMode, BACKGROUND_SORT_MODES, '背景排序', 'updated_desc'),
     ...page,
   }
@@ -40,7 +46,7 @@ function validatePickBackgroundAsset(payload) {
 
 function validateUpdateBackgroundAsset(payload) {
   const source = validateIdPayload(payload, 'id', '背景图片 ID')
-  return {
+  const next = {
     ...source,
     title: optionalString(source.title, '背景标题', 120),
     enabled: optionalBoolean(source.enabled, '启用状态'),
@@ -49,6 +55,15 @@ function validateUpdateBackgroundAsset(payload) {
     palette: source.palette === undefined ? undefined : objectOrEmpty(source.palette, '背景色板'),
     tags: source.tags === undefined ? undefined : stringArray(source.tags, '背景标签', 100),
   }
+  // 校验器会给未出现的键补 undefined；effectBeat 必须按「调用方有没有传」决定，
+  // 否则改标题也会把特效绑定清掉。
+  if (Object.hasOwn(source, 'effectBeat')) {
+    next.effectBeat = normalizeSpiderVerseEffectBeat(source.effectBeat)
+    next.effectScene = Object.hasOwn(source, 'effectScene')
+      ? normalizeSpiderVerseEffectScene(source.effectScene)
+      : undefined
+  }
+  return next
 }
 
 export const BACKGROUND_COMMAND_PAYLOAD_SCHEMAS = {

@@ -1,6 +1,6 @@
 import type { CSSProperties, ChangeEvent, DragEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, RefObject } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, Eye, ImagePlus, MoreHorizontal, RefreshCw, Trash2, X } from 'lucide-react'
+import { CheckCircle2, Eye, ImagePlus, MoreHorizontal, RefreshCw, Sparkles, Trash2, X } from 'lucide-react'
 import { backendResourceUrl } from '../backend'
 import type { AmbientPalette } from './visualIdentity'
 import { DEFAULT_AMBIENT_VISUAL } from './visualIdentity'
@@ -13,6 +13,20 @@ import {
   NativeTextField
 } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
+import { SPIDER_VERSE_BUILTIN_SEQUENCE, SPIDER_VERSE_SEQUENCE_LENGTH } from './spiderVerseSequence'
+
+const EFFECT_SCENE_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'sense', label: '蛛感头像' },
+  { id: 'swing', label: '全身喷网' },
+  { id: 'threat', label: '毒液警报' },
+  { id: 'clash', label: '毒液搏斗' },
+  { id: 'kiss', label: '倒悬之吻' },
+  { id: 'boss', label: '终极对冲' },
+  { id: 'rest', label: '蛛网停泊' },
+  { id: 'girlfriend', label: '并肩尾声' },
+]
+
+const EFFECT_BEAT_OPTIONS = Array.from({ length: SPIDER_VERSE_SEQUENCE_LENGTH }, (_, index) => index + 1)
 
 export type BackgroundMotionPreset = 'still' | 'slow' | 'soft'
 
@@ -32,6 +46,10 @@ export type BackgroundAsset = {
   weight: number
   enabled: boolean
   motionPreset: BackgroundMotionPreset
+  /** 点击特效第几拍显示这张图；null 表示不参与。 */
+  effectBeat: number | null
+  /** 该拍附带的分镜；空字符串表示沿用该拍原本的分镜。 */
+  effectScene: string
   url: string
   thumbnailUrl: string
   createdAt: string | null
@@ -40,13 +58,14 @@ export type BackgroundAsset = {
 
 export type BackgroundAssetPatch = Partial<Pick<
   BackgroundAsset,
-  'title' | 'enabled' | 'weight' | 'motionPreset' | 'palette' | 'tags'
+  'title' | 'enabled' | 'weight' | 'motionPreset' | 'palette' | 'tags' | 'effectBeat' | 'effectScene'
 >>
 
 export type BackgroundQueryPayload = {
   searchTerm: string
   statusFilter: BackgroundAssetStatusFilter
   motionFilter: BackgroundAssetMotionFilter
+  effectFilter?: 'all' | 'bound' | 'unbound'
   sortMode: BackgroundAssetSortMode
   limit: number
   offset: number
@@ -108,6 +127,76 @@ function backgroundMotionLabel(preset: BackgroundMotionPreset) {
   if (preset === 'slow') return '缓慢'
   if (preset === 'still') return '静态'
   return '柔和'
+}
+
+function backgroundEffectSceneLabel(scene: string) {
+  return EFFECT_SCENE_OPTIONS.find((item) => item.id === scene)?.label || scene
+}
+
+function backgroundEffectBindingLabel(asset: BackgroundAsset) {
+  if (!asset.effectBeat) return ''
+  const scene = asset.effectScene ? ` · ${backgroundEffectSceneLabel(asset.effectScene)}` : ''
+  return `第 ${asset.effectBeat} 下${scene}`
+}
+
+function BackgroundEffectBinding({
+  asset,
+  onUpdate,
+}: {
+  asset: BackgroundAsset
+  onUpdate: (asset: BackgroundAsset, patch: BackgroundAssetPatch) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const bound = Boolean(asset.effectBeat)
+  return (
+    <div className={open || bound ? 'background-library-effect is-open' : 'background-library-effect'}>
+      <NativeButton
+        className={bound ? 'native-action-button background-library-effect-toggle is-bound' : 'native-action-button background-library-effect-toggle'}
+        type="button"
+        aria-expanded={open}
+        title={bound ? `已绑定点击特效：${backgroundEffectBindingLabel(asset)}` : '绑定为点击特效素材'}
+        leadingIcon={<Sparkles size={14} />}
+        onClick={() => setOpen((current) => !current)}
+      >
+        {bound ? backgroundEffectBindingLabel(asset) : '绑定特效'}
+      </NativeButton>
+      {open ? (
+        <div className="background-library-effect-fields">
+          <label>
+            <span>第几下显示</span>
+            <NativeMenu
+              value={asset.effectBeat ?? ''}
+              aria-label="第几下显示这张图"
+              onChange={(event) => {
+                const nextBeat = event.target.value === '' ? null : Number(event.target.value)
+                onUpdate(asset, { effectBeat: nextBeat, effectScene: nextBeat ? asset.effectScene : '' })
+                if (!nextBeat) setOpen(false)
+              }}
+            >
+              <option value="">不绑定</option>
+              {EFFECT_BEAT_OPTIONS.map((beat) => (
+                <option key={beat} value={beat}>第 {beat} 下 · {backgroundEffectSceneLabel(SPIDER_VERSE_BUILTIN_SEQUENCE[beat - 1] ?? '')}</option>
+              ))}
+            </NativeMenu>
+          </label>
+          <label>
+            <span>附带特效</span>
+            <NativeMenu
+              value={asset.effectScene}
+              disabled={!asset.effectBeat}
+              aria-label="该拍附带的分镜"
+              onChange={(event) => onUpdate(asset, { effectBeat: asset.effectBeat, effectScene: event.target.value })}
+            >
+              <option value="">沿用该拍分镜</option>
+              {EFFECT_SCENE_OPTIONS.map((scene) => (
+                <option key={scene.id} value={scene.id}>{scene.label}</option>
+              ))}
+            </NativeMenu>
+          </label>
+        </div>
+      ) : null}
+    </div>
+  )
 }
 
 function backgroundAssetUpdatedText(asset: BackgroundAsset) {
@@ -654,6 +743,7 @@ export function BackgroundLibraryPanel({
                   decoding="async"
                 />
                 {asset.id === selectedId ? <span className="background-library-selected-badge">当前</span> : null}
+                {asset.effectBeat ? <span className="background-library-effect-badge">{backgroundEffectBindingLabel(asset)}</span> : null}
                 <span className={asset.enabled && asset.weight > 0 ? 'background-library-status enabled' : 'background-library-status disabled'}>
                   {asset.enabled && asset.weight > 0 ? '参与随机' : '停用'}
                 </span>
@@ -728,6 +818,7 @@ export function BackgroundLibraryPanel({
                   <MoreHorizontal size={15} />
                 </NativeButton>
               </div>
+              <BackgroundEffectBinding asset={asset} onUpdate={onUpdate} />
             </article>
           )) : (
             <div className="background-library-empty">

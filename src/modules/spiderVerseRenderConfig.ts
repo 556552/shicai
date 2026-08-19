@@ -6,6 +6,9 @@
  * - media：改用调用方自备的实拍或预渲染素材，缺素材的场景自动回退到 cinematic。
  * 素材一律由使用方配置，产品自身不内置任何第三方影视资源。
  */
+import { normalizeSpiderVerseEffectBeat } from '../../shared/spiderVerseEffectBinding.mjs'
+import { SPIDER_VERSE_BUILTIN_SEQUENCE } from './spiderVerseSequence'
+
 export type SpiderVerseRenderMode = 'cinematic' | 'media' | 'vector'
 
 /** 后期强度。素材本身已有调色时可以调低，纯矢量分镜适合调高。 */
@@ -143,4 +146,61 @@ export const DEFAULT_SPIDER_VERSE_RENDER_CONFIG: SpiderVerseRenderConfig = Objec
 /** 取某个场景实际生效的素材；未配置素材时返回 null，调用方据此回退到矢量分镜。 */
 export function spiderVerseSceneMedia(config: SpiderVerseRenderConfig, sceneId: string) {
   return config.mode === 'media' ? config.media[sceneId] ?? null : null
+}
+
+export type SpiderVerseBackgroundBinding = {
+  effectBeat: number | null
+  effectScene?: string
+  id?: number
+  thumbnailUrl?: string
+  url: string
+  weight?: number
+}
+
+function bindingWeight(asset: SpiderVerseBackgroundBinding) {
+  const weight = Number(asset.weight)
+  return Number.isFinite(weight) ? weight : 0
+}
+
+/**
+ * 把背景库里「第几下 + 附带分镜」的绑定收成特效配置。同一拍多张图时取权重更高者，
+ * 权重相同取 id 更大者；同一分镜被多拍占用时同样按权重决胜。
+ */
+export function spiderVerseConfigFromBackgroundBindings(
+  assets: readonly SpiderVerseBackgroundBinding[],
+): Pick<SpiderVerseRenderConfig, 'media' | 'mode' | 'sequence'> | null {
+  if (!assets.length) return null
+  const chosen = new Map<number, SpiderVerseBackgroundBinding>()
+  for (const asset of assets) {
+    const beat = normalizeSpiderVerseEffectBeat(asset.effectBeat)
+    if (!beat) continue
+    const current = chosen.get(beat)
+    if (!current || bindingWeight(asset) > bindingWeight(current) || (bindingWeight(asset) === bindingWeight(current) && (asset.id ?? 0) > (current.id ?? 0))) {
+      chosen.set(beat, asset)
+    }
+  }
+  if (!chosen.size) return null
+
+  const sequence = [...SPIDER_VERSE_BUILTIN_SEQUENCE]
+  const media: Record<string, SpiderVerseSceneMedia> = {}
+  const sceneWeight = new Map<string, number>()
+  for (const [beat, asset] of [...chosen.entries()].sort((left, right) => left[0] - right[0])) {
+    const index = (beat - 1) % sequence.length
+    const scene = normalizeSpiderVerseSceneId(asset.effectScene) || sequence[index]
+    sequence[index] = scene
+    const image = normalizeSpiderVerseMediaUrl(asset.url)
+    if (!image) continue
+    const weight = bindingWeight(asset)
+    if ((sceneWeight.get(scene) ?? -1) > weight) continue
+    sceneWeight.set(scene, weight)
+    media[scene] = {
+      fit: 'cover',
+      image,
+      opacity: 1,
+      poster: normalizeSpiderVerseMediaUrl(asset.thumbnailUrl),
+      video: '',
+    }
+  }
+  if (!Object.keys(media).length) return null
+  return { mode: 'media', media, sequence }
 }

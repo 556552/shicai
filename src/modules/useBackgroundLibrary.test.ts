@@ -23,6 +23,8 @@ function backgroundAsset(id: number, title = `背景 ${id}`): BackgroundAsset {
     weight: 1,
     enabled: true,
     motionPreset: 'soft',
+    effectBeat: null,
+    effectScene: '',
     url: `/media/${id}.png`,
     thumbnailUrl: `/media/${id}-thumbnail.png`,
     createdAt: null,
