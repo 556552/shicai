@@ -6,7 +6,8 @@ import {
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
 import { invalidateMaterialCustomFieldIndex, syncMaterialCustomFieldIndex } from '../runtime/custom-field-index.mjs'
-import { insertInitialMaterialSourceArtifacts, insertMaterialSourceArtifact, loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
+import { insertInitialMaterialSourceArtifacts, insertMaterialSourceArtifact, insertMaterialSourceArtifacts, loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
+import { SQL_BATCH_SIZE, updateColumnById, updateSortOrderById } from '../utils/sql-batch.mjs'
 import {
   mergeMaterialFieldSchemas,
   normalizeCustomFieldValues,
@@ -257,14 +258,17 @@ export function createMaterialsRepository(ctx) {
           'SELECT id, custom_fields_json FROM material_items WHERE group_id = ? AND deleted_at IS NULL',
           [sourceGroupId],
         )
-        for (const row of rows) {
-          if (selectedIds && !selectedIds.has(Number(row.id))) continue
-          const remapped = remapCustomFieldValues(parseJsonObject(row.custom_fields_json), merged.idMap)
-          await conn.execute(
-            'UPDATE material_items SET custom_fields_json = ? WHERE id = ?',
-            [JSON.stringify(remapped), Number(row.id)],
-          )
-        }
+        // 中文注释：字段 ID 重映射按批次写回，避免源库素材数量线性放大成同样多次 UPDATE。
+        await updateColumnById(conn, {
+          table: 'material_items',
+          column: 'custom_fields_json',
+          entries: rows
+            .filter((row) => !selectedIds || selectedIds.has(Number(row.id)))
+            .map((row) => [
+              Number(row.id),
+              JSON.stringify(remapCustomFieldValues(parseJsonObject(row.custom_fields_json), merged.idMap)),
+            ]),
+        })
       }
       targetSchema = merged.schema
     }
@@ -431,14 +435,12 @@ export function createMaterialsRepository(ctx) {
               targetId,
             ],
           )
-          let sortOrder = 0
-          for (const assetId of restoreAssetIds) {
-            await conn.execute(
-              'UPDATE material_assets SET sort_order = ? WHERE id = ? AND item_id = ?',
-              [sortOrder, assetId, targetId],
-            )
-            sortOrder += 1
-          }
+          await updateSortOrderById(conn, {
+            table: 'material_assets',
+            ids: restoreAssetIds,
+            scopeColumn: 'item_id',
+            scopeValue: targetId,
+          })
           if (removedAssets.length) {
             await conn.query(
               `DELETE FROM material_assets WHERE item_id = ? AND id IN (${removedAssets.map(() => '?').join(',')})`,
@@ -1677,14 +1679,14 @@ export function createMaterialsRepository(ctx) {
               data: await appData(groupId),
             }
           }
-          let sortOrder = 0
-          for (const asset of keptAssets) {
-            await conn.execute(
-              'UPDATE material_assets SET sort_order = ? WHERE id = ? AND item_id = ?',
-              [sortOrder, asset.id, id],
-            )
-            sortOrder += 1
-          }
+          await updateSortOrderById(conn, {
+            table: 'material_assets',
+            ids: keptAssets.map((asset) => asset.id),
+            scopeColumn: 'item_id',
+            scopeValue: id,
+          })
+          // 中文注释：保留图已批量重排，新图从保留图之后继续编号。
+          let sortOrder = keptAssets.length
 
           for (const image of newImages) {
             const asset = await saveMaterialAsset(id, image, sortOrder)
@@ -1970,24 +1972,55 @@ export function createMaterialsRepository(ctx) {
         const changedIds = []
         await conn.beginTransaction()
         try {
+          // 中文注释：先在内存里算完全部替换结果，再按批次写库。原先是每条素材 3 次往返
+          //（UPDATE + 来源工件 + 标签同步），500 条就是 1500 次 SQL。
+          const replacements = []
           for (const item of before) {
             const nextTitle = item.title === null ? null : replaceText(item.title, findText, replaceValue).slice(0, 200)
             const nextValue = replaceText(item.value, findText, replaceValue)
             if (nextTitle === item.title && nextValue === item.value) continue
-            const tags = updatedContentTags(item, nextTitle, nextValue)
+            replacements.push({
+              id: item.id,
+              title: nextTitle,
+              value: nextValue,
+              tags: updatedContentTags(item, nextTitle, nextValue),
+            })
+          }
+          for (let offset = 0; offset < replacements.length; offset += SQL_BATCH_SIZE) {
+            const batch = replacements.slice(offset, offset + SQL_BATCH_SIZE)
+            const idCases = batch.map(() => 'WHEN ? THEN ?').join(' ')
+            // content_hash 仍交给数据库计算，避免 JS 侧另写一套哈希口径与既有行不一致。
             await conn.execute(
               `UPDATE material_items
-               SET title = ?, value = ?, tags_json = ?,
-                   content_hash = CASE WHEN item_type = 'text' THEN SHA2(CONCAT('text:', ?), 256) ELSE content_hash END,
+               SET title = CASE id ${idCases} ELSE title END,
+                   value = CASE id ${idCases} ELSE value END,
+                   tags_json = CASE id ${idCases} ELSE tags_json END,
+                   content_hash = CASE WHEN item_type = 'text'
+                     THEN SHA2(CONCAT('text:', CASE id ${idCases} ELSE value END), 256)
+                     ELSE content_hash END,
                    revision = revision + 1
-               WHERE id = ? AND deleted_at IS NULL`,
-              [nextTitle, nextValue, JSON.stringify(tags), nextValue, item.id],
+               WHERE id IN (${batch.map(() => '?').join(',')}) AND deleted_at IS NULL`,
+              [
+                ...batch.flatMap((entry) => [entry.id, entry.title]),
+                ...batch.flatMap((entry) => [entry.id, entry.value]),
+                ...batch.flatMap((entry) => [entry.id, JSON.stringify(entry.tags)]),
+                ...batch.flatMap((entry) => [entry.id, entry.value]),
+                ...batch.map((entry) => entry.id),
+              ],
             )
-            await insertMaterialSourceArtifact(conn, item.id, null, nextValue)
-            await syncItemTags(conn, 'material', item.id, tags)
-            changedIds.push(item.id)
-            updatedCount += 1
           }
+          await insertMaterialSourceArtifacts(conn, replacements.map((entry) => ({
+            itemId: entry.id,
+            source: null,
+            canonicalText: entry.value,
+          })))
+          await syncItemTagsBatch(conn, replacements.map((entry) => ({
+            targetType: 'material',
+            itemId: entry.id,
+            tags: entry.tags,
+          })))
+          changedIds.push(...replacements.map((entry) => entry.id))
+          updatedCount = replacements.length
           const after = changedIds.length ? await loadMaterialSnapshots(conn, changedIds) : []
           for (const item of after) {
             const previous = before.find((snapshot) => snapshot.id === item.id) ?? null

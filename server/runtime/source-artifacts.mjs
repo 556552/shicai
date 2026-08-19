@@ -35,7 +35,7 @@ export async function insertMaterialSourceArtifact(conn, itemId, source, canonic
   return { ...artifact, revision, manifestSha256, byteLength }
 }
 
-export async function insertInitialMaterialSourceArtifacts(conn, entries) {
+async function bulkInsertMaterialSourceArtifacts(conn, entries, revisionFor) {
   let values = []
   let batchBytes = 0
   const flush = async () => {
@@ -57,13 +57,45 @@ export async function insertInitialMaterialSourceArtifacts(conn, entries) {
       await flush()
     }
     values.push([
-      entry.itemId, 1, prepared.artifact.schemaVersion, prepared.artifact.sourceKind,
+      entry.itemId, revisionFor(entry), prepared.artifact.schemaVersion, prepared.artifact.sourceKind,
       prepared.artifact.primaryMimeType, prepared.manifestSha256, prepared.byteLength,
       sqlDateText(prepared.artifact.capturedAt), prepared.artifactJson,
     ])
     batchBytes += artifactBytes
   }
   await flush()
+}
+
+export async function insertInitialMaterialSourceArtifacts(conn, entries) {
+  await bulkInsertMaterialSourceArtifacts(conn, entries, () => 1)
+}
+
+// 中文注释：为已存在的素材批量追加来源工件。revision 必须在各自 item 内递增，因此先用一次聚合查询取回全部
+// 当前最大值，再走与首次写入相同的批量 INSERT，替代「循环里先查 MAX 再单条插入」的双倍往返。
+export async function insertMaterialSourceArtifacts(conn, entries) {
+  const itemIds = [...new Set(entries.map((entry) => Number(entry.itemId)).filter(Number.isFinite))]
+  if (!itemIds.length) return
+  const nextRevisions = new Map()
+  for (let start = 0; start < itemIds.length; start += 500) {
+    const batch = itemIds.slice(start, start + 500)
+    const [rows] = await conn.query(
+      `SELECT item_id, COALESCE(MAX(revision), 0) + 1 AS next_revision
+       FROM material_source_artifacts
+       WHERE item_id IN (${batch.map(() => '?').join(',')})
+       GROUP BY item_id`,
+      batch,
+    )
+    for (const row of rows) {
+      nextRevisions.set(Number(row.item_id), Math.max(1, Number(row.next_revision) || 1))
+    }
+  }
+  // 同一 item 在一批里出现多次时继续递增，保持与逐条写入一致的修订序列。
+  await bulkInsertMaterialSourceArtifacts(conn, entries, (entry) => {
+    const itemId = Number(entry.itemId)
+    const revision = nextRevisions.get(itemId) ?? 1
+    nextRevisions.set(itemId, revision + 1)
+    return revision
+  })
 }
 
 function prepareMaterialSourceArtifact(source, canonicalText, assets = []) {

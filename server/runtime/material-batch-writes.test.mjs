@@ -1,0 +1,266 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import { createMaterialsRepository } from '../domain/materials.repository.mjs'
+import { runSchemaMigrations } from '../db/migrations.mjs'
+import { SqliteConnection } from '../db/sqlite.mjs'
+import { SCHEMA_MIGRATIONS } from './schema.mjs'
+import { insertMaterialSourceArtifacts, loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText } from './source-artifacts.mjs'
+import { updateColumnById, updateSortOrderById } from '../utils/sql-batch.mjs'
+
+// 中文注释：素材写入路径已从「循环里逐条 UPDATE」改为按批次 CASE 写入，这里锁定批量与逐条的等价语义：
+// 每行必须拿到属于自己的值，批次外的行必须保持原样。
+
+async function openMigratedConnection() {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+  return connection
+}
+
+function materialsRepositoryHarness(connection, tagAssignments) {
+  const snapshots = async (_conn, ids) => {
+    const [rows] = await connection.query(
+      `SELECT id, group_id, title, value, tags_json, revision
+       FROM material_items WHERE id IN (${ids.map(() => '?').join(',')})`,
+      ids,
+    )
+    return rows.map((row) => ({
+      id: Number(row.id),
+      groupId: Number(row.group_id),
+      title: row.title,
+      value: row.value,
+      tags: JSON.parse(row.tags_json ?? '[]'),
+      revision: Number(row.revision),
+    }))
+  }
+  return createMaterialsRepository({
+    MAX_IMAGES_PER_MATERIAL: 2000,
+    MAX_IMAGE_UPLOADS_PER_REQUEST: 200,
+    actorLabel: () => 'test',
+    appData: async () => ({}),
+    assetStoredPaths: () => [],
+    clearMediaRuntimeCaches: () => undefined,
+    decodeImageUpload: (image) => image,
+    extractTags: () => [],
+    itemGroupId: async (conn, id) => {
+      const [rows] = await conn.execute('SELECT group_id FROM material_items WHERE id = ? AND deleted_at IS NULL', [id])
+      if (!rows[0]) throw new Error('素材不存在')
+      return Number(rows[0].group_id)
+    },
+    loadMaterialSnapshots: snapshots,
+    materialItemType: (text, imageCount) => imageCount ? (text ? 'mixed' : 'image') : 'text',
+    materialTitleFromNames: (title, text) => title ?? text.slice(0, 100),
+    normalizeTags: (tags) => tags,
+    normalizedWeight: (value) => Number(value) || 1,
+    parseJsonObject: (value) => {
+      try { return JSON.parse(value ?? '{}') } catch { return {} }
+    },
+    parseLines: (value) => `${value}`.split(/\r?\n/).filter(Boolean),
+    removeMaterialFiles: async () => undefined,
+    removeUnreferencedMaterialFiles: async () => undefined,
+    sha256: (value) => createHash('sha256').update(value).digest('hex'),
+    sourceDeviceLabel: () => 'test',
+    syncItemTags: async () => undefined,
+    syncItemTagsBatch: async (_conn, assignments) => { tagAssignments.push(...assignments) },
+    uniquePositiveIds: (values) => [...new Set(values.map(Number).filter((value) => value > 0))],
+    withConfiguredConn: (handler) => handler(connection),
+    writeDataVersion: async () => undefined,
+    writeOperationJournal: async () => undefined,
+  })
+}
+
+test('batch replacement gives every row its own value instead of the last one in the batch', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['批量替换'])
+    const groupId = Number(group.insertId)
+    const tagAssignments = []
+    const repository = materialsRepositoryHarness(connection, tagAssignments)
+
+    await repository.add_items({
+      groupId,
+      rawText: 'alpha-one\nalpha-two\nalpha-three\nkeep-me',
+      autoDeduplicate: false,
+    }, {})
+    const [created] = await connection.query(
+      'SELECT id, value, content_hash FROM material_items WHERE group_id = ? ORDER BY id ASC',
+      [groupId],
+    )
+    assert.equal(created.length, 4)
+    const targetIds = created.slice(0, 3).map((row) => Number(row.id))
+    const untouched = created[3]
+
+    // 只观察替换阶段的标签同步，忽略新增素材时产生的那批。
+    tagAssignments.length = 0
+    await repository.batch_replace_items({
+      ids: targetIds,
+      groupId,
+      findText: 'alpha',
+      replaceText: 'beta',
+    }, {})
+
+    const [rows] = await connection.query(
+      'SELECT id, value, content_hash, revision FROM material_items WHERE group_id = ? ORDER BY id ASC',
+      [groupId],
+    )
+    // 每行拿到自己的替换结果，而不是整批写成同一个值。
+    assert.deepEqual(rows.slice(0, 3).map((row) => row.value), ['beta-one', 'beta-two', 'beta-three'])
+    assert.deepEqual(rows.slice(0, 3).map((row) => Number(row.revision)), [2, 2, 2])
+    // content_hash 由数据库按各自新正文重算，三行必须互不相同。
+    const hashes = rows.slice(0, 3).map((row) => row.content_hash)
+    assert.equal(new Set(hashes).size, 3)
+    for (const hash of hashes) assert.match(`${hash}`, /^[a-f0-9]{64}$/)
+    // 未选中的素材不受批量语句影响。
+    const keep = rows[3]
+    assert.equal(keep.value, untouched.value)
+    assert.equal(keep.content_hash, untouched.content_hash)
+    assert.equal(Number(keep.revision), 1)
+
+    // 标签同步改为一次批量调用，且覆盖全部被改动的素材。
+    assert.deepEqual(tagAssignments.map((assignment) => assignment.itemId), targetIds)
+    for (const assignment of tagAssignments) assert.equal(assignment.targetType, 'material')
+
+    // 每条素材各自追加一条来源工件修订，正文与替换结果一致。
+    for (const row of rows.slice(0, 3)) {
+      const artifact = await loadLatestMaterialSourceArtifact(connection, Number(row.id))
+      assert.equal(artifact.revision, 2)
+      assert.equal(sourceArtifactCanonicalText(artifact), row.value)
+    }
+  } finally {
+    await connection.end()
+  }
+})
+
+test('batch replacement skips rows whose text does not match and reports the real count', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['部分命中'])
+    const groupId = Number(group.insertId)
+    const repository = materialsRepositoryHarness(connection, [])
+
+    await repository.add_items({ groupId, rawText: 'hit-one\nmiss\nhit-two', autoDeduplicate: false }, {})
+    const [created] = await connection.query(
+      'SELECT id FROM material_items WHERE group_id = ? ORDER BY id ASC',
+      [groupId],
+    )
+    const ids = created.map((row) => Number(row.id))
+
+    const result = await repository.batch_replace_items({ ids, groupId, findText: 'hit', replaceText: 'done' }, {})
+
+    assert.match(result.message, /已替换 2 条素材/)
+    const [rows] = await connection.query(
+      'SELECT value, revision FROM material_items WHERE group_id = ? ORDER BY id ASC',
+      [groupId],
+    )
+    assert.deepEqual(rows.map((row) => row.value), ['done-one', 'miss', 'done-two'])
+    // 未命中的素材不应被卷进批次而虚增 revision。
+    assert.deepEqual(rows.map((row) => Number(row.revision)), [2, 1, 2])
+  } finally {
+    await connection.end()
+  }
+})
+
+test('batch column write keeps per-row values and honours the scope column', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['批量写列'])
+    const groupId = Number(group.insertId)
+    const [first] = await connection.execute(
+      "INSERT INTO material_items (group_id, item_type, value) VALUES (?, 'text', ?)",
+      [groupId, 'first'],
+    )
+    const [second] = await connection.execute(
+      "INSERT INTO material_items (group_id, item_type, value) VALUES (?, 'text', ?)",
+      [groupId, 'second'],
+    )
+    const firstId = Number(first.insertId)
+    const secondId = Number(second.insertId)
+
+    const written = await updateColumnById(connection, {
+      table: 'material_items',
+      column: 'title',
+      entries: [[firstId, '标题一'], [secondId, '标题二']],
+    })
+    assert.equal(written, 2)
+    const [titled] = await connection.query(
+      'SELECT id, title FROM material_items WHERE id IN (?, ?) ORDER BY id ASC',
+      [firstId, secondId],
+    )
+    assert.deepEqual(titled.map((row) => row.title), ['标题一', '标题二'])
+
+    // 资产排序批量写入，并且 scopeColumn 能挡住不属于该素材的行。
+    const insertAsset = async (itemId, fileName) => {
+      const [asset] = await connection.execute(
+        `INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order)
+         VALUES (?, 'image', ?, ?, 'image/png', 1, ?, 99)`,
+        [itemId, fileName, `/tmp/${fileName}`, createHash('sha256').update(fileName).digest('hex')],
+      )
+      return Number(asset.insertId)
+    }
+    const ownAssets = [await insertAsset(firstId, 'a.png'), await insertAsset(firstId, 'b.png')]
+    const foreignAsset = await insertAsset(secondId, 'c.png')
+
+    await updateSortOrderById(connection, {
+      table: 'material_assets',
+      ids: [...ownAssets, foreignAsset],
+      scopeColumn: 'item_id',
+      scopeValue: firstId,
+    })
+
+    const [assets] = await connection.query(
+      'SELECT id, item_id, sort_order FROM material_assets ORDER BY id ASC',
+      [],
+    )
+    assert.deepEqual(assets.filter((row) => Number(row.item_id) === firstId).map((row) => Number(row.sort_order)), [0, 1])
+    // 归属其他素材的资产被 scopeColumn 挡下，保持原值。
+    assert.equal(Number(assets.find((row) => Number(row.id) === foreignAsset).sort_order), 99)
+  } finally {
+    await connection.end()
+  }
+})
+
+test('batched source artifacts keep an independent revision sequence per item', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['工件批量'])
+    const groupId = Number(group.insertId)
+    const ids = []
+    for (const value of ['one', 'two']) {
+      const [item] = await connection.execute(
+        "INSERT INTO material_items (group_id, item_type, value) VALUES (?, 'text', ?)",
+        [groupId, value],
+      )
+      ids.push(Number(item.insertId))
+    }
+
+    await insertMaterialSourceArtifacts(connection, ids.map((itemId, index) => ({
+      itemId,
+      source: null,
+      canonicalText: `first-${index}`,
+    })))
+    await insertMaterialSourceArtifacts(connection, ids.map((itemId, index) => ({
+      itemId,
+      source: null,
+      canonicalText: `second-${index}`,
+    })))
+
+    for (const [index, itemId] of ids.entries()) {
+      const artifact = await loadLatestMaterialSourceArtifact(connection, itemId)
+      // 两个素材各自从 1 递增到 2，不会共用一个全局序号。
+      assert.equal(artifact.revision, 2)
+      assert.equal(sourceArtifactCanonicalText(artifact), `second-${index}`)
+    }
+
+    // 同一素材在同一批里出现多次时，修订号继续递增而不是互相覆盖。
+    await insertMaterialSourceArtifacts(connection, [
+      { itemId: ids[0], source: null, canonicalText: 'third' },
+      { itemId: ids[0], source: null, canonicalText: 'fourth' },
+    ])
+    const artifact = await loadLatestMaterialSourceArtifact(connection, ids[0])
+    assert.equal(artifact.revision, 4)
+    assert.equal(sourceArtifactCanonicalText(artifact), 'fourth')
+  } finally {
+    await connection.end()
+  }
+})
