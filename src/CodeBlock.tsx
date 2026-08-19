@@ -1,5 +1,5 @@
-import { Check, Copy } from 'lucide-react'
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { Check, ChevronDown, ChevronUp, Copy, WrapText } from 'lucide-react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import type { HighlighterCore, LanguageRegistration, ThemeRegistration } from 'shiki/core'
 import {
   codeLineNumbers,
@@ -26,6 +26,20 @@ type HighlightState =
   | { key: string; status: 'highlighted'; html: string }
 
 const CODE_COPY_FEEDBACK_MS = 1400
+// 超过这个行数才值得折叠：为十几行代码挂一个展开按钮，比让它直接铺开更碍事。
+const CODE_COLLAPSE_MIN_LINES = 24
+// 折叠后保留的行数，足够看出这段代码是什么。
+const CODE_COLLAPSE_VISIBLE_LINES = 14
+const DIFF_LANGUAGES = new Set(['diff', 'patch'])
+
+/** diff 的每一行按首字符归类。diff 本身不需要语法高亮，需要的是「哪行加了、哪行删了」一眼可辨。 */
+function diffLineKind(line: string) {
+  if (line.startsWith('+++') || line.startsWith('---')) return 'meta'
+  if (line.startsWith('@@')) return 'hunk'
+  if (line.startsWith('+')) return 'added'
+  if (line.startsWith('-')) return 'removed'
+  return 'context'
+}
 
 export function CodeBlock({
   source,
@@ -38,7 +52,13 @@ export function CodeBlock({
   const normalizedSource = useMemo(() => normalizeCodeSource(source), [source])
   const displayLanguage = useMemo(() => normalizeCodeLanguage(language), [language])
   const lineNumbers = useMemo(() => codeLineNumbers(normalizedSource), [normalizedSource])
-  const shouldHighlight = highlightCode && normalizedSource.length <= maxHighlightChars
+  // diff 走自己的逐行渲染而不是语法高亮：需要的是行级增删着色，Shiki 的 token 着色反而看不出结构。
+  const isDiff = DIFF_LANGUAGES.has(displayLanguage)
+  const diffLines = useMemo(
+    () => isDiff ? normalizedSource.split('\n').map((line) => ({ kind: diffLineKind(line), text: line })) : [],
+    [isDiff, normalizedSource],
+  )
+  const shouldHighlight = highlightCode && !isDiff && normalizedSource.length <= maxHighlightChars
   const shikiTheme = codeThemeForColorScheme(usePreferredDarkColorScheme())
   const highlightKey = useMemo(
     () => [shikiTheme, displayLanguage || 'text', normalizedSource].join('\u0000'),
@@ -47,6 +67,10 @@ export function CodeBlock({
   const [highlight, setHighlight] = useState<HighlightState | null>(null)
   const activeHighlight = shouldHighlight && highlight?.key === highlightKey ? highlight : null
   const [copied, setCopied] = useState(false)
+  const [softWrap, setSoftWrap] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const collapsible = lineNumbers.length > CODE_COLLAPSE_MIN_LINES
+  const collapsed = collapsible && !expanded
 
   useEffect(() => {
     if (!shouldHighlight) return
@@ -79,31 +103,52 @@ export function CodeBlock({
     }
   }
 
+  // 折叠高度按「保留行数 × 行高」算，因此和实际字号、阅读档位一起缩放，不会写死像素。
+  const bodyStyle = collapsed
+    ? { '--display-code-visible-lines': `${CODE_COLLAPSE_VISIBLE_LINES}` } as CSSProperties
+    : undefined
+
   return (
     <figure
       className={[
         'display-code-block',
-        showLineNumbers ? 'with-lines' : 'without-lines',
+        // 软换行下行号无法与折行后的视觉行对齐，因此那时不显示行号列。
+        showLineNumbers && !softWrap ? 'with-lines' : 'without-lines',
         shikiTheme === 'github-dark' ? 'theme-dark' : 'theme-light',
         activeHighlight ? 'highlighted' : 'plain',
-      ].join(' ')}
+        softWrap ? 'soft-wrap' : '',
+        collapsed ? 'is-collapsed' : '',
+        isDiff ? 'is-diff' : '',
+      ].filter(Boolean).join(' ')}
     >
       {showCodeHeader ? (
         <figcaption className="display-code-header">
           <span className="display-code-language">{displayLanguage || 'text'}</span>
-          <NativeButton
-            className="display-code-copy"
-            type="button"
-            aria-label={copied ? '已复制代码' : '复制代码'}
-            title={copied ? '已复制代码' : '复制代码'}
-            onClick={copyCode}
-          >
-            {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-          </NativeButton>
+          <span className="display-code-tools">
+            <NativeButton
+              className="display-code-copy"
+              type="button"
+              aria-label={softWrap ? '关闭自动换行' : '自动换行'}
+              aria-pressed={softWrap}
+              title={softWrap ? '关闭自动换行' : '自动换行，长行不再横向滚动'}
+              onClick={() => setSoftWrap((current) => !current)}
+            >
+              <WrapText size={14} aria-hidden="true" />
+            </NativeButton>
+            <NativeButton
+              className="display-code-copy"
+              type="button"
+              aria-label={copied ? '已复制代码' : '复制代码'}
+              title={copied ? '已复制代码' : '复制代码'}
+              onClick={copyCode}
+            >
+              {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+            </NativeButton>
+          </span>
         </figcaption>
       ) : null}
-      <div className="display-code-body">
-        {showLineNumbers ? (
+      <div className="display-code-body" style={bodyStyle}>
+        {showLineNumbers && !softWrap ? (
           <ol className="display-code-lines" aria-hidden="true">
             {lineNumbers.map(
               (line) => (
@@ -111,12 +156,27 @@ export function CodeBlock({
             ))}
           </ol>
         ) : null}
-        {activeHighlight ? (
+        {isDiff ? (
+          <pre className="display-code-plain display-code-diff"><code>{diffLines.map((line, index) => (
+            <span className={`display-code-diff-line kind-${line.kind}`} key={index}>{line.text}{'\n'}</span>
+          ))}</code></pre>
+        ) : activeHighlight ? (
           <div className="display-code-html" dangerouslySetInnerHTML={{ __html: activeHighlight.html }} />
         ) : (
           <pre className="display-code-plain"><code>{normalizedSource}</code></pre>
         )}
       </div>
+      {collapsible ? (
+        <NativeButton
+          className="display-code-expand"
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+          <span>{expanded ? '收起代码' : `展开全部 ${lineNumbers.length} 行`}</span>
+        </NativeButton>
+      ) : null}
     </figure>
   )
 }
