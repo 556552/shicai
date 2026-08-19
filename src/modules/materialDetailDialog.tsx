@@ -11,10 +11,9 @@ import { runUiAction } from '../ui/asyncAction'
 import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
 import { readableMarkdownTitle } from '../markdownUtils'
-import { richHtmlFromElement, writeRichClipboard } from '../richCopy'
 import { sourceArtifactCanonicalText, sourceArtifactOriginalText } from '../sourceArtifact'
 import { displayOutlineMode } from '../displayEngine'
-import { supportsTextHighlight } from './textHighlightSupport'
+import { useDisplayAreaTools } from './useDisplayAreaTools'
 const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
 const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
 const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPanel').then((m) => ({ default: m.MaterialSectionRandomPanel })))
@@ -357,10 +356,6 @@ export function MaterialDetailDialog({
   const [activeOutlineId, setActiveOutlineId] = useState('')
   const [openOutlineSheetKey, setOpenOutlineSheetKey] = useState<string | null>(null)
   const [textViewState, setTextViewState] = useState<{ key: string; mode: ResultTextViewMode }>({ key: '', mode: 'auto' })
-  const [findOpen, setFindOpen] = useState(false)
-  // 浏览器不支持 CSS Custom Highlight API 时整条查找能力不出现，而不是给一个点了没反应的按钮。
-  const findAvailable = supportsTextHighlight()
-  const [richCopyState, setRichCopyState] = useState<'idle' | 'rich' | 'plain'>('idle')
   const detailDisplayConfig = displayConfigs?.get(viewer.item.groupId) ?? displayConfig
   const outlineMode = displayOutlineMode(detailDisplayConfig?.reader)
   const outlineEnabled = outlineMode !== 'off'
@@ -374,20 +369,11 @@ export function MaterialDetailDialog({
   const payloadBodyVisible = useMemo(() => hasVisibleMaterialText(payloadBodyText), [payloadBodyText])
   const previewBodyEmpty = Boolean(payload) && !viewer.loading && !viewer.errorMessage && !payloadBodyVisible && viewer.assets.length === 0
   const textViewMode = textViewState.key === outlineSourceKey ? textViewState.mode : 'auto'
-
-  useEffect(() => {
-    if (richCopyState === 'idle') return
-    const timer = window.setTimeout(() => setRichCopyState('idle'), 1600)
-    return () => window.clearTimeout(timer)
-  }, [richCopyState])
-
-  // 复制排版：源是已经渲染好的正文，所见即所得地落到支持富文本的目标里。
-  async function copyRenderedBody() {
-    const container = previewRef.current
-    if (!container) return
-    const wroteRich = await writeRichClipboard(richHtmlFromElement(container), payloadBodyText || viewer.item.value)
-    setRichCopyState(wroteRich ? 'rich' : 'plain')
-  }
+  // 查找与复制排版和结果区共用一套实现，快捷键与反馈不会两处漂移。
+  const tools = useDisplayAreaTools({
+    contentKey: `${outlineSourceKey}:${mode}`,
+    plainText: payloadBodyText || viewer.item.value,
+  })
 
   useEffect(() => {
     if (mode !== 'preview' || !outlineEnabled || viewer.loading || viewer.errorMessage || !payload) {
@@ -634,12 +620,7 @@ export function MaterialDetailDialog({
         ref={dialogRef}
         tabIndex={-1}
         onKeyDown={(event) => {
-          // 在文档阅读器里，Cmd/Ctrl+F 应该找当前这篇正文，而不是让浏览器去找整个应用界面。
-          if (findAvailable && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
-            event.preventDefault()
-            setFindOpen(true)
-            return
-          }
+          if (tools.handleFindShortcut(event)) return
           onDialogKeyDown(event)
         }}
       >
@@ -683,14 +664,14 @@ export function MaterialDetailDialog({
                 <span>目录 {outlineEntries.length}</span>
               </NativeButton>
             ) : null}
-            {findAvailable ? (
+            {tools.findAvailable ? (
               <NativeButton
-                className={findOpen ? 'native-icon-action active' : 'native-icon-action'}
+                className={tools.findOpen ? 'native-icon-action active' : 'native-icon-action'}
                 type="button"
                 title="在正文中查找（⌘F）"
                 aria-label="在正文中查找"
-                aria-pressed={findOpen}
-                onClick={() => setFindOpen((open) => !open)}
+                aria-pressed={tools.findOpen}
+                onClick={tools.toggleFind}
               >
                 <Search size={17} />
               </NativeButton>
@@ -735,12 +716,12 @@ export function MaterialDetailDialog({
           </div>
         </header>
 
-        {findOpen && findAvailable ? (
+        {tools.findOpen && tools.findAvailable ? (
           <Suspense fallback={null}>
             <FindInPageBar
               containerRef={bodyRef}
               contentKey={`${outlineSourceKey}:${mode}:${textViewMode}`}
-              onClose={() => setFindOpen(false)}
+              onClose={tools.closeFind}
             />
           </Suspense>
         ) : null}
@@ -807,7 +788,14 @@ export function MaterialDetailDialog({
                   onSaveHistory={onSaveRandomHistory}
                 />
               ) : (
-                <div ref={previewRef} className="material-detail-preview-stack native-dialog-body native-inspector-section-body">
+                <div
+                  className="material-detail-preview-stack native-dialog-body native-inspector-section-body"
+                  ref={(node) => {
+                    previewRef.current = node
+                    // 复制排版只取渲染后的正文，不含检索用的整个滚动体。
+                    tools.copySourceRef.current = node
+                  }}
+                >
                   {payload && payloadBodyVisible ? (
                     <div className="material-text-view-toolbar">
                       <NativeSegmentedControl<ResultTextViewMode>
@@ -825,12 +813,10 @@ export function MaterialDetailDialog({
                         className="native-action-button"
                         type="button"
                         title="连排版一起复制，粘到文档或邮件里保留标题、列表和表格"
-                        onClick={() => void runUiAction(copyRenderedBody)}
+                        onClick={() => void runUiAction(tools.copyRich)}
                       >
                         <Copy size={15} aria-hidden="true" />
-                        <span>
-                          {richCopyState === 'rich' ? '已复制排版' : richCopyState === 'plain' ? '已复制文本' : '复制排版'}
-                        </span>
+                        <span>{tools.richCopyLabel}</span>
                       </NativeButton>
                     </div>
                   ) : null}

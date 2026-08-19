@@ -1,4 +1,4 @@
-import { Brain, Copy, Download, ListPlus, Lock, Maximize2, MoreHorizontal, Pencil, RefreshCw, Save, Share2, Shuffle, Unlock } from 'lucide-react'
+import { Brain, Copy, Download, ListPlus, Lock, Maximize2, MoreHorizontal, Pencil, RefreshCw, Save, Search, Share2, Shuffle, Unlock } from 'lucide-react'
 import { memo, useEffect, useRef, useState } from 'react'
 import { NativeButton, NativePopover, NativeTextArea, NativeTextField } from '../ui/native'
 import type { ResultDraftRow } from './appStateHelpers'
@@ -6,6 +6,10 @@ import { VirtualFixedList } from './VirtualFixedList'
 
 type ResultActionsProps = {
   canPersist: boolean
+  /** 复制带排版的正文；标签按实际写出的格式回显。浏览器不支持富文本时会退回纯文本。 */
+  copyRich?: { label: string; onCopy: () => void | Promise<void> } | null
+  /** 正文内查找。能力不可用时传 null，按钮整个不出现。 */
+  find?: { active: boolean; onToggle: () => void } | null
   onCopy: () => void | Promise<void>
   onCreateLibrary: () => void | Promise<void>
   onEdit: () => void
@@ -17,7 +21,7 @@ type ResultActionsProps = {
 }
 
 /** 次要结果管理按需展开，避免工具长期抢占阅读注意力。 */
-export function ResultActions({ canPersist, onCopy, onCreateLibrary, onEdit, onExport, onFullscreen, onManageMemory, onSave, onShare }: ResultActionsProps) {
+export function ResultActions({ canPersist, copyRich, find, onCopy, onCreateLibrary, onEdit, onExport, onFullscreen, onManageMemory, onSave, onShare }: ResultActionsProps) {
   const [open, setOpen] = useState(false)
 
   function run(action: () => void | Promise<void>) {
@@ -27,6 +31,18 @@ export function ResultActions({ canPersist, onCopy, onCreateLibrary, onEdit, onE
 
   return (
     <div className="button-row result-actions">
+      {find ? (
+        <NativeButton
+          className={find.active ? 'native-icon-action active' : 'native-icon-action'}
+          type="button"
+          title="在结果中查找（⌘F）"
+          aria-label="在结果中查找"
+          aria-pressed={find.active}
+          onClick={find.onToggle}
+        >
+          <Search size={18} />
+        </NativeButton>
+      ) : null}
       <NativeButton className="native-icon-action" data-testid="generation-fullscreen" title="全屏预览" onClick={onFullscreen}>
         <Maximize2 size={18} />
       </NativeButton>
@@ -50,6 +66,11 @@ export function ResultActions({ canPersist, onCopy, onCreateLibrary, onEdit, onE
           )}
         >
           <div className="result-actions-menu">
+            {copyRich ? (
+              <NativeButton type="button" onClick={() => run(copyRich.onCopy)} title="连排版一起复制，粘到文档或邮件里保留标题、列表和表格">
+                <Copy size={16} /><span>{copyRich.label}</span>
+              </NativeButton>
+            ) : null}
             <NativeButton type="button" onClick={() => run(onEdit)}><Pencil size={16} /><span>编辑结果</span></NativeButton>
             <NativeButton type="button" onClick={() => run(onShare)}><Share2 size={16} /><span>分享</span></NativeButton>
             <NativeButton type="button" onClick={() => run(onExport)}><Download size={16} /><span>导出</span></NativeButton>

@@ -752,6 +752,15 @@
   margin: 0 var(--apple-space-4) var(--apple-space-2);
 }
 
+/*
+ * 查找与复制排版需要一个共同的宿主元素来界定范围，但结果区的两种展示形态各自是外层 flex 的直接子项。
+ * display: contents 让这一层不产生布局盒，原有的 flex 关系保持不变；检索走 TreeWalker、复制取
+ * innerHTML，都不依赖它自身有盒子。
+ */
+.result-body-host {
+  display: contents;
+}
+
 @media (prefers-reduced-transparency: reduce) {
   /* 渐隐靠透明度实现，降透明偏好下换成实线分隔，避免正文末行被淡出到看不清。 */
   .display-body-clamp.is-clamped > .display-body-clamp-content {

@@ -43,6 +43,15 @@ export function richHtmlFromElement(element: HTMLElement) {
  * 目标拿到排版、纯文本目标拿到原文，两边都不用将就；写富文本被拒时退回纯文本，复制这个动作本身不允许
  * 失败。返回值表示是否真的写出了富文本，便于调用方给出准确反馈。
  */
+/** 承载单条展示内容的容器。菜单项从自身往上找最近的一个，就不必为每张卡片再传一个 ref。 */
+export const DISPLAY_CARD_SELECTOR = '.media-result-card, .text-result-card, .result-document-item'
+
+/** 复制某个已渲染容器的排版。传入的元素为空或不是元素节点时直接放弃，不抛错打断菜单交互。 */
+export async function copyRenderedElement(element: Element | null | undefined, plainText: string) {
+  if (!(element instanceof HTMLElement)) return false
+  return writeRichClipboard(richHtmlFromElement(element), plainText)
+}
+
 export async function writeRichClipboard(html: string, text: string) {
   const canWriteRich = typeof ClipboardItem === 'function' &&
     typeof navigator !== 'undefined' &&

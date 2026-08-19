@@ -6,6 +6,7 @@ import {
   type DisplayItem,
   type DisplayMarkdownConfig,
 } from './displayEngine'
+import { copyRenderedElement, DISPLAY_CARD_SELECTOR } from './richCopy'
 import { NativeButton, NativePopover } from './ui/native'
 
 const LazyMarkdownDisplay = lazy(() =>
@@ -95,6 +96,12 @@ export function ResultDocumentItem({
           >
             <div className="display-card-menu">
               {onCopyDisplay ? <NativeButton type="button" onClick={() => { onActionsOpenChange(false); onCopyDisplay() }}>复制</NativeButton> : null}
+              {/* 复制排版取这一条渲染后的 DOM，粘到文档里保留标题、列表与表格。 */}
+              <NativeButton type="button" onClick={(event) => {
+                const article = event.currentTarget.closest(DISPLAY_CARD_SELECTOR)
+                onActionsOpenChange(false)
+                void copyRenderedElement(article, rawText)
+              }}>复制排版</NativeButton>
               {onFeedback ? <NativeButton type="button" onClick={() => { onActionsOpenChange(false); onFeedback() }}>展示反馈</NativeButton> : null}
             </div>
           </NativePopover>
