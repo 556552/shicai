@@ -1,4 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
+import { transform } from 'lightningcss'
 import { extname, join, relative } from 'node:path'
 import ts from 'typescript'
 
@@ -167,15 +169,20 @@ const STYLE_SYSTEM_BUDGET = {
   // 中文注释：预算按声明数与字节计量，两者都不受压缩格式影响。早先按物理行计量会把压缩成单行的
   // 样式表算作一行，等于奖励不可读的压缩、惩罚格式化良好的样式，无法反映设计系统的真实成本。
   maxDeclarations: 19_000,
-  maxBytes: 840_000,
-  maxRawColorsOutsideTokensAndEffects: 65,
+  // 体量按产物的 gzip 字节计，不按源码字节：源码口径会惩罚令牌化——把 10px 写成
+  // var(--apple-space-2-5) 是更好的代码，字节却多了三倍，而重复出现的变量名压缩后几乎不占体积。
+  maxGzipBytes: 118_000,
+  // 收编完成后 tokens 之外只剩两类：照片合成用的渐变色标（effects.css，每个色标都是一次配方里的
+  // 一个位置，做不成档位），以及蜘蛛侠插画的墨色（那是画，不是界面）。alpha 由运行时变量给出的
+  // 颜色不计数——全屏材质不透明度是用户可调项，只能现算，见 scanCssFileGovernance。
+  maxRawColorsOutsideTokens: 40,
 }
 /** 声明即一条 `属性: 值`，压缩与展开写法计数一致，因此可以作为设计系统体量的稳定口径。 */
 const CSS_DECLARATION_PATTERN = /[-\w]+\s*:\s*[^;{}]+[;}]/g
 
 const violations = []
 let appleStyleDeclarations = 0
-let appleStyleBytes = 0
+const appleStyleMinified = []
 let rawAppleStyleColors = 0
 
 function listFiles(dir) {
@@ -414,6 +421,68 @@ function scanLayoutTransitions(file, source) {
   }
 }
 
+const SPACING_PROPERTY = /^(?:margin|padding)(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?$|^(?:gap|row-gap|column-gap)$/
+
+function scanSpacingScale(file, source) {
+  // 间距是全站最大的一笔双轨债：审查时实测 2,431 处裸 px，只有 104 处读了 token。后果是没有节奏——
+  // 同一类卡片在两个模块里内边距差 2px，谁都不会为此提 issue，但堆在一屏里就是「不够精致」的来源。
+  // 允许的例外只有两类：一是 env() / vw / vh / % / em 这些不属于阶梯的相对量；二是提到具名局部变量
+  // 上的一次性版面尺寸（给系统窗口按钮、绝对定位标签让位），那类值由外物决定，不该硬塞进阶梯。
+  if (!file.startsWith('src/styles/')) return
+  for (const match of source.matchAll(/([-a-z]+)\s*:\s*([^;{}!]+)/g)) {
+    if (!SPACING_PROPERTY.test(match[1])) continue
+    // env() 的兜底值写成 0px 是规范要求（不带单位的 0 在部分实现里被拒），不算债务；
+    // var(--token, 12px) 的兜底同理——令牌仍是真相源，字面量只在令牌尚未加载时兜住首屏。
+    const value = match[2]
+      .replace(/env\([^)]*\)/g, 'env()')
+      .replace(/var\(\s*--[\w-]+\s*,[^()]*(?:\([^()]*\)[^()]*)*\)/g, 'var()')
+    const offender = /(?<![\w.-])(\d*\.?\d+)px/.exec(value)
+    if (!offender || Number(offender[1]) === 0) continue
+    addViolation('spacing-scale', file, lineNumberAt(source, match.index), `${match[1]} must read a var(--apple-space-*) step instead of ${offender[0]}`)
+  }
+}
+
+// 首屏关键样式表随门禁组件一起进初始包，完整令牌要等 AuthenticatedApp 懒加载才到位。
+// 这类文件里的 var() 一律要写兜底，否则首屏会在令牌到位前塌成裸样式——审查时就踩过这一脚。
+const BOOT_CRITICAL_STYLES = new Set(['src/styles/apple-access-gate.css'])
+
+function scanBootCriticalFallbacks(file, source) {
+  if (!BOOT_CRITICAL_STYLES.has(file)) return
+  for (const match of source.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g)) {
+    if (match[2] === ',') continue
+    addViolation('boot-fallback', file, lineNumberAt(source, match.index), `${match[1]} must carry a literal fallback: boot styles load before the token sheet`)
+  }
+}
+
+function scanRadiusScale(file, source) {
+  // 圆角同理：审查时实测 73 处字面量，2 / 3 / 5 / 6 / 8 / 9 / 10 / 11 / 12px 九种值混用，相邻两块
+  // 卡片的转角差 1px。允许 50%（正圆）与 calc(...var(...)) —— 后者是同心圆角的正确写法：
+  // 内圆角 = 外圆角 − 内边距，外层一改内层跟着走，不该拆成固定档位。
+  if (!file.startsWith('src/styles/') || file === 'src/styles/apple-tokens.css') return
+  for (const match of source.matchAll(/((?:border-[a-z-]*)?radius)\s*:\s*([^;{}!]+)/g)) {
+    if (match[1].startsWith('--')) continue
+    const value = match[2]
+    if (/var\(/.test(value)) continue
+    const offender = /(?<![\w.-])(\d*\.?\d+)px/.exec(value)
+    if (!offender) continue
+    addViolation('radius-scale', file, lineNumberAt(source, match.index), `${match[1]} must read a var(--apple-radius-*) step instead of ${offender[0]}`)
+  }
+}
+
+function scanTypeScale(file, source) {
+  // 字号双轨是最难自查的一类不一致：审查时实测 44 种字面量字号共 565 处，其中 12px 与 11px 各占
+  // 200 上下，同一层级的说明文字在相邻两块面板上差 1px——单看每块面都对，并排才看得出来。
+  // 而且写死 px 会绕过 --apple-type-adjustment，用户在设置里放大文字对这些地方完全无效。
+  // em / % / inherit 不算违规：markdown 正文刻意按自身字号成比例缩放，跟着阅读档位一起变。
+  if (!file.startsWith('src/styles/')) return
+  for (const match of source.matchAll(/font-size\s*:\s*([^;}!]+)/g)) {
+    const value = match[1].trim()
+    if (/var\(--apple-type-/.test(value)) continue
+    if (/^(?:inherit|unset|revert|[\d.]+(?:em|%))$/.test(value)) continue
+    addViolation('type-scale', file, lineNumberAt(source, match.index), `font-size must read a var(--apple-type-*) level instead of ${value}`)
+  }
+}
+
 function scanCssFileGovernance(file, source) {
   if (!file.startsWith('src/styles/') && CSS_EXTENSIONS.has(extname(file)) && !ALLOWED_NON_APPLE_CSS.has(file)) {
     addViolation('css-location', file, 1, 'new UI CSS must live in src/styles/apple-*.css')
@@ -433,6 +502,10 @@ function scanCssFileGovernance(file, source) {
   }
   scanMaterialLadder(file, source)
   scanPressFeedbackScale(file, source)
+  scanSpacingScale(file, source)
+  scanRadiusScale(file, source)
+  scanTypeScale(file, source)
+  scanBootCriticalFallbacks(file, source)
   scanMotionLiterals(file, source)
   scanLayoutTransitions(file, source)
   scanHardcodedTypeScale(file, source)
@@ -440,9 +513,13 @@ function scanCssFileGovernance(file, source) {
   scanBodyLinkColor(file, source)
   if (file.startsWith('src/styles/apple-')) {
     appleStyleDeclarations += (source.match(CSS_DECLARATION_PATTERN) ?? []).length
-    appleStyleBytes += Buffer.byteLength(source)
-    if (file !== 'src/styles/apple-tokens.css' && file !== 'src/styles/apple-effects.css') {
-      rawAppleStyleColors += (source.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) ?? []).length
+    // 逐文件压缩、拼起来再 gzip，与 vite 产出的单张样式表口径一致。
+    appleStyleMinified.push(transform({ filename: file, code: Buffer.from(source), minify: true }).code)
+    if (file !== 'src/styles/apple-tokens.css') {
+      // alpha 由运行时变量给出的颜色不算债务：全屏材质的不透明度是用户可调项，只能在用到的地方
+      // 现算，做不成静态 token。其余字面量都要收进色板。
+      const withoutRuntimeAlpha = source.replace(/rgba?\([^)]*var\([^)]*\)[^)]*\)/g, '')
+      rawAppleStyleColors += (withoutRuntimeAlpha.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) ?? []).length
     }
   }
 }
@@ -508,11 +585,12 @@ for (const absolute of listFiles(SRC_ROOT)) {
 if (appleStyleDeclarations > STYLE_SYSTEM_BUDGET.maxDeclarations) {
   addViolation('style-budget', 'src/styles/apple-system.css', 1, `apple styles declare ${appleStyleDeclarations} properties; maximum is ${STYLE_SYSTEM_BUDGET.maxDeclarations}`)
 }
-if (appleStyleBytes > STYLE_SYSTEM_BUDGET.maxBytes) {
-  addViolation('style-budget', 'src/styles/apple-system.css', 1, `apple styles total ${appleStyleBytes} bytes; maximum is ${STYLE_SYSTEM_BUDGET.maxBytes}`)
+const appleStyleGzipBytes = gzipSync(Buffer.concat(appleStyleMinified)).length
+if (appleStyleGzipBytes > STYLE_SYSTEM_BUDGET.maxGzipBytes) {
+  addViolation('style-budget', 'src/styles/apple-system.css', 1, `apple styles gzip to ${appleStyleGzipBytes} bytes; maximum is ${STYLE_SYSTEM_BUDGET.maxGzipBytes}`)
 }
-if (rawAppleStyleColors > STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokensAndEffects) {
-  addViolation('style-budget', 'src/styles/apple-tokens.css', 1, `raw colors outside tokens/effects total ${rawAppleStyleColors}; maximum is ${STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokensAndEffects}`)
+if (rawAppleStyleColors > STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokens) {
+  addViolation('style-budget', 'src/styles/apple-tokens.css', 1, `raw colors outside tokens total ${rawAppleStyleColors}; maximum is ${STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokens}`)
 }
 
 function scanStylesheetWiring() {
@@ -749,6 +827,57 @@ function scanFirstPaintTheme() {
   }
 }
 
+function scanGlassFallback() {
+  // 半透明底色要靠 backdrop-filter 把身后内容揉成色块才能读；模糊不生效时（旧 Firefox、关掉
+  // 硬件加速、部分嵌入式 WebView），工具栏与浮层上的文字就直接压在下层文字上。上一轮 61 个玻璃面
+  // 只有 1 个写了降级，而缺降级在支持模糊的机器上永远看不出来，所以必须由门禁盯。
+  // 收口方式是在 apple-tokens.css 的 @supports not 块里把底色 token 换成不透明色：一处生效、
+  // 不必每加一块玻璃就补一条 @supports。因此这里只要求「玻璃面读的底色 token 要么本身不透明、
+  // 要么在降级块里被覆盖」。
+  const tokensFile = 'src/styles/apple-tokens.css'
+  const tokensSource = readFileSync(join(ROOT, tokensFile), 'utf8')
+  const fallbackStart = tokensSource.search(/@supports\s+not\s*\([^{]*backdrop-filter/)
+  const fallbackBlock = fallbackStart < 0 ? '' : tokensSource.slice(fallbackStart, tokensSource.indexOf('\n}\n', fallbackStart) + 1)
+  const definitions = new Map()
+  for (const match of tokensSource.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+)/g)) {
+    if (!definitions.has(match[1])) definitions.set(match[1], match[2].trim())
+  }
+  // token 常是别名链（--apple-toolbar → --semantic-surface-toolbar → light-dark(rgba(...))）：
+  // 要顺着链走到底才知道最终值带不带 alpha，而降级覆盖挂在链上任意一环都算生效。
+  const chainOf = (name) => {
+    const chain = []
+    let current = name
+    while (definitions.has(current) && !chain.includes(current)) {
+      chain.push(current)
+      const alias = /^var\(\s*(--[a-z0-9-]+)\s*\)$/.exec(definitions.get(current))
+      if (!alias) break
+      current = alias[1]
+    }
+    return chain
+  }
+  const resolve = (name) => {
+    const chain = chainOf(name)
+    return definitions.get(chain[chain.length - 1]) ?? ''
+  }
+  const isTranslucent = (value) => /rgba\(|hsla\(|transparent|color-mix|#[0-9a-fA-F]{4}\b|#[0-9a-fA-F]{8}\b/.test(value)
+  for (const absolute of listFiles(join(SRC_ROOT, 'styles'))) {
+    const file = relativePath(absolute)
+    if (!/\/apple-[a-z0-9-]+\.css$/.test(file)) continue
+    const source = readFileSync(absolute, 'utf8')
+    for (const rule of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const body = rule[2]
+      if (!/(?:-webkit-)?backdrop-filter\s*:\s*(?!none)/.test(body)) continue
+      const background = /(?:^|[;\s])background(?:-color)?\s*:\s*var\(\s*(--[a-z0-9-]+)\s*\)\s*(?:;|$)/.exec(body)
+      if (!background) continue
+      const token = background[1]
+      if (!definitions.has(token)) continue
+      if (!isTranslucent(resolve(token))) continue
+      if (chainOf(token).some((link) => fallbackBlock.includes(`${link}:`))) continue
+      addViolation('glass-fallback', file, lineNumberAt(source, rule.index), `${token} is translucent and only readable behind a blur; give it an opaque value in the @supports not backdrop-filter block of apple-tokens.css`)
+    }
+  }
+}
+
 function scanDismissContract() {
   // 退场动画只在 JS 把 .closing 挂上去时才播放，两侧分居 CSS 与 TSX，谁都不会因为对侧缺失而报错——
   // 上一轮就是 20 个选择器全都写好了关键帧、却没有任何组件切换这个类，弹层一律瞬间消失。
@@ -789,6 +918,7 @@ scanStylesheetWiring()
 scanDialogA11yCoverage()
 scanDanglingCssVars()
 scanDismissContract()
+scanGlassFallback()
 scanDisplayContractClasses()
 scanFirstPaintTheme()
 scanDarkPaletteParity()

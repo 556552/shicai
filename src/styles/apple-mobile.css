@@ -44,7 +44,7 @@
   }
 
   .topbar-context-copy strong {
-    font-size: 13px;
+    font-size: var(--apple-type-subheadline);
   }
 
   .ambient-workbench .workspace.inspector-sheet > .inspector-pane {
@@ -104,12 +104,12 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: stretch;
-    gap: 6px;
+    gap: var(--apple-space-1-5);
     padding:
-      8px
-      calc(10px + var(--apple-safe-area-right))
-      8px
-      calc(10px + var(--apple-safe-area-left));
+      var(--apple-space-2)
+      calc(var(--apple-space-2-5) + var(--apple-safe-area-right))
+      var(--apple-space-2)
+      calc(var(--apple-space-2-5) + var(--apple-safe-area-left));
     border-bottom: 1px solid var(--apple-separator);
     background: var(--apple-toolbar);
   }
@@ -120,7 +120,7 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    gap: 8px;
+    gap: var(--apple-space-2);
   }
 
   /* The page header owns the selected library; mobile chrome only names the workspace. */
@@ -132,7 +132,7 @@
   .workspace-module-generator .topbar-context-copy small,
   .workspace-module-materials .topbar-context-copy small {
     color: var(--apple-text);
-    font-size: 15px;
+    font-size: var(--apple-type-title-3);
     font-weight: var(--apple-weight-semibold);
     letter-spacing: 0;
   }
@@ -142,7 +142,7 @@
     justify-content: flex-start;
     overflow-x: hidden;
     overflow-y: auto;
-    padding-bottom: calc(48px + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--apple-space-12) + env(safe-area-inset-bottom));
   }
 
   .access-shell > .access-poem-stage,
@@ -155,7 +155,7 @@
   }
 
   .brand-title span {
-    font-size: 19px;
+    font-size: var(--apple-type-title-2);
   }
 
   .brand-title small {
@@ -172,8 +172,8 @@
     min-height: var(--apple-touch-height);
     display: grid;
     grid-template-columns: minmax(0, 1fr) repeat(3, var(--apple-touch-height));
-    gap: 4px;
-    padding: 4px;
+    gap: var(--apple-space-1);
+    padding: var(--apple-space-1);
     overflow: visible;
   }
 
@@ -198,7 +198,7 @@
     align-self: stretch;
     justify-content: flex-end;
     flex-wrap: nowrap;
-    gap: 4px;
+    gap: var(--apple-space-1);
     min-width: 0;
     margin-left: 0;
   }
@@ -232,19 +232,19 @@
 
   .topbar .status {
     min-height: 30px;
-    padding: 3px 8px;
-    font-size: 12px;
+    padding: var(--apple-space-1) var(--apple-space-2);
+    font-size: var(--apple-type-caption);
   }
 
   .notice,
   .connection-banner,
   .upload-progress {
-    margin: 6px 10px 0;
+    margin: var(--apple-space-1-5) var(--apple-space-2-5) 0;
   }
 
   .notice {
     align-items: flex-start;
-    padding: 6px 8px;
+    padding: var(--apple-space-1-5) var(--apple-space-2);
   }
 
   .notice span {
@@ -275,7 +275,7 @@
   .quote-widget-body {
     width: 100%;
     min-width: 0;
-    padding-inline: 8px;
+    padding-inline: var(--apple-space-2);
   }
 
   .quote-widget-detail-anchor,
@@ -318,10 +318,10 @@
     overflow-x: hidden;
     overflow-y: auto;
     padding:
-      10px
-      calc(10px + env(safe-area-inset-right))
-      calc(var(--mobile-nav-height) + 18px + env(safe-area-inset-bottom))
-      calc(10px + env(safe-area-inset-left));
+      var(--apple-space-2-5)
+      calc(var(--apple-space-2-5) + env(safe-area-inset-right))
+      calc(var(--mobile-nav-height) + var(--apple-space-4-5) + env(safe-area-inset-bottom))
+      calc(var(--apple-space-2-5) + env(safe-area-inset-left));
     overscroll-behavior: contain;
     scroll-padding-bottom: calc(var(--mobile-nav-height) + 18px + env(safe-area-inset-bottom));
   }
@@ -334,15 +334,15 @@
     z-index: 899;
     min-height: 28px;
     padding:
-      4px
-      calc(10px + env(safe-area-inset-right))
-      4px
-      calc(10px + env(safe-area-inset-left));
-    font-size: 11px;
+      var(--apple-space-1)
+      calc(var(--apple-space-2-5) + env(safe-area-inset-right))
+      var(--apple-space-1)
+      calc(var(--apple-space-2-5) + env(safe-area-inset-left));
+    font-size: var(--apple-type-caption-2);
   }
 
   .ambient-workbench .workspace {
-    padding-bottom: calc(var(--mobile-nav-height) + 54px + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--mobile-nav-height) + var(--apple-space-14) + env(safe-area-inset-bottom));
     scroll-padding-bottom: calc(var(--mobile-nav-height) + 54px + env(safe-area-inset-bottom));
   }
 
@@ -416,9 +416,13 @@
     min-height: var(--apple-touch-height);
   }
 
-  :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='file']) {
+  /* 第二条选择器是补权重用的：typography.css 按类给字段设了 body 档（0,1,0），纯元素选择器
+     （0,0,1）压不住它，于是这条 16px 下限一直没生效、iOS 聚焦输入框仍会放大整页。而本文件由组件
+     按需引入、在产物里的先后顺序不稳定，不能靠层叠顺序取胜，所以叠一层元素条件提到 0,1,1。 */
+  :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='file']),
+  :is(.native-input, .native-text-field, .native-text-area, .native-menu):is(input, select, textarea) {
     min-height: var(--apple-touch-height);
-    font-size: 16px;
+    font-size: var(--apple-type-form-mobile);
   }
 
   .native-toggle {
@@ -658,8 +662,8 @@
     display: grid;
     align-content: center;
     justify-items: center;
-    gap: 8px;
-    padding: 18px;
+    gap: var(--apple-space-2);
+    padding: var(--apple-space-4-5);
     text-align: center;
   }
 
@@ -691,22 +695,22 @@
 
   .workspace-module-memory .memory-onboarding {
     min-height: 420px;
-    padding: 12px;
+    padding: var(--apple-space-3);
   }
 
   .workspace-module-memory .memory-onboarding .native-empty-state {
     min-height: 360px;
-    padding: 18px 8px;
+    padding: var(--apple-space-4-5) var(--apple-space-2);
   }
 
   .workspace-module-history .history-onboarding {
     min-height: 420px;
-    padding: 12px;
+    padding: var(--apple-space-3);
   }
 
   .workspace-module-history .history-onboarding .native-empty-state {
     min-height: 360px;
-    padding: 18px 8px;
+    padding: var(--apple-space-4-5) var(--apple-space-2);
   }
 
   .memory-onboarding-path li {
@@ -783,10 +787,10 @@
 
   .system-settings-overlay {
     padding:
-      calc(10px + env(safe-area-inset-top))
-      calc(10px + env(safe-area-inset-right))
-      calc(10px + env(safe-area-inset-bottom))
-      calc(10px + env(safe-area-inset-left));
+      calc(var(--apple-space-2-5) + env(safe-area-inset-top))
+      calc(var(--apple-space-2-5) + env(safe-area-inset-right))
+      calc(var(--apple-space-2-5) + env(safe-area-inset-bottom))
+      calc(var(--apple-space-2-5) + env(safe-area-inset-left));
   }
 
   .system-settings-drawer {
@@ -798,7 +802,7 @@
   .system-settings-header {
     min-height: var(--apple-touch-height);
     flex-wrap: wrap;
-    padding: 10px 12px;
+    padding: var(--apple-space-2-5) var(--apple-space-3);
   }
 
   .system-settings-title {
@@ -813,14 +817,14 @@
 
   .system-settings-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin: 10px 10px 0;
+    margin: var(--apple-space-2-5) var(--apple-space-2-5) 0;
   }
 
   .system-settings-body {
     display: block;
     grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-    padding: 10px;
+    gap: var(--apple-space-2-5);
+    padding: var(--apple-space-2-5);
     overflow: auto;
     -webkit-overflow-scrolling: touch;
   }
@@ -832,7 +836,7 @@
   }
 
   .system-settings-governance {
-    margin-top: 10px;
+    margin-top: var(--apple-space-2-5);
   }
 
   .system-settings-primary .form-grid,
@@ -972,8 +976,8 @@
   .material-library-onboarding {
     align-items: stretch;
     flex-direction: column;
-    gap: 14px;
-    padding: 20px 2px 4px;
+    gap: var(--apple-space-3-5);
+    padding: var(--apple-space-5) var(--apple-space-0-5) var(--apple-space-1);
   }
 
   .material-library-onboarding-actions {
@@ -1019,7 +1023,7 @@
     min-height: 0;
     align-items: stretch;
     flex-direction: column;
-    padding: 11px;
+    padding: var(--apple-space-3);
   }
 
   .workspace-page-header-actions {
@@ -1038,14 +1042,14 @@
     align-items: center;
     flex-wrap: wrap;
     padding: 0;
-    gap: 2px 0;
+    gap: var(--apple-space-0-5) 0;
   }
 
   .workspace-metric-strip > span {
     min-height: 26px;
     display: inline-flex;
     flex: 0 1 auto;
-    padding: 3px 8px;
+    padding: var(--apple-space-1) var(--apple-space-2);
   }
 
   .workspace-metric-strip > span > small,
@@ -1056,8 +1060,8 @@
   .module-page-summary,
   .system-settings-summary {
     flex-wrap: wrap;
-    padding: 7px;
-    gap: 6px;
+    padding: var(--apple-space-2);
+    gap: var(--apple-space-1-5);
     overflow: visible;
   }
 
@@ -1067,8 +1071,8 @@
     min-width: 0;
     flex: 1 1 max-content;
     justify-content: center;
-    padding: 3px 8px;
-    font-size: 11px;
+    padding: var(--apple-space-1) var(--apple-space-2);
+    font-size: var(--apple-type-caption-2);
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -1168,7 +1172,7 @@
   .ambient-workbench .history-list,
   .ambient-workbench .import-task-list,
   .ambient-workbench .memory-review-list {
-    padding-bottom: calc(var(--mobile-nav-height) + 10px + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--mobile-nav-height) + var(--apple-space-2-5) + env(safe-area-inset-bottom));
   }
 
   .ambient-workbench .memory-rule-panel,
@@ -1204,9 +1208,9 @@
 
   .material-library-header-actions > .native-action-button {
     min-width: 0;
-    gap: 6px;
-    padding-inline: 8px;
-    font-size: 14px;
+    gap: var(--apple-space-1-5);
+    padding-inline: var(--apple-space-2);
+    font-size: var(--apple-type-headline);
     white-space: nowrap;
   }
 
@@ -1227,7 +1231,7 @@
     display: grid;
     overflow-x: hidden;
     overflow-y: auto;
-    padding: 0 2px 2px 0;
+    padding: 0 var(--apple-space-0-5) var(--apple-space-0-5) 0;
     scrollbar-width: thin;
   }
 
@@ -1277,7 +1281,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: flex-start;
-    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+    padding-top: calc(var(--apple-space-2) + env(safe-area-inset-top, 0px));
   }
 
   .material-library-dialog-header > .button-row {
@@ -1344,9 +1348,9 @@
     max-width: 520px;
     min-height: calc(var(--apple-touch-height) + 12px);
     display: flex;
-    gap: 2px;
+    gap: var(--apple-space-0-5);
     margin-inline: auto;
-    padding: 4px;
+    padding: var(--apple-space-1);
     overflow: hidden;
     border: 1px solid var(--apple-functional-glass-border);
     border-radius: var(--apple-radius-overlay);
@@ -1364,8 +1368,8 @@
     flex: 1 1 0;
     min-width: 44px;
     min-height: 52px;
-    padding-right: 2px;
-    padding-left: 2px;
+    padding-right: var(--apple-space-0-5);
+    padding-left: var(--apple-space-0-5);
     border-radius: var(--apple-radius-control);
     color: var(--apple-text-secondary);
     background: transparent;
@@ -1375,7 +1379,7 @@
   .mobile-nav-item span {
     max-width: 100%;
     overflow: hidden;
-    font-size: 11px;
+    font-size: var(--apple-type-caption-2);
     line-height: 1.15;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1399,22 +1403,22 @@
   .mobile-more-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: var(--apple-space-2);
   }
 
   .mobile-more-grid > button {
     min-width: 0;
     min-height: 72px;
     justify-content: flex-start;
-    gap: 12px;
-    padding: 12px;
+    gap: var(--apple-space-3);
+    padding: var(--apple-space-3);
     text-align: left;
   }
 
   .mobile-more-grid > button > span {
     min-width: 0;
     display: grid;
-    gap: 3px;
+    gap: var(--apple-space-1);
   }
 
   .mobile-more-grid strong,
@@ -1426,7 +1430,7 @@
 
   .mobile-more-grid small {
     color: var(--apple-text-secondary);
-    font-size: 11px;
+    font-size: var(--apple-type-caption-2);
   }
 
   .document-import-dialog,
@@ -1478,7 +1482,7 @@
   .command-palette-row {
     min-height: 50px;
     grid-template-columns: 30px minmax(0, 1fr);
-    gap: 8px;
+    gap: var(--apple-space-2);
   }
 
   .command-palette-icon {
@@ -1549,7 +1553,7 @@
   .document-import-header {
     position: relative;
     min-height: 0;
-    padding: 12px calc(12px + var(--apple-touch-height)) 12px 12px;
+    padding: var(--apple-space-3) calc(var(--apple-space-3) + var(--apple-touch-height)) var(--apple-space-3) var(--apple-space-3);
   }
 
   .document-import-header > .native-icon-action {
@@ -1559,12 +1563,12 @@
   }
 
   .document-import-header strong {
-    font-size: clamp(22px, 7vw, 32px);
+    font-size: var(--apple-type-title-1);
     line-height: 1.12;
   }
 
   .button-row {
-    gap: 7px;
+    gap: var(--apple-space-2);
   }
 
   .material-detail-header {
@@ -1583,7 +1587,7 @@
   }
 
   .material-section-random-panel {
-    padding: 12px;
+    padding: var(--apple-space-3);
   }
 
   .material-section-random-toolbar,
@@ -1613,7 +1617,7 @@
   }
 
   .material-section-random-results {
-    padding: 10px;
+    padding: var(--apple-space-2-5);
   }
 
   .material-section-random-result-head .native-menu {
@@ -1621,7 +1625,7 @@
   }
 
   .material-version-panel {
-    padding: 12px;
+    padding: var(--apple-space-3);
   }
 
   .material-version-toolbar,
@@ -1723,20 +1727,20 @@
   }
 
   .document-import-footer .native-action-button {
-    padding-right: 6px;
-    padding-left: 6px;
-    font-size: 14px;
+    padding-right: var(--apple-space-1-5);
+    padding-left: var(--apple-space-1-5);
+    font-size: var(--apple-type-headline);
   }
 
   .document-import-overlay .native-action-button.compact {
-    font-size: 14px;
+    font-size: var(--apple-type-headline);
   }
 
   .import-tasks-sheet .import-task-panel-head {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(92px, max-content) var(--apple-touch-height) var(--apple-touch-height);
     align-items: center;
-    gap: 8px;
+    gap: var(--apple-space-2);
   }
 
   .import-tasks-sheet .import-task-panel-head > strong {
@@ -1765,7 +1769,7 @@
   .import-tasks-sheet .import-task-item {
     display: grid;
     align-items: start;
-    gap: 10px;
+    gap: var(--apple-space-2-5);
   }
 
   .import-tasks-sheet .import-task-item > div:first-child,
@@ -1789,7 +1793,7 @@
   .import-tasks-sheet .import-task-item .native-action-button {
     width: 100%;
     min-width: 0;
-    padding: 0 10px;
+    padding: 0 var(--apple-space-2-5);
     white-space: normal;
   }
 
@@ -1923,7 +1927,7 @@
   }
 
   .history-row {
-    margin: 8px 0;
+    margin: var(--apple-space-2) 0;
     box-sizing: border-box;
   }
 
@@ -1969,7 +1973,7 @@
   }
 
   body .topbar {
-    padding-top: calc(8px + var(--apple-safe-area-top));
+    padding-top: calc(var(--apple-space-2) + var(--apple-safe-area-top));
   }
 
   body .material-library-dialog-overlay,
@@ -2026,9 +2030,9 @@
   body .memory-study-header,
   body .material-library-dialog-header,
   body .native-sheet:not(.mobile-more-sheet) > .native-sheet-header {
-    padding-top: calc(8px + var(--apple-safe-area-top));
-    padding-right: calc(12px + var(--apple-safe-area-right));
-    padding-left: calc(12px + var(--apple-safe-area-left));
+    padding-top: calc(var(--apple-space-2) + var(--apple-safe-area-top));
+    padding-right: calc(var(--apple-space-3) + var(--apple-safe-area-right));
+    padding-left: calc(var(--apple-space-3) + var(--apple-safe-area-left));
     background: var(--apple-toolbar);
   }
 
@@ -2038,7 +2042,7 @@
   }
 
   body .document-import-header {
-    padding-right: calc(12px + var(--apple-touch-height) + var(--apple-safe-area-right));
+    padding-right: calc(var(--apple-space-3) + var(--apple-touch-height) + var(--apple-safe-area-right));
   }
 
   body .document-import-footer,
@@ -2046,13 +2050,13 @@
   body .memory-rating-bar,
   body .native-dialog-footer,
   body .native-sheet:not(.mobile-more-sheet) > .native-sheet-footer {
-    padding-right: calc(12px + var(--apple-safe-area-right));
-    padding-bottom: calc(12px + var(--apple-safe-area-bottom));
-    padding-left: calc(12px + var(--apple-safe-area-left));
+    padding-right: calc(var(--apple-space-3) + var(--apple-safe-area-right));
+    padding-bottom: calc(var(--apple-space-3) + var(--apple-safe-area-bottom));
+    padding-left: calc(var(--apple-space-3) + var(--apple-safe-area-left));
   }
 
   body .import-report-list {
-    padding-bottom: calc(16px + var(--apple-safe-area-bottom));
+    padding-bottom: calc(var(--apple-space-4) + var(--apple-safe-area-bottom));
   }
 
   body .quote-manager-body,
@@ -2062,7 +2066,7 @@
   }
 
   body .native-sheet:not(.mobile-more-sheet) > .native-sheet-body {
-    padding-bottom: max(14px, var(--apple-safe-area-bottom));
+    padding-bottom: max(var(--apple-space-3-5), var(--apple-safe-area-bottom));
   }
 
   .material-detail-header > div:first-child {
@@ -2075,12 +2079,6 @@
     background: transparent;
     border: 0;
     color: var(--apple-text-secondary);
-  }
-
-  .media-result-card.has-media .media-result-content > pre {
-    max-height: 140px;
-    overflow-y: auto;
-    background: transparent;
   }
 
   .media-result-images {
@@ -2110,10 +2108,10 @@
   }
 
   body .mobile-more-sheet > .native-sheet-header {
-    padding-top: 14px;
+    padding-top: var(--apple-space-3-5);
   }
 
   body .mobile-more-sheet > .native-sheet-body {
-    padding-bottom: calc(14px + var(--apple-safe-area-bottom));
+    padding-bottom: calc(var(--apple-space-3-5) + var(--apple-safe-area-bottom));
   }
 }

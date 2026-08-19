@@ -426,7 +426,12 @@ test('material category outline remembers collapsed branches and sidebar width',
   await tree.getByRole('button', { name: '折叠 核心素材' }).click()
   await expect(tree.getByRole('treeitem')).toHaveCount(1)
   const resizer = page.getByRole('separator', { name: '调整分类栏宽度' })
+  // 中文注释：分类栏入场时会重排，此时按键有可能落在旧的焦点目标上。等动画收束再操作。
+  await expect.poll(() => resizer.evaluate((element) =>
+    element.getAnimations({ subtree: true }).every((animation) => animation.playState === 'finished'),
+  )).toBe(true)
   await resizer.focus()
+  await expect(resizer).toBeFocused()
   await page.keyboard.press('End')
   await expect(resizer).toHaveAttribute('aria-valuenow', '360')
 
@@ -566,6 +571,11 @@ test('deferred command and quote tools remain keyboard accessible', async ({ pag
   await page.locator('.topbar-more-anchor').getByRole('button', { name: '语录管理', exact: true }).click()
   const quoteDialog = page.getByRole('dialog', { name: '随机语录管理' })
   await expect(quoteDialog).toBeVisible()
+  // 中文注释：入场淡入期间取样会把过渡态的半透明前景当成配色问题，对比度读数每次还都不一样。
+  // 等动画收束再扫描，量的是最终配色。
+  await expect.poll(() => quoteDialog.evaluate((dialog) =>
+    dialog.getAnimations().every((animation) => animation.playState === 'finished'),
+  )).toBe(true)
   const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
   expect(accessibility.violations, JSON.stringify(accessibility.violations, null, 2)).toEqual([])
 

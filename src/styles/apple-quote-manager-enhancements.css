@@ -11,8 +11,8 @@
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-2) var(--apple-space-3);
   color: var(--apple-text);
   cursor: pointer;
   list-style: none;
@@ -37,8 +37,8 @@
 
 .quote-add-content {
   display: grid;
-  gap: 10px;
-  padding: 10px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-2-5);
 }
 
 .quote-item-list {
@@ -48,8 +48,8 @@
 .quote-list-more {
   display: grid;
   justify-items: center;
-  gap: 5px;
-  padding: 10px;
+  gap: var(--apple-space-1-5);
+  padding: var(--apple-space-2-5);
   color: var(--apple-text-secondary);
 }
 

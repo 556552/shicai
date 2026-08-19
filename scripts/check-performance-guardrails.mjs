@@ -188,7 +188,9 @@ const FIRST_SCREEN_STYLE_ALLOWLIST = [
   'apple-accessibility.css',
   'apple-custom-fields.css',
   'apple-workflow-launcher.css',
-  'apple-print.css',
+  // apple-print.css 已刻意移出首屏（见 85ed11e）：@media print 规则不小而打印是低频动作，
+  // 现由 src/modules/printStyleLoader.ts 作为独立 chunk 懒加载，展示区域在空闲时预热，
+  // 应用自己的打印入口会 await 这次加载。不要再加回这里。
 ]
 
 function checkFirstScreenStyleAllowlist() {

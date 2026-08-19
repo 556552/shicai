@@ -40,11 +40,11 @@ select {
 input,
 select {
   height: var(--apple-control-height);
-  padding: 0 10px;
+  padding: 0 var(--apple-space-2-5);
 }
 
 textarea {
-  padding: 10px;
+  padding: var(--apple-space-2-5);
   resize: none;
 }
 
@@ -79,7 +79,7 @@ select:focus,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--apple-space-2);
   border: 1px solid transparent;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
@@ -142,16 +142,16 @@ select:focus,
 
 .native-action-button {
   min-width: 92px;
-  padding: 0 13px;
+  padding: 0 var(--apple-space-3-5);
   font-weight: var(--apple-weight-semibold);
 }
 
 .native-action-button.inline {
   min-width: 0;
   min-height: var(--apple-control-height);
-  margin-left: 8px;
-  padding: 2px 7px;
-  font-size: 12px;
+  margin-left: var(--apple-space-2);
+  padding: var(--apple-space-0-5) var(--apple-space-2);
+  font-size: var(--apple-type-caption);
 }
 
 .native-action-button:hover:not(:disabled),
@@ -209,7 +209,7 @@ select:focus,
 
 .generate-button {
   min-height: var(--apple-touch-height);
-  font-size: 17px;
+  font-size: var(--apple-type-body-large);
   letter-spacing: -0.01em;
   box-shadow: none;
 }
@@ -231,7 +231,7 @@ select:focus,
 .tabs,
 .material-input-tabs,
 .result-density-toggle {
-  padding: 4px;
+  padding: var(--apple-space-1);
   border: 1px solid var(--apple-separator);
   border-radius: calc(var(--apple-radius-control) + 4px);
   background: var(--apple-control);
@@ -290,8 +290,8 @@ select:focus,
 .native-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 14px;
+  gap: var(--apple-space-2);
+  font-size: var(--apple-type-headline);
   user-select: none;
 }
 
@@ -424,12 +424,12 @@ progress {
 
 .native-stepper-value {
   min-width: var(--apple-control-height);
-  padding: 0 4px;
+  padding: 0 var(--apple-space-1);
   border-left: 1px solid var(--apple-separator);
   border-right: 1px solid var(--apple-separator);
   color: var(--apple-text);
   font-variant-numeric: tabular-nums;
-  font-size: 14px;
+  font-size: var(--apple-type-headline);
   font-weight: var(--apple-weight-medium);
   text-align: center;
   line-height: var(--apple-control-height);

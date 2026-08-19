@@ -58,7 +58,8 @@ export function DisplayBodyClamp({
   return (
     <div className={clamped ? 'display-body-clamp is-clamped' : 'display-body-clamp'} style={clampStyle}>
       <div className="display-body-clamp-content">
-        <div ref={innerRef}>{children}</div>
+        {/* 测量层带类名：卡片正文的排版规则要能穿过这两层包装命中 pre，不能只靠结构位置。 */}
+        <div className="display-body-clamp-measure" ref={innerRef}>{children}</div>
       </div>
       {overflowing ? (
         <NativeButton

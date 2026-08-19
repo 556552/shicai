@@ -51,7 +51,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  margin-top: 2px;
+  margin-top: var(--apple-space-0-5);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -67,12 +67,12 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--apple-space-3);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding: 10px;
+  padding: var(--apple-space-2-5);
 }
 
 /* 连续阅读由结果区域统一纵向滚动，正文与代码块不再形成嵌套滚动层。 */
@@ -83,7 +83,7 @@
 
 .result-ambient-panel .result-header {
   margin: 0;
-  padding: 6px 2px 8px;
+  padding: var(--apple-space-1-5) var(--apple-space-0-5) var(--apple-space-2);
   background: transparent;
 }
 
@@ -108,7 +108,7 @@
   top: 0;
   z-index: 2;
   margin: 0;
-  padding: 8px 4px 10px;
+  padding: var(--apple-space-2) var(--apple-space-1) var(--apple-space-2-5);
   border-bottom: 1px solid var(--apple-separator);
   border-radius: 0;
   background: color-mix(in srgb, var(--apple-surface), transparent 4%);
@@ -132,7 +132,7 @@
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: var(--apple-space-2);
 }
 
 .result-more-anchor {
@@ -145,8 +145,8 @@
 
 .result-actions-menu {
   display: grid;
-  gap: 4px;
-  padding: 4px;
+  gap: var(--apple-space-1);
+  padding: var(--apple-space-1);
 }
 
 .result-actions-menu > button {
@@ -193,9 +193,9 @@
 
 .result-draft-panel {
   display: grid;
-  gap: 10px;
-  margin: 10px 0;
-  padding: 10px;
+  gap: var(--apple-space-2-5);
+  margin: var(--apple-space-2-5) 0;
+  padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: color-mix(in srgb, var(--apple-surface-secondary), transparent 8%);
@@ -206,7 +206,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .result-draft-toolbar .native-field-shell {
@@ -222,7 +222,7 @@
 
 .result-row-editor {
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .result-row-editor-list.virtualized {
@@ -233,16 +233,16 @@
 
 .result-row-editor-list.virtualized .result-draft-row {
   height: 44px;
-  margin-bottom: 8px;
+  margin-bottom: var(--apple-space-2);
 }
 
 .result-draft-row {
   display: grid;
   grid-template-columns: 34px 32px minmax(0, 1fr) 34px;
   align-items: center;
-  gap: 8px;
+  gap: var(--apple-space-2);
   min-height: 44px;
-  padding: 6px;
+  padding: var(--apple-space-1-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-solid);
@@ -332,25 +332,25 @@
 
 .media-result-card-head strong,
 .text-result-card pre,
-.media-result-content > pre,
+.display-body-clamp-measure > pre,
 .display-raw-text {
   color: var(--apple-text);
 }
 
 .text-result-card pre,
-.media-result-content > pre,
+.display-body-clamp-measure > pre,
 .display-raw-text {
   font-family: var(--apple-font);
 }
 
-.media-result-card.text-only:not(.kind-code) .media-result-content > pre:not(.display-raw-text),
+.media-result-card.text-only:not(.kind-code) .display-body-clamp-measure > pre:not(.display-raw-text),
 .text-result-card pre {
   padding: 0;
   border-radius: 0;
   background: transparent;
 }
 
-.media-result-card.kind-code .media-result-content > pre,
+.media-result-card.kind-code .display-body-clamp-measure > pre,
 .display-markdown pre,
 .display-markdown code {
   font-family: var(--apple-mono);
@@ -371,8 +371,8 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 5px;
+  gap: var(--apple-space-1-5);
+  margin-bottom: var(--apple-space-1-5);
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption);
   font-variant-numeric: tabular-nums;
@@ -381,7 +381,7 @@
 
 .media-result-card-meta > span:not(:last-child)::after {
   content: '·';
-  margin-left: 6px;
+  margin-left: var(--apple-space-1-5);
   color: var(--apple-separator-strong);
 }
 
@@ -407,7 +407,7 @@
 
 .display-card-menu {
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
 }
 
 .display-card-menu > button {
@@ -416,8 +416,8 @@
 }
 
 .display-card-tools {
-  gap: 4px;
-  padding: 2px;
+  gap: var(--apple-space-1);
+  padding: var(--apple-space-0-5);
   border-radius: var(--apple-radius-control);
   background: var(--apple-control);
 }
@@ -425,7 +425,7 @@
 .display-card-tools button {
   min-height: 26px;
   border: 0;
-  border-radius: calc(var(--apple-radius-control) - 2px);
+  border-radius: calc(var(--apple-radius-control) - var(--apple-radius-pill));
   color: var(--apple-text-secondary);
   background: transparent;
 }
@@ -438,7 +438,7 @@
 .result-expand-button {
   justify-self: start;
   min-height: 28px;
-  padding-inline: 2px;
+  padding-inline: var(--apple-space-0-5);
   border: 0;
   color: var(--apple-accent);
   background: transparent;
@@ -456,8 +456,8 @@
   min-width: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-2) var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-control);
@@ -501,7 +501,7 @@
   inset: 0;
   z-index: var(--apple-z-fullscreen);
   display: flex;
-  padding: 14px;
+  padding: var(--apple-space-3-5);
   background: var(--apple-overlay);
   -webkit-backdrop-filter: var(--apple-material-thin);
   backdrop-filter: var(--apple-material-thin);
@@ -523,8 +523,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-3) var(--apple-space-4);
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
   -webkit-backdrop-filter: var(--apple-material-thick);
@@ -549,15 +549,15 @@
   min-height: 0;
   display: grid;
   align-content: start;
-  gap: 12px;
-  padding: 12px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-3);
 }
 
 .media-result-grid.mode-document,
 .text-result-preview.mode-document .text-result-list {
   --result-document-max-width: 640px;
   display: block;
-  padding: 22px clamp(16px, 4vw, 34px) 48px;
+  padding: var(--apple-space-5-5) var(--apple-gutter-overlay) var(--apple-space-12);
 }
 
 .media-result-grid.mode-document.virtualized,
@@ -584,8 +584,8 @@
 
 .result-document-item + .result-document-item,
 .mode-document .result-virtual-row + .result-virtual-row {
-  margin-top: 34px;
-  padding-top: 34px;
+  margin-top: var(--apple-space-8);
+  padding-top: var(--apple-space-8);
   border-top: 1px solid var(--apple-separator);
 }
 
@@ -593,7 +593,7 @@
   min-height: 28px;
   display: flex;
   justify-content: flex-end;
-  margin-top: 12px;
+  margin-top: var(--apple-space-3);
   color: var(--apple-text-secondary);
 }
 
@@ -602,7 +602,7 @@
 }
 
 .display-document-error {
-  padding: 14px 16px;
+  padding: var(--apple-space-3-5) var(--apple-space-4);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -632,8 +632,8 @@
 .text-result-card {
   min-width: 0;
   display: grid;
-  gap: 10px;
-  padding: 16px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-4);
   border: 1px solid transparent;
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-solid);
@@ -642,13 +642,13 @@
 
 .media-result-card.compact-content,
 .text-result-card.compact-content {
-  gap: 4px;
-  padding: 10px 12px;
+  gap: var(--apple-space-1);
+  padding: var(--apple-space-2-5) var(--apple-space-3);
   border-radius: var(--apple-radius-control);
 }
 
 .compact-content .media-result-card-meta {
-  margin-bottom: 2px;
+  margin-bottom: var(--apple-space-0-5);
 }
 
 .compact-content .media-result-card-head strong {
@@ -662,7 +662,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .media-result-card-head > div,
@@ -670,8 +670,9 @@
   min-width: 0;
 }
 
-/* 纵向不再内滚动：高度上限统一交给 .display-body-clamp，卡片里就不会出现截获滚轮的滚动容器。 */
-.media-result-content > pre,
+/* 纵向不再内滚动：高度上限统一交给 .display-body-clamp，卡片里就不会出现截获滚轮的滚动容器。
+   正文 pre 住在截断包装的测量层里，选择器必须跟着走——否则排版规则会静默失效，正文退回浏览器默认。 */
+.display-body-clamp-measure > pre,
 .text-result-card pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -679,8 +680,11 @@
   line-height: var(--apple-reader-leading);
 }
 
-.media-result-card.kind-code .media-result-content > pre {
+/* 代码保持原样不折行，因此这一层必须自己承担横向滚动：否则长行会把溢出一路顶到卡片，
+   在移动端整张卡片都能被拖着横移。overscroll-behavior-x 让横向滚动到头后不再传给页面。 */
+.media-result-card.kind-code .display-body-clamp-measure > pre {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   white-space: pre;
   overflow-wrap: normal;
   word-break: normal;
@@ -727,8 +731,8 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 6px;
+  gap: var(--apple-space-1);
+  padding: var(--apple-space-1) var(--apple-space-1-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-pill);
   background: var(--apple-control);
@@ -738,7 +742,7 @@
 .display-find-input.native-text-field {
   min-width: 0;
   flex: 1 1 auto;
-  padding-block: 2px;
+  padding-block: var(--apple-space-0-5);
   border: 0;
   background: transparent;
   box-shadow: none;
@@ -818,8 +822,8 @@
 }
 
 .mode-document .display-code-block {
-  margin: 15px 0;
-  border-radius: 8px;
+  margin: var(--apple-space-4) 0;
+  border-radius: var(--apple-radius-control);
 }
 
 .display-code-header {
@@ -827,8 +831,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 0 8px 0 14px;
+  gap: var(--apple-space-2-5);
+  padding: 0 var(--apple-space-2) 0 var(--apple-space-3-5);
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
 }
@@ -852,7 +856,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: calc(var(--apple-radius-control) - 2px);
+  border-radius: calc(var(--apple-radius-control) - var(--apple-radius-pill));
   color: var(--apple-text-secondary);
   background: transparent;
   cursor: pointer;
@@ -868,7 +872,7 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 
 .display-code-copy[aria-pressed='true'] {
@@ -907,7 +911,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   border: 0;
   border-top: 1px solid var(--apple-separator);
   border-radius: 0;
@@ -927,8 +931,8 @@
  */
 .display-code-diff-line {
   display: block;
-  margin-inline: -16px;
-  padding-inline: 13px 16px;
+  margin-inline: calc(var(--apple-space-4) * -1);
+  padding-inline: var(--apple-space-3-5) var(--apple-space-4);
   border-left: 3px solid transparent;
 }
 
@@ -1003,7 +1007,7 @@
   left: 0;
   z-index: 1;
   margin: 0;
-  padding: 10px 8px;
+  padding: var(--apple-space-2-5) var(--apple-space-2);
   border-right: 1px solid var(--apple-separator);
   background: var(--apple-bg-elevated);
   color: var(--apple-text-tertiary);
@@ -1029,7 +1033,7 @@
 .display-markdown .display-code-plain {
   margin: 0;
   overflow: visible;
-  padding: 14px 16px;
+  padding: var(--apple-space-3-5) var(--apple-space-4);
   border: 0;
   border-radius: 0;
   background: transparent !important;
@@ -1071,7 +1075,7 @@
   pointer-events: none;
   justify-content: center;
   align-items: center;
-  gap: 8px;
+  gap: var(--apple-space-2);
   display: flex;
 }
 
@@ -1104,13 +1108,7 @@
   .smart-separator-list article,
   .material-image-tile,
   .random-table-row {
-    background: rgba(28, 28, 30, 0.86);
-  }
-
-  .import-report-item.saved,
-  .smart-separator-warning.high,
-  .document-ocr-quality.ready {
-    color: #7ee09a;
+    background: var(--apple-immersive-surface);
   }
 }
 
@@ -1121,7 +1119,7 @@
   }
 
   .media-result-card-head {
-    padding-right: 34px;
+    padding-right: var(--apple-space-8);
   }
 
   .display-card-menu-anchor {
@@ -1153,6 +1151,6 @@
 
   .result-draft-row {
     grid-template-columns: 34px 26px minmax(0, 1fr) 34px;
-    gap: 6px;
+    gap: var(--apple-space-1-5);
   }
 }

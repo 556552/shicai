@@ -3,8 +3,8 @@
   grid-template-columns: minmax(0, 1fr) minmax(290px, 360px);
   min-height: 0;
   height: 100%;
-  gap: 12px;
-  padding: 14px 16px 16px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-3-5) var(--apple-space-4) var(--apple-space-4);
 }
 
 .reading-main,
@@ -16,7 +16,7 @@
 .reading-main {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .reading-main > *, .reading-inspector > * { min-width: 0; }
@@ -30,7 +30,7 @@
 .reading-card-heading > span {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .reading-toolbar {
@@ -43,11 +43,11 @@
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .reading-progress-copy strong {
-  font-size: 19px;
+  font-size: var(--apple-type-title-2);
 }
 
 .reading-progress-copy span,
@@ -60,7 +60,7 @@
 .reading-progress-copy span, .reading-card-heading > small, .reading-error { overflow-wrap: anywhere; }
 
 .reading-selection-tools {
-  padding: 8px 10px;
+  padding: var(--apple-space-2) var(--apple-space-2-5);
   border: 1px solid color-mix(in srgb, var(--apple-accent) 24%, var(--apple-separator));
   border-radius: var(--apple-radius-control);
   background: color-mix(in srgb, var(--apple-accent) 7%, var(--apple-surface));
@@ -77,7 +77,7 @@
 .reading-highlight-color {
   width: 30px;
   height: 28px;
-  padding: 2px;
+  padding: var(--apple-space-0-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: transparent;
@@ -86,13 +86,13 @@
 .reading-document {
   min-height: 320px;
   overflow: auto;
-  padding: clamp(22px, 4vw, 52px) clamp(20px, 6vw, 76px) 45vh;
+  padding: var(--apple-gutter-page) var(--apple-gutter-reading) 45vh;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
   color: var(--apple-text);
   font-family: var(--apple-serif-font, "Songti SC", "STSong", serif);
-  font-size: clamp(17px, 1.25vw, 20px);
+  font-size: var(--apple-type-title-2);
   line-height: 1.9;
   letter-spacing: 0.015em;
   white-space: pre-wrap;
@@ -122,15 +122,15 @@
 .reading-inspector {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
   overflow: auto;
-  padding-right: 2px;
+  padding-right: var(--apple-space-0-5);
 }
 
 .reading-inspector-card {
   display: grid;
-  gap: 9px;
-  padding: 12px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-3);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
@@ -160,21 +160,21 @@
 
 .reading-annotation-list {
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .reading-annotation-row {
   display: grid;
-  gap: 7px;
-  padding: 9px;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
-  background: var(--apple-surface-secondary, rgba(118, 118, 128, 0.06));
+  background: var(--apple-surface-secondary);
 }
 
 .reading-annotation-row > button {
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
   padding: 0;
   border: 0;
   color: inherit;
@@ -197,8 +197,8 @@
 
 .reading-annotation-actions .native-action-button {
   min-height: 28px;
-  padding: 4px 8px;
-  font-size: 12px;
+  padding: var(--apple-space-1) var(--apple-space-2);
+  font-size: var(--apple-type-caption);
 }
 
 .reading-summary {
@@ -209,40 +209,40 @@
 
 .reading-review-questions {
   display: grid;
-  gap: 7px;
+  gap: var(--apple-space-2);
   margin: 0;
-  padding-left: 22px;
+  padding-left: var(--apple-space-5-5);
   line-height: 1.5;
 }
 
 .reading-notice,
 .reading-error,
 .reading-workspace-loading {
-  padding: 10px 12px;
+  padding: var(--apple-space-2-5) var(--apple-space-3);
   border-radius: var(--apple-radius-control);
 }
 
 .reading-notice {
-  color: var(--apple-success, #248a3d);
-  background: color-mix(in srgb, var(--apple-success, #248a3d) 9%, transparent);
+  color: var(--apple-success);
+  background: color-mix(in srgb, var(--apple-success) 9%, transparent);
 }
 
 .reading-error {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--apple-space-2);
   min-width: 0;
   flex-wrap: wrap;
-  color: var(--apple-danger, #c9342f);
-  background: color-mix(in srgb, var(--apple-danger, #c9342f) 9%, transparent);
+  color: var(--apple-danger);
+  background: color-mix(in srgb, var(--apple-danger) 9%, transparent);
 }
 
 .reading-workspace-loading {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--apple-space-2);
   min-height: 320px;
   color: var(--apple-text-secondary);
 }
@@ -276,13 +276,12 @@
   align-items: center;
   gap: var(--apple-space-3);
   padding:
-    max(min(8vh, 64px), env(safe-area-inset-top))
-    max(min(6vw, 48px), env(safe-area-inset-right))
-    max(min(6vh, 40px), env(safe-area-inset-bottom))
-    max(min(6vw, 48px), env(safe-area-inset-left));
-  /* 背景是完全不透明的 --apple-surface（light-dark(#ffffff, #262628)），
-     叠 backdrop-filter 看不到任何效果，却仍会让浏览器建一层 backdrop 合成层并采样模糊背后整屏内容。
-     这里刻意不加材质模糊：需要模糊感时应改用半透明 surface，而不是在实色上白付一次全屏合成。 */
+    max(min(8vh, var(--apple-space-16)), env(safe-area-inset-top))
+    max(min(6vw, var(--apple-space-12)), env(safe-area-inset-right))
+    max(min(6vh, var(--apple-space-10)), env(safe-area-inset-bottom))
+    max(min(6vw, var(--apple-space-12)), env(safe-area-inset-left));
+  /* 背景是完全不透明的 --apple-surface，叠 backdrop-filter 看不到任何效果，却仍会让浏览器建一层
+     backdrop 合成层并采样模糊背后整屏内容。需要模糊感应改用半透明 surface，不要在实色上白付一次全屏合成。 */
   background: var(--apple-surface);
 }
 
@@ -316,8 +315,8 @@
   z-index: calc(var(--apple-z-fullscreen) + 10);
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 14px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-1-5) var(--apple-space-3-5);
   border: 1px solid var(--apple-functional-glass-border);
   border-radius: var(--apple-radius-pill);
   color: var(--apple-text);

@@ -1,7 +1,7 @@
 .learning-workspace {
   grid-column: 1 / -1;
   display: grid;
-  gap: 16px;
+  gap: var(--apple-space-4);
   min-width: 0;
 }
 
@@ -12,7 +12,7 @@
 .learning-notice,
 .learning-inline-message {
   margin: 0;
-  padding: 10px 12px;
+  padding: var(--apple-space-2-5) var(--apple-space-3);
   border: 1px solid var(--semantic-status-info-border);
   border-radius: var(--apple-radius-control);
   color: var(--semantic-status-info);
@@ -25,7 +25,7 @@
 .learning-progress,
 .learning-method-library {
   display: grid;
-  gap: 16px;
+  gap: var(--apple-space-4);
   min-width: 0;
 }
 
@@ -46,8 +46,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 28px;
-  padding: 28px;
+  gap: var(--apple-space-7);
+  padding: var(--apple-space-7);
 }
 
 .learning-today-hero > div, .learning-practice-builder > header > div, .learning-session > header > div, .learning-method-library > header > div, .learning-method-editor > header > div { min-width: 0; }
@@ -55,7 +55,7 @@
 .learning-today-hero h2,
 .learning-practice-builder h2,
 .learning-method-library h2 {
-  margin: 5px 0 6px;
+  margin: var(--apple-space-1-5) 0 var(--apple-space-1-5);
   color: var(--apple-text);
   font-size: var(--apple-type-title-1);
 }
@@ -77,7 +77,7 @@
 .learning-progress-hero {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .learning-today-summary article,
@@ -85,8 +85,8 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-3-5) var(--apple-space-4);
   border-radius: var(--apple-radius-control);
   color: var(--apple-accent);
   background: var(--apple-action-soft);
@@ -96,7 +96,7 @@
 .learning-progress-hero span {
   min-width: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 
 .learning-today-summary small,
@@ -111,8 +111,8 @@
 
 .learning-scheduled-reviews {
   display: grid;
-  gap: 12px;
-  padding: 16px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-4);
 }
 
 .learning-scheduled-reviews > header,
@@ -126,11 +126,11 @@
 .learning-scheduled-reviews > header,
 .learning-scheduled-reviews article {
   justify-content: space-between;
-  gap: 14px;
+  gap: var(--apple-space-3-5);
 }
 
 .learning-scheduled-reviews > header > div {
-  gap: 9px;
+  gap: var(--apple-space-2-5);
   color: var(--apple-accent);
 }
 
@@ -139,7 +139,7 @@
   min-width: 0;
   align-items: flex-start;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 
 .learning-scheduled-reviews > header small,
@@ -149,32 +149,32 @@
 
 .learning-scheduled-reviews > div {
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .learning-scheduled-reviews article {
-  padding: 11px 12px;
+  padding: var(--apple-space-3) var(--apple-space-3);
   border-radius: var(--apple-radius-control);
   background: var(--apple-control);
 }
 
 .learning-practice-builder {
   display: grid;
-  gap: 18px;
-  padding: 24px;
+  gap: var(--apple-space-4-5);
+  padding: var(--apple-space-6);
 }
 
 .learning-practice-builder > header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
+  gap: var(--apple-space-4-5);
   color: var(--apple-accent);
 }
 
 .learning-source-field {
   display: grid;
-  gap: 7px;
+  gap: var(--apple-space-2);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-subheadline);
 }
@@ -182,13 +182,13 @@
 .learning-builder-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(min(100%, 180px), 0.6fr);
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .learning-method-picker {
   min-width: 0;
   display: grid;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-subheadline);
 }
@@ -199,7 +199,7 @@
 
 .learning-duration {
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .learning-duration > small {
@@ -210,8 +210,8 @@
   display: grid;
   grid-template-columns: auto minmax(min(100%, 160px), 0.7fr) minmax(0, 1.3fr);
   align-items: center;
-  gap: 12px;
-  padding: 14px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-3-5);
   border-radius: var(--apple-radius-control);
   color: var(--apple-accent);
   background: var(--apple-action-soft);
@@ -220,7 +220,7 @@
 .learning-method-preview span {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .learning-method-preview strong {
@@ -239,9 +239,9 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 6px 18px;
+  gap: var(--apple-space-1-5) var(--apple-space-4-5);
   margin: 0;
-  padding-left: 22px;
+  padding-left: var(--apple-space-5-5);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
 }
@@ -249,7 +249,7 @@
 .learning-recommended,
 .learning-method-library > section {
   display: grid;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .learning-recommended > header,
@@ -257,7 +257,7 @@
 .learning-weak-errors > header {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--apple-space-2-5);
 }
 
 .learning-recommended > header div,
@@ -267,7 +267,7 @@
 
 .learning-recommended > header div {
   display: grid;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 
 .learning-recommended small,
@@ -283,7 +283,7 @@
 .learning-method-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .learning-method-grid.compact {
@@ -294,22 +294,22 @@
   min-width: 0;
   display: grid;
   align-content: start;
-  gap: 9px;
-  padding: 16px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-4);
 }
 
 .learning-method-card-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
-  padding-top: 10px;
+  gap: var(--apple-space-1-5);
+  padding-top: var(--apple-space-2-5);
   border-top: 1px solid var(--apple-separator);
 }
 
 .learning-method-card-actions .native-icon-action {
   width: auto;
   min-width: 32px;
-  padding: 0 8px;
+  padding: 0 var(--apple-space-2);
 }
 
 .learning-method-card.selected {
@@ -320,7 +320,7 @@
 .learning-method-card-head {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--apple-space-2);
   color: var(--apple-accent);
   font-size: var(--apple-type-caption);
 }
@@ -337,9 +337,9 @@
 
 .learning-method-card ol {
   display: grid;
-  gap: 5px;
-  margin: 2px 0 4px;
-  padding-left: 20px;
+  gap: var(--apple-space-1-5);
+  margin: var(--apple-space-0-5) 0 var(--apple-space-1);
+  padding-left: var(--apple-space-5);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
 }
@@ -348,21 +348,21 @@
   width: min(100%, 900px);
   justify-self: center;
   display: grid;
-  gap: 20px;
-  padding: 24px;
+  gap: var(--apple-space-5);
+  padding: var(--apple-space-6);
 }
 
 .learning-session > header {
   display: flex;
   justify-content: space-between;
-  gap: 18px;
+  gap: var(--apple-space-4-5);
 }
 
 .learning-session > header > div, .learning-session article, .learning-session-feedback, .learning-session > footer { min-width: 0; }
 
 .learning-session > header > div {
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
 }
 
 .learning-session > header strong {
@@ -376,7 +376,7 @@
 .learning-session-progress {
   height: 4px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-control);
 }
 
@@ -393,7 +393,7 @@
 
 .learning-session article {
   display: grid;
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .learning-session article > span {
@@ -415,13 +415,13 @@
 
 .learning-session-feedback {
   display: grid;
-  gap: 14px;
-  padding-top: 4px;
+  gap: var(--apple-space-3-5);
+  padding-top: var(--apple-space-1);
 }
 
 .learning-session-feedback > div {
   display: grid;
-  gap: 7px;
+  gap: var(--apple-space-2);
 }
 
 .learning-session-feedback small {
@@ -431,7 +431,7 @@
 .learning-choice-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: var(--apple-space-2);
 }
 
 .learning-session > footer {
@@ -476,20 +476,20 @@
 
 .learning-weak-errors {
   display: grid;
-  gap: 12px;
-  padding: 16px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-4);
 }
 
 .learning-skill-states {
   grid-column: 1 / -1;
   display: grid;
-  gap: 12px;
-  padding: 16px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-4);
 }
 
 .learning-skill-states > header {
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .learning-skill-states > header small,
@@ -501,26 +501,26 @@
 .learning-skill-states > div {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .learning-skill-states article {
   display: grid;
-  gap: 8px;
-  padding: 13px;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-3-5);
   border-radius: var(--apple-radius-control);
   background: var(--apple-control);
 }
 
 .learning-skill-states article > span {
   display: grid;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 
 .learning-skill-states article > div {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: var(--apple-space-1-5) var(--apple-space-3);
 }
 
 .learning-skill-states article p {
@@ -535,12 +535,12 @@
 .learning-weak-errors > div {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .learning-weak-errors > div span {
-  padding: 6px 9px;
-  border-radius: 999px;
+  padding: var(--apple-space-1-5) var(--apple-space-2-5);
+  border-radius: var(--apple-radius-pill);
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   font-size: var(--apple-type-caption);
@@ -554,16 +554,16 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 18px;
+  gap: var(--apple-space-4-5);
   max-width: 760px;
-  padding: 10px 0;
+  padding: var(--apple-space-2-5) 0;
 }
 
 .learning-method-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .learning-method-search {
@@ -581,8 +581,8 @@
 
 .learning-method-editor {
   display: grid;
-  gap: 18px;
-  padding: 22px;
+  gap: var(--apple-space-4-5);
+  padding: var(--apple-space-5-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
@@ -594,11 +594,11 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .learning-method-editor h3 {
-  margin: 4px 0;
+  margin: var(--apple-space-1) 0;
   color: var(--apple-text);
   font-size: var(--apple-type-title-2);
 }
@@ -611,19 +611,19 @@
 .learning-method-editor-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .learning-method-editor-field {
   display: grid;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-subheadline);
 }
 
 .learning-method-editor-steps {
   display: grid;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .learning-method-editor-steps > header small {
@@ -634,8 +634,8 @@
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: start;
-  gap: 10px;
-  padding: 12px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-3);
   border-radius: var(--apple-radius-control);
   background: var(--apple-control);
 }
@@ -654,7 +654,7 @@
 .learning-method-editor-steps article > div {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(150px, 0.45fr);
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .learning-method-editor-prompt {
@@ -669,7 +669,7 @@
 
 @media (max-width: 760px) {
   .learning-workspace {
-    gap: 12px;
+    gap: var(--apple-space-3);
   }
 
   .learning-workspace-tabs {
@@ -680,7 +680,7 @@
     min-height: 0;
     align-items: stretch;
     flex-direction: column;
-    padding: 18px;
+    padding: var(--apple-space-4-5);
   }
 
   .learning-today-hero, .learning-practice-builder > header, .learning-session > header, .learning-method-library > header, .learning-method-editor > header, .learning-method-editor-steps > header { align-items: stretch; flex-direction: column; }
@@ -739,11 +739,11 @@
 
   .learning-practice-builder,
   .learning-session {
-    padding: 18px;
+    padding: var(--apple-space-4-5);
   }
 
   .learning-session > header {
-    gap: 10px;
+    gap: var(--apple-space-2-5);
   }
 
   .learning-session > header > .native-icon-action, .learning-session > footer > .native-action-button { align-self: flex-start; }

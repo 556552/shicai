@@ -36,12 +36,12 @@ body,
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  padding: 5px 16px;
+  gap: var(--apple-space-1) var(--apple-space-3-5);
+  padding: var(--apple-space-1-5) var(--apple-space-4);
   border-top: 1px solid var(--apple-separator);
   color: var(--apple-text-tertiary);
   background: var(--apple-toolbar);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.35;
   text-align: center;
   -webkit-backdrop-filter: var(--apple-material-thin);
@@ -51,7 +51,7 @@ body,
 .site-compliance-link {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--apple-space-1);
   min-width: 0;
   color: inherit;
   text-decoration: none;
@@ -78,8 +78,8 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  padding: 10px 20px;
+  gap: var(--apple-space-4-5);
+  padding: var(--apple-space-2-5) var(--apple-space-5);
   border-bottom: 0;
   background: transparent;
   -webkit-backdrop-filter: none;
@@ -92,7 +92,9 @@ body,
 
 html[data-desktop-platform='macos'] .app-toolbar {
   /* Keep the unified toolbar clear of macOS traffic lights. */
-  padding-left: 92px;
+  /* 让位宽度由系统窗口按钮决定，不属于间距阶梯。 */
+  --macos-traffic-lights-reserve: 92px;
+  padding-left: var(--macos-traffic-lights-reserve);
 }
 
 .app-toolbar :is(button, a, input, select, textarea, [role='button']) {
@@ -102,8 +104,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .brand-title {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 0 0 7px;
+  gap: var(--apple-space-2-5);
+  margin: 0 0 var(--apple-space-2);
   color: var(--apple-text);
   font-family: var(--apple-font);
   line-height: 1.1;
@@ -114,16 +116,16 @@ html[data-desktop-platform='macos'] .app-toolbar {
   height: 40px;
   flex: 0 0 40px;
   border-radius: var(--apple-radius-control);
-  box-shadow: 0 5px 16px rgb(78 35 28 / 14%);
+  box-shadow: 0 5px 16px color-mix(in srgb, var(--apple-brand) 22%, transparent);
 }
 
 .brand-title > span {
   display: grid;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 
 .brand-title strong {
-  font-size: 21px;
+  font-size: var(--apple-type-title-1);
   font-weight: 760;
   text-shadow: none;
 }
@@ -155,9 +157,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
   max-width: 640px;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 5px 4px 8px;
-  min-height: 44px;
+  gap: var(--apple-space-1);
+  padding: var(--apple-space-1) var(--apple-space-1) var(--apple-space-1) var(--apple-space-2);
+  min-height: var(--apple-touch-height);
   border: 1px solid transparent;
   border-radius: var(--apple-radius-panel);
   background: transparent;
@@ -188,7 +190,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .quote-widget-detail-anchor,
@@ -211,7 +213,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .quote-click-target {
   position: relative;
   min-height: 40px;
-  padding: 3px 7px;
+  padding: var(--apple-space-1) var(--apple-space-2);
   border: 0;
   border-radius: var(--apple-radius-control);
   appearance: none;
@@ -262,7 +264,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .quote-widget-body strong {
-  font-size: 14px;
+  font-size: var(--apple-type-headline);
   font-weight: 620;
   line-height: 1.35;
 }
@@ -270,10 +272,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .quote-widget-body .quote-widget-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 1px;
+  gap: var(--apple-space-1-5);
+  margin-bottom: var(--apple-space-px);
   color: var(--apple-text-secondary);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   line-height: 1.25;
 }
 
@@ -289,7 +291,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .quote-widget-meta em::before {
   content: '·';
-  margin-right: 6px;
+  margin-right: var(--apple-space-1-5);
   color: var(--apple-text-tertiary);
 }
 
@@ -309,7 +311,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .quote-detail-loading {
-  padding: 18px;
+  padding: var(--apple-space-4-5);
   color: var(--apple-text-secondary);
   text-align: center;
 }
@@ -321,13 +323,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .stat-strip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 /* Navigation and commands form one restrained functional layer above the content canvas. */
 .topbar-actions {
-  gap: 2px;
-  padding: 3px;
+  gap: var(--apple-space-0-5);
+  padding: var(--apple-space-1);
   border: 1px solid var(--apple-functional-glass-border);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-functional-glass);
@@ -379,8 +381,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   grid-template-columns: minmax(220px, 272px) minmax(0, 1fr);
   flex: 1 1 auto;
   align-items: stretch;
-  gap: 12px;
-  padding: 12px 20px 20px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-3) var(--apple-space-5) var(--apple-space-5);
   min-height: 0;
   overflow: hidden;
   background: transparent;
@@ -423,26 +425,26 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 7px 9px 7px 12px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-2) var(--apple-space-2-5) var(--apple-space-2) var(--apple-space-3);
   border-bottom: 1px solid var(--apple-separator);
 }
 
 .module-inspector-shell-header > span {
   min-width: 0;
   display: grid;
-  gap: 1px;
+  gap: var(--apple-space-px);
 }
 
 .module-inspector-shell-header small {
   color: var(--apple-text-tertiary);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   letter-spacing: 0.06em;
 }
 
 .module-inspector-shell-header strong {
   overflow: hidden;
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -451,7 +453,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .topbar-context .workspace-identity-icon {
@@ -463,7 +465,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .topbar-context-copy {
   min-width: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 
 .topbar-context-copy small,
@@ -476,13 +478,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .topbar-context-copy small {
   color: var(--apple-text-tertiary);
   /* 10px 在中文下已经低于可辨认下限，笔画多的字会糊成一团。 */
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   letter-spacing: 0.04em;
 }
 
 .topbar-context-copy strong {
   color: var(--apple-text);
-  font-size: 15px;
+  font-size: var(--apple-type-body);
   font-weight: 680;
 }
 
@@ -492,13 +494,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .topbar-more-anchor .native-popover {
   width: min(300px, calc(100vw - 24px));
-  padding: 8px;
+  padding: var(--apple-space-2);
 }
 
 .topbar-more-menu {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
+  gap: var(--apple-space-1);
 }
 
 .topbar-more-menu > button {
@@ -533,21 +535,21 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 0;
   display: grid;
   align-content: start;
-  gap: 16px;
+  gap: var(--apple-space-4);
   overflow-y: auto;
-  padding-bottom: 12px;
-  margin-bottom: 12px;
+  padding-bottom: var(--apple-space-3);
+  margin-bottom: var(--apple-space-3);
   border-bottom: 1px solid var(--apple-separator);
 }
 
 .global-search-panel {
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .global-search-field-row {
   display: flex;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   align-items: center;
 }
 
@@ -559,20 +561,20 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .global-search-control-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 28px;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   align-items: center;
 }
 
 .global-search-mode-control {
   min-width: 0;
-  padding: 2px;
+  padding: var(--apple-space-0-5);
 }
 
 .global-search-mode-control .native-segmented-option {
   min-width: 0;
   min-height: 24px;
-  padding: 0 5px;
-  font-size: 10px;
+  padding: 0 var(--apple-space-1-5);
+  font-size: var(--apple-type-micro);
 }
 
 .global-search-rebuild-button {
@@ -594,8 +596,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-1-5) var(--apple-space-2);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
@@ -609,7 +611,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .global-search-diagnostics > span {
   min-width: 0;
   display: grid;
-  gap: 1px;
+  gap: var(--apple-space-px);
 }
 
 .global-search-diagnostics strong,
@@ -621,12 +623,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .global-search-diagnostics strong {
   color: var(--apple-text);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   font-weight: 760;
 }
 
 .global-search-diagnostics small {
-  font-size: 9px;
+  font-size: var(--apple-type-micro);
   font-weight: 650;
 }
 
@@ -652,29 +654,29 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .global-search-shortcuts {
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .global-search-shortcut-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   align-items: center;
 }
 
 .global-search-shortcut-group > span {
   flex: 0 0 100%;
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: 760;
 }
 
 .global-search-chip,
 .global-search-chip-remove {
   min-height: 26px;
-  padding: 0 8px;
+  padding: 0 var(--apple-space-2);
   border-radius: var(--apple-radius-control);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: 700;
   background: var(--apple-surface-secondary);
 }
@@ -707,22 +709,22 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .global-search-results {
   display: grid;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
   max-height: 360px;
   overflow: auto;
-  padding-right: 2px;
+  padding-right: var(--apple-space-0-5);
 }
 
 .recent-open-group {
   display: grid;
-  gap: 4px;
-  padding-top: 4px;
+  gap: var(--apple-space-1);
+  padding-top: var(--apple-space-1);
 }
 
 .recent-open-group > span {
-  padding: 0 10px;
+  padding: 0 var(--apple-space-2-5);
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: 760;
 }
 
@@ -733,8 +735,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-1-5) var(--apple-space-2-5);
   border: 0;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
@@ -754,7 +756,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .recent-open-row span {
   min-width: 0;
   display: grid;
-  gap: 1px;
+  gap: var(--apple-space-px);
 }
 
 .recent-open-row strong,
@@ -766,41 +768,41 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .recent-open-row strong {
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: 740;
 }
 
 .recent-open-row small {
   color: var(--apple-text-secondary);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   font-weight: 620;
 }
 
 .global-search-status {
-  padding: 6px 10px;
+  padding: var(--apple-space-1-5) var(--apple-space-2-5);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: 650;
 }
 
 .global-search-group {
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
 }
 
 .global-search-group-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 10px;
+  gap: var(--apple-space-2);
+  padding: 0 var(--apple-space-2-5);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: 760;
 }
 
 .global-search-group-title small {
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: 720;
 }
 
@@ -811,8 +813,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) 14px;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-2) var(--apple-space-2-5);
   border: 0;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
@@ -832,7 +834,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .global-search-row-main {
   min-width: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 
 .global-search-row-main strong,
@@ -849,7 +851,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .global-search-row-main strong {
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   font-style: normal;
   font-weight: 760;
 }
@@ -857,7 +859,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .global-search-row-main small,
 .global-search-row-main em {
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-style: normal;
   font-weight: 620;
 }
@@ -865,7 +867,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .command-palette-overlay {
   z-index: 1900;
   align-items: flex-start;
-  padding-top: min(14vh, 120px);
+  /* 命令面板离顶部约 14% 视口高，但在超高屏上封顶，否则会掉到视野中部。 */
+  --command-palette-top-cap: 120px;
+  padding-top: min(14vh, var(--command-palette-top-cap));
 }
 
 .command-palette-dialog {
@@ -876,8 +880,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .command-palette-dialog .native-dialog-body {
   display: grid;
-  gap: 10px;
-  padding: 12px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-3);
 }
 
 .command-palette-search .native-search-field {
@@ -888,9 +892,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 0;
   max-height: min(520px, calc(100dvh - 220px));
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
   overflow: auto;
-  padding-right: 2px;
+  padding-right: var(--apple-space-0-5);
 }
 
 .command-palette-row {
@@ -900,8 +904,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-2) var(--apple-space-2-5);
   border: 0;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
@@ -940,14 +944,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .command-palette-copy {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .command-palette-copy > span {
   min-width: 0;
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .command-palette-copy strong,
@@ -960,14 +964,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .command-palette-copy strong {
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   font-weight: 760;
 }
 
 .command-palette-copy em,
 .command-palette-copy small {
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-style: normal;
   font-weight: 640;
 }
@@ -978,13 +982,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .command-palette-row kbd {
   min-width: 34px;
-  padding: 3px 6px;
+  padding: var(--apple-space-1) var(--apple-space-1-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
   background: var(--apple-surface);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: 760;
   text-align: center;
   white-space: nowrap;
@@ -1001,7 +1005,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .sidebar-system-launcher {
   flex: 0 0 auto;
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: var(--apple-space-3);
   border-top-color: transparent;
   background: transparent;
 }
@@ -1027,13 +1031,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .module-nav-group {
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
 }
 
 .module-nav-group > span {
-  padding: 0 10px;
+  padding: 0 var(--apple-space-2-5);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: 760;
 }
 
@@ -1042,13 +1046,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 26px;
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 10px;
+  gap: var(--apple-space-1-5);
+  padding: var(--apple-space-0-5) var(--apple-space-2-5);
   border: 0;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
   background: transparent;
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: 760;
   text-align: left;
 }
@@ -1061,7 +1065,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .module-nav-more-toggle > small {
   margin-left: auto;
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-medium);
 }
 
@@ -1082,7 +1086,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .module-nav-more-list {
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
 }
 
 .module-nav-row {
@@ -1093,8 +1097,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   grid-template-columns: 24px minmax(0, 1fr);
   grid-template-rows: auto auto;
   align-items: center;
-  column-gap: 10px;
-  padding: 8px 10px;
+  column-gap: var(--apple-space-2-5);
+  padding: var(--apple-space-2) var(--apple-space-2-5);
   border: 0;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
@@ -1116,13 +1120,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .module-nav-row strong {
-  font-size: 15px;
+  font-size: var(--apple-type-body);
   font-weight: 760;
 }
 
 .module-nav-row small {
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: 620;
 }
 
@@ -1161,21 +1165,21 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .module-inspector-page {
   display: grid;
   align-content: start;
-  gap: 12px;
-  padding: 10px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-2-5);
 }
 
 .module-inspector-stats {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(88px, 0.44fr) minmax(0, 1fr);
-  gap: 8px 10px;
+  gap: var(--apple-space-2) var(--apple-space-2-5);
   align-items: baseline;
 }
 
 .module-inspector-stats span {
   color: var(--apple-text-tertiary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: 680;
 }
 
@@ -1183,7 +1187,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   overflow: hidden;
   color: var(--apple-text);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   font-weight: 760;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1191,12 +1195,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .module-inspector-action-list {
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .module-inspector-note {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.45;
 }
 
@@ -1206,7 +1210,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   z-index: var(--apple-z-settings);
   display: grid;
   place-items: center;
-  padding: clamp(18px, 3vw, 40px);
+  padding: var(--apple-gutter-overlay);
   background: var(--apple-overlay);
   -webkit-backdrop-filter: var(--apple-material-thin);
   backdrop-filter: var(--apple-material-thin);
@@ -1233,8 +1237,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 14px 16px;
+  gap: var(--apple-space-4);
+  padding: var(--apple-space-3-5) var(--apple-space-4);
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
   -webkit-backdrop-filter: var(--apple-material-regular);
@@ -1250,15 +1254,15 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-card-head {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .system-settings-body {
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(340px, 390px);
-  gap: 12px;
-  padding: 12px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-3);
   overflow: hidden;
 }
 
@@ -1270,7 +1274,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .system-settings-primary,
@@ -1278,7 +1282,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--apple-space-3);
   overflow: auto;
 }
 
@@ -1287,45 +1291,45 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+  box-shadow: var(--apple-shadow-hairline);
 }
 
 .system-settings-card {
   display: grid;
-  gap: 14px;
-  padding: 14px;
+  gap: var(--apple-space-3-5);
+  padding: var(--apple-space-3-5);
 }
 
 .system-settings-governance {
-  padding: 12px;
+  padding: var(--apple-space-3);
 }
 
 .system-settings-card-head strong {
   color: var(--apple-text);
-  font-size: 16px;
+  font-size: var(--apple-type-title-3);
   line-height: 1.2;
 }
 
 .system-settings-card-head small {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.35;
 }
 
 .system-settings-primary .form-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 12px;
+  gap: var(--apple-space-2-5) var(--apple-space-3);
 }
 
 .system-settings-primary .form-grid label {
   min-width: 0;
   display: grid;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
 }
 
 .system-settings-primary .form-grid label > span {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: 650;
 }
 
@@ -1342,14 +1346,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .experience-setting-block {
   min-width: 0;
   display: grid;
-  gap: 10px;
-  padding: 10px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface);
@@ -1358,7 +1362,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .experience-setting-block > div:first-child {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .experience-setting-block strong,
@@ -1368,7 +1372,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .experience-setting-block small {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.35;
 }
 
@@ -1379,21 +1383,21 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .experience-setting-block .native-segmented-option span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--apple-space-1-5);
 }
 
 .workspace-order-list {
   display: grid;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
 }
 
 .workspace-order-row {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: var(--apple-space-2);
   align-items: center;
-  padding: 6px 8px;
+  padding: var(--apple-space-1-5) var(--apple-space-2);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -1403,7 +1407,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .workspace-order-row strong {
@@ -1423,10 +1427,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   height: 112px;
   display: grid;
   place-items: center;
-  padding: 8px;
+  padding: var(--apple-space-2);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
-  background: #fff;
+  background: var(--apple-paper);
 }
 
 .mobile-access-qr span,
@@ -1439,20 +1443,20 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .system-settings-data-card .schema-box {
   width: 100%;
   min-height: var(--apple-touch-height);
   align-items: flex-start;
-  padding: 10px 12px;
+  padding: var(--apple-space-2-5) var(--apple-space-3);
   line-height: 1.45;
 }
 
 .system-settings-data-card .schema-box svg {
   flex: 0 0 auto;
-  margin-top: 2px;
+  margin-top: var(--apple-space-0-5);
 }
 
 .system-settings-data-card .schema-box span {
@@ -1461,7 +1465,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .tag-center-panel {
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .tag-center-head,
@@ -1475,7 +1479,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .tag-center-head {
@@ -1491,7 +1495,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .tag-center-head > div {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
 }
 
 .tag-center-toolbar {
@@ -1509,15 +1513,15 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .tag-center-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .tag-center-summary span,
 .tag-center-error {
   min-width: 0;
   display: grid;
-  gap: 3px;
-  padding: 9px 10px;
+  gap: var(--apple-space-1);
+  padding: var(--apple-space-2-5) var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -1525,23 +1529,23 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .tag-center-summary small {
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: 650;
 }
 
 .tag-center-summary strong {
   color: var(--apple-text);
-  font-size: 15px;
+  font-size: var(--apple-type-body);
 }
 
 .tag-center-error {
   color: var(--apple-destructive);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .tag-center-editor {
   flex-wrap: wrap;
-  padding: 10px;
+  padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -1551,7 +1555,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .tag-center-editor span {
   min-width: 0;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .tag-center-editor .native-field-shell {
@@ -1561,16 +1565,16 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .tag-center-list {
   min-width: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
   max-height: 320px;
   overflow: auto;
-  padding-right: 2px;
+  padding-right: var(--apple-space-0-5);
 }
 
 .tag-center-group {
   min-width: 0;
   display: grid;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
 }
 
 .tag-center-group-title {
@@ -1578,14 +1582,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--apple-space-2);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .tag-center-row {
   justify-content: space-between;
-  padding: 10px;
+  padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -1594,7 +1598,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .tag-center-row-main {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .tag-center-row-main strong,
@@ -1608,9 +1612,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .tag-center-row-main strong {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   color: var(--apple-text);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .tag-center-color {
@@ -1618,13 +1622,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
   height: 10px;
   flex: 0 0 auto;
   border: 1px solid var(--apple-separator);
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-surface-secondary);
 }
 
 .tag-center-row-main small {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .tag-center-row-actions {
@@ -1632,7 +1636,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .template-center-panel {
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .template-center-head,
@@ -1644,7 +1648,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .template-center-head,
@@ -1678,7 +1682,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .template-center-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .template-center-summary span {
@@ -1686,8 +1690,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 6px;
-  padding: 9px 10px;
+  gap: var(--apple-space-1-5);
+  padding: var(--apple-space-2-5) var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -1697,7 +1701,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .template-center-row-main small {
   min-width: 0;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1705,21 +1709,21 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .template-center-summary strong {
   color: var(--apple-text);
-  font-size: 15px;
+  font-size: var(--apple-type-body);
 }
 
 .template-center-list {
   min-width: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
   max-height: 280px;
   overflow: auto;
-  padding-right: 2px;
+  padding-right: var(--apple-space-0-5);
 }
 
 .template-center-row {
   display: grid;
-  padding: 10px;
+  padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -1734,7 +1738,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .template-center-row-content,
@@ -1745,16 +1749,16 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .template-center-row-main {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .template-center-row-main strong {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   color: var(--apple-text);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1762,7 +1766,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .scene-template-intro {
   align-items: flex-start;
-  padding: 11px 12px;
+  padding: var(--apple-space-3) var(--apple-space-3);
   border: 1px solid color-mix(in srgb, var(--apple-accent) 24%, var(--apple-separator));
   border-radius: var(--apple-radius-control);
   background: color-mix(in srgb, var(--apple-accent) 7%, var(--apple-surface-secondary));
@@ -1770,7 +1774,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .scene-template-intro > svg {
   flex: 0 0 auto;
-  margin-top: 1px;
+  margin-top: var(--apple-space-px);
   color: var(--apple-accent);
 }
 
@@ -1778,14 +1782,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .scene-template-card-head > div {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .scene-template-intro small,
 .scene-template-card small,
 .scene-template-saved-head small {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.45;
 }
 
@@ -1793,15 +1797,15 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .scene-template-card {
   min-width: 0;
   display: grid;
   align-content: start;
-  gap: 10px;
-  padding: 12px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-3);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
@@ -1823,39 +1827,39 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .scene-template-card-head strong {
-  font-size: 14px;
+  font-size: var(--apple-type-headline);
 }
 
 .scene-template-highlights {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: var(--apple-space-1-5);
 }
 
 .scene-template-highlights span {
-  padding: 3px 7px;
-  border-radius: 999px;
+  padding: var(--apple-space-1) var(--apple-space-2);
+  border-radius: var(--apple-radius-pill);
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   background: var(--apple-control);
 }
 
 .scene-template-card-actions {
   align-self: end;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: var(--apple-space-2);
 }
 
 .scene-template-saved-head {
   align-items: baseline;
-  padding-top: 4px;
+  padding-top: var(--apple-space-1);
 }
 
 .scene-template-editor {
   min-width: 0;
   display: grid;
-  gap: 8px;
-  padding-top: 10px;
+  gap: var(--apple-space-2);
+  padding-top: var(--apple-space-2-5);
   border-top: 1px solid var(--apple-separator);
 }
 
@@ -1863,7 +1867,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 220px;
   resize: vertical;
   font-family: var(--apple-mono);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.5;
 }
 
@@ -1874,8 +1878,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .tag-center-rules {
   min-width: 0;
   display: grid;
-  gap: 10px;
-  padding-top: 4px;
+  gap: var(--apple-space-2-5);
+  padding-top: var(--apple-space-1);
   border-top: 1px solid var(--apple-separator);
 }
 
@@ -1886,14 +1890,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .tag-center-rules-head > div:first-child {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
 }
 
 .tag-center-rule-form {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(140px, 1.2fr) 112px 112px minmax(150px, 1fr) minmax(150px, 1fr) 96px auto auto auto;
-  gap: 8px;
+  gap: var(--apple-space-2);
   align-items: end;
 }
 
@@ -1901,23 +1905,23 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: var(--apple-touch-height);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .tag-center-rule-list {
   min-width: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
   max-height: 260px;
   overflow: auto;
-  padding-right: 2px;
+  padding-right: var(--apple-space-0-5);
 }
 
 .tag-center-rule-row {
   justify-content: space-between;
-  padding: 10px;
+  padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -1926,7 +1930,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .tag-center-rule-row > div:first-child {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .tag-center-rule-row strong,
@@ -1939,20 +1943,20 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .tag-center-rule-row strong {
   color: var(--apple-text);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .tag-center-rule-row small,
 .tag-center-rule-status {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .tag-center-rule-status {
   flex: 0 0 auto;
-  padding: 3px 7px;
+  padding: var(--apple-space-1) var(--apple-space-2);
   border: 1px solid var(--apple-separator);
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
 }
 
 .tag-center-rule-status.active {
@@ -1965,8 +1969,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: 18px;
-  padding-bottom: 54px;
+  padding: var(--apple-space-4-5);
+  padding-bottom: var(--apple-space-14);
   isolation: isolate;
   background: var(--apple-bg);
 }
@@ -1995,14 +1999,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
   width: min(420px, 100%);
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 22px;
+  gap: var(--apple-space-3-5);
+  padding: var(--apple-space-5-5);
   overflow: hidden;
 }
 
 .access-card-head {
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .access-card .brand-title {
@@ -2017,16 +2021,16 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .access-pairing-help {
   color: var(--apple-text-tertiary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.45;
 }
 
 .access-poem-stage {
   width: min(760px, 100%);
   display: grid;
-  gap: 6px;
-  margin-bottom: 30px;
-  padding: 24px 22px 22px;
+  gap: var(--apple-space-1-5);
+  margin-bottom: var(--apple-space-8);
+  padding: var(--apple-space-6) var(--apple-space-5-5) var(--apple-space-5-5);
   text-align: center;
 }
 
@@ -2038,14 +2042,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .access-poem-line {
-  font-size: clamp(17px, 1.65vw, 24px);
+  font-size: var(--apple-type-title-2);
   font-weight: 560;
   line-height: 1.55;
 }
 
 .access-poem-line-featured {
   color: var(--apple-text);
-  font-size: clamp(25px, 3.1vw, 40px);
+  font-size: var(--apple-type-display);
   font-weight: 760;
   line-height: 1.42;
 }
@@ -2053,7 +2057,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .access-poem-divider {
   width: min(260px, 44%);
   height: 1px;
-  margin: 8px auto 6px;
+  margin: var(--apple-space-2) auto var(--apple-space-1-5);
   background: var(--apple-separator-strong);
 }
 
@@ -2069,7 +2073,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   position: sticky;
   top: 0;
   z-index: 2;
-  padding: 10px;
+  padding: var(--apple-space-2-5);
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
   -webkit-backdrop-filter: var(--apple-material-regular);
@@ -2102,7 +2106,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--apple-space-3);
   overflow: auto;
 }
 
@@ -2111,27 +2115,27 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 8px 2px 6px;
+  gap: var(--apple-space-3-5);
+  padding: var(--apple-space-2) var(--apple-space-0-5) var(--apple-space-1-5);
 }
 
 .module-page-header > div {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
 }
 
 .module-page-header h1,
 .module-page-header strong {
   margin: 0;
   color: var(--apple-text);
-  font-size: 24px;
+  font-size: var(--apple-type-title-1);
   line-height: 1.12;
 }
 
 .module-page-header small {
   color: var(--apple-text-secondary);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .module-page-summary,
@@ -2140,8 +2144,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-2);
   overflow-x: auto;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
@@ -2155,11 +2159,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  padding: 4px 10px;
-  border-radius: 999px;
+  padding: var(--apple-space-1) var(--apple-space-2-5);
+  border-radius: var(--apple-radius-pill);
   color: var(--apple-text-secondary);
   background: var(--apple-control);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: 680;
 }
 
@@ -2183,7 +2187,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: grid;
   grid-template-columns: minmax(160px, 1fr) 40px 40px;
   align-items: center;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .material-library-header-actions {
@@ -2191,7 +2195,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   grid-auto-flow: column;
   grid-template-columns: auto minmax(240px, 360px);
   align-items: center;
-  gap: 8px !important;
+  gap: var(--apple-space-2) !important;
 }
 
 .material-library-header-actions .material-library-create {
@@ -2230,7 +2234,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(220px, var(--material-category-sidebar-width, 260px)) minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .material-category-sidebar,
@@ -2246,9 +2250,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
   overflow: hidden;
-  padding: 8px 12px 8px 0;
+  padding: var(--apple-space-2) var(--apple-space-3) var(--apple-space-2) 0;
   border-right: 1px solid var(--apple-separator);
 }
 
@@ -2268,7 +2272,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .material-category-heading > span {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--apple-space-1-5);
 }
 
 .material-category-heading small,
@@ -2277,7 +2281,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .material-category-create {
-  gap: 6px;
+  gap: var(--apple-space-1-5);
 }
 
 .material-category-create .native-text-field {
@@ -2288,7 +2292,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 0;
   display: grid;
   align-content: start;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -2297,8 +2301,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .material-category-scope-list {
   min-width: 0;
   display: grid;
-  gap: 2px;
-  padding-bottom: 6px;
+  gap: var(--apple-space-0-5);
+  padding-bottom: var(--apple-space-1-5);
   border-bottom: 1px solid var(--apple-separator);
 }
 
@@ -2306,8 +2310,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   min-height: var(--apple-control-height);
   justify-content: space-between;
-  gap: 8px;
-  padding: 3px 8px;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-1) var(--apple-space-2);
   border: 1px solid transparent;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
@@ -2334,7 +2338,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .material-category-section-label {
-  padding: 1px 7px 0;
+  padding: var(--apple-space-px) var(--apple-space-2) 0;
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
@@ -2342,7 +2346,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .material-category-actions {
   display: flex;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .material-category-actions .native-icon-action {
@@ -2354,16 +2358,16 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .material-library-catalog {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 8px 0 8px 2px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-2) 0 var(--apple-space-2) var(--apple-space-0-5);
   overflow: hidden;
 }
 
 .material-library-batch-bar {
   flex: 0 0 auto;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-2);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
 }
@@ -2379,10 +2383,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   grid-auto-rows: minmax(108px, auto);
   align-content: start;
-  gap: 12px;
+  gap: var(--apple-space-3);
   overflow-x: hidden;
   overflow-y: scroll;
-  padding-right: 4px;
+  padding-right: var(--apple-space-1);
   background-image: none;
   scrollbar-gutter: stable;
   scrollbar-color: color-mix(in srgb, var(--apple-text-secondary), transparent 18%) color-mix(in srgb, var(--apple-surface-secondary), transparent 22%);
@@ -2396,14 +2400,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .material-library-page::-webkit-scrollbar-track,
 .material-library-grid::-webkit-scrollbar-track {
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: color-mix(in srgb, var(--apple-surface-secondary), transparent 22%);
 }
 
 .material-library-page::-webkit-scrollbar-thumb,
 .material-library-grid::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: color-mix(in srgb, var(--apple-text-secondary), transparent 18%);
   background-clip: content-box;
 }
@@ -2418,9 +2422,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
   position: relative;
   min-width: 0;
   display: grid;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
   overflow: hidden;
-  padding: 10px;
+  padding: var(--apple-space-2-5);
   border: 1px solid transparent;
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-solid);
@@ -2491,8 +2495,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: grid;
   place-items: center;
   border: 1px solid var(--apple-separator-strong);
-  border-radius: 8px;
-  color: #ffffff;
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text-on-accent);
   background: var(--apple-surface-secondary);
 }
 
@@ -2504,7 +2508,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .material-library-card-copy {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
 }
 
 .material-library-card-copy strong,
@@ -2517,19 +2521,19 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .material-library-card-copy strong {
   color: var(--apple-text);
-  font-size: 15px;
+  font-size: var(--apple-type-body);
 }
 
 .material-library-card-copy small {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .material-library-card-actions {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 7px;
+  gap: var(--apple-space-2);
 }
 
 .material-library-card-actions .native-action-button {
@@ -2542,9 +2546,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  margin-top: 16px;
-  padding: 24px 8px 8px;
+  gap: var(--apple-space-6);
+  margin-top: var(--apple-space-4);
+  padding: var(--apple-space-6) var(--apple-space-2) var(--apple-space-2);
   border-top: 1px solid var(--apple-separator);
 }
 
@@ -2557,12 +2561,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .material-library-onboarding > span {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
 }
 
 .material-library-onboarding small {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .material-library-onboarding strong {
@@ -2580,7 +2584,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .material-library-load-more {
@@ -2591,7 +2595,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   .workspace-module-materials .material-library-page {
     overflow-x: hidden;
     overflow-y: scroll;
-    padding-right: 2px;
+    padding-right: var(--apple-space-0-5);
     background-image: none;
     scrollbar-gutter: stable;
     scrollbar-color: color-mix(in srgb, var(--apple-text-secondary), transparent 18%) color-mix(in srgb, var(--apple-surface-secondary), transparent 22%);
@@ -2600,7 +2604,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
   .workspace-module-materials .material-library-grid {
     flex: 0 0 auto;
-    gap: 8px;
+    gap: var(--apple-space-2);
     grid-auto-rows: minmax(56px, auto);
     grid-template-columns: minmax(0, 1fr);
     padding-right: 0;
@@ -2622,8 +2626,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
     min-height: 56px;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
+    gap: var(--apple-space-2-5);
+    padding: var(--apple-space-2) var(--apple-space-2-5);
   }
 
   .workspace-module-materials .material-library-card-main {
@@ -2636,7 +2640,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   }
 
   .workspace-module-materials .material-library-card-copy {
-    gap: 2px;
+    gap: var(--apple-space-0-5);
   }
 }
 
@@ -2654,7 +2658,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   align-content: start;
-  gap: 12px;
+  gap: var(--apple-space-3);
   overflow: auto;
 }
 
@@ -2663,12 +2667,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: grid;
   align-content: start;
-  gap: 10px;
-  padding: 12px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-3);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+  box-shadow: var(--apple-shadow-hairline);
 }
 
 .background-workspace-card.featured {
@@ -2685,12 +2689,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .background-workspace-card strong {
   color: var(--apple-text);
-  font-size: 18px;
+  font-size: var(--apple-type-title-2);
 }
 
 .background-workspace-card small {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.5;
 }
 
@@ -2701,7 +2705,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   place-items: center;
   overflow: hidden;
   border: 1px solid var(--apple-separator);
-  border-radius: 8px;
+  border-radius: var(--apple-radius-control);
   background: var(--apple-control);
 }
 
@@ -2720,25 +2724,25 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .background-workspace-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .background-workspace-stats span {
   min-height: 28px;
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
-  padding: 5px 10px;
+  border-radius: var(--apple-radius-pill);
+  padding: var(--apple-space-1-5) var(--apple-space-2-5);
   color: var(--apple-text-secondary);
   background: var(--apple-control);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: 650;
 }
 
 .background-workspace-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .background-workspace-strip img {
@@ -2755,7 +2759,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   z-index: 1165;
   display: grid;
   place-items: center;
-  padding: 18px;
+  padding: var(--apple-space-4-5);
   background: var(--apple-overlay);
   -webkit-backdrop-filter: var(--apple-material-thin);
   backdrop-filter: var(--apple-material-thin);
@@ -2779,8 +2783,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-3) var(--apple-space-3-5);
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-toolbar);
   -webkit-backdrop-filter: var(--apple-material-regular);
@@ -2790,7 +2794,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .material-library-dialog-header > div {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .material-library-dialog-header strong,
@@ -2803,12 +2807,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .material-library-dialog-header strong {
   color: var(--apple-text);
-  font-size: 18px;
+  font-size: var(--apple-type-title-2);
 }
 
 .material-library-dialog-header small {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .material-library-dialog-body {
@@ -2847,7 +2851,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 168px;
   min-height: 44px;
   flex: 0 0 auto;
-  padding: 0 24px;
+  padding: 0 var(--apple-space-6);
 }
 
 .workspace-module-history .history-page,
@@ -2860,7 +2864,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.78fr);
   grid-auto-rows: min-content;
   align-content: start;
-  gap: 14px;
+  gap: var(--apple-space-3-5);
   overflow: auto;
 }
 
@@ -2873,7 +2877,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 460px;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: var(--apple-space-6);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -2888,13 +2892,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .memory-onboarding-actions {
   display: grid;
-  gap: 18px;
+  gap: var(--apple-space-4-5);
 }
 
 .memory-onboarding-path {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--apple-space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2904,9 +2908,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 112px;
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .memory-onboarding-path span {
@@ -2925,7 +2929,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: grid;
   grid-template-columns: minmax(190px, 0.34fr) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .workspace-module-memory .memory-setting-grid {
@@ -3054,7 +3058,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   top: 0;
   z-index: 3;
   justify-content: flex-start;
-  padding: 10px;
+  padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-toolbar);
@@ -3075,7 +3079,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 460px;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: var(--apple-space-6);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -3097,11 +3101,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .workspace-module-history .history-list.virtualized {
   overflow-x: hidden;
   overflow-y: scroll;
-  padding-right: 4px;
+  padding-right: var(--apple-space-1);
   /* 到达虚拟列表边界后继续滚动页面标题和筛选区。 */
   overscroll-behavior-y: auto;
   scrollbar-gutter: stable;
-  scrollbar-color: rgba(114, 128, 145, 0.68) rgba(114, 128, 145, 0.12);
+  scrollbar-color: var(--apple-scrollbar) var(--apple-scrollbar-track);
   scrollbar-width: thin;
 }
 
@@ -3110,19 +3114,19 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .workspace-module-history .history-list.virtualized::-webkit-scrollbar-track {
-  border-radius: 999px;
-  background: rgba(114, 128, 145, 0.12);
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-scrollbar-track);
 }
 
 .workspace-module-history .history-list.virtualized::-webkit-scrollbar-thumb {
-  border: 3px solid rgba(0, 0, 0, 0);
-  border-radius: 999px;
-  background: rgba(114, 128, 145, 0.68);
+  border: 3px solid transparent;
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-scrollbar);
   background-clip: content-box;
 }
 
 .workspace-module-history .history-list.virtualized::-webkit-scrollbar-thumb:hover {
-  background: rgba(90, 104, 123, 0.82);
+  background: var(--apple-scrollbar-hover);
   background-clip: content-box;
 }
 
@@ -3137,7 +3141,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border-color: var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+  box-shadow: var(--apple-shadow-hairline);
 }
 
 .module-inspector .generate-button {
@@ -3147,8 +3151,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 12px 12px 0;
-  padding: 8px;
+  margin: var(--apple-space-3) var(--apple-space-3) 0;
+  padding: var(--apple-space-2);
   overflow: hidden;
 }
 
@@ -3157,15 +3161,15 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: var(--apple-touch-height);
   display: grid;
   align-content: center;
-  gap: 2px;
-  padding: 7px 10px;
+  gap: var(--apple-space-0-5);
+  padding: var(--apple-space-2) var(--apple-space-2-5);
 }
 
 .system-settings-summary small {
   min-width: 0;
   overflow: hidden;
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: 620;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3175,7 +3179,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   overflow: hidden;
   color: var(--apple-text);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   font-weight: 760;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3183,7 +3187,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .system-settings-governance-head {
   flex: 0 0 auto;
-  padding-bottom: 2px;
+  padding-bottom: var(--apple-space-0-5);
 }
 
 .system-settings-governance .backup-panel,
@@ -3196,12 +3200,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .system-settings-governance .backup-panel {
   display: grid;
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .system-settings-governance .backup-panel > div:first-child {
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .system-settings-governance .backup-panel strong,
@@ -3227,7 +3231,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .system-settings-governance .ops-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .system-settings-governance .ops-grid > div,
@@ -3240,8 +3244,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-governance .ops-grid > div {
   min-width: 0;
   display: grid;
-  gap: 4px;
-  padding: 9px 10px;
+  gap: var(--apple-space-1);
+  padding: var(--apple-space-2-5) var(--apple-space-2-5);
 }
 
 .system-settings-governance .ops-grid strong,
@@ -3254,14 +3258,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .system-settings-governance .ops-list {
   display: grid;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
 }
 
 .system-settings-governance .ops-list span {
   min-width: 0;
   display: block;
-  padding: 8px 9px;
-  font-size: 12px;
+  padding: var(--apple-space-2) var(--apple-space-2-5);
+  font-size: var(--apple-type-caption);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -3277,8 +3281,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-governance .governance-center {
   min-width: 0;
   display: grid;
-  gap: 12px;
-  padding: 12px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-3);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
@@ -3291,23 +3295,23 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .governance-head > div {
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .governance-head strong {
   color: var(--apple-text);
-  font-size: 15px;
+  font-size: var(--apple-type-body);
 }
 
 .governance-head small {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.35;
 }
 
@@ -3330,7 +3334,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .governance-pane {
   min-width: 0;
   display: grid;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .governance-actions {
@@ -3341,19 +3345,19 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .governance-list {
   min-width: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
   max-height: 420px;
   overflow: auto;
-  padding-right: 2px;
+  padding-right: var(--apple-space-0-5);
 }
 
 .governance-row {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
   align-items: center;
-  padding: 10px;
+  padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -3375,7 +3379,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   grid-column: 1 / 2;
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
 }
 
 .governance-row-main strong,
@@ -3387,14 +3391,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .governance-row-main strong {
   color: var(--apple-text);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   white-space: nowrap;
 }
 
 .governance-row-main small,
 .governance-row-state {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.35;
 }
 
@@ -3413,18 +3417,18 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .governance-media-summary {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .governance-media-summary span,
 .governance-issue-type {
   min-width: 0;
-  padding: 8px 9px;
+  padding: var(--apple-space-2) var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
   background: var(--apple-surface-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   text-align: center;
 }
 
@@ -3482,9 +3486,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .object-version-diff {
-  margin-top: 4px;
+  margin-top: var(--apple-space-1);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .object-version-diff summary {
@@ -3496,17 +3500,17 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .object-version-diff > div {
   display: grid;
-  gap: 6px;
-  margin-top: 8px;
+  gap: var(--apple-space-1-5);
+  margin-top: var(--apple-space-2);
 }
 
 .object-version-diff > div > span {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(90px, 0.55fr) minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--apple-space-2);
   align-items: start;
-  padding: 7px 8px;
+  padding: var(--apple-space-2) var(--apple-space-2);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface);
@@ -3537,16 +3541,16 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--apple-space-2);
   align-items: end;
 }
 
 .backup-policy-grid label {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .backup-policy-grid .native-checkbox {
@@ -3557,12 +3561,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .backup-policy-summary {
   min-width: 0;
   grid-column: 1 / -1;
-  padding: 8px 9px;
+  padding: var(--apple-space-2) var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
   background: var(--apple-surface-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   overflow-wrap: anywhere;
 }
 
@@ -3570,14 +3574,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .backup-diff-preview {
   min-width: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .backup-point-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .backup-point-row {
@@ -3592,7 +3596,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .backup-diff-preview {
-  padding: 10px;
+  padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -3601,19 +3605,19 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .backup-diff-preview > div {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--apple-space-1-5);
 }
 
 .backup-diff-preview span,
 .backup-diff-preview small {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.4;
 }
 
 .automation-center {
   display: grid;
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .automation-center-head {
@@ -3623,16 +3627,16 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .automation-task-list {
   min-width: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .automation-task-row {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(260px, 0.9fr);
-  gap: 12px;
+  gap: var(--apple-space-3);
   align-items: start;
-  padding: 10px;
+  padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -3642,7 +3646,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .automation-task-controls {
   min-width: 0;
   display: grid;
-  gap: 7px;
+  gap: var(--apple-space-2);
 }
 
 .automation-task-main .native-switch-control {
@@ -3654,7 +3658,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .automation-task-note {
   min-width: 0;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -3679,9 +3683,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .automation-task-controls label {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .automation-task-controls .wide,
@@ -3692,7 +3696,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .automation-task-note {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--apple-space-1-5);
 }
 
 .automation-task-controls .native-action-button {
@@ -3700,7 +3704,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .open-capabilities-panel {
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .open-capabilities-head {
@@ -3711,14 +3715,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .open-capability-block {
   min-width: 0;
   display: grid;
-  gap: 9px;
-  padding: 10px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -3730,7 +3734,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .open-capability-title {
@@ -3741,7 +3745,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   flex: 1 1 auto;
   min-width: 0;
   color: var(--apple-text);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .open-capability-title svg {
@@ -3759,15 +3763,15 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .open-capability-form-grid label {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--apple-space-1);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .open-capability-form-grid .wide {
@@ -3776,14 +3780,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .open-capability-note {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   overflow-wrap: anywhere;
 }
 
 .open-capability-block .native-text-area {
   min-height: 76px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .open-capability-actions {
@@ -3791,7 +3795,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .analytics-report-panel {
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .analytics-report-head {
@@ -3802,7 +3806,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
   align-items: center;
   justify-content: space-between;
 }
@@ -3816,14 +3820,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .analytics-privacy-box {
   min-width: 0;
   display: grid;
-  gap: 10px;
-  padding: 10px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-2-5);
   border: 1px solid color-mix(in srgb, var(--apple-green) 35%, var(--apple-separator));
   border-radius: var(--apple-radius-control);
   background: color-mix(in srgb, var(--apple-green) 6%, var(--apple-surface-secondary));
@@ -3832,7 +3836,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .analytics-privacy-copy {
   min-width: 0;
   display: flex;
-  gap: 9px;
+  gap: var(--apple-space-2-5);
   align-items: flex-start;
 }
 
@@ -3844,18 +3848,18 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .analytics-privacy-copy > span {
   min-width: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 
 .analytics-privacy-copy strong {
   color: var(--apple-text);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .analytics-privacy-copy small,
 .analytics-privacy-managed {
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   line-height: 1.45;
 }
 
@@ -3863,7 +3867,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: var(--apple-space-2) var(--apple-space-3-5);
   align-items: center;
 }
 
@@ -3873,10 +3877,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .analytics-report-divider {
   display: flex;
-  gap: 7px;
+  gap: var(--apple-space-2);
   align-items: center;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .analytics-report-divider::after {
@@ -3891,27 +3895,27 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--apple-space-1-5);
 }
 
 .analytics-inline-metrics > span {
   min-width: 0;
   display: grid;
-  gap: 2px;
-  padding: 7px;
+  gap: var(--apple-space-0-5);
+  padding: var(--apple-space-2);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface);
 }
 
 .analytics-inline-metrics small {
   color: var(--apple-text-secondary);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
 }
 
 .analytics-inline-metrics strong {
   overflow: hidden;
   color: var(--apple-text);
-  font-size: 14px;
+  font-size: var(--apple-type-headline);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3929,9 +3933,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .analytics-metric-card {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 3px 8px;
+  gap: var(--apple-space-1) var(--apple-space-2);
   align-items: center;
-  padding: 9px;
+  padding: var(--apple-space-2-5);
 }
 
 .analytics-metric-card svg {
@@ -3943,7 +3947,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .analytics-metric-card em {
   min-width: 0;
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-style: normal;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3953,7 +3957,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .analytics-metric-card strong {
   min-width: 0;
   color: var(--apple-text);
-  font-size: 20px;
+  font-size: var(--apple-type-title-2);
   line-height: 1.1;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3964,14 +3968,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .analytics-report-section {
   display: grid;
   align-content: start;
-  gap: 9px;
-  padding: 10px;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-2-5);
 }
 
 .analytics-report-section-head,
@@ -3981,7 +3985,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--apple-space-2);
 }
 
 .analytics-report-section-head {
@@ -3995,7 +3999,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .analytics-report-section-head strong {
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4004,25 +4008,25 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .analytics-rank-list {
   min-width: 0;
   display: grid;
-  gap: 7px;
+  gap: var(--apple-space-2);
 }
 
 .analytics-rank-list.dense {
-  gap: 5px;
+  gap: var(--apple-space-1-5);
 }
 
 .analytics-rank-row {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 5px 8px;
+  gap: var(--apple-space-1-5) var(--apple-space-2);
   align-items: center;
 }
 
 .analytics-rank-main > span:last-child {
   min-width: 0;
   display: grid;
-  gap: 1px;
+  gap: var(--apple-space-px);
 }
 
 .analytics-rank-main strong,
@@ -4035,12 +4039,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .analytics-rank-main strong {
   color: var(--apple-text);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .analytics-rank-main small {
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .analytics-rank-accent {
@@ -4053,7 +4057,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .analytics-rank-value {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   white-space: nowrap;
 }
 
@@ -4062,7 +4066,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   height: 4px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-separator);
 }
 
@@ -4077,38 +4081,38 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(24px, 1fr));
-  gap: 4px;
+  gap: var(--apple-space-1);
   height: 68px;
   align-items: stretch;
-  padding: 4px 0;
+  padding: var(--apple-space-1) 0;
 }
 
 .analytics-hour-strip span {
   min-width: 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
-  gap: 3px;
+  gap: var(--apple-space-1);
   align-items: end;
 }
 
 .analytics-hour-strip i {
   width: 9px;
   justify-self: center;
-  border-radius: 999px 999px 3px 3px;
+  border-radius: var(--apple-radius-pill) var(--apple-radius-pill) var(--apple-radius-inner) var(--apple-radius-inner);
   background: var(--apple-green);
 }
 
 .analytics-hour-strip small {
   color: var(--apple-text-secondary);
-  font-size: 10px;
+  font-size: var(--apple-type-micro);
   text-align: center;
 }
 
 .analytics-empty-state,
 .analytics-empty-rows {
-  padding: 9px;
+  padding: var(--apple-space-2-5);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   overflow-wrap: anywhere;
 }
 
@@ -4139,7 +4143,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .db-profile-box {
   min-width: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .db-profile-save,
@@ -4147,18 +4151,18 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: var(--apple-space-2);
   align-items: center;
 }
 
 .db-profile-list {
   min-width: 0;
   display: grid;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
 }
 
 .db-profile-row {
-  padding: 8px;
+  padding: var(--apple-space-2);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -4167,7 +4171,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .db-profile-row > span {
   min-width: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
 }
 
 .db-profile-row strong,
@@ -4216,7 +4220,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 @media (prefers-color-scheme: dark) {
   .side-panel {
-    background: rgba(28, 28, 30, 0.72);
+    background: var(--apple-sidebar);
   }
 
 }

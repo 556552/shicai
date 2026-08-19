@@ -92,8 +92,8 @@
 }
 
 .display-markdown code {
-  padding: 1px 4px;
-  border-radius: 5px;
+  padding: var(--apple-space-px) var(--apple-space-1);
+  border-radius: var(--apple-radius-inner);
   background: var(--apple-control);
   font-family: var(--apple-mono);
   font-size: 0.9em;
@@ -101,7 +101,7 @@
 
 .display-markdown pre {
   overflow-x: auto;
-  padding: 10px;
+  padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-control);
@@ -178,7 +178,7 @@
 
 .display-markdown th,
 .display-markdown td {
-  padding: 8px 12px;
+  padding: var(--apple-space-2) var(--apple-space-3);
   border: 1px solid var(--apple-separator);
   text-align: left;
   vertical-align: top;
@@ -196,7 +196,7 @@
 }
 
 .display-markdown caption {
-  padding-bottom: 6px;
+  padding-bottom: var(--apple-space-1-5);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-subheadline);
   text-align: left;
@@ -215,7 +215,7 @@
 
   .display-markdown th,
   .display-markdown td {
-    padding: 6px 9px;
+    padding: var(--apple-space-1-5) var(--apple-space-2-5);
   }
 }
 
@@ -295,8 +295,8 @@
   right: max(var(--apple-space-3), env(safe-area-inset-right));
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
+  gap: var(--apple-space-0-5);
+  padding: var(--apple-space-1);
   border: 1px solid var(--apple-functional-glass-border);
   border-radius: var(--apple-radius-pill);
   background: var(--apple-functional-glass);
@@ -336,7 +336,7 @@
   left: 50%;
   max-width: min(80%, 620px);
   margin: 0;
-  padding: 6px 14px;
+  padding: var(--apple-space-1-5) var(--apple-space-3-5);
   transform: translateX(-50%);
   border-radius: var(--apple-radius-pill);
   background: var(--apple-functional-glass);
@@ -369,8 +369,8 @@
   display: inline-flex;
   max-width: 100%;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-2) var(--apple-space-2-5);
   border: 1px solid var(--semantic-status-danger-border);
   border-radius: var(--apple-radius-control);
   background: var(--semantic-status-danger-bg);
@@ -378,7 +378,7 @@
 }
 
 .display-markdown details {
-  padding: 8px 10px;
+  padding: var(--apple-space-2) var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: color-mix(in srgb, var(--apple-control), transparent 28%);
@@ -391,28 +391,28 @@
 }
 
 .display-markdown mark {
-  padding: 0 2px;
-  border-radius: 3px;
-  background: color-mix(in srgb, #ffd60a 42%, transparent);
+  padding: 0 var(--apple-space-0-5);
+  border-radius: var(--apple-radius-inner);
+  background: color-mix(in srgb, var(--apple-yellow) 42%, transparent);
   color: inherit;
 }
 
 .display-markdown kbd {
-  padding: 1px 5px;
+  padding: var(--apple-space-px) var(--apple-space-1-5);
   border: 1px solid var(--apple-separator-strong);
-  border-radius: 5px;
+  border-radius: var(--apple-radius-inner);
   background: var(--apple-control);
   font-family: var(--apple-mono);
   box-shadow: inset 0 -1px 0 var(--apple-separator-strong);
 }
 
 .display-markdown input[type='checkbox'] {
-  margin: 0 6px 0 0;
+  margin: 0 var(--apple-space-1-5) 0 0;
   accent-color: var(--apple-accent);
 }
 
 .display-markdown .footnotes {
-  padding-top: 10px;
+  padding-top: var(--apple-space-2-5);
   border-top: 1px solid var(--apple-separator);
   color: var(--apple-text-secondary);
   font-size: 0.92em;
@@ -423,7 +423,7 @@
   margin: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 6px 2px;
+  padding: var(--apple-space-1-5) var(--apple-space-0-5);
   text-align: center;
   scrollbar-gutter: stable;
 }
@@ -498,7 +498,7 @@
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--apple-space-2);
   color: var(--apple-text);
   font-size: var(--apple-type-subheadline);
   font-weight: var(--apple-weight-semibold);
@@ -509,7 +509,7 @@
 .display-mermaid-caption > svg {
   flex: 0 0 auto;
   box-sizing: content-box;
-  padding: 6px;
+  padding: var(--apple-space-1-5);
   border-radius: var(--apple-radius-control);
   color: var(--apple-accent);
   background: var(--apple-action-soft);
@@ -517,7 +517,7 @@
 
 .display-mermaid-scale {
   min-width: 44px;
-  padding: 3px 7px;
+  padding: var(--apple-space-1) var(--apple-space-2);
   border-radius: var(--apple-radius-pill);
   color: var(--apple-text-secondary);
   background: var(--apple-control);
@@ -532,8 +532,8 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 1px;
-  padding: 2px;
+  gap: var(--apple-space-px);
+  padding: var(--apple-space-0-5);
   border: 1px solid var(--apple-separator);
   border-radius: calc(var(--apple-radius-control) + 4px);
   background: var(--apple-control);
@@ -614,7 +614,7 @@
   align-items: flex-start;
   justify-content: center;
   box-sizing: border-box;
-  padding: 24px;
+  padding: var(--apple-space-6);
 }
 
 /* 这一层的宽高由缩放倍数算出，它同时也是滚动区的内容尺寸，所以不能换成 transform——缩放后
@@ -673,9 +673,8 @@
  */
 .display-mermaid[data-mermaid-kind='sequence'] .display-mermaid-svg svg text {
   font-family: var(--apple-font);
-  /* 这里不能换成 type token：mermaid 是按 15px 算好每个 actor 的框宽再输出 SVG 的，字号一旦随视口浮动，
-     文字就会溢出它自己算出来的框。数值必须与 MarkdownDisplay 里 MERMAID_RENDER_CONFIG 的 15 保持一致。 */
-  font-size: 15px;
+  /* Mermaid 按时序图配置的 15px 量好 actor 框再输出 SVG，字号必须固定，不能随视口浮动。 */
+  font-size: var(--apple-type-mermaid);
   font-weight: var(--apple-weight-medium);
 }
 
@@ -706,17 +705,17 @@
 .display-mermaid.is-fullscreen .display-mermaid-scroll-content {
   min-height: 100%;
   padding:
-    max(24px, env(safe-area-inset-top))
-    max(24px, env(safe-area-inset-right))
-    max(24px, env(safe-area-inset-bottom))
-    max(24px, env(safe-area-inset-left));
+    max(var(--apple-space-6), env(safe-area-inset-top))
+    max(var(--apple-space-6), env(safe-area-inset-right))
+    max(var(--apple-space-6), env(safe-area-inset-bottom))
+    max(var(--apple-space-6), env(safe-area-inset-left));
 }
 
 .display-mermaid-source {
   max-height: min(62vh, 640px);
   margin: 0;
   overflow: auto;
-  padding: 18px 20px 22px;
+  padding: var(--apple-space-4-5) var(--apple-space-5) var(--apple-space-5-5);
   background: var(--apple-bg-elevated);
   color: var(--apple-text);
   font: 0.88em/1.62 var(--apple-mono);
@@ -773,13 +772,13 @@
   .display-mermaid-header {
     min-height: 48px;
     flex-wrap: wrap;
-    gap: 6px;
-    padding: 6px 8px 6px 10px;
+    gap: var(--apple-space-1-5);
+    padding: var(--apple-space-1-5) var(--apple-space-2) var(--apple-space-1-5) var(--apple-space-2-5);
   }
 
   .display-mermaid-caption {
     flex: 1 1 100%;
-    gap: 5px;
+    gap: var(--apple-space-1-5);
   }
 
   .display-mermaid-scale {
@@ -808,11 +807,11 @@
 
   .display-mermaid-scroll-content {
     min-height: 220px;
-    padding: 16px;
+    padding: var(--apple-space-4);
   }
 
   .display-mermaid-source {
-    padding: 14px 16px 18px;
+    padding: var(--apple-space-3-5) var(--apple-space-4) var(--apple-space-4-5);
   }
 }
 

@@ -21,7 +21,7 @@
 .bazi-page {
   height: 100%;
   overflow: auto;
-  padding: 18px;
+  padding: var(--apple-space-4-5);
 }
 
 .bazi-header-actions,
@@ -41,13 +41,13 @@
 .bazi-header-actions {
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--apple-space-2);
 }
 
 .bazi-page-title {
   margin: 0;
   color: inherit;
-  font-size: 24px;
+  font-size: var(--apple-type-title-1);
   font-weight: var(--apple-weight-semibold);
   line-height: 1.12;
   letter-spacing: var(--apple-tracking-display);
@@ -58,8 +58,8 @@
   display: grid;
   grid-template-columns: minmax(370px, 0.82fr) minmax(460px, 1.18fr);
   align-items: start;
-  gap: 14px;
-  margin-top: 14px;
+  gap: var(--apple-space-3-5);
+  margin-top: var(--apple-space-3-5);
 }
 
 .bazi-workbench > *, .bazi-input-card > *, .bazi-results > * { min-width: 0; }
@@ -75,7 +75,7 @@
 
 .bazi-input-card,
 .bazi-results {
-  padding: 18px;
+  padding: var(--apple-space-4-5);
 }
 
 .bazi-results {
@@ -84,14 +84,14 @@
 
 .bazi-section-heading {
   display: grid;
-  gap: 3px;
-  margin-bottom: 16px;
+  gap: var(--apple-space-1);
+  margin-bottom: var(--apple-space-4);
 }
 
 .bazi-section-heading > h2 {
   margin: 0;
   color: var(--apple-text);
-  font-size: 16px;
+  font-size: var(--apple-type-title-3);
   font-weight: var(--apple-weight-bold);
 }
 
@@ -108,20 +108,20 @@
 .bazi-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--apple-space-3);
 }
 
 .bazi-field,
 .bazi-field-group {
   display: grid;
-  gap: 7px;
+  gap: var(--apple-space-2);
 }
 
 .bazi-field > span,
 .bazi-field-label,
 .bazi-input-card .native-select-field label > span {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -132,7 +132,7 @@
 .bazi-zone-description,
 .bazi-range-helper {
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   line-height: 1.45;
 }
 
@@ -144,11 +144,11 @@
 .bazi-time-fields,
 .bazi-advanced,
 .bazi-evidence {
-  margin-top: 16px;
+  margin-top: var(--apple-space-4);
 }
 
 .bazi-helper {
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.5;
 }
 
@@ -157,7 +157,7 @@
 .bazi-explanation,
 .bazi-trace {
   border-top: 1px solid var(--apple-separator);
-  padding-top: 14px;
+  padding-top: var(--apple-space-3-5);
 }
 
 .bazi-advanced summary,
@@ -165,10 +165,10 @@
 .bazi-explanation summary,
 .bazi-trace summary {
   min-height: 28px;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   color: var(--apple-text-secondary);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   font-weight: var(--apple-weight-semibold);
   list-style: none;
 }
@@ -185,7 +185,7 @@
 .bazi-trace summary small {
   margin-left: auto;
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -205,24 +205,24 @@
 
 .bazi-advanced-content,
 .bazi-evidence .bazi-form-grid {
-  margin-top: 12px;
+  margin-top: var(--apple-space-3);
 }
 
 .bazi-advanced-content {
   display: grid;
-  gap: 7px;
+  gap: var(--apple-space-2);
 }
 
 .bazi-submit-row {
   justify-content: space-between;
-  gap: 14px;
-  margin-top: 18px;
+  gap: var(--apple-space-3-5);
+  margin-top: var(--apple-space-4-5);
 }
 
 .bazi-submit-row p {
-  gap: 6px;
+  gap: var(--apple-space-1-5);
   margin: 0;
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.4;
 }
 
@@ -232,15 +232,15 @@
 
 .bazi-form-dirty,
 .bazi-stale-banner {
-  gap: 9px;
+  gap: var(--apple-space-2-5);
   border: 1px solid color-mix(in srgb, var(--semantic-status-warning) 28%, var(--apple-separator));
   color: var(--apple-text-secondary);
   background: color-mix(in srgb, var(--semantic-status-warning) 8%, var(--apple-surface));
 }
 
 .bazi-form-dirty {
-  margin-top: 14px;
-  padding: 9px 10px;
+  margin-top: var(--apple-space-3-5);
+  padding: var(--apple-space-2-5) var(--apple-space-2-5);
   border-radius: var(--apple-radius-control);
 }
 
@@ -248,25 +248,25 @@
 .bazi-stale-banner > span {
   display: grid;
   flex: 1 1 auto;
-  gap: 2px;
+  gap: var(--apple-space-0-5);
   min-width: 0;
 }
 
 .bazi-form-dirty strong,
 .bazi-stale-banner strong {
   color: var(--apple-text);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .bazi-form-dirty small,
 .bazi-stale-banner small {
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   line-height: 1.4;
 }
 
 .bazi-stale-banner {
-  margin-bottom: 12px;
-  padding: 10px 11px;
+  margin-bottom: var(--apple-space-3);
+  padding: var(--apple-space-2-5) var(--apple-space-3);
   border-radius: var(--apple-radius-panel);
 }
 
@@ -279,10 +279,10 @@
 }
 
 .bazi-message {
-  gap: 6px;
-  margin: 12px 0 0;
+  gap: var(--apple-space-1-5);
+  margin: var(--apple-space-3) 0 0;
   color: var(--semantic-status-success);
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .bazi-message-error {
@@ -294,7 +294,7 @@
   justify-items: center;
   align-content: center;
   min-height: 360px;
-  padding: 40px;
+  padding: var(--apple-space-10);
   text-align: center;
 }
 
@@ -303,26 +303,26 @@
   width: 72px;
   height: 72px;
   place-items: center;
-  margin-bottom: 18px;
+  margin-bottom: var(--apple-space-4-5);
   /* 中文注释：空状态字形属于图标底座，模块色相经 identity 变量单源引用。 */
   border: 1px solid color-mix(in srgb, var(--workspace-identity-accent) 22%, var(--apple-separator));
-  border-radius: 22px;
+  border-radius: var(--apple-radius-sheet);
   color: var(--workspace-identity-accent);
   background: var(--workspace-identity-soft);
   font-family: "Songti SC", "STSong", serif;
-  font-size: 34px;
+  font-size: var(--apple-type-large-title);
 }
 
 .bazi-empty-state h2 {
   margin: 0;
   color: var(--apple-text);
-  font-size: 16px;
+  font-size: var(--apple-type-title-3);
 }
 
 .bazi-empty-state p {
   max-width: 420px;
-  margin: 8px 0 0;
-  font-size: 13px;
+  margin: var(--apple-space-2) 0 0;
+  font-size: var(--apple-type-subheadline);
   line-height: 1.6;
 }
 
@@ -330,16 +330,16 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px 14px;
-  margin-top: 20px;
+  gap: var(--apple-space-2) var(--apple-space-3-5);
+  margin-top: var(--apple-space-5);
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .bazi-empty-steps span {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--apple-space-1-5);
 }
 
 .bazi-empty-steps b {
@@ -351,18 +351,18 @@
   /* 中文注释：步骤序号是操作引导而非图标，按单强调色纪律用全局 accent。 */
   color: var(--apple-accent);
   background: var(--apple-action-soft);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .bazi-warning-list {
   display: grid;
-  gap: 6px;
-  margin-bottom: 12px;
-  padding: 10px 12px;
+  gap: var(--apple-space-1-5);
+  margin-bottom: var(--apple-space-3);
+  padding: var(--apple-space-2-5) var(--apple-space-3);
   border-radius: var(--apple-radius-control);
   color: var(--semantic-status-warning);
-  background: color-mix(in srgb, #e2a320 10%, var(--apple-surface));
-  font-size: 12px;
+  background: color-mix(in srgb, var(--semantic-status-warning-visual) 10%, var(--apple-surface));
+  font-size: var(--apple-type-caption);
   line-height: 1.45;
 }
 
@@ -373,8 +373,8 @@
 .bazi-timeline {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: var(--apple-space-2);
+  margin-bottom: var(--apple-space-3);
 }
 
 .bazi-timeline button {
@@ -382,8 +382,8 @@
   min-height: 58px;
   display: grid;
   align-content: center;
-  gap: 3px;
-  padding: 8px 10px;
+  gap: var(--apple-space-1);
+  padding: var(--apple-space-2) var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
@@ -409,14 +409,14 @@
 }
 
 .bazi-timeline button span {
-  font-size: 13px;
+  font-size: var(--apple-type-subheadline);
   font-weight: var(--apple-weight-bold);
 }
 
 .bazi-timeline button small,
 .bazi-timeline button i {
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-style: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -438,8 +438,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px 9px;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-3) var(--apple-space-3-5) var(--apple-space-2-5);
 }
 
 .bazi-candidate-detail > header > * { min-width: 0; }
@@ -447,69 +447,69 @@
 .bazi-candidate-detail > header span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--apple-space-1-5);
   color: var(--apple-accent);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: 700;
 }
 
 .bazi-candidate-detail > header h3 {
   margin: 0;
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-bold);
   letter-spacing: .04em;
 }
 
 .bazi-explanation {
-  margin-top: 14px;
+  margin-top: var(--apple-space-3-5);
 }
 
 .bazi-explanation-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 10px;
+  gap: var(--apple-space-2);
+  margin-top: var(--apple-space-2-5);
 }
 
 .bazi-explanation-grid > div {
   min-width: 0;
-  padding: 10px 11px;
-  border-radius: 11px;
+  padding: var(--apple-space-2-5) var(--apple-space-3);
+  border-radius: var(--apple-radius-card);
   background: color-mix(in srgb, var(--apple-accent) 4%, var(--apple-surface));
 }
 
 .bazi-explanation-grid span,
 .bazi-interval-list > small {
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-bold);
   letter-spacing: .03em;
 }
 
 .bazi-explanation-grid p {
-  margin: 5px 0 0;
+  margin: var(--apple-space-1-5) 0 0;
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   line-height: 1.5;
 }
 
 .bazi-pillars {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  margin: 0 10px;
+  gap: var(--apple-space-px);
+  margin: 0 var(--apple-space-2-5);
   overflow: hidden;
   border: 1px solid var(--apple-separator);
-  border-radius: 11px;
+  border-radius: var(--apple-radius-card);
   background: var(--apple-separator);
 }
 
 .bazi-pillar {
   display: grid;
   justify-items: center;
-  gap: 6px;
-  padding: 9px 6px 10px;
+  gap: var(--apple-space-1-5);
+  padding: var(--apple-space-2-5) var(--apple-space-1-5) var(--apple-space-2-5);
   background: var(--apple-surface);
 }
 
@@ -521,24 +521,24 @@
 
 .bazi-pillar small {
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .bazi-pillar strong {
   display: grid;
-  gap: 1px;
+  gap: var(--apple-space-px);
   color: var(--apple-text);
   font-family: "Songti SC", "STSong", serif;
-  font-size: 22px;
+  font-size: var(--apple-type-title-1);
   font-weight: var(--apple-weight-semibold);
   line-height: 1.05;
 }
 
 .bazi-interval-list {
   display: grid;
-  gap: 7px;
-  padding: 10px 14px 12px;
-  font-size: 12px;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-2-5) var(--apple-space-3-5) var(--apple-space-3);
+  font-size: var(--apple-type-caption);
   line-height: 1.4;
 }
 
@@ -546,12 +546,12 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .bazi-interval-list > div span {
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   text-align: right;
 }
 
@@ -559,7 +559,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: var(--apple-space-2);
   margin: 0;
   color: var(--apple-text-secondary);
 }
@@ -571,7 +571,7 @@
 
 .bazi-interval-list p small {
   color: var(--apple-accent);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -584,41 +584,41 @@
 }
 
 .bazi-trace {
-  margin-top: 16px;
+  margin-top: var(--apple-space-4);
 }
 
 .bazi-trace-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 12px;
+  gap: var(--apple-space-2-5);
+  margin-top: var(--apple-space-3);
 }
 
 .bazi-trace-grid > div {
   display: grid;
   align-content: start;
-  gap: 5px;
+  gap: var(--apple-space-1-5);
   min-width: 0;
-  padding: 18px;
+  padding: var(--apple-space-4-5);
   border-radius: var(--apple-radius-overlay);
   background: var(--apple-surface-secondary);
 }
 
 .bazi-trace-grid span {
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .bazi-trace-grid code {
   overflow-wrap: anywhere;
   color: var(--apple-text);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .bazi-boundary-list {
   display: grid;
-  gap: 7px;
+  gap: var(--apple-space-2);
   max-height: 260px;
-  margin: 12px 0 0;
+  margin: var(--apple-space-3) 0 0;
   padding: 0;
   overflow: auto;
   list-style: none;
@@ -627,10 +627,10 @@
 .bazi-boundary-list li {
   display: grid;
   grid-template-columns: minmax(180px, 1.3fr) minmax(100px, .8fr) minmax(70px, .5fr);
-  gap: 8px;
-  padding-bottom: 7px;
+  gap: var(--apple-space-2);
+  padding-bottom: var(--apple-space-2);
   border-bottom: 1px solid var(--apple-separator);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
 }
 
 .bazi-boundary-list time {
@@ -639,14 +639,14 @@
 }
 
 .bazi-place-heading {
-  margin-top: 20px;
+  margin-top: var(--apple-space-5);
 }
 
 .bazi-lunar-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 12px;
+  gap: var(--apple-space-3);
+  margin-top: var(--apple-space-3);
 }
 
 .bazi-leap-toggle {
@@ -654,16 +654,16 @@
   align-items: center;
   align-self: end;
   min-height: var(--apple-control-height);
-  gap: 8px;
+  gap: var(--apple-space-2);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
 }
 
 .bazi-place-search {
   position: relative;
   z-index: 3;
-  margin-bottom: 12px;
+  margin-bottom: var(--apple-space-3);
 }
 
 .bazi-place-search > .native-field-shell {
@@ -677,7 +677,7 @@
   left: 0;
   display: grid;
   max-height: 280px;
-  padding: 6px;
+  padding: var(--apple-space-1-5);
   overflow: auto;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
@@ -688,8 +688,8 @@
 .bazi-place-results button {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 2px 8px;
-  padding: 9px 10px;
+  gap: var(--apple-space-0-5) var(--apple-space-2);
+  padding: var(--apple-space-2-5) var(--apple-space-2-5);
   border: 0;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
@@ -704,7 +704,7 @@
 
 .bazi-place-results button span {
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .bazi-place-results button small {
@@ -715,10 +715,10 @@
 .bazi-place-results p,
 .bazi-archive-empty {
   margin: 0;
-  padding: 9px;
+  padding: var(--apple-space-2-5);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .bazi-location-fields .bazi-zone-field {
@@ -727,9 +727,9 @@
 
 .bazi-solar-time-card {
   display: grid;
-  gap: 10px;
-  margin-top: 14px;
-  padding: 13px;
+  gap: var(--apple-space-2-5);
+  margin-top: var(--apple-space-3-5);
+  padding: var(--apple-space-3-5);
   border: 1px solid color-mix(in srgb, var(--workspace-identity-accent) 26%, var(--apple-separator));
   border-radius: var(--apple-radius-control);
   background: var(--workspace-identity-soft);
@@ -738,20 +738,20 @@
 .bazi-solar-time-card > div,
 .bazi-solar-time-card p {
   display: grid;
-  gap: 3px;
+  gap: var(--apple-space-1);
   margin: 0;
 }
 
 .bazi-solar-time-card span,
 .bazi-solar-time-card small {
   color: var(--apple-text-secondary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   overflow-wrap: anywhere;
 }
 
 .bazi-archive-panel {
-  margin-top: 14px;
-  padding: 18px;
+  margin-top: var(--apple-space-3-5);
+  padding: var(--apple-space-4-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
@@ -762,31 +762,31 @@
 .bazi-archive-panel .bazi-section-heading h3 {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--apple-space-2);
   margin: 0;
   color: var(--apple-text);
-  font-size: 16px;
+  font-size: var(--apple-type-title-3);
 }
 
 .bazi-archive-save {
   display: grid;
   grid-template-columns: minmax(220px, 1fr) auto;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: var(--apple-space-2-5);
+  margin-bottom: var(--apple-space-3-5);
 }
 
 .bazi-archive-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 10px;
+  gap: var(--apple-space-2-5);
 }
 
 .bazi-archive-list article {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 34px 34px;
   align-items: center;
-  gap: 5px;
-  padding: 6px;
+  gap: var(--apple-space-1-5);
+  padding: var(--apple-space-1-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-secondary);
@@ -795,8 +795,8 @@
 .bazi-archive-main {
   display: grid;
   min-width: 0;
-  gap: 3px;
-  padding: 6px;
+  gap: var(--apple-space-1);
+  padding: var(--apple-space-1-5);
   border: 0;
   color: var(--apple-text);
   background: transparent;
@@ -809,7 +809,7 @@
   overflow: hidden;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-tertiary);
-  font-size: 11px;
+  font-size: var(--apple-type-caption-2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -835,8 +835,8 @@
 }
 
 .bazi-comparison {
-  margin-top: 20px;
-  padding-top: 18px;
+  margin-top: var(--apple-space-5);
+  padding-top: var(--apple-space-4-5);
   border-top: 1px solid var(--apple-separator);
 }
 
@@ -848,12 +848,12 @@
   width: 100%;
   min-width: 620px;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--apple-type-caption);
 }
 
 .bazi-comparison th,
 .bazi-comparison td {
-  padding: 9px 10px;
+  padding: var(--apple-space-2-5) var(--apple-space-2-5);
   border-bottom: 1px solid var(--apple-separator);
   color: var(--apple-text);
   text-align: left;
@@ -889,7 +889,7 @@
   }
 
   .bazi-page {
-    padding: 12px;
+    padding: var(--apple-space-3);
   }
 
   .bazi-form-grid,
@@ -901,7 +901,7 @@
   .bazi-input-card,
   .bazi-results,
   .bazi-archive-panel {
-    padding: 14px;
+    padding: var(--apple-space-3-5);
   }
 
   .bazi-archive-list { grid-template-columns: minmax(0, 1fr); }
@@ -947,8 +947,8 @@
 
   .bazi-timeline {
     display: flex;
-    margin-right: -14px;
-    padding-right: 14px;
+    margin-right: -var(--apple-space-3-5);
+    padding-right: var(--apple-space-3-5);
     overflow-x: auto;
     scroll-snap-type: x proximity;
   }
@@ -970,7 +970,7 @@
 
   .bazi-empty-state {
     min-height: 300px;
-    padding: 28px 20px;
+    padding: var(--apple-space-7) var(--apple-space-5);
   }
 
   .bazi-empty-steps {
@@ -981,7 +981,7 @@
   .bazi-interval-list > div {
     align-items: flex-start;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--apple-space-1);
   }
 
   .bazi-interval-list > div span {
@@ -990,6 +990,6 @@
 
   .bazi-boundary-list li {
     grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
+    gap: var(--apple-space-1);
   }
 }
