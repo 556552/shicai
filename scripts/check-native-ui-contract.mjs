@@ -75,7 +75,9 @@ const STYLE_SYSTEM_BUDGET = {
   // 样式表算作一行，等于奖励不可读的压缩、惩罚格式化良好的样式，无法反映设计系统的真实成本。
   maxDeclarations: 19_000,
   maxBytes: 840_000,
-  maxRawColorsOutsideTokensAndEffects: 65,
+  // 沉浸式色板收编后 effects.css 也进了这道预算：它剩下的字面量只有照片合成用的渐变色标，
+  // 以及 alpha 由运行时变量给出的可配置材质（那类不计数，见 scanCssFileGovernance）。
+  maxRawColorsOutsideTokens: 80,
 }
 /** 声明即一条 `属性: 值`，压缩与展开写法计数一致，因此可以作为设计系统体量的稳定口径。 */
 const CSS_DECLARATION_PATTERN = /[-\w]+\s*:\s*[^;{}]+[;}]/g
@@ -272,8 +274,11 @@ function scanCssFileGovernance(file, source) {
   if (file.startsWith('src/styles/apple-')) {
     appleStyleDeclarations += (source.match(CSS_DECLARATION_PATTERN) ?? []).length
     appleStyleBytes += Buffer.byteLength(source)
-    if (file !== 'src/styles/apple-tokens.css' && file !== 'src/styles/apple-effects.css') {
-      rawAppleStyleColors += (source.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) ?? []).length
+    if (file !== 'src/styles/apple-tokens.css') {
+      // alpha 由运行时变量给出的颜色不算债务：全屏材质的不透明度是用户可调项，只能在用到的地方
+      // 现算，做不成静态 token。其余字面量都要收进色板。
+      const withoutRuntimeAlpha = source.replace(/rgba?\([^)]*var\([^)]*\)[^)]*\)/g, '')
+      rawAppleStyleColors += (withoutRuntimeAlpha.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) ?? []).length
     }
   }
 }
@@ -341,8 +346,8 @@ if (appleStyleDeclarations > STYLE_SYSTEM_BUDGET.maxDeclarations) {
 if (appleStyleBytes > STYLE_SYSTEM_BUDGET.maxBytes) {
   addViolation('style-budget', 'src/styles/apple-system.css', 1, `apple styles total ${appleStyleBytes} bytes; maximum is ${STYLE_SYSTEM_BUDGET.maxBytes}`)
 }
-if (rawAppleStyleColors > STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokensAndEffects) {
-  addViolation('style-budget', 'src/styles/apple-tokens.css', 1, `raw colors outside tokens/effects total ${rawAppleStyleColors}; maximum is ${STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokensAndEffects}`)
+if (rawAppleStyleColors > STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokens) {
+  addViolation('style-budget', 'src/styles/apple-tokens.css', 1, `raw colors outside tokens total ${rawAppleStyleColors}; maximum is ${STYLE_SYSTEM_BUDGET.maxRawColorsOutsideTokens}`)
 }
 
 function scanStylesheetWiring() {

@@ -939,7 +939,7 @@
   .smart-separator-list article,
   .material-image-tile,
   .random-table-row {
-    background: rgba(28, 28, 30, 0.86);
+    background: var(--apple-immersive-surface);
   }
 
   .import-report-item.saved,

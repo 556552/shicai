@@ -72,9 +72,70 @@
   --semantic-module-bazi: light-dark(#9a4534, #f0a08e);
   --semantic-module-bazi-soft: light-dark(rgba(154, 69, 52, 0.12), rgba(240, 160, 142, 0.17));
   --semantic-shadow-floating: 0 14px 42px rgba(0, 0, 0, 0.15);
+  /*
+   * 沉浸式色板：全屏结果视图、图片查看器这类压在用户照片上的界面。它不进 light-dark()——照片背景
+   * 由用户配，浅色照片上也必须用深色浮层压住，否则文字会糊在图上，所以两侧同一套深色值。
+   * 审查前这套颜色按面手写在 effects.css 里：文字有 13 种透明度、白描边有 11 种、深色面有 9 种，
+   * 相邻两块面板的层级差全靠手感，改一处不会带动其他。这里按角色收成四档文字、四档描边、三档
+   * 白色填充、四档深色面，档与档之间的差别要足够大到单独看也能分辨。
+   */
+  --semantic-immersive-text: #f5f5f7;
+  --semantic-immersive-text-secondary: rgba(245, 245, 247, 0.72);
+  --semantic-immersive-text-tertiary: rgba(245, 245, 247, 0.5);
+  --semantic-immersive-text-quaternary: rgba(245, 245, 247, 0.38);
+  /* 面的四档：soft 是压在照片上的标题条，surface 是常规面板，strong 是高对比档，solid 给菜单——
+     菜单必须几乎不透光，否则照片纹理会穿过菜单项干扰阅读。 */
+  --semantic-immersive-surface-soft: rgba(18, 18, 22, 0.54);
+  --semantic-immersive-surface: rgba(18, 18, 22, 0.86);
+  --semantic-immersive-surface-strong: rgba(18, 18, 22, 0.92);
+  --semantic-immersive-surface-solid: rgba(28, 28, 30, 0.98);
+  /* 图片的衬底：照片要压在比它更暗的面上才显得亮，well 是相框，well-raised 是相框里的说明条。 */
+  --semantic-immersive-well: #0b0b0d;
+  --semantic-immersive-well-raised: #111113;
+  /* 白色填充的四档单调阶梯：任意相邻两档都能当「静止 → 悬停」用，控件不必各自挑透明度。 */
+  --semantic-immersive-fill: rgba(255, 255, 255, 0.06);
+  --semantic-immersive-fill-strong: rgba(255, 255, 255, 0.1);
+  --semantic-immersive-fill-vivid: rgba(255, 255, 255, 0.14);
+  --semantic-immersive-fill-bright: rgba(255, 255, 255, 0.24);
+  --semantic-immersive-hairline: rgba(255, 255, 255, 0.08);
+  --semantic-immersive-separator: rgba(255, 255, 255, 0.12);
+  --semantic-immersive-border: rgba(255, 255, 255, 0.22);
+  --semantic-immersive-border-strong: rgba(255, 255, 255, 0.38);
+  --semantic-immersive-scrim: rgba(0, 0, 0, 0.28);
+  /* 看图要把周围全部压掉，只留一点环境感知；这一档只给全屏图片查看器。 */
+  --semantic-immersive-scrim-strong: rgba(0, 0, 0, 0.82);
+  /* 沉浸层的投影比常规界面重得多：浮层压在照片上，只有把身下的照片压暗一圈才看得出它浮起来。
+     stage 给整块舞台与大图，card 给舞台内的卡片与工具条。 */
+  --semantic-immersive-shadow-stage: 0 30px 110px rgba(0, 0, 0, 0.46);
+  --semantic-immersive-shadow-card: 0 12px 36px rgba(0, 0, 0, 0.16);
+  /* 焦点环在照片上不能用蓝色系统环：照片本身可能是蓝的。用白环靠明度取胜。 */
+  --semantic-immersive-focus-ring: 0 0 0 3px rgba(255, 255, 255, 0.16);
   --apple-bg: var(--semantic-canvas);
   --apple-bg-elevated: var(--semantic-canvas-raised);
   --apple-canvas-immersive: var(--semantic-canvas-immersive);
+  --apple-immersive-text: var(--semantic-immersive-text);
+  --apple-immersive-text-secondary: var(--semantic-immersive-text-secondary);
+  --apple-immersive-text-tertiary: var(--semantic-immersive-text-tertiary);
+  --apple-immersive-text-quaternary: var(--semantic-immersive-text-quaternary);
+  --apple-immersive-surface-soft: var(--semantic-immersive-surface-soft);
+  --apple-immersive-surface: var(--semantic-immersive-surface);
+  --apple-immersive-surface-strong: var(--semantic-immersive-surface-strong);
+  --apple-immersive-surface-solid: var(--semantic-immersive-surface-solid);
+  --apple-immersive-well: var(--semantic-immersive-well);
+  --apple-immersive-well-raised: var(--semantic-immersive-well-raised);
+  --apple-immersive-fill: var(--semantic-immersive-fill);
+  --apple-immersive-fill-strong: var(--semantic-immersive-fill-strong);
+  --apple-immersive-fill-vivid: var(--semantic-immersive-fill-vivid);
+  --apple-immersive-fill-bright: var(--semantic-immersive-fill-bright);
+  --apple-immersive-hairline: var(--semantic-immersive-hairline);
+  --apple-immersive-separator: var(--semantic-immersive-separator);
+  --apple-immersive-border: var(--semantic-immersive-border);
+  --apple-immersive-border-strong: var(--semantic-immersive-border-strong);
+  --apple-immersive-scrim: var(--semantic-immersive-scrim);
+  --apple-immersive-scrim-strong: var(--semantic-immersive-scrim-strong);
+  --apple-immersive-shadow-stage: var(--semantic-immersive-shadow-stage);
+  --apple-immersive-shadow-card: var(--semantic-immersive-shadow-card);
+  --apple-immersive-focus-ring: var(--semantic-immersive-focus-ring);
   --apple-surface: var(--semantic-surface);
   --apple-surface-solid: var(--semantic-surface-solid);
   --apple-surface-secondary: var(--semantic-surface-muted);
@@ -307,5 +368,17 @@
     --semantic-surface-popover: light-dark(#fcfcfd, #2e2e32);
     --semantic-functional-glass: light-dark(#fafafc, #262628);
     --semantic-surface-overlay: light-dark(rgba(18, 18, 20, 0.58), rgba(0, 0, 0, 0.76));
+    /* 沉浸层同理，而且更要紧：它身后是用户的照片，模糊缺席时半透明面会把照片纹理直接透到文字下面。
+       面取合成到照片上后的等效深色，白色填充取合成到面色 #16161a 之后的等效值（6% / 10% / 14% /
+       24% 白依次落到下面四个值），层级顺序和有模糊时一致。 */
+    --semantic-immersive-surface-soft: #1a1a1f;
+    --semantic-immersive-surface: #16161a;
+    --semantic-immersive-surface-strong: #121216;
+    --semantic-immersive-surface-solid: #1c1c1e;
+    --semantic-immersive-fill: #242427;
+    --semantic-immersive-fill-strong: #2d2d30;
+    --semantic-immersive-fill-vivid: #363639;
+    --semantic-immersive-fill-bright: #4e4e51;
+    --semantic-immersive-scrim: rgba(0, 0, 0, 0.58);
   }
 }
