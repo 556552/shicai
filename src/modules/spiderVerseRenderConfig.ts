@@ -1,0 +1,146 @@
+/**
+ * Spider-Verse 特效的渲染配置。同一套分镜编排可以切换三种互换的呈现方式，
+ * 避免把"怎么画"写死在特效组件里：
+ * - vector：只跑内置手绘矢量分镜，等同历史行为；
+ * - cinematic：在矢量分镜之上叠加电影级后期（体积光、胶片颗粒、色差、景深、镜头光晕）；
+ * - media：改用调用方自备的实拍或预渲染素材，缺素材的场景自动回退到 cinematic。
+ * 素材一律由使用方配置，产品自身不内置任何第三方影视资源。
+ */
+export type SpiderVerseRenderMode = 'cinematic' | 'media' | 'vector'
+
+/** 后期强度。素材本身已有调色时可以调低，纯矢量分镜适合调高。 */
+export type SpiderVerseGrade = 'soft' | 'standard' | 'strong'
+
+export type SpiderVerseSceneMedia = {
+  /** 素材裁切方式，语义与 CSS object-fit 一致。 */
+  fit: 'contain' | 'cover'
+  /** 静态素材地址；没有 video 时直接作为该场景画面。 */
+  image: string
+  /** 叠加不透明度，便于素材与蛛网层混合。 */
+  opacity: number
+  /** 视频首帧占位图，避免解码完成前出现黑场。 */
+  poster: string
+  /** 视频素材地址，优先级高于 image。 */
+  video: string
+}
+
+export type SpiderVerseRenderConfig = {
+  grade: SpiderVerseGrade
+  /** 场景 id 到素材的映射，仅在 media 模式下生效。 */
+  media: Record<string, SpiderVerseSceneMedia>
+  mode: SpiderVerseRenderMode
+  /** 自定义分镜编排；为空表示沿用内置编排。 */
+  sequence: string[]
+}
+
+export type SpiderVerseSceneMediaInput = {
+  fit?: unknown
+  image?: unknown
+  opacity?: unknown
+  poster?: unknown
+  video?: unknown
+}
+
+export type SpiderVerseRenderConfigInput = {
+  grade?: unknown
+  media?: unknown
+  mode?: unknown
+  sequence?: unknown
+} | null | undefined
+
+export const SPIDER_VERSE_RENDER_MODES: readonly SpiderVerseRenderMode[] = Object.freeze(['vector', 'cinematic', 'media'])
+export const SPIDER_VERSE_GRADES: readonly SpiderVerseGrade[] = Object.freeze(['soft', 'standard', 'strong'])
+export const DEFAULT_SPIDER_VERSE_RENDER_MODE: SpiderVerseRenderMode = 'cinematic'
+export const DEFAULT_SPIDER_VERSE_GRADE: SpiderVerseGrade = 'standard'
+
+/** 场景 id 同时用作 CSS 类名与 data 属性，因此限制为小写短横线标识符。 */
+export const SPIDER_VERSE_SCENE_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/
+
+const MAX_SEQUENCE_LENGTH = 32
+const MAX_MEDIA_SCENES = 32
+const MAX_MEDIA_URL_LENGTH = 2_048
+// 只放行浏览器可直接播放且不会夹带脚本的来源；javascript: 与 data: 一律拒绝。
+const SAFE_MEDIA_PROTOCOLS = new Set(['blob:', 'http:', 'https:'])
+
+function text(value: unknown) {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+/** 校验素材地址：允许同源相对路径与安全协议的绝对地址，其余一律丢弃。 */
+export function normalizeSpiderVerseMediaUrl(value: unknown) {
+  const raw = text(value)
+  if (!raw || raw.length > MAX_MEDIA_URL_LENGTH) return ''
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+    try {
+      return SAFE_MEDIA_PROTOCOLS.has(new URL(raw).protocol) ? raw : ''
+    } catch {
+      return ''
+    }
+  }
+  // 协议相对地址（//host/x）会继承页面协议，语义上等价于绝对地址，这里不放行。
+  return raw.startsWith('/') && !raw.startsWith('//') ? raw : ''
+}
+
+export function normalizeSpiderVerseSceneId(value: unknown) {
+  const raw = text(value).toLowerCase()
+  return SPIDER_VERSE_SCENE_ID_PATTERN.test(raw) ? raw : ''
+}
+
+function normalizeSceneMedia(value: unknown): SpiderVerseSceneMedia | null {
+  if (!value || typeof value !== 'object') return null
+  const source = value as SpiderVerseSceneMediaInput
+  const image = normalizeSpiderVerseMediaUrl(source.image)
+  const video = normalizeSpiderVerseMediaUrl(source.video)
+  if (!image && !video) return null
+  const opacity = Number(source.opacity)
+  return {
+    fit: source.fit === 'contain' ? 'contain' : 'cover',
+    image,
+    opacity: Number.isFinite(opacity) ? Math.min(1, Math.max(0, opacity)) : 1,
+    poster: normalizeSpiderVerseMediaUrl(source.poster),
+    video,
+  }
+}
+
+function normalizeMedia(value: unknown): Record<string, SpiderVerseSceneMedia> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const media: Record<string, SpiderVerseSceneMedia> = {}
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (Object.keys(media).length >= MAX_MEDIA_SCENES) break
+    const sceneId = normalizeSpiderVerseSceneId(key)
+    const normalized = sceneId ? normalizeSceneMedia(entry) : null
+    if (normalized) media[sceneId] = normalized
+  }
+  return media
+}
+
+function normalizeSequence(value: unknown): string[] {
+  const source = typeof value === 'string' ? value.split(/[\n,，、;；\s]+/) : value
+  if (!Array.isArray(source)) return []
+  return source
+    .map((entry) => normalizeSpiderVerseSceneId(entry))
+    .filter(Boolean)
+    .slice(0, MAX_SEQUENCE_LENGTH)
+}
+
+/** 把任意来源（服务端配置、本地设置、构建期默认值）的输入收敛成一份可直接消费的配置。 */
+export function resolveSpiderVerseRenderConfig(input: SpiderVerseRenderConfigInput): SpiderVerseRenderConfig {
+  const source = input && typeof input === 'object' ? input : {}
+  const mode = SPIDER_VERSE_RENDER_MODES.find((item) => item === source.mode)
+  const grade = SPIDER_VERSE_GRADES.find((item) => item === source.grade)
+  return {
+    grade: grade ?? DEFAULT_SPIDER_VERSE_GRADE,
+    media: normalizeMedia(source.media),
+    mode: mode ?? DEFAULT_SPIDER_VERSE_RENDER_MODE,
+    sequence: normalizeSequence(source.sequence),
+  }
+}
+
+export const DEFAULT_SPIDER_VERSE_RENDER_CONFIG: SpiderVerseRenderConfig = Object.freeze(
+  resolveSpiderVerseRenderConfig(null),
+)
+
+/** 取某个场景实际生效的素材；未配置素材时返回 null，调用方据此回退到矢量分镜。 */
+export function spiderVerseSceneMedia(config: SpiderVerseRenderConfig, sceneId: string) {
+  return config.mode === 'media' ? config.media[sceneId] ?? null : null
+}
