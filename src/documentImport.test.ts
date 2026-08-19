@@ -56,6 +56,37 @@ describe('document import splitting', () => {
     expect(blocks[1].text).toContain('第二节')
   })
 
+  // 中文注释：标题分段的「块是否为空」判定已从 lines.join('\n').trim() 改为 hasMeaningfulLine，
+  // 这里锁定判空改写不会造成静默的内容增减。注意标题行本身就在块内，因此正文为空的标题块仍会保留，
+  // 判空实际只会丢掉首个标题之前那个纯空白的前置块。
+  it('keeps heading blocks even when their body is blank, because the heading line is content', () => {
+    const blocks = splitDocumentText(
+      '# 空正文\n   \n\t\n\n# 有内容\n正文\n\n# 末块\n收尾',
+      'notes.md',
+      baseOptions,
+    )
+
+    expect(blocks.map((block) => block.title)).toEqual(['空正文', '有内容', '末块'])
+    expect(blocks[0].text).toBe('# 空正文')
+    expect(blocks[1].text).toContain('正文')
+    expect(blocks[2].text).toContain('收尾')
+  })
+
+  it('keeps a leading block that appears before the first heading', () => {
+    const blocks = splitDocumentText('前言正文\n\n# 第一章\n章内容', 'notes.md', baseOptions)
+
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0].text).toContain('前言正文')
+    expect(blocks[1].title).toBe('第一章')
+  })
+
+  it('drops a whitespace-only leading block before the first heading', () => {
+    const blocks = splitDocumentText('   \n\t\n# 第一章\n章内容', 'notes.md', baseOptions)
+
+    expect(blocks).toHaveLength(1)
+    expect(blocks[0].title).toBe('第一章')
+  })
+
   it('splits by custom separator', () => {
     const blocks = splitDocumentText('A\n---\nB\n---\nC', 'items.txt', {
       ...baseOptions,
