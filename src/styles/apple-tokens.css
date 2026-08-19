@@ -24,6 +24,12 @@
   --semantic-text-secondary: light-dark(#515154, #d1d1d6);
   --semantic-text-tertiary: light-dark(#626267, #aeaeb2);
   --semantic-text-inverse: light-dark(#ffffff, #1d1d1f);
+  /* 填色控件上的前景色。它不能用 text-inverse：那一档是「跟着主题翻转」，而蓝底、绿底本身两个主题
+     下都是同一个色，字跟着翻转就会在深色主题下变成深字压在蓝底上。 */
+  --semantic-on-accent: #ffffff;
+  /* 纸张白。PDF 页面、二维码这类内容自带白底：PDF 是印刷品的像，二维码要靠黑白反差被识别，
+     两者都不能跟着主题变深，否则一个失真、一个扫不出来。 */
+  --semantic-paper: #ffffff;
   --semantic-text-selection: rgba(0, 122, 255, 0.25);
   --semantic-control: light-dark(rgba(84, 84, 88, 0.1), rgba(235, 235, 245, 0.11));
   --semantic-control-hover: light-dark(rgba(84, 84, 88, 0.16), rgba(235, 235, 245, 0.17));
@@ -151,6 +157,10 @@
   --apple-text-secondary: var(--semantic-text-secondary);
   --apple-text-tertiary: var(--semantic-text-tertiary);
   --apple-text-selection: var(--semantic-text-selection);
+  --apple-text-on-accent: var(--semantic-on-accent);
+  --apple-paper: var(--semantic-paper);
+  --apple-shadow-hairline: var(--semantic-shadow-hairline);
+  --apple-shadow-bottom-bar: var(--semantic-shadow-bottom-bar);
   --apple-control: var(--semantic-control);
   --apple-control-hover: var(--semantic-control-hover);
   --apple-control-active: var(--semantic-control-active);
@@ -342,6 +352,13 @@
   /* Scrollbar — one system tint across every overflow surface. */
   --apple-scrollbar: rgba(118, 118, 128, 0.36);
   --apple-scrollbar-hover: rgba(118, 118, 128, 0.55);
+  /* 长列表的滚动槽。原先历史列表另写了一套偏蓝的灰（rgba(114,128,145,…)），和这里的中性灰并存，
+     两个列表并排滚动时能看出一条偏蓝一条偏灰。 */
+  --apple-scrollbar-track: rgba(118, 118, 128, 0.12);
+  /* 贴着下一块内容的分隔投影：只有 1px 高度，作用是在两块同色面之间压出一条界线。 */
+  --semantic-shadow-hairline: 0 1px 0 rgba(0, 0, 0, 0.03);
+  /* 固定底栏向上的投影：内容从它下面滚过去，需要一点向上的暗色让底栏浮住。 */
+  --semantic-shadow-bottom-bar: 0 -14px 38px rgba(0, 0, 0, 0.16);
   /* Segmented controls — macOS thumb-on-track recipe: neutral track, raised thumb, hairline + soft shadow. */
   --semantic-segment-thumb: light-dark(#ffffff, #66666d);
   --semantic-segment-thumb-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.05);

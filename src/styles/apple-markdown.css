@@ -382,7 +382,7 @@
 .display-markdown mark {
   padding: 0 var(--apple-space-0-5);
   border-radius: var(--apple-radius-inner);
-  background: color-mix(in srgb, #ffd60a 42%, transparent);
+  background: color-mix(in srgb, var(--apple-yellow) 42%, transparent);
   color: inherit;
 }
 

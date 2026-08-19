@@ -162,7 +162,7 @@ select:focus-visible,
   padding: 0 var(--apple-space-3);
   border: 0;
   border-radius: var(--apple-radius-control);
-  color: #ffffff;
+  color: var(--apple-text-on-accent);
   background: var(--apple-accent);
 }
 
@@ -264,7 +264,7 @@ select:focus-visible,
 }
 
 .document-import-stages li[data-state='active'] > span {
-  color: #ffffff;
+  color: var(--apple-text-on-accent);
   background: var(--apple-accent);
 }
 
@@ -273,7 +273,7 @@ select:focus-visible,
 }
 
 .document-import-stages li[data-state='complete'] > span {
-  color: #ffffff;
+  color: var(--apple-text-on-accent);
   background: var(--semantic-status-success-visual);
 }
 

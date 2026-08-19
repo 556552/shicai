@@ -79,9 +79,10 @@ const STYLE_SYSTEM_BUDGET = {
   // 体量按产物的 gzip 字节计，不按源码字节：源码口径会惩罚令牌化——把 10px 写成
   // var(--apple-space-2-5) 是更好的代码，字节却多了三倍，而重复出现的变量名压缩后几乎不占体积。
   maxGzipBytes: 118_000,
-  // 沉浸式色板收编后 effects.css 也进了这道预算：它剩下的字面量只有照片合成用的渐变色标，
-  // 以及 alpha 由运行时变量给出的可配置材质（那类不计数，见 scanCssFileGovernance）。
-  maxRawColorsOutsideTokens: 80,
+  // 收编完成后 tokens 之外只剩两类：照片合成用的渐变色标（effects.css，每个色标都是一次配方里的
+  // 一个位置，做不成档位），以及蜘蛛侠插画的墨色（那是画，不是界面）。alpha 由运行时变量给出的
+  // 颜色不计数——全屏材质不透明度是用户可调项，只能现算，见 scanCssFileGovernance。
+  maxRawColorsOutsideTokens: 40,
 }
 /** 声明即一条 `属性: 值`，压缩与展开写法计数一致，因此可以作为设计系统体量的稳定口径。 */
 const CSS_DECLARATION_PATTERN = /[-\w]+\s*:\s*[^;{}]+[;}]/g

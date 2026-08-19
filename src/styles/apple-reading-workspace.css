@@ -169,7 +169,7 @@
   padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
-  background: var(--apple-surface-secondary, rgba(118, 118, 128, 0.06));
+  background: var(--apple-surface-secondary);
 }
 
 .reading-annotation-row > button {
@@ -223,8 +223,8 @@
 }
 
 .reading-notice {
-  color: var(--apple-success, #248a3d);
-  background: color-mix(in srgb, var(--apple-success, #248a3d) 9%, transparent);
+  color: var(--apple-success);
+  background: color-mix(in srgb, var(--apple-success) 9%, transparent);
 }
 
 .reading-error {
@@ -234,8 +234,8 @@
   gap: var(--apple-space-2);
   min-width: 0;
   flex-wrap: wrap;
-  color: var(--apple-danger, #c9342f);
-  background: color-mix(in srgb, var(--apple-danger, #c9342f) 9%, transparent);
+  color: var(--apple-danger);
+  background: color-mix(in srgb, var(--apple-danger) 9%, transparent);
 }
 
 .reading-workspace-loading {

@@ -941,12 +941,6 @@
   .random-table-row {
     background: var(--apple-immersive-surface);
   }
-
-  .import-report-item.saved,
-  .smart-separator-warning.high,
-  .document-ocr-quality.ready {
-    color: #7ee09a;
-  }
 }
 
 @media (max-width: 780px) {

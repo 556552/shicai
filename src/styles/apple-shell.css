@@ -116,7 +116,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   height: 40px;
   flex: 0 0 40px;
   border-radius: var(--apple-radius-control);
-  box-shadow: 0 5px 16px rgb(78 35 28 / 14%);
+  box-shadow: 0 5px 16px color-mix(in srgb, var(--apple-brand) 22%, transparent);
 }
 
 .brand-title > span {
@@ -1122,7 +1122,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .material-panel {
-  border-color: rgba(60, 60, 67, 0.12);
+  border-color: var(--apple-separator);
   background: var(--apple-surface);
 }
 
@@ -1135,7 +1135,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .side-panel {
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--apple-sidebar);
 }
 
 .module-inspector-page {
@@ -1267,7 +1267,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+  box-shadow: var(--apple-shadow-hairline);
 }
 
 .system-settings-card {
@@ -1406,7 +1406,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   padding: var(--apple-space-2);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
-  background: #fff;
+  background: var(--apple-paper);
 }
 
 .mobile-access-qr span,
@@ -2445,7 +2445,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   place-items: center;
   border: 1px solid var(--apple-separator-strong);
   border-radius: var(--apple-radius-control);
-  color: #ffffff;
+  color: var(--apple-text-on-accent);
   background: var(--apple-surface-secondary);
 }
 
@@ -2621,7 +2621,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+  box-shadow: var(--apple-shadow-hairline);
 }
 
 .background-workspace-card.featured {
@@ -3054,7 +3054,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   /* 到达虚拟列表边界后继续滚动页面标题和筛选区。 */
   overscroll-behavior-y: auto;
   scrollbar-gutter: stable;
-  scrollbar-color: rgba(114, 128, 145, 0.68) rgba(114, 128, 145, 0.12);
+  scrollbar-color: var(--apple-scrollbar) var(--apple-scrollbar-track);
   scrollbar-width: thin;
 }
 
@@ -3064,18 +3064,18 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .workspace-module-history .history-list.virtualized::-webkit-scrollbar-track {
   border-radius: var(--apple-radius-pill);
-  background: rgba(114, 128, 145, 0.12);
+  background: var(--apple-scrollbar-track);
 }
 
 .workspace-module-history .history-list.virtualized::-webkit-scrollbar-thumb {
-  border: 3px solid rgba(0, 0, 0, 0);
+  border: 3px solid transparent;
   border-radius: var(--apple-radius-pill);
-  background: rgba(114, 128, 145, 0.68);
+  background: var(--apple-scrollbar);
   background-clip: content-box;
 }
 
 .workspace-module-history .history-list.virtualized::-webkit-scrollbar-thumb:hover {
-  background: rgba(90, 104, 123, 0.82);
+  background: var(--apple-scrollbar-hover);
   background-clip: content-box;
 }
 
@@ -3090,7 +3090,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border-color: var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
+  box-shadow: var(--apple-shadow-hairline);
 }
 
 .module-inspector .generate-button {
@@ -4170,7 +4170,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 @media (prefers-color-scheme: dark) {
   .side-panel {
-    background: rgba(28, 28, 30, 0.72);
+    background: var(--apple-sidebar);
   }
 
 }
