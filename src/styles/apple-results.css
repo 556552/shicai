@@ -362,7 +362,9 @@
 
 .media-result-index {
   color: var(--apple-text-tertiary);
-  font-weight: 700;
+  /* 序号是定位用的刻度，不是强调：等宽对齐、字重收到 semibold，让它稳定在同一列而不抢标题。 */
+  font-weight: var(--apple-weight-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 .media-result-card-meta {
@@ -635,7 +637,7 @@
   border: 1px solid transparent;
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-solid);
-  box-shadow: 0 0 0 1px var(--apple-separator);
+  box-shadow: var(--apple-shadow-raised);
 }
 
 .media-result-card.compact-content,

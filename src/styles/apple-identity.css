@@ -331,12 +331,13 @@
   flex: 1 1 auto;
 }
 
+/* 「当前」说的是"你现在在这个库里"，属于身份而不是动作，因此走朱砂印色而不是可交互的墨蓝。 */
 .material-library-card-title-line em {
   flex: 0 0 auto;
   padding: 2px 6px;
   border-radius: var(--apple-radius-pill);
-  color: var(--semantic-action-on-soft);
-  background: var(--apple-action-soft);
+  color: var(--apple-selected);
+  background: var(--apple-selection-soft);
   font-size: 12px;
   font-style: normal;
   font-weight: var(--apple-weight-semibold);

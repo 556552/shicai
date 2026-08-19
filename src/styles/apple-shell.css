@@ -343,9 +343,19 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .image-drop-zone > svg,
 .display-card-tools button,
-.result-expand-button,
 .material-display-button:hover .material-title,
 .material-display-button:hover .material-value {
+  color: var(--apple-accent);
+}
+
+/* 每张结果卡底部都挂一个蓝色"查看原文"，整列扫下来是一道蓝竖纹，比正文还抢眼。它是次级动作，
+   静息态收成次级文字色，指向时才亮起来。 */
+.result-expand-button {
+  color: var(--apple-text-secondary);
+}
+
+.result-expand-button:hover:not(:disabled),
+.result-expand-button:focus-visible {
   color: var(--apple-accent);
 }
 
@@ -2186,6 +2196,33 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .material-library-header-actions .material-library-create {
   width: min(360px, 38vw);
+}
+
+/*
+ * 四个灰底按钮并排、权重完全相同，等于没有层级——用户得逐个读完标签才知道该点哪个。这里只做主次：
+ * 「新建素材库」是这一页的主动作，填实；其余三个降为无底色的次级动作，指向时才给底色。按钮总数、
+ * 顺序和行为都不动。
+ */
+.material-library-header-actions > .native-action-button {
+  background: transparent;
+}
+
+.material-library-header-actions > .native-action-button:hover:not(:disabled) {
+  background: var(--apple-control-hover);
+}
+
+.material-library-header-actions > .material-library-create-toggle {
+  color: var(--semantic-text-inverse);
+  background: var(--apple-accent);
+}
+
+.material-library-header-actions > .material-library-create-toggle:hover:not(:disabled) {
+  background: var(--apple-accent-hover);
+}
+
+.material-library-header-actions > .material-library-create-toggle:disabled {
+  color: var(--apple-text-secondary);
+  background: var(--apple-control);
 }
 
 .material-library-browser {
