@@ -330,25 +330,25 @@
 
 .media-result-card-head strong,
 .text-result-card pre,
-.media-result-content > pre,
+.display-body-clamp-measure > pre,
 .display-raw-text {
   color: var(--apple-text);
 }
 
 .text-result-card pre,
-.media-result-content > pre,
+.display-body-clamp-measure > pre,
 .display-raw-text {
   font-family: var(--apple-font);
 }
 
-.media-result-card.text-only:not(.kind-code) .media-result-content > pre:not(.display-raw-text),
+.media-result-card.text-only:not(.kind-code) .display-body-clamp-measure > pre:not(.display-raw-text),
 .text-result-card pre {
   padding: 0;
   border-radius: 0;
   background: transparent;
 }
 
-.media-result-card.kind-code .media-result-content > pre,
+.media-result-card.kind-code .display-body-clamp-measure > pre,
 .display-markdown pre,
 .display-markdown code {
   font-family: var(--apple-mono);
@@ -664,8 +664,9 @@
   min-width: 0;
 }
 
-/* 纵向不再内滚动：高度上限统一交给 .display-body-clamp，卡片里就不会出现截获滚轮的滚动容器。 */
-.media-result-content > pre,
+/* 纵向不再内滚动：高度上限统一交给 .display-body-clamp，卡片里就不会出现截获滚轮的滚动容器。
+   正文 pre 住在截断包装的测量层里，选择器必须跟着走——否则排版规则会静默失效，正文退回浏览器默认。 */
+.display-body-clamp-measure > pre,
 .text-result-card pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -673,8 +674,11 @@
   line-height: var(--apple-reader-leading);
 }
 
-.media-result-card.kind-code .media-result-content > pre {
+/* 代码保持原样不折行，因此这一层必须自己承担横向滚动：否则长行会把溢出一路顶到卡片，
+   在移动端整张卡片都能被拖着横移。overscroll-behavior-x 让横向滚动到头后不再传给页面。 */
+.media-result-card.kind-code .display-body-clamp-measure > pre {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   white-space: pre;
   overflow-wrap: normal;
   word-break: normal;

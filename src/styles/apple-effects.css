@@ -716,14 +716,14 @@
 .result-fullscreen .media-result-card-head em,
 .result-fullscreen .display-summary,
 .result-fullscreen .display-markdown,
-.result-fullscreen .media-result-content > pre,
+.result-fullscreen .display-body-clamp-measure > pre,
 .result-fullscreen .display-raw-text,
 .result-fullscreen .text-result-card pre {
   color: inherit;
 }
 
-.result-fullscreen .media-result-content > pre.display-raw-text,
-.result-fullscreen .media-result-card.kind-code .media-result-content > pre,
+.result-fullscreen .display-body-clamp-measure > pre.display-raw-text,
+.result-fullscreen .media-result-card.kind-code .display-body-clamp-measure > pre,
 .result-fullscreen .display-markdown pre,
 .result-fullscreen .display-markdown code,
 .result-fullscreen .display-mermaid,

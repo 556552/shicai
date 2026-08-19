@@ -2081,12 +2081,6 @@
     color: var(--apple-text-secondary);
   }
 
-  .media-result-card.has-media .media-result-content > pre {
-    max-height: 140px;
-    overflow-y: auto;
-    background: transparent;
-  }
-
   .media-result-images {
     max-height: 45dvh;
     overflow-y: auto;
