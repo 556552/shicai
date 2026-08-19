@@ -702,6 +702,56 @@
   justify-self: start;
 }
 
+/*
+ * 正文内查找。
+ * 高亮用 CSS Custom Highlight API 而不是往正文里插 <mark>：不改动 DOM，就不会和 React 的渲染打架，
+ * 退出搜索也不需要复原。::highlight() 只接受少量属性（颜色、文字装饰、描边），这里只用得到底色和字色。
+ */
+::highlight(display-find-match) {
+  background-color: var(--apple-yellow-soft);
+  color: var(--apple-text);
+}
+
+::highlight(display-find-active) {
+  background-color: var(--apple-accent);
+  color: white;
+}
+
+.display-find-bar {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-control);
+  color: var(--apple-text-secondary);
+}
+
+.display-find-input.native-text-field {
+  min-width: 0;
+  flex: 1 1 auto;
+  padding-block: 2px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.display-find-count {
+  flex: 0 0 auto;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 详情弹层里查找条夹在标题栏与正文之间，横向对齐弹层内容的内边距。 */
+.material-detail-dialog > .display-find-bar {
+  flex: 0 0 auto;
+  margin: 0 var(--apple-space-4) var(--apple-space-2);
+}
+
 @media (prefers-reduced-transparency: reduce) {
   /* 渐隐靠透明度实现，降透明偏好下换成实线分隔，避免正文末行被淡出到看不清。 */
   .display-body-clamp.is-clamped > .display-body-clamp-content {

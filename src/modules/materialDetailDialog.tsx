@@ -1,4 +1,4 @@
-import { ArrowUp, Copy, GraduationCap, History, ListTree, Pencil, Pin, RefreshCw, RotateCcw, Save, Settings, ShieldCheck, Star, X } from 'lucide-react'
+import { ArrowUp, Copy, GraduationCap, History, ListTree, Pencil, Pin, RefreshCw, RotateCcw, Save, Search, Settings, ShieldCheck, Star, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { MaterialDetailViewer, MaterialGroup, MaterialItem, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
@@ -13,6 +13,8 @@ import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFi
 import { readableMarkdownTitle } from '../markdownUtils'
 import { sourceArtifactCanonicalText, sourceArtifactOriginalText } from '../sourceArtifact'
 import { displayOutlineMode } from '../displayEngine'
+import { FindInPageBar } from './FindInPageBar'
+import { supportsTextHighlight } from './findInPage'
 const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
 const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
 const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPanel').then((m) => ({ default: m.MaterialSectionRandomPanel })))
@@ -353,6 +355,9 @@ export function MaterialDetailDialog({
   const [activeOutlineId, setActiveOutlineId] = useState('')
   const [openOutlineSheetKey, setOpenOutlineSheetKey] = useState<string | null>(null)
   const [textViewState, setTextViewState] = useState<{ key: string; mode: ResultTextViewMode }>({ key: '', mode: 'auto' })
+  const [findOpen, setFindOpen] = useState(false)
+  // 浏览器不支持 CSS Custom Highlight API 时整条查找能力不出现，而不是给一个点了没反应的按钮。
+  const findAvailable = supportsTextHighlight()
   const detailDisplayConfig = displayConfigs?.get(viewer.item.groupId) ?? displayConfig
   const outlineMode = displayOutlineMode(detailDisplayConfig?.reader)
   const outlineEnabled = outlineMode !== 'off'
@@ -611,7 +616,15 @@ export function MaterialDetailDialog({
         className={`material-detail-dialog${outlineVisible ? ' has-outline' : ''}${closing ? ' closing' : ''}`}
         ref={dialogRef}
         tabIndex={-1}
-        onKeyDown={onDialogKeyDown}
+        onKeyDown={(event) => {
+          // 在文档阅读器里，Cmd/Ctrl+F 应该找当前这篇正文，而不是让浏览器去找整个应用界面。
+          if (findAvailable && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+            event.preventDefault()
+            setFindOpen(true)
+            return
+          }
+          onDialogKeyDown(event)
+        }}
       >
         <header className="material-detail-header native-dialog-header">
           <div>
@@ -653,6 +666,18 @@ export function MaterialDetailDialog({
                 <span>目录 {outlineEntries.length}</span>
               </NativeButton>
             ) : null}
+            {findAvailable ? (
+              <NativeButton
+                className={findOpen ? 'native-icon-action active' : 'native-icon-action'}
+                type="button"
+                title="在正文中查找（⌘F）"
+                aria-label="在正文中查找"
+                aria-pressed={findOpen}
+                onClick={() => setFindOpen((open) => !open)}
+              >
+                <Search size={17} />
+              </NativeButton>
+            ) : null}
             <NativeButton className="native-action-button primary" type="button" onClick={onStartLearning}>
               <GraduationCap size={17} />
               <span>开始学习</span>
@@ -692,6 +717,14 @@ export function MaterialDetailDialog({
             </NativeButton>
           </div>
         </header>
+
+        {findOpen && findAvailable ? (
+          <FindInPageBar
+            containerRef={bodyRef}
+            contentKey={`${outlineSourceKey}:${mode}:${textViewMode}`}
+            onClose={() => setFindOpen(false)}
+          />
+        ) : null}
 
         <div className="material-detail-content">
           {outlineVisible ? (
