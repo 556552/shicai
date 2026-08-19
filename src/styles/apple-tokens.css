@@ -26,7 +26,10 @@
   --semantic-text-primary: light-dark(#221f1b, #f3eee6);
   --semantic-text-secondary: light-dark(#565049, #cec7bc);
   --semantic-text-tertiary: light-dark(#6b6459, #a9a196);
+  /* inverse 压的是明暗随主题翻转的状态色底，所以它自己也翻转。 */
   --semantic-text-inverse: light-dark(#fffefc, #221f1b);
+  /* 填充按钮不能用 inverse：墨蓝两档都是中深色、不翻转，深档反成近黑只剩 3.3:1。纸白对两档是 8.0 与 5.0。 */
+  --semantic-text-on-action: #fffefc;
   --semantic-text-selection: light-dark(rgba(168, 52, 42, 0.18), rgba(232, 112, 95, 0.26));
   --semantic-control: light-dark(rgba(92, 78, 60, 0.09), rgba(240, 232, 220, 0.1));
   --semantic-control-hover: light-dark(rgba(92, 78, 60, 0.15), rgba(240, 232, 220, 0.16));

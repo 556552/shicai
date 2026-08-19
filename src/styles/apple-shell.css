@@ -2212,7 +2212,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .material-library-header-actions > .material-library-create-toggle {
-  color: var(--semantic-text-inverse);
+  color: var(--semantic-text-on-action);
   background: var(--apple-accent);
 }
 

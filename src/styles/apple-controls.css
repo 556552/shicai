@@ -177,7 +177,7 @@ select:focus,
 .generate-button,
 .memory-rating.good,
 .memory-rating.easy {
-  color: var(--semantic-text-inverse);
+  color: var(--semantic-text-on-action);
   background: var(--apple-accent);
   box-shadow: var(--apple-button-shadow-primary);
 }

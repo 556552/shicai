@@ -30,7 +30,7 @@
 }
 
 .native-button-primary {
-  color: var(--semantic-text-inverse);
+  color: var(--semantic-text-on-action);
   background: var(--apple-accent);
 }
 

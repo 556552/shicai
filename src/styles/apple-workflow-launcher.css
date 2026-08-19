@@ -290,7 +290,7 @@
 
 .workflow-setup-actions .primary,
 .workflow-success footer .primary {
-  color: var(--semantic-text-inverse);
+  color: var(--semantic-text-on-action);
   background: var(--workflow-accent);
 }
 

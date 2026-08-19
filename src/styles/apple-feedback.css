@@ -786,7 +786,7 @@
 }
 
 .feedback-training-step[aria-current='step'] > span {
-  color: var(--semantic-text-inverse);
+  color: var(--semantic-text-on-action);
   background: var(--semantic-action-primary);
 }
 

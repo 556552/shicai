@@ -48,7 +48,7 @@ button, input { font: inherit; }
 .access-gate-card em { font-size: 12px; }
 .access-gate-input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--apple-separator-strong, GrayText); border-radius: 12px; background: var(--apple-input, Field); color: var(--apple-text, FieldText); }
 .access-gate-submit,
-.app-error-button { min-height: 44px; border: 0; border-radius: 12px; color: var(--semantic-text-inverse, AccentColorText); background: var(--apple-accent, AccentColor); cursor: pointer; }
+.app-error-button { min-height: 44px; border: 0; border-radius: 12px; color: var(--semantic-text-on-action, AccentColorText); background: var(--apple-accent, AccentColor); cursor: pointer; }
 .access-gate-submit:disabled { cursor: default; opacity: 0.5; }
 .access-gate-notice { padding: 10px 12px; border-radius: 12px; color: var(--apple-destructive, MarkText); background: var(--apple-destructive-soft, Mark); }
 
