@@ -169,6 +169,17 @@ export type LocalAutomationPlanInput = {
   target: LocalAutomationAppleMusicTarget
 }
 
+/**
+ * 创建计划命令的请求体。服务端按 shared/localAutomationCommandSchemas.mjs 校验：
+ * recipeId 取正整数、deviceId 取不透明字符串，dryRun 与 expiresInMinutes 省略时由服务端取默认值。
+ */
+export type LocalAutomationPlanRequest = LocalAutomationPlanInput & {
+  recipeId: LocalAutomationId
+  deviceId: LocalAutomationId
+  dryRun?: boolean
+  expiresInMinutes?: number
+}
+
 export type LocalAutomationPlan = {
   id: number
   recipeId: number | null
