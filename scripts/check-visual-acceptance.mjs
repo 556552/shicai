@@ -64,6 +64,7 @@ const sources = {
   bazi: file('src/styles/apple-bazi.css'),
   documentImportStyles: file('src/styles/apple-document-import.css'),
   identity: file('src/styles/apple-identity.css'),
+  experiencePreferences: file('src/modules/useExperiencePreferences.ts'),
 }
 
 const css = [
@@ -447,6 +448,13 @@ check(
     'apple-pop-enter var(--apple-motion-standard) var(--apple-spring-real)',
   ]),
   'cubic-bezier 只能减速到位、不会回弹；弹层入场要用 linear() 弹簧，否则 --apple-spring-real 定义了也等于没启用',
+)
+check(
+  '主题切换走整页交叉淡入',
+  sources.motion.includes('::view-transition-old(root)')
+    && sources.motion.includes('::view-transition-new(root)')
+    && sources.experiencePreferences.includes('startViewTransition'),
+  '主题切换改的是整页配色，逐个属性写 transition 盖不全伪元素与 canvas；必须走 View Transition 的整页快照',
 )
 const backdropKeyframeBodies = [...sources.motion.matchAll(/@keyframes apple-backdrop-(?:enter|exit)\s*\{([\s\S]*?)\n\}/g)]
   .map((match) => match[1])

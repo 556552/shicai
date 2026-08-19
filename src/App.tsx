@@ -43,7 +43,7 @@ import {
   useTagBackend,
 } from './modules/backendHooks'
 import {
-  normalizeThemeMode,
+  resolveBootThemeMode,
   type UserThemeMode,
 } from './modules/userExperience'
 
@@ -228,7 +228,7 @@ function App() {
     openImageViewer,
   } = appDialogController.actions
   const { refreshDialogContentKey } = appDialogController.a11y
-  const themeMode = normalizeThemeMode(data?.settings.theme)
+  const themeMode = resolveBootThemeMode(data?.settings.theme, Boolean(data))
   function requestConfirm(action: ConfirmAction) {
     return foundation.controllers.dialog.actions.requestConfirm(action)
   }

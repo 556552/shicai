@@ -160,6 +160,15 @@ select,
   }
 }
 
+/* 主题切换的整页交叉淡入。默认转场是 0.25s ease，与本项目的动效档位不一致，
+   这里改用标准档；两个快照都要写，否则旧图按默认时长退场、新图按标准档进场，
+   中途会露出背景。降低动态效果时 JS 不会开启转场，这些规则自然不生效。 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--apple-motion-standard);
+  animation-timing-function: var(--apple-ease);
+}
+
 /* Single rotation keyframe for every spinner; each call site keeps its own cadence. */
 @keyframes apple-spin {
   to {

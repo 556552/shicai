@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   DEFAULT_WORKSPACE_MODULE_ORDER,
   moveWorkspaceModuleInOrder,
@@ -10,12 +10,33 @@ import {
   resolveThemeMode,
   writeRecentOpenEntries,
   writeStoredInspectorModes,
+  writeStoredThemeMode,
   writeStoredWorkspaceModuleOrder,
   type RecentOpenEntry,
   type InspectorMode,
   type UserThemeMode,
 } from './userExperience'
 import type { WorkspaceModule } from './workspaceRegistry'
+
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (callback: () => void) => unknown
+}
+
+/**
+ * 主题切换改的是整页配色，逐个属性写 transition 既盖不全（伪元素、SVG、canvas 都漏），
+ * 也会在切换瞬间让上百个元素同时进入过渡。View Transition 用整页快照做一次交叉淡入，
+ * 只有一层动画，动画曲线与时长写在 apple-motion.css 里。
+ * 不支持该 API 或用户降低了动态效果时直接切换——主题必须切得成，转场只是锦上添花。
+ */
+function startThemeViewTransition(applyTheme: () => void) {
+  const viewTransitionDocument = document as ViewTransitionDocument
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+  if (reduceMotion || typeof viewTransitionDocument.startViewTransition !== 'function') {
+    applyTheme()
+    return
+  }
+  viewTransitionDocument.startViewTransition(applyTheme)
+}
 
 export type UseExperiencePreferencesOptions = {
   themeMode: UserThemeMode
@@ -33,13 +54,25 @@ export function useExperiencePreferences({
     () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches === true,
   )
   const resolvedThemeMode = resolveThemeMode(themeMode, systemPrefersDark)
+  const themeAppliedRef = useRef(false)
   useEffect(() => {
     const root = document.documentElement
-    if (themeMode === 'system') {
-      root.removeAttribute('data-theme')
+    // 镜像到本地，供 index.html 的首帧脚本下次冷启动时读取。
+    writeStoredThemeMode(themeMode)
+    const applyTheme = () => {
+      if (themeMode === 'system') {
+        root.removeAttribute('data-theme')
+        return
+      }
+      root.setAttribute('data-theme', themeMode)
+    }
+    // 首次应用只是与首帧脚本已经画好的结果对齐，没有像素变化，不该走一次转场。
+    if (!themeAppliedRef.current) {
+      themeAppliedRef.current = true
+      applyTheme()
       return
     }
-    root.setAttribute('data-theme', themeMode)
+    startThemeViewTransition(applyTheme)
   }, [themeMode])
 
   useEffect(() => {

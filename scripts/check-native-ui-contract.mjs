@@ -466,6 +466,25 @@ function scanDanglingCssVars() {
   }
 }
 
+function scanFirstPaintTheme() {
+  // 首帧脚本必须内联在 index.html：任何外链脚本都要等一次网络往返，那一帧已经画完了。
+  // 它读的键名无法被打包器检查，写错了不会报错、只会静默退回浅色首帧，所以在这里比对。
+  const htmlFile = 'index.html'
+  const html = readFileSync(join(ROOT, htmlFile), 'utf8')
+  const preferencesSource = readFileSync(join(ROOT, 'src/modules/userExperience.ts'), 'utf8')
+  const key = /THEME_MODE_KEY\s*=\s*'([^']+)'/.exec(preferencesSource)?.[1]
+  if (!key) {
+    addViolation('first-paint-theme', 'src/modules/userExperience.ts', 1, 'THEME_MODE_KEY is gone; the first-paint script has nothing to agree with')
+    return
+  }
+  if (!html.includes(key)) {
+    addViolation('first-paint-theme', htmlFile, 1, `first-paint theme script must read ${key} (the key exported as THEME_MODE_KEY)`)
+  }
+  if (!html.includes("setAttribute('data-theme'")) {
+    addViolation('first-paint-theme', htmlFile, 1, 'first-paint theme script must set data-theme before the app boots, or dark-mode users get a light first frame')
+  }
+}
+
 function scanDismissContract() {
   // 退场动画只在 JS 把 .closing 挂上去时才播放，两侧分居 CSS 与 TSX，谁都不会因为对侧缺失而报错——
   // 上一轮就是 20 个选择器全都写好了关键帧、却没有任何组件切换这个类，弹层一律瞬间消失。
@@ -506,6 +525,7 @@ scanStylesheetWiring()
 scanDialogA11yCoverage()
 scanDanglingCssVars()
 scanDismissContract()
+scanFirstPaintTheme()
 scanPrimitiveInventory()
 
 if (violations.length) {

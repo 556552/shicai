@@ -30,7 +30,7 @@ import {
   MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT,
   MATERIAL_VIRTUAL_ROW_HEIGHT,
 } from './appRuntimeConstants'
-import { normalizeThemeMode } from './userExperience'
+import { resolveBootThemeMode } from './userExperience'
 import type { AppWorkspaceState } from './useAppWorkspaceState'
 import type { useBackgroundLibrary } from './useBackgroundLibrary'
 import type { useGlobalSearch } from './useGlobalSearch'
@@ -145,7 +145,7 @@ export function useAppShellFoundation({
   const generationAbortControllerRef = useRef<AbortController | null>(null)
   const focusAfterStateUpdate = useFocusAfterStateUpdate()
   const experience = useExperiencePreferences({
-    themeMode: normalizeThemeMode(core.data?.settings.theme),
+    themeMode: resolveBootThemeMode(core.data?.settings.theme, Boolean(core.data)),
     onThemeModeChange: events.onThemeModeChange,
   })
   const inspector = useWorkspaceInspectorController({

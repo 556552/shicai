@@ -12,6 +12,20 @@
     <meta name="apple-mobile-web-app-title" content="蓍蔡" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>蓍蔡</title>
+    <script>
+      // 主题的真相源是服务端设置，要等一次请求才到；没有这段脚本，存了深色偏好的用户
+      // 会先看到一整帧浅色。键名与 src/modules/userExperience.ts 的 THEME_MODE_KEY
+      // 必须一致，由 check:ui-system 的 first-paint-theme 守住。
+      // 跟随系统时不写属性：色板本身按 prefers-color-scheme 生效，首帧没有偏差。
+      try {
+        var storedThemeMode = JSON.parse(window.localStorage.getItem('random-token-studio:theme-mode:v1'))
+        if (storedThemeMode === 'light' || storedThemeMode === 'dark') {
+          document.documentElement.setAttribute('data-theme', storedThemeMode)
+        }
+      } catch (error) {
+        // 隐私模式下 localStorage 不可读，跟随系统即可，不该阻断启动。
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

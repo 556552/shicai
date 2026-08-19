@@ -26,6 +26,8 @@ const RECENT_OPEN_LIMIT = 10
 const RECENT_OPEN_ENTRIES_KEY = 'random-token-studio:recent-open:v1'
 const WORKSPACE_MODULE_ORDER_KEY = 'random-token-studio:workspace-module-order:v1'
 const INSPECTOR_MODES_KEY = 'random-token-studio:inspector-modes:v1'
+/** 键名与 index.html 首帧脚本里的字面量必须一致，由 check:ui-system 的 first-paint-theme 守住。 */
+export const THEME_MODE_KEY = 'random-token-studio:theme-mode:v1'
 
 export { DEFAULT_WORKSPACE_MODULE_ORDER, normalizeWorkspaceModuleOrder, workspaceModuleLabel }
 
@@ -104,6 +106,23 @@ export function normalizeThemeMode(value: unknown): UserThemeMode {
 
 export function resolveThemeMode(mode: UserThemeMode, systemPrefersDark: boolean): ResolvedThemeMode {
   return mode === 'system' ? (systemPrefersDark ? 'dark' : 'light') : mode
+}
+
+export function readStoredThemeMode(): UserThemeMode {
+  return normalizeThemeMode(readLocalStorageJson(THEME_MODE_KEY))
+}
+
+export function writeStoredThemeMode(mode: UserThemeMode) {
+  writeLocalStorageJson(THEME_MODE_KEY, mode)
+}
+
+/**
+ * 服务端设置是主题的真相源，但它要等一次请求才到。这段等待期用本地镜像兜底，
+ * 与 index.html 首帧脚本读的是同一个键，否则会出现「首帧深色 → React 挂载转浅 →
+ * 设置到达再转深」的两次跳变，比单纯闪一帧更难看。
+ */
+export function resolveBootThemeMode(settingsTheme: unknown, settingsLoaded: boolean): UserThemeMode {
+  return settingsLoaded ? normalizeThemeMode(settingsTheme) : readStoredThemeMode()
 }
 
 /** 顶栏快捷操作必须每次都产生可见的外观变化，跟随系统仍保留在完整设置中。 */
