@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   displayExportFileName,
   downloadDisplayFile,
+  ensurePrintStyles,
   printDisplayDocument,
   standaloneHtmlDocument,
 } from '../displayExport'
@@ -48,6 +49,17 @@ export function useDisplayAreaTools({ contentKey, exportName = '导出内容', p
   useEffect(() => {
     setFindOpen(false)
   }, [contentKey])
+
+  // 打印样式不进首屏，在展示区域出现后空闲预热，浏览器原生 ⌘P 也能拿到正确排版。
+  useEffect(() => {
+    const warmUp = () => void ensurePrintStyles().catch(() => undefined)
+    if (typeof window.requestIdleCallback !== 'function') {
+      const timer = window.setTimeout(warmUp, 1200)
+      return () => window.clearTimeout(timer)
+    }
+    const idle = window.requestIdleCallback(warmUp, { timeout: 4000 })
+    return () => window.cancelIdleCallback(idle)
+  }, [])
 
   const closeFind = useCallback(() => setFindOpen(false), [])
   const toggleFind = useCallback(() => setFindOpen((open) => !open), [])

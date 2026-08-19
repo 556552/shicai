@@ -135,14 +135,35 @@ ${bodyHtml}
 </html>`
 }
 
+let printStylesPromise: Promise<unknown> | null = null
+
+/** 确保打印样式已加载。可重复调用，只会真正加载一次。 */
+export function ensurePrintStyles() {
+  if (!printStylesPromise) {
+    printStylesPromise = import('./modules/printStyleLoader').catch((error) => {
+      // 加载失败就重置，下次还能再试；打印本身不该被样式加载挡住。
+      printStylesPromise = null
+      throw error
+    })
+  }
+  return printStylesPromise
+}
+
 /**
  * 交给浏览器打印，由系统对话框的「存为 PDF」出文件。
  *
  * 不引 PDF 库是有意的：应用已有一套 @media print 把界面还原成文档（隐藏导航、展开截断、长表格重复表头），
  * 打印链路天然享有这些规则，也天然支持用户自选纸张与页边距。自绘 PDF 反而要把这些再实现一遍。
+ *
+ * 打印样式是懒加载的，所以这里先等它就位再唤起打印对话框——否则会打出一份带侧栏和截断正文的页面。
  */
-export function printDisplayDocument() {
+export async function printDisplayDocument() {
   if (typeof window === 'undefined' || typeof window.print !== 'function') return false
+  try {
+    await ensurePrintStyles()
+  } catch {
+    // 样式没拿到也要让用户能打印，只是排版退回屏幕样式。
+  }
   window.print()
   return true
 }

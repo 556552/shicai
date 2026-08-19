@@ -875,13 +875,11 @@
   overflow-x: hidden;
 }
 
-.display-code-block.soft-wrap .display-code-html,
-.display-code-block.soft-wrap .display-code-plain {
+.display-code-block.soft-wrap :is(.display-code-html, .display-code-plain) {
   min-width: 0;
 }
 
-.display-markdown .display-code-block.soft-wrap .display-code-html pre,
-.display-markdown .display-code-block.soft-wrap .display-code-plain {
+.display-markdown .display-code-block.soft-wrap :is(.display-code-html pre, .display-code-plain) {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -938,14 +936,12 @@
   background: var(--semantic-status-danger-bg);
 }
 
-.display-code-diff-line.kind-hunk {
+.display-code-diff-line:is(.kind-hunk, .kind-meta) {
   color: var(--apple-text-secondary);
-  background: var(--apple-control);
 }
 
-.display-code-diff-line.kind-meta {
-  color: var(--apple-text-secondary);
-  font-weight: var(--apple-weight-medium);
+.display-code-diff-line.kind-hunk {
+  background: var(--apple-control);
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -957,8 +953,7 @@
 
 @media (prefers-contrast: more) {
   /* 高对比下淡底会被压平，靠加粗左侧色条继续区分增删。 */
-  .display-code-diff-line.kind-added,
-  .display-code-diff-line.kind-removed {
+  .display-code-diff-line:is(.kind-added, .kind-removed) {
     border-left-width: 5px;
   }
 }
