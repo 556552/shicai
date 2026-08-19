@@ -475,6 +475,18 @@ check('busy 弹层不关闭', sources.dialogA11y.includes("root.dataset.dialogBu
 check('关闭后焦点恢复', sources.dialogA11y.includes('previousActive.focus'))
 check('背景 inert 隔离', includesAll(sources.dialogA11y, ["setAttribute('inert'", "setAttribute('aria-hidden'"]))
 
+// 退场动画曾经只有 CSS 关键帧、没有切换 .closing 的一侧，弹层全部瞬间消失。两侧都要守住，
+// 否则任何一边被删掉都会静默退回没有退场过渡的状态。
+check('退场关键帧存在', includesAll(sources.motion, ['apple-pop-exit', 'apple-sheet-exit', 'apple-backdrop-exit']))
+check('退场关键帧接线 .closing', sources.motion.includes('.closing'))
+for (const sourceName of ['nativeDialog', 'nativeSheet']) {
+  check(`弹层退场过渡接线 ${sourceName}`, includesAll(sources[sourceName], [
+    'useDismissTransition',
+    "closing && 'closing'",
+    'onClick={requestClose}',
+  ]))
+}
+
 check('构建接入视觉验收', sources.packageJson.includes('check:visual-acceptance'))
 
 check(

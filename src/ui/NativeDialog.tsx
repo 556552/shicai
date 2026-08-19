@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { type HTMLAttributes, type ReactNode, useEffect, useEffectEvent, useId, useRef } from 'react'
 import { nativeClassNames } from './nativeClassNames'
 import { NativeIconButton } from './NativeIconButton'
+import { useDismissTransition } from './useDismissTransition'
 
 export type NativeDialogProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   description?: ReactNode
@@ -90,13 +91,14 @@ export function NativeDialog({
   ...props
 }: NativeDialogProps) {
   const descriptionId = useId()
-  const containerRef = useFocusTrap(onClose)
+  const { closing, requestClose } = useDismissTransition(onClose)
+  const containerRef = useFocusTrap(onClose ? requestClose : undefined)
   const hasDescription = Boolean(description)
 
   return (
-    <section className={nativeClassNames('native-dialog-overlay', overlayClassName)} data-dialog-root onClick={(e) => { if (e.target === e.currentTarget) onClose?.() }}>
+    <section className={nativeClassNames('native-dialog-overlay', overlayClassName, closing && 'closing')} data-dialog-root onClick={(e) => { if (e.target === e.currentTarget) requestClose() }}>
       <div
-        className={nativeClassNames('native-dialog', className)}
+        className={nativeClassNames('native-dialog', className, closing && 'closing')}
         ref={containerRef}
         role="dialog"
         aria-modal="true"
@@ -111,7 +113,7 @@ export function NativeDialog({
               {title ? <h2 className="native-dialog-title">{title}</h2> : null}
               {description ? <p id={descriptionId}>{description}</p> : null}
             </div>
-            {onClose ? <NativeIconButton icon={<X size={18} />} label="关闭" onClick={onClose} /> : null}
+            {onClose ? <NativeIconButton icon={<X size={18} />} label="关闭" onClick={requestClose} /> : null}
           </header>
         ) : null}
         <div className="native-dialog-body">{children}</div>

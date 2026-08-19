@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { type HTMLAttributes, type ReactNode, useEffect, useEffectEvent, useId, useRef } from 'react'
 import { nativeClassNames } from './nativeClassNames'
 import { NativeIconButton } from './NativeIconButton'
+import { useDismissTransition } from './useDismissTransition'
 
 export type NativeSheetProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   description?: ReactNode
@@ -86,22 +87,23 @@ export function NativeSheet({
   ...props
 }: NativeSheetProps) {
   const descriptionId = useId()
-  const containerRef = useFocusTrap(onClose)
+  const { closing, requestClose } = useDismissTransition(onClose)
+  const containerRef = useFocusTrap(onClose ? requestClose : undefined)
   const hasDescription = Boolean(description)
 
   return (
     <section
-      className={nativeClassNames('native-sheet-overlay', overlayClassName)}
+      className={nativeClassNames('native-sheet-overlay', overlayClassName, closing && 'closing')}
       data-dialog-root
       ref={containerRef}
       role="dialog"
       aria-modal="true"
       aria-label={label}
       aria-describedby={hasDescription ? descriptionId : undefined}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose?.() }}
+      onClick={(e) => { if (e.target === e.currentTarget) requestClose() }}
     >
       <div
-        className={nativeClassNames('native-sheet', className)}
+        className={nativeClassNames('native-sheet', className, closing && 'closing')}
         {...props}
       >
         {title || description || onClose ? (
@@ -110,7 +112,7 @@ export function NativeSheet({
               {title ? <h2 className="native-sheet-title">{title}</h2> : null}
               {description ? <p id={descriptionId}>{description}</p> : null}
             </div>
-            {onClose ? <NativeIconButton icon={<X size={18} />} label="关闭" onClick={onClose} /> : null}
+            {onClose ? <NativeIconButton icon={<X size={18} />} label="关闭" onClick={requestClose} /> : null}
           </header>
         ) : null}
         <div className="native-sheet-body">{children}</div>

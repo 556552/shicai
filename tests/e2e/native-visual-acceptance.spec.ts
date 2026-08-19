@@ -268,6 +268,51 @@ async function mockApp(page: Page, data = appData()) {
     if (command === 'upsert_import_items') return respond({ ok: true, message: 'fixture' })
     if (command === 'list_background_assets') return respond(backgroundPage)
     if (command === 'load_recycle_bin' || command === 'load_operation_journal') return respond([])
+    // 中文注释：不 mock 这条会落到兜底响应，侧栏读 counts.embeddings 时整个工作台被错误边界接走。
+    // status 保持 ready 且 pendingCount 为 0，让索引轮询自然停下，不干扰后续断言。
+    if (command === 'load_search_index_status') {
+      return respond({
+        status: 'ready',
+        documentVersion: '1',
+        modelKey: 'fixture-model',
+        generation: 1,
+        pendingCount: 0,
+        lastSuccessAt: createdAt,
+        lastError: null,
+        updatedAt: createdAt,
+        enabled: true,
+        embedding: { provider: 'fixture', model: 'fixture-embed', dimensions: 8, allowDownload: false },
+        rerank: { provider: 'fixture', model: 'fixture-rerank' },
+        indexHistory: true,
+        maximumExactVectors: 1_000,
+        counts: { documents: 1, chunks: 1, embeddings: 1 },
+      })
+    }
+    // 中文注释：资源增量同步按请求返回切片；不 mock 会落到兜底响应并弹出「缺少 resources 字段」的全局报错。
+    if (command === 'load_app_resources') {
+      const payload = route.request().postDataJSON() as { resources?: string[] }
+      const slices: Record<string, unknown> = {
+        history: { history: data.history, historyPage: data.historyPage },
+        materials: { activeGroupId: data.activeGroupId, groups: data.groups, items: data.items, materialPage: data.materialPage },
+        memory: { memory: data.memory },
+        quotes: {
+          quoteGroups: data.quoteGroups,
+          quoteItems: data.quoteItems,
+          quoteItemsTotal: data.quoteItems.length,
+          quoteItemsTruncated: false,
+        },
+        settings: { presets: data.presets, settings: data.settings },
+        tags: { tagStats: data.tagStats },
+      }
+      const resources: Record<string, unknown> = {}
+      const versions: Record<string, number> = {}
+      for (const name of payload.resources ?? Object.keys(slices)) {
+        if (!(name in slices)) continue
+        resources[name] = slices[name]
+        versions[name] = 1
+      }
+      return respond({ resources, versions })
+    }
     if (command === 'ops_status') return respond({ ok: true, service: 'fixture', startedAt: createdAt, time: createdAt, uptimeSeconds: 1, database: { ok: true }, disk: { ok: true }, backup: { ok: true } })
     if (command === 'load_history_detail') {
       return respond({
@@ -1107,9 +1152,24 @@ test.describe('native visual acceptance', () => {
     await expect(importDialog).toBeHidden()
     await expect(importTrigger).toBeFocused()
 
-    // 中文注释：先收起导入任务 Sheet，再走「素材库 → 背景库 → 设置个性化页签」的新宿主链路。
+    // 中文注释：先收起导入任务 Sheet，顺带验收退场动画确实播放。
+    // 用 MutationObserver 记录 closing 是否出现过，避免轮询在 300ms 退场窗口里抓空。
+    await page.evaluate(() => {
+      const sheet = document.querySelector('.import-tasks-sheet')
+      const overlay = document.querySelector('.import-tasks-sheet-overlay')
+      const seen = { sheet: false, overlay: false }
+      ;(window as unknown as { __exitAnimation: typeof seen }).__exitAnimation = seen
+      for (const [key, node] of [['sheet', sheet], ['overlay', overlay]] as const) {
+        if (!node) continue
+        new MutationObserver(() => {
+          if (node.classList.contains('closing')) seen[key] = true
+        }).observe(node, { attributes: true, attributeFilter: ['class'] })
+      }
+    })
     await page.keyboard.press('Escape')
     await expect(importTasksSheet).toBeHidden()
+    // 中文注释：CSS 早就写好了退场关键帧，但 JS 从未切换 closing，弹层是瞬间消失的；这里守住接线。
+    expect(await page.evaluate(() => (window as unknown as { __exitAnimation: { sheet: boolean, overlay: boolean } }).__exitAnimation)).toEqual({ sheet: true, overlay: true })
 
     await page.locator('.material-library-header-actions').getByRole('button', { name: /背景库/ }).click()
     const settingsOverlay = page.locator('.system-settings-overlay')
