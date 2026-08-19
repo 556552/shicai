@@ -1,8 +1,11 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 
 const ROOT = process.cwd()
+
+// 这些路径一旦出现 `export *` 聚合，就会把懒加载模块图绑进引用方的 chunk。
+const barrelForbiddenPaths = ['src/modules/index.ts', 'src/modules/index.tsx']
 
 const commandSchemaFiles = [
   'shared/appResourceCommandSchemas.mjs',
@@ -342,6 +345,17 @@ for (const budget of tauriCommandBudgets) {
   const actual = [...source.matchAll(/#\[tauri::command\]/g)].length
   if (actual > budget.max) {
     failures.push(`${budget.file}: Tauri command 为 ${actual}，超过结构预算 ${budget.max}。${budget.guidance}`)
+  }
+}
+
+// 中文注释：src/modules 下不允许出现聚合 barrel。`export *` 会把整个模块图绑成一体，
+// 任何一处 `import from './modules'` 都会让懒加载模块被拽进引用方所在的 chunk，
+// 直接击穿首屏预算，且这种回退在构建产物里很难定位。业务代码一律用具体子路径导入。
+for (const barrel of barrelForbiddenPaths) {
+  if (!existsSync(join(ROOT, barrel))) continue
+  const source = readSource(barrel)
+  if (/^\s*export\s+\*\s+from/m.test(source)) {
+    failures.push(`${barrel}: 禁止聚合 barrel（export * from ...）。请让调用方直接从具体模块路径导入，避免懒加载模块被拉入首屏 chunk。`)
   }
 }
 

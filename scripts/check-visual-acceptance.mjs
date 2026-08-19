@@ -376,9 +376,12 @@ check(
   ]),
 )
 const flatSurfaceSources = ['shell', 'controls', 'primitives', 'panels', 'results', 'dialogs', 'mobile', 'motion', 'accessibility', 'actionCounter']
+// mask 里的渐变不是「亮面」：它不上色，只决定哪一段像素被裁掉，被截断的正文靠它淡出而不是硬切。
+// 这条规则要拦的是把渐变当高光打在面上，所以先把蒙版声明摘掉再看。
+const withoutMaskGradients = (source) => source.replace(/(?:-webkit-)?mask(?:-image)?\s*:[^;}]*/g, '')
 check(
   '常规界面无亮面渐变',
-  flatSurfaceSources.every((sourceName) => !/(?:linear|radial|conic)-gradient\(/.test(sources[sourceName])),
+  flatSurfaceSources.every((sourceName) => !/(?:linear|radial|conic)-gradient\(/.test(withoutMaskGradients(sources[sourceName]))),
   '常规 UI 只能使用单色或半透明平面；渐变仅允许用于用户配置的全屏背景',
 )
 const effectGradientOwners = [...sources.effects.matchAll(/(?:linear|radial|conic)-gradient\(/g)]
@@ -448,7 +451,9 @@ check(
   blocksFor('.ambient-surface > .ambient-field').some((block) => /display:\s*none/.test(block))
     && blocksFor('.ambient-shader-backdrop').some((block) => /display:\s*none/.test(block)),
 )
-check('动效 token 唯一来源', includesAll(sources.tokens, ['--apple-motion-fast:', '--apple-motion-standard:', '--apple-motion-slow:', '--apple-spring:']) && !sources.motion.includes('--apple-motion-fast:'))
+// press 与 ambient 是 fast/standard/slow 三档之外必需的两端：按下要即时（50ms），全屏氛围层要慢到
+// 不抢注意力（520ms）。少了它们，这两类动作只能就近借档，于是又开始按面写字面量时长。
+check('动效 token 唯一来源', includesAll(sources.tokens, ['--apple-motion-press:', '--apple-motion-fast:', '--apple-motion-standard:', '--apple-motion-slow:', '--apple-motion-ambient:', '--apple-spring:']) && !sources.motion.includes('--apple-motion-fast:'))
 check('动效使用 token', includesAll(sources.motion, ['var(--apple-motion-fast)', 'var(--apple-motion-standard)', 'prefers-reduced-motion']))
 check(
   '弹层入场用真实弹簧',
