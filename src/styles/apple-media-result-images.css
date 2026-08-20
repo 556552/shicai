@@ -1,0 +1,85 @@
+/*
+ * 多图结果的基础画廊。全屏沉浸式覆盖写在 apple-effects.css 的 .result-fullscreen 下；
+ * 素材详情、记忆复习等场景只挂 .media-result-grid.fullscreen，吃不到那套规则。
+ * 未复位时 <button> 仍是系统灰底，图片与文件名并排贴在格子左侧，右侧留下大块空白。
+ */
+.media-result-images {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+  gap: var(--apple-space-2-5);
+}
+
+.media-result-images.count-1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.media-result-image-frame,
+.media-result-images .material-image-missing {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-secondary);
+}
+
+.media-result-images .material-image-missing {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  color: var(--apple-text-tertiary);
+  font-size: var(--apple-type-caption);
+}
+
+.media-result-image-button {
+  width: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: zoom-in;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.media-result-image-button img {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+  background: var(--apple-surface-secondary);
+  user-select: none;
+}
+
+.media-result-image-button > span {
+  min-width: 0;
+  padding: var(--apple-space-2) var(--apple-space-2-5);
+  overflow: hidden;
+  border-top: 1px solid var(--apple-separator);
+  color: var(--apple-text-tertiary);
+  background: var(--apple-surface-solid);
+  font-size: var(--apple-type-caption-2);
+  font-weight: var(--apple-weight-regular);
+  line-height: 1.3;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 详情预览按文档页来排：格子更大，并跟着弹层正文滚，不再套一层 45dvh 内滚动。 */
+.material-detail-preview-stack .media-result-images {
+  max-height: none;
+  overflow: visible;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: var(--apple-space-3);
+}
+
+.material-detail-preview-stack .media-result-images.count-1 {
+  width: min(100%, 640px);
+  margin-inline: auto;
+  grid-template-columns: minmax(0, 1fr);
+}

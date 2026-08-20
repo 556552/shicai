@@ -64,6 +64,7 @@ import {
   NativeEmptyState,
   NativePopover,
 } from './ui/native'
+import './styles/apple-media-result-images.css'
 
 export { LocalImagePreview, LoadMoreButton, ResultDensityToggle, ResultDisplayModeToggle } from './modules/resultViewControls'
 

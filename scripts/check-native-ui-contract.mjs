@@ -60,6 +60,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/DocumentImportDialog.tsx', new Set(["./styles/apple-document-import.css"])],
   ['src/MarkdownDisplay.tsx', new Set(["./styles/apple-markdown.css"])],
   ['src/modules/MobileWorkspaceNavigation.tsx', new Set(["../styles/apple-mobile.css"])],
+  ['src/resultView.tsx', new Set(["./styles/apple-media-result-images.css"])],
 ])
 const VISUAL_ALGORITHM_FILES = new Set([
   'src/modules/visualIdentity.ts',
