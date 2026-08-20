@@ -50,7 +50,6 @@ import {
 } from './displayRuntime'
 import { subscribeDisplayWorker } from './displayWorkerClient'
 import { materialAssetImageSrc } from './modules/appSupport'
-import { DisplayBodyClamp } from './modules/displayBodyClamp'
 import { copyRenderedElement, DISPLAY_CARD_SELECTOR } from './richCopy'
 import type { ImagePreviewViewerProps } from './modules/resultViewImageViewer'
 import { ResultDocumentItem } from './resultDocumentView'
@@ -1001,10 +1000,7 @@ function ResultDisplayCard({
           ) : null}
 
           {bodyText ? (
-            <DisplayBodyClamp
-              label={`第 ${display.index + 1} 条正文`}
-              contentKey={`${display.id}:${showMarkdown ? 'md' : showRaw || markdownFallbackReason ? 'raw' : 'text'}`}
-            >
+            <div className="display-body-clamp-measure">
               {showMarkdown ? (
                 <Suspense fallback={<pre className="display-raw-text" aria-label="正在加载排版">{bodyText}</pre>}>
                   <LazyMarkdownDisplay source={bodyText} config={markdownConfig} />
@@ -1014,7 +1010,7 @@ function ResultDisplayCard({
                   {showRaw || markdownFallbackReason ? bodyText : highlightReaderText(bodyText, readerConfig)}
                 </pre>
               )}
-            </DisplayBodyClamp>
+            </div>
           ) : null}
 
           {canExpand ? (

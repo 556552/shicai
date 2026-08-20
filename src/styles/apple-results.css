@@ -670,8 +670,12 @@
   min-width: 0;
 }
 
-/* 纵向不再内滚动：高度上限统一交给 .display-body-clamp，卡片里就不会出现截获滚轮的滚动容器。
-   正文 pre 住在截断包装的测量层里，选择器必须跟着走——否则排版规则会静默失效，正文退回浏览器默认。 */
+/* 纵向不内滚动：正文完整铺开，滚轮始终属于页面。正文 pre 住在 .display-body-clamp-measure 里，
+   选择器必须跟着走——否则排版规则会静默失效，正文退回浏览器默认。 */
+.display-body-clamp-measure {
+  min-width: 0;
+}
+
 .display-body-clamp-measure > pre,
 .text-result-card pre {
   white-space: pre-wrap;
@@ -688,28 +692,6 @@
   white-space: pre;
   overflow-wrap: normal;
   word-break: normal;
-}
-
-/*
- * 卡片正文用「截断 + 底部渐隐 + 展开按钮」，而不是内滚动窗口。滚动窗口会吃掉滚轮，用户必须先把这张卡
- * 滚到底才能继续滚列表；一页里正文、代码块、图表还会叠成三层滚动容器。截断之后滚轮始终属于页面。
- */
-.display-body-clamp {
-  position: relative;
-  min-width: 0;
-  display: grid;
-  gap: var(--apple-space-2);
-}
-
-.display-body-clamp.is-clamped > .display-body-clamp-content {
-  max-height: var(--display-clamp-height, 520px);
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 72px), transparent);
-  mask-image: linear-gradient(to bottom, black calc(100% - 72px), transparent);
-}
-
-.display-body-clamp-toggle {
-  justify-self: start;
 }
 
 /*
@@ -769,15 +751,6 @@
  */
 .result-body-host {
   display: contents;
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  /* 渐隐靠透明度实现，降透明偏好下换成实线分隔，避免正文末行被淡出到看不清。 */
-  .display-body-clamp.is-clamped > .display-body-clamp-content {
-    -webkit-mask-image: none;
-    mask-image: none;
-    border-bottom: 1px solid var(--apple-separator);
-  }
 }
 
 .media-result-grid.media-details-hidden .media-result-card.has-media {
@@ -981,8 +954,7 @@
   }
 }
 
-/* 只保留横向滚动。纵向内滚动会和卡片、列表叠成三层滚动容器；代码块的高度上限统一由外层
-   .display-body-clamp 负责。 */
+/* 只保留横向滚动。纵向内滚动会和卡片、列表叠成三层滚动容器，高度交给页面滚动。 */
 .display-code-body {
   min-width: 0;
   display: grid;

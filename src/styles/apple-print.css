@@ -33,7 +33,6 @@
   .display-document-menu-anchor,
   .display-card-tools,
   .result-expand-button,
-  .display-body-clamp-toggle,
   .load-more-button,
   .display-code-copy,
   .display-mermaid-toolbar,
@@ -42,13 +41,6 @@
   .native-toast,
   [role='toolbar'] {
     display: none !important;
-  }
-
-  /* 屏幕上为了不撑爆列表而做的截断，在纸上没有意义，全部展开。 */
-  .display-body-clamp.is-clamped > .display-body-clamp-content {
-    max-height: none;
-    -webkit-mask-image: none;
-    mask-image: none;
   }
 
   .display-markdown,

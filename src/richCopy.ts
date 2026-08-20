@@ -11,7 +11,6 @@ const RICH_COPY_EXCLUDED = [
   '.display-code-header',
   '.display-mermaid-header',
   '.display-mermaid-toolbar',
-  '.display-body-clamp-toggle',
   '.display-card-menu-anchor',
   '.display-document-menu-anchor',
   '.display-markdown-media-error',
@@ -27,12 +26,6 @@ const RICH_COPY_EXCLUDED = [
 export function richHtmlFromElement(element: HTMLElement) {
   const clone = element.cloneNode(true) as HTMLElement
   clone.querySelectorAll(RICH_COPY_EXCLUDED).forEach((node) => node.remove())
-  // 截断只是屏幕上的取舍，复制出去的应该是完整正文。
-  clone.querySelectorAll<HTMLElement>('.display-body-clamp-content').forEach((node) => {
-    node.style.maxHeight = ''
-    node.style.overflow = ''
-    node.style.maskImage = ''
-  })
   return clone.innerHTML
 }
 

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import clampSource from './modules/displayBodyClamp.tsx?raw'
 import findBarSource from './modules/FindInPageBar.tsx?raw'
 import materialDetailSource from './modules/materialDetailDialog.tsx?raw'
-import resultViewSource from './resultView.tsx?raw'
 
 // CSS 用 ?raw 导入在本仓库的 vitest 配置下会拿到空串，与既有 visualSystemContract.test.ts 一致，
 // 改为在测试期直接读文件；同时把 node:fs 的引用挡在应用构建的类型面之外。
@@ -46,20 +44,6 @@ describe('find-in-page keeps scanning off the keystroke path', () => {
   it('keeps content changes immediate because ranges point at unmounted nodes', () => {
     // contentKey 不参与防抖：正文一换，旧 Range 必须立刻失效。
     expect(findBarSource).toContain('contentKey, searchTerm]')
-  })
-})
-
-describe('display body clamp does not rebuild its observer every render', () => {
-  it('depends on a short content key rather than the children element', () => {
-    // children 每次父渲染都是新引用，放进依赖会让 ResizeObserver 反复 disconnect/observe
-    // 并各读一次 offsetHeight（强制同步布局），而结果列表每张卡片都包了一层。
-    expect(clampSource).toContain('}, [maxHeight, contentKey])')
-    expect(clampSource).not.toContain('}, [maxHeight, children])')
-    expect(clampSource).toContain('contentKey?: string')
-  })
-
-  it('is given a stable content key at the result card call site', () => {
-    expect(resultViewSource).toContain('contentKey={`${display.id}:')
   })
 })
 
