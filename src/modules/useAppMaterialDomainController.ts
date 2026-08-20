@@ -1,4 +1,5 @@
 import type { MaterialGroupDisplayConfig } from '../displayEngine'
+import type { AppSettings } from './appSupport'
 import type {
   useAppBackend,
   useFileBackend,
@@ -50,6 +51,7 @@ type MaterialDomainRuntime = {
   data: AppDataController
   dialog: ReturnType<typeof useAppDialogController>
   focusAfterStateUpdate: MaterialDetailOptions['runtime']['focusAfterStateUpdate']
+  persistSettings: (partial: Partial<AppSettings>) => Promise<void>
   setNotice: (message: string) => void
   setUndoableBatchNotice: (message: string) => void
 }
@@ -198,6 +200,7 @@ export function useAppMaterialDomainController({
   const materialLibraryActions = useMaterialLibraryActions({
     applyData: dataRuntime.applyData,
     backend: backends.material,
+    persistSettings: runtime.persistSettings,
     quoteBackend: backends.quote,
     requestConfirm: runtime.dialog.actions.requestConfirm,
     runAction: dataRuntime.runAction,

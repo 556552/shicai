@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS = {
   memoryPlanTags: [],
   memoryPausedStates: [],
   memoryPausedGroupIds: [],
+  pinnedMaterialGroupIds: [],
   quoteSpotlightMode: 'daily',
   quoteSpotlightVisibility: 'auto',
   quoteSpotlightGroupId: null,
@@ -158,6 +159,16 @@ export function normalizeMemoryPlanGroupIds(value) {
     .slice(0, 80)
 }
 
+const PINNED_MATERIAL_GROUP_LIMIT = 8
+
+/** 中文注释：置顶名单保序去重，上限 8；非法输入回落为空数组。 */
+export function normalizePinnedMaterialGroupIds(value) {
+  return [...new Set(parseSettingsList(value)
+    .map((item) => Math.floor(Number(item)))
+    .filter((item) => Number.isSafeInteger(item) && item > 0))]
+    .slice(0, PINNED_MATERIAL_GROUP_LIMIT)
+}
+
 export function normalizeMemoryPlanTags(value) {
   return [...new Set(parseSettingsList(value)
     .map((item) => `${item ?? ''}`.trim().replace(/^#/, '').toLowerCase())
@@ -277,6 +288,9 @@ export async function loadSettings(conn) {
   settings.memoryPausedGroupIds = normalizeMemoryPlanGroupIds(
     values.get('memory_paused_group_ids') ?? settings.memoryPausedGroupIds,
   )
+  settings.pinnedMaterialGroupIds = normalizePinnedMaterialGroupIds(
+    values.get('material_pinned_group_ids') ?? settings.pinnedMaterialGroupIds,
+  )
   const quoteSpotlight = normalizeQuoteSpotlightPreference({
     quoteSpotlightMode: values.get('quote_spotlight_mode'),
     quoteSpotlightVisibility: values.get('quote_spotlight_visibility'),
@@ -332,6 +346,7 @@ function settingsPairs(settings) {
     ['memory_plan_tags', JSON.stringify(normalizeMemoryPlanTags(settings.memoryPlanTags))],
     ['memory_paused_states', JSON.stringify(normalizeMemoryPausedStates(settings.memoryPausedStates))],
     ['memory_paused_group_ids', JSON.stringify(normalizeMemoryPlanGroupIds(settings.memoryPausedGroupIds))],
+    ['material_pinned_group_ids', JSON.stringify(normalizePinnedMaterialGroupIds(settings.pinnedMaterialGroupIds))],
     ['quote_spotlight_mode', quoteSpotlight.mode],
     ['quote_spotlight_visibility', quoteSpotlight.visibility],
     ['quote_spotlight_group_id', quoteSpotlight.selectedGroupId?.toString() ?? ''],

@@ -11,6 +11,7 @@ import {
 } from './appSupport'
 import { generationSourceName, type GenerationSourceScope } from './generationSource'
 import type { SmartView } from './smartViews'
+import { resolvePinnedMaterialGroups } from './materialGroupPinPreference'
 import { resolveRecentOpenEntries, type RecentOpenEntry } from './userExperience'
 
 export type WorkspaceDerivedViewOptions = {
@@ -49,6 +50,10 @@ export function useWorkspaceDerivedView({
   const resolvedRecentOpenEntries = useMemo(
     () => resolveRecentOpenEntries(recentOpenEntries, materialLibraryGroups),
     [materialLibraryGroups, recentOpenEntries],
+  )
+  const resolvedPinnedMaterialGroups = useMemo(
+    () => resolvePinnedMaterialGroups(data?.settings.pinnedMaterialGroupIds, materialLibraryGroups),
+    [data?.settings.pinnedMaterialGroupIds, materialLibraryGroups],
   )
   const materialTotalCount = data?.materialPage?.total
     ?? materials.selectedGroup?.itemCount
@@ -129,6 +134,7 @@ export function useWorkspaceDerivedView({
     memoryHasPlans,
     memorySummary,
     randomCandidateSummary,
+    resolvedPinnedMaterialGroups,
     resolvedRecentOpenEntries,
     selectedGroupEnabledCount,
     statusMessage: data?.status.message ?? '正在读取配置',

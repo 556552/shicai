@@ -182,6 +182,8 @@ export function createAppMaterialsRoutePresenter({
       onOpenImportTasks: () => library.setImportTasksSheetOpen(true),
       onRenameCategory: libraryActions.renameMaterialCategory,
       onRenameGroup: libraryActions.renameMaterialGroup,
+      onTogglePinGroup: libraryActions.togglePinnedMaterialGroup,
+      pinnedGroupIds: data?.settings.pinnedMaterialGroupIds ?? [],
     },
     libraryDialog: library.dialogOpen ? {
       dialog: {

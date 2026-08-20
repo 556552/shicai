@@ -71,6 +71,8 @@ export type MaterialLibraryWorkspaceProps = {
   onRenameCategory: (categoryId: number, name: string) => Promise<boolean>
   onMoveCategory: (categoryId: number, parentId: number | null, beforeCategoryId?: number | null) => Promise<boolean>
   onRenameGroup: (groupId: number, name: string) => Promise<boolean>
+  onTogglePinGroup: (groupId: number) => void | Promise<boolean>
+  pinnedGroupIds: number[]
 }
 
 /** Owns the transient organizing state so the App shell remains a thin domain orchestrator. */
@@ -98,6 +100,8 @@ export function MaterialLibraryWorkspace({
   onRenameCategory,
   onMoveCategory,
   onRenameGroup,
+  onTogglePinGroup,
+  pinnedGroupIds,
 }: MaterialLibraryWorkspaceProps) {
   const [newGroupName, setNewGroupName] = useState('')
   const [newCategoryName, setNewCategoryName] = useState('')
@@ -775,6 +779,11 @@ export function MaterialLibraryWorkspace({
               setRenamingGroupId(group.id)
               setRenameGroupValue(group.name)
             }}>重命名</NativeButton>
+            <NativeButton role="menuitem" type="button" disabled={!statusOk || busy} onClick={() => {
+              const group = contextMenu?.group
+              setContextMenu(null)
+              if (group) void onTogglePinGroup(group.id)
+            }}>{contextMenu && pinnedGroupIds.includes(contextMenu.group.id) ? '取消置顶' : '置顶素材库'}</NativeButton>
             <NativeButton className="danger" role="menuitem" type="button" disabled={busy} onClick={() => {
               const group = contextMenu?.group
               setContextMenu(null)

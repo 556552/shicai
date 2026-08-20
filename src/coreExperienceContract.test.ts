@@ -66,7 +66,12 @@ describe('core experience contract', () => {
     expect(workspaceShellSource).toContain('globalSearchSaved.slice(0, 4)')
     expect(workspaceShellSource).toContain('globalSearchRecent.slice(0, 4)')
     expect(workspaceShellSource).toContain('visibleRecentOpenEntries.slice(0, 5)')
+    expect(workspaceShellSource).toContain('aria-label="置顶"')
+    expect(workspaceShellSource).toContain('onOpenPinnedGroup(group.id)')
+    expect(workspaceShellSource).toContain('onUnpinPinnedGroup(group.id)')
     expect(workspaceShellSource).toContain('onOpenGlobalSearchResult(item)')
+    expect(materialWorkspaceSource).toContain('置顶素材库')
+    expect(materialWorkspaceSource).toContain('取消置顶')
   })
 
   it('buffers App-owned search terms across high-frequency workspaces', () => {

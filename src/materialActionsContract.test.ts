@@ -23,6 +23,13 @@ describe('material actions contract', () => {
     expect(offlinePatchIndex).toBeGreaterThan(onlineApplyIndex)
   })
 
+  it('persists material library pins through settings instead of a group column', () => {
+    expect(libraryActionsSource).toContain('async function togglePinnedMaterialGroup(')
+    expect(libraryActionsSource).toContain('await persistSettings({ pinnedMaterialGroupIds: result.ids })')
+    expect(libraryActionsSource).toContain('const nextIds = currentIds.filter((id) => id !== deletedGroupId)')
+    expect(libraryActionsSource).toContain('await persistSettings({ pinnedMaterialGroupIds: nextIds })')
+  })
+
   it('keeps category deletion behind confirmation', () => {
     const confirmIndex = libraryActionsSource.indexOf('void requestConfirm({')
     const deleteIndex = libraryActionsSource.indexOf('await backend.deleteMaterialCategory(', confirmIndex)

@@ -7,11 +7,18 @@ import {
   dateStamp,
   editableDisplayConfig,
   type AppData,
+  type AppSettings,
   type ConfirmAction,
   type MaterialCategory,
   type MaterialGroup,
   type MobileView,
 } from './appSupport'
+import {
+  PINNED_MATERIAL_GROUP_LIMIT_NOTICE,
+  normalizePinnedMaterialGroupIds,
+  prunePinnedMaterialGroupIds,
+  togglePinnedMaterialGroupId,
+} from './materialGroupPinPreference'
 import type { useMaterialBackend, useQuoteBackend } from './backendHooks'
 import {
   STARTER_MATERIAL_EXAMPLES,
@@ -66,6 +73,7 @@ type MaterialLibraryActionState = {
 type UseMaterialLibraryActionsOptions = {
   applyData: (data: AppData | null | undefined) => unknown
   backend: MaterialLibraryBackend
+  persistSettings: (partial: Partial<AppSettings>) => Promise<void>
   quoteBackend: StarterQuoteBackend
   requestConfirm: (action: ConfirmAction) => Promise<boolean>
   runAction: (action: () => Promise<void>) => Promise<boolean>
@@ -80,6 +88,7 @@ type UseMaterialLibraryActionsOptions = {
 export function useMaterialLibraryActions({
   applyData,
   backend,
+  persistSettings,
   quoteBackend,
   requestConfirm,
   runAction,
@@ -260,12 +269,33 @@ export function useMaterialLibraryActions({
 
   async function confirmDeleteGroup() {
     if (!pendingDeleteGroup) return
+    const deletedGroupId = pendingDeleteGroup.id
     await runAction(async () => {
-      const result = await backend.deleteGroup(pendingDeleteGroup.id)
+      const result = await backend.deleteGroup(deletedGroupId)
       setPendingDeleteGroup(null)
       applyData(result.data)
+      const currentIds = normalizePinnedMaterialGroupIds(data?.settings.pinnedMaterialGroupIds)
+      const nextIds = currentIds.filter((id) => id !== deletedGroupId)
+      if (nextIds.length !== currentIds.length) {
+        await persistSettings({ pinnedMaterialGroupIds: nextIds })
+      }
       setNotice(result.message)
     })
+  }
+
+  async function togglePinnedMaterialGroup(groupId: number) {
+    if (!statusOk) return false
+    const liveIds = prunePinnedMaterialGroupIds(
+      data?.settings.pinnedMaterialGroupIds,
+      materialLibraryGroups,
+    )
+    const result = togglePinnedMaterialGroupId(liveIds, groupId)
+    if (!result.ok) {
+      if (result.reason === 'limit') setNotice(PINNED_MATERIAL_GROUP_LIMIT_NOTICE)
+      return false
+    }
+    await persistSettings({ pinnedMaterialGroupIds: result.ids })
+    return true
   }
 
   async function copyMaterialGroup(group = selectedGroup) {
@@ -337,5 +367,6 @@ export function useMaterialLibraryActions({
     requestMergeSelectedGroup,
     saveGroupDisplayConfig,
     saveGroupFieldSchema,
+    togglePinnedMaterialGroup,
   }
 }

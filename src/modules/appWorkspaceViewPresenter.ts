@@ -65,6 +65,7 @@ export type AppWorkspacePresenterInput = {
     memory: MemoryActions
     persistSettings: MemoryWorkspaceProps['onPersistSettings']
     refreshData: MemoryWorkspaceProps['onRefresh']
+    togglePinnedMaterialGroup: (groupId: number) => void | Promise<unknown>
     setNotice: (message: string) => void
     toggleThemeMode: () => void
   }
@@ -219,6 +220,7 @@ export function createAppWorkspaceViewProps({
     moduleOrder: experience.workspaceModuleOrder,
     permissions: experience.workspacePermissions,
     recentOpenEntries: derived.resolvedRecentOpenEntries,
+    pinnedMaterialGroups: derived.resolvedPinnedMaterialGroups,
     globalSearchBusy: globalSearch.loading,
     globalSearchMode: globalSearch.mode,
     globalSearchIndex: globalSearch.indexOverview,
@@ -229,7 +231,9 @@ export function createAppWorkspaceViewProps({
     globalSearchSaved: globalSearch.savedSearches,
     globalSearchInputRef: refs.globalSearchInput,
     onOpenModule: navigation.openWorkspaceModule,
+    onOpenPinnedGroup: (groupId) => void navigation.openMaterialLibrary(groupId),
     onOpenRecentEntry: navigation.openRecentEntry,
+    onUnpinPinnedGroup: (groupId) => void actions.togglePinnedMaterialGroup(groupId),
     onGlobalSearchQueryChange: globalSearch.setQuery,
     onGlobalSearchModeChange: globalSearch.setMode,
     onRebuildGlobalSearchIndex: globalSearch.rebuildIndex,

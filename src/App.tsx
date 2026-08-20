@@ -313,6 +313,9 @@ function App() {
       data: appDataController,
       dialog: appDialogController,
       focusAfterStateUpdate,
+      persistSettings: async (partial) => {
+        await displayFeedbackActions.persistSettings(partial)
+      },
       setNotice,
       setUndoableBatchNotice,
     },
@@ -859,6 +862,7 @@ function App() {
       memory: memoryActions,
       persistSettings,
       refreshData,
+      togglePinnedMaterialGroup: materialLibraryActions.togglePinnedMaterialGroup,
       setNotice,
       toggleThemeMode,
     },

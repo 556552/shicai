@@ -9,6 +9,7 @@ import type {
   SavedGlobalSearch,
   SearchIndexOverview,
 } from './globalSearchTypes'
+import type { PinnedMaterialGroup } from './materialGroupPinPreference'
 import type { RecentOpenEntry } from './userExperience'
 import { WorkspaceIcon, type WorkspaceIconSize } from './workspaceIdentity'
 import {
@@ -32,6 +33,7 @@ export type WorkspaceNavigationProps = {
   moduleOrder: WorkspaceModule[]
   permissions?: ReadonlySet<string>
   recentOpenEntries: RecentOpenEntry[]
+  pinnedMaterialGroups: PinnedMaterialGroup[]
   globalSearchBusy: boolean
   globalSearchMode: GlobalSearchMode
   globalSearchIndex: SearchIndexOverview | null
@@ -42,7 +44,9 @@ export type WorkspaceNavigationProps = {
   globalSearchSaved: SavedGlobalSearch[]
   globalSearchInputRef?: Ref<HTMLInputElement>
   onOpenModule: (module: WorkspaceModule) => void
+  onOpenPinnedGroup: (groupId: number) => void
   onOpenRecentEntry: (entry: RecentOpenEntry) => void
+  onUnpinPinnedGroup: (groupId: number) => void
   onGlobalSearchQueryChange: (value: string) => void
   onGlobalSearchModeChange: (mode: GlobalSearchMode) => void
   onRebuildGlobalSearchIndex: () => void | Promise<unknown>
@@ -91,6 +95,7 @@ export function WorkspaceNavigation({
   moduleOrder,
   permissions,
   recentOpenEntries,
+  pinnedMaterialGroups,
   globalSearchBusy,
   globalSearchMode,
   globalSearchIndex,
@@ -101,7 +106,9 @@ export function WorkspaceNavigation({
   globalSearchSaved,
   globalSearchInputRef,
   onOpenModule,
+  onOpenPinnedGroup,
   onOpenRecentEntry,
+  onUnpinPinnedGroup,
   onGlobalSearchQueryChange,
   onGlobalSearchModeChange,
   onRebuildGlobalSearchIndex,
@@ -250,6 +257,38 @@ export function WorkspaceNavigation({
               </section>
             ) : null}
           </div>
+        ) : null}
+        {!globalSearchQuery.trim() && pinnedMaterialGroups.length ? (
+          <section className="recent-open-group" aria-label="置顶">
+            <span>置顶</span>
+            {pinnedMaterialGroups.map((group) => (
+              <div className="global-search-saved-chip" key={group.id}>
+                <NativeButton
+                  className="recent-open-row"
+                  type="button"
+                  aria-label={`置顶：${group.name}`}
+                  data-pinned-group-id={group.id}
+                  title={`${group.name} · ${group.itemCount} 条素材`}
+                  onClick={() => onOpenPinnedGroup(group.id)}
+                >
+                  {workspaceModuleIcon('materials', 'compact')}
+                  <span>
+                    <strong>{group.name}</strong>
+                    <small>{`${group.itemCount} 条素材`}</small>
+                  </span>
+                </NativeButton>
+                <NativeButton
+                  className="global-search-chip-remove"
+                  type="button"
+                  title="取消置顶"
+                  aria-label={`取消置顶 ${group.name}`}
+                  onClick={() => onUnpinPinnedGroup(group.id)}
+                >
+                  <X size={12} />
+                </NativeButton>
+              </div>
+            ))}
+          </section>
         ) : null}
         {!globalSearchQuery.trim() && visibleRecentOpenEntries.length ? (
           <section className="recent-open-group" aria-label="最近打开">
