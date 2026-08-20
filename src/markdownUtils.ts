@@ -113,6 +113,10 @@ export function normalizeMathDelimiters(text: string) {
   }).join('\n')
 }
 
+// Vue i18n / 实例 API 的 $t('key')、$emit( 不是公式。单美元公式若把它们当成 $…$ 开闭符，
+// 中间整段正文（含文件路径）会进 KaTeX，每个字母变成 <mi>，复制出来就一行一个字。
+const JS_DOLLAR_API = /^(t|tc|te|emit|nextTick|refs|slots|attrs|i18n)(?=[.(])/
+
 function normalizeInlineMathDelimiters(line: string) {
   let result = ''
   let index = 0
@@ -130,6 +134,14 @@ function normalizeInlineMathDelimiters(line: string) {
       result += pair === '\\[' || pair === '\\]' ? '$$' : '$'
       index += 2
       continue
+    }
+    if (!codeFenceLength && line[index] === '$' && line[index - 1] !== '\\') {
+      const api = JS_DOLLAR_API.exec(line.slice(index + 1))
+      if (api) {
+        result += `\\$${api[1]}`
+        index += 1 + api[1].length
+        continue
+      }
     }
     result += line[index]
     index += 1

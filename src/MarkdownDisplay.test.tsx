@@ -401,4 +401,27 @@ describe('MarkdownDisplay', () => {
     expect(html).toContain('<mfrac>')
     expect(html).toContain('<strong>B</strong>')
   })
+
+  it('does not treat Vue $t() as math that swallows a file path', () => {
+    const path = 'applyDialog.vue(line53)(/Users/lishihe/Desktop/未命名文件夹2/zhitai-plus/front/zhitai-vue/src/views/fieldTest/fieldTest/applyDialog.vue:53)'
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: `对照 $t('fieldTest.fields.workDept', '前往单位') 文件: ${path} 以及 $t('fieldTest.fields.workUser')`,
+      config: { highlightCode: false },
+    }))
+
+    expect(html).toContain(path)
+    expect(html).toContain('$t(&#x27;fieldTest.fields.workDept&#x27;')
+    expect(html).not.toContain('class="katex"')
+    expect(html).not.toContain('<mi>a</mi><mi>p</mi><mi>p</mi><mi>l</mi><mi>y</mi>')
+  })
+
+  it('still renders real single-dollar and function-style math', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '未知数是 $x$，映射是 $f(x)=x^2$。',
+    }))
+
+    expect(html).toContain('class="katex"')
+    expect(html).toContain('<mi>x</mi>')
+    expect(html).toContain('<mi>f</mi>')
+  })
 })
