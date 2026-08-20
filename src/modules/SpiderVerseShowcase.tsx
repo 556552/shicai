@@ -17,22 +17,19 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { listedShotPacks, resolveShotEntry, resolveShotPack, shotPackShowcaseSequence } from '../../shared/shotArchetypeCatalog.mjs'
+import { normalizeShotGrammar, shotIdEquivalents } from '../../shared/shotGrammar.mjs'
 import { DialogPortal } from '../ui/native'
 import { NativeButton } from '../ui/NativeButton'
+import { CinematicShotStage, type CinematicShotGrammar } from './CinematicShotStage'
 import { useDialogA11y } from './dialogA11y'
-import {
-  SpiderBoss3FightScene,
-  SpiderGirlfriendScene,
-  SpiderHeroFullBody,
-  SpiderSenseMask,
-  SpiderUpsideDownKissScene,
-  SpiderVenomFightScene,
-  SpiderWebRestScene,
-} from './SpiderVerseEffect'
+import { spiderVerseSceneDefinition } from './spiderVerseSceneRegistry'
 import { SpiderVerseCinematicLayer } from './SpiderVerseCinematicLayer'
+import './SpiderVerseEffect'
 import { createSpiderVerseGeometry } from './spiderVerseGeometry'
 import {
   resolveSpiderVerseRenderConfig,
+  type SpiderVerseGrade,
   type SpiderVerseRenderConfigInput,
 } from './spiderVerseRenderConfig'
 
@@ -43,137 +40,81 @@ export type SpiderVerseShowcaseProps = {
   renderConfig?: SpiderVerseRenderConfigInput
 }
 
-type ShowcaseScene = 'portrait' | 'swing' | 'clash' | 'threat' | 'kiss' | 'boss' | 'rest' | 'breakthrough' | 'girlfriend'
-
 type ShowcaseSceneSpec = {
   icon: LucideIcon
-  id: ShowcaseScene
+  id: string
   shot: number
   camera: string
+  lens: string
   label: string
   kicker: string
   signal: string
   title: string
   detail: string
   energy: number
+  grade: SpiderVerseGrade
+  focusX: string
+  focusY: string
+  grammar: CinematicShotGrammar
+  durationMs: number
 }
 
-const SHOWCASE_SCENES: ShowcaseSceneSpec[] = [
-  {
-    shot: 1,
-    id: 'portrait',
-    camera: 'CLOSE / LOCK',
-    label: '头像',
-    kicker: 'SENSE',
-    signal: 'MASK / LOCK',
-    title: '蜘蛛感应头像',
-    detail: '面罩扫描 · 立体蛛感',
-    energy: 82,
-    icon: CircleUserRound,
-  },
-  {
-    shot: 2,
-    id: 'swing',
-    camera: 'WIDE / LAUNCH',
-    label: '全身喷网',
-    kicker: 'WEB / MOTION',
-    signal: 'WEB / CAST',
-    title: '全身喷网腾跃',
-    detail: '三路蛛丝 · 残影加速',
-    energy: 94,
-    icon: MoveUpRight,
-  },
-  {
-    shot: 3,
-    id: 'clash',
-    camera: 'DUAL / IMPACT',
-    label: '毒液搏斗',
-    kicker: 'VENOM / CLASH',
-    signal: 'VENOM / IMPACT',
-    title: '蜘蛛侠 × 毒液',
-    detail: '蛛网对冲 · 共生体爆发',
-    energy: 100,
-    icon: Swords,
-  },
-  {
-    shot: 4,
-    id: 'threat',
-    camera: 'MACRO / TRACE',
-    label: '毒液警报',
-    kicker: 'THREAT',
-    signal: 'SYMBIOTE / TRACE',
-    title: '共生体逼近',
-    detail: '蛛感过载 · 毒液追踪',
-    energy: 89,
-    icon: CircleAlert,
-  },
-  {
-    shot: 5,
-    id: 'kiss',
-    camera: 'INVERT / HEART',
-    label: '倒悬之吻',
-    kicker: 'KISS',
-    signal: 'HEART / THREAD',
-    title: '雨夜倒悬之吻',
-    detail: '蛛丝悬停 · 心跳共振',
-    energy: 76,
-    icon: Heart,
-  },
-  {
-    shot: 6,
-    id: 'boss',
-    camera: 'WIDE / SURGE',
-    label: '终极对冲',
-    kicker: 'BOSS',
-    signal: 'BOSS / SURGE',
-    title: '毒液终极对冲',
-    detail: '蛛网护盾 · 冲击波',
-    energy: 100,
-    icon: Shield,
-  },
-  {
-    shot: 7,
-    id: 'rest',
-    camera: 'TOP / REST',
-    label: '蛛网停泊',
-    kicker: 'REST',
-    signal: 'NIGHT / REST',
-    title: '城市上空停泊',
-    detail: '月光蛛网 · 并肩静止',
-    energy: 62,
-    icon: Moon,
-  },
-  {
-    shot: 8,
-    id: 'breakthrough',
-    camera: 'LOW / BREAK',
-    label: '三代破局',
-    kicker: 'SPIDER / 03',
-    signal: 'SUIT / BREAK',
-    title: '第三套战衣破局',
-    detail: '双重残影 · 正面碰撞',
-    energy: 100,
-    icon: Zap,
-  },
-  {
-    shot: 9,
-    id: 'girlfriend',
-    camera: 'WIDE / CODA',
-    label: '并肩尾声',
-    kicker: 'CODA',
-    signal: 'PARTNER / CODA',
-    title: '蛛网天台尾声',
-    detail: '伙伴同框 · 心形星轨',
-    energy: 70,
-    icon: Users,
-  },
-]
+const SHOWCASE_ICONS: Record<string, LucideIcon> = {
+  portrait: CircleUserRound,
+  sense: CircleUserRound,
+  'iris-ecu': CircleUserRound,
+  swing: MoveUpRight,
+  'low-wide-launch': MoveUpRight,
+  clash: Swords,
+  'dutch-two-clash': Swords,
+  threat: CircleAlert,
+  'ots-threat': CircleAlert,
+  kiss: Heart,
+  'invert-rain-two': Heart,
+  boss: Shield,
+  'ews-surge': Shield,
+  rest: Moon,
+  'high-hold': Moon,
+  breakthrough: Zap,
+  'low-smash': Zap,
+  girlfriend: Users,
+  'silhouette-coda': Users,
+  'noir-slat': Moon,
+  'profile-two': Users,
+}
 
-const SHOWCASE_LOOP_MS = 3_200
+function buildShowcaseReel(packId: string): ShowcaseSceneSpec[] {
+  return shotPackShowcaseSequence(packId).map((id, index) => {
+    const entry = resolveShotEntry(id, packId)
+    const grammar = entry?.grammar ?? normalizeShotGrammar(null)
+    return {
+      id,
+      shot: index + 1,
+      icon: SHOWCASE_ICONS[id] ?? Zap,
+      camera: entry?.hud.camera ?? '',
+      lens: entry?.hud.lens ?? '',
+      label: entry?.hud.label ?? id,
+      kicker: entry?.hud.kicker ?? '',
+      signal: entry?.hud.signal ?? '',
+      title: entry?.hud.title ?? id,
+      detail: entry?.hud.detail ?? '',
+      energy: entry?.hud.energy ?? 0,
+      grade: (entry?.grammar.grade ?? 'standard') as SpiderVerseGrade,
+      focusX: `${grammar.focus.x}%`,
+      focusY: `${grammar.focus.y}%`,
+      grammar,
+      durationMs: entry?.durationMs ?? 3_200,
+    }
+  })
+}
 
-function nextScene(scene: ShowcaseScene) {
-  const index = SHOWCASE_SCENES.findIndex((item) => item.id === scene)
-  return SHOWCASE_SCENES[(index + 1) % SHOWCASE_SCENES.length].id
+function nextScene(scene: string, reel: ShowcaseSceneSpec[]) {
+  const index = reel.findIndex((item) => item.id === scene)
+  return reel[(Math.max(index, 0) + 1) % reel.length].id
+}
+
+function sceneHasAlias(scene: string, alias: string) {
+  return scene === alias || shotIdEquivalents(scene).includes(alias)
 }
 
 function shotNumber(shot: number) {
@@ -185,75 +126,11 @@ function shotNumber(shot: number) {
  * intentionally simple so the nine-shot overview remains legible at mobile
  * widths while the main stage carries the full animation.
  */
-function ShowcaseShotThumbnail({ scene }: { scene: ShowcaseScene }) {
+function ShowcaseShotThumbnail({ grammar }: { grammar: CinematicShotGrammar }) {
   return (
-    <svg className={`spider-verse-showcase-shot-thumb spider-verse-showcase-shot-thumb-${scene}`} viewBox="0 0 72 44" focusable="false" aria-hidden="true">
-      <rect className="spider-verse-showcase-shot-thumb-bg" x="1" y="1" width="70" height="42" rx="3" />
-      <path className="spider-verse-showcase-shot-thumb-grid" d="M4 35h64M7 7h58" />
-      {scene === 'portrait' ? (
-        <>
-          <circle className="spider-verse-showcase-shot-thumb-ring" cx="36" cy="20" r="14" />
-          <path className="spider-verse-showcase-shot-thumb-mask" d="M36 7c10 0 18 7 20 13-2 7-10 14-20 14S18 27 16 20C18 14 26 7 36 7Z" />
-          <path className="spider-verse-showcase-shot-thumb-eye" d="m20 16 9-3-3 8-7 3Zm32 0-9-3 3 8 7 3Z" />
-        </>
-      ) : null}
-      {scene === 'swing' ? (
-        <>
-          <path className="spider-verse-showcase-shot-thumb-web" d="M38 21C48 13 57 11 67 14M38 22c12 2 21 7 28 15M38 23c4 8 5 13 4 18" />
-          <path className="spider-verse-showcase-shot-thumb-hero" d="m34 11 5 6-3 9 8 12-6 3-7-11-6 10-6-3 8-13-3-8Z" />
-          <circle className="spider-verse-showcase-shot-thumb-eye" cx="35" cy="10" r="3" />
-        </>
-      ) : null}
-      {scene === 'clash' ? (
-        <>
-          <path className="spider-verse-showcase-shot-thumb-hero" d="m24 10 5 7-3 9 7 11-6 3-7-11-6 8-5-4 9-12-2-7Z" />
-          <path className="spider-verse-showcase-shot-thumb-venom" d="M52 8c-9 1-13 7-12 15l-4 10 8 8 9 1 9-5 4-10-4-8c0-7-3-11-10-11Z" />
-          <path className="spider-verse-showcase-shot-thumb-impact" d="m36 18 3 4 5-2-3 5 4 3-5 1-1 5-3-4-5 2 3-5-4-3 5-1Z" />
-        </>
-      ) : null}
-      {scene === 'threat' ? (
-        <>
-          <path className="spider-verse-showcase-shot-thumb-venom" d="M36 8c11 0 18 6 20 13-2 7-9 13-20 13S18 28 16 21c2-7 9-13 20-13Z" />
-          <path className="spider-verse-showcase-shot-thumb-eye" d="m21 16 11-3-4 8-8 2Zm30 0-11-3 4 8 8 2Z" />
-          <path className="spider-verse-showcase-shot-thumb-tendril" d="M18 28 7 36m47-8 11 8M24 31 16 41m24-10 8 10" />
-        </>
-      ) : null}
-      {scene === 'kiss' ? (
-        <>
-          <path className="spider-verse-showcase-shot-thumb-web" d="M16 6v32M8 12l56 20M8 32l56-20" />
-          <path className="spider-verse-showcase-shot-thumb-hero" d="m31 12 5 5-4 7 5 10-6 3-5-10-7 7-4-5 9-9-2-6Z" />
-          <path className="spider-verse-showcase-shot-thumb-partner" d="M45 27c5-7 13-6 15-1-2 6-6 9-12 13-6-4-10-7-12-13 2-5 9-6 9 1Z" />
-        </>
-      ) : null}
-      {scene === 'boss' ? (
-        <>
-          <ellipse className="spider-verse-showcase-shot-thumb-shield" cx="36" cy="22" rx="22" ry="15" />
-          <path className="spider-verse-showcase-shot-thumb-web" d="M14 22h44M36 7v30M21 11l30 22M51 11 21 33" />
-          <path className="spider-verse-showcase-shot-thumb-impact" d="m36 14 3 6 7-1-5 5 4 6-7-3-4 6-1-7-7-2 6-3Z" />
-        </>
-      ) : null}
-      {scene === 'rest' ? (
-        <>
-          <circle className="spider-verse-showcase-shot-thumb-moon" cx="54" cy="13" r="7" />
-          <path className="spider-verse-showcase-shot-thumb-web" d="M12 37c8-15 19-22 32-22s24 7 32 22M18 33h52M25 27h38M36 15v22" />
-          <path className="spider-verse-showcase-shot-thumb-hero" d="m26 22 4 5-3 5 5 4-5 2-5-5 2-6Z" />
-        </>
-      ) : null}
-      {scene === 'breakthrough' ? (
-        <>
-          <circle className="spider-verse-showcase-shot-thumb-portal" cx="36" cy="22" r="14" />
-          <path className="spider-verse-showcase-shot-thumb-echo" d="m29 11 5 6-3 8 7 10-5 3-7-10-5 8-5-4 8-11-2-6Z" />
-          <path className="spider-verse-showcase-shot-thumb-hero" d="m43 11 5 6-3 8 7 10-5 3-7-10-5 8-5-4 8-11-2-6Z" />
-        </>
-      ) : null}
-      {scene === 'girlfriend' ? (
-        <>
-          <path className="spider-verse-showcase-shot-thumb-heart" d="M36 14c-5-8-14-3-11 4 2 4 7 7 11 10 4-3 9-6 11-10 3-7-6-12-11-4Z" />
-          <path className="spider-verse-showcase-shot-thumb-hero" d="m28 27 4 4-2 7-4 1-2-7Z" />
-          <path className="spider-verse-showcase-shot-thumb-partner" d="m44 27 4 4 2 7-4 1-5-7Z" />
-        </>
-      ) : null}
-    </svg>
+    <span className="spider-verse-showcase-shot-thumb">
+      <CinematicShotStage compact grammar={grammar} />
+    </span>
   )
 }
 
@@ -358,12 +235,12 @@ function ShowcaseThreatSignal() {
   )
 }
 
-function ShowcaseShotRail({ itemsRef, scene, onSelect }: { itemsRef: RefObject<HTMLDivElement | null>; onSelect: (next: ShowcaseScene) => void; scene: ShowcaseScene }) {
+function ShowcaseShotRail({ items, itemsRef, scene, onSelect }: { items: ShowcaseSceneSpec[]; itemsRef: RefObject<HTMLDivElement | null>; onSelect: (next: string) => void; scene: string }) {
   return (
-    <nav className="spider-verse-showcase-shot-rail" aria-label="九拍分镜总览">
-      <span className="spider-verse-showcase-shot-rail-label">09 SHOTS</span>
+    <nav className="spider-verse-showcase-shot-rail" aria-label="分镜总览" style={{ '--showcase-shot-count': items.length } as CSSProperties}>
+      <span className="spider-verse-showcase-shot-rail-label">{shotNumber(items.length)} SHOTS</span>
       <div className="spider-verse-showcase-shot-rail-items" ref={itemsRef} role="list">
-        {SHOWCASE_SCENES.map((item) => (
+        {items.map((item) => (
           <NativeButton
             aria-current={item.id === scene ? 'step' : undefined}
             aria-label={`第 ${item.shot} 拍：${item.title}`}
@@ -374,7 +251,7 @@ function ShowcaseShotRail({ itemsRef, scene, onSelect }: { itemsRef: RefObject<H
             data-shot-id={item.id}
             title={`第 ${item.shot} 拍 · ${item.title}`}
           >
-            <ShowcaseShotThumbnail scene={item.id} />
+            <ShowcaseShotThumbnail grammar={item.grammar} />
             <span className="spider-verse-showcase-shot-number">{shotNumber(item.shot)}</span>
             <i aria-hidden="true" />
             <span className="spider-verse-showcase-shot-label">{item.label}</span>
@@ -385,25 +262,28 @@ function ShowcaseShotRail({ itemsRef, scene, onSelect }: { itemsRef: RefObject<H
   )
 }
 
-function ShowcaseArt({ scene, cycle }: { cycle: number; scene: ShowcaseScene }) {
+function ShowcaseArt({ cycle, grammar, pack, scene }: { cycle: number; grammar: CinematicShotGrammar; pack: string; scene: string }) {
+  const definition = spiderVerseSceneDefinition(scene, pack)
+  const art = definition?.art({ sequenceStep: sceneHasAlias(scene, 'breakthrough') ? 8 : 1 })
+  const spiderSignals = pack === 'spider-verse'
   return (
-    <div className="spider-verse-showcase-art" data-cycle={cycle} data-scene={scene} key={`${scene}-${cycle}`}>
-      {scene === 'portrait' ? <><ShowcasePortraitSignal /><SpiderSenseMask /></> : null}
-      {scene === 'swing' ? <><ShowcaseWebSpray /><SpiderHeroFullBody /></> : null}
-      {scene === 'clash' ? <><ShowcaseClashSignal /><SpiderVenomFightScene /></> : null}
-      {scene === 'threat' ? <><ShowcaseThreatSignal /><SpiderSenseMask /></> : null}
-      {scene === 'kiss' ? <SpiderUpsideDownKissScene /> : null}
-      {scene === 'boss' ? <SpiderVenomFightScene climax /> : null}
-      {scene === 'rest' ? <SpiderWebRestScene /> : null}
-      {scene === 'breakthrough' ? <SpiderBoss3FightScene /> : null}
-      {scene === 'girlfriend' ? <SpiderGirlfriendScene /> : null}
+    <div className="spider-verse-showcase-art" data-cycle={cycle} data-scene={scene} key={`${pack}-${scene}-${cycle}`}>
+      {spiderSignals && sceneHasAlias(scene, 'portrait') ? <ShowcasePortraitSignal /> : null}
+      {spiderSignals && sceneHasAlias(scene, 'swing') ? <ShowcaseWebSpray /> : null}
+      {spiderSignals && sceneHasAlias(scene, 'clash') ? <ShowcaseClashSignal /> : null}
+      {spiderSignals && sceneHasAlias(scene, 'threat') ? <ShowcaseThreatSignal /> : null}
+      {art ?? <CinematicShotStage grammar={grammar} />}
     </div>
   )
 }
 
 export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerseShowcaseProps) {
   const config = useMemo(() => resolveSpiderVerseRenderConfig(renderConfig), [renderConfig])
-  const [scene, setScene] = useState<ShowcaseScene>('portrait')
+  const [pack, setPack] = useState(config.pack)
+  const reel = useMemo(() => buildShowcaseReel(pack), [pack])
+  const packs = useMemo(() => listedShotPacks(), [])
+  const packInfo = resolveShotPack(pack)
+  const [scene, setScene] = useState(reel[0]?.id ?? 'portrait')
   const [playing, setPlaying] = useState(true)
   const [cycle, setCycle] = useState(0)
   const [stageEngaged, setStageEngaged] = useState(false)
@@ -412,15 +292,23 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
   const shotRailItemsRef = useRef<HTMLDivElement | null>(null)
   const swipeStartRef = useRef<number | null>(null)
 
+  useEffect(() => {
+    setPack(config.pack)
+  }, [config.pack])
+
+  useEffect(() => {
+    setScene((current) => (reel.some((item) => item.id === current) ? current : reel[0]?.id ?? current))
+  }, [reel])
+
   const moveScene = useCallback((direction: 1 | -1) => {
     setScene((current) => {
-      const index = SHOWCASE_SCENES.findIndex((item) => item.id === current)
-      return SHOWCASE_SCENES[(index + SHOWCASE_SCENES.length + direction) % SHOWCASE_SCENES.length].id
+      const index = reel.findIndex((item) => item.id === current)
+      return reel[(index + reel.length + direction) % reel.length].id
     })
     setCycle((value) => value + 1)
-  }, [])
+  }, [reel])
 
-  const selectScene = useCallback((next: ShowcaseScene) => {
+  const selectScene = useCallback((next: string) => {
     setScene(next)
     setCycle((value) => value + 1)
   }, [])
@@ -464,12 +352,13 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
 
   useEffect(() => {
     if (!open || !playing || stageEngaged || !documentVisible) return
+    const active = reel.find((item) => item.id === scene) ?? reel[0]
     const timer = window.setInterval(() => {
-      setScene((current) => nextScene(current))
+      setScene((current) => nextScene(current, reel))
       setCycle((value) => value + 1)
-    }, SHOWCASE_LOOP_MS)
+    }, active?.durationMs ?? 3_200)
     return () => window.clearInterval(timer)
-  }, [documentVisible, open, playing, stageEngaged])
+  }, [documentVisible, open, playing, reel, scene, stageEngaged])
 
   useEffect(() => {
     const activeShot = shotRailItemsRef.current?.querySelector<HTMLElement>(`[data-shot-id="${scene}"]`)
@@ -499,11 +388,11 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
       }
       if (event.key === 'Home') {
         event.preventDefault()
-        selectScene(SHOWCASE_SCENES[0].id)
+        selectScene(reel[0]?.id ?? 'portrait')
       }
       if (event.key === 'End') {
         event.preventDefault()
-        selectScene(SHOWCASE_SCENES.at(-1)?.id ?? 'girlfriend')
+        selectScene(reel.at(-1)?.id ?? 'girlfriend')
       }
       if (event.key === ' ' || event.key === 'Spacebar') {
         event.preventDefault()
@@ -512,23 +401,40 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [moveScene, onClose, open, selectScene])
+  }, [moveScene, onClose, open, reel, selectScene])
 
   if (!open) return null
 
-  const activeIndex = SHOWCASE_SCENES.findIndex((item) => item.id === scene)
-  const activeScene = SHOWCASE_SCENES[activeIndex]
+  const activeIndex = Math.max(0, reel.findIndex((item) => item.id === scene))
+  const activeScene = reel[activeIndex] ?? reel[0]
+  if (!activeScene) return null
+  const reelCount = shotNumber(reel.length)
 
   return (
     <DialogPortal>
-      <div className="spider-verse-showcase-overlay" data-dialog-root role="dialog" aria-modal="true" aria-label="Spider-Verse 展台" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
-        <section className="spider-verse-showcase" data-playing={playing} data-stage-engaged={stageEngaged}>
+      <div className="spider-verse-showcase-overlay" data-dialog-root role="dialog" aria-modal="true" aria-label={`${packInfo.label} 展台`} onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+        <section className="spider-verse-showcase" data-pack={pack} data-playing={playing} data-stage-engaged={stageEngaged}>
           <header className="spider-verse-showcase-header">
             <div className="spider-verse-showcase-title">
-              <span className="spider-verse-showcase-eyebrow">SPIDER-VERSE / 09</span>
+              <span className="spider-verse-showcase-eyebrow">{packInfo.label.toUpperCase()} / {reelCount}</span>
               <strong>{activeScene.label}</strong>
               <small>{activeScene.kicker}</small>
             </div>
+            <nav className="spider-verse-showcase-packs" aria-label="镜头包">
+              {packs.map((item) => (
+                <NativeButton
+                  aria-pressed={item.id === pack}
+                  className={item.id === pack ? 'spider-verse-showcase-pack active' : 'spider-verse-showcase-pack'}
+                  key={item.id}
+                  onClick={() => {
+                    setPack(item.id)
+                    setCycle((value) => value + 1)
+                  }}
+                >
+                  {item.label}
+                </NativeButton>
+              ))}
+            </nav>
             <NativeButton className="native-icon-action spider-verse-showcase-close" title="关闭展台" aria-label="关闭展台" onClick={onClose}>
               <X size={18} />
             </NativeButton>
@@ -538,6 +444,7 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
           </p>
           <div
             className="spider-verse-showcase-stage"
+            data-pack={pack}
             data-scene={scene}
             onPointerDown={handleStagePointerDown}
             onPointerEnter={() => setStageEngaged(true)}
@@ -546,16 +453,19 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
             onPointerUp={handleStagePointerUp}
             onPointerCancel={resetStageParallax}
             ref={stageRef}
+            style={{ '--cine-origin-x': activeScene.focusX, '--cine-origin-y': activeScene.focusY, '--spider-origin-x': activeScene.focusX, '--spider-origin-y': activeScene.focusY } as CSSProperties}
           >
             <span className="spider-verse-showcase-stage-glow" />
             <span className="spider-verse-showcase-stage-grid" />
-            <ShowcaseWebField />
-            <ShowcaseArt cycle={cycle} scene={scene} />
-            {config.mode === 'vector' ? null : <SpiderVerseCinematicLayer grade={config.grade} key={`${scene}-${cycle}`} seed={cycle} sustained />}
+            {pack === 'spider-verse' ? <ShowcaseWebField /> : null}
+            <ShowcaseArt cycle={cycle} grammar={activeScene.grammar} pack={pack} scene={scene} />
+            {config.mode === 'vector' ? null : <SpiderVerseCinematicLayer grade={activeScene.grade} grammar={activeScene.grammar} key={`${pack}-${scene}-${cycle}`} seed={cycle} sustained />}
             <div className="spider-verse-showcase-shot-meta" aria-hidden="true">
               <span>SHOT {shotNumber(activeScene.shot)}</span>
               <i />
               <span>{activeScene.camera}</span>
+              <i />
+              <span>{activeScene.lens}</span>
             </div>
             <div className="spider-verse-showcase-hud" aria-hidden="true">
               <div className="spider-verse-showcase-hud-copy">
@@ -572,7 +482,7 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
             <div className="spider-verse-showcase-index" aria-hidden="true">
               <span>0{activeIndex + 1}</span>
               <i />
-              <span>0{SHOWCASE_SCENES.length}</span>
+              <span>0{reel.length}</span>
             </div>
             <span className="spider-verse-showcase-corner spider-verse-showcase-corner-a" />
             <span className="spider-verse-showcase-corner spider-verse-showcase-corner-b" />
@@ -580,10 +490,10 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
             <span className="spider-verse-showcase-corner spider-verse-showcase-corner-d" />
           </div>
           <footer className="spider-verse-showcase-controls">
-            <ShowcaseShotRail itemsRef={shotRailItemsRef} onSelect={selectScene} scene={scene} />
-            <div className="spider-verse-showcase-progress" role="progressbar" aria-label="Spider-Verse 自动分镜进度" aria-valuemin={1} aria-valuemax={SHOWCASE_SCENES.length} aria-valuenow={activeIndex + 1}>
-              <span>REEL / 09</span>
-              <i key={`${scene}-${cycle}`} className={playing ? 'is-playing' : 'is-paused'} style={{ '--showcase-loop-duration': `${SHOWCASE_LOOP_MS}ms` } as CSSProperties} />
+            <ShowcaseShotRail items={reel} itemsRef={shotRailItemsRef} onSelect={selectScene} scene={scene} />
+            <div className="spider-verse-showcase-progress" role="progressbar" aria-label={`${packInfo.label} 自动分镜进度`} aria-valuemin={1} aria-valuemax={reel.length} aria-valuenow={activeIndex + 1}>
+              <span>REEL / {reelCount}</span>
+              <i key={`${pack}-${scene}-${cycle}`} className={playing ? 'is-playing' : 'is-paused'} style={{ '--showcase-loop-duration': `${activeScene.durationMs}ms` } as CSSProperties} />
               <strong>{playing ? 'LIVE' : 'HOLD'}</strong>
             </div>
             <div className="spider-verse-showcase-control-row">
@@ -591,7 +501,7 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
                 <ChevronLeft size={17} />
               </NativeButton>
               <div className="spider-verse-showcase-tabs" role="tablist" aria-label="分镜选择">
-                {SHOWCASE_SCENES.map((item, index) => {
+                {reel.map((item, index) => {
                   const Icon = item.icon
                   return (
                     <NativeButton

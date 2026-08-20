@@ -7,6 +7,7 @@
  * 素材一律由使用方配置，产品自身不内置任何第三方影视资源。
  */
 import { normalizeSpiderVerseEffectBeat } from '../../shared/spiderVerseEffectBinding.mjs'
+import { DEFAULT_SHOT_PACK, normalizeShotPackId, shotIdEquivalents } from '../../shared/shotGrammar.mjs'
 import { SPIDER_VERSE_BUILTIN_SEQUENCE } from './spiderVerseSequence'
 
 export type SpiderVerseRenderMode = 'cinematic' | 'media' | 'vector'
@@ -32,7 +33,9 @@ export type SpiderVerseRenderConfig = {
   /** 场景 id 到素材的映射，仅在 media 模式下生效。 */
   media: Record<string, SpiderVerseSceneMedia>
   mode: SpiderVerseRenderMode
-  /** 自定义分镜编排；为空表示沿用内置编排。 */
+  /** 主题包；只决定默认 reel 与文案覆盖，不改变镜头语法。 */
+  pack: string
+  /** 自定义分镜编排；为空表示沿用当前包的默认 reel。 */
   sequence: string[]
 }
 
@@ -48,6 +51,7 @@ export type SpiderVerseRenderConfigInput = {
   grade?: unknown
   media?: unknown
   mode?: unknown
+  pack?: unknown
   sequence?: unknown
 } | null | undefined
 
@@ -135,6 +139,7 @@ export function resolveSpiderVerseRenderConfig(input: SpiderVerseRenderConfigInp
     grade: grade ?? DEFAULT_SPIDER_VERSE_GRADE,
     media: normalizeMedia(source.media),
     mode: mode ?? DEFAULT_SPIDER_VERSE_RENDER_MODE,
+    pack: normalizeShotPackId(source.pack) || DEFAULT_SHOT_PACK,
     sequence: normalizeSequence(source.sequence),
   }
 }
@@ -143,9 +148,14 @@ export const DEFAULT_SPIDER_VERSE_RENDER_CONFIG: SpiderVerseRenderConfig = Objec
   resolveSpiderVerseRenderConfig(null),
 )
 
-/** 取某个场景实际生效的素材；未配置素材时返回 null，调用方据此回退到矢量分镜。 */
+/** 取某个场景实际生效的素材；别名与原型 id 互认，未配置时返回 null。 */
 export function spiderVerseSceneMedia(config: SpiderVerseRenderConfig, sceneId: string) {
-  return config.mode === 'media' ? config.media[sceneId] ?? null : null
+  if (config.mode !== 'media') return null
+  for (const id of shotIdEquivalents(sceneId)) {
+    const media = config.media[id]
+    if (media) return media
+  }
+  return null
 }
 
 export type SpiderVerseBackgroundBinding = {

@@ -15,8 +15,8 @@ import {
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import { SPIDER_VERSE_BUILTIN_SEQUENCE, SPIDER_VERSE_SEQUENCE_LENGTH } from './spiderVerseSequence'
 
-const EFFECT_SCENE_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
-  { id: 'sense', label: '蛛感头像' },
+const FALLBACK_EFFECT_SCENE_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'sense', label: '头像' },
   { id: 'swing', label: '全身喷网' },
   { id: 'threat', label: '毒液警报' },
   { id: 'clash', label: '毒液搏斗' },
@@ -25,6 +25,35 @@ const EFFECT_SCENE_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'rest', label: '蛛网停泊' },
   { id: 'girlfriend', label: '并肩尾声' },
 ]
+
+const FALLBACK_SHOT_PACKS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'spider-verse', label: 'Spider-Verse' },
+  { id: 'noir', label: 'Noir' },
+]
+
+let catalogSceneOptions = FALLBACK_EFFECT_SCENE_OPTIONS
+let catalogPacks = FALLBACK_SHOT_PACKS
+
+/** 目录只在打开绑定面板时加载，避免把 24 条 HUD 文案打进认证壳。 */
+function useShotEffectCatalog(enabled: boolean, pack: string) {
+  const [options, setOptions] = useState(catalogSceneOptions)
+  const [packs, setPacks] = useState(catalogPacks)
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    import('../../shared/shotArchetypeCatalog.mjs').then((mod) => {
+      if (cancelled) return
+      catalogPacks = mod.listedShotPacks()
+      catalogSceneOptions = mod.shotEffectSceneOptions(pack)
+      setPacks(catalogPacks)
+      setOptions(catalogSceneOptions)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [enabled, pack])
+  return { options, packs }
+}
 
 const EFFECT_BEAT_OPTIONS = Array.from({ length: SPIDER_VERSE_SEQUENCE_LENGTH }, (_, index) => index + 1)
 
@@ -129,8 +158,8 @@ function backgroundMotionLabel(preset: BackgroundMotionPreset) {
   return '柔和'
 }
 
-function backgroundEffectSceneLabel(scene: string) {
-  return EFFECT_SCENE_OPTIONS.find((item) => item.id === scene)?.label || scene
+function backgroundEffectSceneLabel(scene: string, options: ReadonlyArray<{ id: string; label: string }> = catalogSceneOptions) {
+  return options.find((item) => item.id === scene)?.label || scene
 }
 
 function backgroundEffectBindingLabel(asset: BackgroundAsset) {
@@ -147,6 +176,8 @@ function BackgroundEffectBinding({
   onUpdate: (asset: BackgroundAsset, patch: BackgroundAssetPatch) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [pack, setPack] = useState('spider-verse')
+  const { options, packs } = useShotEffectCatalog(open, pack)
   const bound = Boolean(asset.effectBeat)
   return (
     <div className={open || bound ? 'background-library-effect is-open' : 'background-library-effect'}>
@@ -162,6 +193,18 @@ function BackgroundEffectBinding({
       </NativeButton>
       {open ? (
         <div className="background-library-effect-fields">
+          <label>
+            <span>镜头包</span>
+            <NativeMenu
+              value={pack}
+              aria-label="按镜头包过滤分镜"
+              onChange={(event) => setPack(event.target.value)}
+            >
+              {packs.map((item) => (
+                <option key={item.id} value={item.id}>{item.label}</option>
+              ))}
+            </NativeMenu>
+          </label>
           <label>
             <span>第几下显示</span>
             <NativeMenu
@@ -188,7 +231,7 @@ function BackgroundEffectBinding({
               onChange={(event) => onUpdate(asset, { effectBeat: asset.effectBeat, effectScene: event.target.value })}
             >
               <option value="">沿用该拍分镜</option>
-              {EFFECT_SCENE_OPTIONS.map((scene) => (
+              {options.map((scene) => (
                 <option key={scene.id} value={scene.id}>{scene.label}</option>
               ))}
             </NativeMenu>

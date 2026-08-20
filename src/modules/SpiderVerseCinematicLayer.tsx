@@ -1,7 +1,11 @@
+import { normalizeShotGrammar } from '../../shared/shotGrammar.mjs'
+import type { CinematicShotGrammar } from './CinematicShotStage'
 import type { SpiderVerseGrade } from './spiderVerseRenderConfig'
 
 type SpiderVerseCinematicLayerProps = {
   grade: SpiderVerseGrade
+  /** 语法驱动景深、遮幅、荷兰角与曝光，缺省时保持历史观感。 */
+  grammar?: CinematicShotGrammar | null
   /** 用于生成稳定且互不冲突的滤镜 id，同屏多层特效不会互相覆盖。 */
   seed: number
   /** 展台等长时间停留的场合改为稳定叠加，避免后期层一闪而过。 */
@@ -21,11 +25,17 @@ function filterSeed(seed: number) {
  * 光学痕迹；这一层把景深、体积光、镜头光晕、色差、胶片颗粒与曝光过冲叠回去，
  * 让同一套图形获得接近实拍的质感，且不依赖任何外部素材。
  */
-export function SpiderVerseCinematicLayer({ grade, seed, sustained = false }: SpiderVerseCinematicLayerProps) {
+export function CinematicShotLayer(props: SpiderVerseCinematicLayerProps) {
+  return <SpiderVerseCinematicLayer {...props} />
+}
+
+export function SpiderVerseCinematicLayer({ grade, grammar, seed, sustained = false }: SpiderVerseCinematicLayerProps) {
   const grainId = `spider-verse-grain-${filterSeed(seed)}`
+  const shot = grammar ? normalizeShotGrammar(grammar) : null
   const sustain = sustained ? ' spider-verse-cinematic-sustained' : ''
+  const grammarClass = shot ? ` cinematic-shot-scale-${shot.scale} cinematic-shot-angle-${shot.angle} cinematic-shot-light-${shot.lighting}` : ''
   return (
-    <span className={`spider-verse-cinematic spider-verse-cinematic-${grade}${sustain}`} aria-hidden="true">
+    <span className={`spider-verse-cinematic spider-verse-cinematic-${grade}${sustain}${grammarClass}`} data-shot-scale={shot?.scale} data-shot-angle={shot?.angle} data-shot-lighting={shot?.lighting} aria-hidden="true">
       <span className="spider-verse-cinematic-dof" />
       <span className="spider-verse-cinematic-godrays">
         {GOD_RAYS.map((ray) => <i key={ray} />)}

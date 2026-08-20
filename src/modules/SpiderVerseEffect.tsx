@@ -1,4 +1,6 @@
 import type { CSSProperties } from 'react'
+import { resolveShotEntry, shotPackDefaultSequence } from '../../shared/shotArchetypeCatalog.mjs'
+import { CinematicShotStage } from './CinematicShotStage'
 import { SpiderVerseCinematicLayer } from './SpiderVerseCinematicLayer'
 import { SpiderVerseMediaScene } from './SpiderVerseMediaScene'
 import {
@@ -327,59 +329,68 @@ export function SpiderVenomFightScene({ climax = false }: { climax?: boolean } =
   )
 }
 
+/** 雨巷倒悬双人中近景：单丝悬停、面罩掀起、面孔对位，不再用爱心手势。 */
 export function SpiderUpsideDownKissScene() {
   return (
     <svg className="spider-verse-kiss-scene" viewBox="0 0 900 560" focusable="false" aria-hidden="true">
       <g className="spider-verse-kiss-backdrop">
-        <path className="spider-verse-kiss-moon" d="M127 118c0-42 34-76 76-76 20 0 38 8 52 20-9-3-18-5-28-5-42 0-76 34-76 76 0 18 6 35 17 48-25-13-41-37-41-63Z" />
-        <path className="spider-verse-kiss-city" d="M44 489V392h48v-47h39v91h34v-126h58v82h44v-57h50v154M856 489V370h-45v-63h-52v91h-34v-113h-56v78h-45v126" />
-        <path className="spider-verse-kiss-city-lights" d="M63 426h46m39-30h38m23 52h42m548-25h-46m-40-33h-39m-31 59h-42" />
-        <path className="spider-verse-kiss-rain" d="m108 92-35 60m105-82-34 59m165-74-35 60m400-48-36 60m108-77-35 59m126-78-36 61" />
+        <path className="spider-verse-kiss-alley-left" d="M0 0l172 24v536H0Z" />
+        <path className="spider-verse-kiss-alley-right" d="M900 0l-164 28v532H900Z" />
+        <path className="spider-verse-kiss-moon" d="M118 96c0-38 30-68 68-68 18 0 34 7 46 18-8-3-16-4-25-4-38 0-68 30-68 68 0 16 6 31 15 43-22-12-36-34-36-57Z" />
+        <path className="spider-verse-kiss-city" d="M188 478V412h28v-28h22v52h18V368h32v46h24v-32h28v96M712 478V404h-26v-36h-24v54h-18V356h-34v52h-22v-28h-26v100" />
+        <path className="spider-verse-kiss-city-lights" d="M196 438h22m28-18h20m18 32h24m368-16h-22m-26-20h-18m-20 36h-22" />
+        <path className="spider-verse-kiss-rain" d="m214 48-18 42m48-56-18 42m72-50-18 42m88-46-18 42m120-40-18 42m86-52-18 42m94-44-18 42m78-50-18 42m-420 80-16 38m62-48-16 38m90-42-16 38m140-36-16 38m110-44-16 38m96-40-16 38" />
+        <ellipse className="spider-verse-kiss-street" cx="452" cy="526" rx="268" ry="18" />
+        <path className="spider-verse-kiss-reflection" d="M248 518c42 14 86 20 204 20 118 0 162-6 204-20M320 508c28 8 62 12 132 12s104-4 132-12" />
       </g>
       <g className="spider-verse-kiss-web">
-        <path className="spider-verse-kiss-web-line" d="M437 0C431 42 445 69 425 103c-13 22-18 35-13 58" pathLength="1" />
-        <path className="spider-verse-kiss-web-fan" d="M425 96C365 72 310 78 258 112M425 96c62-29 120-20 177 16M425 96c22-45 21-70 9-96" pathLength="1" />
-        <circle className="spider-verse-kiss-web-knot" cx="425" cy="162" r="10" />
-        <path className="spider-verse-kiss-heart-web" d="M425 228c-54-71-131-41-122 13 8 47 69 75 122 121 53-46 114-74 122-121 9-54-68-84-122-13Z" pathLength="1" />
-        <path className="spider-verse-kiss-heart-web-inner" d="M425 262c-28-37-65-24-61 6 3 23 29 39 61 65 32-26 58-42 61-65 4-30-33-43-61-6Z" pathLength="1" />
+        <path className="spider-verse-kiss-web-line" d="M452 0C448 52 458 86 444 128c-8 24-10 40-4 62" pathLength="1" />
+        <path className="spider-verse-kiss-web-fan" d="M444 118C392 98 344 104 298 132M444 118c52-24 104-16 154 18M444 118c16-38 14-62 6-88" pathLength="1" />
+        <circle className="spider-verse-kiss-web-knot" cx="444" cy="188" r="8" />
+        <path className="spider-verse-kiss-heart-web" d="M360 318a92 56 0 1 0 184 0 92 56 0 1 0-184 0" pathLength="1" />
+        <path className="spider-verse-kiss-heart-web-inner" d="M392 318a60 36 0 1 0 120 0 60 36 0 1 0-120 0" pathLength="1" />
       </g>
       <g className="spider-verse-kiss-spider">
-        <path className="spider-verse-kiss-spider-leg spider-verse-kiss-spider-leg-left" d="M402 176 375 132 391 98 414 111" />
-        <path className="spider-verse-kiss-spider-leg spider-verse-kiss-spider-leg-right" d="M443 177 470 131 456 98 432 112" />
-        <path className="spider-verse-kiss-spider-web-grip" d="M391 98c11-13 29-13 42 0m-1 0c13-13 31-13 42 0" />
-        <path className="spider-verse-kiss-spider-body" d="M383 172c18-19 63-19 82 0l20 93c-24 26-81 27-105 0Z" />
-        <path className="spider-verse-kiss-spider-chest-web" d="M425 177v88m-38-61h76m-69 29h62m-52 27 21-22m33 22-21-22" />
-        <path className="spider-verse-kiss-spider-arm spider-verse-kiss-spider-arm-left" d="M390 183c-41 20-58 57-52 102l30 19" />
-        <path className="spider-verse-kiss-spider-arm spider-verse-kiss-spider-arm-right" d="M462 183c37 22 53 53 50 91l-29 25" />
-        <path className="spider-verse-kiss-spider-hand" d="M368 302c-7 7-9 16-2 23m117-24c8 8 9 17 2 24" />
-        <path className="spider-verse-kiss-spider-neck" d="M405 265v21c12 13 29 13 41 0v-21" />
-        <path className="spider-verse-kiss-spider-head" d="M386 286c5-37 22-54 40-54 20 0 37 18 40 54-10 35-24 51-40 51-17 0-31-16-40-51Z" />
-        <path className="spider-verse-kiss-spider-eye spider-verse-kiss-spider-eye-left" d="m394 276 24-12-8 27-17 8Z" />
-        <path className="spider-verse-kiss-spider-eye spider-verse-kiss-spider-eye-right" d="m432 264 24 12 1 23-17-8Z" />
-        <path className="spider-verse-kiss-spider-mask-seam" d="M425 235v99m-30-53 60 21m-58 24 56-28" />
-        <path className="spider-verse-kiss-spider-mask-lift" d="M391 306c21 13 45 15 69 0" />
+        <path className="spider-verse-kiss-spider-leg spider-verse-kiss-spider-leg-left" d="M430 188 396 128 414 86 440 102" />
+        <path className="spider-verse-kiss-spider-leg spider-verse-kiss-spider-leg-right" d="M458 188 494 126 478 86 452 102" />
+        <path className="spider-verse-kiss-spider-web-grip" d="M414 86c10-12 26-12 38 0m0 0c12-12 28-12 38 0" />
+        <path className="spider-verse-kiss-spider-body" d="M408 186c16-16 58-16 76 0l16 78c-22 22-74 24-96 0Z" />
+        <path className="spider-verse-kiss-spider-chest-web" d="M446 190v72m-32-50h64m-58 24h52m-44 22 18-18m28 18-18-18" />
+        <path className="spider-verse-kiss-spider-arm spider-verse-kiss-spider-arm-left" d="M416 198c-28 28-36 62-22 92l18 16" />
+        <path className="spider-verse-kiss-spider-arm spider-verse-kiss-spider-arm-right" d="M478 196c22 18 28 42 18 72l-16 18" />
+        <path className="spider-verse-kiss-spider-hand" d="M410 304c-6 8-4 16 4 20m68-22c8 8 8 16 1 22" />
+        <path className="spider-verse-kiss-spider-neck" d="M428 268v16c10 10 24 10 36 0v-16" />
+        <path className="spider-verse-kiss-spider-head" d="M412 284c4-32 20-46 36-46 18 0 32 16 36 46-8 30-22 44-36 44-15 0-28-14-36-44Z" />
+        <path className="spider-verse-kiss-spider-eye spider-verse-kiss-spider-eye-left" d="m420 276 20-10-6 22-15 6Z" />
+        <path className="spider-verse-kiss-spider-eye spider-verse-kiss-spider-eye-right" d="m454 266 20 10 0 20-15-7Z" />
+        <path className="spider-verse-kiss-spider-mask-seam" d="M448 242v82m-26-44 52 18m-50 20 48-24" />
+        <path className="spider-verse-kiss-spider-mask-lift" d="M418 304c18 12 40 14 62 0" />
       </g>
       <g className="spider-verse-kiss-partner">
-        <g transform="translate(-58 0)">
-          <path className="spider-verse-kiss-partner-hair" d="M496 363c-9-35 11-65 43-69 37-5 65 20 67 58 2 27-9 50-31 67l-21-18-31 15c-19-10-27-29-27-53Z" />
-          <path className="spider-verse-kiss-partner-hair-lock" d="M503 371c-21 9-34 27-38 54m137-43c19 7 29 25 31 49" />
-          <path className="spider-verse-kiss-partner-face" d="M519 361c7-28 22-42 42-42 24 0 40 18 42 47-8 35-24 51-42 51-18 0-34-17-42-56Z" />
-          <path className="spider-verse-kiss-partner-brow" d="m530 357 17-4m24 2 16 4" />
-          <path className="spider-verse-kiss-partner-eye" d="m533 365 10 2m30 0 10-2" />
-          <path className="spider-verse-kiss-partner-lip" d="M550 389c7-4 14-4 21 0-7 6-14 6-21 0Z" />
-          <path className="spider-verse-kiss-partner-neck" d="M544 411v25c11 12 24 12 35 0v-25" />
-          <path className="spider-verse-kiss-partner-shoulder" d="M544 432c-42 7-67 23-86 57l-17 31h184l-19-31c-18-30-35-49-62-57Z" />
-          <path className="spider-verse-kiss-partner-arm" d="M487 460c-23-3-42 8-60 27l-13 17m119-43c-11-14-17-28-17-43" />
-          <path className="spider-verse-kiss-partner-hand" d="M516 418c-7-13-5-25 4-35" />
+        <g transform="translate(-6 -24)">
+          <path className="spider-verse-kiss-partner-hair" d="M404 352c-8-32 10-58 40-62 34-4 58 18 60 52 2 24-8 44-28 58l-18-16-28 12c-16-8-24-26-26-44Z" />
+          <path className="spider-verse-kiss-partner-hair-lock" d="M410 360c-18 8-30 24-34 48m124-38c16 6 26 22 28 44" />
+          <path className="spider-verse-kiss-partner-face" d="M424 350c6-24 20-36 38-36 22 0 36 16 38 42-8 30-22 44-38 44-16 0-30-14-38-50Z" />
+          <path className="spider-verse-kiss-partner-brow" d="m434 346 16-4m22 2 14 4" />
+          <path className="spider-verse-kiss-partner-eye" d="m438 354 8 2m26 0 8-2" />
+          <path className="spider-verse-kiss-partner-lip" d="M452 376c6-4 12-4 18 0-6 5-12 5-18 0Z" />
+          <path className="spider-verse-kiss-partner-neck" d="M448 396v22c10 10 22 10 32 0v-22" />
+          <path className="spider-verse-kiss-partner-shoulder" d="M448 414c-38 6-60 20-76 50l-14 28h164l-16-28c-16-26-32-44-56-50Z" />
+          <path className="spider-verse-kiss-partner-arm" d="M400 438c-18-8-32 0-46 16l-10 14m108-28c-8-14-12-26-10-40" />
+          <path className="spider-verse-kiss-partner-hand" d="M500 404c-6-12-4-22 4-32" />
         </g>
       </g>
-      <g className="spider-verse-kiss-contact">
-        <ellipse className="spider-verse-kiss-contact-ring" cx="510" cy="386" rx="72" ry="46" pathLength="1" />
-        <path className="spider-verse-kiss-contact-spark" d="m508 375 7 11-7 11-7-11Z" />
-        <circle className="spider-verse-kiss-contact-core" cx="510" cy="386" r="8" />
-        <path className="spider-verse-kiss-mask-edge" d="M483 346c16 11 31 15 46 14" />
+      <g className="spider-verse-kiss-rim" aria-hidden="true">
+        <path className="spider-verse-kiss-rim-spider" d="M408 198c-10 30-8 62 6 92" />
+        <path className="spider-verse-kiss-rim-partner" d="M486 328c16 8 26 22 28 44" />
       </g>
-      <path className="spider-verse-kiss-ground" d="M180 505h490" />
+      <g className="spider-verse-kiss-contact">
+        <ellipse className="spider-verse-kiss-contact-ring" cx="450" cy="318" rx="64" ry="40" pathLength="1" />
+        <path className="spider-verse-kiss-contact-spark" d="m450 308 6 10-6 10-6-10Z" />
+        <circle className="spider-verse-kiss-contact-core" cx="450" cy="318" r="6" />
+        <path className="spider-verse-kiss-mask-edge" d="M426 292c14 10 28 14 42 12" />
+      </g>
+      <path className="spider-verse-kiss-ground" d="M200 512h500" />
     </svg>
   )
 }
@@ -605,15 +616,24 @@ registerSpiderVerseScene('boss', {
 })
 registerSpiderVerseScene('rest', { art: () => <SpiderWebRestScene />, webField: false })
 registerSpiderVerseScene('girlfriend', { art: () => <SpiderGirlfriendScene />, variant: () => 'partner-coda' })
+registerSpiderVerseScene('portrait', { art: () => <SpiderSenseMask /> })
+registerSpiderVerseScene('breakthrough', {
+  art: () => <SpiderBoss3FightScene />,
+  variant: () => 'spider-3',
+  venomArcs: true,
+})
 
 export function SpiderVerseEffect({ combo, geometry, id, renderConfig, sequence = combo, variant }: SpiderVerseEffectProps) {
   const config = renderConfig ?? DEFAULT_SPIDER_VERSE_RENDER_CONFIG
-  const sequenceStep = spiderVerseSequenceStep(sequence, config.sequence)
-  const scene = spiderVerseScene(sequenceStep, config.sequence)
-  const definition = spiderVerseSceneDefinition(scene)
+  const reel = config.sequence.length ? config.sequence : shotPackDefaultSequence(config.pack)
+  const sequenceStep = spiderVerseSequenceStep(sequence, reel)
+  const scene = spiderVerseScene(sequenceStep, reel)
+  const shot = resolveShotEntry(scene, config.pack)
+  const definition = spiderVerseSceneDefinition(scene, config.pack)
   const sceneContext = { sequenceStep }
-  const sceneArt = definition?.art(sceneContext) ?? null
+  const sceneArt = definition?.art(sceneContext) ?? (shot ? <CinematicShotStage grammar={shot.grammar} /> : null)
   const sceneMedia = spiderVerseSceneMedia(config, scene)
+  const showWebField = Boolean(definition?.art) && definition?.webField !== false
   const effectLevel = Math.max(combo, Math.min(sequenceStep, 5))
   const speedLines = createSpeedLines(geometry, id)
   const webBloom = createSpiderVerseWebBloom(geometry, id)
@@ -621,9 +641,13 @@ export function SpiderVerseEffect({ combo, geometry, id, renderConfig, sequence 
   const ringBase = Math.max(36, Math.min(geometry.viewportWidth, geometry.viewportHeight) * 0.075)
   const normalizedX = geometry.pointerX / Math.max(1, geometry.viewportWidth) - 0.5
   const normalizedY = geometry.pointerY / Math.max(1, geometry.viewportHeight) - 0.5
+  const originX = `${geometry.pointerX}px`
+  const originY = `${geometry.pointerY}px`
   const style = {
-    '--spider-origin-x': `${geometry.pointerX}px`,
-    '--spider-origin-y': `${geometry.pointerY}px`,
+    '--cine-origin-x': originX,
+    '--cine-origin-y': originY,
+    '--spider-origin-x': originX,
+    '--spider-origin-y': originY,
     '--spider-scene-turn': `${(id % 2 ? 1 : -1) * (2 + effectLevel)}deg`,
     '--spider-bloom-turn': `${(id % 2 ? 1 : -1) * (7 + effectLevel * 2)}deg`,
     '--spider-bloom-scale': `${1 + effectLevel * 0.04}`,
@@ -635,9 +659,9 @@ export function SpiderVerseEffect({ combo, geometry, id, renderConfig, sequence 
   } as CSSProperties
 
   return (
-    <span className={`spider-verse-viewport spider-verse-variant-${variant} spider-verse-combo-${combo} spider-verse-step-${sequenceStep} spider-verse-scene-${scene}`} data-scene={scene} data-scene-variant={definition?.variant?.(sceneContext)} data-render-mode={config.mode} data-sequence-step={sequenceStep} style={style}>
+    <span className={`spider-verse-viewport spider-verse-variant-${variant} spider-verse-combo-${combo} spider-verse-step-${sequenceStep} spider-verse-scene-${scene}`} data-scene={scene} data-archetype={shot?.archetypeId} data-pack={config.pack} data-shot-scale={shot?.grammar.scale} data-shot-angle={shot?.grammar.angle} data-shot-framing={shot?.grammar.framing} data-shot-lighting={shot?.grammar.lighting} data-scene-variant={definition?.variant?.(sceneContext)} data-render-mode={config.mode} data-sequence-step={sequenceStep} style={style}>
       <span className="spider-verse-halftone-field" />
-      {definition?.webField !== false ? (
+      {showWebField ? (
         <>
           <span className="spider-verse-flash" />
           {sequenceStep > 1 ? <span className="spider-verse-dimensional-rift" /> : null}
@@ -731,7 +755,7 @@ export function SpiderVerseEffect({ combo, geometry, id, renderConfig, sequence 
       {sceneMedia
         ? <SpiderVerseMediaScene fallback={sceneArt} media={sceneMedia} sceneId={scene} />
         : sceneArt}
-      {config.mode === 'vector' ? null : <SpiderVerseCinematicLayer grade={config.grade} seed={id} />}
+      {config.mode === 'vector' ? null : <SpiderVerseCinematicLayer grade={config.grade} grammar={shot?.grammar} seed={id} />}
       <span className="spider-verse-vignette" />
     </span>
   )

@@ -305,7 +305,7 @@ describe('spider-verse render configuration', () => {
     }))
 
   it('falls back to the cinematic default whenever the input is missing or unknown', () => {
-    expect(resolveSpiderVerseRenderConfig(null)).toEqual({ grade: 'standard', media: {}, mode: 'cinematic', sequence: [] })
+    expect(resolveSpiderVerseRenderConfig(null)).toEqual({ grade: 'standard', media: {}, mode: 'cinematic', pack: 'spider-verse', sequence: [] })
     expect(resolveSpiderVerseRenderConfig({ grade: 'wild', mode: 'holo' })).toMatchObject({ grade: 'standard', mode: 'cinematic' })
     expect(resolveSpiderVerseRenderConfig({ grade: 'soft', mode: 'vector' })).toMatchObject({ grade: 'soft', mode: 'vector' })
   })
@@ -369,6 +369,35 @@ describe('spider-verse render configuration', () => {
     expect(markup).toContain('data-scene="nightfall"')
     expect(markup).toContain('custom-nightfall')
     expect(markup).not.toContain('spider-verse-web-field')
+  })
+
+  it('resolves archetype aliases to the same spider-verse art and media', () => {
+    const aliased = renderEffect(resolveSpiderVerseRenderConfig({ mode: 'vector', sequence: ['invert-rain-two'] }), 1)
+    expect(aliased).toContain('data-scene="invert-rain-two"')
+    expect(aliased).toContain('data-archetype="invert-rain-two"')
+    expect(aliased).toContain('spider-verse-kiss-scene')
+    const media = renderEffect(resolveSpiderVerseRenderConfig({
+      media: { 'invert-rain-two': { image: '/media/rain.webp' } },
+      mode: 'media',
+    }), 5)
+    expect(media).toContain('spider-verse-media-scene')
+    expect(media).toContain('/media/rain.webp')
+  })
+
+  it('renders grammar-only stages for catalog shots and the noir pack', () => {
+    const tatami = renderEffect(resolveSpiderVerseRenderConfig({ mode: 'cinematic', sequence: ['tatami-low'] }), 1)
+    expect(tatami).toContain('data-scene="tatami-low"')
+    expect(tatami).toContain('cinematic-shot-stage')
+    expect(tatami).toContain('data-shot-angle="low"')
+    expect(tatami).not.toContain('spider-verse-kiss-scene')
+    expect(tatami).not.toContain('spider-verse-web-field')
+    const noir = renderEffect(resolveSpiderVerseRenderConfig({ pack: 'noir' }), 1)
+    expect(noir).toContain('data-pack="noir"')
+    expect(noir).toContain('data-scene="noir-slat"')
+    expect(noir).toContain('data-shot-lighting="low-key"')
+    expect(noir).toContain('cinematic-shot-stage')
+    expect(noir).not.toContain('spider-verse-kiss-scene')
+    expect(noir).not.toContain('spider-verse-mask')
   })
 
   it('turns background beat bindings into a media reel', () => {
