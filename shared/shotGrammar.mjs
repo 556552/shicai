@@ -60,6 +60,7 @@ export function normalizeShotPackId(value) {
 
 function pickEnum(value, allowed, fallback) {
   const raw = text(value)
+  if (!raw || raw === 'other' || raw === 'unknown') return fallback
   return allowed.includes(raw) ? raw : fallback
 }
 

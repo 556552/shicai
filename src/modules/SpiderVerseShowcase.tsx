@@ -17,7 +17,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { listedShotPacks, resolveShotEntry, resolveShotPack, shotPackShowcaseSequence } from '../../shared/shotArchetypeCatalog.mjs'
+import { listedShotPacks, resolveShotEntry, resolveShotPack, resolveShowcaseReelIds } from '../../shared/shotArchetypeCatalog.mjs'
 import { normalizeShotGrammar, shotIdEquivalents } from '../../shared/shotGrammar.mjs'
 import { DialogPortal } from '../ui/native'
 import { NativeButton } from '../ui/NativeButton'
@@ -27,9 +27,12 @@ import { spiderVerseSceneDefinition } from './spiderVerseSceneRegistry'
 import { SpiderVerseCinematicLayer } from './SpiderVerseCinematicLayer'
 import './SpiderVerseEffect'
 import { createSpiderVerseGeometry } from './spiderVerseGeometry'
+import { SpiderVerseMediaScene } from './SpiderVerseMediaScene'
 import {
   resolveSpiderVerseRenderConfig,
+  spiderVerseSceneMedia,
   type SpiderVerseGrade,
+  type SpiderVerseRenderConfig,
   type SpiderVerseRenderConfigInput,
 } from './spiderVerseRenderConfig'
 
@@ -81,10 +84,17 @@ const SHOWCASE_ICONS: Record<string, LucideIcon> = {
   'silhouette-coda': Users,
   'noir-slat': Moon,
   'profile-two': Users,
+  'els-establish': MoveUpRight,
+  'tatami-low': Moon,
+  'window-frame': CircleUserRound,
+  'corridor-track': MoveUpRight,
+  'smash-zoom': Zap,
+  'insert-macro': Zap,
+  'rain-medium': Heart,
 }
 
-function buildShowcaseReel(packId: string): ShowcaseSceneSpec[] {
-  return shotPackShowcaseSequence(packId).map((id, index) => {
+function buildShowcaseReel(packId: string, sequence?: readonly string[]): ShowcaseSceneSpec[] {
+  return resolveShowcaseReelIds(packId, sequence).map((id, index) => {
     const entry = resolveShotEntry(id, packId)
     const grammar = entry?.grammar ?? normalizeShotGrammar(null)
     return {
@@ -108,11 +118,6 @@ function buildShowcaseReel(packId: string): ShowcaseSceneSpec[] {
   })
 }
 
-function nextScene(scene: string, reel: ShowcaseSceneSpec[]) {
-  const index = reel.findIndex((item) => item.id === scene)
-  return reel[(Math.max(index, 0) + 1) % reel.length].id
-}
-
 function sceneHasAlias(scene: string, alias: string) {
   return scene === alias || shotIdEquivalents(scene).includes(alias)
 }
@@ -126,10 +131,10 @@ function shotNumber(shot: number) {
  * intentionally simple so the nine-shot overview remains legible at mobile
  * widths while the main stage carries the full animation.
  */
-function ShowcaseShotThumbnail({ grammar }: { grammar: CinematicShotGrammar }) {
+function ShowcaseShotThumbnail({ grammar, shotId }: { grammar: CinematicShotGrammar; shotId: string }) {
   return (
     <span className="spider-verse-showcase-shot-thumb">
-      <CinematicShotStage compact grammar={grammar} />
+      <CinematicShotStage compact grammar={grammar} shotId={shotId} />
     </span>
   )
 }
@@ -235,23 +240,24 @@ function ShowcaseThreatSignal() {
   )
 }
 
-function ShowcaseShotRail({ items, itemsRef, scene, onSelect }: { items: ShowcaseSceneSpec[]; itemsRef: RefObject<HTMLDivElement | null>; onSelect: (next: string) => void; scene: string }) {
+function ShowcaseShotRail({ items, itemsRef, shotIndex, onSelect }: { items: ShowcaseSceneSpec[]; itemsRef: RefObject<HTMLDivElement | null>; onSelect: (index: number) => void; shotIndex: number }) {
   return (
     <nav className="spider-verse-showcase-shot-rail" aria-label="分镜总览" style={{ '--showcase-shot-count': items.length } as CSSProperties}>
       <span className="spider-verse-showcase-shot-rail-label">{shotNumber(items.length)} SHOTS</span>
       <div className="spider-verse-showcase-shot-rail-items" ref={itemsRef} role="list">
-        {items.map((item) => (
+        {items.map((item, index) => (
           <NativeButton
-            aria-current={item.id === scene ? 'step' : undefined}
+            aria-current={index === shotIndex ? 'step' : undefined}
             aria-label={`第 ${item.shot} 拍：${item.title}`}
-            className={item.id === scene ? 'spider-verse-showcase-shot active' : 'spider-verse-showcase-shot'}
-            key={item.id}
-            onClick={() => onSelect(item.id)}
+            className={index === shotIndex ? 'spider-verse-showcase-shot active' : 'spider-verse-showcase-shot'}
+            key={`${item.id}-${item.shot}`}
+            onClick={() => onSelect(index)}
             role="listitem"
             data-shot-id={item.id}
+            data-shot-index={index}
             title={`第 ${item.shot} 拍 · ${item.title}`}
           >
-            <ShowcaseShotThumbnail grammar={item.grammar} />
+            <ShowcaseShotThumbnail grammar={item.grammar} shotId={item.id} />
             <span className="spider-verse-showcase-shot-number">{shotNumber(item.shot)}</span>
             <i aria-hidden="true" />
             <span className="spider-verse-showcase-shot-label">{item.label}</span>
@@ -262,17 +268,32 @@ function ShowcaseShotRail({ items, itemsRef, scene, onSelect }: { items: Showcas
   )
 }
 
-function ShowcaseArt({ cycle, grammar, pack, scene }: { cycle: number; grammar: CinematicShotGrammar; pack: string; scene: string }) {
+function ShowcaseArt({
+  config,
+  cycle,
+  grammar,
+  pack,
+  scene,
+  sequenceStep,
+}: {
+  config: SpiderVerseRenderConfig
+  cycle: number
+  grammar: CinematicShotGrammar
+  pack: string
+  scene: string
+  sequenceStep: number
+}) {
   const definition = spiderVerseSceneDefinition(scene, pack)
-  const art = definition?.art({ sequenceStep: sceneHasAlias(scene, 'breakthrough') ? 8 : 1 })
-  const spiderSignals = pack === 'spider-verse'
+  const fallback = definition?.art({ sequenceStep: sceneHasAlias(scene, 'breakthrough') ? 8 : sequenceStep }) ?? <CinematicShotStage grammar={grammar} shotId={scene} />
+  const media = spiderVerseSceneMedia(config, scene)
+  const spiderSignals = pack === 'spider-verse' && !media
   return (
-    <div className="spider-verse-showcase-art" data-cycle={cycle} data-scene={scene} key={`${pack}-${scene}-${cycle}`}>
+    <div className="spider-verse-showcase-art" data-cycle={cycle} data-scene={scene} key={`${pack}-${scene}-${sequenceStep}-${cycle}`}>
       {spiderSignals && sceneHasAlias(scene, 'portrait') ? <ShowcasePortraitSignal /> : null}
       {spiderSignals && sceneHasAlias(scene, 'swing') ? <ShowcaseWebSpray /> : null}
       {spiderSignals && sceneHasAlias(scene, 'clash') ? <ShowcaseClashSignal /> : null}
       {spiderSignals && sceneHasAlias(scene, 'threat') ? <ShowcaseThreatSignal /> : null}
-      {art ?? <CinematicShotStage grammar={grammar} />}
+      {media ? <SpiderVerseMediaScene fallback={fallback} media={media} sceneId={scene} sustained /> : fallback}
     </div>
   )
 }
@@ -280,10 +301,13 @@ function ShowcaseArt({ cycle, grammar, pack, scene }: { cycle: number; grammar: 
 export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerseShowcaseProps) {
   const config = useMemo(() => resolveSpiderVerseRenderConfig(renderConfig), [renderConfig])
   const [pack, setPack] = useState(config.pack)
-  const reel = useMemo(() => buildShowcaseReel(pack), [pack])
+  const reel = useMemo(() => {
+    const sequence = pack === config.pack && config.sequence.length ? config.sequence : undefined
+    return buildShowcaseReel(pack, sequence)
+  }, [config.pack, config.sequence, pack])
   const packs = useMemo(() => listedShotPacks(), [])
   const packInfo = resolveShotPack(pack)
-  const [scene, setScene] = useState(reel[0]?.id ?? 'portrait')
+  const [shotIndex, setShotIndex] = useState(0)
   const [playing, setPlaying] = useState(true)
   const [cycle, setCycle] = useState(0)
   const [stageEngaged, setStageEngaged] = useState(false)
@@ -296,20 +320,18 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
     setPack(config.pack)
   }, [config.pack])
 
+  const reelKey = reel.map((item) => item.id).join(',')
   useEffect(() => {
-    setScene((current) => (reel.some((item) => item.id === current) ? current : reel[0]?.id ?? current))
-  }, [reel])
+    setShotIndex(0)
+  }, [pack, reelKey])
 
   const moveScene = useCallback((direction: 1 | -1) => {
-    setScene((current) => {
-      const index = reel.findIndex((item) => item.id === current)
-      return reel[(index + reel.length + direction) % reel.length].id
-    })
+    setShotIndex((current) => (current + reel.length + direction) % reel.length)
     setCycle((value) => value + 1)
-  }, [reel])
+  }, [reel.length])
 
-  const selectScene = useCallback((next: string) => {
-    setScene(next)
+  const selectScene = useCallback((index: number) => {
+    setShotIndex(index)
     setCycle((value) => value + 1)
   }, [])
 
@@ -352,18 +374,18 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
 
   useEffect(() => {
     if (!open || !playing || stageEngaged || !documentVisible) return
-    const active = reel.find((item) => item.id === scene) ?? reel[0]
+    const active = reel[shotIndex] ?? reel[0]
     const timer = window.setInterval(() => {
-      setScene((current) => nextScene(current, reel))
+      setShotIndex((current) => (current + 1) % reel.length)
       setCycle((value) => value + 1)
     }, active?.durationMs ?? 3_200)
     return () => window.clearInterval(timer)
-  }, [documentVisible, open, playing, reel, scene, stageEngaged])
+  }, [documentVisible, open, playing, reel, shotIndex, stageEngaged])
 
   useEffect(() => {
-    const activeShot = shotRailItemsRef.current?.querySelector<HTMLElement>(`[data-shot-id="${scene}"]`)
+    const activeShot = shotRailItemsRef.current?.querySelector<HTMLElement>(`[data-shot-index="${shotIndex}"]`)
     activeShot?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
-  }, [scene])
+  }, [shotIndex])
 
   useEffect(() => {
     if (!open) return
@@ -388,11 +410,11 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
       }
       if (event.key === 'Home') {
         event.preventDefault()
-        selectScene(reel[0]?.id ?? 'portrait')
+        selectScene(0)
       }
       if (event.key === 'End') {
         event.preventDefault()
-        selectScene(reel.at(-1)?.id ?? 'girlfriend')
+        selectScene(Math.max(0, reel.length - 1))
       }
       if (event.key === ' ' || event.key === 'Spacebar') {
         event.preventDefault()
@@ -405,9 +427,10 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
 
   if (!open) return null
 
-  const activeIndex = Math.max(0, reel.findIndex((item) => item.id === scene))
+  const activeIndex = Math.min(shotIndex, Math.max(0, reel.length - 1))
   const activeScene = reel[activeIndex] ?? reel[0]
   if (!activeScene) return null
+  const scene = activeScene.id
   const reelCount = shotNumber(reel.length)
 
   return (
@@ -458,7 +481,7 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
             <span className="spider-verse-showcase-stage-glow" />
             <span className="spider-verse-showcase-stage-grid" />
             {pack === 'spider-verse' ? <ShowcaseWebField /> : null}
-            <ShowcaseArt cycle={cycle} grammar={activeScene.grammar} pack={pack} scene={scene} />
+            <ShowcaseArt config={config} cycle={cycle} grammar={activeScene.grammar} pack={pack} scene={scene} sequenceStep={activeScene.shot} />
             {config.mode === 'vector' ? null : <SpiderVerseCinematicLayer grade={activeScene.grade} grammar={activeScene.grammar} key={`${pack}-${scene}-${cycle}`} seed={cycle} sustained />}
             <div className="spider-verse-showcase-shot-meta" aria-hidden="true">
               <span>SHOT {shotNumber(activeScene.shot)}</span>
@@ -480,9 +503,9 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
               </div>
             </div>
             <div className="spider-verse-showcase-index" aria-hidden="true">
-              <span>0{activeIndex + 1}</span>
+              <span>{shotNumber(activeIndex + 1)}</span>
               <i />
-              <span>0{reel.length}</span>
+              <span>{reelCount}</span>
             </div>
             <span className="spider-verse-showcase-corner spider-verse-showcase-corner-a" />
             <span className="spider-verse-showcase-corner spider-verse-showcase-corner-b" />
@@ -490,7 +513,7 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
             <span className="spider-verse-showcase-corner spider-verse-showcase-corner-d" />
           </div>
           <footer className="spider-verse-showcase-controls">
-            <ShowcaseShotRail items={reel} itemsRef={shotRailItemsRef} onSelect={selectScene} scene={scene} />
+            <ShowcaseShotRail items={reel} itemsRef={shotRailItemsRef} onSelect={selectScene} shotIndex={activeIndex} />
             <div className="spider-verse-showcase-progress" role="progressbar" aria-label={`${packInfo.label} 自动分镜进度`} aria-valuemin={1} aria-valuemax={reel.length} aria-valuenow={activeIndex + 1}>
               <span>REEL / {reelCount}</span>
               <i key={`${pack}-${scene}-${cycle}`} className={playing ? 'is-playing' : 'is-paused'} style={{ '--showcase-loop-duration': `${activeScene.durationMs}ms` } as CSSProperties} />
@@ -505,16 +528,16 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
                   const Icon = item.icon
                   return (
                     <NativeButton
-                      className={item.id === scene ? 'spider-verse-showcase-tab active' : 'spider-verse-showcase-tab'}
-                      key={item.id}
+                      className={index === activeIndex ? 'spider-verse-showcase-tab active' : 'spider-verse-showcase-tab'}
+                      key={`${item.id}-${item.shot}`}
                       role="tab"
-                      aria-selected={item.id === scene}
+                      aria-selected={index === activeIndex}
                       aria-label={`第 ${index + 1} 幕：${item.title}`}
-                      onClick={() => selectScene(item.id)}
+                      onClick={() => selectScene(index)}
                     >
                       <Icon size={16} aria-hidden="true" />
                       <span>{item.label}</span>
-                      <small>0{index + 1}</small>
+                      <small>{shotNumber(index + 1)}</small>
                     </NativeButton>
                   )
                 })}

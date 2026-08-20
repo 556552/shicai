@@ -6,19 +6,21 @@ type SpiderVerseMediaSceneProps = {
   fallback: ReactNode
   media: SpiderVerseSceneMedia
   sceneId: string
+  /** 展台等长停留场合关掉淡出，避免成片刚出来就透明。 */
+  sustained?: boolean
 }
 
 /**
  * 外部素材场景。产品本身不内置任何影视资源，使用方可以按场景挂接自有的实拍
  * 或预渲染片段；地址在配置层已做过协议白名单校验。
  */
-export function SpiderVerseMediaScene({ fallback, media, sceneId }: SpiderVerseMediaSceneProps) {
+export function SpiderVerseMediaScene({ fallback, media, sceneId, sustained = false }: SpiderVerseMediaSceneProps) {
   const [failed, setFailed] = useState(false)
   if (failed) return <>{fallback}</>
 
   const style = { '--spider-media-opacity': `${media.opacity}` } as CSSProperties
   return (
-    <span className="spider-verse-media-scene" data-media-scene={sceneId} style={style}>
+    <span className={sustained ? 'spider-verse-media-scene is-sustained' : 'spider-verse-media-scene'} data-media-scene={sceneId} style={style}>
       {media.video
         ? (
           <video

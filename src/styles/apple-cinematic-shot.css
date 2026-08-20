@@ -1,24 +1,62 @@
-.cinematic-shot-stage{position:absolute;inset:0;z-index:3;width:100%;height:100%;overflow:visible;pointer-events:none}
-.cinematic-shot-stage.is-compact{position:static;inset:auto;display:block}
-.cinematic-shot-world{transform-box:fill-box;transform-origin:center}
-.cinematic-shot-alley path{fill:color-mix(in srgb,var(--spider-ink) 82%,black);stroke:color-mix(in srgb,var(--spider-cyan) 18%,transparent);stroke-width:1}
-.cinematic-shot-guides,.cinematic-shot-horizon,.cinematic-shot-city,.cinematic-shot-slats,.cinematic-shot-rain{fill:none;stroke-linecap:round;stroke-linejoin:round}
-.cinematic-shot-guides{stroke:color-mix(in srgb,var(--spider-paper) 16%,transparent);stroke-width:1}
-.cinematic-shot-horizon{stroke:color-mix(in srgb,var(--spider-paper) 28%,transparent);stroke-width:2}
-.cinematic-shot-city{stroke:color-mix(in srgb,var(--spider-blue) 52%,var(--spider-paper));stroke-width:3;stroke-dasharray:10 10}
-.cinematic-shot-slats{stroke:color-mix(in srgb,var(--spider-paper) 22%,transparent);stroke-width:18}
-.cinematic-shot-moon{fill:color-mix(in srgb,var(--spider-paper) 78%,var(--spider-cyan));stroke:var(--spider-cyan);stroke-width:2}
-.cinematic-shot-rain{stroke:var(--spider-cyan);stroke-width:1.5;stroke-dasharray:16 12;opacity:.5}
-.cinematic-shot-head,.cinematic-shot-body{stroke:var(--spider-paper);stroke-linejoin:round}
-.cinematic-shot-head{fill:color-mix(in srgb,var(--spider-paper) 78%,var(--spider-ink));stroke-width:3}
-.cinematic-shot-body{fill:color-mix(in srgb,var(--spider-blue) 42%,var(--spider-ink));stroke-width:3}
-.cinematic-shot-figure.is-ots{opacity:.38}
-.cinematic-shot-ground{fill:color-mix(in srgb,var(--spider-cyan) 10%,transparent);stroke:color-mix(in srgb,var(--spider-paper) 20%,transparent);stroke-width:1}
-.cinematic-shot-focus{fill:none;stroke:var(--spider-spark);stroke-width:2;opacity:.72}
-.cinematic-shot-stage[data-shot-framing=silhouette] .cinematic-shot-head,.cinematic-shot-stage[data-shot-framing=silhouette] .cinematic-shot-body{fill:var(--spider-ink);stroke:color-mix(in srgb,var(--spider-paper) 70%,transparent)}
-.cinematic-shot-stage[data-shot-angle=dutch] .cinematic-shot-world{transform:rotate(11deg)}
-.cinematic-shot-stage[data-shot-lighting=low-key] .cinematic-shot-slats{opacity:.9}
-.spider-verse-showcase-art .cinematic-shot-stage{left:50%;top:50%;width:min(1000px,98vw);height:auto;max-height:90%;transform:translate(-50%,-50%)}
+.cinematic-shot-stage{position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none;background:radial-gradient(120% 80% at 50% 18%,color-mix(in srgb,var(--spider-paper) 10%,transparent),transparent 46%),linear-gradient(180deg,color-mix(in srgb,var(--spider-ink) 72%,transparent),var(--spider-ink));transform-origin:var(--cine-focus-x,50%) var(--cine-focus-y,50%)}
+.cinematic-shot-stage.is-compact{position:static;inset:auto;display:block;min-height:72px}
+.cinematic-shot-ground,.cinematic-shot-horizon,.cinematic-shot-corridor,.cinematic-shot-tatami,.cinematic-shot-window,.cinematic-shot-alley,.cinematic-shot-thirds,.cinematic-shot-slats,.cinematic-shot-rim,.cinematic-shot-side-key,.cinematic-shot-silhouette,.cinematic-shot-insert,.cinematic-shot-pov,.cinematic-shot-profile,.cinematic-shot-ots,.cinematic-shot-subject,.cinematic-shot-rain,.cinematic-shot-focus,.cinematic-shot-caption{position:absolute;inset:0}
+.cinematic-shot-corridor,.cinematic-shot-tatami,.cinematic-shot-window,.cinematic-shot-insert,.cinematic-shot-pov,.cinematic-shot-profile,.cinematic-shot-ots,.cinematic-shot-slats,.cinematic-shot-rain,.cinematic-shot-silhouette,.cinematic-shot-side-key,.cinematic-shot-rim,.cinematic-shot-alley,.cinematic-shot-thirds{opacity:0}
+.cinematic-shot-ground{top:auto;height:28%;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--spider-cyan) 16%,transparent) 40%,color-mix(in srgb,var(--spider-ink) 55%,black))}
+.cinematic-shot-horizon{top:58%;bottom:auto;height:2px;background:color-mix(in srgb,var(--spider-paper) 28%,transparent)}
+.cinematic-shot-thirds{background:linear-gradient(color-mix(in srgb,var(--spider-paper) 16%,transparent),color-mix(in srgb,var(--spider-paper) 16%,transparent)) 33% 0/1px 100% no-repeat,linear-gradient(color-mix(in srgb,var(--spider-paper) 16%,transparent),color-mix(in srgb,var(--spider-paper) 16%,transparent)) 66% 0/1px 100% no-repeat}
+.cinematic-shot-comp-thirds .cinematic-shot-thirds{opacity:.45}
+.cinematic-shot-corridor{background:repeating-linear-gradient(90deg,transparent 0 18%,color-mix(in srgb,var(--spider-paper) 18%,transparent) 18% 19%)}
+.cinematic-shot-move-track .cinematic-shot-corridor,.cinematic-shot-stage[data-shot=corridor-track] .cinematic-shot-corridor{opacity:1;animation:cinematic-shot-track 2.4s linear infinite alternate}
+.cinematic-shot-tatami{top:auto;height:46%;background:repeating-linear-gradient(180deg,transparent 0 18%,color-mix(in srgb,var(--spider-paper) 26%,transparent) 18% 19%)}
+.cinematic-shot-angle-low.cinematic-shot-comp-horizontal .cinematic-shot-tatami,.cinematic-shot-stage[data-shot=tatami-low] .cinematic-shot-tatami{opacity:1}
+.cinematic-shot-window{border:2px solid color-mix(in srgb,var(--spider-paper) 20%,transparent);inset:12% 18%}
+.cinematic-shot-comp-frame-in-frame .cinematic-shot-window{opacity:1}
+.cinematic-shot-alley{background:linear-gradient(90deg,color-mix(in srgb,var(--spider-ink) 70%,transparent),transparent 18%,transparent 82%,color-mix(in srgb,var(--spider-ink) 70%,transparent))}
+.cinematic-shot-frame-two .cinematic-shot-alley,.cinematic-shot-scale-els .cinematic-shot-alley,.cinematic-shot-scale-ls .cinematic-shot-alley{opacity:.85}
+.cinematic-shot-slats{background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--spider-paper) 18%,transparent) 0 8%,transparent 8% 16%)}
+.cinematic-shot-light-low-key .cinematic-shot-slats{opacity:.92}
+.cinematic-shot-rim{background:radial-gradient(circle at var(--cine-focus-x,50%) var(--cine-focus-y,50%),transparent 18%,color-mix(in srgb,var(--spider-cyan) 22%,transparent) 42%,transparent 68%)}
+.cinematic-shot-light-rim .cinematic-shot-rim{opacity:.8}
+.cinematic-shot-side-key{background:linear-gradient(90deg,color-mix(in srgb,var(--spider-paper) 28%,transparent),transparent 46%)}
+.cinematic-shot-light-side .cinematic-shot-side-key{opacity:.7}
+.cinematic-shot-silhouette{left:32%;right:32%;top:28%;bottom:18%;background:var(--spider-ink);border-radius:46% 46% 12% 12%/28% 28% 8% 8%}
+.cinematic-shot-frame-silhouette .cinematic-shot-silhouette{opacity:.9}
+.cinematic-shot-insert{inset:28%;border:2px solid color-mix(in srgb,var(--spider-spark) 70%,white);border-radius:var(--apple-radius-inner)}
+.cinematic-shot-frame-insert .cinematic-shot-insert{opacity:1}
+.cinematic-shot-frame-insert .cinematic-shot-subject{opacity:0}
+.cinematic-shot-pov{background:radial-gradient(circle at 26% 42%,transparent 16%,color-mix(in srgb,var(--spider-paper) 35%,transparent) 17% 18%,transparent 19%),radial-gradient(circle at 74% 42%,transparent 16%,color-mix(in srgb,var(--spider-paper) 35%,transparent) 17% 18%,transparent 19%)}
+.cinematic-shot-frame-pov .cinematic-shot-pov{opacity:.8}
+.cinematic-shot-profile{background:radial-gradient(ellipse 12% 22% at 28% 42%,color-mix(in srgb,var(--spider-paper) 55%,var(--spider-ink)),transparent 70%),radial-gradient(ellipse 12% 22% at 72% 42%,color-mix(in srgb,var(--spider-paper) 55%,var(--spider-ink)),transparent 70%)}
+.cinematic-shot-angle-profile .cinematic-shot-profile{opacity:1}
+.cinematic-shot-ots{background:linear-gradient(90deg,color-mix(in srgb,var(--spider-ink) 72%,transparent) 36%,transparent 36%),radial-gradient(circle at 58% 40%,color-mix(in srgb,var(--spider-paper) 62%,var(--spider-blue)) 8%,transparent 9%)}
+.cinematic-shot-frame-ots .cinematic-shot-ots{opacity:1}
+.cinematic-shot-subject i:first-child,.cinematic-shot-subject i:last-child{position:absolute;left:var(--cine-focus-x,50%);top:var(--cine-focus-y,50%);border:2px solid var(--spider-paper);transform:translate(-50%,-50%)}
+.cinematic-shot-subject i:first-child{width:14%;height:16%;border-radius:50%;background:color-mix(in srgb,var(--spider-paper) 78%,var(--spider-ink));transform:translate(-50%,-120%)}
+.cinematic-shot-subject i:last-child{width:18%;height:28%;border-radius:40% 40% 18% 18%;background:color-mix(in srgb,var(--spider-blue) 42%,var(--spider-ink));transform:translate(-50%,10%)}
+.cinematic-shot-rain{background:repeating-linear-gradient(105deg,transparent 0 14%,var(--spider-cyan) 14% 15%)}
+.cinematic-shot-stage[data-shot=invert-rain-two] .cinematic-shot-rain,.cinematic-shot-stage[data-shot=rain-medium] .cinematic-shot-rain{opacity:.7;animation:cinematic-shot-rain 1.4s linear infinite}
+.cinematic-shot-focus{left:var(--cine-focus-x,50%);top:var(--cine-focus-y,50%);width:8%;aspect-ratio:1;border:2px solid var(--spider-spark);border-radius:50%;opacity:.72;transform:translate(-50%,-50%)}
+.cinematic-shot-caption{inset:auto 6% 6%;height:auto;color:color-mix(in srgb,var(--spider-paper) 88%,transparent);font:600 var(--apple-type-micro)/1.3 var(--apple-font);letter-spacing:.06em}
+.cinematic-shot-caption span{display:block;opacity:.7;font-weight:500}
+.cinematic-shot-angle-dutch{transform:rotate(8deg)}
+.cinematic-shot-angle-high .cinematic-shot-horizon,.cinematic-shot-angle-birds-eye .cinematic-shot-horizon{top:28%}
+.cinematic-shot-angle-high .cinematic-shot-ground,.cinematic-shot-angle-birds-eye .cinematic-shot-ground{height:58%}
+.cinematic-shot-angle-low .cinematic-shot-horizon,.cinematic-shot-angle-worms-eye .cinematic-shot-horizon{top:78%}
+.cinematic-shot-angle-worms-eye .cinematic-shot-subject{transform:translate3d(0,-18%,0) scale(1.12)}
+.cinematic-shot-scale-ecu .cinematic-shot-subject,.cinematic-shot-scale-cu .cinematic-shot-subject{transform:scale(1.55)}
+.cinematic-shot-scale-els .cinematic-shot-subject,.cinematic-shot-scale-ls .cinematic-shot-subject{transform:scale(.42) translate3d(0,28%,0)}
+.cinematic-shot-move-zoom-in .cinematic-shot-subject,.cinematic-shot-move-zoom-in .cinematic-shot-insert{animation:cinematic-shot-zoom 1.1s ease-out both}
+.cinematic-shot-move-zoom-out .cinematic-shot-subject{animation:cinematic-shot-zoom-out 1.1s ease-out both}
+.cinematic-shot-move-dolly-in{animation:cinematic-shot-dolly 1.2s ease-out both}
+@keyframes cinematic-shot-track{from{transform:translate3d(-6%,0,0)}to{transform:translate3d(6%,0,0)}}
+@keyframes cinematic-shot-zoom{from{transform:scale(1)}to{transform:scale(1.18)}}
+@keyframes cinematic-shot-zoom-out{from{transform:scale(1.16)}to{transform:scale(1)}}
+@keyframes cinematic-shot-dolly{from{transform:scale(1) translate3d(0,4%,0)}to{transform:scale(1.08) translate3d(0,0,0)}}
+@keyframes cinematic-shot-rain{from{transform:translate3d(0,-30%,0);opacity:.15}to{transform:translate3d(0,40%,0);opacity:.5}}
+@media(prefers-reduced-motion:reduce){.cinematic-shot-move-track .cinematic-shot-corridor,.cinematic-shot-move-zoom-in .cinematic-shot-subject,.cinematic-shot-move-zoom-in .cinematic-shot-insert,.cinematic-shot-move-zoom-out .cinematic-shot-subject,.cinematic-shot-move-dolly-in,.cinematic-shot-rain{animation:none}}
+.spider-verse-showcase-art .cinematic-shot-stage{left:50%;top:50%;width:min(1000px,98vw);height:min(560px,78%);transform:translate(-50%,-50%)}
+.spider-verse-showcase-art .cinematic-shot-angle-dutch{transform:translate(-50%,-50%) rotate(8deg)}
 .spider-verse-showcase-shot-thumb{overflow:hidden}
 .spider-verse-showcase-shot-thumb .cinematic-shot-stage{position:static;inset:auto;width:100%;height:100%;transform:none}
 .spider-verse-showcase-header{display:flex;align-items:center;gap:var(--apple-space-2-5)}

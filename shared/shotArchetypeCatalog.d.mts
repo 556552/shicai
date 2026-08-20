@@ -45,4 +45,17 @@ export function resolveShotEntry(value: unknown, packId?: unknown): {
   hud: (typeof SHOT_ARCHETYPES)[string]['hud']
   durationMs: number
 } | null
+export function resolveShowcaseReelIds(packId?: unknown, sequence?: unknown): string[]
+export function toCinematicReel(packId?: unknown, sequence?: unknown): {
+  name: string
+  metadata: { cinematic: { pack: string } }
+  tracks: Array<{
+    name: string
+    children: Array<{
+      name: string
+      metadata: { cinematic: Record<string, unknown> }
+    }>
+  }>
+}
+export function sequenceFromCinematicReel(reel: unknown): string[]
 export function shotEffectSceneOptions(packId?: unknown): Array<{ id: string; label: string }>

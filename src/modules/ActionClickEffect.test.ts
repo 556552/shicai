@@ -18,8 +18,11 @@ import {
   createSpiderVerseVenomArcs,
   createSpiderVerseWebBloom,
 } from './spiderVerseGeometry'
+import { CinematicShotStage } from './CinematicShotStage'
 import { SpiderVerseEffect } from './SpiderVerseEffect'
+import { SpiderVerseMediaScene } from './SpiderVerseMediaScene'
 import { resolveSpiderVerseRenderConfig, spiderVerseConfigFromBackgroundBindings } from './spiderVerseRenderConfig'
+import { normalizeShotGrammar } from '../../shared/shotGrammar.mjs'
 import { registeredSpiderVerseScenes, registerSpiderVerseScene } from './spiderVerseSceneRegistry'
 import {
   SPIDER_VERSE_SEQUENCE_LENGTH,
@@ -388,7 +391,9 @@ describe('spider-verse render configuration', () => {
     const tatami = renderEffect(resolveSpiderVerseRenderConfig({ mode: 'cinematic', sequence: ['tatami-low'] }), 1)
     expect(tatami).toContain('data-scene="tatami-low"')
     expect(tatami).toContain('cinematic-shot-stage')
+    expect(tatami).toContain('cinematic-shot-tatami')
     expect(tatami).toContain('data-shot-angle="low"')
+    expect(tatami).toContain('data-composition="horizontal"')
     expect(tatami).not.toContain('spider-verse-kiss-scene')
     expect(tatami).not.toContain('spider-verse-web-field')
     const noir = renderEffect(resolveSpiderVerseRenderConfig({ pack: 'noir' }), 1)
@@ -396,8 +401,42 @@ describe('spider-verse render configuration', () => {
     expect(noir).toContain('data-scene="noir-slat"')
     expect(noir).toContain('data-shot-lighting="low-key"')
     expect(noir).toContain('cinematic-shot-stage')
+    expect(noir).toContain('cinematic-shot-slats')
     expect(noir).not.toContain('spider-verse-kiss-scene')
     expect(noir).not.toContain('spider-verse-mask')
+    const corridor = renderEffect(resolveSpiderVerseRenderConfig({ mode: 'cinematic', sequence: ['corridor-track'] }), 1)
+    expect(corridor).toContain('cinematic-shot-corridor')
+    expect(corridor).toContain('data-movement="track"')
+    const framed = renderEffect(resolveSpiderVerseRenderConfig({ mode: 'cinematic', sequence: ['window-frame'] }), 1)
+    expect(framed).toContain('cinematic-shot-window')
+    expect(framed).toContain('data-composition="frame-in-frame"')
+  })
+
+  it('keeps a grammar-only stage recognizable without pack art', () => {
+    const insert = renderToStaticMarkup(createElement(CinematicShotStage, {
+      shotId: 'insert-macro',
+      grammar: normalizeShotGrammar({ scale: 'ecu', framing: 'insert', angle: 'high' }),
+    }))
+    expect(insert).toContain('data-shot="insert-macro"')
+    expect(insert).toContain('cinematic-shot-insert')
+    expect(insert).toContain('data-framing="insert"')
+    const pov = renderToStaticMarkup(createElement(CinematicShotStage, {
+      shotId: 'pov-hold',
+      grammar: normalizeShotGrammar({ framing: 'pov', lighting: 'side', movement: 'zoom-in' }),
+    }))
+    expect(pov).toContain('cinematic-shot-pov')
+    expect(pov).toContain('cinematic-shot-side-key')
+    expect(pov).toContain('cinematic-shot-move-zoom-in')
+  })
+
+  it('holds showcase footage on screen instead of fading it out', () => {
+    const media = { fit: 'cover' as const, image: '/media/metropolis.webp', opacity: 1, poster: '', video: '' }
+    const click = renderToStaticMarkup(createElement(SpiderVerseMediaScene, { fallback: null, media, sceneId: 'els-establish' }))
+    const showcase = renderToStaticMarkup(createElement(SpiderVerseMediaScene, { fallback: null, media, sceneId: 'els-establish', sustained: true }))
+    expect(click).toContain('spider-verse-media-scene')
+    expect(click).not.toContain('is-sustained')
+    expect(showcase).toContain('is-sustained')
+    expect(showcase).toContain('/media/metropolis.webp')
   })
 
   it('turns background beat bindings into a media reel', () => {
@@ -421,5 +460,18 @@ describe('spider-verse render configuration', () => {
     })
     expect(config?.sequence[1]).toBe('swing')
     expect(config?.sequence[3]).toBe('kiss')
+    expect(config?.sequence).toHaveLength(9)
+
+    const wide = spiderVerseConfigFromBackgroundBindings([
+      { effectBeat: 10, effectScene: 'els-establish', id: 4, url: '/media/metropolis.webp' },
+    ])
+    expect(wide?.sequence).toHaveLength(10)
+    expect(wide?.sequence[0]).toBe('sense')
+    expect(wide?.sequence[9]).toBe('els-establish')
+    expect(wide?.media['els-establish'].image).toBe('/media/metropolis.webp')
+    const tenth = renderEffect(resolveSpiderVerseRenderConfig(wide), 10)
+    expect(tenth).toContain('data-scene="els-establish"')
+    expect(tenth).toContain('spider-verse-media-scene')
+    expect(tenth).toContain('/media/metropolis.webp')
   })
 })

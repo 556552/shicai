@@ -13,7 +13,8 @@ import {
   NativeTextField
 } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
-import { SPIDER_VERSE_BUILTIN_SEQUENCE, SPIDER_VERSE_SEQUENCE_LENGTH } from './spiderVerseSequence'
+import { SPIDER_VERSE_MAX_BEAT } from '../../shared/spiderVerseEffectBinding.mjs'
+import { SPIDER_VERSE_BUILTIN_SEQUENCE } from './spiderVerseSequence'
 
 const FALLBACK_EFFECT_SCENE_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'sense', label: '头像' },
@@ -33,11 +34,13 @@ const FALLBACK_SHOT_PACKS: ReadonlyArray<{ id: string; label: string }> = [
 
 let catalogSceneOptions = FALLBACK_EFFECT_SCENE_OPTIONS
 let catalogPacks = FALLBACK_SHOT_PACKS
+let catalogDefaultSequence: readonly string[] = SPIDER_VERSE_BUILTIN_SEQUENCE
 
 /** 目录只在打开绑定面板时加载，避免把 24 条 HUD 文案打进认证壳。 */
 function useShotEffectCatalog(enabled: boolean, pack: string) {
   const [options, setOptions] = useState(catalogSceneOptions)
   const [packs, setPacks] = useState(catalogPacks)
+  const [defaultSequence, setDefaultSequence] = useState(catalogDefaultSequence)
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
@@ -45,17 +48,19 @@ function useShotEffectCatalog(enabled: boolean, pack: string) {
       if (cancelled) return
       catalogPacks = mod.listedShotPacks()
       catalogSceneOptions = mod.shotEffectSceneOptions(pack)
+      catalogDefaultSequence = mod.shotPackDefaultSequence(pack)
       setPacks(catalogPacks)
       setOptions(catalogSceneOptions)
+      setDefaultSequence(catalogDefaultSequence)
     })
     return () => {
       cancelled = true
     }
   }, [enabled, pack])
-  return { options, packs }
+  return { options, packs, defaultSequence }
 }
 
-const EFFECT_BEAT_OPTIONS = Array.from({ length: SPIDER_VERSE_SEQUENCE_LENGTH }, (_, index) => index + 1)
+const EFFECT_BEAT_OPTIONS = Array.from({ length: SPIDER_VERSE_MAX_BEAT }, (_, index) => index + 1)
 
 export type BackgroundMotionPreset = 'still' | 'slow' | 'soft'
 
@@ -177,7 +182,7 @@ function BackgroundEffectBinding({
 }) {
   const [open, setOpen] = useState(false)
   const [pack, setPack] = useState('spider-verse')
-  const { options, packs } = useShotEffectCatalog(open, pack)
+  const { options, packs, defaultSequence } = useShotEffectCatalog(open, pack)
   const bound = Boolean(asset.effectBeat)
   return (
     <div className={open || bound ? 'background-library-effect is-open' : 'background-library-effect'}>
@@ -218,7 +223,7 @@ function BackgroundEffectBinding({
             >
               <option value="">不绑定</option>
               {EFFECT_BEAT_OPTIONS.map((beat) => (
-                <option key={beat} value={beat}>第 {beat} 下 · {backgroundEffectSceneLabel(SPIDER_VERSE_BUILTIN_SEQUENCE[beat - 1] ?? '')}</option>
+                <option key={beat} value={beat}>第 {beat} 下 · {backgroundEffectSceneLabel(defaultSequence[(beat - 1) % defaultSequence.length] ?? '')}</option>
               ))}
             </NativeMenu>
           </label>

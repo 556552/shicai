@@ -631,7 +631,7 @@ export function SpiderVerseEffect({ combo, geometry, id, renderConfig, sequence 
   const shot = resolveShotEntry(scene, config.pack)
   const definition = spiderVerseSceneDefinition(scene, config.pack)
   const sceneContext = { sequenceStep }
-  const sceneArt = definition?.art(sceneContext) ?? (shot ? <CinematicShotStage grammar={shot.grammar} /> : null)
+  const sceneArt = definition?.art(sceneContext) ?? (shot ? <CinematicShotStage grammar={shot.grammar} shotId={scene} /> : null)
   const sceneMedia = spiderVerseSceneMedia(config, scene)
   const showWebField = Boolean(definition?.art) && definition?.webField !== false
   const effectLevel = Math.max(combo, Math.min(sequenceStep, 5))

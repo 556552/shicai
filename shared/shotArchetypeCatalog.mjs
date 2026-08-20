@@ -1,3 +1,4 @@
+import { SPIDER_VERSE_MAX_BEAT } from './spiderVerseEffectBinding.mjs'
 import {
   DEFAULT_SHOT_PACK,
   normalizeShotGrammar,
@@ -131,6 +132,55 @@ export function resolveShotEntry(value, packId) {
     hud: mergeHud(archetype.hud, overlay?.hud),
     durationMs: overlay?.durationMs ?? archetype.durationMs,
   }
+}
+
+/** 有自定义编排就播那条 reel，否则回退到当前包的展台默认序列。 */
+export function resolveShowcaseReelIds(packId, sequence) {
+  const ids = Array.isArray(sequence)
+    ? sequence.map((item) => normalizeShotId(item)).filter(Boolean)
+    : []
+  return ids.length ? ids.slice(0, SPIDER_VERSE_MAX_BEAT) : shotPackShowcaseSequence(packId)
+}
+
+/**
+ * 按 Clip + metadata.cinematic 收成可导出的 reel，字段对齐 OTIO 习惯，
+ * 第一期不引入 OTIO 运行时。
+ */
+export function toCinematicReel(packId, sequence) {
+  const pack = resolveShotPack(packId)
+  const ids = resolveShowcaseReelIds(pack.id, sequence?.length ? sequence : pack.defaultSequence)
+  return {
+    name: pack.id,
+    metadata: { cinematic: { pack: pack.id } },
+    tracks: [{
+      name: 'video',
+      children: ids.map((id) => {
+        const entry = resolveShotEntry(id, pack.id)
+        return {
+          name: id,
+          metadata: {
+            cinematic: entry
+              ? {
+                  archetypeId: entry.archetypeId,
+                  durationMs: entry.durationMs,
+                  grammar: entry.grammar,
+                  hud: entry.hud,
+                }
+              : { archetypeId: id },
+          },
+        }
+      }),
+    }],
+  }
+}
+
+export function sequenceFromCinematicReel(reel) {
+  const tracks = reel && typeof reel === 'object' ? reel.tracks : null
+  const children = Array.isArray(tracks) && tracks[0] && Array.isArray(tracks[0].children) ? tracks[0].children : []
+  return children
+    .map((clip) => normalizeShotId(clip && typeof clip === 'object' ? clip.name : ''))
+    .filter(Boolean)
+    .slice(0, SPIDER_VERSE_MAX_BEAT)
 }
 
 export function shotEffectSceneOptions(packId) {

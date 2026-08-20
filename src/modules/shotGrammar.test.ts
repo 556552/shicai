@@ -11,9 +11,12 @@ import {
   SHOT_ARCHETYPES,
   knownShotId,
   resolveShotEntry,
+  resolveShowcaseReelIds,
+  sequenceFromCinematicReel,
   shotEffectSceneOptions,
   shotPackDefaultSequence,
   shotPackShowcaseSequence,
+  toCinematicReel,
 } from '../../shared/shotArchetypeCatalog.mjs'
 
 describe('shot grammar schema', () => {
@@ -33,6 +36,23 @@ describe('shot grammar schema', () => {
       lensMm: 300,
       focus: { x: 100, y: 0 },
     })
+    expect(normalizeShotGrammar({ scale: 'other', angle: 'unknown', framing: 'OTHER', movement: 'other', lighting: 'unknown' })).toMatchObject({
+      scale: 'ms',
+      angle: 'eye',
+      framing: 'single',
+      movement: 'static',
+      lighting: 'soft',
+    })
+  })
+
+  it('round-trips an OTIO-shaped cinematic reel without a runtime', () => {
+    const reel = toCinematicReel('spider-verse', ['kiss', 'els-establish'])
+    expect(reel.metadata.cinematic.pack).toBe('spider-verse')
+    expect(reel.tracks[0].children.map((clip) => clip.name)).toEqual(['kiss', 'els-establish'])
+    expect(reel.tracks[0].children[0].metadata.cinematic.archetypeId).toBe('invert-rain-two')
+    expect(sequenceFromCinematicReel(reel)).toEqual(['kiss', 'els-establish'])
+    expect(resolveShowcaseReelIds('noir', [])).toEqual(shotPackShowcaseSequence('noir'))
+    expect(resolveShowcaseReelIds('spider-verse', ['els-establish', 'Not A Shot'])).toEqual(['els-establish'])
   })
 
   it('maps legacy spider-verse scene ids onto reusable archetypes', () => {
@@ -92,6 +112,11 @@ describe('shot grammar schema', () => {
     expect(systemCss).not.toContain('apple-cinematic-shot')
     expect(backgrounds).not.toContain("from '../../shared/shotArchetypeCatalog.mjs'")
     expect(backgrounds).toContain("import('../../shared/shotArchetypeCatalog.mjs')")
+    expect(backgrounds).toContain('SPIDER_VERSE_MAX_BEAT')
+    const showcase = readFileSync(new URL('./SpiderVerseShowcase.tsx', import.meta.url), 'utf8')
+    expect(showcase).toContain('resolveShowcaseReelIds')
+    expect(showcase).toContain('spiderVerseSceneMedia')
+    expect(showcase).toContain('sustained')
     expect(sequence).not.toContain('shotArchetypeCatalog')
     expect(loader).toContain('../styles/apple-cinematic-shot.css')
     expect(loader).not.toContain('apple-system.css')
