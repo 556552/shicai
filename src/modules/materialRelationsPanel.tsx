@@ -1,4 +1,4 @@
-import '../styles/apple-material-relations.css'
+import './materialRelationsStyleLoader'
 import {
   ArrowDownLeft,
   ArrowUpRight,

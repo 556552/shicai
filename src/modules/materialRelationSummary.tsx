@@ -1,4 +1,4 @@
-import '../styles/apple-material-relations.css'
+import './materialRelationsStyleLoader'
 import { useEffect, useState } from 'react'
 import { NativeButton } from '../ui/native'
 import { useMaterialRelationBackend } from './backendHooks'

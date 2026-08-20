@@ -1,8 +1,14 @@
+import { lazy, Suspense } from 'react'
 import type { CustomFieldValue, MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldValue, normalizeCustomFieldValues, normalizeMaterialFieldSchema } from '../customFields'
 import { NativeCheckbox, NativeMenu, NativeTextArea, NativeTextField } from '../ui/native'
 import type { MaterialItem } from './appSupport'
-import { MaterialRelationFieldEditor } from './materialRelationFieldEditor'
+
+// 关联字段带着整张关系样式表；复杂素材编辑器在已登录壳里静态挂载，这里必须懒加载，
+// 否则 apple-material-relations.css 会顺着 AppLibraryDialogs 打进业务首屏。
+const MaterialRelationFieldEditor = lazy(() =>
+  import('./materialRelationFieldEditor').then((module) => ({ default: module.MaterialRelationFieldEditor })),
+)
 
 export function CustomFieldValuesEditor({ schema: schemaValue, item, values, onChange }: {
   schema: MaterialFieldSchema
@@ -22,12 +28,14 @@ export function CustomFieldValuesEditor({ schema: schemaValue, item, values, onC
       return (
         <div className="custom-field-value-control" key={field.id}>
           <span>{field.name}{field.required ? ' *' : ''}</span>
-          <MaterialRelationFieldEditor
-            field={field}
-            itemId={item.id}
-            value={Array.isArray(value) ? value.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0) : []}
-            onChange={update}
-          />
+          <Suspense fallback={null}>
+            <MaterialRelationFieldEditor
+              field={field}
+              itemId={item.id}
+              value={Array.isArray(value) ? value.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0) : []}
+              onChange={update}
+            />
+          </Suspense>
         </div>
       )
     }

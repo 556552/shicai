@@ -1,4 +1,4 @@
-import '../styles/apple-material-relations.css'
+import './materialRelationsStyleLoader'
 import { Network, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NativeButton, NativeEmptyState, NativeSelectField, NativeTextField } from '../ui/native'

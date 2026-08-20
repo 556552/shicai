@@ -26,14 +26,6 @@ function relationLabel(relation: MaterialGraph['edges'][number], itemId: number)
   return relation.type.reverseName
 }
 
-function groupHue(name: string) {
-  let hash = 0
-  for (let index = 0; index < name.length; index += 1) {
-    hash = (hash * 31 + name.charCodeAt(index)) % 360
-  }
-  return hash
-}
-
 type MaterialGraphCanvasProps = {
   graph: MaterialGraph
   rootItemId: number
@@ -117,7 +109,6 @@ export function MaterialGraphCanvas({ graph, rootItemId, highlightIds = [], onOp
                 cx={point.x}
                 cy={point.y}
                 r={point.id === rootItemId ? 34 : 28}
-                style={{ stroke: `hsl(${groupHue(point.groupName)} 46% 44%)` }}
               />
               {showLabel ? (
                 <text x={point.x} y={point.y + 4} textAnchor="middle">

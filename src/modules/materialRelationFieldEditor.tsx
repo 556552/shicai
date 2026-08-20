@@ -1,4 +1,4 @@
-import '../styles/apple-material-relations.css'
+import './materialRelationsStyleLoader'
 import { useEffect, useState } from 'react'
 import type { CustomFieldDefinition } from '../customFields'
 import { NativeButton, NativeEmptyState, NativeTextField } from '../ui/native'
