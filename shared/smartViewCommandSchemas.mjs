@@ -30,6 +30,7 @@ const SMART_VIEW_FIELDS = new Set([
   'learning_last_at',
   'source',
   'item_type',
+  'relation',
 ])
 const SMART_VIEW_OPERATORS = {
   created_at: new Set(['within_days', 'older_than_days']),
@@ -47,6 +48,7 @@ const SMART_VIEW_OPERATORS = {
   learning_last_at: new Set(['unused_days', 'used_within_days', 'never']),
   source: new Set(['contains']),
   item_type: new Set(['in']),
+  relation: new Set(['exists', 'type_is', 'related_to']),
 }
 const SMART_VIEW_ITEM_TYPES = new Set(['text', 'image', 'gallery', 'mixed'])
 const SMART_VIEW_READING_STATUSES = new Set(['unread', 'reading', 'read'])
@@ -73,6 +75,14 @@ function validateSmartViewCondition(value, index) {
     conditionValue = booleanValue(conditionValue, `智能集合条件 ${index + 1} 的值`, true)
   } else if (field === 'reading_status') {
     conditionValue = allowedValue(conditionValue, SMART_VIEW_READING_STATUSES, `智能集合条件 ${index + 1} 的阅读状态`, 'unread')
+  } else if (field === 'relation') {
+    if (operator === 'exists') {
+      conditionValue = booleanValue(conditionValue, `智能集合条件 ${index + 1} 的值`, true)
+    } else if (operator === 'related_to') {
+      conditionValue = positiveInteger(conditionValue, `智能集合条件 ${index + 1} 的关联素材`)
+    } else {
+      conditionValue = requiredString(conditionValue, `智能集合条件 ${index + 1} 的关系类型`, 64)
+    }
   } else {
     conditionValue = requiredString(conditionValue, `智能集合条件 ${index + 1} 的值`, 240)
   }

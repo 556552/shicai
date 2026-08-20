@@ -21,6 +21,7 @@ export type CustomFieldDefinition = {
   required?: boolean
   options?: string[]
   relationGroupId?: number | null
+  relationTypeKey?: string | null
   formula?: string
   precision?: number
   defaultValue?: CustomFieldValue
@@ -139,6 +140,7 @@ export function normalizeMaterialFieldSchema(value: unknown): MaterialFieldSchem
         seenNames.add(normalizedName)
         const options = uniqueTexts(entry.options, 100, 120)
         const relationGroupId = positiveInteger(entry.relationGroupId)
+        const relationTypeKey = safeText(entry.relationTypeKey).trim().toLowerCase().slice(0, 64)
         const definition: CustomFieldDefinition = {
           id,
           name,
@@ -147,6 +149,7 @@ export function normalizeMaterialFieldSchema(value: unknown): MaterialFieldSchem
           required: type === 'formula' ? false : Boolean(entry.required),
           options,
           relationGroupId,
+          relationTypeKey: /^[a-z][a-z0-9_-]{0,63}$/.test(relationTypeKey) ? relationTypeKey : undefined,
           formula: type === 'formula' ? safeText(entry.formula).trim().slice(0, 1000) : undefined,
           precision: type === 'number' || type === 'formula'
             ? clampInteger(entry.precision, 0, 8, 2)
@@ -166,6 +169,7 @@ export function normalizeMaterialFieldSchema(value: unknown): MaterialFieldSchem
         if (!definition.importAliases?.length) delete definition.importAliases
         if (!definition.formula) delete definition.formula
         if (!definition.relationGroupId) delete definition.relationGroupId
+        if (!definition.relationTypeKey) delete definition.relationTypeKey
         return [definition]
       })
     : []

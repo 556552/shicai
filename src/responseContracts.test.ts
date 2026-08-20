@@ -55,6 +55,13 @@ describe('core command response contracts', () => {
     }
 
     expect(validateCommandResponse('get_material_detail', body)).toBe(body)
+    expect(validateCommandResponse('get_material_detail', {
+      ...body,
+      relationSummary: { outgoingCount: 1, incomingCount: 0, total: 1 },
+    })).toEqual({
+      ...body,
+      relationSummary: { outgoingCount: 1, incomingCount: 0, total: 1 },
+    })
     expect(() => validateCommandResponse('get_material_detail', { ...body, item: { id: 7 } }))
       .toThrowError(/get_material_detail.*item/)
     expect(() => validateCommandResponse('get_material_detail', { ...body, assets: [{ id: 9 }] }, 'detail-1'))

@@ -14,6 +14,11 @@ import {
   normalizeMaterialFieldSchema,
   remapCustomFieldValues,
 } from '../../shared/customFields.mjs'
+import {
+  applyCustomFieldRelationEdges,
+  hydrateRelationCustomFields,
+  loadRelationSummary,
+} from '../runtime/relation-helpers.mjs'
 
 // 中文注释：素材库名唯一键冲突转成用户可读提示（sqlite 驱动已把唯一冲突规范为 ER_DUP_ENTRY），与桌面端 MySQL 1062 口径一致。
 function duplicateGroupNameError(error) {
@@ -1577,7 +1582,15 @@ export function createMaterialsRepository(ctx) {
         if (sourceArtifact?.integrityVerified && item.itemType !== 'image' && item.itemType !== 'gallery') {
           item.value = sourceArtifactCanonicalText(sourceArtifact)
         }
-        return { item, assets, sourceArtifact }
+        let relationSummary = { outgoingCount: 0, incomingCount: 0, total: 0 }
+        try {
+          const fieldSchema = await loadGroupFieldSchema(conn, item.groupId)
+          item.customFields = await hydrateRelationCustomFields(conn, id, fieldSchema, item.customFields ?? {})
+          relationSummary = await loadRelationSummary(conn, id)
+        } catch (error) {
+          if (!/no such table|doesn't exist|unknown table|unknown column/i.test(`${error?.message ?? ''}`)) throw error
+        }
+        return { item, assets, sourceArtifact, relationSummary }
       })
     },
 
@@ -1733,6 +1746,11 @@ export function createMaterialsRepository(ctx) {
           )
           await insertMaterialSourceArtifact(conn, id, payload.sourceArtifact, value, currentAssets)
           await syncItemTags(conn, 'material', id, nextTags)
+          if (Object.hasOwn(payload, 'customFields')) {
+            await applyCustomFieldRelationEdges(conn, id, fieldSchema, customFields).catch((error) => {
+              if (!/no such table|doesn't exist|unknown table/i.test(`${error?.message ?? ''}`)) throw error
+            })
+          }
           const after = await loadMaterialSnapshots(conn, [id])
           await writeDataVersion(conn, 'material_item', id, 'update_complex_item', before[0] ?? null, after[0] ?? null, null, actor, {
             sourceDevice: sourceDeviceLabel(req, payload),
@@ -1820,6 +1838,9 @@ export function createMaterialsRepository(ctx) {
             if (!currentRows.length) throw new Error('素材不存在')
             throw revisionConflict('素材', currentRows[0].revision)
           }
+          await applyCustomFieldRelationEdges(conn, id, fieldSchema, customFields).catch((error) => {
+            if (!/no such table|doesn't exist|unknown table/i.test(`${error?.message ?? ''}`)) throw error
+          })
           const after = await loadMaterialSnapshots(conn, [id])
           await writeDataVersion(conn, 'material_item', id, 'update_item_custom_fields', before[0] ?? null, after[0] ?? null, null, actor)
           await conn.commit()

@@ -106,7 +106,9 @@ import type {
   MaterialGraph,
   MaterialGraphNode,
   MaterialRelation,
+  MaterialRelationLearningPlan,
   MaterialRelationPath,
+  MaterialRelationSummary,
   MaterialRelationType,
   SaveMaterialRelationPayload,
 } from './materialRelations'
@@ -704,8 +706,33 @@ export function useMaterialRelationBackend() {
         id,
         ...(expectedRevision ? { expectedRevision } : {}),
       }),
-    loadGraph: (itemId: number, depth = 2, limit = 160) =>
-      callBackend<MaterialGraph>('load_material_graph', { itemId, depth, limit }),
+    loadGraph: (
+      itemId: number,
+      depth = 2,
+      limit = 160,
+      options?: { groupId?: number | null; typeKeys?: string[] },
+    ) =>
+      callBackend<MaterialGraph>('load_material_graph', {
+        itemId,
+        depth,
+        limit,
+        groupId: options?.groupId ?? null,
+        typeKeys: options?.typeKeys ?? [],
+      }),
+    loadGroupGraph: (payload: {
+      rootItemId?: number | null
+      groupId?: number | null
+      depth?: number
+      limit?: number
+      typeKeys?: string[]
+    }) => callBackend<MaterialGraph>('load_material_group_graph', payload),
+    loadSummary: (itemId: number) =>
+      callBackend<MaterialRelationSummary>('load_material_relation_summary', { itemId }),
+    loadLearningPlan: (itemId: number, strategy: 'path' | 'contradiction') =>
+      callBackend<MaterialRelationLearningPlan>('load_material_relation_learning_plan', {
+        itemId,
+        strategy,
+      }),
     findPath: (sourceItemId: number, targetItemId: number, maxDepth = 6) =>
       callBackend<MaterialRelationPath>('find_material_relation_path', {
         sourceItemId,

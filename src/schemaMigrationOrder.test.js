@@ -76,6 +76,7 @@ describe('schema migration order', () => {
       { version: 68, name: 'timer_completion_and_feedback', fingerprint: 'schema-v68-20260815-r1' },
       { version: 69, name: 'local_automation_agents', fingerprint: 'schema-v69-20260818-r1' },
       { version: 70, name: 'background_effect_bindings', fingerprint: 'schema-v70-20260819-r1' },
+      { version: 71, name: 'material_relation_learning_backfill', fingerprint: 'schema-v71-20260820-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -148,6 +149,7 @@ describe('schema migration order', () => {
       '9c567fe09f4b2ee78c6a3c624531447b1cff7806a264ac5c940af28937d5fc3d',
       'd802130d910987e19968bbf69b504995a366fc2eabb56041c6fd962af156fd7f',
       'be227799b932429fa3bc47a13c00d6db73806f9e0c233c75082d87c996862e1d',
+      '65b110a84219f2c3f723d129db6f3e36b8e0dad99dd820b4b5c9b82383f5ce80',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

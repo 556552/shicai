@@ -261,6 +261,11 @@ export type MaterialDetail = {
   item: MaterialItem
   assets: MaterialAsset[]
   sourceArtifact?: MaterialSourceArtifact | null
+  relationSummary?: {
+    outgoingCount: number
+    incomingCount: number
+    total: number
+  }
 }
 
 export type MaterialSourceArtifact = SourceArtifactDraft & {

@@ -655,7 +655,25 @@
       "invalidationResponse": false
     },
     {
+      "name": "load_material_group_graph",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
       "name": "load_material_page",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
+      "name": "load_material_relation_learning_plan",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
+      "name": "load_material_relation_summary",
       "public": false,
       "retryable": true,
       "invalidationResponse": false

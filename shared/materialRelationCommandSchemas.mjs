@@ -1,4 +1,5 @@
 import {
+  allowedValue,
   booleanValue,
   boundedInteger,
   emptyPayload,
@@ -9,7 +10,15 @@ import {
   plainObject,
   positiveInteger,
   requiredString,
+  stringArray,
 } from './commandSchemaUtils.mjs'
+
+const LEARNING_ROLES = new Set(['none', 'path', 'contradiction'])
+const LEARNING_STRATEGIES = new Set(['path', 'contradiction'])
+
+function optionalTypeKeys(value) {
+  return stringArray(value ?? [], '关系类型', 40).map((key) => relationTypeKey(key))
+}
 
 function relationTypeKey(value) {
   const key = requiredString(value, '关系类型标识', 64)
@@ -44,6 +53,7 @@ function validateSaveRelationType(payload) {
     color,
     enabled: booleanValue(source.enabled, '启用状态', true),
     sortOrder: boundedInteger(source.sortOrder, '排序', 0, 100_000, 0),
+    learningRole: allowedValue(source.learningRole, LEARNING_ROLES, '学习角色', 'none'),
   }
 }
 
@@ -102,6 +112,38 @@ function validateLoadGraph(payload) {
     itemId: positiveInteger(source.itemId, '素材 ID'),
     depth: boundedInteger(source.depth, '图谱深度', 1, 3, 2),
     limit: boundedInteger(source.limit, '图谱节点数量', 10, 1000, 160),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+    typeKeys: optionalTypeKeys(source.typeKeys),
+  }
+}
+
+function validateRelationSummary(payload) {
+  const source = plainObject(payload)
+  return { ...source, itemId: positiveInteger(source.itemId, '素材 ID') }
+}
+
+function validateLearningPlan(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    itemId: positiveInteger(source.itemId, '素材 ID'),
+    strategy: allowedValue(source.strategy, LEARNING_STRATEGIES, '学习策略', 'path'),
+  }
+}
+
+function validateGroupGraph(payload) {
+  const source = plainObject(payload)
+  const rootItemId = nullablePositiveInteger(source.rootItemId ?? source.itemId, '起点素材 ID')
+  const groupId = nullablePositiveInteger(source.groupId, '素材库 ID')
+  if (!rootItemId && !groupId) throw new Error('请选择素材或素材库')
+  return {
+    ...source,
+    rootItemId,
+    itemId: rootItemId,
+    groupId,
+    depth: boundedInteger(source.depth, '图谱深度', 1, 3, 2),
+    limit: boundedInteger(source.limit, '图谱节点数量', 10, 1000, 160),
+    typeKeys: optionalTypeKeys(source.typeKeys),
   }
 }
 
@@ -122,6 +164,9 @@ export const MATERIAL_RELATION_COMMAND_PAYLOAD_SCHEMAS = {
   graph_projection_status: emptyPayload,
   list_material_relation_types: validateListRelationTypes,
   load_material_graph: validateLoadGraph,
+  load_material_group_graph: validateGroupGraph,
+  load_material_relation_learning_plan: validateLearningPlan,
+  load_material_relation_summary: validateRelationSummary,
   load_material_relations: validateLoadRelations,
   rebuild_graph_projection: emptyPayload,
   save_material_relation: validateSaveRelation,

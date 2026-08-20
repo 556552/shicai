@@ -112,7 +112,10 @@ export function CustomFieldManagerDialog({ group, groups, busy, onClose, onSave,
                       <label className="wide"><span>选项（逗号分隔）</span><NativeTextField value={(field.options ?? []).join(', ')} onChange={(event) => updateField(field.id, { options: splitValues(event.target.value) })} /></label>
                     ) : null}
                     {field.type === 'relation' ? (
-                      <label className="wide"><span>关联素材库</span><NativeMenu value={field.relationGroupId ?? ''} onChange={(event) => updateField(field.id, { relationGroupId: Number(event.target.value) || null })}><option value="">当前素材库</option>{groups.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</NativeMenu></label>
+                      <>
+                        <label className="wide"><span>关联素材库</span><NativeMenu value={field.relationGroupId ?? ''} onChange={(event) => updateField(field.id, { relationGroupId: Number(event.target.value) || null })}><option value="">当前素材库</option>{groups.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</NativeMenu></label>
+                        <label className="wide"><span>对应关系类型</span><NativeTextField value={field.relationTypeKey ?? 'related'} placeholder="related" onChange={(event) => updateField(field.id, { relationTypeKey: event.target.value.toLowerCase() })} /></label>
+                      </>
                     ) : null}
                     {field.type === 'formula' ? (
                       <label className="wide"><span>公式（用 {'{字段名}'} 引用）</span><NativeTextField value={field.formula ?? ''} placeholder="{数量} * {单价}" onChange={(event) => updateField(field.id, { formula: event.target.value })} /></label>

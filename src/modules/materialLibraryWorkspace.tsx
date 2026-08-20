@@ -1,9 +1,11 @@
-import { Check, ImagePlus, Layers, Pencil, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import { Check, ImagePlus, Layers, Network, Pencil, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
+  lazy,
+  Suspense,
   useMemo,
   useRef,
   useState,
@@ -42,6 +44,8 @@ import {
 } from './materialCategoryOutlinePreference'
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
+
+const MaterialGraphWorkbench = lazy(() => import('./materialGraphWorkbench').then((module) => ({ default: module.MaterialGraphWorkbench })))
 
 export type MaterialLibraryWorkspaceProps = {
   backgroundAssetTotalCount: number
@@ -110,6 +114,7 @@ export function MaterialLibraryWorkspace({
   const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null)
   const [renameGroupValue, setRenameGroupValue] = useState('')
   const [contextMenu, setContextMenu] = useState<{ group: MaterialGroup; x: number; y: number } | null>(null)
+  const [graphWorkbenchOpen, setGraphWorkbenchOpen] = useState(false)
   const newCategoryNameRef = useRef<HTMLInputElement | null>(null)
   const createGroupTriggerRef = useRef<HTMLButtonElement | null>(null)
   const createCategoryTriggerRef = useRef<HTMLButtonElement | null>(null)
@@ -336,6 +341,10 @@ export function MaterialLibraryWorkspace({
         description={`${categories.length} 个大类 · ${groups.length} 个素材库 · ${libraryMaterialTotalCount} 条素材`}
         actions={(
           <div className="material-library-header-actions">
+            <NativeButton className="native-action-button" type="button" onClick={() => setGraphWorkbenchOpen(true)}>
+              <Network size={16} />
+              <span>关系图谱</span>
+            </NativeButton>
             <NativeButton className="native-action-button" type="button" onClick={onOpenBackgrounds}>
               <ImagePlus size={16} />
               <span>背景库 · {backgroundAssetTotalCount}</span>
@@ -810,6 +819,15 @@ export function MaterialLibraryWorkspace({
           ) : null}
         </div>
       </div>
+      {graphWorkbenchOpen ? (
+        <Suspense fallback={null}>
+          <MaterialGraphWorkbench
+            groups={groups}
+            initialGroupId={selectedGroupId}
+            onClose={() => setGraphWorkbenchOpen(false)}
+          />
+        </Suspense>
+      ) : null}
     </section>
   )
 }

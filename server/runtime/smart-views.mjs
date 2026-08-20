@@ -17,6 +17,7 @@ const SMART_VIEW_FIELDS = new Set([
   'learning_last_at',
   'source',
   'item_type',
+  'relation',
 ])
 const SMART_VIEW_OPERATORS = {
   created_at: new Set(['within_days', 'older_than_days']),
@@ -34,6 +35,7 @@ const SMART_VIEW_OPERATORS = {
   learning_last_at: new Set(['unused_days', 'used_within_days', 'never']),
   source: new Set(['contains']),
   item_type: new Set(['in']),
+  relation: new Set(['exists', 'type_is', 'related_to']),
 }
 
 function smartViewText(value, limit = 240) {
@@ -67,6 +69,10 @@ export function normalizeSmartViewRule(value) {
           conditionValue = conditionValue !== false
         } else if (field === 'reading_status') {
           conditionValue = ['unread', 'reading', 'read'].includes(item.value) ? item.value : 'unread'
+        } else if (field === 'relation') {
+          if (operator === 'exists') conditionValue = conditionValue !== false
+          else if (operator === 'related_to') conditionValue = smartViewNumber(conditionValue)
+          else conditionValue = smartViewText(conditionValue, 64)
         } else {
           conditionValue = smartViewText(conditionValue).toLowerCase()
         }
@@ -223,6 +229,34 @@ function smartViewConditionSql(condition) {
     const itemTypes = smartViewStringList(value).filter((type) => ['text', 'image', 'gallery', 'mixed'].includes(type))
     if (!itemTypes.length) return { sql: '1 = 0', params: [] }
     return { sql: `i.item_type IN (${itemTypes.map(() => '?').join(',')})`, params: itemTypes }
+  }
+  if (field === 'relation') {
+    const existsSql = `EXISTS (
+      SELECT 1 FROM material_relations relation_edge
+      WHERE relation_edge.source_item_id = i.id OR relation_edge.target_item_id = i.id
+    )`
+    if (operator === 'exists') {
+      return { sql: value === false ? `NOT ${existsSql}` : existsSql, params: [] }
+    }
+    if (operator === 'related_to') {
+      const relatedId = Math.floor(smartViewNumber(value))
+      return {
+        sql: `EXISTS (
+          SELECT 1 FROM material_relations relation_edge
+          WHERE (relation_edge.source_item_id = i.id AND relation_edge.target_item_id = ?)
+             OR (relation_edge.target_item_id = i.id AND relation_edge.source_item_id = ?)
+        )`,
+        params: [relatedId, relatedId],
+      }
+    }
+    return {
+      sql: `EXISTS (
+        SELECT 1 FROM material_relations relation_edge
+        WHERE (relation_edge.source_item_id = i.id OR relation_edge.target_item_id = i.id)
+          AND relation_edge.type_key = ?
+      )`,
+      params: [smartViewText(value, 64)],
+    }
   }
   return { sql: '1 = 1', params: [] }
 }

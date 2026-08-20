@@ -2871,6 +2871,74 @@ async function createMaterialRelationGraphSchema(conn) {
   )
 }
 
+// 中文注释：学习角色做成类型上的可配置项，避免学习闭环写死 references/supports 等 key。
+// 旧自定义字段回填改为按主键游标分批，兼容 MySQL，不再使用 SQLite 专用 PRAGMA。
+async function upgradeMaterialRelationLearningAndBackfill(conn) {
+  await conn.query(
+    "ALTER TABLE material_relation_types ADD COLUMN learning_role VARCHAR(20) NOT NULL DEFAULT 'none'",
+  ).catch((error) => {
+    if (!/duplicate column|existing column/i.test(`${error?.message ?? ''}`)) throw error
+  })
+  await conn.execute(
+    "UPDATE material_relation_types SET learning_role = 'path' WHERE type_key IN ('references', 'supports', 'derived_from') AND learning_role = 'none'",
+  )
+  await conn.execute(
+    "UPDATE material_relation_types SET learning_role = 'contradiction' WHERE type_key = 'contradicts' AND learning_role = 'none'",
+  )
+  const [groupRows] = await conn.query('SELECT id, field_schema_json FROM material_groups')
+  const relationFieldsByGroup = new Map()
+  for (const group of groupRows) {
+    let schema
+    try { schema = JSON.parse(group.field_schema_json || '{}') } catch { schema = {} }
+    const fields = Array.isArray(schema?.fields)
+      ? schema.fields.filter((field) => field?.type === 'relation' && field?.id)
+      : []
+    if (fields.length) relationFieldsByGroup.set(Number(group.id), fields)
+  }
+  if (!relationFieldsByGroup.size) return
+  let cursor = 0
+  while (true) {
+    const [itemRows] = await conn.query(
+      `SELECT id, group_id, custom_fields_json
+       FROM material_items
+       WHERE id > ? AND deleted_at IS NULL AND custom_fields_json IS NOT NULL
+       ORDER BY id ASC
+       LIMIT 200`,
+      [cursor],
+    )
+    if (!itemRows.length) break
+    for (const item of itemRows) {
+      cursor = Number(item.id)
+      const fields = relationFieldsByGroup.get(Number(item.group_id)) ?? []
+      if (!fields.length) continue
+      let values
+      try { values = JSON.parse(item.custom_fields_json || '{}') } catch { values = {} }
+      for (const field of fields) {
+        const targets = Array.isArray(values?.[field.id]) ? values[field.id] : []
+        const typeKey = `${field.relationTypeKey ?? 'related'}`
+        for (const rawTargetId of targets) {
+          const itemId = Number(item.id)
+          const targetId = Number(rawTargetId)
+          if (!Number.isSafeInteger(targetId) || targetId <= 0 || itemId === targetId) continue
+          const sourceId = Math.min(itemId, targetId)
+          const canonicalTargetId = Math.max(itemId, targetId)
+          await conn.execute(
+            `INSERT IGNORE INTO material_relations
+               (source_item_id, target_item_id, type_key, metadata_json)
+             VALUES (?, ?, ?, ?)`,
+            [sourceId, canonicalTargetId, /^[a-z][a-z0-9_-]{0,63}$/.test(typeKey) ? typeKey : 'related', JSON.stringify({
+              migratedFrom: 'custom_field',
+              fieldId: `${field.id}`.slice(0, 64),
+              fieldName: `${field.name ?? ''}`.slice(0, 80),
+            })],
+          ).catch(() => undefined)
+        }
+      }
+    }
+    if (itemRows.length < 200) break
+  }
+}
+
 // 中文注释：业务表仍是唯一事实源；全文、分块和模型向量均为可删除、可按 revision 重建的检索投影。
 async function createHybridSearchSchema(conn) {
   await conn.query(`
@@ -3694,6 +3762,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v70-20260819-r1',
     implementationHash: 'be227799b932429fa3bc47a13c00d6db73806f9e0c233c75082d87c996862e1d',
     up: addBackgroundEffectBindingSchema,
+  },
+  {
+    version: 71,
+    name: 'material_relation_learning_backfill',
+    fingerprint: 'schema-v71-20260820-r1',
+    implementationHash: '65b110a84219f2c3f723d129db6f3e36b8e0dad99dd820b4b5c9b82383f5ce80',
+    up: upgradeMaterialRelationLearningAndBackfill,
   },
 ].map((migration) => Object.freeze({
   ...migration,

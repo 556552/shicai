@@ -1,5 +1,6 @@
 import { generateReadingInsights } from '../runtime/reading-insights.mjs'
 import { insertMaterialSourceArtifact } from '../runtime/source-artifacts.mjs'
+import { ensureDerivedFromRelation } from '../runtime/relation-helpers.mjs'
 
 const READING_INSIGHTS_VERSION = 'extractive-v1'
 
@@ -168,6 +169,7 @@ export function createReadingRepository(ctx) {
           const itemId = Number(result.insertId)
           await insertMaterialSourceArtifact(conn, itemId, null, value)
           await syncItemTags(conn, 'material', itemId, tags)
+          await ensureDerivedFromRelation(conn, annotation.itemId, itemId)
           await conn.execute(
             'UPDATE material_reading_annotations SET created_material_item_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
             [itemId, annotation.id],

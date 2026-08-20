@@ -402,6 +402,30 @@
       ]
     },
     {
+      "command": "load_material_group_graph",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_material_group_graph'" }
+      ]
+    },
+    {
+      "command": "load_material_relation_learning_plan",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_material_relation_learning_plan'" }
+      ]
+    },
+    {
+      "command": "load_material_relation_summary",
+      "classification": "superseded",
+      "reason": "素材关系图谱与关联边管理由前端关系组件编排。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_material_relation_summary'" }
+      ]
+    },
+    {
       "command": "delete_smart_view",
       "classification": "superseded",
       "reason": "智能视图动态集合由前端规则引擎计算和调度。",

@@ -1,3 +1,5 @@
+export type MaterialRelationLearningRole = 'none' | 'path' | 'contradiction'
+
 export type MaterialRelationType = {
   key: string
   forwardName: string
@@ -6,6 +8,7 @@ export type MaterialRelationType = {
   color: string | null
   enabled: boolean
   sortOrder: number
+  learningRole: MaterialRelationLearningRole
 }
 
 export type MaterialGraphNode = {
@@ -70,4 +73,17 @@ export type SaveMaterialRelationPayload = {
   context?: string
   expectedRevision?: number
   requestId?: string
+}
+
+export type MaterialRelationSummary = {
+  outgoingCount: number
+  incomingCount: number
+  total: number
+}
+
+export type MaterialRelationLearningPlan = {
+  strategy: 'path' | 'contradiction'
+  itemId: number
+  items: MaterialGraphNode[]
+  pairs: Array<{ typeKey: string; typeName: string; item: MaterialGraphNode }>
 }

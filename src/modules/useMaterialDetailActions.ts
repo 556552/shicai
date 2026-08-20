@@ -42,7 +42,7 @@ type MaterialDetailRandomBackend = Pick<ReturnType<typeof useRandomSelectionBack
 
 type MutableValue<T> = { current: T }
 type MaterialDetailVersionAction =
-  | { type: 'reset' }
+  | { type: 'reset'; preserveMode?: boolean }
   | { type: 'setMode'; mode: MaterialDetailMode }
   | { type: 'loadStart' }
   | { type: 'loadSuccess'; versions: MaterialVersionEntry[] }
@@ -127,9 +127,9 @@ export function useMaterialDetailActions({
     refs.versionRequest.current = { sequence, controller: null }
     return sequence
   }, [refs.versionRequest])
-  const resetMaterialDetailVersionState = useCallback(() => {
+  const resetMaterialDetailVersionState = useCallback((preserveMode = false) => {
     invalidateMaterialVersionRequest()
-    dispatchVersion({ type: 'reset' })
+    dispatchVersion({ type: 'reset', preserveMode })
   }, [dispatchVersion, invalidateMaterialVersionRequest])
 
   useEffect(() => () => {
@@ -170,11 +170,16 @@ export function useMaterialDetailActions({
     navigation.openWorkspaceModule('memory')
   }
 
-  async function openMaterialDetailViewer(item: MaterialItem, trigger: HTMLElement | null) {
+  function openLearningWorkspace() {
+    closeMaterialDetailViewer(false)
+    navigation.openWorkspaceModule('memory')
+  }
+
+  async function openMaterialDetailViewer(item: MaterialItem, trigger: HTMLElement | null, options?: { preserveMode?: boolean }) {
     // 素材 ID 相同的重试也使用独立代次，防止早期请求覆盖新详情。
     const requestSequence = invalidateMaterialDetailRequest()
     refs.detailTrigger.current = trigger
-    resetMaterialDetailVersionState()
+    resetMaterialDetailVersionState(options?.preserveMode === true)
     const cacheKey = materialDetailCacheKey(item)
     const cached = refs.cache.current.get(cacheKey)
     if (cached) {
@@ -397,6 +402,7 @@ export function useMaterialDetailActions({
       handleMaterialDetailKeyDown,
       loadMaterialDetailVersions,
       materialVersionRestoreDisabledReason,
+      openLearningWorkspace,
       openMaterialDetailViewer,
       restoreMaterialVersion,
       retryMaterialDetailViewer,

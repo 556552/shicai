@@ -35,6 +35,13 @@ function conditionWithField(field: SmartViewField) {
   return defaultSmartViewCondition(field)
 }
 
+function conditionWithOperator(condition: SmartViewCondition, operator: SmartViewCondition['operator']): SmartViewCondition {
+  if (condition.field !== 'relation') return { ...condition, operator }
+  if (operator === 'exists') return { ...condition, operator, value: true }
+  if (operator === 'related_to') return { ...condition, operator, value: '' }
+  return { ...condition, operator, value: '' }
+}
+
 export function SmartViewSourcePanel({
   disabled,
   groups,
@@ -187,11 +194,12 @@ export function SmartViewSourcePanel({
               <NativeMenu
                 value={condition.operator}
                 aria-label={`条件 ${index + 1} 操作符`}
-                onChange={(event) => updateCondition(index, { ...condition, operator: event.target.value as SmartViewCondition['operator'] })}
+                onChange={(event) => updateCondition(index, conditionWithOperator(condition, event.target.value as SmartViewCondition['operator']))}
               >
                 {smartViewOperatorOptions(condition.field).map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
               </NativeMenu>
-              {['ocr_review', 'favorite', 'reviewed'].includes(condition.field) ? (
+              {['ocr_review', 'favorite', 'reviewed'].includes(condition.field)
+                || (condition.field === 'relation' && condition.operator === 'exists') ? (
                 <NativeMenu
                   value={condition.value === false ? 'false' : 'true'}
                   aria-label={`条件 ${index + 1} 状态`}
@@ -214,13 +222,20 @@ export function SmartViewSourcePanel({
                 <NativeTextField
                   value={conditionValueText(condition)}
                   aria-label={`条件 ${index + 1} 的值`}
-                  placeholder={['tags', 'item_type'].includes(condition.field) ? '多个值用逗号分隔' : '条件值'}
-                  inputMode={['created_at', 'last_used_at', 'miss_rounds', 'weight', 'learning_score', 'learning_attempts', 'learning_last_at'].includes(condition.field) ? 'decimal' : 'text'}
+                  placeholder={
+                    condition.field === 'relation' && condition.operator === 'type_is'
+                      ? '例如 related'
+                      : condition.field === 'relation' && condition.operator === 'related_to'
+                        ? '素材 ID'
+                        : ['tags', 'item_type'].includes(condition.field) ? '多个值用逗号分隔' : '条件值'
+                  }
+                  inputMode={['created_at', 'last_used_at', 'miss_rounds', 'weight', 'learning_score', 'learning_attempts', 'learning_last_at'].includes(condition.field) || (condition.field === 'relation' && condition.operator === 'related_to') ? 'decimal' : 'text'}
                   onChange={(event) => {
                     const text = event.target.value
                     const value = ['tags', 'item_type'].includes(condition.field)
                       ? text.split(/[,，]/).map((item) => item.trim()).filter(Boolean)
                       : ['created_at', 'last_used_at', 'miss_rounds', 'weight', 'learning_score', 'learning_attempts', 'learning_last_at'].includes(condition.field)
+                        || (condition.field === 'relation' && condition.operator === 'related_to')
                         ? text === '' ? '' : Number(text)
                         : text
                     updateCondition(index, { ...condition, value })

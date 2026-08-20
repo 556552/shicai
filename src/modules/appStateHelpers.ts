@@ -42,7 +42,7 @@ export type MaterialDetailVersionState = {
 }
 
 type MaterialDetailVersionAction =
-  | { type: 'reset' }
+  | { type: 'reset'; preserveMode?: boolean }
   | { type: 'setMode'; mode: MaterialDetailMode }
   | { type: 'loadStart' }
   | { type: 'loadSuccess'; versions: MaterialVersionEntry[] }
@@ -292,7 +292,11 @@ export function materialDetailVersionStateReducer(
   state: MaterialDetailVersionState,
   action: MaterialDetailVersionAction,
 ): MaterialDetailVersionState {
-  if (action.type === 'reset') return DEFAULT_MATERIAL_DETAIL_VERSION_STATE
+  if (action.type === 'reset') {
+    return action.preserveMode
+      ? { ...DEFAULT_MATERIAL_DETAIL_VERSION_STATE, mode: state.mode }
+      : DEFAULT_MATERIAL_DETAIL_VERSION_STATE
+  }
   if (action.type === 'setMode') return { ...state, mode: action.mode }
   if (action.type === 'loadStart') return { ...state, loading: true, errorMessage: '' }
   if (action.type === 'loadSuccess') {

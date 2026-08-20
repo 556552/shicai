@@ -15,6 +15,7 @@ export type SmartViewField =
   | 'learning_last_at'
   | 'source'
   | 'item_type'
+  | 'relation'
 export type SmartViewOperator =
   | 'within_days'
   | 'older_than_days'
@@ -32,6 +33,9 @@ export type SmartViewOperator =
   | 'is'
   | 'contains'
   | 'in'
+  | 'exists'
+  | 'type_is'
+  | 'related_to'
 
 export type SmartViewCondition = {
   field: SmartViewField
@@ -93,6 +97,7 @@ export const SMART_VIEW_FIELD_OPTIONS: Array<{ value: SmartViewField; label: str
   { value: 'learning_last_at', label: '最近学习' },
   { value: 'source', label: '文件或网址来源' },
   { value: 'item_type', label: '素材类型' },
+  { value: 'relation', label: '素材关系' },
 ]
 
 const OPERATOR_OPTIONS: Record<SmartViewField, Array<{ value: SmartViewOperator; label: string }>> = {
@@ -141,6 +146,11 @@ const OPERATOR_OPTIONS: Record<SmartViewField, Array<{ value: SmartViewOperator;
   ],
   source: [{ value: 'contains', label: '包含' }],
   item_type: [{ value: 'in', label: '类型属于' }],
+  relation: [
+    { value: 'exists', label: '是否已建立关系' },
+    { value: 'type_is', label: '包含关系类型' },
+    { value: 'related_to', label: '关联到素材 ID' },
+  ],
 }
 
 export function smartViewOperatorOptions(field: SmartViewField) {
@@ -164,6 +174,7 @@ export function defaultSmartViewCondition(field: SmartViewField = 'created_at'):
     learning_last_at: 7,
     source: '',
     item_type: ['text'],
+    relation: true,
   }
   return { field, operator: OPERATOR_OPTIONS[field][0].value, value: defaults[field] }
 }

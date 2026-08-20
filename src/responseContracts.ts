@@ -168,6 +168,11 @@ const MATERIAL_DETAIL_CONTRACT: ResponseContract = {
     item: isMaterialDetailItem,
     assets: arrayOfValue(isMaterialDetailAsset),
     sourceArtifact: optionalValue(nullableValue(isMaterialSourceArtifact)),
+    relationSummary: optionalValue((value) =>
+      isRecordValue(value)
+      && isFiniteNumberValue((value as Record<string, unknown>).outgoingCount)
+      && isFiniteNumberValue((value as Record<string, unknown>).incomingCount)
+      && isFiniteNumberValue((value as Record<string, unknown>).total)),
   } satisfies Record<keyof MaterialDetail, ResponseFieldCheck>,
 }
 

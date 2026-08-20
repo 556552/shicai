@@ -16,6 +16,8 @@ import { displayOutlineMode } from '../displayEngine'
 import { useDisplayAreaTools } from './useDisplayAreaTools'
 const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
 const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
+const MaterialRelationSummaryBar = lazy(() => import('./materialRelationSummary').then((m) => ({ default: m.MaterialRelationSummaryBar })))
+const MaterialGraphWorkbench = lazy(() => import('./materialGraphWorkbench').then((m) => ({ default: m.MaterialGraphWorkbench })))
 const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPanel').then((m) => ({ default: m.MaterialSectionRandomPanel })))
 // 查找条只在按下 ⌘F 或点开按钮后才需要；整套检索逻辑不该压在详情弹层的首次打开上。
 const FindInPageBar = lazy(() => import('./FindInPageBar').then((m) => ({ default: m.FindInPageBar })))
@@ -263,6 +265,7 @@ export type MaterialDetailDialogProps = {
   onClose: () => void
   onEdit: () => void
   onStartLearning: () => void
+  onOpenLearningWorkspace?: () => void
   onOpenRelatedMaterial: (item: MaterialItem) => void
   onUpdateMeta: (patch: MaterialItemMetaPatch) => void | Promise<void>
   onRetry: () => void | Promise<void>
@@ -307,6 +310,7 @@ export function MaterialDetailDialog({
   onClose,
   onEdit,
   onStartLearning,
+  onOpenLearningWorkspace,
   onOpenRelatedMaterial,
   onUpdateMeta,
   onRetry,
@@ -358,6 +362,7 @@ export function MaterialDetailDialog({
   const [openOutlineSheetKey, setOpenOutlineSheetKey] = useState<string | null>(null)
   const [textViewState, setTextViewState] = useState<{ key: string; mode: ResultTextViewMode }>({ key: '', mode: 'auto' })
   const [exportOpen, setExportOpen] = useState(false)
+  const [graphWorkbenchOpen, setGraphWorkbenchOpen] = useState(false)
   const detailDisplayConfig = displayConfigs?.get(viewer.item.groupId) ?? displayConfig
   const outlineMode = displayOutlineMode(detailDisplayConfig?.reader)
   const outlineEnabled = outlineMode !== 'off'
@@ -770,12 +775,18 @@ export function MaterialDetailDialog({
           ) : viewer.errorMessage ? null : (
             <Suspense fallback={<div className="native-empty-state" role="status" aria-live="polite">正在加载面板组件...</div>}>
               {mode === 'reading' ? (
-                <ReadingWorkspacePanel item={viewer.item} groups={groups} />
+                <ReadingWorkspacePanel
+                  item={viewer.item}
+                  groups={groups}
+                  onOpenRelatedMaterial={onOpenRelatedMaterial}
+                />
               ) : mode === 'relations' ? (
                 <MaterialRelationsPanel
                   item={viewer.item}
                   groups={groups}
                   onOpenMaterial={onOpenRelatedMaterial}
+                  onOpenLearningWorkspace={onOpenLearningWorkspace}
+                  onOpenGraphWorkbench={() => setGraphWorkbenchOpen(true)}
                 />
               ) : mode === 'versions' ? (
                 <MaterialVersionPanel
@@ -809,6 +820,13 @@ export function MaterialDetailDialog({
                     tools.copySourceRef.current = node
                   }}
                 >
+                  <Suspense fallback={null}>
+                    <MaterialRelationSummaryBar
+                      itemId={viewer.item.id}
+                      summary={viewer.relationSummary}
+                      onOpenRelations={() => onModeChange('relations')}
+                    />
+                  </Suspense>
                   {payload && payloadBodyVisible ? (
                     <div className="material-text-view-toolbar">
                       <NativeSegmentedControl<ResultTextViewMode>
@@ -904,6 +922,20 @@ export function MaterialDetailDialog({
         </div>
       </div>
     </section>
+    {graphWorkbenchOpen ? (
+      <Suspense fallback={null}>
+        <MaterialGraphWorkbench
+          groups={groups}
+          initialGroupId={viewer.item.groupId}
+          initialRootId={viewer.item.id}
+          onClose={() => setGraphWorkbenchOpen(false)}
+          onOpenMaterial={(node) => {
+            setGraphWorkbenchOpen(false)
+            onOpenRelatedMaterial({ ...viewer.item, id: node.id, groupId: node.groupId, title: node.title, value: node.valuePreview, itemType: node.itemType } as MaterialItem)
+          }}
+        />
+      </Suspense>
+    ) : null}
     {outlineSheetOpen && outlineVisible ? (
       <NativeSheet
         className="material-outline-sheet"

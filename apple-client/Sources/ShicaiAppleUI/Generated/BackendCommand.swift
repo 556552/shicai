@@ -110,7 +110,10 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_learning_overview
     case load_learning_source
     case load_material_graph
+    case load_material_group_graph
     case load_material_page
+    case load_material_relation_learning_plan
+    case load_material_relation_summary
     case load_material_relations
     case load_material_versions
     case load_memory_card_candidates
@@ -268,7 +271,10 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_learning_overview,
         .load_learning_source,
         .load_material_graph,
+        .load_material_group_graph,
         .load_material_page,
+        .load_material_relation_learning_plan,
+        .load_material_relation_summary,
         .load_material_relations,
         .load_material_versions,
         .load_memory_card_candidates,

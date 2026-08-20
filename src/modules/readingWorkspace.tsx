@@ -17,7 +17,9 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NativeButton, NativeMenu, NativeSegmentedControl, NativeTextArea, NativeTextField } from '../ui/native'
 import type { MaterialGroup, MaterialItem } from './appSupport'
-import { useReadingBackend } from './backendHooks'
+import { useMaterialRelationBackend, useReadingBackend } from './backendHooks'
+import { nodeLabel } from './materialRelationErrors'
+import type { MaterialRelation } from './materialRelations'
 import type { ReadingAnnotation, ReadingAnnotationType, ReadingStatus, ReadingWorkspace } from './reading'
 import {
   configureReadingVoice,
@@ -33,6 +35,7 @@ import {
 type ReadingWorkspacePanelProps = {
   item: Pick<MaterialItem, 'id' | 'groupId' | 'title' | 'value'>
   groups: Array<Pick<MaterialGroup, 'id' | 'name'>>
+  onOpenRelatedMaterial?: (item: MaterialItem) => void
 }
 
 type SelectedTextRange = {
@@ -44,8 +47,10 @@ type SelectedTextRange = {
 const DEFAULT_HIGHLIGHT_COLOR = 'var(--apple-highlight-color)'
 const PROGRESS_SAVE_DELAY_MS = 650
 
-export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelProps) {
+export function ReadingWorkspacePanel({ item, groups, onOpenRelatedMaterial }: ReadingWorkspacePanelProps) {
   const backend = useReadingBackend()
+  const relationBackend = useMaterialRelationBackend()
+  const [related, setRelated] = useState<MaterialRelation[]>([])
   const tts = useReadingTts()
   const readerRef = useRef<HTMLDivElement | null>(null)
   const progressTimerRef = useRef<number | null>(null)
@@ -122,10 +127,15 @@ export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelPro
         setError(reason instanceof Error ? reason.message : String(reason))
         setLoading(false)
       })
+    void relationBackend.loadRelations(item.id, 20).then((rows) => {
+      if (!cancelled) setRelated(rows)
+    }).catch(() => {
+      if (!cancelled) setRelated([])
+    })
     return () => {
       cancelled = true
     }
-  }, [backend, item.groupId, item.id])
+  }, [backend, item.groupId, item.id, relationBackend])
 
   useEffect(() => {
     const synth = window.speechSynthesis
@@ -351,7 +361,7 @@ export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelPro
           ? { ...entry, createdMaterialItemId: result.itemId }
           : entry),
       } : current)
-      setNotice(result.message)
+      setNotice(result.created ? `${result.message}，并已建立派生关系` : result.message)
     })
   }
 
@@ -618,6 +628,40 @@ export function ReadingWorkspacePanel({ item, groups }: ReadingWorkspacePanelPro
             {!workspace?.annotations.length ? <small className="reading-empty-copy">选择正文即可高亮或批注，也可以保存当前位置书签。</small> : null}
           </div>
         </section>
+
+        {related.length ? (
+          <section className="reading-inspector-card">
+            <div className="reading-card-heading">
+              <span><strong>关联素材</strong></span>
+              <small>{related.length} 条</small>
+            </div>
+            <div className="reading-annotation-list">
+              {related.slice(0, 8).map((relation) => {
+                const node = relation.sourceItemId === item.id ? relation.target : relation.source
+                return (
+                  <article className="reading-annotation-row" key={relation.id}>
+                    <NativeButton
+                      className="reading-annotation-content"
+                      type="button"
+                      disabled={!onOpenRelatedMaterial}
+                      onClick={() => onOpenRelatedMaterial?.({
+                        ...item,
+                        id: node.id,
+                        groupId: node.groupId,
+                        itemType: node.itemType,
+                        title: node.title,
+                        value: node.valuePreview,
+                      } as MaterialItem)}
+                    >
+                      <strong>{nodeLabel(node)}</strong>
+                      <small>{relation.sourceItemId === item.id || relation.type.symmetric ? relation.type.forwardName : relation.type.reverseName} · {node.groupName}</small>
+                    </NativeButton>
+                  </article>
+                )
+              })}
+            </div>
+          </section>
+        ) : null}
 
         <section className="reading-inspector-card">
           <div className="reading-card-heading">

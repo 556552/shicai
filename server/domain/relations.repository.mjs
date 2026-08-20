@@ -6,86 +6,19 @@ import {
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 import { GRAPH_ENGINE, GRAPH_QUERY_MAX_NODES, neo4jGraphEnabled } from '../graph/config.mjs'
 import { findNeo4jMaterialPath, loadNeo4jNeighborhood } from '../graph/graph-query.mjs'
-
-function relationTypeFromRow(row) {
-  return {
-    key: `${row.type_key}`,
-    forwardName: `${row.forward_name}`,
-    reverseName: `${row.reverse_name}`,
-    symmetric: Number(row.symmetric) !== 0,
-    color: row.color ? `${row.color}` : null,
-    enabled: Number(row.enabled) !== 0,
-    sortOrder: Number(row.sort_order ?? 0),
-  }
-}
-
-function materialNodeFromRow(row, prefix) {
-  return {
-    id: Number(row[`${prefix}_id`]),
-    groupId: Number(row[`${prefix}_group_id`]),
-    groupName: `${row[`${prefix}_group_name`] ?? ''}`,
-    itemType: `${row[`${prefix}_item_type`] ?? 'text'}`,
-    title: row[`${prefix}_title`] === null ? null : `${row[`${prefix}_title`]}`,
-    valuePreview: `${row[`${prefix}_value`] ?? ''}`.slice(0, 240),
-  }
-}
-
-function relationFromRow(row) {
-  return {
-    id: Number(row.id),
-    revision: Number(row.revision ?? 1),
-    sourceItemId: Number(row.source_item_id),
-    targetItemId: Number(row.target_item_id),
-    typeKey: `${row.type_key}`,
-    context: `${row.context_text ?? ''}`,
-    createdAt: `${row.created_at ?? ''}`,
-    updatedAt: `${row.updated_at ?? ''}`,
-    type: relationTypeFromRow(row),
-    source: materialNodeFromRow(row, 'source'),
-    target: materialNodeFromRow(row, 'target'),
-  }
-}
-
-const RELATION_SELECT = `
-  SELECT r.id, r.source_item_id, r.target_item_id, r.type_key, r.context_text, r.revision,
-    r.created_at, r.updated_at,
-    t.forward_name, t.reverse_name, t.symmetric, t.color, t.enabled, t.sort_order,
-    source.id AS source_id, source.group_id AS source_group_id, source.item_type AS source_item_type,
-    source.title AS source_title, source.value AS source_value, source_group.name AS source_group_name,
-    target.id AS target_id, target.group_id AS target_group_id, target.item_type AS target_item_type,
-    target.title AS target_title, target.value AS target_value, target_group.name AS target_group_name
-  FROM material_relations r
-  INNER JOIN material_relation_types t ON t.type_key = r.type_key
-  INNER JOIN material_items source ON source.id = r.source_item_id AND source.deleted_at IS NULL
-  INNER JOIN material_groups source_group ON source_group.id = source.group_id AND source_group.deleted_at IS NULL
-  INNER JOIN material_items target ON target.id = r.target_item_id AND target.deleted_at IS NULL
-  INNER JOIN material_groups target_group ON target_group.id = target.group_id AND target_group.deleted_at IS NULL`
-
-async function relationRowsByIds(conn, relationIds) {
-  const ids = [...new Set(relationIds.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))]
-  if (!ids.length) return []
-  const placeholders = ids.map(() => '?').join(',')
-  const [rows] = await conn.query(
-    `${RELATION_SELECT} WHERE r.id IN (${placeholders}) ORDER BY r.id`,
-    ids,
-  )
-  return rows.map(relationFromRow)
-}
-
-async function materialNodesByIds(conn, itemIds) {
-  const ids = [...new Set(itemIds.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))]
-  if (!ids.length) return []
-  const placeholders = ids.map(() => '?').join(',')
-  const [rows] = await conn.query(
-    `SELECT i.id AS node_id, i.group_id AS node_group_id, i.item_type AS node_item_type,
-       i.title AS node_title, i.value AS node_value, g.name AS node_group_name
-     FROM material_items i
-     INNER JOIN material_groups g ON g.id = i.group_id
-     WHERE i.id IN (${placeholders}) AND i.deleted_at IS NULL AND g.deleted_at IS NULL`,
-    ids,
-  )
-  return rows.map((row) => materialNodeFromRow(row, 'node'))
-}
+import {
+  filterGraphRelations,
+  graphFromRelations,
+  loadGroupGraphRelations,
+  loadLearningPlan,
+  loadRelationSummary,
+  loadRelationsForItem,
+  materialNodeFromRow,
+  materialNodesByIds,
+  refreshRelationFieldValues,
+  relationRowsByIds,
+  relationTypeFromRow,
+} from '../runtime/relation-helpers.mjs'
 
 async function sqlNeighborhood(conn, rootItemId, depth, limit) {
   const visited = new Set([Number(rootItemId)])
@@ -209,7 +142,7 @@ export function createRelationsRepository(ctx) {
     async list_material_relation_types(payload) {
       return withConfiguredConn(async (conn) => {
         const [rows] = await conn.query(
-          `SELECT type_key, forward_name, reverse_name, symmetric, color, enabled, sort_order
+          `SELECT type_key, forward_name, reverse_name, symmetric, color, enabled, sort_order, learning_role
            FROM material_relation_types
            ${payload.includeDisabled ? '' : 'WHERE enabled = 1'}
            ORDER BY sort_order, type_key`,
@@ -230,7 +163,7 @@ export function createRelationsRepository(ctx) {
           if (beforeRows.length) {
             await conn.execute(
               `UPDATE material_relation_types
-               SET forward_name = ?, reverse_name = ?, symmetric = ?, color = ?, enabled = ?, sort_order = ?
+               SET forward_name = ?, reverse_name = ?, symmetric = ?, color = ?, enabled = ?, sort_order = ?, learning_role = ?
                WHERE type_key = ?`,
               [
                 payload.forwardName,
@@ -239,14 +172,15 @@ export function createRelationsRepository(ctx) {
                 payload.color || null,
                 payload.enabled ? 1 : 0,
                 payload.sortOrder,
+                payload.learningRole,
                 key,
               ],
             )
           } else {
             await conn.execute(
               `INSERT INTO material_relation_types
-                 (type_key, forward_name, reverse_name, symmetric, color, enabled, sort_order)
-               VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                 (type_key, forward_name, reverse_name, symmetric, color, enabled, sort_order, learning_role)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
               [
                 key,
                 payload.forwardName,
@@ -255,6 +189,7 @@ export function createRelationsRepository(ctx) {
                 payload.color || null,
                 payload.enabled ? 1 : 0,
                 payload.sortOrder,
+                payload.learningRole,
               ],
             )
           }
@@ -325,16 +260,15 @@ export function createRelationsRepository(ctx) {
     },
 
     async load_material_relations(payload) {
-      return withConfiguredConn(async (conn) => {
-        const [rows] = await conn.execute(
-          `${RELATION_SELECT}
-           WHERE r.source_item_id = ? OR r.target_item_id = ?
-           ORDER BY r.updated_at DESC, r.id DESC
-           LIMIT ?`,
-          [payload.itemId, payload.itemId, payload.limit],
-        )
-        return rows.map(relationFromRow)
-      })
+      return withConfiguredConn((conn) => loadRelationsForItem(conn, payload.itemId, payload.limit))
+    },
+
+    async load_material_relation_summary(payload) {
+      return withConfiguredConn((conn) => loadRelationSummary(conn, payload.itemId))
+    },
+
+    async load_material_relation_learning_plan(payload) {
+      return withConfiguredConn((conn) => loadLearningPlan(conn, payload.itemId, payload.strategy))
     },
 
     async search_material_relation_targets(payload) {
@@ -453,6 +387,7 @@ export function createRelationsRepository(ctx) {
             summary: payload.id ? '已更新素材关系' : '已建立素材关系',
             payload: { relationId, sourceItemId, targetItemId, typeKey: payload.typeKey },
           })
+          await refreshRelationFieldValues(conn, [sourceItemId, targetItemId])
           await conn.commit()
           return { id: relationId, revision, message: '关系已保存' }
         } catch (error) {
@@ -492,6 +427,7 @@ export function createRelationsRepository(ctx) {
             summary: '已删除素材关系',
             payload: { relationId: Number(payload.id), typeKey: relation.type_key },
           })
+          await refreshRelationFieldValues(conn, [relation.source_item_id, relation.target_item_id])
           await conn.commit()
           return { deletedCount: 1, message: '关系已删除' }
         } catch (error) {
@@ -518,22 +454,16 @@ export function createRelationsRepository(ctx) {
           fallbackReason = 'Neo4j 投影仍在同步，已使用 SQL 最新数据'
         }
         relations ??= await sqlNeighborhood(conn, payload.itemId, payload.depth, payload.limit)
-        const nodes = new Map()
-        for (const relation of relations) {
-          nodes.set(relation.source.id, relation.source)
-          nodes.set(relation.target.id, relation.target)
-        }
-        if (!nodes.has(payload.itemId)) {
-          const [root] = await materialNodesByIds(conn, [payload.itemId])
-          if (root) nodes.set(root.id, root)
-        }
+        relations = filterGraphRelations(relations, {
+          typeKeys: payload.typeKeys,
+          groupId: payload.groupId,
+        })
+        const extraNodes = await materialNodesByIds(conn, [payload.itemId])
         return {
-          rootItemId: payload.itemId,
+          ...graphFromRelations(payload.itemId, relations, extraNodes),
           engine,
           configuredEngine: GRAPH_ENGINE,
           fallbackReason,
-          nodes: [...nodes.values()],
-          edges: relations,
         }
       })
     },
@@ -596,6 +526,45 @@ export function createRelationsRepository(ctx) {
           lastRebuildAt: state.last_rebuild_at ?? null,
           lastError: state.last_error ?? null,
           updatedAt: state.updated_at ?? null,
+        }
+      })
+    },
+
+    async load_material_group_graph(payload) {
+      return withConfiguredConn(async (conn) => {
+        let relations
+        let engine = 'sql'
+        let fallbackReason = null
+        const rootItemId = payload.rootItemId || payload.itemId || 0
+        if (rootItemId && await graphProjectionReady(conn)) {
+          try {
+            const projected = await loadNeo4jNeighborhood(rootItemId, payload.depth, payload.limit)
+            relations = await relationRowsByIds(conn, projected.map((edge) => edge.relationId))
+            engine = 'neo4j'
+          } catch (error) {
+            fallbackReason = `${error?.message ?? error}`.slice(0, 240)
+          }
+        } else if (rootItemId && neo4jGraphEnabled()) {
+          fallbackReason = 'Neo4j 投影仍在同步，已使用 SQL 最新数据'
+        }
+        if (!relations && rootItemId) {
+          relations = await sqlNeighborhood(conn, rootItemId, payload.depth, payload.limit)
+        }
+        relations ??= await loadGroupGraphRelations(conn, {
+          groupId: payload.groupId,
+          typeKeys: payload.typeKeys,
+          limit: payload.limit,
+        })
+        relations = filterGraphRelations(relations, {
+          typeKeys: payload.typeKeys,
+          groupId: payload.groupId,
+        })
+        const extraNodes = rootItemId ? await materialNodesByIds(conn, [rootItemId]) : []
+        return {
+          ...graphFromRelations(rootItemId || extraNodes[0]?.id || 0, relations, extraNodes),
+          engine,
+          configuredEngine: GRAPH_ENGINE,
+          fallbackReason,
         }
       })
     },

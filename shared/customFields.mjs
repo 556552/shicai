@@ -41,6 +41,9 @@ export function normalizeMaterialFieldSchema(value) {
         required: type === 'formula' ? false : Boolean(entry.required),
         options,
         relationGroupId: positiveInteger(entry.relationGroupId),
+        relationTypeKey: /^[a-z][a-z0-9_-]{0,63}$/.test(safeText(entry.relationTypeKey).trim().toLowerCase())
+          ? safeText(entry.relationTypeKey).trim().toLowerCase().slice(0, 64)
+          : undefined,
         formula: type === 'formula' ? safeText(entry.formula).trim().slice(0, 1000) : undefined,
         precision: type === 'number' || type === 'formula' ? clampInteger(entry.precision, 0, 8, 2) : undefined,
         importAliases: uniqueTexts(entry.importAliases, 30, 80),
@@ -256,6 +259,7 @@ function compatibleMaterialFields(left, right) {
   if (left.type !== right.type) return false
   if (left.type === 'relation') {
     return positiveInteger(left.relationGroupId) === positiveInteger(right.relationGroupId)
+      && safeText(left.relationTypeKey || 'related') === safeText(right.relationTypeKey || 'related')
   }
   if (left.type === 'formula') {
     return safeText(left.formula).trim() === safeText(right.formula).trim()

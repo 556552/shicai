@@ -5,6 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { createSqliteConnection } from '../db/sqlite.mjs'
 import { createRelationsRepository } from '../domain/relations.repository.mjs'
+import { readFileSync } from 'node:fs'
 import { SCHEMA_MIGRATIONS } from './schema.mjs'
 import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
 import {
@@ -13,10 +14,17 @@ import {
   restoreMaterialRelationBackup,
 } from './material-relation-backup.mjs'
 
+test('loads item relations with query instead of execute LIMIT', () => {
+  const source = readFileSync(new URL('./relation-helpers.mjs', import.meta.url), 'utf8')
+  const fn = source.match(/export async function loadRelationsForItem[\s\S]*?\n\}\n/)?.[0] ?? ''
+  assert.match(fn, /conn\.query\(/)
+  assert.doesNotMatch(fn, /conn\.execute\(/)
+})
+
 test('validates relation commands and rejects self-invalid type keys', () => {
   assert.deepEqual(
     validateCommandPayload('load_material_graph', { itemId: 3 }),
-    { itemId: 3, depth: 2, limit: 160 },
+    { itemId: 3, depth: 2, limit: 160, groupId: null, typeKeys: [] },
   )
   assert.throws(
     () => validateCommandPayload('save_material_relation_type', {
@@ -59,8 +67,8 @@ test('stores bidirectional relations and traverses the SQL graph', async () => {
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       )
     `)
-    const migration = SCHEMA_MIGRATIONS.find((entry) => entry.name === 'material_relation_graph')
-    await migration.up(conn)
+    await SCHEMA_MIGRATIONS.find((entry) => entry.name === 'material_relation_graph').up(conn)
+    await SCHEMA_MIGRATIONS.find((entry) => entry.name === 'material_relation_learning_backfill').up(conn)
     const [group] = await conn.execute(
       "INSERT INTO material_groups (name, field_schema_json) VALUES ('资料库', '{}')",
     )
@@ -107,6 +115,17 @@ test('stores bidirectional relations and traverses the SQL graph', async () => {
     })
     assert.equal(pathResult.found, true)
     assert.deepEqual(pathResult.itemIds, itemIds)
+    const summary = await repository.load_material_relation_summary({ itemId: itemIds[1] })
+    assert.equal(summary.total, 2)
+    const plan = await repository.load_material_relation_learning_plan({ itemId: itemIds[0], strategy: 'path' })
+    assert.equal(plan.pairs.length > 0, true)
+    const groupGraph = await repository.load_material_group_graph({
+      groupId: Number(group.insertId),
+      limit: 30,
+      depth: 2,
+      typeKeys: [],
+    })
+    assert.ok(groupGraph.nodes.length >= 2)
     const itemIdToBackupId = new Map(itemIds.map((id) => [id, `item-${id}`]))
     const relationBackup = await loadMaterialRelationBackup(conn, itemIdToBackupId)
     await resetMaterialRelationBackupData(conn)
@@ -118,6 +137,9 @@ test('stores bidirectional relations and traverses the SQL graph', async () => {
     const restored = await repository.load_material_relations({ itemId: itemIds[0], limit: 20 })
     assert.equal(restored.length, 1)
     assert.equal(restored[0].context, '第一处引用')
+    const restoredTypes = await repository.list_material_relation_types({ includeDisabled: true })
+    assert.equal(restoredTypes.find((type) => type.key === 'references')?.learningRole, 'path')
+    assert.equal(restoredTypes.find((type) => type.key === 'contradicts')?.learningRole, 'contradiction')
     await repository.delete_material_relation({ id: restored[0].id, expectedRevision: restored[0].revision })
     assert.equal((await repository.load_material_relations({ itemId: itemIds[0], limit: 20 })).length, 0)
   } finally {
