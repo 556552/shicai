@@ -2069,13 +2069,13 @@
     padding-bottom: max(var(--apple-space-3-5), var(--apple-safe-area-bottom));
   }
 
-  .material-detail-header > div:first-child {
+  .material-detail-header-copy {
     background: transparent;
     border: 0;
     box-shadow: none;
   }
 
-  .material-detail-header > div:first-child small {
+  .material-detail-header-copy small {
     background: transparent;
     border: 0;
     color: var(--apple-text-secondary);

@@ -334,7 +334,8 @@ export function MaterialDetailDialog({
   const viewerTitle = useMemo(() => {
     const sourceTitle = viewer.item.title?.slice(0, 320).trim()
       || materialValuePreview(viewer.item.value.slice(0, 4096)).slice(0, 30)
-    return viewer.item.itemType === 'mixed' ? readableMarkdownTitle(sourceTitle) : sourceTitle
+    // 展示标题去掉 Markdown 标记，不改保存的原文。多行文本导入常把首行加粗写进 title。
+    return readableMarkdownTitle(sourceTitle)
   }, [viewer.item])
   const [noteDraftState, setNoteDraftState] = useState(() => ({
     itemId: viewer.item.id,
@@ -635,14 +636,16 @@ export function MaterialDetailDialog({
         }}
       >
         <header className="material-detail-header native-dialog-header">
-          <div>
-            <span className="eyebrow">{materialTypeLabel(viewer.item)}</span>
+          <div className="material-detail-header-copy">
             <strong title={viewerTitle}>
               {viewerTitle}
             </strong>
             <small>
-              权重 {normalizedWeight(viewer.item.weight)}
-              {tags.length ? ` · ${tags.map((tag) => `#${tag}`).join(' ')}` : ''}
+              <span>{materialTypeLabel(viewer.item)}</span>
+              <span>权重 {normalizedWeight(viewer.item.weight)}</span>
+              {tags.map((tag) => (
+                <span key={tag}>#{tag}</span>
+              ))}
             </small>
           </div>
           <div className="button-row">
