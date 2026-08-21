@@ -321,6 +321,29 @@ describe('MarkdownDisplay', () => {
     expect(html).toContain('https://example.com/chart.png')
   })
 
+  it('repairs CJK-swallowed autolinks and leaves fenced URLs alone', () => {
+    const swallowed = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '验证码链接https://2fa.live/tok/后面接秘钥',
+      config: { highlightCode: false },
+    }))
+    expect(swallowed).toContain('href="https://2fa.live/tok/"')
+    expect(swallowed).not.toContain('%E5%90%8E')
+    expect(swallowed).toContain('后面接秘钥')
+
+    const labeled = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '[资料](https://example.com/guide)',
+      config: { highlightCode: false },
+    }))
+    expect(labeled).toContain('href="https://example.com/guide"')
+    expect(labeled).toContain('资料')
+
+    const fenced = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '```\nhttps://example.com/secret\n```',
+      config: { highlightCode: false },
+    }))
+    expect(fenced).not.toContain('href="https://example.com/secret"')
+  })
+
   it('keeps same-page fragments local while opening external links separately', () => {
     const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
       source: '[跳转章节](#chapter) · [外部资料](https://example.com)\n\n## 章节',

@@ -74,6 +74,8 @@ export type DisplayReaderConfig = {
   outlineMode?: DisplayOutlineMode
   /** @deprecated 旧配置兼容；新配置请使用 outlineMode。 */
   showOutline?: boolean
+  /** 正文里的网址、www 与邮箱是否做成可点击链接。默认开启。 */
+  linkify?: boolean
 }
 
 export type DisplayOutlineMode = 'auto' | 'always' | 'off'
@@ -87,6 +89,8 @@ export type DisplayMarkdownConfig = {
   showLineNumbers?: boolean
   showCodeHeader?: boolean
   maxHighlightChars?: number
+  /** 渲染期开关；持久化配置在 reader.linkify。 */
+  linkify?: boolean
 }
 
 export type MarkdownRenderDecision = {
@@ -1034,6 +1038,7 @@ function normalizeReaderConfig(value: unknown): DisplayReaderConfig {
     lineHeight: source.lineHeight === 'compact' || source.lineHeight === 'relaxed' ? source.lineHeight : 'standard',
     highlightKeywords: normalizeConfigStringList(source.highlightKeywords, 24),
     outlineMode,
+    linkify: source.linkify !== false,
     ...(outlineMode === 'auto' ? {} : { showOutline: outlineMode === 'always' }),
   }
 }
@@ -1076,6 +1081,7 @@ export function normalizeMarkdownConfig(value: unknown, migrateLegacyDefault = f
     showLineNumbers: source.showLineNumbers === true,
     showCodeHeader: source.showCodeHeader !== false,
     maxHighlightChars: Math.max(500, Math.min(100000, maxHighlightChars)),
+    linkify: source.linkify !== false,
   }
 }
 

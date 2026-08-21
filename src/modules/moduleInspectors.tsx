@@ -543,6 +543,24 @@ export function DisplayConfigInspectorPanel({
         <label className="native-toggle">
           <NativeTextField
             type="checkbox"
+            checked={config.reader?.linkify !== false}
+            onChange={
+              (event) =>
+              onUpdateConfig(
+                (current) => ({
+                ...editableDisplayConfig(current),
+                reader: {
+                  ...editableDisplayConfig(current).reader,
+                  linkify: event.target.checked,
+                },
+              }))
+            }
+          />
+          <span>正文地址可点击</span>
+        </label>
+        <label className="native-toggle">
+          <NativeTextField
+            type="checkbox"
             checked={config.markdown?.enabled !== false}
             onChange={
               (event) =>

@@ -362,6 +362,8 @@ describe('display engine', () => {
     expect(normalizeDisplayConfig({ reader: { showOutline: true } }).reader.outlineMode).toBe('always')
     expect(normalizeDisplayConfig({ reader: { showOutline: false } }).reader.outlineMode).toBe('off')
     expect(displayOutlineMode({ outlineMode: 'off', showOutline: true })).toBe('off')
+    expect(normalizeDisplayConfig({ reader: {} }).reader.linkify).toBe(true)
+    expect(normalizeDisplayConfig({ reader: { linkify: false } }).reader.linkify).toBe(false)
   })
 
   it('keeps legacy mixed Markdown while removing only its repeated title line', () => {
@@ -412,6 +414,8 @@ describe('display engine', () => {
 
     expect(resultViewSource).not.toContain("from './MarkdownDisplay'")
     expect(resultViewSource).toContain("import('./MarkdownDisplay')")
+    expect(resultViewSource).not.toContain("from './DisplayLinkifiedText'")
+    expect(resultViewSource).toContain("import('./DisplayLinkifiedText')")
     expect(markdownSource).not.toContain("from 'mermaid'")
     expect(markdownSource).toContain("import('mermaid')")
   })

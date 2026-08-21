@@ -17,6 +17,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NativeButton, NativeMenu, NativeSegmentedControl, NativeTextArea, NativeTextField } from '../ui/native'
 import type { MaterialGroup, MaterialItem } from './appSupport'
+import { DisplayLinkifiedText } from '../DisplayLinkifiedText'
 import { useMaterialRelationBackend, useReadingBackend } from './backendHooks'
 import { nodeLabel } from './materialRelationErrors'
 import type { MaterialRelation } from './materialRelations'
@@ -35,6 +36,7 @@ import {
 type ReadingWorkspacePanelProps = {
   item: Pick<MaterialItem, 'id' | 'groupId' | 'title' | 'value'>
   groups: Array<Pick<MaterialGroup, 'id' | 'name'>>
+  linkify?: boolean
   onOpenRelatedMaterial?: (item: MaterialItem) => void
 }
 
@@ -47,7 +49,7 @@ type SelectedTextRange = {
 const DEFAULT_HIGHLIGHT_COLOR = 'var(--apple-highlight-color)'
 const PROGRESS_SAVE_DELAY_MS = 650
 
-export function ReadingWorkspacePanel({ item, groups, onOpenRelatedMaterial }: ReadingWorkspacePanelProps) {
+export function ReadingWorkspacePanel({ item, groups, linkify = true, onOpenRelatedMaterial }: ReadingWorkspacePanelProps) {
   const backend = useReadingBackend()
   const relationBackend = useMaterialRelationBackend()
   const [related, setRelated] = useState<MaterialRelation[]>([])
@@ -512,9 +514,13 @@ export function ReadingWorkspacePanel({ item, groups, onOpenRelatedMaterial }: R
               key={segment.key}
               title={segment.annotation.note || readingAnnotationLabel(segment.annotation.annotationType)}
             >
-              {segment.text}
+              <DisplayLinkifiedText enabled={linkify} text={segment.text} />
             </mark>
-          ) : <span key={segment.key}>{segment.text}</span>)}
+          ) : (
+            <span key={segment.key}>
+              <DisplayLinkifiedText enabled={linkify} text={segment.text} />
+            </span>
+          ))}
         </div>
       </div>
 

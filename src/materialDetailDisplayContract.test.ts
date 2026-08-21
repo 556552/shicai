@@ -20,6 +20,8 @@ describe('material detail display contract', () => {
     expect(resultViewSource).toContain("textViewMode === 'raw'")
     expect(resultViewSource).toContain('forcedMarkdownDisplayConfig(itemMarkdownConfig)')
     expect(resultViewSource).toContain('richTextPreviewMarkdownConfig(itemMarkdownConfig)')
+    expect(resultViewSource).toContain('DisplayPlainBody')
+    expect(resultViewSource).toContain("display.kind !== 'code'")
   })
 
   it('lays out gallery images as a grid instead of unstyled system buttons', () => {

@@ -778,6 +778,7 @@ export function MaterialDetailDialog({
                 <ReadingWorkspacePanel
                   item={viewer.item}
                   groups={groups}
+                  linkify={detailDisplayConfig?.reader?.linkify !== false}
                   onOpenRelatedMaterial={onOpenRelatedMaterial}
                 />
               ) : mode === 'relations' ? (

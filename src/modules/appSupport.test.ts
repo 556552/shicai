@@ -228,6 +228,8 @@ describe('app support random helpers', () => {
     expect(editableDisplayConfig({ reader: { outlineMode: 'auto' } }).reader).toMatchObject({ outlineMode: 'auto' })
     expect(editableDisplayConfig({ reader: { outlineMode: 'off' } }).reader).toMatchObject({ outlineMode: 'off', showOutline: false })
     expect(editableDisplayConfig({ reader: { showOutline: true } }).reader).toMatchObject({ outlineMode: 'always', showOutline: true })
+    expect(editableDisplayConfig({ reader: {} }).reader).toMatchObject({ linkify: true })
+    expect(editableDisplayConfig({ reader: { linkify: false } }).reader).toMatchObject({ linkify: false })
   })
 
   it('echoes only text material values for the active library', () => {

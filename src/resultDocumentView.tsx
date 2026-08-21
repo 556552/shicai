@@ -12,6 +12,9 @@ import { NativeButton, NativePopover } from './ui/native'
 const LazyMarkdownDisplay = lazy(() =>
   import('./MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),
 )
+const LazyDisplayPlainBody = lazy(() =>
+  import('./DisplayLinkifiedText').then((module) => ({ default: module.DisplayPlainBody })),
+)
 
 export function ResultDocumentItem({
   display,
@@ -77,7 +80,15 @@ export function ResultDocumentItem({
           <Suspense fallback={<pre className="result-document-raw">{rawText}</pre>}>
             <LazyMarkdownDisplay source={rawText} config={documentMarkdownConfig} />
           </Suspense>
-        ) : <pre className="result-document-raw">{rawText}</pre>
+        ) : (
+          <Suspense fallback={<pre className="result-document-raw">{rawText}</pre>}>
+            <LazyDisplayPlainBody
+              className="result-document-raw"
+              enabled={documentMarkdownConfig.linkify !== false && display.kind !== 'code'}
+              text={rawText}
+            />
+          </Suspense>
+        )
       ) : null}
       {children}
       {onCopyDisplay || onFeedback ? (

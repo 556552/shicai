@@ -61,6 +61,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/materialRelationsStyleLoader.ts', new Set(["../styles/apple-material-relations.css"])],
   ['src/DocumentImportDialog.tsx', new Set(["./styles/apple-document-import.css"])],
   ['src/MarkdownDisplay.tsx', new Set(["./styles/apple-markdown.css"])],
+  ['src/DisplayLinkifiedText.tsx', new Set(["./styles/apple-autolink.css"])],
   ['src/modules/MobileWorkspaceNavigation.tsx', new Set(["../styles/apple-mobile.css"])],
   ['src/resultView.tsx', new Set(["./styles/apple-media-result-images.css"])],
 ])
@@ -101,6 +102,7 @@ const DISPLAY_CONTRACT_CLASSES = [
   ['display-find-count'],
   ['display-markdown-image'],
   ['display-markdown-pending'],
+  ['display-autolink'],
   ['display-code-tools'],
   ['display-code-expand'],
   ['display-code-diff-line'],

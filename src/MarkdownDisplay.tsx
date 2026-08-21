@@ -17,6 +17,7 @@ import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEn
 import { segmentMarkdownSource } from './markdownSegmentation'
 import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters, normalizeNestedMarkdownFences } from './markdownUtils'
 import { safeMarkdownUrl } from './markdownSecurity'
+import { remarkDisplayAutolink } from './remarkDisplayAutolink'
 import { enqueueCancelableTask } from './mermaidRenderQueue'
 import { useDialogA11y } from './modules/dialogA11y'
 import { MarkdownImageViewer } from './modules/markdownImageViewer'
@@ -268,11 +269,12 @@ const MARKDOWN_CONFIG_KEYS = [
   'showLineNumbers',
   'showCodeHeader',
   'maxHighlightChars',
+  'linkify',
 ] as const satisfies ReadonlyArray<keyof DisplayMarkdownConfig>
 
 const EMPTY_MARKDOWN_CONFIG: DisplayMarkdownConfig = {}
 
-// 配置只有八个标量字段。逐字段比较比序列化整个对象便宜得多，而父组件几乎每次渲染都会传入新的对象引用。
+// 配置只有九个标量字段。逐字段比较比序列化整个对象便宜得多，而父组件几乎每次渲染都会传入新的对象引用。
 function sameMarkdownConfig(previous?: DisplayMarkdownConfig | null, next?: DisplayMarkdownConfig | null) {
   if (previous === next) return true
   const left = previous ?? EMPTY_MARKDOWN_CONFIG
@@ -406,6 +408,7 @@ const MarkdownSegment = memo(function MarkdownSegment({
         remarkBreaks,
         [remarkMath, { singleDollarTextMath: true }],
         [remarkNormalizeMermaidCodeBlocks, { enabled: config.renderMermaid }],
+        [remarkDisplayAutolink, { enabled: config.linkify !== false }],
       ]}
       rehypePlugins={[
         rehypeRaw,

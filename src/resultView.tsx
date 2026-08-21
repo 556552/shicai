@@ -39,7 +39,6 @@ import {
   DISPLAY_SYNC_TEXT_BUDGET,
   displayInputsExceedSyncBudget,
   displayInputsRuntimeKey,
-  displayReaderHighlightWithinBudget,
   displayRuntimeCacheKey,
   displayWorkerTimeoutMs,
   findVirtualIndex,
@@ -80,6 +79,9 @@ const emptyVirtualHeights = new Map<number, number>()
 export type ResultTextViewMode = 'auto' | 'markdown' | 'raw'
 const LazyMarkdownDisplay = lazy(() =>
   import('./MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),
+)
+const LazyDisplayPlainBody = lazy(() =>
+  import('./DisplayLinkifiedText').then((module) => ({ default: module.DisplayPlainBody })),
 )
 const LazyImagePreviewViewer = lazy(() =>
   import('./modules/resultViewImageViewer').then((module) => ({ default: module.ImagePreviewViewer })),
@@ -257,11 +259,14 @@ export function MediaResultGrid({
         : resolveItemDisplayMode(displayMode, resolvedMode, model.display)
     const itemDisplayConfig = normalizeDisplayConfig(model.displayInput.config)
     const itemMarkdownConfig = itemDisplayConfig.markdown
-    const resolvedMarkdownConfig = textViewMode === 'markdown'
-      ? forcedMarkdownDisplayConfig(itemMarkdownConfig)
-      : richTextPreview && model.display.kind === 'mixed'
-        ? richTextPreviewMarkdownConfig(itemMarkdownConfig)
-        : itemMarkdownConfig
+    const resolvedMarkdownConfig = {
+      ...(textViewMode === 'markdown'
+        ? forcedMarkdownDisplayConfig(itemMarkdownConfig)
+        : richTextPreview && model.display.kind === 'mixed'
+          ? richTextPreviewMarkdownConfig(itemMarkdownConfig)
+          : itemMarkdownConfig),
+      linkify: itemDisplayConfig.reader.linkify !== false,
+    }
 
     return (
       <ResultDisplayCard
@@ -1007,9 +1012,14 @@ function ResultDisplayCard({
                   <LazyMarkdownDisplay source={bodyText} config={markdownConfig} />
                 </Suspense>
               ) : (
-                <pre className={showRaw || markdownFallbackReason ? 'display-raw-text' : ''}>
-                  {showRaw || markdownFallbackReason ? bodyText : highlightReaderText(bodyText, readerConfig)}
-                </pre>
+                <Suspense fallback={<pre className={showRaw || markdownFallbackReason ? 'display-raw-text' : ''}>{bodyText}</pre>}>
+                  <LazyDisplayPlainBody
+                    className={showRaw || markdownFallbackReason ? 'display-raw-text' : ''}
+                    enabled={readerConfig?.linkify !== false && display.kind !== 'code'}
+                    highlightKeywords={showRaw || markdownFallbackReason ? undefined : readerConfig?.highlightKeywords}
+                    text={bodyText}
+                  />
+                </Suspense>
               )}
             </div>
           ) : null}
@@ -1051,6 +1061,7 @@ function ResultDisplayCard({
     markdownConfig?.showLineNumbers,
     markdownConfig?.showCodeHeader,
     markdownConfig?.maxHighlightChars,
+    markdownConfig?.linkify,
   ].join(':')
   return safeRenderer ? <DisplayCardBoundary display={display} resetKey={rendererResetKey} onCopy={onCopyDisplay}>{card}</DisplayCardBoundary> : card
 }
@@ -1079,22 +1090,6 @@ function displayKindLabel(kind: DisplayItem['kind']) {
     structured: '结构化',
     table: '表格',
   } satisfies Record<DisplayItem['kind'], string>)[kind]
-}
-
-function highlightReaderText(text: string, readerConfig?: DisplayReaderConfig) {
-  const keywords = readerConfig?.highlightKeywords?.filter(Boolean).slice(0, 8) ?? []
-  if (!keywords.length) return text
-  const pattern = new RegExp(`(${keywords.map(escapeRegExp).join('|')})`, 'gi')
-  if (!displayReaderHighlightWithinBudget(text, pattern)) return text
-  return text.split(pattern).map((part, index) =>
-    keywords.some((keyword) => part.toLowerCase() === keyword.toLowerCase())
-      ? <mark key={`${part}-${index}`}>{part}</mark>
-      : part,
-  )
-}
-
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 function DisplayDiagnosticsPanel({ display }: { display: DisplayItem }) {

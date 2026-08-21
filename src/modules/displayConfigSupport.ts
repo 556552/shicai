@@ -224,6 +224,7 @@ export function editableDisplayConfig(config: MaterialGroupDisplayConfig | null 
       lineHeight: base.reader.lineHeight,
       highlightKeywords: displayConfigStringList(source?.reader?.highlightKeywords, 24),
       outlineMode: base.reader.outlineMode,
+      linkify: source?.reader?.linkify !== false,
       ...(base.reader.outlineMode === 'auto' ? {} : { showOutline: base.reader.outlineMode === 'always' }),
     },
     markdown: {
