@@ -91,6 +91,23 @@ describe('material section random', () => {
     expect(analysis.sections[1].title).toBe('（一）执行原则')
   })
 
+  it('stores readable titles without leftover markdown markers', () => {
+    const analysis = analyzeMaterialSections(
+      [
+        '当然可以。这张图里的三个小题型——**直接找数、简单加减计算、排序类**——',
+        '# 一、先认识这三种题到底在考什么',
+        '正文一',
+        '# 二、第一类：直接找数',
+        '正文二',
+      ].join('\n'),
+      majorOptions,
+    )
+
+    expect(analysis.sections[0].title).toBe('当然可以。这张图里的三个小题型——直接找数、简单加减计算、排序类——')
+    expect(analysis.sections[1].title).toBe('一、先认识这三种题到底在考什么')
+    expect(analysis.sections[1].text).toContain('# 一、先认识这三种题到底在考什么')
+  })
+
   it('uses repeated markdown depth below a single document title', () => {
     const analysis = analyzeMaterialSections(
       '# 使用说明\n导言\n## 第一部分\n正文一\n### 注意事项\n说明\n## 第二部分\n正文二',

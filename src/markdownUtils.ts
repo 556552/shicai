@@ -94,6 +94,22 @@ export function readableMarkdownTitle(text: string) {
     .trim()
 }
 
+/** 仅生成列表预览，不修改素材中保存的 Markdown 原文。 */
+export function readableMarkdownPreview(text: string) {
+  return String(text ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => {
+      if (/^\s{0,3}(`{3,}|~{3,})/.test(line)) return ''
+      return readableMarkdownTitle(stripMarkdownLineDecorators(line))
+    })
+    .filter(Boolean)
+    .join(' ')
+    .replace(/(^|\s)[*_~]{1,3}(?=\s|$)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export function normalizeMathDelimiters(text: string) {
   const lines = String(text ?? '').split('\n')
   let fence = ''
@@ -147,6 +163,14 @@ function normalizeInlineMathDelimiters(line: string) {
     index += 1
   }
   return result
+}
+
+function stripMarkdownLineDecorators(line: string) {
+  return line
+    .replace(/^\s{0,3}(?:>\s*)+/, '')
+    .replace(/(^|[\s：:。！？])>\s+/g, '$1')
+    .replace(/^\s{0,3}(?:[-+*]|\d{1,9}[.)])\s+/, '')
+    .replace(/^\s{0,3}(?:[-*_] *){3,}\s*$/, '')
 }
 
 function findClosingFence(lines: string[], start: number, openingFence: string) {

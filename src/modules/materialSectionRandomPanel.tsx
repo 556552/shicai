@@ -1,6 +1,7 @@
 import { Copy, Download, RefreshCw, Shuffle } from 'lucide-react'
 import type { ComponentProps } from 'react'
 import { useMemo, useState } from 'react'
+import { readableMarkdownPreview, readableMarkdownTitle } from '../markdownUtils'
 import type { RandomCandidate, RandomSelectionMeta, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
 import { TextResultPreview } from '../resultView'
 import {
@@ -547,12 +548,12 @@ export function MaterialSectionRandomPanel({
               disabled={generating}
               label={(
                 <span className="material-section-random-candidate">
-                  <strong>{index + 1}. {section.title}</strong>
+                  <strong>{index + 1}. {readableMarkdownTitle(section.title)}</strong>
                   <small>
                     {section.reasonLabel} · 置信度 {smartSeparatorConfidenceLabel(section.confidence)}
                     {' · '}{section.text.replace(/\s/g, '').length} 字
                   </small>
-                  <em>{section.text}</em>
+                  <em>{readableMarkdownPreview(section.text)}</em>
                 </span>
               )}
             />

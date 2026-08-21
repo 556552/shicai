@@ -4,6 +4,7 @@ import {
   type SmartSeparatorConfidence,
   type SmartSeparatorMode,
 } from '../documentImport'
+import { readableMarkdownTitle } from '../markdownUtils'
 import { generateRandomSelection, type RandomCandidate, type RandomSelectionResult } from '../randomEngine'
 import { isSafeRegexPattern } from '../../shared/safeRegex.mjs'
 
@@ -445,10 +446,7 @@ function normalizedHeadingLine(sourceLine: string) {
 }
 
 function displayHeading(sourceLine: string) {
-  return normalizedHeadingLine(sourceLine)
-    .replace(/^#{1,6}\s+/, '')
-    .replace(/\s+#+$/, '')
-    .trim()
+  return readableMarkdownTitle(normalizedHeadingLine(sourceLine).replace(/\s+#+$/, ''))
 }
 
 function firstMeaningfulLine(text: string) {
