@@ -319,6 +319,45 @@ function scanColorSchemeSingleSource(file, source) {
 }
 
 /**
+ * 中文注释：沉浸色板不进 light-dark()，浅色照片上的全屏浮层也必须是深的。
+ * 把它写进只看系统偏好的 @media (prefers-color-scheme: dark)，用户在系统深色下把应用切成浅色时，
+ * 浅色字会压在永远深色的面上——素材详情预览曾经整卡发黑，就是这条路径。
+ * 普通卡片用 --apple-surface-solid；沉浸色只留给 .result-fullscreen、看图等真正的沉浸层。
+ */
+function scanImmersiveTokensInSystemDarkQuery(file, source) {
+  if (!file.startsWith('src/styles/')) return
+  const header = '@media (prefers-color-scheme: dark)'
+  let searchFrom = 0
+  while (true) {
+    const start = source.indexOf(header, searchFrom)
+    if (start < 0) return
+    const bodyStart = source.indexOf('{', start)
+    if (bodyStart < 0) return
+    let depth = 0
+    let end = -1
+    for (let cursor = bodyStart; cursor < source.length; cursor += 1) {
+      if (source[cursor] === '{') depth += 1
+      else if (source[cursor] === '}' && --depth === 0) {
+        end = cursor
+        break
+      }
+    }
+    if (end < 0) return
+    const match = /--(?:apple|semantic)-immersive-[\w-]*/.exec(source.slice(bodyStart, end + 1))
+    if (match) {
+      addViolation(
+        'immersive-system-dark',
+        file,
+        lineNumberAt(source, start),
+        `${match[0]} 不能写进只看系统偏好的 @media (prefers-color-scheme: dark)。` +
+        '沉浸色板不随 color-scheme 变浅，系统深色 + 应用浅色时会黑底深字。',
+      )
+    }
+    searchFrom = end + 1
+  }
+}
+
+/**
  * 中文注释：正文字号与行距只能有一个来源。
  *
  * `.display-markdown` 结尾的选择器不得自己设 font-size / line-height——正文排版由 apple-typography 的
@@ -517,6 +556,7 @@ function scanCssFileGovernance(file, source) {
   scanHardcodedTypeScale(file, source)
   scanReadingTypographySingleSource(file, source)
   scanBodyLinkColor(file, source)
+  scanImmersiveTokensInSystemDarkQuery(file, source)
   if (file.startsWith('src/styles/apple-')) {
     appleStyleDeclarations += (source.match(CSS_DECLARATION_PATTERN) ?? []).length
     // 逐文件压缩、拼起来再 gzip，与 vite 产出的单张样式表口径一致。

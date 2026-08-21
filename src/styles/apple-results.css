@@ -273,6 +273,8 @@
 .random-table-row {
   border-color: transparent;
   border-radius: var(--apple-radius-panel);
+  /* 底色走 light-dark 的 surface-solid。沉浸面永远是深色，不能按系统外观盖上来，
+     否则系统深色、应用浅色时会黑底深字。 */
   background: var(--apple-surface-solid);
   /* 描边由 raised 档的 0.5px 环提供：1px 实线边框在暖底上会显得脏，半像素环只勾出边界。 */
   box-shadow: var(--apple-shadow-raised);
@@ -1065,22 +1067,6 @@
 @media (prefers-reduced-motion: reduce) {
   .load-more-button.load-more-sentinel::before {
     animation: none;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .result-header {
-    background: var(--apple-surface);
-  }
-
-  .media-result-card,
-  .text-result-card,
-  .import-report-item,
-  .import-preview-row,
-  .smart-separator-list article,
-  .material-image-tile,
-  .random-table-row {
-    background: var(--apple-immersive-surface);
   }
 }
 

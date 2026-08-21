@@ -119,4 +119,18 @@ describe('visual system contract', () => {
     expect(moduleInspectorsSource).toContain('记忆率')
     expect(moduleInspectorsSource).toContain('materialCategoryCount')
   })
+
+  it('keeps ordinary result cards on the theme-aware surface instead of the always-dark immersive well', () => {
+    // 底色必须走 light-dark 的 surface-solid。系统深色查询里刷 immersive 会在「系统深、应用浅」
+    // 时留下黑底深字：沉浸色板不进 light-dark()，而字色仍按 color-scheme 取浅色侧。
+    const cardRuleStart = resultStyles.indexOf('.media-result-card,\n.text-result-card,')
+    expect(cardRuleStart).toBeGreaterThan(-1)
+    const cardBlock = resultStyles.slice(
+      resultStyles.indexOf('{', cardRuleStart) + 1,
+      resultStyles.indexOf('\n}', resultStyles.indexOf('{', cardRuleStart)),
+    )
+    expect(cardBlock).toContain('background: var(--apple-surface-solid)')
+    // 结果样式里只要再出现 immersive 面色，就是把永远深色的浮层刷回普通卡片。
+    expect(resultStyles).not.toMatch(/--(?:apple|semantic)-immersive-/)
+  })
 })
