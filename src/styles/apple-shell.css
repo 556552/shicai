@@ -778,6 +778,35 @@ html[data-desktop-platform='macos'] .app-toolbar {
   font-weight: 620;
 }
 
+.recent-open-group + .recent-open-group {
+  margin-top: var(--apple-space-1);
+  padding-top: var(--apple-space-2);
+  border-top: 1px solid var(--apple-separator);
+}
+
+.pinned-open-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px;
+  align-items: center;
+}
+
+.pinned-open-unpin {
+  width: 22px;
+  min-height: var(--apple-control-height);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--apple-text-secondary);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pinned-open-row:hover .pinned-open-unpin,
+.pinned-open-row:focus-within .pinned-open-unpin {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .global-search-status {
   padding: var(--apple-space-1-5) var(--apple-space-2-5);
   color: var(--apple-text-secondary);

@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronRight, Command, History, Layers, Quote, RotateCcw, Save, Settings, Tags, Upload, X } from 'lucide-react'
+import { ArrowRight, ChevronRight, Command, History, Layers, Pin, Quote, RotateCcw, Save, Settings, Tags, Upload, X } from 'lucide-react'
 import { useState, type Ref } from 'react'
 import { BufferedSearchField, NativeButton, NativeSegmentedControl } from '../ui/native'
 import type {
@@ -262,7 +262,7 @@ export function WorkspaceNavigation({
           <section className="recent-open-group" aria-label="置顶">
             <span>置顶</span>
             {pinnedMaterialGroups.map((group) => (
-              <div className="global-search-saved-chip" key={group.id}>
+              <div className="pinned-open-row" key={group.id}>
                 <NativeButton
                   className="recent-open-row"
                   type="button"
@@ -271,14 +271,14 @@ export function WorkspaceNavigation({
                   title={`${group.name} · ${group.itemCount} 条素材`}
                   onClick={() => onOpenPinnedGroup(group.id)}
                 >
-                  {workspaceModuleIcon('materials', 'compact')}
+                  <Pin size={15} />
                   <span>
                     <strong>{group.name}</strong>
                     <small>{`${group.itemCount} 条素材`}</small>
                   </span>
                 </NativeButton>
                 <NativeButton
-                  className="global-search-chip-remove"
+                  className="pinned-open-unpin"
                   type="button"
                   title="取消置顶"
                   aria-label={`取消置顶 ${group.name}`}
