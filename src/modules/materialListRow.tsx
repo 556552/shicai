@@ -72,6 +72,8 @@ export const MaterialListRow = memo(function MaterialListRow({
   // 展示标题去掉 Markdown 标记，不改保存的原文。导入多行文本时 title 常带 **加粗**。
   const displayTitle = readableMarkdownTitle(sourceTitle)
   const title = displayTitle.slice(0, 80)
+  const sequenceNumber = Number(item.sequenceNumber)
+  const hasSequence = Number.isFinite(sequenceNumber) && sequenceNumber > 0
 
   const openFromKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
@@ -96,6 +98,9 @@ export const MaterialListRow = memo(function MaterialListRow({
         />
         <span />
       </label>
+      <span className="material-sequence" aria-label={hasSequence ? `录入次序 ${sequenceNumber}` : '录入次序未就绪'}>
+        {hasSequence ? sequenceNumber : ''}
+      </span>
 
       {editing ? (
         <NativeTextField

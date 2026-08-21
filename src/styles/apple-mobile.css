@@ -1834,6 +1834,7 @@
 
   .material-library-dialog .select-box,
   .material-library-dialog .native-switch,
+  .material-library-dialog .material-sequence,
   .material-library-dialog .row-actions {
     justify-self: start;
   }
@@ -1857,11 +1858,11 @@
 
 @media (min-width: 781px) and (max-width: 920px) and (max-height: 520px) {
   .material-library-dialog .material-row {
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-columns: auto auto auto minmax(0, 1fr) auto;
   }
 
   .material-library-dialog .material-row.editing {
-    grid-template-columns: auto auto minmax(0, 1fr) minmax(76px, 90px) auto;
+    grid-template-columns: auto auto auto minmax(0, 1fr) minmax(76px, 90px) auto;
   }
 
   .material-library-dialog .material-list.virtualized .material-row {
@@ -1870,7 +1871,8 @@
   }
 
   .material-library-dialog .select-box,
-  .material-library-dialog .native-switch {
+  .material-library-dialog .native-switch,
+  .material-library-dialog .material-sequence {
     justify-self: center;
   }
 

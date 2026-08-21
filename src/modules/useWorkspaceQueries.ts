@@ -24,6 +24,11 @@ import {
 } from './appSupport'
 import { HISTORY_PAGE_SIZE, MATERIAL_PAGE_SIZE } from './appStateHelpers'
 import { materialSourceLabel, materialSourceSearchText } from './importTaskSupport'
+import {
+  attachMaterialSequenceNumbers,
+  compareMaterialListOrder,
+  DEFAULT_MATERIAL_SORT_MODE,
+} from './materialSequence'
 
 const QUERY_DEBOUNCE_MS = 250
 const EMPTY_HISTORY: GenerationHistory[] = []
@@ -94,15 +99,23 @@ export function queryLocalMaterials(
         || entry.searchText.includes(keyword)
         || entry.tagSearchText.some((tag) => tag.includes(keyword.replace(/^#/, '')))
     })
-    .sort((left, right) => {
-      if (query.sortMode === 'created_desc') return right.createdAt - left.createdAt
-      if (query.sortMode === 'weight_desc') return right.weight - left.weight
-      if (query.sortMode === 'weight_asc') return left.weight - right.weight
-      if (query.sortMode === 'type_asc') {
-        return left.typeLabel.localeCompare(right.typeLabel, 'zh-Hans-CN')
-      }
-      return right.updatedAt - left.updatedAt
-    })
+    .sort((left, right) => compareMaterialListOrder({
+      createdAt: left.createdAt,
+      favorite: left.item.favorite,
+      id: left.item.id,
+      pinned: left.item.pinned,
+      typeLabel: left.typeLabel,
+      updatedAt: left.updatedAt,
+      weight: left.weight,
+    }, {
+      createdAt: right.createdAt,
+      favorite: right.item.favorite,
+      id: right.item.id,
+      pinned: right.item.pinned,
+      typeLabel: right.typeLabel,
+      updatedAt: right.updatedAt,
+      weight: right.weight,
+    }, query.sortMode))
     .map((entry) => entry.item)
 }
 
@@ -143,7 +156,7 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
   const [materialWeightFilter, setMaterialWeightFilter] = useState<MaterialWeightFilter>('all')
   const [materialTagFilter, setMaterialTagFilter] = useState('')
   const [materialSourceFilter, setMaterialSourceFilter] = useState('')
-  const [materialSortMode, setMaterialSortMode] = useState<MaterialSortMode>('updated_desc')
+  const [materialSortMode, setMaterialSortMode] = useState<MaterialSortMode>(DEFAULT_MATERIAL_SORT_MODE)
   const [customFieldSortKey, setCustomFieldSortKey] = useState('')
   const [customFieldGroupBy, setCustomFieldGroupBy] = useState('')
   const [customFieldsDialogOpen, setCustomFieldsDialogOpen] = useState(false)
@@ -277,8 +290,10 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
 
   const currentItems = useMemo(() => {
     if (selectedGroupId === null) return EMPTY_ITEMS
-    return materialItems.filter((item) => item.groupId === selectedGroupId)
-  }, [materialItems, selectedGroupId])
+    const items = materialItems.filter((item) => item.groupId === selectedGroupId)
+    // 分页结果已由服务端带上库内稳定序号；本地降级才按当前库全量重算。
+    return materialPage ? items : attachMaterialSequenceNumbers(items)
+  }, [materialItems, materialPage, selectedGroupId])
 
   const materialQueryIndex = useMemo(
     () => createMaterialQueryIndex(currentItems),

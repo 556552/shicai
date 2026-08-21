@@ -1785,7 +1785,7 @@
 
 .material-library-dialog .material-row {
   min-height: 72px;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto auto minmax(0, 1fr) auto;
   gap: var(--apple-space-2-5);
   align-items: start;
   padding: var(--apple-space-2-5);
@@ -1802,13 +1802,22 @@
 }
 
 .material-library-dialog .material-row.editing {
-  grid-template-columns: auto auto minmax(0, 1fr) minmax(76px, 90px) auto;
+  grid-template-columns: auto auto auto minmax(0, 1fr) minmax(76px, 90px) auto;
 }
 
 .material-library-dialog .select-box,
-.material-library-dialog .native-switch {
+.material-library-dialog .native-switch,
+.material-library-dialog .material-sequence {
   justify-self: center;
   margin-top: var(--apple-space-1-5);
+}
+
+.material-library-dialog .material-sequence {
+  min-width: 1.5em;
+  color: var(--apple-label-secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  line-height: 1.5;
 }
 
 .material-library-dialog .material-display-button {

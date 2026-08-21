@@ -27,6 +27,7 @@ import {
   type SmartSeparatorSettings,
   resultPayloadFromSelections,
 } from './appSupport'
+import { DEFAULT_MATERIAL_SORT_MODE } from './materialSequence'
 import type { BackgroundQueryPayload } from './backgrounds'
 import type { MaterialDetailMode } from './materialDetailDialog'
 
@@ -673,7 +674,7 @@ export function defaultMaterialQueryKey(groupId: number | null) {
     weightFilter: 'all',
     tagFilter: '',
     sourceFilter: '',
-    sortMode: 'updated_desc',
+    sortMode: DEFAULT_MATERIAL_SORT_MODE,
     limit: MATERIAL_PAGE_SIZE,
     offset: 0,
   })

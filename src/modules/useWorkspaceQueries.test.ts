@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MaterialItem } from './appSupport'
+import { DEFAULT_MATERIAL_SORT_MODE } from './materialSequence'
 import querySource from './useWorkspaceQueries.ts?raw'
 import {
   createMaterialQueryIndex,
@@ -28,7 +29,7 @@ function material(overrides: Partial<MaterialItem>): MaterialItem {
 
 const baseQuery: LocalMaterialQuery = {
   keyword: '',
-  sortMode: 'updated_desc',
+  sortMode: DEFAULT_MATERIAL_SORT_MODE,
   sourceFilter: '',
   statusFilter: 'all',
   tagFilter: '',
@@ -69,14 +70,25 @@ describe('workspace local query performance', () => {
     expect(queryLocalMaterials(index, { ...baseQuery, sourceFilter: 'BETA' }).map((item) => item.id)).toEqual([2])
     expect(queryLocalMaterials(index, { ...baseQuery, tagFilter: '重点' }).map((item) => item.id)).toEqual([1])
     expect(queryLocalMaterials(index, { ...baseQuery, keyword: '#重点' }).map((item) => item.id)).toEqual([1])
-    expect(queryLocalMaterials(index, { ...baseQuery, sortMode: 'weight_desc' }).map((item) => item.id)).toEqual([2, 1, 3])
-    expect(queryLocalMaterials(index, { ...baseQuery, statusFilter: 'enabled' }).map((item) => item.id)).toEqual([1, 3])
+    expect(queryLocalMaterials(index, { ...baseQuery, sortMode: 'weight_desc' }).map((item) => item.id)).toEqual([2, 3, 1])
+    expect(queryLocalMaterials(index, { ...baseQuery, statusFilter: 'enabled' }).map((item) => item.id)).toEqual([3, 1])
+  })
+
+  it('keeps library sequence numbers when searching and still pins favorites first', () => {
+    const items = [
+      material({ id: 1, favorite: true, title: '最早', value: '资料甲' }),
+      material({ id: 2, title: '中间', value: '资料乙' }),
+      material({ id: 3, pinned: true, title: '最晚', value: '资料甲补充' }),
+    ].map((item, index) => ({ ...item, sequenceNumber: index + 1 }))
+    const result = queryLocalMaterials(createMaterialQueryIndex(items), { ...baseQuery, keyword: '资料甲' })
+    expect(result.map((item) => item.id)).toEqual([3, 1])
+    expect(result.map((item) => item.sequenceNumber)).toEqual([3, 1])
   })
 
   it('uses debounced query values and narrow data dependencies in the hook', () => {
     expect(querySource).toContain('keyword: materialSearch.query')
     expect(querySource).not.toContain('keyword: materialSearch.value')
-    expect(querySource).toContain('[materialItems, selectedGroupId]')
+    expect(querySource).toContain('[materialItems, materialPage, selectedGroupId]')
     expect(querySource).toContain('[materialQueryIndex, tagStats]')
   })
 })

@@ -254,6 +254,7 @@ export type MaterialItem = {
   customFieldGroup?: string
   importSessionId?: number | null
   assetCount: number
+  sequenceNumber?: number
   createdAt: string
   updatedAt: string
 }

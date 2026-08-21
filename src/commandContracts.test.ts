@@ -121,6 +121,9 @@ describe('command contracts', () => {
     })
     expect(validateCommandPayload('load_search_index_status', {})).toEqual({})
     expect(validateCommandPayload('rebuild_search_index', {})).toEqual({})
+    expect(validateCommandPayload('load_material_page', { groupId: 2 })).toMatchObject({
+      sortMode: 'created_desc',
+    })
     expect(validateCommandPayload('load_material_page', {
       groupId: 2,
       searchTerm: '图片',

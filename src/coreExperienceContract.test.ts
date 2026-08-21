@@ -123,6 +123,7 @@ describe('core experience contract', () => {
     expect(materialPanelsSource).toContain('export function MaterialRowActions')
     expect(appMaterialsRoutePresenterSource).toContain('<MaterialListRow')
     expect(materialListRowSource).toContain('<MaterialRowActions')
+    expect(materialListRowSource).toContain('className="material-sequence"')
     expect(materialListRowSource).toContain('useState(item.value)')
     expect(appMaterialsRoutePresenterSource).not.toContain('setEditingValue')
     expect(resultViewSource).toContain("compactContent ? 'compact-content' : ''")

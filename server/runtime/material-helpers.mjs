@@ -12,6 +12,14 @@ import { MAX_RANDOM_CANDIDATE_ITEMS } from './config.mjs'
 
 const DEFAULT_MATERIAL_PAGE_SIZE = 200
 const MAX_MATERIAL_PAGE_SIZE = 500
+const DEFAULT_MATERIAL_SORT_MODE = 'created_desc'
+const MATERIAL_SEQUENCE_NUMBER_SQL = `(
+      SELECT COUNT(*)
+      FROM material_items ranked
+      WHERE ranked.group_id = i.group_id
+        AND ranked.deleted_at IS NULL
+        AND ranked.id <= i.id
+    ) AS sequence_number`
 function materialLikePattern(value) {
   return `%${value.replace(/[\\%_]/g, (part) => `\\${part}`)}%`
 }
@@ -86,6 +94,9 @@ function mapMaterialItem(row) {
     customFields: parseJsonObject(row.custom_fields_json),
     importSessionId: row.import_session_id ? Number(row.import_session_id) : null,
     assetCount: Number(row.asset_count ?? 0),
+    sequenceNumber: Number.isFinite(Number(row.sequence_number)) && Number(row.sequence_number) > 0
+      ? Number(row.sequence_number)
+      : undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -231,9 +242,9 @@ function normalizeMaterialQuery(payload = {}) {
         }
       : null,
     customFieldGroupBy: `${payload.customFieldGroupBy ?? ''}`.trim().slice(0, 80),
-    sortMode: ['created_desc', 'weight_desc', 'weight_asc', 'type_asc'].includes(payload.sortMode)
+    sortMode: ['created_desc', 'updated_desc', 'weight_desc', 'weight_asc', 'type_asc'].includes(payload.sortMode)
       ? payload.sortMode
-      : 'updated_desc',
+      : DEFAULT_MATERIAL_SORT_MODE,
     limit: pageLimit(payload.limit, DEFAULT_MATERIAL_PAGE_SIZE, MAX_MATERIAL_PAGE_SIZE),
     offset: pageOffset(payload.offset),
     cursor: `${payload.cursor ?? ''}`.trim(),
@@ -440,7 +451,14 @@ async function loadMaterialPage(conn, filters = {}, options = {}) {
     if (!orderedIds.length) return pagedResult([], matchedCount, limit, currentOffset, { hasMore: false })
     const placeholders = orderedIds.map(() => '?').join(',')
     const [pageRows] = await conn.query(
-      `SELECT ${MATERIAL_ITEM_SELECT_SQL}
+      `SELECT ${MATERIAL_ITEM_SELECT_SQL},
+              (
+                SELECT COUNT(*)
+                FROM material_items ranked
+                WHERE ranked.group_id = material_items.group_id
+                  AND ranked.deleted_at IS NULL
+                  AND ranked.id <= material_items.id
+              ) AS sequence_number
        FROM material_items
        WHERE id IN (${placeholders}) AND deleted_at IS NULL
          AND ${ACTIVE_MATERIAL_GROUP_EXISTS_SQL}`,
@@ -497,6 +515,7 @@ async function loadMaterialPage(conn, filters = {}, options = {}) {
       i.custom_fields_json,
       i.import_session_id,
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
+      ${MATERIAL_SEQUENCE_NUMBER_SQL},
       DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM material_items i

@@ -8,6 +8,7 @@ import type {
   MaterialTypeFilter,
   MaterialWeightFilter,
 } from './appSupport'
+import { DEFAULT_MATERIAL_SORT_MODE } from './materialSequence'
 import {
   DialogPortal,
   BufferedSearchField,
@@ -46,8 +47,8 @@ const materialWeightOptions: NativeSelectOption<MaterialWeightFilter>[] = [
 ]
 
 const materialSortOptions: NativeSelectOption<MaterialSortMode>[] = [
-  { value: 'updated_desc', label: '最近更新' },
   { value: 'created_desc', label: '最近添加' },
+  { value: 'updated_desc', label: '最近更新' },
   { value: 'weight_desc', label: '权重高到低' },
   { value: 'weight_asc', label: '权重低到高' },
   { value: 'type_asc', label: '按类型' },
@@ -304,7 +305,7 @@ export function MaterialToolsPanel({
     { value: '', label: '全部来源' },
     ...materialSourceOptions.map((source) => ({ value: source, label: source })),
   ]
-  const activeFilterCount = [materialStatusFilter !== 'all', materialTypeFilter !== 'all', materialWeightFilter !== 'all', Boolean(materialTagFilter), Boolean(materialSourceFilter), materialSortMode !== 'updated_desc', Boolean(customFieldFilterText), Boolean(customFieldSortKey), Boolean(customFieldGroupBy)].filter(Boolean).length
+  const activeFilterCount = [materialStatusFilter !== 'all', materialTypeFilter !== 'all', materialWeightFilter !== 'all', Boolean(materialTagFilter), Boolean(materialSourceFilter), materialSortMode !== DEFAULT_MATERIAL_SORT_MODE, Boolean(customFieldFilterText), Boolean(customFieldSortKey), Boolean(customFieldGroupBy)].filter(Boolean).length
 
   return (
     <>
