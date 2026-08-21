@@ -782,6 +782,8 @@ test('material detail retries failed asset loading and reopens from cache', asyn
   }))
   expect(mobileOverflow.dialog).toBeLessThanOrEqual(2)
   expect(mobileOverflow.body).toBeLessThanOrEqual(2)
+  await expect(page.locator('.material-detail-dialog').getByRole('button', { name: '最大化弹层' })).toHaveCount(0)
+  await expect(page.locator('.material-detail-overlay')).not.toHaveClass(/resizable-overlay/)
 })
 
 test('material detail ignores a delayed response after closing and switching materials', async ({ page }) => {
@@ -1088,6 +1090,47 @@ test('material detail renders major Mermaid types and keeps large diagrams reada
     }
   })
   expect(mobileCanvas).toEqual({ actionHeight: 44, canvasOverflow: 'auto', diagramOverflow: 0 })
+})
+
+test('material detail can maximize to the viewport without leftover size caps', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockApp(page)
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').first().click()
+
+  const overlay = page.locator('.material-detail-overlay')
+  const dialog = page.locator('.material-detail-dialog')
+  await expect(dialog).toBeVisible()
+  await expect(overlay).toHaveClass(/resizable-overlay/)
+  const before = await dialog.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    return { width: Math.round(rect.width), height: Math.round(rect.height) }
+  })
+  expect(before.width).toBeLessThan(1300)
+  expect(before.height).toBeLessThan(820)
+
+  await dialog.getByRole('button', { name: '最大化弹层' }).click()
+  await expect(overlay).toHaveClass(/resizable-overlay-maximized/)
+  const after = await dialog.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    const markdown = element.querySelector<HTMLElement>('.material-detail-preview-stack .display-markdown')
+    return {
+      height: Math.round(rect.height),
+      left: Math.round(rect.left),
+      markdownWidth: Math.round(markdown?.getBoundingClientRect().width ?? 0),
+      top: Math.round(rect.top),
+      width: Math.round(rect.width),
+    }
+  })
+  expect(after.left).toBeLessThanOrEqual(2)
+  expect(after.top).toBeLessThanOrEqual(2)
+  expect(after.width).toBeGreaterThan(1400)
+  expect(after.height).toBeGreaterThan(860)
+  expect(after.markdownWidth).toBeGreaterThan(640)
+
+  await dialog.getByRole('button', { name: '还原弹层大小' }).click()
+  await expect(overlay).not.toHaveClass(/resizable-overlay-maximized/)
 })
 
 test.describe('Mermaid visual snapshot regression', () => {

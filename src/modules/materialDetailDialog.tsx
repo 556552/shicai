@@ -1,4 +1,4 @@
-import { ArrowUp, Copy, Download, GraduationCap, History, ListTree, Pencil, Pin, RefreshCw, RotateCcw, Save, Search, Settings, ShieldCheck, Star, X } from 'lucide-react'
+import { ArrowUp, Copy, Download, GraduationCap, History, ListTree, Maximize2, Minimize2, Pencil, Pin, RefreshCw, RotateCcw, Save, Search, Settings, ShieldCheck, Star, X } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { MaterialDetailViewer, MaterialGroup, MaterialItem, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
@@ -14,6 +14,18 @@ import { readableMarkdownTitle } from '../markdownUtils'
 import { sourceArtifactCanonicalText, sourceArtifactOriginalText } from '../sourceArtifact'
 import { displayOutlineMode } from '../displayEngine'
 import { useDisplayAreaTools } from './useDisplayAreaTools'
+import { ResizableOverlayHandles } from './ResizableOverlayHandles'
+import {
+  MATERIAL_DETAIL_OVERLAY_DEFAULT_HEIGHT,
+  MATERIAL_DETAIL_OVERLAY_DEFAULT_WIDTH,
+  MATERIAL_DETAIL_OVERLAY_DEFAULT_WIDTH_WITH_OUTLINE,
+  MATERIAL_DETAIL_OVERLAY_INSET,
+  MATERIAL_DETAIL_OVERLAY_MIN_HEIGHT,
+  MATERIAL_DETAIL_OVERLAY_MIN_WIDTH,
+  MATERIAL_DETAIL_OVERLAY_STORAGE_KEY,
+} from './resizableOverlayPreference'
+import { useResizableOverlay } from './useResizableOverlay'
+import './resizableOverlayStyleLoader'
 const ReadingWorkspacePanel = lazy(() => import('./readingWorkspace').then((m) => ({ default: m.ReadingWorkspacePanel })))
 const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').then((m) => ({ default: m.MaterialRelationsPanel })))
 const MaterialRelationSummaryBar = lazy(() => import('./materialRelationSummary').then((m) => ({ default: m.MaterialRelationSummaryBar })))
@@ -382,6 +394,17 @@ export function MaterialDetailDialog({
     exportName: viewerTitle,
     plainText: payloadBodyText || viewer.item.value,
   })
+  const overlay = useResizableOverlay({
+    defaultHeight: MATERIAL_DETAIL_OVERLAY_DEFAULT_HEIGHT,
+    defaultWidth: outlineVisible
+      ? MATERIAL_DETAIL_OVERLAY_DEFAULT_WIDTH_WITH_OUTLINE
+      : MATERIAL_DETAIL_OVERLAY_DEFAULT_WIDTH,
+    inset: MATERIAL_DETAIL_OVERLAY_INSET,
+    minHeight: MATERIAL_DETAIL_OVERLAY_MIN_HEIGHT,
+    minWidth: MATERIAL_DETAIL_OVERLAY_MIN_WIDTH,
+    storageKey: MATERIAL_DETAIL_OVERLAY_STORAGE_KEY,
+  })
+  const overlayBounds = overlay.viewportBounds()
 
   useEffect(() => {
     if (mode !== 'preview' || !outlineEnabled || viewer.loading || viewer.errorMessage || !payload) {
@@ -620,7 +643,8 @@ export function MaterialDetailDialog({
     <DialogPortal>
     <>
     <section
-      className={`material-detail-overlay${closing ? ' closing' : ''}`}
+      className={`material-detail-overlay${overlay.overlayClassName ? ` ${overlay.overlayClassName}` : ''}${closing ? ' closing' : ''}`}
+      ref={overlay.overlayRef}
       role="dialog"
       aria-modal="true"
       aria-label="素材详情"
@@ -728,6 +752,18 @@ export function MaterialDetailDialog({
               <Settings size={17} />
               <span>诊断</span>
             </NativeButton>
+            {overlay.canResize ? (
+              <NativeButton
+                className={overlay.maximized ? 'native-icon-action active' : 'native-icon-action'}
+                type="button"
+                title={overlay.maximized ? '还原弹层大小' : '最大化弹层'}
+                aria-label={overlay.maximized ? '还原弹层大小' : '最大化弹层'}
+                aria-pressed={overlay.maximized}
+                onClick={overlay.toggleMaximized}
+              >
+                {overlay.maximized ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
+              </NativeButton>
+            ) : null}
             <NativeButton className="native-icon-action" title="关闭" onClick={requestClose}>
               <X size={20} />
             </NativeButton>
@@ -921,6 +957,20 @@ export function MaterialDetailDialog({
           )}
         </div>
         </div>
+        <ResizableOverlayHandles
+          enabled={overlay.canResize && !overlay.maximized}
+          height={overlay.geometry.height}
+          maxHeight={overlayBounds.maxHeight}
+          maxWidth={overlayBounds.maxWidth}
+          minHeight={MATERIAL_DETAIL_OVERLAY_MIN_HEIGHT}
+          minWidth={MATERIAL_DETAIL_OVERLAY_MIN_WIDTH}
+          width={overlay.geometry.width}
+          onBegin={overlay.beginResize}
+          onFinish={overlay.finishResize}
+          onKeyResize={overlay.resizeWithKeyboard}
+          onMove={overlay.moveResize}
+          onReset={overlay.resetToDefault}
+        />
       </div>
     </section>
     {graphWorkbenchOpen ? (

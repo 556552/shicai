@@ -1028,10 +1028,10 @@
   min-height: calc(1em * var(--apple-leading-code));
 }
 
-/* 详情正文统一交给 material-detail-body 纵向滚动；正文本身不再限高，原文与代码降级也不会重新截成小窗。 */
+/* 详情正文统一交给 material-detail-body 纵向滚动；正文本身不再限高，原文与代码降级也不会重新截成小窗。
+   宽度跟弹层走，不再额外锁 640px，否则拖大或最大化后正文仍挤在中间。 */
 .material-detail-preview-stack .display-markdown {
-  width: min(100%, 640px);
-  margin-inline: auto;
+  width: 100%;
 }
 
 .result-display-mode.native-select-field label {

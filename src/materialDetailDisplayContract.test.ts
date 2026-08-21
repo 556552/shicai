@@ -10,6 +10,10 @@ const mediaResultImageStyles = readFileSync(
   new URL('./styles/apple-media-result-images.css', import.meta.url),
   'utf8',
 )
+const resultStyles = readFileSync(
+  new URL('./styles/apple-results.css', import.meta.url),
+  'utf8',
+)
 
 describe('material detail display contract', () => {
   it('offers safe automatic, Markdown and raw text detail modes', () => {
@@ -32,5 +36,14 @@ describe('material detail display contract', () => {
     expect(mediaResultImageStyles).toContain('object-fit: contain')
     expect(mediaResultImageStyles).toContain('.material-detail-preview-stack .media-result-images')
     expect(mediaResultImageStyles).toContain('max-height: none')
+  })
+
+  it('lets the detail overlay grow with the window instead of a 640px reading column', () => {
+    expect(materialDetailSource).toContain("import './resizableOverlayStyleLoader'")
+    expect(materialDetailSource).toContain('useResizableOverlay')
+    expect(materialDetailSource).toContain('最大化弹层')
+    expect(mediaResultImageStyles).not.toMatch(/\.material-detail-preview-stack .media-result-images\.count-1 \{[^}]*640px/)
+    expect(resultStyles).toContain('.material-detail-preview-stack .display-markdown')
+    expect(resultStyles).not.toMatch(/\.material-detail-preview-stack \.display-markdown \{[^}]*640px/)
   })
 })
