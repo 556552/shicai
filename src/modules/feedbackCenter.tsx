@@ -799,6 +799,7 @@ export function FeedbackCenter({
         description="预测、行动、结果、校准、调整与延迟验证使用同一条私密证据链。"
         label="反馈训练"
         onClose={onClose}
+        overlayClassName="feedback-center-overlay"
         title="反馈训练"
       >
         <NativeSegmentedControl

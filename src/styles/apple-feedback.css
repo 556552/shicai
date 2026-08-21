@@ -211,6 +211,11 @@
   font-size: var(--apple-type-caption);
 }
 
+/* 反馈训练是桌面大面板，不能沿用底部 Sheet 的 flex-end，否则上边距会明显大于下边距。 */
+.native-sheet-overlay.feedback-center-overlay {
+  align-items: center;
+}
+
 .feedback-center-sheet {
   width: min(940px, 100%);
   max-height: min(880px, calc(100dvh - 40px));
@@ -627,7 +632,7 @@
 
 .feedback-training-center-sheet {
   width: min(1180px, 100%);
-  max-height: min(920px, calc(100dvh - 28px));
+  max-height: min(920px, calc(100dvh - 40px));
 }
 
 .feedback-center-tabs {
