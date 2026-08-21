@@ -5,7 +5,7 @@ import {
   type DocumentSourceType,
   type DocumentSplitMode,
 } from './documentImport'
-import { htmlToMarkdown } from './richClipboard'
+import { htmlToMarkdown, richClipboardResult } from './richClipboard'
 
 export type DocumentSourceMetadata = {
   sourceType: DocumentSourceType
@@ -43,6 +43,52 @@ const MAX_EXPANDED_BYTES = configuredPositiveInteger(
 )
 const ARCHIVE_TEXT_FILE_PATTERN = /\.(?:xml|rels|opf|ncx|xhtml|html|htm)$/i
 const archivePathIndexes = new WeakMap<object, Map<string, string>>()
+
+export async function readClipboardImportDocument(
+  clipboard: Pick<Clipboard, 'read' | 'readText'> = navigator.clipboard,
+): Promise<ReadableImportDocument> {
+  let html = ''
+  let plain = ''
+  if (typeof clipboard.read === 'function') {
+    try {
+      const items = await clipboard.read()
+      for (const item of items) {
+        if (item.types.includes('text/html')) html = await (await item.getType('text/html')).text()
+        if (item.types.includes('text/plain')) plain = await (await item.getType('text/plain')).text()
+      }
+    } catch {
+      // 没有 HTML 读取权限时退回纯文本，导入不能因此中断。
+    }
+  }
+  if (!plain.trim() && typeof clipboard.readText === 'function') {
+    plain = await clipboard.readText()
+  }
+  const rich = richClipboardResult({
+    getData: (type) => type === 'text/html' ? html : type === 'text/plain' ? plain : '',
+  })
+  const content = normalizeDocumentText(rich.text || plain)
+  if (!content) throw new Error('剪贴板没有可导入的文本内容')
+  return {
+    fileName: '剪贴板.md',
+    content,
+    metadata: localSourceMetadata('剪贴板.md', html.trim() ? 'html' : 'markdown', Date.now(), '剪贴板'),
+    readingMode: true,
+  }
+}
+
+export function readableDocumentFromClipboardText(html: string, plain: string): ReadableImportDocument {
+  const rich = richClipboardResult({
+    getData: (type) => type === 'text/html' ? html : type === 'text/plain' ? plain : '',
+  })
+  const content = normalizeDocumentText(rich.text || plain)
+  if (!content) throw new Error('剪贴板没有可导入的文本内容')
+  return {
+    fileName: '剪贴板.md',
+    content,
+    metadata: localSourceMetadata('剪贴板.md', html.trim() ? 'html' : 'markdown', Date.now(), '剪贴板'),
+    readingMode: true,
+  }
+}
 
 export async function readImportDocument(file: File): Promise<ReadableImportDocument> {
   const sourceType = documentSourceType(file.name)

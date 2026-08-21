@@ -11,6 +11,7 @@ import { runUiAction } from '../ui/asyncAction'
 import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
 import { readableMarkdownTitle } from '../markdownUtils'
+import { pasteMarkdownIntoField } from './materialRichPaste'
 import { sourceArtifactCanonicalText, sourceArtifactOriginalText } from '../sourceArtifact'
 import { displayOutlineMode } from '../displayEngine'
 import { useDisplayAreaTools } from './useDisplayAreaTools'
@@ -1080,6 +1081,12 @@ function MaterialMetaPanel({
         rows={2}
         value={noteDraft}
         onChange={(event) => onNoteDraftChange(event.target.value)}
+        onPaste={(event) => {
+          void pasteMarkdownIntoField(event, {
+            currentValue: noteDraft,
+            update: onNoteDraftChange,
+          })
+        }}
         placeholder="添加素材备注..."
       />
       {customFields.length ? (

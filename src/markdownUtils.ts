@@ -1,3 +1,5 @@
+import { hasUnicodeMathSignal, unicodeMathToTex } from './unicodeMath'
+
 const MERMAID_KEYWORD_PATTERN =
   '(?:(?:flowchart|graph)\\s+(?:TB|TD|BT|RL|LR)|flowchart-elk|sequenceDiagram|classDiagram(?:-v2)?|stateDiagram(?:-v2)?|erDiagram|journey|gantt|pie|mindmap|timeline|gitGraph|requirementDiagram|quadrantChart|xychart(?:-beta)?|sankey(?:-beta)?|block(?:-beta)?|packet-beta|architecture-beta|radar-beta|treemap-beta|kanban|swimlane-beta|treeView-beta|C4(?:Context|Container|Component|Dynamic|Deployment)|eventmodeling|ishikawa(?:-beta)?|venn-beta|wardley-beta|cynefin-beta|railroad(?:-(?:ebnf|abnf|peg))?-beta|info(?=[ \\t]*(?:\\r?\\n|$)))'
 const MERMAID_LEADING_COMMENT_PATTERN = '(?:\\s*(?:%%[^\\n]*)?\\n)*\\s*'
@@ -101,6 +103,7 @@ const MATH_COMMAND_NAMES = [
   'boxed',
   'begin',
   'cases',
+  'ce',
   'infty',
   'times',
   'cdots',
@@ -191,7 +194,14 @@ export function hasMathSignal(text: string) {
     SUBSCRIPT_EQUATION_SIGNAL.test(source) ||
     SUPERSCRIPT_SUM_SIGNAL.test(source) ||
     SUBSCRIPT_PRODUCT_SIGNAL.test(source) ||
-    /(^|[^\\$])\$(?![\s$])(?:\\.|[^$\n])+?\$/.test(source)
+    /(^|[^\\$])\$(?![\s$])(?:\\.|[^$\n])+?\$/.test(source) ||
+    hasUnicodeMathSignal(source)
+}
+
+const CHINESE_OUTLINE_PATTERN = /(?:^|\n)\s*(?:[一二三四五六七八九十百千]+、|（[一二三四五六七八九十]+）|第[一二三四五六七八九十百千\d]+[章节部分讲])/
+
+export function hasChineseOutlineSignal(text: string) {
+  return CHINESE_OUTLINE_PATTERN.test(String(text ?? ''))
 }
 
 /** 仅生成展示标题，不修改素材中保存的 Markdown 原文。 */
@@ -226,7 +236,8 @@ export function readableMarkdownPreview(text: string) {
 }
 
 export function normalizeMathDelimiters(text: string) {
-  const lines = String(text ?? '').split('\n')
+  const wrappedEnvironments = wrapMultilineMathEnvironments(String(text ?? ''))
+  const lines = wrappedEnvironments.split('\n')
   let fence = ''
   let displayMath = false
   return lines.map((line) => {
@@ -254,8 +265,128 @@ export function normalizeMathDelimiters(text: string) {
     }
     // 已在 $$ 块内的行交给 remark-math，不再二次加壳，避免把 \frac 再包成 $...$。
     if (displayMath) return line
-    return promoteStandaloneDisplayMath(wrapBareMath(normalizeInlineMathDelimiters(line)))
+    const withUnicode = recoverUnicodeMathLine(line)
+    return promoteStandaloneDisplayMath(wrapBareMath(normalizeInlineMathDelimiters(withUnicode)))
   }).join('\n')
+}
+
+const DISPLAY_MATH_ENV_PATTERN = /\\begin\{(align\*?|aligned|cases|gather\*?|multline\*?|pmatrix|bmatrix|vmatrix|Vmatrix|matrix|smallmatrix|array)\}/
+
+function wrapMultilineMathEnvironments(text: string) {
+  const lines = text.split('\n')
+  const output: string[] = []
+  let fence = ''
+  let displayMath = false
+  for (let index = 0; index < lines.length;) {
+    const line = lines[index] ?? ''
+    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0]
+      if (!fence) fence = marker
+      else if (fence === marker) fence = ''
+      output.push(line)
+      index += 1
+      continue
+    }
+    if (fence) {
+      output.push(line)
+      index += 1
+      continue
+    }
+    if (/^\s*\$\$\s*$/.test(line) || /^\s*\\\[\s*$/.test(line) || /^\s*\\\]\s*$/.test(line)) {
+      displayMath = !displayMath
+      output.push(line)
+      index += 1
+      continue
+    }
+    if (displayMath) {
+      output.push(line)
+      index += 1
+      continue
+    }
+    const envMatch = DISPLAY_MATH_ENV_PATTERN.exec(line)
+    if (!envMatch || /\$\$/.test(line)) {
+      output.push(line)
+      index += 1
+      continue
+    }
+    const closer = `\\end{${envMatch[1]}}`
+    let end = index
+    while (end < lines.length && !lines[end]?.includes(closer)) end += 1
+    if (end >= lines.length) {
+      output.push(line)
+      index += 1
+      continue
+    }
+    const block = lines.slice(index, end + 1).join('\n')
+    output.push(`$$\n${block}\n$$`)
+    index = end + 1
+  }
+  return output.join('\n')
+}
+
+function recoverUnicodeMathLine(line: string) {
+  if (!hasUnicodeMathSignal(line) && !/[×÷·±≤≥≠≈]/.test(line)) return line
+  if (/\$|\\\[|\\\(/.test(line)) return line
+  return unicodeMathToTex(line)
+}
+
+const HARD_WRAP_MIN_ASCII = 56
+const HARD_WRAP_MIN_CJK = 28
+const BLOCK_LINE_PATTERN = /^\s{0,3}(?:#{1,6}\s|>\s|(?:[-*+]|\d+[.)])\s|\||`{3,}|~{3,}|\$\$|\\\[|\\\])/
+const SENTENCE_END_PATTERN = /(?:[。！？.!?…：:；;]|”|』|」)\s*$/
+
+/** 把 ChatGPT 一类 80 列硬换行拼回段落，不改代码围栏、公式块和列表。 */
+export function unwrapHardWrappedMarkdown(text: string) {
+  const lines = String(text ?? '').split('\n')
+  const output: string[] = []
+  let fence = ''
+  let displayMath = false
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? ''
+    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0]
+      if (!fence) fence = marker
+      else if (fence === marker) fence = ''
+      output.push(line)
+      continue
+    }
+    if (fence) {
+      output.push(line)
+      continue
+    }
+    if (/^\s*(?:\$\$|\\\[|\\\])\s*$/.test(line)) {
+      displayMath = !displayMath
+      output.push(line)
+      continue
+    }
+    if (displayMath) {
+      output.push(line)
+      continue
+    }
+    const next = lines[index + 1]
+    if (next != null && shouldJoinHardWrappedLines(line, next)) {
+      const joiner = /[\u3400-\u9fff]$/.test(line.trimEnd()) && /^[\u3400-\u9fff]/.test(next.trimStart()) ? '' : ' '
+      lines[index + 1] = `${line.trimEnd()}${joiner}${next.trimStart()}`
+      continue
+    }
+    output.push(line)
+  }
+  return output.join('\n')
+}
+
+function shouldJoinHardWrappedLines(current: string, next: string) {
+  if (!current.trim() || !next.trim()) return false
+  if (BLOCK_LINE_PATTERN.test(current) || BLOCK_LINE_PATTERN.test(next)) return false
+  if (SENTENCE_END_PATTERN.test(current) || / {2}$/.test(current)) return false
+  if (hasChineseOutlineSignal(current) || hasChineseOutlineSignal(next)) return false
+  const trimmed = current.trimEnd()
+  const cjkHeavy = (trimmed.match(/[\u3400-\u9fff]/g) ?? []).length >= trimmed.length / 2
+  if (trimmed.length < (cjkHeavy ? HARD_WRAP_MIN_CJK : HARD_WRAP_MIN_ASCII)) return false
+  const nextStart = next.trimStart()
+  if (/^[A-Z]/.test(nextStart) && /[a-z]/.test(trimmed)) return false
+  return true
 }
 
 // Vue i18n / 实例 API 的 $t('key')、$emit( 不是公式。单美元公式若把它们当成 $…$ 开闭符，

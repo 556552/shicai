@@ -14,6 +14,10 @@ function hrefs(source: string) {
 }
 
 describe('displayLinkify', () => {
+  it('does not turn a URL inside a math span into a link', () => {
+    expect(hrefs('$https://example.com/a$')).toEqual([])
+  })
+
   it('keeps visible text identical after splitting', () => {
     const source = '验证码链接https://2fa.live/tok/后面接秘钥，打开https://outlook.live.com/mail/0。'
     expect(joinedText(source)).toBe(source)

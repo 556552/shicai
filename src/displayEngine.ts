@@ -1,6 +1,6 @@
 import type { MaterialItemType } from './resultTypes'
 import { isSafeRegexPattern } from '../shared/safeRegex.mjs'
-import { hasMathSignal, hasMermaidSignal, isStandaloneMermaidSource, readableMarkdownTitle } from './markdownUtils'
+import { hasChineseOutlineSignal, hasMathSignal, hasMermaidSignal, isStandaloneMermaidSource, readableMarkdownTitle } from './markdownUtils'
 
 export const DISPLAY_ALGORITHM_VERSION = 'display-v2.5'
 export const DISPLAY_CONFIG_VERSION = 6
@@ -2031,7 +2031,8 @@ function hasMarkdownSignal(text: string) {
     /(^|\n)\s*\|.+\|\s*\n\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?/.test(text) ||
     /!?\[[^\]\n]{0,160}\]\((?:https?:\/\/|mailto:|\/|\.\/|\.\.\/)[^)]+\)/i.test(text) ||
     /(?:\*\*|__|~~)[^\n]+?(?:\*\*|__|~~)/.test(text) ||
-    /<(?:audio|details|img|mark|sub|summary|sup|table|video)\b/i.test(text)
+    /<(?:audio|details|img|mark|sub|summary|sup|table|video)\b/i.test(text) ||
+    hasChineseOutlineSignal(text)
 }
 
 function isTableLike(text: string, lines: string[], tabCount: number, longSpaceCount: number) {

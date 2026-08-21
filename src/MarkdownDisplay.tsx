@@ -15,7 +15,7 @@ import { resolvedColorSchemeSnapshot, subscribeResolvedColorScheme, type Resolve
 import { measureDisplayTask, recordDisplayDuration } from './displayTelemetry'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
 import { segmentMarkdownSource } from './markdownSegmentation'
-import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters, normalizeNestedMarkdownFences } from './markdownUtils'
+import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters, normalizeNestedMarkdownFences, unwrapHardWrappedMarkdown } from './markdownUtils'
 import { safeMarkdownUrl } from './markdownSecurity'
 import { remarkDisplayAutolink } from './remarkDisplayAutolink'
 import { enqueueCancelableTask } from './mermaidRenderQueue'
@@ -93,6 +93,9 @@ const MARKDOWN_SANITIZE_SCHEMA = {
     audio: ['controls', 'preload', 'src'],
     h2: [...(defaultSchema.attributes?.h2 ?? []), ['id', 'user-content-footnote-label']],
     li: [...(defaultSchema.attributes?.li ?? []), ['id', /^user-content-fn-[\w-]+$/]],
+    ol: [...(defaultSchema.attributes?.ol ?? []), 'start', 'type'],
+    td: [...(defaultSchema.attributes?.td ?? []), 'align', 'colspan', 'rowspan'],
+    th: [...(defaultSchema.attributes?.th ?? []), 'align', 'colspan', 'rowspan'],
     video: ['controls', 'height', 'poster', 'preload', 'src', 'width'],
     source: [...(defaultSchema.attributes?.source ?? []), 'src', 'type'],
   },
@@ -112,7 +115,7 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }:
   const markdownConfig = useMemo(() => normalizeMarkdownConfig(config), [config])
   const markdownSource = useMemo(
     () => {
-      const normalizedSource = normalizeNestedMarkdownFences(deferredSource)
+      const normalizedSource = unwrapHardWrappedMarkdown(normalizeNestedMarkdownFences(deferredSource))
       return normalizeMathDelimiters(markdownConfig.renderMermaid && isStandaloneMermaidSource(normalizedSource)
         ? `\`\`\`mermaid\n${normalizedSource.trim()}\n\`\`\``
         : normalizedSource)
@@ -413,7 +416,20 @@ const MarkdownSegment = memo(function MarkdownSegment({
       rehypePlugins={[
         rehypeRaw,
         [rehypeSanitize, MARKDOWN_SANITIZE_SCHEMA],
-        [rehypeKatex, { output: 'htmlAndMathml', strict: 'ignore', throwOnError: false, trust: false }],
+        [rehypeKatex, {
+          output: 'htmlAndMathml',
+          strict: 'ignore',
+          throwOnError: false,
+          trust: false,
+          macros: {
+            '\\R': '\\mathbb{R}',
+            '\\N': '\\mathbb{N}',
+            '\\Z': '\\mathbb{Z}',
+            '\\Q': '\\mathbb{Q}',
+            '\\C': '\\mathbb{C}',
+            '\\ce': '\\mathrm{#1}',
+          },
+        }],
       ]}
       urlTransform={safeMarkdownUrl}
     >

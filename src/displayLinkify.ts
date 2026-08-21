@@ -87,11 +87,20 @@ function takeCandidate(source: string, index: number, token: string): Omit<Displ
 }
 
 function takeHttpUrl(source: string, start: number, kind: DisplayLinkKind): Omit<DisplayLinkMatch, 'href'> | null {
+  if (isInsideDisplayMath(source, start)) return null
   let end = consumeUrlBody(source, start)
   end = trimTrailingPunctuation(source, start, end)
   if (end <= start) return null
   const text = source.slice(start, end)
   return isAcceptableHttpText(text) ? { start, end, kind, text } : null
+}
+
+function isInsideDisplayMath(source: string, index: number) {
+  const previous = source[index - 1] ?? ''
+  if (previous === '$' || previous === '\\') return true
+  const before = source.slice(0, index)
+  const dollars = (before.match(/(?<!\\)\$/g) ?? []).length
+  return dollars % 2 === 1
 }
 
 function takeAngleUrl(source: string, start: number): Omit<DisplayLinkMatch, 'href'> | null {

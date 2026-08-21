@@ -14,6 +14,7 @@ import {
   type MaterialItem,
 } from './appSupport'
 import { MaterialRowActions } from './materialPanels'
+import { pasteMarkdownIntoField } from './materialRichPaste'
 
 const LazyMarkdownDisplay = lazy(() =>
   import('../MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),
@@ -107,6 +108,12 @@ export const MaterialListRow = memo(function MaterialListRow({
           className="native-inline-input material-edit"
           value={draftValue}
           onChange={(event) => setDraftValue(event.target.value)}
+          onPaste={(event) => {
+            void pasteMarkdownIntoField(event, {
+              currentValue: draftValue,
+              update: setDraftValue,
+            })
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') runUiAction(() => onSave(item, draftValue, draftWeight))
             if (event.key === 'Escape') onCancelEdit()

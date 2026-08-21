@@ -6,7 +6,7 @@ export type DisplayAutolinkRemarkOptions = {
   enabled?: boolean
 }
 
-const SKIP_PARENT_TYPES = new Set(['code', 'definition', 'image', 'inlineCode', 'link'])
+const SKIP_PARENT_TYPES = new Set(['code', 'definition', 'image', 'inlineCode', 'inlineMath', 'link', 'math'])
 
 export const remarkDisplayAutolink: Plugin<[DisplayAutolinkRemarkOptions?], Root> = function remarkDisplayAutolink(options = {}) {
   if (options.enabled === false) return

@@ -262,7 +262,7 @@ export function MediaResultGrid({
     const resolvedMarkdownConfig = {
       ...(textViewMode === 'markdown'
         ? forcedMarkdownDisplayConfig(itemMarkdownConfig)
-        : richTextPreview && model.display.kind === 'mixed'
+        : richTextPreview
           ? richTextPreviewMarkdownConfig(itemMarkdownConfig)
           : itemMarkdownConfig),
       linkify: itemDisplayConfig.reader.linkify !== false,
@@ -277,6 +277,7 @@ export function MediaResultGrid({
         readerConfig={itemDisplayConfig.reader}
         markdownConfig={resolvedMarkdownConfig}
         forceMarkdown={textViewMode === 'markdown'}
+        allowComplexMarkdown={richTextPreview || textViewMode === 'markdown'}
         safeRenderer={itemDisplayConfig.featureFlags.safeRenderer !== false}
         showDiagnostics={showDiagnostics}
         onFeedback={
@@ -792,6 +793,7 @@ function ResultDisplayCard({
   readerConfig,
   markdownConfig,
   forceMarkdown = false,
+  allowComplexMarkdown = false,
   safeRenderer = true,
   showDiagnostics,
   assetSlots = [],
@@ -809,6 +811,7 @@ function ResultDisplayCard({
   readerConfig?: DisplayReaderConfig
   markdownConfig?: DisplayMarkdownConfig
   forceMarkdown?: boolean
+  allowComplexMarkdown?: boolean
   safeRenderer?: boolean
   showDiagnostics?: boolean
   assetSlots?: Array<MaterialAsset | null>
@@ -851,10 +854,10 @@ function ResultDisplayCard({
   const titleRepeatedByBody = display.kind === 'code'
   const markdownDecision = useMemo(
     () => markdownRenderDecision(bodyText, display.kind, markdownConfig, {
-      allowComplex: forceMarkdown || forcedMarkdownText === bodyText,
+      allowComplex: allowComplexMarkdown || forceMarkdown || forcedMarkdownText === bodyText,
       force: forceMarkdown,
     }),
-    [bodyText, display.kind, forceMarkdown, forcedMarkdownText, markdownConfig],
+    [allowComplexMarkdown, bodyText, display.kind, forceMarkdown, forcedMarkdownText, markdownConfig],
   )
   const showMarkdown = !showRaw && markdownDecision.render
   const markdownFallbackReason = !showRaw && (markdownDecision.reason === 'max_chars' || markdownDecision.reason === 'complexity')

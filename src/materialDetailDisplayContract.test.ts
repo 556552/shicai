@@ -28,6 +28,7 @@ describe('material detail display contract', () => {
     expect(resultViewSource).toContain("textViewMode === 'raw'")
     expect(resultViewSource).toContain('forcedMarkdownDisplayConfig(itemMarkdownConfig)')
     expect(resultViewSource).toContain('richTextPreviewMarkdownConfig(itemMarkdownConfig)')
+    expect(resultViewSource).toContain('allowComplexMarkdown={richTextPreview || textViewMode === \'markdown\'}')
     expect(resultViewSource).toContain('DisplayPlainBody')
     expect(resultViewSource).toContain("display.kind !== 'code'")
   })

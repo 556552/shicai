@@ -123,7 +123,7 @@ describe('material rich paste', () => {
     })
 
     const artifact: unknown = onSourceArtifact.mock.calls[0]?.[0]
-    expect(sourceArtifactCanonicalText(artifact as SourceArtifactDraft)).toBe('## 标题\n\n正文\u00a0内容')
+    expect(sourceArtifactCanonicalText(artifact as SourceArtifactDraft)).toBe('## 标题\n\n正文 内容')
     expect(sourceArtifactOriginalText(artifact as SourceArtifactDraft, 'text/plain')).toBe(plain)
     expect(sourceArtifactOriginalText(artifact as SourceArtifactDraft, 'text/html')).toBe(html)
   })
@@ -214,6 +214,30 @@ describe('material rich paste', () => {
 
   it('keeps copied plain code as one complex material even without fences', async () => {
     const source = 'function trap(height) {\n  return height.reduce((sum, value) => sum + value, 0)\n}'
+    const target = textarea('')
+    const paste = pasteEvent(target, { text: source })
+    const onRichText = vi.fn()
+
+    await pasteBulkMaterial(paste.event, {
+      currentValue: '',
+      onImages: vi.fn(),
+      onRichText,
+      onSwitchToComplex: vi.fn(),
+      onNotice: vi.fn(),
+      onFocusComplex: vi.fn(),
+    })
+
+    expect(onRichText).toHaveBeenCalledWith(source)
+    expect(paste.prevented()).toBe(true)
+  })
+
+  it('keeps a Chinese lecture without hash headings as one complex material', async () => {
+    const source = [
+      '一、总体要求',
+      '坚持通用实现，避免写死项目。',
+      '二、工作安排',
+      '先验证规则，再接入界面。',
+    ].join('\n')
     const target = textarea('')
     const paste = pasteEvent(target, { text: source })
     const onRichText = vi.fn()

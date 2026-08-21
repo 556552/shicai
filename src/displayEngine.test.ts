@@ -226,6 +226,8 @@ describe('display engine', () => {
     expect(shouldRenderMarkdownDisplay('<details><summary>说明</summary>内容</details>', 'plain')).toBe(true)
     expect(shouldRenderMarkdownDisplay('普通纯文本', 'plain')).toBe(false)
     expect(shouldRenderMarkdownDisplay('<script>示例代码</script>', 'plain')).toBe(false)
+    expect(shouldRenderMarkdownDisplay('一、总体要求\n\n坚持通用实现，避免写死项目。', 'plain')).toBe(true)
+    expect(shouldRenderMarkdownDisplay('x² + ½', 'plain')).toBe(true)
   })
 
   it('falls back before automatic Markdown rendering exceeds its safe complexity budget', () => {

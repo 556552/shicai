@@ -7,6 +7,7 @@ import {
   readFetchedWebDocument,
   readHtmlDocument,
   readImportDocument,
+  readableDocumentFromClipboardText,
 } from './documentReaders'
 
 describe('readable document imports', () => {
@@ -123,5 +124,16 @@ describe('readable document imports', () => {
     expect(document.content).toContain('## 文章 A')
     expect(document.content).toContain('标签：work、read')
     expect(document.content.split('\n---\n')).toHaveLength(2)
+  })
+
+  it('imports ChatGPT clipboard Markdown as one readable document', () => {
+    const document = readableDocumentFromClipboardText(
+      '<p>普通扁平正文</p>',
+      '# 一、总体要求\n\n坚持通用实现。\n\n$$\\frac{1}{2}$$',
+    )
+    expect(document.readingMode).toBe(true)
+    expect(document.fileName).toBe('剪贴板.md')
+    expect(document.content).toContain('# 一、总体要求')
+    expect(document.content).toContain('\\frac{1}{2}')
   })
 })

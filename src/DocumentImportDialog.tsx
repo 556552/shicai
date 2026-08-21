@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   BookOpen,
+  ClipboardPaste,
   Check,
   ChevronDown,
   ChevronRight,
@@ -25,6 +26,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import {
+  type ClipboardEvent as ReactClipboardEvent,
   type DragEvent as ReactDragEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -58,8 +60,10 @@ import {
 } from './documentImport'
 import {
   documentSnapshotMetadata,
+  readClipboardImportDocument,
   readFetchedWebDocument,
   readImportDocument,
+  readableDocumentFromClipboardText,
   type DocumentSourceMetadata,
   type ReadableImportDocument,
 } from './documentReaders'
@@ -587,6 +591,53 @@ export function DocumentImportDialog({
       const fetched = await sourceBackend.fetchWebDocument(requestedUrl)
       if (!isCurrentDocumentJob(jobId)) return
       applyReadableDocument(readFetchedWebDocument(fetched), new Blob([fetched.html]).size)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      if (isCurrentDocumentJob(jobId)) setLoading(false)
+    }
+  }
+
+  async function loadClipboardDocument() {
+    setLoading(true)
+    trackProductEvent('import_stage', {
+      correlationId: analyticsFlowIdRef.current,
+      step: 'reading',
+    })
+    resetImportState(false)
+    const jobId = startDocumentJob()
+    try {
+      setStatusText('正在读取剪贴板')
+      const document = await readClipboardImportDocument()
+      if (!isCurrentDocumentJob(jobId)) return
+      applyReadableDocument(document, new Blob([document.content]).size)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      if (isCurrentDocumentJob(jobId)) setLoading(false)
+    }
+  }
+
+  function handleImportDialogPaste(event: ReactClipboardEvent<HTMLElement>) {
+    const target = event.target
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return
+    const html = event.clipboardData.getData('text/html')
+    const plain = event.clipboardData.getData('text/plain')
+    if (!html.trim() && !plain.trim()) return
+    event.preventDefault()
+    setLoading(true)
+    trackProductEvent('import_stage', {
+      correlationId: analyticsFlowIdRef.current,
+      step: 'reading',
+    })
+    resetImportState(false)
+    const jobId = startDocumentJob()
+    try {
+      const document = readableDocumentFromClipboardText(html, plain)
+      if (!isCurrentDocumentJob(jobId)) return
+      applyReadableDocument(document, new Blob([document.content]).size)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
@@ -2357,6 +2408,7 @@ export function DocumentImportDialog({
         aria-label="文档导入拆分"
         aria-busy={loading}
         data-dialog-busy={loading ? 'true' : undefined}
+        onPaste={handleImportDialogPaste}
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) closeDialog()
         }}
@@ -2387,6 +2439,9 @@ export function DocumentImportDialog({
           <div className="document-toolbar-actions">
             <NativeButton className="native-action-button primary" disabled={disabled || loading} leadingIcon={<Upload size={17} />} onClick={loadDocumentFile} variant="primary">
               选择文档
+            </NativeButton>
+            <NativeButton className="native-action-button" disabled={disabled || loading} leadingIcon={<ClipboardPaste size={17} />} onClick={() => { void loadClipboardDocument() }}>
+              粘贴文本
             </NativeButton>
             <NativeTextField
               className="document-url-field"

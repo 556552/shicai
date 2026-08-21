@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasMathSignal, normalizeMathDelimiters, readableMarkdownPreview, readableMarkdownTitle } from './markdownUtils'
+import { hasChineseOutlineSignal, hasMathSignal, normalizeMathDelimiters, readableMarkdownPreview, readableMarkdownTitle, unwrapHardWrappedMarkdown } from './markdownUtils'
 
 describe('readable markdown display text', () => {
   it('keeps title cleanup limited to a single line', () => {
@@ -131,5 +131,35 @@ describe('math signal detection', () => {
     expect(hasMathSignal('the boxed gift')).toBe(false)
     expect(hasMathSignal('1+1=2')).toBe(false)
     expect(hasMathSignal('普通纯文本')).toBe(false)
+    expect(hasMathSignal('x² + ½')).toBe(true)
+    expect(hasChineseOutlineSignal('一、总体要求\n正文')).toBe(true)
+  })
+})
+
+describe('imported display math environments and hard wraps', () => {
+  it('wraps multiline align and recovers unicode superscripts', () => {
+    expect(normalizeMathDelimiters('\\begin{align}\nx &= 1 \\\\\ny &= 2\n\\end{align}')).toContain('$$')
+    expect(normalizeMathDelimiters('\\begin{align}\nx &= 1 \\\\\ny &= 2\n\\end{align}')).toContain('\\begin{align}')
+    expect(normalizeMathDelimiters('x² + ½')).toContain('x^{2}')
+    expect(normalizeMathDelimiters('x² + ½')).toContain('\\frac{1}{2}')
+  })
+
+  it('rejoins ChatGPT-style hard wraps without touching lists or fences', () => {
+    const wrapped = [
+      '这是一段被模型按固定列宽硬折到下一行的中文讲义正文会继续',
+      '写完这个句子。',
+      '',
+      '- 列表项保持独立',
+      '',
+      '```text',
+      'line one',
+      'line two',
+      '```',
+    ].join('\n')
+
+    const unwrapped = unwrapHardWrappedMarkdown(wrapped)
+    expect(unwrapped).toContain('这是一段被模型按固定列宽硬折到下一行的中文讲义正文会继续写完这个句子。')
+    expect(unwrapped).toContain('- 列表项保持独立')
+    expect(unwrapped).toContain('```text\nline one\nline two\n```')
   })
 })

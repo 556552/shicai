@@ -60,6 +60,8 @@ describe('document import dialog contract', () => {
 
   it('supports readable document files and server-fetched URLs through the same preview flow', () => {
     expect(dialogSource).toContain('readImportDocument(imported)')
+    expect(dialogSource).toContain('readClipboardImportDocument()')
+    expect(dialogSource).toContain('粘贴文本')
     expect(dialogSource).toContain('sourceBackend.fetchWebDocument(requestedUrl)')
     expect(backendHooksSource).toContain("callBackend<FetchedWebDocument>('fetch_web_document'")
     expect(dialogSource).toContain('readingDocumentBlocks(')
