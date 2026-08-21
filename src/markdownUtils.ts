@@ -204,6 +204,19 @@ export function hasChineseOutlineSignal(text: string) {
   return CHINESE_OUTLINE_PATTERN.test(String(text ?? ''))
 }
 
+/** 多段讲义、中文大纲，即使没有 # / ** 也应走排版而不是原文。 */
+export function hasStructuredDocumentSignal(text: string) {
+  const source = String(text ?? '')
+  if (!source.trim()) return false
+  if (hasChineseOutlineSignal(source)) return true
+  if (/(?:^|\n)\s*(?:\d+、|（\d+）|\(\d+\))\s+\S/.test(source)) return true
+  const blocks = source.split(/\n\s*\n/).map((block) => block.trim()).filter(Boolean)
+  if (blocks.length >= 2 && source.trim().length >= 40) return true
+  const lines = source.split(/\r\n|\r|\n/).filter((line) => line.trim())
+  const substantial = lines.filter((line) => line.trim().length >= 16)
+  return substantial.length >= 3 && source.trim().length >= 120
+}
+
 /** 仅生成展示标题，不修改素材中保存的 Markdown 原文。 */
 export function readableMarkdownTitle(text: string) {
   return readableMathTitle(

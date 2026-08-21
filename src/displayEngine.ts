@@ -1,6 +1,6 @@
 import type { MaterialItemType } from './resultTypes'
 import { isSafeRegexPattern } from '../shared/safeRegex.mjs'
-import { hasChineseOutlineSignal, hasMathSignal, hasMermaidSignal, isStandaloneMermaidSource, readableMarkdownTitle } from './markdownUtils'
+import { hasChineseOutlineSignal, hasMathSignal, hasMermaidSignal, hasStructuredDocumentSignal, isStandaloneMermaidSource, readableMarkdownTitle } from './markdownUtils'
 
 export const DISPLAY_ALGORITHM_VERSION = 'display-v2.5'
 export const DISPLAY_CONFIG_VERSION = 6
@@ -802,6 +802,7 @@ export function markdownRenderDecision(
     return { render: false, reason: text.length === signalText.length ? 'empty' : 'unsupported', canForce: false }
   }
   const supported = options?.force ||
+    (options?.allowComplex && markdown.autoDetect && kind !== 'code') ||
     (markdown.renderMermaid && hasMermaidSignal(signalText)) ||
     hasMathSignal(signalText) ||
     (markdown.autoDetect && (
@@ -809,7 +810,9 @@ export function markdownRenderDecision(
       hasMarkdownSignal(signalText) ||
       (kind === 'code' && hasFencedCodeBlock(signalText))
     ))
-  if (!supported) return { render: false, reason: 'unsupported', canForce: false }
+  if (!supported) {
+    return { render: false, reason: 'unsupported', canForce: canForceUnsupportedMarkdown(signalText) }
+  }
   if (!options?.allowComplex && text.length > DEFAULT_MARKDOWN_AUTO_RENDER_CHARS) {
     if (exceedsMarkdownMathHardBudget(signalText)) return { render: false, reason: 'complexity', canForce: false }
     return { render: false, reason: 'complexity', canForce: true }
@@ -826,6 +829,30 @@ export function markdownRenderDecision(
     return { render: false, reason: 'complexity', canForce: true }
   }
   return { render: true, reason: null, canForce: false }
+}
+
+export function markdownFallbackNotice(decision: MarkdownRenderDecision) {
+  if (decision.render || !decision.reason || decision.reason === 'empty') return null
+  if (decision.reason === 'unsupported' && !decision.canForce) return null
+  if (decision.reason === 'disabled') {
+    return { message: 'Markdown 排版已关闭，已显示原文。', canForce: false }
+  }
+  if (decision.reason === 'max_chars') {
+    return { message: '正文超过安全排版上限，已显示完整原文。', canForce: decision.canForce }
+  }
+  if (decision.reason === 'complexity') {
+    return {
+      message: decision.canForce ? '正文结构较复杂，已显示完整原文。' : '单条公式或节点过多，已显示完整原文，避免页面卡死。',
+      canForce: decision.canForce,
+    }
+  }
+  return { message: '未识别出可自动排版的结构，已显示原文。', canForce: decision.canForce }
+}
+
+function canForceUnsupportedMarkdown(text: string) {
+  if (hasStructuredDocumentSignal(text) || hasMathSignal(text) || hasMermaidSignal(text)) return true
+  const lines = text.split(/\r\n|\r|\n/).filter((line) => line.trim())
+  return lines.length >= 3
 }
 
 export function displayCopyText(item: DisplayItem, config?: MaterialGroupDisplayConfig | null) {
@@ -2032,7 +2059,8 @@ function hasMarkdownSignal(text: string) {
     /!?\[[^\]\n]{0,160}\]\((?:https?:\/\/|mailto:|\/|\.\/|\.\.\/)[^)]+\)/i.test(text) ||
     /(?:\*\*|__|~~)[^\n]+?(?:\*\*|__|~~)/.test(text) ||
     /<(?:audio|details|img|mark|sub|summary|sup|table|video)\b/i.test(text) ||
-    hasChineseOutlineSignal(text)
+    hasChineseOutlineSignal(text) ||
+    hasStructuredDocumentSignal(text)
 }
 
 function isTableLike(text: string, lines: string[], tabCount: number, longSpaceCount: number) {

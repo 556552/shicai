@@ -1,6 +1,7 @@
 import { MoreHorizontal } from 'lucide-react'
 import { Component, lazy, type ReactNode, Suspense, useMemo, useState } from 'react'
 import {
+  markdownFallbackNotice,
   markdownRenderDecision,
   normalizeDisplayConfig,
   type DisplayItem,
@@ -20,6 +21,7 @@ export function ResultDocumentItem({
   display,
   rawText,
   markdownConfig,
+  allowComplexMarkdown = false,
   readerClassName = '',
   safeRenderer,
   actionsOpen,
@@ -32,6 +34,7 @@ export function ResultDocumentItem({
   display: DisplayItem
   rawText: string
   markdownConfig?: DisplayMarkdownConfig
+  allowComplexMarkdown?: boolean
   /** 阅读字号与行距档位的类名；连续阅读同样要跟随素材库的阅读设置。 */
   readerClassName?: string
   safeRenderer: boolean
@@ -57,20 +60,19 @@ export function ResultDocumentItem({
   )
   const markdownDecision = useMemo(
     () => markdownRenderDecision(rawText, display.kind, normalizedMarkdownConfig, {
-      allowComplex: forcedMarkdownText === rawText,
+      allowComplex: allowComplexMarkdown || forcedMarkdownText === rawText,
+      force: forcedMarkdownText === rawText,
     }),
-    [display.kind, forcedMarkdownText, normalizedMarkdownConfig, rawText],
+    [allowComplexMarkdown, display.kind, forcedMarkdownText, normalizedMarkdownConfig, rawText],
   )
   const rendererResetKey = `${forcedMarkdownText === rawText ? 'forced' : 'auto'}:${JSON.stringify(documentMarkdownConfig)}`
-  const markdownFallbackReason = markdownDecision.reason === 'max_chars' || markdownDecision.reason === 'complexity'
-    ? markdownDecision.reason
-    : null
+  const fallbackNotice = markdownFallbackNotice(markdownDecision)
   const document = (
     <article className={['result-document-item', `kind-${display.kind}`, readerClassName].filter(Boolean).join(' ')} ref={measureRef} aria-label={`第 ${display.index + 1} 条生成内容`}>
-      {markdownFallbackReason ? (
+      {fallbackNotice ? (
         <div className="display-markdown-fallback" role="status">
-          <span>{markdownFallbackReason === 'max_chars' ? '正文超过安全排版上限，已显示完整原文。' : '正文结构较复杂，已显示完整原文。'}</span>
-          {markdownDecision.canForce ? (
+          <span>{fallbackNotice.message}</span>
+          {fallbackNotice.canForce ? (
             <NativeButton className="native-action-button compact" type="button" onClick={() => setForcedMarkdownText(rawText)}>尝试排版</NativeButton>
           ) : null}
         </div>

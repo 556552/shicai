@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasChineseOutlineSignal, hasMathSignal, normalizeMathDelimiters, readableMarkdownPreview, readableMarkdownTitle, unwrapHardWrappedMarkdown } from './markdownUtils'
+import { hasChineseOutlineSignal, hasMathSignal, hasStructuredDocumentSignal, normalizeMathDelimiters, readableMarkdownPreview, readableMarkdownTitle, unwrapHardWrappedMarkdown } from './markdownUtils'
 
 describe('readable markdown display text', () => {
   it('keeps title cleanup limited to a single line', () => {
@@ -133,6 +133,8 @@ describe('math signal detection', () => {
     expect(hasMathSignal('普通纯文本')).toBe(false)
     expect(hasMathSignal('x² + ½')).toBe(true)
     expect(hasChineseOutlineSignal('一、总体要求\n正文')).toBe(true)
+    expect(hasStructuredDocumentSignal('苹果\n香蕉\n梨')).toBe(false)
+    expect(hasStructuredDocumentSignal('当然可以。这张图讲的是图形推理里最基础的送分题，先看组成。\n\n再回到材料里核对年份和数量。')).toBe(true)
   })
 })
 

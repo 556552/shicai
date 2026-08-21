@@ -18,6 +18,7 @@ import {
 import {
   buildPendingDisplayItem,
   forcedMarkdownDisplayConfig,
+  markdownFallbackNotice,
   markdownRenderDecision,
   normalizeDisplayConfig,
   readerTypographyClassNames,
@@ -855,14 +856,12 @@ function ResultDisplayCard({
   const markdownDecision = useMemo(
     () => markdownRenderDecision(bodyText, display.kind, markdownConfig, {
       allowComplex: allowComplexMarkdown || forceMarkdown || forcedMarkdownText === bodyText,
-      force: forceMarkdown,
+      force: forceMarkdown || forcedMarkdownText === bodyText,
     }),
     [allowComplexMarkdown, bodyText, display.kind, forceMarkdown, forcedMarkdownText, markdownConfig],
   )
   const showMarkdown = !showRaw && markdownDecision.render
-  const markdownFallbackReason = !showRaw && (markdownDecision.reason === 'max_chars' || markdownDecision.reason === 'complexity')
-    ? markdownDecision.reason
-    : null
+  const fallbackNotice = !showRaw ? markdownFallbackNotice(markdownDecision) : null
   const rawTextAlreadyVisible = equivalentDisplayText(rawText, display.title) ||
     equivalentDisplayText(rawText, bodyText) ||
     (mode === 'list' && equivalentDisplayText(rawText, listSummary))
@@ -894,6 +893,7 @@ function ResultDisplayCard({
         rawText={rawText}
         readerClassName={readerTypographyClassNames(readerConfig).join(' ')}
         markdownConfig={markdownConfig}
+        allowComplexMarkdown={allowComplexMarkdown}
         safeRenderer={safeRenderer}
         actionsOpen={actionsOpen}
         onActionsOpenChange={setActionsOpen}
@@ -997,10 +997,10 @@ function ResultDisplayCard({
             </div>
           ) : null}
 
-          {markdownFallbackReason ? (
+          {fallbackNotice ? (
             <div className="display-markdown-fallback" role="status">
-              <span>{markdownFallbackReason === 'max_chars' ? '正文超过安全排版上限，已显示完整原文。' : '正文结构较复杂，已显示完整原文。'}</span>
-              {markdownDecision.canForce ? (
+              <span>{fallbackNotice.message}</span>
+              {fallbackNotice.canForce ? (
                 <NativeButton className="native-action-button compact" type="button" onClick={() => setForcedMarkdownText(bodyText)}>
                   尝试排版
                 </NativeButton>
@@ -1015,11 +1015,11 @@ function ResultDisplayCard({
                   <LazyMarkdownDisplay source={bodyText} config={markdownConfig} />
                 </Suspense>
               ) : (
-                <Suspense fallback={<pre className={showRaw || markdownFallbackReason ? 'display-raw-text' : ''}>{bodyText}</pre>}>
+                <Suspense fallback={<pre className={showRaw || fallbackNotice ? 'display-raw-text' : ''}>{bodyText}</pre>}>
                   <LazyDisplayPlainBody
-                    className={showRaw || markdownFallbackReason ? 'display-raw-text' : ''}
+                    className={showRaw || fallbackNotice ? 'display-raw-text' : ''}
                     enabled={readerConfig?.linkify !== false && display.kind !== 'code'}
-                    highlightKeywords={showRaw || markdownFallbackReason ? undefined : readerConfig?.highlightKeywords}
+                    highlightKeywords={showRaw || fallbackNotice ? undefined : readerConfig?.highlightKeywords}
                     text={bodyText}
                   />
                 </Suspense>

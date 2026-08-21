@@ -8,6 +8,7 @@ import {
   displayOutlineMode,
   displayModeLabel,
   forcedMarkdownDisplayConfig,
+  markdownFallbackNotice,
   markdownRenderDecision,
   normalizeDisplayConfig,
   resolveResultDisplayMode,
@@ -228,6 +229,23 @@ describe('display engine', () => {
     expect(shouldRenderMarkdownDisplay('<script>示例代码</script>', 'plain')).toBe(false)
     expect(shouldRenderMarkdownDisplay('一、总体要求\n\n坚持通用实现，避免写死项目。', 'plain')).toBe(true)
     expect(shouldRenderMarkdownDisplay('x² + ½', 'plain')).toBe(true)
+    expect(shouldRenderMarkdownDisplay([
+      '当然可以。这张图讲的是图形推理里最基础的送分题。',
+      '',
+      '先看第一问在问什么。',
+      '',
+      '再回到材料里找对应的年份。',
+    ].join('\n'), 'plain')).toBe(true)
+    expect(shouldRenderMarkdownDisplay('普通纯文本', 'longText', { autoDetect: true }, { allowComplex: true })).toBe(true)
+    expect(markdownFallbackNotice(markdownRenderDecision('普通纯文本', 'plain'))).toBeNull()
+    expect(markdownFallbackNotice(markdownRenderDecision(
+      Array.from({ length: 2100 }, (_, index) => `- 第 ${index + 1} 项`).join('\n'),
+      'longText',
+      { maxRenderChars: 100_000 },
+    ))).toEqual({
+      message: '正文结构较复杂，已显示完整原文。',
+      canForce: true,
+    })
   })
 
   it('falls back before automatic Markdown rendering exceeds its safe complexity budget', () => {

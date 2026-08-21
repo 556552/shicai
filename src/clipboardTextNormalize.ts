@@ -1,4 +1,4 @@
-import { hasChineseOutlineSignal, hasMathSignal, hasMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters, unwrapHardWrappedMarkdown } from './markdownUtils'
+import { hasChineseOutlineSignal, hasMathSignal, hasMermaidSignal, hasStructuredDocumentSignal, isStandaloneMermaidSource, normalizeMathDelimiters, unwrapHardWrappedMarkdown } from './markdownUtils'
 
 export { hasChineseOutlineSignal }
 
@@ -17,10 +17,7 @@ export function looksLikeAuthoredMarkdown(text: string) {
 
 export function looksLikeLectureDocument(text: string) {
   const source = String(text ?? '')
-  if (hasChineseOutlineSignal(source) || looksLikeAuthoredMarkdown(source)) return true
-  const lines = source.split(/\r\n|\r|\n/).filter((line) => line.trim())
-  const substantial = lines.filter((line) => line.trim().length >= 16)
-  return substantial.length >= 3 && source.trim().length >= 120
+  return hasStructuredDocumentSignal(source) || looksLikeAuthoredMarkdown(source)
 }
 
 export function stripInvisibleMarkdownNoise(text: string) {
