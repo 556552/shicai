@@ -1,3 +1,11 @@
+import {
+  isLatinChoiceOptionLine,
+  isLoneLiangSectionLine,
+  isMeasureLikeHeadingTitle,
+  isPlausibleRomanHeadingToken,
+  isValueLikeHeadingBody,
+  shouldRejectHierarchicalHeading,
+} from './headingLineGuards'
 import { seededShuffle } from './randomEngine'
 
 export type DocumentSourceType =
@@ -639,29 +647,38 @@ function isMarkdownHeadingLine(trimmedLine: string) {
 }
 
 function isArabicNumberedLine(trimmedLine: string) {
-  return /^(?:\d{1,3}[.]\s+|\d{1,3}．\s*|\d{1,3}[、)]\s*|[（(]\d{1,3}[）)]\s*)\S/.test(trimmedLine)
+  if (/^\d{1,3}[.．]\d/.test(trimmedLine)) return false
+  const match = trimmedLine.match(/^(?:\d{1,3}[.]\s+|\d{1,3}．\s*|\d{1,3}[、)]\s*|[（(]\d{1,3}[）)]\s*)(\S.*)$/)
+  if (!match) return false
+  const title = match[1].trim()
+  return !isValueLikeHeadingBody(title) && !isMeasureLikeHeadingTitle(title)
 }
 
 function isHierarchicalNumberedLine(trimmedLine: string) {
   const match = trimmedLine.match(/^(\d{1,2}(?:[.．]\d{1,2}){1,3})(?:[.．、)]?)\s+(.+)$/)
   if (!match) return false
   const title = match[2].trim()
-  if (!title || isContinuationLine(title)) return false
-  if (/^(?:倍|%|％|元|分|秒|分钟|小时|天|米|厘米|毫米)/.test(title)) return false
-  if (/^(?:kg|g|mb|gb|kb)\b/i.test(title)) return false
+  if (!title || isContinuationLine(title) || shouldRejectHierarchicalHeading(match[1], title)) return false
   return title.length <= 80
 }
 
 function isRomanNumberedLine(trimmedLine: string) {
-  return /^(?:[IVXLCDM]{1,8}[.．、)]\s+|[（(][IVXLCDM]{1,8}[）)]\s*)\S/i.test(trimmedLine)
+  if (isLatinChoiceOptionLine(trimmedLine)) return false
+  const match = trimmedLine.match(/^(?:([IVXLCDM]{1,8})[.．、)]\s+|[（(]([IVXLCDM]{1,8})[）)]\s*)(\S.*)$/i)
+  if (!match) return false
+  const token = match[1] || match[2]
+  const title = match[3].trim()
+  return isPlausibleRomanHeadingToken(token) && !isValueLikeHeadingBody(title)
 }
 
 function isChineseSectionLine(trimmedLine: string) {
+  if (isLoneLiangSectionLine(trimmedLine)) return false
   return /^(?:[（(][零〇一二三四五六七八九十百千万两]+[）)]\s*|第\s*(?:\d{1,3}|[零〇一二三四五六七八九十百千万两]+)\s*(?:题|问|条|节|章)|[零〇一二三四五六七八九十百千万两]+[、.．]\s*)\S/.test(trimmedLine)
 }
 
 function isCircledNumberedLine(trimmedLine: string) {
-  return /^[①②③④⑤⑥⑦⑧⑨⑩]\s*\S/.test(trimmedLine)
+  const match = trimmedLine.match(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*(\S.*)$/)
+  return Boolean(match && !isValueLikeHeadingBody(match[1]) && !isMeasureLikeHeadingTitle(match[1]))
 }
 
 function isLikelyOrderedListItem(trimmedLine: string, currentLines: string[]) {
@@ -722,7 +739,7 @@ function isQuestionStartLine(trimmedLine: string) {
 }
 
 function isContinuationLine(trimmedLine: string) {
-  return /^(?:答案|参考答案|正确答案|解析|说明|选项|提示|要求|作答要求|答[:：]|[A-D][.、．]\s*|[（(][A-D][）)]\s*|[A-D][）)]\s*|[A-D]\s+)/i.test(trimmedLine)
+  return /^(?:答案|参考答案|正确答案|解析|说明|选项|提示|要求|作答要求|答[:：]|[A-H][.、．]\s*|[（(][A-H][）)]\s*|[A-H][）)]\s*|[A-H]\s+)/i.test(trimmedLine)
 }
 
 function isProtectedInlineLine(trimmedLine: string) {

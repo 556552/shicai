@@ -275,6 +275,40 @@ describe('document import splitting', () => {
     expect(result.blockDetails[1].reason).toBe('numbered-title')
   })
 
+  it('smart does not split on roman choice options or measure lines', () => {
+    const result = smartInsertSeparators(
+      [
+        '十二、基期计算怎么快速估算？',
+        '考试不用算到小数点后十位。',
+        'A. 396',
+        'C. 577',
+        'I. 增长量大于现期',
+        '3.14 圆周率',
+        '10 万人',
+        '十三、增长率小时，还有一个粗估技巧',
+        '后面才是下一节正文。',
+      ].join('\n'),
+      { smartMode: 'conservative', splitLongBlocks: false },
+    )
+
+    expect(result.blockCount).toBe(2)
+    expect(result.blockDetails[1]?.reason).toBe('numbered-title')
+    expect(result.blocks[0]).toContain('C. 577')
+    expect(result.blocks[0]).toContain('I. 增长量大于现期')
+    expect(result.blocks[1]).toContain('十三、增长率小时，还有一个粗估技巧')
+  })
+
+  it('smart still treats 1.2 分级要求 as a hierarchical heading', () => {
+    const result = smartInsertSeparators(
+      '一、总体要求\n正文一\n1.2 分级要求\n说明文字',
+      { smartMode: 'conservative', splitLongBlocks: false },
+    )
+
+    expect(result.blockCount).toBe(2)
+    expect(result.blocks[1]).toContain('1.2 分级要求')
+    expect(result.blockDetails[1]?.reason).toBe('numbered-title')
+  })
+
   it('smart supports roman numbered sections', () => {
     const result = smartInsertSeparators(
       'I. 背景\n内容一\nII. 方法\n内容二',

@@ -78,6 +78,52 @@ describe('material section random', () => {
     ])
   })
 
+  it('does not treat roman options, circled answers, or measure phrases as headings', () => {
+    const headings = extractMaterialOutlineHeadings([
+      '十二、基期计算怎么快速估算？',
+      'I. 增长量大于现期',
+      'II. Both A and C',
+      'IV. 只有①②',
+      'i. 增长量',
+      '① 396',
+      '② 正确',
+      '①正确',
+      '（1）577',
+      '（2）正确',
+      '3.14 圆周率',
+      '1.08 约等于 1',
+      '2.5 万人',
+      '10 万人',
+      '20 个',
+      '3 种方法',
+      '99 分',
+      '537 ÷ 1.082',
+      '1.2.3 发布说明',
+      '24.12.25 记录',
+      '两、注意误差',
+      'I. 先看增长方向',
+      'II. 再估算幅度',
+      'V. 结论',
+      'X. 附录',
+      '① 第一项材料',
+      '1.2 分级要求',
+      '3、补充说明',
+      '十三、增长率小时，还有一个粗估技巧',
+    ].join('\n'))
+
+    expect(headings.map((heading) => heading.text)).toEqual([
+      '十二、基期计算怎么快速估算？',
+      'I. 先看增长方向',
+      'II. 再估算幅度',
+      'V. 结论',
+      'X. 附录',
+      '① 第一项材料',
+      '1.2 分级要求',
+      '3、补充说明',
+      '十三、增长率小时，还有一个粗估技巧',
+    ])
+  })
+
   it('does not treat isolated numeric answers or measure lines as headings', () => {
     const headings = extractMaterialOutlineHeadings([
       '一、例题',

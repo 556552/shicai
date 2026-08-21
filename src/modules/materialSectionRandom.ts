@@ -4,6 +4,14 @@ import {
   type SmartSeparatorConfidence,
   type SmartSeparatorMode,
 } from '../documentImport'
+import {
+  isLatinChoiceOptionLine,
+  isLoneLiangSectionLine,
+  isMeasureLikeHeadingTitle,
+  isPlausibleRomanHeadingToken,
+  isValueLikeHeadingBody,
+  shouldRejectHierarchicalHeading,
+} from '../headingLineGuards'
 import { readableMarkdownTitle } from '../markdownUtils'
 import { generateRandomSelection, type RandomCandidate, type RandomSelectionResult } from '../randomEngine'
 import { isSafeRegexPattern } from '../../shared/safeRegex.mjs'
@@ -363,7 +371,7 @@ function classifyHeading(
   if (markdown) return { family: 'markdown', level: markdown[1].length, label: `Markdown H${markdown[1].length}` }
 
   // 显式 Markdown 标题之后再排除选项/算式，避免把 C. 577、12.5% 收进目录。
-  if (isLatinChoiceOptionLine(line)) return null
+  if (isLatinChoiceOptionLine(line) || isLoneLiangSectionLine(line)) return null
 
   if (/^[零〇一二三四五六七八九十百千万两]+[、.．]\s*\S/.test(line)) {
     return { family: 'chinese-outline', level: 1, label: '中文大标题' }
@@ -382,7 +390,7 @@ function classifyHeading(
   }
 
   const hierarchical = line.match(/^(\d{1,3}(?:[.．]\d{1,3})+)(?:[.．、)]?)\s+(\S.*)$/)
-  if (hierarchical && !isMeasureLikeHeadingTitle(hierarchical[2].trim())) {
+  if (hierarchical && !shouldRejectHierarchicalHeading(hierarchical[1], hierarchical[2])) {
     return {
       family: 'arabic-outline',
       level: hierarchical[1].split(/[.．]/).length,
@@ -392,18 +400,20 @@ function classifyHeading(
   if (isArabicOutlineLine(line)) {
     return { family: 'arabic-outline', level: 1, label: '数字标题' }
   }
-  if (/^[（(]\d{1,3}[）)]\s*\S/.test(line)) {
+  const paren = line.match(/^[（(]\d{1,3}[）)]\s*(\S.*)$/)
+  if (paren && !isValueLikeHeadingBody(paren[1]) && !isMeasureLikeHeadingTitle(paren[1])) {
     return { family: 'arabic-outline', level: 2, label: '括号数字标题' }
   }
   const roman = line.match(/^(?:([IVXLCDM]{1,8})[.．、)]\s+|[（(]([IVXLCDM]{1,8})[）)]\s*)(\S.*)$/i)
   if (roman) {
     const token = roman[1] || roman[2]
     const title = roman[3].trim()
-    if (isPlausibleRomanHeadingToken(token) && !isOptionLikeHeadingTitle(title)) {
+    if (isPlausibleRomanHeadingToken(token) && !isValueLikeHeadingBody(title)) {
       return { family: 'roman-outline', level: 1, label: '罗马数字标题' }
     }
   }
-  if (/^[①②③④⑤⑥⑦⑧⑨⑩]\s*\S/.test(line)) {
+  const circled = line.match(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*(\S.*)$/)
+  if (circled && !isValueLikeHeadingBody(circled[1]) && !isMeasureLikeHeadingTitle(circled[1])) {
     return { family: 'circled-outline', level: 1, label: '带圈编号标题' }
   }
   if (/^(?:问题|题目|案例|示例|素材|场景|任务|材料|资料)[一二三四五六七八九十百\d]+\s*(?:[:：]|\s|$)/.test(line)) {
@@ -412,39 +422,13 @@ function classifyHeading(
   return null
 }
 
-/** A-H 是常见选项字母，不含 I，避免误伤罗马第一章。 */
-const LATIN_CHOICE_OPTION_LINE = /^(?:[A-H][.．、)]\s+|[（(][A-H][）)]\s*|[A-H][）)]\s+)\S/i
-const SINGLE_LETTER_ROMAN_HEADINGS = new Set(['I', 'V', 'X'])
-const WELL_FORMED_ROMAN_TOKEN = /^(?=[IVXLCDM]+$)M{0,4}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/i
-
-function isLatinChoiceOptionLine(line: string) {
-  return LATIN_CHOICE_OPTION_LINE.test(line)
-}
-
-function isOptionLikeHeadingTitle(title: string) {
-  if (/^\d+(?:[.．,，]\d+)*$/.test(title)) return true
-  if (/^\d+(?:[.．]\d+)?\s*[%％]/.test(title)) return true
-  return title.length <= 48 && /[=≈≠≤≥<>＋+×÷/／]/.test(title)
-}
-
-function isMeasureLikeHeadingTitle(title: string) {
-  // “分”单独作单位；分级/分析这类标题不能被单位规则误伤。
-  if (/^分(?:钟|\s|$|[0-9=≈<>％%])/.test(title)) return true
-  return /^(?:倍|%|％|元|秒|分钟|小时|天|米|厘米|毫米)/.test(title)
-    || /^(?:kg|g|mb|gb|kb)\b/i.test(title)
-    || isOptionLikeHeadingTitle(title)
-}
-
 function isArabicOutlineLine(line: string) {
   // 12.5% / 33．3 是小数，点号后面直接跟数字就不能当“第 12 条”。
   if (/^\d{1,3}[.．]\d/.test(line)) return false
-  return /^\d{1,3}(?:[.．、)]\s*|\s+)\S/.test(line)
-}
-
-function isPlausibleRomanHeadingToken(token: string) {
-  const normalized = token.toUpperCase()
-  if (!WELL_FORMED_ROMAN_TOKEN.test(normalized)) return false
-  if (normalized.length === 1) return SINGLE_LETTER_ROMAN_HEADINGS.has(normalized)
+  const match = line.match(/^(\d{1,3})([.．、)]\s*|\s+)(\S.*)$/)
+  if (!match) return false
+  const title = match[3].trim()
+  if (isValueLikeHeadingBody(title) || isMeasureLikeHeadingTitle(title)) return false
   return true
 }
 
