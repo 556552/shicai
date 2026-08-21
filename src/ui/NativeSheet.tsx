@@ -4,12 +4,16 @@ import { nativeClassNames } from './nativeClassNames'
 import { NativeIconButton } from './NativeIconButton'
 import { useDismissTransition } from './useDismissTransition'
 
+export type NativeSheetPlacement = 'end' | 'center'
+
 export type NativeSheetProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   description?: ReactNode
   footer?: ReactNode
   label: string
   onClose?: () => void
   overlayClassName?: string
+  /** 默认贴底；目录、反馈中心这类桌面大面板传 center，避免上边距明显大于下边距。 */
+  placement?: NativeSheetPlacement
   title?: ReactNode
 }
 
@@ -83,6 +87,7 @@ export function NativeSheet({
   label,
   onClose,
   overlayClassName,
+  placement = 'end',
   title,
   ...props
 }: NativeSheetProps) {
@@ -93,7 +98,12 @@ export function NativeSheet({
 
   return (
     <section
-      className={nativeClassNames('native-sheet-overlay', overlayClassName, closing && 'closing')}
+      className={nativeClassNames(
+        'native-sheet-overlay',
+        overlayClassName,
+        placement === 'center' && 'native-sheet-overlay-center',
+        closing && 'closing',
+      )}
       data-dialog-root
       ref={containerRef}
       role="dialog"

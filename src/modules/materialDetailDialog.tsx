@@ -993,6 +993,7 @@ export function MaterialDetailDialog({
         description="选择标题后将跳转到正文中的对应位置。"
         label="正文目录"
         onClose={() => setOpenOutlineSheetKey(null)}
+        placement="center"
         title={`目录 · ${outlineEntries.length} 项`}
       >
         <MaterialTextOutline

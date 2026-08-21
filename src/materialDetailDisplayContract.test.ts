@@ -10,6 +10,10 @@ const mediaResultImageStyles = readFileSync(
   new URL('./styles/apple-media-result-images.css', import.meta.url),
   'utf8',
 )
+const primitiveStyles = readFileSync(
+  new URL('./styles/apple-primitives.css', import.meta.url),
+  'utf8',
+)
 const resultStyles = readFileSync(
   new URL('./styles/apple-results.css', import.meta.url),
   'utf8',
@@ -45,5 +49,14 @@ describe('material detail display contract', () => {
     expect(mediaResultImageStyles).not.toMatch(/\.material-detail-preview-stack .media-result-images\.count-1 \{[^}]*640px/)
     expect(resultStyles).toContain('.material-detail-preview-stack .display-markdown')
     expect(resultStyles).not.toMatch(/\.material-detail-preview-stack \.display-markdown \{[^}]*640px/)
+  })
+
+  it('centers the outline sheet instead of pinning it to the bottom edge', () => {
+    expect(materialDetailSource).toContain('placement="center"')
+    const centerBlock = primitiveStyles.slice(
+      primitiveStyles.indexOf('.native-sheet-overlay.native-sheet-overlay-center'),
+      primitiveStyles.indexOf('.native-dialog,', primitiveStyles.indexOf('.native-sheet-overlay.native-sheet-overlay-center')),
+    )
+    expect(centerBlock).toContain('align-items: center')
   })
 })

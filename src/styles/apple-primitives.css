@@ -693,6 +693,11 @@ kbd,
   align-items: flex-end;
 }
 
+/* 桌面大面板可改垂直居中：底部 Sheet 的 flex-end 会让上边距明显大于下边距。 */
+.native-sheet-overlay.native-sheet-overlay-center {
+  align-items: center;
+}
+
 /* Dialog surfaces are opaque, so they carry no backdrop-filter — blur behind an opaque fill is pure GPU waste. */
 .native-dialog,
 .native-sheet {
