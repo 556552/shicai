@@ -471,4 +471,23 @@ describe('MarkdownDisplay', () => {
     expect(html).toContain('<h2>')
     expect(html).toContain('三十二、为什么还多了一个')
   })
+
+  it('renders imported operators, sums and superscripts that omit delimiters', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: [
+        '\\sum_{i=1}^{n} a_i',
+        '',
+        'a \\times b',
+        '',
+        'x^2 + y^2',
+        '',
+        '\\left(1+r\\right)',
+      ].join('\n'),
+    }))
+
+    expect(html.match(/class="katex-display"/g)?.length).toBeGreaterThanOrEqual(3)
+    expect(html).toContain('<msub>')
+    expect(html).toContain('<msup>')
+    expect(html).toContain('×')
+  })
 })

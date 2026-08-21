@@ -5,6 +5,9 @@ describe('readable markdown display text', () => {
   it('keeps title cleanup limited to a single line', () => {
     expect(readableMarkdownTitle('## **图形推理** [详情](https://example.com)')).toBe('图形推理 详情')
     expect(readableMarkdownTitle('build__value')).toBe('build__value')
+    expect(readableMarkdownTitle('## 三十二、为什么还多了一个 $(r_1r_2)$?')).toBe('三十二、为什么还多了一个 (r₁r₂)?')
+    expect(readableMarkdownTitle('\\frac{1}{2}')).toBe('1/2')
+    expect(readableMarkdownTitle('a \\times b')).toBe('a × b')
   })
 
   it('turns candidate snippets into readable text without markdown markers', () => {
@@ -93,15 +96,40 @@ describe('normalize math delimiters for imported notes', () => {
       '$$\n2021年=\\frac{15625}{1.25^2}=10000\n$$',
     )
   })
+
+  it('keeps sum, percent, integral and escaped commands in one formula', () => {
+    expect(normalizeMathDelimiters('\\sum_{i=1}^{n} a_i')).toBe('$$\n\\sum_{i=1}^{n} a_i\n$$')
+    expect(normalizeMathDelimiters('r_1=10\\%')).toBe('$$\nr_1=10\\%\n$$')
+    expect(normalizeMathDelimiters('\\int_0^1 x dx')).toBe('$$\n\\int_0^1 x dx\n$$')
+    expect(normalizeMathDelimiters('\\\\frac{1}{2}')).toBe('$$\n\\frac{1}{2}\n$$')
+  })
+
+  it('wraps imported operators, scripts and delimiters without swallowing prose', () => {
+    expect(normalizeMathDelimiters('a \\times b')).toBe('$$\na \\times b\n$$')
+    expect(normalizeMathDelimiters('\\alpha + \\beta')).toBe('$$\n\\alpha + \\beta\n$$')
+    expect(normalizeMathDelimiters('\\left(1+r\\right)')).toBe('$$\n\\left(1+r\\right)\n$$')
+    expect(normalizeMathDelimiters('x^2 + y^2')).toBe('$$\nx^2 + y^2\n$$')
+    expect(normalizeMathDelimiters('C_n^2')).toBe('$C_n^2$')
+    expect(normalizeMathDelimiters('{a \\over b}')).toBe('$$\n{a \\over b}\n$$')
+    expect(normalizeMathDelimiters('1+1=2')).toBe('1+1=2')
+    expect(normalizeMathDelimiters('增长率=现期/基期-1')).toBe('增长率=现期/基期-1')
+    expect(normalizeMathDelimiters('a + b')).toBe('a + b')
+    expect(normalizeMathDelimiters('v_max')).toBe('v_max')
+  })
 })
 
 describe('math signal detection', () => {
   it('recognizes imported bare formulas without treating ordinary identifiers as math', () => {
     expect(hasMathSignal('r_1 + r_2')).toBe(true)
+    expect(hasMathSignal('r_1=10%')).toBe(true)
+    expect(hasMathSignal('\\sum_{i=1}^{n} a_i')).toBe(true)
+    expect(hasMathSignal('a \\times b')).toBe(true)
+    expect(hasMathSignal('x^2 + y^2')).toBe(true)
     expect(hasMathSignal('boxed{r_1 + r_2}')).toBe(true)
     expect(hasMathSignal('三十二、为什么还多了一个 (r_1r_2)?')).toBe(true)
     expect(hasMathSignal('file_1 and file_2')).toBe(false)
     expect(hasMathSignal('the boxed gift')).toBe(false)
+    expect(hasMathSignal('1+1=2')).toBe(false)
     expect(hasMathSignal('普通纯文本')).toBe(false)
   })
 })

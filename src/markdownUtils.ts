@@ -70,15 +70,28 @@ export function normalizeNestedMarkdownFences(text: string) {
   return normalized.join(newline)
 }
 
-// 带反斜杠的命令：出现即可视为公式信号。无反斜杠时只认几乎不会出现在普通句子里的 `frac{` / `boxed{`。
+// 带反斜杠的命令：出现即可视为公式信号。`\sum_` 的下划线也算单词字符，所以不用 \b，改用“后面不是字母”。
 const MATH_COMMAND_NAMES = [
   'operatorname',
-  'underline',
+  'varepsilon',
+  'vartheta',
+  'varsigma',
+  'rightarrow',
+  'leftarrow',
   'overline',
+  'underline',
+  'mathfrak',
+  'mathcal',
+  'mathbb',
+  'mathrm',
+  'mathbf',
+  'mathit',
+  'partial',
   'aligned',
   'pmatrix',
   'bmatrix',
   'matrix',
+  'approx',
   'dbinom',
   'tbinom',
   'dfrac',
@@ -88,18 +101,63 @@ const MATH_COMMAND_NAMES = [
   'boxed',
   'begin',
   'cases',
+  'infty',
+  'times',
+  'cdots',
+  'ldots',
+  'choose',
+  'alpha',
+  'beta',
+  'gamma',
+  'delta',
+  'epsilon',
+  'theta',
+  'lambda',
+  'sigma',
+  'omega',
+  'Gamma',
+  'Delta',
+  'Theta',
+  'Lambda',
+  'Sigma',
+  'Omega',
   'frac',
   'sqrt',
   'prod',
   'sum',
+  'left',
+  'right',
+  'text',
+  'cdot',
+  'quad',
+  'over',
   'int',
   'lim',
-  'text',
-  'mathrm',
-  'mathbf',
-  'mathit',
+  'neq',
+  'leq',
+  'geq',
+  'div',
+  'hat',
+  'vec',
+  'bar',
+  'dot',
+  'phi',
+  'rho',
+  'tau',
+  'pi',
+  'mu',
+  'nu',
+  'to',
+  'pm',
+  'mp',
+  'ne',
+  'le',
+  'ge',
 ] as const
 const MATH_COMMAND_NAME_SET = new Set<string>(MATH_COMMAND_NAMES)
+const MATH_INFIX_COMMAND_NAME_SET = new Set([
+  'times', 'cdot', 'div', 'neq', 'ne', 'leq', 'le', 'geq', 'ge', 'approx', 'pm', 'mp', 'to', 'over', 'choose',
+])
 const BARE_MATH_COMMAND_NAMES = [
   'dbinom',
   'tbinom',
@@ -112,10 +170,15 @@ const BARE_MATH_COMMAND_NAMES = [
   'sqrt',
 ] as const
 const BARE_MATH_COMMAND_NAME_SET = new Set<string>(BARE_MATH_COMMAND_NAMES)
-const ESCAPED_MATH_COMMAND_SIGNAL = new RegExp(`\\\\(?:${MATH_COMMAND_NAMES.join('|')})\\b`)
+const MATH_COMMAND_ALTERNATION = [...MATH_COMMAND_NAMES].sort((left, right) => right.length - left.length).join('|')
+const ESCAPED_MATH_COMMAND_SIGNAL = new RegExp(`\\\\(?:${MATH_COMMAND_ALTERNATION})(?![A-Za-z])`)
 const BARE_MATH_COMMAND_SIGNAL = new RegExp(`(?:^|[^A-Za-z\\\\])(?:${BARE_MATH_COMMAND_NAMES.join('|')})\\s*\\{`)
-const SUBSCRIPT_SUM_SIGNAL = /(?:^|[^A-Za-z0-9])[A-Za-z]_[0-9]+(?:\s*[+\-=×]\s*[A-Za-z]_[0-9]+)+/
+const SUBSCRIPT_SUM_SIGNAL = /(?:^|[^A-Za-z0-9])[A-Za-z]_[0-9A-Za-z]+(?:\s*[+\-=×]\s*[A-Za-z]_[0-9A-Za-z]+)+/
+const SUBSCRIPT_EQUATION_SIGNAL = /(?:^|[^A-Za-z0-9])[A-Za-z]_[0-9A-Za-z]+\s*=\s*\d/
+const SUPERSCRIPT_SUM_SIGNAL = /(?:^|[^A-Za-z0-9])[A-Za-z]\^[0-9A-Za-z]+(?:\s*[+\-=×]\s*[A-Za-z]\^[0-9A-Za-z]+)+/
 const SUBSCRIPT_PRODUCT_SIGNAL = /\([A-Za-z]_[0-9]+(?:[A-Za-z]_[0-9]+)+\)/
+const SUBSCRIPT_DIGIT_TABLE = '₀₁₂₃₄₅₆₇₈₉'
+const SUPERSCRIPT_DIGIT_TABLE = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 
 export function hasMathSignal(text: string) {
   const source = String(text ?? '')
@@ -125,23 +188,25 @@ export function hasMathSignal(text: string) {
     ESCAPED_MATH_COMMAND_SIGNAL.test(source) ||
     BARE_MATH_COMMAND_SIGNAL.test(source) ||
     SUBSCRIPT_SUM_SIGNAL.test(source) ||
+    SUBSCRIPT_EQUATION_SIGNAL.test(source) ||
+    SUPERSCRIPT_SUM_SIGNAL.test(source) ||
     SUBSCRIPT_PRODUCT_SIGNAL.test(source) ||
     /(^|[^\\$])\$(?![\s$])(?:\\.|[^$\n])+?\$/.test(source)
 }
 
 /** 仅生成展示标题，不修改素材中保存的 Markdown 原文。 */
 export function readableMarkdownTitle(text: string) {
-  return String(text ?? '')
-    .replace(/^\s{0,3}#{1,6}\s+/, '')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/\*\*/g, '')
-    .replace(/__(\S(?:.*?\S)?)__/g, '$1')
-    .replace(/~~(\S(?:.*?\S)?)~~/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/\\([\\`*_[\]{}()#+\-.!>])/g, '$1')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return readableMathTitle(
+    String(text ?? '')
+      .replace(/^\s{0,3}#{1,6}\s+/, '')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/\*\*/g, '')
+      .replace(/__(\S(?:.*?\S)?)__/g, '$1')
+      .replace(/~~(\S(?:.*?\S)?)~~/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\\([\\`*_[\]{}()#+\-.!>])/g, '$1'),
+  )
 }
 
 /** 仅生成列表预览，不修改素材中保存的 Markdown 原文。 */
@@ -294,11 +359,11 @@ function promoteStandaloneDisplayMath(line: string) {
 }
 
 function readWrappableMathSpan(line: string, start: number) {
-  const end = readEquationSpan(line, start) ?? readParenMathSpan(line, start) ?? readMathCore(line, start)
+  const end = readEquationSpan(line, start) ?? readParenMathSpan(line, start) ?? readBraceOverSpan(line, start) ?? readMathExpression(line, start)
   if (end == null || end <= start) return null
   return {
     rawLength: end - start,
-    text: restoreLatexCommandSlashes(line.slice(start, end)),
+    text: canonicalizeMathSpan(line.slice(start, end)),
   }
 }
 
@@ -308,8 +373,7 @@ function readEquationSpan(line: string, start: number) {
   let index = skipSpaces(line, identEnd)
   if (line[index] !== '=') return null
   index = skipSpaces(line, index + 1)
-  const rhs = readMathCore(line, index)
-  return rhs == null ? null : rhs
+  return readMathExpression(line, index)
 }
 
 function readEquationIdent(line: string, start: number) {
@@ -339,75 +403,85 @@ function readEquationIdent(line: string, start: number) {
 }
 
 function readParenMathSpan(line: string, start: number) {
-  if (line[start] !== '(') return null
-  const inner = readMathCore(line, start + 1)
-  if (inner == null || inner <= start + 1 || line[inner] !== ')') return null
+  const close = line[start] === '(' ? ')' : line[start] === '（' ? '）' : ''
+  if (!close) return null
+  const inner = readMathExpression(line, start + 1)
+  if (inner == null || inner <= start + 1 || line[inner] !== close) return null
   return inner + 1
 }
 
-function readMathCore(line: string, start: number) {
-  const anchor = readMathAnchor(line, start)
-  if (anchor < 0) return null
-  return extendMathRight(line, anchor)
+function readBraceOverSpan(line: string, start: number) {
+  if (line[start] !== '{') return null
+  const end = readBalanced(line, start)
+  if (end < 0) return null
+  const inner = line.slice(start, end)
+  return /\\(?:over|choose)(?![A-Za-z])/.test(inner) ? end : null
 }
 
-function readMathAnchor(line: string, start: number) {
-  const command = readLatexCommand(line, start)
-  if (command > start) return command
-  return readSubscriptCluster(line, start)
-}
-
-function extendMathRight(line: string, from: number) {
-  let index = from
-  while (index < line.length) {
-    const spaced = skipSpaces(line, index)
-    if (spaced === index) {
-      const next = readMathContinue(line, index)
-      if (next < 0) break
-      index = next
-      continue
-    }
-    const next = readMathContinue(line, spaced)
-    if (next < 0) break
-    index = next
+function readMathExpression(line: string, start: number) {
+  const first = readMathAtomInfo(line, start)
+  if (first.end < 0) return null
+  let index = first.end
+  let hasAnchor = first.anchor
+  for (;;) {
+    const next = readMathContinuation(line, index, hasAnchor)
+    if (!next) break
+    hasAnchor = hasAnchor || next.anchor
+    index = next.end
   }
-  return index
+  return hasAnchor ? index : null
 }
 
-function readMathContinue(line: string, index: number) {
-  if (index >= line.length) return -1
-  if ('+-×·*/^=±'.includes(line[index])) {
-    const after = skipSpaces(line, index + 1)
-    const atom = readMathAtom(line, after)
-    return atom < 0 ? -1 : atom
+function readMathContinuation(line: string, index: number, hasAnchor: boolean) {
+  const spaced = skipSpaces(line, index)
+  const operatorEnd = readInfixOperator(line, spaced)
+  if (operatorEnd > spaced) {
+    const after = skipSpaces(line, operatorEnd)
+    const atom = readMathAtomInfo(line, after)
+    if (atom.end < 0) return null
+    // 普通 1+1=2 不能当公式；只有已经有下标/命令，或中间是 \times 这类算符，才加壳。
+    return { end: atom.end, anchor: atom.anchor || isLatexInfixOperator(line, spaced) }
   }
-  return readMathAtom(line, index)
+  const percentEnd = readPercent(line, spaced)
+  if (percentEnd > spaced) return { end: percentEnd, anchor: true }
+  const atomIndex = spaced === index ? index : spaced
+  const atom = readMathAtomInfo(line, atomIndex)
+  if (atom.end < 0) return null
+  if (spaced > index && !atom.anchor && !hasAnchor) return null
+  return { end: atom.end, anchor: atom.anchor }
 }
 
-function readMathAtom(line: string, index: number) {
-  if (index >= line.length) return -1
+function readMathAtomInfo(line: string, index: number): { end: number, anchor: boolean } {
+  if (index >= line.length) return { end: -1, anchor: false }
   const command = readLatexCommand(line, index)
-  if (command > index) return command
+  if (command > index) return { end: command, anchor: true }
   const cluster = readSubscriptCluster(line, index)
-  if (cluster > index) return cluster
-  if (isDigit(line.charCodeAt(index))) {
-    let cursor = index + 1
-    while (cursor < line.length && isDigit(line.charCodeAt(cursor))) cursor += 1
-    if (line[cursor] === '.' && isDigit(line.charCodeAt(cursor + 1))) {
-      cursor += 1
-      while (cursor < line.length && isDigit(line.charCodeAt(cursor))) cursor += 1
-    }
-    return cursor
+  if (cluster > index) return { end: cluster, anchor: true }
+  const differential = readDifferential(line, index)
+  if (differential > index) return { end: differential, anchor: true }
+  const number = readNumber(line, index)
+  if (number > index) return { end: number, anchor: false }
+  const close = line[index] === '(' ? ')' : line[index] === '（' ? '）' : ''
+  if (close) {
+    const inner = readMathExpression(line, index + 1)
+    if (inner != null && inner > index + 1 && line[inner] === close) return { end: inner + 1, anchor: true }
   }
-  if (line[index] === '(') {
-    const inner = readMathCore(line, index + 1)
-    if (inner != null && inner > index + 1 && line[inner] === ')') return inner + 1
-  }
-  const code = line.charCodeAt(index)
-  if (isAsciiLetter(code) && !isAlnum(line.charCodeAt(index - 1)) && !isAlnum(line.charCodeAt(index + 1))) {
-    return index + 1
-  }
-  return -1
+  if (isIsolatedLetter(line, index)) return { end: index + 1, anchor: false }
+  return { end: -1, anchor: false }
+}
+
+function readInfixOperator(line: string, index: number) {
+  if (index >= line.length) return -1
+  if ('+-×·*/=±≠≤≥÷^'.includes(line[index])) return index + 1
+  const command = readLatexCommand(line, index)
+  if (command <= index) return -1
+  return MATH_INFIX_COMMAND_NAME_SET.has(latexCommandName(line, index)) ? command : -1
+}
+
+function isLatexInfixOperator(line: string, index: number) {
+  if ('×·±≠≤≥÷'.includes(line[index])) return true
+  const command = readLatexCommand(line, index)
+  return command > index && MATH_INFIX_COMMAND_NAME_SET.has(latexCommandName(line, index))
 }
 
 function readLatexCommand(line: string, start: number) {
@@ -416,6 +490,8 @@ function readLatexCommand(line: string, start: number) {
   if (line[index] === '\\') {
     hasSlash = true
     index += 1
+    // Markdown 里 \\frac 是转义后的 \frac，两个反斜杠只保留一个命令入口。
+    if (line[index] === '\\' && isAsciiLetter(line.charCodeAt(index + 1))) index += 1
   } else if (start > 0 && line[start - 1] === '\\') {
     return -1
   }
@@ -430,6 +506,7 @@ function readLatexCommand(line: string, start: number) {
     if (line[spaced] !== '{') return -1
   }
   if (name === 'begin') return readBeginEndCommand(line, index)
+  if (name === 'left' || name === 'right') return readLeftRightTail(line, index)
   return consumeCommandTail(line, index)
 }
 
@@ -442,6 +519,28 @@ function readBeginEndCommand(line: string, afterName: number) {
   const closer = `\\end{${env}}`
   const closeAt = line.indexOf(closer, envEnd)
   return closeAt < 0 ? -1 : closeAt + closer.length
+}
+
+function readLeftRightTail(line: string, afterName: number) {
+  const index = skipSpaces(line, afterName)
+  if (index >= line.length) return -1
+  if (line[index] === '\\') {
+    let end = index + 1
+    while (end < line.length && isAsciiLetter(line.charCodeAt(end))) end += 1
+    return end === index + 1 ? end + 1 : end
+  }
+  return index + 1
+}
+
+function latexCommandName(line: string, start: number) {
+  let index = start
+  if (line[index] !== '\\') return ''
+  index += 1
+  if (line[index] === '\\' && isAsciiLetter(line.charCodeAt(index + 1))) index += 1
+  const nameEnd = index
+  let end = nameEnd
+  while (end < line.length && isAsciiLetter(line.charCodeAt(end))) end += 1
+  return line.slice(nameEnd, end)
 }
 
 function consumeCommandTail(line: string, start: number) {
@@ -496,15 +595,45 @@ function readSubscriptCluster(line: string, start: number) {
   }
   let index = start
   let parts = 0
-  while (index < line.length) {
-    if (!isAsciiLetter(line.charCodeAt(index)) || line[index + 1] !== '_' || !isDigit(line.charCodeAt(index + 2))) break
-    index += 2
-    while (index < line.length && isDigit(line.charCodeAt(index))) index += 1
+  while (index < line.length && isAsciiLetter(line.charCodeAt(index))) {
+    const afterScripts = readScripts(line, index + 1)
+    if (afterScripts <= index + 1) break
+    index = afterScripts
     parts += 1
   }
   if (parts === 0) return -1
   if (index < line.length && isAlnum(line.charCodeAt(index))) return -1
   return index
+}
+
+function readScripts(line: string, start: number) {
+  let index = start
+  let found = false
+  while (index < line.length && (line[index] === '_' || line[index] === '^')) {
+    const scriptEnd = readScriptAtom(line, index + 1)
+    if (scriptEnd < 0) break
+    index = scriptEnd
+    found = true
+  }
+  return found ? index : start
+}
+
+function readScriptAtom(line: string, start: number) {
+  if (line[start] === '{') return readBalanced(line, start)
+  if (isDigit(line.charCodeAt(start))) {
+    let index = start + 1
+    while (index < line.length && isDigit(line.charCodeAt(index))) index += 1
+    return index
+  }
+  if (isAsciiLetter(line.charCodeAt(start)) && !isAlnum(line.charCodeAt(start + 1))) return start + 1
+  return -1
+}
+
+function canonicalizeMathSpan(span: string) {
+  let result = restoreLatexCommandSlashes(span)
+  result = result.replace(/\\(\\[A-Za-z])/g, '$1')
+  result = result.replace(/(^|[^\\])%/g, '$1\\%')
+  return result
 }
 
 function restoreLatexCommandSlashes(span: string) {
@@ -535,6 +664,73 @@ function restoreLatexCommandSlashes(span: string) {
     index += 1
   }
   return result
+}
+
+const LATEX_TITLE_SYMBOLS: Record<string, string> = {
+  alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', Delta: 'Δ', theta: 'θ',
+  lambda: 'λ', pi: 'π', sigma: 'σ', omega: 'ω', infty: '∞',
+  sum: 'Σ', prod: 'Π', int: '∫', lim: 'lim',
+  over: '/', left: '', right: '',
+}
+
+function readableMathTitle(text: string) {
+  let value = text.replace(/\$\$/g, ' ').replace(/\$/g, '')
+  value = value.replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '$1/$2')
+  value = value.replace(/\\(?:boxed|text|mathrm|mathbf|mathit|overline|underline|vec|hat|sqrt|mathbb|mathcal)\s*\{([^{}]*)\}/g, '$1')
+  value = value
+    .replace(/\\times(?![A-Za-z])/g, '×')
+    .replace(/\\cdot(?![A-Za-z])/g, '·')
+    .replace(/\\(?:neq|ne)(?![A-Za-z])/g, '≠')
+    .replace(/\\(?:leq|le)(?![A-Za-z])/g, '≤')
+    .replace(/\\(?:geq|ge)(?![A-Za-z])/g, '≥')
+    .replace(/\\pm(?![A-Za-z])/g, '±')
+    .replace(/\\div(?![A-Za-z])/g, '÷')
+    .replace(/\\over(?![A-Za-z])/g, '/')
+    .replace(/\\%/g, '%')
+  value = value.replace(/\\([A-Za-z]+)/g, (match, name: string) => Object.hasOwn(LATEX_TITLE_SYMBOLS, name)
+    ? LATEX_TITLE_SYMBOLS[name]
+    : MATH_COMMAND_NAME_SET.has(name) ? '' : match)
+  value = value.replace(/\{([^{}]+)\}/g, '$1')
+  for (let pass = 0; pass < 4; pass += 1) {
+    const next = value
+      .replace(/(?<![A-Za-z0-9])([A-Za-z])_(\d+)/g, (_match, letter: string, digits: string) => `${letter}${mapScriptDigits(digits, SUBSCRIPT_DIGIT_TABLE)}`)
+      .replace(/(?<![A-Za-z0-9])([A-Za-z])\^(\d+)/g, (_match, letter: string, digits: string) => `${letter}${mapScriptDigits(digits, SUPERSCRIPT_DIGIT_TABLE)}`)
+    if (next === value) break
+    value = next
+  }
+  return value.replace(/\s+/g, ' ').trim()
+}
+
+function mapScriptDigits(digits: string, table: string) {
+  return [...digits].map((digit) => table[Number(digit)] ?? digit).join('')
+}
+
+function readNumber(line: string, index: number) {
+  if (!isDigit(line.charCodeAt(index))) return -1
+  let cursor = index + 1
+  while (cursor < line.length && isDigit(line.charCodeAt(cursor))) cursor += 1
+  if (line[cursor] === '.' && isDigit(line.charCodeAt(cursor + 1))) {
+    cursor += 1
+    while (cursor < line.length && isDigit(line.charCodeAt(cursor))) cursor += 1
+  }
+  return cursor
+}
+
+function readPercent(line: string, index: number) {
+  if (line[index] === '%') return index + 1
+  if (line[index] === '\\' && line[index + 1] === '%') return index + 2
+  return -1
+}
+
+function readDifferential(line: string, start: number) {
+  if (line[start] !== 'd') return -1
+  if (start > 0 && isAlnum(line.charCodeAt(start - 1))) return -1
+  if (!isAsciiLetter(line.charCodeAt(start + 1)) || isAlnum(line.charCodeAt(start + 2))) return -1
+  return start + 2
+}
+
+function isIsolatedLetter(line: string, index: number) {
+  return isAsciiLetter(line.charCodeAt(index)) && !isAlnum(line.charCodeAt(index - 1)) && !isAlnum(line.charCodeAt(index + 1))
 }
 
 function skipSpaces(text: string, index: number) {
