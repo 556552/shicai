@@ -218,6 +218,8 @@ describe('display engine', () => {
 
   it('routes math-only content and rich Markdown through the shared renderer', () => {
     expect(shouldRenderMarkdownDisplay('\\[x=\\frac{1}{2}\\]', 'plain')).toBe(true)
+    expect(shouldRenderMarkdownDisplay('r_1 + r_2', 'plain')).toBe(true)
+    expect(shouldRenderMarkdownDisplay('boxed{r_1 + r_2 + r_1r_2}', 'plain')).toBe(true)
     expect(shouldRenderMarkdownDisplay('答案是 **B**', 'plain')).toBe(true)
     expect(shouldRenderMarkdownDisplay('<details><summary>说明</summary>内容</details>', 'plain')).toBe(true)
     expect(shouldRenderMarkdownDisplay('普通纯文本', 'plain')).toBe(false)

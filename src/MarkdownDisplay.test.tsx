@@ -447,4 +447,28 @@ describe('MarkdownDisplay', () => {
     expect(html).toContain('<mi>x</mi>')
     expect(html).toContain('<mi>f</mi>')
   })
+
+  it('renders imported interval-growth notes that omit math delimiters', () => {
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: [
+        '\\frac{现期}{(1+r_1)(1+r_2)(1+r_3)}',
+        '',
+        '两年总增长率不是:',
+        'r_1 + r_2',
+        '',
+        '而是:',
+        'boxed{r_1 + r_2 + r_1r_2}',
+        '',
+        '## 三十二、为什么还多了一个 (r_1r_2)?',
+      ].join('\n'),
+    }))
+
+    expect(html.match(/class="katex-display"/g)).toHaveLength(3)
+    expect(html).toContain('<mfrac>')
+    expect(html).toContain('现期')
+    expect(html).toContain('notation="box"')
+    expect(html).toContain('<msub>')
+    expect(html).toContain('<h2>')
+    expect(html).toContain('三十二、为什么还多了一个')
+  })
 })
