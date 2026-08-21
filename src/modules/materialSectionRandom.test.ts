@@ -50,6 +50,52 @@ describe('material section random', () => {
     ])
   })
 
+  it('does not treat choice options or percentage notes as outline headings', () => {
+    const headings = extractMaterialOutlineHeadings([
+      '十二、基期计算怎么快速估算？',
+      '考试不用算到小数点后十位。',
+      'A. 396',
+      'B. 498',
+      'C. 577',
+      'D. 635',
+      '直接选 B。',
+      '12.5% = 1/8',
+      '33.3%左右 ≈ 1/3',
+      '十三、增长率小时，还有一个粗估技巧',
+      'I. 先看增长方向',
+      'II. 再估算幅度',
+      'V. 结论',
+      '1.2 分级要求',
+    ].join('\n'))
+
+    expect(headings.map((heading) => heading.text)).toEqual([
+      '十二、基期计算怎么快速估算？',
+      '十三、增长率小时，还有一个粗估技巧',
+      'I. 先看增长方向',
+      'II. 再估算幅度',
+      'V. 结论',
+      '1.2 分级要求',
+    ])
+  })
+
+  it('does not treat isolated numeric answers or measure lines as headings', () => {
+    const headings = extractMaterialOutlineHeadings([
+      '一、例题',
+      'C. 577',
+      'D. 635',
+      '（C）增长量',
+      'I. 396',
+      '1.5 倍增长保持稳定',
+      '12.5 = 1/8',
+      '二、总结',
+    ].join('\n'))
+
+    expect(headings.map((heading) => heading.text)).toEqual([
+      '一、例题',
+      '二、总结',
+    ])
+  })
+
   it('keeps headings hidden until a valid longer closing fence', () => {
     const headings = extractMaterialOutlineHeadings([
       '~~~text',
