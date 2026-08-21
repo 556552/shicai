@@ -58,6 +58,14 @@ describe('material outline sorting reads layout once per heading', () => {
   })
 })
 
+describe('material outline follows the body without scrolling ancestor panes', () => {
+  it('syncs the outline list to the active row after highlight changes', () => {
+    expect(materialDetailSource).toContain("import { syncOutlineListToActive } from './materialOutlineScroll'")
+    expect(materialDetailSource).toContain('syncOutlineListToActive(list, list.querySelector<HTMLElement>(\'[aria-current="location"]\'))')
+    expect(materialDetailSource).not.toContain('scrollIntoView')
+  })
+})
+
 describe('zen focus mode does not blur behind an opaque surface', () => {
   it('keeps the opaque background without paying for a backdrop compositing layer', () => {
     // 先剥掉注释再断言：块内的说明文字本身会提到该属性名，按声明而非文本判断才准确。

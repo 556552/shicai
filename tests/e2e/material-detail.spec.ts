@@ -83,6 +83,11 @@ const SECTIONED_DETAIL = [
   '三、验收要求',
   '这是用于验证多条不重复随机生成的验收要求说明。'.repeat(7),
 ].join('\n')
+const LONG_OUTLINE_COUNT = 40
+const LONG_OUTLINE_DETAIL = Array.from({ length: LONG_OUTLINE_COUNT }, (_, index) => [
+  `## 长目录第 ${String(index + 1).padStart(2, '0')} 节`,
+  '这一段用来把正文撑高，让当前目录项会滚出左侧列表。'.repeat(12),
+].join('\n')).join('\n\n')
 
 async function expectOverlayOnTop(page: Page, selector: string) {
   const overlay = page.locator(selector)
@@ -177,6 +182,20 @@ function appData(itemCount = 4, showOutline = false, outlineMode?: 'auto' | 'alw
       enabled: true,
       weight: 1,
       contentHash: 'empty-detail',
+      assetCount: 0,
+      createdAt: FIXTURE_DATE,
+      updatedAt: FIXTURE_DATE,
+    },
+    {
+      id: 6,
+      groupId: 1,
+      itemType: 'text',
+      title: '超长目录素材',
+      value: LONG_OUTLINE_DETAIL,
+      tags: ['详情'],
+      enabled: true,
+      weight: 1,
+      contentHash: 'long-outline-detail',
       assetCount: 0,
       createdAt: FIXTURE_DATE,
       updatedAt: FIXTURE_DATE,
@@ -646,6 +665,41 @@ test('material detail shows the complete outline and jumps within the existing s
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
   const overflow = await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)
   expect(overflow).toBeLessThanOrEqual(2)
+})
+
+test('material detail outline list follows the body scroll position', async ({ page }) => {
+  await mockApp(page, { outlineMode: 'always', itemCount: 6 })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('.material-display-button').filter({ hasText: '超长目录素材' }).click()
+
+  const dialog = page.locator('.material-detail-dialog')
+  const body = dialog.locator('.material-detail-body')
+  const outline = dialog.getByRole('navigation', { name: '正文目录' })
+  const outlineList = outline.locator('.material-text-outline-list')
+  const lastHeading = `长目录第 ${String(LONG_OUTLINE_COUNT).padStart(2, '0')} 节`
+  await expect(outline).toBeVisible()
+  await expect(outline.locator('li')).toHaveCount(LONG_OUTLINE_COUNT)
+  await expect.poll(() => outlineList.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+
+  const activeOutlineVisible = () => outlineList.evaluate((element) => {
+    const active = element.querySelector('[aria-current="location"]')
+    if (!(active instanceof HTMLElement)) return false
+    const listRect = element.getBoundingClientRect()
+    const itemRect = active.getBoundingClientRect()
+    return itemRect.top >= listRect.top - 1 && itemRect.bottom <= listRect.bottom + 1
+  })
+
+  await body.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  await expect(outline.getByRole('button', { name: lastHeading })).toHaveAttribute('aria-current', 'location')
+  await expect.poll(activeOutlineVisible).toBe(true)
+  await expect.poll(() => outlineList.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+
+  await body.evaluate((element) => { element.scrollTop = 0 })
+  await expect(outline.getByRole('button', { name: '长目录第 01 节' })).toHaveAttribute('aria-current', 'location')
+  await expect.poll(activeOutlineVisible).toBe(true)
 })
 
 test('material detail automatically shows a useful outline and honors the off mode', async ({ page }) => {

@@ -14,6 +14,7 @@ import { readableMarkdownTitle } from '../markdownUtils'
 import { sourceArtifactCanonicalText, sourceArtifactOriginalText } from '../sourceArtifact'
 import { displayOutlineMode } from '../displayEngine'
 import { useDisplayAreaTools } from './useDisplayAreaTools'
+import { syncOutlineListToActive } from './materialOutlineScroll'
 import { ResizableOverlayHandles } from './ResizableOverlayHandles'
 import {
   MATERIAL_DETAIL_OVERLAY_DEFAULT_HEIGHT,
@@ -166,10 +167,34 @@ function MaterialTextOutline({
   scanLimited: boolean
   truncated: boolean
 }) {
+  const listRef = useRef<HTMLOListElement>(null)
   const baseLevel = Math.min(...entries.map((entry) => entry.level))
   const outlineLimitTitle = truncated
     ? `超大目录已安全展示前 ${entries.length} 项`
     : scanLimited ? '超长正文仅扫描前 2 MiB，后续标题未计入目录' : undefined
+
+  useEffect(() => {
+    const list = listRef.current
+    if (!list || !activeId) return
+    let frame = 0
+    const sync = () => {
+      frame = 0
+      // 只滚目录列表本身，且仅在高亮项变化后跟一次，不挂到正文的每一次 scroll。
+      syncOutlineListToActive(list, list.querySelector<HTMLElement>('[aria-current="location"]'))
+    }
+    const schedule = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(sync)
+    }
+    schedule()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    observer?.observe(list)
+    return () => {
+      observer?.disconnect()
+      if (frame) window.cancelAnimationFrame(frame)
+    }
+  }, [activeId, entries])
+
   return (
     <nav className="material-text-outline" aria-label="正文目录">
       <header className="material-text-outline-header">
@@ -179,7 +204,7 @@ function MaterialTextOutline({
           <span>顶部</span>
         </NativeButton>
       </header>
-      <ol className="material-text-outline-list">
+      <ol className="material-text-outline-list" ref={listRef}>
         {entries.map((entry) => (
           <li key={entry.id} data-depth={Math.min(5, Math.max(0, entry.level - baseLevel))}>
             <div role="heading" aria-level={entry.level}>
