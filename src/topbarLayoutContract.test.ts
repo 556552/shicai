@@ -109,7 +109,7 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
 
     expect(mobileStyles).toMatch(/\.topbar > \.topbar-context\s*\{[^{}]*grid-row:\s*1/)
     expect(mobileStyles).toMatch(/\.topbar-actions\s*\{[^{}]*grid-row:\s*1/)
-    expect(mediaBlock(actionCounterStyles, '(max-width: 780px), (max-width: 920px) and (max-height: 520px)')).toMatch(
+    expect(mediaBlock(actionCounterStyles, '(max-width: 1023px)')).toMatch(
       /\.topbar-activity-rail\s*\{[\s\S]*grid-row:\s*1/,
     )
     expect(mobileStyles).toMatch(/\.app-shell\s*\{[^{}]*overflow-x:\s*hidden/)
@@ -133,11 +133,14 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     const tabletTopbar = mediaBlock(mobileStyles, '(min-width: 781px) and (max-width: 1023px)')
     expect(tabletTopbar).toMatch(/\.topbar\s*\{[\s\S]*display:\s*grid/)
     expect(tabletTopbar).toMatch(/\.topbar \.quote-widget\s*\{[\s\S]*grid-row:\s*2/)
+    expect(tabletTopbar).toMatch(/\.topbar-context \.workspace-identity-icon\s*\{[\s\S]*width:\s*30px/)
+    expect(tabletTopbar).toMatch(/\.topbar-actions \[data-mobile-secondary-action\]\s*\{[\s\S]*display:\s*none/)
     expect(tabletTopbar).not.toContain('.mobile-nav')
 
     expect(environmentSource).toContain("export const MOBILE_CHROME_QUERY = '(max-width: 1023px)'")
     const chromeSheet = mediaBlock(mobileStyles, '(max-width: 1023px)')
     expect(chromeSheet).toContain('.topbar-more-sheet')
     expect(chromeSheet).not.toContain('.mobile-nav')
+    expect(mediaBlock(shellStyles, '(min-width: 1024px)')).toMatch(/\[aria-label='全局搜索'\]\s*\{[\s\S]*display:\s*none/)
   })
 })

@@ -35,7 +35,7 @@ import { formatTimerDuration, timerClockText, timerElapsedMs, timerMode, timerMo
 import '../styles/apple-timer.css'
 
 const TIMER_CACHE_KEY = 'shicai.timer.state.v1'
-const MOBILE_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
+const MOBILE_QUERY = '(max-width: 1023px)'
 const TIMER_PRESET_MINUTES = [5, 15, 25, 45, 60]
 
 function requestId(prefix: string) {

@@ -4255,7 +4255,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 }
 
-@media (min-width: 781px) {
+@media (min-width: 1024px) {
   /* Desktop search already has a persistent home in the sidebar. */
   .topbar-actions > [aria-label='全局搜索'] {
     display: none;

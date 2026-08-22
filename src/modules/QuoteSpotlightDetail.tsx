@@ -40,7 +40,7 @@ type QuoteSpotlightDetailProps = Pick<
   onCopy: () => void
 }
 
-const QUOTE_DETAIL_COMPACT_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
+const QUOTE_DETAIL_COMPACT_QUERY = '(max-width: 1023px)'
 
 function useCompactQuoteDetail() {
   const [compact, setCompact] = useState(() => window.matchMedia(QUOTE_DETAIL_COMPACT_QUERY).matches)

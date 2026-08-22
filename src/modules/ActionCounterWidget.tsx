@@ -23,7 +23,7 @@ import {
 
 const SpiderVerseShowcase = lazy(() => import('./SpiderVerseShowcase').then(({ SpiderVerseShowcase: Showcase }) => ({ default: Showcase })))
 
-const MOBILE_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
+const MOBILE_QUERY = '(max-width: 1023px)'
 const ACTION_COUNTER_FLUSH_MAX_WAIT_MS = 1_000
 const ACTION_COUNTER_RETRY_MAX_MS = 60_000
 // 连点时把待提交增量的落盘合并到这个节流窗口内。localStorage.setItem 是同步写，
