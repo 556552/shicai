@@ -55,6 +55,7 @@ import type {
   RecycleEntry,
   SaveGenerationHistoryResult,
 } from './appSupport'
+import { randomId } from './appSupport'
 import type { SourceArtifactDraft } from '../sourceArtifact'
 import type { GenerationSourceScope } from './generationSource'
 import type { QuoteSpotlightMode, QuoteSpotlightPreference } from './quoteSpotlightPreferences'
@@ -396,7 +397,7 @@ export function useAppBackend() {
     rebuildSearchIndex: () =>
       callBackend<SearchIndexRebuildResult>('rebuild_search_index'),
     saveAppSettings: async (settings: AppSettings) =>
-      settingsSaveAppData(await callBackend('save_app_settings', { settings })),
+      settingsSaveAppData(await callBackend('save_app_settings', { settings, requestId: randomId() })),
     testConnection: (config: DbConfig) =>
       callBackend<ConnectionStatus>('test_connection', { config }),
   }), [])
@@ -425,7 +426,7 @@ export function useConfigTemplateBackend() {
     deleteConfigTemplate: (id: number) =>
       callBackend<ConfigTemplateMutationResult>('delete_config_template', { id }),
     applyConfigTemplate: (id: number, targetGroupId: number | null, groupId: number | null) =>
-      callBackend<MutationResult>('apply_config_template', { id, targetGroupId, groupId }),
+      callBackend<InvalidationMutationResult>('apply_config_template', { id, targetGroupId, groupId }),
   }), [])
 }
 
@@ -904,9 +905,9 @@ export function useGenerationBackend() {
 export function useHistoryBackend() {
   return useMemo(() => ({
     clearHistory: (query: HistoryQueryPayload) =>
-      callBackend<AppData>('clear_history', query),
+      callBackend<InvalidationMutationResult>('clear_history', query),
     deleteHistory: (id: number, groupId: number | null) =>
-      callBackend<AppData>('delete_history', { id, groupId }),
+      callBackend<InvalidationMutationResult>('delete_history', { id, groupId }),
     loadHistoryDetail: (id: number, options?: BackendRequestOptions) =>
       callBackend<HistoryResultDetail>('load_history_detail', { id }, options),
     loadHistoryPage: (query: HistoryQueryPayload, options?: BackendRequestOptions) =>
@@ -950,18 +951,18 @@ export function useMemoryBackend() {
     loadMemoryTimeline: (planId: number) =>
       callBackend<MemoryReview[]>('load_memory_timeline', { planId }),
     rateMemoryReview: (id: number, rating: MemoryRating, requestId: string, groupId: number | null) =>
-      callBackend<MutationResult & { nextReviewId?: number }>(
+      callBackend<InvalidationMutationResult & { nextReviewId?: number }>(
         'rate_memory_review',
         { id, rating, requestId, groupId },
       ),
     undoLastMemoryReview: (groupId: number | null) =>
       callBackend<MutationResult>('undo_last_memory_review', { groupId }),
     updateMemoryPlanNote: (planId: number, note: string, groupId: number | null) =>
-      callBackend<MutationResult>('update_memory_plan_note', { planId, note, groupId }),
+      callBackend<InvalidationMutationResult>('update_memory_plan_note', { planId, note, groupId }),
     batchHandleMemoryLeeches: (action: 'postpone' | 'reset', postponedUntil: string | null, groupId: number | null) =>
-      callBackend<MutationResult>('batch_handle_memory_leeches', { action, postponedUntil, groupId }),
+      callBackend<InvalidationMutationResult>('batch_handle_memory_leeches', { action, postponedUntil, groupId }),
     adjustMemoryWeights: (groupId: number | null) =>
-      callBackend<MutationResult>('adjust_memory_weights', { groupId }),
+      callBackend<InvalidationMutationResult>('adjust_memory_weights', { groupId }),
     exportMemoryReviews: () =>
       callBackend<MemoryExportResult>('export_memory_reviews'),
     getWebPushConfig,
@@ -970,13 +971,13 @@ export function useMemoryBackend() {
     unregisterWebPushSubscription: (endpoint: string) =>
       callBackend<{ enabled: boolean; removed: boolean }>('unregister_web_push_subscription', { endpoint }),
     snoozeMemoryReminders: (minutes: number, groupId: number | null) =>
-      callBackend<MutationResult & { snoozedUntil: string }>('snooze_memory_reminders', { minutes, groupId }),
+      callBackend<InvalidationMutationResult & { snoozedUntil: string }>('snooze_memory_reminders', { minutes, groupId }),
     updateMemoryReviewStatus: (
       id: number,
       status: MemoryReview['status'],
       postponedUntil: string | null,
       groupId: number | null,
-    ) => callBackend<MutationResult>('update_memory_review_status', { id, status, postponedUntil, groupId }),
+    ) => callBackend<InvalidationMutationResult>('update_memory_review_status', { id, status, postponedUntil, groupId }),
   }), [])
 }
 

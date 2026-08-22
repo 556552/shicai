@@ -286,7 +286,7 @@ export function createHistoryRepository(ctx) {
           await conn.rollback()
           throw error
         }
-        return appData(payload.groupId ?? null)
+        return { message: '已删除历史记录', data: await appData(payload.groupId ?? null) }
       })
     },
 
@@ -294,14 +294,28 @@ export function createHistoryRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const where = historyWhereClause(payload)
-        const [historyRows] = await conn.query(`
-          SELECT h.id
-          FROM generation_history h
-          LEFT JOIN material_groups g ON g.id = h.group_id
-          ${where.sql}
-        `, where.params)
-        const historyIds = historyRows.map((row) => Number(row.id)).filter(Boolean)
-        const before = await loadHistorySnapshots(conn, historyIds)
+        // 中文注释：快照按主键游标分批读取，journal.before 仍是完整 { historyIds, history }，撤销形状不变。
+        const historyIds = []
+        let afterId = 0
+        while (true) {
+          const [historyRows] = await conn.query(`
+            SELECT h.id
+            FROM generation_history h
+            LEFT JOIN material_groups g ON g.id = h.group_id
+            ${where.sql} AND h.id > ?
+            ORDER BY h.id ASC
+            LIMIT 500
+          `, [...where.params, afterId])
+          if (!historyRows.length) break
+          const batchIds = historyRows.map((row) => Number(row.id)).filter(Boolean)
+          historyIds.push(...batchIds)
+          afterId = batchIds.at(-1) ?? afterId
+          if (historyRows.length < 500) break
+        }
+        const before = []
+        for (let offset = 0; offset < historyIds.length; offset += 500) {
+          before.push(...await loadHistorySnapshots(conn, historyIds.slice(offset, offset + 500)))
+        }
         await conn.beginTransaction()
         try {
           await conn.query(`
@@ -324,7 +338,7 @@ export function createHistoryRepository(ctx) {
           await conn.rollback()
           throw error
         }
-        return appData(payload.groupId ?? null)
+        return { message: `已清空 ${historyIds.length} 条历史`, data: await appData(payload.groupId ?? null) }
       })
     },
   }

@@ -3,6 +3,7 @@ import { mobileViewForWorkspace } from './appRuntime'
 import type {
   AppData,
   HistoryQueryPayload,
+  InvalidationMutationResult,
   MobileView,
 } from './appSupport'
 import type { AutomationTaskConfig } from './automationTypes'
@@ -19,7 +20,7 @@ type AutomationTaskRunnerOptions = {
   }
   data: AppData | null
   history: {
-    clear: (query: HistoryQueryPayload) => Promise<AppData>
+    clear: (query: HistoryQueryPayload) => Promise<InvalidationMutationResult>
     query: HistoryQueryPayload
   }
   runtime: {
@@ -67,7 +68,7 @@ export function createAutomationTaskRunner({
     if (task.kind === 'history_cleanup') {
       const beforeDate = retentionBeforeDate(task.historyRetentionDays ?? 90)
       await runtime.runAction(async () => {
-        const next = await history.clear({
+        const result = await history.clear({
           ...history.query,
           groupFilter: 'all',
           searchTerm: '',
@@ -77,7 +78,7 @@ export function createAutomationTaskRunner({
           beforeDate,
           offset: 0,
         })
-        runtime.applyData(next)
+        runtime.applyData(result.data)
         actions.clearResultMedia()
         runtime.setResultSource(null)
         runtime.setNotice(`已清理 ${beforeDate} 前的历史记录`)

@@ -46,7 +46,7 @@
       "name": "adjust_memory_weights",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "advance_learning_session",
@@ -88,7 +88,7 @@
       "name": "apply_config_template",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "approve_local_automation_plan",
@@ -124,7 +124,7 @@
       "name": "batch_handle_memory_leeches",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "batch_replace_items",
@@ -214,7 +214,7 @@
       "name": "clear_history",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "clear_product_analytics",
@@ -334,7 +334,7 @@
       "name": "delete_history",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "delete_item",
@@ -946,7 +946,7 @@
       "name": "rate_memory_review",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "rebuild_graph_projection",
@@ -1258,7 +1258,7 @@
       "name": "snooze_memory_reminders",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "stage_import_item_asset",
@@ -1396,13 +1396,13 @@
       "name": "update_memory_plan_note",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "update_memory_review_status",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "update_quote",

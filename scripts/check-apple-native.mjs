@@ -74,6 +74,18 @@ for (const required of ['ImageImportReviewSheet', 'ImportStagedAssetPreview', 'c
 for (const required of ['restoreBackupArchive', 'api/restore_backup_zip', 'prepareDiagnosticBundle', '.export_diagnostic_bundle']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 备份恢复或诊断导出缺少：${required}`)
 }
+if (!swiftSource.includes('timeoutInterval = 600')) {
+  throw new Error('Apple 备份恢复超时必须与 Web 的 10 分钟对齐')
+}
+if (!swiftSource.includes('等待备份恢复结果超时；恢复可能已经完成，请先刷新数据后再决定是否重试')) {
+  throw new Error('Apple 备份恢复超时必须提示先刷新再决定是否重试')
+}
+if (workspaceStoreSource.includes('guard materialSearch.isEmpty, snapshot.materialHasMore')) {
+  throw new Error('Apple 素材搜索不得在有搜索词时停止分页')
+}
+if (!workspaceStoreSource.includes('reloadMaterialsForCurrentSearch') || !workspaceStoreSource.includes('debounce(for: .milliseconds(250)')) {
+  throw new Error('Apple 素材搜索缺少服务端分页与 250ms 防抖')
+}
 for (const command of ['load_history_detail', 'clear_history', 'load_access_audit', 'revoke_access_sessions', 'save_access_mode', 'run_media_consistency_check', 'load_operation_journal', 'undo_operation']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 历史或数据治理缺少后端能力：${command}`)
 }

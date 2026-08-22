@@ -33,7 +33,7 @@ import { ACTIVATE_WORKFLOW_EVENT } from './workflowEvents'
 import type { WorkflowActivationDetail } from './workflowTypes'
 
 type ConfigTemplateBackend = {
-  applyConfigTemplate: (id: number, targetGroupId: number | null, groupId: number | null) => Promise<MutationResult>
+  applyConfigTemplate: (id: number, targetGroupId: number | null, groupId: number | null) => Promise<InvalidationMutationResult>
   copyConfigTemplate: (id: number) => Promise<ConfigTemplateMutationResult>
   deleteConfigTemplate: (id: number) => Promise<ConfigTemplateMutationResult>
   loadConfigTemplates: () => Promise<ConfigTemplate[]>

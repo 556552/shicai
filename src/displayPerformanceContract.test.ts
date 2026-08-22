@@ -13,6 +13,10 @@ const readingWorkspaceStyles = readFileSync(
   new URL('./styles/apple-reading-workspace.css', import.meta.url),
   'utf8',
 )
+const panelStyles = readFileSync(
+  new URL('./styles/apple-panels.css', import.meta.url),
+  'utf8',
+)
 
 // 中文注释：这几处优化都发生在渲染/交互热路径上，行为本身需要客户端渲染与计时器推进才能断言，
 // 而仓库目前没有 jsdom / testing-library（现有 .test.tsx 用的是 renderToStaticMarkup）。
@@ -78,6 +82,22 @@ describe('zen focus mode does not blur behind an opaque surface', () => {
     expect(zenBlock).toContain('background: var(--apple-surface)')
     // --apple-surface 解析到 light-dark() 的两个实色，完全不透明，模糊背后内容看不到任何效果。
     expect(zenBlock).not.toContain('backdrop-filter')
+  })
+})
+
+describe('virtualized material rows skip offscreen layout', () => {
+  it('applies content-visibility only to already virtualized material rows', () => {
+    const virtualizedRow = panelStyles.slice(
+      panelStyles.indexOf('.material-list.virtualized .material-row {'),
+      panelStyles.indexOf('.list-virtual-spacer'),
+    )
+    expect(virtualizedRow).toContain('content-visibility: auto')
+    expect(virtualizedRow).toContain('contain-intrinsic-size: 210px')
+    const materialRow = panelStyles.slice(
+      panelStyles.indexOf('\n.material-row {'),
+      panelStyles.indexOf('.material-display {'),
+    )
+    expect(materialRow).not.toContain('content-visibility')
   })
 })
 

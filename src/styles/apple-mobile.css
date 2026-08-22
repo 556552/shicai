@@ -1845,6 +1845,10 @@
     min-height: 338px;
   }
 
+  .material-list.virtualized .material-row {
+    contain-intrinsic-size: 338px;
+  }
+
   .material-library-dialog .select-box,
   .material-library-dialog .native-switch,
   .material-library-dialog .material-sequence,
@@ -1881,6 +1885,10 @@
   .material-library-dialog .material-list.virtualized .material-row {
     height: 210px;
     min-height: 210px;
+  }
+
+  .material-list.virtualized .material-row {
+    contain-intrinsic-size: 210px;
   }
 
   .material-library-dialog .select-box,

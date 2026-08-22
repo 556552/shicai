@@ -16,6 +16,11 @@ import { insertMaterialSourceArtifact } from '../runtime/source-artifacts.mjs'
 import { runHybridGlobalSearch } from '../search/hybrid-search.mjs'
 import { SEARCH_CONFIG } from '../search/config.mjs'
 import { loadSearchIndexOverview, requestSearchIndexRebuild } from '../search/indexer.mjs'
+import {
+  mutationRequestAlreadyApplied,
+  mutationRequestHash,
+  normalizeClientRequestId,
+} from '../runtime/idempotency.mjs'
 
 export function createAccessRepository(ctx) {
   const {
@@ -473,9 +478,20 @@ export function createAccessRepository(ctx) {
 
     async save_app_settings(payload) {
       const settings = { ...DEFAULT_SETTINGS, ...payload.settings }
+      // 中文注释：可选 requestId 让超时重试不会把同一份设置写两遍；无编号时保持原写入语义。
+      const requestId = normalizeClientRequestId(payload.requestId)
+      const requestHash = requestId ? mutationRequestHash(settings) : ''
       const data = await withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
+          if (await mutationRequestAlreadyApplied(conn, {
+            requestId,
+            commandName: 'save_app_settings',
+            requestHash,
+          })) {
+            await conn.commit()
+            return appData(settings.defaultGroupId)
+          }
           await saveSettingsToDb(conn, settings)
           await conn.execute('UPDATE memory_plans SET desired_retention = ?, algorithm_version = ? WHERE enabled = 1', [
             normalizeDesiredRetention(settings.memoryDesiredRetention),

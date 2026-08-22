@@ -212,7 +212,8 @@ export function useMemoryActions({
       }
       trackProductEvent('generation_reviewed', { correlationId: activeMemoryReview.historyId })
       if (rating === 'again' && result.nextReviewId) {
-        const retry = [...result.data.memory.dueReviews, ...result.data.memory.upcomingReviews]
+        const memory = result.data?.memory ?? data?.memory
+        const retry = [...(memory?.dueReviews ?? []), ...(memory?.upcomingReviews ?? [])]
           .find((review) => review.id === result.nextReviewId)
           ?? { ...activeMemoryReview, id: result.nextReviewId, stage: activeMemoryReview.stage + 1 }
         if (retry) {

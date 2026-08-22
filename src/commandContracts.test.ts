@@ -37,6 +37,18 @@ describe('command contracts', () => {
 
     expect(['copy_group', 'merge_groups', 'move_items_to_new_group'].filter((command) =>
       invalidationCommands.has(command))).toEqual([])
+    expect(['add_items', 'add_complex_items', 'add_quotes', 'create_group'].filter((command) =>
+      invalidationCommands.has(command))).toEqual([])
+    expect([
+      'clear_history',
+      'delete_history',
+      'rate_memory_review',
+      'update_memory_plan_note',
+      'update_memory_review_status',
+      'adjust_memory_weights',
+      'apply_config_template',
+      'snooze_memory_reminders',
+    ].every((command) => invalidationCommands.has(command))).toBe(true)
   })
 
   it('keeps every frontend command covered by a shared payload schema', () => {

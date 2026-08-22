@@ -514,6 +514,10 @@ private struct MaterialsView: View {
             }
         }
         .searchable(text: $store.materialSearch, prompt: "搜索素材")
+        .onSubmit(of: .search) { Task { await store.reloadMaterialsForCurrentSearch() } }
+        .onChange(of: store.materialSearch) { query in
+            if query.isEmpty { Task { await store.reloadMaterialsForCurrentSearch() } }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if isSelecting {

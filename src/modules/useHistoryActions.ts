@@ -171,11 +171,11 @@ export function useHistoryActions({
 
   async function deleteHistory(id: number) {
     await runAction(async () => {
-      const next = await backend.deleteHistory(id, selectedGroupId)
+      const result = await backend.deleteHistory(id, selectedGroupId)
       if (resultSource?.historyId === id) {
         autoLoadedHistoryGroupRef.current = null
       }
-      applyData(next)
+      applyData(result.data)
       if (resultSource?.historyId === id) {
         clearResultMedia()
         setResultSource(null)
@@ -197,8 +197,8 @@ export function useHistoryActions({
 
   async function clearHistory() {
     await runAction(async () => {
-      const next = await backend.clearHistory(historyQueryPayload)
-      applyData(next)
+      const result = await backend.clearHistory(historyQueryPayload)
+      applyData(result.data)
       clearResultMedia()
       setResultSource(null)
       setNotice('历史记录已清空')

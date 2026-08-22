@@ -142,6 +142,15 @@ public final class WorkspaceStore: ObservableObject {
                 Task { await self?.recordFeedbackVerification(action) }
             }
             .store(in: &notificationObservers)
+        $materialSearch
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .removeDuplicates()
+            .dropFirst()
+            .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                Task { await self?.reloadMaterialsForCurrentSearch() }
+            }
+            .store(in: &notificationObservers)
     }
 
     public var filteredMaterials: [MaterialItem] {
@@ -284,11 +293,20 @@ public final class WorkspaceStore: ObservableObject {
         await perform { try await self.reloadGroupResources(groupID: id) }
     }
 
-    private func reloadGroupResources(groupID: Int?) async throws {
-        let value = try await client.call(.load_app_resources, payload: .object([
-            "resources": .array([.string("materials"), .string("history")]),
+    private func reloadGroupResources(groupID: Int?, extraResources: [String] = []) async throws {
+        var names = ["materials", "history", "settings", "memory"]
+        for extra in extraResources where !names.contains(extra) {
+            names.append(extra)
+        }
+        var payload: [String: JSONValue] = [
+            "resources": .array(names.map { .string($0) }),
             "groupId": groupID.map { .number(Double($0)) } ?? .null,
-        ]))
+        ]
+        let searchTerm = materialSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !searchTerm.isEmpty {
+            payload["materialQuery"] = .object(["searchTerm": .string(searchTerm)])
+        }
+        let value = try await client.call(.load_app_resources, payload: .object(payload))
         let resources = (value.objectValue ?? [:]).object("resources")
         let materials = resources.object("materials")
         let history = resources.object("history")
@@ -308,8 +326,36 @@ public final class WorkspaceStore: ObservableObject {
         let historyPage = history.object("historyPage")
         next.historyTotal = historyPage.int("total", default: next.history.count)
         next.historyHasMore = historyPage.bool("hasMore")
+        let settingsResource = resources.object("settings")
+        if !settingsResource.isEmpty {
+            next.settings = settingsResource.object("settings")
+            next.presets = settingsResource.array("presets").map(GenerationPreset.init)
+        }
+        let memory = resources.object("memory").object("memory")
+        if !memory.isEmpty {
+            next.dueReviews = memory.array("dueReviews").map(MemoryReview.init)
+            next.upcomingReviews = memory.array("upcomingReviews").map(MemoryReview.init)
+            next.memoryDueCount = memory.object("summary").int("dueCount", default: next.dueReviews.count)
+            next.memoryDayCounts = memory.array("dayCounts").map(MemoryReminderDay.init)
+        }
+        let quotes = resources.object("quotes")
+        if !quotes.isEmpty {
+            next.quoteGroups = quotes.array("quoteGroups").map(QuoteGroup.init)
+            next.quoteItems = quotes.array("quoteItems").map(QuoteItem.init)
+            next.quoteTotal = quotes.int("quoteItemsTotal", default: next.quoteItems.count)
+            next.quoteHasMore = quotes.bool("quoteItemsTruncated")
+        }
         snapshot = next
         selectedGroupID = next.activeGroupID
+    }
+
+    private func quoteRefreshResources(for command: BackendCommand) -> [String] {
+        switch command {
+        case .delete_quote, .update_quote, .rename_quote_group:
+            return ["quotes"]
+        default:
+            return []
+        }
     }
 
     public func generate() async {
@@ -782,25 +828,44 @@ public final class WorkspaceStore: ObservableObject {
         await loadMaterialVersions(item)
     }
 
+    public func reloadMaterialsForCurrentSearch() async {
+        await perform { try await self.reloadMaterialPage(reset: true) }
+    }
+
     public func loadMoreMaterialsIfNeeded(after item: MaterialItem) async {
-        guard materialSearch.isEmpty, snapshot.materialHasMore, snapshot.materials.last?.id == item.id, !loadingMoreMaterials else { return }
+        guard snapshot.materialHasMore, snapshot.materials.last?.id == item.id, !loadingMoreMaterials else { return }
         loadingMoreMaterials = true
         defer { loadingMoreMaterials = false }
-        await perform {
-            var payload: [String: JSONValue] = [
-                "searchTerm": .string(""), "statusFilter": .string("all"), "typeFilter": .string("all"),
-                "weightFilter": .string("all"), "tagFilter": .string(""), "sourceFilter": .string(""),
-                "sortMode": .string("updated_desc"), "limit": .number(200),
-                "offset": .number(Double(self.snapshot.materials.count)),
-            ]
-            if let groupID = self.selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
-            let page = try await self.client.call(.load_material_page, payload: .object(payload))
-            let next = (page["items"]?.arrayValue ?? []).map(MaterialItem.init)
-            let known = Set(self.snapshot.materials.map(\.id))
-            self.snapshot.materials.append(contentsOf: next.filter { !known.contains($0.id) })
-            self.snapshot.materialTotal = page["total"]?.intValue ?? self.snapshot.materialTotal
-            self.snapshot.materialHasMore = page["hasMore"]?.boolValue ?? false
+        await perform { try await self.reloadMaterialPage(reset: false) }
+    }
+
+    private func materialPagePayload(offset: Int) -> [String: JSONValue] {
+        var payload: [String: JSONValue] = [
+            "searchTerm": .string(materialSearch.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "statusFilter": .string("all"),
+            "typeFilter": .string("all"),
+            "weightFilter": .string("all"),
+            "tagFilter": .string(""),
+            "sourceFilter": .string(""),
+            "sortMode": .string("updated_desc"),
+            "limit": .number(200),
+            "offset": .number(Double(offset)),
+        ]
+        if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
+        return payload
+    }
+
+    private func reloadMaterialPage(reset: Bool) async throws {
+        let page = try await client.call(.load_material_page, payload: .object(materialPagePayload(offset: reset ? 0 : snapshot.materials.count)))
+        let items = (page["items"]?.arrayValue ?? []).map(MaterialItem.init)
+        if reset {
+            snapshot.materials = items
+        } else {
+            let known = Set(snapshot.materials.map(\.id))
+            snapshot.materials.append(contentsOf: items.filter { !known.contains($0.id) })
         }
+        snapshot.materialTotal = page["total"]?.intValue ?? snapshot.materialTotal
+        snapshot.materialHasMore = page["hasMore"]?.boolValue ?? false
     }
 
     public func toggleFavorite(_ history: GenerationHistory) async {
@@ -841,8 +906,12 @@ public final class WorkspaceStore: ObservableObject {
             payload.removeValue(forKey: "limit")
             payload.removeValue(forKey: "offset")
             let result = try await self.client.call(.clear_history, payload: .object(payload))
-            self.snapshot = WorkspaceSnapshot(result["data"] ?? result)
-            self.selectedGroupID = self.snapshot.activeGroupID
+            if let data = result["data"], data["settings"] != nil || data["groups"] != nil {
+                self.snapshot = WorkspaceSnapshot(data)
+                self.selectedGroupID = self.snapshot.activeGroupID
+            } else {
+                try await self.reloadGroupResources(groupID: self.selectedGroupID)
+            }
             let page = try await self.client.call(.load_history_page, payload: self.historyQuery(offset: 0))
             self.snapshot.history = (page["items"]?.arrayValue ?? []).map(GenerationHistory.init)
             self.snapshot.historyTotal = page["total"]?.intValue ?? self.snapshot.history.count
@@ -2023,7 +2092,10 @@ public final class WorkspaceStore: ObservableObject {
         var settings = snapshot.settings
         settings[key] = value
         await perform {
-            let result = try await self.client.call(.save_app_settings, payload: .object(["settings": .object(settings)]))
+            let result = try await self.client.call(.save_app_settings, payload: .object([
+                "settings": .object(settings),
+                "requestId": .string(UUID().uuidString.lowercased()),
+            ]))
             self.applySettingsSaveResponse(result, fallbackSettings: settings)
         }
     }
@@ -2041,7 +2113,10 @@ public final class WorkspaceStore: ObservableObject {
             settings["memoryAppleNotificationsEnabled"] = .bool(true)
             let result = try await self.client.call(
                 .save_app_settings,
-                payload: .object(["settings": .object(settings)])
+                payload: .object([
+                    "settings": .object(settings),
+                    "requestId": .string(UUID().uuidString.lowercased()),
+                ])
             )
             self.applySettingsSaveResponse(result, fallbackSettings: settings)
         }
@@ -2456,11 +2531,14 @@ public final class WorkspaceStore: ObservableObject {
     private func mutate(_ command: BackendCommand, payload: JSONValue) async {
         await perform {
             let result = try await self.client.call(command, payload: payload)
-            if let data = result["data"] {
+            if let data = result["data"], data["settings"] != nil || data["groups"] != nil {
                 self.snapshot = WorkspaceSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             } else {
-                try await self.reload()
+                try await self.reloadGroupResources(
+                    groupID: self.selectedGroupID,
+                    extraResources: self.quoteRefreshResources(for: command)
+                )
             }
         }
     }
@@ -2469,16 +2547,22 @@ public final class WorkspaceStore: ObservableObject {
         let previousGroupID = selectedGroupID
         await perform {
             let result = try await self.client.call(command, payload: payload)
-            guard let data = result["data"] else {
-                try await self.reload(groupID: previousGroupID)
+            if let data = result["data"], data["settings"] != nil || data["groups"] != nil {
+                self.snapshot = WorkspaceSnapshot(data)
+                if let previousGroupID, self.snapshot.groups.contains(where: { $0.id == previousGroupID }) {
+                    try await self.reloadGroupResources(
+                        groupID: previousGroupID,
+                        extraResources: self.quoteRefreshResources(for: command)
+                    )
+                } else {
+                    self.selectedGroupID = self.snapshot.activeGroupID
+                }
                 return
             }
-            self.snapshot = WorkspaceSnapshot(data)
-            if let previousGroupID, self.snapshot.groups.contains(where: { $0.id == previousGroupID }) {
-                try await self.reloadGroupResources(groupID: previousGroupID)
-            } else {
-                self.selectedGroupID = self.snapshot.activeGroupID
-            }
+            try await self.reloadGroupResources(
+                groupID: previousGroupID,
+                extraResources: self.quoteRefreshResources(for: command)
+            )
         }
     }
 

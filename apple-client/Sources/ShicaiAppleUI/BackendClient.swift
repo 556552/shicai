@@ -203,17 +203,31 @@ public actor BackendClient {
         let requestID = UUID().uuidString.lowercased()
         var request = URLRequest(url: endpoint.baseURL.appendingPathComponent("api/restore_backup_zip"))
         request.httpMethod = "POST"
-        request.timeoutInterval = 180
+        request.timeoutInterval = 600
         request.setValue("application/zip", forHTTPHeaderField: "content-type")
         request.setValue(requestID, forHTTPHeaderField: "x-request-id")
         if let token = endpoint.accessToken, !token.isEmpty {
             request.setValue(token, forHTTPHeaderField: "x-access-token")
         }
-        let (responseData, response) = try await session.upload(
-            for: request,
-            from: data,
-            delegate: SameOriginRedirectDelegate(endpoint.baseURL)
-        )
+        let responseData: Data
+        let response: URLResponse
+        do {
+            (responseData, response) = try await session.upload(
+                for: request,
+                from: data,
+                delegate: SameOriginRedirectDelegate(endpoint.baseURL)
+            )
+        } catch {
+            let timedOut = (error as? URLError)?.code == .timedOut
+            if timedOut {
+                throw BackendClientError.rejected(
+                    status: 0,
+                    message: "等待备份恢复结果超时；恢复可能已经完成，请先刷新数据后再决定是否重试",
+                    requestID: requestID
+                )
+            }
+            throw error
+        }
         guard let http = response as? HTTPURLResponse else { throw BackendClientError.invalidResponse }
         let decoded = try? decoder.decode(JSONValue.self, from: responseData)
         guard (200..<300).contains(http.statusCode) else {

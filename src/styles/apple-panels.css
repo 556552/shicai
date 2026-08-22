@@ -249,6 +249,11 @@
   position: relative;
 }
 
+.material-list.virtualized .material-row {
+  content-visibility: auto;
+  contain-intrinsic-size: 210px;
+}
+
 .list-virtual-spacer {
   flex: 0 0 auto;
   pointer-events: none;

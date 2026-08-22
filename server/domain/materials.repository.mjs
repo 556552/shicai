@@ -1494,47 +1494,63 @@ export function createMaterialsRepository(ctx) {
             }
           }
 
-          const insertedIds = []
-          for (const entry of normalizedEntries) {
-            const [result] = await conn.execute(
-              `INSERT INTO material_items
-                (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
-                 source_meta_json, custom_fields_json, client_request_id, client_request_hash, client_request_index)
-               VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?)`,
-              [
-                groupId,
-                entry.itemType,
-                entry.title,
-                entry.value,
-                entry.tagsJson,
-                entry.contentHash,
-                jsonText(entry.sourceMeta),
-                JSON.stringify(entry.customFields),
-                requestId || null,
-                requestHash || null,
-                requestId ? entry.requestIndex : null,
-              ],
+          // 中文注释：条目一次 INSERT；图片落盘仍需 itemId，资产行与来源工件再分别批量写入。
+          const [insertResult] = await conn.query(
+            `INSERT INTO material_items
+              (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
+               source_meta_json, custom_fields_json, client_request_id, client_request_hash, client_request_index)
+             VALUES ?`,
+            [normalizedEntries.map((entry) => [
+              groupId,
+              entry.itemType,
+              entry.title,
+              entry.value,
+              entry.tagsJson,
+              1,
+              1,
+              entry.contentHash,
+              jsonText(entry.sourceMeta),
+              JSON.stringify(entry.customFields),
+              requestId || null,
+              requestHash || null,
+              requestId ? entry.requestIndex : null,
+            ])],
+          )
+          const firstId = Number(insertResult.insertId ?? 0)
+          const insertedIds = firstId
+            ? Array.from(
+              { length: Number(insertResult.affectedRows ?? normalizedEntries.length) },
+              (_item, index) => firstId + index,
             )
-            const itemId = Number(result.insertId)
-            insertedIds.push(itemId)
-
+            : []
+          const pendingAssets = []
+          const sourceArtifacts = []
+          for (const [entryIndex, entry] of normalizedEntries.entries()) {
+            const itemId = insertedIds[entryIndex]
             const assets = []
             for (const [index, image] of entry.images.entries()) {
               const asset = withAssetSourceMeta(await saveMaterialAsset(itemId, image, index), entry.sourceMeta, index)
               writtenPaths.push(...assetStoredPaths(asset))
               assets.push(asset)
             }
-            if (assets.length) {
-              await conn.query(
-                `INSERT INTO material_assets
-                  (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-                   source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
-                 VALUES ?`,
-                [assets.map(materialAssetInsertValues)],
-              )
-            }
-            await insertMaterialSourceArtifact(conn, itemId, entry.sourceArtifact, entry.value, assets)
+            pendingAssets.push(...assets)
+            sourceArtifacts.push({
+              itemId,
+              source: entry.sourceArtifact,
+              canonicalText: entry.value,
+              assets,
+            })
           }
+          if (pendingAssets.length) {
+            await conn.query(
+              `INSERT INTO material_assets
+                (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                 source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+               VALUES ?`,
+              [pendingAssets.map(materialAssetInsertValues)],
+            )
+          }
+          await insertInitialMaterialSourceArtifacts(conn, sourceArtifacts)
           await writeOperationJournal(conn, {
             action: 'add_complex_items',
             targetType: 'material_item',

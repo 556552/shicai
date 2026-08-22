@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mutationRequestAlreadyApplied, normalizeClientRequestId } from '../server/runtime/idempotency.mjs'
 import materialsRepositorySource from '../server/domain/materials.repository.mjs?raw'
+import historyRepositorySource from '../server/domain/history.repository.mjs?raw'
 import accessRepositorySource from '../server/domain/access.repository.mjs?raw'
 import backupCreateSource from '../server/runtime/backup-create.mjs?raw'
 import backupCreateHistorySource from '../server/runtime/backup-create-history.mjs?raw'
@@ -15,6 +16,28 @@ import migrationsSource from '../server/db/migrations.mjs?raw'
 import composeSource from '../docker-compose.yml?raw'
 
 describe('browser data consistency guards', () => {
+  it('inserts complex materials in one VALUES batch instead of per-row SQL', () => {
+    const start = materialsRepositorySource.indexOf('async add_complex_items')
+    const end = materialsRepositorySource.indexOf('async get_material_detail')
+    const body = materialsRepositorySource.slice(start, end)
+    expect(start).toBeGreaterThan(-1)
+    expect(end).toBeGreaterThan(start)
+    expect(body).toContain('INSERT INTO material_items')
+    expect(body).toContain('VALUES ?')
+    expect(body).toContain('insertInitialMaterialSourceArtifacts')
+    expect(body).not.toMatch(/for \(const entry of normalizedEntries\) \{\s*const \[result\] = await conn.execute\(\s*`INSERT INTO material_items/)
+  })
+
+  it('loads clear_history snapshots by primary-key cursor and wraps the response', () => {
+    const start = historyRepositorySource.indexOf('async clear_history')
+    const body = historyRepositorySource.slice(start)
+    expect(start).toBeGreaterThan(-1)
+    expect(body).toContain('AND h.id > ?')
+    expect(body).toContain('LIMIT 500')
+    expect(body).toContain('before: { historyIds, history: before }')
+    expect(body).toContain('return { message: `已清空 ${historyIds.length} 条历史`, data: await appData(payload.groupId ?? null) }')
+  })
+
   it('keeps group invariants and deduplication checks behind row locks', () => {
     expect(materialsRepositorySource).toContain('ORDER BY id FOR UPDATE')
     expect(materialsRepositorySource).toContain('deleted_at IS NULL FOR UPDATE')
@@ -92,6 +115,8 @@ describe('browser data consistency guards', () => {
     expect(browserSave).toContain('await conn.beginTransaction()')
     expect(browserSave).toContain('await conn.commit()')
     expect(browserSave).toContain('await conn.rollback()')
+    expect(browserSave).toContain('mutationRequestAlreadyApplied')
+    expect(browserSave).toContain("commandName: 'save_app_settings'")
   })
 
   it('reuses nested database leases and keeps root credentials out of the app service', () => {
