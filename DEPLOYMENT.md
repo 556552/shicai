@@ -1,0 +1,328 @@
+# 生产部署接手手册
+
+本文是本项目生产部署的统一入口，面向首次接手的维护人员和自动化 Agent。执行发布前必须完整阅读本文；深入排障、首次建机和灾难恢复再参考 [`docs/manual-deployment.md`](docs/manual-deployment.md)。
+
+## 1. 生产目标
+
+| 项目 | 当前值 |
+| --- | --- |
+| Git 仓库 | `https://github.com/556552/shicai.git` |
+| 发布分支 | `main` |
+| 公网域名 | `https://shicai.tech` |
+| 服务器 | `60.205.177.93` |
+| SSH 用户 | `root` |
+| 服务器架构 | `linux/amd64`（`x86_64`） |
+| 应用目录 | `/opt/random-token-studio/app` |
+| 备份目录 | `/opt/random-token-studio/backups` |
+| Compose 项目名 | `app` |
+| 应用镜像仓库名 | `app_app` |
+| 健康接口 | `https://shicai.tech/api/health` |
+
+生产入口配置保存在服务器的 `/opt/random-token-studio/app/.env`。当前域名与备案相关配置为：
+
+```dotenv
+SITE_ADDRESS='shicai.tech, http://60.205.177.93'
+VITE_ICP_RECORD_NUMBER='京ICP备2026040832号-1'
+VITE_ICP_RECORD_URL='https://beian.miit.gov.cn/'
+VITE_POLICE_RECORD_NUMBER='京公网安备11011402056521号'
+VITE_POLICE_RECORD_CODE='11011402056521'
+VITE_POLICE_RECORD_URL='https://beian.mps.gov.cn/#/query/webSearch?code=11011402056521'
+```
+
+这些值是部署配置，不得写死到通用业务代码。服务器现有 `.env` 会在发布时自动复制到 staging，正常重新部署不需要重新填写。
+
+## 2. 不可违反的发布约束
+
+1. 只发布已提交且已推送到远程 `main` 的干净 Git 提交。
+2. 默认在维护机本地构建 `linux/amd64` 镜像，服务器只执行 `docker load`、迁移和容器切换。
+3. 不在低配生产服务器运行 npm 构建；远端构建只用于经过明确批准的应急场景。
+4. 正常部署设置 `BACKUP_BEFORE_DEPLOY=0`，不按部署次数创建完整备份。
+5. 完整备份由服务器定时任务负责：每天 `03:30` 检查，距离最近成功备份满 14 天才执行，成功后只保留最近 1 份。
+6. 保留最近 2 个代码回滚点，以及当前镜像和最近 2 个可回滚应用镜像。
+7. 不删除或覆盖生产 `.env`、`server-data/`、MySQL volume、`backups/`、Caddy volumes。
+8. 不执行 `docker compose down -v`、`docker volume prune` 或 `docker system prune --volumes`。
+9. SSH 必须校验主机指纹，不使用 `StrictHostKeyChecking=no`。
+10. 部署失败时优先保留现场；标准脚本默认会自动恢复切换前版本。
+
+## 3. 凭据交接
+
+密码和私钥不得提交到 Git、写入本文、粘贴到 Issue/MR、终端日志或聊天记录。Git 历史中的秘密即使后续删除也仍可恢复。
+
+| 凭据 | 安全位置或交接方式 | 用途 |
+| --- | --- | --- |
+| SSH 私钥 | 当前维护机通常为 `~/.ssh/random-token-studio-cloud`；其他机器由管理员单独授权 | 登录和上传镜像 |
+| SSH 主机指纹 | 维护机 `~/.ssh/known_hosts`，首次接手时通过阿里云控制台或现任管理员核对 | 防止连接到伪造服务器 |
+| MySQL root 密码 | 服务器 `/opt/random-token-studio/app/.env` 的 `MYSQL_ROOT_PASSWORD` | 数据库初始化、备份和恢复 |
+| Web 访问密码 | 同一 `.env` 的 `MOBILE_ACCESS_PASSWORD` | 浏览器访问验证 |
+| 应用数据库密码 | 默认自动生成于服务器 `server-data/mysql-app-password`，权限 `0600` | 应用最小权限数据库账号 |
+
+新维护机接手时，由现任管理员通过组织密码管理器或一次性加密通道交付 SSH 私钥；更推荐给新维护人员生成独立密钥，并把公钥加入服务器 `authorized_keys`。不要在维护人员之间复制同一私钥。
+
+准备本地私钥：
+
+```bash
+export CLOUD_SSH_KEY="$HOME/.ssh/random-token-studio-cloud"
+test -s "$CLOUD_SSH_KEY"
+chmod 600 "$CLOUD_SSH_KEY"
+```
+
+确认 known_hosts 中已有经过可信渠道核对的服务器公钥：
+
+```bash
+ssh-keygen -F 60.205.177.93
+```
+
+没有匹配项时，可用 `ssh-keyscan` 获取候选公钥，但必须先通过阿里云控制台或现任管理员核对指纹，再追加到 `~/.ssh/known_hosts`。不能把未经核对的扫描结果直接视为可信。
+
+验证 SSH 和服务器端凭据文件存在，但不要输出凭据内容：
+
+```bash
+ssh -i "$CLOUD_SSH_KEY" \
+  -o IdentitiesOnly=yes \
+  -o BatchMode=yes \
+  root@60.205.177.93 \
+  'test -s /opt/random-token-studio/app/.env && stat -c "%a %U:%G %n" /opt/random-token-studio/app/.env && docker version --format "{{.Server.Version}}" && docker compose version'
+```
+
+预期 `.env` 权限为 `600`。另一台机器没有私钥或服务器授权时，任何 Agent 都无法安全完成部署；应先完成授权，不能绕过 SSH 验证。
+
+## 4. 维护机要求
+
+- Git 可访问远程仓库。
+- Node.js 满足 `package.json` 的 `engines` 要求。
+- Docker Desktop 或 Docker Engine 已启动，并支持构建 `linux/amd64`。
+- SSH、tar、gzip 可用。
+- 有足够空间保存本地构建层和发布镜像。
+- 使用 Docker Compose v2；生产服务器不再依赖 `docker-compose 1.29.2`。
+
+快速检查：
+
+```bash
+node --version
+npm --version
+docker version
+docker compose version
+ssh -V
+```
+
+## 5. 发布前代码检查
+
+进入仓库后先检查现场。若有不属于本次发布的未提交改动，停止发布并联系改动所有者；不要用 `git reset --hard`、`git checkout --` 或清理命令破坏他人工作。
+
+```bash
+git branch --show-current
+git status --short
+git fetch origin main
+git rev-parse HEAD
+git rev-parse origin/main
+```
+
+正常发布要求：
+
+- 当前分支为 `main`。
+- `git status --short` 没有输出。
+- `HEAD` 与准备发布的 `origin/main` 完整 SHA 一致。
+
+工作区干净但本地落后时：
+
+```bash
+git pull --ff-only origin main
+```
+
+如果本次包含代码修改，先按 `AGENTS.md` 做轻量预编译、相关测试和本地运行验证，再提交并推送。提交信息必须包含实现内容、验证结果和 MR 说明。不要为了部署创建临时提交，也不要部署未推送提交。
+
+```bash
+npx tsc -b --noEmit
+# 再运行与改动直接相关的测试或检查
+git diff --check
+git add <本次改动文件>
+git commit -m "<类型(范围): 摘要>" -m "实现内容：...\n\n验证：...\n\nMR 说明：..."
+git push origin main
+```
+
+只改部署文档或运维配置时运行：
+
+```bash
+npm run validate:ops
+```
+
+发布脚本在本地 Docker 镜像中执行完整生产构建，并核对镜像中的 release SHA；无需在低配服务器重复构建。
+
+## 6. 标准部署命令
+
+以下命令必须从仓库根目录执行。`CLOUD_SSH_KEY` 必须是当前维护机上的绝对路径。
+
+```bash
+export CLOUD_HOST=60.205.177.93
+export CLOUD_USER=root
+export CLOUD_SSH_KEY="$HOME/.ssh/random-token-studio-cloud"
+export CLOUD_STRICT_HOST_KEY_CHECKING=yes
+export BACKUP_BEFORE_DEPLOY=0
+export DEPLOY_BUILD_MODE=local
+export LOCAL_IMAGE_PLATFORM=linux/amd64
+export ROLLBACK_IMAGE_KEEP=2
+export NPM_REGISTRY=https://registry.npmjs.org
+
+npm run deploy:cloud
+```
+
+不要在本地 shell 中遗留无意的 `VITE_*`、`NODE_IMAGE` 或 `NPM_REGISTRY` 覆盖值。发布脚本会从生产服务器 `.env` 读取备案等构建参数，本地同名环境变量会覆盖服务器值。发布前可检查：
+
+```bash
+env | grep -E '^(VITE_|NODE_IMAGE=|NPM_REGISTRY=|NODE_BUILD_MAX_OLD_SPACE_SIZE=)'
+```
+
+标准脚本会依次完成：
+
+1. 拒绝脏工作区，解析目标 Git SHA。
+2. 在服务器创建 `deploy-<release-id>` staging 并复制现有生产 `.env`。
+3. 用 `git archive` 生成不含本地未提交文件的提交快照。
+4. 在维护机按 `linux/amd64` 构建不可变 `app_app:sha-<完整SHA>` 镜像。
+5. 校验镜像标签 `org.opencontainers.image.revision` 与提交 SHA 一致。
+6. 通过 SSH 压缩传输镜像，服务器执行 `docker load`。
+7. 保存切换前代码回滚点，不触碰 MySQL 和 `server-data/`。
+8. 启动数据库初始化容器，执行必要迁移并重建 app。
+9. 检查 app 健康接口返回目标 SHA。
+10. 校验 Caddy 配置并重启 Caddy。
+11. 写入 `/opt/random-token-studio/release-history.log`，清理 dangling images。
+
+镜像上传受维护机上行带宽影响，数分钟无输出并不代表失败。只要部署进程仍在运行且没有错误，就继续等待；不要并发启动第二次部署。
+
+## 7. 发布后必须验证
+
+先确认公网 HTTPS、HTTP 跳转和健康接口：
+
+```bash
+curl -fsSI --max-time 20 https://shicai.tech/ | sed -n '1,12p'
+curl -fsS --max-time 20 https://shicai.tech/api/health
+curl -sSI --max-time 20 http://shicai.tech/ | sed -n '1,8p'
+```
+
+预期结果：
+
+- HTTPS 首页为 `HTTP 200`。
+- HTTP 返回 `308` 并跳转到 `https://shicai.tech/`。
+- 健康 JSON 的 `ok` 为 `true`。
+- `release.sha` 与本地 `git rev-parse HEAD` 完全一致。
+- `checks.database.ok`、`checks.migration.ok`、`checks.disk.ok` 为 `true`。
+- `currentVersion` 与 `latestVersion` 相同。
+
+再检查服务器容器和启动日志：
+
+```bash
+ssh -i "$CLOUD_SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes root@60.205.177.93 '
+  cd /opt/random-token-studio/app
+  cat .release.env
+  docker compose -p app ps
+  docker compose -p app logs --since=10m --tail=200 app db-init caddy
+'
+```
+
+`app`、`db` 应为 healthy，Caddy 应为 running。日志中不得存在迁移失败、数据库认证失败、端口占用、配置越界或持续重启。最后用浏览器打开 `https://shicai.tech`，确认不是空白页，并完成一次访问密码验证和核心页面加载。
+
+## 8. 回滚
+
+标准部署切换失败时会自动恢复切换前代码。部署已经成功但业务验收失败时，从仓库根目录执行最近版本回滚：
+
+```bash
+export CLOUD_HOST=60.205.177.93
+export CLOUD_USER=root
+export CLOUD_SSH_KEY="$HOME/.ssh/random-token-studio-cloud"
+export CLOUD_STRICT_HOST_KEY_CHECKING=yes
+
+npm run rollback:cloud
+```
+
+指定回滚点前先列出目录并检查其 `.release.env`：
+
+```bash
+ssh -i "$CLOUD_SSH_KEY" root@60.205.177.93 \
+  'find /opt/random-token-studio -maxdepth 1 -type d -name "app.prev-*" -printf "%f\n" | sort -r'
+```
+
+```bash
+ROLLBACK_RELEASE=app.prev-<release-id> npm run rollback:cloud
+```
+
+代码回滚不会恢复 MySQL 数据。若新版本执行了不向后兼容的迁移，先停止写入并按照 `docs/manual-deployment.md` 完成备份恢复预检，不能直接反复切换代码。
+
+## 9. 备份策略
+
+当前服务器 cron 策略为：
+
+```text
+30 3 * * *          每天 03:30 检查
+BACKUP_INTERVAL_DAYS=14
+BACKUP_KEEP_COUNT=1
+RETENTION_DAYS=14
+RECYCLE_BIN_RETENTION_DAYS=14
+```
+
+也就是 cron 每天运行，但只有距离最近成功完整备份满 14 天时才创建新备份；新备份成功并校验后清理旧备份，只保留最近 1 份。正常部署设置 `BACKUP_BEFORE_DEPLOY=0`，不要部署一次备份一次。
+
+检查定时任务、最近备份和校验状态：
+
+```bash
+ssh -i "$CLOUD_SSH_KEY" root@60.205.177.93 '
+  crontab -l | grep random-token-studio-backup
+  ls -lh /opt/random-token-studio/backups/random_token_studio_full-*.tar.gz
+  tail -100 /opt/random-token-studio/backups/backup.log
+'
+```
+
+高风险数据库迁移、恢复操作或基础设施变更前，可以经过明确批准后单独执行完整备份；不要通过修改日常部署命令永久恢复每次部署备份。
+
+## 10. 磁盘与 Docker 清理
+
+发布后先盘点，不能直接执行带 volume 的全局清理：
+
+```bash
+ssh -i "$CLOUD_SSH_KEY" root@60.205.177.93 '
+  df -h /
+  docker system df
+  docker image ls app_app --format "{{.Repository}}:{{.Tag}} {{.ID}} {{.CreatedAt}}"
+  find /opt/random-token-studio -maxdepth 1 -type d \( -name "deploy-*" -o -name "app.prev-*" \) -printf "%f\n" | sort
+'
+```
+
+允许清理：
+
+- 已确认不再使用的 `deploy-<release-id>` staging。
+- 超过最近 2 个的 `app.prev-*` 代码回滚目录。
+- 除当前镜像和最近 2 个回滚镜像之外的旧 `app_app:sha-*` 镜像。
+- `docker image prune -f` 可删除 dangling image。
+
+清理前必须从当前 `/opt/random-token-studio/app/.release.env` 和两个保留回滚点的 `.release.env` 取得需要保留的镜像标签。不能只根据镜像 ID 或肉眼猜测删除；不能清理 MySQL、Caddy 或命名 volume。
+
+## 11. 常见故障
+
+| 现象 | 处理 |
+| --- | --- |
+| `工作区存在未提交修改` | 检查 `git status`，提交本次改动或联系其他改动所有者；不要强制清理 |
+| SSH `Permission denied` | 检查私钥路径、`chmod 600`、服务器授权和 SSH 用户 |
+| SSH host key 变化 | 停止部署，通过阿里云控制台核对是否重装或更换主机；不要直接删除警告 |
+| Docker Desktop 未启动 | 启动 Docker，确认 `docker version` 同时显示 Client 和 Server |
+| `ContainerConfig` | 确认使用 `docker compose` v2，不使用 `docker-compose 1.29.2` |
+| npm registry 连接中断 | 使用官方 `NPM_REGISTRY=https://registry.npmjs.org` 后重试一次，持续失败先检查网络 |
+| 镜像上传长时间无输出 | 检查部署进程和网络；不要并发部署，上传阶段线上旧容器仍运行 |
+| app 健康检查失败 | 查看 `app`、`db-init` 日志；标准脚本会自动回滚，保留错误现场 |
+| 页面空白但健康接口正常 | 检查浏览器控制台、Caddy 日志、首页 JS/CSS 请求和 release SHA，排除缓存后再判断 |
+| `Empty reply from server` | 分别检查 80/443 安全组、Caddy 状态、域名备案/合规和源站本机 curl |
+| 磁盘不足 | 先盘点 staging、旧 SHA 镜像、dangling image 和日志；绝不删除 volume 或生产备份 |
+| `EADDRINUSE` | 这是本地预览端口已被占用，停止旧进程或换端口；与生产部署镜像无关 |
+
+## 12. 接手完成标准
+
+新维护人员或 Agent 只有在以下条件全部满足后才算完成接手：
+
+- 能访问仓库并识别 `main` 的目标 SHA。
+- 有独立且受控的 SSH 授权，主机指纹已核对。
+- 本地 Docker 能构建 `linux/amd64` 镜像。
+- 能在不读取或输出密码明文的情况下确认服务器 `.env` 存在。
+- 能执行标准部署脚本并等待其完整结束。
+- 能证明公网 `release.sha` 等于目标 Git SHA。
+- 能检查 app、MySQL、迁移、Caddy、备份和磁盘状态。
+- 能使用代码回滚脚本，并理解代码回滚不等于数据库恢复。
+- 明确知道禁止删除 `.env`、`server-data`、备份和 Docker volumes。
+
+需要首次建机、手工接管中断发布、数据库恢复或证书排障时，继续阅读 [`docs/manual-deployment.md`](docs/manual-deployment.md)、[`docs/server-ops.md`](docs/server-ops.md) 和 [`docs/operations.md`](docs/operations.md)。

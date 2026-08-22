@@ -117,7 +117,7 @@ Docker 或云部署前建议复制 `.env.example` 为 `.env`，至少设置 `MYS
 
 使用 Caddy 的 HTTPS 域名时，同时设置 `SITE_ADDRESS=example.com` 和 `PUBLIC_ORIGIN=https://example.com`。Compose 内置代理默认信任 Caddy 写入的转发头；裸机直接启动 Node 服务时保持 `TRUST_PROXY_HEADERS` 关闭，只有位于可信反向代理后才显式开启。
 
-`npm run deploy:cloud` 只发布干净 Git 提交快照，为源码提交和 Docker 镜像生成唯一发布 ID，并在健康检查中核对提交 SHA。每次切换前都会保留完整代码回滚点和数据库备份；需要人工回滚最近版本时使用 `npm run rollback:cloud`，也可通过 `ROLLBACK_RELEASE=app.prev-...` 指定历史回滚目录。代码回滚保留当前数据库；如版本包含不向后兼容的数据迁移，应先执行备份恢复预检再按维护流程恢复数据库。
+`npm run deploy:cloud` 只发布干净 Git 提交快照，为源码提交和 Docker 镜像生成唯一发布 ID，并在健康检查中核对提交 SHA。生产标准部署由维护机本地构建 `linux/amd64` 镜像，服务器只加载和切换；正常部署设置 `BACKUP_BEFORE_DEPLOY=0`，完整备份由 14 天定时任务负责。每次切换仍会保留代码回滚点；需要人工回滚最近版本时使用 `npm run rollback:cloud`。完整命令和接手要求见根目录 [生产部署接手手册](DEPLOYMENT.md)。
 
 如果已经执行过 `npm run build`，也可以只启动手机服务：
 
@@ -152,6 +152,7 @@ cd src-tauri && cargo check
 
 更多说明：
 
+- [生产部署接手手册](DEPLOYMENT.md)
 - [用户使用说明](docs/user-guide.md)
 - [智能视图与动态集合](docs/smart-views.md)
 - [服务器运维说明](docs/server-ops.md)
