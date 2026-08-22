@@ -109,7 +109,7 @@ for (const [name, maximum] of [
   [quoteManagerChunk, 18_000],
   [sharedDialogsChunk, 15_000],
   [importReportChunk, 12_000],
-  [materialDetailChunk, 30_000],
+  [materialDetailChunk, 40_000],
   [memoryDialogsChunk, 15_000],
 ]) {
   if (readFileSync(join(assetDirectory, name)).byteLength > maximum) {

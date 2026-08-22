@@ -1814,7 +1814,7 @@
 
 .material-library-dialog .material-sequence {
   min-width: 1.5em;
-  color: var(--apple-label-secondary);
+  color: var(--apple-text-secondary);
   font-variant-numeric: tabular-nums;
   text-align: center;
   line-height: 1.5;
