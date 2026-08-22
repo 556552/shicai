@@ -105,7 +105,7 @@ npm run check:structure
 - `HSTS_HEADER`：Caddy 的 HSTS 值，默认只约束当前域名。只有确认全部子域永久支持 HTTPS 后才追加 `includeSubDomains`。
 - `DB_POOL_CONNECTION_LIMIT`：浏览器服务的 MySQL 连接池上限，默认 30，可根据 MySQL 总连接预算和应用实例数调整。
 - `MUTATION_REQUEST_TTL_DAYS`：离线写入幂等请求记录保留天数，默认 30 天。
-- `MAX_APP_QUOTE_ITEMS`：单次应用数据响应最多携带的语录数量，默认 20000；超大语录库可按部署容量调整。
+- `MAX_APP_QUOTE_ITEMS`：单次应用数据响应最多携带的语录数量，默认 500；可按部署容量在 100–10000 范围内调整。
 - `DOCUMENT_IMPORT_MAX_FILE_BYTES` / `DOCUMENT_IMPORT_MAX_TOTAL_BYTES` / `DOCUMENT_IMPORT_MAX_PREVIEW_ITEMS` / `DOCUMENT_IMPORT_MAX_PREVIEW_IMAGE_BYTES` / `DOCUMENT_IMPORT_MAX_DIRECT_SAVE_IMAGE_BYTES`：可选的文档导入运行时上限，全部默认不限制；仅在受控部署确有配额需求时设置，修改后重启服务即生效，无需重新构建前端。
 - `DOCUMENT_IMPORT_RANGE_CHUNK_BYTES`：PDF 按需分段读取块大小，默认 1 MiB，有效范围 64 KiB–16 MiB；可按部署环境主动调整。
 - `RTS_IMPORT_QUEUE_BATCH_LIMIT` / `RTS_IMPORT_QUEUE_BATCH_MAX_BYTES`：后台导入单批条数与暂存图片字节上限，默认 80 条 / 48 MiB，任一上限达到即提交当前批次。
