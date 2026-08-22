@@ -163,6 +163,7 @@ export function WorkspaceTopbar({
           <NativeButton
             className="native-icon-action"
             data-topbar-primary-action
+            data-mobile-secondary-action
             ref={inspectorTriggerRef}
             title="打开或关闭检查器（⌘⌥I）"
             aria-label={inspectorVisible ? '关闭检查器' : '打开检查器'}
@@ -195,6 +196,14 @@ export function WorkspaceTopbar({
             )}
           >
             <div className="topbar-more-menu">
+              {module !== 'exam' ? (
+                <NativeButton
+                  aria-pressed={inspectorVisible}
+                  onClick={() => { setMoreOpen(false); onToggleInspector() }}
+                >
+                  <PanelRight size={17} /><span>检查器</span>
+                </NativeButton>
+              ) : null}
               <NativeButton onClick={() => { setMoreOpen(false); onOpenSystemSettings() }} disabled={busy}>
                 <Settings size={17} /><span>设置</span>
               </NativeButton>

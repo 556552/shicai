@@ -9,10 +9,18 @@ const actionCounterStyles = readFileSync(
   new URL('./styles/apple-action-counter.css', import.meta.url),
   'utf8',
 ).replace(/\/\*[\s\S]*?\*\//g, '')
+const mobileStyles = readFileSync(
+  new URL('./styles/apple-mobile.css', import.meta.url),
+  'utf8',
+).replace(/\/\*[\s\S]*?\*\//g, '')
 const shellStyles = readFileSync(
   new URL('./styles/apple-shell.css', import.meta.url),
   'utf8',
 ).replace(/\/\*[\s\S]*?\*\//g, '')
+const topbarSource = readFileSync(
+  new URL('./modules/workspaceTopbar.tsx', import.meta.url),
+  'utf8',
+)
 
 function selectorBlock(source: string, selector: string) {
   const start = source.indexOf(`${selector} {`)
@@ -51,5 +59,28 @@ describe('topbar activity rail keeps counter icons usable', () => {
     expect(compact).not.toContain('flex-basis: 94px')
     expect(actionCounterStyles).not.toContain('flex-basis: 94px')
     expect(selectorBlock(actionCounterStyles, '.action-counter-trigger')).toContain('min-width: var(--apple-control-height)')
+  })
+})
+
+describe('mobile topbar keeps chrome out of the status bar and first row', () => {
+  it('owns top and side safe-area from both the override variable and env()', () => {
+    expect(mobileStyles).toContain('max(var(--apple-safe-area-top), env(safe-area-inset-top, 0px))')
+    expect(mobileStyles).toContain('max(var(--apple-safe-area-right), env(safe-area-inset-right, 0px))')
+    expect(mobileStyles).toContain('max(var(--apple-safe-area-left), env(safe-area-inset-left, 0px))')
+    expect(mobileStyles).toContain('body .topbar')
+    expect(mobileStyles).not.toMatch(
+      /\.topbar\s*\{[^{}]*padding:\s*var\(--apple-space-2\)/,
+    )
+  })
+
+  it('keeps the first row from overflowing by shrinking identity and hiding secondary actions', () => {
+    expect(mobileStyles).toMatch(
+      /\.topbar\s*\{[^{}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*max-content\)\s+minmax\(0,\s*max-content\)/,
+    )
+    expect(mobileStyles).toMatch(/\.topbar-context \.workspace-identity-icon\s*\{[^{}]*width:\s*30px/)
+    expect(mobileStyles).not.toMatch(/\.topbar-context \.workspace-identity-icon\s*\{[^{}]*46px/)
+    expect(mobileStyles).toMatch(/\.topbar-context-copy small\s*\{[^{}]*display:\s*none/)
+    expect(topbarSource).toMatch(/data-mobile-secondary-action\s+ref=\{inspectorTriggerRef\}/)
+    expect(topbarSource).toContain('<span>检查器</span>')
   })
 })
