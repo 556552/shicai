@@ -568,7 +568,7 @@ test('deferred command and quote tools remain keyboard accessible', async ({ pag
   await expect(commandDialog).toBeHidden()
 
   await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
-  await page.locator('.topbar-more-anchor').getByRole('button', { name: '语录管理', exact: true }).click()
+  await page.locator('.topbar-more-menu').getByRole('button', { name: '语录管理', exact: true }).click()
   const quoteDialog = page.getByRole('dialog', { name: '随机语录管理' })
   await expect(quoteDialog).toBeVisible()
   // 中文注释：入场淡入期间取样会把过渡态的半透明前景当成配色问题，对比度读数每次还都不一样。
@@ -729,7 +729,7 @@ test('import tasks sheet presents one clear primary action', async ({ page }, te
 
 test('system settings reports the active database driver truthfully', async ({ page }, testInfo) => {
   const settingsButton = testInfo.project.name.startsWith('webkit-mobile')
-    ? page.locator('.topbar-more-anchor').getByRole('button', { name: '设置', exact: true })
+    ? page.locator('.topbar-more-menu').getByRole('button', { name: '设置', exact: true })
     : page.locator('.sidebar-system-button')
   if (testInfo.project.name.startsWith('webkit-mobile')) await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
   await settingsButton.click()

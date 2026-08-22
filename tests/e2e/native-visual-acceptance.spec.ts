@@ -552,7 +552,7 @@ test.describe('native visual acceptance', () => {
     await page.keyboard.press('Escape')
     await expect(page.locator('.import-tasks-sheet')).toBeHidden()
     await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
-    await page.locator('.topbar-more-anchor').getByRole('button', { name: '语录管理', exact: true }).click()
+    await page.locator('.topbar-more-menu').getByRole('button', { name: '语录管理', exact: true }).click()
     const quoteDialog = page.getByRole('dialog', { name: '随机语录管理' })
     await expect(quoteDialog).toBeVisible()
     const quoteIssues = await quoteDialog.evaluate((root) => {
@@ -980,7 +980,7 @@ test.describe('native visual acceptance', () => {
     await openApp(page)
 
     await page.getByRole('button', { name: '更多', exact: true }).click()
-    await page.locator('.topbar-more-anchor').getByRole('button', { name: '语录管理', exact: true }).click()
+    await page.locator('.topbar-more-menu').getByRole('button', { name: '语录管理', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '随机语录管理' })
     await expect(dialog).toBeVisible()
     await expect(dialog).toHaveAttribute('aria-modal', 'true')

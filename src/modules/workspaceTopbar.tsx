@@ -22,9 +22,11 @@ import {
   type SetStateAction,
   useEffect,
   useRef,
+  useState,
 } from 'react'
-import { AppToolbar, NativeButton, NativePopover } from '../ui/native'
+import { AppToolbar, DialogPortal, NativeButton, NativePopover, NativeSheet } from '../ui/native'
 import type { QuoteSpotlightProps } from './QuoteSpotlight'
+import { MOBILE_CHROME_QUERY } from './useAppEnvironment'
 import type { ResolvedThemeMode } from './userExperience'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { workspaceRegistration, type WorkspaceModule } from './workspaceRegistry'
@@ -41,6 +43,18 @@ const TimerWidget = lazy(() =>
 const ActionCounterWidget = lazy(() =>
   import('./ActionCounterWidget').then((module) => ({ default: module.ActionCounterWidget })),
 )
+
+// 与 viewportWidthBucket < 1024 对齐。这一档 html/body overflow:hidden，absolute Popover 会被裁掉。
+function useMobileTopbarLayout() {
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia(MOBILE_CHROME_QUERY).matches)
+  useEffect(() => {
+    const query = window.matchMedia(MOBILE_CHROME_QUERY)
+    const update = () => setMobile(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return mobile
+}
 
 export type WorkspaceTopbarProps = {
   browserMode: boolean
@@ -96,9 +110,10 @@ export function WorkspaceTopbar({
   statusOk,
 }: WorkspaceTopbarProps) {
   const moreAnchorRef = useRef<HTMLSpanElement | null>(null)
+  const mobile = useMobileTopbarLayout()
 
   useEffect(() => {
-    if (!moreOpen) return
+    if (!moreOpen || mobile) return
     const handlePointerDown = (event: PointerEvent) => {
       if (moreAnchorRef.current?.contains(event.target as Node)) return
       setMoreOpen(false)
@@ -114,7 +129,59 @@ export function WorkspaceTopbar({
       document.removeEventListener('pointerdown', handlePointerDown)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [moreOpen, setMoreOpen])
+  }, [mobile, moreOpen, setMoreOpen])
+
+  const moreTrigger = (
+    <NativeButton
+      className="native-icon-action"
+      data-topbar-primary-action
+      title="更多"
+      aria-label="更多"
+      aria-expanded={moreOpen}
+      onClick={() => setMoreOpen((open) => !open)}
+    >
+      <MoreHorizontal size={19} />
+    </NativeButton>
+  )
+
+  const moreMenu = (
+    <div className="topbar-more-menu">
+      {module !== 'exam' ? (
+        <NativeButton
+          aria-pressed={inspectorVisible}
+          onClick={() => { setMoreOpen(false); onToggleInspector() }}
+        >
+          <PanelRight size={17} /><span>检查器</span>
+        </NativeButton>
+      ) : null}
+      <NativeButton onClick={() => { setMoreOpen(false); onOpenSystemSettings() }} disabled={busy}>
+        <Settings size={17} /><span>设置</span>
+      </NativeButton>
+      <NativeButton aria-label={resolvedThemeMode === 'dark' ? '切换到浅色模式' : '切换到深色模式'} onClick={() => { setMoreOpen(false); onToggleThemeMode() }} disabled={!statusOk || busy}>
+        {resolvedThemeMode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}<span>{resolvedThemeMode === 'dark' ? '浅色模式' : '深色模式'}</span>
+      </NativeButton>
+      <NativeButton onClick={() => { setMoreOpen(false); onOpenQuoteManager() }} disabled={!statusOk || busy}>
+        <BookOpen size={17} /><span>语录管理</span>
+      </NativeButton>
+      <NativeButton onClick={() => { setMoreOpen(false); feedback.onOpen() }} disabled={busy}>
+        <MessageCircleHeart size={17} /><span>反馈中心</span>
+        {feedback.pendingCount ? <small className="topbar-menu-badge">{feedback.pendingCount > 99 ? '99+' : feedback.pendingCount}</small> : null}
+      </NativeButton>
+      {quoteSpotlight.visibility === 'hidden' ? (
+        <NativeButton onClick={() => { setMoreOpen(false); quoteSpotlight.onVisibilityChange('auto') }}>
+          <Quote size={17} /><span>显示顶栏语录</span>
+        </NativeButton>
+      ) : null}
+      {browserMode ? (
+        <NativeButton onClick={() => { setMoreOpen(false); void onInstallPwa() }}>
+          <Download size={17} /><span>安装</span>
+        </NativeButton>
+      ) : null}
+      <NativeButton onClick={() => { setMoreOpen(false); void onRefreshData() }} disabled={busy}>
+        <RefreshCw size={17} /><span>刷新</span>
+      </NativeButton>
+    </div>
+  )
 
   return (
     <AppToolbar>
@@ -178,60 +245,33 @@ export function WorkspaceTopbar({
           className="topbar-more-anchor"
           ref={moreAnchorRef}
         >
-          <NativePopover
-            open={moreOpen}
-            placement="bottom-end"
-            aria-label="更多应用操作"
-            anchor={(
-              <NativeButton
-                className="native-icon-action"
-                data-topbar-primary-action
-                title="更多"
-                aria-label="更多"
-                aria-expanded={moreOpen}
-                onClick={() => setMoreOpen((open) => !open)}
-              >
-                <MoreHorizontal size={19} />
-              </NativeButton>
-            )}
-          >
-            <div className="topbar-more-menu">
-              {module !== 'exam' ? (
-                <NativeButton
-                  aria-pressed={inspectorVisible}
-                  onClick={() => { setMoreOpen(false); onToggleInspector() }}
-                >
-                  <PanelRight size={17} /><span>检查器</span>
-                </NativeButton>
+          {mobile ? (
+            <>
+              {moreTrigger}
+              {moreOpen ? (
+                <DialogPortal>
+                  <NativeSheet
+                    className="topbar-more-sheet"
+                    label="更多应用操作"
+                    overlayClassName="topbar-more-sheet-overlay"
+                    title="更多"
+                    onClose={() => setMoreOpen(false)}
+                  >
+                    {moreMenu}
+                  </NativeSheet>
+                </DialogPortal>
               ) : null}
-              <NativeButton onClick={() => { setMoreOpen(false); onOpenSystemSettings() }} disabled={busy}>
-                <Settings size={17} /><span>设置</span>
-              </NativeButton>
-              <NativeButton aria-label={resolvedThemeMode === 'dark' ? '切换到浅色模式' : '切换到深色模式'} onClick={() => { setMoreOpen(false); onToggleThemeMode() }} disabled={!statusOk || busy}>
-                {resolvedThemeMode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}<span>{resolvedThemeMode === 'dark' ? '浅色模式' : '深色模式'}</span>
-              </NativeButton>
-              <NativeButton onClick={() => { setMoreOpen(false); onOpenQuoteManager() }} disabled={!statusOk || busy}>
-                <BookOpen size={17} /><span>语录管理</span>
-              </NativeButton>
-              <NativeButton onClick={() => { setMoreOpen(false); feedback.onOpen() }} disabled={busy}>
-                <MessageCircleHeart size={17} /><span>反馈中心</span>
-                {feedback.pendingCount ? <small className="topbar-menu-badge">{feedback.pendingCount > 99 ? '99+' : feedback.pendingCount}</small> : null}
-              </NativeButton>
-              {quoteSpotlight.visibility === 'hidden' ? (
-                <NativeButton onClick={() => { setMoreOpen(false); quoteSpotlight.onVisibilityChange('auto') }}>
-                  <Quote size={17} /><span>显示顶栏语录</span>
-                </NativeButton>
-              ) : null}
-              {browserMode ? (
-                <NativeButton onClick={() => { setMoreOpen(false); void onInstallPwa() }}>
-                  <Download size={17} /><span>安装</span>
-                </NativeButton>
-              ) : null}
-              <NativeButton onClick={() => { setMoreOpen(false); void onRefreshData() }} disabled={busy}>
-                <RefreshCw size={17} /><span>刷新</span>
-              </NativeButton>
-            </div>
-          </NativePopover>
+            </>
+          ) : (
+            <NativePopover
+              open={moreOpen}
+              placement="bottom-end"
+              aria-label="更多应用操作"
+              anchor={moreTrigger}
+            >
+              {moreMenu}
+            </NativePopover>
+          )}
         </span>
       </div>
     </AppToolbar>

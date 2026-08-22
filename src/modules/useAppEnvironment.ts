@@ -16,6 +16,9 @@ const DEFAULT_VIEWPORT_WIDTH_BREAKPOINTS: readonly number[] = [781, 1024, 1440, 
 const LANDSCAPE_MOBILE_MAX_WIDTH = 920
 const LANDSCAPE_MOBILE_MAX_HEIGHT = 520
 
+/** 顶栏窄屏 Sheet 与 781–1023 两行 Grid 共用。对应 viewportWidthBucket < 1024，不要写成 1024。底栏显示仍只在 780。 */
+export const MOBILE_CHROME_QUERY = '(max-width: 1023px)'
+
 export type ViewportWidthBucketOptions = {
   compactLandscape?: boolean
 }

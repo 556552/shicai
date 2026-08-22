@@ -21,6 +21,10 @@ const topbarSource = readFileSync(
   new URL('./modules/workspaceTopbar.tsx', import.meta.url),
   'utf8',
 )
+const environmentSource = readFileSync(
+  new URL('./modules/useAppEnvironment.ts', import.meta.url),
+  'utf8',
+)
 
 function selectorBlock(source: string, selector: string) {
   const start = source.indexOf(`${selector} {`)
@@ -82,6 +86,9 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(mobileStyles).toMatch(/\.topbar-context-copy small\s*\{[^{}]*display:\s*none/)
     expect(topbarSource).toMatch(/data-mobile-secondary-action\s+ref=\{inspectorTriggerRef\}/)
     expect(topbarSource).toContain('<span>检查器</span>')
+    expect(topbarSource).toContain('className="topbar-more-sheet"')
+    expect(topbarSource).toContain('MOBILE_CHROME_QUERY')
+    expect(mobileStyles).toContain('.topbar-more-sheet')
   })
 
   it('keeps first-row items below the topbar content-box and inside the viewport width', () => {
@@ -107,5 +114,30 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     )
     expect(mobileStyles).toMatch(/\.app-shell\s*\{[^{}]*overflow-x:\s*hidden/)
     expect(mobileStyles).toMatch(/\.topbar-actions \[data-mobile-secondary-action\]\s*\{[^{}]*display:\s*none/)
+  })
+
+  it('keeps the narrow more menu as a bottom sheet and the 781-1023 topbar on two rows', () => {
+    expect(topbarSource).toContain('DialogPortal')
+    expect(topbarSource).toContain('NativeSheet')
+    expect(topbarSource).toContain('className="topbar-more-sheet"')
+    expect(topbarSource).toContain('MOBILE_CHROME_QUERY')
+    expect(topbarSource).toMatch(/if\s*\(!moreOpen\s*\|\|\s*mobile\)\s*return/)
+    expect(mobileStyles).toContain('.topbar-more-sheet')
+    expect(mobileStyles).toContain(':not(.mobile-more-sheet):not(.topbar-more-sheet)')
+    expect(mobileStyles).toContain(':not(.mobile-more-sheet-overlay):not(.topbar-more-sheet-overlay)')
+
+    expect(mobileStyles).toMatch(
+      /@media \(max-width: 780px\), \(max-width: 920px\) and \(max-height: 520px\)[\s\S]*\.topbar \{[\s\S]*display:\s*grid[\s\S]*\.mobile-nav \{[\s\S]*display:\s*flex/,
+    )
+
+    const tabletTopbar = mediaBlock(mobileStyles, '(min-width: 781px) and (max-width: 1023px)')
+    expect(tabletTopbar).toMatch(/\.topbar\s*\{[\s\S]*display:\s*grid/)
+    expect(tabletTopbar).toMatch(/\.topbar \.quote-widget\s*\{[\s\S]*grid-row:\s*2/)
+    expect(tabletTopbar).not.toContain('.mobile-nav')
+
+    expect(environmentSource).toContain("export const MOBILE_CHROME_QUERY = '(max-width: 1023px)'")
+    const chromeSheet = mediaBlock(mobileStyles, '(max-width: 1023px)')
+    expect(chromeSheet).toContain('.topbar-more-sheet')
+    expect(chromeSheet).not.toContain('.mobile-nav')
   })
 })

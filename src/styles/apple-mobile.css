@@ -1407,7 +1407,8 @@
     background: var(--apple-selection-soft);
   }
 
-  .mobile-more-sheet {
+  .mobile-more-sheet,
+  .topbar-more-sheet {
     width: 100%;
     border-radius: var(--apple-radius-panel) var(--apple-radius-panel) 0 0;
   }
@@ -1932,6 +1933,118 @@
   }
 }
 
+/* 781–1023：与 780 档共用同一套顶栏 Grid，消灭桌面单行挤兑。
+   底栏仍只在 780 / 横屏查询里 display:flex，不把导航扩到 1024。 */
+@media (min-width: 781px) and (max-width: 1023px) {
+  .topbar-context .system-status,
+  .topbar-context > .status,
+  .topbar-context > .system-status-slot {
+    display: none;
+  }
+
+  .topbar {
+    min-height: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, max-content);
+    align-items: stretch;
+    gap: var(--apple-space-1-5);
+    padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), env(safe-area-inset-top, 0px)));
+    padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), constant(safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)));
+    padding-right: calc(var(--apple-space-2-5) + max(var(--apple-safe-area-right), env(safe-area-inset-right, 0px)));
+    padding-bottom: var(--apple-space-2);
+    padding-left: calc(var(--apple-space-2-5) + max(var(--apple-safe-area-left), env(safe-area-inset-left, 0px)));
+    border-bottom: 1px solid var(--apple-separator);
+    background: var(--apple-toolbar);
+  }
+
+  .topbar > .topbar-context {
+    grid-column: 1 / 2;
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--apple-space-2);
+  }
+
+  .topbar-context .workspace-identity-icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .topbar-context-copy small {
+    display: none;
+  }
+
+  .workspace-module-generator .topbar-context-copy strong,
+  .workspace-module-materials .topbar-context-copy strong {
+    display: none;
+  }
+
+  .workspace-module-generator .topbar-context-copy small,
+  .workspace-module-materials .topbar-context-copy small {
+    display: block;
+    color: var(--apple-text);
+    font-size: var(--apple-type-title-3);
+    font-weight: var(--apple-weight-semibold);
+    letter-spacing: 0;
+  }
+
+  .topbar .quote-widget {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    flex-basis: auto;
+    min-width: 0;
+    max-width: none;
+    min-height: var(--apple-touch-height);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, var(--apple-touch-height));
+    gap: var(--apple-space-1);
+    padding: var(--apple-space-1);
+    overflow: visible;
+  }
+
+  .topbar .quote-widget-icon {
+    display: none;
+  }
+
+  .topbar .quote-widget-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .topbar-activity-rail {
+    grid-column: 2 / 3;
+    grid-row: 1;
+    width: auto;
+    flex: none;
+  }
+
+  .topbar-actions {
+    grid-column: 3 / 4;
+    grid-row: 1;
+    width: auto;
+    align-self: stretch;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: var(--apple-space-1);
+    min-width: 0;
+    margin-left: 0;
+  }
+
+  .topbar-actions [data-mobile-secondary-action] {
+    display: none;
+  }
+
+  .topbar-actions .native-icon-action,
+  .topbar .quote-widget .native-icon-action {
+    width: var(--apple-touch-height);
+    min-width: var(--apple-touch-height);
+    min-height: var(--apple-touch-height);
+    flex: 0 0 var(--apple-touch-height);
+  }
+}
+
 @media (max-width: 1024px) {
   .history-list {
     flex: 1 1 auto;
@@ -2000,7 +2113,7 @@
   body .quote-manager-overlay,
   body .memory-study-overlay,
   body .native-dialog-overlay,
-  body .native-sheet-overlay {
+  body .native-sheet-overlay:not(.mobile-more-sheet-overlay):not(.topbar-more-sheet-overlay) {
     position: fixed;
     top: 0;
     right: 0;
@@ -2022,7 +2135,7 @@
   body .quote-manager,
   body .memory-study-panel,
   body .native-dialog,
-  body .native-sheet {
+  body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) {
     width: 100vw;
     max-width: 100vw;
     height: 100dvh;
@@ -2044,7 +2157,7 @@
   body .quote-manager-header,
   body .memory-study-header,
   body .material-library-dialog-header,
-  body .native-sheet:not(.mobile-more-sheet) > .native-sheet-header {
+  body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) > .native-sheet-header {
     padding-top: calc(var(--apple-space-2) + var(--apple-safe-area-top));
     padding-right: calc(var(--apple-space-3) + var(--apple-safe-area-right));
     padding-left: calc(var(--apple-space-3) + var(--apple-safe-area-left));
@@ -2064,7 +2177,7 @@
   body .material-editor-footer,
   body .memory-rating-bar,
   body .native-dialog-footer,
-  body .native-sheet:not(.mobile-more-sheet) > .native-sheet-footer {
+  body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) > .native-sheet-footer {
     padding-right: calc(var(--apple-space-3) + var(--apple-safe-area-right));
     padding-bottom: calc(var(--apple-space-3) + var(--apple-safe-area-bottom));
     padding-left: calc(var(--apple-space-3) + var(--apple-safe-area-left));
@@ -2080,7 +2193,7 @@
     padding-bottom: var(--apple-safe-area-bottom);
   }
 
-  body .native-sheet:not(.mobile-more-sheet) > .native-sheet-body {
+  body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) > .native-sheet-body {
     padding-bottom: max(var(--apple-space-3-5), var(--apple-safe-area-bottom));
   }
 
@@ -2104,13 +2217,15 @@
 
 @media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
   /* “更多”是轻量目的地选择器，保持底部 Sheet 语义，避免少量入口占满整屏。 */
-  body .mobile-more-sheet-overlay {
+  body .mobile-more-sheet-overlay,
+  body .topbar-more-sheet-overlay {
     align-items: flex-end;
     padding: 0;
     background: var(--apple-overlay);
   }
 
-  body .mobile-more-sheet {
+  body .mobile-more-sheet,
+  body .topbar-more-sheet {
     width: min(820px, 100vw);
     max-width: 100vw;
     height: auto;
@@ -2122,11 +2237,50 @@
     background: var(--apple-surface);
   }
 
-  body .mobile-more-sheet > .native-sheet-header {
+  body .mobile-more-sheet > .native-sheet-header,
+  body .topbar-more-sheet > .native-sheet-header {
     padding-top: var(--apple-space-3-5);
   }
 
-  body .mobile-more-sheet > .native-sheet-body {
+  body .mobile-more-sheet > .native-sheet-body,
+  body .topbar-more-sheet > .native-sheet-body {
     padding-bottom: calc(var(--apple-space-3-5) + var(--apple-safe-area-bottom));
+  }
+
+  .topbar-more-sheet .topbar-more-menu > button {
+    min-height: var(--apple-touch-height);
+  }
+}
+
+@media (max-width: 1023px) {
+  /* 顶栏「更多」在 1023 内都走底部 Sheet；底栏「更多」仍只在 780 显示。 */
+  body .topbar-more-sheet-overlay {
+    align-items: flex-end;
+    padding: 0;
+    background: var(--apple-overlay);
+  }
+
+  body .topbar-more-sheet {
+    width: min(820px, 100vw);
+    max-width: 100vw;
+    height: auto;
+    min-height: 0;
+    max-height: calc(100dvh - var(--apple-safe-area-top) - 8px);
+    border: 1px solid var(--apple-separator);
+    border-bottom: 0;
+    border-radius: var(--apple-radius-panel) var(--apple-radius-panel) 0 0;
+    background: var(--apple-surface);
+  }
+
+  body .topbar-more-sheet > .native-sheet-header {
+    padding-top: var(--apple-space-3-5);
+  }
+
+  body .topbar-more-sheet > .native-sheet-body {
+    padding-bottom: calc(var(--apple-space-3-5) + var(--apple-safe-area-bottom));
+  }
+
+  .topbar-more-sheet .topbar-more-menu > button {
+    min-height: var(--apple-touch-height);
   }
 }
