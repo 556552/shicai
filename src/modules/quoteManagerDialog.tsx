@@ -19,6 +19,11 @@ import {
 
 const QUOTE_MANAGER_PAGE_SIZE = 120
 
+/** 条数以语录库元数据为准：分页条目可能晚到，不能只用当前页数组判断空库。 */
+function quoteLibraryHasItems(group: QuoteGroup | null, items: QuoteItem[]) {
+  return Boolean(group?.itemCount || items.length)
+}
+
 export type QuoteManagerDialogProps = {
   busy: boolean
   editingQuoteId: number | null
@@ -258,8 +263,14 @@ export function QuoteManagerDialog({
   onTagFilterChange,
   onUpdateQuote,
 }: QuoteManagerDialogProps) {
-  const [addOpen, setAddOpen] = useState(() => !quoteItemsForGroup.length)
+  const [addOpen, setAddOpen] = useState(() => !quoteLibraryHasItems(selectedGroup, quoteItemsForGroup))
   const [contextMenu, setContextMenu] = useState<{ quote: QuoteItem; x: number; y: number } | null>(null)
+  const addOpenGroupIdRef = useRef(selectedGroupId)
+  // 只在切换语录库时重判默认展开；条目分页返回后不要把用户已展开/收起的录入区弹回去。
+  if (addOpenGroupIdRef.current !== selectedGroupId) {
+    addOpenGroupIdRef.current = selectedGroupId
+    setAddOpen(!quoteLibraryHasItems(selectedGroup, quoteItemsForGroup))
+  }
   const managerPage = useQuoteManagerPage({
     loadQuotePage,
     quoteItemsForGroup,

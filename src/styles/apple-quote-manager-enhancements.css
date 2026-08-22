@@ -1,5 +1,6 @@
 .quote-add-disclosure {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-height: 0;
   overflow: hidden;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
@@ -32,6 +33,7 @@
 }
 
 .quote-add-disclosure[open] > summary {
+  flex: 0 0 auto;
   border-bottom: 1px solid var(--apple-separator);
 }
 
@@ -41,16 +43,65 @@
   padding: var(--apple-space-2-5);
 }
 
-.quote-item-list {
-  flex: 1 1 auto;
-}
-
 .quote-list-more {
   display: grid;
   justify-items: center;
   gap: var(--apple-space-1-5);
   padding: var(--apple-space-2-5);
   color: var(--apple-text-secondary);
+}
+
+/* 标题下的剩余高度必须交给编辑区，再由列表吃掉尾部空间。
+   叠层时如果外层 overflow:auto、编辑区 overflow:hidden，录入区会把列表裁成 0 高。 */
+.quote-manager > .quote-manager-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.quote-manager .quote-editor-panel {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(min(220px, 28dvh), 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.quote-manager .quote-editor-head,
+.quote-manager .quote-list-tools {
+  flex: 0 0 auto;
+}
+
+.quote-manager .quote-add-disclosure[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: min(240px, 34dvh);
+}
+
+.quote-manager .quote-add-disclosure[open] > .quote-add-content {
+  min-height: 0;
+  overflow: auto;
+}
+
+.quote-manager .quote-item-list {
+  flex: 1 1 auto;
+  min-height: min(220px, 28dvh);
+}
+
+@media (max-width: 1120px) {
+  .quote-manager > .quote-manager-body {
+    grid-template-rows: auto minmax(0, 1fr);
+    overflow: hidden;
+    overflow-y: hidden;
+  }
+
+  .quote-manager .quote-group-panel {
+    max-height: min(220px, 28dvh);
+  }
+
+  .quote-manager .quote-input {
+    height: clamp(72px, 12dvh, 96px);
+    min-height: 72px;
+    max-height: 120px;
+  }
 }
 
 @media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
