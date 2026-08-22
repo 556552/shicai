@@ -83,4 +83,29 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(topbarSource).toMatch(/data-mobile-secondary-action\s+ref=\{inspectorTriggerRef\}/)
     expect(topbarSource).toContain('<span>检查器</span>')
   })
+
+  it('keeps first-row items below the topbar content-box and inside the viewport width', () => {
+    // 仓库没有 jsdom，用源码锁住「top >= content-box top」和「scrollWidth <= innerWidth」的结构：
+    // 安全区只进 padding，第一行走文档流，禁止负 margin / 绝对定位把子项拽进 padding；
+    // 外壳裁横向溢出，次要按钮和 30px 图标保证 320px 也不撑开。
+    const topbarStart = mobileStyles.indexOf('\n  .topbar {')
+    const topbarBlock = topbarStart < 0 ? '' : mobileStyles.slice(topbarStart, mobileStyles.indexOf('\n  }', topbarStart + 1))
+    expect(topbarBlock).toContain('padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), env(safe-area-inset-top, 0px)))')
+    expect(topbarBlock).not.toMatch(/margin-top:\s*-/)
+    expect(topbarBlock).not.toContain('position: absolute')
+    expect(topbarBlock).not.toContain('transform:')
+
+    const bodyTopbarStart = mobileStyles.indexOf('body .topbar {')
+    const bodyTopbarBlock = bodyTopbarStart < 0 ? '' : mobileStyles.slice(bodyTopbarStart, mobileStyles.indexOf('\n  }', bodyTopbarStart))
+    expect(bodyTopbarBlock).toContain('var(--apple-safe-area-top)')
+    expect(bodyTopbarBlock).toContain('env(safe-area-inset-top')
+
+    expect(mobileStyles).toMatch(/\.topbar > \.topbar-context\s*\{[^{}]*grid-row:\s*1/)
+    expect(mobileStyles).toMatch(/\.topbar-actions\s*\{[^{}]*grid-row:\s*1/)
+    expect(mediaBlock(actionCounterStyles, '(max-width: 780px), (max-width: 920px) and (max-height: 520px)')).toMatch(
+      /\.topbar-activity-rail\s*\{[\s\S]*grid-row:\s*1/,
+    )
+    expect(mobileStyles).toMatch(/\.app-shell\s*\{[^{}]*overflow-x:\s*hidden/)
+    expect(mobileStyles).toMatch(/\.topbar-actions \[data-mobile-secondary-action\]\s*\{[^{}]*display:\s*none/)
+  })
 })
