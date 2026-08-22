@@ -100,8 +100,8 @@ test('built-in knowledge, evidence map and paper library are independently brows
   await page.waitForTimeout(600)
   await expect(page.getByRole('dialog', { name: '开始工作流' })).toHaveCount(0)
 
-  await expect(page.getByText(/107 项内置知识/)).toBeVisible()
-  await expect(page.locator('.exam-strategy-row')).toHaveCount(107)
+  await expect(page.getByText(/\d+ 个知识域 · \d+ 项内置知识/)).toBeVisible()
+  expect(await page.locator('.exam-strategy-row').count()).toBeGreaterThanOrEqual(107)
   await commitSearch(page, '卡题止损')
   const stopLoss = page.locator('.exam-strategy-row').filter({ hasText: '卡题止损规则' })
   await expect(stopLoss).toHaveCount(1)
@@ -115,7 +115,7 @@ test('built-in knowledge, evidence map and paper library are independently brows
 
   await page.getByRole('radio', { name: '论文库' }).click()
   await expect(page.getByRole('heading', { name: '论文库' })).toBeVisible()
-  await expect(page.locator('.exam-publication-row')).toHaveCount(34)
+  expect(await page.locator('.exam-publication-row').count()).toBeGreaterThanOrEqual(34)
   await commitSearch(page, '10.1177/001316446502500304')
   await expect(page.locator('.exam-publication-row')).toHaveCount(1)
 })

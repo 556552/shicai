@@ -1,3 +1,5 @@
+import { EXAM_SUPPLEMENT_PUBLICATIONS, EXAM_SUPPLEMENT_STRATEGIES } from './examKnowledgeSupplement'
+
 export type ExamEvidenceLevel = 'strong' | 'moderate' | 'limited' | 'boundary'
 
 export type ExamFormat = '通用' | '选择题' | '主观题' | '数理题' | '开卷' | '口试/实操' | '机考'
@@ -48,8 +50,8 @@ export const EXAM_EVIDENCE_LABELS: Record<ExamEvidenceLevel, string> = {
 }
 
 export const EXAM_KNOWLEDGE_RELEASE = {
-  version: '1.1.0',
-  reviewedThrough: '2026-08-11',
+  version: '1.2.0',
+  reviewedThrough: '2026-08-23',
   languages: ['中文', '英文'],
   discoverySources: ['OpenAlex', 'Crossref', 'PubMed / PMC', 'ERIC', '人工导入 RIS / BibTeX'],
 } as const
@@ -78,7 +80,7 @@ export const EXAM_CATEGORIES: readonly ExamCategory[] = [
   { id: 'myths', index: 21, title: '误区与反模式', subtitle: '突击 · 题感 · 学习风格', description: '收录广为流传但缺乏证据、依赖条件或可能有害的做法。' },
 ]
 
-export const EXAM_PUBLICATIONS: readonly ExamPublication[] = [
+const EXAM_CORE_PUBLICATIONS: readonly ExamPublication[] = [
   { id: 'testwiseness-1965', year: 1965, title: 'An Analysis of Test-Wiseness', authors: 'Millman, Bishop & Ebel', source: 'Educational and Psychological Measurement', kind: '理论/综述', url: 'https://doi.org/10.1177/001316446502500304', identifier: 'DOI 10.1177/001316446502500304', finding: '建立了应试智慧的经典分类：有些表现差异来自考试格式、时间和作答策略，而非目标知识本身。', limitation: '奠基性分类较早，具体技巧仍需结合现代考试规则和后续实证。', topics: ['literacy', 'blueprint', 'pacing', 'guessing', 'objective'] },
   { id: 'testwiseness-1979', year: 1979, title: 'An Examination of Test-Wiseness in the Cognitive Test Domain', authors: 'Sarnacki', source: 'Review of Educational Research', kind: '系统综述', url: 'https://doi.org/10.3102/00346543049002252', identifier: 'DOI 10.3102/00346543049002252', finding: '系统整理题干、选项、时间和猜测等策略，并讨论其与考试效度的关系。', limitation: '许多原始研究样本小、考试环境不同，不能把题面线索视为稳定规律。', topics: ['literacy', 'pacing', 'guessing', 'objective'] },
   { id: 'testwiseness-1986', year: 1986, title: 'Test-Wiseness and Test Performance: A Meta-Analysis', authors: 'Scruggs, Mastropieri & Tolfa-Vezzetti', source: 'The Elementary School Journal', kind: '元分析', url: 'https://doi.org/10.1086/461480', identifier: 'DOI 10.1086/461480', finding: '应试技巧训练能够改善部分测试表现，但效果受学生群体、训练内容和测验类型影响。', limitation: '不能据此推断技巧能够弥补长期知识缺口。', topics: ['literacy', 'objective', 'equity'] },
@@ -120,7 +122,7 @@ function strategy(value: ExamStrategy) {
 }
 
 // 中文注释：经典方法与流行口诀统一进入同一数据模型；证据等级和边界决定展示方式，而不是靠删除争议条目制造“完整”。
-export const EXAM_STRATEGIES: readonly ExamStrategy[] = [
+const EXAM_CORE_STRATEGIES: readonly ExamStrategy[] = [
   strategy({ id: 'knowledge-before-tricks', categoryId: 'literacy', title: '知识优先，技巧补充', aliases: ['基本功优先'], classic: true, summary: '先把应试技巧视为表现放大器，而不是学科知识的替代品。', steps: ['列出考试真正测量的知识与能力。', '把失分区分为不会、会但提取失败、误读和时间不足。', '只为后两类问题配置应试策略。'], rationale: '应试智慧能够降低格式与执行误差，却无法稳定补偿大规模知识缺口。', boundary: '任何承诺“零基础只靠技巧高分”的方法都应视为高风险宣传。', evidenceLevel: 'moderate', evidenceIds: ['testwiseness-1965', 'testwiseness-1986', 'coaching-1983'], formats: ['通用'], keywords: ['基本功', '知识', '技巧边界'] }),
   strategy({ id: 'format-familiarity', categoryId: 'literacy', title: '熟悉考试格式', aliases: ['题型熟悉', '界面熟悉'], classic: true, summary: '提前熟悉题型、答题介质、允许操作和提交流程，减少非目标能力造成的失分。', steps: ['使用官方样题和说明。', '实际操作答题卡、计算器或机考界面。', '记录仍会迟疑的流程并再次演练。'], rationale: '降低第一次接触格式产生的额外认知负担。', boundary: '熟悉格式不等于背诵真实试题，也不能利用泄题或未授权材料。', evidenceLevel: 'moderate', evidenceIds: ['testwiseness-1979', 'coaching-1983'], formats: ['通用', '机考'], keywords: ['格式', '官方样题', '答题卡'] }),
   strategy({ id: 'strategy-condition-check', categoryId: 'literacy', title: '先确认条件再用技巧', aliases: ['条件化策略'], classic: false, summary: '每条技巧都要绑定考试规则、题型、知识阶段和个人数据，拒绝万能口诀。', steps: ['确认能否回看、是否负分、是否部分得分。', '确认当前是学习期、模拟期还是正式考试。', '用一次模拟数据验证再保留。'], rationale: '同一行为在不同评分规则和界面约束下可能产生相反结果。', boundary: '百科给出的是决策框架，正式规则始终高于通用建议。', evidenceLevel: 'strong', evidenceIds: ['testwiseness-1965', 'negative-marking-2016', 'open-book-2016'], formats: ['通用'], keywords: ['规则', '适用条件', '个体化'] }),
@@ -249,6 +251,17 @@ export const EXAM_STRATEGIES: readonly ExamStrategy[] = [
   strategy({ id: 'learning-styles-myth', categoryId: 'myths', title: '按学习风格匹配复习', aliases: ['视觉型', '听觉型', 'VAK'], classic: true, summary: '可以尊重表达偏好，但缺乏充分证据支持按固定“视觉型/听觉型”匹配方法能提高成绩。', steps: ['根据内容选择合适表示方式。', '组合解释、图示和主动练习。', '用真实表现而非风格测验决定方法。'], rationale: '偏好、能力和内容需求不是同一个概念。', boundary: '这不否认图对空间关系、声音对发音等内容特异性价值。', evidenceLevel: 'boundary', evidenceIds: ['learning-styles-2008'], formats: ['通用'], keywords: ['学习风格', '视觉型', '听觉型'] }),
   strategy({ id: 'passive-video-myth', categoryId: 'myths', title: '倍速刷课等于掌握', aliases: ['刷视频', '看懂了就是会了'], classic: true, summary: '流畅观看只能说明跟得上输入，不能证明脱离视频后能够提取、解释和解题。', steps: ['每段后暂停并闭卷复述。', '完成一个无提示问题。', '稍后使用变式题重测。'], rationale: '可见答案和连贯讲解会放大熟悉感与能力错觉。', boundary: '优质讲解仍适合首次理解；必须接入输出和反馈。', evidenceLevel: 'boundary', evidenceIds: ['confidence-2005', 'testing-2021'], formats: ['通用'], keywords: ['倍速', '刷课', '视频'] }),
 ]
+
+export const EXAM_PUBLICATIONS: readonly ExamPublication[] = Object.freeze([
+  ...EXAM_CORE_PUBLICATIONS,
+  ...EXAM_SUPPLEMENT_PUBLICATIONS,
+])
+
+export const EXAM_STRATEGIES: readonly ExamStrategy[] = Object.freeze(
+  EXAM_CATEGORIES.flatMap((category) =>
+    [...EXAM_CORE_STRATEGIES, ...EXAM_SUPPLEMENT_STRATEGIES].filter((item) => item.categoryId === category.id),
+  ),
+)
 
 const PUBLICATION_BY_ID = new Map(EXAM_PUBLICATIONS.map((publication) => [publication.id, publication]))
 const CATEGORY_BY_ID = new Map(EXAM_CATEGORIES.map((category) => [category.id, category]))

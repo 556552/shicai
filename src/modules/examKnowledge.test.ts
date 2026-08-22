@@ -25,6 +25,8 @@ describe('exam encyclopedia knowledge pack', () => {
       '费曼', 'pomodoro', '康奈尔', 'sq3r', '思维导图', '记忆宫殿', '错题本', '真题', '模考',
       '先易后难', '排除法', 'peel', '箱式呼吸', 'exam wrapper', '第一直觉', '学习风格',
       '倒排计划', '两轮作答', '卡题止损', '延迟重测', '停止做清单', '同时间模考',
+      'woop', '合意困难', '精细追问', '双重编码', 'icap', '公式计分', '成长心态',
+      '速读', '莫扎特', '一万小时', '脑倾倒', '实施意图', '超纠正',
     ]) expect(catalog).toContain(term.toLocaleLowerCase('zh-CN'))
   })
 
@@ -42,7 +44,7 @@ describe('exam encyclopedia knowledge pack', () => {
     for (const item of EXAM_STRATEGIES) {
       expect(categoryIds.has(item.categoryId)).toBe(true)
       expect(item.steps.length).toBeGreaterThanOrEqual(3)
-      expect(item.boundary.length).toBeGreaterThan(12)
+      expect(item.boundary.length, item.id).toBeGreaterThan(12)
       expect(item.evidenceIds.length).toBeGreaterThan(0)
       expect(item.evidenceIds.every((id) => publicationIds.has(id))).toBe(true)
       expect(examEvidenceFor(item.id)).toHaveLength(item.evidenceIds.length)
