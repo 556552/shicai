@@ -56,8 +56,8 @@ export const AI_KNOWLEDGE_PACK = Object.freeze({
   locale: 'zh-CN',
   name: 'AI 核心知识体系',
   schemaVersion: 2,
-  updatedAt: '2026-08-11',
-  version: '2026.08.1',
+  updatedAt: '2026-08-23',
+  version: '2026.08.2',
 })
 
 export const KNOWLEDGE_REFERENCES: readonly KnowledgeReference[] = Object.freeze([
@@ -99,6 +99,26 @@ export const KNOWLEDGE_REFERENCES: readonly KnowledgeReference[] = Object.freeze
   { id: 'gemma-mobile', label: 'Deploy Gemma on mobile devices', publisher: 'Google AI for Developers', url: 'https://ai.google.dev/gemma/docs/integrations/mobile' },
   { id: 'switch-transformer', label: 'Switch Transformers', publisher: 'Google Research', url: 'https://arxiv.org/abs/2101.03961' },
   { id: 'smoothquant', label: 'SmoothQuant', publisher: 'MIT / NVIDIA', url: 'https://arxiv.org/abs/2211.10438' },
+  { id: 'agent-skills', label: 'Equipping agents for the real world with Agent Skills', publisher: 'Anthropic', url: 'https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills' },
+  { id: 'building-agents', label: 'Building effective agents', publisher: 'Anthropic', url: 'https://www.anthropic.com/engineering/building-effective-agents' },
+  { id: 'flashattention', label: 'FlashAttention: Fast and Memory-Efficient Exact Attention', publisher: 'Stanford University', url: 'https://arxiv.org/abs/2205.14135' },
+  { id: 'vllm', label: 'Efficient Memory Management for Large Language Model Serving with PagedAttention', publisher: 'UC Berkeley', url: 'https://arxiv.org/abs/2309.06180' },
+  { id: 'rope', label: 'RoFormer: Enhanced Transformer with Rotary Position Embedding', publisher: 'Zhuiyi Technology', url: 'https://arxiv.org/abs/2104.09864' },
+  { id: 'speculative-decoding', label: 'Fast Inference from Transformers via Speculative Decoding', publisher: 'Google Research', url: 'https://arxiv.org/abs/2211.17192' },
+  { id: 'gqa', label: 'GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints', publisher: 'Google Research', url: 'https://arxiv.org/abs/2305.13245' },
+  { id: 'hyde', label: 'Precise Zero-Shot Dense Retrieval without Relevance Labels', publisher: 'Carnegie Mellon University', url: 'https://arxiv.org/abs/2212.10496' },
+  { id: 'colbert', label: 'ColBERT: Efficient and Effective Passage Search via Contextualized Late Interaction over BERT', publisher: 'Stanford University', url: 'https://arxiv.org/abs/2004.12832' },
+  { id: 'clip', label: 'Learning Transferable Visual Models From Natural Language Supervision', publisher: 'OpenAI', url: 'https://arxiv.org/abs/2103.00020' },
+  { id: 'memgpt', label: 'MemGPT: Towards LLMs as Operating Systems', publisher: 'UC Berkeley', url: 'https://arxiv.org/abs/2310.08560' },
+  { id: 'constitutional-ai', label: 'Constitutional AI: Harmlessness from AI Feedback', publisher: 'Anthropic', url: 'https://arxiv.org/abs/2212.08073' },
+  { id: 'self-rag', label: 'Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection', publisher: 'University of Washington / Allen AI', url: 'https://arxiv.org/abs/2310.11511' },
+  { id: 'swe-bench', label: 'SWE-bench: Can Language Models Resolve Real-World GitHub Issues?', publisher: 'Princeton University', url: 'https://arxiv.org/abs/2310.06770' },
+  { id: 'tot', label: 'Tree of Thoughts: Deliberate Problem Solving with Large Language Models', publisher: 'Princeton / Google DeepMind', url: 'https://arxiv.org/abs/2305.10601' },
+  { id: 'self-consistency', label: 'Self-Consistency Improves Chain of Thought Reasoning in Language Models', publisher: 'Google Research', url: 'https://arxiv.org/abs/2203.11171' },
+  { id: 'matryoshka', label: 'Matryoshka Representation Learning', publisher: 'University of Washington / Google Research', url: 'https://arxiv.org/abs/2205.13147' },
+  { id: 'yarn', label: 'YaRN: Efficient Context Window Extension of Large Language Models', publisher: 'Nous Research', url: 'https://arxiv.org/abs/2309.00071' },
+  { id: 'code-interpreter', label: 'Code interpreter guide', publisher: 'OpenAI Developers', url: 'https://developers.openai.com/api/docs/guides/tools-code-interpreter' },
+  { id: 'web-search', label: 'Web search guide', publisher: 'OpenAI Developers', url: 'https://developers.openai.com/api/docs/guides/tools-web-search' },
 ])
 
 const TRACK_SEEDS: readonly TrackSeed[] = [
@@ -309,10 +329,109 @@ const TRACK_SEEDS: readonly TrackSeed[] = [
       ['research-literacy', '论文阅读、复现与证据更新', '稳健判断需要从问题、假设、数据、基线、消融和限制阅读论文，并通过小规模复现区分证据与营销叙事。', ['摘要和单一基准不足以判断通用价值', '消融实验解释哪些组件真正贡献收益', '数据和计算预算决定结果可迁移性'], '选择一篇论文，完成一页问题—方法—证据—限制—复现清单。', '只追逐排行榜和二手解读，会忽略评估污染、选择性报告与复现成本。', ['eval-design', 'data-engineering'], ['paper reading', 'ablation', 'reproducibility', 'benchmark']],
     ],
   },
+  {
+    id: 'llm-inference', title: 'LLM 能力边界与推理机制', description: '理解大语言模型能做什么、如何解码，以及参数知识与外部证据如何分工。', references: ['gpt3', 'rope'], topics: [
+      ['llm-capability-boundary', 'LLM 能力、幻觉与适用边界', '大语言模型在离散 token 上估计下一个分布，擅长模式补全、改写、分类和有限规划，但不能可靠充当实时知识库、精确计算器或权限系统。', ['流畅不等于真实，参数里的事实会过时、混淆或被提示带偏', '可验证计算、检索和授权应交给工具或代码', '能力评估必须按任务族拆开，而不是用一次聊天印象代替'], '列出十个真实请求，分别判定应走纯生成、检索、工具计算还是确定性规则，并写失败降级。', '把一次精彩演示当成普遍能力，会在长尾、对抗和过期知识上集中失败。', ['pretraining-inference'], ['LLM', 'large language model', 'capability boundary', 'hallucination']],
+      ['kv-cache-attention-efficiency', 'KV Cache、分组查询与注意力效率', '自回归解码缓存已计算的键值，避免对历史 token 重复注意力；分组查询、多查询、滑动窗口和潜变量注意力用不同方式压缩这条缓存。', ['预填充计算全部输入，解码阶段主要受内存带宽限制', 'GQA 与 MQA 让多个查询头共享键值头，降低 KV 体积', '窗口或压缩注意力牺牲远距离精确交互，以换取长度和速度'], '估算同一模型在 8k 与 32k 上下文下的 KV 内存，并比较全量注意力与分组查询的占用。', '只看参数量判断能否部署，会忽略 KV Cache 随批次和上下文线性膨胀。', ['attention', 'transformer'], ['KV cache', 'GQA', 'MQA', 'MLA', 'sliding window'], ['gqa']],
+      ['positional-extrapolation', '位置编码、RoPE 与上下文外推', '位置信息决定模型如何理解顺序和距离；RoPE、ALiBi 和外推方法影响长上下文是否仍保持相对位置几何。', ['RoPE 把位置写入旋转后的查询键内积', 'ALiBi 用与距离成正比的偏置代替显式位置向量', '插值与 YaRN 能延长窗口，但不保证中间检索质量'], '用同一事实分别放在上下文开头、中间和末尾，比较不同位置编码或外推设置下的召回。', '把训练窗口或插值后的最大长度当成等质量可用记忆。', ['transformer', 'tokenization'], ['RoPE', 'ALiBi', 'YaRN', 'positional encoding', 'context extrapolation'], ['rope', 'yarn']],
+      ['decoding-algorithms', '解码策略、约束解码与推测解码', '解码从下一 token 分布中选择输出；贪心、采样、束搜索、约束解码和推测解码分别优化确定性、多样性、合法性和延迟。', ['温度和 top-p 改变采样分布，不提供事实保证', '约束解码在词表层面屏蔽非法续写，用于 JSON、语法或工具参数', '推测解码用草稿模型并行提出后续 token，由目标模型一次验证'], '对同一提示比较贪心、低温度采样和带 JSON 语法约束的输出稳定性与非法率。', '把低温度或束搜索当作正确性算法，或在未测接受率时假设推测解码必然加速。', ['pretraining-inference'], ['decoding', 'beam search', 'constrained decoding', 'speculative decoding', 'grammar'], ['speculative-decoding']],
+      ['parametric-vs-external-knowledge', '参数知识、截止日期与外部证据', '模型权重编码训练截止前的统计知识；需要新鲜、可追溯或权限敏感的信息时，应检索外部证据或调用工具，而不是逼问参数记忆。', ['知识截止日期后的事件默认不可靠', '检索和工具把“知道”变成“查阅并引用”', '微调适合稳定行为，不适合频繁变更的事实表'], '为一组事实类问题标注应走参数、RAG 还是 API，并定义拒答与过期声明。', '用不断追加的系统提示假装模型已经掌握最新政策，会造成无法审计的隐性知识。', ['pretraining-inference', 'rag-architecture'], ['parametric knowledge', 'knowledge cutoff', 'external knowledge', 'grounding']],
+    ],
+  },
+  {
+    id: 'skills', title: 'Skill 可复用能力包', description: '把可迁移的流程、规范与资源封装成按需加载的 Agent Skill。', references: ['agent-skills', 'building-agents'], topics: [
+      ['skill-anatomy', 'Skill 组成与能力分层', 'Skill 是可发现、可按需加载的能力包，把某类任务的流程、约束、示例和资源从系统提示中拆出；它补充规则、记忆和工具，而不是取代它们。', ['规则始终生效，Skill 按任务触发，记忆保存事实，工具执行动作', '常见形态是目录加清单文件，元数据用于发现，正文给出程序知识', '脚本与参考资料属于捆绑资源，不必一开始全部进入上下文'], '把一份混在系统提示里的发布流程改写成 Skill，并标明它与规则、记忆、工具的边界。', '把所有规范都写成永远在场的系统提示，会挤占窗口并让无关任务也被错误流程污染。', ['agent-anatomy', 'context-engineering'], ['skill', 'agent skill', 'SKILL.md', 'capability pack'], ['agent-skills']],
+      ['skill-progressive-disclosure', '渐进披露与按需加载', '渐进披露分三层加载 Skill：启动时只放入名称与触发描述，匹配后再读入指令正文，脚本和参考资料仅在真正需要时访问。', ['描述必须同时说明做什么以及何时使用，否则无法被选中', '指令正文应短而可执行，细节外置到参考文件', '可执行脚本只把运行结果带回上下文，避免把长代码整段塞进窗口'], '为一个包含清单、长参考和校验脚本的 Skill 画出三层加载时序与 token 预算。', '把全部手册在启动时注入上下文，会让 Skill 数量刚增加就出现上下文腐烂。', ['skill-anatomy', 'scaling-context'], ['progressive disclosure', 'on-demand loading', 'skill metadata', 'context budget'], ['agent-skills']],
+      ['skill-authoring', 'Skill 编写、触发描述与资源拆分', '高质量 Skill 用具体触发条件、可检查步骤和明确停止条件写成，并把领域细节、模板和脚本从主指令中拆出。', ['触发描述应覆盖用户说法、任务特征和反例', '步骤要指向可观察产物，而不是抽象原则', '一种任务一个 Skill，避免把互斥流程塞进同一包'], '编写一个文档转换 Skill：写触发描述、十步以内正文、一个参考文件和一个校验脚本入口。', '只写“尽量做得专业”而不写检查点和反例，模型会在边界任务上自由发挥。', ['skill-anatomy', 'instruction-hierarchy'], ['skill authoring', 'skill description', 'procedural knowledge', 'SKILL.md'], ['agent-skills']],
+      ['skill-discovery-routing', 'Skill 发现、匹配、冲突与优先级', '运行时根据用户意图、文件类型和当前状态匹配 Skill；多个候选同时命中时，需要优先级、互斥和显式选择，而不是全部加载。', ['发现可以用描述相似度、规则路由或目录检索', '冲突时保留更具体、权限更小或用户刚指定的 Skill', '未命中应回退到通用流程，而不是强行套用近似 Skill'], '构造五个易混请求，检查 Skill 选择、误触发和需要用户确认的歧义分支。', '同时加载多个相近 Skill，会让互相矛盾的步骤在同一次任务中交替生效。', ['skill-authoring', 'reranking'], ['skill routing', 'skill discovery', 'skill conflict', 'skill matching']],
+      ['skill-security-eval', 'Skill 安全、版本与评估', 'Skill 与工具一样属于供应链：来源、权限、副作用和更新都要审查；评估应覆盖选对、做对、拒错和权限不扩散。', ['不可信 Skill 可能携带提示注入、过度权限或危险脚本', '版本、校验和回滚必须与宿主应用的发布流程绑定', '评估集要包含应触发、不应触发和高风险变体'], '为外部安装的 Skill 建立来源校验、允许工具列表、回归集和撤销路径。', '因为“只是文档”就跳过审查，会把恶意步骤和隐式写操作带进受信任循环。', ['skill-discovery-routing', 'tool-security'], ['skill security', 'skill poisoning', 'skill evaluation', 'skill versioning'], ['agent-skills', 'nist']],
+    ],
+  },
+  {
+    id: 'harness', title: 'Agent Harness 控制平面', description: '用模型外的循环、上下文装配、沙箱和评测骨架把 LLM 变成可控 Agent。', references: ['building-agents', 'react'], topics: [
+      ['harness-anatomy', 'Harness：模型外的运行时骨架', 'Harness 是包在模型外面的控制平面：它负责循环、工具执行、上下文装配、权限、记忆和停止，把概率性生成转成可约束的行动。', ['模型负责选择下一步，Harness 负责执行、校验和记账', '框架编排多个 Agent，Harness 让单个 Agent 真正跑起来', '没有 Harness 的“智能体”通常只是一次聊天加手工粘贴'], '把现有聊天机器人拆成模型、工具执行器、上下文装配器和停止策略四层，并标出各自失败模式。', '把 Harness 理解成某个厂商产品名，会忽略它其实是任何生产 Agent 都必须自建或选用的运行时。', ['agent-anatomy', 'tool-loop'], ['harness', 'agent harness', 'control plane', 'agent runtime'], ['building-agents']],
+      ['harness-control-loop', '控制循环、预算与停止条件', '控制循环反复执行“请求模型、解析调用、校验执行、回写观察”，直到完成、等待输入、越权或耗尽步数、时间和费用预算。', ['待办或计划应结构化保存，避免只靠自由文本推进', '停止条件包括无工具调用、任务完成断言、用户取消和预算耗尽', '每一步都要记录模型、工具、参数、结果和消耗'], '实现一个带最大步数、重复调用熔断和成功断言的循环，并用超时和空转轨迹验收。', '只靠模型自己说“我做完了”来停循环，会漏掉未验证产物和无限重试。', ['harness-anatomy', 'tool-errors'], ['agent loop', 'stop condition', 'turn budget', 'todo list'], ['react', 'building-agents']],
+      ['harness-context-assembly', '上下文装配、缓存前缀与压缩', 'Harness 按层装配稳定指令、工具定义、已启用 Skill、记忆、检索证据和最近轨迹，并把易变内容放在稳定前缀之后。', ['稳定前缀有利于提示缓存，易变证据必须可替换', '压缩应保留目标、约束、未完成项和精确工具结果', '上下文腐烂来自过期指令、重复工具输出和无关 Skill'], '为一次长任务设计前缀、可变后缀和检查点格式，并规定何时压缩而不是追加。', '无限追加完整轨迹会让早期目标被噪声淹没，也让缓存命中变得不稳定。', ['harness-anatomy', 'context-engineering'], ['context assembly', 'prompt prefix', 'compaction', 'context rot'], ['compaction', 'prompt-caching']],
+      ['harness-isolation-sandbox', '工作区隔离、沙箱与权限闸门', '工具执行必须发生在隔离工作区或沙箱中：文件系统、网络、密钥和环境变量按任务收缩，高风险动作在执行前经过策略或人工闸门。', ['只读探查与可写变更要分开授权', '网络、子进程和秘密文件默认拒绝，按任务显式打开', '隔离失败时循环必须停止，而不是降级到主机全权限'], '为代码修改任务设计工作区、只读仓库视图、命令允许列表和发布前确认。', '让 Agent 直接使用开发者本机无约束 shell，会使提示注入立刻变成系统接管。', ['harness-control-loop', 'tool-security'], ['sandbox', 'workspace isolation', 'permission gate', 'least privilege'], ['building-agents', 'nist']],
+      ['harness-eval-replay', '轨迹回放、评测套件与回归', 'Harness 应把每次运行变成可回放轨迹，并用固定夹具、模拟工具和任务基准做回归，而不是只看最终一段自然语言。', ['黄金轨迹断言工具顺序、参数和禁止动作', '软件修复、工具调用和电脑操作需要不同基准', '评测必须记录模型、提示、Skill、工具和 Harness 版本'], '用模拟无权限、超时和测试失败三种夹具回放同一任务，检查 Harness 是否停在正确分支。', '只比较最终补丁或最终答案，会漏掉危险中间动作和靠运气成功的轨迹。', ['harness-control-loop', 'agent-evaluation'], ['eval harness', 'trajectory replay', 'SWE-bench', 'agent benchmark'], ['swe-bench', 'osworld-2']],
+    ],
+  },
+  {
+    id: 'agent-patterns', title: 'Agent 工作流与工程模式', description: '在确定性流程、自主循环、子代理和软件工程任务之间做可验证选择。', references: ['building-agents', 'swe-bench'], topics: [
+      ['workflow-vs-agent', '工作流、图编排与自主 Agent', '确定性工作流适合步骤已知、分支有限的任务；图编排在显式状态上控制分支和并行；自主 Agent 只在需要模型现场选择行动时使用。', ['能写成规则或状态机的部分不要交给自由循环', '图编排让重试、人工节点和超时成为一等公民', '自主循环的代价是不可预测的步数、费用和失败面'], '把报销审核分别设计成固定工作流、有人工节点的图和全自主 Agent，比较可测试性。', '把所有自动化都命名为 Agent，会把本可单测的流程变成不可复现的对话。', ['agent-anatomy', 'decomposition'], ['workflow', 'graph orchestration', 'agentic system', 'control flow'], ['building-agents']],
+      ['subagents-delegation', '子代理、委派与上下文隔离', '子代理在独立上下文中执行可封闭的子任务，再把契约化产物交还主管，从而避免主上下文被探索噪声填满。', ['委派要传递目标、约束、允许工具和完成定义', '子代理默认更小权限、更短预算和只读或隔离工作区', '回收结果时要校验契约，而不是原样粘贴全部轨迹'], '把“调研三个方案并给推荐”拆成三个隔离子代理，定义返回字段和失败时主管动作。', '让子代理继承主管的全部工具和完整历史，会失去隔离收益并放大越权面。', ['multi-agent', 'harness-context-assembly'], ['subagent', 'delegation', 'context isolation', 'supervisor']],
+      ['swe-code-agents', '软件工程 Agent 与补丁验证', '软件工程 Agent 在仓库上下文中定位问题、修改代码、运行检查并用测试结果闭环；成功标准是可审查补丁，而不是一段解释。', ['先建立可搜索的仓库地图，再做最小必要编辑', '测试、类型检查和构建是验证器，不是可选装饰', '补丁应可回放、可回滚，并避免无关文件抖动'], '为“修复一个失败测试”设计定位、修改、验证和说明四段轨迹，并注入测试仍失败的分支。', '只看模型是否敢改文件，而不看测试是否变绿，会把破坏性编辑误认为进展。', ['harness-isolation-sandbox', 'eval-design'], ['coding agent', 'SWE agent', 'patch verification', 'repo map'], ['swe-bench']],
+      ['agent-state-machines', '状态机、检查点、恢复与中断', '长任务需要显式状态：当前目标、已完成步骤、待确认动作和可恢复检查点，以便暂停、恢复、切换模型和人类接管。', ['检查点应能在新会话中重建必要状态', '用户打断必须取消未完成副作用或进入补偿', '状态迁移要拒绝非法跳步，防止把草稿当成已发布'], '设计一个可暂停的迁移任务状态机，覆盖运行、等待批准、失败恢复和取消。', '只把对话历史当作状态，刷新或换模型后就无法安全续跑。', ['harness-control-loop', 'reasoning-state-compaction'], ['state machine', 'checkpoint', 'resume', 'interrupt']],
+      ['agent-failure-recovery', '失败分类、回退与人工升级', 'Agent 失败应分成可重试、需改计划、需人工、需中止四类，并为每类配置回退、证据和升级通道。', ['瞬时工具错误适合有限退避，语义错误需要改查询或改计划', '重复相同失败必须熔断，而不是换一种措辞再撞墙', '升级人工时要提供已尝试动作、证据和精确待决问题'], '为检索落空、工具超时、测试失败和权限拒绝分别写恢复策略与最大尝试次数。', '把所有失败都重新交给同一个模型“再想想”，通常只会放大错误自信。', ['tool-errors', 'human-in-loop'], ['failure recovery', 'fallback', 'escalation', 'circuit breaker']],
+    ],
+  },
+  {
+    id: 'reasoning-search', title: '推理搜索与结果验证', description: '用多样本、树搜索、过程奖励和工具校验提升可检验推理。', references: ['self-consistency', 'tot'], topics: [
+      ['chain-self-consistency', '思维链与自洽采样', '思维链把中间步骤显式化以缩小搜索空间；自洽采样生成多条推理再按答案投票，适合存在可核对终态的问题。', ['多样本只在答案可对齐时有意义', '温度过低会让多条路径几乎重复，失去投票价值', '隐藏推理不能替代可审计的证据和独立验证'], '对一组数学或逻辑题比较直接回答、单条思维链和多数投票的正确率与费用。', '强迫所有任务都输出冗长思维过程，既增加延迟，也可能泄露内部策略。', ['decomposition', 'pretraining-inference'], ['chain of thought', 'self consistency', 'majority vote', 'best of n'], ['self-consistency']],
+      ['tree-graph-of-thoughts', '思维树、思维图与搜索', '思维树在分支上评估中间状态再扩展；思维图允许合并、回溯和复用子结果，把推理当成受预算约束的搜索。', ['分支价值需要启发式或验证器，不能只看文句流畅', '宽度、深度和剪枝决定费用，必须设上限', '搜索痕迹应结构化保存，便于复盘为何放弃某条路径'], '为一个规划题实现深度受限的思维树，比较贪心单路径与带剪枝搜索的成功率。', '无评估函数地盲目分叉，会把测试时计算浪费在相互重复的空话上。', ['chain-self-consistency', 'state-space-search'], ['tree of thoughts', 'graph of thoughts', 'search over thoughts'], ['tot']],
+      ['process-reward-verifiers', '过程奖励、结果奖励与验证器', '结果奖励只看最终对错，过程奖励评估中间步骤；独立验证器或程序检查比让同一模型继续自我夸奖更可靠。', ['可自动判分的领域更容易从过程监督获益', '验证器必须与解题模型隔离，避免共同幻觉', '群体相对或过程强化学习仍要防止奖励漏洞'], '把一道多步题的中间步骤交给规则或第二模型打分，比较只看最终答案的训练信号。', '用同一个生成模型给自己的步骤打满分，通常只是把自信写成了奖励。', ['preference-training', 'eval-design'], ['process reward model', 'outcome reward', 'verifier', 'GRPO']],
+      ['tool-verified-reasoning', '工具校验推理与程序验证', '对算术、日期、代码、表格和约束问题，应把中间计算交给程序或求解器，模型只负责建模、调用和解释结果。', ['确定性计算不应让模型心算后假装精确', '工具输出是证据，仍需检查单位、边界和调用是否针对当前问题', '验证失败应回到建模步骤，而不是润色错误数字'], '要求模型用代码求解一个统计题，并拒绝任何未执行程序的数值结论。', '允许模型在工具结果与口算冲突时“综合判断”，会把校验器重新变成装饰。', ['tool-loop', 'decomposition'], ['tool verified reasoning', 'program of thought', 'code as verifier']],
+      ['debate-ensemble-reasoning', '辩论、集成与混合代理推理', '多条独立推理、互辩或混合代理可以暴露单一路径的盲区，但只有当终局可由规则、测试或裁判聚合时才值得付费。', ['独立采样比共享错误前提的接力更有集成价值', '裁判必须使用明确评分标准，否则只是更贵的文风比赛', '对已有标准答案的任务，集成立即能被离线评估'], '对争议分析任务运行两方互辩加结构化裁判，比较单模型一次作答的遗漏。', '把多个相同提示的模型输出取平均文风，并不能消除共同的知识错误。', ['multi-agent', 'eval-design'], ['debate', 'ensemble', 'mixture of agents', 'judge model']],
+    ],
+  },
+  {
+    id: 'rag-engineering', title: 'RAG 工程深化', description: '覆盖查询理解、自我修正、多模态检索、权限时效与失败诊断。', references: ['hyde', 'self-rag', 'rag-paper'], topics: [
+      ['query-understanding-hyde', '查询理解、改写与 HyDE', '检索前要把用户说法转成可检索查询：补全指代、拆成多路、生成假设文档或注入章节上下文，以降低切分后的语义漂移。', ['多查询提高召回，也必须去重和限流', 'HyDE 用假设答案靠近文档分布，但对过时或需权限的事实会放大错误', '标题、实体和前后文前缀能修复块级指代丢失'], '为短问、指代问和专名问分别设计改写、多路和假设文档策略，并比较召回。', '对每个问题都先让模型写长文再检索，会把幻觉种子带进召回层。', ['reranking', 'embeddings'], ['query rewrite', 'HyDE', 'multi query', 'contextual retrieval'], ['hyde']],
+      ['corrective-self-rag', '自我修正、检索决策与循环 RAG', '高级 RAG 先判断是否需要检索，再评估证据是否足够；不足时改写查询、更换源或拒答，而不是用劣质上下文硬生成。', ['检索决策本身应可评估：该查未查与不该查却查', '证据评分要独立于最终文风', '循环次数必须有上限和不再改善时的停止'], '实现“评估证据—改写—再检索”的有限循环，并统计空检索与低相关检索的处理。', '在基础召回仍很差时叠加自我反思循环，只会让错误证据被反复确认。', ['advanced-rag', 'grounded-generation'], ['Self-RAG', 'CRAG', 'corrective RAG', 'retrieval decision'], ['self-rag', 'rag-paper']],
+      ['multimodal-rag', '多模态 RAG 与跨模态证据', '多模态 RAG 检索图像、页面截图、表格和语音转写，并把视觉定位与文本块一起交给生成器。', ['页面或图片需要保留坐标、页码和阅读顺序', '跨模态相似度与文本相似度不可直接混用同一阈值', '表格应尽量结构化，而不是只索引被拍糊的单元格文字'], '为含截图的手册建立文本块与页面图双索引，并要求答案引用页码或区域。', '只把 PDF 转成纯文本再做向量检索，会丢失图示、印章和表结构。', ['vision-language', 'rag-retrieval'], ['multimodal RAG', 'visual retrieval', 'ColPali', 'document screenshot']],
+      ['rag-acl-freshness', '权限、时效、多租户与索引生命周期', '生产 RAG 必须在检索阶段执行资源级授权，并让过期、草稿和已撤销文档按版本退出或降权，而不是生成后再靠提示词保密。', ['过滤条件要进入候选生成，不能只在重排后删除', '租户、角色和文档 ACL 属于索引元数据', '重建、双写和蓝绿索引是模型升级与语料变更的常规操作'], '设计按租户隔离的索引，覆盖文档撤销后的失效、缓存净化和越权查询测试。', '先检索再在提示中写“不要泄露其他部门内容”，无法形成真正的权限边界。', ['rag-retrieval', 'privacy'], ['ACL', 'multi-tenant RAG', 'index lifecycle', 'freshness']],
+      ['rag-failure-playbook', 'RAG 失败诊断手册', 'RAG 失败要先分成语料缺失、查询理解错、未召回、排错、上下文溢出、生成不忠实和引用无效，再决定改哪一层。', ['没有黄金证据就无法区分检索问题与生成问题', '大量近重复块造成的“看起来召回很高”仍可能没有新信息', '过期正确和权限正确但是过时，属于不同事故'], '为三十个失败问答贴根因标签，并给每一类指定唯一的下一修复动作。', '每次失败都同时改切分、改模型和加代理循环，会让真正的瓶颈无法被证伪。', ['rag-evaluation', 'reranking'], ['RAG failure', 'root cause', 'recall miss', 'faithfulness error']],
+    ],
+  },
+  {
+    id: 'tool-ecosystem', title: '工具生态与执行环境', description: '覆盖代码解释器、网络检索、文件检索、严格调用和生命周期钩子。', references: ['function-calling', 'code-interpreter', 'file-search'], topics: [
+      ['code-interpreter-sandbox', '代码解释器、沙箱与确定性计算', '代码解释器让模型把计算、绘图和数据变换写成程序，在受限运行时执行；这是把不可靠心算替换为可复现结果的标准方式。', ['运行时必须限制网络、文件系统、时间和内存', '数据文件以副本进入沙箱，结果以产物和日志返回', '程序失败应回传结构化错误，供模型修正代码而不是改口算'], '让模型用沙箱代码汇总一份表格，并禁止它在未执行代码时给出统计数字。', '在主机 Python 进程直接 exec 模型代码，等于把任意程序执行权交给提示词。', ['tool-security', 'structured-outputs'], ['code interpreter', 'code execution', 'sandbox', 'program of thought'], ['code-interpreter']],
+      ['web-search-browsing', '网络检索、浏览与来源核验', '网络检索和浏览把开放网页变成证据，但页面是不可信输入：标题党、过期镜像和注入文本都会进入上下文。', ['查询应带时间、站点和语言约束', '引用必须落到具体 URL 与摘录，而不是“网上都说”', '浏览动作要有深度、域和表单提交限制'], '为一个时效新闻问题比较无检索回答、单次搜索和带摘录核验的回答。', '把搜索摘要直接当成事实，会把聚合错误和提示注入一起写进答案。', ['grounded-generation', 'tool-contract'], ['web search', 'browsing', 'site restriction', 'source verification'], ['web-search']],
+      ['file-search-corpus-tools', '文件检索、语料工具与引用保留', '文件检索工具在受管语料上做混合检索并返回带引用的片段，适合把私有文档接入对话，而不把全文一次性塞进提示。', ['上传、解析、切分和索引版本必须可追踪', '返回片段要带文件、页码或锚点', '语料更新后要失效旧引用，避免指向已删段落'], '把三份政策文件接入文件检索，要求每个主张映射到文件名和片段。', '把文件夹全部粘进上下文当作“已接入知识库”，会同时击中窗口、权限和无法引用三个问题。', ['hybrid-search', 'grounded-generation'], ['file search', 'corpus tool', 'managed retrieval', 'citations'], ['file-search']],
+      ['tool-streaming-strict', '流式调用、严格模式、并行与取消', '生产工具调用需要声明选择策略、并行边界、参数严格解码和中途取消；模型给出的是意图流，应用负责在完整且合法后才执行。', ['tool choice 可强制、禁止或自动选择工具', '严格模式用约束解码保证参数符合 Schema', '取消必须停止未完成执行并决定是否补偿'], '实现并行只读查询与严格参数的写入工具，并模拟用户在流式阶段取消。', '在参数尚未完整或校验前就执行副作用，会造成半截调用和重复提交。', ['tool-loop', 'structured-outputs'], ['strict function calling', 'streaming tool calls', 'tool choice', 'cancellation'], ['function-calling', 'structured-output']],
+      ['tool-hooks-lifecycle', '前置后置钩子、审批闸门与审计', '钩子把策略插入工具生命周期：执行前检查参数与权限，执行后检查结果、脱敏和审计，使安全不依赖模型自觉。', ['前置钩子可改参、拒绝或升级审批', '后置钩子可截断秘密、附加出处或触发补偿', '钩子失败应阻断循环，而不是记录后继续'], '为发送外部邮件配置预览钩子、域名允许列表和发送后审计事件。', '只在系统提示里写“调用前先问我”，无法拦住被注入后的静默工具调用。', ['tool-security', 'human-in-loop'], ['tool hooks', 'pre tool hook', 'approval gate', 'audit trail']],
+    ],
+  },
+  {
+    id: 'memory-systems', title: '分层记忆系统', description: '把工作记忆、情节记忆和语义记忆与写入、冲突、遗忘策略分开设计。', references: ['memgpt'], topics: [
+      ['memory-taxonomy', '工作、情节、语义与程序记忆', '工作记忆保存当前任务状态，情节记忆保存发生过的交互，语义记忆保存稳定事实，程序记忆保存可复用流程；四者的写入和检索策略不同。', ['工作记忆应结构化，避免只靠对话原文', '情节记忆适合“上次如何失败”，不适合当权威知识', '程序记忆更接近 Skill，应版本化而不是悄悄改写'], '为个人助手列出四类记忆各三条例子，并规定谁可以读、谁可以写。', '把全部聊天记录叫做长期记忆，会把临时情绪、错误事实和过期任务混成人格。', ['agent-memory', 'context-engineering'], ['working memory', 'episodic memory', 'semantic memory', 'procedural memory'], ['memgpt']],
+      ['memory-write-policy', '记忆写入、筛选、去重与同意', '写入必须经过筛选：只保存用户同意、可验证、对未来任务有复用价值的信息，并记录来源、时间和置信度。', ['自动写入要防重复和近重复改写', '用户更正应覆盖模型推断，而不是并列保存', '敏感字段默认不写或先脱敏'], '设计记忆候选打分器，过滤寒暄、一次性密码和已存在的等价条目。', '每次对话结束都自动摘要入库，会迅速积累不可撤销的错误画像。', ['memory-taxonomy', 'privacy'], ['memory write', 'deduplication', 'consent', 'memory provenance']],
+      ['memory-retrieval-conflict', '记忆检索、冲突与时间有效性', '使用记忆前要按相关性、时间、来源可信度和当前任务检索，并在冲突时展示时间线而不是静默覆盖。', ['更新的用户声明通常优先于旧推断', '过期记忆应降权或附带“可能已变”标记', '检索条数要有上限，防止旧档案淹没当前指令'], '构造姓名变更和地址变更两条冲突记忆，检查系统如何选择并如何向用户展示。', '按向量相似度取出最像的旧记忆当真相，会让过期偏好压过当前明确指令。', ['memory-taxonomy', 'reranking'], ['memory retrieval', 'conflict resolution', 'temporal validity']],
+      ['memory-forgetting', '遗忘、过期、删除与合规', '遗忘是功能：过期、用户删除、法律删除和低价值淘汰必须真正从工作记忆、索引、日志导出和备份策略中一致生效。', ['删除要传播到所有派生摘要和缓存', '保留期限按数据类型而不是“可能有用”决定', '用户应能查看和导出被记住的内容'], '为会话笔记、账户身份和支付偏好分别定义保留期、删除接口和审计证明。', '只在界面隐藏记忆而不删索引，会造成合规假象和幽灵个性化。', ['memory-write-policy', 'privacy'], ['forgetting', 'memory deletion', 'retention', 'right to erasure']],
+      ['memory-vs-rag-finetune', '记忆、RAG、提示与微调分工', '提示承载当前任务，RAG 查阅可更新知识，记忆保存跨任务个人或项目状态，微调塑造稳定行为；四者叠用时必须避免同一事实多处漂移。', ['频繁变更的事实不要微调进权重', '个人偏好不要写进全局语料库', '同一字段应有唯一权威来源和同步方向'], '把产品价格、用户昵称、拒答话术和推理风格分别指派给 RAG、记忆、提示或微调。', '四处同时保存同一规则，修改一处后会出现“模型有时守规矩有时不守”的幽灵行为。', ['memory-taxonomy', 'rag-architecture', 'sft'], ['memory vs RAG', 'fine-tuning vs memory', 'source of truth']],
+    ],
+  },
+  {
+    id: 'runtime-safety', title: '运行时护栏与策略引擎', description: '在输入、生成、输出和工具执行各层落实可测试的安全策略。', references: ['constitutional-ai', 'nist', 'safety'], topics: [
+      ['guardrail-layers', '分层护栏：输入、生成中、输出与工具前', '护栏是独立于模型自觉的策略层：输入分类、生成中约束、输出检查和工具前授权分别拦住不同类型的失败。', ['提示词里的安全句子不是护栏', '分类器、规则和允许列表应组合，并分开统计误杀与漏判', '工具前护栏比事后道歉更能阻止副作用'], '为带写工具的助手画四层护栏，并各放两条应拦与不应拦样本。', '只在输出后做关键词过滤，拦不住已经执行的外部操作。', ['prompt-injection', 'content-safety'], ['guardrails', 'input filter', 'output filter', 'tool gate']],
+      ['constitutional-constraints', '宪法式规则与原则冲突裁决', '宪法式约束用显式原则评审或改写候选输出，并在有帮助、诚实、无害冲突时按可测试的优先级裁决。', ['原则要写成可判定例子，而不是口号', '评审模型或规则引擎应尽量独立于解题模型', '冲突记录本身是产品决策，需要负责人'], '为“用户要求省略风险提示”写出允许、改写、拒绝和升级四条宪法判例。', '把全部价值判断压缩成一句“要安全又有用”，运行时仍然无法决定边界案例。', ['alignment', 'preference-training'], ['constitutional AI', 'RLAIF', 'principle conflict', 'harmlessness'], ['constitutional-ai']],
+      ['policy-as-code', '策略即代码、允许列表与风险分级', '可执行策略把角色、数据等级、工具和动作编成代码或配置，使发布、审计和回滚不再依赖口头规范。', ['允许列表优于事后禁令，尤其是对命令、域名和文件路径', '风险分级决定自动、确认还是拒绝', '策略测试应与应用单测一起运行'], '把“谁可以导出客户名单”写成带角色、字段和审批的策略测试。', '把策略只写在 wiki 里，事故后无法证明系统当时究竟允许了什么。', ['tool-security', 'guardrail-layers'], ['policy as code', 'allowlist', 'risk tier', 'authorization']],
+      ['output-verification', '输出校验、模式约束与二次检查', '面向用户的输出在发出前应经过 Schema、引用、毒性、密钥泄漏和业务规则检查；高风险领域可用独立模型或规则做二次审查。', ['语法通过不等于事实通过', '二次检查要看主张与证据，而不是只看语气', '校验失败应触发改写、拒答或人工，而不是静默放行'], '为包含金额和法规引用的回答加 Schema、引用存在性和秘密扫描三道闸。', '把同一模型的第二遍自我检查当成独立审计，会共享同一盲区。', ['structured-outputs', 'grounded-generation'], ['output verification', 'schema check', 'second pass review', 'secret scanning']],
+      ['safety-eval-redteam-loop', '持续红队、护栏回归与误杀漏判', '安全评估是持续回归：攻击集、良性集和业务集一起跑，按误杀、漏判、延迟和工具拦截率决定护栏能否随模型升级。', ['攻击手法会换编码、多轮和跨模态，样本库必须生长', '误杀上升会逼用户绕过系统，反而增加真实风险', '模型或提示变更都应触发同一护栏套件'], '建立最小护栏回归：十条攻击、十条正常业务、两条工具越权，并接入发布门槛。', '上线前做一次红队然后冻结样本，无法跟踪新模型和新技术下的失效。', ['content-safety', 'eval-design'], ['red team loop', 'guardrail regression', 'false positive', 'false negative'], ['nist', 'safety']],
+    ],
+  },
+  {
+    id: 'serving-kernels', title: '推理内核与服务调度', description: '理解注意力内核、分页缓存、连续批处理和推测解码如何决定真实延迟。', references: ['flashattention', 'vllm', 'speculative-decoding'], topics: [
+      ['attention-kernels', 'FlashAttention 与内存带宽', '精确注意力的瓶颈常在显存读写而非算术；融合内核按块计算注意力，降低中间矩阵落地，从而提升长序列效率。', ['IO 感知实现仍应保持数值上的精确注意力', '内核收益取决于序列长度、头尺寸和硬件', '解码阶段与预填充阶段的瓶颈不同，要分开分析'], '在同一 GPU 上比较标准注意力与融合注意力在长预填充下的耗时和峰值内存。', '把内核名字写进架构图却不测真实序列长度，不会带来用户可感知的加速。', ['attention', 'serving'], ['FlashAttention', 'memory bandwidth', 'fused kernel', 'IO aware'], ['flashattention']],
+      ['paged-attention-batching', 'PagedAttention 与连续批处理', '分页注意力把 KV 存成非连续块，避免按最大长度预留显存；连续批处理在迭代中接纳新请求，提高解码利用率。', ['块表管理的是逻辑序列到物理页的映射', '请求完成后页应立即回收，否则吞吐会被碎片拖死', '调度要在公平性、抢占和前缀复用之间取舍'], '画出两个不等长请求进入连续批处理的时间线，标出加入、完成和页回收点。', '按最大上下文给每个并发连接预留整段 KV，会把大部分显存浪费在填充上。', ['kv-cache-attention-efficiency', 'serving'], ['PagedAttention', 'continuous batching', 'KV paging', 'scheduler'], ['vllm']],
+      ['speculative-decoding-serving', '推测解码、草稿模型与接受率', '服务侧推测解码用更小草稿模型或多 token 头提出后续 token，目标模型并行验证；加速取决于接受率和草稿成本。', ['接受率随任务和草稿质量变化，必须按路由监控', '多 token 预测、树状草稿和独立小模型是不同实现', '验证失败后的回退路径不能破坏流式顺序'], '在摘要和代码补全上测量接受率、墙钟加速和错误率，决定是否启用推测解码。', '假设所有流量都能获得论文中的加速比，会在低接受率任务上反而增加费用。', ['decoding-algorithms', 'serving'], ['speculative decoding', 'draft model', 'acceptance rate', 'multi token prediction'], ['speculative-decoding']],
+      ['kv-cache-management', 'KV 量化、前缀缓存与逐出', '线上 KV 管理包括量化压缩、公共前缀复用、会话亲和与逐出；前缀树或精确前缀匹配能把系统提示和工具定义的计算摊销掉。', ['量化 KV 要回归长上下文检索，不只看困惑度', '前缀缓存键必须包含模型、提示和工具版本', '逐出策略影响尾延迟，热前缀被踢出比平均命中率更能解释事故'], '为共享系统提示加前缀缓存，并测试工具定义变更后是否正确失效。', '跨租户复用前缀缓存而不隔离密钥材料，可能泄漏系统策略或用户前缀。', ['kv-cache-attention-efficiency', 'caching-routing'], ['KV quantization', 'prefix cache', 'radix attention', 'cache eviction']],
+      ['inference-parallelism', '张量、流水与专家并行', '大模型服务通过张量并行切分层内计算，用流水并行切分层间阶段，用专家并行把 MoE 专家分布到不同设备。', ['通信体积和同步频率决定扩展效率', '专家并行还要处理路由不均和专家容量', '并行策略必须与批处理、KV 和量化一起评估'], '为一个目标和卡数估算张量并行与专家并行的通信开销，并指出更可能的瓶颈。', '只按参数量除以单卡显存选择并行度，会忽略通信和未激活专家占用的内存。', ['serving', 'sparse-moe-low-bit'], ['tensor parallelism', 'pipeline parallelism', 'expert parallelism', 'inference scaling']],
+    ],
+  },
+  {
+    id: 'representation', title: '表示学习与检索模型', description: '从对比学习、指令式向量到延迟交互和多模态对齐。', references: ['clip', 'colbert', 'matryoshka'], topics: [
+      ['contrastive-embeddings', '对比学习、InfoNCE 与难负例', '现代向量模型多用对比学习：拉近正对、推开负对；难负例决定模型能否区分细微但关键的语义差。', ['损失和采样定义“相似”的业务含义', '批内负例便宜但可能过易，难负例更贵也更有信息', '评估要用领域查询，而不是只看通用相似度榜'], '构造同义、矛盾和仅实体不同的三元组，检查当前 embedding 是否排反。', '用通用网页数据训出的向量直接服务专业术语检索，会把表面用词当成相关性。', ['embeddings', 'loss-gradient'], ['contrastive learning', 'InfoNCE', 'hard negative', 'bi-encoder']],
+      ['instruction-embeddings', '指令式 Embedding 与查询文档不对称', '检索里查询和文档角色不对称：查询侧常带指令或短问，文档侧是段落；对称编码会损害召回。', ['同一文本作为查询或作为文档可能需要不同前缀', '指令式向量让“检索类似投诉”和“检索解决方案”可区分', '模型与前缀版本必须写入索引元数据'], '比较有无查询前缀、有无任务指令时的召回变化，并固定上线模板。', '查询和文档共用完全相同的编码模板，常在短问对长文场景明显掉点。', ['embeddings', 'instruction-hierarchy'], ['instruction embedding', 'asymmetric embedding', 'query prefix', 'document encoder']],
+      ['matryoshka-embeddings', '嵌套表示、弹性维度与重嵌入', '嵌套表示把信息按维度前缀排序，允许用较短向量做初召回、较长向量做精排，从而在存储和精度间弹性取值。', ['截断维度必须与训练目标一致，不能随意砍尾', '二值化或低比特向量还要另做排序校准', '更换 embedding 模型通常需要双索引或全量重嵌入'], '用同一模型的全维与半维向量画召回—存储曲线，并写模型升级时的重嵌入计划。', '换模型却不重建索引，会造成新旧向量在同一空间里不可比。', ['embeddings', 'compression'], ['Matryoshka', 'MRL', 'embedding dimension', 're-embedding'], ['matryoshka']],
+      ['late-interaction-colbert', '延迟交互与 token 级匹配', '延迟交互保留查询和文档的 token 级向量，在检索时做轻量交互，常比单一句向量更能抓住专名和关键术语。', ['存储从每文档一个向量变为每 token 一组向量', '最大相似度聚合对关键词敏感，也更怕噪声 token', '适合作为二阶段检索或对专名密集语料的主召回'], '在含型号和条款编号的语料上比较句向量与延迟交互的召回和存储。', '在海量长文档上无裁剪地存全部 token 向量，会让索引体积先于精度把系统压垮。', ['embeddings', 'reranking'], ['ColBERT', 'late interaction', 'token level matching', 'MaxSim'], ['colbert']],
+      ['multimodal-alignment-clip', 'CLIP 与跨模态对齐空间', '对比语言—图像预训练把图片和文本拉到共享空间，使文本可以检索图像，也可作为多模态 RAG 的第一层召回。', ['对齐空间里的距离只在训练分布内可解释', '短提示与真实用户描述的风格差会造成检索偏移', '文档截图、图标和自然照片往往需要不同编码或切片'], '用产品名、外观描述和反例描述分别检索图库，检查错配和品牌混淆。', '把自然图片上训出的对齐模型直接用于扫描件和 UI 截图，会高估“能看懂界面”。', ['embeddings', 'vision-language'], ['CLIP', 'SigLIP', 'cross modal retrieval', 'shared embedding space'], ['clip']],
+    ],
+  },
 ]
 
 const LEVEL_BY_TRACK: Record<string, KnowledgeLevel> = {
-  foundations: 'foundation', math: 'foundation', 'classical-ml': 'foundation', 'symbolic-ai': 'foundation', 'neural-networks': 'intermediate', 'reinforcement-learning': 'advanced', transformers: 'intermediate', 'generative-models': 'intermediate', prompting: 'foundation', retrieval: 'intermediate', rag: 'intermediate', tools: 'intermediate', agents: 'advanced', multimodal: 'intermediate', training: 'advanced', evaluation: 'intermediate', safety: 'intermediate', systems: 'advanced', product: 'foundation', 'model-runtime': 'advanced', 'agent-protocols': 'advanced', 'edge-open-models': 'intermediate', frontiers: 'advanced',
+  foundations: 'foundation', math: 'foundation', 'classical-ml': 'foundation', 'symbolic-ai': 'foundation', 'neural-networks': 'intermediate', 'reinforcement-learning': 'advanced', transformers: 'intermediate', 'generative-models': 'intermediate', prompting: 'foundation', retrieval: 'intermediate', rag: 'intermediate', tools: 'intermediate', agents: 'advanced', multimodal: 'intermediate', training: 'advanced', evaluation: 'intermediate', safety: 'intermediate', systems: 'advanced', product: 'foundation', 'model-runtime': 'advanced', 'agent-protocols': 'advanced', 'edge-open-models': 'intermediate', frontiers: 'advanced', 'llm-inference': 'intermediate', skills: 'intermediate', harness: 'advanced', 'agent-patterns': 'advanced', 'reasoning-search': 'advanced', 'rag-engineering': 'advanced', 'tool-ecosystem': 'intermediate', 'memory-systems': 'advanced', 'runtime-safety': 'advanced', 'serving-kernels': 'advanced', representation: 'intermediate',
 }
 
 const topics: KnowledgeTopic[] = []

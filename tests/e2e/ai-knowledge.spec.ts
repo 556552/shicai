@@ -24,7 +24,7 @@ test.beforeEach(async ({ context, page }) => {
 
 test('search, directory switching and detail navigation keep one coherent view', async ({ page }) => {
   await openKnowledgeWorkspace(page)
-  await expect(page.getByText('115 条知识 · 23 个分类 · 支持自定义扩展')).toBeVisible()
+  await expect(page.getByText('170 条知识 · 34 个分类 · 支持自定义扩展')).toBeVisible()
 
   await commitSearch(page, 'MCP')
   await page.getByRole('button', { name: /^MCP：模型与工具的开放连接协议/ }).click()
@@ -47,7 +47,7 @@ test('search, directory switching and detail navigation keep one coherent view',
 
   await page.getByRole('radio', { name: '来源', exact: true }).click()
   await expect(page.getByRole('heading', { name: '通用底座与自定义扩展' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /内置 AI 知识包 115 条/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /内置 AI 知识包 170 条/ })).toBeVisible()
 })
 
 test('custom knowledge remains accessible, editable and safely removable', async ({ page }) => {
@@ -67,7 +67,7 @@ test('custom knowledge remains accessible, editable and safely removable', async
 
   await expect(page.getByRole('heading', { name: '知识库端到端验收条目' })).toBeVisible()
   await expect(page.locator('.knowledge-section-number')).toHaveText(['01', '02', '03', '04'])
-  await expect(page.getByText('116 条知识 · 23 个分类 · 支持自定义扩展')).toBeVisible()
+  await expect(page.getByText('171 条知识 · 34 个分类 · 支持自定义扩展')).toBeVisible()
 
   await page.getByRole('button', { name: '编辑', exact: true }).click()
   const editDialog = page.getByRole('dialog', { name: '编辑知识' })
@@ -79,6 +79,6 @@ test('custom knowledge remains accessible, editable and safely removable', async
   const deleteDialog = page.getByRole('dialog', { name: '删除知识' })
   await expect(deleteDialog.getByText('内置知识不会受到影响。')).toBeVisible()
   await deleteDialog.getByRole('button', { name: '删除知识' }).click()
-  await expect(page.getByText('115 条知识 · 23 个分类 · 支持自定义扩展')).toBeVisible()
+  await expect(page.getByText('170 条知识 · 34 个分类 · 支持自定义扩展')).toBeVisible()
   await expect(page.getByRole('heading', { name: '知识库端到端验收条目（已编辑）' })).toHaveCount(0)
 })

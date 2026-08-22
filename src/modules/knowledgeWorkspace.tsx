@@ -116,7 +116,7 @@ function KnowledgeOverview({ entries, onAdd, onOpen, onOpenCategory }: {
 }) {
   const categories = knowledgeCategoryCounts(entries)
   const customEntries = entries.filter((entry) => entry.kind === 'custom')
-  const featuredIds = ['rag-architecture', 'tool-contract', 'agent-anatomy', 'eval-design']
+  const featuredIds = ['skill-anatomy', 'harness-anatomy', 'rag-architecture', 'tool-contract', 'agent-anatomy', 'llm-capability-boundary']
   const featured = featuredIds.map((id) => entries.find((entry) => entry.id === id)).filter((entry): entry is KnowledgeEntry => Boolean(entry))
   return (
     <div className="knowledge-overview">
@@ -200,7 +200,7 @@ function KnowledgeSources({ entries, onAdd, onOpenSource }: {
       <header><div><span className="eyebrow">知识来源</span><h2>通用底座与自定义扩展</h2><p>内置知识包保持通用且只读，自定义知识由当前工作区维护。</p></div></header>
       <div className="knowledge-source-grid">
         <NativeButton onClick={() => onOpenSource('built-in')}>
-          <span><LibraryBig size={22} /></span><strong>内置 AI 知识包</strong><small>{builtIn} 条 · {AI_KNOWLEDGE_PACK.version}</small><span className="knowledge-source-description">覆盖经典 AI、机器学习、大模型、RAG、工具、Agent、安全与生产系统。</span><i>查看全部 <ChevronRight size={14} /></i>
+          <span><LibraryBig size={22} /></span><strong>内置 AI 知识包</strong><small>{builtIn} 条 · {AI_KNOWLEDGE_PACK.version}</small><span className="knowledge-source-description">覆盖 LLM、RAG、Function Calling、Skill、Harness、Agent、记忆、护栏与推理系统。</span><i>查看全部 <ChevronRight size={14} /></i>
         </NativeButton>
         <NativeButton onClick={() => custom ? onOpenSource('custom') : onAdd()}>
           <span><FileText size={22} /></span><strong>自定义知识</strong><small>{custom} 条</small><span className="knowledge-source-description">添加产品术语、业务实践、内部规范或任何需要长期保存的知识。</span><i>{custom ? '查看全部' : '添加第一条'} <ChevronRight size={14} /></i>

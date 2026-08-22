@@ -111,7 +111,7 @@ const registrations = [
     label: 'AI 知识库',
     commandTitle: '打开 AI 知识库',
     section: '知识',
-    keywords: ['AI', 'RAG', 'LLM', 'agent', 'function calling', '机器学习', '知识库'],
+    keywords: ['AI', 'RAG', 'LLM', 'agent', 'skill', 'harness', 'function calling', '机器学习', '知识库'],
     permission: 'workspace.knowledge.view',
     primary: true,
     mobile: true,

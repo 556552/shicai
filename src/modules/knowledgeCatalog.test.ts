@@ -9,8 +9,8 @@ import {
 
 describe('AI knowledge catalog', () => {
   it('ships a complete, unique and reference-safe built-in knowledge pack', () => {
-    expect(KNOWLEDGE_TRACKS).toHaveLength(23)
-    expect(KNOWLEDGE_TOPICS).toHaveLength(115)
+    expect(KNOWLEDGE_TRACKS).toHaveLength(34)
+    expect(KNOWLEDGE_TOPICS).toHaveLength(170)
     expect(new Set(KNOWLEDGE_TOPICS.map((topic) => topic.id)).size).toBe(KNOWLEDGE_TOPICS.length)
     for (const track of KNOWLEDGE_TRACKS) expect(track.topicIds).toHaveLength(5)
     for (const topic of KNOWLEDGE_TOPICS) {
@@ -31,5 +31,10 @@ describe('AI knowledge catalog', () => {
     expect(searchKnowledgeTopics('MCP').some((topic) => topic.id === 'mcp-protocol')).toBe(true)
     expect(searchKnowledgeTopics('programmatic tool calling').some((topic) => topic.id === 'programmatic-tool-orchestration')).toBe(true)
     expect(searchKnowledgeTopics('端侧').some((topic) => topic.id === 'small-on-device-models')).toBe(true)
+    expect(searchKnowledgeTopics('skill').some((topic) => topic.id === 'skill-anatomy')).toBe(true)
+    expect(searchKnowledgeTopics('harness').some((topic) => topic.id === 'harness-anatomy')).toBe(true)
+    expect(searchKnowledgeTopics('HyDE').some((topic) => topic.id === 'query-understanding-hyde')).toBe(true)
+    expect(searchKnowledgeTopics('KV Cache').some((topic) => topic.id === 'kv-cache-attention-efficiency')).toBe(true)
+    expect(searchKnowledgeTopics('function calling').some((topic) => topic.id === 'tool-streaming-strict')).toBe(true)
   })
 })
