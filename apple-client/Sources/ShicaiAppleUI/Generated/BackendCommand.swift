@@ -10,9 +10,13 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case add_quotes
     case adjust_memory_weights
     case advance_learning_session
+    case agent_claim_local_automation_job
+    case agent_heartbeat_local_automation_device
+    case agent_report_local_automation_job
     case append_feedback_events
     case apply_auto_tag_rules
     case apply_config_template
+    case approve_local_automation_plan
     case archive_group
     case assign_groups_to_category
     case backfill_memory_plans
@@ -23,8 +27,10 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case batch_update_items
     case bookmark_save
     case cancel_import_session
+    case cancel_local_automation_run
     case check_for_updates
     case check_import_capacity
+    case claim_local_automation_pairing
     case cleanup_import_session_staging
     case cleanup_import_sessions
     case cleanup_unused_tags
@@ -39,6 +45,9 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case create_backup
     case create_group
     case create_import_session
+    case create_local_automation_pairing
+    case create_local_automation_plan
+    case create_local_automation_recipe
     case create_material_category
     case create_material_from_reading_annotation
     case create_memory_card_from_reading_annotation
@@ -49,6 +58,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case delete_group
     case delete_history
     case delete_item
+    case delete_local_automation_recipe
     case delete_material_category
     case delete_material_relation
     case delete_material_relation_type
@@ -109,6 +119,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_items_for_groups
     case load_learning_overview
     case load_learning_source
+    case load_local_automation_state
     case load_material_graph
     case load_material_group_graph
     case load_material_page
@@ -171,6 +182,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case retry_import_item
     case retry_webhook_delivery
     case revoke_access_sessions
+    case revoke_local_automation_device
     case rollback_import_session
     case run_automation_task
     case run_media_consistency_check
@@ -220,6 +232,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case update_item
     case update_item_custom_fields
     case update_item_meta
+    case update_local_automation_recipe
     case update_memory_plan_note
     case update_memory_review_status
     case update_quote
@@ -330,6 +343,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .rename_material_category,
         .rename_quote_group,
         .rename_tag,
+        .save_app_settings,
         .save_auto_tag_rule,
         .save_generation_history,
         .save_group_display_config,

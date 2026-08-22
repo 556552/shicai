@@ -491,7 +491,8 @@ export function createAccessRepository(ctx) {
       if (!settings.memoryWebPushEnabled) {
         await updateAutomationTask('memory_reminder', { enabled: false })
       }
-      return data
+      // 中文注释：包一层才能让 invalidation 剥掉 data；裸 AppData 没有可剥离字段。
+      return { message: '设置已保存', data }
     },
   }
 

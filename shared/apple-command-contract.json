@@ -55,6 +55,24 @@
       "invalidationResponse": false
     },
     {
+      "name": "agent_claim_local_automation_job",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "agent_heartbeat_local_automation_device",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "agent_report_local_automation_job",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
       "name": "append_feedback_events",
       "public": false,
       "retryable": false,
@@ -68,6 +86,12 @@
     },
     {
       "name": "apply_config_template",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "approve_local_automation_plan",
       "public": false,
       "retryable": false,
       "invalidationResponse": false
@@ -133,6 +157,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "cancel_local_automation_run",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
       "name": "check_for_updates",
       "public": false,
       "retryable": true,
@@ -140,6 +170,12 @@
     },
     {
       "name": "check_import_capacity",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "claim_local_automation_pairing",
       "public": false,
       "retryable": false,
       "invalidationResponse": false
@@ -229,6 +265,24 @@
       "invalidationResponse": false
     },
     {
+      "name": "create_local_automation_pairing",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "create_local_automation_plan",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "create_local_automation_recipe",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
       "name": "create_material_category",
       "public": false,
       "retryable": false,
@@ -287,6 +341,12 @@
       "public": false,
       "retryable": false,
       "invalidationResponse": true
+    },
+    {
+      "name": "delete_local_automation_recipe",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
     },
     {
       "name": "delete_material_category",
@@ -646,6 +706,12 @@
       "name": "load_learning_source",
       "public": false,
       "retryable": true,
+      "invalidationResponse": false
+    },
+    {
+      "name": "load_local_automation_state",
+      "public": false,
+      "retryable": false,
       "invalidationResponse": false
     },
     {
@@ -1021,6 +1087,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "revoke_local_automation_device",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
       "name": "rollback_import_session",
       "public": false,
       "retryable": false,
@@ -1060,7 +1132,7 @@
       "name": "save_app_settings",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "save_auto_tag_rule",
@@ -1313,6 +1385,12 @@
       "public": false,
       "retryable": false,
       "invalidationResponse": true
+    },
+    {
+      "name": "update_local_automation_recipe",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
     },
     {
       "name": "update_memory_plan_note",

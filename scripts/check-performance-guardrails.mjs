@@ -174,23 +174,20 @@ function checkChildrenDependencies() {
 const FIRST_SCREEN_STYLE_ALLOWLIST = [
   'apple-tokens.css',
   'apple-shell.css',
-  'apple-action-counter.css',
   'apple-controls.css',
   'apple-primitives.css',
   'apple-panels.css',
   'apple-results.css',
   'apple-dialogs.css',
   'apple-identity.css',
-  'apple-feedback-base.css',
-  'apple-behavior-mechanisms.css',
   'apple-typography.css',
   'apple-motion.css',
   'apple-accessibility.css',
-  'apple-custom-fields.css',
   'apple-workflow-launcher.css',
-  // apple-print.css 已刻意移出首屏（见 85ed11e）：@media print 规则不小而打印是低频动作，
-  // 现由 src/modules/printStyleLoader.ts 作为独立 chunk 懒加载，展示区域在空闲时预热，
-  // 应用自己的打印入口会 await 这次加载。不要再加回这里。
+  // apple-print.css / apple-action-counter.css / apple-feedback-base.css /
+  // apple-behavior-mechanisms.css / apple-custom-fields.css 已刻意移出首屏：
+  // 对应组件都是 lazy()，由 styleLoader 或组件自己 import。顶栏轨道、角标、
+  // 素材行字段标签已拆进 apple-shell.css / apple-panels.css，不要把整文件加回这里。
 ]
 
 function checkFirstScreenStyleAllowlist() {

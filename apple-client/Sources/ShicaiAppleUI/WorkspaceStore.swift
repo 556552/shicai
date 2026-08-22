@@ -2023,9 +2023,8 @@ public final class WorkspaceStore: ObservableObject {
         var settings = snapshot.settings
         settings[key] = value
         await perform {
-            let data = try await self.client.call(.save_app_settings, payload: .object(["settings": .object(settings)]))
-            self.snapshot = WorkspaceSnapshot(data)
-            self.selectedGroupID = self.snapshot.activeGroupID
+            let result = try await self.client.call(.save_app_settings, payload: .object(["settings": .object(settings)]))
+            self.applySettingsSaveResponse(result, fallbackSettings: settings)
         }
     }
 
@@ -2040,12 +2039,11 @@ public final class WorkspaceStore: ObservableObject {
             }
             var settings = self.snapshot.settings
             settings["memoryAppleNotificationsEnabled"] = .bool(true)
-            let data = try await self.client.call(
+            let result = try await self.client.call(
                 .save_app_settings,
                 payload: .object(["settings": .object(settings)])
             )
-            self.snapshot = WorkspaceSnapshot(data)
-            self.selectedGroupID = self.snapshot.activeGroupID
+            self.applySettingsSaveResponse(result, fallbackSettings: settings)
         }
     }
 
@@ -2439,6 +2437,20 @@ public final class WorkspaceStore: ObservableObject {
         default:
             break
         }
+    }
+
+    private func applySettingsSaveResponse(_ result: JSONValue, fallbackSettings: [String: JSONValue]) {
+        if let data = result["data"], data["settings"] != nil {
+            snapshot = WorkspaceSnapshot(data)
+            selectedGroupID = snapshot.activeGroupID
+            return
+        }
+        if result["settings"] != nil, result["groups"] != nil {
+            snapshot = WorkspaceSnapshot(result)
+            selectedGroupID = snapshot.activeGroupID
+            return
+        }
+        snapshot.settings = fallbackSettings
     }
 
     private func mutate(_ command: BackendCommand, payload: JSONValue) async {

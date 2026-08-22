@@ -1,12 +1,3 @@
-/* 计时器和计数器是功能控件，不能被中间语录条 flex-shrink 挤扁。 */
-.topbar-activity-rail {
-  min-width: 0;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: stretch;
-  gap: var(--apple-space-1-5);
-}
-
 .action-counter-widget {
   position: relative;
   min-width: 0;
@@ -897,21 +888,9 @@
 }
 
 @media (max-width: 1023px) {
-  .topbar-activity-rail {
-    grid-column: 2 / 3;
-    grid-row: 1;
-    width: auto;
-    flex: none;
-    align-items: stretch;
-  }
-
-  .topbar-activity-rail > .timer-widget,
   .action-counter-widget {
     width: var(--apple-touch-height);
     flex: 0 0 var(--apple-touch-height);
-  }
-
-  .action-counter-widget {
     padding: 0;
     border: 0;
     background: transparent;

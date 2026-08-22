@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import findBarSource from './modules/FindInPageBar.tsx?raw'
 import materialDetailSource from './modules/materialDetailDialog.tsx?raw'
+import feedbackSystemSource from './modules/useFeedbackSystem.ts?raw'
 
 // CSS 用 ?raw 导入在本仓库的 vitest 配置下会拿到空串，与既有 visualSystemContract.test.ts 一致，
 // 改为在测试期直接读文件；同时把 node:fs 的引用挡在应用构建的类型面之外。
@@ -77,5 +78,16 @@ describe('zen focus mode does not blur behind an opaque surface', () => {
     expect(zenBlock).toContain('background: var(--apple-surface)')
     // --apple-surface 解析到 light-dark() 的两个实色，完全不透明，模糊背后内容看不到任何效果。
     expect(zenBlock).not.toContain('backdrop-filter')
+  })
+})
+
+describe('feedback local persistence stays off the every-state-change path', () => {
+  it('throttles localStorage writes and flushes on hide or unmount', () => {
+    expect(feedbackSystemSource).toContain('FEEDBACK_PERSIST_THROTTLE_MS')
+    expect(feedbackSystemSource).toContain('schedulePersistFeedback()')
+    expect(feedbackSystemSource).toContain("window.addEventListener('pagehide', flush)")
+    expect(feedbackSystemSource).not.toMatch(
+      /useEffect\(\(\) => \{\s*writeFeedbackState\(state,/,
+    )
   })
 })

@@ -25,6 +25,17 @@ describe('core command response contracts', () => {
     expect(validateCommandResponse('load_app_data', body)).toBe(body)
     expect(validateCommandResponse('initialize_database', body)).toBe(body)
     expect(validateCommandResponse('save_app_settings', body)).toBe(body)
+    expect(validateCommandResponse('save_app_settings', { message: '设置已保存', data: body })).toEqual({
+      message: '设置已保存',
+      data: body,
+    })
+    expect(validateCommandResponse('save_app_settings', {
+      message: '设置已保存',
+      response: { mode: 'invalidation' },
+    })).toEqual({
+      message: '设置已保存',
+      response: { mode: 'invalidation' },
+    })
   })
 
   it('passes through unregistered commands without validation', () => {

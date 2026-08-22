@@ -170,6 +170,7 @@ export const INVALIDATION_RESPONSE_COMMAND_NAMES = [
   'rename_material_category',
   'rename_quote_group',
   'rename_tag',
+  'save_app_settings',
   'save_auto_tag_rule',
   'save_group_display_config',
   'save_group_field_schema',

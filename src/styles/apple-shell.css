@@ -509,6 +509,68 @@ html[data-desktop-platform='macos'] .app-toolbar {
   justify-content: flex-start;
 }
 
+/* 计时器和计数器是功能控件，不能被中间语录条 flex-shrink 挤扁。轨道本身在首屏，
+   计数器外观跟 lazy 组件走。 */
+.topbar-activity-rail {
+  min-width: 0;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  gap: var(--apple-space-1-5);
+}
+
+.feedback-topbar-action {
+  position: relative;
+}
+
+.feedback-topbar-action > small {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 var(--apple-space-1);
+  border: 2px solid var(--apple-toolbar);
+  border-radius: var(--apple-radius-pill);
+  color: var(--semantic-text-inverse);
+  background: var(--semantic-status-warning);
+  font-size: var(--apple-type-micro);
+  font-weight: var(--apple-weight-bold);
+  line-height: 1;
+}
+
+.topbar-menu-badge {
+  min-width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  margin-left: auto;
+  padding: 0 var(--apple-space-1-5);
+  border-radius: var(--apple-radius-pill);
+  color: var(--semantic-status-warning);
+  background: var(--semantic-status-warning-bg);
+  font-size: var(--apple-type-caption-2);
+  font-weight: var(--apple-weight-bold);
+  line-height: 1;
+}
+
+@media (max-width: 1023px) {
+  .topbar-activity-rail {
+    grid-column: 2 / 3;
+    grid-row: 1;
+    width: auto;
+    flex: none;
+    align-items: stretch;
+  }
+
+  .topbar-activity-rail > .timer-widget {
+    width: var(--apple-touch-height);
+    flex: 0 0 var(--apple-touch-height);
+  }
+}
+
 .library-sidebar,
 .content-pane,
 .inspector-pane {

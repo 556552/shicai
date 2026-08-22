@@ -20,6 +20,7 @@ import {
   spiderVerseConfigFromBackgroundBindings,
   type SpiderVerseRenderConfigInput,
 } from './spiderVerseRenderConfig'
+import './actionCounterStyleLoader'
 
 const SpiderVerseShowcase = lazy(() => import('./SpiderVerseShowcase').then(({ SpiderVerseShowcase: Showcase }) => ({ default: Showcase })))
 

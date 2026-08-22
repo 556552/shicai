@@ -215,22 +215,47 @@ const RESPONSE_CONTRACTS: Partial<Record<string, ResponseContract>> = {
   reset_action_counter: ACTION_COUNTER_STATE_CONTRACT,
   save_action_counter_config: ACTION_COUNTER_STATE_CONTRACT,
   initialize_database: APP_DATA_CONTRACT,
-  save_app_settings: APP_DATA_CONTRACT,
 }
 
 /**
  * 校验命令响应；命令未注册时原样返回。
  * 校验失败抛出带命令名、失败字段和请求 ID 的错误，便于区分“服务坏了”与“前端逻辑错了”。
  */
+export function isAppDataResponse(value: unknown) {
+  return findInvalidResponseField(APP_DATA_CONTRACT, value) === null
+}
+
+/** 从设置保存响应取出 AppData。invalidation 模式没有 data，返回 null。兼容旧的裸 AppData。 */
+export function settingsSaveAppData(body: unknown): AppData | null {
+  if (isAppDataResponse(body)) return body as AppData
+  if (!isRecordValue(body)) return null
+  const data = (body as { data?: unknown }).data
+  return isAppDataResponse(data) ? data as AppData : null
+}
+
 export function validateCommandResponse<T>(command: string, body: unknown, requestIdValue = ''): T {
+  const suffix = requestIdValue ? `（请求 ID：${requestIdValue}）` : ''
+  if (command === 'save_app_settings') {
+    if (isSettingsSaveResponse(body)) return body as T
+    throw new Error(
+      `服务响应格式异常：${command} 返回的 SettingsSave 缺少有效的 data 或 AppData 字段，请确认服务版本后重试${suffix}`,
+    )
+  }
   const contract = RESPONSE_CONTRACTS[command]
   if (!contract) return body as T
   const failedField = findInvalidResponseField(contract, body)
   if (failedField === null) return body as T
-  const suffix = requestIdValue ? `（请求 ID：${requestIdValue}）` : ''
   throw new Error(
     `服务响应格式异常：${command} 返回的 ${contract.label} 缺少有效的 ${failedField} 字段，请确认服务版本后重试${suffix}`,
   )
+}
+
+function isSettingsSaveResponse(value: unknown) {
+  if (isAppDataResponse(value)) return true
+  if (!isRecordValue(value)) return false
+  const record = value as Record<string, unknown>
+  if (record.data !== undefined) return isAppDataResponse(record.data)
+  return typeof record.message === 'string' || isRecordValue(record.response)
 }
 
 function findInvalidResponseField(contract: ResponseContract, body: unknown) {

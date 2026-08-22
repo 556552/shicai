@@ -1,18 +1,14 @@
 @import './apple-tokens.css';
 @import './apple-shell.css';
-@import './apple-action-counter.css';
 @import './apple-controls.css';
 @import './apple-primitives.css';
 @import './apple-panels.css';
 @import './apple-results.css';
 @import './apple-dialogs.css';
 @import './apple-identity.css';
-@import './apple-feedback-base.css';
-@import './apple-behavior-mechanisms.css';
 @import './apple-typography.css';
 @import './apple-motion.css';
 @import './apple-accessibility.css';
-@import './apple-custom-fields.css';
 @import './apple-workflow-launcher.css';
-/* 打印样式不在这里聚合：它只在打印时有用，由 modules/printStyleLoader 懒加载并在空闲时预热。
-   作为所有屏幕规则的终态覆盖，它靠 @media print 与 !important 生效，不依赖聚合顺序。 */
+/* 打印、计数器、生成反馈面板、自定义字段对话框、机制库都不在这里聚合：对应组件已 lazy()，
+   由各自 styleLoader / 组件 import 成独立 chunk。顶栏轨道、角标、素材行字段标签留在 shell/panels。 */

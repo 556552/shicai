@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { callBackend, stageImportItemAssetBinary, type BackendRequestOptions, type BinaryImportAssetRequest } from '../backend'
+import { settingsSaveAppData } from '../responseContracts'
 import type { ExtendedOutputFormat } from '../random'
 import type { RandomCandidate, RandomPreviousState, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
 import type { MaterialGroupDisplayConfig } from '../displayEngine'
@@ -394,8 +395,8 @@ export function useAppBackend() {
       callBackend<SearchIndexOverview>('load_search_index_status'),
     rebuildSearchIndex: () =>
       callBackend<SearchIndexRebuildResult>('rebuild_search_index'),
-    saveAppSettings: (settings: AppSettings) =>
-      callBackend<AppData>('save_app_settings', { settings }),
+    saveAppSettings: async (settings: AppSettings) =>
+      settingsSaveAppData(await callBackend('save_app_settings', { settings })),
     testConnection: (config: DbConfig) =>
       callBackend<ConnectionStatus>('test_connection', { config }),
   }), [])

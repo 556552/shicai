@@ -46,6 +46,7 @@ import {
 } from './desktopNotifications'
 import { isTauriRuntime } from '../backend'
 import { useFeedbackBackend, type FeedbackArchive } from './backendHooks'
+import { FEEDBACK_PERSIST_THROTTLE_MS } from './appRuntimeConstants'
 
 function feedbackEventSyncEligible(event: FeedbackEvent) {
   return !event.envelope || (event.envelope.storageScope === 'account' && event.envelope.retentionPolicy === 'account-setting')
@@ -126,16 +127,54 @@ export function useFeedbackSystem() {
   const loops = useMemo(() => feedbackLoops(state.events), [state.events])
   const pending = useMemo(() => pendingFeedbackLoopsFromLoops(loops), [loops])
   const trainingRecords = useMemo(() => feedbackTrainingRecords(state.events), [state.events])
+  const persistStateRef = useRef(state)
+  const persistTimerRef = useRef(0)
+  const remoteReadyRef = useRef(remoteReady)
+  persistStateRef.current = state
+  remoteReadyRef.current = remoteReady
 
-  useEffect(() => {
-    writeFeedbackState(state, typeof window === 'undefined' ? undefined : window.localStorage)
-    if (!remoteReady) return
-    syncMetadataRef.current.pendingIds = state.events
+  const persistFeedbackNow = useCallback(() => {
+    if (persistTimerRef.current) {
+      window.clearTimeout(persistTimerRef.current)
+      persistTimerRef.current = 0
+    }
+    if (typeof window === 'undefined') return
+    const next = persistStateRef.current
+    writeFeedbackState(next, window.localStorage)
+    if (!remoteReadyRef.current) return
+    syncMetadataRef.current.pendingIds = next.events
       .filter(feedbackEventSyncEligible)
       .map((event) => event.id)
       .filter((id) => !syncedEventIdsRef.current.has(id))
     writeFeedbackSyncMetadata(syncMetadataRef.current)
-  }, [remoteReady, state])
+  }, [])
+
+  const schedulePersistFeedback = useCallback(() => {
+    if (typeof window === 'undefined' || persistTimerRef.current) return
+    persistTimerRef.current = window.setTimeout(() => {
+      persistTimerRef.current = 0
+      persistFeedbackNow()
+    }, FEEDBACK_PERSIST_THROTTLE_MS)
+  }, [persistFeedbackNow])
+
+  useEffect(() => {
+    schedulePersistFeedback()
+  }, [schedulePersistFeedback, state])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const flush = () => persistFeedbackNow()
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      flush()
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [persistFeedbackNow])
 
   useEffect(() => {
     if (state.settings.enabled && state.settings.captureSystemNotices) return

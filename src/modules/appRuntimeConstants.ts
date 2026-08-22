@@ -16,6 +16,9 @@ export const MANAGED_BACKUP_POLL_MS = 10000
 export const SMART_SEPARATOR_PREVIEW_DEBOUNCE_MS = 250
 // 正文内查找要遍历全部文本节点并拼出整篇正文，逐键检索在长文上会吃掉大量主线程时间。
 export const FIND_IN_PAGE_DEBOUNCE_MS = 200
+// 反馈状态 JSON.stringify + localStorage.setItem 是同步写；连续记录时用节流合并落盘，
+// 崩溃丢失窗口恒定。不要改成防抖，否则连点会被无限推迟。
+export const FEEDBACK_PERSIST_THROTTLE_MS = 200
 
 export type PoolRiskState = {
   availableCount: number

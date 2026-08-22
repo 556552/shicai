@@ -1,4 +1,5 @@
 import { BookOpen, Brain, Check, Clock3, Image, Lightbulb, Save, X } from 'lucide-react'
+import './feedbackPanelStyleLoader'
 import { useState, type ComponentProps } from 'react'
 import type {
   MemoryCardCandidate,

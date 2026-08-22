@@ -26,6 +26,8 @@ import {
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import '../styles/apple-feedback.css'
+import '../styles/apple-behavior-mechanisms.css'
+import './feedbackPanelStyleLoader'
 import {
   CHECK_IN_DEFINITIONS,
   GENERATION_ASSESSMENT_DEFINITION,

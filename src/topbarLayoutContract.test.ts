@@ -9,6 +9,10 @@ const actionCounterStyles = readFileSync(
   new URL('./styles/apple-action-counter.css', import.meta.url),
   'utf8',
 ).replace(/\/\*[\s\S]*?\*\//g, '')
+const systemStyles = readFileSync(
+  new URL('./styles/apple-system.css', import.meta.url),
+  'utf8',
+)
 const mobileStyles = readFileSync(
   new URL('./styles/apple-mobile.css', import.meta.url),
   'utf8',
@@ -48,10 +52,21 @@ function mediaBlock(source: string, query: string) {
   return source.slice(bodyStart, index - 1)
 }
 
+describe('lazy widget styles stay out of the first-screen aggregator', () => {
+  it('does not pull counter, feedback-base, custom-fields or mechanism sheets into apple-system.css', () => {
+    expect(systemStyles).not.toContain('apple-action-counter.css')
+    expect(systemStyles).not.toContain('apple-feedback-base.css')
+    expect(systemStyles).not.toContain('apple-custom-fields.css')
+    expect(systemStyles).not.toContain('apple-behavior-mechanisms.css')
+    expect(shellStyles).toContain('.topbar-activity-rail')
+    expect(shellStyles).toContain('.topbar-menu-badge')
+  })
+})
+
 describe('topbar activity rail keeps counter icons usable', () => {
   it('does not shrink the rail when the quote widget wants space', () => {
-    expect(selectorBlock(actionCounterStyles, '.topbar-activity-rail')).toMatch(/flex:\s*0\s+0\s+auto/)
-    expect(selectorBlock(actionCounterStyles, '.topbar-activity-rail')).not.toMatch(/flex:\s*0\s+1\s+430px/)
+    expect(selectorBlock(shellStyles, '.topbar-activity-rail')).toMatch(/flex:\s*0\s+0\s+auto/)
+    expect(selectorBlock(shellStyles, '.topbar-activity-rail')).not.toMatch(/flex:\s*0\s+1\s+430px/)
     expect(selectorBlock(shellStyles, '.quote-widget')).toMatch(/min-width:\s*0/)
     expect(selectorBlock(shellStyles, '.quote-widget')).not.toContain('min-width: 260px')
   })
@@ -109,7 +124,7 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
 
     expect(mobileStyles).toMatch(/\.topbar > \.topbar-context\s*\{[^{}]*grid-row:\s*1/)
     expect(mobileStyles).toMatch(/\.topbar-actions\s*\{[^{}]*grid-row:\s*1/)
-    expect(mediaBlock(actionCounterStyles, '(max-width: 1023px)')).toMatch(
+    expect(mediaBlock(shellStyles, '(max-width: 1023px)')).toMatch(
       /\.topbar-activity-rail\s*\{[\s\S]*grid-row:\s*1/,
     )
     expect(mobileStyles).toMatch(/\.app-shell\s*\{[^{}]*overflow-x:\s*hidden/)

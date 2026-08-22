@@ -1,4 +1,5 @@
 import { ArrowRight, Brain, ListPlus, RefreshCw, Sparkles } from 'lucide-react'
+import './feedbackPanelStyleLoader'
 import type { FeedbackEvent } from './feedbackSystem'
 import {
   GENERATION_ASSESSMENT_DEFINITION,

@@ -1,4 +1,5 @@
 import { Download, Plus, Save, Trash2, Upload, X } from 'lucide-react'
+import '../styles/apple-custom-fields.css'
 import { useRef, useState } from 'react'
 import type { CustomFieldColumnTarget, CustomFieldImportEntry, CustomFieldTable } from '../customFieldImport'
 import { mapCustomFieldRows, readCustomFieldTable, suggestCustomFieldMappings } from '../customFieldImport'
