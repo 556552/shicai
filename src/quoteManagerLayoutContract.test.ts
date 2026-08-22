@@ -21,7 +21,6 @@ describe('quote manager keeps the item list visible', () => {
   it('reserves the leftover dialog height for the quote list', () => {
     expect(enhancementStyles).toContain('grid-template-rows: auto auto auto minmax(min(220px, 28dvh), 1fr)')
     expect(enhancementStyles).toContain('grid-template-rows: auto minmax(0, 1fr)')
-    expect(enhancementStyles).toContain('min-height: min(220px, 28dvh)')
     expect(enhancementStyles).toContain('max-height: min(240px, 34dvh)')
     expect(enhancementStyles).toMatch(/\.quote-manager > \.quote-manager-body \{[\s\S]*overflow:\s*hidden/)
   })

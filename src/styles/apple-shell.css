@@ -150,10 +150,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 /* 语录是氛围信息，不是主任务。原先它顶着完整的玻璃描边加投影钉在视口正中，视觉权重全页第一、
-   信息价值全页最低。这里只保留最薄的一档材质，去掉描边与投影，让它退回顶栏的同一层。 */
+   信息价值全页最低。这里只保留最薄的一档材质，去掉描边与投影，让它退回顶栏的同一层。
+   min-width 不能再锁 260px：顶栏变窄时必须先让语录，不能去挤右侧计时器和计数器。 */
 .quote-widget {
   flex: 1 1 auto;
-  min-width: 260px;
+  min-width: 0;
   max-width: 640px;
   display: flex;
   align-items: center;

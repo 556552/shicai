@@ -1,19 +1,16 @@
+/* 计时器和计数器是功能控件，不能被中间语录条 flex-shrink 挤扁。 */
 .topbar-activity-rail {
   min-width: 0;
-  flex: 0 1 430px;
+  flex: 0 0 auto;
   display: flex;
   align-items: stretch;
   gap: var(--apple-space-1-5);
 }
 
-.topbar-activity-rail > .timer-widget {
-  flex: 1 1 220px;
-}
-
 .action-counter-widget {
   position: relative;
   min-width: 0;
-  flex: 1 1 200px;
+  flex: 0 1 auto;
   display: flex;
   align-items: stretch;
   gap: var(--apple-space-0-5);
@@ -26,7 +23,7 @@
 
 .action-counter-trigger {
   position: relative;
-  min-width: 0;
+  min-width: var(--apple-control-height);
   min-height: 38px;
   flex: 1 1 auto;
   display: flex;
@@ -893,15 +890,8 @@
 }
 
 @media (max-width: 1160px) {
-  .topbar-activity-rail {
-    flex-basis: 300px;
-  }
-
-  .action-counter-widget {
-    flex-basis: 94px;
-  }
-
-  .action-counter-trigger-copy small {
+  /* 只收文案。94px 塞不下计数图标、展台和设置，三个按钮会叠在一起。 */
+  .action-counter-trigger-copy {
     display: none;
   }
 }
