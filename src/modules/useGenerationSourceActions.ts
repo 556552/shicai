@@ -36,6 +36,7 @@ type GenerationSourceSettings = {
 }
 
 type GenerationSourcePersistence = {
+  loadDataForGroup: (groupId: number | null, requireExactGroup?: boolean) => Promise<boolean>
   persistSettings: (partial: Partial<AppSettings>) => Promise<void>
   runAction: (action: () => Promise<void>) => Promise<boolean>
   saveSettingsInOrder: (settings: AppSettings) => Promise<unknown>
@@ -90,7 +91,7 @@ export function useGenerationSourceActions({
     setMaterialTypeFilter,
     setMaterialWeightFilter,
   } = importTarget
-  const { persistSettings, runAction, saveSettingsInOrder } = persistence
+  const { loadDataForGroup, persistSettings, runAction, saveSettingsInOrder } = persistence
   const { allowRepeat, autoDeduplicate, busy, includeIndex, outputFormat } = settings
   const { setGenerationSourceScope, setNotice, setSelectedMixedGroupIds } = setters
   const { backend: smartViewBackend, items: smartViewItems, setItems: setSmartViews } = smartViews
@@ -117,6 +118,10 @@ export function useGenerationSourceActions({
         defaultGroupId: groupId,
       }
       await saveSettingsInOrder(nextSettings)
+      // 中文注释：save_app_settings 已走 invalidation，响应没有 AppData。
+      // 只改 defaultGroupId 不会切换当前视图，弹层会一直停在默认登录库。
+      const loaded = await loadDataForGroup(groupId, true)
+      if (!loaded) throw new Error('无法打开该素材库')
     })
   }
 

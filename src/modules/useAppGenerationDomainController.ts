@@ -199,6 +199,7 @@ export function useAppGenerationDomainController({
       outputFormat: generation.output.format,
     },
     persistence: {
+      loadDataForGroup: dataRuntime.loadDataForGroup,
       persistSettings: display.persistSettings,
       runAction: dataRuntime.runAction,
       saveSettingsInOrder: dataRuntime.saveSettingsInOrder,
