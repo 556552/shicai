@@ -55,7 +55,7 @@
 
 .feedback-option,
 .feedback-reason {
-  min-height: 30px;
+  min-height: var(--apple-control-height);
   padding: var(--apple-space-1-5) var(--apple-space-2-5);
   border: 1px solid var(--semantic-border);
   border-radius: var(--apple-radius-pill);
@@ -166,7 +166,7 @@
 
 .feedback-next-action {
   width: fit-content;
-  min-height: 30px;
+  min-height: var(--apple-control-height);
   display: inline-flex;
   align-items: center;
   gap: var(--apple-space-1-5);

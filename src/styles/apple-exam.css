@@ -34,15 +34,15 @@
 .exam-page .workspace-page-header-copy > h1 {
   font-family: var(--apple-serif-font);
   font-size: var(--apple-type-large-title);
-  font-weight: 600;
+  font-weight: var(--apple-weight-semibold);
   letter-spacing: -0.025em;
 }
 
 .exam-page .workspace-page-header-copy .eyebrow {
-  color: var(--semantic-module-exam);
+  color: var(--apple-text-tertiary);
   font-size: var(--apple-type-micro);
   font-weight: var(--apple-weight-semibold);
-  letter-spacing: 0.05em;
+  letter-spacing: 0;
 }
 
 .exam-add-knowledge,
@@ -76,17 +76,17 @@
 }
 
 .exam-add-knowledge {
-  color: var(--semantic-module-exam-contrast);
-  border-color: color-mix(in srgb, var(--semantic-module-exam) 28%, var(--apple-separator));
-  background: var(--semantic-module-exam-soft);
+  color: var(--semantic-action-on-soft);
+  border-color: var(--apple-separator);
+  background: var(--apple-action-soft);
   font-weight: var(--apple-weight-semibold);
 }
 
 .exam-saved-toggle.active,
 .exam-bookmark-button.active {
-  color: var(--semantic-module-exam);
-  border-color: color-mix(in srgb, var(--semantic-module-exam) 28%, var(--apple-separator));
-  background: var(--semantic-module-exam-soft);
+  color: var(--apple-selected);
+  border-color: var(--apple-separator);
+  background: var(--apple-selection-soft);
 }
 
 .exam-toolbar {
@@ -136,7 +136,7 @@
 }
 
 .exam-category-strip > button {
-  min-height: 32px;
+  min-height: var(--apple-control-height);
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -154,8 +154,8 @@
 }
 
 .exam-category-strip > button.active {
-  color: var(--semantic-module-exam-contrast);
-  background: var(--semantic-module-exam-soft);
+  color: var(--apple-selected);
+  background: var(--apple-selection-soft);
 }
 
 .exam-category-strip small {
@@ -169,8 +169,8 @@
 }
 
 .exam-category-strip > button.active small {
-  color: var(--semantic-module-exam-contrast);
-  background: color-mix(in srgb, var(--semantic-module-exam) 13%, transparent);
+  color: var(--apple-selected);
+  background: var(--apple-selection-soft);
 }
 
 .exam-filter-controls {
@@ -191,7 +191,7 @@
 }
 
 .exam-filter-controls .native-select {
-  min-height: 30px;
+  min-height: var(--apple-control-height);
   padding-block: var(--apple-space-1);
   font-size: var(--apple-type-caption);
 }
@@ -270,7 +270,7 @@
 }
 
 .exam-strategy-row.active {
-  background: var(--semantic-module-exam-soft);
+  background: var(--apple-selection-soft);
 }
 
 .exam-strategy-row > span:first-child {
@@ -330,8 +330,8 @@
   width: max-content;
   padding: var(--apple-space-1) var(--apple-space-2);
   border-radius: var(--apple-radius-pill);
-  color: var(--semantic-module-exam-contrast);
-  background: var(--semantic-module-exam-soft);
+  color: var(--apple-selected);
+  background: var(--apple-selection-soft);
   font-family: var(--apple-font);
   font-size: var(--apple-type-micro);
   font-weight: var(--apple-weight-semibold);
@@ -370,7 +370,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--apple-space-1);
-  color: var(--semantic-module-exam);
+  color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
 }
@@ -392,7 +392,7 @@
   outline: none;
   color: var(--apple-text);
   font-size: var(--apple-type-display);
-  font-weight: 600;
+  font-weight: var(--apple-weight-semibold);
   line-height: 1.14;
   letter-spacing: -0.035em;
   text-wrap: balance;
@@ -440,7 +440,7 @@
 }
 
 .exam-article li::marker {
-  color: var(--semantic-module-exam);
+  color: var(--apple-text-tertiary);
   font-family: var(--apple-font);
   font-weight: var(--apple-weight-semibold);
 }
@@ -506,10 +506,10 @@
 }
 
 .exam-evidence-rail > header > span {
-  color: var(--semantic-module-exam);
+  color: var(--apple-text-tertiary);
   font-size: var(--apple-type-micro);
   font-weight: var(--apple-weight-semibold);
-  letter-spacing: 0.05em;
+  letter-spacing: 0;
   text-transform: uppercase;
 }
 
@@ -651,8 +651,8 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  color: var(--semantic-module-exam);
-  background: var(--semantic-module-exam-soft);
+  color: var(--apple-selected);
+  background: var(--apple-selection-soft);
   font-size: var(--apple-type-micro);
   font-weight: var(--apple-weight-bold);
 }
@@ -696,7 +696,7 @@
   align-items: center;
   gap: var(--apple-space-1);
   width: fit-content;
-  color: var(--semantic-module-exam);
+  color: var(--apple-accent);
   font-size: var(--apple-type-micro);
   font-weight: var(--apple-weight-semibold);
   text-decoration: none;
@@ -719,7 +719,7 @@
 }
 
 .exam-overview-page > header > span {
-  color: var(--semantic-module-exam);
+  color: var(--apple-selected);
   font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
   letter-spacing: 0.06em;
@@ -730,7 +730,7 @@
   margin: var(--apple-space-1) 0 var(--apple-space-2);
   font-family: var(--apple-serif-font);
   font-size: var(--apple-type-display);
-  font-weight: 600;
+  font-weight: var(--apple-weight-semibold);
   letter-spacing: -0.03em;
 }
 
@@ -763,8 +763,8 @@
 }
 
 .exam-map-node:hover {
-  border-color: color-mix(in srgb, var(--semantic-module-exam) 40%, var(--apple-separator));
-  background: color-mix(in srgb, var(--semantic-module-exam) 4%, var(--apple-surface));
+  border-color: var(--apple-separator);
+  background: var(--apple-surface);
 }
 
 .exam-map-index {
@@ -796,7 +796,7 @@
 }
 
 .exam-map-count {
-  color: var(--semantic-module-exam);
+  color: var(--apple-selected);
   font-size: var(--apple-type-title-3);
   font-weight: var(--apple-weight-semibold);
 }
@@ -825,7 +825,7 @@
 }
 
 .exam-paper-summary strong {
-  color: var(--semantic-module-exam);
+  color: var(--apple-selected);
   font-family: var(--apple-serif-font);
   font-size: var(--apple-type-large-title);
 }
@@ -870,7 +870,7 @@
 
 .exam-publication-row > summary > span:last-child {
   justify-self: end;
-  color: var(--semantic-module-exam);
+  color: var(--apple-selected);
   text-align: right;
 }
 
@@ -962,7 +962,7 @@
 
 .exam-protocol-grid b {
   grid-row: 1 / 3;
-  color: var(--semantic-module-exam);
+  color: var(--apple-text-tertiary);
   font-family: var(--apple-mono);
   font-size: var(--apple-type-caption-2);
 }

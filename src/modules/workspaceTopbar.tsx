@@ -157,7 +157,7 @@ export function WorkspaceTopbar({
       aria-expanded={moreOpen}
       onClick={() => setMoreOpen((open) => !open)}
     >
-      <MoreHorizontal size={19} />
+      <MoreHorizontal size={18} />
     </NativeButton>
   )
 

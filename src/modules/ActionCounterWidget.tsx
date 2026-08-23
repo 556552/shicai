@@ -458,7 +458,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
         else incrementCounter(event)
       }}
     >
-      <MousePointerClick size={17} aria-hidden="true" />
+      <MousePointerClick size={18} aria-hidden="true" />
       <span className="action-counter-trigger-copy">
         <small>{state?.note || '点击计数'}</small>
         <strong>{state ? `${countFormatter.format(displayCount)} 次` : '读取中'}</strong>
@@ -474,7 +474,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
       aria-expanded={open}
       onClick={openSettings}
     >
-      <Settings2 size={16} />
+      <Settings2 size={17} />
     </NativeButton>
   )
 

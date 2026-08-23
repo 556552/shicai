@@ -321,8 +321,9 @@
   border-radius: var(--apple-radius-pill);
   color: var(--apple-text);
   background: var(--apple-functional-glass);
+  -webkit-backdrop-filter: var(--apple-material-regular);
   backdrop-filter: var(--apple-material-regular);
-  box-shadow: var(--apple-hairline-highlight), var(--apple-shadow-strong);
+  box-shadow: var(--apple-shadow-strong);
   transform: translateX(-50%);
   transition: transform var(--apple-motion-fast) var(--apple-ease);
 }

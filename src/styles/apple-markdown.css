@@ -386,7 +386,7 @@
 
 .display-markdown summary {
   color: var(--apple-text);
-  font-weight: 650;
+  font-weight: var(--apple-weight-medium);
   cursor: pointer;
 }
 
@@ -407,8 +407,23 @@
 }
 
 .display-markdown input[type='checkbox'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--apple-checkbox-size);
+  height: var(--apple-checkbox-size);
   margin: 0 var(--apple-space-1-5) 0 0;
-  accent-color: var(--apple-accent);
+  border: 0.5px solid var(--apple-separator-strong);
+  border-radius: var(--apple-radius-inner);
+  background: var(--apple-surface);
+}
+
+.display-markdown input[type='checkbox']:checked {
+  border-color: transparent;
+  background-color: var(--apple-accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fffefc' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.2 6.6 11.2 12.5 4.8'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 12px 12px;
 }
 
 .display-markdown .footnotes {

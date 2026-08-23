@@ -137,7 +137,7 @@
 
 .feedback-inline-action {
   width: fit-content;
-  min-height: 28px;
+  min-height: var(--apple-control-height);
   display: inline-flex;
   align-items: center;
   gap: var(--apple-space-1);
@@ -375,7 +375,7 @@
 .feedback-data-management > summary {
   cursor: pointer;
   padding: var(--apple-space-3);
-  font-weight: 650;
+  font-weight: var(--apple-weight-medium);
 }
 
 .feedback-settings-subgrid,
@@ -426,7 +426,7 @@
 
 .feedback-center-tabs {
   width: min(720px, 100%);
-  min-height: calc(var(--apple-control-height) + 10px);
+  min-height: var(--apple-control-height);
   justify-self: center;
   overflow-x: auto;
   overscroll-behavior-inline: contain;

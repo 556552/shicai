@@ -171,7 +171,7 @@
 .knowledge-feature-card > span {
   color: var(--semantic-module-knowledge);
   font-size: var(--apple-type-caption);
-  font-weight: 650;
+  font-weight: var(--apple-weight-medium);
 }
 
 .knowledge-feature-card > strong {
@@ -319,7 +319,7 @@
   background: var(--apple-action-soft);
   font-size: var(--apple-type-micro);
   font-style: normal;
-  font-weight: 650;
+  font-weight: var(--apple-weight-medium);
 }
 
 .knowledge-entry-copy > small {

@@ -25,7 +25,7 @@ export type KnowledgeUniverse3DProps = {
 }
 
 const DEFAULT_NODES: UniverseNode[] = [
-  { id: '1', label: '周易卦象', x: -120, y: 80, z: 50, color: '#0071e3', radius: 6 },
+  { id: '1', label: '周易卦象', x: -120, y: 80, z: 50, color: '#1d5286', radius: 6 },
   { id: '2', label: '量子力学不确定性', x: 140, y: -60, z: -40, color: '#34c759', radius: 5 },
   { id: '3', label: '生态系统平衡', x: 60, y: 110, z: 80, color: '#af52de', radius: 6 },
   { id: '4', label: '记忆曲线算法', x: -80, y: -100, z: -90, color: '#ff9500', radius: 4 },
@@ -129,7 +129,7 @@ export function KnowledgeUniverse3D({
         const targetNode = projectedById.get(link.target)
         if (sourceNode && targetNode) {
           const grad = ctx.createLinearGradient(sourceNode.px, sourceNode.py, targetNode.px, targetNode.py)
-          grad.addColorStop(0, sourceNode.color || 'rgba(0,113,227,0.4)')
+          grad.addColorStop(0, sourceNode.color || 'rgba(29,82,134,0.4)')
           grad.addColorStop(1, targetNode.color || 'rgba(52,199,89,0.4)')
           ctx.strokeStyle = grad
           ctx.beginPath()
@@ -145,9 +145,9 @@ export function KnowledgeUniverse3D({
         .forEach((node) => {
           ctx.beginPath()
           ctx.arc(node.px, node.py, Math.max(2, node.pr), 0, Math.PI * 2)
-          ctx.fillStyle = node.color || '#0071e3'
+          ctx.fillStyle = node.color || '#1d5286'
           ctx.shadowBlur = 12
-          ctx.shadowColor = node.color || '#0071e3'
+          ctx.shadowColor = node.color || '#1d5286'
           ctx.fill()
           ctx.shadowBlur = 0
 

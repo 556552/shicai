@@ -81,7 +81,7 @@ export function CustomFieldManagerDialog({ group, groups, busy, onClose, onSave,
         <div className="custom-fields-dialog">
           <header className="native-dialog-header">
             <div><span className="eyebrow">自定义字段</span><strong>{group.name}</strong><small>字段配置会统一用于导入、查询、随机和导出</small></div>
-            <NativeButton className="native-icon-action" title="关闭" onClick={onClose} disabled={busy}><X size={20} /></NativeButton>
+            <NativeButton className="native-icon-action" title="关闭" onClick={onClose} disabled={busy}><X size={18} /></NativeButton>
           </header>
 
           <div className="custom-fields-toolbar">

@@ -6,7 +6,7 @@
   justify-content: center;
   gap: var(--apple-space-1-5);
   padding: 0 var(--apple-space-3);
-  border: 1px solid transparent;
+  border: 0.5px solid transparent;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
   background: var(--apple-control);
@@ -27,6 +27,9 @@
 
 .native-button:active:not(:disabled) {
   transform: var(--apple-active-scale);
+  transition-property: transform;
+  transition-duration: var(--apple-motion-press);
+  transition-timing-function: var(--apple-ease);
 }
 
 .native-button-primary {
@@ -52,7 +55,7 @@
 .native-button:disabled,
 .native-segmented-option:disabled {
   cursor: not-allowed;
-  opacity: 0.48;
+  opacity: var(--apple-disabled-opacity);
 }
 
 .native-icon-button {
@@ -99,7 +102,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--apple-space-2);
-  border: 1px solid var(--apple-separator-strong);
+  border: 0.5px solid var(--apple-separator-strong);
   border-radius: var(--apple-radius-control);
   background: var(--apple-input);
   transition:
@@ -139,7 +142,7 @@ kbd,
   padding: 0 var(--apple-space-1-5);
   font-family: var(--apple-mono);
   font-size: var(--apple-type-caption-2);
-  font-weight: 500;
+  font-weight: var(--apple-weight-medium);
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   border: 1px solid var(--apple-separator-strong);
@@ -182,8 +185,8 @@ kbd,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: var(--apple-checkbox-size);
+  height: var(--apple-checkbox-size);
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -212,11 +215,40 @@ kbd,
   user-select: none;
 }
 
-.native-checkbox-input {
-  width: 18px;
-  height: 18px;
+.native-checkbox-input,
+.select-box input[type='checkbox'],
+.native-toggle input[type='checkbox'],
+.check-option input[type='checkbox'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--apple-checkbox-size);
+  height: var(--apple-checkbox-size);
   flex: 0 0 auto;
-  accent-color: var(--apple-accent);
+  margin: 0;
+  border: 0.5px solid var(--apple-separator-strong);
+  border-radius: var(--apple-radius-inner);
+  background: var(--apple-surface);
+  box-shadow: none;
+}
+
+.native-checkbox-input:checked,
+.select-box input[type='checkbox']:checked,
+.native-toggle input[type='checkbox']:checked,
+.check-option input[type='checkbox']:checked {
+  border-color: transparent;
+  background-color: var(--apple-accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fffefc' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.2 6.6 11.2 12.5 4.8'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 12px 12px;
+}
+
+.native-checkbox-input:focus-visible,
+.select-box input[type='checkbox']:focus-visible,
+.native-toggle input[type='checkbox']:focus-visible,
+.check-option input[type='checkbox']:focus-visible {
+  outline: none;
+  box-shadow: var(--apple-focus-ring);
 }
 
 .native-switch-control {
@@ -262,8 +294,8 @@ kbd,
 
 /* The real input is visually hidden, so keyboard focus must surface on the track. */
 .native-switch-input:focus-visible + .native-switch-track {
-  outline: 3px solid var(--semantic-focus-ring);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--apple-focus-ring);
 }
 
 .native-switch-label {
@@ -316,12 +348,12 @@ kbd,
 
 .native-popover-anchor[data-placement='bottom-start'] .native-popover,
 .native-popover-anchor[data-placement='bottom-end'] .native-popover {
-  top: calc(100% + 8px);
+  top: calc(100% + var(--apple-space-2));
 }
 
 .native-popover-anchor[data-placement='top-start'] .native-popover,
 .native-popover-anchor[data-placement='top-end'] .native-popover {
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + var(--apple-space-2));
 }
 
 .native-popover-anchor[data-placement='bottom-start'] .native-popover,
@@ -353,9 +385,13 @@ kbd,
 }
 
 .native-list-row:hover,
-.native-list-row:focus-within,
-.native-list-row.selected {
+.native-list-row:focus-within {
   background: var(--apple-control);
+}
+
+.native-list-row.selected {
+  color: var(--apple-selected);
+  background: var(--apple-selection-soft);
 }
 
 .native-table-shell {
@@ -445,7 +481,7 @@ kbd,
   gap: var(--apple-space-0-5);
   padding: var(--apple-space-1);
   overflow: hidden;
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: calc(var(--apple-radius-control) + 4px);
   background: var(--apple-control);
 }
@@ -487,7 +523,7 @@ kbd,
   color: var(--apple-text);
   background: var(--apple-segment-thumb);
   box-shadow: var(--apple-segment-thumb-shadow);
-  font-weight: var(--apple-weight-bold);
+  font-weight: var(--apple-weight-semibold);
 }
 
 .native-segmented-option.active:hover:not(:disabled) {
@@ -507,7 +543,7 @@ kbd,
   align-items: center;
   gap: var(--apple-space-2);
   padding: 0 var(--apple-space-8) 0 var(--apple-space-2-5);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
   background: var(--apple-surface-secondary);
@@ -520,7 +556,7 @@ kbd,
 .native-select-field label::after {
   content: '';
   position: absolute;
-  right: 12px;
+  right: var(--apple-space-3);
   width: 5px;
   height: 5px;
   pointer-events: none;
@@ -562,9 +598,7 @@ kbd,
   gap: var(--apple-space-2-5);
   padding: var(--apple-space-2) var(--apple-space-3);
   border-bottom: 1px solid var(--apple-separator);
-  background: var(--apple-toolbar);
-  -webkit-backdrop-filter: var(--apple-material-regular);
-  backdrop-filter: var(--apple-material-regular);
+  background: var(--apple-surface-solid);
 }
 
 .native-toolbar-title {
@@ -628,7 +662,7 @@ kbd,
 
 .native-sidebar-row {
   min-width: 0;
-  min-height: 34px;
+  min-height: var(--apple-control-height);
   display: flex;
   align-items: center;
   gap: var(--apple-space-2);
@@ -650,7 +684,7 @@ kbd,
 }
 
 .native-sidebar-row.active {
-  color: var(--apple-accent);
+  color: var(--apple-selected);
   background: var(--apple-selection-soft);
 }
 
@@ -706,7 +740,7 @@ kbd,
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-overlay);
   color: var(--apple-text);
   background: var(--apple-surface);

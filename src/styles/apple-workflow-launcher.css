@@ -194,7 +194,7 @@
   justify-content: space-between;
   gap: var(--apple-space-3);
   font-size: var(--apple-type-subheadline);
-  font-weight: 650;
+  font-weight: var(--apple-weight-medium);
 }
 
 .workflow-field > span small,
@@ -340,7 +340,7 @@
   overflow: hidden;
   margin: 0;
   font-size: var(--apple-type-subheadline);
-  font-weight: 650;
+  font-weight: var(--apple-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

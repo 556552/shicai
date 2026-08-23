@@ -40,12 +40,10 @@ body,
   padding: var(--apple-space-1-5) var(--apple-space-4);
   border-top: 1px solid var(--apple-separator);
   color: var(--apple-text-tertiary);
-  background: var(--apple-toolbar);
+  background: var(--apple-surface-solid);
   font-size: var(--apple-type-caption);
   line-height: 1.35;
   text-align: center;
-  -webkit-backdrop-filter: var(--apple-material-thin);
-  backdrop-filter: var(--apple-material-thin);
 }
 
 .site-compliance-link {
@@ -126,7 +124,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .brand-title strong {
   font-size: var(--apple-type-title-1);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
   text-shadow: none;
 }
 
@@ -165,8 +163,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border-radius: var(--apple-radius-panel);
   background: transparent;
   box-shadow: none;
-  -webkit-backdrop-filter: var(--apple-material-ultra-thin);
-  backdrop-filter: var(--apple-material-ultra-thin);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   transition:
     background var(--apple-motion-fast) var(--apple-ease),
     border-color var(--apple-motion-fast) var(--apple-ease);
@@ -177,6 +175,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .quote-widget:focus-within {
   border-color: var(--apple-functional-glass-border);
   background: var(--apple-functional-glass);
+  -webkit-backdrop-filter: var(--apple-material-ultra-thin);
+  backdrop-filter: var(--apple-material-ultra-thin);
 }
 
 .quote-widget-icon,
@@ -266,7 +266,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .quote-widget-body strong {
   font-size: var(--apple-type-headline);
-  font-weight: 620;
+  font-weight: var(--apple-weight-medium);
   line-height: 1.35;
 }
 
@@ -440,7 +440,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .module-inspector-shell-header small {
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-micro);
-  letter-spacing: 0.06em;
+  letter-spacing: 0;
 }
 
 .module-inspector-shell-header strong {
@@ -480,13 +480,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-text-tertiary);
   /* 10px 在中文下已经低于可辨认下限，笔画多的字会糊成一团。 */
   font-size: var(--apple-type-caption-2);
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
 }
 
 .topbar-context-copy strong {
   color: var(--apple-text);
   font-size: var(--apple-type-body);
-  font-weight: 680;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .topbar-more-anchor {
@@ -500,13 +500,15 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .topbar-more-menu {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--apple-space-1);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--apple-space-0-5);
 }
 
 .topbar-more-menu > button {
   min-width: 0;
+  min-height: var(--apple-control-height);
   justify-content: flex-start;
+  gap: var(--apple-space-2);
 }
 
 /* 计时器和计数器是功能控件，不能被中间语录条 flex-shrink 挤扁。轨道本身在首屏，
@@ -519,26 +521,18 @@ html[data-desktop-platform='macos'] .app-toolbar {
   gap: var(--apple-space-1-5);
 }
 
-.feedback-topbar-action {
-  position: relative;
+/* 计数器 CSS 随 lazy chunk 到达；占位避免首屏轨道塌一块。 */
+.topbar-activity-rail .action-counter-widget {
+  min-width: var(--apple-control-height);
+  min-height: var(--apple-control-height);
+  border: 0.5px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-control);
 }
 
-.feedback-topbar-action > small {
-  position: absolute;
-  top: 1px;
-  right: 0;
-  min-width: 16px;
-  height: 16px;
-  display: inline-grid;
-  place-items: center;
-  padding: 0 var(--apple-space-1);
-  border: 2px solid var(--apple-toolbar);
-  border-radius: var(--apple-radius-pill);
-  color: var(--semantic-text-inverse);
-  background: var(--semantic-status-warning);
-  font-size: var(--apple-type-micro);
-  font-weight: var(--apple-weight-bold);
-  line-height: 1;
+.topbar-activity-rail .action-counter-trigger {
+  min-width: var(--apple-control-height);
+  min-height: var(--apple-control-height);
 }
 
 .topbar-menu-badge {
@@ -687,12 +681,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .global-search-diagnostics strong {
   color: var(--apple-text);
   font-size: var(--apple-type-micro);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .global-search-diagnostics small {
   font-size: var(--apple-type-micro);
-  font-weight: 650;
+  font-weight: var(--apple-weight-medium);
 }
 
 .global-search-diagnostics .global-search-diagnostic-reason {
@@ -731,7 +725,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   flex: 0 0 100%;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .global-search-chip,
@@ -788,7 +782,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   padding: 0 var(--apple-space-2-5);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .recent-open-row {
@@ -832,13 +826,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .recent-open-row strong {
   font-size: var(--apple-type-caption);
-  font-weight: 740;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .recent-open-row small {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-micro);
-  font-weight: 620;
+  font-weight: var(--apple-weight-medium);
 }
 
 .recent-open-group + .recent-open-group {
@@ -874,7 +868,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   padding: var(--apple-space-1-5) var(--apple-space-2-5);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
-  font-weight: 650;
+  font-weight: var(--apple-weight-medium);
 }
 
 .global-search-group {
@@ -890,12 +884,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
   padding: 0 var(--apple-space-2-5);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .global-search-group-title small {
   font-size: var(--apple-type-caption-2);
-  font-weight: 720;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .global-search-row {
@@ -945,7 +939,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .global-search-row-main strong {
   font-size: var(--apple-type-subheadline);
   font-style: normal;
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .global-search-row-main small,
@@ -953,7 +947,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
   font-style: normal;
-  font-weight: 620;
+  font-weight: var(--apple-weight-medium);
 }
 
 .command-palette-overlay {
@@ -967,7 +961,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .command-palette-dialog {
   width: min(680px, 100%);
   border-radius: var(--apple-radius-overlay);
-  box-shadow: var(--apple-hairline-highlight), var(--apple-shadow-strong);
+  box-shadow: var(--apple-shadow-strong);
 }
 
 .command-palette-dialog .native-dialog-body {
@@ -1014,7 +1008,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .command-palette-row.active {
   color: var(--apple-selected);
   background: var(--apple-selection-soft);
-  box-shadow: var(--apple-hairline-highlight);
+  box-shadow: none;
 }
 
 .command-palette-row:disabled {
@@ -1057,7 +1051,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .command-palette-copy strong {
   font-size: var(--apple-type-subheadline);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .command-palette-copy em,
@@ -1065,7 +1059,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
   font-style: normal;
-  font-weight: 640;
+  font-weight: var(--apple-weight-medium);
 }
 
 .command-palette-copy em {
@@ -1081,7 +1075,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   background: var(--apple-surface);
   font: inherit;
   font-size: var(--apple-type-caption-2);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
   text-align: center;
   white-space: nowrap;
 }
@@ -1130,7 +1124,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   padding: 0 var(--apple-space-2-5);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
 }
 
 /* 中文注释：「更多」分组头——视觉对齐分组标题、行为是折叠开关（macOS 侧栏分组惯例）。 */
@@ -1145,7 +1139,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-text-secondary);
   background: transparent;
   font-size: var(--apple-type-caption);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
   text-align: left;
 }
 
@@ -1213,13 +1207,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .module-nav-row strong {
   font-size: var(--apple-type-body);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .module-nav-row small {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
-  font-weight: 620;
+  font-weight: var(--apple-weight-medium);
 }
 
 .module-nav-row:hover,
@@ -1272,7 +1266,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .module-inspector-stats span {
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption);
-  font-weight: 680;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .module-inspector-stats strong {
@@ -1280,7 +1274,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   overflow: hidden;
   color: var(--apple-text);
   font-size: var(--apple-type-subheadline);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1332,9 +1326,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   gap: var(--apple-space-4);
   padding: var(--apple-space-3-5) var(--apple-space-4);
   border-bottom: 1px solid var(--apple-separator);
-  background: var(--apple-toolbar);
-  -webkit-backdrop-filter: var(--apple-material-regular);
-  backdrop-filter: var(--apple-material-regular);
+  background: var(--apple-surface-solid);
 }
 
 .system-settings-level-switch {
@@ -1422,7 +1414,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-primary .form-grid label > span {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
-  font-weight: 650;
+  font-weight: var(--apple-weight-medium);
 }
 
 .system-settings-primary .native-field-shell,
@@ -1622,7 +1614,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .tag-center-summary small {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
-  font-weight: 650;
+  font-weight: var(--apple-weight-medium);
 }
 
 .tag-center-summary strong {
@@ -2135,14 +2127,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .access-poem-line {
   font-size: var(--apple-type-title-2);
-  font-weight: 560;
+  font-weight: var(--apple-weight-medium);
   line-height: 1.55;
 }
 
 .access-poem-line-featured {
   color: var(--apple-text);
   font-size: var(--apple-type-display);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
   line-height: 1.42;
 }
 
@@ -2167,7 +2159,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   z-index: 2;
   padding: var(--apple-space-2-5);
   border-bottom: 1px solid var(--apple-separator);
-  background: var(--apple-toolbar);
+  background: var(--apple-functional-glass);
   -webkit-backdrop-filter: var(--apple-material-regular);
   backdrop-filter: var(--apple-material-regular);
 }
@@ -2256,7 +2248,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   font-size: var(--apple-type-caption);
-  font-weight: 680;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .material-library-page {
@@ -2828,7 +2820,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   font-size: var(--apple-type-caption);
-  font-weight: 650;
+  font-weight: var(--apple-weight-medium);
 }
 
 .background-workspace-strip {
@@ -2878,9 +2870,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   gap: var(--apple-space-3);
   padding: var(--apple-space-3) var(--apple-space-3-5);
   border-bottom: 1px solid var(--apple-separator);
-  background: var(--apple-toolbar);
-  -webkit-backdrop-filter: var(--apple-material-regular);
-  backdrop-filter: var(--apple-material-regular);
+  background: var(--apple-surface-solid);
 }
 
 .material-library-dialog-header > div {
@@ -3013,7 +3003,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border-radius: 50%;
   color: var(--apple-accent);
   background: color-mix(in srgb, var(--apple-accent), transparent 88%);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .workspace-module-memory .memory-settings {
@@ -3153,7 +3143,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   padding: var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
-  background: var(--apple-toolbar);
+  background: var(--apple-functional-glass);
   -webkit-backdrop-filter: var(--apple-material-regular);
   backdrop-filter: var(--apple-material-regular);
 }
@@ -3262,7 +3252,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   overflow: hidden;
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption-2);
-  font-weight: 620;
+  font-weight: var(--apple-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3272,7 +3262,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   overflow: hidden;
   color: var(--apple-text);
   font-size: var(--apple-type-subheadline);
-  font-weight: 760;
+  font-weight: var(--apple-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3587,7 +3577,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   width: fit-content;
   cursor: pointer;
   color: var(--apple-accent);
-  font-weight: 650;
+  font-weight: var(--apple-weight-medium);
 }
 
 .object-version-diff > div {

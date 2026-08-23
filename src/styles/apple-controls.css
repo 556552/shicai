@@ -16,7 +16,7 @@ input:disabled,
 textarea:disabled,
 select:disabled {
   cursor: not-allowed;
-  opacity: 0.56;
+  opacity: var(--apple-disabled-opacity);
 }
 
 input,
@@ -25,7 +25,7 @@ select {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  border: 1px solid var(--apple-separator-strong);
+  border: 0.5px solid var(--apple-separator-strong);
   border-color: var(--apple-separator-strong);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
@@ -80,7 +80,7 @@ select:focus,
   align-items: center;
   justify-content: center;
   gap: var(--apple-space-2);
-  border: 1px solid transparent;
+  border: 0.5px solid transparent;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
   background: var(--apple-control);
@@ -179,7 +179,7 @@ select:focus,
 .memory-rating.easy {
   color: var(--semantic-text-on-action);
   background: var(--apple-accent);
-  box-shadow: var(--apple-button-shadow-primary);
+  box-shadow: none;
 }
 
 .native-action-button.primary:hover:not(:disabled),
@@ -210,7 +210,7 @@ select:focus,
 .generate-button {
   min-height: var(--apple-touch-height);
   font-size: var(--apple-type-body-large);
-  letter-spacing: -0.01em;
+  letter-spacing: var(--apple-tracking-ui);
   box-shadow: none;
 }
 
@@ -232,7 +232,7 @@ select:focus,
 .material-input-tabs,
 .result-density-toggle {
   padding: var(--apple-space-1);
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: calc(var(--apple-radius-control) + 4px);
   background: var(--apple-control);
   transition: border-color var(--apple-motion-fast) var(--apple-ease);
@@ -253,7 +253,7 @@ select:focus,
 .result-density-toggle button.active {
   color: var(--apple-text);
   background: var(--apple-segment-thumb);
-  box-shadow: var(--apple-segment-thumb-shadow), var(--apple-hairline-highlight);
+  box-shadow: var(--apple-segment-thumb-shadow);
 }
 
 .tab.active:hover,
@@ -284,7 +284,7 @@ select:focus,
 }
 
 .native-inline-input {
-  height: 34px;
+  height: var(--apple-control-height);
 }
 
 .native-toggle {
@@ -296,8 +296,8 @@ select:focus,
 }
 
 .native-toggle input {
-  width: 18px;
-  height: 18px;
+  width: var(--apple-checkbox-size);
+  height: var(--apple-checkbox-size);
 }
 
 /* macOS switch metrics: 40×22 track, 18px knob, 2px inset all around. */
@@ -345,8 +345,8 @@ select:focus,
 
 /* The real input is visually hidden, so keyboard focus must surface on the track. */
 .native-switch input:focus-visible + span {
-  outline: 3px solid var(--semantic-focus-ring);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--apple-focus-ring);
 }
 
 .native-toggle input,
@@ -390,7 +390,7 @@ progress {
   display: inline-flex;
   align-items: center;
   height: var(--apple-control-height);
-  border: 1px solid var(--apple-separator-strong);
+  border: 0.5px solid var(--apple-separator-strong);
   border-radius: var(--apple-radius-control);
   overflow: hidden;
 }

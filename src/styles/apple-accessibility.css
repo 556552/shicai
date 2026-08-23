@@ -1,11 +1,15 @@
 button:focus-visible,
 a:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible,
 [tabindex]:focus-visible {
   outline: 3px solid var(--semantic-focus-ring);
   outline-offset: 2px;
+}
+
+/* 输入框已有 --apple-focus-ring，再叠 outline 会变成双环。 */
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
 }
 
 /* 跳到主内容。平时收在视口上沿之外，只有被 Tab 聚焦时才滑出来，不占视觉空间也不会被鼠标用户看到。 */

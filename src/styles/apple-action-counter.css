@@ -15,7 +15,7 @@
 .action-counter-trigger {
   position: relative;
   min-width: var(--apple-control-height);
-  min-height: 38px;
+  min-height: var(--apple-control-height);
   flex: 1 1 auto;
   display: flex;
   align-items: center;
@@ -67,9 +67,9 @@
 }
 
 .action-counter-settings-trigger {
-  width: 32px;
-  min-width: 32px;
-  min-height: 38px;
+  width: var(--apple-control-height);
+  min-width: var(--apple-control-height);
+  min-height: var(--apple-control-height);
   align-self: stretch;
   background: transparent;
 }
