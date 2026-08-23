@@ -41,10 +41,8 @@ type GlobalSearchDependencies = {
 }
 
 type MaterialNavigationDependencies = {
-  busy: boolean
   getBulkInputReloadGroup: () => number | null
   groups: MaterialGroup[]
-  loadResource: (name: 'materials', groupIds: number[]) => Promise<boolean>
   selectedGroupId: number | null
   selectGroup: (groupId: number) => Promise<boolean>
   setBulkInputReloadGroup: (groupId: number | null) => void
@@ -268,19 +266,20 @@ export function useWorkspaceNavigationActions({
   }
 
   async function openMaterialLibrary(groupId: number, event?: ReactMouseEvent<HTMLElement>) {
-    if (!materials.statusOk || materials.busy) return false
+    if (!materials.statusOk) return false
     materials.setLibraryTrigger(event?.currentTarget ?? (document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null))
     workspace.updateActiveModule('materials')
     workspace.setMobileView('materials')
     materials.setBulkInputReloadGroup(groupId)
-    const loaded = groupId !== materials.selectedGroupId
-      ? await materials.selectGroup(groupId)
-      : await materials.loadResource('materials', [groupId])
-    if (!loaded) {
-      if (materials.getBulkInputReloadGroup() === groupId) materials.setBulkInputReloadGroup(null)
-      return false
+    // 中文注释：当前库直接开弹层；切库只等本地切视图，素材页由已有分页 effect 拉取。
+    if (groupId !== materials.selectedGroupId) {
+      const selected = await materials.selectGroup(groupId)
+      if (!selected) {
+        if (materials.getBulkInputReloadGroup() === groupId) materials.setBulkInputReloadGroup(null)
+        return false
+      }
     }
     overlays.setMaterialLibraryOpen(true)
     const group = materials.groups.find((item) => item.id === groupId)

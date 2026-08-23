@@ -290,7 +290,72 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func selectGroup(_ id: Int?) async {
-        await perform { try await self.reloadGroupResources(groupID: id) }
+        if id == selectedGroupID { return }
+        selectedGroupID = id
+        var preview = snapshot
+        preview.activeGroupID = id
+        if let id {
+            preview.materials = preview.materials.filter { $0.groupID == id }
+        } else {
+            preview.materials = []
+        }
+        preview.materialTotal = 0
+        preview.materialHasMore = false
+        snapshot = preview
+        Task { await self.persistDefaultGroupID(id) }
+        do {
+            try await reloadSelectedMaterialPage(groupID: id)
+            errorMessage = ""
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func persistDefaultGroupID(_ id: Int?) async {
+        var settings = snapshot.settings
+        settings["defaultGroupId"] = id.map { .number(Double($0)) } ?? .null
+        do {
+            _ = try await client.call(.save_app_settings, payload: .object([
+                "settings": .object(settings),
+                "requestId": .string(UUID().uuidString.lowercased()),
+            ]))
+            snapshot.settings["defaultGroupId"] = settings["defaultGroupId"] ?? .null
+        } catch {
+            if errorMessage.isEmpty { errorMessage = error.localizedDescription }
+        }
+    }
+
+    private func reloadSelectedMaterialPage(groupID: Int?) async throws {
+        var payload: [String: JSONValue] = [
+            "resources": .array([.string("materials")]),
+            "groupId": groupID.map { .number(Double($0)) } ?? .null,
+            "includeCatalog": .bool(false),
+            "includeMaterialPage": .bool(true),
+        ]
+        let searchTerm = materialSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !searchTerm.isEmpty {
+            payload["materialQuery"] = .object(["searchTerm": .string(searchTerm)])
+        }
+        let value = try await client.call(.load_app_resources, payload: .object(payload))
+        let materials = (value.objectValue ?? [:]).object("resources").object("materials")
+        guard !materials.isEmpty else {
+            try await reload(groupID: groupID)
+            return
+        }
+        var next = snapshot
+        if materials["categories"] != nil {
+            next.categories = materials.array("categories").map(MaterialCategory.init)
+        }
+        if materials["groups"] != nil {
+            next.groups = materials.array("groups").map(MaterialGroup.init)
+        }
+        next.activeGroupID = materials["activeGroupId"]?.intValue ?? groupID
+        next.materials = materials.array("items").map(MaterialItem.init)
+        let materialPage = materials.object("materialPage")
+        next.materialTotal = materialPage.int("total", default: next.materials.count)
+        next.materialHasMore = materialPage.bool("hasMore")
+        snapshot = next
+        selectedGroupID = next.activeGroupID
     }
 
     private func reloadGroupResources(groupID: Int?, extraResources: [String] = []) async throws {

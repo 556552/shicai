@@ -139,6 +139,40 @@ export function normalizeDesiredRetention(value) {
   return Math.min(0.95, Math.max(0.8, Math.round(retention * 100) / 100))
 }
 
+/** 中文注释：记忆聚合只跟这些键有关；打开库改 defaultGroupId 不应让记忆缓存失效。 */
+export function memorySettingsFingerprint(settings) {
+  const source = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {}
+  return JSON.stringify({
+    memoryEnabled: source.memoryEnabled !== false,
+    memoryAutoAddHistory: Boolean(source.memoryAutoAddHistory),
+    memoryNotifyTime: normalizeNotifyTime(source.memoryNotifyTime),
+    memoryWebPushEnabled: Boolean(source.memoryWebPushEnabled),
+    memoryDesktopNotificationsEnabled: Boolean(source.memoryDesktopNotificationsEnabled),
+    memoryAppleNotificationsEnabled: Boolean(source.memoryAppleNotificationsEnabled),
+    memoryQuietHoursEnabled: Boolean(source.memoryQuietHoursEnabled),
+    memoryQuietStart: normalizeNotifyTime(source.memoryQuietStart, DEFAULT_SETTINGS.memoryQuietStart),
+    memoryQuietEnd: normalizeNotifyTime(source.memoryQuietEnd, DEFAULT_SETTINGS.memoryQuietEnd),
+    memorySnoozeMinutes: normalizeMemorySnoozeMinutes(source.memorySnoozeMinutes),
+    memoryReminderSnoozedUntil: normalizeMemoryReminderSnoozedUntil(source.memoryReminderSnoozedUntil),
+    memoryMaxDailyReviews: normalizeDailyReviewLimit(source.memoryMaxDailyReviews),
+    memoryAlgorithmMode: normalizeMemoryAlgorithmMode(source.memoryAlgorithmMode),
+    memoryDesiredRetention: normalizeDesiredRetention(source.memoryDesiredRetention),
+    memoryPlanGroupIds: normalizeMemoryPlanGroupIds(source.memoryPlanGroupIds),
+    memoryPlanTags: normalizeMemoryPlanTags(source.memoryPlanTags),
+    memoryPausedStates: normalizeMemoryPausedStates(source.memoryPausedStates),
+    memoryPausedGroupIds: normalizeMemoryPlanGroupIds(source.memoryPausedGroupIds),
+  })
+}
+
+export function settingsAffectMemoryData(previous, next) {
+  return memorySettingsFingerprint(previous) !== memorySettingsFingerprint(next)
+}
+
+export function settingsAffectMemoryPlans(previous, next) {
+  return normalizeDesiredRetention(previous?.memoryDesiredRetention) !== normalizeDesiredRetention(next?.memoryDesiredRetention)
+    || normalizeMemoryAlgorithmMode(previous?.memoryAlgorithmMode) !== normalizeMemoryAlgorithmMode(next?.memoryAlgorithmMode)
+}
+
 function parseSettingsList(value) {
   if (Array.isArray(value)) return value
   const text = `${value ?? ''}`.trim()

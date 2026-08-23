@@ -12,7 +12,7 @@ import {
   type QuoteItem,
   type UploadProgress,
 } from './appSupport'
-import { defaultHistoryQueryKey, defaultMaterialQueryKey } from './appStateHelpers'
+import { defaultHistoryQueryKey, defaultMaterialQueryKey, MATERIAL_PAGE_SIZE } from './appStateHelpers'
 import type { useAppBackend } from './backendHooks'
 import { useLibraryBootstrap } from './useLibraryBootstrap'
 import { useLatestSaveQueue } from './latestSaveQueue'
@@ -154,6 +154,34 @@ export function useAppDataController({
   })
 
   const saveSettingsInOrder = useLatestSaveQueue(backend.saveAppSettings, applyData)
+  const activateGroup = useStableEvent((groupId: number) => {
+    dataLoadRequestRef.current += 1
+    loadedMaterialQueryKeyRef.current = ''
+    setters.core.setSelectedGroupId(groupId)
+    setters.material.setSelectedItemIds(new Set())
+    setters.material.setMoveTargetGroupId(null)
+    setters.material.setMergeTargetGroupId(null)
+    setters.material.setMoveNewGroupName('')
+    setters.core.setData((current) => {
+      if (!current) return current
+      const next = {
+        ...current,
+        activeGroupId: groupId,
+        settings: current.settings.defaultGroupId === groupId
+          ? current.settings
+          : { ...current.settings, defaultGroupId: groupId },
+        items: current.items.filter((item) => item.groupId === groupId),
+        materialPage: {
+          total: 0,
+          limit: current.materialPage?.limit ?? MATERIAL_PAGE_SIZE,
+          offset: 0,
+          hasMore: false,
+        },
+      }
+      if (browserMode) scheduleOfflineAppDataSnapshot(next)
+      return next
+    })
+  })
   const loadDataForGroup = useStableEvent(async (groupId: number | null, requireExactGroup = false) => {
     const requestId = ++dataLoadRequestRef.current
     try {
@@ -242,6 +270,7 @@ export function useAppDataController({
   }
 
   return {
+    activateGroup,
     applyData,
     browserMode,
     connectivity,

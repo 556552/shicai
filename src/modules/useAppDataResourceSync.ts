@@ -171,11 +171,11 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
     const materialsPatch = materialResponsePatch && !materialPageStillCurrent
       ? {
           activeGroupId: currentSelectedGroupId !== null
-            && materialResponsePatch.groups.some((group) => group.id === currentSelectedGroupId)
+            && (materialResponsePatch.groups ?? []).some((group) => group.id === currentSelectedGroupId)
             ? currentSelectedGroupId
             : materialResponsePatch.activeGroupId,
-          categories: materialResponsePatch.categories,
-          groups: materialResponsePatch.groups,
+          ...(materialResponsePatch.categories ? { categories: materialResponsePatch.categories } : {}),
+          ...(materialResponsePatch.groups ? { groups: materialResponsePatch.groups } : {}),
         }
       : materialResponsePatch
     const historyPatch = fullDataStillCurrent
@@ -227,27 +227,30 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
     if (materialsPatch) {
       const nextActiveGroupId = materialsPatch.activeGroupId
       setters.setSelectedGroupId(nextActiveGroupId)
-      setters.setGenerationSourceScope((current) => normalizeGenerationSourceScope(
-        current,
-        materialsPatch.groups,
-        materialsPatch.categories ?? [],
-        nextActiveGroupId,
-      ))
-      setters.setGroupRatios((current) => {
-        const next = { ...current }
-        materialsPatch.groups.forEach((group) => { next[group.id] ??= 1 })
-        return next
-      })
-      setters.setGroupQuotas((current) => {
-        const knownIds = new Set(materialsPatch.groups.map((group) => group.id))
-        return Object.fromEntries(Object.entries(current)
-          .map(([groupId, count]) => [Number(groupId), count] as const)
-          .filter(([groupId, count]) => knownIds.has(groupId) && count > 0))
-      })
-      setters.setSelectedMixedGroupIds((current) => {
-        const knownIds = new Set(materialsPatch.groups.map((group) => group.id))
-        return new Set([...current].filter((id) => knownIds.has(id)))
-      })
+      const catalogGroups = materialsPatch.groups
+      if (catalogGroups) {
+        setters.setGenerationSourceScope((current) => normalizeGenerationSourceScope(
+          current,
+          catalogGroups,
+          materialsPatch.categories ?? [],
+          nextActiveGroupId,
+        ))
+        setters.setGroupRatios((current) => {
+          const next = { ...current }
+          catalogGroups.forEach((group) => { next[group.id] ??= 1 })
+          return next
+        })
+        setters.setGroupQuotas((current) => {
+          const knownIds = new Set(catalogGroups.map((group) => group.id))
+          return Object.fromEntries(Object.entries(current)
+            .map(([groupId, count]) => [Number(groupId), count] as const)
+            .filter(([groupId, count]) => knownIds.has(groupId) && count > 0))
+        })
+        setters.setSelectedMixedGroupIds((current) => {
+          const knownIds = new Set(catalogGroups.map((group) => group.id))
+          return new Set([...current].filter((id) => knownIds.has(id)))
+        })
+      }
       if (materialsPatch.items && materialsPatch.materialPage) {
         refs.setLoadedMaterialQueryKey(materialQueryKey({
           ...materialQueryPayload,

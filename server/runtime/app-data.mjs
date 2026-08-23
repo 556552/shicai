@@ -381,7 +381,7 @@ async function loadDisplayFeedbackStats(conn) {
   return statsByGroup
 }
 
-async function loadGroups(conn) {
+async function loadGroups(conn, options = {}) {
   const [rows] = await conn.query(`
     SELECT
       g.id,
@@ -394,15 +394,24 @@ async function loadGroups(conn) {
       DATE_FORMAT(g.archived_at, '%Y-%m-%d %H:%i:%s') AS archived_at,
       DATE_FORMAT(g.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
-      COUNT(i.id) AS item_count,
-      SUM(CASE WHEN i.enabled = 1 THEN 1 ELSE 0 END) AS enabled_item_count
+      COALESCE(c.item_count, 0) AS item_count,
+      COALESCE(c.enabled_item_count, 0) AS enabled_item_count
     FROM material_groups g
-    LEFT JOIN material_items i ON i.group_id = g.id AND i.deleted_at IS NULL
+    LEFT JOIN (
+      SELECT
+        group_id,
+        COUNT(id) AS item_count,
+        SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END) AS enabled_item_count
+      FROM material_items
+      WHERE deleted_at IS NULL
+      GROUP BY group_id
+    ) c ON c.group_id = g.id
     WHERE g.deleted_at IS NULL AND g.archived = 0
-    GROUP BY g.id, g.name, g.category_id, g.sort_order, g.display_config_json, g.field_schema_json, g.archived, g.archived_at, g.created_at, g.updated_at
     ORDER BY g.sort_order ASC, g.id ASC
   `)
-  const displayFeedbackStats = await loadDisplayFeedbackStats(conn)
+  const displayFeedbackStats = options.includeDisplayFeedback === false
+    ? new Map()
+    : await loadDisplayFeedbackStats(conn)
 
   return rows.map((row) => {
     const id = Number(row.id)
@@ -490,9 +499,9 @@ async function loadMaterialCategories(conn, groups = null) {
   })))
 }
 
-async function loadMaterialCatalog(conn) {
+async function loadMaterialCatalog(conn, options = {}) {
   // 中文注释：分组查询已经计算了素材数，分类统计直接复用，避免同一次首屏加载再次扫描 material_items。
-  const groups = await loadGroups(conn)
+  const groups = await loadGroups(conn, options)
   return { categories: await loadMaterialCategories(conn, groups), groups }
 }
 
@@ -849,8 +858,24 @@ async function appResources(requestedGroupId, options = {}) {
         materialQuery.customFieldSort?.fieldId ||
         materialQuery.customFieldGroupBy,
       )
+      const includeCatalog = options.includeCatalog !== false
       return (needsIndexSync ? withConfiguredConn : withConfiguredReadConn)(async (conn) => {
-        const { categories, groups } = await loadMaterialCatalog(conn)
+        if (!includeCatalog) {
+          if (options.includeMaterialPage === false) return { activeGroupId }
+          const materialPage = await loadMaterialPage(conn, {
+            ...(options.materialQuery ?? {}),
+            groupId: activeGroupId,
+            offset: options.materialQuery?.offset ?? 0,
+          })
+          return {
+            activeGroupId,
+            items: materialPage.items,
+            materialPage: pageMeta(materialPage),
+          }
+        }
+        const { categories, groups } = await loadMaterialCatalog(conn, {
+          includeDisplayFeedback: options.includeDisplayFeedback !== false,
+        })
         if (options.includeMaterialPage === false) return { categories, groups, activeGroupId }
         const materialPage = await loadMaterialPage(conn, {
           ...(options.materialQuery ?? {}),

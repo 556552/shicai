@@ -522,7 +522,6 @@ function App() {
   const workspaceNavigationActions = useAppFoundationNavigation({
     appData: appDataController,
     background,
-    busy,
     events: {
       selectGroup,
       selectQuoteGroup: materialDomain.quotes.spotlight.selectGroup,
@@ -530,7 +529,6 @@ function App() {
     },
     foundation,
     globalSearch,
-    resources: foundationResources,
     setNotice,
     state: appWorkspaceState.domains,
   })

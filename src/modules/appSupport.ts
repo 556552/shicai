@@ -975,7 +975,7 @@ export type AppDataResourceName = 'history' | 'materials' | 'memory' | 'quotes' 
 export type AppDataResourceResponse = {
   resources: {
     history?: Pick<AppData, 'history' | 'historyPage'>
-    materials?: Pick<AppData, 'activeGroupId' | 'categories' | 'groups'> & Partial<Pick<AppData, 'items' | 'materialPage'>>
+    materials?: Pick<AppData, 'activeGroupId'> & Partial<Pick<AppData, 'categories' | 'groups' | 'items' | 'materialPage'>>
     memory?: Pick<AppData, 'memory'>
     quotes?: Pick<AppData, 'quoteGroups' | 'quoteItems' | 'quoteItemsTotal' | 'quoteItemsTruncated'>
     settings?: Pick<AppData, 'presets' | 'settings'>
@@ -988,6 +988,8 @@ export type AppDataResourceRequest = {
   versions: Partial<Record<AppDataResourceName, number>>
   groupId: number | null
   includeMaterialPage?: boolean
+  includeCatalog?: boolean
+  includeDisplayFeedback?: boolean
   materialQuery?: MaterialQueryPayload
   historyQuery?: HistoryQueryPayload
 }

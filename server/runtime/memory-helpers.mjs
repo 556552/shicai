@@ -1,5 +1,6 @@
 import {
   loadSettings,
+  memorySettingsFingerprint,
   normalizeDailyReviewLimit,
   normalizeDesiredRetention,
   normalizeMemoryAlgorithmMode,
@@ -866,7 +867,7 @@ function invalidateMemoryDataCache() {
 
 async function loadMemoryData(conn, settings) {
   if (!settings.memoryEnabled) return EMPTY_MEMORY_DATA
-  const cacheKey = JSON.stringify(settings)
+  const cacheKey = memorySettingsFingerprint(settings)
   if (memoryDataCache?.key === cacheKey && memoryDataCache.expiresAt > Date.now()) {
     return memoryDataCache.value
   }

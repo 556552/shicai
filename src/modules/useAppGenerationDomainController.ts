@@ -191,18 +191,9 @@ export function useAppGenerationDomainController({
       selectedGroup: materialView.selectedGroup,
       selectedGroupId: coreState.selectedGroupId,
     },
-    settings: {
-      allowRepeat: generation.core.allowRepeat,
-      autoDeduplicate: generation.core.autoDeduplicate,
-      busy: runtime.busy,
-      includeIndex: generation.core.includeIndex,
-      outputFormat: generation.output.format,
-    },
     persistence: {
-      loadDataForGroup: dataRuntime.loadDataForGroup,
+      activateGroup: dataRuntime.activateGroup,
       persistSettings: display.persistSettings,
-      runAction: dataRuntime.runAction,
-      saveSettingsInOrder: dataRuntime.saveSettingsInOrder,
     },
     setters: {
       setGenerationSourceScope: source.setScope,

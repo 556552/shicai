@@ -132,6 +132,17 @@ test('core user journey keeps each material library isolated after invalidation 
   }, { 'x-response-mode': 'invalidation' })
   assert.equal(switchSettings.data, undefined)
   assert.equal(switchSettings.response?.mode, 'invalidation')
+  assert.equal(switchSettings.memorySettingsChanged, false)
+  assert.ok(!(switchSettings.response?.change?.resources ?? []).some((resource) => resource.name === 'memory'))
+
+  const pageOnly = await service.call('load_app_resources', {
+    resources: ['materials'],
+    groupId: secondGroupId,
+    includeCatalog: false,
+  })
+  assert.equal(pageOnly.resources.materials.activeGroupId, secondGroupId)
+  assert.equal(pageOnly.resources.materials.groups, undefined)
+  assert.ok(Array.isArray(pageOnly.resources.materials.items))
 
   const openedSecond = await service.call('load_app_data', { groupId: secondGroupId })
   assert.equal(openedSecond.activeGroupId, secondGroupId)

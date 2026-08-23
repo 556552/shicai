@@ -70,6 +70,8 @@ export function validateAppResources(payload) {
     resources,
     versions,
     includeMaterialPage: source.includeMaterialPage !== false,
+    includeCatalog: source.includeCatalog !== false,
+    includeDisplayFeedback: source.includeDisplayFeedback !== false,
     ...(source.materialQuery === undefined ? {} : { materialQuery: validateMaterialPage(source.materialQuery) }),
     ...(source.historyQuery === undefined ? {} : { historyQuery: validateHistoryPage(source.historyQuery) }),
   }

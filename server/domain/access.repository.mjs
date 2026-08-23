@@ -21,6 +21,11 @@ import {
   mutationRequestHash,
   normalizeClientRequestId,
 } from '../runtime/idempotency.mjs'
+import {
+  loadSettings as loadSettingsFromDb,
+  settingsAffectMemoryData,
+  settingsAffectMemoryPlans,
+} from '../db/settings.mjs'
 
 export function createAccessRepository(ctx) {
   const {
@@ -37,6 +42,7 @@ export function createAccessRepository(ctx) {
     issueAccessToken,
     jsonText,
     loadAccessAudit,
+    loadSettings: ctxLoadSettings,
     mergeStoredPassword,
     mergedTagsJson,
     normalizeDesiredRetention,
@@ -63,6 +69,7 @@ export function createAccessRepository(ctx) {
     writeOperationJournal,
     writeDbConfig,
   } = ctx
+  const loadSettings = ctxLoadSettings ?? loadSettingsFromDb
   const withReadConn = withConfiguredReadConn ?? withConfiguredConn
   let databaseInitializationQueue = Promise.resolve()
 
@@ -481,6 +488,7 @@ export function createAccessRepository(ctx) {
       // 中文注释：可选 requestId 让超时重试不会把同一份设置写两遍；无编号时保持原写入语义。
       const requestId = normalizeClientRequestId(payload.requestId)
       const requestHash = requestId ? mutationRequestHash(settings) : ''
+      let memorySettingsChanged = false
       const data = await withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
@@ -492,11 +500,16 @@ export function createAccessRepository(ctx) {
             await conn.commit()
             return appData(settings.defaultGroupId)
           }
+          const previous = await loadSettings(conn)
           await saveSettingsToDb(conn, settings)
-          await conn.execute('UPDATE memory_plans SET desired_retention = ?, algorithm_version = ? WHERE enabled = 1', [
-            normalizeDesiredRetention(settings.memoryDesiredRetention),
-            `${MEMORY_ALGORITHM_VERSION}:${normalizeMemoryAlgorithmMode(settings.memoryAlgorithmMode)}`,
-          ])
+          // 中文注释：只改默认登录库时不要全表改记忆计划；retention / 算法变了才写。
+          if (settingsAffectMemoryPlans(previous, settings)) {
+            await conn.execute('UPDATE memory_plans SET desired_retention = ?, algorithm_version = ? WHERE enabled = 1', [
+              normalizeDesiredRetention(settings.memoryDesiredRetention),
+              `${MEMORY_ALGORITHM_VERSION}:${normalizeMemoryAlgorithmMode(settings.memoryAlgorithmMode)}`,
+            ])
+          }
+          memorySettingsChanged = settingsAffectMemoryData(previous, settings)
           await conn.commit()
         } catch (error) {
           await conn.rollback()
@@ -508,7 +521,7 @@ export function createAccessRepository(ctx) {
         await updateAutomationTask('memory_reminder', { enabled: false })
       }
       // 中文注释：包一层才能让 invalidation 剥掉 data；裸 AppData 没有可剥离字段。
-      return { message: '设置已保存', data }
+      return { message: '设置已保存', data, memorySettingsChanged }
     },
   }
 

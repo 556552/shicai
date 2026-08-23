@@ -424,7 +424,6 @@ export function useAppFoundationResources({
 export type AppFoundationNavigationOptions = {
   appData: AppDataController
   background: Pick<BackgroundController, 'setLibraryOpen'>
-  busy: boolean
   events: {
     selectGroup: (groupId: number) => Promise<boolean>
     selectQuoteGroup: (groupId: number | null) => void
@@ -434,7 +433,6 @@ export type AppFoundationNavigationOptions = {
   }
   foundation: AppShellFoundation
   globalSearch: GlobalSearchController
-  resources: ReturnType<typeof useAppFoundationResources>
   setNotice: Dispatch<SetStateAction<string>>
   state: WorkspaceDomains
 }
@@ -443,11 +441,9 @@ export type AppFoundationNavigationOptions = {
 export function useAppFoundationNavigation({
   appData,
   background,
-  busy,
   events,
   foundation,
   globalSearch,
-  resources,
   setNotice,
   state,
 }: AppFoundationNavigationOptions) {
@@ -472,10 +468,8 @@ export function useAppFoundationNavigation({
       setTasksSheetOpen: importsMemory.imports.setTasksSheetOpen,
     },
     materials: {
-      busy,
       getBulkInputReloadGroup: () => appData.refs.bulkInputReloadGroupRef.current,
       groups: core.data?.groups ?? [],
-      loadResource: resources.loadAppResource,
       selectedGroupId: core.selectedGroupId,
       selectGroup: events.selectGroup,
       setBulkInputReloadGroup: (groupId) => setMutableValue(appData.refs.bulkInputReloadGroupRef, groupId),

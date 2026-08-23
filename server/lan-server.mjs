@@ -125,6 +125,11 @@ import { closeSearchModels } from './search/model-providers.mjs'
 
 const EXCLUSIVE_COMMANDS = new Set(['initialize_database', 'restore_backup', 'restore_managed_backup'])
 
+function shouldInvalidateMemoryDataCache(name, result) {
+  if (name === 'save_app_settings') return result?.memorySettingsChanged === true
+  return /(?:memory|history|restore|initialize)/.test(name)
+}
+
 function mergeCommandDomains(domains) {
   const merged = {}
   for (const [domain, domainCommands] of Object.entries(domains)) {
@@ -142,8 +147,8 @@ function withChangeNotifications(commandTable, changeEvents) {
     async (payload, req) => {
       const startedAt = Date.now()
       try {
-        if (/(?:memory|history|restore|initialize|app_settings)/.test(name)) invalidateMemoryDataCache()
         const result = await handler(payload, req)
+        if (shouldInvalidateMemoryDataCache(name, result)) invalidateMemoryDataCache()
         // 中文注释：后台导入按批次提交，但资源只在整个队列轮次结束后广播一次，避免客户端重复重载同一份首屏数据。
         const queueImportCommit = name === 'commit_import_session' && Boolean(payload?._queueWorkerId)
         const change = queueImportCommit ? null : changeEvents.publishCommand(name, payload, result, req)

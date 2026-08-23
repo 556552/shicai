@@ -114,8 +114,19 @@ describe('command contracts', () => {
       versions: { materials: 12, tags: 4 },
       groupId: 2,
       includeMaterialPage: false,
+      includeCatalog: true,
+      includeDisplayFeedback: true,
       materialQuery: { groupId: 2, limit: 80, offset: 0 },
       historyQuery: { groupFilter: 'current', limit: 30, offset: 0 },
+    })
+    expect(validateCommandPayload('load_app_resources', {
+      resources: ['materials'],
+      includeCatalog: false,
+      includeDisplayFeedback: false,
+    })).toMatchObject({
+      includeCatalog: false,
+      includeDisplayFeedback: false,
+      includeMaterialPage: true,
     })
     expect(() => validateCommandPayload('load_app_resources', { resources: [] })).toThrow(/应用资源不能为空/)
     expect(() => validateCommandPayload('load_app_resources', { resources: ['operations'] })).toThrow(/应用资源不支持/)

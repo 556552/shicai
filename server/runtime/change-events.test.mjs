@@ -47,6 +47,24 @@ function mockRequest(headers = {}) {
   return request
 }
 
+test('save_app_settings skips memory invalidation when only the login library changed', () => {
+  assert.deepEqual(
+    changeResourcesForCommand('save_app_settings', { settings: { defaultGroupId: 8 } }).map((change) => change.name).sort(),
+    ['analytics', 'memory', 'settings'],
+  )
+  assert.deepEqual(
+    changeResourcesForCommand('save_app_settings', { settings: { defaultGroupId: 8 } }, { memorySettingsChanged: false })
+      .map((change) => change.name)
+      .sort(),
+    ['analytics', 'settings'],
+  )
+  assert.ok(
+    changeResourcesForCommand('save_app_settings', { settings: { memoryEnabled: false } }, { memorySettingsChanged: true })
+      .map((change) => change.name)
+      .includes('memory'),
+  )
+})
+
 test('changeResourcesForCommand maps writes to granular resources and group scope', () => {
   const changes = changeResourcesForCommand('update_item', { groupId: 8 })
   assert.deepEqual(changes.map((change) => change.name).sort(), ['analytics', 'materials', 'smart-views', 'tags'])

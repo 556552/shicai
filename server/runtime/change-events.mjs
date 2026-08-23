@@ -227,6 +227,11 @@ export function changeResourcesForCommand(command, payload = {}, result = undefi
 
   if (!resourceNames.size && (READ_COMMANDS.has(name) || /^(?:export|get|list|load|pick|preview|test|verify)_/.test(name))) return []
 
+  // 中文注释：打开库只改 defaultGroupId 时不要连坐 memory；未带标记时保持原登记，避免漏失效。
+  if (name === 'save_app_settings' && result?.memorySettingsChanged === false) {
+    resourceNames.delete('memory')
+  }
+
   // 未登记的新写命令至少失效运维视图，避免扩展命令静默绕过通知链路。
   if (!resourceNames.size) resourceNames.add('operations')
   resourceNames.add('analytics')

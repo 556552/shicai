@@ -27,19 +27,9 @@ type GenerationSourceState = {
   selectedGroupId: number | null
 }
 
-type GenerationSourceSettings = {
-  allowRepeat: boolean
-  autoDeduplicate: boolean
-  busy: boolean
-  includeIndex: boolean
-  outputFormat: AppSettings['defaultOutputFormat']
-}
-
 type GenerationSourcePersistence = {
-  loadDataForGroup: (groupId: number | null, requireExactGroup?: boolean) => Promise<boolean>
+  activateGroup: (groupId: number) => void
   persistSettings: (partial: Partial<AppSettings>) => Promise<void>
-  runAction: (action: () => Promise<void>) => Promise<boolean>
-  saveSettingsInOrder: (settings: AppSettings) => Promise<unknown>
 }
 
 type GenerationSourceSetters = {
@@ -67,7 +57,6 @@ type ImportTargetActionsOptions = {
 export type UseGenerationSourceActionsOptions = {
   importTarget: ImportTargetActionsOptions
   persistence: GenerationSourcePersistence
-  settings: GenerationSourceSettings
   setters: GenerationSourceSetters
   smartViews: SmartViewActionsOptions
   state: GenerationSourceState
@@ -77,7 +66,6 @@ export type UseGenerationSourceActionsOptions = {
 export function useGenerationSourceActions({
   importTarget,
   persistence,
-  settings,
   setters,
   smartViews,
   state,
@@ -91,8 +79,7 @@ export function useGenerationSourceActions({
     setMaterialTypeFilter,
     setMaterialWeightFilter,
   } = importTarget
-  const { loadDataForGroup, persistSettings, runAction, saveSettingsInOrder } = persistence
-  const { allowRepeat, autoDeduplicate, busy, includeIndex, outputFormat } = settings
+  const { activateGroup, persistSettings } = persistence
   const { setGenerationSourceScope, setNotice, setSelectedMixedGroupIds } = setters
   const { backend: smartViewBackend, items: smartViewItems, setItems: setSmartViews } = smartViews
   const {
@@ -107,22 +94,11 @@ export function useGenerationSourceActions({
 
   async function selectGroup(groupId: number) {
     if (groupId === selectedGroupId) return true
-    if (!data?.status.ok || busy) return false
-    return runAction(async () => {
-      const nextSettings: AppSettings = {
-        ...data.settings,
-        autoDeduplicate,
-        defaultAllowRepeat: allowRepeat,
-        defaultOutputFormat: outputFormat,
-        includeIndex,
-        defaultGroupId: groupId,
-      }
-      await saveSettingsInOrder(nextSettings)
-      // 中文注释：save_app_settings 已走 invalidation，响应没有 AppData。
-      // 只改 defaultGroupId 不会切换当前视图，弹层会一直停在默认登录库。
-      const loaded = await loadDataForGroup(groupId, true)
-      if (!loaded) throw new Error('无法打开该素材库')
-    })
+    if (!data?.status.ok) return false
+    // 中文注释：打开库先切当前视图，设置后台写；弹层不再等整包 AppData。
+    activateGroup(groupId)
+    void persistSettings({ defaultGroupId: groupId })
+    return true
   }
 
   async function changeGenerationSource(nextScope: GenerationSourceScope) {

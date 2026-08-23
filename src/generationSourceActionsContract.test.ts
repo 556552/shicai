@@ -4,17 +4,16 @@ import domainControllerSource from './modules/useAppGenerationDomainController.t
 import sourceActionsSource from './modules/useGenerationSourceActions.ts?raw'
 
 describe('generation source actions contract', () => {
-  it('reloads the clicked group after invalidation settings save', () => {
+  it('opens a group by switching the view without blocking on settings save', () => {
     const selectStart = sourceActionsSource.indexOf('async function selectGroup(')
-    const saveIndex = sourceActionsSource.indexOf('await saveSettingsInOrder(nextSettings)', selectStart)
-    const loadIndex = sourceActionsSource.indexOf('await loadDataForGroup(groupId, true)', saveIndex)
-    const failIndex = sourceActionsSource.indexOf('throw new Error(\'无法打开该素材库\')', loadIndex)
+    const activateIndex = sourceActionsSource.indexOf('activateGroup(groupId)', selectStart)
+    const persistIndex = sourceActionsSource.indexOf('void persistSettings({ defaultGroupId: groupId })', activateIndex)
 
     expect(INVALIDATION_RESPONSE_BACKEND_COMMAND_NAMES).toContain('save_app_settings')
     expect(selectStart).toBeGreaterThan(-1)
-    expect(saveIndex).toBeGreaterThan(selectStart)
-    expect(loadIndex).toBeGreaterThan(saveIndex)
-    expect(failIndex).toBeGreaterThan(loadIndex)
-    expect(domainControllerSource).toContain('loadDataForGroup: dataRuntime.loadDataForGroup')
+    expect(activateIndex).toBeGreaterThan(selectStart)
+    expect(persistIndex).toBeGreaterThan(activateIndex)
+    expect(domainControllerSource).toContain('activateGroup: dataRuntime.activateGroup')
+    expect(domainControllerSource).toContain('persistSettings: display.persistSettings')
   })
 })
