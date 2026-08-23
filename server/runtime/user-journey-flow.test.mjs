@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+
+const projectRoot = path.resolve(import.meta.dirname, '../..')
+
+function availablePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address()
+      const port = typeof address === 'object' && address ? address.port : 0
+      server.close((error) => error ? reject(error) : resolve(port))
+    })
+  })
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function waitForHealth(child, baseUrl, output) {
+  for (let attempt = 0; attempt < 150; attempt += 1) {
+    if (child.exitCode !== null) throw new Error(`服务在健康检查前退出：\n${output()}`)
+    try {
+      const response = await fetch(`${baseUrl}/api/health`)
+      if (response.ok) return
+    } catch {
+      // 等待 SQLite 建库和监听端口。
+    }
+    await sleep(100)
+  }
+  throw new Error(`服务健康检查超时：\n${output()}`)
+}
+
+async function startService() {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'random-token-user-journey-'))
+  const port = await availablePort()
+  const password = randomBytes(32).toString('hex')
+  let output = ''
+  const child = spawn(process.execPath, [path.join(projectRoot, 'server', 'lan-server.mjs')], {
+    cwd: projectRoot,
+    env: {
+      ...process.env,
+      LOCAL_DESKTOP: '1',
+      DESKTOP_ACCESS_PASSWORD: password,
+      MOBILE_HOST: '127.0.0.1',
+      MOBILE_PORT: String(port),
+      MOBILE_ACCESS_PASSWORD: password,
+      DB_DRIVER: 'sqlite',
+      SQLITE_PATH: path.join(root, 'journey.sqlite3'),
+      APP_DATA_DIR: root,
+      BACKUP_DIR: path.join(root, 'backups'),
+      SEARCH_EMBEDDING_PROVIDER: 'disabled',
+      SEARCH_RERANK_PROVIDER: 'disabled',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  const appendOutput = (chunk) => { output = `${output}${chunk}`.slice(-40_000) }
+  child.stdout.on('data', appendOutput)
+  child.stderr.on('data', appendOutput)
+  const baseUrl = `http://127.0.0.1:${port}`
+  await waitForHealth(child, baseUrl, () => output)
+  const call = async (command, payload = {}, headers = {}) => {
+    const response = await fetch(`${baseUrl}/api/${command}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(payload),
+    })
+    const body = await response.json().catch(() => null)
+    assert.equal(response.ok, true, `${command} 失败 (${response.status}): ${JSON.stringify(body)}\n${output}`)
+    return body
+  }
+  const login = await call('verify_access', { password })
+  const tokenHeaders = { 'x-access-token': login.token }
+  return {
+    root,
+    child,
+    tokenHeaders,
+    async call(command, payload = {}, extraHeaders = {}) {
+      return call(command, payload, { ...tokenHeaders, ...extraHeaders })
+    },
+  }
+}
+
+async function stopService(service) {
+  if (!service) return
+  if (service.child.exitCode === null) {
+    service.child.kill('SIGTERM')
+    await Promise.race([
+      new Promise((resolve) => service.child.once('exit', resolve)),
+      sleep(5000),
+    ])
+    if (service.child.exitCode === null) service.child.kill('SIGKILL')
+  }
+  await rm(service.root, { recursive: true, force: true })
+}
+
+test('core user journey keeps each material library isolated after invalidation settings save', async (t) => {
+  const service = await startService()
+  t.after(() => stopService(service))
+  const unique = `${Date.now()}-${randomBytes(3).toString('hex')}`
+
+  const first = await service.call('create_group', { name: `中转 ${unique}` })
+  const firstGroupId = Number(first.data.activeGroupId)
+  const second = await service.call('create_group', { name: `806 ${unique}` })
+  const secondGroupId = Number(second.data.activeGroupId)
+  assert.notEqual(firstGroupId, secondGroupId)
+
+  await service.call('add_items', {
+    groupId: firstGroupId,
+    rawText: `中转素材 ${unique}`,
+    autoDeduplicate: true,
+    requestId: `journey-first-${unique}`,
+  })
+  await service.call('add_items', {
+    groupId: secondGroupId,
+    rawText: `806素材 ${unique}`,
+    autoDeduplicate: true,
+    requestId: `journey-second-${unique}`,
+  })
+
+  const beforeSwitch = await service.call('load_app_data', { groupId: firstGroupId })
+  const switchSettings = await service.call('save_app_settings', {
+    settings: { ...beforeSwitch.settings, defaultGroupId: secondGroupId },
+  }, { 'x-response-mode': 'invalidation' })
+  assert.equal(switchSettings.data, undefined)
+  assert.equal(switchSettings.response?.mode, 'invalidation')
+
+  const openedSecond = await service.call('load_app_data', { groupId: secondGroupId })
+  assert.equal(openedSecond.activeGroupId, secondGroupId)
+  assert.equal(openedSecond.settings.defaultGroupId, secondGroupId)
+  assert.deepEqual(openedSecond.items.map((item) => item.value), [`806素材 ${unique}`])
+
+  const openedFirst = await service.call('load_app_data', { groupId: firstGroupId })
+  assert.equal(openedFirst.activeGroupId, firstGroupId)
+  assert.deepEqual(openedFirst.items.map((item) => item.value), [`中转素材 ${unique}`])
+
+  const generatedSecond = await service.call('generate_random_selection', {
+    groupId: secondGroupId,
+    groupIds: [],
+    rule: { count: 1, allowRepeat: false, seed: `second-${unique}`, filters: { tags: [], itemTypes: [], groupIds: [] } },
+    previous: { selectedItemIds: [], selectedUniqueKeys: [] },
+  })
+  assert.deepEqual(generatedSecond.values, [`806素材 ${unique}`])
+
+  const generatedFirst = await service.call('generate_random_selection', {
+    groupId: firstGroupId,
+    groupIds: [],
+    rule: { count: 1, allowRepeat: false, seed: `first-${unique}`, filters: { tags: [], itemTypes: [], groupIds: [] } },
+    previous: { selectedItemIds: [], selectedUniqueKeys: [] },
+  })
+  assert.deepEqual(generatedFirst.values, [`中转素材 ${unique}`])
+
+  const renamed = await service.call('rename_group', { id: secondGroupId, name: `820 ${unique}` }, { 'x-response-mode': 'invalidation' })
+  assert.equal(renamed.data, undefined)
+  const afterRename = await service.call('load_app_data', { groupId: secondGroupId })
+  assert.equal(afterRename.groups.find((group) => group.id === secondGroupId)?.name, `820 ${unique}`)
+  assert.equal(afterRename.groups.find((group) => group.id === firstGroupId)?.name, `中转 ${unique}`)
+
+  const itemId = Number(afterRename.items[0].id)
+  const deleted = await service.call('delete_item', { id: itemId }, { 'x-response-mode': 'invalidation' })
+  assert.equal(deleted.data, undefined)
+  const afterDelete = await service.call('load_app_data', { groupId: secondGroupId })
+  assert.equal(afterDelete.items.length, 0)
+  const firstStillIntact = await service.call('load_app_data', { groupId: firstGroupId })
+  assert.deepEqual(firstStillIntact.items.map((item) => item.value), [`中转素材 ${unique}`])
+
+  const savedHistory = await service.call('save_generation_history', {
+    groupId: secondGroupId,
+    sourceLabel: '用户旅程',
+    resultName: `806结果 ${unique}`,
+    resultSet: false,
+    favorite: false,
+    countRequested: 1,
+    allowRepeat: false,
+    outputFormat: 'lines',
+    includeIndex: false,
+    result: `806素材 ${unique}`,
+    resultItemIds: [],
+    resultMeta: null,
+    ruleSnapshot: { count: 1, seed: `history-${unique}` },
+  })
+  assert.ok(Number(savedHistory.historyId) > 0)
+  const historyPage = await service.call('load_history_page', {
+    groupFilter: 'all',
+    selectedGroupId: secondGroupId,
+    offset: 0,
+  })
+  assert.ok(
+    (historyPage.items ?? []).some((entry) => `${entry.result ?? entry.resultName ?? ''}`.includes('806')),
+    `历史分页未包含刚保存的记录：${JSON.stringify(historyPage)}`,
+  )
+})
