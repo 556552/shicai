@@ -12,6 +12,7 @@ import {
   Target,
 } from 'lucide-react'
 import { lazy, Suspense, useMemo, useState } from 'react'
+import '../styles/apple-behavior-mechanisms.css'
 import {
   BEHAVIOR_DISCIPLINE_GROUP_LABELS,
   BEHAVIOR_MECHANISM_DISCIPLINES,

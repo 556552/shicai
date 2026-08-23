@@ -24,9 +24,8 @@ import {
   Upload,
   Waypoints,
 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import '../styles/apple-feedback.css'
-import '../styles/apple-behavior-mechanisms.css'
 import './feedbackPanelStyleLoader'
 import {
   CHECK_IN_DEFINITIONS,
@@ -91,7 +90,6 @@ import { feedbackInterventionDecision } from './feedbackDecisionPolicy'
 import { feedbackCoachDecision } from './feedbackAICoach'
 import { feedbackArchivePasswordByteLength, isFeedbackArchivePasswordValid } from './feedbackArchiveCrypto'
 import { feedbackArtifactEvidenceReference } from './feedbackEvidence'
-import { BehaviorMechanismExplorer } from './behaviorMechanismExplorer'
 import { behaviorMechanismById, type BehaviorMechanismTrainingDraft } from './behaviorMechanisms'
 import {
   FEEDBACK_ALGORITHM_CARD,
@@ -118,6 +116,10 @@ type FeedbackCenterView = 'capability' | 'coach' | 'focus' | 'governance' | 'his
 
 const FEEDBACK_ADVANCED_VIEWS: readonly FeedbackCenterView[] = ['mechanism', 'coach', 'strategy', 'capability', 'settings', 'governance']
 const EMPTY_FEEDBACK_EVENTS: readonly FeedbackEvent[] = Object.freeze([])
+const BehaviorMechanismExplorer = lazy(async () => {
+  const module = await import('./behaviorMechanismExplorer')
+  return { default: module.BehaviorMechanismExplorer }
+})
 
 export type FeedbackCenterProps = {
   events: readonly FeedbackEvent[]
@@ -878,7 +880,11 @@ export function FeedbackCenter({
 
         {view === 'more' ? <NativeEmptyState description="教练、策略、能力、设置和治理属于低频功能；从上方选择需要查看的区域。" icon={<Waypoints size={22} />} title="更多反馈功能" /> : null}
 
-        {view === 'mechanism' ? <BehaviorMechanismExplorer onUseDraft={useMechanismDraft} /> : null}
+        {view === 'mechanism' ? (
+          <Suspense fallback={<NativeEmptyState description="首次打开时加载机制库界面。" icon={<LibraryBig size={22} />} title="正在加载行为机制库" />}>
+            <BehaviorMechanismExplorer onUseDraft={useMechanismDraft} />
+          </Suspense>
+        ) : null}
 
         {view === 'train' ? (
           <div className="feedback-training-view">

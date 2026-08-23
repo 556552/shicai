@@ -41,8 +41,9 @@ const ALLOWED_CSS_IMPORTS = new Map([
   // Registered lazy workspaces may load only their matching design-system stylesheet.
   ['src/modules/baziWorkspace.tsx', new Set(["../styles/apple-bazi.css"])],
   ['src/modules/examWorkspace.tsx', new Set(["../styles/apple-exam.css"])],
-  ['src/modules/feedbackCenter.tsx', new Set(["../styles/apple-feedback.css", "../styles/apple-behavior-mechanisms.css"])],
+  ['src/modules/feedbackCenter.tsx', new Set(["../styles/apple-feedback.css"])],
   ['src/modules/actionCounterStyleLoader.ts', new Set(["../styles/apple-action-counter.css"])],
+  ['src/modules/behaviorMechanismExplorer.tsx', new Set(["../styles/apple-behavior-mechanisms.css"])],
   ['src/modules/feedbackPanelStyleLoader.ts', new Set(["../styles/apple-feedback-base.css"])],
   ['src/modules/customFieldsDialog.tsx', new Set(["../styles/apple-custom-fields.css"])],
   ['src/modules/generatorInspector.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-generator-source.css"])],

@@ -27,6 +27,7 @@ const baziChunk = assetNames.find((name) => /^baziWorkspace-[\w-]+\.js$/.test(na
 const documentImportCss = assetNames.find((name) => /^DocumentImportDialog-[\w-]+\.css$/.test(name))
 const presentationCss = assetNames.find((name) => /^apple-effects-[\w-]+\.css$/.test(name))
 const feedbackCenterCss = assetNames.find((name) => /^feedbackCenter-[\w-]+\.css$/.test(name))
+const behaviorMechanismCss = assetNames.find((name) => /^behaviorMechanismExplorer-[\w-]+\.css$/.test(name))
 const entryScript = assetNames.find((name) => /^index-[\w-]+\.js$/.test(name))
 
 if (!memoryChunk) throw new Error('记忆工作区必须生成独立按需分包。')
@@ -44,11 +45,13 @@ if (!baziChunk) throw new Error('生辰排盘工作区必须生成独立按需�
 if (!documentImportCss) throw new Error('文档导入样式必须生成独立按需分包。')
 if (!presentationCss) throw new Error('全屏与背景库样式必须生成独立按需分包。')
 if (!feedbackCenterCss) throw new Error('反馈中心样式必须生成独立按需分包。')
+if (!behaviorMechanismCss) throw new Error('行为机制库样式必须生成独立按需分包。')
 if (!entryScript) throw new Error('无法定位首屏 JavaScript 产物。')
 
 if (indexHtml.includes(documentImportCss)) throw new Error('首屏不应预加载文档导入样式。')
 if (indexHtml.includes(presentationCss)) throw new Error('首屏不应预加载全屏与背景库样式。')
 if (indexHtml.includes(feedbackCenterCss)) throw new Error('首屏不应预加载反馈中心样式。')
+if (indexHtml.includes(behaviorMechanismCss)) throw new Error('首屏不应预加载行为机制库样式。')
 if (indexHtml.includes(spreadsheetChunk)) throw new Error('首屏不应预加载电子表格解析器。')
 if (indexHtml.includes(resultViewChunk)) throw new Error('首屏不应预加载结果排版引擎。')
 if (readFileSync(join(assetDirectory, documentImportCss)).byteLength > 40_000) {
@@ -59,6 +62,9 @@ if (readFileSync(join(assetDirectory, presentationCss)).byteLength > 56_000) {
 }
 if (readFileSync(join(assetDirectory, feedbackCenterCss)).byteLength > 45_000) {
   throw new Error('反馈中心样式分包超过 45KB。')
+}
+if (readFileSync(join(assetDirectory, behaviorMechanismCss)).byteLength > 18_000) {
+  throw new Error('行为机制库样式分包超过 18KB。')
 }
 
 const baziSource = readFileSync(join(assetDirectory, baziChunk), 'utf8')
