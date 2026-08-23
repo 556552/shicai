@@ -97,7 +97,7 @@
   letter-spacing: 0.015em;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
 }
 
 .reading-document:focus-visible {

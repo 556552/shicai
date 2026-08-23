@@ -1178,6 +1178,10 @@
     scroll-padding-bottom: calc(var(--mobile-nav-height) + 18px + env(safe-area-inset-bottom));
   }
 
+  .ambient-workbench .workspace-module-page {
+    padding: 0;
+  }
+
   .ambient-workbench .workspace-module-page,
   .ambient-workbench .module-inspector-page,
   .ambient-workbench .background-workspace-grid,

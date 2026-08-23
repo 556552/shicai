@@ -730,9 +730,9 @@
   gap: var(--apple-space-2-5);
   margin-top: var(--apple-space-3-5);
   padding: var(--apple-space-3-5);
-  border: 1px solid color-mix(in srgb, var(--workspace-identity-accent) 26%, var(--apple-separator));
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
-  background: var(--workspace-identity-soft);
+  background: var(--apple-surface);
 }
 
 .bazi-solar-time-card > div,
@@ -829,9 +829,9 @@
 }
 
 .bazi-archive-compare.is-selected {
-  border-color: var(--workspace-identity-accent);
-  color: var(--workspace-identity-accent);
-  background: var(--workspace-identity-soft);
+  border-color: var(--apple-separator);
+  color: var(--apple-selected);
+  background: var(--apple-selection-soft);
 }
 
 .bazi-comparison {

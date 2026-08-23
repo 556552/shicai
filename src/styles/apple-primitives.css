@@ -70,14 +70,14 @@
 }
 
 .native-button-spinner {
-  width: 14px;
-  height: 14px;
+  width: var(--apple-space-3-5);
+  height: var(--apple-space-3-5);
   flex: 0 0 auto;
   border: 2px solid currentColor;
   border-right-color: transparent;
   border-radius: var(--apple-radius-pill);
   opacity: 0.72;
-  animation: apple-spin 700ms linear infinite;
+  animation: apple-spin var(--apple-motion-ambient) linear infinite;
 }
 
 .native-button-label,
@@ -137,15 +137,15 @@ kbd,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 20px;
-  height: 20px;
+  min-width: var(--apple-checkbox-size);
+  height: var(--apple-checkbox-size);
   padding: 0 var(--apple-space-1-5);
   font-family: var(--apple-mono);
   font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-medium);
   color: var(--apple-text-secondary);
   background: var(--apple-control);
-  border: 1px solid var(--apple-separator-strong);
+  border: 0.5px solid var(--apple-separator-strong);
   border-radius: var(--apple-radius-inner);
   box-shadow: var(--apple-kbd-shadow);
 }
@@ -427,10 +427,16 @@ kbd,
   min-width: 0;
   display: grid;
   gap: var(--apple-space-2-5);
-  padding: var(--apple-space-3);
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface-secondary);
+  padding: var(--apple-space-2-5) 0;
+  border: 0;
+  border-bottom: 0.5px solid var(--apple-separator);
+  border-radius: 0;
+  background: transparent;
+}
+
+.native-inspector-section:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .native-inspector-section-header {
@@ -557,16 +563,16 @@ kbd,
   content: '';
   position: absolute;
   right: var(--apple-space-3);
-  width: 5px;
-  height: 5px;
+  width: var(--apple-space-1-5);
+  height: var(--apple-space-1);
   pointer-events: none;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
+  border-right: 1.25px solid currentColor;
+  border-bottom: 1.25px solid currentColor;
   opacity: 0.68;
 }
 
 .native-select-field label::before {
-  top: calc(50% - 6px);
+  top: calc(50% - 7px);
   transform: rotate(-135deg);
 }
 

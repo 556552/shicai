@@ -110,11 +110,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .brand-title-mark {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
+  width: var(--apple-space-10);
+  height: var(--apple-space-10);
+  flex: 0 0 var(--apple-space-10);
   border-radius: var(--apple-radius-control);
-  box-shadow: 0 5px 16px color-mix(in srgb, var(--apple-brand) 22%, transparent);
+  box-shadow: none;
 }
 
 .brand-title > span {
@@ -382,8 +382,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   grid-template-columns: minmax(220px, 272px) minmax(0, 1fr);
   flex: 1 1 auto;
   align-items: stretch;
-  gap: var(--apple-space-3);
-  padding: var(--apple-space-3) var(--apple-space-5) var(--apple-space-5);
+  gap: 0;
+  padding: 0;
   min-height: 0;
   overflow: hidden;
   background: transparent;
@@ -399,6 +399,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .inspector-pane {
   grid-area: inspector;
+  box-shadow: inset 1px 0 0 var(--apple-separator);
 }
 
 .workspace.inspector-visible:not(.inspector-sheet) {
@@ -412,11 +413,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .workspace.inspector-sheet > .inspector-pane {
   position: fixed;
-  z-index: 1200;
-  top: 74px;
-  right: 16px;
-  bottom: 16px;
-  width: min(400px, calc(100vw - 32px));
+  z-index: var(--apple-z-sheet);
+  top: calc(var(--apple-space-10) + var(--apple-space-8) + var(--apple-space-0-5));
+  right: var(--apple-space-4);
+  bottom: var(--apple-space-4);
+  width: min(400px, calc(100vw - var(--apple-space-8)));
   display: flex;
   box-shadow: var(--apple-shadow-strong);
 }
@@ -1309,7 +1310,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--apple-separator);
+  border: 0.5px solid var(--apple-separator);
   border-radius: var(--apple-radius-overlay);
   /* 背景是不透明实色，材质模糊看不到效果却仍要建 backdrop 合成层采样背后整屏，故不加。
      层叠上下文由本块的 overflow: hidden 负责，不依赖 backdrop-filter 的副作用。 */
@@ -1372,20 +1373,26 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .system-settings-card,
 .system-settings-governance {
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface-secondary);
-  box-shadow: var(--apple-shadow-hairline);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .system-settings-card {
   display: grid;
-  gap: var(--apple-space-3-5);
-  padding: var(--apple-space-3-5);
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-2) 0 var(--apple-space-3);
+  border-bottom: 0.5px solid var(--apple-separator);
+}
+
+.system-settings-card:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .system-settings-governance {
-  padding: var(--apple-space-3);
+  padding: var(--apple-space-2) 0;
 }
 
 .system-settings-card-head strong {
@@ -1437,10 +1444,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-width: 0;
   display: grid;
   gap: var(--apple-space-2-5);
-  padding: var(--apple-space-2-5);
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-control);
-  background: var(--apple-surface);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .experience-setting-block > div:first-child {
@@ -2191,6 +2198,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   flex-direction: column;
   gap: var(--apple-space-3);
+  padding: var(--apple-space-3) var(--apple-space-5) var(--apple-space-5);
   overflow: auto;
 }
 
