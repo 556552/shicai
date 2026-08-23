@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
 import domainControllerSource from './modules/useAppGenerationDomainController.ts?raw'
 import navigationSource from './modules/useWorkspaceNavigationActions.ts?raw'
 import sourceActionsSource from './modules/useGenerationSourceActions.ts?raw'
 import appDataControllerSource from './modules/useAppDataController.ts?raw'
-
-const appDataSource = readFileSync(new URL('../server/runtime/app-data.mjs', import.meta.url), 'utf8')
-const resourceSchemaSource = readFileSync(new URL('../shared/appResourceCommandSchemas.mjs', import.meta.url), 'utf8')
-const accessRepositorySource = readFileSync(new URL('../server/domain/access.repository.mjs', import.meta.url), 'utf8')
-const lanServerSource = readFileSync(new URL('../server/lan-server.mjs', import.meta.url), 'utf8')
-const changeEventsSource = readFileSync(new URL('../server/runtime/change-events.mjs', import.meta.url), 'utf8')
+import appDataSource from '../server/runtime/app-data.mjs?raw'
+import resourceSchemaSource from '../shared/appResourceCommandSchemas.mjs?raw'
+import accessRepositorySource from '../server/domain/access.repository.mjs?raw'
+import lanServerSource from '../server/lan-server.mjs?raw'
+import changeEventsSource from '../server/runtime/change-events.mjs?raw'
 
 describe('material library open stays off the full AppData path', () => {
   it('switches the current group locally and persists defaultGroupId in the background', () => {
