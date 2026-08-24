@@ -69,6 +69,7 @@
     "approve:apple-pixel-baselines": "node scripts/export-apple-pixel-baselines.mjs --approve",
     "release:apple": "bash scripts/build-apple-release.sh",
     "validate:ops": "bash scripts/validate-ops.sh",
+    "deploy:preflight": "bash scripts/cloud-deploy-preflight.sh",
     "deploy:cloud": "bash scripts/cloud-deploy.sh",
     "rollback:cloud": "bash scripts/cloud-rollback.sh",
     "backup:verify": "bash scripts/cloud-verify-backup.sh",

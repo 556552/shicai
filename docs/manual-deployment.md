@@ -317,8 +317,10 @@ npm run deploy:cloud
 | NPM_REGISTRY | 空 | Docker 构建不能直连默认 npm registry 时设置为已验证源 |
 | BUILD_MEMORY | 空 | 远端兜底 legacy builder 的 Docker 构建内存上限，例如 `1g`；设置时必须保持 `DOCKER_BUILDKIT=0` |
 | NODE_BUILD_MAX_OLD_SPACE_SIZE | 空 | Node 构建堆上限，单位 MiB，例如 `768`；只影响镜像构建阶段 |
+| DEPLOY_PREFLIGHT | 1 | 发布前本机跑完整生产编译；设为 0 时必须同时设置 `DEPLOY_PREFLIGHT_SKIP_REASON` |
+| DEPLOY_PREFLIGHT_COMMAND | npm run build | 预检命令，应与镜像内生产编译门禁一致 |
 
-脚本顺序为：上传干净源码到 staging、沿用服务器 .env、在本机按 `linux/amd64` 构建带 release SHA 和生产 `VITE_*` 的 app 镜像、上传到服务器 `docker load`、保存代码快照、切换代码、重启 app 并最多检查约 60 秒、校验并重启 Caddy、输出状态和清理 Docker 残留。完整备份默认只由定时任务生成。
+脚本顺序为：本机先跑完整生产编译、上传干净源码到 staging、沿用服务器 .env、在本机按 `linux/amd64` 构建带 release SHA 和生产 `VITE_*` 的 app 镜像、上传到服务器 `docker load`、保存代码快照、切换代码、重启 app 并最多检查约 60 秒、校验并重启 Caddy、输出状态和清理 Docker 残留。完整备份默认只由定时任务生成。
 
 后续发布时，脚本会优先保留服务器已有 .env，因此本地 .env 的修改不会自动覆盖生产机密。生产配置变更要先在服务器上受控编辑 .env、验证 Compose 配置，再重启受影响服务。
 

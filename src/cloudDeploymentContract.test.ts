@@ -7,11 +7,25 @@ import backupCronScript from '../scripts/cloud-install-backup-cron.sh?raw'
 import scheduledBackupScript from '../scripts/cloud-scheduled-backup.sh?raw'
 import rollbackScript from '../scripts/cloud-rollback.sh?raw'
 import dockerfile from '../Dockerfile?raw'
+import preflightScript from '../scripts/cloud-deploy-preflight.sh?raw'
 
 describe('cloud deployment contract', () => {
   it('keeps the Caddy site address versioned and injected by Compose', () => {
     expect(caddyfile).toContain('{$SITE_ADDRESS} {')
     expect(composeFile).toContain('SITE_ADDRESS: "${SITE_ADDRESS:-:80}"')
+  })
+
+  it('compiles the release on the maintainer machine before any image build', () => {
+    expect(deployScript).toContain('DEPLOY_PREFLIGHT="${DEPLOY_PREFLIGHT:-1}"')
+    expect(deployScript).toContain('DEPLOY_PREFLIGHT_COMMAND="${DEPLOY_PREFLIGHT_COMMAND:-npm run build}"')
+    expect(deployScript).toContain('DEPLOY_PREFLIGHT_SKIP_REASON="${DEPLOY_PREFLIGHT_SKIP_REASON:-}"')
+    expect(deployScript).toContain('跳过部署前编译验证必须同时设置 DEPLOY_PREFLIGHT_SKIP_REASON')
+    expect(deployScript).toContain('cloud-deploy-preflight.sh')
+    expect(deployScript).toContain('开始部署前编译验证，避免镜像构建阶段才发现门禁失败')
+    expect(preflightScript).toContain('DEPLOY_PREFLIGHT_COMMAND="${DEPLOY_PREFLIGHT_COMMAND:-npm run build}"')
+    expect(preflightScript).toContain('部署前编译验证需要本机 Node.js')
+    expect(deployScript.indexOf('cloud-deploy-preflight.sh')).toBeLessThan(deployScript.indexOf('docker build "${LOCAL_DOCKER_BUILD_ARGS[@]}"'))
+    expect(deployScript.indexOf('cloud-deploy-preflight.sh')).toBeLessThan(deployScript.indexOf('创建 staging'))
   })
 
   it('keeps release image builds on the local machine by default', () => {

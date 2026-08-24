@@ -22,6 +22,9 @@ DOCKER_BUILDKIT="${DOCKER_BUILDKIT:-0}"
 NPM_REGISTRY="${NPM_REGISTRY:-}"
 BUILD_MEMORY="${BUILD_MEMORY:-}"
 NODE_BUILD_MAX_OLD_SPACE_SIZE="${NODE_BUILD_MAX_OLD_SPACE_SIZE:-}"
+DEPLOY_PREFLIGHT="${DEPLOY_PREFLIGHT:-1}"
+DEPLOY_PREFLIGHT_COMMAND="${DEPLOY_PREFLIGHT_COMMAND:-npm run build}"
+DEPLOY_PREFLIGHT_SKIP_REASON="${DEPLOY_PREFLIGHT_SKIP_REASON:-}"
 DEPLOY_REF="${DEPLOY_REF:-HEAD}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 GIT_SHA="$(git -C "${PROJECT_DIR}" rev-parse --verify "${DEPLOY_REF}^{commit}")"
@@ -120,9 +123,31 @@ if [[ -n "${NODE_BUILD_MAX_OLD_SPACE_SIZE}" && ! "${NODE_BUILD_MAX_OLD_SPACE_SIZ
   exit 1
 fi
 
+if [[ "${DEPLOY_PREFLIGHT}" != "0" && "${DEPLOY_PREFLIGHT}" != "1" ]]; then
+  echo "DEPLOY_PREFLIGHT 只能是 0 或 1" >&2
+  exit 1
+fi
+
 if ! git -C "${PROJECT_DIR}" diff --quiet || ! git -C "${PROJECT_DIR}" diff --cached --quiet || [[ -n "$(git -C "${PROJECT_DIR}" ls-files --others --exclude-standard)" ]]; then
   echo "工作区存在未提交修改；发布已停止，避免线上代码与提交记录不一致" >&2
   exit 1
+fi
+
+# 中文注释：先在本机跑完整生产编译。上次发布曾在镜像构建阶段才撞上样式预算和 Worker 体积，
+# 上传前才失败会浪费数十分钟。跳过必须写明原因，不能只关开关。
+if [[ "${DEPLOY_PREFLIGHT}" == "0" ]]; then
+  if [[ -z "${DEPLOY_PREFLIGHT_SKIP_REASON}" ]]; then
+    echo "跳过部署前编译验证必须同时设置 DEPLOY_PREFLIGHT_SKIP_REASON，并写明为何本机无法跑生产编译" >&2
+    exit 1
+  fi
+  echo "警告：已跳过部署前编译验证：${DEPLOY_PREFLIGHT_SKIP_REASON}" >&2
+else
+  if [[ "$(git -C "${PROJECT_DIR}" rev-parse HEAD)" != "${GIT_SHA}" ]]; then
+    echo "部署前编译验证要求 HEAD 等于目标提交 ${GIT_SHA}" >&2
+    exit 1
+  fi
+  echo "开始部署前编译验证，避免镜像构建阶段才发现门禁失败"
+  bash "${PROJECT_DIR}/scripts/cloud-deploy-preflight.sh"
 fi
 
 CLOUD_KNOWN_HOSTS_FILE="${CLOUD_KNOWN_HOSTS_FILE:-${HOME}/.ssh/known_hosts}"

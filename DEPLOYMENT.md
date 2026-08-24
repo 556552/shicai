@@ -146,7 +146,13 @@ git push origin main
 npm run validate:ops
 ```
 
-发布脚本在本地 Docker 镜像中执行完整生产构建，并核对镜像中的 release SHA；无需在低配服务器重复构建。
+**开始 `npm run deploy:cloud` 之前，必须先完成本机生产编译。** 发布脚本默认会先跑 `npm run deploy:preflight`（即 `npm run build`）：样式预算、Worker 外壳、产物体积、`tsc` 和 Vite 失败都会停在这里，不会再去打镜像或上传。不要设 `DEPLOY_PREFLIGHT=0` 硬闯；确需跳过时必须同时写明 `DEPLOY_PREFLIGHT_SKIP_REASON`。
+
+```bash
+npm run deploy:preflight
+```
+
+预检通过后，发布脚本才会在本地 Docker 中按目标架构构建不可变镜像，并核对镜像中的 release SHA；无需在低配服务器重复构建。
 
 ## 6. 标准部署命令
 
@@ -175,16 +181,17 @@ env | grep -E '^(VITE_|NODE_IMAGE=|NPM_REGISTRY=|NODE_BUILD_MAX_OLD_SPACE_SIZE=)
 标准脚本会依次完成：
 
 1. 拒绝脏工作区，解析目标 Git SHA。
-2. 在服务器创建 `deploy-<release-id>` staging 并复制现有生产 `.env`。
-3. 用 `git archive` 生成不含本地未提交文件的提交快照。
-4. 在维护机按 `linux/amd64` 构建不可变 `app_app:sha-<完整SHA>` 镜像。
-5. 校验镜像标签 `org.opencontainers.image.revision` 与提交 SHA 一致。
-6. 通过 SSH 压缩传输镜像，服务器执行 `docker load`。
-7. 保存切换前代码回滚点，不触碰 MySQL 和 `server-data/`。
-8. 启动数据库初始化容器，执行必要迁移并重建 app。
-9. 检查 app 健康接口返回目标 SHA。
-10. 校验 Caddy 配置并重启 Caddy。
-11. 写入 `/opt/random-token-studio/release-history.log`，清理 dangling images。
+2. 本机跑完整生产编译（`npm run build`）。失败即停止，不创建 staging、不打镜像。
+3. 在服务器创建 `deploy-<release-id>` staging 并复制现有生产 `.env`。
+4. 用 `git archive` 生成不含本地未提交文件的提交快照。
+5. 在维护机按 `linux/amd64` 构建不可变 `app_app:sha-<完整SHA>` 镜像。
+6. 校验镜像标签 `org.opencontainers.image.revision` 与提交 SHA 一致。
+7. 通过 SSH 压缩传输镜像，服务器执行 `docker load`。
+8. 保存切换前代码回滚点，不触碰 MySQL 和 `server-data/`。
+9. 启动数据库初始化容器，执行必要迁移并重建 app。
+10. 检查 app 健康接口返回目标 SHA。
+11. 校验 Caddy 配置并重启 Caddy。
+12. 写入 `/opt/random-token-studio/release-history.log`，清理 dangling images。
 
 镜像上传受维护机上行带宽影响，数分钟无输出并不代表失败。只要部署进程仍在运行且没有错误，就继续等待；不要并发启动第二次部署。
 
@@ -299,6 +306,7 @@ ssh -i "$CLOUD_SSH_KEY" root@60.205.177.93 '
 | 现象 | 处理 |
 | --- | --- |
 | `工作区存在未提交修改` | 检查 `git status`，提交本次改动或联系其他改动所有者；不要强制清理 |
+| `部署前编译验证` 失败 | 先修样式预算、Worker 外壳、产物体积或 `tsc` / Vite 门禁，再发布；不要设 `DEPLOY_PREFLIGHT=0` 硬闯 |
 | SSH `Permission denied` | 检查私钥路径、`chmod 600`、服务器授权和 SSH 用户 |
 | SSH host key 变化 | 停止部署，通过阿里云控制台核对是否重装或更换主机；不要直接删除警告 |
 | Docker Desktop 未启动 | 启动 Docker，确认 `docker version` 同时显示 Client 和 Server |
@@ -319,7 +327,7 @@ ssh -i "$CLOUD_SSH_KEY" root@60.205.177.93 '
 - 有独立且受控的 SSH 授权，主机指纹已核对。
 - 本地 Docker 能构建 `linux/amd64` 镜像。
 - 能在不读取或输出密码明文的情况下确认服务器 `.env` 存在。
-- 能执行标准部署脚本并等待其完整结束。
+- 能先完成本机 `npm run deploy:preflight`（完整生产编译），再执行标准部署脚本并等待其完整结束。
 - 能证明公网 `release.sha` 等于目标 Git SHA。
 - 能检查 app、MySQL、迁移、Caddy、备份和磁盘状态。
 - 能使用代码回滚脚本，并理解代码回滚不等于数据库恢复。

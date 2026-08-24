@@ -23,6 +23,13 @@ alwaysApply: true
 - 写完后做轻量预编译 / 运行验证，避免遗留问题。
 - 不要弄得太复杂，不要浪费时间，不要跑耗时的完整构建。
 
+## 生产部署
+
+- 接手前先读根目录 `DEPLOYMENT.md`。
+- 每次 `npm run deploy:cloud` 前必须先完成本机生产编译（脚本默认跑 `npm run deploy:preflight`，即 `npm run build`）。
+- 编译门禁失败就停，不要先打镜像、上传再发现样式预算、Worker 外壳或产物体积超标。
+- 不要设 `DEPLOY_PREFLIGHT=0` 硬闯。
+
 ## Git
 
 - 写完即提交并推送到远程。

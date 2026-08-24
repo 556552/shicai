@@ -69,3 +69,7 @@
 - 每次写完代码即提交并推送到远程仓库。
 - 直接提交到 main 分支即可，不用创建分支。
 - git commit 要详细说明：实现内容、MR 说明都写在 git log 里。
+
+## 生产部署
+
+日常改动仍用最小代价验证。但每次生产发布前必须先跑完整生产编译（`npm run deploy:preflight` / `npm run build`），再执行 `npm run deploy:cloud`。门禁失败就停，不要先打镜像。发布脚本默认强制这一步；不要设 `DEPLOY_PREFLIGHT=0` 硬闯。详情见 `DEPLOYMENT.md`。

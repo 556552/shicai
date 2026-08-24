@@ -240,8 +240,10 @@ npm run deploy:cloud
 - `REMOTE_DOCKER_BUILD=1`：仅和 `DEPLOY_BUILD_MODE=remote` 同时设置时允许服务器兜底构建；日常发布不要使用。
 - `DOCKER_BUILDKIT`：远端兜底构建开关，默认 `0`，避免缺少 buildx 时 Compose v2 的 BuildKit 构建异常变慢。
 - `NPM_REGISTRY`：Docker 构建时传给 `npm ci` 的 registry，可在网络较慢时设置为内网或镜像源。
+- `DEPLOY_PREFLIGHT`：默认 `1`，发布前在维护机本机跑完整生产编译；设为 `0` 时必须同时写明 `DEPLOY_PREFLIGHT_SKIP_REASON`。
+- `DEPLOY_PREFLIGHT_COMMAND`：预检命令，默认 `npm run build`，与镜像内生产编译门禁一致。
 
-部署流程固定为：上传干净源码到 staging、优先复制生产 `.env`、在本机按 `linux/amd64` 构建带 release SHA 和备案 `VITE_*` 的镜像、上传镜像并在服务器 `docker load`、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy，最后清理项目停止容器、dangling images、无用构建缓存并只保留最近的 rollback 镜像。完整备份默认只由定时任务生成；新备份校验成功后按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份。脚本会优先使用 `docker compose` v2，缺失时才回退到 `docker-compose` v1。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
+部署流程固定为：本机先跑完整生产编译、上传干净源码到 staging、优先复制生产 `.env`、在本机按 `linux/amd64` 构建带 release SHA 和备案 `VITE_*` 的镜像、上传镜像并在服务器 `docker load`、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy，最后清理项目停止容器、dangling images、无用构建缓存并只保留最近的 rollback 镜像。完整备份默认只由定时任务生成；新备份校验成功后按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份。脚本会优先使用 `docker compose` v2，缺失时才回退到 `docker-compose` v1。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
 
 ### 镜像构建与清理方案
 
