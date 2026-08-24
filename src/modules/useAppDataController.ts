@@ -2,9 +2,8 @@ import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } fr
 import { isBrowserRuntime } from '../backend'
 import { normalizeGenerationSourceScope, type GenerationSourceScope } from './generationSource'
 import {
-  SAMPLE_TEXT,
+  nextMaterialComposerDraft,
   errorMessage,
-  materialsTextForGroup,
   type AppData,
   type DbConfig,
   type MaterialDetailViewer,
@@ -83,27 +82,19 @@ export function useAppDataController({
   const dataLoadRequestRef = useRef(0)
   const bulkInputGroupRef = useRef<number | null>(null)
   const bulkInputReloadGroupRef = useRef<number | null>(null)
-  const bulkInputSnapshotRef = useRef(SAMPLE_TEXT)
+  const bulkInputSnapshotRef = useRef('')
 
   const applyData = useStableEvent((next: AppData | null | undefined, loadRequestId?: number) => {
     if (!next) return false
     if (loadRequestId !== undefined && loadRequestId !== dataLoadRequestRef.current) return false
     if (loadRequestId === undefined) dataLoadRequestRef.current += 1
     const groupChanged = bulkInputGroupRef.current !== next.activeGroupId
-    const pagedMaterials = Boolean(next.materialPage)
-    const shouldReloadBulkInput = bulkInputReloadGroupRef.current === next.activeGroupId
-    const nextBulkInput = pagedMaterials && !shouldReloadBulkInput
-      ? bulkInputSnapshotRef.current
-      : materialsTextForGroup(next.items, next.activeGroupId)
-    if (shouldReloadBulkInput) bulkInputReloadGroupRef.current = null
+    if (bulkInputReloadGroupRef.current === next.activeGroupId) bulkInputReloadGroupRef.current = null
     bulkInputGroupRef.current = next.activeGroupId
     setters.material.setBulkInput((current) => {
-      if (pagedMaterials && !shouldReloadBulkInput) return current
-      if (!shouldReloadBulkInput && !groupChanged && current !== bulkInputSnapshotRef.current && current !== SAMPLE_TEXT) {
-        return current
-      }
-      bulkInputSnapshotRef.current = nextBulkInput
-      return nextBulkInput
+      const nextDraft = nextMaterialComposerDraft(current, bulkInputSnapshotRef.current, groupChanged)
+      bulkInputSnapshotRef.current = nextDraft
+      return nextDraft
     })
     setters.core.setData(next)
     setters.core.setDbConfig(next.dbConfig)
@@ -145,7 +136,9 @@ export function useAppDataController({
     })
     setters.quote.setSelectedGroupId((current) => current && next.quoteGroups.some((group) => group.id === current)
       ? current
-      : next.quoteGroups[0]?.id ?? null)
+      : next.quoteGroups.find((group) => (group.itemCount ?? 0) > 0)?.id
+        ?? next.quoteGroups[0]?.id
+        ?? null)
     loadedMaterialQueryKeyRef.current = defaultMaterialQueryKey(next.activeGroupId)
     loadedHistoryQueryKeyRef.current = defaultHistoryQueryKey(next.activeGroupId)
     reload.materials()

@@ -195,7 +195,9 @@ export function useWorkspaceNavigationActions({
     overlays.setMaterialLibraryOpen(false)
     overlays.closeBackgroundLibrary()
     workspace.rememberRecentOpen({
-      id: `global-search-result:${result.kind}:${result.targetId}:${result.groupId ?? 'none'}`,
+      id: result.kind === 'material' && result.groupId
+        ? `material-group:${result.groupId}`
+        : `global-search-result:${result.kind}:${result.targetId}:${result.groupId ?? 'none'}`,
       kind: result.kind === 'material' && result.groupId ? 'material_group' : 'global_search',
       title: result.title,
       subtitle: result.sourceLabel || '全局搜索结果',
@@ -273,6 +275,13 @@ export function useWorkspaceNavigationActions({
     workspace.updateActiveModule('materials')
     workspace.setMobileView('materials')
     materials.setBulkInputReloadGroup(groupId)
+    // 中文注释：从库卡片打开时清掉搜索定位留下的过滤，否则整库只剩上次点中的那一条。
+    materials.setSearchImmediate('')
+    materials.setStatusFilter('all')
+    materials.setTypeFilter('all')
+    materials.setWeightFilter('all')
+    materials.setTagFilter('')
+    materials.setSourceFilter('')
     // 中文注释：当前库直接开弹层；切库只等本地切视图，素材页由已有分页 effect 拉取。
     if (groupId !== materials.selectedGroupId) {
       const selected = await materials.selectGroup(groupId)

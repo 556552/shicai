@@ -1739,6 +1739,13 @@ export function materialRandomCandidates(items: MaterialItem[], groups?: Array<P
   }})
 }
 
+/** 添加框只保留未保存草稿，切库或草稿已写入后清空，不再灌入整库旧文。 */
+export function nextMaterialComposerDraft(current: string, snapshot: string, groupChanged: boolean) {
+  const draft = typeof current === 'string' ? current : ''
+  if (!groupChanged && draft !== SAMPLE_TEXT && draft !== snapshot) return draft
+  return ''
+}
+
 export function materialsTextForGroup(items: MaterialItem[], groupId: number | null) {
   if (groupId === null) return ''
   const sourceItems = Array.isArray(items) ? items.filter((item): item is MaterialItem => Boolean(item && typeof item === 'object')) : []

@@ -105,4 +105,23 @@ describe('runtime normalization guards', () => {
     expect(resolved[0]).toMatchObject({ title: '算法素材', subtitle: '3 条素材' })
     expect(resolved[1]?.title).toBe('历史')
   })
+
+  it('dedupes recent material libraries by groupId even when entry ids differ', () => {
+    const first = rememberRecentOpenEntry([], {
+      id: 'global-search-result:material:9:4',
+      kind: 'material_group',
+      title: '随机抽取测试样本',
+      groupId: 4,
+      openedAt: '2026-08-24T00:00:00.000Z',
+    })
+    const next = rememberRecentOpenEntry(first, {
+      id: 'material-group:4',
+      kind: 'material_group',
+      title: '新手示例素材库',
+      groupId: 4,
+      openedAt: '2026-08-24T00:01:00.000Z',
+    })
+    expect(next).toHaveLength(1)
+    expect(next[0]?.id).toBe('material-group:4')
+  })
 })

@@ -69,7 +69,9 @@ export const MaterialListRow = memo(function MaterialListRow({
     showCodeHeader: false,
     showLineNumbers: false,
   }), [markdownConfig])
-  const sourceTitle = item.title?.trim() || materialTypeLabel(item)
+  const sourceTitle = item.title?.trim()
+    || readableMarkdownTitle(item.value).split('\n')[0]?.trim()
+    || materialTypeLabel(item)
   // 展示标题去掉 Markdown 标记，不改保存的原文。导入多行文本时 title 常带 **加粗**。
   const displayTitle = readableMarkdownTitle(sourceTitle)
   const title = displayTitle.slice(0, 80)

@@ -4,10 +4,9 @@ import { normalizeGenerationSourceScope, type GenerationSourceScope } from './ge
 import { historyQueryKey, materialQueryKey } from './appStateHelpers'
 import { LIBRARY_NOT_READY_NOTICE } from './readinessCopy'
 import {
-  SAMPLE_TEXT,
   csvCell,
   errorMessage,
-  materialsTextForGroup,
+  nextMaterialComposerDraft,
   type AppData,
   type AppDataResourceName,
   type AppDataResourceRequest,
@@ -259,16 +258,12 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
         const visibleItemIds = new Set(materialsPatch.items.map((item) => item.id))
         setters.setSelectedItemIds((current) => new Set([...current].filter((id) => visibleItemIds.has(id))))
         const groupChanged = refs.bulkInputGroup.current !== nextActiveGroupId
-        const shouldReloadBulkInput = refs.bulkInputReloadGroup.current === nextActiveGroupId
-        const nextBulkInput = materialsTextForGroup(materialsPatch.items, nextActiveGroupId)
-        if (shouldReloadBulkInput) refs.setBulkInputReloadGroup(null)
+        if (refs.bulkInputReloadGroup.current === nextActiveGroupId) refs.setBulkInputReloadGroup(null)
         refs.setBulkInputGroup(nextActiveGroupId)
         setters.setBulkInput((current) => {
-          if (!shouldReloadBulkInput && !groupChanged && current !== refs.bulkInputSnapshot.current && current !== SAMPLE_TEXT) {
-            return current
-          }
-          refs.setBulkInputSnapshot(nextBulkInput)
-          return nextBulkInput
+          const nextDraft = nextMaterialComposerDraft(current, refs.bulkInputSnapshot.current, groupChanged)
+          refs.setBulkInputSnapshot(nextDraft)
+          return nextDraft
         })
       }
     }
@@ -276,7 +271,9 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
     if (quotesPatch) {
       setters.setSelectedQuoteGroupId((current) => current && quotesPatch.quoteGroups.some((group) => group.id === current)
         ? current
-        : quotesPatch.quoteGroups[0]?.id ?? null)
+        : quotesPatch.quoteGroups.find((group) => (group.itemCount ?? 0) > 0)?.id
+          ?? quotesPatch.quoteGroups[0]?.id
+          ?? null)
     }
     if (settingsPatch) {
       setters.setAutoDeduplicate(settingsPatch.settings.autoDeduplicate)

@@ -52,4 +52,15 @@ describe('material actions contract', () => {
     expect(quoteSelectIndex).toBeGreaterThan(applyIndex)
     expect(libraryActionsSource).toContain('activeGroupId: materialGroup.id')
   })
+
+  it('switches generation onto a newly created library', () => {
+    const createStart = libraryActionsSource.indexOf('async function createMaterialGroup(')
+    const applyIndex = libraryActionsSource.indexOf('applyData(result.data)', createStart)
+    const scopeIndex = libraryActionsSource.indexOf('setGenerationSourceScope(scope)', applyIndex)
+
+    expect(createStart).toBeGreaterThan(-1)
+    expect(applyIndex).toBeGreaterThan(createStart)
+    expect(scopeIndex).toBeGreaterThan(applyIndex)
+    expect(libraryActionsSource.slice(createStart, scopeIndex + 200)).toContain('generationSourceScope: scope')
+  })
 })

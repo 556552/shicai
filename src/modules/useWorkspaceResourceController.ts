@@ -244,7 +244,9 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
         if (quotes) {
           setSelectedQuoteGroupId((current) => current && quotes.quoteGroups.some((group) => group.id === current)
             ? current
-            : quotes.quoteGroups[0]?.id ?? null)
+            : quotes.quoteGroups.find((group) => (group.itemCount ?? 0) > 0)?.id
+              ?? quotes.quoteGroups[0]?.id
+              ?? null)
         }
       }).catch((error) => {
         if (cancelled || requestId !== dataLoadRequestRef.current || isBackendAbortError(error)) return

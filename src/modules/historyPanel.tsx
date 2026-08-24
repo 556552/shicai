@@ -77,7 +77,7 @@ export function HistoryPanel({
   onLoadMore,
   onOpenGenerator,
 }: HistoryPanelProps) {
-  const hasActiveFilter = Boolean(searchTerm || dateFilter || favoriteOnly || groupFilter !== 'current')
+  const hasActiveFilter = Boolean(searchTerm || dateFilter || favoriteOnly || groupFilter !== 'all')
   const isFirstRun = !hasActiveFilter && (totalCount ?? histories.length) === 0
   const [contextMenu, setContextMenu] = useState<{ entry: GenerationHistory; x: number; y: number } | null>(null)
 
@@ -172,8 +172,8 @@ export function HistoryPanel({
             (event) => onGroupFilterChange(event.target.value)}
           title="历史来源"
         >
-          <option value="current">当前素材库</option>
           <option value="all">全部来源</option>
+          <option value="current">当前素材库</option>
           <option value="mixed">混合素材库</option>
           {groups.map(
             (group) => (
@@ -285,7 +285,7 @@ export function HistoryPanel({
                   onSearchTermChange('')
                   onDateFilterChange('')
                   onFavoriteOnlyChange(false)
-                  onGroupFilterChange('current')
+                  onGroupFilterChange('all')
                 }}
               >
                 <RefreshCw size={16} />

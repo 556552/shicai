@@ -126,7 +126,7 @@ export function createWorkspaceInspectorPresenter({
         && !queries.history.search.value
         && !historyFilters.date
         && !historyFilters.favoriteOnly
-        && historyFilters.group === 'current',
+        && historyFilters.group === 'all',
       onExportFiltered: history.actions.exportFilteredHistory,
       onRequestClear: history.actions.requestClearHistory,
       onLoadMore: history.loadMore,

@@ -744,7 +744,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
       offset: options.materialQuery?.offset ?? 0,
     })),
     () => withConfiguredReadConn((conn) => loadHistoryPage(conn, {
-      groupFilter: 'current',
+      groupFilter: 'all',
       selectedGroupId: activeGroupId,
       ...(options.historyQuery ?? {}),
       offset: options.historyQuery?.offset ?? 0,
@@ -896,8 +896,8 @@ async function appResources(requestedGroupId, options = {}) {
         const historyQuery = options.historyQuery ?? {}
         const historyPage = await loadHistoryPage(conn, {
           ...historyQuery,
-          groupFilter: historyQuery.groupFilter ?? 'current',
-          selectedGroupId: (historyQuery.groupFilter ?? 'current') === 'current'
+          groupFilter: historyQuery.groupFilter ?? 'all',
+          selectedGroupId: (historyQuery.groupFilter ?? 'all') === 'current'
             ? activeGroupId
             : historyQuery.selectedGroupId,
           offset: historyQuery.offset ?? 0,

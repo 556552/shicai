@@ -42,7 +42,7 @@ export function validateHistoryPage(payload) {
     ...source,
     groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
     selectedGroupId: nullablePositiveInteger(source.selectedGroupId, '当前素材库 ID'),
-    groupFilter: optionalString(source.groupFilter, '历史素材库过滤', 40) ?? 'current',
+    groupFilter: optionalString(source.groupFilter, '历史素材库过滤', 40) ?? 'all',
     searchTerm: limitedSearchText(source.searchTerm),
     date: optionalString(source.date, '历史日期', 32) ?? '',
     beforeDate: optionalString(source.beforeDate, '历史分页日期', 32),

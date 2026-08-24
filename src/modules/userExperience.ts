@@ -202,7 +202,16 @@ export function rememberRecentOpenEntry(entries: RecentOpenEntry[], entry: Recen
   if (!normalized) return sourceEntries
   return [
     { ...normalized, openedAt: new Date().toISOString() },
-    ...sourceEntries.filter((item) => item.id !== normalized.id),
+    ...sourceEntries.filter((item) => {
+      if (item.id === normalized.id) return false
+      if (
+        normalized.kind === 'material_group'
+        && item.kind === 'material_group'
+        && normalized.groupId
+        && item.groupId === normalized.groupId
+      ) return false
+      return true
+    }),
   ].slice(0, RECENT_OPEN_LIMIT)
 }
 

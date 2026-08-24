@@ -32,6 +32,8 @@ import {
   materialTypeLabel,
   materialValuePreview,
   memorySourceName,
+  nextMaterialComposerDraft,
+  SAMPLE_TEXT,
   normalizeImportedText,
   normalizeEditableFieldMappings,
   normalizedWeight,
@@ -50,7 +52,7 @@ import {
   uniqueValues,
   updateDisplayFieldSourceDetail,
 } from './appSupport'
-import { generationSourceGroupIds, normalizeGenerationSourceScope } from './generationSource'
+import { generationHistoryGroupId, generationSourceGroupIds, normalizeGenerationSourceScope } from './generationSource'
 
 describe('app support random helpers', () => {
   it('normalizes generation scopes against the current material catalog', () => {
@@ -87,6 +89,16 @@ describe('app support random helpers', () => {
     ]
     expect(generationSourceGroupIds({ kind: 'category', categoryId: 10 }, groups, categories, {}, new Set())).toEqual([1, 2])
     expect(generationSourceGroupIds({ kind: 'custom', groupIds: [2, 3] }, groups, categories, {}, new Set())).toEqual([2, 3])
+    expect(generationSourceGroupIds({ kind: 'group', categoryId: null, groupId: 2 }, groups, categories, {}, new Set([1]))).toEqual([2])
+    expect(generationHistoryGroupId({ kind: 'group', categoryId: null, groupId: 2 }, 1, false)).toBe(2)
+    expect(generationHistoryGroupId({ kind: 'custom', groupIds: [1, 2] }, 1, true)).toBeNull()
+  })
+
+  it('keeps only unsaved add-box drafts and never reloads the whole library', () => {
+    expect(nextMaterialComposerDraft('新草稿', '旧快照', false)).toBe('新草稿')
+    expect(nextMaterialComposerDraft('已写入', '已写入', false)).toBe('')
+    expect(nextMaterialComposerDraft('还在编辑', '快照', true)).toBe('')
+    expect(nextMaterialComposerDraft(SAMPLE_TEXT, '', false)).toBe('')
   })
 
   it('normalizes material weights into a bounded finite range', () => {

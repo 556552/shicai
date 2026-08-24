@@ -13,10 +13,12 @@ describe('material library open stays off the full AppData path', () => {
   it('switches the current group locally and persists defaultGroupId in the background', () => {
     const selectStart = sourceActionsSource.indexOf('async function selectGroup(')
     const activateIndex = sourceActionsSource.indexOf('activateGroup(groupId)', selectStart)
-    const persistIndex = sourceActionsSource.indexOf('void persistSettings({ defaultGroupId: groupId })', activateIndex)
+    const persistIndex = sourceActionsSource.indexOf('void persistSettings({', activateIndex)
     expect(selectStart).toBeGreaterThan(-1)
     expect(activateIndex).toBeGreaterThan(selectStart)
     expect(persistIndex).toBeGreaterThan(activateIndex)
+    expect(sourceActionsSource.slice(selectStart, persistIndex + 280)).toContain('defaultGroupId: groupId')
+    expect(sourceActionsSource.slice(selectStart, persistIndex + 280)).toContain('setSingleGenerationGroup(groupId, false)')
     expect(sourceActionsSource.slice(selectStart, persistIndex)).not.toContain('await saveSettingsInOrder')
     expect(sourceActionsSource.slice(selectStart, persistIndex)).not.toContain('loadDataForGroup')
     expect(sourceActionsSource.slice(selectStart, persistIndex)).not.toContain('runAction')
@@ -32,6 +34,7 @@ describe('material library open stays off the full AppData path', () => {
     expect(openFn).not.toContain("loadResource('materials'")
     expect(openFn).not.toContain('materials.busy')
     expect(openFn).toContain('await materials.selectGroup(groupId)')
+    expect(openFn).toContain("materials.setSearchImmediate('')")
   })
 
   it('counts catalog items without grouping large JSON columns', () => {

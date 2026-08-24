@@ -7,7 +7,6 @@ import type { MaterialAsset, MediaHistoryPayload, ResultDensity, ResultPayloadMe
 import type { SourceArtifactDraft } from '../sourceArtifact'
 import {
   MEDIA_RESULT_PAGE_SIZE,
-  SAMPLE_TEXT,
   dateStamp,
   formatFileSize,
   readSmartSeparatorSettings,
@@ -191,6 +190,7 @@ type ObjectStateAction<State extends object> = {
 export const MATERIAL_PAGE_SIZE = 120
 export const MATERIAL_LIBRARY_PAGE_SIZE = 80
 export const HISTORY_PAGE_SIZE = 80
+export const DEFAULT_HISTORY_GROUP_FILTER = 'all'
 export const BACKGROUND_ASSET_PAGE_SIZE = 80
 
 const MATERIAL_TYPE_OPTIONS: Array<{ value: MaterialItem['itemType']; label: string }> = [
@@ -253,7 +253,7 @@ export function createDefaultMaterialComposerState(): MaterialComposerState {
   const smartSeparatorSettings = readSmartSeparatorSettings()
   return {
     materialInputMode: 'lines',
-    bulkInput: SAMPLE_TEXT,
+    bulkInput: '',
     complexTitle: '',
     complexText: '',
     complexSourceArtifact: null,
@@ -698,7 +698,7 @@ export function defaultHistoryQueryKey(groupId: number | null) {
   return historyQueryKey({
     groupId,
     selectedGroupId: groupId,
-    groupFilter: 'current',
+    groupFilter: DEFAULT_HISTORY_GROUP_FILTER,
     searchTerm: '',
     date: '',
     favoriteOnly: false,

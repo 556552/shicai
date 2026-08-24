@@ -223,6 +223,7 @@ export function useMaterialComposerActions({
         })
       }
       refs.bulkInputSnapshot.current = inputValue
+      setters.setBulkInput('')
       persistence.applyData(result.data)
       setters.setNotice(formatSaveNotice(insertedItems.length || valuesToSave.length, duplicateValues))
       ui.focusAfterStateUpdate(refs.bulkTextarea.current)

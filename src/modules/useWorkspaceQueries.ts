@@ -22,7 +22,7 @@ import {
   type MaterialTypeFilter,
   type MaterialWeightFilter,
 } from './appSupport'
-import { HISTORY_PAGE_SIZE, MATERIAL_PAGE_SIZE } from './appStateHelpers'
+import { DEFAULT_HISTORY_GROUP_FILTER, HISTORY_PAGE_SIZE, MATERIAL_PAGE_SIZE } from './appStateHelpers'
 import { materialSourceLabel, materialSourceSearchText } from './importTaskSupport'
 import {
   attachMaterialSequenceNumbers,
@@ -163,7 +163,7 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
   const [materialPageLoading, setMaterialPageLoading] = useState(false)
   const [materialReloadKey, reloadMaterials] = useReducer((value: number) => value + 1, 0)
 
-  const [historyGroupFilter, setHistoryGroupFilter] = useState('current')
+  const [historyGroupFilter, setHistoryGroupFilter] = useState(DEFAULT_HISTORY_GROUP_FILTER)
   const [historyDateFilter, setHistoryDateFilter] = useState('')
   const [historyFavoriteOnly, setHistoryFavoriteOnly] = useState(false)
   const [historySortMode, setHistorySortMode] = useState<HistorySortMode>('newest')

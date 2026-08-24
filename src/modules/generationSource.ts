@@ -80,10 +80,23 @@ export function generationSourceGroupIds(
       .map((group) => group.id)
   }
   if (scope?.kind === 'smartView') return []
+  if (scope?.kind === 'group') {
+    return groups.some((group) => group.id === scope.groupId) ? [scope.groupId] : []
+  }
   const selectedIds = scope?.kind === 'custom' ? new Set(scope.groupIds) : legacyGroupIds
   return groups
     .filter((group) => selectedIds.has(group.id) && normalizedSourceRatio(groupRatios[group.id]) > 0)
     .map((group) => group.id)
+}
+
+/** 单库生成把历史挂到实际来源库；组合/大类/智能集合不绑定单一 groupId。 */
+export function generationHistoryGroupId(
+  scope: GenerationSourceScope | null,
+  selectedGroupId: number | null,
+  mixed: boolean,
+) {
+  if (mixed) return null
+  return scope?.kind === 'group' ? scope.groupId : selectedGroupId
 }
 
 export function generationSourceName(

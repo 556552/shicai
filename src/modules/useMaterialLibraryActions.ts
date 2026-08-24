@@ -124,6 +124,17 @@ export function useMaterialLibraryActions({
     return runAction(async () => {
       const result = await backend.createGroup(name, categoryId)
       applyData(result.data)
+      const createdId = result.data.activeGroupId
+      const created = result.data.groups.find((group) => group.id === createdId)
+      if (created) {
+        const scope: GenerationSourceScope = {
+          kind: 'group',
+          categoryId: created.categoryId ?? categoryId,
+          groupId: created.id,
+        }
+        setGenerationSourceScope(scope)
+        await persistSettings({ defaultGroupId: created.id, generationSourceScope: scope })
+      }
       setNotice(result.message)
     })
   }

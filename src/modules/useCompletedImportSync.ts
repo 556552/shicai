@@ -4,8 +4,7 @@ import { IMPORT_SESSION_POLL_MS } from './appRuntimeConstants'
 import { materialQueryKey } from './appStateHelpers'
 import {
   errorMessage,
-  materialsTextForGroup,
-  SAMPLE_TEXT,
+  nextMaterialComposerDraft,
   type AppData,
   type AppDataResourceRequest,
   type AppDataResourceResponse,
@@ -109,14 +108,13 @@ export function useCompletedImportSync({
       if (materials.items && materials.materialPage) {
         loadedMaterialQueryKey.current = materialQueryKey(materialQueryPayload)
         setSelectedItemIds(new Set())
-        const nextBulkInput = materialsTextForGroup(materials.items, materials.activeGroupId)
         const groupChanged = bulkInputGroup.current !== materials.activeGroupId
         bulkInputGroup.current = materials.activeGroupId
         setBulkInput((current) => {
-          // 中文注释：后台导入完成只刷新未编辑草稿，保持与普通资源刷新相同的数据保护语义。
-          if (!groupChanged && current !== bulkInputSnapshot.current && current !== SAMPLE_TEXT) return current
-          bulkInputSnapshot.current = nextBulkInput
-          return nextBulkInput
+          // 中文注释：导入完成后只保留未保存草稿，不把整库旧文灌进添加框。
+          const nextDraft = nextMaterialComposerDraft(current, bulkInputSnapshot.current, groupChanged)
+          bulkInputSnapshot.current = nextDraft
+          return nextDraft
         })
       }
       if (refreshedSmartViews) setSmartViews(refreshedSmartViews)

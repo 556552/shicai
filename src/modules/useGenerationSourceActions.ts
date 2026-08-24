@@ -93,11 +93,27 @@ export function useGenerationSourceActions({
   } = state
 
   async function selectGroup(groupId: number) {
-    if (groupId === selectedGroupId) return true
     if (!data?.status.ok) return false
+    const alreadyCurrent = groupId === selectedGroupId
+    const alreadySource = generationSourceScope?.kind === 'group' && generationSourceScope.groupId === groupId
+    if (alreadyCurrent && alreadySource) return true
     // 中文注释：打开库先切当前视图，设置后台写；弹层不再等整包 AppData。
-    activateGroup(groupId)
-    void persistSettings({ defaultGroupId: groupId })
+    if (!alreadyCurrent) activateGroup(groupId)
+    // 中文注释：单库范围内跟着当前库走，避免生成页还停在空的默认库。组合/大类/智能集合是用户显式选的，不覆盖。
+    const followSingleGroup = !generationSourceScope || generationSourceScope.kind === 'group'
+    if (followSingleGroup && !alreadySource) setSingleGenerationGroup(groupId, false)
+    void persistSettings({
+      defaultGroupId: groupId,
+      ...(followSingleGroup
+        ? {
+            generationSourceScope: {
+              kind: 'group' as const,
+              groupId,
+              categoryId: data.groups.find((group) => group.id === groupId)?.categoryId ?? null,
+            },
+          }
+        : {}),
+    })
     return true
   }
 

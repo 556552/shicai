@@ -42,7 +42,7 @@ import {
   type useResultDraftState,
 } from './appStateHelpers'
 import type { PoolRiskState } from './appRuntimeConstants'
-import type { GenerationSourceScope } from './generationSource'
+import { generationHistoryGroupId, type GenerationSourceScope } from './generationSource'
 import { performSensoryFeedback } from './sensoryFeedback'
 import type { SmartView } from './smartViews'
 import type { useFeedbackSystem } from './useFeedbackSystem'
@@ -225,6 +225,7 @@ export function useRandomGenerationExecution({
   } = setters
   const isSmartViewSource = generationSourceScope?.kind === 'smartView'
   const useMixedGroups = generationSourceScope !== null && generationSourceScope.kind !== 'group'
+  const historyGroupId = generationHistoryGroupId(generationSourceScope, selectedGroupId, useMixedGroups)
   const statusOk = data?.status.ok ?? false
 
   function randomRuleSnapshot(count: number, historyGroupId: number | null, seed: string): GenerationRuleSnapshot {
@@ -321,7 +322,6 @@ export function useRandomGenerationExecution({
     signal?: AbortSignal
   }): Promise<RandomSelectionResult<MaterialItem>> {
     if (signal?.aborted) throw new DOMException('已取消本次生成', 'AbortError')
-    const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
     const mergedFilters = mergedRandomFilters(filters)
     const previousSize = Array.from(previous.selectedItemIds ?? []).length + Array.from(previous.selectedUniqueKeys ?? []).length
     const randomRule: RandomSelectionRule = {
@@ -498,7 +498,6 @@ export function useRandomGenerationExecution({
     })
     try {
       const actionCompleted = await runAction(async () => {
-      const historyGroupId: number | null = useMixedGroups ? null : selectedGroupId
       const seed = randomSeed.trim()
       if (useMixedGroups) {
         if (isSmartViewSource && (smartViews.find((view) => view.id === generationSourceScope.smartViewId)?.itemCount ?? 0) === 0) {
