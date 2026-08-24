@@ -286,12 +286,31 @@ build_local_image() {
   docker image inspect "${APP_IMAGE}" --format '本地镜像：{{.Id}} {{.Os}}/{{.Architecture}}'
 
   echo "上传本机构建镜像到服务器"
+  if remote "docker image inspect '${APP_IMAGE}' >/dev/null 2>&1 && revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}'"; then
+    echo "复用服务器已有 SHA 镜像：${APP_IMAGE}"
+    return
+  fi
   local image_archive="${LOCAL_CONTEXT_DIR}/app-image-${SHORT_SHA}.tar.gz"
-  local remote_archive="/tmp/random-token-studio-image-${SHORT_SHA}.tar.gz"
+  local remote_archive="${REMOTE_ROOT}/deploy-cache/app-image-${SHORT_SHA}.tar.gz"
+  local ssh_upload=(
+    -e
+    "${SSH_BASE[*]}"
+  )
   docker save "${APP_IMAGE}" | gzip -c > "${image_archive}"
-  # 中文注释：先落盘再 scp。长管道在慢上行上容易 Broken pipe，整包重传也无法续传。
-  scp -i "${CLOUD_SSH_KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=40 -o TCPKeepAlive=yes -o "StrictHostKeyChecking=${CLOUD_STRICT_HOST_KEY_CHECKING}" -o "UserKnownHostsFile=${CLOUD_KNOWN_HOSTS_FILE}" \
-    "${image_archive}" "${CLOUD_USER}@${CLOUD_HOST}:${remote_archive}"
+  remote "set -e; mkdir -p '${REMOTE_ROOT}/deploy-cache'"
+  # 中文注释：rsync --partial 可续传。慢上行或热点被掐后从断点继续，不再整包重来。
+  local attempt
+  for attempt in 1 2 3 4 5 6 7 8; do
+    if rsync -avP --partial --inplace "${ssh_upload[@]}" "${image_archive}" "${CLOUD_USER}@${CLOUD_HOST}:${remote_archive}"; then
+      break
+    fi
+    if [[ "${attempt}" -eq 8 ]]; then
+      echo "镜像上传连续中断 8 次" >&2
+      exit 1
+    fi
+    echo "镜像上传中断，10 秒后第 $((attempt + 1)) 次续传"
+    sleep 10
+  done
   remote "set -e; gzip -dc '${remote_archive}' | docker load >/tmp/random-token-studio-load-${SHORT_SHA}.log; rm -f '${remote_archive}'; cat /tmp/random-token-studio-load-${SHORT_SHA}.log; revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}'"
 }
 
