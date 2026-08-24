@@ -464,7 +464,8 @@
   list-style: none;
 }
 
-.material-section-random-rule-editor summary::-webkit-details-marker {
+.material-section-random-rule-editor summary::-webkit-details-marker,
+.material-add-disclosure > summary::-webkit-details-marker {
   display: none;
 }
 
@@ -1540,10 +1541,6 @@
   color: var(--apple-text);
   cursor: pointer;
   list-style: none;
-}
-
-.material-add-disclosure > summary::-webkit-details-marker {
-  display: none;
 }
 
 .material-add-disclosure > summary::after {
