@@ -131,7 +131,9 @@ describe('virtualized material rows skip offscreen layout', () => {
     expect(quoteManagerSource).toContain('VirtualFixedList')
     expect(quoteManagerSource).toContain('virtualizationEnabled={!editingQuoteId}')
     expect(memoryPanelsSource).toContain('MEMORY_VIRTUAL_THRESHOLD')
+    expect(memoryPanelsSource).toContain('MEMORY_UPCOMING_VIRTUAL_THRESHOLD')
     expect(memoryPanelsSource).toContain('<VirtualFixedList')
+    expect(panelStyles).toContain('.memory-upcoming-list.virtualized')
   })
 })
 

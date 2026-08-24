@@ -1492,6 +1492,15 @@
   gap: var(--apple-space-2);
 }
 
+.memory-upcoming-list.virtualized {
+  position: relative;
+  gap: 0;
+}
+
+.memory-upcoming-list.virtualized .memory-upcoming-row {
+  margin-bottom: var(--apple-space-2);
+}
+
 .memory-action-notice {
   display: flex;
   align-items: center;

@@ -1018,7 +1018,7 @@
       "name": "resolve_memory_card_snapshot",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "restart_local_service",
@@ -1096,7 +1096,7 @@
       "name": "rollback_import_session",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "run_automation_task",

@@ -941,7 +941,7 @@ public final class WorkspaceStore: ObservableObject {
 
     private func reloadMaterialPage(reset: Bool) async throws {
         let page = try await client.call(.load_material_page, payload: .object(materialPagePayload(offset: reset ? 0 : snapshot.materials.count)))
-        let items = (page["items"]?.arrayValue ?? []).map(MaterialItem.init)
+        let items = await mappedValues(page["items"], MaterialItem.init)
         if reset {
             snapshot.materials = items
         } else {
@@ -972,7 +972,7 @@ public final class WorkspaceStore: ObservableObject {
     public func loadHistory(reset: Bool = true) async {
         await perform {
             let page = try await self.client.call(.load_history_page, payload: self.historyQuery(offset: reset ? 0 : self.snapshot.history.count))
-            let items = (page["items"]?.arrayValue ?? []).map(GenerationHistory.init)
+            let items = await self.mappedValues(page["items"], GenerationHistory.init)
             if reset {
                 self.snapshot.history = items
             } else {
@@ -997,7 +997,7 @@ public final class WorkspaceStore: ObservableObject {
                 try await self.reloadGroupResources(groupID: self.selectedGroupID)
             }
             let page = try await self.client.call(.load_history_page, payload: self.historyQuery(offset: 0))
-            self.snapshot.history = (page["items"]?.arrayValue ?? []).map(GenerationHistory.init)
+            self.snapshot.history = await self.mappedValues(page["items"], GenerationHistory.init)
             self.snapshot.historyTotal = page["total"]?.intValue ?? self.snapshot.history.count
             self.snapshot.historyHasMore = page["hasMore"]?.boolValue ?? false
         }
@@ -1105,10 +1105,7 @@ public final class WorkspaceStore: ObservableObject {
                 "statusFilter": .string("enabled"), "tagFilter": .string(""),
                 "sortMode": .string("pinned_first"), "limit": .number(2_000), "offset": .number(0),
             ]))
-            let items = page["items"]?.arrayValue ?? []
-            self.quoteSpotlightCandidates = await Task.detached(priority: .userInitiated) {
-                items.map(QuoteItem.init)
-            }.value
+            self.quoteSpotlightCandidates = await self.mappedValues(page["items"], QuoteItem.init)
         }
     }
 
@@ -1189,7 +1186,7 @@ public final class WorkspaceStore: ObservableObject {
                 "offset": .number(Double(offset)),
             ]))
             guard self.selectedQuoteGroupID == groupID else { return }
-            let items = (page["items"]?.arrayValue ?? []).map(QuoteItem.init)
+            let items = await self.mappedValues(page["items"], QuoteItem.init)
             if reset {
                 self.snapshot.quoteItems = items
             } else {
@@ -1300,7 +1297,7 @@ public final class WorkspaceStore: ObservableObject {
             let result = try await self.client.call(.load_memory_timeline, payload: .object([
                 "historyId": .number(Double(review.historyID)),
             ]))
-            self.memoryTimeline = (result.arrayValue ?? []).map(MemoryReview.init)
+            self.memoryTimeline = await self.mappedValues(result, MemoryReview.init)
         }
     }
 
@@ -2963,6 +2960,17 @@ public final class WorkspaceStore: ObservableObject {
     private func parsedSnapshot(_ value: JSONValue) async -> WorkspaceSnapshot {
         await Task.detached(priority: .userInitiated) {
             WorkspaceSnapshot(value)
+        }.value
+    }
+
+    private func mappedValues<T: Sendable>(
+        _ value: JSONValue?,
+        _ transform: @Sendable @escaping (JSONValue) -> T
+    ) async -> [T] {
+        let items = value?.arrayValue ?? []
+        guard !items.isEmpty else { return [] }
+        return await Task.detached(priority: .userInitiated) {
+            items.map(transform)
         }.value
     }
 

@@ -534,7 +534,7 @@ export function useImportBackend() {
     retryImportItem: (sessionId: number, itemId: number) =>
       callBackend<ImportTaskSession>('retry_import_item', { sessionId, itemId }),
     rollbackImportSession: (sessionId: number) =>
-      callBackend<MutationResult>('rollback_import_session', { sessionId }),
+      callBackend<InvalidationMutationResult>('rollback_import_session', { sessionId }),
     stageImportItemAsset: (payload: ImportAssetStagePayload) =>
       callBackend('stage_import_item_asset', payload),
     stageImportItemAssetBinary: (payload: BinaryImportAssetRequest) =>
@@ -944,7 +944,7 @@ export function useMemoryBackend() {
       id: number,
       strategy: 'keep' | 'update',
       groupId: number | null,
-    ) => callBackend<MutationResult & { detail: MemoryCardDetail }>(
+    ) => callBackend<InvalidationMutationResult & { detail: MemoryCardDetail }>(
       'resolve_memory_card_snapshot',
       { id, strategy, groupId },
     ),

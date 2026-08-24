@@ -352,6 +352,8 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .rename_material_category,
         .rename_quote_group,
         .rename_tag,
+        .resolve_memory_card_snapshot,
+        .rollback_import_session,
         .save_app_settings,
         .save_auto_tag_rule,
         .save_generation_history,

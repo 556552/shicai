@@ -216,14 +216,14 @@ export function createMemoryRepository(ctx) {
                ORDER BY sort_order, id`,
               [row.source_item_id],
             )
-            const assetIds = []
-            for (const asset of assetRows) {
-              const [insertResult] = await conn.execute(
+            let assetIds = []
+            if (assetRows.length) {
+              const [insertResult] = await conn.query(
                 `INSERT INTO generation_history_assets
                   (history_id, source_item_id, file_name, file_path, mime_type, file_size,
                    thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                [
+                 VALUES ?`,
+                [assetRows.map((asset) => [
                   row.history_id,
                   row.source_item_id,
                   asset.file_name,
@@ -234,9 +234,10 @@ export function createMemoryRepository(ctx) {
                   asset.thumbnail_mime_type,
                   asset.thumbnail_size,
                   asset.sort_order,
-                ],
+                ])],
               )
-              assetIds.push(Number(insertResult.insertId))
+              const firstId = Number(insertResult.insertId ?? 0)
+              assetIds = firstId ? assetRows.map((_, index) => firstId + index) : []
             }
             const itemType = row.item_type || 'text'
             const title = `${row.title ?? ''}`.trim()

@@ -14,7 +14,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react'
-import { useMemo, useReducer } from 'react'
+import { useMemo, useReducer, type ReactNode } from 'react'
 import {
   memorySourceName,
   splitDisplayConfigList,
@@ -32,13 +32,56 @@ import {
   NativeMenu,
   NativeCheckbox, NativeTextField
 } from '../ui/native'
-import { IMPORT_REPORT_OVERSCAN, MEMORY_VIRTUAL_ROW_HEIGHT, MEMORY_VIRTUAL_THRESHOLD } from './appRuntimeConstants'
+import {
+  IMPORT_REPORT_OVERSCAN,
+  MEMORY_UPCOMING_ROW_HEIGHT,
+  MEMORY_UPCOMING_VIRTUAL_THRESHOLD,
+  MEMORY_VIRTUAL_ROW_HEIGHT,
+  MEMORY_VIRTUAL_THRESHOLD,
+} from './appRuntimeConstants'
 import { VirtualFixedList } from './VirtualFixedList'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { runUiAction } from '../ui/asyncAction'
 
 function scrollMemoryPageToTop() {
   document.querySelector('.memory-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function MemoryCompactReviewList({
+  emptyState,
+  onLoadTimeline,
+  renderTrailing,
+  reviews,
+}: {
+  emptyState: ReactNode
+  onLoadTimeline: (review: MemoryReview) => void | Promise<void>
+  renderTrailing: (review: MemoryReview) => ReactNode
+  reviews: MemoryReview[]
+}) {
+  return (
+    <VirtualFixedList
+      items={reviews}
+      threshold={MEMORY_UPCOMING_VIRTUAL_THRESHOLD}
+      rowHeight={MEMORY_UPCOMING_ROW_HEIGHT}
+      overscan={IMPORT_REPORT_OVERSCAN}
+      className="memory-upcoming-list"
+      emptyState={emptyState}
+      renderRow={(review) => (
+        <NativeButton
+          className="memory-upcoming-row"
+          key={review.id}
+          onClick={() => void onLoadTimeline(review)}
+        >
+          <span>{review.effectiveDueAt}</span>
+          <strong>
+            {memorySourceName(review)}
+            <small>{memoryReviewPreviewText(review)}</small>
+          </strong>
+          {renderTrailing(review)}
+        </NativeButton>
+      )}
+    />
+  )
 }
 
 function normalizeMemoryText(value: string) {
@@ -636,25 +679,11 @@ export function MemoryLeechPanel({
           </NativeButton>
         </div>
       ) : null}
-      <div className="memory-upcoming-list">
-        {reviews.length ? (
-          reviews.map(
-            (review) => (
-            <NativeButton
-              className="memory-upcoming-row"
-              key={review.id}
-              onClick={
-                () => void onLoadTimeline(review)}
-            >
-              <span>{review.effectiveDueAt}</span>
-              <strong>
-                {memorySourceName(review)}
-                <small>{memoryReviewPreviewText(review)}</small>
-              </strong>
-              <em>忘记 {review.lapseCount} 次</em>
-            </NativeButton>
-          ))
-        ) : (
+      <MemoryCompactReviewList
+        reviews={reviews}
+        onLoadTimeline={onLoadTimeline}
+        renderTrailing={(review) => <em>忘记 {review.lapseCount} 次</em>}
+        emptyState={(
           <NativeEmptyState
             className="native-empty-state"
             icon={<WorkspaceIcon module="memory" size="empty" />}
@@ -668,7 +697,7 @@ export function MemoryLeechPanel({
             )}
           />
         )}
-      </div>
+      />
     </section>
   )
 }
@@ -906,25 +935,11 @@ export function MemoryUpcomingPanel({ className, reviews, onLoadTimeline }: Memo
         </div>
         <Clock3 size={18} />
       </div>
-      <div className="memory-upcoming-list">
-        {reviews.length ? (
-          reviews.map(
-            (review) => (
-            <NativeButton
-              className="memory-upcoming-row"
-              key={review.id}
-              onClick={
-                () => void onLoadTimeline(review)}
-            >
-              <span>{review.effectiveDueAt}</span>
-              <strong>
-                {memorySourceName(review)}
-                <small>{memoryReviewPreviewText(review)}</small>
-              </strong>
-              <em>预计记忆 {Math.round(review.retrievability)}%</em>
-            </NativeButton>
-          ))
-        ) : (
+      <MemoryCompactReviewList
+        reviews={reviews}
+        onLoadTimeline={onLoadTimeline}
+        renderTrailing={(review) => <em>预计记忆 {Math.round(review.retrievability)}%</em>}
+        emptyState={(
           <NativeEmptyState
             className="native-empty-state"
             icon={<Clock3 size={22} />}
@@ -938,7 +953,7 @@ export function MemoryUpcomingPanel({ className, reviews, onLoadTimeline }: Memo
             )}
           />
         )}
-      </div>
+      />
     </section>
   )
 }

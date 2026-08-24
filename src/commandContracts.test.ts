@@ -55,6 +55,8 @@ describe('command contracts', () => {
       'backfill_memory_plans',
       'sync_memory_cards',
       'undo_last_memory_review',
+      'resolve_memory_card_snapshot',
+      'rollback_import_session',
     ].every((command) => invalidationCommands.has(command))).toBe(true)
   })
 

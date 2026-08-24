@@ -10,6 +10,7 @@ import {
   normalizeNotifyTime,
 } from '../db/settings.mjs'
 import { parseJsonObject } from '../utils/json.mjs'
+import { chunk, SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
 import { MEMORY_ALGORITHM_VERSION } from './schema.mjs'
 
 const MAX_MYSQL_UNSIGNED_INT = 4_294_967_295
@@ -703,56 +704,117 @@ async function loadMemoryCardCandidates(conn, historyId) {
 async function syncMemoryCardsForHistory(conn, historyId, cardDrafts, settingsOrRetention = 0.9) {
   const candidates = await loadHistoryMemoryCardCandidates(conn, historyId)
   const candidateByPosition = new Map(candidates.map((candidate) => [candidate.position, candidate]))
-  const drafts = Array.isArray(cardDrafts) ? cardDrafts : []
+  const selected = []
+  for (const draft of Array.isArray(cardDrafts) ? cardDrafts : []) {
+    const candidate = candidateByPosition.get(Number(draft.position))
+    if (!candidate) continue
+    selected.push({
+      candidate,
+      front: memoryCardText(draft.front ?? candidate.front, 10_000),
+      answer: memoryCardText(draft.answer ?? candidate.answer, 200_000),
+      hint: memoryCardText(draft.hint, 10_000) || null,
+      explanation: memoryCardText(draft.explanation, 200_000) || null,
+    })
+  }
   await conn.execute(
     `UPDATE memory_plans
      SET enabled = 0
      WHERE history_id = ? AND card_id IS NOT NULL`,
     [historyId],
   )
-  let selectedCount = 0
-  for (const draft of drafts) {
-    const position = Number(draft.position)
-    const candidate = candidateByPosition.get(position)
-    if (!candidate) continue
-    const cardId = await insertMemoryCardCandidate(conn, historyId, candidate)
+  if (!selected.length) return 0
+
+  // 中文注释：选卡后一次性插入/回写卡片、计划与缺省复习，避免每张卡 6–8 次往返。
+  await conn.query(
+    `INSERT IGNORE INTO memory_cards
+      (history_id, source_item_id, item_key, position, front, answer, hint, explanation,
+       snapshot_json, source_revision, source_checked_revision, source_hash, source_checked_hash)
+     VALUES ?`,
+    [selected.map(({ candidate, front, answer, hint, explanation }) => [
+      historyId,
+      candidate.sourceItemId,
+      candidate.itemKey,
+      candidate.position,
+      front,
+      answer,
+      hint,
+      explanation,
+      JSON.stringify(candidate.snapshot),
+      candidate.sourceRevision,
+      candidate.sourceRevision,
+      candidate.sourceHash,
+      candidate.sourceHash,
+    ])],
+  )
+  const keys = selected.map(({ candidate }) => candidate.itemKey)
+  const [cardRows] = await conn.execute(
+    `SELECT id, item_key FROM memory_cards
+     WHERE history_id = ? AND item_key IN (${keys.map(() => '?').join(',')})`,
+    [historyId, ...keys],
+  )
+  const cardIdByKey = new Map(cardRows.map((row) => [row.item_key, Number(row.id)]))
+  const selectedCards = selected.flatMap((entry) => {
+    const cardId = cardIdByKey.get(entry.candidate.itemKey)
+    return cardId ? [{ ...entry, cardId }] : []
+  })
+  if (!selectedCards.length) return 0
+
+  const planSettings = memoryPlanSettings(settingsOrRetention)
+  for (const batch of chunk(selectedCards, SQL_BATCH_SIZE)) {
+    const ids = batch.map((entry) => entry.cardId)
+    const cases = batch.map(() => 'WHEN ? THEN ?').join(' ')
     await conn.execute(
       `UPDATE memory_cards
-       SET front = ?, answer = ?, hint = ?, explanation = ?
-       WHERE id = ?`,
+       SET front = CASE id ${cases} ELSE front END,
+           answer = CASE id ${cases} ELSE answer END,
+           hint = CASE id ${cases} ELSE hint END,
+           explanation = CASE id ${cases} ELSE explanation END
+       WHERE history_id = ? AND id IN (${ids.map(() => '?').join(',')})`,
       [
-        memoryCardText(draft.front ?? candidate.front, 10_000),
-        memoryCardText(draft.answer ?? candidate.answer, 200_000),
-        memoryCardText(draft.hint, 10_000) || null,
-        memoryCardText(draft.explanation, 200_000) || null,
-        cardId,
+        ...batch.flatMap((entry) => [entry.cardId, entry.front]),
+        ...batch.flatMap((entry) => [entry.cardId, entry.answer]),
+        ...batch.flatMap((entry) => [entry.cardId, entry.hint]),
+        ...batch.flatMap((entry) => [entry.cardId, entry.explanation]),
+        historyId,
+        ...ids,
       ],
     )
-    await createPlanForMemoryCard(conn, historyId, cardId, memoryPlanSettings(settingsOrRetention))
-    await conn.execute('UPDATE memory_plans SET enabled = 1 WHERE card_id = ?', [cardId])
-    const [planRows] = await conn.execute('SELECT id FROM memory_plans WHERE card_id = ?', [cardId])
-    const planId = Number(planRows[0]?.id)
-    const [[pending]] = await conn.execute(
-      `SELECT COUNT(*) AS count
-       FROM memory_reviews
-       WHERE plan_id = ? AND status IN ('pending', 'postponed')`,
-      [planId],
+    await conn.execute(
+      `INSERT IGNORE INTO memory_plans
+        (history_id, card_id, desired_retention, due_at, algorithm_version)
+       SELECT ?, c.id, ?, DATE_ADD(h.created_at, INTERVAL 10 MINUTE), ?
+       FROM memory_cards c
+       INNER JOIN generation_history h ON h.id = c.history_id AND h.deleted_at IS NULL
+       WHERE c.history_id = ? AND c.id IN (${ids.map(() => '?').join(',')})`,
+      [
+        historyId,
+        planSettings.desiredRetention,
+        memoryAlgorithmVersion(planSettings.algorithmMode),
+        historyId,
+        ...ids,
+      ],
     )
-    if (!Number(pending?.count ?? 0)) {
-      const [[stage]] = await conn.execute(
-        'SELECT COALESCE(MAX(stage), 0) + 1 AS next_stage FROM memory_reviews WHERE plan_id = ?',
-        [planId],
-      )
-      await conn.execute(
-        `INSERT INTO memory_reviews
-          (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
-         VALUES (?, ?, ?, 10, '10 分钟', DATE_ADD(NOW(), INTERVAL 10 MINUTE))`,
-        [planId, historyId, Math.max(1, Number(stage?.next_stage) || 1)],
-      )
-    }
-    selectedCount += 1
+    await conn.execute(
+      `UPDATE memory_plans SET enabled = 1 WHERE history_id = ? AND card_id IN (${ids.map(() => '?').join(',')})`,
+      [historyId, ...ids],
+    )
+    await conn.execute(
+      `INSERT INTO memory_reviews (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
+       SELECT p.id, p.history_id,
+         COALESCE((SELECT MAX(r.stage) FROM memory_reviews r WHERE r.plan_id = p.id), 0) + 1,
+         10, '10 分钟', DATE_ADD(NOW(), INTERVAL 10 MINUTE)
+       FROM memory_plans p
+       WHERE p.history_id = ?
+         AND p.card_id IN (${ids.map(() => '?').join(',')})
+         AND p.enabled = 1
+         AND NOT EXISTS (
+           SELECT 1 FROM memory_reviews pending
+           WHERE pending.plan_id = p.id AND pending.status IN ('pending', 'postponed')
+         )`,
+      [historyId, ...ids],
+    )
   }
-  return selectedCount
+  return selectedCards.length
 }
 
 async function atomizeLegacyMemoryPlans(conn) {

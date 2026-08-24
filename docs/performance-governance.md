@@ -230,9 +230,11 @@ CSS 断言有两个坑：`?raw` 导入 CSS 在本仓库 vitest 配置下会拿�
 - HTML / 粘贴：大文档在 turndown 前后 `yieldToMainThread`；`recoverMissingHtmlMath`
   只比对已抽出的公式 Set，不再对正文做 `includes`。
 - 导入预览窗口、阅读进度滚动用 rAF 合帧；`dialogA11y` 先批量读 `zIndex` 再排序。
-- 语录管理器 / 记忆到期列表复用 `VirtualFixedList`。
+- 语录管理器 / 记忆到期 / 难记项 / 即将到期列表复用 `VirtualFixedList`。
+- `sync_memory_cards` 改为批量 INSERT/UPDATE；`resolve_memory_card_snapshot` 复制附件一次写入。
+- `resolve_memory_card_snapshot` / `rollback_import_session` 进 invalidation（调用方只吃 message / detail）。
 - Apple：`IsolatedSlider` / `isolatedSearchable` / `IsolatedTextField` 挡住逐帧、逐字符写入；
-  `WorkspaceSnapshot` 与语录候选 `.map` 在 `Task.detached` 完成。
+  `WorkspaceSnapshot`、素材/历史/语录分页与记忆时间轴 `.map` 在 `Task.detached` 完成。
 
 **仍受约束、不要再评估一遍：**
 

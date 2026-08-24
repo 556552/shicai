@@ -173,6 +173,8 @@ export const INVALIDATION_RESPONSE_COMMAND_NAMES = [
   'delete_tag',
   'merge_tags',
   'rate_memory_review',
+  'resolve_memory_card_snapshot',
+  'rollback_import_session',
   'move_items',
   'move_material_category',
   'rename_group',
