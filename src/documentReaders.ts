@@ -21,7 +21,7 @@ import {
   type DocumentSplitMode,
 } from './documentImport'
 import { yieldToMainThread } from './modules/appRuntime'
-import { htmlToMarkdown, richClipboardResult } from './richClipboard'
+import { htmlToMarkdown, htmlToMarkdownAsync, richClipboardResult, richClipboardResultAsync } from './richClipboard'
 
 export type DocumentSourceMetadata = {
   sourceType: DocumentSourceType
@@ -72,7 +72,7 @@ export async function readClipboardImportDocument(
     plain = await clipboard.readText()
   }
   await yieldToMainThread()
-  const rich = richClipboardResult({
+  const rich = await richClipboardResultAsync({
     getData: (type) => type === 'text/html' ? html : type === 'text/plain' ? plain : '',
   })
   const content = normalizeDocumentText(rich.text || plain)
@@ -105,8 +105,7 @@ export async function readImportDocument(file: File): Promise<ReadableImportDocu
   if (sourceType === 'epub') return readEpubDocument(new Uint8Array(await file.arrayBuffer()), file.name, file.lastModified)
   if (/\.xlsx$/i.test(file.name)) return readSpreadsheetDocument(file)
   if (sourceType === 'html') {
-    await yieldToMainThread()
-    return readHtmlDocument(await file.text(), {
+    return readHtmlDocumentAsync(await file.text(), {
       fileName: file.name,
       sourceType,
       fileModifiedAt: fileDate(file.lastModified),
@@ -200,7 +199,7 @@ export async function readEpubDocument(
     if (index > 0) await yieldToMainThread()
     const chapterHtml = archiveText(archive, path)
     if (!chapterHtml) continue
-    const chapter = htmlDocumentContent(chapterHtml, path)
+    const chapter = await htmlDocumentContentAsync(chapterHtml, path)
     if (chapter.content) chapters.push(chapter.content)
   }
   const content = normalizeDocumentText([
@@ -222,10 +221,10 @@ export async function readEpubDocument(
   }
 }
 
-export function readFetchedWebDocument(document: FetchedWebDocument): ReadableImportDocument {
+export async function readFetchedWebDocument(document: FetchedWebDocument): Promise<ReadableImportDocument> {
   const finalUrl = httpUrlOrNull(document.finalUrl) ?? httpUrlOrNull(document.url)
   if (!finalUrl) throw new Error('网页地址无效')
-  return readHtmlDocument(document.html, {
+  return readHtmlDocumentAsync(document.html, {
     fileName: urlFileName(finalUrl),
     sourceType: 'url',
     sourceUrl: finalUrl,
@@ -234,18 +233,27 @@ export function readFetchedWebDocument(document: FetchedWebDocument): ReadableIm
   })
 }
 
-export function readHtmlDocument(
-  html: string,
-  options: {
-    fileName: string
-    sourceType?: 'html' | 'url'
-    sourceUrl?: string | null
-    requestedUrl?: string | null
-    fileModifiedAt?: string | null
-    capturedAt?: string
-  },
+type HtmlDocumentOptions = {
+  fileName: string
+  sourceType?: 'html' | 'url'
+  sourceUrl?: string | null
+  requestedUrl?: string | null
+  fileModifiedAt?: string | null
+  capturedAt?: string
+}
+
+export function readHtmlDocument(html: string, options: HtmlDocumentOptions): ReadableImportDocument {
+  return finishHtmlDocument(htmlDocumentContent(html, options.sourceUrl ?? ''), options)
+}
+
+export async function readHtmlDocumentAsync(html: string, options: HtmlDocumentOptions): Promise<ReadableImportDocument> {
+  return finishHtmlDocument(await htmlDocumentContentAsync(html, options.sourceUrl ?? ''), options)
+}
+
+function finishHtmlDocument(
+  parsed: ReturnType<typeof htmlDocumentContent>,
+  options: HtmlDocumentOptions,
 ): ReadableImportDocument {
-  const parsed = htmlDocumentContent(html, options.sourceUrl ?? '')
   if (!parsed.content) throw new Error('HTML 没有可导入的正文内容')
   const sourceUrl = parsed.canonicalUrl || options.sourceUrl || null
   return {
@@ -293,24 +301,51 @@ export function documentSnapshotMetadata(
   }
 }
 
-function htmlDocumentContent(html: string, baseUrl: string) {
+function prepareHtmlDocumentContent(html: string, baseUrl: string) {
   const source = `${html ?? ''}`.replace(/^\uFEFF/, '')
   const metadata = htmlMetadata(source, baseUrl)
   const bookmarks = browserBookmarkMarkdown(source)
   if (bookmarks.length) {
     return {
-      ...metadata,
+      kind: 'bookmarks' as const,
+      metadata,
       bookmarkCount: bookmarks.length,
       content: bookmarks.join('\n---\n'),
     }
   }
   const mainHtml = firstHtmlSection(source, ['article', 'main']) || htmlBody(source) || source
-  const cleaned = rewriteRelativeUrls(removeNonContentHtml(mainHtml), metadata.canonicalUrl || baseUrl)
-  const markdown = normalizeDocumentText(htmlToMarkdown(cleaned).text)
+  return {
+    kind: 'html' as const,
+    metadata,
+    cleaned: rewriteRelativeUrls(removeNonContentHtml(mainHtml), metadata.canonicalUrl || baseUrl),
+  }
+}
+
+function finishConvertedHtmlDocument(
+  metadata: ReturnType<typeof htmlMetadata>,
+  converted: string,
+) {
+  const markdown = normalizeDocumentText(converted)
   const content = metadata.title && markdown && !markdownStartsWithTitle(markdown, metadata.title)
     ? `# ${metadata.title}\n\n${markdown}`
     : markdown
   return { ...metadata, bookmarkCount: 0, content }
+}
+
+function htmlDocumentContent(html: string, baseUrl: string) {
+  const prepared = prepareHtmlDocumentContent(html, baseUrl)
+  if (prepared.kind === 'bookmarks') {
+    return { ...prepared.metadata, bookmarkCount: prepared.bookmarkCount, content: prepared.content }
+  }
+  return finishConvertedHtmlDocument(prepared.metadata, htmlToMarkdown(prepared.cleaned).text)
+}
+
+async function htmlDocumentContentAsync(html: string, baseUrl: string) {
+  const prepared = prepareHtmlDocumentContent(html, baseUrl)
+  if (prepared.kind === 'bookmarks') {
+    return { ...prepared.metadata, bookmarkCount: prepared.bookmarkCount, content: prepared.content }
+  }
+  return finishConvertedHtmlDocument(prepared.metadata, (await htmlToMarkdownAsync(prepared.cleaned)).text)
 }
 
 function browserBookmarkMarkdown(html: string) {

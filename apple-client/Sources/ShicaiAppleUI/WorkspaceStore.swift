@@ -1105,7 +1105,10 @@ public final class WorkspaceStore: ObservableObject {
                 "statusFilter": .string("enabled"), "tagFilter": .string(""),
                 "sortMode": .string("pinned_first"), "limit": .number(2_000), "offset": .number(0),
             ]))
-            self.quoteSpotlightCandidates = (page["items"]?.arrayValue ?? []).map(QuoteItem.init)
+            let items = page["items"]?.arrayValue ?? []
+            self.quoteSpotlightCandidates = await Task.detached(priority: .userInitiated) {
+                items.map(QuoteItem.init)
+            }.value
         }
     }
 

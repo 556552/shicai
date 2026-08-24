@@ -48,6 +48,13 @@ describe('command contracts', () => {
       'adjust_memory_weights',
       'apply_config_template',
       'snooze_memory_reminders',
+      'delete_tag',
+      'delete_quote_group',
+      'save_preset',
+      'update_complex_item',
+      'backfill_memory_plans',
+      'sync_memory_cards',
+      'undo_last_memory_review',
     ].every((command) => invalidationCommands.has(command))).toBe(true)
   })
 

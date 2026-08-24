@@ -3088,6 +3088,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
   padding-right: 0;
 }
 
+.workspace-module-memory .memory-due-panel .memory-review-list.virtualized {
+  max-height: min(72vh, 920px);
+  overflow: auto;
+}
+
 .workspace-module-memory .memory-leech-panel .memory-upcoming-list,
 .workspace-module-memory .memory-upcoming-panel .memory-upcoming-list {
   max-height: 280px;

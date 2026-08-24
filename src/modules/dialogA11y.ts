@@ -171,12 +171,13 @@ function findTopDialogRoot(rootSelectors: string[], skipManagedNative = false) {
     Array.from(document.querySelectorAll<HTMLElement>(selector)),
   ).filter((element, index, list) => list.indexOf(element) === index)
     .filter((element) => !skipManagedNative || !isManagedNativeRoot(element))
-  return roots.sort((left, right) => {
-    const leftIndex = Number(window.getComputedStyle(left).zIndex) || 0
-    const rightIndex = Number(window.getComputedStyle(right).zIndex) || 0
-    if (leftIndex !== rightIndex) return leftIndex - rightIndex
-    return left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
-  }).at(-1) ?? null
+  return roots.map((element) => ({
+    element,
+    zIndex: Number(window.getComputedStyle(element).zIndex) || 0,
+  })).sort((left, right) => {
+    if (left.zIndex !== right.zIndex) return left.zIndex - right.zIndex
+    return left.element.compareDocumentPosition(right.element) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+  }).at(-1)?.element ?? null
 }
 
 function isolateDialogBackground(root: HTMLElement) {

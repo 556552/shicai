@@ -58,6 +58,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   const tts = useReadingTts()
   const readerRef = useRef<HTMLDivElement | null>(null)
   const progressTimerRef = useRef<number | null>(null)
+  const progressFrameRef = useRef(0)
   const latestProgressRef = useRef({ progress: 0, positionOffset: 0, positionLabel: '' })
   const restoredItemRef = useRef<number | null>(null)
   const generatedItemRef = useRef<number | null>(null)
@@ -204,6 +205,10 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   }, [backend, item.id, item.value.length, tts.currentOffset, tts.itemId, tts.status])
 
   useEffect(() => () => {
+    if (progressFrameRef.current) {
+      window.cancelAnimationFrame(progressFrameRef.current)
+      progressFrameRef.current = 0
+    }
     if (progressTimerRef.current !== null) {
       window.clearTimeout(progressTimerRef.current)
       progressTimerRef.current = null
@@ -237,17 +242,29 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
 
   function scheduleProgressSave(progressValue: number, positionOffset: number, positionLabel: string) {
     const progress = Math.max(0, Math.min(1, progressValue))
+    const latest = latestProgressRef.current
+    if (latest.progress === progress && latest.positionOffset === positionOffset && latest.positionLabel === positionLabel) {
+      return
+    }
     latestProgressRef.current = { progress, positionOffset, positionLabel }
-    setWorkspace((current) => current ? {
-      ...current,
-      state: {
-        ...current.state,
-        progress,
-        positionOffset,
-        positionLabel,
-        status: progress >= 0.98 ? 'read' : progress > 0 ? 'reading' : current.state.status,
-      },
-    } : current)
+    setWorkspace((current) => {
+      if (!current) return current
+      if (
+        current.state.progress === progress &&
+        current.state.positionOffset === positionOffset &&
+        current.state.positionLabel === positionLabel
+      ) return current
+      return {
+        ...current,
+        state: {
+          ...current.state,
+          progress,
+          positionOffset,
+          positionLabel,
+          status: progress >= 0.98 ? 'read' : progress > 0 ? 'reading' : current.state.status,
+        },
+      }
+    })
     if (progressTimerRef.current !== null) window.clearTimeout(progressTimerRef.current)
     progressTimerRef.current = window.setTimeout(() => {
       progressTimerRef.current = null
@@ -258,12 +275,16 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   }
 
   function handleReaderScroll() {
-    const reader = readerRef.current
-    if (!reader || restoredItemRef.current !== item.id) return
-    const maximum = Math.max(1, reader.scrollHeight - reader.clientHeight)
-    const progress = Math.max(0, Math.min(1, reader.scrollTop / maximum))
-    const positionOffset = Math.round(progress * item.value.length)
-    scheduleProgressSave(progress, positionOffset, `正文 ${Math.round(progress * 100)}%`)
+    if (progressFrameRef.current) return
+    progressFrameRef.current = window.requestAnimationFrame(() => {
+      progressFrameRef.current = 0
+      const reader = readerRef.current
+      if (!reader || restoredItemRef.current !== item.id) return
+      const maximum = Math.max(1, reader.scrollHeight - reader.clientHeight)
+      const progress = Math.max(0, Math.min(1, reader.scrollTop / maximum))
+      const positionOffset = Math.round(progress * item.value.length)
+      scheduleProgressSave(progress, positionOffset, `正文 ${Math.round(progress * 100)}%`)
+    })
   }
 
   function captureSelection() {

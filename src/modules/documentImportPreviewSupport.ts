@@ -190,23 +190,40 @@ export function useVirtualPreviewWindow(total: number) {
       setRange({ start: 0, end: total, before: 0, after: 0 })
       return
     }
+    let frame = 0
     const update = () => {
-      const start = Math.max(0, Math.floor(container.scrollTop / VIRTUAL_PREVIEW_ROW_HEIGHT) - VIRTUAL_PREVIEW_OVERSCAN)
+      frame = 0
       const visible = Math.ceil(container.clientHeight / VIRTUAL_PREVIEW_ROW_HEIGHT) + VIRTUAL_PREVIEW_OVERSCAN * 2
+      const start = Math.min(
+        Math.max(0, Math.floor(container.scrollTop / VIRTUAL_PREVIEW_ROW_HEIGHT) - VIRTUAL_PREVIEW_OVERSCAN),
+        Math.max(0, total - visible),
+      )
       const end = Math.min(total, start + visible)
-      setRange({
+      const nextRange = {
         start,
         end,
         before: start * VIRTUAL_PREVIEW_ROW_HEIGHT,
         after: Math.max(0, (total - end) * VIRTUAL_PREVIEW_ROW_HEIGHT),
-      })
+      }
+      setRange((current) =>
+        current.start === nextRange.start &&
+        current.end === nextRange.end &&
+        current.before === nextRange.before &&
+        current.after === nextRange.after
+          ? current
+          : nextRange,
+      )
     }
-    update()
-    container.addEventListener('scroll', update, { passive: true })
-    window.addEventListener('resize', update)
+    const scheduleUpdate = () => {
+      if (!frame) frame = window.requestAnimationFrame(update)
+    }
+    scheduleUpdate()
+    container.addEventListener('scroll', scheduleUpdate, { passive: true })
+    window.addEventListener('resize', scheduleUpdate)
     return () => {
-      container.removeEventListener('scroll', update)
-      window.removeEventListener('resize', update)
+      if (frame) window.cancelAnimationFrame(frame)
+      container.removeEventListener('scroll', scheduleUpdate)
+      window.removeEventListener('resize', scheduleUpdate)
     }
   }, [enabled, total])
 

@@ -32,6 +32,8 @@ import {
   NativeMenu,
   NativeCheckbox, NativeTextField
 } from '../ui/native'
+import { IMPORT_REPORT_OVERSCAN, MEMORY_VIRTUAL_ROW_HEIGHT, MEMORY_VIRTUAL_THRESHOLD } from './appRuntimeConstants'
+import { VirtualFixedList } from './VirtualFixedList'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { runUiAction } from '../ui/asyncAction'
 
@@ -157,108 +159,112 @@ export function MemoryDueReviewPanel({
         </NativeButton>
       </div>
 
-      <div className="memory-review-list">
-        {notice ? (
-          <div className="memory-action-notice" role="status">
-            <Clock3 size={16} />
-            <span>{notice}</span>
-            <NativeButton
-              className="native-icon-action quiet"
-              title="关闭提示"
-              aria-label="关闭提示"
-              type="button"
-              onClick={onDismissNotice}
-            >
-              <X size={15} />
-            </NativeButton>
-          </div>
-        ) : null}
-        {reviews.length ? (
-          reviews.map((review, index) => (
-            <article className="memory-review-row" key={review.id}>
-              <div className="memory-review-main">
-                <strong>{memorySourceName(review)}</strong>
-                <span>
-                  第 {review.reviewCount + 1} 次 · {review.intervalLabel} · 到期 {review.effectiveDueAt}
-                </span>
-                <p className="memory-review-preview">{memoryReviewPreviewText(review)}</p>
-                {review.note ? <p className="memory-review-note">{review.note}</p> : null}
-                <div className="memory-review-metrics">
-                  <span>{memoryReviewStateLabel(review)}</span>
-                  <span>记忆概率 {Math.round(review.retrievability)}%</span>
-                  <span>难度 {review.difficulty.toFixed(1)}</span>
-                  <span>稳定性 {review.stabilityDays.toFixed(1)} 天</span>
-                  {review.lapseCount >= 5 ? <strong>难记项</strong> : null}
-                </div>
+      {notice ? (
+        <div className="memory-action-notice" role="status">
+          <Clock3 size={16} />
+          <span>{notice}</span>
+          <NativeButton
+            className="native-icon-action quiet"
+            title="关闭提示"
+            aria-label="关闭提示"
+            type="button"
+            onClick={onDismissNotice}
+          >
+            <X size={15} />
+          </NativeButton>
+        </div>
+      ) : null}
+      <VirtualFixedList
+        items={reviews}
+        threshold={MEMORY_VIRTUAL_THRESHOLD}
+        rowHeight={MEMORY_VIRTUAL_ROW_HEIGHT}
+        overscan={IMPORT_REPORT_OVERSCAN}
+        className="memory-review-list"
+        renderRow={(review, index) => (
+          <article className="memory-review-row" key={review.id}>
+            <div className="memory-review-main">
+              <strong>{memorySourceName(review)}</strong>
+              <span>
+                第 {review.reviewCount + 1} 次 · {review.intervalLabel} · 到期 {review.effectiveDueAt}
+              </span>
+              <p className="memory-review-preview">{memoryReviewPreviewText(review)}</p>
+              {review.note ? <p className="memory-review-note">{review.note}</p> : null}
+              <div className="memory-review-metrics">
+                <span>{memoryReviewStateLabel(review)}</span>
+                <span>记忆概率 {Math.round(review.retrievability)}%</span>
+                <span>难度 {review.difficulty.toFixed(1)}</span>
+                <span>稳定性 {review.stabilityDays.toFixed(1)} 天</span>
+                {review.lapseCount >= 5 ? <strong>难记项</strong> : null}
               </div>
-              <div className="button-row memory-review-actions">
-                <NativeButton
-                  className="native-action-button primary"
-                  title="开始主动回忆"
-                  aria-label="开始主动回忆"
-                  type="button"
-                  onClick={() => void onBeginReview(review)}
-                  disabled={busy}
-                >
-                  <Play size={17} />
-                  <span>开始复习</span>
-                </NativeButton>
-                <NativeButton
-                  className="native-icon-action"
-                  title="查看完整复习时间轴"
-                  aria-label="查看完整复习时间轴"
-                  type="button"
-                  onClick={() => void onLoadTimeline(review)}
-                  disabled={busy}
-                >
-                  <CalendarDays size={17} />
-                </NativeButton>
-                <NativeButton
-                  className="native-icon-action"
-                  title="上移复习卡片"
-                  aria-label="上移复习卡片"
-                  type="button"
-                  onClick={() => onMoveReview(review.id, -1)}
-                  disabled={busy || index === 0}
-                >
-                  <ArrowUp size={17} />
-                </NativeButton>
-                <NativeButton
-                  className="native-icon-action"
-                  title="下移复习卡片"
-                  aria-label="下移复习卡片"
-                  type="button"
-                  onClick={() => onMoveReview(review.id, 1)}
-                  disabled={busy || index === reviews.length - 1}
-                >
-                  <ArrowDown size={17} />
-                </NativeButton>
-                <NativeButton
-                  className="native-action-button memory-postpone-button"
-                  title={`推迟到明天 ${notifyTime} 复习`}
-                  aria-label={`推迟到明天 ${notifyTime} 复习`}
-                  type="button"
-                  onClick={() => void onUpdateReview(review, 'postponed')}
-                  disabled={busy}
-                >
-                  <Clock3 size={17} />
-                  <span>明日 {notifyTime}</span>
-                </NativeButton>
-                <NativeButton
-                  className="native-action-button"
-                  title="标记为已掌握并移出计划"
-                  aria-label="标记为已掌握并移出计划"
-                  type="button"
-                  onClick={() => void onUpdateReview(review, 'skipped')}
-                  disabled={busy}
-                >
-                  <X size={17} />
-                  <span>已掌握</span>
-                </NativeButton>
-              </div>
-            </article>
-          ))
-        ) : (
+            </div>
+            <div className="button-row memory-review-actions">
+              <NativeButton
+                className="native-action-button primary"
+                title="开始主动回忆"
+                aria-label="开始主动回忆"
+                type="button"
+                onClick={() => void onBeginReview(review)}
+                disabled={busy}
+              >
+                <Play size={17} />
+                <span>开始复习</span>
+              </NativeButton>
+              <NativeButton
+                className="native-icon-action"
+                title="查看完整复习时间轴"
+                aria-label="查看完整复习时间轴"
+                type="button"
+                onClick={() => void onLoadTimeline(review)}
+                disabled={busy}
+              >
+                <CalendarDays size={17} />
+              </NativeButton>
+              <NativeButton
+                className="native-icon-action"
+                title="上移复习卡片"
+                aria-label="上移复习卡片"
+                type="button"
+                onClick={() => onMoveReview(review.id, -1)}
+                disabled={busy || index === 0}
+              >
+                <ArrowUp size={17} />
+              </NativeButton>
+              <NativeButton
+                className="native-icon-action"
+                title="下移复习卡片"
+                aria-label="下移复习卡片"
+                type="button"
+                onClick={() => onMoveReview(review.id, 1)}
+                disabled={busy || index === reviews.length - 1}
+              >
+                <ArrowDown size={17} />
+              </NativeButton>
+              <NativeButton
+                className="native-action-button memory-postpone-button"
+                title={`推迟到明天 ${notifyTime} 复习`}
+                aria-label={`推迟到明天 ${notifyTime} 复习`}
+                type="button"
+                onClick={() => void onUpdateReview(review, 'postponed')}
+                disabled={busy}
+              >
+                <Clock3 size={17} />
+                <span>明日 {notifyTime}</span>
+              </NativeButton>
+              <NativeButton
+                className="native-action-button"
+                title="标记为已掌握并移出计划"
+                aria-label="标记为已掌握并移出计划"
+                type="button"
+                onClick={() => void onUpdateReview(review, 'skipped')}
+                disabled={busy}
+              >
+                <X size={17} />
+                <span>已掌握</span>
+              </NativeButton>
+            </div>
+          </article>
+        )}
+        emptyState={(
           <NativeEmptyState
             className="native-empty-state"
             icon={<WorkspaceIcon module="memory" size="empty" />}
@@ -272,7 +278,7 @@ export function MemoryDueReviewPanel({
             )}
           />
         )}
-      </div>
+      />
     </section>
   )
 }

@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest'
 import findBarSource from './modules/FindInPageBar.tsx?raw'
 import materialDetailSource from './modules/materialDetailDialog.tsx?raw'
 import feedbackSystemSource from './modules/useFeedbackSystem.ts?raw'
+import previewSupportSource from './modules/documentImportPreviewSupport.ts?raw'
+import dialogA11ySource from './modules/dialogA11y.ts?raw'
+import readingWorkspaceSource from './modules/readingWorkspace.tsx?raw'
+import quoteManagerSource from './modules/quoteManagerDialog.tsx?raw'
+import memoryPanelsSource from './modules/memoryPanels.tsx?raw'
 
 // CSS 用 ?raw 导入在本仓库的 vitest 配置下会拿到空串，与既有 visualSystemContract.test.ts 一致，
 // 改为在测试期直接读文件；同时把 node:fs 的引用挡在应用构建的类型面之外。
@@ -117,6 +122,35 @@ describe('virtualized material rows skip offscreen layout', () => {
     )
     expect(memoryRow).toContain('content-visibility: auto')
     expect(memoryRow).toContain('contain-intrinsic-size: 108px')
+  })
+
+  it('keeps virtualized quote and memory lists positioned without grid gap', () => {
+    expect(dialogStyles).toContain('.quote-item-list.virtualized')
+    expect(panelStyles).toContain('.memory-review-list.virtualized')
+    expect(panelStyles).toContain('max-height: min(72vh, 920px)')
+    expect(quoteManagerSource).toContain('VirtualFixedList')
+    expect(quoteManagerSource).toContain('virtualizationEnabled={!editingQuoteId}')
+    expect(memoryPanelsSource).toContain('MEMORY_VIRTUAL_THRESHOLD')
+    expect(memoryPanelsSource).toContain('<VirtualFixedList')
+  })
+})
+
+describe('scroll and dialog measurement stay off the every-event path', () => {
+  it('coalesces import preview window updates onto animation frames', () => {
+    expect(previewSupportSource).toContain('requestAnimationFrame(update)')
+    expect(previewSupportSource).toContain('current.start === nextRange.start')
+    expect(previewSupportSource).not.toContain('container.addEventListener(\'scroll\', update, { passive: true })')
+  })
+
+  it('coalesces reading progress updates and skips identical offsets', () => {
+    expect(readingWorkspaceSource).toContain('requestAnimationFrame')
+    expect(readingWorkspaceSource).toContain('latest.positionOffset === positionOffset')
+    expect(readingWorkspaceSource).toContain('current.state.positionOffset === positionOffset')
+  })
+
+  it('prereads dialog z-index before sorting instead of measuring in the comparator', () => {
+    expect(dialogA11ySource).toContain('zIndex: Number(window.getComputedStyle(element).zIndex) || 0')
+    expect(dialogA11ySource).not.toContain('roots.sort((left, right) => {')
   })
 })
 

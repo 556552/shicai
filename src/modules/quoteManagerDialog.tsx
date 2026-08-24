@@ -16,6 +16,8 @@ import {
   type QuoteSortMode,
   type QuoteStatusFilter,
 } from './appSupport'
+import { IMPORT_REPORT_OVERSCAN, QUOTE_VIRTUAL_ROW_HEIGHT, QUOTE_VIRTUAL_THRESHOLD } from './appRuntimeConstants'
+import { VirtualFixedList } from './VirtualFixedList'
 
 const QUOTE_MANAGER_PAGE_SIZE = 120
 
@@ -480,8 +482,14 @@ export function QuoteManagerDialog({
                 </NativeButton>
               </div>
 
-              <div className="quote-item-list">
-                {filteredQuoteItems.length ? filteredQuoteItems.map((quote) => (
+              <VirtualFixedList
+                items={filteredQuoteItems}
+                threshold={QUOTE_VIRTUAL_THRESHOLD}
+                virtualizationEnabled={!editingQuoteId}
+                rowHeight={QUOTE_VIRTUAL_ROW_HEIGHT}
+                overscan={IMPORT_REPORT_OVERSCAN}
+                className="quote-item-list"
+                renderRow={(quote) => (
                   <article
                     className={editingQuoteId === quote.id ? 'quote-item-row editing' : 'quote-item-row'}
                     key={quote.id}
@@ -556,7 +564,8 @@ export function QuoteManagerDialog({
                       )}
                     </div>
                   </article>
-                )) : loading ? (
+                )}
+                emptyState={loading ? (
                   <NativeEmptyState
                     className="native-empty-state"
                     icon={<RefreshCw size={22} />}
@@ -583,7 +592,7 @@ export function QuoteManagerDialog({
                     )}
                   />
                 )}
-                {filteredQuoteItems.length < filteredQuoteTotal ? (
+                footer={filteredQuoteItems.length < filteredQuoteTotal ? (
                   <div className="quote-list-more">
                     <NativeButton className="native-action-button" type="button" onClick={onLoadMore} disabled={loading}>
                       {loading ? <RefreshCw size={16} /> : <Plus size={16} />}<span>{loading ? '正在载入' : '继续显示更多'}</span>
@@ -591,7 +600,7 @@ export function QuoteManagerDialog({
                     <small>已显示 {filteredQuoteItems.length} / {filteredQuoteTotal}</small>
                   </div>
                 ) : null}
-              </div>
+              />
             </section>
           </div>
         </div>

@@ -9,6 +9,7 @@ import {
 import { customFieldIndexQuery, syncMaterialCustomFieldIndex } from './custom-field-index.mjs'
 import { decodePageCursor, encodePageCursor, pageCursorSeek } from './page-cursor.mjs'
 import { MAX_RANDOM_CANDIDATE_ITEMS } from './config.mjs'
+import { SQL_BATCH_SIZE, chunk } from '../utils/sql-batch.mjs'
 
 const DEFAULT_MATERIAL_PAGE_SIZE = 200
 const MAX_MATERIAL_PAGE_SIZE = 500
@@ -609,6 +610,13 @@ function uniquePositiveIds(ids) {
 async function loadMaterialSnapshots(conn, ids) {
   const itemIds = uniquePositiveIds(ids)
   if (!itemIds.length) return []
+  if (itemIds.length > SQL_BATCH_SIZE) {
+    const snapshots = []
+    for (const batch of chunk(itemIds, SQL_BATCH_SIZE)) {
+      snapshots.push(...await loadMaterialSnapshots(conn, batch))
+    }
+    return snapshots
+  }
   const placeholders = itemIds.map(() => '?').join(',')
   const [itemRows] = await conn.query(
     `SELECT

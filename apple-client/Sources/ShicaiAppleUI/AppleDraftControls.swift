@@ -67,6 +67,43 @@ extension View {
     }
 }
 
+/// 跟手输入写本地草稿，停键 250ms 后再回写 store，避免逐字符触发 objectWillChange。
+struct IsolatedTextField: View {
+    var title: String
+    @Binding var text: String
+
+    @State private var draft = ""
+    @State private var debounceTask: Task<Void, Never>?
+
+    var body: some View {
+        TextField(title, text: $draft)
+            .onAppear { draft = text }
+            .onChange(of: draft) { newValue in
+                scheduleCommit(newValue)
+            }
+            .onChange(of: text) { newValue in
+                if newValue != draft { draft = newValue }
+            }
+            .onSubmit {
+                debounceTask?.cancel()
+                commit(draft)
+            }
+    }
+
+    private func scheduleCommit(_ newValue: String) {
+        debounceTask?.cancel()
+        debounceTask = Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if Task.isCancelled { return }
+            await MainActor.run { commit(newValue) }
+        }
+    }
+
+    private func commit(_ newValue: String) {
+        if text != newValue { text = newValue }
+    }
+}
+
 struct IndexedText: Identifiable {
     let id: String
     let index: Int

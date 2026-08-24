@@ -242,13 +242,13 @@ private struct GeneratorView: View {
                             Text("自定义模板").tag("template")
                         }
                         if store.generationOutputFormat == "template" {
-                            TextField("输出模板", text: $store.generationOutputTemplate)
+                            IsolatedTextField(title: "输出模板", text: $store.generationOutputTemplate)
                             Text("可使用 {序号} 和 {内容}").font(.caption).foregroundStyle(.secondary)
                         }
                         if !["table", "template"].contains(store.generationOutputFormat) {
                             Toggle("包含序号", isOn: $store.generationIncludeIndex)
                         }
-                        TextField("随机种子（可选）", text: $store.randomSeed)
+                        IsolatedTextField(title: "随机种子（可选）", text: $store.randomSeed)
                         DisclosureGroup("来源、筛选与公平性") {
                             Picker("生成来源", selection: $store.generationSourceKind) {
                                 Text("当前素材库").tag("group")
@@ -318,7 +318,7 @@ private struct GeneratorView: View {
                                     }
                                 }
                             }
-                            TextField("标签筛选（逗号分隔）", text: $store.randomTagFilter)
+                            IsolatedTextField(title: "标签筛选（逗号分隔）", text: $store.randomTagFilter)
                             Picker("素材类型", selection: $store.randomTypeFilter) {
                                 Text("全部类型").tag("")
                                 Text("文本").tag("text")

@@ -50,6 +50,7 @@ type QuoteWorkspaceActionState = {
   editingQuoteWeight: number
   newQuoteGroupName: string
   quoteInput: string
+  quoteGroups: QuoteGroup[]
   quoteItemsForGroup: QuoteItem[]
   renameQuoteGroupValue: string
   renamingQuoteGroupId: number | null
@@ -111,6 +112,7 @@ export function useQuoteWorkspaceActions({
     editingQuoteWeight,
     newQuoteGroupName,
     quoteInput,
+    quoteGroups,
     quoteItemsForGroup,
     renameQuoteGroupValue,
     renamingQuoteGroupId,
@@ -207,8 +209,8 @@ export function useQuoteWorkspaceActions({
     await runAction(async () => {
       const result = await backend.deleteQuoteGroup(group.id, selectedMaterialGroupId)
       if (selectedQuoteGroupId === group.id) {
-        const fallback = result.data.quoteGroups.find((item) => item.id !== group.id)
-        selectQuoteGroup(fallback?.id ?? result.data.quoteGroups[0]?.id ?? null)
+        const remaining = quoteGroups.filter((item) => item.id !== group.id)
+        selectQuoteGroup(remaining[0]?.id ?? null)
       }
       applyData(result.data)
       setNotice(result.message)

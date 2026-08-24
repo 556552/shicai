@@ -120,8 +120,7 @@ export function useGenerationPresetActions({
         sourceScope: generationSourceScope,
       })
       applyData(result.data)
-      const nextPreset = result.data.presets.find((preset) => preset.name === name)
-      setSelectedPresetId(nextPreset?.id ?? null)
+      setSelectedPresetId(result.presetId ?? result.data?.presets.find((preset) => preset.name === name)?.id ?? null)
       setNotice(result.message)
     })
   }

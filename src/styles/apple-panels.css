@@ -246,8 +246,21 @@
 }
 
 .material-list.virtualized,
-.history-list.virtualized {
+.history-list.virtualized,
+.quote-item-list.virtualized,
+.memory-review-list.virtualized {
   position: relative;
+}
+
+.memory-review-list.virtualized {
+  gap: 0;
+  min-height: 0;
+  max-height: min(72vh, 920px);
+  overflow: auto;
+}
+
+.memory-review-list.virtualized .memory-review-row {
+  margin-bottom: var(--apple-space-2);
 }
 
 .material-list.virtualized .material-row {

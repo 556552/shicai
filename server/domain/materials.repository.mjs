@@ -259,21 +259,30 @@ export function createMaterialsRepository(ctx) {
       const sourceSchema = await loadGroupFieldSchema(conn, sourceGroupId, { forUpdate: true })
       const merged = mergeMaterialFieldSchemas(targetSchema, sourceSchema)
       if (Object.keys(merged.idMap).some((fieldId) => merged.idMap[fieldId] !== fieldId)) {
-        const [rows] = await conn.execute(
-          'SELECT id, custom_fields_json FROM material_items WHERE group_id = ? AND deleted_at IS NULL',
-          [sourceGroupId],
-        )
-        // 中文注释：字段 ID 重映射按批次写回，避免源库素材数量线性放大成同样多次 UPDATE。
-        await updateColumnById(conn, {
-          table: 'material_items',
-          column: 'custom_fields_json',
-          entries: rows
-            .filter((row) => !selectedIds || selectedIds.has(Number(row.id)))
-            .map((row) => [
-              Number(row.id),
-              JSON.stringify(remapCustomFieldValues(parseJsonObject(row.custom_fields_json), merged.idMap)),
-            ]),
-        })
+        // 中文注释：按主键游标分批读自定义字段，避免大库一次把整组 JSON 拉进内存。
+        let cursorId = 0
+        for (;;) {
+          const [rows] = await conn.execute(
+            `SELECT id, custom_fields_json
+             FROM material_items
+             WHERE group_id = ? AND deleted_at IS NULL AND id > ?
+             ORDER BY id ASC
+             LIMIT ${SQL_BATCH_SIZE}`,
+            [sourceGroupId, cursorId],
+          )
+          if (!rows.length) break
+          await updateColumnById(conn, {
+            table: 'material_items',
+            column: 'custom_fields_json',
+            entries: rows
+              .filter((row) => !selectedIds || selectedIds.has(Number(row.id)))
+              .map((row) => [
+                Number(row.id),
+                JSON.stringify(remapCustomFieldValues(parseJsonObject(row.custom_fields_json), merged.idMap)),
+              ]),
+          })
+          cursorId = Number(rows[rows.length - 1].id)
+        }
       }
       targetSchema = merged.schema
     }

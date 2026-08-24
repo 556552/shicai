@@ -865,12 +865,18 @@
   padding: var(--apple-space-3) var(--apple-space-4) var(--apple-space-4);
 }
 
-.import-report-list.virtualized {
+.import-report-list.virtualized,
+.quote-item-list.virtualized {
+  position: relative;
   gap: 0;
 }
 
 .import-report-list.virtualized .import-report-item {
   min-height: 84px;
+  margin-bottom: var(--apple-space-2);
+}
+
+.quote-item-list.virtualized .quote-item-row {
   margin-bottom: var(--apple-space-2);
 }
 

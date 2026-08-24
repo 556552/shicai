@@ -496,7 +496,9 @@ describe('markdown display preprocess stays off the full-document path', () => {
   it('normalizes each segment after splitting instead of scanning the whole source first', () => {
     const source = readFileSync(new URL('./MarkdownDisplay.tsx', import.meta.url), 'utf8')
     expect(source).toContain('prepareMarkdownDisplaySource(source)')
-    expect(source).toContain('isMathHeavySegment(preparedSource)')
+    expect(source).toContain('MarkdownKatex')
+    expect(source).not.toContain('rehypeKatex')
+    expect(source).not.toContain('isMathHeavySegment')
     expect(source).not.toContain('unwrapHardWrappedMarkdown(normalizeNestedMarkdownFences(deferredSource))')
   })
 })

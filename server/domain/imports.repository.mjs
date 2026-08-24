@@ -531,26 +531,30 @@ export function createImportsRepository(ctx) {
           return { deletedCount: 0, message: '没有可清理的导入任务' }
         }
         const deletedSessionIds = []
-        for (const sessionId of sessionIds) {
+        // 中文注释：软删一次 IN 批量完成；暂存清理与审计仍按任务做，避免漏删文件。
+        for (let start = 0; start < sessionIds.length; start += IMPORT_ITEM_UPSERT_BATCH_SIZE) {
+          const batch = sessionIds.slice(start, start + IMPORT_ITEM_UPSERT_BATCH_SIZE)
           const [result] = await conn.query(
             `UPDATE import_sessions
              SET deleted_at = CURRENT_TIMESTAMP,
                  locked_by = NULL,
                  locked_at = NULL,
                  heartbeat_at = NULL
-             WHERE id = ?
+             WHERE id IN (${batch.map(() => '?').join(',')})
                AND deleted_at IS NULL
                AND status IN (${statuses.map(() => '?').join(',')})`,
-            [sessionId, ...statuses],
+            [...batch, ...statuses],
           )
           if (!Number(result.affectedRows ?? 0)) continue
+          deletedSessionIds.push(...batch)
+        }
+        for (const sessionId of deletedSessionIds) {
           if (includeStaging) await removeImportSessionStaging(conn, sessionId)
           await writeImportAudit(conn, sessionId, 'cleanup_session', null, null, {
             statuses,
             olderThanDays,
             includeStaging,
           })
-          deletedSessionIds.push(sessionId)
         }
         return {
           deletedCount: deletedSessionIds.length,
@@ -1263,27 +1267,42 @@ export function createImportsRepository(ctx) {
         await loadImportSession(conn, sessionId)
         await conn.beginTransaction()
         try {
-          let updatedCount = 0
+          const rows = []
           for (const item of items) {
             const clientItemId = `${item.clientItemId ?? ''}`.trim().slice(0, 120)
             if (!clientItemId) continue
-            const status = normalizeImportItemStatus(item.status)
+            rows.push({
+              clientItemId,
+              status: normalizeImportItemStatus(item.status),
+              materialItemId: Number(item.materialItemId) || null,
+              targetGroupId: Number(item.targetGroupId) || null,
+              errorMessage: `${item.errorMessage ?? ''}`.trim().slice(0, 2000) || null,
+              retryDelta: numberOrZero(item.retryDelta),
+            })
+          }
+          let updatedCount = 0
+          // 中文注释：按 client_item_id 做 CASE 批量写，语义与逐条 UPDATE + COALESCE(target_group_id) 一致。
+          for (let start = 0; start < rows.length; start += IMPORT_ITEM_UPSERT_BATCH_SIZE) {
+            const batch = rows.slice(start, start + IMPORT_ITEM_UPSERT_BATCH_SIZE)
+            const cases = batch.map(() => 'WHEN ? THEN ?').join(' ')
+            const targetCases = batch.map(() => 'WHEN ? THEN COALESCE(?, target_group_id)').join(' ')
+            const ids = batch.map((row) => row.clientItemId)
             const [result] = await conn.execute(
               `UPDATE import_items
-               SET status = ?,
-                   material_item_id = ?,
-                   target_group_id = COALESCE(?, target_group_id),
-                   error_message = ?,
-                   retry_count = retry_count + ?
-               WHERE session_id = ? AND client_item_id = ?`,
+               SET status = CASE client_item_id ${cases} ELSE status END,
+                   material_item_id = CASE client_item_id ${cases} ELSE material_item_id END,
+                   target_group_id = CASE client_item_id ${targetCases} ELSE target_group_id END,
+                   error_message = CASE client_item_id ${cases} ELSE error_message END,
+                   retry_count = retry_count + CASE client_item_id ${cases} ELSE 0 END
+               WHERE session_id = ? AND client_item_id IN (${ids.map(() => '?').join(',')})`,
               [
-                status,
-                Number(item.materialItemId) || null,
-                Number(item.targetGroupId) || null,
-                `${item.errorMessage ?? ''}`.trim().slice(0, 2000) || null,
-                numberOrZero(item.retryDelta),
+                ...batch.flatMap((row) => [row.clientItemId, row.status]),
+                ...batch.flatMap((row) => [row.clientItemId, row.materialItemId]),
+                ...batch.flatMap((row) => [row.clientItemId, row.targetGroupId]),
+                ...batch.flatMap((row) => [row.clientItemId, row.errorMessage]),
+                ...batch.flatMap((row) => [row.clientItemId, row.retryDelta]),
                 sessionId,
-                clientItemId,
+                ...ids,
               ],
             )
             updatedCount += Number(result.affectedRows ?? 0)

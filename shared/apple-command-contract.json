@@ -112,7 +112,7 @@
       "name": "backfill_memory_plans",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "batch_delete_items",
@@ -382,7 +382,7 @@
       "name": "delete_quote_group",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "delete_reading_annotation",
@@ -400,7 +400,7 @@
       "name": "delete_tag",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "delete_timer_record",
@@ -1198,7 +1198,7 @@
       "name": "save_preset",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "save_product_analytics_settings",
@@ -1288,7 +1288,7 @@
       "name": "sync_memory_cards",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "test_connection",
@@ -1312,7 +1312,7 @@
       "name": "undo_last_memory_review",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "undo_operation",
@@ -1348,7 +1348,7 @@
       "name": "update_complex_item",
       "public": false,
       "retryable": false,
-      "invalidationResponse": false
+      "invalidationResponse": true
     },
     {
       "name": "update_import_items",

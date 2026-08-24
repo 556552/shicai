@@ -639,7 +639,7 @@ export function useMaterialBackend() {
     saveGroupFieldSchema: (id: number, fieldSchema: MaterialFieldSchema) =>
       callBackend<InvalidationMutationResult>('save_group_field_schema', { id, fieldSchema }),
     updateComplexItem: (payload: Record<string, unknown>) =>
-      callBackend<MutationResult>('update_complex_item', payload),
+      callBackend<InvalidationMutationResult>('update_complex_item', payload),
     updateItem: (
       id: number,
       value: string,
@@ -898,7 +898,7 @@ export function useGenerationBackend() {
       includeIndex: boolean
       groupId: number | null
       sourceScope?: GenerationSourceScope | null
-    }) => callBackend<MutationResult>('save_preset', payload),
+    }) => callBackend<InvalidationMutationResult & { presetId?: number }>('save_preset', payload),
   }), [])
 }
 
@@ -933,13 +933,13 @@ export function useHistoryBackend() {
 export function useMemoryBackend() {
   return useMemo(() => ({
     backfillMemoryPlans: (groupId: number | null) =>
-      callBackend<MutationResult>('backfill_memory_plans', { groupId }),
+      callBackend<InvalidationMutationResult>('backfill_memory_plans', { groupId }),
     loadMemoryCardCandidates: (historyId: number) =>
       callBackend<MemoryCardCandidate[]>('load_memory_card_candidates', { historyId }),
     loadMemoryCardDetail: (id: number) =>
       callBackend<MemoryCardDetail>('load_memory_card_detail', { id }),
     syncMemoryCards: (historyId: number, cards: MemoryCardDraft[], groupId: number | null) =>
-      callBackend<MutationResult>('sync_memory_cards', { historyId, cards, groupId }),
+      callBackend<InvalidationMutationResult>('sync_memory_cards', { historyId, cards, groupId }),
     resolveMemoryCardSnapshot: (
       id: number,
       strategy: 'keep' | 'update',
@@ -956,7 +956,7 @@ export function useMemoryBackend() {
         { id, rating, requestId, groupId },
       ),
     undoLastMemoryReview: (groupId: number | null) =>
-      callBackend<MutationResult>('undo_last_memory_review', { groupId }),
+      callBackend<InvalidationMutationResult>('undo_last_memory_review', { groupId }),
     updateMemoryPlanNote: (planId: number, note: string, groupId: number | null) =>
       callBackend<InvalidationMutationResult>('update_memory_plan_note', { planId, note, groupId }),
     batchHandleMemoryLeeches: (action: 'postpone' | 'reset', postponedUntil: string | null, groupId: number | null) =>
@@ -990,7 +990,7 @@ export function useQuoteBackend() {
     deleteQuote: (id: number, materialGroupId: number | null) =>
       callBackend<InvalidationMutationResult>('delete_quote', { id, materialGroupId }),
     deleteQuoteGroup: (id: number, materialGroupId: number | null) =>
-      callBackend<MutationResult>('delete_quote_group', { id, materialGroupId }),
+      callBackend<InvalidationMutationResult>('delete_quote_group', { id, materialGroupId }),
     exportQuoteGroup: (groupId: number) =>
       callBackend<QuoteGroupExport>('export_quote_group', { groupId }),
     loadQuotePage: (query: QuotePageQuery, options?: BackendRequestOptions) =>

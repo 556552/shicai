@@ -95,6 +95,7 @@ export function useQuoteDomainController({
       editingQuoteWeight: state.editingQuoteWeight,
       newQuoteGroupName: state.newQuoteGroupName,
       quoteInput: state.quoteInput,
+      quoteGroups: data?.quoteGroups ?? [],
       quoteItemsForGroup: view.quoteItemsForGroup,
       renameQuoteGroupValue: state.renameQuoteGroupValue,
       renamingQuoteGroupId: state.renamingQuoteGroupId,

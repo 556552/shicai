@@ -185,12 +185,8 @@ function replaceTextareaSelection(value: string, textarea: TextInputElement, ins
 
 async function convertPastedRichText(html: string, plainText: string): Promise<RichClipboardResult & { inlinedImages?: number }> {
   try {
-    if (html.length > 64 * 1024) {
-      const { yieldToMainThread } = await import('./appRuntime')
-      await yieldToMainThread()
-    }
-    const { richClipboardResult } = await import('../richClipboard')
-    const rich = richClipboardResult({ getData: (type) => type === 'text/html' ? html : type === 'text/plain' ? plainText : '' })
+    const { richClipboardResultAsync } = await import('../richClipboard')
+    const rich = await richClipboardResultAsync({ getData: (type) => type === 'text/html' ? html : type === 'text/plain' ? plainText : '' })
     const inlined = await inlineClipboardMarkdownImages(rich.text)
     return { ...rich, text: inlined.text, inlinedImages: inlined.inlined }
   } catch {

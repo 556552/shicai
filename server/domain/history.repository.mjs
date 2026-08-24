@@ -116,7 +116,7 @@ export function createHistoryRepository(ctx) {
         Math.max(1, Number(payload.countRequested) || 1),
       )
       const sourceScopeJson = payload.sourceScope ? JSON.stringify(payload.sourceScope) : null
-      await withConfiguredConn(async (conn) => {
+      const presetId = await withConfiguredConn(async (conn) => {
         await conn.execute(
           `
           INSERT INTO generation_presets
@@ -141,9 +141,15 @@ export function createHistoryRepository(ctx) {
             sourceScopeJson,
           ],
         )
+        const [rows] = await conn.execute(
+          'SELECT id FROM generation_presets WHERE name = ? ORDER BY id DESC LIMIT 1',
+          [name],
+        )
+        return Number(rows[0]?.id) || null
       })
       return {
         message: `规则预设已保存：${name}`,
+        presetId,
         data: await appData(payload.groupId ?? null),
       }
     },

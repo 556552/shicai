@@ -1,7 +1,6 @@
 import { Code2, Minimize2, Minus, Network, Plus, Scan, StretchHorizontal } from 'lucide-react'
 import { Children, isValidElement, memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type AudioHTMLAttributes, type CSSProperties, type ImgHTMLAttributes, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type VideoHTMLAttributes } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
-import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import remarkBreaks from 'remark-breaks'
@@ -170,6 +169,10 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }:
     code({ className, children }) {
       const language = markdownCodeLanguage(className)
       const code = markdownCodeText(children)
+      // remark-math 在没有 rehype-katex 时把公式编成 language-math，交给已有的异步/同步 KaTeX 路径。
+      if (language === 'math') {
+        return <MarkdownKatex tex={code} display={false} />
+      }
       const mermaidSource = markdownConfig.renderMermaid ? mermaidSourceFromCodeBlock(language, code) : ''
       if (mermaidSource) {
         return <MermaidDiagram source={mermaidSource} />
@@ -192,7 +195,13 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }:
       const childArray = Children.toArray(children)
       const child = childArray.length === 1 ? childArray[0] : null
       if (isValidElement(child) && child.type === MermaidDiagram) return child
+      if (isValidElement(child) && child.type === MarkdownKatex) {
+        return <MarkdownKatex tex={(child.props as { tex: string }).tex} display />
+      }
       const codeBlock = markdownPreCodeBlock(child)
+      if (codeBlock?.language === 'math') {
+        return <MarkdownKatex tex={codeBlock.code} display />
+      }
       if (codeBlock) {
         const mermaidSource = markdownConfig.renderMermaid
           ? mermaidSourceFromCodeBlock(codeBlock.language, codeBlock.code)
@@ -400,9 +409,6 @@ function nearestMarkdownScrollRoot(start: HTMLElement) {
   return null
 }
 
-const MATH_HEAVY_EXPRESSION_COUNT = 24
-const MATH_HEAVY_EXPRESSION_CHARS = 4000
-
 const MarkdownSegment = memo(function MarkdownSegment({
   components,
   config,
@@ -413,7 +419,6 @@ const MarkdownSegment = memo(function MarkdownSegment({
   source: string
 }) {
   const preparedSource = useMemo(() => prepareMarkdownDisplaySource(source), [source])
-  const mathHeavy = useMemo(() => isMathHeavySegment(preparedSource), [preparedSource])
   // 解析与 reconcile 都发生在渲染阶段，包不进回调里；在渲染入口掐表、在 DOM 提交后停表，量到的正是
   // 「这篇正文多久才出现在屏幕上」。
   const renderStartedAt = useRef(0)
@@ -431,39 +436,16 @@ const MarkdownSegment = memo(function MarkdownSegment({
         [remarkNormalizeMermaidCodeBlocks, { enabled: config.renderMermaid }],
         [remarkDisplayAutolink, { enabled: config.linkify !== false }],
       ]}
-      rehypePlugins={mathHeavy
-        ? [rehypeRaw, [rehypeSanitize, MARKDOWN_SANITIZE_SCHEMA]]
-        : [
-          rehypeRaw,
-          [rehypeSanitize, MARKDOWN_SANITIZE_SCHEMA],
-          [rehypeKatex, {
-            output: 'htmlAndMathml',
-            strict: 'ignore',
-            throwOnError: false,
-            trust: false,
-            macros: {
-              '\\R': '\\mathbb{R}',
-              '\\N': '\\mathbb{N}',
-              '\\Z': '\\mathbb{Z}',
-              '\\Q': '\\mathbb{Q}',
-              '\\C': '\\mathbb{C}',
-              '\\ce': '\\mathrm{#1}',
-            },
-          }],
-        ]}
+      rehypePlugins={[
+        rehypeRaw,
+        [rehypeSanitize, MARKDOWN_SANITIZE_SCHEMA],
+      ]}
       urlTransform={safeMarkdownUrl}
     >
       {preparedSource}
     </ReactMarkdown>
   )
 })
-
-function isMathHeavySegment(source: string) {
-  const matches = source.match(/\$\$[\s\S]+?\$\$|(?<!\$)\$(?!\$)[^$\n]+\$/g) ?? []
-  let chars = 0
-  for (const match of matches) chars += match.length
-  return matches.length > MATH_HEAVY_EXPRESSION_COUNT || chars > MATH_HEAVY_EXPRESSION_CHARS
-}
 
 function mathChildrenText(children: ReactNode): string {
   if (typeof children === 'string' || typeof children === 'number') return String(children)
@@ -490,7 +472,8 @@ function MarkdownKatex({ tex, display }: { tex: string; display: boolean }) {
   if (!html) {
     return display ? <div className="katex-display">{tex}</div> : <span>{tex}</span>
   }
-  return <span className={display ? 'katex-display' : undefined} dangerouslySetInnerHTML={{ __html: html }} />
+  // KaTeX displayMode 的 HTML 自带 katex-display，外层再套一层会让选择器和测试重复计数。
+  return <span dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 function mermaidDiagramMeta(source: string): MermaidDiagramMeta {

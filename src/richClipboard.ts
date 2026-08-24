@@ -1,6 +1,7 @@
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
 import { chooseConvertedClipboardText, finalizePastedMarkdown, looksLikeAuthoredMarkdown } from './clipboardTextNormalize'
+import { yieldToMainThread } from './modules/appRuntime'
 import { isStandaloneMermaidSource } from './markdownUtils'
 import { unicodeMathToTex } from './unicodeMath'
 
@@ -24,6 +25,70 @@ export const MAX_RICH_HTML_BYTES = Math.max(
   64 * 1024,
   Number(import.meta.env.VITE_RICH_PASTE_MAX_HTML_BYTES) || DEFAULT_MAX_RICH_HTML_BYTES,
 )
+
+const HTML_YIELD_CHARS = 32 * 1024
+
+export async function htmlToMarkdownAsync(html: string) {
+  if (String(html ?? '').length >= HTML_YIELD_CHARS) await yieldToMainThread()
+  const converted = htmlToMarkdown(html)
+  if (String(html ?? '').length >= HTML_YIELD_CHARS) await yieldToMainThread()
+  return converted
+}
+
+export async function richClipboardResultAsync(
+  clipboardData: ClipboardTextSource | null | undefined,
+  maxHtmlBytes = MAX_RICH_HTML_BYTES,
+): Promise<RichClipboardResult> {
+  const plainText = clipboardData?.getData('text/plain') ?? ''
+  const html = clipboardData?.getData('text/html') ?? ''
+  if (!html.trim()) {
+    const text = finalizePastedMarkdown(plainText)
+    return {
+      text,
+      usedHtml: false,
+      structured: looksLikeAuthoredMarkdown(text) || text.includes('\n'),
+      mathCount: countMathSpans(text),
+    }
+  }
+  if (new Blob([html]).size > Math.max(0, maxHtmlBytes)) {
+    if (maxHtmlBytes >= 64 * 1024) {
+      try {
+        const conversion = await htmlToMarkdownAsync(html.slice(0, maxHtmlBytes))
+        if (conversion.text.trim()) {
+          const chosen = chooseConvertedClipboardText(conversion.text, plainText, conversion.mathCount, { htmlAlreadyFinalized: true })
+          return {
+            text: `${chosen.text}\n\n> 原文过长，已截取前半部分转换。`,
+            usedHtml: chosen.usedHtml,
+            structured: true,
+            mathCount: conversion.mathCount,
+            htmlTooLarge: true,
+          }
+        }
+      } catch {
+        // 截取转换失败时仍走纯文本，避免粘贴直接丢失。
+      }
+    }
+    const text = finalizePastedMarkdown(plainText)
+    return { text, usedHtml: false, structured: looksLikeAuthoredMarkdown(text), mathCount: countMathSpans(text), htmlTooLarge: true }
+  }
+
+  try {
+    const conversion = await htmlToMarkdownAsync(html)
+    if (!conversion.text.trim() && !plainText.trim()) {
+      return { text: '', usedHtml: false, structured: false, mathCount: 0 }
+    }
+    const chosen = chooseConvertedClipboardText(conversion.text, plainText, conversion.mathCount, { htmlAlreadyFinalized: true })
+    return {
+      text: chosen.text,
+      usedHtml: chosen.usedHtml,
+      structured: conversion.structured || chosen.text.includes('\n') || looksLikeAuthoredMarkdown(chosen.text),
+      mathCount: chosen.usedHtml ? conversion.mathCount : countMathSpans(chosen.text),
+    }
+  } catch {
+    const text = finalizePastedMarkdown(plainText)
+    return { text, usedHtml: false, structured: looksLikeAuthoredMarkdown(text), mathCount: countMathSpans(text) }
+  }
+}
 
 export function richClipboardResult(
   clipboardData: ClipboardTextSource | null | undefined,
@@ -177,7 +242,7 @@ function recoverMissingHtmlMath(html: string, markdown: string) {
   const existing = extractMarkdownMathBodies(markdown)
   const missing: string[] = []
   for (const tex of found) {
-    if (existing.has(tex) || markdown.includes(tex)) continue
+    if (existing.has(tex)) continue
     existing.add(tex)
     missing.push(tex)
   }

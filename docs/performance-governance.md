@@ -215,36 +215,38 @@ CSS 断言有两个坑：`?raw` 导入 CSS 在本仓库 vitest 配置下会拿�
 
 ---
 
-## 五、已知仍未解决的问题
+## 五、当前口径（已做 / 仍受约束）
 
-留给接手的人，按收益排序：
+数字以 `shared/commandMetadata.mjs` 与生成物为准，不要再用「79 / 237 / 33」。
 
-1. **后端 79 处返回全量 AppData**，237 个命令里只有 33 个走 invalidation 模式。
-   改一个设置开关仍传 200KB–1.5MB gzip，局域网手机场景影响被放大。
-   `save_app_settings` 是最典型的一个，但它返回**裸 AppData 而非 `{data, message}`**，
-   而 `invalidationResponse` 是靠把 `data` 置为 `undefined` 来剥离的——直接加进白名单省不下一个字节。
-   改造要同步四端：服务端响应结构、`backendHooks` 返回类型、`useAppDataController` 的取值、
-   Apple 端 `WorkspaceStore` 里所有 `WorkspaceSnapshot` 赋值（当前约 14 处，已统一走
-   `parsedSnapshot` 在后台线程做 JSONValue→结构体映射）。
+**已做：**
+
+- 写命令走 invalidation 白名单（`save_app_settings` 已包 `{message, data}`）。**不能**把
+  `create` / `add` / `copy` / `merge` / `move_items_to_new_group` 机械塞进白名单：
+  创建类要留全量 `data` 给新实体 ID，目标切换类由 `src/commandContracts.test.ts` 锁死。
+- `update_import_items` / `cleanup_import_sessions` 改为批量 UPDATE；
+  `loadMaterialSnapshots` 按主键分批；`merge_groups` 自定义字段按游标读。
+- KaTeX 一律走 `MarkdownKatex`（短公式主线程、长公式 Worker），不再挂 `rehypeKatex`。
+- HTML / 粘贴：大文档在 turndown 前后 `yieldToMainThread`；`recoverMissingHtmlMath`
+  只比对已抽出的公式 Set，不再对正文做 `includes`。
+- 导入预览窗口、阅读进度滚动用 rAF 合帧；`dialogA11y` 先批量读 `zIndex` 再排序。
+- 语录管理器 / 记忆到期列表复用 `VirtualFixedList`。
+- Apple：`IsolatedSlider` / `isolatedSearchable` / `IsolatedTextField` 挡住逐帧、逐字符写入；
+  `WorkspaceSnapshot` 与语录候选 `.map` 在 `Task.detached` 完成。
+
+**仍受约束、不要再评估一遍：**
+
+1. **HTML / EPUB / 粘贴仍依赖 turndown + DOM**，不能整段进 Worker。
+   Worker 没有真实 DOM；上 linkedom / jsdom 会有解析差异并可能丢内容。
+   DOCX 已独立进 `documentDocxWorker`。能做的是让渡主线程，不是换解析器。
 
 2. **首屏 CSS 继续拆分**：计数器 / 反馈底板 / 打印 / 自定义字段 / 机制库已移出。
    再拆就要从 `apple-dialogs.css` / `apple-panels.css` 里按路由切，首屏预算只剩几百字节。
 
-3. **HTML / EPUB / 粘贴仍依赖 turndown + DOM**，不能进 Worker。
-   DOCX 已独立进 `documentDocxWorker`（fflate + 正则，主线程不可用时回退）。
-   HTML 路径会在重活前 `yieldToMainThread`，EPUB 按章让出主线程，避免 spinner 冻死。
-   粘贴的 `finalizePastedMarkdown` 对已转换 HTML 不再跑第二遍。
+3. **Apple 端 `WorkspaceStore` 仍是 `ObservableObject`**（部署目标 macOS 13 / iOS 16，
+   不能上 `@Observable`）。系统要求升到 macOS 14 / iOS 17 后再迁属性级失效。
 
-4. **KaTeX**：短段仍走 `rehypeKatex`（测试 / 小文保持同步结果）；公式密集段改走
-   `katexRenderWorker` + `MarkdownKatex`，不再整段卡在渲染阶段。
-   代码高亮已 Worker 化，Mermaid 已异步队列，超长文有 64KB idle 分段。
-   展示预处理 `prepareMarkdownDisplaySource` 改到分段之后按段执行。
-
-5. **Apple 端 `WorkspaceStore` 仍是 `ObservableObject`**（部署目标 macOS 13 / iOS 16，
-   不能上 `@Observable`）。Slider / 搜索已用 `IsolatedSlider` / `isolatedSearchable`
-   把逐帧、逐字符写入挡在本地 State。系统要求升到 macOS 14 / iOS 17 后再迁属性级失效。
-
-6. **`content-visibility: auto`** 现用于 virtualized `.material-row`、`.history-row`、
+4. **`content-visibility: auto`** 现用于 virtualized `.material-row`、`.history-row`、
    `.complex-draft-row`、`.result-document-item`、`.quote-item-row`、`.memory-review-row`。
    `backdrop-filter` 按声明行约 90–100（含 `-webkit-` 成对），按生效选择器块约 45。
    `transition` 插值 background / border-color 的 hover 规则护栏故意不扫：一次性、单元素、

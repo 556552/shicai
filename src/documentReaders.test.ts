@@ -78,8 +78,8 @@ describe('readable document imports', () => {
     expect(document.metadata.sourceUrl).toBe('https://example.com/articles/1')
   })
 
-  it('keeps requested and final URLs while describing the saved value as the snapshot', () => {
-    const document = readFetchedWebDocument({
+  it('keeps requested and final URLs while describing the saved value as the snapshot', async () => {
+    const document = await readFetchedWebDocument({
       url: 'https://example.com/old',
       finalUrl: 'https://example.com/new',
       contentType: 'text/html',

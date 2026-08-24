@@ -662,7 +662,7 @@ export function DocumentImportDialog({
       setStatusText('正在安全读取网页内容')
       const fetched = await sourceBackend.fetchWebDocument(requestedUrl)
       if (!isCurrentDocumentJob(jobId)) return
-      applyReadableDocument(readFetchedWebDocument(fetched), new Blob([fetched.html]).size)
+      applyReadableDocument(await readFetchedWebDocument(fetched), new Blob([fetched.html]).size)
     } catch (error) {
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))

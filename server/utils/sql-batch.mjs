@@ -2,7 +2,7 @@
 // CASE ... WHEN 语法在 MySQL 与 SQLite 上行为一致；批次外的行走 ELSE 保留原值，不会被批量语句误伤。
 export const SQL_BATCH_SIZE = 200
 
-function chunk(values, size) {
+export function chunk(values, size) {
   const batches = []
   for (let offset = 0; offset < values.length; offset += size) {
     batches.push(values.slice(offset, offset + size))
