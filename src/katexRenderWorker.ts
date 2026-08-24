@@ -1,5 +1,3 @@
-import katex from 'katex'
-
 type KatexWorkerRequest = {
   jobId: number
   tex: string
@@ -26,20 +24,28 @@ const ctx = self as unknown as {
   postMessage: (message: KatexWorkerResponse) => void
 }
 
+// 中文注释：KaTeX 必须动态 import。静态引入会把整库打进 Worker 外壳，超过 64KB 门禁。
+const katexModule = import('katex')
+
 ctx.onmessage = (event: MessageEvent<KatexWorkerRequest>) => {
   const request = event.data
   if (!request || typeof request !== 'object') return
   const jobId = Number(request.jobId)
   if (!Number.isFinite(jobId)) return
+  void render(jobId, String(request.tex ?? ''), Boolean(request.display))
+}
+
+async function render(jobId: number, tex: string, display: boolean) {
   try {
+    const { default: katex } = await katexModule
     ctx.postMessage({
       jobId,
-      html: katex.renderToString(String(request.tex ?? ''), {
+      html: katex.renderToString(tex, {
         output: 'htmlAndMathml',
         strict: 'ignore',
         throwOnError: false,
         trust: false,
-        displayMode: Boolean(request.display),
+        displayMode: display,
         macros: KATEX_MACROS,
       }),
     })
