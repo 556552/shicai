@@ -1,5 +1,7 @@
 ARG NODE_IMAGE=node:22-bookworm-slim
-FROM ${NODE_IMAGE} AS build
+# 中文注释：编译走维护机本机架构。Apple Silicon 上用 qemu 跑 tsc 会偶发 SIGSEGV；
+# 最终运行时仍由 docker build --platform linux/amd64 得到 amd64 镜像。
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
 ARG NPM_REGISTRY=
 ARG NODE_BUILD_MAX_OLD_SPACE_SIZE=
 ARG VITE_OFFLINE_EDIT_QUEUE_LIMIT=
@@ -46,13 +48,10 @@ RUN npm_registry_arg=""; \
 
 COPY . .
 RUN if [ -n "$NODE_BUILD_MAX_OLD_SPACE_SIZE" ]; then NODE_OPTIONS="--max-old-space-size=$NODE_BUILD_MAX_OLD_SPACE_SIZE" npm run build; else npm run build; fi
-RUN npm prune --omit=dev
-RUN if [ -d node_modules/onnxruntime-node/bin/napi-v3 ]; then \
-      find node_modules/onnxruntime-node/bin/napi-v3 -mindepth 2 -maxdepth 2 -type d ! -path '*/linux/x64' -exec rm -rf {} +; \
-    fi
 
 FROM ${NODE_IMAGE}
 
+ARG NPM_REGISTRY=
 ARG APP_RELEASE_SHA=development
 LABEL org.opencontainers.image.revision=${APP_RELEASE_SHA}
 LABEL org.opencontainers.image.source="random-token-studio"
@@ -60,12 +59,20 @@ LABEL org.opencontainers.image.source="random-token-studio"
 WORKDIR /app
 ENV NODE_ENV=production
 ENV MOBILE_PORT=4174
+ENV APP_RELEASE_SHA=${APP_RELEASE_SHA}
+ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
+
+COPY package*.json ./
+RUN npm_registry_arg=""; \
+  if [ -n "$NPM_REGISTRY" ]; then npm_registry_arg="--registry=$NPM_REGISTRY"; fi; \
+  npm ci $npm_registry_arg --omit=dev --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
+RUN if [ -d node_modules/onnxruntime-node/bin/napi-v3 ]; then \
+      find node_modules/onnxruntime-node/bin/napi-v3 -mindepth 2 -maxdepth 2 -type d ! -path '*/linux/x64' -exec rm -rf {} +; \
+    fi
 
 COPY --chown=node:node --from=build /app/dist ./dist
 COPY --chown=node:node --from=build /app/server ./server
 COPY --chown=node:node --from=build /app/shared ./shared
-COPY --chown=node:node --from=build /app/package*.json ./
-COPY --chown=node:node --from=build /app/node_modules ./node_modules
 
 RUN mkdir -p /app/server-data && chown node:node /app/server-data
 

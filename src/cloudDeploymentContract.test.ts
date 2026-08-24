@@ -44,7 +44,9 @@ describe('cloud deployment contract', () => {
     expect(deployScript).toContain('NODE_BUILD_MAX_OLD_SPACE_SIZE="${NODE_BUILD_MAX_OLD_SPACE_SIZE:-}"')
     expect(deployScript).toContain('build ${build_memory_flag} app')
     expect(composeFile).toContain('NODE_BUILD_MAX_OLD_SPACE_SIZE: ${NODE_BUILD_MAX_OLD_SPACE_SIZE:-}')
+    expect(dockerfile).toContain('FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build')
     expect(dockerfile).toContain('NODE_OPTIONS="--max-old-space-size=$NODE_BUILD_MAX_OLD_SPACE_SIZE" npm run build')
+    expect(dockerfile).toContain('npm ci $npm_registry_arg --omit=dev --no-audit --no-fund')
   })
 
   it('publishes an exact commit as an immutable and observable release', () => {
