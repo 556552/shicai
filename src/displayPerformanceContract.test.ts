@@ -125,7 +125,7 @@ describe('virtualized material rows skip offscreen layout', () => {
   })
 
   it('keeps virtualized quote and memory lists positioned without grid gap', () => {
-    expect(dialogStyles).toContain('.quote-item-list.virtualized')
+    expect(panelStyles).toContain('.quote-item-list.virtualized')
     expect(panelStyles).toContain('.memory-review-list.virtualized')
     expect(panelStyles).toContain('max-height: min(72vh, 920px)')
     expect(quoteManagerSource).toContain('VirtualFixedList')
