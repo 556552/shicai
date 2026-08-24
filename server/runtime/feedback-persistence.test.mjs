@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { createFeedbackRepository } from '../domain/feedback.repository.mjs'
@@ -571,4 +572,10 @@ test('feedback archive chunk transfer applies replace only after every chunk is 
   } finally {
     await connection.end()
   }
+})
+
+test('feedback incremental cursor SQL avoids MySQL reserved aliases', async () => {
+  const source = await readFile(new URL('../domain/feedback.repository.mjs', import.meta.url), 'utf8')
+  assert.match(source, /AS event_cursor FROM feedback_events/)
+  assert.doesNotMatch(source, /AS cursor FROM feedback_events/)
 })

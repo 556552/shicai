@@ -161,8 +161,9 @@ async function loadFeedbackState(conn, options = {}) {
      WHERE id = 1
      LIMIT 1`,
   )
-  const [cursorRows] = await conn.query('SELECT COALESCE(MAX(id), 0) AS cursor FROM feedback_events')
-  const currentCursor = Number(cursorRows[0]?.cursor ?? 0)
+  // 中文注释：MySQL 把 CURSOR 当保留字，AS cursor 会直接 500；SQLite 能过，所以单测罩不住。
+  const [cursorRows] = await conn.query('SELECT COALESCE(MAX(id), 0) AS event_cursor FROM feedback_events')
+  const currentCursor = Number(cursorRows[0]?.event_cursor ?? 0)
   const afterId = Math.max(0, Number(options.afterId) || 0)
   const incremental = afterId > 0 && afterId <= currentCursor
   const reset = afterId > currentCursor
