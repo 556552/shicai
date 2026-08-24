@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 npm run check:backend-parity
+npm run check:mysql-sql
 while IFS= read -r -d '' file; do
   node --check "$file" >/dev/null
 done < <(find server scripts -name '*.mjs' -print0)

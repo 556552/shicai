@@ -20,6 +20,7 @@ const [
   indexSource,
   brandTitle,
   packageSource,
+  opsValidate,
 ] = await Promise.all([
   read('.github/workflows/immutable-release.yml'),
   read('Dockerfile'),
@@ -38,6 +39,7 @@ const [
   read('index.html'),
   read('src/modules/BrandTitle.tsx'),
   read('package.json'),
+  read('scripts/validate-ops.sh'),
 ])
 
 for (const secret of ['APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD', 'APPLE_SIGNING_IDENTITY', 'APPLE_ID', 'APPLE_PASSWORD', 'APPLE_TEAM_ID']) {
@@ -58,8 +60,11 @@ assert.match(dockerfile, /ENV APP_RELEASE_SHA=\$\{APP_RELEASE_SHA\}/)
 assert.match(compose, /APP_RELEASE_SHA/)
 assert.match(deploy, /:sha-\$\{GIT_SHA\}/)
 assert.match(packageSource, /"deploy:preflight"/)
+assert.match(packageSource, /"check:mysql-sql"/)
+assert.match(packageSource, /check:perf-guardrails && npm run check:mysql-sql &&/)
 assert.match(deploy, /DEPLOY_PREFLIGHT="\$\{DEPLOY_PREFLIGHT:-1\}"/)
 assert.match(deploy, /cloud-deploy-preflight\.sh/)
+assert.match(opsValidate, /check:mysql-sql/)
 assert.match(deploy, /DEPLOY_BUILD_MODE="\$\{DEPLOY_BUILD_MODE:-local\}"/)
 assert.match(deploy, /LOCAL_IMAGE_PLATFORM="\$\{LOCAL_IMAGE_PLATFORM:-linux\/amd64\}"/)
 assert.match(deploy, /REMOTE_DOCKER_BUILD="\$\{REMOTE_DOCKER_BUILD:-0\}"/)

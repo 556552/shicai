@@ -60,6 +60,7 @@ export const DEFAULT_MYSQL_DB_CONFIG = {
   path: '',
 }
 
+// 云端与生产只采用 MySQL 8。本地桌面默认 SQLite 只服务离线形态，新生产查询不得按 SQLite 方言写。
 export const DEFAULT_DB_CONFIG = {
   driver: 'sqlite',
   path: DEFAULT_SQLITE_PATH,

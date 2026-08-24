@@ -5,6 +5,7 @@
 ```bash
 npm run lint
 npm run check:structure
+npm run check:mysql-sql
 npm run test
 npx tsc -b --pretty false
 npm run check:backend-parity

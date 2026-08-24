@@ -42,6 +42,12 @@
 - 不透明背景上不要叠 `backdrop-filter`，模糊不可见但仍付全屏合成成本。
 - 组件级样式由组件自己 `import`，不要加进 `apple-system.css`（那是首屏聚合入口）。
 
+## 生产 SQL
+
+- 云端与生产只采用 MySQL 8。新查询按 MySQL 写，不要为了迁就 SQLite 单测使用对方能过、MySQL 会炸的写法。
+- SQLite 内存库单测不能当生产 SQL 依据。`AS cursor` 曾因此漏到生产。改完跑 `npm run check:mysql-sql`。
+- 桌面既有 SQLite 兼容层只维护、不扩新方言。
+
 ## 编译验证
 
 - 写完代码后做编译验证，但不要弄得太复杂，不要浪费时间。

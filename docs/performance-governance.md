@@ -57,6 +57,13 @@ SQLite 内存库单次往返近乎零成本，所以本地耗时只从 39ms 降�
 来源工件用 `insertMaterialSourceArtifacts`（一次聚合查询取回全部 revision 再批量插入）；
 标签用 `syncItemTagsBatch`。**写循环之前先找有没有现成的批量版本。**
 
+### 后端：SQLite 单测不能证明生产 SQL
+
+`load_feedback_state` 曾写 `SELECT COALESCE(MAX(id), 0) AS cursor`。SQLite 内存单测通过，
+生产 MySQL 8 把 `CURSOR` 当保留字，进应用直接 500。以后生产 SQL 只按 MySQL 8 写；
+`npm run check:mysql-sql` 会拦未加反引号的保留字别名。桌面 SQLite 兼容层只维护既有路径，
+新云端功能不要再加一份 SQLite 专用方言。
+
 ### 后端：一次读全表
 
 `apply_auto_tag_rules` 曾无 LIMIT 地把 `material_items` 与 `quote_items` 全部读进内存。

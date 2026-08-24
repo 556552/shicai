@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "npm run check:version && npm run check:commands && npm run check:secrets && npm run check:structure && npm run check:perf-guardrails && npm run check:backend-parity && npm run check:brand && npm run check:ui-system && npm run check:visual-acceptance && tsc -b && vite build && npm run check:document-import-artifact && npm run check:lazy-chunks && npm run check:performance",
+    "build": "npm run check:version && npm run check:commands && npm run check:secrets && npm run check:structure && npm run check:perf-guardrails && npm run check:mysql-sql && npm run check:backend-parity && npm run check:brand && npm run check:ui-system && npm run check:visual-acceptance && tsc -b && vite build && npm run check:document-import-artifact && npm run check:lazy-chunks && npm run check:performance",
     "lint": "eslint --cache --cache-location node_modules/.cache/eslint src tests server shared scripts *.config.ts",
     "test": "vitest run --dir src && npm run test:server",
     "test:server": "node --test \"server/**/*.test.mjs\"",
@@ -42,6 +42,7 @@
     "check:visual-acceptance": "node scripts/check-visual-acceptance.mjs",
     "check:performance": "node scripts/check-performance-budget.mjs",
     "check:perf-guardrails": "node scripts/check-performance-guardrails.mjs",
+    "check:mysql-sql": "node scripts/check-mysql-sql-dialect.mjs",
     "check:release": "node scripts/check-release-contract.mjs && npm run check:calendar-release",
     "check:sqlite": "node scripts/check-sqlite-local.mjs",
     "check:version": "node scripts/check-version-sync.mjs",

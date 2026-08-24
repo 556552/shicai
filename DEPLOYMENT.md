@@ -43,6 +43,7 @@ VITE_POLICE_RECORD_URL='https://beian.mps.gov.cn/#/query/webSearch?code=11011402
 8. 不执行 `docker compose down -v`、`docker volume prune` 或 `docker system prune --volumes`。
 9. SSH 必须校验主机指纹，不使用 `StrictHostKeyChecking=no`。
 10. 部署失败时优先保留现场；标准脚本默认会自动恢复切换前版本。
+11. 生产只采用 MySQL 8。新查询按 MySQL 写；SQLite 内存单测不能当生产 SQL 依据。`npm run build` 会跑 `check:mysql-sql`。
 
 ## 3. 凭据交接
 
