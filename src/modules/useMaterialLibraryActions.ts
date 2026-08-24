@@ -20,6 +20,7 @@ import {
   togglePinnedMaterialGroupId,
 } from './materialGroupPinPreference'
 import type { useMaterialBackend, useQuoteBackend } from './backendHooks'
+import type { GenerationSourceScope } from './generationSource'
 import {
   STARTER_MATERIAL_EXAMPLES,
   STARTER_MATERIAL_GROUP_NAME,
@@ -50,7 +51,9 @@ type MaterialLibraryBackend = Pick<ReturnType<typeof useMaterialBackend>,
 type StarterQuoteBackend = Pick<ReturnType<typeof useQuoteBackend>, 'addQuotes' | 'createQuoteGroup'>
 
 type MaterialLibraryActionSetters = {
+  selectQuoteGroup: (groupId: number | null) => void
   setCustomFieldsDialogOpen: Dispatch<SetStateAction<boolean>>
+  setGenerationSourceScope: Dispatch<SetStateAction<GenerationSourceScope | null>>
   setGroupDisplayConfigDraft: Dispatch<SetStateAction<{
     groupId: number
     config: MaterialGroupDisplayConfig
@@ -99,7 +102,9 @@ export function useMaterialLibraryActions({
   updateActiveWorkspaceModule,
 }: UseMaterialLibraryActionsOptions) {
   const {
+    selectQuoteGroup,
     setCustomFieldsDialogOpen,
+    setGenerationSourceScope,
     setGroupDisplayConfigDraft,
     setMaterialLibraryDialogOpen,
     setMobileView,
@@ -209,7 +214,27 @@ export function useMaterialLibraryActions({
         nextData = savedQuotes.data
       }
 
-      applyData(nextData)
+      // 中文注释：示例写进新库后，当前素材库/生成范围/语录库仍会停在空的默认库；这里一次切过去。
+      const starterScope: GenerationSourceScope = {
+        kind: 'group',
+        categoryId: materialGroup.categoryId ?? null,
+        groupId: materialGroup.id,
+      }
+      applyData({
+        ...nextData,
+        activeGroupId: materialGroup.id,
+        settings: {
+          ...nextData.settings,
+          defaultGroupId: materialGroup.id,
+          generationSourceScope: starterScope,
+        },
+      })
+      setGenerationSourceScope(starterScope)
+      if (quoteGroup) selectQuoteGroup(quoteGroup.id)
+      await persistSettings({
+        defaultGroupId: materialGroup.id,
+        generationSourceScope: starterScope,
+      })
       updateActiveWorkspaceModule('materials')
       setMobileView('materials')
       setMaterialLibraryDialogOpen(false)

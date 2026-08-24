@@ -38,13 +38,18 @@ describe('material actions contract', () => {
     expect(deleteIndex).toBeGreaterThan(confirmIndex)
   })
 
-  it('loads starter materials before quotes and applies the combined result once', () => {
+  it('loads starter materials before quotes and switches the current workspace onto them', () => {
     const materialIndex = libraryActionsSource.indexOf('await backend.addComplexItems(')
     const quoteIndex = libraryActionsSource.indexOf('await quoteBackend.addQuotes(', materialIndex)
-    const applyIndex = libraryActionsSource.indexOf('applyData(nextData)', quoteIndex)
+    const applyIndex = libraryActionsSource.indexOf('applyData({', quoteIndex)
+    const scopeIndex = libraryActionsSource.indexOf('setGenerationSourceScope(starterScope)', applyIndex)
+    const quoteSelectIndex = libraryActionsSource.indexOf('selectQuoteGroup(quoteGroup.id)', applyIndex)
 
     expect(materialIndex).toBeGreaterThan(-1)
     expect(quoteIndex).toBeGreaterThan(materialIndex)
     expect(applyIndex).toBeGreaterThan(quoteIndex)
+    expect(scopeIndex).toBeGreaterThan(applyIndex)
+    expect(quoteSelectIndex).toBeGreaterThan(applyIndex)
+    expect(libraryActionsSource).toContain('activeGroupId: materialGroup.id')
   })
 })

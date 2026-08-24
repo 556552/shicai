@@ -10,11 +10,22 @@ export const NativeSwitch = forwardRef<HTMLInputElement, NativeSwitchProps>(func
   className,
   label,
   rootClassName,
+  title,
+  'aria-label': ariaLabel,
   ...props
 }, ref) {
+  const namedAriaLabel = ariaLabel ?? (label == null && title ? title : undefined)
   return (
     <label className={nativeClassNames('native-switch-control', rootClassName)}>
-      <input className={nativeClassNames('native-switch-input', className)} ref={ref} role="switch" type="checkbox" {...props} />
+      <input
+        className={nativeClassNames('native-switch-input', className)}
+        ref={ref}
+        role="switch"
+        type="checkbox"
+        title={title}
+        aria-label={namedAriaLabel}
+        {...props}
+      />
       <span className="native-switch-track" aria-hidden="true" />
       {label ? <span className="native-switch-label">{label}</span> : null}
     </label>

@@ -36,14 +36,23 @@ export function NativeSegmentedControl<T extends string>({
     return indexes
   }, [])
 
+  // 中文注释：滑块位置只在选中项或几何变化时更新。enabledIndexes 每轮渲染都是新数组，
+  // 放进依赖会导致 layout effect 反复 setState，登录后整页落入错误兜底。
   useLayoutEffect(() => {
     const root = rootRef.current
     if (!root) return
+    const firstEnabled = options.findIndex((option) => !option.disabled)
     const selected = buttonsRef.current.find((button, index) => button && options[index]?.value === value && !options[index]?.disabled)
-      ?? buttonsRef.current[enabledIndexes[0] ?? -1]
+      ?? buttonsRef.current[firstEnabled]
     if (!selected) return
-    setThumb({ x: selected.offsetLeft, width: selected.offsetWidth, ready: true })
-  }, [enabledIndexes, options, value])
+    const x = selected.offsetLeft
+    const width = selected.offsetWidth
+    setThumb((current) => (
+      current.ready && current.x === x && current.width === width
+        ? current
+        : { x, width, ready: true }
+    ))
+  }, [options, value])
 
   function selectIndex(index: number | undefined) {
     if (index === undefined) return

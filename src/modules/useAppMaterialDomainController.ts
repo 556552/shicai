@@ -206,7 +206,9 @@ export function useAppMaterialDomainController({
     runAction: dataRuntime.runAction,
     setNotice: runtime.setNotice,
     setters: {
+      selectQuoteGroup: quotes.spotlight.selectGroup,
       setCustomFieldsDialogOpen: materialQuery.customFieldsDialog.setOpen,
+      setGenerationSourceScope: generation.generation.source.setScope,
       setGroupDisplayConfigDraft: overlays.material.setDisplayConfigDraft,
       setMaterialLibraryDialogOpen: overlays.material.setLibraryDialogOpen,
       setMobileView: overlays.navigation.setMobileView,

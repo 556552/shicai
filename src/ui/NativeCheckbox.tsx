@@ -13,10 +13,21 @@ export const NativeCheckbox = forwardRef<HTMLInputElement, NativeCheckboxProps>(
   label,
   rootClassName,
   bare = false,
+  title,
+  'aria-label': ariaLabel,
   ...props
 }, ref) {
+  // 中文注释：只有 title、没有可见 label 时，把 title 提升为无障碍名称，避免读成默认的 "on"。
+  const namedAriaLabel = ariaLabel ?? (label == null && title ? title : undefined)
   const input = (
-    <input className={nativeClassNames('native-checkbox-input', className)} ref={ref} type="checkbox" {...props} />
+    <input
+      className={nativeClassNames('native-checkbox-input', className)}
+      ref={ref}
+      type="checkbox"
+      title={title}
+      aria-label={namedAriaLabel}
+      {...props}
+    />
   )
   if (bare) return input
   return (

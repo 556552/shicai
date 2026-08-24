@@ -1488,7 +1488,13 @@
   background: var(--apple-surface-solid);
 }
 
-.material-library-dialog-body > .material-add-disclosure > .bulk-area {
+/* 中文注释：收起时必须显式隐藏。作者样式里的 display 会盖掉 details 的 UA 隐藏，
+   折叠后的录入区仍占位并叠在素材列表上，保存按钮点不到。 */
+.material-library-dialog-body > .material-add-disclosure:not([open]) > .bulk-area {
+  display: none;
+}
+
+.material-library-dialog-body > .material-add-disclosure[open] > .bulk-area {
   max-height: min(420px, 46dvh);
   min-height: 0;
   display: grid;
