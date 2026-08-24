@@ -100,6 +100,7 @@ const appCompositionPhysicalBudgets = [
   'automationTaskRunner.ts',
   'createComplexMaterialEditorActions.ts',
   'createImportPreviewActions.ts',
+  'createMaterialLibraryStarterExample.ts',
   'generatorViewModels.ts',
   'importMemoryDialogsPresenter.ts',
   'libraryDialogsPresenter.ts',

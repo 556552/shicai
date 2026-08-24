@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import materialControllerSource from './modules/useAppMaterialDomainController.ts?raw'
 import itemActionsSource from './modules/useMaterialItemActions.ts?raw'
+import starterExampleSource from './modules/createMaterialLibraryStarterExample.ts?raw'
 import libraryActionsSource from './modules/useMaterialLibraryActions.ts?raw'
 
 describe('material actions contract', () => {
@@ -39,18 +40,19 @@ describe('material actions contract', () => {
   })
 
   it('loads starter materials before quotes and switches the current workspace onto them', () => {
-    const materialIndex = libraryActionsSource.indexOf('await backend.addComplexItems(')
-    const quoteIndex = libraryActionsSource.indexOf('await quoteBackend.addQuotes(', materialIndex)
-    const applyIndex = libraryActionsSource.indexOf('applyData({', quoteIndex)
-    const scopeIndex = libraryActionsSource.indexOf('setGenerationSourceScope(starterScope)', applyIndex)
-    const quoteSelectIndex = libraryActionsSource.indexOf('selectQuoteGroup(quoteGroup.id)', applyIndex)
+    expect(libraryActionsSource).toContain('await loadMaterialLibraryStarterExample({')
+    const materialIndex = starterExampleSource.indexOf('await backend.addComplexItems(')
+    const quoteIndex = starterExampleSource.indexOf('await quoteBackend.addQuotes(', materialIndex)
+    const applyIndex = starterExampleSource.indexOf('applyData({', quoteIndex)
+    const scopeIndex = starterExampleSource.indexOf('setGenerationSourceScope(starterScope)', applyIndex)
+    const quoteSelectIndex = starterExampleSource.indexOf('selectQuoteGroup(quoteGroup.id)', applyIndex)
 
     expect(materialIndex).toBeGreaterThan(-1)
     expect(quoteIndex).toBeGreaterThan(materialIndex)
     expect(applyIndex).toBeGreaterThan(quoteIndex)
     expect(scopeIndex).toBeGreaterThan(applyIndex)
     expect(quoteSelectIndex).toBeGreaterThan(applyIndex)
-    expect(libraryActionsSource).toContain('activeGroupId: materialGroup.id')
+    expect(starterExampleSource).toContain('activeGroupId: materialGroup.id')
   })
 
   it('switches generation onto a newly created library', () => {
