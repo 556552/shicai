@@ -248,6 +248,41 @@ export function readableMarkdownPreview(text: string) {
     .trim()
 }
 
+/**
+ * 把展示用的 Markdown 收成可粘贴使用的纯文本。
+ * 围栏行丢掉，围栏里的代码原样保留（终端命令不能带 ```）；
+ * 围栏外的标题、加粗、链接等按渲染结果收成可见文字。
+ */
+export function visibleMarkdownCopyText(text: string) {
+  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n')
+  const output: string[] = []
+  let fence = ''
+
+  for (const line of lines) {
+    if (!fence) {
+      const opening = /^[ \t]{0,3}(`{3,}|~{3,})([^\r\n]*)$/.exec(line)
+      if (opening) {
+        const marker = opening[1] ?? ''
+        const suffix = opening[2] ?? ''
+        // CommonMark：反引号围栏的信息字符串里不能再出现反引号，否则不算开围栏。
+        if (!(marker[0] === '`' && suffix.includes('`'))) {
+          fence = marker
+          continue
+        }
+      }
+      output.push(line.trim() ? readableMarkdownTitle(stripMarkdownLineDecorators(line)) : '')
+      continue
+    }
+    if (isClosingFence(line, fence)) {
+      fence = ''
+      continue
+    }
+    output.push(line)
+  }
+
+  return output.join('\n')
+}
+
 export function normalizeMathDelimiters(text: string) {
   const wrappedEnvironments = wrapMultilineMathEnvironments(String(text ?? ''))
   const lines = wrappedEnvironments.split('\n')

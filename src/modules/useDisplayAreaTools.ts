@@ -6,7 +6,8 @@ import {
   printDisplayDocument,
   standaloneHtmlDocument,
 } from '../displayExport'
-import { richHtmlFromElement, writeRichClipboard } from '../richCopy'
+import { visibleMarkdownCopyText } from '../markdownUtils'
+import { richHtmlFromElement, richPlainFromElement, writeRichClipboard } from '../richCopy'
 import { supportsTextHighlight } from './textHighlightSupport'
 
 const RICH_COPY_FEEDBACK_MS = 1600
@@ -14,7 +15,7 @@ const RICH_COPY_FEEDBACK_MS = 1600
 export type DisplayAreaToolsOptions = {
   /** 正文内容的标识。内容一换，查找结果里的 Range 就指向已卸载的节点，必须重新检索。 */
   contentKey: string
-  /** 富文本复制与导出的纯文本兜底，同时也是 Markdown 导出的内容——正文本身就是 Markdown。 */
+  /** Markdown 导出与复制失败时的兜底源文。复制排版的纯文本改从渲染 DOM 取可见字。 */
   plainText: string
   /** 导出文件名与 HTML 文档标题的基名。 */
   exportName?: string
@@ -75,8 +76,12 @@ export function useDisplayAreaTools({ contentKey, exportName = '导出内容', p
 
   const copyRich = useCallback(async () => {
     const source = copySourceRef.current
-    if (!source) return
-    const wroteRich = await writeRichClipboard(richHtmlFromElement(source), plainText)
+    const visibleText = source ? richPlainFromElement(source) : ''
+    const text = visibleText || visibleMarkdownCopyText(plainText)
+    if (!text.trim()) return
+    const wroteRich = source
+      ? await writeRichClipboard(richHtmlFromElement(source), text)
+      : await writeRichClipboard('', text)
     setRichCopyState(wroteRich ? 'rich' : 'plain')
   }, [plainText])
 

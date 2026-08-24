@@ -1,6 +1,6 @@
 import type { MaterialItemType } from './resultTypes'
 import { isSafeRegexPattern } from '../shared/safeRegex.mjs'
-import { hasChineseOutlineSignal, hasMathSignal, hasMermaidSignal, hasStructuredDocumentSignal, isStandaloneMermaidSource, readableMarkdownTitle } from './markdownUtils'
+import { hasChineseOutlineSignal, hasMathSignal, hasMermaidSignal, hasStructuredDocumentSignal, isStandaloneMermaidSource, readableMarkdownTitle, visibleMarkdownCopyText } from './markdownUtils'
 
 export const DISPLAY_ALGORITHM_VERSION = 'display-v2.5'
 export const DISPLAY_CONFIG_VERSION = 6
@@ -867,6 +867,20 @@ export function displayCopyText(item: DisplayItem, config?: MaterialGroupDisplay
   if (templated) return templated
   // 派生字段只服务于排版；默认复制始终返回原文，避免结构识别改变用户保存的内容。
   return visibleRawText(item)
+}
+
+/** 复制「看见的内容」：围栏和加粗标记不进剪贴板，导出 Markdown / 复制无损正文仍走原文。 */
+export function displayVisibleCopyText(item: DisplayItem, config?: MaterialGroupDisplayConfig | null) {
+  const normalizedConfig = normalizeDisplayConfig(config)
+  const templated = renderDisplayTemplate(normalizedConfig.templates.copy, {
+    index: `${item.index + 1}`,
+    title: item.title,
+    rawText: item.rawText,
+    fields: item.fields,
+    kind: item.kind,
+  })
+  if (templated) return templated
+  return visibleMarkdownCopyText(visibleRawText(item))
 }
 
 export function displayModeLabel(mode: ResultDisplayMode) {

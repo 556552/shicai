@@ -1,7 +1,7 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { downloadTextFileFromBrowser } from '../backend'
 import {
-  displayCopyText,
+  displayVisibleCopyText,
   type DisplayItem,
   type MaterialGroupDisplayConfig,
   type ResultDisplayMode,
@@ -142,7 +142,7 @@ export function useDisplayFeedbackActions({
   }, [displayBackend])
 
   const copyDisplayItem = useCallback(async (display: DisplayItem) => {
-    await copyResult(displayCopyText(display, activeResultDisplayConfig))
+    await copyResult(displayVisibleCopyText(display, activeResultDisplayConfig))
     void recordDisplayObservation('copy', display)
   }, [activeResultDisplayConfig, copyResult, recordDisplayObservation])
 

@@ -1,4 +1,5 @@
 import { downloadTextFileFromBrowser } from '../backend'
+import { visibleMarkdownCopyText } from '../markdownUtils'
 import { parseResultForFullscreen } from '../random'
 import type { RandomCandidateFilters } from '../randomEngine'
 import {
@@ -296,7 +297,7 @@ export function useResultWorkflowActions({
   }
 
   async function copyGeneratedResult(text = resultText, historyId = resultSource?.historyId) {
-    if (!await runtime.copyResult(text)) return
+    if (!await runtime.copyResult(visibleMarkdownCopyText(text))) return
     trackProductEvent('generation_copied', { correlationId: historyId })
   }
 
@@ -315,7 +316,7 @@ export function useResultWorkflowActions({
         if (error instanceof DOMException && error.name === 'AbortError') return
       }
     }
-    if (await runtime.copyResult(resultText)) {
+    if (await runtime.copyResult(visibleMarkdownCopyText(resultText))) {
       trackProductEvent('generation_shared', {
         correlationId: resultSource?.historyId,
         outcome: 'copied_fallback',

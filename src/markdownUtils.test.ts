@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasChineseOutlineSignal, hasMathSignal, hasStructuredDocumentSignal, normalizeMathDelimiters, readableMarkdownPreview, readableMarkdownTitle, unwrapHardWrappedMarkdown } from './markdownUtils'
+import { hasChineseOutlineSignal, hasMathSignal, hasStructuredDocumentSignal, normalizeMathDelimiters, readableMarkdownPreview, readableMarkdownTitle, unwrapHardWrappedMarkdown, visibleMarkdownCopyText } from './markdownUtils'
 
 describe('readable markdown display text', () => {
   it('keeps title cleanup limited to a single line', () => {
@@ -35,6 +35,33 @@ describe('readable markdown display text', () => {
     expect(readableMarkdownPreview(source)).toBe(
       '二、第一类：直接找数 1. 什么叫“直接找数”？ 题目问什么，材料里已经直接写着答案。 2025年，A省粮食产量为820万吨。 苹果有多少箱？',
     )
+  })
+})
+
+describe('visible markdown copy text', () => {
+  it('unwraps a standalone fenced command block for the terminal', () => {
+    const source = [
+      '```bash',
+      'unset DEMO_API_KEY',
+      'export DEMO_BASE_URL="https://example.test"',
+      'export DEMO_MODEL="demo"',
+      '```',
+    ].join('\n')
+
+    expect(visibleMarkdownCopyText(source)).toBe([
+      'unset DEMO_API_KEY',
+      'export DEMO_BASE_URL="https://example.test"',
+      'export DEMO_MODEL="demo"',
+    ].join('\n'))
+  })
+
+  it('keeps fenced code intact even when it looks like markdown', () => {
+    expect(visibleMarkdownCopyText('```text\necho **keep**\n# not a heading\n```')).toBe('echo **keep**\n# not a heading')
+  })
+
+  it('strips markers outside fences and leaves plain text unchanged', () => {
+    expect(visibleMarkdownCopyText('## 标题\n\n正文 **加粗** 与 `code`')).toBe('标题\n\n正文 加粗 与 code')
+    expect(visibleMarkdownCopyText('普通纯文本')).toBe('普通纯文本')
   })
 })
 

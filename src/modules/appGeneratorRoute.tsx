@@ -161,8 +161,8 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result }
         ) : null}
 
         {/*
-          * 查找范围与复制源都指向这一层。它用 display: contents 不产生盒子，因此两种展示形态原来的
-          * flex 布局关系不变；检索走 TreeWalker、复制取 innerHTML，都不依赖它自身有布局盒。
+         * 查找范围与复制源都指向这一层。它用 display: contents 不产生盒子，因此两种展示形态原来的
+         * flex 布局关系不变；检索走 TreeWalker、复制取渲染后的 HTML 与可见纯文本，都不依赖它自身有布局盒。
           */}
         <div
           className="result-body-host"

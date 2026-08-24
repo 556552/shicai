@@ -5,6 +5,7 @@ import {
   buildDisplayItem,
   compareDisplayAlgorithms,
   displayCopyText,
+  displayVisibleCopyText,
   displayOutlineMode,
   displayModeLabel,
   forcedMarkdownDisplayConfig,
@@ -70,6 +71,7 @@ describe('display engine', () => {
     expect(display.duplicateBody).toBe(true)
     expect(display.body).toBe(source)
     expect(displayCopyText(display)).toBe(source)
+    expect(displayVisibleCopyText(display)).toBe(source)
   })
 
   it('recognizes tabular data without forcing business field labels', () => {
@@ -150,6 +152,15 @@ describe('display engine', () => {
     expect(shouldRenderMarkdownDisplay(display.body, display.kind, { enabled: false })).toBe(false)
     expect(shouldRenderMarkdownDisplay(display.body, display.kind, { maxRenderChars: 1000 })).toBe(true)
     expect(shouldRenderMarkdownDisplay(display.body.repeat(1000), display.kind, { maxRenderChars: 1000 })).toBe(false)
+    expect(displayCopyText(display)).toBe(mermaid)
+    expect(displayVisibleCopyText(display)).toBe('flowchart TD\n  A --> B')
+  })
+
+  it('keeps lossless copy as source while visible copy drops command fences', () => {
+    const source = '```bash\nunset DEMO_API_KEY\nexport DEMO_MODEL="demo"\n```'
+    const display = item(source)
+    expect(displayCopyText(display)).toBe(source)
+    expect(displayVisibleCopyText(display)).toBe('unset DEMO_API_KEY\nexport DEMO_MODEL="demo"')
   })
 
   it('does not report a complete scrollable Markdown reader as clipped or too narrow', () => {

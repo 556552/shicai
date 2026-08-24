@@ -1,7 +1,7 @@
 import { Copy, Download, RefreshCw, Shuffle } from 'lucide-react'
 import type { ComponentProps } from 'react'
 import { useMemo, useState } from 'react'
-import { readableMarkdownPreview, readableMarkdownTitle } from '../markdownUtils'
+import { readableMarkdownPreview, readableMarkdownTitle, visibleMarkdownCopyText } from '../markdownUtils'
 import type { RandomCandidate, RandomSelectionMeta, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
 import { TextResultPreview } from '../resultView'
 import {
@@ -495,7 +495,7 @@ export function MaterialSectionRandomPanel({
               <NativeButton
                 className="native-action-button"
                 type="button"
-                onClick={() => void onCopyText(results.map((section) => section.text).join('\n\n---\n\n'))}
+                onClick={() => void onCopyText(results.map((section) => visibleMarkdownCopyText(section.text)).join('\n\n---\n\n'))}
               >
                 <Copy size={16} />
                 <span>复制全部</span>

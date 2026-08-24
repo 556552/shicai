@@ -13,7 +13,7 @@ import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFi
 import { readableMarkdownTitle } from '../markdownUtils'
 import { pasteMarkdownIntoField } from './materialRichPaste'
 import { sourceArtifactCanonicalText, sourceArtifactOriginalText } from '../sourceArtifact'
-import { displayOutlineMode } from '../displayEngine'
+import { displayOutlineMode, displayVisibleCopyText } from '../displayEngine'
 import { useDisplayAreaTools } from './useDisplayAreaTools'
 import { syncOutlineListToActive } from './materialOutlineScroll'
 import { ResizableOverlayHandles } from './ResizableOverlayHandles'
@@ -880,8 +880,6 @@ export function MaterialDetailDialog({
                   className="material-detail-preview-stack native-dialog-body native-inspector-section-body"
                   ref={(node) => {
                     previewRef.current = node
-                    // 复制排版只取渲染后的正文，不含检索用的整个滚动体。
-                    tools.copySourceRef.current = node
                   }}
                 >
                   <Suspense fallback={null}>
@@ -947,6 +945,12 @@ export function MaterialDetailDialog({
                       description="当前素材没有可展示的正文内容。"
                     />
                   ) : payload ? (
+                    <div
+                      className="material-detail-copy-source"
+                      ref={(node) => {
+                        tools.copySourceRef.current = node
+                      }}
+                    >
                     <MediaResultGrid
                       payload={payload}
                       assets={viewer.assets}
@@ -960,15 +964,13 @@ export function MaterialDetailDialog({
                       expandedKeys={expandedKeys}
                       showDiagnostics={showDiagnostics}
                       onCopyDisplay={(display) => {
-                        const sourceText = viewer.sourceArtifact?.integrityVerified === true
-                          ? sourceArtifactCanonicalText(viewer.sourceArtifact)
-                          : ''
-                        void onCopyText(sourceText || display.rawText)
+                        void onCopyText(displayVisibleCopyText(display, detailDisplayConfig))
                       }}
                       onToggleExpanded={onToggleExpanded}
                       fullscreen
                       onOpenImage={onOpenImage}
                     />
+                    </div>
                   ) : null}
                   <MaterialMetaPanel
                     viewer={viewer}

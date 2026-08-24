@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import materialDetailSource from './modules/materialDetailDialog.tsx?raw'
 import resultViewSource from './resultView.tsx?raw'
+import richCopySource from './richCopy.ts?raw'
 
 const nodeFsSpecifier = 'node:fs'
 const { readFileSync } = await import(/* @vite-ignore */ nodeFsSpecifier) as unknown as {
@@ -33,6 +34,12 @@ describe('material detail display contract', () => {
     expect(resultViewSource).toContain('markdownFallbackNotice(markdownDecision)')
     expect(resultViewSource).toContain('DisplayPlainBody')
     expect(resultViewSource).toContain("display.kind !== 'code'")
+    expect(materialDetailSource).toContain('material-detail-copy-source')
+    expect(materialDetailSource).toContain('displayVisibleCopyText(display, detailDisplayConfig)')
+    expect(materialDetailSource).toContain('复制无损正文')
+    expect(richCopySource).toContain('.display-code-lines')
+    expect(richCopySource).toContain('richPlainFromElement')
+    expect(richCopySource).toContain('visibleMarkdownCopyText')
   })
 
   it('lays out gallery images as a grid instead of unstyled system buttons', () => {

@@ -1,3 +1,4 @@
+import { visibleMarkdownCopyText } from '../markdownUtils'
 import {
   buildAppCommandPaletteItems,
   useCommandPaletteShortcuts,
@@ -44,7 +45,7 @@ export type AppCommandCenterOptions = {
   navigation: FoundationNavigation
   runtime: {
     busy: boolean
-    copyResult: AsyncAction
+    copyResult: (text?: string) => void | Promise<void>
     generate: AsyncAction
   }
   state: WorkspaceDomains
@@ -90,7 +91,7 @@ export function useAppCommandCenter({
         statusMessage: derived.statusMessage,
         statusOk,
         onCopyCurrentQuote: controllers.material.quotes.workspace.copyCurrentQuote,
-        onCopyResult: runtime.copyResult,
+        onCopyResult: () => runtime.copyResult(visibleMarkdownCopyText(resultDraft.resultText)),
         onCreateStarterData: controllers.material.materialLibraryActions.createStarterExampleData,
         onGenerate: runtime.generate,
         onOpenDocumentImport: navigation.openDocumentImportCommand,
@@ -114,7 +115,7 @@ export function useAppCommandCenter({
     resultText: resultDraft.resultText,
     selectedGroupId: core.selectedGroupId,
     statusOk,
-    onCopyResult: runtime.copyResult,
+    onCopyResult: () => runtime.copyResult(visibleMarkdownCopyText(resultDraft.resultText)),
     onGenerate: runtime.generate,
     onOpenDocumentImport: navigation.openDocumentImportCommand,
     onOpenGlobalSearch: () => navigation.openGlobalSearchCommand(),
