@@ -35,6 +35,7 @@ describe('cloud deployment contract', () => {
     expect(deployScript).toContain('必须同时设置 DEPLOY_BUILD_MODE=remote REMOTE_DOCKER_BUILD=1')
     expect(deployScript).toContain('docker build "${LOCAL_DOCKER_BUILD_ARGS[@]}" -t "${APP_IMAGE}" "${LOCAL_CONTEXT_DIR}"')
     expect(deployScript).toContain('docker save "${APP_IMAGE}"')
+    expect(deployScript).toContain('scp -i "${CLOUD_SSH_KEY}"')
     expect(deployScript).toContain('docker load')
   })
 

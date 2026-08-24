@@ -160,7 +160,8 @@ if [[ "${CLOUD_STRICT_HOST_KEY_CHECKING}" == "yes" && ! -r "${CLOUD_KNOWN_HOSTS_
   echo "SSH known_hosts 不可读：${CLOUD_KNOWN_HOSTS_FILE}；请先通过受信渠道核对并写入主机指纹" >&2
   exit 1
 fi
-SSH_BASE=(ssh -i "${CLOUD_SSH_KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o "StrictHostKeyChecking=${CLOUD_STRICT_HOST_KEY_CHECKING}" -o "UserKnownHostsFile=${CLOUD_KNOWN_HOSTS_FILE}")
+# 中文注释：镜像上传会跑十几分钟，中间盒容易因空闲掐 SSH。保活只维持会话，不放宽主机校验。
+SSH_BASE=(ssh -i "${CLOUD_SSH_KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=40 -o TCPKeepAlive=yes -o "StrictHostKeyChecking=${CLOUD_STRICT_HOST_KEY_CHECKING}" -o "UserKnownHostsFile=${CLOUD_KNOWN_HOSTS_FILE}")
 
 remote() {
   "${SSH_BASE[@]}" "${CLOUD_USER}@${CLOUD_HOST}" "$@"
@@ -285,9 +286,13 @@ build_local_image() {
   docker image inspect "${APP_IMAGE}" --format '本地镜像：{{.Id}} {{.Os}}/{{.Architecture}}'
 
   echo "上传本机构建镜像到服务器"
-  docker save "${APP_IMAGE}" \
-    | gzip -c \
-    | remote "set -e; gzip -dc | docker load >/tmp/random-token-studio-load-${SHORT_SHA}.log; cat /tmp/random-token-studio-load-${SHORT_SHA}.log; revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}'"
+  local image_archive="${LOCAL_CONTEXT_DIR}/app-image-${SHORT_SHA}.tar.gz"
+  local remote_archive="/tmp/random-token-studio-image-${SHORT_SHA}.tar.gz"
+  docker save "${APP_IMAGE}" | gzip -c > "${image_archive}"
+  # 中文注释：先落盘再 scp。长管道在慢上行上容易 Broken pipe，整包重传也无法续传。
+  scp -i "${CLOUD_SSH_KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=40 -o TCPKeepAlive=yes -o "StrictHostKeyChecking=${CLOUD_STRICT_HOST_KEY_CHECKING}" -o "UserKnownHostsFile=${CLOUD_KNOWN_HOSTS_FILE}" \
+    "${image_archive}" "${CLOUD_USER}@${CLOUD_HOST}:${remote_archive}"
+  remote "set -e; gzip -dc '${remote_archive}' | docker load >/tmp/random-token-studio-load-${SHORT_SHA}.log; rm -f '${remote_archive}'; cat /tmp/random-token-studio-load-${SHORT_SHA}.log; revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}'"
 }
 
 build_remote_image() {
