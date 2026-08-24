@@ -29,7 +29,7 @@
 .workflow-launcher-dialog > .native-dialog-header p {
   max-width: 720px;
   font-size: var(--apple-type-body);
-  line-height: 1.65;
+  line-height: var(--apple-leading-reading);
 }
 
 .workflow-launcher-dialog > .native-dialog-body {
@@ -117,7 +117,7 @@
 .workflow-card small {
   overflow: hidden;
   color: var(--apple-text-secondary);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
   text-overflow: ellipsis;
 }
 
@@ -202,13 +202,13 @@
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
   font-style: normal;
-  font-weight: 500;
+  font-weight: var(--apple-weight-medium);
 }
 
 .workflow-field textarea {
   min-height: 174px;
   resize: vertical;
-  line-height: 1.6;
+  line-height: var(--apple-leading-body);
 }
 
 .workflow-count-field {
@@ -356,7 +356,7 @@
 }
 
 .workflow-spin {
-  animation: apple-spin 900ms linear infinite;
+  animation: apple-spin var(--apple-motion-spinner) linear infinite;
 }
 
 @media (max-width: 780px) {

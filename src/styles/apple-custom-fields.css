@@ -1,4 +1,4 @@
-.custom-fields-overlay{position:fixed;inset:0;z-index:var(--apple-z-sheet);display:grid;place-items:center;padding:var(--apple-space-6);background:var(--apple-overlay);-webkit-backdrop-filter:var(--apple-material-ultra-thin);backdrop-filter:var(--apple-material-ultra-thin)}
+.custom-fields-overlay{position:fixed;inset: 0;z-index:var(--apple-z-sheet);display:grid;place-items:center;padding:var(--apple-space-6);background:var(--apple-overlay);-webkit-backdrop-filter:var(--apple-material-ultra-thin);backdrop-filter:var(--apple-material-ultra-thin)}
 .custom-fields-dialog{display:flex;flex-direction:column;width:min(960px,100%);max-height:min(860px,calc(100vh - 48px));overflow:hidden;border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface-solid);box-shadow:var(--apple-shadow-strong)}
 .custom-fields-toolbar,.custom-fields-dialog .native-dialog-footer{display:flex;gap:var(--apple-space-2);padding:var(--apple-space-3) var(--apple-space-4-5);border-top:1px solid var(--apple-separator);border-bottom:1px solid var(--apple-separator)}
 .custom-fields-dialog .native-dialog-footer{justify-content:flex-end;border-bottom:0}

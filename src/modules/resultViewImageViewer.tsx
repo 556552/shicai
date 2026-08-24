@@ -17,6 +17,7 @@ import {
 import { imageViewerStepIndex, isImageViewerMaterialBoundary } from '../imageViewerNavigation'
 import { type ImageViewerState, type PreviewImage } from '../resultTypes'
 import { DialogPortal, NativeButton } from '../ui/native'
+import { useDismissTransition } from '../ui/useDismissTransition'
 
 const IMAGE_VIEWER_SWIPE_MIN_DISTANCE = 52
 const IMAGE_VIEWER_SWIPE_AXIS_RATIO = 1.2
@@ -32,6 +33,7 @@ export function ImagePreviewViewer({
   onClose,
   onMove,
 }: ImagePreviewViewerProps) {
+  const { closing, requestClose } = useDismissTransition(onClose)
   const image = viewer.images[viewer.index]
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
@@ -79,7 +81,7 @@ export function ImagePreviewViewer({
         event.preventDefault()
         event.stopPropagation()
         event.stopImmediatePropagation()
-        onClose()
+        requestClose()
         return
       }
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -104,7 +106,7 @@ export function ImagePreviewViewer({
     nextResultImageIndex,
     moveBy,
     moveTo,
-    onClose,
+    requestClose,
     previousResultImageIndex,
   ])
 
@@ -161,13 +163,13 @@ export function ImagePreviewViewer({
   return (
     <DialogPortal>
     <section
-      className={`image-viewer-overlay${toolbarVisible ? '' : ' toolbar-hidden'}`}
+      className={`image-viewer-overlay${toolbarVisible ? '' : ' toolbar-hidden'}${closing ? ' closing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="图片预览"
       onClick={
         (event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (event.target === event.currentTarget) requestClose()
       }}
     >
       {toolbarVisible ? <div className="image-viewer-toolbar">
@@ -229,7 +231,7 @@ export function ImagePreviewViewer({
             <ChevronUp size={20} />
             <span>收起</span>
           </NativeButton>
-          <NativeButton className="native-icon-action" title="关闭" aria-label="关闭图片预览" onClick={onClose}>
+          <NativeButton className="native-icon-action" title="关闭" aria-label="关闭图片预览" onClick={requestClose}>
             <X size={20} />
           </NativeButton>
         </div>
@@ -246,7 +248,7 @@ export function ImagePreviewViewer({
             <ChevronDown size={20} />
             <span>图片信息</span>
           </NativeButton>
-          <NativeButton className="native-icon-action" title="关闭" aria-label="关闭图片预览" onClick={onClose}>
+          <NativeButton className="native-icon-action" title="关闭" aria-label="关闭图片预览" onClick={requestClose}>
             <X size={20} />
           </NativeButton>
         </div>
@@ -266,7 +268,7 @@ export function ImagePreviewViewer({
         className="image-viewer-stage"
         onClick={
           (event) => {
-          if (event.target === event.currentTarget) onClose()
+          if (event.target === event.currentTarget) requestClose()
         }}
         onWheel={handleWheel}
       >

@@ -30,6 +30,7 @@ import { writeCodeBlockClipboardText } from '../codeBlockUtils'
 import { NativeButton } from '../ui/NativeButton'
 import { NativeSegmentedControl } from '../ui/NativeSegmentedControl'
 import { NativeSelectField } from '../ui/NativeSelectField'
+import { NativeCheckbox } from '../ui/NativeCheckbox'
 import { NativeTextField } from '../ui/NativeTextField'
 import { BaziArchivePanel } from './baziArchivePanel'
 import { WorkspacePageOverview } from './workspaceIdentity'
@@ -654,10 +655,12 @@ export function BaziWorkspace() {
               </label>
               <NativeSelectField label="农历月份" options={LUNAR_MONTH_OPTIONS} value={lunarMonth} onChange={setLunarMonth} />
               <NativeSelectField label="农历日期" options={LUNAR_DAY_OPTIONS} value={lunarDay} onChange={setLunarDay} />
-              <label className="bazi-leap-toggle">
-                <NativeTextField type="checkbox" checked={lunarLeapMonth} onChange={(event) => setLunarLeapMonth(event.target.checked)} />
-                <span>这是闰月</span>
-              </label>
+              <NativeCheckbox
+                checked={lunarLeapMonth}
+                label="这是闰月"
+                onChange={(event) => setLunarLeapMonth(event.target.checked)}
+                rootClassName="bazi-leap-toggle"
+              />
               <small className="bazi-range-helper">
                 {lunarPreview ? `对应公历 ${lunarPreview}` : lunarYear ? '请检查日期；所选年份可能没有该闰月。' : '请输入农历年份。'}
               </small>

@@ -42,7 +42,7 @@
 .feedback-check-in-title small {
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption-2);
-  line-height: 1.35;
+  line-height: var(--apple-leading-ui);
 }
 
 .feedback-option-row {
@@ -128,7 +128,7 @@
 .memory-confidence-panel > span > small {
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption-2);
-  line-height: 1.4;
+  line-height: var(--apple-leading-compact);
 }
 
 .generation-feedback-heading {

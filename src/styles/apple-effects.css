@@ -20,8 +20,6 @@
   border-color: var(--apple-immersive-separator);
   background: var(--apple-immersive-surface);
   box-shadow: var(--apple-immersive-shadow-stage);
-  -webkit-backdrop-filter: var(--apple-material-chrome);
-  backdrop-filter: var(--apple-material-chrome);
 }
 
 .result-fullscreen .result-fullscreen-header {
@@ -360,15 +358,10 @@
   opacity: 0.34;
 }
 
-@media (prefers-color-scheme: dark) {
-  .result-ambient-panel {
-    background: transparent;
-  }
-
-  .result-ambient-panel .media-result-box,
-  .result-ambient-panel .text-result-preview {
-    background: transparent;
-  }
+:root:not([data-theme="light"]) .result-ambient-panel,
+:root:not([data-theme="light"]) .result-ambient-panel .media-result-box,
+:root:not([data-theme="light"]) .result-ambient-panel .text-result-preview {
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -562,11 +555,6 @@
 .result-fullscreen .result-fullscreen-panel {
   position: relative;
   z-index: 1;
-  border-color: rgba(255, 255, 255, var(--fullscreen-material-outline-opacity, 0.16));
-  background: rgba(24, 24, 28, var(--fullscreen-material-opacity, 0.86));
-  box-shadow: 0 30px 110px rgba(0, 0, 0, var(--fullscreen-material-shadow-opacity, 0.48));
-  -webkit-backdrop-filter: blur(var(--fullscreen-material-blur, 34px)) saturate(var(--fullscreen-material-saturation, 1.55));
-  backdrop-filter: blur(var(--fullscreen-material-blur, 34px)) saturate(var(--fullscreen-material-saturation, 1.55));
 }
 
 .result-fullscreen.render-material-solid .result-fullscreen-panel {
@@ -688,7 +676,7 @@
 .result-fullscreen-ambient strong {
   color: var(--apple-immersive-text);
   font-size: var(--apple-type-title-1);
-  line-height: 1.18;
+  line-height: var(--apple-leading-title);
   overflow-wrap: anywhere;
 }
 
@@ -784,7 +772,7 @@
   display: block;
   color: var(--apple-text);
   font-size: var(--apple-type-title-2);
-  line-height: 1.2;
+  line-height: var(--apple-leading-title);
 }
 
 .background-library-header p {
@@ -959,7 +947,7 @@
   -webkit-backdrop-filter: var(--apple-material-thin);
   backdrop-filter: var(--apple-material-thin);
   font-size: var(--apple-type-caption);
-  font-weight: 700;
+  font-weight: var(--apple-weight-bold);
   white-space: nowrap;
 }
 
@@ -986,17 +974,17 @@
   -webkit-backdrop-filter: var(--apple-material-thin);
   backdrop-filter: var(--apple-material-thin);
   font-size: var(--apple-type-caption);
-  font-weight: 700;
+  font-weight: var(--apple-weight-bold);
 }
 
 .background-library-selected-badge {
-  top: 8px;
-  left: 8px;
+  top: var(--apple-space-2);
+  left: var(--apple-space-2);
 }
 
 .background-library-status {
-  right: 8px;
-  bottom: 8px;
+  right: var(--apple-space-2);
+  bottom: var(--apple-space-2);
 }
 
 .background-library-status.enabled {
@@ -1094,8 +1082,8 @@
 
 .background-library-effect-badge {
   position: absolute;
-  left: 8px;
-  bottom: 8px;
+  left: var(--apple-space-2);
+  bottom: var(--apple-space-2);
   min-height: 24px;
   display: inline-flex;
   align-items: center;
@@ -1104,7 +1092,7 @@
   color: var(--apple-immersive-text);
   background: color-mix(in srgb, var(--apple-accent), var(--apple-canvas-immersive) 28%);
   font-size: var(--apple-type-caption);
-  font-weight: 700;
+  font-weight: var(--apple-weight-bold);
 }
 
 .background-library-effect {
@@ -1491,7 +1479,7 @@
 .result-fullscreen .result-fullscreen-header .eyebrow {
   color: var(--apple-immersive-text-tertiary);
   font-size: var(--apple-type-caption-2);
-  font-weight: 600;
+  font-weight: var(--apple-weight-semibold);
   letter-spacing: 0;
 }
 
@@ -1499,7 +1487,7 @@
   color: var(--apple-immersive-text);
   font-size: var(--apple-type-title-2);
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+  line-height: var(--apple-leading-title);
 }
 
 .result-fullscreen .result-fullscreen-toolbar {
@@ -1758,14 +1746,14 @@
 .result-fullscreen .media-result-card-head strong {
   color: var(--apple-immersive-text);
   font-size: var(--apple-type-headline);
-  font-weight: 600;
-  line-height: 1.35;
+  font-weight: var(--apple-weight-semibold);
+  line-height: var(--apple-leading-ui);
 }
 
 .result-fullscreen .media-result-card-head em {
   color: var(--apple-immersive-text-tertiary);
   font-size: var(--apple-type-caption);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 
 .result-fullscreen .display-card-tools {
@@ -1840,7 +1828,7 @@
   color: var(--apple-immersive-text-tertiary);
   background: var(--apple-immersive-well-raised);
   font-size: var(--apple-type-caption-2);
-  line-height: 1.3;
+  line-height: var(--apple-leading-heading);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;

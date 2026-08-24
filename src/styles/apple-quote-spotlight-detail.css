@@ -39,7 +39,7 @@
   color: var(--apple-text);
   font-size: var(--apple-type-title-2);
   font-weight: var(--apple-weight-medium);
-  line-height: 1.65;
+  line-height: var(--apple-leading-reading);
   overflow-wrap: anywhere;
 }
 

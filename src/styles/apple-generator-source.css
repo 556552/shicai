@@ -43,7 +43,7 @@
 .generator-source-dialog small {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
-  font-weight: 600;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .generator-source-trigger strong {

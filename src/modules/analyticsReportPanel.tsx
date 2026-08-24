@@ -18,7 +18,7 @@ import {
   UserRoundCheck,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { NativeButton, NativeSegmentedControl, NativeTextField } from '../ui/native'
+import { NativeButton, NativeSegmentedControl, NativeCheckbox } from '../ui/native'
 import { runUiAction } from '../ui/asyncAction'
 import { useAnalyticsBackend } from './backendHooks'
 import type { AnalyticsReport, ProductAnalyticsReport, ProductAnalyticsSettings } from './analyticsTypes'
@@ -267,24 +267,20 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
               </span>
             </span>
             <div className="analytics-privacy-controls">
-              <label className="native-toggle">
-                <NativeTextField
-                  type="checkbox"
+              <NativeCheckbox
+                rootClassName="native-toggle"
+                label="允许产品行为统计"
                   checked={report.productAnalytics.settings.enabled}
                   disabled={privacyBusy || report.productAnalytics.settings.environmentLocked}
                   onChange={(event) => void savePrivacySettings({ enabled: event.target.checked })}
-                />
-                <span>允许产品行为统计</span>
-              </label>
-              <label className="native-toggle">
-                <NativeTextField
-                  type="checkbox"
+              />
+              <NativeCheckbox
+                rootClassName="native-toggle"
+                label="匿名化设备与会话标识"
                   checked={report.productAnalytics.settings.anonymous}
                   disabled={privacyBusy || !report.productAnalytics.settings.enabled}
                   onChange={(event) => void savePrivacySettings({ anonymous: event.target.checked })}
-                />
-                <span>匿名化设备与会话标识</span>
-              </label>
+              />
               <NativeSegmentedControl
                 label="本地保留时间"
                 onChange={(value) => void savePrivacySettings({ retentionDays: Number(value) })}

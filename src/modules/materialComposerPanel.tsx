@@ -1,6 +1,6 @@
 import { Brain, ChevronDown, ChevronRight, FileText, ImagePlus, ListPlus, Plus, Save, Trash2, Undo2, Upload, X } from 'lucide-react'
 import type { ClipboardEvent, KeyboardEvent, MouseEventHandler, RefObject } from 'react'
-import { BufferedTextArea, NativeButton, NativeTextField } from '../ui/native'
+import { BufferedTextArea, NativeButton, NativeCheckbox, NativeTextField } from '../ui/native'
 import {
   complexDraftTitle,
   complexDraftTooltip,
@@ -137,14 +137,12 @@ export function MaterialComposerPanel({
               disabled={!statusOk || busy}
             />
             <div className="toolbar split">
-              <label className="native-toggle">
-                <NativeTextField
-                  type="checkbox"
+              <NativeCheckbox
+                rootClassName="native-toggle"
+                label="自动去重"
                   checked={autoDeduplicate}
                   onChange={(event) => { void onAutoDeduplicateChange(event.target.checked) }}
-                />
-                <span>自动去重</span>
-              </label>
+              />
               <div className="button-row">
                 <NativeButton className="native-action-button" onClick={onImportText} disabled={!statusOk || busy}>
                   <Upload size={17} />
@@ -377,14 +375,12 @@ export function MaterialComposerPanel({
             ) : null}
 
             <div className="toolbar split">
-              <label className="native-toggle">
-                <NativeTextField
-                  type="checkbox"
+              <NativeCheckbox
+                rootClassName="native-toggle"
+                label="自动去重"
                   checked={autoDeduplicate}
                   onChange={(event) => { void onAutoDeduplicateChange(event.target.checked) }}
-                />
-                <span>自动去重</span>
-              </label>
+              />
               <NativeButton
                 className="native-action-button primary"
                 onClick={onSaveComplexMaterials}

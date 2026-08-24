@@ -113,6 +113,10 @@ h6 {
   .access-poem-line,
   .module-page-header h1,
   .module-page-header strong,
+  .exam-page h1,
+  .knowledge-directory h2,
+  .knowledge-results h2,
+  .knowledge-reader h2,
   .background-library-header strong,
   .document-import-header strong,
   .system-settings-header strong,
@@ -132,7 +136,7 @@ h6 {
 .eyebrow {
   font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
-  line-height: 1.2;
+  line-height: var(--apple-leading-title);
   letter-spacing: 0.025em;
 }
 
@@ -247,7 +251,7 @@ input[type='number'] {
 .pdf-fullscreen-dialog .document-pdf-workbench > .pdf-slice-actions label span,
 .image-viewer-thumb span {
   font-size: var(--apple-type-caption);
-  line-height: 1.2;
+  line-height: var(--apple-leading-title);
 }
 
 code,

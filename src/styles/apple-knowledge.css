@@ -80,7 +80,7 @@
   margin: var(--apple-space-3) 0 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-body);
-  line-height: 1.7;
+  line-height: var(--apple-leading-reading);
 }
 
 .knowledge-welcome-actions,
@@ -118,7 +118,7 @@
 .knowledge-section header p,
 .knowledge-directory header p {
   color: var(--apple-text-secondary);
-  line-height: 1.5;
+  line-height: var(--apple-leading-body);
 }
 
 .knowledge-section {
@@ -185,7 +185,7 @@
   overflow: hidden;
   margin-top: var(--apple-space-2);
   color: var(--apple-text-secondary);
-  line-height: 1.55;
+  line-height: var(--apple-leading-body);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
@@ -435,7 +435,7 @@
 .knowledge-source-description {
   margin-top: var(--apple-space-3);
   color: var(--apple-text-secondary);
-  line-height: 1.6;
+  line-height: var(--apple-leading-body);
 }
 
 .knowledge-reader {
@@ -470,7 +470,7 @@
   margin: var(--apple-space-3) 0 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-title-3);
-  line-height: 1.55;
+  line-height: var(--apple-leading-body);
   overflow-wrap: anywhere;
 }
 
@@ -486,7 +486,7 @@
   overflow: hidden;
   color: var(--semantic-module-knowledge);
   font-size: var(--apple-type-caption);
-  font-weight: 700;
+  font-weight: var(--apple-weight-bold);
   text-overflow: ellipsis;
 }
 
@@ -500,7 +500,7 @@
 .knowledge-reader section li,
 .knowledge-custom-body {
   color: var(--apple-text-secondary);
-  line-height: 1.75;
+  line-height: var(--apple-leading-reading);
   overflow-wrap: anywhere;
 }
 
@@ -629,19 +629,19 @@
 .knowledge-editor-form label > span {
   color: var(--apple-text);
   font-size: var(--apple-type-subheadline);
-  font-weight: 600;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .knowledge-editor-form label > span i {
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption);
   font-style: normal;
-  font-weight: 400;
+  font-weight: var(--apple-weight-regular);
 }
 
 .knowledge-editor-form label > small {
   color: var(--apple-danger);
-  line-height: 1.35;
+  line-height: var(--apple-leading-ui);
 }
 
 .knowledge-editor-submit-error {
@@ -649,7 +649,7 @@
   margin: 0;
   color: var(--apple-danger);
   font-size: var(--apple-type-subheadline);
-  line-height: 1.4;
+  line-height: var(--apple-leading-compact);
 }
 
 .knowledge-editor-form .native-text-field,
@@ -678,7 +678,7 @@
   margin: 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-subheadline);
-  line-height: 1.55;
+  line-height: var(--apple-leading-body);
 }
 
 .knowledge-inspector-stats {

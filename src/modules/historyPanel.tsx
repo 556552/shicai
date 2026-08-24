@@ -13,7 +13,7 @@ import {
   BufferedSearchField,
   NativeEmptyState,
   NativeMenu,
-  NativeTextField
+  NativeCheckbox, NativeTextField
 } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
@@ -202,15 +202,13 @@ export function HistoryPanel({
           <option value="count_desc">数量最多</option>
           <option value="length_desc">内容最长</option>
         </NativeMenu>
-        <label className="native-toggle compact-toggle">
-          <NativeTextField
-            type="checkbox"
+        <NativeCheckbox
+          rootClassName="native-toggle compact-toggle"
+          label="收藏"
             checked={favoriteOnly}
             onChange={
               (event) => onFavoriteOnlyChange(event.target.checked)}
-          />
-          <span>收藏</span>
-        </label>
+        />
           </div>
           {/* 中文注释：R3——滚动窗口 state 收敛进 VirtualFixedList，滚动只重渲染列表容器组件 */}
           <VirtualFixedList

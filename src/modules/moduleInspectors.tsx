@@ -33,7 +33,7 @@ import {
   type MaterialGroupDisplayConfig,
   type ResultDisplayMode,
 } from '../displayEngine'
-import { NativeButton, NativeInspectorSection, NativeMenu, NativeTextField } from '../ui/native'
+import { NativeButton, NativeInspectorSection, NativeMenu, NativeCheckbox, NativeTextField } from '../ui/native'
 import { runUiAction } from '../ui/asyncAction'
 
 export type DisplayConfigInspectorPanelProps = {
@@ -247,9 +247,9 @@ export function DisplayConfigInspectorPanel({
             ))}
           </NativeMenu>
         </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="长文本优先阅读模式"
             checked={config.preferReaderForLongText !== false}
             onChange={
               (event) =>
@@ -259,12 +259,10 @@ export function DisplayConfigInspectorPanel({
                 preferReaderForLongText: event.target.checked,
               }))
             }
-          />
-          <span>长文本优先阅读模式</span>
-        </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        />
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="低置信度自动原文"
             checked={Boolean(config.forceRawWhenLowConfidence)}
             onChange={
               (event) =>
@@ -274,9 +272,7 @@ export function DisplayConfigInspectorPanel({
                 forceRawWhenLowConfidence: event.target.checked,
               }))
             }
-          />
-          <span>低置信度自动原文</span>
-        </label>
+        />
         <label>
           <span>字段标签</span>
           <NativeTextField
@@ -540,9 +536,9 @@ export function DisplayConfigInspectorPanel({
             <option value="off">关闭</option>
           </NativeMenu>
         </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="正文地址可点击"
             checked={config.reader?.linkify !== false}
             onChange={
               (event) =>
@@ -555,12 +551,10 @@ export function DisplayConfigInspectorPanel({
                 },
               }))
             }
-          />
-          <span>正文地址可点击</span>
-        </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        />
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="启用 Markdown 展示"
             checked={config.markdown?.enabled !== false}
             onChange={
               (event) =>
@@ -573,12 +567,10 @@ export function DisplayConfigInspectorPanel({
                 },
               }))
             }
-          />
-          <span>启用 Markdown 展示</span>
-        </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        />
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="自动识别 Markdown"
             checked={config.markdown?.autoDetect !== false}
             onChange={
               (event) =>
@@ -591,12 +583,10 @@ export function DisplayConfigInspectorPanel({
                 },
               }))
             }
-          />
-          <span>自动识别 Markdown</span>
-        </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        />
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="渲染 Mermaid 流程图"
             checked={config.markdown?.renderMermaid !== false}
             onChange={
               (event) =>
@@ -609,12 +599,10 @@ export function DisplayConfigInspectorPanel({
                 },
               }))
             }
-          />
-          <span>渲染 Mermaid 流程图</span>
-        </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        />
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="代码语法高亮"
             checked={config.markdown?.highlightCode !== false}
             onChange={
               (event) =>
@@ -627,12 +615,10 @@ export function DisplayConfigInspectorPanel({
                 },
               }))
             }
-          />
-          <span>代码语法高亮</span>
-        </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        />
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="代码显示行号"
             checked={config.markdown?.showLineNumbers !== false}
             onChange={
               (event) =>
@@ -645,12 +631,10 @@ export function DisplayConfigInspectorPanel({
                 },
               }))
             }
-          />
-          <span>代码显示行号</span>
-        </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        />
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="代码显示工具栏"
             checked={config.markdown?.showCodeHeader !== false}
             onChange={
               (event) =>
@@ -663,9 +647,7 @@ export function DisplayConfigInspectorPanel({
                 },
               }))
             }
-          />
-          <span>代码显示工具栏</span>
-        </label>
+        />
         <label>
           <span>代码高亮字符上限</span>
           <NativeTextField
@@ -708,9 +690,9 @@ export function DisplayConfigInspectorPanel({
             }
           />
         </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="素材库默认诊断"
             checked={Boolean(config.featureFlags?.diagnostics)}
             onChange={
               (event) =>
@@ -723,12 +705,10 @@ export function DisplayConfigInspectorPanel({
                 },
               }))
             }
-          />
-          <span>素材库默认诊断</span>
-        </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        />
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="启用视觉质量评分"
             checked={config.featureFlags?.visualScoring !== false}
             onChange={
               (event) =>
@@ -741,12 +721,10 @@ export function DisplayConfigInspectorPanel({
                 },
               }))
             }
-          />
-          <span>启用视觉质量评分</span>
-        </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        />
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="Web Worker 异步排版"
             checked={config.featureFlags?.worker !== false}
             onChange={
               (event) =>
@@ -759,12 +737,10 @@ export function DisplayConfigInspectorPanel({
                 },
               }))
             }
-          />
-          <span>Web Worker 异步排版</span>
-        </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        />
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="安全渲染兜底"
             checked={config.featureFlags?.safeRenderer !== false}
             onChange={
               (event) =>
@@ -777,9 +753,7 @@ export function DisplayConfigInspectorPanel({
                 },
               }))
             }
-          />
-          <span>安全渲染兜底</span>
-        </label>
+        />
         <label>
           <span>算法版本</span>
           <NativeMenu

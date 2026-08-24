@@ -12,8 +12,23 @@ function exitDurationMs() {
   return 0
 }
 
+/** 给 popover / 菜单这类「父级立刻把 open 设成 false」的浮层：先播完退场再卸载。 */
+export function overlayExitDurationMs() {
+  return prefersReducedMotion() ? 0 : exitDurationMs()
+}
+
 function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+}
+
+/** 挂上 .closing 后，根节点或直接子节点只要有一个在播退场关键帧，才值得空等时长。 */
+export function overlayHasExitAnimation(root: HTMLElement) {
+  const nodes: Element[] = [root, ...Array.from(root.children)]
+  return nodes.some((node) => {
+    if (!(node instanceof HTMLElement)) return false
+    const name = getComputedStyle(node).animationName
+    return Boolean(name && name !== 'none')
+  })
 }
 
 /**
@@ -22,6 +37,7 @@ function prefersReducedMotion() {
  *
  * requestClose 先把弹层标记为 closing 让退出动画播完，再通知父级真正卸载。
  * 减少动态效果偏好下（此时 .closing 规则本身也不生效）直接关闭，不做等待。
+ * afterClose 给确认按钮：退场完成后再执行副作用，避免确认瞬关、取消有退场。
  */
 export function useDismissTransition(onClose: (() => void) | undefined) {
   const [closing, setClosing] = useState(false)
@@ -36,19 +52,24 @@ export function useDismissTransition(onClose: (() => void) | undefined) {
     if (timerRef.current) clearTimeout(timerRef.current)
   }, [])
 
-  function requestClose() {
+  function requestClose(afterClose?: unknown) {
     // 退场进行中重复触发（连按 Escape、再点遮罩）不应重启动画或提前卸载。
-    if (!closeRef.current || timerRef.current) return
+    // onClick={requestClose} 会传入事件对象，不能当成 afterClose 去调。
+    if (timerRef.current) return
+    const next = typeof afterClose === 'function' ? (afterClose as () => void) : undefined
+    const finish = () => {
+      timerRef.current = null
+      if (next) next()
+      else closeRef.current?.()
+    }
+    if (!next && !closeRef.current) return
     const duration = prefersReducedMotion() ? 0 : exitDurationMs()
     if (!duration) {
-      closeRef.current()
+      finish()
       return
     }
     setClosing(true)
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null
-      closeRef.current?.()
-    }, duration)
+    timerRef.current = setTimeout(finish, duration)
   }
 
   return { closing, requestClose }
@@ -60,9 +81,10 @@ export function useDismissTransition(onClose: (() => void) | undefined) {
  *
  * 遮罩与面板的退场关键帧挂在不同选择器上（backdrop 淡出 vs sheet/pop 落下），
  * 所以根节点和它的直接子节点都要标记，缺一个就只有半截动画。
+ *
+ * 没有对应 .closing 关键帧时立刻 close()：否则会空等 240ms，画面完全不动。
  */
 export function dismissOverlayElement(root: HTMLElement, close: () => void) {
-  // 连按 Escape 不该叠加计时器，否则同一个 closer 会被执行多次。
   if (root.classList.contains('closing')) return
   const duration = prefersReducedMotion() ? 0 : exitDurationMs()
   if (!duration) {
@@ -71,5 +93,9 @@ export function dismissOverlayElement(root: HTMLElement, close: () => void) {
   }
   root.classList.add('closing')
   for (const child of Array.from(root.children)) child.classList.add('closing')
+  if (!overlayHasExitAnimation(root)) {
+    close()
+    return
+  }
   setTimeout(close, duration)
 }

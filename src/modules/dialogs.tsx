@@ -182,7 +182,7 @@ export function ConfirmDialog({
             className={danger ? 'native-action-button danger-text' : 'native-action-button primary'}
             disabled={busy}
             leadingIcon={danger ? <Trash2 size={17} /> : <Check size={17} />}
-            onClick={onConfirm}
+            onClick={() => requestClose(onConfirm)}
             variant={danger ? 'danger' : 'primary'}
           >
             {confirmText}
@@ -265,7 +265,7 @@ export function ImportPreviewDialog({
             className="native-action-button primary"
             disabled={busy || acceptedCount === 0}
             leadingIcon={<Check size={17} />}
-            onClick={onConfirm}
+            onClick={() => requestClose(onConfirm)}
             variant="primary"
           >
             确认处理 {acceptedCount} 条

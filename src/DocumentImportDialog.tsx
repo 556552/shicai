@@ -79,7 +79,7 @@ import {
   NativeButton,
   NativeEmptyState,
   NativeMenu,
-  NativeTextField,
+  NativeCheckbox, NativeTextField,
   useDismissTransition
 } from './ui/native'
 import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
@@ -2538,15 +2538,13 @@ export function DocumentImportDialog({
 	                  {items.length} 块 · 已选 {selectedItems.length} 块 · 预计 {formatFileSize(importEstimate.imageBytes)} · 预设 {storedPresetCount} 个
 	                </small>
 	              </div>
-              <label className="native-toggle">
-                <NativeTextField
-                  type="checkbox"
+              <NativeCheckbox
+                rootClassName="native-toggle"
+                label="全选"
                   checked={items.length > 0 && selectedItems.length === items.length}
                   onChange={
                     (event) => toggleAll(event.target.checked)}
-                />
-                <span>全选</span>
-              </label>
+              />
             </div>
 
 	            <div className="document-random-row">
@@ -2664,15 +2662,12 @@ export function DocumentImportDialog({
                     ].filter(Boolean).join(' ')}
                     key={item.id}
                   >
-                    <label className="document-preview-check">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={item.selected}
-                        onChange={
-                          () => toggleItem(item.id)}
-                      />
-                      <span>{index + 1}</span>
-                    </label>
+                    <NativeCheckbox
+                      rootClassName="document-preview-check"
+                      checked={item.selected}
+                      onChange={() => toggleItem(item.id)}
+                      label={index + 1}
+                    />
 	                    {item.previewUrl ? (
                       <NativeButton
                         className="document-preview-thumb-button"
@@ -3155,16 +3150,13 @@ export function DocumentImportDialog({
                   <strong>拆分策略</strong>
                   <small>{readingMode ? '完整长文优先使用阅读展示，超限时自动分卷' : splitOptions.mode === 'smart' ? '智能分隔会生成解释和置信度' : '导入后可随时重新拆分'}</small>
                 </div>
-                <label className="native-toggle document-reading-mode-toggle">
-                  <NativeTextField
-                    type="checkbox"
-                    checked={readingMode}
-                    onChange={(event) => updateReadingMode(event.target.checked)}
-                    disabled={loading || !textContent.trim()}
-                  />
-                  <BookOpen size={15} />
-                  <span>阅读模式（保留完整文档）</span>
-                </label>
+                <NativeCheckbox
+                  rootClassName="native-toggle document-reading-mode-toggle"
+                  checked={readingMode}
+                  onChange={(event) => updateReadingMode(event.target.checked)}
+                  disabled={loading || !textContent.trim()}
+                  label={<><BookOpen size={15} /><span>阅读模式（保留完整文档）</span></>}
+                />
                 <div className="document-inspector-grid">
                   <label>
                     <span>拆分方式</span>
@@ -3460,26 +3452,22 @@ export function DocumentImportDialog({
                     ))}
                   </NativeMenu>
                 </label>
-                <label className="native-toggle">
-                  <NativeTextField
-                    type="checkbox"
+                <NativeCheckbox
+                  rootClassName="native-toggle"
+                  label="跳过空白"
                     checked={skipBlankSlices}
                     onChange={
                       (event) => setSkipBlankSlices(event.target.checked)}
                     disabled={loading}
-                  />
-                  <span>跳过空白</span>
-                </label>
-                <label className="native-toggle">
-                  <NativeTextField
-                    type="checkbox"
+                />
+                <NativeCheckbox
+                  rootClassName="native-toggle"
+                  label="裁掉空边"
                     checked={trimBlankMargins}
                     onChange={
                       (event) => setTrimBlankMargins(event.target.checked)}
                     disabled={loading}
-                  />
-                  <span>裁掉空边</span>
-                </label>
+                />
                 <NativeButton className="native-action-button" onClick={saveCurrentPreset} disabled={loading} leadingIcon={<Save size={17} />}>
                   保存预设
                 </NativeButton>

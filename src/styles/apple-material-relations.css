@@ -50,7 +50,7 @@
 .material-relation-summary button{padding:var(--apple-space-1-5) var(--apple-space-2-5);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-pill);background:var(--apple-control);color:var(--apple-text);font-size: var(--apple-type-caption)}
 .material-relation-path,.material-relation-filters{display:grid;gap:var(--apple-space-2);padding:var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface)}
 .material-relation-path ol{display:flex;flex-wrap:wrap;gap:var(--apple-space-1-5);margin:0;padding:0;list-style:none}
-.material-graph-workbench{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:var(--apple-space-6);background:var(--apple-overlay)}
+.material-graph-workbench{position:fixed;inset: 0;z-index:1200;display:grid;place-items:center;padding:var(--apple-space-6);background:var(--apple-overlay)}
 .material-graph-workbench-dialog{display:grid;grid-template-rows:auto minmax(0,1fr);width:min(1100px,100%);height:min(820px,calc(100vh - 48px));overflow:hidden;border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface-solid)}
 .material-graph-workbench-dialog header{display:flex;align-items:center;justify-content:space-between;gap:var(--apple-space-3);padding:var(--apple-space-3) var(--apple-space-4)}
 .material-graph-workbench-dialog .material-graph-stack{min-height:0;padding:0 var(--apple-space-4) var(--apple-space-4);overflow:auto}

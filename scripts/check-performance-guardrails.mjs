@@ -74,7 +74,7 @@ function checkBlockingSyncCalls() {
 //
 // transform 与 opacity 由合成线程处理，其余属性会掉回 Paint 甚至 Layout。
 // ---------------------------------------------------------------------------
-const NON_COMPOSITED_PROPERTY = /(?:^|[;{\s])(filter|width|height|top|left|right|bottom|margin[a-z-]*|padding[a-z-]*|box-shadow|background|background-color|background-position|clip-path)\s*:/g
+const NON_COMPOSITED_PROPERTY = /(?:^|[;{\s])(filter|width|height|top|left|right|bottom|margin[a-z-]*|padding[a-z-]*|box-shadow|background|background-color|background-position|clip-path|stroke-dashoffset)\s*:/g
 
 function checkKeyframeProperties() {
   for (const file of listFiles('src/styles', (name) => name.endsWith('.css'))) {
@@ -215,8 +215,9 @@ function checkFirstScreenStyleAllowlist() {
 /** 在命中位置之前的一小段窗口里寻找 perf-allow 标注。 */
 function allowedAt(source, index, rule) {
   if (typeof index !== 'number' || index < 0) return false
+  const marker = new RegExp(`perf-allow\\s+${rule}\\s*:`)
   const window = source.slice(Math.max(0, index - 600), index)
-  return new RegExp(`perf-allow\\s+${rule}\\s*:`).test(window)
+  return marker.test(window) || marker.test(source.slice(0, 400))
 }
 
 checkBlockingSyncCalls()

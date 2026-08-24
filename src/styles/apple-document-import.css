@@ -100,7 +100,7 @@
 }
 
 .document-import-header p {
-  line-height: 1.4;
+  line-height: var(--apple-leading-compact);
 }
 
 .document-import-toolbar {
@@ -137,7 +137,7 @@
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   font-size: var(--apple-type-caption);
-  font-weight: 600;
+  font-weight: var(--apple-weight-semibold);
 }
 
 .document-toolbar-status b {
@@ -487,7 +487,7 @@
   overflow: hidden;
   color: var(--apple-text);
   font-size: var(--apple-type-caption);
-  font-weight: 700;
+  font-weight: var(--apple-weight-bold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -567,7 +567,7 @@
   background: color-mix(in srgb, var(--apple-control), transparent 22%);
   font-size: var(--apple-type-caption-2);
   font-style: normal;
-  font-weight: 700;
+  font-weight: var(--apple-weight-bold);
   text-align: center;
 }
 
@@ -581,8 +581,8 @@
   color: var(--apple-text-secondary);
   background: var(--apple-control);
   font-size: var(--apple-type-caption-2);
-  font-weight: 700;
-  line-height: 14px;
+  font-weight: var(--apple-weight-bold);
+  line-height: var(--apple-leading-ui);
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -642,7 +642,7 @@
   color: var(--apple-text-secondary);
   text-align: center;
   font-size: var(--apple-type-caption);
-  font-weight: 700;
+  font-weight: var(--apple-weight-bold);
 }
 
 .pdf-zoom-presets {
@@ -758,8 +758,8 @@
 
 .pdf-gallery-session-thumb span {
   position: absolute;
-  right: 3px;
-  bottom: 3px;
+  right: calc(var(--apple-space-0-5) + var(--apple-space-px));
+  bottom: calc(var(--apple-space-0-5) + var(--apple-space-px));
   padding: var(--apple-space-px) var(--apple-space-1);
   border-radius: var(--apple-radius-pill);
 }
@@ -954,7 +954,7 @@
   min-height: 13px;
   padding-block: 0;
   font-size: var(--apple-type-caption-2);
-  line-height: 12px;
+  line-height: var(--apple-leading-ui);
 }
 
 .pdf-fullscreen-dialog .pdf-source-pane-actions {
@@ -980,8 +980,8 @@
 
 .pdf-fullscreen-dialog .pdf-crop-selection-panel {
   position: absolute;
-  right: 8px;
-  bottom: 48px;
+  right: var(--apple-space-2);
+  bottom: var(--apple-space-12);
   z-index: 6;
   width: min(560px, calc(100% - 16px));
   max-height: 116px;
@@ -1018,8 +1018,8 @@
 
 .pdf-fullscreen-dialog .document-pdf-workbench > .pdf-slice-actions {
   position: absolute;
-  right: 8px;
-  bottom: 6px;
+  right: var(--apple-space-2);
+  bottom: var(--apple-space-1-5);
   z-index: 7;
   width: calc(100% - 16px);
   max-height: calc(var(--apple-control-height) + 4px);
@@ -1196,7 +1196,7 @@
 
 .pdf-crop-selection-copy small {
   color: var(--apple-text-secondary);
-  line-height: 1.4;
+  line-height: var(--apple-leading-compact);
 }
 
 .pdf-crop-selection-copy .button-row {
@@ -1218,7 +1218,7 @@
 .document-inspector-title small {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 
 .document-target-summary {
@@ -1557,7 +1557,7 @@
   }
 
   .document-import-header > .native-icon-action {
-    top: 8px;
+    top: var(--apple-space-2);
   }
 
   .document-import-toolbar {

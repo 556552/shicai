@@ -19,6 +19,7 @@ import type {
 } from './backendHooks'
 import type { AppDataController } from './useAppDataController'
 import { useAppDialogController } from './useAppDialogController'
+import { useOverlayPresenceKey } from './overlayPresence'
 import { useDocumentImportFocus } from './useDocumentImportFocus'
 import { useExperiencePreferences } from './useExperiencePreferences'
 import {
@@ -70,7 +71,7 @@ export type AppShellFoundationOptions = {
 }
 
 function dialogStateKey(state: WorkspaceDomains, background: AppShellFoundationOptions['background']) {
-  const { generation, importsMemory, material, overlays, quote } = state
+  const { generation, importsMemory, material, overlays, queries, quote } = state
   return [
     importsMemory.memory.activeReview ? `memory:${importsMemory.memory.activeReview.id}` : '',
     importsMemory.memory.cardManager ? `memory-cards:${importsMemory.memory.cardManager.historyId}` : '',
@@ -90,6 +91,8 @@ function dialogStateKey(state: WorkspaceDomains, background: AppShellFoundationO
     overlays.material.detailViewer ? `material:${overlays.material.detailViewer.item.id}` : '',
     overlays.material.libraryDialogOpen ? 'material-library' : '',
     overlays.system.settingsOpen ? 'settings' : '',
+    overlays.system.widgetPreviewOpen ? 'widget-preview' : '',
+    queries.material.customFieldsDialog.open ? 'custom-fields' : '',
     importsMemory.memory.timeline.length ? `memory-timeline:${importsMemory.memory.timeline.length}` : '',
     overlays.confirmation.pendingBatchDeleteIds.length
       ? `batch-delete:${overlays.confirmation.pendingBatchDeleteIds.length}`
@@ -111,7 +114,7 @@ export function useAppShellFoundation({
   setNotice,
   state,
 }: AppShellFoundationOptions) {
-  const { core, generation, importsMemory, material, overlays, quote } = state
+  const { core, generation, importsMemory, material, overlays, queries, quote } = state
   const viewportWidthBucket = useViewportWidth()
   const materialListViewportBucket = useViewportWidth(1440, MATERIAL_LIST_VIEWPORT_BREAKPOINTS, { compactLandscape: false })
   const materialVirtualRowHeight = materialListViewportBucket >= MATERIAL_LIST_VIEWPORT_BREAKPOINTS[0]
@@ -171,7 +174,8 @@ export function useAppShellFoundation({
   const requestSaveCancellation = useCallback(() => {
     saveCancelRequestedRef.current = true
   }, [])
-  const stateKey = dialogStateKey(state, background)
+  const overlayPresenceKey = useOverlayPresenceKey()
+  const stateKey = [dialogStateKey(state, background), overlayPresenceKey].filter(Boolean).join('|')
   const dialog = useAppDialogController({
     a11y: { stateKey },
     closers: {
@@ -211,7 +215,9 @@ export function useAppShellFoundation({
       overlays: {
         closeCommandPalette: () => overlays.system.setCommandPaletteOpen(false),
         closeConflictCenter: () => overlays.system.setConflictCenterOpen(false),
+        closeCustomFields: () => queries.material.customFieldsDialog.setOpen(false),
         closeFeedbackCenter: () => overlays.system.setFeedbackCenterOpen(false),
+        closeWidgetPreview: () => overlays.system.setWidgetPreviewOpen(false),
       },
       quote: {
         cancelEditing: () => {

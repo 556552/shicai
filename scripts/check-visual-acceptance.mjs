@@ -355,7 +355,11 @@ check(
 )
 
 check('深色模式 token', sources.tokens.includes('@media (prefers-color-scheme: dark)'))
-check('深色模式组件补偿', sources.shell.includes('@media (prefers-color-scheme: dark)') || sources.effects.includes('@media (prefers-color-scheme: dark)'))
+check(
+  '深色模式组件补偿',
+  sources.shell.includes(':root:not([data-theme="light"])') || sources.effects.includes(':root:not([data-theme="light"])'),
+  '组件补偿必须跟 data-theme，不能只看系统 prefers-color-scheme',
+)
 check(
   '系统辅助偏好完整',
   includesAll(sources.accessibility, [

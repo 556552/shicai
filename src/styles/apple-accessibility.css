@@ -94,7 +94,7 @@ select:focus-visible {
 .app-initial-loading {
   position: absolute;
   z-index: 810;
-  inset: 78px 20px 42px;
+  inset: calc(var(--apple-space-16) + var(--apple-space-3-5)) var(--apple-space-5) calc(var(--apple-space-10) + var(--apple-space-0-5));
   display: grid;
   grid-template-columns: minmax(180px, 252px) minmax(0, 1fr);
   gap: var(--apple-space-3);
@@ -173,8 +173,8 @@ select:focus-visible {
 
 .app-initial-loading > p {
   position: absolute;
-  right: 18px;
-  bottom: 18px;
+  right: var(--apple-space-4-5);
+  bottom: var(--apple-space-4-5);
   margin: 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
@@ -281,8 +281,8 @@ select:focus-visible {
 .document-import-stages li:not(:last-child)::after {
   content: '';
   position: absolute;
-  left: calc(50% + 26px);
-  right: calc(-50% + 26px);
+  left: calc(50% + calc(var(--apple-space-6) + var(--apple-space-0-5)));
+  right: calc(-50% + calc(var(--apple-space-6) + var(--apple-space-0-5)));
   height: 1px;
   background: var(--apple-separator);
 }
@@ -338,7 +338,7 @@ select:focus-visible {
 
 @media (max-width: 780px) {
   .app-initial-loading {
-    inset: 116px 10px calc(var(--mobile-nav-height) + 18px);
+    inset: calc(var(--apple-space-16) + var(--apple-space-14) - var(--apple-space-1)) var(--apple-space-2-5) calc(var(--mobile-nav-height) + var(--apple-space-4-5));
     grid-template-columns: minmax(0, 1fr);
   }
 

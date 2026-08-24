@@ -11,6 +11,7 @@ import {
 } from './codeBlockUtils'
 import { highlightCodeSource } from './codeHighlightClient'
 import { NativeButton } from './ui/NativeButton'
+import { NativeTooltip } from './ui/NativeTooltip'
 
 export type CodeBlockProps = {
   source: string
@@ -124,25 +125,27 @@ export function CodeBlock({
         <figcaption className="display-code-header">
           <span className="display-code-language">{displayLanguage || 'text'}</span>
           <span className="display-code-tools">
-            <NativeButton
-              className="display-code-copy"
-              type="button"
-              aria-label={softWrap ? '关闭自动换行' : '自动换行'}
-              aria-pressed={softWrap}
-              title={softWrap ? '关闭自动换行' : '自动换行，长行不再横向滚动'}
-              onClick={() => setSoftWrap((current) => !current)}
-            >
-              <WrapText size={14} aria-hidden="true" />
-            </NativeButton>
-            <NativeButton
-              className="display-code-copy"
-              type="button"
-              aria-label={copied ? '已复制代码' : '复制代码'}
-              title={copied ? '已复制代码' : '复制代码'}
-              onClick={copyCode}
-            >
-              {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-            </NativeButton>
+            <NativeTooltip label={softWrap ? '关闭自动换行' : '自动换行，长行不再横向滚动'}>
+              <NativeButton
+                className="display-code-copy"
+                type="button"
+                aria-label={softWrap ? '关闭自动换行' : '自动换行'}
+                aria-pressed={softWrap}
+                onClick={() => setSoftWrap((current) => !current)}
+              >
+                <WrapText size={14} aria-hidden="true" />
+              </NativeButton>
+            </NativeTooltip>
+            <NativeTooltip label={copied ? '已复制代码' : '复制代码'}>
+              <NativeButton
+                className="display-code-copy"
+                type="button"
+                aria-label={copied ? '已复制代码' : '复制代码'}
+                onClick={copyCode}
+              >
+                {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+              </NativeButton>
+            </NativeTooltip>
           </span>
         </figcaption>
       ) : null}

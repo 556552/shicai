@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readNumberEnv } from '../utils/numbers.mjs'
+import { resolveContentSecurityPolicy } from './inline-script-csp.mjs'
 
 export const LOCAL_DESKTOP = /^(1|true|yes)$/i.test(process.env.LOCAL_DESKTOP ?? '')
 // 桌面 sidecar 使用端口 0，由操作系统在 listen 时原子分配可用端口。
@@ -144,7 +145,11 @@ export const ACCESS_PASSWORD_MAX_INFLIGHT_PER_IP = readNumberEnv('ACCESS_PASSWOR
 export const ACCESS_READ_ONLY_DEFAULT = /^(1|true|yes)$/i.test(process.env.ACCESS_READ_ONLY ?? '')
 export const ACCESS_COOKIE_SECURE_MODE = `${process.env.ACCESS_COOKIE_SECURE ?? 'auto'}`.trim().toLowerCase()
 const DEFAULT_CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
-export const CONTENT_SECURITY_POLICY = `${process.env.CONTENT_SECURITY_POLICY ?? DEFAULT_CONTENT_SECURITY_POLICY}`.trim()
+export const CONTENT_SECURITY_POLICY = resolveContentSecurityPolicy(
+  process.env.CONTENT_SECURITY_POLICY,
+  DEFAULT_CONTENT_SECURITY_POLICY,
+  [path.join(distDir, 'index.html'), path.join(projectRoot, 'index.html')],
+)
 
 export const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
 export const OPS_ALERT_MIN_INTERVAL_MS = readNumberEnv('OPS_ALERT_MIN_INTERVAL_MS', 60 * 60 * 1000, { min: 60 * 1000 })

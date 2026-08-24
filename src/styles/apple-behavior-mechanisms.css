@@ -72,7 +72,7 @@
   margin: 0;
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.5;
+  line-height: var(--apple-leading-body);
 }
 .behavior-mechanism-point-grid,
 .behavior-mechanism-example-list {
@@ -91,7 +91,7 @@
   background: var(--semantic-surface);
 }
 .behavior-mechanism-point-grid > article > small {
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 .behavior-mechanism-example-list > article[data-tone='positive'] {
   border-color: var(--semantic-status-success-border);
@@ -124,7 +124,7 @@
   margin: 0;
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 .behavior-mechanism-axis-list {
   display: grid;
@@ -164,7 +164,7 @@
   margin: 0;
 }
 .behavior-mechanism-safety small {
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 .behavior-mechanism-safety small::before {
   content: '• ';
@@ -318,7 +318,7 @@
   padding-left: var(--apple-space-5-5);
   overflow: auto;
   font-size: var(--apple-type-caption-2);
-  line-height: 1.5;
+  line-height: var(--apple-leading-body);
 }
 .behavior-alignment-more {
   justify-self: center;
@@ -367,7 +367,7 @@
   margin: 0;
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 .behavior-discipline-directory article > div,
 .behavior-mechanism-distinction-list footer {
@@ -412,13 +412,13 @@
   color: var(--semantic-status-warning);
   font-size: var(--apple-type-title-3);
   font-style: normal;
-  font-weight: 700;
+  font-weight: var(--apple-weight-bold);
 }
 .behavior-mechanism-distinction-list p {
   margin: 0;
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.5;
+  line-height: var(--apple-leading-body);
 }
 .behavior-mechanism-distinction-list dl {
   display: grid;
@@ -436,7 +436,7 @@
 .behavior-mechanism-distinction-list dd {
   margin: 0;
   font-size: var(--apple-type-caption);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 .behavior-mechanism-distinction-list.compact {
   grid-template-columns: 1fr;

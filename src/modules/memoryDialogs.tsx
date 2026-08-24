@@ -11,7 +11,7 @@ import type {
 import { materialAssetImageSrc, memoryRatingLabel, memorySourceName } from './appSupport'
 import { LEARNING_CONFIDENCE_DEFINITION, type LearningConfidence } from './feedbackSystem'
 import { MediaResultGrid } from '../resultView'
-import { DialogPortal, NativeButton, NativeTextArea, NativeTextField, useDismissTransition } from '../ui/native'
+import { DialogPortal, NativeButton, NativeCheckbox, NativeTextArea, NativeTextField, useDismissTransition } from '../ui/native'
 import { runUiAction } from '../ui/asyncAction'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
@@ -320,15 +320,17 @@ export function MemoryCardManagerDialog({
                     alt={card.assets[0].fileName || `第 ${card.position + 1} 项`}
                   />
                 ) : null}
-                <label className="native-toggle memory-card-select">
-                  <NativeTextField
-                    type="checkbox"
-                    checked={card.selected}
-                    onChange={(event) => updateDraft(card.position, { selected: event.target.checked })}
-                  />
-                  <strong>第 {card.position + 1} 项</strong>
-                  {card.hasMedia ? <span><Image size={15} />图片</span> : null}
-                </label>
+                <NativeCheckbox
+                  rootClassName="native-toggle memory-card-select"
+                  checked={card.selected}
+                  onChange={(event) => updateDraft(card.position, { selected: event.target.checked })}
+                  label={
+                    <>
+                      <strong>第 {card.position + 1} 项</strong>
+                      {card.hasMedia ? <span><Image size={15} />图片</span> : null}
+                    </>
+                  }
+                />
                 {card.selected ? (
                   <div className="memory-card-fields">
                     <label>

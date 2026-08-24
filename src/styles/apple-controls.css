@@ -64,6 +64,16 @@ select:focus,
   outline: none;
 }
 
+.native-icon-action {
+  position: relative;
+}
+
+.native-icon-action::before {
+  content: "";
+  position: absolute;
+  inset: calc((var(--apple-touch-height) - var(--apple-control-height)) / -2);
+}
+
 .native-icon-action,
 .native-action-button,
 .generate-button,
@@ -88,7 +98,7 @@ select:focus,
     background var(--apple-motion-fast) var(--apple-ease),
     color var(--apple-motion-fast) var(--apple-ease),
     border-color var(--apple-motion-fast) var(--apple-ease),
-    transform var(--apple-motion-standard) var(--apple-spring),
+    transform var(--apple-motion-standard) var(--apple-spring-real),
     box-shadow var(--apple-motion-fast) var(--apple-ease);
 }
 
@@ -327,8 +337,8 @@ select:focus,
   position: absolute;
   width: 18px;
   height: 18px;
-  top: 2px;
-  left: 2px;
+  top: var(--apple-space-0-5);
+  left: var(--apple-space-0-5);
   border-radius: 50%;
   background: var(--apple-switch-knob);
   box-shadow: var(--apple-switch-knob-shadow);
@@ -408,7 +418,7 @@ progress {
   background: var(--apple-surface);
   transition:
     background var(--apple-motion-fast) var(--apple-ease),
-    transform var(--apple-motion-standard) var(--apple-spring);
+    transform var(--apple-motion-standard) var(--apple-spring-real);
 }
 
 .native-stepper-button:hover:not(:disabled) {

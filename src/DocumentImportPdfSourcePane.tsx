@@ -1,6 +1,6 @@
 import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties, useMemo } from 'react'
 import { ImagePlus } from 'lucide-react'
-import { NativeButton } from './ui/native'
+import { NativeButton, NativeTooltip } from './ui/native'
 
 const MAX_VISIBLE_PAGE_THUMBNAILS = 80
 
@@ -86,6 +86,7 @@ export function DocumentImportPdfSourcePane({
           const renderedPage = renderedPagesByNumber.get(pageNumber)
           const isActivePage = renderedPage?.id === sourcePage?.id
           return (
+            <NativeTooltip key={`${source.id}-${pageNumber}`} label={`${sourceLabel} 第 ${pageNumber} 页`}>
             <NativeButton
               aria-label={renderedPage ? `选择第 ${pageNumber} 页` : `加载并选择第 ${pageNumber} 页`}
               aria-pressed={isActivePage}
@@ -93,9 +94,7 @@ export function DocumentImportPdfSourcePane({
               data-page-number={pageNumber}
               data-source-id={source.id}
               disabled={loading && !renderedPage}
-              key={`${source.id}-${pageNumber}`}
               onClick={onPageThumbClick}
-              title={`${sourceLabel} 第 ${pageNumber} 页`}
               type="button"
             >
               {renderedPage ? (
@@ -105,6 +104,7 @@ export function DocumentImportPdfSourcePane({
               )}
               <span className="pdf-page-thumb-index">{pageNumber}</span>
             </NativeButton>
+            </NativeTooltip>
           )
         })}
       </div>
@@ -114,16 +114,17 @@ export function DocumentImportPdfSourcePane({
           <span>当前页</span>
           <strong>{sourcePage ? `${sourceLabel} · 第 ${sourcePage.pageNumber} 页` : `${sourceLabel} · 未渲染`}</strong>
         </div>
+        <NativeTooltip label={sourcePage ? `将 ${sourceLabel} 第 ${sourcePage.pageNumber} 页整页加入当前素材` : `请先渲染 ${sourceLabel} 当前页`}>
         <NativeButton
           aria-label={sourcePage ? `加入 ${sourceLabel} 第 ${sourcePage.pageNumber} 页到当前素材` : `请先渲染 ${sourceLabel} 当前页`}
           className="native-action-button"
           disabled={loading || !sourcePage}
           leadingIcon={<ImagePlus size={16} />}
           onClick={() => onAddCurrentPage(source.id)}
-          title={sourcePage ? `将 ${sourceLabel} 第 ${sourcePage.pageNumber} 页整页加入当前素材` : `请先渲染 ${sourceLabel} 当前页`}
         >
           当前页加入当前素材
         </NativeButton>
+        </NativeTooltip>
       </div>
 
       <div className="pdf-crop-stage">

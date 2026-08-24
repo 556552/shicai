@@ -23,6 +23,7 @@ import { useDialogA11y } from './modules/dialogA11y'
 import { MarkdownImageViewer } from './modules/markdownImageViewer'
 import { DialogPortal } from './ui/DialogPortal'
 import { NativeButton } from './ui/NativeButton'
+import { NativeTooltip } from './ui/NativeTooltip'
 
 type MarkdownDisplayProps = {
   source: string
@@ -683,53 +684,58 @@ function MermaidDiagramReader({
       </figcaption>
       {activeState.status === 'rendered' ? (
         <div className="display-mermaid-toolbar" role="toolbar" aria-label={`${diagramMeta.label}浏览工具`}>
-          <NativeButton
-            className="native-icon-action compact display-mermaid-action"
-            aria-label={showSource ? `显示${diagramMeta.label}` : '查看 Mermaid 源码'}
-            aria-pressed={showSource}
-            title={showSource ? `显示${diagramMeta.label}` : '查看源码'}
-            onClick={() => setShowSource((current) => !current)}
-          >
-            <Code2 size={15} aria-hidden="true" />
-          </NativeButton>
-          <NativeButton
-            className="native-icon-action compact display-mermaid-action"
-            aria-label={`缩小${diagramMeta.label}`}
-            title="缩小"
-            disabled={showSource || scale <= MERMAID_ZOOM_MIN}
-            onClick={() => updateScale(-MERMAID_ZOOM_STEP)}
-          >
-            <Minus size={15} aria-hidden="true" />
-          </NativeButton>
-          <NativeButton
-            className="native-icon-action compact display-mermaid-action"
-            aria-label={`放大${diagramMeta.label}`}
-            title="放大"
-            disabled={showSource || scale >= MERMAID_ZOOM_MAX}
-            onClick={() => updateScale(MERMAID_ZOOM_STEP)}
-          >
-            <Plus size={15} aria-hidden="true" />
-          </NativeButton>
-          <NativeButton
-            className="native-icon-action compact display-mermaid-action"
-            aria-label={`使${diagramMeta.label}适应宽度`}
-            aria-pressed={autoFit}
-            title="适应宽度（快捷键 0）"
-            disabled={showSource}
-            onClick={fitDiagram}
-          >
-            <StretchHorizontal size={15} aria-hidden="true" />
-          </NativeButton>
-          <NativeButton
-            ref={fullscreenButtonRef}
-            className="native-icon-action compact display-mermaid-action"
-            aria-label={fullscreen ? `退出${diagramMeta.label}全屏` : `全屏查看${diagramMeta.label}`}
-            aria-pressed={fullscreen}
-            title={fullscreen ? '退出全屏（Esc）' : '全屏查看'}
-            onClick={fullscreen ? closeFullscreen : openFullscreen}
-          >
-            {fullscreen ? <Minimize2 size={15} aria-hidden="true" /> : <Scan size={15} aria-hidden="true" />}
-          </NativeButton>
+          <NativeTooltip label={showSource ? `显示${diagramMeta.label}` : '查看源码'}>
+            <NativeButton
+              className="native-icon-action compact display-mermaid-action"
+              aria-label={showSource ? `显示${diagramMeta.label}` : '查看 Mermaid 源码'}
+              aria-pressed={showSource}
+              onClick={() => setShowSource((current) => !current)}
+            >
+              <Code2 size={15} aria-hidden="true" />
+            </NativeButton>
+          </NativeTooltip>
+          <NativeTooltip label="缩小">
+            <NativeButton
+              className="native-icon-action compact display-mermaid-action"
+              aria-label={`缩小${diagramMeta.label}`}
+              disabled={showSource || scale <= MERMAID_ZOOM_MIN}
+              onClick={() => updateScale(-MERMAID_ZOOM_STEP)}
+            >
+              <Minus size={15} aria-hidden="true" />
+            </NativeButton>
+          </NativeTooltip>
+          <NativeTooltip label="放大">
+            <NativeButton
+              className="native-icon-action compact display-mermaid-action"
+              aria-label={`放大${diagramMeta.label}`}
+              disabled={showSource || scale >= MERMAID_ZOOM_MAX}
+              onClick={() => updateScale(MERMAID_ZOOM_STEP)}
+            >
+              <Plus size={15} aria-hidden="true" />
+            </NativeButton>
+          </NativeTooltip>
+          <NativeTooltip label="适应宽度（快捷键 0）">
+            <NativeButton
+              className="native-icon-action compact display-mermaid-action"
+              aria-label={`使${diagramMeta.label}适应宽度`}
+              aria-pressed={autoFit}
+              disabled={showSource}
+              onClick={fitDiagram}
+            >
+              <StretchHorizontal size={15} aria-hidden="true" />
+            </NativeButton>
+          </NativeTooltip>
+          <NativeTooltip label={fullscreen ? '退出全屏（Esc）' : '全屏查看'}>
+            <NativeButton
+              ref={fullscreenButtonRef}
+              className="native-icon-action compact display-mermaid-action"
+              aria-label={fullscreen ? `退出${diagramMeta.label}全屏` : `全屏查看${diagramMeta.label}`}
+              aria-pressed={fullscreen}
+              onClick={fullscreen ? closeFullscreen : openFullscreen}
+            >
+              {fullscreen ? <Minimize2 size={15} aria-hidden="true" /> : <Scan size={15} aria-hidden="true" />}
+            </NativeButton>
+          </NativeTooltip>
         </div>
       ) : null}
     </div>

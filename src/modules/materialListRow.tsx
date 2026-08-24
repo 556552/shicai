@@ -3,7 +3,7 @@ import { lazy, memo, Suspense, useMemo, useState, type KeyboardEvent } from 'rea
 import { materialCustomFieldEntries, renderMaterialFieldTemplate, type MaterialFieldSchema } from '../customFields'
 import type { DisplayMarkdownConfig } from '../displayEngine'
 import { readableMarkdownTitle } from '../markdownUtils'
-import { NativeButton, NativeTextField } from '../ui/native'
+import { NativeButton, NativeCheckbox, NativeSwitch, NativeTextField } from '../ui/native'
 import { runUiAction } from '../ui/asyncAction'
 import {
   materialListFormattedPreview,
@@ -84,21 +84,17 @@ export const MaterialListRow = memo(function MaterialListRow({
 
   return (
     <div className={`${item.enabled ? 'material-row' : 'material-row muted'}${editing ? ' editing' : ''}`}>
-      <label className="select-box" title="选择素材">
-        <NativeTextField
-          type="checkbox"
-          checked={selected}
-          onChange={() => runUiAction(() => onSelect(item.id))}
-        />
-      </label>
-      <label className="native-switch" title="是否参与随机">
-        <NativeTextField
-          type="checkbox"
-          checked={item.enabled}
-          onChange={() => runUiAction(() => onToggle(item))}
-        />
-        <span />
-      </label>
+      <NativeCheckbox
+        rootClassName="select-box"
+        title="选择素材"
+        checked={selected}
+        onChange={() => runUiAction(() => onSelect(item.id))}
+      />
+      <NativeSwitch
+        title="是否参与随机"
+        checked={item.enabled}
+        onChange={() => runUiAction(() => onToggle(item))}
+      />
       <span className="material-sequence" aria-label={hasSequence ? `录入次序 ${sequenceNumber}` : '录入次序未就绪'}>
         {hasSequence ? sequenceNumber : ''}
       </span>

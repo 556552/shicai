@@ -648,7 +648,7 @@
   border-radius: 50%;
   color: var(--apple-accent);
   background: var(--apple-action-soft);
-  font-weight: 700;
+  font-weight: var(--apple-weight-bold);
 }
 
 .learning-method-editor-steps article > div {

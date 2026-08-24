@@ -85,8 +85,15 @@ select,
 
   .confirm-dialog,
   .memory-timeline-dialog,
-  .native-dialog {
+  .custom-fields-dialog,
+  .native-dialog,
+  .native-popover,
+  .native-context-menu {
     animation: apple-pop-enter var(--apple-motion-standard) var(--apple-spring-real) both;
+  }
+
+  .system-settings-drawer {
+    animation: apple-sheet-enter var(--apple-motion-standard) var(--apple-spring-real) both;
   }
 
   .document-import-overlay,
@@ -98,7 +105,9 @@ select,
   .memory-study-overlay,
   .result-fullscreen,
   .native-dialog-overlay,
-  .native-sheet-overlay {
+  .native-sheet-overlay,
+  .system-settings-overlay,
+  .image-viewer-overlay {
     animation: apple-backdrop-enter var(--apple-motion-fast) var(--apple-ease) both;
   }
 
@@ -117,7 +126,6 @@ select,
     transition:
       background var(--apple-motion-fast) var(--apple-ease),
       border-color var(--apple-motion-fast) var(--apple-ease),
-      box-shadow var(--apple-motion-fast) var(--apple-ease),
       transform var(--apple-motion-fast) var(--apple-ease);
   }
 
@@ -216,7 +224,10 @@ select,
 @media (prefers-reduced-motion: no-preference) {
   .native-dialog.closing,
   .confirm-dialog.closing,
-  .memory-timeline-dialog.closing {
+  .memory-timeline-dialog.closing,
+  .custom-fields-dialog.closing,
+  .native-popover.closing,
+  .native-context-menu.closing {
     animation: apple-pop-exit var(--apple-motion-standard) var(--apple-ease) both;
   }
 
@@ -226,7 +237,8 @@ select,
   .material-detail-dialog.closing,
   .material-editor-dialog.closing,
   .quote-manager.closing,
-  .memory-study-panel.closing {
+  .memory-study-panel.closing,
+  .system-settings-drawer.closing {
     animation: apple-sheet-exit var(--apple-motion-standard) var(--apple-ease) both;
   }
 
@@ -239,7 +251,9 @@ select,
   .material-detail-overlay.closing,
   .quote-manager-overlay.closing,
   .memory-study-overlay.closing,
-  .result-fullscreen.closing {
+  .result-fullscreen.closing,
+  .system-settings-overlay.closing,
+  .image-viewer-overlay.closing {
     animation: apple-backdrop-exit var(--apple-motion-fast) var(--apple-ease) both;
   }
 }
@@ -255,6 +269,10 @@ select,
 .material-detail-overlay.closing,
 .quote-manager-overlay.closing,
 .memory-study-overlay.closing,
-.result-fullscreen.closing {
+.result-fullscreen.closing,
+.system-settings-overlay.closing,
+.image-viewer-overlay.closing,
+.native-popover.closing,
+.native-context-menu.closing {
   pointer-events: none;
 }

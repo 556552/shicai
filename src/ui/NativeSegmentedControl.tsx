@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { nativeClassNames } from './nativeClassNames'
 import { runUiAction } from './asyncAction'
 
@@ -27,12 +27,23 @@ export function NativeSegmentedControl<T extends string>({
   options,
   value,
 }: NativeSegmentedControlProps<T>) {
+  const rootRef = useRef<HTMLDivElement>(null)
   const buttonsRef = useRef<Array<HTMLButtonElement | null>>([])
+  const [thumb, setThumb] = useState({ x: 0, width: 0, ready: false })
 
   const enabledIndexes = options.reduce<number[]>((indexes, option, index) => {
     if (!option.disabled) indexes.push(index)
     return indexes
   }, [])
+
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    const selected = buttonsRef.current.find((button, index) => button && options[index]?.value === value && !options[index]?.disabled)
+      ?? buttonsRef.current[enabledIndexes[0] ?? -1]
+    if (!selected) return
+    setThumb({ x: selected.offsetLeft, width: selected.offsetWidth, ready: true })
+  }, [enabledIndexes, options, value])
 
   function selectIndex(index: number | undefined) {
     if (index === undefined) return
@@ -71,12 +82,23 @@ export function NativeSegmentedControl<T extends string>({
 
   const selectionInRange = options.some((option) => option.value === value && !option.disabled)
   const fallbackTabIndex = enabledIndexes[0]
+  const thumbStyle = {
+    '--segment-thumb-x': `${thumb.x}px`,
+    '--segment-thumb-width': `${thumb.width}px`,
+  } as CSSProperties
 
   return (
-    <div className={nativeClassNames('native-segmented', className)} role="radiogroup" aria-orientation="horizontal" aria-label={label}>
+    <div
+      className={nativeClassNames('native-segmented', thumb.ready && 'has-thumb', className)}
+      ref={rootRef}
+      role="radiogroup"
+      aria-orientation="horizontal"
+      aria-label={label}
+      style={thumbStyle}
+    >
+      <span className="native-segmented-thumb" aria-hidden="true" />
       {options.map((option, index) => {
         const selected = option.value === value
-        // One tab stop: the checked option, or the first enabled option when selection is out of range.
         const tabbable = !option.disabled && (selectionInRange ? selected : index === fallbackTabIndex)
         return (
           <button

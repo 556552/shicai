@@ -1,3 +1,4 @@
+/* perf-allow non-composited: cinematic SVG stroke drawing, lazy opt-in */
 .action-counter-widget {
   position: relative;
   min-width: 0;
@@ -109,7 +110,7 @@
 .action-counter-field > small {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
-  line-height: 1.4;
+  line-height: var(--apple-leading-compact);
 }
 
 .action-counter-field {
@@ -386,7 +387,7 @@
 }
 
 .action-click-impact::after {
-  inset: 25px;
+  inset: calc(var(--apple-space-6) + var(--apple-space-px));
   border: 4px solid color-mix(in srgb, var(--action-click-spark) 82%, transparent);
   border-radius: 50%;
   animation: action-click-core-ring 640ms var(--apple-ease) both;
@@ -490,7 +491,7 @@
 .action-click-ray {
   --action-click-ray-angle: 0deg;
   position: absolute;
-  left: calc(50% - 1px);
+  left: calc(50% - var(--apple-space-px));
   top: 50%;
   width: 3px;
   height: 92px;
@@ -553,7 +554,7 @@
     0 14px 28px color-mix(in srgb, var(--apple-text) 22%, transparent);
   clip-path: polygon(4% 8%, 96% 0, 100% 84%, 91% 100%, 5% 92%, 0 18%);
   font-size: var(--apple-type-display);
-  font-weight: 900;
+  font-weight: var(--apple-weight-black);
   letter-spacing: 0.08em;
   line-height: 1;
   overflow: hidden;
@@ -583,7 +584,7 @@
   padding: var(--apple-space-2) var(--apple-space-3-5) var(--apple-space-2-5);
   font-size: var(--apple-type-title-1);
   letter-spacing: 0.03em;
-  line-height: 1.08;
+  line-height: var(--apple-leading-display);
   overflow-wrap: anywhere;
   text-wrap: balance;
   white-space: normal;
@@ -621,7 +622,7 @@
   clip-path: polygon(8% 0, 100% 10%, 91% 100%, 0 88%);
   font-size: var(--apple-type-subheadline);
   font-style: normal;
-  font-weight: 900;
+  font-weight: var(--apple-weight-black);
   font-variant-numeric: tabular-nums;
   line-height: 1;
   text-align: center;

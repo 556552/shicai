@@ -92,8 +92,8 @@
   background: var(--apple-surface);
   color: var(--apple-text);
   font-family: var(--apple-serif-font, "Songti SC", "STSong", serif);
-  font-size: var(--apple-type-title-2);
-  line-height: 1.9;
+  font-size: calc(var(--apple-type-body) * var(--apple-reader-font-scale));
+  line-height: var(--apple-reader-leading);
   letter-spacing: 0.015em;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -186,7 +186,7 @@
 .reading-annotation-row > button span {
   display: -webkit-box;
   overflow: hidden;
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
@@ -203,7 +203,7 @@
 
 .reading-summary {
   margin: 0;
-  line-height: 1.65;
+  line-height: var(--apple-leading-reading);
   white-space: pre-line;
 }
 
@@ -212,7 +212,7 @@
   gap: var(--apple-space-2);
   margin: 0;
   padding-left: var(--apple-space-5-5);
-  line-height: 1.5;
+  line-height: var(--apple-leading-body);
 }
 
 .reading-notice,
@@ -310,7 +310,7 @@
 
 .ambient-audio-capsule {
   position: fixed;
-  bottom: calc(20px + env(safe-area-inset-bottom));
+  bottom: calc(var(--apple-space-5) + env(safe-area-inset-bottom));
   left: 50%;
   z-index: calc(var(--apple-z-fullscreen) + 10);
   display: inline-flex;

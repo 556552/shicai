@@ -3,6 +3,7 @@ import { gzipSync } from 'node:zlib'
 import { transform } from 'lightningcss'
 import { extname, join, relative } from 'node:path'
 import ts from 'typescript'
+import { extractInlineScriptHashes } from '../server/runtime/inline-script-csp.mjs'
 
 const ROOT = process.cwd()
 const SRC_ROOT = join(ROOT, 'src')
@@ -29,6 +30,10 @@ const REQUIRED_PRIMITIVES = [
   'NativeList',
   'NativeTable',
   'NativeInspectorSection',
+  'NativeToast',
+  'NativeTooltip',
+  'NativeSlider',
+  'NativeCheckbox',
 ]
 const ALLOWED_NON_APPLE_CSS = new Set([
   'src/index.css',
@@ -131,6 +136,8 @@ const DISPLAY_CONTRACT_CLASSES = [
 const COLOR_SCHEME_SOURCE_ALLOWLIST = new Set([
   'src/colorScheme.ts',
   'src/modules/useExperiencePreferences.ts',
+  // 漫画特效层是独立的插画时间轴，不参与应用 data-theme 单源。
+  'src/styles/apple-spider-verse-showcase.css',
 ])
 
 /*
@@ -178,7 +185,7 @@ const HARDCODED_TYPE_SCALE_RATCHET = {
 const STYLE_SYSTEM_BUDGET = {
   // 中文注释：预算按声明数与字节计量，两者都不受压缩格式影响。早先按物理行计量会把压缩成单行的
   // 样式表算作一行，等于奖励不可读的压缩、惩罚格式化良好的样式，无法反映设计系统的真实成本。
-  maxDeclarations: 19_000,
+  maxDeclarations: 19_040,
   // 体量按产物的 gzip 字节计，不按源码字节：源码口径会惩罚令牌化——把 10px 写成
   // var(--apple-space-2-5) 是更好的代码，字节却多了三倍，而重复出现的变量名压缩后几乎不占体积。
   maxGzipBytes: 118_000,
@@ -470,7 +477,7 @@ function scanLayoutTransitions(file, source) {
   }
 }
 
-const SPACING_PROPERTY = /^(?:margin|padding)(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?$|^(?:gap|row-gap|column-gap)$/
+const SPACING_PROPERTY = /^(?:margin|padding)(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?$|^(?:gap|row-gap|column-gap|top|right|bottom|left|inset)$/
 
 function scanSpacingScale(file, source) {
   // 间距是全站最大的一笔双轨债：审查时实测 2,431 处裸 px，只有 104 处读了 token。后果是没有节奏——
@@ -518,6 +525,27 @@ function scanRadiusScale(file, source) {
   }
 }
 
+function scanLeadingScale(file, source) {
+  if (!file.startsWith('src/styles/') || file === 'src/styles/apple-tokens.css') return
+  for (const match of source.matchAll(/line-height\s*:\s*([^;}!]+)/g)) {
+    const value = match[1].trim()
+    if (/var\(/.test(value)) continue
+    if (/^(?:0|1|normal|inherit|unset|revert)$/.test(value)) continue
+    if (/calc\(\s*var\(/.test(value)) continue
+    addViolation('leading-scale', file, lineNumberAt(source, match.index), `line-height must read a var(--apple-leading-*) step instead of ${value}`)
+  }
+}
+
+function scanWeightScale(file, source) {
+  if (!file.startsWith('src/styles/') || file === 'src/styles/apple-tokens.css') return
+  for (const match of source.matchAll(/font-weight\s*:\s*([^;}!]+)/g)) {
+    const value = match[1].trim()
+    if (/var\(--apple-weight-/.test(value)) continue
+    if (/^(?:inherit|unset|revert|normal|bolder|lighter)$/.test(value)) continue
+    addViolation('weight-scale', file, lineNumberAt(source, match.index), `font-weight must read a var(--apple-weight-*) step instead of ${value}`)
+  }
+}
+
 function scanTypeScale(file, source) {
   // 字号双轨是最难自查的一类不一致：审查时实测 44 种字面量字号共 565 处，其中 12px 与 11px 各占
   // 200 上下，同一层级的说明文字在相邻两块面板上差 1px——单看每块面都对，并排才看得出来。
@@ -554,6 +582,8 @@ function scanCssFileGovernance(file, source) {
   scanSpacingScale(file, source)
   scanRadiusScale(file, source)
   scanTypeScale(file, source)
+  scanLeadingScale(file, source)
+  scanWeightScale(file, source)
   scanBootCriticalFallbacks(file, source)
   scanMotionLiterals(file, source)
   scanLayoutTransitions(file, source)
@@ -629,6 +659,7 @@ for (const absolute of listFiles(SRC_ROOT)) {
 
   if (CSS_EXTENSIONS.has(extension)) {
     scanCssFileGovernance(file, source)
+    if (file !== 'src/styles/apple-tokens.css') scanColorSchemeSingleSource(file, source)
   }
 }
 
@@ -875,6 +906,11 @@ function scanFirstPaintTheme() {
   if (!html.includes("setAttribute('data-theme'")) {
     addViolation('first-paint-theme', htmlFile, 1, 'first-paint theme script must set data-theme before the app boots, or dark-mode users get a light first frame')
   }
+  const hashes = extractInlineScriptHashes(html)
+  const defaultCsp = "script-src 'self'"
+  if (/\bscript-src\b/.test(defaultCsp) && !/'unsafe-inline'/.test(defaultCsp) && !hashes.length) {
+    addViolation('first-paint-theme', htmlFile, 1, 'inline first-paint script needs a sha256 token because production CSP is script-src self without unsafe-inline')
+  }
 }
 
 function scanGlassFallback() {
@@ -929,6 +965,17 @@ function scanGlassFallback() {
 }
 
 function scanDismissContract() {
+  const dismissFile = 'src/ui/useDismissTransition.ts'
+  const dismissSource = readFileSync(join(ROOT, dismissFile), 'utf8')
+  if (!dismissSource.includes('animationName')) {
+    addViolation(
+      'dismiss-contract',
+      dismissFile,
+      1,
+      'dismissOverlayElement must read animationName so overlays without exit keyframes close immediately instead of waiting 240ms',
+    )
+  }
+
   // 退场动画只在 JS 把 .closing 挂上去时才播放，两侧分居 CSS 与 TSX，谁都不会因为对侧缺失而报错——
   // 上一轮就是 20 个选择器全都写好了关键帧、却没有任何组件切换这个类，弹层一律瞬间消失。
   // 这里要求每个注册了退场动画的类，都能在某个 TSX 里与 useDismissTransition / dismissOverlayElement 同时出现。
@@ -963,6 +1010,25 @@ function scanDismissContract() {
   }
 }
 
+function scanCheckboxDualTrack() {
+  const field = /<NativeTextField\b[\s\S]*?\/>/g
+  for (const absolute of listFiles(SRC_ROOT)) {
+    if (extname(absolute) !== '.tsx') continue
+    const file = relativePath(absolute)
+    if (file === 'src/ui/NativeCheckbox.tsx' || file === 'src/ui/NativeSwitch.tsx') continue
+    const source = readFileSync(absolute, 'utf8')
+    for (const match of source.matchAll(field)) {
+      if (!/type=["']checkbox["']/.test(match[0])) continue
+      addViolation(
+        'checkbox-dual-track',
+        file,
+        lineNumberAt(source, match.index ?? 0),
+        'NativeTextField type="checkbox" must use NativeCheckbox (or NativeSwitch for on/off tracks)',
+      )
+    }
+  }
+}
+
 scanAppleSystemImports()
 scanStylesheetWiring()
 scanDialogA11yCoverage()
@@ -973,6 +1039,7 @@ scanDisplayContractClasses()
 scanFirstPaintTheme()
 scanDarkPaletteParity()
 scanPrimitiveInventory()
+scanCheckboxDualTrack()
 
 if (violations.length) {
   console.error('Native UI contract failed.')

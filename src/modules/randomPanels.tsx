@@ -18,7 +18,7 @@ import {
   NativeButton,
   NativeMenu,
   NativeSegmentedControl,
-  NativeTextField
+  NativeCheckbox
 } from '../ui/native'
 
 export type GenerationSettingsLayersProps = {
@@ -443,15 +443,13 @@ function RandomRulePanelInner({
           ))}
         </NativeMenu>
       </label>
-      <label className="native-toggle">
-        <NativeTextField
-          type="checkbox"
+      <NativeCheckbox
+        rootClassName="native-toggle"
+        label="排除上次结果"
           checked={excludePreviousResult}
           onChange={
             (event) => onExcludePreviousResultChange(event.target.checked)}
-        />
-        <span>排除上次结果</span>
-      </label>
+      />
       <label>
         <span>排除范围</span>
         <NativeMenu
@@ -955,15 +953,13 @@ function MixedGroupsPanelInner({
 }: MixedGroupsPanelProps) {
   return (
     <div className="mix-panel">
-      <label className="native-toggle">
-        <NativeTextField
-          type="checkbox"
+      <NativeCheckbox
+        rootClassName="native-toggle"
+        label="多素材库混合"
           checked={useMixedGroups}
           onChange={
             (event) => onUseMixedGroupsChange(event.target.checked)}
-        />
-        <span>多素材库混合</span>
-      </label>
+      />
 
       {useMixedGroups ? (
         <div className="mix-list">
@@ -971,11 +967,10 @@ function MixedGroupsPanelInner({
             (group) => (
             <label className="mix-row" key={group.id}>
               <span>
-                <NativeTextField
-                  type="checkbox"
+                <NativeCheckbox
+                  bare
                   checked={selectedMixedGroupIds.has(group.id)}
-                  onChange={
-                    (event) => onMixedGroupSelectionChange(group.id, event.target.checked)}
+                  onChange={(event) => onMixedGroupSelectionChange(group.id, event.target.checked)}
                 />
                 {group.name}
               </span>
@@ -1019,24 +1014,20 @@ function GenerationOptionsPanelInner({
 }: GenerationOptionsPanelProps) {
   return (
     <div className="option-grid">
-      <label className="native-toggle">
-        <NativeTextField
-          type="checkbox"
+      <NativeCheckbox
+        rootClassName="native-toggle"
+        label="允许重复"
           checked={allowRepeat}
           onChange={
             (event) => onAllowRepeatChange(event.target.checked)}
-        />
-        <span>允许重复</span>
-      </label>
-      <label className="native-toggle">
-        <NativeTextField
-          type="checkbox"
+      />
+      <NativeCheckbox
+        rootClassName="native-toggle"
+        label="带序号"
           checked={includeIndex}
           onChange={
             (event) => onIncludeIndexChange(event.target.checked)}
-        />
-        <span>带序号</span>
-      </label>
+      />
     </div>
   )
 }

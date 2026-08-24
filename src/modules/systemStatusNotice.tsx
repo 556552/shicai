@@ -1,9 +1,9 @@
-import { Copy, Database, X } from 'lucide-react'
+import { Copy, Database } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { writeCodeBlockClipboardText } from '../codeBlockUtils'
 import { liveRegionRole, shouldAutoDismissNotice } from './a11yStatus'
 import { requestDiagnostic } from './requestDiagnostics'
-import { DialogPortal, NativeButton } from '../ui/native'
+import { DialogPortal, NativeButton, NativeToast } from '../ui/native'
 
 type SystemStatusNoticeProps = {
   autoDismissMs?: number
@@ -83,15 +83,14 @@ export function SystemStatusNotice({
       )}
       {notice ? (
         <DialogPortal>
-          <div
-            className="notice system-status-notice"
-            role={noticeRole}
-            aria-live="polite"
-          >
-            <TechnicalNoticeContent key={notice} message={notice} />
-            <NativeButton className="native-icon-action quiet" title="关闭" onClick={onClose}>
-              <X size={16} />
-            </NativeButton>
+          <div className="native-toast-host">
+            <NativeToast
+              className="notice system-status-notice"
+              onClose={onClose}
+              tone={noticeRole === 'alert' ? 'alert' : 'status'}
+            >
+              <TechnicalNoticeContent key={notice} message={notice} />
+            </NativeToast>
           </div>
         </DialogPortal>
       ) : null}

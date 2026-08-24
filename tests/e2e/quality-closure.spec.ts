@@ -609,6 +609,17 @@ test('quick theme action always changes the resolved system appearance', async (
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
 })
 
+test('stored dark theme is on the document before the app shell paints', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('random-token-studio:theme-mode:v1', JSON.stringify('dark'))
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
+})
+
 test('learning onboarding creates a clear path into a focused session', async ({ page }, testInfo) => {
   const navigation = testInfo.project.name.startsWith('webkit-mobile')
     ? page.locator('.mobile-nav')

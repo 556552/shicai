@@ -240,7 +240,7 @@
 .exam-index > header > small {
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-micro);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 
 .exam-strategy-list {
@@ -393,7 +393,7 @@
   color: var(--apple-text);
   font-size: var(--apple-type-display);
   font-weight: var(--apple-weight-semibold);
-  line-height: 1.14;
+  line-height: var(--apple-leading-title);
   letter-spacing: -0.035em;
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -410,7 +410,7 @@
   margin: var(--apple-space-1-5) 0 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-body-large);
-  line-height: 1.7;
+  line-height: var(--apple-leading-reading);
   overflow-wrap: anywhere;
 }
 
@@ -474,7 +474,7 @@
   color: var(--apple-text);
   font-family: var(--apple-font);
   font-size: var(--apple-type-caption);
-  line-height: 1.55;
+  line-height: var(--apple-leading-body);
 }
 
 .exam-article > footer {
@@ -533,7 +533,7 @@
   margin: 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.6;
+  line-height: var(--apple-leading-body);
   overflow-wrap: anywhere;
 }
 
@@ -620,7 +620,7 @@
 .exam-evidence-rail > header > small {
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-micro);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 
 .exam-evidence-list {
@@ -661,13 +661,13 @@
 .exam-evidence-card p {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-micro);
-  line-height: 1.5;
+  line-height: var(--apple-leading-body);
 }
 
 .exam-evidence-card > strong {
   font-family: var(--apple-serif-font);
   font-size: var(--apple-type-subheadline);
-  line-height: 1.35;
+  line-height: var(--apple-leading-ui);
 }
 
 .exam-evidence-card > p {
@@ -737,7 +737,7 @@
 .exam-overview-page > header p {
   margin: 0;
   color: var(--apple-text-secondary);
-  line-height: 1.6;
+  line-height: var(--apple-leading-body);
 }
 
 .exam-evidence-map {
@@ -911,7 +911,7 @@
   margin: 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
-  line-height: 1.55;
+  line-height: var(--apple-leading-body);
   overflow-wrap: anywhere;
 }
 
@@ -976,7 +976,7 @@
   margin: 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
-  line-height: 1.55;
+  line-height: var(--apple-leading-body);
 }
 
 .exam-protocol-caveat {

@@ -65,7 +65,9 @@ type AppDialogClosers = {
   overlays: {
     closeCommandPalette: () => void
     closeConflictCenter: () => void
+    closeCustomFields: () => void
     closeFeedbackCenter: () => void
+    closeWidgetPreview: () => void
   }
   quote: {
     cancelEditing: () => void
@@ -243,6 +245,14 @@ export function useAppDialogController({
       closers.settings.close()
       return
     }
+    if (root.classList.contains('apple-widget-preview-overlay') || root.classList.contains('apple-widget-preview-dialog')) {
+      closers.overlays.closeWidgetPreview()
+      return
+    }
+    if (root.classList.contains('custom-fields-overlay')) {
+      closers.overlays.closeCustomFields()
+      return
+    }
     if (!root.classList.contains('confirm-overlay')) return
     if (root.classList.contains('smart-separator-overlay')) {
       closers.separator.closePreview()
@@ -297,6 +307,7 @@ export function useAppDialogController({
     onEscape: closeTopDialog,
     resolveRestoreFocusTarget: resolveDialogRestoreFocusTarget,
     rootSelectors: a11y.rootSelectors,
+    skipManagedNative: true,
   })
 
   const requestConfirm = useStableEvent((action: ConfirmAction) => {

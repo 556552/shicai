@@ -26,6 +26,7 @@ import { OpenCapabilitiesPanel } from './openCapabilitiesPanel'
 import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from './openCapabilitiesTypes'
 import { AnalyticsReportPanel } from './analyticsReportPanel'
 import { DialogPortal, NativeButton, NativeSegmentedControl, NativeTextField } from '../ui/native'
+import { useDismissTransition } from '../ui/useDismissTransition'
 import { runUiAction } from '../ui/asyncAction'
 import type { OperationJournalQuery } from './backendHooks'
 import { WorkspaceIcon } from './workspaceIdentity'
@@ -353,10 +354,12 @@ export function SystemSettingsDialog({
     persistDbProfiles(dbProfiles.filter((profile) => profile.id !== id))
   }
 
+  const { closing, requestClose } = useDismissTransition(onClose)
+
   return (
     <DialogPortal>
     <section
-      className="system-settings-overlay"
+      className={`system-settings-overlay${closing ? ' closing' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="系统设置"
@@ -364,10 +367,10 @@ export function SystemSettingsDialog({
       data-dialog-busy={busy ? 'true' : undefined}
       onMouseDown={
         (event) => {
-        if (!busy && event.target === event.currentTarget) onClose()
+        if (!busy && event.target === event.currentTarget) requestClose()
       }}
     >
-      <div className="system-settings-drawer" data-settings-level={settingsLevel}>
+      <div className={`system-settings-drawer${closing ? ' closing' : ''}`} data-settings-level={settingsLevel}>
         <header className="system-settings-header">
           <div className="system-settings-title">
             <span className="eyebrow">系统</span>
@@ -394,7 +397,7 @@ export function SystemSettingsDialog({
             type="button"
             title="关闭"
             aria-label="关闭系统设置"
-            onClick={onClose}
+            onClick={requestClose}
             disabled={busy}
           >
             <X size={18} />

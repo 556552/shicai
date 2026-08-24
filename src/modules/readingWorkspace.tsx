@@ -15,6 +15,7 @@ import {
   Volume2,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { readerTypographyClassNames, type DisplayReaderConfig } from '../displayEngine'
 import { NativeButton, NativeMenu, NativeSegmentedControl, NativeTextArea, NativeTextField } from '../ui/native'
 import type { MaterialGroup, MaterialItem } from './appSupport'
 import { DisplayLinkifiedText } from '../DisplayLinkifiedText'
@@ -37,6 +38,7 @@ type ReadingWorkspacePanelProps = {
   item: Pick<MaterialItem, 'id' | 'groupId' | 'title' | 'value'>
   groups: Array<Pick<MaterialGroup, 'id' | 'name'>>
   linkify?: boolean
+  reader?: DisplayReaderConfig | null
   onOpenRelatedMaterial?: (item: MaterialItem) => void
 }
 
@@ -49,7 +51,7 @@ type SelectedTextRange = {
 const DEFAULT_HIGHLIGHT_COLOR = 'var(--apple-highlight-color)'
 const PROGRESS_SAVE_DELAY_MS = 650
 
-export function ReadingWorkspacePanel({ item, groups, linkify = true, onOpenRelatedMaterial }: ReadingWorkspacePanelProps) {
+export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, onOpenRelatedMaterial }: ReadingWorkspacePanelProps) {
   const backend = useReadingBackend()
   const relationBackend = useMaterialRelationBackend()
   const [related, setRelated] = useState<MaterialRelation[]>([])
@@ -499,7 +501,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, onOpenRela
         ) : null}
 
         <div
-          className="reading-document"
+          className={['reading-document', ...readerTypographyClassNames(reader)].join(' ')}
           ref={readerRef}
           role="document"
           tabIndex={0}

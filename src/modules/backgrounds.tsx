@@ -10,6 +10,7 @@ import {
   NativeButton,
   NativeMenu,
   NativeSearchField,
+  NativeCheckbox,
   NativeTextField
 } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
@@ -821,11 +822,10 @@ export function BackgroundLibraryPanel({
               <div className="background-library-controls">
                 <label>
                   <span>启用</span>
-                  <NativeTextField
-                    type="checkbox"
+                  <NativeCheckbox
+                    bare
                     checked={asset.enabled}
-                    onChange={
-                      (event) => onUpdate(asset, { enabled: event.target.checked })}
+                    onChange={(event) => onUpdate(asset, { enabled: event.target.checked })}
                   />
                 </label>
                 <label>

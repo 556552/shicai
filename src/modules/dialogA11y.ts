@@ -20,7 +20,6 @@ export const DEFAULT_DIALOG_ROOT_SELECTORS = [
   '.native-dialog-overlay',
   '.native-dialog',
   '.native-sheet-overlay',
-  '.apple-widget-preview-dialog',
   '.spider-verse-showcase-overlay',
 ]
 
@@ -30,6 +29,10 @@ export type DialogA11yOptions = {
   onEscape?: (root: HTMLElement) => void
   resolveRestoreFocusTarget?: (root: HTMLElement, previousActive: HTMLElement | null) => HTMLElement | null | undefined
   rootSelectors?: string[]
+  /** 为 true 时跳过 NativeDialog / NativeSheet 根节点，避免与组件内 scoped a11y 双重 trap。 */
+  skipManagedNative?: boolean
+  /** 只在栈顶正好是这个节点时接管，给 NativeDialog / NativeSheet 自管焦点用。 */
+  constrainToRef?: { current: HTMLElement | null }
 }
 
 export function useDialogA11y({
@@ -38,14 +41,17 @@ export function useDialogA11y({
   onEscape,
   resolveRestoreFocusTarget,
   rootSelectors = DEFAULT_DIALOG_ROOT_SELECTORS,
+  skipManagedNative = false,
+  constrainToRef,
 }: DialogA11yOptions) {
   const selectorsKey = rootSelectors.join(',')
 
   useEffect(() => {
     if (!active) return
 
-    const root = findTopDialogRoot(rootSelectors)
+    const root = findTopDialogRoot(rootSelectors, skipManagedNative)
     if (!root) return
+    if (constrainToRef && root !== constrainToRef.current) return
 
     const restoreSiblings = isolateDialogBackground(root)
     const previousOverflow = document.body.style.overflow
@@ -71,7 +77,7 @@ export function useDialogA11y({
     const handleDialogKeyDown = (event: KeyboardEvent) => {
       if (!document.contains(root)) return
       // 中文注释：局部全屏等嵌套弹层出现后，宿主弹层不再处理 Escape 与 Tab。
-      if (findTopDialogRoot(rootSelectors) !== root) return
+      if (findTopDialogRoot(rootSelectors, skipManagedNative) !== root) return
       // A nested menu is a temporary focus scope and handles Escape/Tab itself.
       if (document.querySelector('.native-context-menu')) return
 
@@ -121,12 +127,29 @@ export function useDialogA11y({
       window.requestAnimationFrame(() => {
         const restoreFocusTarget = resolveRestoreFocusTarget?.(root, previousActive) ?? customRestoreFocusTarget
         // 中文注释：仍有弹层在栈顶时，只要恢复目标就在该弹层内（宿主弹层里的触发按钮）就照常回落。
-        const topRoot = findTopDialogRoot(rootSelectors)
+        const topRoot = findTopDialogRoot(rootSelectors, skipManagedNative)
         if ((topRoot && !topRoot.contains(restoreFocusTarget)) || !canRestoreFocus(restoreFocusTarget)) return
         restoreFocusTarget.focus({ preventScroll: true })
       })
     }
-  }, [active, activeKey, onEscape, resolveRestoreFocusTarget, rootSelectors, selectorsKey])
+  }, [active, activeKey, constrainToRef, onEscape, resolveRestoreFocusTarget, rootSelectors, selectorsKey, skipManagedNative])
+}
+
+/**
+ * NativeDialog / NativeSheet 专用：只在「自己就是栈顶」时接管 inert / 锁滚 / Escape，
+ * 避免再抄一份 focus trap，也不和全局 useDialogA11y 抢同一个根节点。
+ */
+export function useScopedDialogA11y(
+  rootRef: { current: HTMLElement | null },
+  { active, activeKey, onEscape }: { active: boolean; activeKey: string; onEscape?: () => void },
+) {
+  useDialogA11y({
+    active,
+    activeKey,
+    constrainToRef: rootRef,
+    onEscape: () => onEscape?.(),
+    rootSelectors: DEFAULT_DIALOG_ROOT_SELECTORS,
+  })
 }
 
 function canRestoreFocus(element: HTMLElement | null): element is HTMLElement {
@@ -139,10 +162,15 @@ function canRestoreFocus(element: HTMLElement | null): element is HTMLElement {
   )
 }
 
-function findTopDialogRoot(rootSelectors: string[]) {
+function isManagedNativeRoot(element: HTMLElement) {
+  return element.dataset.managedNative === 'true'
+}
+
+function findTopDialogRoot(rootSelectors: string[], skipManagedNative = false) {
   const roots = rootSelectors.flatMap((selector) =>
     Array.from(document.querySelectorAll<HTMLElement>(selector)),
-  )
+  ).filter((element, index, list) => list.indexOf(element) === index)
+    .filter((element) => !skipManagedNative || !isManagedNativeRoot(element))
   return roots.sort((left, right) => {
     const leftIndex = Number(window.getComputedStyle(left).zIndex) || 0
     const rightIndex = Number(window.getComputedStyle(right).zIndex) || 0

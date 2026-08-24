@@ -1,7 +1,7 @@
 import { Check, Download, MoreHorizontal, Pencil, Pin, Plus, Quote, RefreshCw, Save, Shuffle, Trash2, Upload, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { isBackendAbortError, type BackendRequestOptions } from '../backend'
-import { BufferedSearchField, DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeTextArea, NativeTextField, useDismissTransition } from '../ui/native'
+import { BufferedSearchField, DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeTextArea, NativeSwitch, NativeTextField, useDismissTransition } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import '../styles/apple-quote-manager-enhancements.css'
 import {
@@ -496,15 +496,11 @@ export function QuoteManagerDialog({
                       openContextMenu(quote, bounds.left + Math.min(bounds.width, 240), bounds.top + 40, event.currentTarget)
                     }}
                   >
-                    <label className="native-switch">
-                      <NativeTextField
-                        type="checkbox"
-                        checked={quote.enabled}
-                        onChange={(event) => void onUpdateQuote(quote, { enabled: event.target.checked })}
-                        disabled={busy}
-                      />
-                      <span />
-                    </label>
+                    <NativeSwitch
+                      checked={quote.enabled}
+                      onChange={(event) => void onUpdateQuote(quote, { enabled: event.target.checked })}
+                      disabled={busy}
+                    />
 
                     <div className="quote-item-content">
                       {editingQuoteId === quote.id ? (

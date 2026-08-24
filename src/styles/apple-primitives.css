@@ -18,7 +18,7 @@
     border-color var(--apple-motion-fast) var(--apple-ease),
     box-shadow var(--apple-motion-fast) var(--apple-ease),
     color var(--apple-motion-fast) var(--apple-ease),
-    transform var(--apple-motion-fast) var(--apple-ease);
+    transform var(--apple-motion-standard) var(--apple-spring-real);
 }
 
 .native-button:hover:not(:disabled) {
@@ -59,8 +59,15 @@
 }
 
 .native-icon-button {
+  position: relative;
   width: var(--apple-control-height);
   padding: 0;
+}
+
+.native-icon-button::before {
+  content: "";
+  position: absolute;
+  inset: calc((var(--apple-touch-height) - var(--apple-control-height)) / -2);
 }
 
 .native-button-icon {
@@ -274,8 +281,8 @@ kbd,
 .native-switch-track::before {
   content: '';
   position: absolute;
-  top: 2px;
-  left: 2px;
+  top: var(--apple-space-0-5);
+  left: var(--apple-space-0-5);
   width: 18px;
   height: 18px;
   border-radius: 50%;
@@ -462,7 +469,7 @@ kbd,
 .native-inspector-section-header strong {
   color: var(--apple-text);
   font-size: var(--apple-type-headline);
-  line-height: 1.25;
+  line-height: var(--apple-leading-title);
 }
 
 .native-inspector-section-actions {
@@ -492,6 +499,34 @@ kbd,
   background: var(--apple-control);
 }
 
+.native-segmented-thumb {
+  position: absolute;
+  top: var(--apple-space-1);
+  left: 0;
+  z-index: 0;
+  width: 1px;
+  height: calc(100% - (var(--apple-space-1) * 2));
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-segment-thumb);
+  box-shadow: var(--apple-segment-thumb-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(var(--segment-thumb-x, 0px)) scaleX(var(--segment-thumb-width, 0));
+  transform-origin: left center;
+}
+
+.native-segmented.has-thumb .native-segmented-thumb {
+  opacity: 1;
+  transition:
+    transform var(--apple-motion-standard) var(--apple-spring-real),
+    opacity var(--apple-motion-fast) var(--apple-ease);
+}
+
+.native-segmented.has-thumb .native-segmented-option.active {
+  background: transparent;
+  box-shadow: none;
+}
+
 .native-segmented-option {
   position: relative;
   z-index: 1;
@@ -513,7 +548,7 @@ kbd,
     background var(--apple-motion-fast) var(--apple-ease),
     box-shadow var(--apple-motion-fast) var(--apple-ease),
     color var(--apple-motion-fast) var(--apple-ease),
-    transform var(--apple-motion-fast) var(--apple-ease);
+    transform var(--apple-motion-standard) var(--apple-spring-real);
 }
 
 .native-segmented-option:hover:not(:disabled) {
@@ -522,6 +557,9 @@ kbd,
 
 .native-segmented-option:active:not(:disabled) {
   transform: var(--apple-active-scale);
+  transition-property: transform;
+  transition-duration: var(--apple-motion-press);
+  transition-timing-function: var(--apple-ease);
 }
 
 /* Selected segment is a raised neutral thumb, never an accent fill — accent stays reserved for primary actions. */
@@ -572,12 +610,12 @@ kbd,
 }
 
 .native-select-field label::before {
-  top: calc(50% - 7px);
+  top: calc(50% - calc(var(--apple-space-1-5) + var(--apple-space-px)));
   transform: rotate(-135deg);
 }
 
 .native-select-field label::after {
-  top: calc(50% + 1px);
+  top: calc(50% + var(--apple-space-px));
   transform: rotate(45deg);
 }
 
@@ -616,13 +654,13 @@ kbd,
 .native-toolbar-title strong {
   color: var(--apple-text);
   font-size: var(--apple-type-body);
-  line-height: 1.2;
+  line-height: var(--apple-leading-title);
 }
 
 .native-toolbar-title small {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.2;
+  line-height: var(--apple-leading-title);
 }
 
 .native-toolbar-content {
@@ -767,7 +805,7 @@ kbd,
  * 半径刻意不动：头部、底栏那些规则各自读同一个 token 拼出局部圆角，这里一改就会和外框对不上。
  */
 @supports (corner-shape: squircle) {
-  :is(.native-dialog, .native-sheet, .native-popover, .apple-desktop-widget) {
+  :is(.native-dialog, .native-sheet, .native-popover, .apple-desktop-widget, .display-mermaid) {
     corner-shape: squircle;
   }
 }
@@ -799,7 +837,7 @@ kbd,
   display: block;
   color: var(--apple-text);
   font-size: var(--apple-type-title-3);
-  line-height: 1.25;
+  line-height: var(--apple-leading-title);
 }
 
 .native-dialog-header p,
@@ -807,7 +845,7 @@ kbd,
   margin: var(--apple-space-1) 0 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-subheadline);
-  line-height: 1.4;
+  line-height: var(--apple-leading-compact);
 }
 
 .native-dialog-body,
@@ -883,3 +921,10 @@ kbd,
     width: var(--apple-touch-height);
   }
 }
+
+.native-toast-host { position: fixed; right: var(--apple-space-4); bottom: var(--apple-space-4); z-index: var(--apple-z-toast); pointer-events: none; }
+.native-toast { display: flex; gap: var(--apple-space-2); pointer-events: auto; }
+.native-toast-body { min-width: 0; flex: 1 1 auto; }
+.native-tooltip { position: relative; display: inline-flex; }
+.native-tooltip-bubble { position: absolute; left: 50%; bottom: calc(100% + var(--apple-space-1)); z-index: var(--apple-z-toast); max-width: 22rem; padding: var(--apple-space-1) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-text); color: var(--apple-bg); font-size: var(--apple-type-caption); transform: translateX(-50%); pointer-events: none; }
+.native-slider, .native-slider-label { min-width: 0; display: grid; gap: var(--apple-space-1); }

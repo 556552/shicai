@@ -102,7 +102,7 @@
   --semantic-immersive-text: #f5f5f7;
   --semantic-immersive-text-secondary: rgba(245, 245, 247, 0.72);
   --semantic-immersive-text-tertiary: rgba(245, 245, 247, 0.5);
-  --semantic-immersive-text-quaternary: rgba(245, 245, 247, 0.38);
+  --semantic-immersive-text-quaternary: rgba(245, 245, 247, 0.45);
   /* 面的四档：soft 是压在照片上的标题条，surface 是常规面板，strong 是高对比档，solid 给菜单——
      菜单必须几乎不透光，否则照片纹理会穿过菜单项干扰阅读。 */
   --semantic-immersive-surface-soft: rgba(18, 18, 22, 0.54);
@@ -238,7 +238,8 @@
   --apple-shadow-strong: var(--semantic-shadow-floating);
   /* macOS 焦点是干净的 3px 色环，不再叠 8px 光晕。 */
   --apple-focus-ring: 0 0 0 3px color-mix(in srgb, var(--semantic-focus-ring) 55%, transparent);
-  --apple-disabled-opacity: 0.45;
+  /* 0.45 叠到浅色画布只有约 2.7:1，禁用态虽豁免对比度，仍应能辨认控件本身。 */
+  --apple-disabled-opacity: 0.55;
   --apple-checkbox-size: 16px;
   --apple-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   /* 末尾两个中文字体不是等宽字体，而是 CJK 回退：西文等宽字体不含汉字，缺了这段，代码里的中文注释会
@@ -275,6 +276,8 @@
   --apple-weight-medium: 500;
   --apple-weight-semibold: 600;
   --apple-weight-bold: 700;
+  /* 计量数字（计数连击、大号读秒）才用这一档，正文与标题不要到 900。 */
+  --apple-weight-black: 900;
   --apple-leading-display: 1.12;
   --apple-leading-title: 1.24;
   --apple-leading-ui: 1.35;
@@ -282,6 +285,7 @@
   --apple-leading-reading: 1.74;
   --apple-leading-loose: 1.9;
   --apple-leading-heading: 1.32;
+  --apple-leading-compact: 1.45;
   /* 代码行高：行号列与高亮正文是两棵独立的 DOM 子树，必须读同一个值才能逐行对齐。 */
   --apple-leading-code: 1.55;
   --apple-tracking-display: -0.018em;
@@ -300,6 +304,7 @@
   --apple-motion-fast: 150ms;
   --apple-motion-standard: 240ms;
   --apple-motion-slow: 360ms;
+  --apple-motion-spinner: 800ms;
   /* 全屏氛围层的照片交叉淡入。它铺满视口、又在文字后面，按 UI 档位切换会显得突兀，所以单列最慢一档。 */
   --apple-motion-ambient: 520ms;
   --apple-spring: cubic-bezier(0.25, 1, 0.5, 1);

@@ -1,8 +1,9 @@
-import { Sparkles, X } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { AppleDesktopWidget, type WidgetSize } from '../ui/AppleDesktopWidget'
 import { KnowledgeUniverse3D } from '../ui/KnowledgeUniverse3D'
-import { NativeIconButton } from '../ui/NativeIconButton'
+import { DialogPortal } from '../ui/DialogPortal'
+import { NativeDialog } from '../ui/NativeDialog'
 import { NativeSegmentedControl } from '../ui/NativeSegmentedControl'
 
 export type AppleWidgetPreviewDialogProps = {
@@ -23,17 +24,17 @@ export function AppleWidgetPreviewDialog({ open, onClose }: AppleWidgetPreviewDi
   if (!open) return null
 
   return (
-    <div className="native-dialog-overlay apple-widget-preview-overlay" data-dialog-root>
-      <div className="native-dialog apple-widget-preview-dialog" role="dialog" aria-modal="true">
-        <header className="native-dialog-header">
-          <div>
-            <span className="eyebrow">Apple HIG (macOS Sequoia / iOS 18)</span>
-            <h2 className="native-dialog-title">桌面 Widget 挂件与 3D 星空测试工坊</h2>
-          </div>
-          <NativeIconButton icon={<X size={18} />} label="Close" onClick={onClose} />
-        </header>
-
-        <div className="native-dialog-body apple-widget-preview-body">
+    <DialogPortal>
+      <NativeDialog
+        className="apple-widget-preview-dialog"
+        description="选择尺寸后可预览桌面挂件与 3D 星空。"
+        eyebrow="Apple HIG (macOS Sequoia / iOS 18)"
+        label="桌面 Widget 挂件与 3D 星空测试工坊"
+        onClose={onClose}
+        overlayClassName="apple-widget-preview-overlay"
+        title="桌面 Widget 挂件与 3D 星空测试工坊"
+      >
+        <div className="apple-widget-preview-body">
           <div className="apple-widget-preview-toolbar">
             <label className="apple-widget-preview-label">
               <Sparkles size={14} />
@@ -68,7 +69,7 @@ export function AppleWidgetPreviewDialog({ open, onClose }: AppleWidgetPreviewDi
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      </NativeDialog>
+    </DialogPortal>
   )
 }

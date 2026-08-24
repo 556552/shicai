@@ -132,7 +132,7 @@
 .feedback-check-in-response small {
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption-2);
-  line-height: 1.4;
+  line-height: var(--apple-leading-compact);
 }
 
 .feedback-inline-action {
@@ -233,7 +233,7 @@
   margin: var(--apple-space-1) 0 0;
   color: var(--semantic-text-primary);
   font-size: var(--apple-type-caption);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
   white-space: pre-wrap;
 }
 
@@ -242,7 +242,7 @@
 .feedback-timeline small {
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.4;
+  line-height: var(--apple-leading-compact);
 }
 
 .feedback-insight-list {
@@ -511,7 +511,7 @@
 .feedback-capability-grid small {
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.4;
+  line-height: var(--apple-leading-compact);
 }
 
 .feedback-training-focus-card > header strong,
@@ -672,7 +672,7 @@
   margin: var(--apple-space-1) 0 0;
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 
 .feedback-training-comparison {
@@ -691,7 +691,7 @@
 
 .feedback-training-comparison > span > strong {
   font-size: var(--apple-type-caption);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
   white-space: pre-wrap;
 }
 
@@ -741,7 +741,7 @@
   margin: 0;
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.4;
+  line-height: var(--apple-leading-compact);
 }
 
 .feedback-training-lineage {
@@ -760,7 +760,7 @@
   border-top: 1px solid var(--semantic-border);
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption-2);
-  line-height: 1.4;
+  line-height: var(--apple-leading-compact);
 }
 
 .feedback-history-toolbar {
@@ -871,9 +871,9 @@
 .feedback-history-events > span:not(:last-child)::after {
   content: '';
   position: absolute;
-  top: 24px;
+  top: var(--apple-space-6);
   bottom: 0;
-  left: 11px;
+  left: calc(var(--apple-space-2-5) + var(--apple-space-px));
   width: 1px;
   background: var(--semantic-border);
 }
@@ -907,7 +907,7 @@
 .feedback-history-events > span > span > strong {
   font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-regular);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
   white-space: pre-wrap;
 }
 
@@ -1002,7 +1002,7 @@
   margin: 0;
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 
 .feedback-capability-grid {
@@ -1038,7 +1038,7 @@
   margin: 0;
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 
 .feedback-capability-explanation {
@@ -1101,7 +1101,7 @@
   margin: 0;
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.5;
+  line-height: var(--apple-leading-body);
 }
 
 .behavior-mechanism-planner {
@@ -1268,7 +1268,7 @@
 
 .behavior-mechanism-detail > footer > small {
   max-width: 420px;
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 
 .feedback-history-pagination {
@@ -1364,7 +1364,7 @@
 .feedback-version-list > span strong {
   font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-regular);
-  line-height: 1.4;
+  line-height: var(--apple-leading-compact);
   white-space: pre-wrap;
 }
 
@@ -1378,7 +1378,7 @@
 .feedback-calibration-trend small {
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption-2);
-  line-height: 1.4;
+  line-height: var(--apple-leading-compact);
 }
 
 .feedback-coach-view,
@@ -1425,7 +1425,7 @@
   margin: 0;
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: 1.5;
+  line-height: var(--apple-leading-body);
 }
 
 .feedback-curriculum {
@@ -1505,7 +1505,7 @@
   color: var(--semantic-text-primary);
   background: var(--semantic-action-soft);
   font-size: var(--apple-type-subheadline);
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 
 .feedback-coach-insights details {

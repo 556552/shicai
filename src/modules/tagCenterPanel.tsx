@@ -16,7 +16,7 @@ import {
   NativeEmptyState,
   NativeSearchField,
   NativeSelectField,
-  NativeTextField,
+  NativeCheckbox, NativeTextField,
   type NativeSelectOption,
 } from '../ui/native'
 import { subscribeServerChanges } from '../serverEvents'
@@ -533,14 +533,12 @@ export function TagCenterPanel({
             type="number"
             value={ruleDraft.priority}
           />
-          <label className="tag-center-rule-toggle">
-            <NativeTextField
+          <NativeCheckbox
+            rootClassName="tag-center-rule-toggle"
+            label="启用"
               checked={ruleDraft.enabled}
               onChange={(event) => setRuleDraft((current) => ({ ...current, enabled: event.target.checked }))}
-              type="checkbox"
-            />
-            <span>启用</span>
-          </label>
+          />
           <NativeButton className="native-action-button primary" type="submit" disabled={disabled}>
             {ruleDraft.id ? <Save size={15} /> : <Plus size={15} />}
             <span>{ruleDraft.id ? '保存' : '新增'}</span>

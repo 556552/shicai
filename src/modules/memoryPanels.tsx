@@ -30,7 +30,7 @@ import {
   NativeButton,
   NativeEmptyState,
   NativeMenu,
-  NativeTextField
+  NativeCheckbox, NativeTextField
 } from '../ui/native'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { runUiAction } from '../ui/asyncAction'
@@ -352,24 +352,20 @@ export function MemorySettingsPanel({
         <strong>主动回忆，自适应间隔，每日上限 {settings?.memoryMaxDailyReviews ?? 50}</strong>
       </div>
       <div className="memory-setting-grid">
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="启用记忆"
             checked={settings?.memoryEnabled ?? true}
             onChange={
               (event) => void onPersistSettings({ memoryEnabled: event.target.checked })}
-          />
-          <span>启用记忆</span>
-        </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        />
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="生成后自动加入"
             checked={settings?.memoryAutoAddHistory ?? false}
             onChange={
               (event) => void onPersistSettings({ memoryAutoAddHistory: event.target.checked })}
-          />
-          <span>生成后自动加入</span>
-        </label>
+        />
         <label>
           <span>汇总时间</span>
           <NativeTextField
@@ -379,24 +375,20 @@ export function MemorySettingsPanel({
               (event) => void onPersistSettings({ memoryNotifyTime: event.target.value })}
           />
         </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
-            checked={notificationChannel === 'web'
-              ? settings?.memoryWebPushEnabled ?? false
-              : settings?.memoryDesktopNotificationsEnabled ?? false}
-            onChange={(event) => void onSetNotificationEnabled(event.target.checked)}
-          />
-          <span>{notificationChannel === 'web' ? '浏览器 Web Push' : '桌面本地通知'}</span>
-        </label>
-        <label className="native-toggle">
-          <NativeTextField
-            type="checkbox"
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          checked={notificationChannel === 'web'
+            ? settings?.memoryWebPushEnabled ?? false
+            : settings?.memoryDesktopNotificationsEnabled ?? false}
+          onChange={(event) => void onSetNotificationEnabled(event.target.checked)}
+          label={notificationChannel === 'web' ? '浏览器 Web Push' : '桌面本地通知'}
+        />
+        <NativeCheckbox
+          rootClassName="native-toggle"
+          label="启用安静时段"
             checked={settings?.memoryQuietHoursEnabled ?? false}
             onChange={(event) => void onPersistSettings({ memoryQuietHoursEnabled: event.target.checked })}
-          />
-          <span>启用安静时段</span>
-        </label>
+        />
         <label>
           <span>安静开始</span>
           <NativeTextField
@@ -489,14 +481,13 @@ export function MemorySettingsPanel({
           <small>{planGroupIds.length ? `已选择 ${planGroupIds.length} 个素材库` : '未选择时覆盖全部素材库'}</small>
           <div className="memory-chip-grid">
             {groups.map((group) => (
-              <label className="memory-chip" key={group.id}>
-                <NativeTextField
-                  type="checkbox"
-                  checked={planGroupSet.has(group.id)}
-                  onChange={(event) => updatePlanGroup(group.id, event.target.checked)}
-                />
-                <span>{group.name}</span>
-              </label>
+              <NativeCheckbox
+                key={group.id}
+                rootClassName="memory-chip"
+                checked={planGroupSet.has(group.id)}
+                onChange={(event) => updatePlanGroup(group.id, event.target.checked)}
+                label={group.name}
+              />
             ))}
           </div>
         </div>
@@ -531,14 +522,13 @@ export function MemorySettingsPanel({
           <small>{pausedGroupIds.length ? `已暂停 ${pausedGroupIds.length} 个素材库` : '暂停后保留计划和复习记录'}</small>
           <div className="memory-chip-grid">
             {groups.map((group) => (
-              <label className="memory-chip" key={group.id}>
-                <NativeTextField
-                  type="checkbox"
-                  checked={pausedGroupSet.has(group.id)}
-                  onChange={(event) => updatePausedGroup(group.id, event.target.checked)}
-                />
-                <span>{group.name}</span>
-              </label>
+              <NativeCheckbox
+                key={group.id}
+                rootClassName="memory-chip"
+                checked={pausedGroupSet.has(group.id)}
+                onChange={(event) => updatePausedGroup(group.id, event.target.checked)}
+                label={group.name}
+              />
             ))}
           </div>
         </div>
@@ -547,15 +537,13 @@ export function MemorySettingsPanel({
           <small>暂停后不进入今日和未来待复习，不删除历史计划</small>
           <div className="memory-chip-grid">
             {MEMORY_PAUSE_OPTIONS.map((option) => (
-              <label className="memory-chip" key={option.value}>
-                <NativeTextField
-                  type="checkbox"
-                  checked={pausedStateSet.has(option.value)}
-                  onChange={(event) => updatePausedState(option.value, event.target.checked)}
-                />
-                <span>{option.label}</span>
-                <em>{option.hint}</em>
-              </label>
+              <NativeCheckbox
+                key={option.value}
+                rootClassName="memory-chip"
+                checked={pausedStateSet.has(option.value)}
+                onChange={(event) => updatePausedState(option.value, event.target.checked)}
+                label={<><span>{option.label}</span><em>{option.hint}</em></>}
+              />
             ))}
           </div>
         </div>

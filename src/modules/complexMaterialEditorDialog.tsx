@@ -6,7 +6,7 @@ import {
   type RefObject,
   Suspense,
 } from 'react'
-import { DialogPortal, NativeButton, NativeEmptyState, NativeTextArea, NativeTextField, useDismissTransition } from '../ui/native'
+import { DialogPortal, NativeButton, NativeEmptyState, NativeTextArea, NativeCheckbox, NativeTextField, useDismissTransition } from '../ui/native'
 import type { MaterialAsset, PreviewImage } from '../resultTypes'
 import type { StateUpdate } from './appStateHelpers'
 import type { CustomFieldValue, MaterialFieldSchema } from '../customFields'
@@ -159,15 +159,13 @@ export function ComplexMaterialEditorDialog({
               </div>
             </label>
             <div className="material-editor-options">
-              <label className="check-option">
-                <NativeTextField
-                  type="checkbox"
+              <NativeCheckbox
+                rootClassName="check-option"
+                label="参与随机"
                   checked={complexEditorEnabled}
                   onChange={
                     (event) => setComplexEditorEnabled(event.target.checked)}
-                />
-                <span>参与随机</span>
-              </label>
+              />
               <label>
                 <span>权重</span>
                 <NativeTextField

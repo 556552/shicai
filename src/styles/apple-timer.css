@@ -186,7 +186,7 @@
 
 .timer-mode-note {
   margin: -var(--apple-space-1) 0 0;
-  line-height: 1.45;
+  line-height: var(--apple-leading-compact);
 }
 
 .timer-notification-setting {

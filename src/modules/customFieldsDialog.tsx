@@ -6,6 +6,7 @@ import { mapCustomFieldRows, readCustomFieldTable, suggestCustomFieldMappings } 
 import type { CustomFieldDefinition, MaterialFieldSchema } from '../customFields'
 import { createCustomFieldId, normalizeMaterialFieldSchema } from '../customFields'
 import { DialogPortal, NativeButton, NativeCheckbox, NativeMenu, NativeTextArea, NativeTextField } from '../ui/native'
+import { useDismissTransition } from '../ui/useDismissTransition'
 import type { MaterialGroup } from './appSupport'
 
 const FIELD_TYPES: Array<{ value: CustomFieldDefinition['type']; label: string }> = [
@@ -42,6 +43,7 @@ export function CustomFieldManagerDialog({ group, groups, busy, onClose, onSave,
   } | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const { closing, requestClose } = useDismissTransition(onClose)
   const schema = draftState.groupId === group.id ? draftState.schema : normalizeMaterialFieldSchema(group.fieldSchema)
   const activeImport = importState?.groupId === group.id ? importState : null
   const updateSchema = (next: MaterialFieldSchema) => setDraftState({ groupId: group.id, schema: normalizeMaterialFieldSchema(next) })
@@ -75,13 +77,13 @@ export function CustomFieldManagerDialog({ group, groups, busy, onClose, onSave,
 
   return (
     <DialogPortal>
-      <section className="native-dialog-overlay custom-fields-overlay" data-dialog-root role="dialog" aria-modal="true" aria-label={`${group.name} 自定义字段`} onMouseDown={(event) => {
-        if (!busy && event.target === event.currentTarget) onClose()
+      <section className={`native-dialog-overlay custom-fields-overlay${closing ? ' closing' : ''}`} data-dialog-root role="dialog" aria-modal="true" aria-label={`${group.name} 自定义字段`} onMouseDown={(event) => {
+        if (!busy && event.target === event.currentTarget) requestClose()
       }}>
-        <div className="custom-fields-dialog">
+        <div className={`custom-fields-dialog${closing ? ' closing' : ''}`}>
           <header className="native-dialog-header">
             <div><span className="eyebrow">自定义字段</span><strong>{group.name}</strong><small>字段配置会统一用于导入、查询、随机和导出</small></div>
-            <NativeButton className="native-icon-action" title="关闭" onClick={onClose} disabled={busy}><X size={18} /></NativeButton>
+            <NativeButton className="native-icon-action" title="关闭" onClick={requestClose} disabled={busy}><X size={18} /></NativeButton>
           </header>
 
           <div className="custom-fields-toolbar">
@@ -148,7 +150,7 @@ export function CustomFieldManagerDialog({ group, groups, busy, onClose, onSave,
             ) : null}
           </div>
           {errorMessage ? <div className="custom-field-error" role="alert">{errorMessage}</div> : null}
-          <footer className="native-dialog-footer"><NativeButton className="native-action-button" onClick={onClose} disabled={busy}>取消</NativeButton><NativeButton className="native-action-button primary" onClick={() => void onSave(schema)} disabled={busy}><Save size={16} /><span>保存字段配置</span></NativeButton></footer>
+          <footer className="native-dialog-footer"><NativeButton className="native-action-button" onClick={requestClose} disabled={busy}>取消</NativeButton><NativeButton className="native-action-button primary" onClick={() => void onSave(schema)} disabled={busy}><Save size={16} /><span>保存字段配置</span></NativeButton></footer>
         </div>
       </section>
     </DialogPortal>
