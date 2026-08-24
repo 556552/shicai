@@ -523,6 +523,9 @@ function App() {
     appData: appDataController,
     background,
     events: {
+      openMaterialDetail: (item) => {
+        void openMaterialDetailViewer(item, null)
+      },
       selectGroup,
       selectQuoteGroup: materialDomain.quotes.spotlight.selectGroup,
       updateQuoteSpotlightPreference: materialDomain.quotes.spotlight.updatePreference,

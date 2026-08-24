@@ -1,6 +1,7 @@
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import type {
   MaterialGroup,
+  MaterialItem,
   MaterialStatusFilter,
   MaterialTypeFilter,
   MaterialWeightFilter,
@@ -43,6 +44,7 @@ type GlobalSearchDependencies = {
 type MaterialNavigationDependencies = {
   getBulkInputReloadGroup: () => number | null
   groups: MaterialGroup[]
+  openDetail: (item: MaterialItem) => void
   selectedGroupId: number | null
   selectGroup: (groupId: number) => Promise<boolean>
   setBulkInputReloadGroup: (groupId: number | null) => void
@@ -97,6 +99,23 @@ export type WorkspaceNavigationActionDependencies = {
   setNotice: (message: string) => void
   settings: SettingsNavigationDependencies
   workspace: WorkspaceDependencies
+}
+
+function materialStubFromSearchResult(result: GlobalSearchResult): MaterialItem {
+  return {
+    id: result.targetId,
+    revision: 1,
+    groupId: result.groupId ?? 0,
+    itemType: 'text',
+    title: result.title,
+    value: result.snippet || result.title,
+    enabled: true,
+    weight: 1,
+    contentHash: null,
+    assetCount: 0,
+    createdAt: result.createdAt ?? '',
+    updatedAt: result.updatedAt ?? '',
+  }
 }
 
 /**
@@ -194,13 +213,17 @@ export function useWorkspaceNavigationActions({
     const syntax = globalSearch.result?.syntax
     overlays.setMaterialLibraryOpen(false)
     overlays.closeBackgroundLibrary()
+    globalSearch.setQuery('')
+    const materialGroup = result.kind === 'material' && result.groupId
+      ? materials.groups.find((item) => item.id === result.groupId)
+      : undefined
     workspace.rememberRecentOpen({
       id: result.kind === 'material' && result.groupId
         ? `material-group:${result.groupId}`
         : `global-search-result:${result.kind}:${result.targetId}:${result.groupId ?? 'none'}`,
       kind: result.kind === 'material' && result.groupId ? 'material_group' : 'global_search',
-      title: result.title,
-      subtitle: result.sourceLabel || '全局搜索结果',
+      title: materialGroup?.name ?? result.title,
+      subtitle: materialGroup ? `${materialGroup.itemCount} 条素材` : (result.sourceLabel || '全局搜索结果'),
       module: result.kind === 'material'
         ? 'materials'
         : result.kind === 'history'
@@ -211,23 +234,22 @@ export function useWorkspaceNavigationActions({
     })
 
     if (result.kind === 'material') {
-      if (result.groupId && result.groupId !== materials.selectedGroupId) {
+      if (result.groupId) {
         const opened = await materials.selectGroup(result.groupId)
         if (!opened) return
       }
-      materials.setSearchImmediate(query)
+      // 中文注释：打开库并看详情，不把定位词留在列表过滤里，否则整库只剩这一条。
+      materials.setSearchImmediate('')
       materials.setStatusFilter('all')
-      materials.setTypeFilter(
-        syntax?.typeFilter === 'image' || syntax?.typeFilter === 'gallery' || syntax?.typeFilter === 'text' || syntax?.typeFilter === 'mixed'
-          ? syntax.typeFilter
-          : 'all',
-      )
+      materials.setTypeFilter('all')
       materials.setWeightFilter('all')
-      materials.setTagFilter(syntax?.tags[0] ?? '')
+      materials.setTagFilter('')
       materials.setSourceFilter('')
       workspace.updateActiveModule('materials')
       workspace.setMobileView('materials')
-      setNotice(`已定位到素材：${result.title}`)
+      overlays.setMaterialLibraryOpen(true)
+      materials.openDetail(materialStubFromSearchResult(result))
+      setNotice(`已打开素材：${result.title}`)
       return
     }
 

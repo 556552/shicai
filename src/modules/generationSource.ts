@@ -60,6 +60,22 @@ export function normalizeGenerationSourceScope(
     : null
 }
 
+/** applyData 时组合/大类/智能集合保持用户选择；单库范围跟当前库和已持久化设置对齐。 */
+export function resolveGenerationSourceScopeOnApply(
+  current: GenerationSourceScope | null,
+  settingsScope: unknown,
+  groups: SourceGroup[],
+  categories: SourceCategory[],
+  activeGroupId: number | null,
+) {
+  if (current && current.kind !== 'group') {
+    return normalizeGenerationSourceScope(current, groups, categories, activeGroupId)
+  }
+  const fromSettings = normalizeGenerationSourceScope(settingsScope, groups, categories, activeGroupId)
+  if (fromSettings?.kind === 'group' && fromSettings.groupId === activeGroupId) return fromSettings
+  return normalizeGenerationSourceScope(current ?? fromSettings, groups, categories, activeGroupId)
+}
+
 export function generationSourceGroupIds(
   scope: GenerationSourceScope | null,
   groups: SourceGroup[],

@@ -331,7 +331,7 @@ export function WorkspaceNavigation({
                     className="global-search-row"
                     type="button"
                     key={item.id}
-                    title={`打开${item.sourceLabel || group.label}`}
+                    title={item.kind === 'material' ? `打开素材：${item.title}` : `打开${item.sourceLabel || group.label}`}
                     onClick={() => onOpenGlobalSearchResult(item)}
                   >
                     {globalSearchIcon(item.kind)}

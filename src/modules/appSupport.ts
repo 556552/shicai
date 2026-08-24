@@ -1739,6 +1739,16 @@ export function materialRandomCandidates(items: MaterialItem[], groups?: Array<P
   }})
 }
 
+/** 当前语录库若是空的，改到第一条有内容的库，避免顶栏一直停在空默认库。 */
+export function preferredQuoteGroupId(
+  current: number | null,
+  groups: Array<{ id: number; itemCount?: number }>,
+) {
+  const currentGroup = groups.find((group) => group.id === current)
+  if (currentGroup && (currentGroup.itemCount ?? 0) > 0) return currentGroup.id
+  return groups.find((group) => (group.itemCount ?? 0) > 0)?.id ?? groups[0]?.id ?? null
+}
+
 /** 添加框只保留未保存草稿，切库或草稿已写入后清空，不再灌入整库旧文。 */
 export function nextMaterialComposerDraft(current: string, snapshot: string, groupChanged: boolean) {
   const draft = typeof current === 'string' ? current : ''

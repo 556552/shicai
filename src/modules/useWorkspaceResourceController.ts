@@ -3,6 +3,7 @@ import { isBackendAbortError } from '../backend'
 import { historyQueryKey, materialQueryKey } from './appStateHelpers'
 import {
   errorMessage,
+  preferredQuoteGroupId,
   type AppData,
   type AppSettings,
   type HistoryQueryPayload,
@@ -242,11 +243,7 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
         })
         if (history) setMutableValue(loadedHistoryQueryKeyRef, historyQueryKey(historyQueryPayload))
         if (quotes) {
-          setSelectedQuoteGroupId((current) => current && quotes.quoteGroups.some((group) => group.id === current)
-            ? current
-            : quotes.quoteGroups.find((group) => (group.itemCount ?? 0) > 0)?.id
-              ?? quotes.quoteGroups[0]?.id
-              ?? null)
+          setSelectedQuoteGroupId((current) => preferredQuoteGroupId(current, quotes.quoteGroups))
         }
       }).catch((error) => {
         if (cancelled || requestId !== dataLoadRequestRef.current || isBackendAbortError(error)) return

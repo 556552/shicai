@@ -9,6 +9,7 @@ import type { UserThemeMode } from './userExperience'
 import type {
   ImportTaskSession,
   MaterialDetail,
+  MaterialItem,
 } from './appSupport'
 import type {
   useAppBackend,
@@ -431,6 +432,7 @@ export type AppFoundationNavigationOptions = {
   appData: AppDataController
   background: Pick<BackgroundController, 'setLibraryOpen'>
   events: {
+    openMaterialDetail: (item: MaterialItem) => void
     selectGroup: (groupId: number) => Promise<boolean>
     selectQuoteGroup: (groupId: number | null) => void
     updateQuoteSpotlightPreference: (
@@ -476,6 +478,7 @@ export function useAppFoundationNavigation({
     materials: {
       getBulkInputReloadGroup: () => appData.refs.bulkInputReloadGroupRef.current,
       groups: core.data?.groups ?? [],
+      openDetail: events.openMaterialDetail,
       selectedGroupId: core.selectedGroupId,
       selectGroup: events.selectGroup,
       setBulkInputReloadGroup: (groupId) => setMutableValue(appData.refs.bulkInputReloadGroupRef, groupId),

@@ -7,6 +7,7 @@ import {
   csvCell,
   errorMessage,
   nextMaterialComposerDraft,
+  preferredQuoteGroupId,
   type AppData,
   type AppDataResourceName,
   type AppDataResourceRequest,
@@ -269,11 +270,7 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
     }
     if (historyPatch) refs.setLoadedHistoryQueryKey(historyQueryKey(historyQueryPayload))
     if (quotesPatch) {
-      setters.setSelectedQuoteGroupId((current) => current && quotesPatch.quoteGroups.some((group) => group.id === current)
-        ? current
-        : quotesPatch.quoteGroups.find((group) => (group.itemCount ?? 0) > 0)?.id
-          ?? quotesPatch.quoteGroups[0]?.id
-          ?? null)
+      setters.setSelectedQuoteGroupId((current) => preferredQuoteGroupId(current, quotesPatch.quoteGroups))
     }
     if (settingsPatch) {
       setters.setAutoDeduplicate(settingsPatch.settings.autoDeduplicate)

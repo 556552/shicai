@@ -37,6 +37,16 @@ describe('material library open stays off the full AppData path', () => {
     expect(openFn).toContain("materials.setSearchImmediate('')")
   })
 
+  it('opens a material search hit in the library instead of leaving a locate filter', () => {
+    const start = navigationSource.indexOf('async function openGlobalSearchResult(')
+    const fn = navigationSource.slice(start, navigationSource.indexOf('async function openMaterialLibrary(', start))
+    expect(fn).toContain("globalSearch.setQuery('')")
+    expect(fn).toContain("materials.setSearchImmediate('')")
+    expect(fn).toContain('overlays.setMaterialLibraryOpen(true)')
+    expect(fn).toContain('materials.openDetail(')
+    expect(fn).not.toContain('materials.setSearchImmediate(query)')
+  })
+
   it('counts catalog items without grouping large JSON columns', () => {
     expect(appDataSource).toContain('FROM material_items')
     expect(appDataSource).toContain('GROUP BY group_id')

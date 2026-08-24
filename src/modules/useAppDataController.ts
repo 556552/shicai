@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { isBrowserRuntime } from '../backend'
-import { normalizeGenerationSourceScope, type GenerationSourceScope } from './generationSource'
+import { resolveGenerationSourceScopeOnApply, type GenerationSourceScope } from './generationSource'
 import {
   nextMaterialComposerDraft,
+  preferredQuoteGroupId,
   errorMessage,
   type AppData,
   type DbConfig,
@@ -105,8 +106,9 @@ export function useAppDataController({
     setters.generation.setResultDisplayMode(next.settings.resultDisplayMode ?? 'auto')
     setters.generation.setResultDensity(next.settings.resultDensity ?? 'standard')
     setters.core.setSelectedGroupId(next.activeGroupId)
-    setters.generation.setGenerationSourceScope((current) => normalizeGenerationSourceScope(
-      current ?? next.settings.generationSourceScope,
+    setters.generation.setGenerationSourceScope((current) => resolveGenerationSourceScopeOnApply(
+      current,
+      next.settings.generationSourceScope,
       next.groups,
       next.categories ?? [],
       next.activeGroupId,
@@ -134,11 +136,7 @@ export function useAppDataController({
       if (!current.size) next.groups.forEach((group) => selected.add(group.id))
       return selected
     })
-    setters.quote.setSelectedGroupId((current) => current && next.quoteGroups.some((group) => group.id === current)
-      ? current
-      : next.quoteGroups.find((group) => (group.itemCount ?? 0) > 0)?.id
-        ?? next.quoteGroups[0]?.id
-        ?? null)
+    setters.quote.setSelectedGroupId((current) => preferredQuoteGroupId(current, next.quoteGroups))
     loadedMaterialQueryKeyRef.current = defaultMaterialQueryKey(next.activeGroupId)
     loadedHistoryQueryKeyRef.current = defaultHistoryQueryKey(next.activeGroupId)
     reload.materials()

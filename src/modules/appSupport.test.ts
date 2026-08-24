@@ -33,6 +33,7 @@ import {
   materialValuePreview,
   memorySourceName,
   nextMaterialComposerDraft,
+  preferredQuoteGroupId,
   SAMPLE_TEXT,
   normalizeImportedText,
   normalizeEditableFieldMappings,
@@ -52,7 +53,7 @@ import {
   uniqueValues,
   updateDisplayFieldSourceDetail,
 } from './appSupport'
-import { generationHistoryGroupId, generationSourceGroupIds, normalizeGenerationSourceScope } from './generationSource'
+import { generationHistoryGroupId, generationSourceGroupIds, normalizeGenerationSourceScope, resolveGenerationSourceScopeOnApply } from './generationSource'
 
 describe('app support random helpers', () => {
   it('normalizes generation scopes against the current material catalog', () => {
@@ -92,6 +93,38 @@ describe('app support random helpers', () => {
     expect(generationSourceGroupIds({ kind: 'group', categoryId: null, groupId: 2 }, groups, categories, {}, new Set([1]))).toEqual([2])
     expect(generationHistoryGroupId({ kind: 'group', categoryId: null, groupId: 2 }, 1, false)).toBe(2)
     expect(generationHistoryGroupId({ kind: 'custom', groupIds: [1, 2] }, 1, true)).toBeNull()
+  })
+
+  it('leaves an empty quote library for the first group that has lines', () => {
+    const groups = [
+      { id: 1, itemCount: 0 },
+      { id: 4, itemCount: 4 },
+    ]
+    expect(preferredQuoteGroupId(1, groups)).toBe(4)
+    expect(preferredQuoteGroupId(4, groups)).toBe(4)
+    expect(preferredQuoteGroupId(null, groups)).toBe(4)
+    expect(preferredQuoteGroupId(1, [{ id: 1, itemCount: 0 }])).toBe(1)
+  })
+
+  it('keeps mixed generation scopes and follows a persisted single-group scope', () => {
+    const groups = [
+      { id: 1, categoryId: null },
+      { id: 4, categoryId: null },
+    ]
+    expect(resolveGenerationSourceScopeOnApply(
+      { kind: 'custom', groupIds: [1, 4] },
+      { kind: 'group', groupId: 1 },
+      groups,
+      [],
+      4,
+    )).toEqual({ kind: 'custom', groupIds: [1, 4] })
+    expect(resolveGenerationSourceScopeOnApply(
+      { kind: 'group', categoryId: null, groupId: 1 },
+      { kind: 'group', groupId: 4 },
+      groups,
+      [],
+      4,
+    )).toEqual({ kind: 'group', categoryId: null, groupId: 4 })
   })
 
   it('keeps only unsaved add-box drafts and never reloads the whole library', () => {
