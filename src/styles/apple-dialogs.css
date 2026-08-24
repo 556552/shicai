@@ -879,8 +879,7 @@
 }
 
 .import-report-item,
-.quote-group-row,
-.quote-item-row {
+.quote-group-row {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1135,6 +1134,8 @@
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-solid);
+  content-visibility: auto;
+  contain-intrinsic-size: 72px;
 }
 
 .quote-item-row .native-switch-control {

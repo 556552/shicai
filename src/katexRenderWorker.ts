@@ -1,0 +1,53 @@
+import katex from 'katex'
+
+type KatexWorkerRequest = {
+  jobId: number
+  tex: string
+  display: boolean
+}
+
+type KatexWorkerResponse = {
+  jobId: number
+  html: string | null
+  error?: string
+}
+
+const KATEX_MACROS = {
+  '\\R': '\\mathbb{R}',
+  '\\N': '\\mathbb{N}',
+  '\\Z': '\\mathbb{Z}',
+  '\\Q': '\\mathbb{Q}',
+  '\\C': '\\mathbb{C}',
+  '\\ce': '\\mathrm{#1}',
+}
+
+const ctx = self as unknown as {
+  onmessage: ((event: MessageEvent<KatexWorkerRequest>) => void) | null
+  postMessage: (message: KatexWorkerResponse) => void
+}
+
+ctx.onmessage = (event: MessageEvent<KatexWorkerRequest>) => {
+  const request = event.data
+  if (!request || typeof request !== 'object') return
+  const jobId = Number(request.jobId)
+  if (!Number.isFinite(jobId)) return
+  try {
+    ctx.postMessage({
+      jobId,
+      html: katex.renderToString(String(request.tex ?? ''), {
+        output: 'htmlAndMathml',
+        strict: 'ignore',
+        throwOnError: false,
+        trust: false,
+        displayMode: Boolean(request.display),
+        macros: KATEX_MACROS,
+      }),
+    })
+  } catch (error) {
+    ctx.postMessage({
+      jobId,
+      html: null,
+      error: error instanceof Error ? error.message : 'katex worker failed',
+    })
+  }
+}

@@ -13,6 +13,13 @@ describe('clipboard markdown normalize', () => {
     expect(stripInvisibleMarkdownNoise('A\u00a0B\u00adC\ufeffD')).toBe('A BCD')
   })
 
+  it('does not re-finalize HTML that htmlToMarkdown already cleaned', () => {
+    const already = finalizePastedMarkdown('# 增长率\n\n两年总增长是 $(1+r)^2-1$。')
+    const chosen = chooseConvertedClipboardText(already, '增长率', 0, { htmlAlreadyFinalized: true })
+    expect(chosen.usedHtml).toBe(true)
+    expect(chosen.text).toBe(already)
+  })
+
   it('prefers authored plain Markdown when HTML conversion is flatter', () => {
     const chosen = chooseConvertedClipboardText(
       '增长率\n\n两年总增长是 (1+r)^2-1。',

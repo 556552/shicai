@@ -45,8 +45,14 @@ export function markdownFidelityScore(text: string) {
   return score
 }
 
-export function chooseConvertedClipboardText(htmlText: string, plainText: string, htmlMathCount = 0) {
-  const htmlNormalized = finalizePastedMarkdown(htmlText)
+export function chooseConvertedClipboardText(
+  htmlText: string,
+  plainText: string,
+  htmlMathCount = 0,
+  options?: { htmlAlreadyFinalized?: boolean },
+) {
+  // htmlToMarkdown 已经 finalize 过；再跑一遍是近乎幂等的整篇扫描，粘贴大文会白跑 10+ 趟。
+  const htmlNormalized = options?.htmlAlreadyFinalized ? String(htmlText ?? '') : finalizePastedMarkdown(htmlText)
   const plainNormalized = finalizePastedMarkdown(plainText)
   const htmlScore = markdownFidelityScore(htmlNormalized) + Math.max(0, htmlMathCount) * 8
   const plainScore = markdownFidelityScore(plainNormalized)

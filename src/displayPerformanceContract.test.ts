@@ -17,6 +17,10 @@ const panelStyles = readFileSync(
   new URL('./styles/apple-panels.css', import.meta.url),
   'utf8',
 )
+const dialogStyles = readFileSync(
+  new URL('./styles/apple-dialogs.css', import.meta.url),
+  'utf8',
+)
 
 // 中文注释：这几处优化都发生在渲染/交互热路径上，行为本身需要客户端渲染与计时器推进才能断言，
 // 而仓库目前没有 jsdom / testing-library（现有 .test.tsx 用的是 renderToStaticMarkup）。
@@ -98,6 +102,21 @@ describe('virtualized material rows skip offscreen layout', () => {
       panelStyles.indexOf('.material-display {'),
     )
     expect(materialRow).not.toContain('content-visibility')
+  })
+
+  it('skips offscreen layout for quote and memory review rows', () => {
+    const quoteRow = dialogStyles.slice(
+      dialogStyles.indexOf('\n.quote-item-row {'),
+      dialogStyles.indexOf('.quote-item-row .native-switch-control'),
+    )
+    expect(quoteRow).toContain('content-visibility: auto')
+    expect(quoteRow).toContain('contain-intrinsic-size: 72px')
+    const memoryRow = panelStyles.slice(
+      panelStyles.indexOf('\n.memory-review-row {'),
+      panelStyles.indexOf('.memory-review-row::before'),
+    )
+    expect(memoryRow).toContain('content-visibility: auto')
+    expect(memoryRow).toContain('contain-intrinsic-size: 108px')
   })
 })
 

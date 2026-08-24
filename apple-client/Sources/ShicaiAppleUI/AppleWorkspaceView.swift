@@ -311,10 +311,10 @@ private struct GeneratorView: View {
                                 ForEach(store.snapshot.groups.filter { store.selectedMixedGroupIDs.contains($0.id) }) { group in
                                     LabeledContent("\(group.name) 比例") {
                                         Text((store.randomGroupRatios[group.id] ?? 1).formatted(.number.precision(.fractionLength(1))))
-                                        Slider(value: Binding(
+                                        IsolatedSlider(value: Binding(
                                             get: { store.randomGroupRatios[group.id] ?? 1 },
                                             set: { store.randomGroupRatios[group.id] = $0 }
-                                        ), in: 0.1...100, step: 0.1).frame(maxWidth: 220)
+                                        ), range: 0.1...100, step: 0.1).frame(maxWidth: 220)
                                     }
                                 }
                             }
@@ -337,16 +337,16 @@ private struct GeneratorView: View {
                                 Stepper("冷却轮次：\(store.randomCooldownRounds)", value: $store.randomCooldownRounds, in: 0...200)
                                 LabeledContent("近期惩罚") {
                                     Text(store.randomRecentPenalty, format: .percent.precision(.fractionLength(0)))
-                                    Slider(value: $store.randomRecentPenalty, in: 0...0.95, step: 0.05).frame(maxWidth: 220)
+                                    IsolatedSlider(value: $store.randomRecentPenalty, range: 0...0.95, step: 0.05).frame(maxWidth: 220)
                                 }
                                 Stepper("保底轮次：\(store.randomPityAfterMisses)", value: $store.randomPityAfterMisses, in: 1...10_000)
                                 LabeledContent("久未命中加成") {
                                     Text(store.randomLongMissedBoost.formatted(.number.precision(.fractionLength(1))))
-                                    Slider(value: $store.randomLongMissedBoost, in: 0...10, step: 0.1).frame(maxWidth: 220)
+                                    IsolatedSlider(value: $store.randomLongMissedBoost, range: 0...10, step: 0.1).frame(maxWidth: 220)
                                 }
                                 LabeledContent("最大加成") {
                                     Text(store.randomMaxBoost.formatted(.number.precision(.fractionLength(1))))
-                                    Slider(value: $store.randomMaxBoost, in: 1...100, step: 0.5).frame(maxWidth: 220)
+                                    IsolatedSlider(value: $store.randomMaxBoost, range: 1...100, step: 0.5).frame(maxWidth: 220)
                                 }
                             }
                             Toggle("排除上次结果", isOn: $store.excludePreviousResult)
@@ -384,14 +384,14 @@ private struct GeneratorView: View {
                         EmptyState(title: "尚未生成", systemImage: "sparkles", detail: "选择素材库并设置数量，然后开始生成。")
                     } else {
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(store.generationValues.enumerated()), id: \.offset) { index, value in
+                            ForEach(indexedTexts(store.generationValues)) { item in
                                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                    Text("\(index + 1)").foregroundStyle(.secondary).monospacedDigit()
-                                    Text(value).textSelection(.enabled)
+                                    Text("\(item.index + 1)").foregroundStyle(.secondary).monospacedDigit()
+                                    Text(item.value).textSelection(.enabled)
                                     Spacer(minLength: 0)
                                 }
                                 .padding(.vertical, 8)
-                                if index < store.generationValues.count - 1 { Divider() }
+                                if item.index < store.generationValues.count - 1 { Divider() }
                             }
                         }
                         .padding(.horizontal, 4)
@@ -455,17 +455,22 @@ private struct MaterialsView: View {
     @State private var confirmingBatchDelete = false
     @State private var showingLibraryOrganizer = false
     @State private var showingTagCenter = false
+    @State private var materialSearchDraft = ""
 
     private var selectedGroup: MaterialGroup? {
         store.snapshot.groups.first { $0.id == store.selectedGroupID }
     }
 
+    private var visibleMaterials: [MaterialItem] {
+        store.materialsMatching(materialSearchDraft)
+    }
+
     var body: some View {
         Group {
-            if store.filteredMaterials.isEmpty {
+            if visibleMaterials.isEmpty {
                 EmptyState(title: "没有素材", systemImage: "square.stack.3d.up", detail: "添加文本素材或切换到其他素材库。")
             } else {
-                List(store.filteredMaterials) { item in
+                List(visibleMaterials) { item in
                     Button {
                         if isSelecting {
                             if selectedItemIDs.contains(item.id) { selectedItemIDs.remove(item.id) }
@@ -513,9 +518,12 @@ private struct MaterialsView: View {
                 }
             }
         }
-        .searchable(text: $store.materialSearch, prompt: "搜索素材")
-        .onSubmit(of: .search) { Task { await store.reloadMaterialsForCurrentSearch() } }
+        .isolatedSearchable(text: $materialSearchDraft, prompt: "搜索素材") { query in
+            store.materialSearch = query
+        }
+        .onAppear { materialSearchDraft = store.materialSearch }
         .onChange(of: store.materialSearch) { query in
+            if query != materialSearchDraft { materialSearchDraft = query }
             if query.isEmpty { Task { await store.reloadMaterialsForCurrentSearch() } }
         }
         .toolbar {
@@ -536,7 +544,7 @@ private struct MaterialsView: View {
                 } else {
                     Menu("素材库与选择", systemImage: "ellipsis.circle") {
                         Button("选择素材", systemImage: "checkmark.circle") { isSelecting = true }
-                            .disabled(store.filteredMaterials.isEmpty)
+                            .disabled(visibleMaterials.isEmpty)
                         Divider()
                         Button("新建素材库", systemImage: "folder.badge.plus") { showingAddGroup = true }
                         Button("管理当前素材库", systemImage: "folder") { managedGroup = selectedGroup }
@@ -1036,7 +1044,7 @@ private struct HistoryView: View {
                 }
             }
         }
-        .searchable(text: $store.historySearch, prompt: "搜索结果、名称或格式")
+        .isolatedSearchable(text: $store.historySearch, prompt: "搜索结果、名称或格式")
         .onSubmit(of: .search) { Task { await store.loadHistory() } }
         .onChange(of: store.historySearch) { query in
             if query.isEmpty { Task { await store.loadHistory() } }
@@ -1205,7 +1213,7 @@ private struct QuotesView: View {
                 }
             }
         }
-        .searchable(text: $store.quoteSearch, prompt: "搜索语录")
+        .isolatedSearchable(text: $store.quoteSearch, prompt: "搜索语录")
         .onSubmit(of: .search) { Task { await store.loadQuotes(reset: true) } }
         .onChange(of: store.quoteSearch) { query in
             if query.isEmpty { Task { await store.loadQuotes(reset: true) } }

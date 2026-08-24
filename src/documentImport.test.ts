@@ -7,6 +7,7 @@ import {
   smartInsertSeparators,
   splitDocumentText,
   shuffleDocumentItems,
+  normalizeDocumentText,
   type DocumentSplitOptions,
 } from './documentImport'
 
@@ -435,5 +436,11 @@ describe('document import splitting', () => {
 
     expect(shuffleDocumentItems(values, 'seed')).toEqual(shuffleDocumentItems(values, 'seed'))
     expect(shuffleDocumentItems(values, 'seed')).not.toEqual(values)
+  })
+
+  it('returns the same string when document text is already normalized', () => {
+    const ready = '已经是干净正文\n第二行'
+    expect(normalizeDocumentText(ready)).toBe(ready)
+    expect(normalizeDocumentText('\uFEFF第一行  \r\n第二行\u00a0')).toBe('第一行\n第二行')
   })
 })

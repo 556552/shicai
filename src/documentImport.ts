@@ -298,7 +298,19 @@ export function documentSourceType(fileName: string): DocumentSourceType {
 }
 
 export function normalizeDocumentText(content: string) {
-  return safeText(content)
+  const text = safeText(content)
+  if (!text) return ''
+  // 读取阶段已经归一化过的正文，拆分/预览再进来时走快路径，避免再复制一份等大字符串。
+  if (
+    text.charCodeAt(0) !== 0xFEFF
+    && !text.includes('\r')
+    && !text.includes('\u00a0')
+    && !/[ \t]\n/.test(text)
+    && text === text.trim()
+  ) {
+    return text
+  }
+  return text
     .replace(/^\uFEFF/, '')
     .replace(/\r\n|\r/g, '\n')
     .replace(/\u00a0/g, ' ')

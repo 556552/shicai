@@ -44,7 +44,12 @@ export function writeStoredWorkspaceModule(module: WorkspaceModule) {
 }
 
 export function yieldToMainThread() {
-  return new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+  return new Promise<void>((resolve) => {
+    const timer = typeof window !== 'undefined' && typeof window.setTimeout === 'function'
+      ? window.setTimeout
+      : setTimeout
+    timer(resolve, 0)
+  })
 }
 
 export function mobileViewForWorkspace(module: WorkspaceModule): MobileView {

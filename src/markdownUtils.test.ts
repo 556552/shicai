@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasChineseOutlineSignal, hasMathSignal, hasStructuredDocumentSignal, normalizeMathDelimiters, readableMarkdownPreview, readableMarkdownTitle, unwrapHardWrappedMarkdown, visibleMarkdownCopyText } from './markdownUtils'
+import { hasChineseOutlineSignal, hasMathSignal, hasStructuredDocumentSignal, normalizeMathDelimiters, prepareMarkdownDisplaySource, readableMarkdownPreview, readableMarkdownTitle, unwrapHardWrappedMarkdown, visibleMarkdownCopyText } from './markdownUtils'
 
 describe('readable markdown display text', () => {
   it('keeps title cleanup limited to a single line', () => {
@@ -190,5 +190,13 @@ describe('imported display math environments and hard wraps', () => {
     expect(unwrapped).toContain('这是一段被模型按固定列宽硬折到下一行的中文讲义正文会继续写完这个句子。')
     expect(unwrapped).toContain('- 列表项保持独立')
     expect(unwrapped).toContain('```text\nline one\nline two\n```')
+  })
+})
+
+describe('prepare markdown display source', () => {
+  it('wraps standalone mermaid and still normalizes math after fence unwrap', () => {
+    const prepared = prepareMarkdownDisplaySource('flowchart LR\nA-->B', true)
+    expect(prepared).toContain('```mermaid')
+    expect(prepareMarkdownDisplaySource('\\frac{1}{2}')).toContain('$$')
   })
 })

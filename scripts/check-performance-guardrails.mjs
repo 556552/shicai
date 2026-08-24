@@ -73,6 +73,10 @@ function checkBlockingSyncCalls() {
 // 模糊固定在基础样式后，观感基本无差异而逐帧重绘消失。
 //
 // transform 与 opacity 由合成线程处理，其余属性会掉回 Paint 甚至 Layout。
+//
+// 本规则只扫 @keyframes，不扫 transition。现有 hover 上的 background / border-color
+// 过渡是一次性、单元素的短动画，代价远低于逐帧无限循环；把它们改成只过渡 transform
+// 会改变控件质感。若以后出现无限循环或全屏面积的非合成 transition，再单独加规则。
 // ---------------------------------------------------------------------------
 const NON_COMPOSITED_PROPERTY = /(?:^|[;{\s])(filter|width|height|top|left|right|bottom|margin[a-z-]*|padding[a-z-]*|box-shadow|background|background-color|background-position|clip-path|stroke-dashoffset)\s*:/g
 

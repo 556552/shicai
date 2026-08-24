@@ -46,7 +46,7 @@ export function richClipboardResult(
       try {
         const conversion = htmlToMarkdown(html.slice(0, maxHtmlBytes))
         if (conversion.text.trim()) {
-          const chosen = chooseConvertedClipboardText(conversion.text, plainText, conversion.mathCount)
+          const chosen = chooseConvertedClipboardText(conversion.text, plainText, conversion.mathCount, { htmlAlreadyFinalized: true })
           return {
             text: `${chosen.text}\n\n> 原文过长，已截取前半部分转换。`,
             usedHtml: chosen.usedHtml,
@@ -68,7 +68,7 @@ export function richClipboardResult(
     if (!conversion.text.trim() && !plainText.trim()) {
       return { text: '', usedHtml: false, structured: false, mathCount: 0 }
     }
-    const chosen = chooseConvertedClipboardText(conversion.text, plainText, conversion.mathCount)
+    const chosen = chooseConvertedClipboardText(conversion.text, plainText, conversion.mathCount, { htmlAlreadyFinalized: true })
     return {
       text: chosen.text,
       usedHtml: chosen.usedHtml,
@@ -173,14 +173,32 @@ function recoverMissingHtmlMath(html: string, markdown: string) {
   const found = [...String(html).matchAll(/data-(?:tex|latex|formula)\s*=\s*(["'])([\s\S]*?)\1/gi)]
     .map((match) => decodeHtmlAttribute(match[2] ?? '').replace(/\u000c/g, '\\f').trim())
     .filter(Boolean)
-  let text = markdown
-  let added = 0
-  found.forEach((tex) => {
-    if (text.includes(tex)) return
-    text = `${text}\n\n$$\n${tex}\n$$\n\n`
-    added += 1
-  })
-  return { text, added }
+  if (!found.length) return { text: markdown, added: 0 }
+  const existing = extractMarkdownMathBodies(markdown)
+  const missing: string[] = []
+  for (const tex of found) {
+    if (existing.has(tex) || markdown.includes(tex)) continue
+    existing.add(tex)
+    missing.push(tex)
+  }
+  if (!missing.length) return { text: markdown, added: 0 }
+  return {
+    text: `${markdown}\n\n${missing.map((tex) => `$$\n${tex}\n$$`).join('\n\n')}\n\n`,
+    added: missing.length,
+  }
+}
+
+function extractMarkdownMathBodies(markdown: string) {
+  const bodies = new Set<string>()
+  for (const match of markdown.matchAll(/\$\$([\s\S]+?)\$\$/g)) {
+    const body = match[1].trim()
+    if (body) bodies.add(body)
+  }
+  for (const match of markdown.matchAll(/(?<!\$)\$(?!\$)([^$\n]+)\$(?!\$)/g)) {
+    const body = match[1].trim()
+    if (body) bodies.add(body)
+  }
+  return bodies
 }
 
 function prepareClipboardHtml(html: string) {

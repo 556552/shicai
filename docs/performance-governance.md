@@ -20,11 +20,10 @@
 **这意味着：任何进入首屏的新增样式或模块都可能直接撞破预算。** 首屏 CSS 只剩几百字节，登录壳请求数已经顶格。
 加东西之前先想清楚它是否必须在首屏，而不是等构建失败再回头拆。
 
-减负的可行方向：`apple-action-counter.css`（5,049 B gzip）与 `apple-feedback-base.css`（1,255 B gzip）
-对应的组件都是 `lazy()`，样式却仍在首屏聚合里，合计约 6.3 KB gzip。
+`apple-action-counter.css` 与 `apple-feedback-base.css` 已按打印样式的路子移出首屏，
+由各自 styleLoader 懒加载，契约测试锁着，不要加回 `apple-system.css`。
 
-打印样式已经这么做过一次，可以照抄：`apple-print.css`（1,789 B gzip）原先在首屏聚合里，
-现由 `src/modules/printStyleLoader.ts` 作为独立 chunk 懒加载。这里有个容易踩的细节——
+打印样式由 `src/modules/printStyleLoader.ts` 作为独立 chunk 懒加载。这里有个容易踩的细节——
 浏览器原生 ⌘P 不会等你的动态 import，所以它由展示区域在**空闲时预热**，
 应用自己的打印入口再 `await` 一次加载，两条路径都不会出现无样式打印。
 
@@ -225,21 +224,28 @@ CSS 断言有两个坑：`?raw` 导入 CSS 在本仓库 vitest 配置下会拿�
    `save_app_settings` 是最典型的一个，但它返回**裸 AppData 而非 `{data, message}`**，
    而 `invalidationResponse` 是靠把 `data` 置为 `undefined` 来剥离的——直接加进白名单省不下一个字节。
    改造要同步四端：服务端响应结构、`backendHooks` 返回类型、`useAppDataController` 的取值、
-   Apple 端 `WorkspaceStore` 的两处 `WorkspaceSnapshot(data)`。
+   Apple 端 `WorkspaceStore` 里所有 `WorkspaceSnapshot` 赋值（当前约 14 处，已统一走
+   `parsedSnapshot` 在后台线程做 JSONValue→结构体映射）。
 
-2. **首屏 CSS 继续拆分**：见第一节，`apple-action-counter.css` 与 `apple-feedback-base.css`
-   合计约 6.3 KB gzip 仍在首屏，而对应组件都是 `lazy()`。打印样式已按同样思路移出，可照抄其做法。
+2. **首屏 CSS 继续拆分**：计数器 / 反馈底板 / 打印 / 自定义字段 / 机制库已移出。
+   再拆就要从 `apple-dialogs.css` / `apple-panels.css` 里按路由切，首屏预算只剩几百字节。
 
-3. **DOCX/HTML 解析仍在主线程**（30MB 文档冻结 2–10 秒）。
-   障碍是 `documentReaders` 经 `richClipboard` 依赖 `turndown`，而 turndown 需要 DOM，
-   Worker 里没有 `document`/`DOMParser`。搬之前**先要有浏览器端集成测试**，
-   否则解析差异会直接表现为导入内容丢失。
+3. **HTML / EPUB / 粘贴仍依赖 turndown + DOM**，不能进 Worker。
+   DOCX 已独立进 `documentDocxWorker`（fflate + 正则，主线程不可用时回退）。
+   HTML 路径会在重活前 `yieldToMainThread`，EPUB 按章让出主线程，避免 spinner 冻死。
+   粘贴的 `finalizePastedMarkdown` 对已转换 HTML 不再跑第二遍。
 
-4. **Markdown / KaTeX / Mermaid 全在主线程**（1MB 文档阻塞 0.5–3 秒）。
-   现在展示链路已有耗时埋点（`src/displayTelemetry.ts`），**先用它采集真实耗时分布再定方案**。
+4. **KaTeX**：短段仍走 `rehypeKatex`（测试 / 小文保持同步结果）；公式密集段改走
+   `katexRenderWorker` + `MarkdownKatex`，不再整段卡在渲染阶段。
+   代码高亮已 Worker 化，Mermaid 已异步队列，超长文有 64KB idle 分段。
+   展示预处理 `prepareMarkdownDisplaySource` 改到分段之后按段执行。
 
-5. **Apple 端 `WorkspaceStore` 有 78 个 `@Published`**，63 个订阅点，敲一个搜索字符全应用重绘。
-   正解是迁到 `@Observable` 做属性级失效，或按域拆分。前置条件是 Instruments 实测。
+5. **Apple 端 `WorkspaceStore` 仍是 `ObservableObject`**（部署目标 macOS 13 / iOS 16，
+   不能上 `@Observable`）。Slider / 搜索已用 `IsolatedSlider` / `isolatedSearchable`
+   把逐帧、逐字符写入挡在本地 State。系统要求升到 macOS 14 / iOS 17 后再迁属性级失效。
 
-6. **活跃 `backdrop-filter` 95 处**，`content-visibility: auto` 仅 4 处。
-   长列表（`.material-row`、`.quote-item-row`、`.memory-review-row`）都没用上 `content-visibility`。
+6. **`content-visibility: auto`** 现用于 virtualized `.material-row`、`.history-row`、
+   `.complex-draft-row`、`.result-document-item`、`.quote-item-row`、`.memory-review-row`。
+   `backdrop-filter` 按声明行约 90–100（含 `-webkit-` 成对），按生效选择器块约 45。
+   `transition` 插值 background / border-color 的 hover 规则护栏故意不扫：一次性、单元素、
+   影响低于 `@keyframes` 长循环。

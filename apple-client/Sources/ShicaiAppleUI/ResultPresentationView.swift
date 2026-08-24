@@ -222,13 +222,13 @@ struct ResultPresentationView: View {
                     Text("内容").frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .font(.headline).padding(12)
-                ForEach(Array(store.generationValues.enumerated()), id: \.offset) { index, value in
+                ForEach(indexedTexts(store.generationValues)) { item in
                     Divider()
                     HStack(alignment: .top) {
-                        Text((index + 1).formatted()).monospacedDigit().foregroundStyle(.secondary)
+                        Text((item.index + 1).formatted()).monospacedDigit().foregroundStyle(.secondary)
                             .frame(width: 70, alignment: .trailing)
                         Divider()
-                        Text(value).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(item.value).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .font(contentFont).padding(12)
                 }
@@ -242,11 +242,11 @@ struct ResultPresentationView: View {
     private var listContent: some View {
         ScrollView {
             LazyVStack(spacing: density == .compact ? 5 : 10) {
-                ForEach(Array(store.generationValues.enumerated()), id: \.offset) { index, value in
+                ForEach(indexedTexts(store.generationValues)) { item in
                     HStack(alignment: .firstTextBaseline, spacing: 14) {
-                        Text((index + 1).formatted()).monospacedDigit().foregroundStyle(.secondary)
+                        Text((item.index + 1).formatted()).monospacedDigit().foregroundStyle(.secondary)
                             .frame(minWidth: 34, alignment: .trailing)
-                        Text(value).font(contentFont).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(item.value).font(contentFont).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.horizontal, 18).padding(.vertical, density == .compact ? 8 : 13)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -260,13 +260,13 @@ struct ResultPresentationView: View {
     private var cardContent: some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: cardMinimumWidth), spacing: cardSpacing)], spacing: cardSpacing) {
-                ForEach(Array(store.generationValues.enumerated()), id: \.offset) { index, value in
+                ForEach(indexedTexts(store.generationValues)) { item in
                     PresentationResultCard(
-                        index: index,
-                        value: value,
-                        item: store.generationItems.indices.contains(index) ? store.generationItems[index] : nil,
-                        images: store.generationItems.indices.contains(index)
-                            ? store.generationAssetData[store.generationItems[index].id] ?? []
+                        index: item.index,
+                        value: item.value,
+                        item: store.generationItems.indices.contains(item.index) ? store.generationItems[item.index] : nil,
+                        images: store.generationItems.indices.contains(item.index)
+                            ? store.generationAssetData[store.generationItems[item.index].id] ?? []
                             : [],
                         density: density
                     )
@@ -361,7 +361,7 @@ private struct PresentationResultCard: View {
             if !images.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 8) {
-                        ForEach(Array(images.enumerated()), id: \.offset) { _, data in
+                        ForEach(Array(images.enumerated()), id: \.offset) { index, data in
                             if let image = platformImage(data: data) {
                                 image.resizable().scaledToFill()
                                     .frame(width: images.count == 1 ? nil : 180, height: density == .compact ? 120 : 190)

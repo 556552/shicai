@@ -5,9 +5,12 @@ import ShicaiFeedbackWatchCore
 
 @MainActor
 public final class WorkspaceStore: ObservableObject {
+    // 部署目标仍是 macOS 13 / iOS 16，不能上 @Observable。Slider/搜索的逐帧广播改由
+    // IsolatedSlider / isolatedSearchable 在视图层挡住。
     @Published public var selectedSection: WorkspaceSection? = .generator
     @Published public internal(set) var snapshot = WorkspaceSnapshot(.emptyObject) {
         didSet {
+            materialsFilterRevision += 1
             let current = snapshot
             let notificationKey = Self.memoryNotificationKey(current)
             guard notificationKey != memoryNotificationKey else { return }
@@ -108,6 +111,10 @@ public final class WorkspaceStore: ObservableObject {
     private let activeImportTemplateDefaultsKey = "apple.activeImportTemplateID"
     private var memoryNotificationSyncTask: Task<Void, Never>?
     private var memoryNotificationKey = ""
+    private var filteredMaterialsMemoQuery = ""
+    private var filteredMaterialsMemoRevision = -1
+    private var filteredMaterialsMemo: [MaterialItem] = []
+    private var materialsFilterRevision = 0
     private var notificationObservers: Set<AnyCancellable> = []
     #if os(iOS)
     private let feedbackWatchBridge: FeedbackWatchBridge
@@ -154,13 +161,25 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public var filteredMaterials: [MaterialItem] {
-        let query = materialSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return snapshot.materials }
-        return snapshot.materials.filter {
-            $0.title.localizedStandardContains(query)
-                || $0.value.localizedStandardContains(query)
-                || $0.tags.contains(where: { $0.localizedStandardContains(query) })
+        materialsMatching(materialSearch)
+    }
+
+    public func materialsMatching(_ rawQuery: String) -> [MaterialItem] {
+        let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query == filteredMaterialsMemoQuery && materialsFilterRevision == filteredMaterialsMemoRevision {
+            return filteredMaterialsMemo
         }
+        let result = query.isEmpty
+            ? snapshot.materials
+            : snapshot.materials.filter {
+                $0.title.localizedStandardContains(query)
+                    || $0.value.localizedStandardContains(query)
+                    || $0.tags.contains(where: { $0.localizedStandardContains(query) })
+            }
+        filteredMaterialsMemoQuery = query
+        filteredMaterialsMemoRevision = materialsFilterRevision
+        filteredMaterialsMemo = result
+        return result
     }
 
     public var formattedGenerationResult: String {
@@ -276,7 +295,7 @@ public final class WorkspaceStore: ObservableObject {
         var payload: [String: JSONValue] = [:]
         if let requestedGroupID { payload["groupId"] = .number(Double(requestedGroupID)) }
         let value = try await client.call(.load_app_data, payload: .object(payload))
-        let snapshot = WorkspaceSnapshot(value)
+        let snapshot = await parsedSnapshot(value)
         self.snapshot = snapshot
         selectedGroupID = snapshot.activeGroupID
         if !didInitializeGenerationSource {
@@ -539,7 +558,7 @@ public final class WorkspaceStore: ObservableObject {
             if self.generationSourceKind == "group", let groupID = self.selectedGroupID { historyPayload["groupId"] = .number(Double(groupID)) }
             let saved = try await self.client.call(.save_generation_history, payload: .object(historyPayload))
             if let data = saved["data"] {
-                self.snapshot = WorkspaceSnapshot(data)
+                self.snapshot = await parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
         }
@@ -808,7 +827,7 @@ public final class WorkspaceStore: ObservableObject {
                 "favorite": .bool(favorite), "pinned": .bool(pinned),
             ]))
             if let data = result["data"] {
-                self.snapshot = WorkspaceSnapshot(data)
+                self.snapshot = await parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             } else {
                 try await self.reload(groupID: item.groupID)
@@ -972,7 +991,7 @@ public final class WorkspaceStore: ObservableObject {
             payload.removeValue(forKey: "offset")
             let result = try await self.client.call(.clear_history, payload: .object(payload))
             if let data = result["data"], data["settings"] != nil || data["groups"] != nil {
-                self.snapshot = WorkspaceSnapshot(data)
+                self.snapshot = await parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             } else {
                 try await self.reloadGroupResources(groupID: self.selectedGroupID)
@@ -1226,7 +1245,7 @@ public final class WorkspaceStore: ObservableObject {
             if let groupID = self.selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
             let result = try await self.client.call(.undo_operation, payload: .object(payload))
             if let data = result["data"] {
-                self.snapshot = WorkspaceSnapshot(data)
+                self.snapshot = await parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
                 if self.selectedQuoteGroupID == nil || !self.snapshot.quoteGroups.contains(where: { $0.id == self.selectedQuoteGroupID }) {
                     self.selectedQuoteGroupID = self.snapshot.quoteGroups.first?.id
@@ -2143,7 +2162,7 @@ public final class WorkspaceStore: ObservableObject {
                     user: user, password: password, database: database
                 ),
             ]))
-            self.snapshot = WorkspaceSnapshot(result)
+            self.snapshot = await parsedSnapshot(result)
             self.selectedGroupID = self.snapshot.activeGroupID
             self.selectedQuoteGroupID = self.snapshot.quoteGroups.first?.id
             self.serviceDescription = self.snapshot.statusMessage.isEmpty ? "已连接" : self.snapshot.statusMessage
@@ -2161,7 +2180,7 @@ public final class WorkspaceStore: ObservableObject {
                 "settings": .object(settings),
                 "requestId": .string(UUID().uuidString.lowercased()),
             ]))
-            self.applySettingsSaveResponse(result, fallbackSettings: settings)
+            await self.applySettingsSaveResponse(result, fallbackSettings: settings)
         }
     }
 
@@ -2183,7 +2202,7 @@ public final class WorkspaceStore: ObservableObject {
                     "requestId": .string(UUID().uuidString.lowercased()),
                 ])
             )
-            self.applySettingsSaveResponse(result, fallbackSettings: settings)
+            await self.applySettingsSaveResponse(result, fallbackSettings: settings)
         }
     }
 
@@ -2204,7 +2223,7 @@ public final class WorkspaceStore: ObservableObject {
         await perform {
             let result = try await self.client.restoreBackupArchive(data)
             guard let restored = result["data"] else { throw BackendClientError.invalidResponse }
-            self.snapshot = WorkspaceSnapshot(restored)
+            self.snapshot = await parsedSnapshot(restored)
             self.selectedGroupID = self.snapshot.activeGroupID
             self.selectedQuoteGroupID = self.snapshot.quoteGroups.first?.id
             self.importSessions = try await self.fetchImports()
@@ -2244,7 +2263,7 @@ public final class WorkspaceStore: ObservableObject {
             if let selectedGroupID = self.selectedGroupID { payload["groupId"] = .number(Double(selectedGroupID)) }
             let result = try await self.client.call(.undo_operation, payload: .object(payload))
             if let data = result["data"] {
-                self.snapshot = WorkspaceSnapshot(data)
+                self.snapshot = await parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
             try await self.refreshGovernanceCollections()
@@ -2322,7 +2341,7 @@ public final class WorkspaceStore: ObservableObject {
                 "groupName": groupName.isEmpty ? .null : .string(groupName),
                 "groupId": self.selectedGroupID.map { .number(Double($0)) } ?? .null,
             ]))
-            self.applyMutationSnapshot(latest)
+            await self.applyMutationSnapshot(latest)
             try await self.refreshTagCenter()
         }
     }
@@ -2485,7 +2504,7 @@ public final class WorkspaceStore: ObservableObject {
                 "groupId": self.selectedGroupID.map { .number(Double($0)) } ?? .null,
             ]))
             if let data = result["data"] {
-                self.snapshot = WorkspaceSnapshot(data)
+                self.snapshot = await parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
             switch template.templateType {
@@ -2519,7 +2538,7 @@ public final class WorkspaceStore: ObservableObject {
             if let groupID = self.selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
             let result = try await self.client.call(.restore_recycle_entry, payload: .object(payload))
             if let data = result["data"] {
-                self.snapshot = WorkspaceSnapshot(data)
+                self.snapshot = await parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
             try await self.refreshGovernanceCollections()
@@ -2579,14 +2598,14 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
-    private func applySettingsSaveResponse(_ result: JSONValue, fallbackSettings: [String: JSONValue]) {
+    private func applySettingsSaveResponse(_ result: JSONValue, fallbackSettings: [String: JSONValue]) async {
         if let data = result["data"], data["settings"] != nil {
-            snapshot = WorkspaceSnapshot(data)
+            snapshot = await parsedSnapshot(data)
             selectedGroupID = snapshot.activeGroupID
             return
         }
         if result["settings"] != nil, result["groups"] != nil {
-            snapshot = WorkspaceSnapshot(result)
+            snapshot = await parsedSnapshot(result)
             selectedGroupID = snapshot.activeGroupID
             return
         }
@@ -2597,7 +2616,7 @@ public final class WorkspaceStore: ObservableObject {
         await perform {
             let result = try await self.client.call(command, payload: payload)
             if let data = result["data"], data["settings"] != nil || data["groups"] != nil {
-                self.snapshot = WorkspaceSnapshot(data)
+                self.snapshot = await parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             } else {
                 try await self.reloadGroupResources(
@@ -2613,7 +2632,7 @@ public final class WorkspaceStore: ObservableObject {
         await perform {
             let result = try await self.client.call(command, payload: payload)
             if let data = result["data"], data["settings"] != nil || data["groups"] != nil {
-                self.snapshot = WorkspaceSnapshot(data)
+                self.snapshot = await parsedSnapshot(data)
                 if let previousGroupID, self.snapshot.groups.contains(where: { $0.id == previousGroupID }) {
                     try await self.reloadGroupResources(
                         groupID: previousGroupID,
@@ -2824,16 +2843,16 @@ public final class WorkspaceStore: ObservableObject {
     private func performTagMutation(_ command: BackendCommand, payload: JSONValue) async {
         await perform {
             let result = try await self.client.call(command, payload: payload)
-            self.applyMutationSnapshot(result)
+            await self.applyMutationSnapshot(result)
             try await self.refreshTagCenter()
             let rules = try await self.client.call(.list_auto_tag_rules)
             self.autoTagRules = (rules.arrayValue ?? []).map(AutoTagRule.init)
         }
     }
 
-    private func applyMutationSnapshot(_ result: JSONValue?) {
+    private func applyMutationSnapshot(_ result: JSONValue?) async {
         guard let data = result?["data"] else { return }
-        snapshot = WorkspaceSnapshot(data)
+        snapshot = await parsedSnapshot(data)
         selectedGroupID = snapshot.activeGroupID
         if selectedQuoteGroupID == nil || !snapshot.quoteGroups.contains(where: { $0.id == selectedQuoteGroupID }) {
             selectedQuoteGroupID = snapshot.quoteGroups.first?.id
@@ -2918,19 +2937,30 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     private static func memoryNotificationKey(_ snapshot: WorkspaceSnapshot) -> String {
-        let settings = [
-            snapshot.settings.bool("memoryEnabled", default: true) ? "1" : "0",
-            snapshot.settings.bool("memoryAppleNotificationsEnabled") ? "1" : "0",
-            snapshot.settings.bool("memoryQuietHoursEnabled") ? "1" : "0",
-            snapshot.settings.string("memoryQuietStart", default: "22:00"),
-            snapshot.settings.string("memoryQuietEnd", default: "08:00"),
-            String(snapshot.settings.int("memorySnoozeMinutes", default: 120)),
-        ].joined(separator: ":")
-        let reviews = (snapshot.dueReviews + snapshot.upcomingReviews)
-            .map { "\($0.id):\($0.status):\($0.effectiveDueAt)" }
-            .joined(separator: ",")
-        let days = snapshot.memoryDayCounts.map { "\($0.date):\($0.count)" }.joined(separator: ",")
-        return "\(settings)|\(snapshot.memoryDueCount)|\(reviews)|\(days)"
+        var hasher = Hasher()
+        hasher.combine(snapshot.settings.bool("memoryEnabled", default: true))
+        hasher.combine(snapshot.settings.bool("memoryAppleNotificationsEnabled"))
+        hasher.combine(snapshot.settings.bool("memoryQuietHoursEnabled"))
+        hasher.combine(snapshot.settings.string("memoryQuietStart", default: "22:00"))
+        hasher.combine(snapshot.settings.string("memoryQuietEnd", default: "08:00"))
+        hasher.combine(snapshot.settings.int("memorySnoozeMinutes", default: 120))
+        hasher.combine(snapshot.memoryDueCount)
+        for review in snapshot.dueReviews + snapshot.upcomingReviews {
+            hasher.combine(review.id)
+            hasher.combine(review.status)
+            hasher.combine(review.effectiveDueAt)
+        }
+        for day in snapshot.memoryDayCounts {
+            hasher.combine(day.date)
+            hasher.combine(day.count)
+        }
+        return String(hasher.finalize())
+    }
+
+    private func parsedSnapshot(_ value: JSONValue) async -> WorkspaceSnapshot {
+        await Task.detached(priority: .userInitiated) {
+            WorkspaceSnapshot(value)
+        }.value
     }
 
     private func perform(_ operation: @escaping @MainActor () async throws -> Void) async {

@@ -1,10 +1,26 @@
-import { strFromU8, unzip, type Unzipped, type UnzipFileInfo } from 'fflate'
+import {
+  archiveDirectory,
+  archiveText,
+  decodeMarkupText,
+  fileBaseName,
+  httpUrlOrNull,
+  markdownStartsWithTitle,
+  resolveArchivePath,
+  unzipTextArchive,
+  xmlAttribute,
+  xmlAttributeFromTag,
+  xmlElementText,
+  xmlElementTexts,
+  xmlTags,
+} from './documentArchive'
+import { parseDocxDocument } from './documentDocxWorkerClient'
 import {
   documentSourceType,
   normalizeDocumentText,
   type DocumentSourceType,
   type DocumentSplitMode,
 } from './documentImport'
+import { yieldToMainThread } from './modules/appRuntime'
 import { htmlToMarkdown, richClipboardResult } from './richClipboard'
 
 export type DocumentSourceMetadata = {
@@ -36,14 +52,6 @@ export type FetchedWebDocument = {
   fetchedAt: string
 }
 
-const DEFAULT_MAX_EXPANDED_BYTES = 64 * 1024 * 1024
-const MAX_EXPANDED_BYTES = configuredPositiveInteger(
-  import.meta.env.VITE_DOCUMENT_READER_MAX_EXPANDED_BYTES,
-  DEFAULT_MAX_EXPANDED_BYTES,
-)
-const ARCHIVE_TEXT_FILE_PATTERN = /\.(?:xml|rels|opf|ncx|xhtml|html|htm)$/i
-const archivePathIndexes = new WeakMap<object, Map<string, string>>()
-
 export async function readClipboardImportDocument(
   clipboard: Pick<Clipboard, 'read' | 'readText'> = navigator.clipboard,
 ): Promise<ReadableImportDocument> {
@@ -63,6 +71,7 @@ export async function readClipboardImportDocument(
   if (!plain.trim() && typeof clipboard.readText === 'function') {
     plain = await clipboard.readText()
   }
+  await yieldToMainThread()
   const rich = richClipboardResult({
     getData: (type) => type === 'text/html' ? html : type === 'text/plain' ? plain : '',
   })
@@ -96,6 +105,7 @@ export async function readImportDocument(file: File): Promise<ReadableImportDocu
   if (sourceType === 'epub') return readEpubDocument(new Uint8Array(await file.arrayBuffer()), file.name, file.lastModified)
   if (/\.xlsx$/i.test(file.name)) return readSpreadsheetDocument(file)
   if (sourceType === 'html') {
+    await yieldToMainThread()
     return readHtmlDocument(await file.text(), {
       fileName: file.name,
       sourceType,
@@ -144,23 +154,15 @@ export async function readDocxDocument(
   fileName: string,
   lastModified = 0,
 ): Promise<ReadableImportDocument> {
-  const archive = await unzipTextArchive(data)
-  const documentXml = archiveText(archive, 'word/document.xml')
-  if (!documentXml) throw new Error('DOCX 缺少正文内容')
-  const coreXml = archiveText(archive, 'docProps/core.xml')
-  const relationships = wordHyperlinkRelationships(archiveText(archive, 'word/_rels/document.xml.rels'))
-  const title = xmlElementText(coreXml, 'title') || fileBaseName(fileName)
-  const content = normalizeDocumentText(wordDocumentMarkdown(documentXml, relationships, title))
-  if (!content) throw new Error('DOCX 没有可导入的文本内容')
-  const identifier = xmlElementText(coreXml, 'identifier')
+  const parsed = await parseDocxDocument(data, fileName)
   return {
     fileName,
-    content,
+    content: parsed.content,
     metadata: {
-      ...localSourceMetadata(fileName, 'docx', lastModified, title),
-      sourceUrl: httpUrlOrNull(identifier),
-      author: nullableText(xmlElementText(coreXml, 'creator') || xmlElementText(coreXml, 'lastModifiedBy')),
-      publishedAt: normalizedDate(xmlElementText(coreXml, 'created') || xmlElementText(coreXml, 'modified')),
+      ...localSourceMetadata(fileName, 'docx', lastModified, parsed.title),
+      sourceUrl: httpUrlOrNull(parsed.identifier),
+      author: nullableText(parsed.creator || parsed.lastModifiedBy),
+      publishedAt: normalizedDate(parsed.created || parsed.modified),
       snapshotFormat: 'markdown',
     },
     readingMode: true,
@@ -193,12 +195,14 @@ export async function readEpubDocument(
     .map((id) => manifest.get(id))
     .filter((href): href is string => Boolean(href))
     .map((href) => resolveArchivePath(packageDir, href))
-  const chapters = chapterPaths.flatMap((path) => {
+  const chapters: string[] = []
+  for (const [index, path] of chapterPaths.entries()) {
+    if (index > 0) await yieldToMainThread()
     const chapterHtml = archiveText(archive, path)
-    if (!chapterHtml) return []
+    if (!chapterHtml) continue
     const chapter = htmlDocumentContent(chapterHtml, path)
-    return chapter.content ? [chapter.content] : []
-  })
+    if (chapter.content) chapters.push(chapter.content)
+  }
   const content = normalizeDocumentText([
     chapters[0]?.replace(/^#\s+.+?(?:\n|$)/, '').trim() ? `# ${title}` : '',
     ...chapters,
@@ -463,87 +467,6 @@ function htmlJsonLd(html: string) {
   return { headline: '', author: '', datePublished: '', dateModified: '', url: '' }
 }
 
-function wordDocumentMarkdown(xml: string, hyperlinks: Map<string, string>, title: string) {
-  const body = /<w:body\b[^>]*>([\s\S]*?)<\/w:body>/i.exec(xml)?.[1] ?? xml
-  const blocks: string[] = []
-  for (const match of body.matchAll(/<w:p\b[\s\S]*?<\/w:p>|<w:tbl\b[\s\S]*?<\/w:tbl>/gi)) {
-    const block = match[0]
-    if (/^<w:tbl\b/i.test(block)) {
-      const table = wordTableMarkdown(block, hyperlinks)
-      if (table) blocks.push(table)
-      continue
-    }
-    const paragraph = wordParagraphMarkdown(block, hyperlinks)
-    if (!paragraph) continue
-    const style = xmlAttributeFromTag(block, 'pStyle', 'val')
-    const headingLevel = wordHeadingLevel(style)
-    if (headingLevel) blocks.push(`${'#'.repeat(headingLevel)} ${paragraph}`)
-    else if (/<w:numPr\b/i.test(block)) blocks.push(`- ${paragraph}`)
-    else if (/^(?:Quote|IntenseQuote|引用)/i.test(style)) blocks.push(`> ${paragraph}`)
-    else blocks.push(paragraph)
-  }
-  const markdown = blocks.join('\n\n')
-  return title && markdown && !markdownStartsWithTitle(markdown, title) ? `# ${title}\n\n${markdown}` : markdown
-}
-
-function wordParagraphMarkdown(xml: string, hyperlinks: Map<string, string>) {
-  const parts: string[] = []
-  for (const match of xml.matchAll(/<w:hyperlink\b[\s\S]*?<\/w:hyperlink>|<w:t\b[^>]*>[\s\S]*?<\/w:t>|<w:tab\b[^>]*\/>|<w:(?:br|cr)\b[^>]*\/>/gi)) {
-    const token = match[0]
-    if (/^<w:hyperlink\b/i.test(token)) {
-      const id = xmlAttribute(token, 'r:id') || xmlAttribute(token, 'id')
-      const text = wordText(token)
-      const target = hyperlinks.get(id)
-      parts.push(target && text ? `[${escapeMarkdownLinkText(text)}](${target})` : text)
-    } else if (/^<w:t\b/i.test(token)) {
-      parts.push(decodeMarkupText(token.replace(/^<w:t\b[^>]*>|<\/w:t>$/gi, '')))
-    } else if (/^<w:tab\b/i.test(token)) {
-      parts.push('\t')
-    } else {
-      parts.push('\n')
-    }
-  }
-  return parts.join('').replace(/[ \t]+\n/g, '\n').trim()
-}
-
-function wordText(xml: string) {
-  return [...xml.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/gi)]
-    .map((match) => decodeMarkupText(match[1]))
-    .join('')
-    .trim()
-}
-
-function wordTableMarkdown(xml: string, hyperlinks: Map<string, string>) {
-  const rows = [...xml.matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/gi)].map((row) =>
-    [...row[0].matchAll(/<w:tc\b[\s\S]*?<\/w:tc>/gi)].map((cell) =>
-      [...cell[0].matchAll(/<w:p\b[\s\S]*?<\/w:p>/gi)]
-        .map((paragraph) => wordParagraphMarkdown(paragraph[0], hyperlinks))
-        .filter(Boolean)
-        .join('<br>')
-        .replace(/\|/g, '\\|'),
-    ),
-  ).filter((row) => row.length)
-  if (!rows.length) return ''
-  const width = Math.max(...rows.map((row) => row.length))
-  const normalized = rows.map((row) => [...row, ...Array.from({ length: width - row.length }, () => '')])
-  return [
-    `| ${normalized[0].join(' | ')} |`,
-    `| ${Array.from({ length: width }, () => '---').join(' | ')} |`,
-    ...normalized.slice(1).map((row) => `| ${row.join(' | ')} |`),
-  ].join('\n')
-}
-
-function wordHyperlinkRelationships(xml: string) {
-  const links = new Map<string, string>()
-  for (const tag of xml.match(/<Relationship\b[^>]*>/gi) ?? []) {
-    const type = xmlAttribute(tag, 'Type')
-    const target = xmlAttribute(tag, 'Target')
-    const id = xmlAttribute(tag, 'Id')
-    if (id && /\/hyperlink$/i.test(type) && httpUrlOrNull(target)) links.set(id, target)
-  }
-  return links
-}
-
 function epubManifest(xml: string) {
   const manifest = new Map<string, string>()
   for (const tag of xmlTags(xml, 'item')) {
@@ -553,44 +476,6 @@ function epubManifest(xml: string) {
     if (id && href && /(?:xhtml|html|xml)/i.test(mediaType || href)) manifest.set(id, href)
   }
   return manifest
-}
-
-function unzipTextArchive(data: Uint8Array) {
-  let expandedBytes = 0
-  let exceeded = false
-  return new Promise<Unzipped>((resolve, reject) => {
-    unzip(data, {
-      filter: (file: UnzipFileInfo) => {
-        if (!ARCHIVE_TEXT_FILE_PATTERN.test(file.name)) return false
-        expandedBytes += Math.max(0, file.originalSize)
-        if (expandedBytes > MAX_EXPANDED_BYTES) {
-          exceeded = true
-          return false
-        }
-        return true
-      },
-    }, (error, archive) => {
-      if (exceeded) {
-        reject(new Error(`文档解压后的文本内容超过 ${formatBytes(MAX_EXPANDED_BYTES)}，请拆分后导入`))
-      } else if (error) {
-        reject(new Error('文档压缩包无法读取', { cause: error }))
-      } else {
-        resolve(archive)
-      }
-    })
-  })
-}
-
-function archiveText(archive: Unzipped, path: string) {
-  if (!path) return ''
-  const normalized = normalizeArchivePath(path)
-  let pathIndex = archivePathIndexes.get(archive)
-  if (!pathIndex) {
-    pathIndex = new Map(Object.keys(archive).map((key) => [key.toLowerCase(), key]))
-    archivePathIndexes.set(archive, pathIndex)
-  }
-  const entry = archive[normalized] ?? archive[pathIndex.get(normalized.toLowerCase()) ?? '']
-  return entry ? strFromU8(entry) : ''
 }
 
 function firstHtmlSection(html: string, tags: string[]) {
@@ -633,51 +518,12 @@ function tagText(html: string, tagName: string) {
   return decodeMarkupText(value.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
 }
 
-function xmlElementText(xml: string, localName: string) {
-  return xmlElementTexts(xml, localName)[0] ?? ''
-}
-
-function xmlElementTexts(xml: string, localName: string) {
-  const pattern = new RegExp(`<(?:[\\w-]+:)?${localName}\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w-]+:)?${localName}>`, 'gi')
-  return [...`${xml ?? ''}`.matchAll(pattern)]
-    .map((match) => decodeMarkupText(match[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
-}
-
-function xmlTags(xml: string, localName: string) {
-  return `${xml ?? ''}`.match(new RegExp(`<(?:[\\w-]+:)?${localName}\\b[^>]*\\/?>`, 'gi')) ?? []
-}
-
-function xmlAttributeFromTag(xml: string, localName: string, attribute: string) {
-  const tag = xmlTags(xml, localName)[0] ?? ''
-  return xmlAttribute(tag, attribute)
-}
-
-function xmlAttribute(tag: string, name: string) {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const match = new RegExp(`(?:^|\\s)(?:[\\w-]+:)?${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag)
-  return decodeMarkupText(match?.[1] ?? match?.[2] ?? '')
-}
-
 function markupAttributes(tag: string) {
   const attributes: Record<string, string> = {}
   for (const match of tag.matchAll(/([:\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
     attributes[match[1].toLowerCase()] = match[2] ?? match[3] ?? match[4] ?? ''
   }
   return attributes
-}
-
-function decodeMarkupText(value: string) {
-  return `${value ?? ''}`
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&#x([0-9a-f]+);/gi, (_match: string, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_match: string, decimal: string) => String.fromCodePoint(Number.parseInt(decimal, 10)))
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&apos;/gi, "'")
-    .replace(/&amp;/gi, '&')
 }
 
 function localSourceMetadata(
@@ -697,35 +543,6 @@ function localSourceMetadata(
     title,
     snapshotFormat: sourceType === 'text' ? 'text' : 'markdown',
   }
-}
-
-function resolveArchivePath(base: string, href: string) {
-  return normalizeArchivePath(`${base}/${href.split(/[?#]/)[0]}`)
-}
-
-function normalizeArchivePath(value: string) {
-  const parts: string[] = []
-  for (const part of `${value ?? ''}`.replace(/\\/g, '/').split('/')) {
-    if (!part || part === '.') continue
-    if (part === '..') parts.pop()
-    else parts.push(part)
-  }
-  return parts.join('/')
-}
-
-function archiveDirectory(path: string) {
-  const normalized = normalizeArchivePath(path)
-  return normalized.includes('/') ? normalized.slice(0, normalized.lastIndexOf('/')) : ''
-}
-
-function wordHeadingLevel(style: string) {
-  const match = /(?:Heading|标题)\s*([1-6])/i.exec(style)
-  return match ? Number(match[1]) : 0
-}
-
-function markdownStartsWithTitle(markdown: string, title: string) {
-  const firstLine = markdown.split('\n').find((line) => line.trim())?.replace(/^#{1,6}\s+/, '').trim() ?? ''
-  return firstLine.toLocaleLowerCase() === title.trim().toLocaleLowerCase()
 }
 
 function cleanAuthor(value: string) {
@@ -760,17 +577,6 @@ function fileDate(value: number) {
   return Number.isFinite(value) && value > 0 ? new Date(value).toISOString() : null
 }
 
-function httpUrlOrNull(value: string | null | undefined) {
-  const text = `${value ?? ''}`.trim()
-  if (!/^https?:\/\//i.test(text)) return null
-  try {
-    const url = new URL(text)
-    return url.username || url.password ? null : url.href
-  } catch {
-    return null
-  }
-}
-
 function absoluteHttpUrl(value: string, baseUrl: string) {
   const text = `${value ?? ''}`.trim()
   if (!text) return null
@@ -792,23 +598,6 @@ function urlFileName(value: string) {
   }
 }
 
-function fileBaseName(value: string) {
-  return `${value ?? ''}`.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '').trim() || '导入文档'
-}
-
-function escapeMarkdownLinkText(value: string) {
-  return value.replace(/[[\]]/g, '\\$&')
-}
-
 function escapeMarkupAttribute(value: string) {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
-}
-
-function configuredPositiveInteger(value: unknown, fallback: number) {
-  const parsed = Number(value)
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback
-}
-
-function formatBytes(value: number) {
-  return `${Math.ceil(value / (1024 * 1024))} MB`
 }

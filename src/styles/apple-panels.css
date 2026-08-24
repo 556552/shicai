@@ -1048,6 +1048,8 @@
   overflow: visible;
   background: var(--apple-surface-solid);
   box-shadow: none;
+  content-visibility: auto;
+  contain-intrinsic-size: 108px;
 }
 
 .memory-review-row::before {

@@ -70,6 +70,12 @@ describe('document import dialog contract', () => {
     expect(readerSource).toContain("storage: 'material_value'")
   })
 
+  it('parses DOCX on a worker without pulling turndown into the archive parser', () => {
+    expect(readerSource).toContain("import { parseDocxDocument } from './documentDocxWorkerClient'")
+    expect(readerSource).toContain('await parseDocxDocument(data, fileName)')
+    expect(readerSource).toContain('await yieldToMainThread()')
+  })
+
   it('imports code repositories through the shared backend orchestration layer', () => {
     expect(dialogSource).toContain('sourceBackend.snapshotCodeRepository({')
     expect(backendHooksSource).toContain("callBackend<CodeRepositorySnapshotResult>('snapshot_code_repository'")

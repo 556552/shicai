@@ -384,6 +384,15 @@ const HARD_WRAP_MIN_CJK = 28
 const BLOCK_LINE_PATTERN = /^\s{0,3}(?:#{1,6}\s|>\s|(?:[-*+]|\d+[.)])\s|\||`{3,}|~{3,}|\$\$|\\\[|\\\])/
 const SENTENCE_END_PATTERN = /(?:[。！？.!?…：:；;]|”|』|」)\s*$/
 
+/** 展示前的归一化。分段之后按段调用，避免 8MB 源文在首屏前连扫多趟。 */
+export function prepareMarkdownDisplaySource(source: string, renderMermaid = false) {
+  const text = String(source ?? '')
+  const mermaidWrapped = renderMermaid && isStandaloneMermaidSource(text)
+    ? `\`\`\`mermaid\n${text.trim()}\n\`\`\``
+    : text
+  return normalizeMathDelimiters(unwrapHardWrappedMarkdown(normalizeNestedMarkdownFences(mermaidWrapped)))
+}
+
 /** 把 ChatGPT 一类 80 列硬换行拼回段落，不改代码围栏、公式块和列表。 */
 export function unwrapHardWrappedMarkdown(text: string) {
   const lines = String(text ?? '').split('\n')

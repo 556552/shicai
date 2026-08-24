@@ -15,7 +15,8 @@ import { resolvedColorSchemeSnapshot, subscribeResolvedColorScheme, type Resolve
 import { measureDisplayTask, recordDisplayDuration } from './displayTelemetry'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
 import { segmentMarkdownSource } from './markdownSegmentation'
-import { hasFencedMermaidSignal, isStandaloneMermaidSource, normalizeMathDelimiters, normalizeNestedMarkdownFences, unwrapHardWrappedMarkdown } from './markdownUtils'
+import { canUseKatexWorker, renderKatexOnMainThread, renderKatexSource } from './katexRenderClient'
+import { hasFencedMermaidSignal, isStandaloneMermaidSource, prepareMarkdownDisplaySource } from './markdownUtils'
 import { safeMarkdownUrl } from './markdownSecurity'
 import { remarkDisplayAutolink } from './remarkDisplayAutolink'
 import { enqueueCancelableTask } from './mermaidRenderQueue'
@@ -115,12 +116,11 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }:
   const deferredSource = useDeferredValue(source)
   const markdownConfig = useMemo(() => normalizeMarkdownConfig(config), [config])
   const markdownSource = useMemo(
-    () => {
-      const normalizedSource = unwrapHardWrappedMarkdown(normalizeNestedMarkdownFences(deferredSource))
-      return normalizeMathDelimiters(markdownConfig.renderMermaid && isStandaloneMermaidSource(normalizedSource)
-        ? `\`\`\`mermaid\n${normalizedSource.trim()}\n\`\`\``
-        : normalizedSource)
-    },
+    () => (
+      markdownConfig.renderMermaid && isStandaloneMermaidSource(deferredSource)
+        ? `\`\`\`mermaid\n${deferredSource.trim()}\n\`\`\``
+        : deferredSource
+    ),
     [deferredSource, markdownConfig.renderMermaid],
   )
   const components = useMemo<Components>(() => ({
@@ -175,6 +175,18 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }:
         return <MermaidDiagram source={mermaidSource} />
       }
       return <code className={className}>{children}</code>
+    },
+    span({ className, children, ...props }) {
+      if (typeof className === 'string' && className.includes('math-inline')) {
+        return <MarkdownKatex tex={mathChildrenText(children)} display={false} />
+      }
+      return <span className={className} {...props}>{children}</span>
+    },
+    div({ className, children, ...props }) {
+      if (typeof className === 'string' && className.includes('math-display')) {
+        return <MarkdownKatex tex={mathChildrenText(children)} display />
+      }
+      return <div className={className} {...props}>{children}</div>
     },
     pre({ children }) {
       const childArray = Children.toArray(children)
@@ -388,6 +400,9 @@ function nearestMarkdownScrollRoot(start: HTMLElement) {
   return null
 }
 
+const MATH_HEAVY_EXPRESSION_COUNT = 24
+const MATH_HEAVY_EXPRESSION_CHARS = 4000
+
 const MarkdownSegment = memo(function MarkdownSegment({
   components,
   config,
@@ -397,6 +412,8 @@ const MarkdownSegment = memo(function MarkdownSegment({
   config: DisplayMarkdownConfig
   source: string
 }) {
+  const preparedSource = useMemo(() => prepareMarkdownDisplaySource(source), [source])
+  const mathHeavy = useMemo(() => isMathHeavySegment(preparedSource), [preparedSource])
   // 解析与 reconcile 都发生在渲染阶段，包不进回调里；在渲染入口掐表、在 DOM 提交后停表，量到的正是
   // 「这篇正文多久才出现在屏幕上」。
   const renderStartedAt = useRef(0)
@@ -414,30 +431,67 @@ const MarkdownSegment = memo(function MarkdownSegment({
         [remarkNormalizeMermaidCodeBlocks, { enabled: config.renderMermaid }],
         [remarkDisplayAutolink, { enabled: config.linkify !== false }],
       ]}
-      rehypePlugins={[
-        rehypeRaw,
-        [rehypeSanitize, MARKDOWN_SANITIZE_SCHEMA],
-        [rehypeKatex, {
-          output: 'htmlAndMathml',
-          strict: 'ignore',
-          throwOnError: false,
-          trust: false,
-          macros: {
-            '\\R': '\\mathbb{R}',
-            '\\N': '\\mathbb{N}',
-            '\\Z': '\\mathbb{Z}',
-            '\\Q': '\\mathbb{Q}',
-            '\\C': '\\mathbb{C}',
-            '\\ce': '\\mathrm{#1}',
-          },
-        }],
-      ]}
+      rehypePlugins={mathHeavy
+        ? [rehypeRaw, [rehypeSanitize, MARKDOWN_SANITIZE_SCHEMA]]
+        : [
+          rehypeRaw,
+          [rehypeSanitize, MARKDOWN_SANITIZE_SCHEMA],
+          [rehypeKatex, {
+            output: 'htmlAndMathml',
+            strict: 'ignore',
+            throwOnError: false,
+            trust: false,
+            macros: {
+              '\\R': '\\mathbb{R}',
+              '\\N': '\\mathbb{N}',
+              '\\Z': '\\mathbb{Z}',
+              '\\Q': '\\mathbb{Q}',
+              '\\C': '\\mathbb{C}',
+              '\\ce': '\\mathrm{#1}',
+            },
+          }],
+        ]}
       urlTransform={safeMarkdownUrl}
     >
-      {source}
+      {preparedSource}
     </ReactMarkdown>
   )
 })
+
+function isMathHeavySegment(source: string) {
+  const matches = source.match(/\$\$[\s\S]+?\$\$|(?<!\$)\$(?!\$)[^$\n]+\$/g) ?? []
+  let chars = 0
+  for (const match of matches) chars += match.length
+  return matches.length > MATH_HEAVY_EXPRESSION_COUNT || chars > MATH_HEAVY_EXPRESSION_CHARS
+}
+
+function mathChildrenText(children: ReactNode): string {
+  if (typeof children === 'string' || typeof children === 'number') return String(children)
+  if (Array.isArray(children)) return children.map(mathChildrenText).join('')
+  if (isValidElement<{ children?: ReactNode }>(children) && children.props.children != null) {
+    return mathChildrenText(children.props.children)
+  }
+  return ''
+}
+
+function MarkdownKatex({ tex, display }: { tex: string; display: boolean }) {
+  const syncHtml = !canUseKatexWorker() || tex.length < 200
+    ? renderKatexOnMainThread(tex, display)
+    : null
+  const [html, setHtml] = useState(syncHtml)
+  useEffect(() => {
+    if (html) return
+    let cancelled = false
+    void renderKatexSource(tex, display).then((result) => {
+      if (!cancelled) setHtml(result)
+    })
+    return () => { cancelled = true }
+  }, [display, html, tex])
+  if (!html) {
+    return display ? <div className="katex-display">{tex}</div> : <span>{tex}</span>
+  }
+  return <span className={display ? 'katex-display' : undefined} dangerouslySetInnerHTML={{ __html: html }} />
+}
 
 function mermaidDiagramMeta(source: string): MermaidDiagramMeta {
   const normalized = source.replace(/^\uFEFF/, '').replace(/^(?:\s*%%[^\n]*\n)*/, '').trimStart()
