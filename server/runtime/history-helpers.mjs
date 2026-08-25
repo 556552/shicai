@@ -155,6 +155,7 @@ async function loadHistory(conn, filters = {}) {
         SELECT 1 FROM generation_history_assets a WHERE a.history_id = h.id
       ) AS has_media,
       CASE
+        -- 与前端 HISTORY_LIST_PREVIEW_MAX_CHARS 对齐；完整围栏由 historyListFormattedPreview 再收口。
         WHEN CHAR_LENGTH(h.result) > 500 THEN CONCAT(SUBSTRING(h.result, 1, 500), '...')
         ELSE h.result
       END AS result_preview,
@@ -210,6 +211,7 @@ async function loadHistoryPage(conn, filters = {}) {
         SELECT 1 FROM generation_history_assets a WHERE a.history_id = h.id
       ) AS has_media,
       CASE
+        -- 与前端 HISTORY_LIST_PREVIEW_MAX_CHARS 对齐；完整围栏由 historyListFormattedPreview 再收口。
         WHEN CHAR_LENGTH(h.result) > 500 THEN CONCAT(SUBSTRING(h.result, 1, 500), '...')
         ELSE h.result
       END AS result_preview,

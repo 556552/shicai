@@ -1787,15 +1787,15 @@ export function materialListPreview(item: Pick<MaterialItem, 'itemType' | 'title
   return safeText(source.title).trim() || materialTypeLabel(source)
 }
 
-export function materialListFormattedPreview(
-  item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>,
-  maxChars = 12000,
-) {
-  const source = normalizeNestedMarkdownFences(materialListPreview(item)).replace(/\r\n?/g, '\n').trim()
-  const limit = Number.isFinite(maxChars) ? Math.max(64, Math.floor(maxChars)) : 12000
-  if (!source) return materialTypeLabel(item)
+/** 与 history-helpers 列表预览 SUBSTRING 500 对齐；超过时服务端会再拼 '...'。 */
+export const HISTORY_LIST_PREVIEW_MAX_CHARS = 500
 
-  const lines = source.split('\n')
+export function formattedMarkdownPreview(source: string, maxChars = 12000) {
+  const text = normalizeNestedMarkdownFences(safeText(source)).replace(/\r\n?/g, '\n').trim()
+  const limit = Number.isFinite(maxChars) ? Math.max(64, Math.floor(maxChars)) : 12000
+  if (!text) return ''
+
+  const lines = text.split('\n')
   let offset = 0
   let safeEnd = 0
   let openingFence = ''
@@ -1837,12 +1837,30 @@ export function materialListFormattedPreview(
   }
 
   if (openingFence) truncated = true
-  if (!truncated) return source
+  if (!truncated) return text
 
   // 列表只展示完整 Markdown 块；宁可少显示一段，也不截断围栏导致代码或 Mermaid 再次乱码。
-  if (safeEnd) return `${source.slice(0, safeEnd).trimEnd()}\n\n…`
-  const preview = openingFence ? '' : source.slice(0, limit).trimEnd()
+  if (safeEnd) return `${text.slice(0, safeEnd).trimEnd()}\n\n…`
+  const preview = openingFence ? '' : text.slice(0, limit).trimEnd()
   return preview ? `${preview}\n\n…` : '> 内容较长，点击查看完整内容。'
+}
+
+export function materialListFormattedPreview(
+  item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>,
+  maxChars = 12000,
+) {
+  return formattedMarkdownPreview(materialListPreview(item), maxChars) || materialTypeLabel(item)
+}
+
+export function historyListFormattedPreview(
+  preview: string,
+  resultLength = 0,
+  maxChars = HISTORY_LIST_PREVIEW_MAX_CHARS,
+) {
+  const raw = safeText(preview)
+  const truncatedByServer = resultLength > HISTORY_LIST_PREVIEW_MAX_CHARS && (raw.endsWith('...') || raw.endsWith('…'))
+  const source = truncatedByServer ? raw.replace(/(?:\.\.\.|…)$/, '') : raw
+  return formattedMarkdownPreview(source, maxChars) || '> 内容较长，点击查看完整内容。'
 }
 
 export function materialListTooltip(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {

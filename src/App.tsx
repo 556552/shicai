@@ -825,6 +825,7 @@ function App() {
 
   const appWorkspaceViewProps = createAppWorkspaceViewProps({
     common: {
+      markdownConfig: activeResultDisplayConfig?.markdown,
       busy,
       derived: workspaceDerivedView,
       experience: { resolvedThemeMode, workspaceModuleOrder, workspacePermissions },

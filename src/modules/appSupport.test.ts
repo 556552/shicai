@@ -20,6 +20,7 @@ import {
   mergeImportReportSessionFromList,
   isComplexMaterial,
   materialAssetImageSrc,
+  historyListFormattedPreview,
   materialListFormattedPreview,
   materialListPreview,
   materialListTooltip,
@@ -180,6 +181,32 @@ describe('app support random helpers', () => {
     expect(bounded).toContain('首个图表后的说明。')
     expect(bounded).not.toContain('select * from demo')
     expect(bounded).toMatch(/…$/)
+  })
+
+  it('keeps history list previews on complete markdown fences after the server 500-char cut', () => {
+    const completeFence = [
+      '## 规则',
+      '',
+      '- 基本信息',
+      '- 关联信息',
+      '',
+      '```sql',
+      'SHOW COLUMNS FROM sys_post;',
+      '```',
+    ].join('\n')
+    const unclosedFence = [
+      '## 规则',
+      '',
+      '- 基本信息',
+      '',
+      '```sql',
+      'SHOW COLUMNS FROM sys_post;',
+    ].join('\n')
+
+    expect(historyListFormattedPreview(completeFence, completeFence.length)).toBe(completeFence)
+    expect(historyListFormattedPreview(`${completeFence}...`, 800)).toBe(completeFence)
+    expect(historyListFormattedPreview(`${unclosedFence}...`, 800)).toBe('## 规则\n\n- 基本信息\n\n…')
+    expect(historyListFormattedPreview('', 0)).toBe('> 内容较长，点击查看完整内容。')
   })
 
   it('keeps unsafe runtime settings and metadata from crashing helpers', () => {

@@ -820,7 +820,7 @@ test.describe('native visual acceptance', () => {
       const issues: string[] = []
       const row = document.querySelector<HTMLElement>('.history-row')
       const rowMain = document.querySelector<HTMLElement>('.history-row-main')
-      const preview = document.querySelector<HTMLElement>('.history-row pre')
+      const preview = document.querySelector<HTMLElement>('.history-formatted-preview')
       const page = document.querySelector<HTMLElement>('.history-page')
       const list = document.querySelector<HTMLElement>('.history-list')
       const rowStyle = row ? getComputedStyle(row) : null
@@ -834,7 +834,8 @@ test.describe('native visual acceptance', () => {
       if (!list || list.classList.contains('virtualized')) issues.push('history fixture should use standard list')
       if (listStyle && ['auto', 'scroll'].includes(listStyle.overflowY)) issues.push(`standard history list steals scroll: ${listStyle.overflowY}`)
       if (!rowMain || rowMainStyle?.display !== 'grid') issues.push('history row main is not grid')
-      if (!preview || previewStyle?.whiteSpace !== 'pre-wrap') issues.push('history preview does not wrap')
+      if (!preview) issues.push('history preview is missing')
+      if (preview && previewStyle?.overflow !== 'hidden') issues.push('history preview does not clip markdown')
       if (preview && preview.scrollWidth > preview.clientWidth + 2) issues.push('history preview overflows horizontally')
       return issues
     })
@@ -843,7 +844,7 @@ test.describe('native visual acceptance', () => {
     await historyRow.focus()
     await page.keyboard.press('Shift+F10')
     const historyMenu = page.getByRole('menu', { name: '默认素材库 操作' })
-    await expect(historyMenu.getByRole('menuitem', { name: '查看完整结果' })).toBeFocused()
+    await expect(historyMenu.getByRole('menuitem', { name: '查看详情' })).toBeFocused()
     await page.keyboard.press('ArrowDown')
     await expect(historyMenu.getByRole('menuitem', { name: '应用生成规则' })).toBeFocused()
     await page.keyboard.press('Escape')

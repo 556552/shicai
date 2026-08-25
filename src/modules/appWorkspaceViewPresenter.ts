@@ -36,6 +36,7 @@ export type AppWorkspacePresenterInput = {
       systemSettingsTrigger: AppWorkspaceViewProps['workspace']['systemButton']['triggerRef']
     }
     viewportWidthBucket: number
+    markdownConfig?: HistoryPanelProps['markdownConfig']
     views: {
       dialogs: {
         import: AppWorkspaceViewProps['dialogs']['import']
@@ -179,6 +180,7 @@ export function createAppWorkspaceViewProps({
     onDeleteHistory: actions.history.requestDeleteHistory,
     onLoadMore: actions.loadMoreHistory,
     onOpenGenerator: () => navigation.openWorkspaceModule('generator'),
+    markdownConfig: common.markdownConfig,
   }
 
   const memoryRoute: MemoryWorkspaceProps = {

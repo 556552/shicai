@@ -1,7 +1,10 @@
 import { Copy, Download, Maximize2, MoreHorizontal, Pin, RefreshCw, Settings, Sparkles, Trash2 } from 'lucide-react'
-import { useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
+import { lazy, memo, Suspense, useCallback, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import type { DisplayMarkdownConfig } from '../displayEngine'
+import { runUiAction } from '../ui/asyncAction'
 import {
   historyFavorite,
+  historyListFormattedPreview,
   type GenerationHistory,
   type HistorySortMode,
   type MaterialGroup,
@@ -18,6 +21,17 @@ import {
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
+const LazyMarkdownDisplay = lazy(() =>
+  import('../MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),
+)
+
+const HISTORY_LIST_MARKDOWN_CONFIG: DisplayMarkdownConfig = {
+  highlightCode: false,
+  showCodeHeader: false,
+  showLineNumbers: false,
+  renderMermaid: false,
+}
+
 export type HistoryPanelProps = {
   groups: MaterialGroup[]
   histories: GenerationHistory[]
@@ -31,6 +45,7 @@ export type HistoryPanelProps = {
   hasMore: boolean
   loadingMore: boolean
   nextPageSize: number
+  markdownConfig?: DisplayMarkdownConfig
   onSearchTermChange: (value: string) => void
   onGroupFilterChange: (value: string) => void
   onDateFilterChange: (value: string) => void
@@ -48,6 +63,108 @@ export type HistoryPanelProps = {
   onOpenGenerator: () => void
 }
 
+type HistoryListRowProps = {
+  entry: GenerationHistory
+  isFavorite: boolean
+  markdownConfig?: DisplayMarkdownConfig
+  onOpenHistory: (entry: GenerationHistory) => void | Promise<void>
+  onToggleFavorite: (entry: GenerationHistory) => void | Promise<void>
+  onOpenContextMenu: (entry: GenerationHistory, x: number, y: number, trigger: HTMLElement) => void
+}
+
+const HistoryListRow = memo(function HistoryListRow({
+  entry,
+  isFavorite,
+  markdownConfig,
+  onOpenHistory,
+  onToggleFavorite,
+  onOpenContextMenu,
+}: HistoryListRowProps) {
+  const previewSource = useMemo(
+    () => historyListFormattedPreview(entry.resultPreview, entry.resultLength),
+    [entry.resultLength, entry.resultPreview],
+  )
+  const previewConfig = useMemo<DisplayMarkdownConfig>(() => ({
+    ...HISTORY_LIST_MARKDOWN_CONFIG,
+    ...markdownConfig,
+    highlightCode: false,
+    showCodeHeader: false,
+    showLineNumbers: false,
+    renderMermaid: false,
+  }), [markdownConfig])
+  const title = entry.resultName || entry.sourceLabel || entry.groupName || '未命名来源'
+
+  function openFromKeyboard(event: ReactKeyboardEvent<HTMLElement>) {
+    if (event.target !== event.currentTarget) return
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault()
+      const bounds = event.currentTarget.getBoundingClientRect()
+      onOpenContextMenu(entry, bounds.left + Math.min(bounds.width, 240), bounds.top + 44, event.currentTarget)
+      return
+    }
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    runUiAction(() => onOpenHistory(entry))
+  }
+
+  return (
+    <article
+      className={isFavorite ? 'history-row ambient-history-row favorite' : 'history-row ambient-history-row'}
+      data-history-id={entry.id}
+      tabIndex={0}
+      title={`${title} · 点击查看详情`}
+      aria-label={`查看历史详情：${title}`}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        onOpenContextMenu(entry, event.clientX, event.clientY, event.currentTarget)
+      }}
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest('.button-row')) return
+        runUiAction(() => onOpenHistory(entry))
+      }}
+      onKeyDown={openFromKeyboard}
+    >
+      <div className="history-row-main">
+        <div className="history-row-heading">
+          <WorkspaceIcon module="history" size="compact" />
+          <div>
+            <strong>{title}</strong>
+            <span>
+              {entry.resultSet ? '结果集 · ' : ''}
+              {entry.createdAt} · {entry.countRequested} 条 · {entry.allowRepeat ? '可重复' : '不重复'}
+              {entry.hasMedia ? ' · 图文' : ''} · 预览{' '}
+              {Math.min(entry.resultLength, entry.resultPreview.length)} / {entry.resultLength} 字符
+            </span>
+          </div>
+        </div>
+        <div className="history-formatted-preview" aria-hidden="true" inert>
+          <Suspense fallback={<div className="history-formatted-preview-loading">正在整理预览…</div>}>
+            <LazyMarkdownDisplay source={previewSource} config={previewConfig} />
+          </Suspense>
+        </div>
+        <div className="button-row" onClick={(event) => event.stopPropagation()}>
+          <NativeButton
+            className={isFavorite ? 'native-icon-action primary' : 'native-icon-action'}
+            title={isFavorite ? '取消收藏' : '收藏历史'}
+            onClick={() => runUiAction(() => onToggleFavorite(entry))}
+          >
+            <Pin size={17} />
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="查看详情" onClick={() => runUiAction(() => onOpenHistory(entry))}>
+            <Maximize2 size={17} />
+          </NativeButton>
+          <NativeButton className="native-icon-action" title="更多历史操作" onClick={(event) => {
+            const bounds = event.currentTarget.getBoundingClientRect()
+            onOpenContextMenu(entry, bounds.right - 8, bounds.bottom + 4, event.currentTarget)
+          }}>
+            <MoreHorizontal size={17} />
+          </NativeButton>
+        </div>
+      </div>
+    </article>
+  )
+})
+
 export function HistoryPanel({
   groups,
   histories,
@@ -61,6 +178,7 @@ export function HistoryPanel({
   hasMore,
   loadingMore,
   nextPageSize,
+  markdownConfig,
   onSearchTermChange,
   onGroupFilterChange,
   onDateFilterChange,
@@ -81,34 +199,16 @@ export function HistoryPanel({
   const isFirstRun = !hasActiveFilter && (totalCount ?? histories.length) === 0
   const [contextMenu, setContextMenu] = useState<{ entry: GenerationHistory; x: number; y: number } | null>(null)
 
-  function openContextMenu(entry: GenerationHistory, x: number, y: number, trigger: HTMLElement) {
+  const openContextMenu = useCallback((entry: GenerationHistory, x: number, y: number, trigger: HTMLElement) => {
     trigger.focus({ preventScroll: true })
     setContextMenu({ entry, x, y })
-  }
-
-  function openContextMenuFromPointer(event: ReactMouseEvent<HTMLElement>, entry: GenerationHistory) {
-    event.preventDefault()
-    openContextMenu(entry, event.clientX, event.clientY, event.currentTarget)
-  }
+  }, [])
 
   function runContextAction(action: (entry: GenerationHistory) => void | Promise<void>) {
     if (!contextMenu) return
     const entry = contextMenu.entry
     setContextMenu(null)
-    void action(entry)
-  }
-
-  function openHistoryFromKeyboard(event: ReactKeyboardEvent<HTMLElement>, entry: GenerationHistory) {
-    if (event.target !== event.currentTarget) return
-    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-      event.preventDefault()
-      const bounds = event.currentTarget.getBoundingClientRect()
-      openContextMenu(entry, bounds.left + Math.min(bounds.width, 240), bounds.top + 44, event.currentTarget)
-      return
-    }
-    if (event.key !== 'Enter' && event.key !== ' ') return
-    event.preventDefault()
-    void onOpenHistory(entry)
+    runUiAction(() => action(entry))
   }
 
   return (
@@ -219,57 +319,17 @@ export function HistoryPanel({
             className="history-list"
             containerProps={{ tabIndex: 0, 'aria-label': '历史记录列表' }}
             renderRow={
-              (entry) => {
-            const isFavorite = historyFavorite(entry, favoriteHistoryIds)
-
-            return (
-              <article
-                className={isFavorite ? 'history-row ambient-history-row favorite' : 'history-row ambient-history-row'}
+              (entry) => (
+              <HistoryListRow
                 key={entry.id}
-                data-history-id={entry.id}
-                tabIndex={0}
-                onContextMenu={(event) => openContextMenuFromPointer(event, entry)}
-                onKeyDown={
-                  (event) => openHistoryFromKeyboard(event, entry)}
-              >
-                <div className="history-row-main">
-                  <div className="history-row-heading">
-                    <WorkspaceIcon module="history" size="compact" />
-                    <div>
-                      <strong>{entry.resultName || entry.sourceLabel || entry.groupName || '未命名来源'}</strong>
-                      <span>
-                        {entry.resultSet ? '结果集 · ' : ''}
-                        {entry.createdAt} · {entry.countRequested} 条 · {entry.allowRepeat ? '可重复' : '不重复'}
-                        {entry.hasMedia ? ' · 图文' : ''} · 预览{' '}
-                        {Math.min(entry.resultLength, entry.resultPreview.length)} / {entry.resultLength} 字符
-                      </span>
-                    </div>
-                  </div>
-                  <pre>{entry.resultPreview}</pre>
-                  <div className="button-row">
-                    <NativeButton
-                      className={isFavorite ? 'native-icon-action primary' : 'native-icon-action'}
-                      title={isFavorite ? '取消收藏' : '收藏历史'}
-                      onClick={
-                        () => void onToggleFavorite(entry)}
-                    >
-                      <Pin size={17} />
-                    </NativeButton>
-                    <NativeButton className="native-icon-action" title="查看完整结果" onClick={
-                      () => void onOpenHistory(entry)}>
-                      <Maximize2 size={17} />
-                    </NativeButton>
-                    <NativeButton className="native-icon-action" title="更多历史操作" onClick={(event) => {
-                      const bounds = event.currentTarget.getBoundingClientRect()
-                      openContextMenu(entry, bounds.right - 8, bounds.bottom + 4, event.currentTarget)
-                    }}>
-                      <MoreHorizontal size={17} />
-                    </NativeButton>
-                  </div>
-                </div>
-              </article>
-            )
-          }}
+                entry={entry}
+                isFavorite={historyFavorite(entry, favoriteHistoryIds)}
+                markdownConfig={markdownConfig}
+                onOpenHistory={onOpenHistory}
+                onToggleFavorite={onToggleFavorite}
+                onOpenContextMenu={openContextMenu}
+              />
+            )}
             emptyState={(
           <NativeEmptyState
             className="native-empty-state"
@@ -309,7 +369,7 @@ export function HistoryPanel({
         y={contextMenu?.y ?? 0}
         onClose={() => setContextMenu(null)}
       >
-        <NativeButton role="menuitem" onClick={() => runContextAction(onOpenHistory)}><Maximize2 size={16} /><span>查看完整结果</span></NativeButton>
+        <NativeButton role="menuitem" onClick={() => runContextAction(onOpenHistory)}><Maximize2 size={16} /><span>查看详情</span></NativeButton>
         <NativeButton role="menuitem" onClick={() => runContextAction(onApplyRule)}><Settings size={16} /><span>应用生成规则</span></NativeButton>
         <NativeButton role="menuitem" onClick={() => runContextAction(onToggleFavorite)}><Pin size={16} /><span>{contextMenu && historyFavorite(contextMenu.entry, favoriteHistoryIds) ? '取消收藏' : '收藏'}</span></NativeButton>
         <NativeButton role="menuitem" onClick={() => runContextAction(onCopyHistory)}><Copy size={16} /><span>复制结果</span></NativeButton>

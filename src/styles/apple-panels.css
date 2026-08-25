@@ -930,6 +930,7 @@
   background: var(--apple-surface-solid);
   content-visibility: auto;
   contain-intrinsic-size: 180px;
+  cursor: pointer;
 }
 
 .history-row::before {
@@ -947,20 +948,76 @@
   background: var(--apple-accent);
 }
 
-.history-row pre {
+.history-formatted-preview {
+  min-width: 0;
   max-height: 116px;
   margin: 0;
   padding: var(--apple-space-2-5);
-  overflow: auto;
-  border-color: var(--apple-separator);
+  overflow: hidden;
+  border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   color: var(--apple-text);
   background: var(--apple-surface-secondary);
-  font-family: var(--apple-mono);
+  pointer-events: none;
+}
+
+.history-formatted-preview-loading {
+  color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: var(--apple-leading-compact);
-  white-space: pre-wrap;
+}
+
+.history-formatted-preview .display-markdown {
+  --apple-reader-font-scale: 0.86;
+  --apple-reader-leading: var(--apple-leading-body);
+  min-width: 0;
+  color: var(--apple-text);
+  font-weight: var(--apple-weight-regular);
   overflow-wrap: anywhere;
+}
+
+.history-formatted-preview .display-markdown > :first-child {
+  margin-top: 0;
+}
+
+.history-formatted-preview .display-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.history-formatted-preview .display-markdown h1,
+.history-formatted-preview .display-markdown h2,
+.history-formatted-preview .display-markdown h3,
+.history-formatted-preview .display-markdown h4,
+.history-formatted-preview .display-markdown h5,
+.history-formatted-preview .display-markdown h6 {
+  margin: var(--apple-space-1) 0;
+  font-size: 1em;
+  line-height: var(--apple-leading-ui);
+}
+
+.history-formatted-preview .display-markdown p,
+.history-formatted-preview .display-markdown ul,
+.history-formatted-preview .display-markdown ol,
+.history-formatted-preview .display-markdown blockquote {
+  margin: var(--apple-space-1) 0;
+}
+
+.history-formatted-preview .display-code-block,
+.history-formatted-preview .display-mermaid {
+  margin: var(--apple-space-1) 0;
+  border-radius: calc(var(--apple-radius-control) - 1px);
+  box-shadow: none;
+}
+
+.history-formatted-preview .display-code-body,
+.history-formatted-preview .display-markdown-table {
+  max-height: 88px;
+  overflow: hidden;
+}
+
+.history-formatted-preview img,
+.history-formatted-preview video {
+  max-height: 88px;
+  object-fit: contain;
 }
 
 .history-row-main {
@@ -975,13 +1032,13 @@
   gap: var(--apple-space-1);
 }
 
-.history-row strong {
+.history-row-heading strong {
   display: block;
   min-width: 0;
   color: var(--apple-text);
 }
 
-.history-row span {
+.history-row-heading span {
   min-width: 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
@@ -991,6 +1048,7 @@
 .history-row .button-row {
   justify-content: flex-end;
   flex-wrap: wrap;
+  cursor: default;
 }
 
 .import-task-panel {

@@ -4,7 +4,8 @@ export const IMPORT_REPORT_OVERSCAN = 8
 export const RANDOM_SIMULATION_MAX_ITERATIONS = 5000
 export const RANDOM_SIMULATION_BATCH_SIZE = 100
 export const MATERIAL_VIRTUAL_THRESHOLD = 60
-export const HISTORY_VIRTUAL_THRESHOLD = 80
+// 历史行预览走 Markdown，比纯 <pre> 贵；阈值低于分页 80 条，避免首屏一次挂满渲染器。
+export const HISTORY_VIRTUAL_THRESHOLD = 16
 // 语录管理器 / 记忆到期列表超过阈值才虚拟化；编辑中的语录行会变高，调用方需临时关闭。
 export const QUOTE_VIRTUAL_THRESHOLD = 80
 export const QUOTE_VIRTUAL_ROW_HEIGHT = 80

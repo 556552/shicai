@@ -606,9 +606,9 @@
     -webkit-overflow-scrolling: touch;
   }
 
-  .ambient-workbench.mobile-view-history .history-row pre {
-    max-height: none;
-    overflow: visible;
+  .ambient-workbench.mobile-view-history .history-formatted-preview {
+    max-height: 220px;
+    overflow: hidden;
   }
 
   .ambient-workbench.mobile-view-bazi .workspace {
@@ -2072,7 +2072,7 @@
     box-sizing: border-box;
   }
 
-  .history-row pre {
+  .history-formatted-preview {
     max-height: 220px;
   }
 

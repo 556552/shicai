@@ -128,6 +128,9 @@ describe('core experience contract', () => {
     expect(appMaterialsRoutePresenterSource).not.toContain('setEditingValue')
     expect(resultViewSource).toContain("compactContent ? 'compact-content' : ''")
     expect(resultViewSource).toContain('!rawTextAlreadyVisible')
+    expect(historyPanelSource).toContain('historyListFormattedPreview')
+    expect(historyPanelSource).toContain('LazyMarkdownDisplay')
+    expect(historyPanelSource).toContain('点击查看详情')
   })
 
   it('keeps first-run actions singular, actionable, and truthful', () => {
