@@ -26,6 +26,12 @@ import {
 } from '../ui/native'
 import '../styles/apple-knowledge.css'
 import {
+  IMPORT_REPORT_OVERSCAN,
+  KNOWLEDGE_VIRTUAL_ROW_HEIGHT,
+  KNOWLEDGE_VIRTUAL_THRESHOLD,
+} from './appRuntimeConstants'
+import { VirtualFixedList } from './VirtualFixedList'
+import {
   AI_KNOWLEDGE_PACK,
   KNOWLEDGE_TOPIC_BY_ID,
   KNOWLEDGE_TOPICS,
@@ -105,7 +111,17 @@ function KnowledgeEntryRow({ entry, onOpen }: { entry: KnowledgeEntry; onOpen: (
 
 function KnowledgeEntryList({ entries, onOpen }: { entries: readonly KnowledgeEntry[]; onOpen: (entry: KnowledgeEntry) => void }) {
   if (!entries.length) return <NativeEmptyState icon={<SearchX size={24} />} title="没有匹配的知识" description="调整搜索词或筛选条件，也可以添加一条新知识。" />
-  return <div className="knowledge-entry-list">{entries.map((entry) => <KnowledgeEntryRow entry={entry} key={entry.id} onOpen={onOpen} />)}</div>
+  return (
+    <VirtualFixedList
+      items={entries}
+      threshold={KNOWLEDGE_VIRTUAL_THRESHOLD}
+      rowHeight={KNOWLEDGE_VIRTUAL_ROW_HEIGHT}
+      overscan={IMPORT_REPORT_OVERSCAN}
+      className="knowledge-entry-list"
+      containerProps={{ 'aria-label': '知识条目' }}
+      renderRow={(entry) => <KnowledgeEntryRow entry={entry} key={entry.id} onOpen={onOpen} />}
+    />
+  )
 }
 
 function KnowledgeOverview({ entries, onAdd, onOpen, onOpenCategory }: {

@@ -78,12 +78,13 @@ const LUNAR_DAY_OPTIONS = Array.from({ length: 30 }, (_, index) => ({
 }))
 
 const FALLBACK_TIME_ZONES = [
-  'Asia/Shanghai', 'Asia/Hong_Kong', 'Asia/Taipei', 'Asia/Tokyo',
+  'Asia/Shanghai', 'Asia/Urumqi', 'Asia/Hong_Kong', 'Asia/Taipei', 'Asia/Tokyo',
   'Europe/London', 'Europe/Paris', 'America/New_York', 'America/Los_Angeles', 'UTC',
 ]
 
 const TIME_ZONE_CITIES: Record<string, string> = {
-  'Asia/Shanghai': '上海 / 中国大陆',
+  'Asia/Shanghai': '中国大陆',
+  'Asia/Urumqi': '乌鲁木齐',
   'Asia/Hong_Kong': '香港',
   'Asia/Taipei': '台北',
   'Asia/Tokyo': '东京',
@@ -131,8 +132,28 @@ function browserTimeZones() {
   }
 }
 
-function timeZoneDescription(zoneId: string, date: string) {
-  const city = TIME_ZONE_CITIES[zoneId] ?? zoneId.split('/').at(-1)?.replaceAll('_', ' ') ?? zoneId
+function formatBoundaryInstant(isoUtc: string, zoneId: string) {
+  const date = new Date(isoUtc)
+  if (Number.isNaN(date.getTime())) return isoUtc
+  try {
+    return new Intl.DateTimeFormat('zh-CN', {
+      timeZone: zoneId,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZoneName: 'short',
+    }).format(date)
+  } catch {
+    return isoUtc
+  }
+}
+
+function timeZoneDescription(zoneId: string, date: string, placeName?: string) {
+  const city = placeName || TIME_ZONE_CITIES[zoneId] || zoneId.split('/').at(-1)?.replaceAll('_', ' ') || zoneId
   try {
     const sample = date ? new Date(`${date}T12:00:00Z`) : new Date()
     const name = new Intl.DateTimeFormat('zh-CN', { timeZone: zoneId, timeZoneName: 'long' })
@@ -361,12 +382,13 @@ export function BaziWorkspace() {
   ])
   const resultExplanation = useMemo(() => result ? describeBaziResult(result) : null, [result])
   const currentZoneDescription = useMemo(
-    () => timeZoneDescription(zoneId.trim(), dateSystem === 'lunar' ? lunarPreview : date),
-    [date, dateSystem, lunarPreview, zoneId],
+    () => timeZoneDescription(zoneId.trim(), dateSystem === 'lunar' ? lunarPreview : date, selectedPlace?.name),
+    [date, dateSystem, lunarPreview, selectedPlace?.name, zoneId],
   )
   const resultZoneDescription = useMemo(() => result ? timeZoneDescription(
     result.input.zoneId,
     `${result.input.date.year}-${String(result.input.date.month).padStart(2, '0')}-${String(result.input.date.day).padStart(2, '0')}`,
+    result.input.birthplace?.name,
   ) : '', [result])
   const isResultStale = Boolean(result && calculatedSignature !== formSignature)
   const selectedCandidate = result?.candidates[selectedCandidateIndex] ?? result?.candidates[0]
@@ -879,7 +901,7 @@ export function BaziWorkspace() {
               <ol className="bazi-boundary-list">
                 {result.trace.boundaries.map((boundary) => (
                   <li key={boundary.instant}>
-                    <time>{boundary.instant}</time>
+                    <time dateTime={boundary.instant}>{formatBoundaryInstant(boundary.instant, result.input.zoneId)}</time>
                     <span>{boundary.label}</span>
                     <small>{boundary.types.map((type) => TRACE_TYPE_LABELS[type]).join(' · ')}</small>
                   </li>

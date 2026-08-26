@@ -164,6 +164,8 @@ export function useAppGenerationDomainController({
     backend: backends.history,
     source: {
       activeGroupId: coreState.data?.activeGroupId,
+      clockDriver: coreState.data?.dbConfig.driver,
+      hasCurrentResult: draft.resultCount > 0 || Boolean(draft.resultText.trim()),
       history: coreState.data?.history,
       selectedGroupId: coreState.selectedGroupId,
       statusOk: core.view.statusOk,

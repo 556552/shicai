@@ -19,6 +19,7 @@ import {
   NativeCheckbox, NativeTextField
 } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
+import { formatDisplayDateTime, type DisplayClockDriver } from './displayDateTime'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
 const LazyMarkdownDisplay = lazy(() =>
@@ -33,6 +34,7 @@ const HISTORY_LIST_MARKDOWN_CONFIG: DisplayMarkdownConfig = {
 }
 
 export type HistoryPanelProps = {
+  clockDriver?: DisplayClockDriver
   groups: MaterialGroup[]
   histories: GenerationHistory[]
   favoriteHistoryIds: Set<number>
@@ -64,6 +66,7 @@ export type HistoryPanelProps = {
 }
 
 type HistoryListRowProps = {
+  clockDriver?: DisplayClockDriver
   entry: GenerationHistory
   isFavorite: boolean
   markdownConfig?: DisplayMarkdownConfig
@@ -73,6 +76,7 @@ type HistoryListRowProps = {
 }
 
 const HistoryListRow = memo(function HistoryListRow({
+  clockDriver,
   entry,
   isFavorite,
   markdownConfig,
@@ -131,7 +135,7 @@ const HistoryListRow = memo(function HistoryListRow({
             <strong>{title}</strong>
             <span>
               {entry.resultSet ? '结果集 · ' : ''}
-              {entry.createdAt} · {entry.countRequested} 条 · {entry.allowRepeat ? '可重复' : '不重复'}
+              {formatDisplayDateTime(entry.createdAt, clockDriver)} · {entry.countRequested} 条 · {entry.allowRepeat ? '可重复' : '不重复'}
               {entry.hasMedia ? ' · 图文' : ''} · 预览{' '}
               {Math.min(entry.resultLength, entry.resultPreview.length)} / {entry.resultLength} 字符
             </span>
@@ -166,6 +170,7 @@ const HistoryListRow = memo(function HistoryListRow({
 })
 
 export function HistoryPanel({
+  clockDriver,
   groups,
   histories,
   favoriteHistoryIds,
@@ -322,6 +327,7 @@ export function HistoryPanel({
               (entry) => (
               <HistoryListRow
                 key={entry.id}
+                clockDriver={clockDriver}
                 entry={entry}
                 isFavorite={historyFavorite(entry, favoriteHistoryIds)}
                 markdownConfig={markdownConfig}

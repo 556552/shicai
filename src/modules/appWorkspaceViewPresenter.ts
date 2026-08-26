@@ -150,6 +150,7 @@ export function createAppWorkspaceViewProps({
   }
 
   const historyRoute: HistoryPanelProps = {
+    clockDriver: data?.dbConfig.driver ?? 'mysql',
     groups: data?.groups ?? [],
     histories: selectedHistory,
     favoriteHistoryIds: historyQuery.favorites.ids,

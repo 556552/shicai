@@ -1,0 +1,12 @@
+import type { ServerOpsStatus } from './appSupport'
+
+export function opsStatusSummaryLabel(opsStatus: ServerOpsStatus | null | undefined) {
+  if (!opsStatus) return '待检查'
+  if (opsStatus.ok) return '运维正常'
+  if (opsStatus.disk && !opsStatus.disk.ok) return '磁盘告警'
+  if (opsStatus.database && !opsStatus.database.ok) return '数据库异常'
+  if (opsStatus.migration && !opsStatus.migration.ok) return '迁移异常'
+  if (opsStatus.importQueue && !opsStatus.importQueue.ok) return '导入队列告警'
+  if (opsStatus.alerts?.length) return '有告警'
+  return '需要关注'
+}

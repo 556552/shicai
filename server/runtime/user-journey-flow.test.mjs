@@ -113,18 +113,21 @@ test('core user journey keeps each material library isolated after invalidation 
   const secondGroupId = Number(second.data.activeGroupId)
   assert.notEqual(firstGroupId, secondGroupId)
 
-  await service.call('add_items', {
+  const firstItems = await service.call('add_items', {
     groupId: firstGroupId,
     rawText: `中转素材 ${unique}`,
     autoDeduplicate: true,
     requestId: `journey-first-${unique}`,
   })
-  await service.call('add_items', {
+  assert.ok(Array.isArray(firstItems.insertedIds) && firstItems.insertedIds.length === 1)
+  assert.deepEqual(firstItems.insertedValues, [`中转素材 ${unique}`])
+  const secondItems = await service.call('add_items', {
     groupId: secondGroupId,
     rawText: `806素材 ${unique}`,
     autoDeduplicate: true,
     requestId: `journey-second-${unique}`,
   })
+  assert.ok(Array.isArray(secondItems.insertedIds) && secondItems.insertedIds.length === 1)
 
   const beforeSwitch = await service.call('load_app_data', { groupId: firstGroupId })
   const switchSettings = await service.call('save_app_settings', {
@@ -208,4 +211,22 @@ test('core user journey keeps each material library isolated after invalidation 
     (historyPage.items ?? []).some((entry) => `${entry.result ?? entry.resultName ?? ''}`.includes('806')),
     `历史分页未包含刚保存的记录：${JSON.stringify(historyPage)}`,
   )
+
+  const importGroup = await service.call('create_group', { name: `导入目标 ${unique}` })
+  const importGroupId = Number(importGroup.data.activeGroupId)
+  const importSession = await service.call('create_import_session', {
+    sessionKey: `journey-import-${unique}`,
+    targetGroupId: importGroupId,
+    sourceType: 'document',
+    sourceFileName: `journey-${unique}.md`,
+    sourceFileSize: 12,
+    totalCount: 1,
+  })
+  const importSessionId = Number(importSession.id)
+  assert.equal(importSession.status, 'pending')
+  await service.call('delete_group', { id: importGroupId })
+  const importSessions = await service.call('list_import_sessions', { includeItems: false, limit: 30 })
+  const listedSessions = Array.isArray(importSessions) ? importSessions : []
+  const cancelledSession = listedSessions.find((session) => Number(session.id) === importSessionId)
+  assert.equal(cancelledSession?.status, 'cancelled', `删库后导入任务应取消：${JSON.stringify(importSessions)}`)
 })

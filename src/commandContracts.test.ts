@@ -489,4 +489,25 @@ describe('command contracts', () => {
     expect(validateCommandPayload('save_timer_preferences', { soundEnabled: true })).toMatchObject({ soundEnabled: true })
     expect(() => validateCommandPayload('save_timer_preferences', {})).toThrow(/至少需要设置/)
   })
+
+  it('accepts optional backup labels and save_preset count aliases', () => {
+    expect(validateCommandPayload('create_backup')).toEqual({})
+    expect(validateCommandPayload('create_backup', { label: '  晚间备份  ' })).toEqual({ label: '晚间备份' })
+    expect(() => validateCommandPayload('create_backup', { label: 'x'.repeat(121) })).toThrow(/备份名称/)
+    expect(validateCommandPayload('save_preset', {
+      name: '晚霞',
+      count: 8,
+      allowRepeat: false,
+      outputFormat: 'lines',
+      includeIndex: false,
+    })).toMatchObject({ name: '晚霞', countRequested: 8 })
+    expect(validateCommandPayload('save_preset', {
+      name: '晚霞',
+      count: 8,
+      countRequested: 3,
+      allowRepeat: true,
+      outputFormat: 'lines',
+      includeIndex: false,
+    })).toMatchObject({ countRequested: 3 })
+  })
 })

@@ -295,6 +295,7 @@ function GenerationBasicsPanelInner({
         <label>
           <span>生成数量</span>
           <BufferedTextField
+            aria-label="生成数量"
             data-testid="generation-count"
             type="number"
             min={1}

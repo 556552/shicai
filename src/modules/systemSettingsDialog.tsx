@@ -13,6 +13,7 @@ import type {
   ServerOpsStatus,
   TagStat,
 } from './appSupport'
+import { opsStatusSummaryLabel } from './opsStatusLabel'
 import { OpsGovernancePanel } from './opsPanel'
 import { TagCenterPanel } from './tagCenterPanel'
 import { TemplateCenterPanel } from './templateCenterPanel'
@@ -417,7 +418,7 @@ export function SystemSettingsDialog({
           </span>
           <span>
             <small>服务器</small>
-            <strong>{opsStatus?.ok ? '运维正常' : '待检查'}</strong>
+            <strong>{opsStatusSummaryLabel(opsStatus)}</strong>
           </span>
           <span>
             <small>回收站</small>

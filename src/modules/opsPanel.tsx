@@ -14,6 +14,7 @@ import {
 } from './appSupport'
 import type { AccessAuditState, AccessSessionRevokeMode } from './accessAuditTypes'
 import { MANAGED_BACKUP_POLL_MS } from './appRuntimeConstants'
+import { opsStatusSummaryLabel } from './opsStatusLabel'
 import { useOpsBackend, type OperationJournalQuery } from './backendHooks'
 import { createVisibleFallbackCoordinator } from './useAppResourceRefresh'
 import type { AutomationTaskConfig, AutomationTaskPatch } from './automationTypes'
@@ -833,7 +834,7 @@ export function OpsGovernancePanel({
         <div className="memory-section-head">
           <div>
             <span className="eyebrow">服务器运维</span>
-            <strong>{opsStatus?.ok ? '运行正常' : '状态待检查'}</strong>
+            <strong>{opsStatusSummaryLabel(opsStatus)}</strong>
           </div>
           <div className="button-row">
             <NativeButton className="native-icon-action" title="刷新服务器状态" onClick={onRefreshOpsStatus} disabled={busy}>

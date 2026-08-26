@@ -7,7 +7,9 @@ export type NativeSwitchProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'typ
 }
 
 export const NativeSwitch = forwardRef<HTMLInputElement, NativeSwitchProps>(function NativeSwitch({
+  checked,
   className,
+  disabled,
   label,
   rootClassName,
   title,
@@ -23,6 +25,10 @@ export const NativeSwitch = forwardRef<HTMLInputElement, NativeSwitchProps>(func
         role="switch"
         type="checkbox"
         title={title}
+        checked={checked}
+        disabled={disabled}
+        aria-checked={Boolean(checked)}
+        aria-readonly={Boolean(disabled)}
         aria-label={namedAriaLabel}
         {...props}
       />

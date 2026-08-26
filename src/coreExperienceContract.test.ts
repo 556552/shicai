@@ -140,6 +140,8 @@ describe('core experience contract', () => {
     expect(generatorEmptyGuideSource).toContain('还没有素材。可以先载入一组示例素材立即试用，或自己添加内容。')
     expect(generatorEmptyGuideSource).toContain('<span>载入示例素材</span>')
     expect(generatorEmptyGuideSource).toContain('添加第一批素材')
+    expect(generatorEmptyGuideSource).toContain('准备好后使用工作台的“生成”。切到其他模块再回来时会保留当次结果')
+    expect(generatorEmptyGuideSource).not.toContain('页面顶部')
     // 中文注释：导入任务 Sheet 首启只有一个明确主操作（新建导入），空态文案如实描述后续会发生什么。
     expect(importTasksSheetSource).toContain('<span>新建导入</span>')
     expect(importTasksSheetSource).toContain('还没有导入任务')

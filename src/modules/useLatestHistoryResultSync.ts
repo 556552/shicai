@@ -8,6 +8,8 @@ import {
 import type { useHistoryBackend } from './backendHooks'
 import type { useResultDraftState } from './appStateHelpers'
 import { useStableEvent } from './useAppEnvironment'
+import { formatDisplayDateTime, type DisplayClockDriver } from './displayDateTime'
+import { decideLatestHistorySync } from './latestHistorySyncPolicy'
 
 type LatestHistoryResultSetters = Pick<ReturnType<typeof useResultDraftState>,
   | 'setResultCount'
@@ -29,6 +31,8 @@ export type LatestHistoryResultSyncOptions = {
   backend: Pick<ReturnType<typeof useHistoryBackend>, 'loadHistoryDetail'>
   source: {
     activeGroupId: number | null | undefined
+    clockDriver?: DisplayClockDriver
+    hasCurrentResult: boolean
     history: GenerationHistory[] | undefined
     selectedGroupId: number | null
     statusOk: boolean
@@ -49,7 +53,7 @@ export function useLatestHistoryResultSync({
   const autoLoadedHistoryGroupRef = useRef<number | null>(null)
   const applyHistoryDetail = useStableEvent(actions.applyHistoryDetail)
   const loadHistoryDetail = backend.loadHistoryDetail
-  const { activeGroupId, history, selectedGroupId, statusOk } = source
+  const { activeGroupId, clockDriver, hasCurrentResult, history, selectedGroupId, statusOk } = source
   const setActiveGenerationFeedbackLoopId = setters.setActiveGenerationFeedbackLoopId
   const {
     setResultCount,
@@ -62,26 +66,19 @@ export function useLatestHistoryResultSync({
 
   useEffect(() => {
     if (!statusOk || selectedGroupId === null || activeGroupId !== selectedGroupId) return
-    if (autoLoadedHistoryGroupRef.current === selectedGroupId) return
     const latestHistory = history?.find((entry) => entry.groupId === selectedGroupId)
-    autoLoadedHistoryGroupRef.current = selectedGroupId
-    if (!latestHistory) {
-      let cancelled = false
-      const timer = window.setTimeout(() => {
-        if (cancelled) return
-        setResultText('')
-        setResultCount(0)
-        setResultMediaPayload(null)
-        setResultMediaAssets([])
-        setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
-        setResultSource(null)
-        setActiveGenerationFeedbackLoopId(null)
-      }, 0)
-      return () => {
-        cancelled = true
-        window.clearTimeout(timer)
-      }
+    const decision = decideLatestHistorySync({
+      alreadyLoadedGroupId: autoLoadedHistoryGroupRef.current,
+      hasCurrentResult,
+      hasLatestHistory: Boolean(latestHistory),
+      selectedGroupId,
+    })
+    if (decision === 'skip') {
+      autoLoadedHistoryGroupRef.current = selectedGroupId
+      return
     }
+    autoLoadedHistoryGroupRef.current = selectedGroupId
+    if (decision === 'idle' || !latestHistory) return
 
     let cancelled = false
     const timer = window.setTimeout(() => {
@@ -92,7 +89,7 @@ export function useLatestHistoryResultSync({
           applyHistoryDetail(latestHistory, detail)
           setResultSource({
             historyId: latestHistory.id,
-            label: `当前素材库上次历史：${historySourceName(latestHistory)} · ${latestHistory.createdAt}`,
+            label: `当前素材库上次历史：${historySourceName(latestHistory)} · ${formatDisplayDateTime(latestHistory.createdAt, clockDriver)}`,
           })
         })
         .catch(() => {
@@ -106,6 +103,8 @@ export function useLatestHistoryResultSync({
   }, [
     activeGroupId,
     applyHistoryDetail,
+    clockDriver,
+    hasCurrentResult,
     history,
     loadHistoryDetail,
     selectedGroupId,

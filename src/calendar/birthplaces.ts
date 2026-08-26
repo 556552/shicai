@@ -49,7 +49,7 @@ const DEFAULT_BIRTHPLACE_TUPLES: BirthplaceTuple[] = [
   ['nanning', '南宁', '广西壮族自治区', '中国', 22.817, 108.3665, 'Asia/Shanghai', ['nanning']],
   ['haikou', '海口', '海南省', '中国', 20.044, 110.1983, 'Asia/Shanghai', ['haikou']],
   ['lhasa', '拉萨', '西藏自治区', '中国', 29.652, 91.1721, 'Asia/Shanghai', ['lhasa', 'lasa']],
-  ['urumqi', '乌鲁木齐', '新疆维吾尔自治区', '中国', 43.8256, 87.6168, 'Asia/Shanghai', ['urumqi']],
+  ['urumqi', '乌鲁木齐', '新疆维吾尔自治区', '中国', 43.8256, 87.6168, 'Asia/Urumqi', ['urumqi']],
   ['hong-kong', '香港', '香港特别行政区', '中国', 22.3193, 114.1694, 'Asia/Hong_Kong', ['hong kong', 'hongkong']],
   ['macau', '澳门', '澳门特别行政区', '中国', 22.1987, 113.5439, 'Asia/Macau', ['macau', 'macao']],
   ['taipei', '台北', '台湾地区', '中国', 25.033, 121.5654, 'Asia/Taipei', ['taipei']],

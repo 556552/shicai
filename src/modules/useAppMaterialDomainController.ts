@@ -286,6 +286,7 @@ export function useAppMaterialDomainController({
     library: {
       busy: runtime.busy,
       currentItems: materialView.currentItems,
+      itemInventoryComplete: !core.data?.materialPage,
       selectedGroupId: core.selectedGroupId,
       statusOk,
     },

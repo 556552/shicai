@@ -49,9 +49,11 @@ export type GeneratorWorkspaceOverviewProps = {
   description: string
   disabled: boolean
   groups: MaterialGroup[]
+  options: GenerationOptionsPanelProps
   scope: GenerationSourceScope | null
   statusOk: boolean
   smartViews: SmartView[]
+  basics: GenerationBasicsPanelProps
   onDeleteSmartView: (id: number) => Promise<void>
   onGenerate: () => void
   onPreviewSmartView: (draft: SmartViewDraft) => Promise<SmartViewPreview>
@@ -60,14 +62,16 @@ export type GeneratorWorkspaceOverviewProps = {
 }
 
 /** Presents one coherent source model for a library, a whole category, or a custom mix. */
-/* 中文注释：可用素材/生成数量等诊断已由 Inspector 的候选池面板承载，页头只留来源选择与生成动作。 */
+/* 中文注释：数量/格式/是否重复放在工作台，避免只藏在默认关闭的检查器里。 */
 export function GeneratorWorkspaceOverview({
+  basics,
   busy,
   categories,
   dbConfig,
   description,
   disabled,
   groups,
+  options,
   scope,
   statusOk,
   smartViews,
@@ -78,37 +82,43 @@ export function GeneratorWorkspaceOverview({
   onScopeChange,
 }: GeneratorWorkspaceOverviewProps) {
   return (
-    <WorkspacePageOverview
-      module="generator"
-      eyebrow="生成工作台"
-      heading="随机生成"
-      title={(
-        <GeneratorSourcePicker
-          categories={categories}
-          dbConfig={dbConfig}
-          disabled={!statusOk || busy || !groups.length}
-          groups={groups}
-          scope={scope}
-          smartViews={smartViews}
-          onDeleteSmartView={onDeleteSmartView}
-          onPreviewSmartView={onPreviewSmartView}
-          onSaveSmartView={onSaveSmartView}
-          onChange={onScopeChange}
-        />
-      )}
-      description={description}
-      actions={(
-        <NativeButton
-          className="generate-button"
-          data-testid="generation-submit"
-          onClick={onGenerate}
-          disabled={disabled}
-        >
-          <Play size={20} fill="currentColor" />
-          <span>生成</span>
-        </NativeButton>
-      )}
-    />
+    <>
+      <WorkspacePageOverview
+        module="generator"
+        eyebrow="生成工作台"
+        heading="随机生成"
+        title={(
+          <GeneratorSourcePicker
+            categories={categories}
+            dbConfig={dbConfig}
+            disabled={!statusOk || busy || !groups.length}
+            groups={groups}
+            scope={scope}
+            smartViews={smartViews}
+            onDeleteSmartView={onDeleteSmartView}
+            onPreviewSmartView={onPreviewSmartView}
+            onSaveSmartView={onSaveSmartView}
+            onChange={onScopeChange}
+          />
+        )}
+        description={description}
+        actions={(
+          <NativeButton
+            className="generate-button"
+            data-testid="generation-submit"
+            onClick={onGenerate}
+            disabled={disabled}
+          >
+            <Play size={20} fill="currentColor" />
+            <span>生成</span>
+          </NativeButton>
+        )}
+      />
+      <div className="generator-quick-controls">
+        <GenerationBasicsPanel {...basics} />
+        <GenerationOptionsPanel {...options} />
+      </div>
+    </>
   )
 }
 

@@ -9,7 +9,9 @@ export type NativeCheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, 't
 }
 
 export const NativeCheckbox = forwardRef<HTMLInputElement, NativeCheckboxProps>(function NativeCheckbox({
+  checked,
   className,
+  disabled,
   label,
   rootClassName,
   bare = false,
@@ -25,6 +27,10 @@ export const NativeCheckbox = forwardRef<HTMLInputElement, NativeCheckboxProps>(
       ref={ref}
       type="checkbox"
       title={title}
+      checked={checked}
+      disabled={disabled}
+      aria-checked={Boolean(checked)}
+      aria-readonly={Boolean(disabled)}
       aria-label={namedAriaLabel}
       {...props}
     />

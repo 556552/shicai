@@ -8,6 +8,7 @@ import {
   type ImportCleanupScope,
   type ImportTaskSession,
 } from './appSupport'
+import { formatDisplayDateTime, type DisplayClockDriver } from './displayDateTime'
 import {
   BufferedSearchField,
   NativeButton,
@@ -16,6 +17,7 @@ import {
 } from '../ui/native'
 
 export type ImportTaskPanelProps = {
+  clockDriver?: DisplayClockDriver
   sessions: ImportTaskSession[]
   runningCount: number
   recentCount: number
@@ -37,6 +39,7 @@ export type ImportTaskPanelProps = {
 }
 
 export function ImportTaskPanel({
+  clockDriver,
   sessions,
   runningCount,
   recentCount,
@@ -106,7 +109,7 @@ export function ImportTaskPanel({
                   {session.skippedCount ? ` · 跳过 ${session.skippedCount}` : ''}
                 </small>
                 <small>
-                  更新 {session.updatedAt}
+                  更新 {formatDisplayDateTime(session.updatedAt, clockDriver)}
                   {session.retryCount ? ` · 重试 ${session.retryCount}` : ''}
                   {session.heartbeatAt ? ` · 心跳 ${session.heartbeatAt}` : ''}
                 </small>

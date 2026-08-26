@@ -250,6 +250,10 @@
   padding: var(--apple-space-1-5);
 }
 
+.exam-strategy-list.virtualized {
+  display: block;
+}
+
 .exam-strategy-row {
   width: 100%;
   min-height: 55px;
@@ -1102,15 +1106,22 @@
     border-bottom: 1px solid var(--apple-separator);
   }
 
-  .exam-strategy-list {
+  .exam-strategy-list:not(.virtualized) {
     display: flex;
     gap: var(--apple-space-1-5);
     overflow-x: auto;
     padding: var(--apple-space-2) var(--apple-space-2-5);
   }
 
-  .exam-strategy-row {
+  .exam-strategy-list:not(.virtualized) .exam-strategy-row {
     flex: 0 0 220px;
+  }
+
+  .exam-strategy-list.virtualized {
+    display: block;
+    max-height: min(50vh, 420px);
+    overflow-x: hidden;
+    overflow-y: auto;
   }
 
   .exam-article {

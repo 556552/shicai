@@ -26,6 +26,12 @@ import {
 } from '../ui/native'
 import '../styles/apple-exam.css'
 import {
+  EXAM_VIRTUAL_ROW_HEIGHT,
+  EXAM_VIRTUAL_THRESHOLD,
+  IMPORT_REPORT_OVERSCAN,
+} from './appRuntimeConstants'
+import { VirtualFixedList } from './VirtualFixedList'
+import {
   EXAM_CATEGORIES,
   EXAM_EVIDENCE_LABELS,
   EXAM_KNOWLEDGE_RELEASE,
@@ -241,8 +247,14 @@ function StrategyIndex({
     )
   }
   return (
-    <nav className="exam-strategy-list" aria-label="应试知识">
-      {items.map((item) => (
+    <VirtualFixedList
+      items={items}
+      threshold={EXAM_VIRTUAL_THRESHOLD}
+      rowHeight={EXAM_VIRTUAL_ROW_HEIGHT}
+      overscan={IMPORT_REPORT_OVERSCAN}
+      className="exam-strategy-list"
+      containerProps={{ role: 'navigation', 'aria-label': '应试知识' }}
+      renderRow={(item) => (
         <NativeButton
           className={item.id === selectedId ? 'exam-strategy-row active' : 'exam-strategy-row'}
           type="button"
@@ -256,8 +268,8 @@ function StrategyIndex({
           </span>
           {isCustomExamKnowledge(item) ? <span className="exam-custom-badge">个人扩展</span> : <EvidenceBadge level={item.evidenceLevel} />}
         </NativeButton>
-      ))}
-    </nav>
+      )}
+    />
   )
 }
 

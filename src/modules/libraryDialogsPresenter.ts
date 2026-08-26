@@ -236,6 +236,7 @@ export function createLibraryDialogsProps({
     importTasks: imports.tasksSheetOpen ? {
       statusOk: common.statusOk,
       tasks: {
+        clockDriver: common.data?.dbConfig.driver ?? 'mysql',
         sessions: importSessions.visibleSessions,
         runningCount: importSessions.runningSessions.length,
         recentCount: importSessions.recentSessions.length,

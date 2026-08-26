@@ -27,7 +27,7 @@ import {
   useDialogAutofocus,
   useViewportWidth,
 } from './useAppEnvironment'
-import { useFocusAfterStateUpdate, writeStoredWorkspaceModule } from './appRuntime'
+import { mobileViewForWorkspace, useFocusAfterStateUpdate, writeStoredWorkspaceModule } from './appRuntime'
 import {
   MATERIAL_VIRTUAL_MOBILE_ROW_HEIGHT,
   MATERIAL_VIRTUAL_ROW_HEIGHT,
@@ -270,6 +270,8 @@ export function useAppShellFoundation({
     activeWorkspaceModuleRef.current = module
     writeStoredWorkspaceModule(module)
     core.setActiveWorkspaceModule(module)
+    // 切到非素材模块时收起「素材库/搜索」手机视图，避免 generator 仍带着 mobile-view-groups。
+    if (module !== 'materials') overlays.navigation.setMobileView(mobileViewForWorkspace(module))
   }
 
   return {

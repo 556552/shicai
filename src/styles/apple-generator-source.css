@@ -435,3 +435,14 @@
     justify-self: end;
   }
 }
+
+.generator-quick-controls {
+  display: grid;
+  gap: var(--apple-space-3);
+  padding: 0 var(--apple-space-4) var(--apple-space-3);
+}
+
+.generator-quick-controls .form-grid,
+.generator-quick-controls .option-grid {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}

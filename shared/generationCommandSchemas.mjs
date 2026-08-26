@@ -118,7 +118,7 @@ function validateSavePreset(payload) {
   return {
     ...source,
     name: requiredString(source.name, '预设名称', 80),
-    countRequested: boundedInteger(source.countRequested, '生成数量', 1, MAX_GENERATION_COUNT, 1),
+    countRequested: boundedInteger(source.countRequested ?? source.count, '生成数量', 1, MAX_GENERATION_COUNT, 1),
     allowRepeat: booleanValue(source.allowRepeat, '允许重复', true),
     outputFormat: allowedValue(source.outputFormat, OUTPUT_FORMATS, '输出格式', 'lines'),
     outputTemplate: optionalText(source.outputTemplate, '输出模板', 5000) ?? '',

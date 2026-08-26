@@ -29,6 +29,7 @@ import {
   type LastSave,
   type MaterialItem,
 } from './appSupport'
+import { resolveInsertedMaterialSave, uniqueLinesForSave } from './materialSaveResult'
 import type { useMaterialBackend } from './backendHooks'
 import type { MaterialComposerState } from './appStateHelpers'
 import { yieldToMainThread } from './appRuntime'
@@ -77,6 +78,8 @@ type UseMaterialComposerActionsOptions = {
   library: {
     busy: boolean
     currentItems: MaterialItem[]
+    /** 当前列表已覆盖整库且无服务端筛选时，才能用本地值做预去重。 */
+    itemInventoryComplete?: boolean
     selectedGroupId: number | null
     statusOk: boolean
   }
@@ -184,48 +187,26 @@ export function useMaterialComposerActions({
       ui.focusAfterStateUpdate(refs.bulkTextarea.current)
       return
     }
-    const existingValues = new Set(library.currentItems.map((item) => item.value))
-    const seenInInput = new Set<string>()
-    const duplicateValues: string[] = []
-    const duplicateValueSet = new Set<string>()
-    const valuesToSave: string[] = []
-
-    for (const line of lines) {
-      if (existingValues.has(line) || seenInInput.has(line)) {
-        if (!duplicateValueSet.has(line)) {
-          duplicateValueSet.add(line)
-          duplicateValues.push(line)
-        }
-        continue
-      }
-      seenInInput.add(line)
-      valuesToSave.push(line)
-    }
+    const existingValues = library.itemInventoryComplete === false
+      ? null
+      : new Set(library.currentItems.map((item) => item.value))
+    const { duplicateValues, valuesToSave } = uniqueLinesForSave(lines, existingValues)
 
     if (!valuesToSave.length) {
       setters.setNotice(formatSaveNotice(0, duplicateValues))
       ui.focusAfterStateUpdate(refs.bulkTextarea.current)
       return
     }
-    const previousItemIds = new Set(library.currentItems.map((item) => item.id))
     const activeGroupId = library.selectedGroupId
 
     await offline.runQueueableSave(async (requestId) => {
       const result = await backend.addItems(activeGroupId, valuesToSave.join('\n'), true, requestId)
-      const insertedItems = result.data.items.filter(
-        (item) => item.groupId === activeGroupId && !previousItemIds.has(item.id),
-      )
-      if (insertedItems.length) {
-        setters.setLastSave({
-          groupId: activeGroupId,
-          itemIds: insertedItems.map((item) => item.id),
-          values: insertedItems.map((item) => item.value),
-        })
-      }
+      const lastSave = resolveInsertedMaterialSave(activeGroupId, valuesToSave, result)
+      if (lastSave) setters.setLastSave(lastSave)
       refs.bulkInputSnapshot.current = inputValue
       setters.setBulkInput('')
       persistence.applyData(result.data)
-      setters.setNotice(formatSaveNotice(insertedItems.length || valuesToSave.length, duplicateValues))
+      setters.setNotice(formatSaveNotice(lastSave?.itemIds.length ?? 0, duplicateValues))
       ui.focusAfterStateUpdate(refs.bulkTextarea.current)
     }, async (requestId) => {
       await offline.enqueue({

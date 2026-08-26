@@ -19,6 +19,7 @@ import {
   hydrateRelationCustomFields,
   loadRelationSummary,
 } from '../runtime/relation-helpers.mjs'
+import { cancelImportSessionsForUnavailableGroup } from '../runtime/import-group-lifecycle.mjs'
 
 // 中文注释：素材库名唯一键冲突转成用户可读提示（sqlite 驱动已把唯一冲突规范为 ER_DUP_ENTRY），与桌面端 MySQL 1062 口径一致。
 function duplicateGroupNameError(error) {
@@ -958,6 +959,9 @@ export function createMaterialsRepository(ctx) {
           if (archived && Number(settings.defaultGroupId) === id) {
             await saveSettingsToDb(conn, { ...settings, defaultGroupId: fallbackGroupId })
           }
+          if (archived) {
+            await cancelImportSessionsForUnavailableGroup(conn, id, '目标素材库已归档')
+          }
           const after = await loadObjectVersionSnapshot(conn, 'material_group', id)
           await writeDataVersion(conn, 'material_group', id, archived ? 'archive_group' : 'unarchive_group', before, after, null, actor, {
             sourceDevice: sourceDeviceLabel(req, payload),
@@ -1180,6 +1184,7 @@ export function createMaterialsRepository(ctx) {
               defaultGroupId: fallbackGroupId,
             })
           }
+          await cancelImportSessionsForUnavailableGroup(conn, id, '目标素材库已删除')
           await writeDataVersion(conn, 'material_group', id, 'delete_group', beforeVersion, { deleted: true }, null, actor, {
             sourceDevice: sourceDeviceLabel(req, payload),
             targetKey: id,
@@ -1219,7 +1224,8 @@ export function createMaterialsRepository(ctx) {
       const mutation = await withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         let message
-        let insertedIds
+        let insertedIds = []
+        let insertedValues = []
         await conn.beginTransaction()
         try {
           const [groupRows] = await conn.execute(
@@ -1230,7 +1236,7 @@ export function createMaterialsRepository(ctx) {
           if (await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_items', requestHash })) {
             message = '保存请求已处理'
             await conn.commit()
-            return { message }
+            return { message, insertedIds, insertedValues }
           }
 
           let values = lines
@@ -1256,7 +1262,7 @@ export function createMaterialsRepository(ctx) {
           if (!values.length) {
             message = '没有新增素材，重复内容已跳过'
             await conn.commit()
-            return { message }
+            return { message, insertedIds, insertedValues }
           }
 
           const [result] = await conn.query(
@@ -1267,6 +1273,7 @@ export function createMaterialsRepository(ctx) {
           insertedIds = firstId
             ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
             : []
+          insertedValues = values
           await insertInitialMaterialSourceArtifacts(conn, insertedIds.map((itemId, index) => ({
             itemId, source: null, canonicalText: values[index] ?? '', assets: [],
           })))
@@ -1290,7 +1297,7 @@ export function createMaterialsRepository(ctx) {
           throw error
         }
 
-        return { message }
+        return { message, insertedIds, insertedValues }
       })
       return { ...mutation, data: await appData(groupId) }
     },
@@ -1348,6 +1355,7 @@ export function createMaterialsRepository(ctx) {
           return { message: skipped ? `没有新增素材，跳过重复 ${skipped} 条` : '没有可导入的字段素材' }
         }
         await conn.beginTransaction()
+        let insertedIds = []
         try {
           const [result] = await conn.query(
             `INSERT INTO material_items
@@ -1366,7 +1374,7 @@ export function createMaterialsRepository(ctx) {
             ])],
           )
           const firstId = Number(result.insertId ?? 0)
-          const insertedIds = firstId
+          insertedIds = firstId
             ? Array.from({ length: Number(result.affectedRows ?? normalized.length) }, (_entry, index) => firstId + index)
             : []
           await insertInitialMaterialSourceArtifacts(conn, insertedIds.map((itemId, index) => ({
@@ -1386,7 +1394,7 @@ export function createMaterialsRepository(ctx) {
           await conn.rollback()
           throw error
         }
-        return { message: `已导入 ${normalized.length} 条字段素材${skipped ? `，跳过重复 ${skipped} 条` : ''}` }
+        return { message: `已导入 ${normalized.length} 条字段素材${skipped ? `，跳过重复 ${skipped} 条` : ''}`, insertedIds, insertedValues: normalized.map((entry) => entry.value) }
       })
       return { ...mutation, data: await appData(groupId) }
     },

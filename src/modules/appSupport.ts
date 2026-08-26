@@ -858,6 +858,8 @@ export const DEFAULT_DOCUMENT_IMPORT_POLICY: DocumentImportPolicy = Object.freez
 export type MutationResult = {
   message: string
   createdCategoryId?: number
+  insertedIds?: number[]
+  insertedValues?: string[]
   revision?: number
   data: AppData
   response?: {

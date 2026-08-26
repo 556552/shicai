@@ -26,6 +26,7 @@ import {
 } from './appSupport'
 import type { useFileBackend, useHistoryBackend } from './backendHooks'
 import type { FeedbackLoop } from './feedbackSystem'
+import { formatDisplayDateTime } from './displayDateTime'
 import { normalizeGenerationSourceScope, type GenerationSourceScope } from './generationSource'
 import type { useOfflineEditQueue } from './useOfflineEditQueue'
 
@@ -187,7 +188,7 @@ export function useHistoryActions({
   function requestDeleteHistory(entry: GenerationHistory) {
     void requestConfirm({
       eyebrow: '删除历史记录',
-      title: `${historySourceName(entry)} · ${entry.createdAt}`,
+      title: `${historySourceName(entry)} · ${formatDisplayDateTime(entry.createdAt, data?.dbConfig.driver)}`,
       description: `确认删除这条生成历史？本次历史共 ${entry.countRequested} 条，删除后不会影响素材库。`,
       confirmText: '确认删除',
       danger: true,

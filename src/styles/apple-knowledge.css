@@ -260,6 +260,11 @@
   background: var(--apple-surface);
 }
 
+.knowledge-entry-list.virtualized {
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+}
+
 .knowledge-entry-row {
   display: grid;
   width: 100%;

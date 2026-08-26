@@ -146,6 +146,12 @@ function validateDataDiagnostics(payload) {
   }
 }
 
+function validateCreateBackup(payload) {
+  const source = plainObject(payload)
+  const label = optionalString(source.label, '备份名称', 120)
+  return label ? { label } : {}
+}
+
 function validateRestoreBackup(payload) {
   const source = plainObject(payload)
   return {
@@ -159,7 +165,7 @@ export const SYSTEM_COMMAND_PAYLOAD_SCHEMAS = {
   apply_config_template: validateApplyConfigTemplate,
   bookmark_save: validateBookmarkSave,
   copy_config_template: (payload) => validateIdPayload(payload, 'id', '模板 ID'),
-  create_backup: emptyPayload,
+  create_backup: validateCreateBackup,
   delete_config_template: (payload) => validateIdPayload(payload, 'id', '模板 ID'),
   export_diagnostic_bundle: emptyPayload,
   export_text_file: validateExportTextFile,

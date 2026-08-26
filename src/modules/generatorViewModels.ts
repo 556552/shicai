@@ -130,7 +130,7 @@ export function createGeneratorRouteViewModel(
   actions: GeneratorViewModelActions,
 ): AppGeneratorRouteProps {
   const { busy, data, fallbackDbConfig, generation, rules, statusOk } = common
-  const { core, feedback: generationFeedback, source } = generation.generation
+  const { core, feedback: generationFeedback, output, source } = generation.generation
   const result = generation.result
   const draft = result.draft
   const scope = source.scope
@@ -178,6 +178,29 @@ export function createGeneratorRouteViewModel(
       scope,
       smartViews: source.smartViews,
       statusOk,
+      basics: {
+        generationCount: core.count,
+        outputFormat: output.format,
+        outputTemplate: output.template,
+        onGenerationCountChange: core.setCount,
+        onOutputFormatChange: (value) => {
+          output.setFormat(value)
+          void actions.display.persistSettings({ defaultOutputFormat: value })
+        },
+        onOutputTemplateChange: output.setTemplate,
+      },
+      options: {
+        allowRepeat: core.allowRepeat,
+        includeIndex: core.includeIndex,
+        onAllowRepeatChange: (value) => {
+          core.setAllowRepeat(value)
+          void actions.display.persistSettings({ defaultAllowRepeat: value })
+        },
+        onIncludeIndexChange: (value) => {
+          core.setIncludeIndex(value)
+          void actions.display.persistSettings({ includeIndex: value })
+        },
+      },
       ...actions.overview,
       onGenerate: uiAction(actions.generate),
     },
