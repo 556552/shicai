@@ -68,7 +68,7 @@ describe('history panel markdown preview', () => {
     const html = renderToStaticMarkup(createElement(HistoryPanel, historyPanelProps))
 
     expect(html).toContain('history-formatted-preview')
-    expect(html).toContain('查看历史详情：728-1条-20260823223331')
+    expect(html).toContain('查看历史详情：默认素材库 · 1 条')
     expect(html).toContain('点击查看详情')
     expect(html).toContain('title="查看详情"')
     expect(html).not.toContain(`<pre>${historyEntry.resultPreview}`)

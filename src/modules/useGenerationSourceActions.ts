@@ -92,15 +92,16 @@ export function useGenerationSourceActions({
     selectedGroupId,
   } = state
 
-  async function selectGroup(groupId: number) {
+  async function selectGroup(groupId: number, options?: { syncGenerationSource?: boolean }) {
     if (!data?.status.ok) return false
     const alreadyCurrent = groupId === selectedGroupId
     const alreadySource = generationSourceScope?.kind === 'group' && generationSourceScope.groupId === groupId
     if (alreadyCurrent && alreadySource) return true
     // 中文注释：打开库先切当前视图，设置后台写；弹层不再等整包 AppData。
     if (!alreadyCurrent) activateGroup(groupId)
-    // 中文注释：单库范围内跟着当前库走，避免生成页还停在空的默认库。组合/大类/智能集合是用户显式选的，不覆盖。
-    const followSingleGroup = !generationSourceScope || generationSourceScope.kind === 'group'
+    // 中文注释：浏览素材库只切当前视图；生成范围只在显式同步时跟着走，避免手机上点开一个库就把工作台来源改掉。
+    const syncGenerationSource = options?.syncGenerationSource !== false
+    const followSingleGroup = syncGenerationSource && (!generationSourceScope || generationSourceScope.kind === 'group')
     if (followSingleGroup && !alreadySource) setSingleGenerationGroup(groupId, false)
     void persistSettings({
       defaultGroupId: groupId,

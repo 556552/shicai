@@ -114,7 +114,7 @@ function QuoteDetailContent({
       ) : (
         <div className="quote-detail-empty">
           <Quote size={24} />
-          <strong>让这里出现一句话</strong>
+          <strong>{groups.length ? '当前还没有可用语录' : '先创建语录库'}</strong>
           <span>{groups.length ? '当前语录库还没有可用内容。' : '创建语录库并添加第一条语录。'}</span>
         </div>
       )}

@@ -33,7 +33,7 @@ describe('material library open stays off the full AppData path', () => {
     expect(openFn).toContain('overlays.setMaterialLibraryOpen(true)')
     expect(openFn).not.toContain("loadResource('materials'")
     expect(openFn).not.toContain('materials.busy')
-    expect(openFn).toContain('await materials.selectGroup(groupId)')
+    expect(openFn).toContain('await materials.selectGroup(groupId, { syncGenerationSource: false })')
     expect(openFn).toContain("materials.setSearchImmediate('')")
   })
 
@@ -44,6 +44,7 @@ describe('material library open stays off the full AppData path', () => {
     expect(fn).toContain("materials.setSearchImmediate('')")
     expect(fn).toContain('overlays.setMaterialLibraryOpen(true)')
     expect(fn).toContain('materials.openDetail(')
+    expect(fn).toContain('selectGroup(result.groupId, { syncGenerationSource: false })')
     expect(fn).not.toContain('materials.setSearchImmediate(query)')
   })
 

@@ -494,8 +494,8 @@ function App() {
   async function copyResult(text = resultText) {
     return generationDomain.copyResult(text)
   }
-  async function selectGroup(groupId: number) {
-    return generationDomain.source.selectGroup(groupId)
+  async function selectGroup(groupId: number, options?: { syncGenerationSource?: boolean }) {
+    return generationDomain.source.selectGroup(groupId, options)
   }
   function setTemplateGenerationSource(
     mixed: boolean,

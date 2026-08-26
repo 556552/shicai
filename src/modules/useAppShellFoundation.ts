@@ -435,7 +435,7 @@ export type AppFoundationNavigationOptions = {
   background: Pick<BackgroundController, 'setLibraryOpen'>
   events: {
     openMaterialDetail: (item: MaterialItem) => void
-    selectGroup: (groupId: number) => Promise<boolean>
+    selectGroup: (groupId: number, options?: { syncGenerationSource?: boolean }) => Promise<boolean>
     selectQuoteGroup: (groupId: number | null) => void
     updateQuoteSpotlightPreference: (
       partial: Partial<Pick<QuoteSpotlightPreference, 'fixedQuoteId' | 'mode' | 'visibility'>>,
@@ -496,6 +496,15 @@ export function useAppFoundationNavigation({
     overlays: {
       closeBackgroundLibrary: () => background.setLibraryOpen(false),
       closeCommandPalette: () => overlays.system.setCommandPaletteOpen(false),
+      closeMemoryStudy: () => {
+        importsMemory.memory.setActiveReview(null)
+        importsMemory.memory.setReviewDetail(null)
+        importsMemory.memory.setAnswerVisible(false)
+        importsMemory.memory.setConfidence('')
+        importsMemory.memory.setActiveFeedbackLoopId(null)
+        importsMemory.memory.setStudyError('')
+        setNotice('')
+      },
       closeResultFullscreen: () => state.generation.result.setFullscreen(false),
       setMaterialLibraryOpen: overlays.material.setLibraryDialogOpen,
     },

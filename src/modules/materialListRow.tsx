@@ -7,6 +7,7 @@ import { NativeButton, NativeCheckbox, NativeSwitch, NativeTextField } from '../
 import { runUiAction } from '../ui/asyncAction'
 import {
   materialListFormattedPreview,
+  previewNeedsRichMarkdown,
   materialSourceLabel,
   materialTags,
   materialTypeLabel,
@@ -130,9 +131,13 @@ export const MaterialListRow = memo(function MaterialListRow({
         >
           {item.title ? <strong className="material-title">{displayTitle}</strong> : null}
           <div className="material-formatted-preview" aria-hidden="true" inert>
-            <Suspense fallback={<div className="material-formatted-preview-loading">正在整理预览…</div>}>
-              <LazyMarkdownDisplay source={previewSource} config={previewConfig} />
-            </Suspense>
+            {previewNeedsRichMarkdown(previewSource) ? (
+              <Suspense fallback={<div className="material-formatted-preview-loading">正在整理预览…</div>}>
+                <LazyMarkdownDisplay source={previewSource} config={previewConfig} />
+              </Suspense>
+            ) : (
+              <div className="material-formatted-preview-plain">{previewSource}</div>
+            )}
           </div>
           <small>
             {materialTypeLabel(item)}

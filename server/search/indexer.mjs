@@ -328,7 +328,7 @@ export async function loadSearchIndexStatus(conn, config = SEARCH_CONFIG) {
     documentVersion: `${row?.document_version ?? SEARCH_DOCUMENT_VERSION}`,
     modelKey: `${row?.active_model_key ?? searchModelKey(config)}`,
     generation: Number(row?.generation ?? 0),
-    pendingCount: Number(row?.pending_count ?? 0),
+    pendingCount: await pendingEmbeddingCount(conn, config),
     lastSuccessAt: row?.last_success_at ?? null,
     lastError: row?.last_error ?? null,
     updatedAt: row?.updated_at ?? null,

@@ -1,7 +1,7 @@
 import type { ServerOpsStatus } from './appSupport'
 
 export function opsStatusSummaryLabel(opsStatus: ServerOpsStatus | null | undefined) {
-  if (!opsStatus) return '待检查'
+  if (!opsStatus) return '正在检查'
   if (opsStatus.ok) return '运维正常'
   if (opsStatus.disk && !opsStatus.disk.ok) return '磁盘告警'
   if (opsStatus.database && !opsStatus.database.ok) return '数据库异常'

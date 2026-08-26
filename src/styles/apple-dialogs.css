@@ -1838,10 +1838,13 @@
   pointer-events: none;
 }
 
-.material-library-dialog .material-formatted-preview-loading {
+.material-library-dialog .material-formatted-preview-loading,
+.material-library-dialog .material-formatted-preview-plain {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-regular);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* 列表里的小预览需要更小更紧，但走阅读变量而不是另写一套字号：正文字号只有一个来源，

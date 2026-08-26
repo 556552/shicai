@@ -13,6 +13,7 @@ import { LEARNING_CONFIDENCE_DEFINITION, type LearningConfidence } from './feedb
 import { MediaResultGrid } from '../resultView'
 import { DialogPortal, NativeButton, NativeCheckbox, NativeTextArea, NativeTextField, useDismissTransition } from '../ui/native'
 import { runUiAction } from '../ui/asyncAction'
+import { useMobileTabBarLayout } from './useAppEnvironment'
 
 type MediaResultGridProps = ComponentProps<typeof MediaResultGrid>
 
@@ -84,13 +85,15 @@ export function MemoryStudyDialog({
   const item = itemId === undefined ? null : payload?.items[String(itemId)]
   const hasMedia = Boolean(assets.length || (item && item.itemType !== 'text'))
   const { closing, requestClose } = useDismissTransition(onClose)
+  const leaveWorkspaceChrome = useMobileTabBarLayout()
 
   return (
     <DialogPortal>
     <section
       className={`memory-study-overlay${closing ? ' closing' : ''}`}
       role="dialog"
-      aria-modal="true"
+      aria-modal={!leaveWorkspaceChrome}
+      {...(leaveWorkspaceChrome ? { 'data-leave-workspace-chrome': '' } : {})}
       aria-label="主动回忆"
       aria-busy={busy}
       data-dialog-busy={busy ? 'true' : undefined}

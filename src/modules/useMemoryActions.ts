@@ -182,7 +182,6 @@ export function useMemoryActions({
       setActiveLearningFeedbackLoopId(null)
       setMemoryStudyError('')
       setMemoryNoteDraft(review.note ?? '')
-      setNotice('请先主动回忆，再显示内容')
     })
   }
 
@@ -197,6 +196,7 @@ export function useMemoryActions({
     setActiveLearningFeedbackLoopId(null)
     setMemoryStudyError('')
     setMemoryNoteDraft('')
+    setNotice('')
   }
 
   async function rateMemoryReview(rating: MemoryRating) {

@@ -1275,7 +1275,8 @@
   body .quote-manager-overlay,
   body .system-settings-overlay,
   body .command-palette-overlay,
-  body .native-dialog-overlay.command-palette-overlay {
+  body .native-dialog-overlay.command-palette-overlay,
+  body [data-leave-workspace-chrome] {
     position: fixed;
     top: 0;
     right: 0;
@@ -1290,7 +1291,9 @@
 
   .material-library-dialog,
   body .quote-manager,
-  body .command-palette-dialog {
+  body .command-palette-dialog,
+  body .memory-study-overlay[data-leave-workspace-chrome] .memory-study-panel,
+  body [data-leave-workspace-chrome] > .native-dialog {
     width: 100vw;
     max-width: 100vw;
     height: 100%;
@@ -1457,6 +1460,7 @@
   .mobile-more-grid small {
     color: var(--apple-text-secondary);
     font-size: var(--apple-type-caption-2);
+    white-space: normal;
   }
 
   .document-import-dialog,
@@ -1543,9 +1547,9 @@
   .import-report-overlay,
   .material-editor-overlay,
   .material-detail-overlay,
-  .memory-study-overlay,
+  .memory-study-overlay:not([data-leave-workspace-chrome]),
   .background-library-backdrop,
-  .native-dialog-overlay:not(.command-palette-overlay),
+  .native-dialog-overlay:not(.command-palette-overlay):not([data-leave-workspace-chrome]),
   .native-sheet-overlay {
     position: fixed;
     top: 0;
@@ -1929,7 +1933,7 @@
   .material-editor-dialog,
   .material-detail-dialog,
   .import-report-dialog,
-  .memory-study-panel {
+  .memory-study-overlay:not([data-leave-workspace-chrome]) .memory-study-panel {
     min-height: 0;
     width: 100vw;
     max-width: 100vw;
@@ -2128,8 +2132,8 @@
   body .import-report-overlay,
   body .confirm-overlay,
   body .material-editor-overlay,
-  body .memory-study-overlay,
-  body .native-dialog-overlay:not(.command-palette-overlay),
+  body .memory-study-overlay:not([data-leave-workspace-chrome]),
+  body .native-dialog-overlay:not(.command-palette-overlay):not([data-leave-workspace-chrome]),
   body .native-sheet-overlay:not(.mobile-more-sheet-overlay):not(.topbar-more-sheet-overlay) {
     position: fixed;
     top: 0;
@@ -2148,7 +2152,7 @@
   body .document-import-dialog,
   body .import-report-dialog,
   body .material-editor-dialog,
-  body .memory-study-panel,
+  body .memory-study-overlay:not([data-leave-workspace-chrome]) .memory-study-panel,
   body .native-dialog:not(.command-palette-dialog),
   body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) {
     width: 100vw;

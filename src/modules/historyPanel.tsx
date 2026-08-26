@@ -3,8 +3,10 @@ import { lazy, memo, Suspense, useCallback, useMemo, useState, type KeyboardEven
 import type { DisplayMarkdownConfig } from '../displayEngine'
 import { runUiAction } from '../ui/asyncAction'
 import {
+  historyCardTitle,
   historyFavorite,
   historyListFormattedPreview,
+  previewNeedsRichMarkdown,
   type GenerationHistory,
   type HistorySortMode,
   type MaterialGroup,
@@ -96,7 +98,8 @@ const HistoryListRow = memo(function HistoryListRow({
     showLineNumbers: false,
     renderMermaid: false,
   }), [markdownConfig])
-  const title = entry.resultName || entry.sourceLabel || entry.groupName || '未命名来源'
+  const title = historyCardTitle(entry)
+  const richPreview = previewNeedsRichMarkdown(previewSource)
 
   function openFromKeyboard(event: ReactKeyboardEvent<HTMLElement>) {
     if (event.target !== event.currentTarget) return
@@ -142,9 +145,13 @@ const HistoryListRow = memo(function HistoryListRow({
           </div>
         </div>
         <div className="history-formatted-preview" aria-hidden="true" inert>
-          <Suspense fallback={<div className="history-formatted-preview-loading">正在整理预览…</div>}>
-            <LazyMarkdownDisplay source={previewSource} config={previewConfig} />
-          </Suspense>
+          {richPreview ? (
+            <Suspense fallback={<div className="history-formatted-preview-loading">正在整理预览…</div>}>
+              <LazyMarkdownDisplay source={previewSource} config={previewConfig} />
+            </Suspense>
+          ) : (
+            <div className="history-formatted-preview-plain">{previewSource}</div>
+          )}
         </div>
         <div className="button-row" onClick={(event) => event.stopPropagation()}>
           <NativeButton

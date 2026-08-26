@@ -135,7 +135,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
                 <span className="quote-widget-meta">
                   <small>{groupLabel}</small><em>{quoteSpotlightModeLabel(mode)}</em>
                 </span>
-                <strong>{currentQuote?.value ?? '让这里出现一句话'}</strong>
+                <strong>{currentQuote?.value ?? (enabledQuoteCount ? '正在选取语录…' : '当前还没有可用语录')}</strong>
               </span>
             </NativeButton>
           )}

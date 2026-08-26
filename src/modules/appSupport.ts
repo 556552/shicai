@@ -1865,6 +1865,13 @@ export function historyListFormattedPreview(
   return formattedMarkdownPreview(source, maxChars) || '> 内容较长，点击查看完整内容。'
 }
 
+const LIST_PREVIEW_RICH_MARKDOWN = /(?:^|\n)\s{0,3}(?:#{1,6}\s+\S|>\s+\S|(?:[-*+]|\d+[.)])\s+\S|(?:-{3,}|\*{3,}|_{3,})\s*(?:\n|$)|`{3,}|~{3,})|(?:\*\*|__|~~)[^\n]+?(?:\*\*|__|~~)|!?\[(?:[^\]]{0,160})\]\(|<(?:audio|details|img|mark|sub|summary|sup|table|video)\b|(?:^|\n)\s*\|.+\|\s*\n\s*\|?\s*:?-{3,}/i
+
+/** 纯文本列表预览不必挂懒加载 Markdown，避免短句一直停在「正在整理预览…」。 */
+export function previewNeedsRichMarkdown(source: string) {
+  return LIST_PREVIEW_RICH_MARKDOWN.test(safeText(source))
+}
+
 export function materialListTooltip(item: Pick<MaterialItem, 'itemType' | 'title' | 'value'>) {
   const source = item && typeof item === 'object' ? item : {} as Pick<MaterialItem, 'itemType' | 'title' | 'value'>
   return [safeText(source.title).trim(), safeText(source.value).trim()].filter(Boolean).join('\n\n') || materialTypeLabel(source)
@@ -2311,6 +2318,14 @@ export function formatValuePreview(values: string[], limit = 8) {
 export function historySourceName(entry: GenerationHistory) {
   const source = entry && typeof entry === 'object' ? entry : {} as GenerationHistory
   return safeText(source.sourceLabel) || safeText(source.groupName) || '未知来源'
+}
+
+/** 卡片标题用生成范围，不用带时间戳的结果文件名。 */
+export function historyCardTitle(entry: Pick<GenerationHistory, 'sourceLabel' | 'groupName' | 'countRequested' | 'resultName'>) {
+  const source = historySourceName(entry as GenerationHistory)
+  const count = Math.max(0, Math.floor(Number(entry?.countRequested) || 0))
+  if (source !== '未知来源') return count > 0 ? `${source} · ${count} 条` : source
+  return safeText(entry?.resultName).trim() || '未命名来源'
 }
 
 export function memorySourceName(review: MemoryReview) {

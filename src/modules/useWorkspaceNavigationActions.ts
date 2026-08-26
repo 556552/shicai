@@ -31,6 +31,7 @@ type WorkspaceDependencies = {
 type OverlayDependencies = {
   closeBackgroundLibrary: () => void
   closeCommandPalette: () => void
+  closeMemoryStudy: () => void
   closeResultFullscreen: () => void
   setMaterialLibraryOpen: (open: boolean) => void
 }
@@ -48,7 +49,7 @@ type MaterialNavigationDependencies = {
   groups: MaterialGroup[]
   openDetail: (item: MaterialItem) => void
   selectedGroupId: number | null
-  selectGroup: (groupId: number) => Promise<boolean>
+  selectGroup: (groupId: number, options?: { syncGenerationSource?: boolean }) => Promise<boolean>
   setBulkInputReloadGroup: (groupId: number | null) => void
   setLibraryTrigger: (trigger: HTMLElement | null) => void
   setSearchImmediate: (query: string) => void
@@ -140,6 +141,7 @@ export function useWorkspaceNavigationActions({
     overlays.closeBackgroundLibrary()
     overlays.closeResultFullscreen()
     overlays.closeCommandPalette()
+    overlays.closeMemoryStudy()
     quotes.setManagerOpen(false)
     settings.setOpen(false)
   }
@@ -244,7 +246,7 @@ export function useWorkspaceNavigationActions({
 
     if (result.kind === 'material') {
       if (result.groupId) {
-        const opened = await materials.selectGroup(result.groupId)
+        const opened = await materials.selectGroup(result.groupId, { syncGenerationSource: false })
         if (!opened) return
       }
       // 中文注释：打开库并看详情，不把定位词留在列表过滤里，否则整库只剩这一条。
@@ -315,7 +317,7 @@ export function useWorkspaceNavigationActions({
     materials.setSourceFilter('')
     // 中文注释：当前库直接开弹层；切库只等本地切视图，素材页由已有分页 effect 拉取。
     if (groupId !== materials.selectedGroupId) {
-      const selected = await materials.selectGroup(groupId)
+      const selected = await materials.selectGroup(groupId, { syncGenerationSource: false })
       if (!selected) {
         if (materials.getBulkInputReloadGroup() === groupId) materials.setBulkInputReloadGroup(null)
         return false

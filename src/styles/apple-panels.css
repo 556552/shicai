@@ -961,9 +961,12 @@
   pointer-events: none;
 }
 
-.history-formatted-preview-loading {
+.history-formatted-preview-loading,
+.history-formatted-preview-plain {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .history-formatted-preview .display-markdown {

@@ -3,7 +3,7 @@ import { opsStatusSummaryLabel } from './opsStatusLabel'
 
 describe('opsStatusSummaryLabel', () => {
   it('distinguishes pending, healthy and disk alerts', () => {
-    expect(opsStatusSummaryLabel(null)).toBe('待检查')
+    expect(opsStatusSummaryLabel(null)).toBe('正在检查')
     expect(opsStatusSummaryLabel({ ok: true } as never)).toBe('运维正常')
     expect(opsStatusSummaryLabel({
       ok: false,

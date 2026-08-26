@@ -20,7 +20,9 @@ import materialListRowSource from './modules/materialListRow.tsx?raw'
 import materialPanelsSource from './modules/materialPanels.tsx?raw'
 import randomPanelsSource from './modules/randomPanels.tsx?raw'
 import resultFullscreenDialogSource from './modules/resultFullscreenDialog.tsx?raw'
+import deferredDialogLoadingSource from './modules/deferredDialogLoading.tsx?raw'
 import dialogA11ySource from './modules/dialogA11y.ts?raw'
+import memoryDialogsSource from './modules/memoryDialogs.tsx?raw'
 import quoteManagerDialogSource from './modules/quoteManagerDialog.tsx?raw'
 import quoteSpotlightSource from './modules/QuoteSpotlight.tsx?raw'
 import systemSettingsSource from './modules/systemSettingsDialog.tsx?raw'
@@ -74,6 +76,10 @@ describe('core experience contract', () => {
     expect(systemSettingsSource).toContain('data-leave-workspace-chrome')
     expect(systemSettingsLoadingSource).toContain('data-leave-workspace-chrome')
     expect(materialPanelsSource).toContain('data-leave-workspace-chrome')
+    expect(memoryDialogsSource).toContain('data-leave-workspace-chrome')
+    expect(deferredDialogLoadingSource).toContain('data-leave-workspace-chrome')
+    expect(workspaceNavigationActionsSource).toContain('overlays.closeMemoryStudy()')
+    expect(workspaceNavigationActionsSource).toContain('syncGenerationSource: false')
     expect(commandPaletteDialogSource).toContain('leaveWorkspaceChrome={leaveWorkspaceChrome}')
     expect(learningWorkspaceSource).toContain("'去练习'")
     expect(learningWorkspaceSource).not.toContain('开始 15 分钟')
@@ -144,6 +150,8 @@ describe('core experience contract', () => {
     expect(quoteSpotlightSource).toContain('data-quote-action="detail"')
     expect(quoteSpotlightSource).toContain('data-quote-action="refresh"')
     expect(quoteSpotlightSource).toContain('data-quote-action="manage"')
+    expect(quoteSpotlightSource).not.toContain('让这里出现一句话')
+    expect(quoteSpotlightSource).toContain('正在选取语录…')
   })
 
   it('keeps material governance and result actions progressively disclosed', () => {
@@ -161,8 +169,12 @@ describe('core experience contract', () => {
     expect(resultViewSource).toContain("compactContent ? 'compact-content' : ''")
     expect(resultViewSource).toContain('!rawTextAlreadyVisible')
     expect(historyPanelSource).toContain('historyListFormattedPreview')
+    expect(historyPanelSource).toContain('historyCardTitle')
+    expect(historyPanelSource).toContain('previewNeedsRichMarkdown')
     expect(historyPanelSource).toContain('LazyMarkdownDisplay')
     expect(historyPanelSource).toContain('点击查看详情')
+    expect(materialListRowSource).toContain('previewNeedsRichMarkdown')
+    expect(workspaceShellSource).toContain('语义索引未启用')
   })
 
   it('keeps first-run actions singular, actionable, and truthful', () => {

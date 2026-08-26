@@ -12,6 +12,7 @@ import {
   formatSaveNotice,
   formatTextStats,
   formatValuePreview,
+  historyCardTitle,
   historySourceName,
   imageFileExtension,
   importCellValue,
@@ -22,6 +23,7 @@ import {
   materialAssetImageSrc,
   historyListFormattedPreview,
   materialListFormattedPreview,
+  previewNeedsRichMarkdown,
   materialListPreview,
   materialListTooltip,
   materialDetailCacheByteSize,
@@ -209,6 +211,25 @@ describe('app support random helpers', () => {
     expect(historyListFormattedPreview('', 0)).toBe('> 内容较长，点击查看完整内容。')
   })
 
+  it('keeps plain list previews off the markdown path and titles history cards by source', () => {
+    expect(previewNeedsRichMarkdown('1111')).toBe(false)
+    expect(previewNeedsRichMarkdown('普通一句说明')).toBe(false)
+    expect(previewNeedsRichMarkdown('## 规则\n\n- 基本信息')).toBe(true)
+    expect(previewNeedsRichMarkdown('> 内容较长，点击查看完整内容。')).toBe(true)
+    expect(historyCardTitle({
+      sourceLabel: '默认素材库',
+      groupName: '默认素材库',
+      countRequested: 1,
+      resultName: '728-1条-20260823223331',
+    })).toBe('默认素材库 · 1 条')
+    expect(historyCardTitle({
+      sourceLabel: null,
+      groupName: null,
+      countRequested: 0,
+      resultName: '728-1条-20260823223331',
+    })).toBe('728-1条-20260823223331')
+  })
+
   it('keeps unsafe runtime settings and metadata from crashing helpers', () => {
     const unsafeValue = {
       toString() {
@@ -293,6 +314,8 @@ describe('app support random helpers', () => {
     expect(formatQuoteSaveNotice(null as never, null as never)).toBe('没有新增语录')
     expect(formatValuePreview([unsafeValue, '可用'] as never, Symbol('bad-limit') as never)).toBe('可用')
     expect(historySourceName(null as never)).toBe('未知来源')
+    expect(historyCardTitle(null as never)).toBe('未命名来源')
+    expect(previewNeedsRichMarkdown(null as never)).toBe(false)
     expect(memorySourceName(null as never)).toBe('未知来源')
   })
 
