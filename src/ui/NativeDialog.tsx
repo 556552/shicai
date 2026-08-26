@@ -11,6 +11,8 @@ export type NativeDialogProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & 
   eyebrow?: ReactNode
   footer?: ReactNode
   label: string
+  /** 窄屏让出底栏时不要把 #root 标 inert，否则露出来的 Tab 点不中。 */
+  leaveWorkspaceChrome?: boolean
   onClose?: () => void
   overlayClassName?: string
   title?: ReactNode
@@ -24,6 +26,7 @@ export function NativeDialog({
   eyebrow,
   footer,
   label,
+  leaveWorkspaceChrome = false,
   onClose,
   overlayClassName,
   title,
@@ -50,13 +53,14 @@ export function NativeDialog({
       className={nativeClassNames('native-dialog-overlay', overlayClassName, closing && 'closing')}
       data-dialog-root
       data-managed-native="true"
+      {...(leaveWorkspaceChrome ? { 'data-leave-workspace-chrome': '' } : {})}
       onClick={(e) => { if (e.target === e.currentTarget) requestClose() }}
       ref={overlayRef}
     >
       <div
         className={nativeClassNames('native-dialog', className, closing && 'closing')}
         role="dialog"
-        aria-modal="true"
+        aria-modal={!leaveWorkspaceChrome}
         aria-labelledby={hasVisibleTitle ? headingId : undefined}
         aria-label={hasVisibleTitle ? undefined : label}
         aria-describedby={hasDescription ? descriptionId : undefined}

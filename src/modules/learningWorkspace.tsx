@@ -605,7 +605,7 @@ export function LearningWorkspace({
                     ? `复习：${dueLearningReviews[0].sourceTitle}`
                     : dueCount
                       ? `开始复习 ${dueCount} 项`
-                      : '开始 15 分钟'}
+                      : '去练习'}
               </span>
             </NativeButton>
           </section>

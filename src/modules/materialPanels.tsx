@@ -22,7 +22,7 @@ import {
   type NativeSelectOption
 } from '../ui/native'
 import type { MaterialFieldSchema } from '../customFields'
-import { MOBILE_CHROME_QUERY } from './useAppEnvironment'
+import { MOBILE_CHROME_QUERY, useMobileTabBarLayout } from './useAppEnvironment'
 
 // 与顶栏「更多」同一档：<1024 时 html/body overflow:hidden，absolute Popover 会被裁出屏外。
 function useMobileMaterialToolsLayout() {
@@ -100,12 +100,14 @@ export function MaterialLibraryDialog({
   onClose,
   title,
 }: MaterialLibraryDialogProps) {
+  const leaveWorkspaceChrome = useMobileTabBarLayout()
   return (
     <DialogPortal>
       <section
         className="material-library-dialog-overlay"
         role="dialog"
-        aria-modal="true"
+        aria-modal={!leaveWorkspaceChrome}
+        {...(leaveWorkspaceChrome ? { 'data-leave-workspace-chrome': '' } : {})}
         aria-label="素材库内容"
         aria-busy={busy}
         data-dialog-busy={busy ? 'true' : undefined}

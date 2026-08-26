@@ -218,6 +218,18 @@ export function useStableEvent<Arguments extends unknown[], Result>(
   )
 }
 
+/** 与底栏同一档，给需要让出 Tab 的全屏层复用。 */
+export function useMobileTabBarLayout() {
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia(MOBILE_TAB_BAR_QUERY).matches)
+  useEffect(() => {
+    const query = window.matchMedia(MOBILE_TAB_BAR_QUERY)
+    const update = () => setMobile(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return mobile
+}
+
 export function useCloseWhenInactive(active: boolean, open: boolean, setOpen: Dispatch<SetStateAction<boolean>>) {
   useEffect(() => {
     if (active || !open) return

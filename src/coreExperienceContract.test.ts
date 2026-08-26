@@ -13,6 +13,7 @@ import generatorInspectorSource from './modules/generatorInspector.tsx?raw'
 import historyPanelSource from './modules/historyPanel.tsx?raw'
 import importTaskPanelSource from './modules/importTaskPanel.tsx?raw'
 import importTasksSheetSource from './modules/importTasksSheet.tsx?raw'
+import learningWorkspaceSource from './modules/learningWorkspace.tsx?raw'
 import materialComposerSource from './modules/materialComposerPanel.tsx?raw'
 import materialWorkspaceSource from './modules/materialLibraryWorkspace.tsx?raw'
 import materialListRowSource from './modules/materialListRow.tsx?raw'
@@ -23,6 +24,7 @@ import dialogA11ySource from './modules/dialogA11y.ts?raw'
 import quoteManagerDialogSource from './modules/quoteManagerDialog.tsx?raw'
 import quoteSpotlightSource from './modules/QuoteSpotlight.tsx?raw'
 import systemSettingsSource from './modules/systemSettingsDialog.tsx?raw'
+import systemSettingsLoadingSource from './modules/systemSettingsLoadingDialog.tsx?raw'
 import workspaceShellSource from './modules/workspaceShell.tsx?raw'
 import workspaceNavigationActionsSource from './modules/useWorkspaceNavigationActions.ts?raw'
 import mobileWorkspaceNavigationSource from './modules/MobileWorkspaceNavigation.tsx?raw'
@@ -64,7 +66,17 @@ describe('core experience contract', () => {
     expect(workspaceNavigationActionsSource).toContain("openSystemSettings('personalization')")
     expect(workspaceNavigationActionsSource).toContain('function dismissTransientOverlays()')
     expect(workspaceNavigationActionsSource).toContain('overlays.closeResultFullscreen()')
+    expect(workspaceNavigationActionsSource).toContain('overlays.closeCommandPalette()')
+    expect(workspaceNavigationActionsSource).toContain('quotes.setManagerOpen(false)')
+    expect(workspaceNavigationActionsSource).toContain('settings.setOpen(false)')
     expect(workspaceNavigationActionsSource).toContain('dismissTransientOverlays,')
+    expect(quoteManagerDialogSource).toContain('data-leave-workspace-chrome')
+    expect(systemSettingsSource).toContain('data-leave-workspace-chrome')
+    expect(systemSettingsLoadingSource).toContain('data-leave-workspace-chrome')
+    expect(materialPanelsSource).toContain('data-leave-workspace-chrome')
+    expect(commandPaletteDialogSource).toContain('leaveWorkspaceChrome={leaveWorkspaceChrome}')
+    expect(learningWorkspaceSource).toContain("'去练习'")
+    expect(learningWorkspaceSource).not.toContain('开始 15 分钟')
     expect(appWorkspaceViewPresenterSource).toContain('navigation.dismissTransientOverlays()')
     expect(appWorkspaceViewPresenterSource).toContain('actions.toggleThemeMode()')
     expect(resultFullscreenDialogSource).toContain('MOBILE_CHROME_QUERY')

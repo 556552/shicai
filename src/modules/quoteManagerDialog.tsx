@@ -18,6 +18,7 @@ import {
 } from './appSupport'
 import { IMPORT_REPORT_OVERSCAN, QUOTE_VIRTUAL_ROW_HEIGHT, QUOTE_VIRTUAL_THRESHOLD } from './appRuntimeConstants'
 import { VirtualFixedList } from './VirtualFixedList'
+import { useMobileTabBarLayout } from './useAppEnvironment'
 
 const QUOTE_MANAGER_PAGE_SIZE = 120
 
@@ -267,6 +268,7 @@ export function QuoteManagerDialog({
 }: QuoteManagerDialogProps) {
   const [addOpen, setAddOpen] = useState(() => !quoteLibraryHasItems(selectedGroup, quoteItemsForGroup))
   const [contextMenu, setContextMenu] = useState<{ quote: QuoteItem; x: number; y: number } | null>(null)
+  const leaveWorkspaceChrome = useMobileTabBarLayout()
   const addOpenGroupIdRef = useRef(selectedGroupId)
   // 只在切换语录库时重判默认展开；条目分页返回后不要把用户已展开/收起的录入区弹回去。
   if (addOpenGroupIdRef.current !== selectedGroupId) {
@@ -316,7 +318,8 @@ export function QuoteManagerDialog({
       <section
         className={`quote-manager-overlay${closing ? ' closing' : ''}`}
         role="dialog"
-        aria-modal="true"
+        aria-modal={!leaveWorkspaceChrome}
+        {...(leaveWorkspaceChrome ? { 'data-leave-workspace-chrome': '' } : {})}
         aria-label="随机语录管理"
         aria-busy={busy || loading}
         data-dialog-busy={busy ? 'true' : undefined}
@@ -324,7 +327,7 @@ export function QuoteManagerDialog({
         <div className={`quote-manager${closing ? ' closing' : ''}`}>
           <header className="quote-manager-header">
             <div><span className="eyebrow">语录库</span><strong>随机语录管理</strong></div>
-            <NativeButton className="native-icon-action" title="关闭" onClick={requestClose}><X size={20} /></NativeButton>
+            <NativeButton className="native-icon-action" title="关闭" aria-label="关闭语录管理" onClick={requestClose}><X size={20} /></NativeButton>
           </header>
 
           <div className="quote-manager-body">

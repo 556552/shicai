@@ -2,6 +2,7 @@ import { ArrowRight, Command } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeSearchField } from '../ui/native'
 import type { CommandPaletteItem } from './commandPalette'
+import { useMobileTabBarLayout } from './useAppEnvironment'
 
 const COMMAND_RESULT_LIMIT = 14
 
@@ -29,6 +30,7 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
+  const leaveWorkspaceChrome = useMobileTabBarLayout()
   const trimmedQuery = query.trim()
 
   const visibleCommands = useMemo(() => {
@@ -100,6 +102,7 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
       <NativeDialog
         className="command-palette-dialog"
         label="命令面板"
+        leaveWorkspaceChrome={leaveWorkspaceChrome}
         overlayClassName="command-palette-overlay"
         title="命令面板"
         eyebrow="Command"

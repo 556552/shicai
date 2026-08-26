@@ -30,6 +30,7 @@ type WorkspaceDependencies = {
 
 type OverlayDependencies = {
   closeBackgroundLibrary: () => void
+  closeCommandPalette: () => void
   closeResultFullscreen: () => void
   setMaterialLibraryOpen: (open: boolean) => void
 }
@@ -138,6 +139,9 @@ export function useWorkspaceNavigationActions({
     overlays.setMaterialLibraryOpen(false)
     overlays.closeBackgroundLibrary()
     overlays.closeResultFullscreen()
+    overlays.closeCommandPalette()
+    quotes.setManagerOpen(false)
+    settings.setOpen(false)
   }
 
   function openWorkspaceModule(module: WorkspaceModule) {

@@ -35,6 +35,7 @@ import { workspaceModuleLabel, type WorkspaceModule } from './workspaceRegistry'
 import { THEME_OPTIONS, type UserThemeMode } from './userExperience'
 import type { BackgroundsWorkspacePageProps } from './backgroundsWorkspacePage'
 import { ReleaseCenterPanel } from './releaseCenterPanel'
+import { useMobileTabBarLayout } from './useAppEnvironment'
 
 // 中文注释：背景库面板保持独立懒分包（check:lazy-chunks 契约），仅在进入「个性化」页签时载入。
 const BackgroundsPersonalizationPanel = lazy(async () => {
@@ -356,13 +357,15 @@ export function SystemSettingsDialog({
   }
 
   const { closing, requestClose } = useDismissTransition(onClose)
+  const leaveWorkspaceChrome = useMobileTabBarLayout()
 
   return (
     <DialogPortal>
     <section
       className={`system-settings-overlay${closing ? ' closing' : ''}`}
       role="dialog"
-      aria-modal="true"
+      aria-modal={!leaveWorkspaceChrome}
+      {...(leaveWorkspaceChrome ? { 'data-leave-workspace-chrome': '' } : {})}
       aria-label="系统设置"
       aria-busy={busy}
       data-dialog-busy={busy ? 'true' : undefined}

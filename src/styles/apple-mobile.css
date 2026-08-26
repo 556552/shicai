@@ -1270,8 +1270,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .material-library-dialog-overlay,
-  .result-fullscreen {
+  body .material-library-dialog-overlay,
+  body .result-fullscreen,
+  body .quote-manager-overlay,
+  body .system-settings-overlay,
+  body .command-palette-overlay,
+  body .native-dialog-overlay.command-palette-overlay {
     position: fixed;
     top: 0;
     right: 0;
@@ -1284,7 +1288,9 @@
     align-items: stretch;
   }
 
-  .material-library-dialog {
+  .material-library-dialog,
+  body .quote-manager,
+  body .command-palette-dialog {
     width: 100vw;
     max-width: 100vw;
     height: 100%;
@@ -1537,10 +1543,9 @@
   .import-report-overlay,
   .material-editor-overlay,
   .material-detail-overlay,
-  .quote-manager-overlay,
   .memory-study-overlay,
   .background-library-backdrop,
-  .native-dialog-overlay,
+  .native-dialog-overlay:not(.command-palette-overlay),
   .native-sheet-overlay {
     position: fixed;
     top: 0;
@@ -2123,9 +2128,8 @@
   body .import-report-overlay,
   body .confirm-overlay,
   body .material-editor-overlay,
-  body .quote-manager-overlay,
   body .memory-study-overlay,
-  body .native-dialog-overlay,
+  body .native-dialog-overlay:not(.command-palette-overlay),
   body .native-sheet-overlay:not(.mobile-more-sheet-overlay):not(.topbar-more-sheet-overlay) {
     position: fixed;
     top: 0;
@@ -2144,9 +2148,8 @@
   body .document-import-dialog,
   body .import-report-dialog,
   body .material-editor-dialog,
-  body .quote-manager,
   body .memory-study-panel,
-  body .native-dialog,
+  body .native-dialog:not(.command-palette-dialog),
   body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) {
     width: 100vw;
     max-width: 100vw;
