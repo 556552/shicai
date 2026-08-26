@@ -30,6 +30,7 @@ type WorkspaceDependencies = {
 
 type OverlayDependencies = {
   closeBackgroundLibrary: () => void
+  closeResultFullscreen: () => void
   setMaterialLibraryOpen: (open: boolean) => void
 }
 
@@ -133,11 +134,16 @@ export function useWorkspaceNavigationActions({
   settings,
   workspace,
 }: WorkspaceNavigationActionDependencies) {
+  function dismissTransientOverlays() {
+    overlays.setMaterialLibraryOpen(false)
+    overlays.closeBackgroundLibrary()
+    overlays.closeResultFullscreen()
+  }
+
   function openWorkspaceModule(module: WorkspaceModule) {
     void preloadWorkspaceModule(module)
     workspace.updateActiveModule(module)
-    overlays.setMaterialLibraryOpen(false)
-    overlays.closeBackgroundLibrary()
+    dismissTransientOverlays()
     workspace.setMobileView(mobileViewForWorkspace(module))
     workspace.rememberRecentOpen({
       id: `module:${module}`,
@@ -154,8 +160,7 @@ export function useWorkspaceNavigationActions({
       workspace.setMobileView(mobileViewForWorkspace(workspace.activeModule))
       return
     }
-    overlays.setMaterialLibraryOpen(false)
-    overlays.closeBackgroundLibrary()
+    dismissTransientOverlays()
     workspace.setMobileView('groups')
     if (query.trim()) {
       const normalizedQuery = query.trim()
@@ -172,6 +177,7 @@ export function useWorkspaceNavigationActions({
   }
 
   function openSystemSettings(level: SystemSettingsLevel) {
+    overlays.closeResultFullscreen()
     settings.setInitialLevel(level)
     settings.setTagSearchTerm('')
     settings.setOpen(true)
@@ -211,8 +217,7 @@ export function useWorkspaceNavigationActions({
   async function openGlobalSearchResult(result: GlobalSearchResult) {
     const query = globalSearchNavigationQuery(result)
     const syntax = globalSearch.result?.syntax
-    overlays.setMaterialLibraryOpen(false)
-    overlays.closeBackgroundLibrary()
+    dismissTransientOverlays()
     globalSearch.setQuery('')
     const materialGroup = result.kind === 'material' && result.groupId
       ? materials.groups.find((item) => item.id === result.groupId)
@@ -339,10 +344,12 @@ export function useWorkspaceNavigationActions({
 
   function showMobileView(view: MobileView) {
     if (view === 'mysql') {
+      overlays.closeResultFullscreen()
       settings.setTagSearchTerm('')
       settings.setOpen(true)
       return
     }
+    dismissTransientOverlays()
     workspace.setMobileView(view)
     if (view === 'groups' || view === 'materials') {
       workspace.updateActiveModule('materials')

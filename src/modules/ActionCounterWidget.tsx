@@ -413,8 +413,18 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
 
   async function resetCounter() {
     const current = stateRef.current
-    if (!current || optimisticDeltaRef.current || inFlightRef.current) return
+    if (!current || inFlightRef.current) return
+    if (displayCountRef.current <= 0) return
     if (!window.confirm('确定将这个动作计数器清零并开始新一轮吗？')) return
+    if (flushTimerRef.current) {
+      window.clearTimeout(flushTimerRef.current)
+      flushTimerRef.current = null
+    }
+    // 丢掉未落库增量，再按当前服务端状态清零。
+    optimisticDeltaRef.current = 0
+    pendingDeltaRef.current = 0
+    retryBatchRef.current = null
+    persistPending()
     setBusy(true)
     try {
       applyState(await backend.reset(current, requestId('action-counter-reset')))
@@ -516,7 +526,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
       </div>
       {error ? <p className="action-counter-error" role="alert">{error}</p> : null}
       <footer className="action-counter-panel-actions">
-        <NativeButton variant="danger" disabled={busy || syncing || !state?.clickCount || displayCount !== state.clickCount} onClick={() => void resetCounter()}><RotateCcw size={15} />清零</NativeButton>
+        <NativeButton variant="danger" disabled={busy || syncing || displayCount <= 0} onClick={() => void resetCounter()}><RotateCcw size={15} />清零</NativeButton>
         <NativeButton variant="primary" busy={busy} disabled={!state} onClick={() => void saveSettings()}><Check size={15} />保存</NativeButton>
       </footer>
     </div>

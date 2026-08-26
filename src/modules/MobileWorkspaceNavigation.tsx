@@ -24,11 +24,13 @@ function mobileMoreTrigger() {
 }
 
 export function MobileWorkspaceNavigation({
+  activeModule,
   mobileView,
   metrics,
   onOpenSettings,
   onOpenWorkspace,
 }: {
+  activeModule: WorkspaceModule
   mobileView: MobileView
   metrics: WorkspaceModuleMetrics
   onOpenSettings: () => void
@@ -36,8 +38,9 @@ export function MobileWorkspaceNavigation({
 }) {
   const [moreOpen, setMoreOpen] = useState(false)
   const primaryModules = registeredMobileWorkspaceModules('primary')
+  // 全局搜索占用 mobileView=groups，不能把底栏误亮成「素材」。
   const activeValue = mobileView === 'groups'
-    ? 'materials'
+    ? (primaryModules.includes(activeModule) ? activeModule : 'more')
     : primaryModules.includes(mobileView as WorkspaceModule)
       ? mobileView as WorkspaceModule
       : 'more'

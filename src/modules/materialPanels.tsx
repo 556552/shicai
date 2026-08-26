@@ -1,5 +1,5 @@
 import { Archive, Braces, Check, Copy, Download, FolderPlus, GitMerge, Layers, MoreHorizontal, Pencil, Pin, Plus, Replace, SlidersHorizontal, Star, Trash2, X } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type {
   MaterialGroup,
   MaterialItem,
@@ -17,10 +17,24 @@ import {
   NativeMenu,
   NativePopover,
   NativeSelectField,
+  NativeSheet,
   NativeTextField,
   type NativeSelectOption
 } from '../ui/native'
 import type { MaterialFieldSchema } from '../customFields'
+import { MOBILE_CHROME_QUERY } from './useAppEnvironment'
+
+// 与顶栏「更多」同一档：<1024 时 html/body overflow:hidden，absolute Popover 会被裁出屏外。
+function useMobileMaterialToolsLayout() {
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia(MOBILE_CHROME_QUERY).matches)
+  useEffect(() => {
+    const query = window.matchMedia(MOBILE_CHROME_QUERY)
+    const update = () => setMobile(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return mobile
+}
 
 const materialStatusOptions: NativeSelectOption<MaterialStatusFilter>[] = [
   { value: 'all', label: '全部状态' },
@@ -292,6 +306,7 @@ export function MaterialToolsPanel({
   onRequestBatchDeleteItems,
   onClearSelectedItems,
 }: MaterialToolsPanelProps) {
+  const mobile = useMobileMaterialToolsLayout()
   const [toolsOpen, setToolsOpen] = useState(false)
   const runTool = (action: () => void | Promise<void>) => {
     setToolsOpen(false)
@@ -306,30 +321,13 @@ export function MaterialToolsPanel({
     ...materialSourceOptions.map((source) => ({ value: source, label: source })),
   ]
   const activeFilterCount = [materialStatusFilter !== 'all', materialTypeFilter !== 'all', materialWeightFilter !== 'all', Boolean(materialTagFilter), Boolean(materialSourceFilter), materialSortMode !== DEFAULT_MATERIAL_SORT_MODE, Boolean(customFieldFilterText), Boolean(customFieldSortKey), Boolean(customFieldGroupBy)].filter(Boolean).length
-
-  return (
-    <>
-      <div className="list-tools">
-        <BufferedSearchField
-          fieldClassName="search-box"
-          value={searchTerm}
-          onValueChange={onSearchTermChange}
-          placeholder="搜索素材"
-        />
-        <span className="material-tools-anchor" onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setToolsOpen(false)
-        }}>
-          <NativePopover
-            open={toolsOpen}
-            placement="bottom-end"
-            aria-label="筛选与素材库操作"
-            anchor={(
-              <NativeButton className="native-action-button" type="button" aria-expanded={toolsOpen} onClick={() => setToolsOpen((value) => !value)}>
-                <SlidersHorizontal size={16} />
-                <span>筛选与库操作{activeFilterCount ? ` · ${activeFilterCount}` : ''}</span>
-              </NativeButton>
-            )}
-          >
+  const toolsTrigger = (
+    <NativeButton className="native-action-button" type="button" aria-expanded={toolsOpen} onClick={() => setToolsOpen((value) => !value)}>
+      <SlidersHorizontal size={16} />
+      <span>筛选与库操作{activeFilterCount ? ` · ${activeFilterCount}` : ''}</span>
+    </NativeButton>
+  )
+  const toolsPanel = (
             <div className="material-tools-disclosure-panel">
         <NativeSelectField
           className="material-filter-field"
@@ -470,8 +468,48 @@ export function MaterialToolsPanel({
           <Trash2 size={18} />
         </NativeButton>
             </div>
-          </NativePopover>
-        </span>
+  )
+
+  return (
+    <>
+      <div className="list-tools">
+        <BufferedSearchField
+          fieldClassName="search-box"
+          value={searchTerm}
+          onValueChange={onSearchTermChange}
+          placeholder="搜索素材"
+        />
+        {mobile ? (
+          <>
+            {toolsTrigger}
+            {toolsOpen ? (
+              <DialogPortal>
+                <NativeSheet
+                  className="material-tools-sheet"
+                  label="筛选与素材库操作"
+                  overlayClassName="material-tools-sheet-overlay"
+                  title="筛选与库操作"
+                  onClose={() => setToolsOpen(false)}
+                >
+                  {toolsPanel}
+                </NativeSheet>
+              </DialogPortal>
+            ) : null}
+          </>
+        ) : (
+          <span className="material-tools-anchor" onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setToolsOpen(false)
+          }}>
+            <NativePopover
+              open={toolsOpen}
+              placement="bottom-end"
+              aria-label="筛选与素材库操作"
+              anchor={toolsTrigger}
+            >
+              {toolsPanel}
+            </NativePopover>
+          </span>
+        )}
       </div>
 
       {selectedCount ? (

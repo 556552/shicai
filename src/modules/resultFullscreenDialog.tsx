@@ -157,7 +157,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                   </div>
                 </NativePopover>
               </span>
-              <NativeButton className="native-icon-action" type="button" title="关闭全屏预览" aria-label="关闭全屏预览" onClick={requestClose}><X size={20} /></NativeButton>
+              <NativeButton className="native-icon-action" type="button" data-result-close title="关闭全屏预览" aria-label="关闭全屏预览" onClick={requestClose}><X size={20} /></NativeButton>
             </div>
           </header>
 

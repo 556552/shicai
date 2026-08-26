@@ -495,6 +495,7 @@ export function useAppFoundationNavigation({
     },
     overlays: {
       closeBackgroundLibrary: () => background.setLibraryOpen(false),
+      closeResultFullscreen: () => state.generation.result.setFullscreen(false),
       setMaterialLibraryOpen: overlays.material.setLibraryDialogOpen,
     },
     quotes: {

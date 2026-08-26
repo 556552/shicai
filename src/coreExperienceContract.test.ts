@@ -22,6 +22,7 @@ import quoteSpotlightSource from './modules/QuoteSpotlight.tsx?raw'
 import systemSettingsSource from './modules/systemSettingsDialog.tsx?raw'
 import workspaceShellSource from './modules/workspaceShell.tsx?raw'
 import workspaceNavigationActionsSource from './modules/useWorkspaceNavigationActions.ts?raw'
+import mobileWorkspaceNavigationSource from './modules/MobileWorkspaceNavigation.tsx?raw'
 import workspaceTopbarSource from './modules/workspaceTopbar.tsx?raw'
 import bufferedSearchSource from './ui/BufferedSearchField.tsx?raw'
 import bufferedInputSource from './ui/useBufferedInputValue.ts?raw'
@@ -58,6 +59,10 @@ describe('core experience contract', () => {
     expect(materialWorkspaceSource).toContain('data-import-tasks-trigger')
     expect(workspaceNavigationActionsSource).toContain('function openSystemSettingsPersonalization()')
     expect(workspaceNavigationActionsSource).toContain("openSystemSettings('personalization')")
+    expect(workspaceNavigationActionsSource).toContain('function dismissTransientOverlays()')
+    expect(workspaceNavigationActionsSource).toContain('overlays.closeResultFullscreen()')
+    expect(mobileWorkspaceNavigationSource).toContain('mobileView === \'groups\'')
+    expect(mobileWorkspaceNavigationSource).toContain('primaryModules.includes(activeModule)')
     expect(appLibraryDialogsSource).toContain('<ImportTasksSheet')
   })
 
@@ -120,6 +125,8 @@ describe('core experience contract', () => {
     expect(appMaterialsRouteSource).toContain('<MaterialComposerPanel')
     expect(materialComposerSource).toContain('className="material-add-disclosure"')
     expect(materialPanelsSource).toContain('筛选与库操作')
+    expect(materialPanelsSource).toContain('MOBILE_CHROME_QUERY')
+    expect(materialPanelsSource).toContain('className="material-tools-sheet"')
     expect(materialPanelsSource).toContain('export function MaterialRowActions')
     expect(appMaterialsRoutePresenterSource).toContain('<MaterialListRow')
     expect(materialListRowSource).toContain('<MaterialRowActions')

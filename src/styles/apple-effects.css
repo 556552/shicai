@@ -1920,7 +1920,8 @@
   transition: opacity var(--apple-motion-fast) var(--apple-ease);
 }
 
-.result-fullscreen.controls-hidden .result-fullscreen-header:not(:focus-within) {
+.result-fullscreen.controls-hidden .result-fullscreen-header:not(:focus-within) > :not(.result-fullscreen-toolbar),
+.result-fullscreen.controls-hidden .result-fullscreen-header:not(:focus-within) .result-fullscreen-toolbar > :not([data-result-close]) {
   opacity: 0;
   pointer-events: none;
 }

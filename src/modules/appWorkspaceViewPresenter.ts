@@ -271,6 +271,7 @@ export function createAppWorkspaceViewProps({
       onCancel: actions.cancelCurrentSave,
     } : null,
     mobileNavigation: viewportWidthBucket < 1024 ? {
+      activeModule: activeWorkspaceModule,
       mobileView: overlays.navigation.mobileView,
       metrics: {
         history: data?.historyPage?.total ?? selectedHistory.length,
@@ -279,7 +280,7 @@ export function createAppWorkspaceViewProps({
         random: derived.randomCandidateSummary,
       },
       onOpenSettings: navigation.openSystemSettingsCommand,
-      onOpenWorkspace: navigation.showMobileView,
+      onOpenWorkspace: navigation.openWorkspaceModule,
     } : null,
     workspace: {
       inspector: views.inspector,

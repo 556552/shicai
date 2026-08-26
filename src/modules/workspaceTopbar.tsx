@@ -171,6 +171,9 @@ export function WorkspaceTopbar({
           <PanelRight size={17} /><span>检查器</span>
         </NativeButton>
       ) : null}
+      <NativeButton onClick={() => { setMoreOpen(false); onOpenCommandPalette() }}>
+        <CommandIcon size={17} /><span>命令面板</span>
+      </NativeButton>
       <NativeButton onClick={() => { setMoreOpen(false); onOpenSystemSettings() }} disabled={busy}>
         <Settings size={17} /><span>设置</span>
       </NativeButton>

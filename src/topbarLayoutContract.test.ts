@@ -101,6 +101,7 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(mobileStyles).toMatch(/\.topbar-context-copy small\s*\{[^{}]*display:\s*none/)
     expect(topbarSource).toMatch(/data-mobile-secondary-action\s+ref=\{inspectorTriggerRef\}/)
     expect(topbarSource).toContain('<span>检查器</span>')
+    expect(topbarSource).toContain('<span>命令面板</span>')
     expect(topbarSource).toContain('className="topbar-more-sheet"')
     expect(topbarSource).toContain('MOBILE_CHROME_QUERY')
     expect(mobileStyles).toContain('.topbar-more-sheet')
@@ -153,6 +154,9 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(tabletTopbar).not.toContain('.mobile-nav')
 
     expect(environmentSource).toContain("export const MOBILE_CHROME_QUERY = '(max-width: 1023px)'")
+    expect(mobileStyles).toMatch(
+      /\.material-library-dialog-overlay\s*\{[\s\S]*bottom:\s*calc\(var\(--mobile-nav-height\)/,
+    )
     const chromeSheet = mediaBlock(mobileStyles, '(max-width: 1023px)')
     expect(chromeSheet).toContain('.topbar-more-sheet')
     expect(chromeSheet).not.toContain('.mobile-nav')
