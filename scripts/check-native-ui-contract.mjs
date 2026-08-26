@@ -185,8 +185,9 @@ const HARDCODED_TYPE_SCALE_RATCHET = {
 const STYLE_SYSTEM_BUDGET = {
   // 中文注释：预算按声明数与字节计量，两者都不受压缩格式影响。早先按物理行计量会把压缩成单行的
   // 样式表算作一行，等于奖励不可读的压缩、惩罚格式化良好的样式，无法反映设计系统的真实成本。
-  // 19044 含记忆/语录虚拟列表在选择器合并后仍多出的几何声明。
-  maxDeclarations: 19_044,
+  // 19061：去掉 apple-dialogs 里与 apple-mobile 重复的压缩全屏查询后，
+  // 仍含历史 Markdown 预览、登录页备案条和开关可点区域多出的声明。
+  maxDeclarations: 19_061,
   // 体量按产物的 gzip 字节计，不按源码字节：源码口径会惩罚令牌化——把 10px 写成
   // var(--apple-space-2-5) 是更好的代码，字节却多了三倍，而重复出现的变量名压缩后几乎不占体积。
   maxGzipBytes: 118_000,
@@ -747,7 +748,14 @@ function isAriaModalTrue(attribute, sourceFile) {
   const init = attribute.initializer
   if (!init) return false
   if (ts.isStringLiteral(init)) return init.text === 'true'
-  if (ts.isJsxExpression(init) && init.expression) return init.expression.kind === ts.SyntaxKind.TrueKeyword
+  if (ts.isJsxExpression(init) && init.expression) {
+    if (init.expression.kind === ts.SyntaxKind.TrueKeyword) return true
+    if (init.expression.kind === ts.SyntaxKind.FalseKeyword) return false
+    // 窄屏让出底栏时写成 aria-modal={!leaveWorkspaceChrome}，桌面仍是 modal，选择器不能当过期清掉。
+    if (ts.isPrefixUnaryExpression(init.expression) && init.expression.operator === ts.SyntaxKind.ExclamationToken) {
+      return true
+    }
+  }
   return false
 }
 

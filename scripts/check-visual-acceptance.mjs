@@ -530,7 +530,7 @@ for (const sourceName of ['app', 'documentImport', 'nativeDialog', 'nativeSheet'
   const dialogs = [...source.matchAll(/<[^>]*role="dialog"[^>]*>/g)]
   dialogs.forEach((match) => {
     if (match[0].includes('native-popover')) return
-    check(`弹层 aria-modal ${sourceName}`, match[0].includes('aria-modal="true"'), match[0].slice(0, 120))
+    check(`弹层 aria-modal ${sourceName}`, match[0].includes('aria-modal="true"') || /aria-modal=\{!/.test(match[0]), match[0].slice(0, 120))
   })
 }
 
