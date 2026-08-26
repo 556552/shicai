@@ -27,7 +27,7 @@ export type { WorkspaceModule } from './workspaceRegistry'
 export type WorkspaceNavigationProps = {
   activeModule: WorkspaceModule
   randomCandidateSummary: string
-  historyTotal: number
+  historyTotal: number | undefined
   memoryDueCount: number
   materialTotalCount: number
   moduleOrder: WorkspaceModule[]
@@ -78,11 +78,11 @@ function semanticSearchDisabled(index: SearchIndexOverview | null | undefined) {
   return Boolean(index && (!index.enabled || index.embedding.provider === 'disabled'))
 }
 
-function searchIndexStatusLabel(status: string, semanticDisabled = false) {
+function searchIndexStatusLabel(status: string, semanticDisabled = false, embeddingCount = 0) {
   if (semanticDisabled && (status === 'degraded' || status === 'error')) return '语义索引未启用'
   if (status === 'ready') return '索引就绪'
   if (status === 'indexing') return '正在索引'
-  if (status === 'degraded') return '索引降级'
+  if (status === 'degraded') return embeddingCount > 0 ? '索引降级' : '语义未就绪'
   if (status === 'error') return '索引异常'
   return '索引待命'
 }
@@ -203,15 +203,17 @@ export function WorkspaceNavigation({
             title={retrieval?.reasons.join('\n') || retrievalIndex.lastError || undefined}
           >
             <span>
-              <strong>{retrieval ? `${globalSearchModeLabel(retrieval.modeUsed)}${retrieval.reranked ? ' · 已重排' : ''}` : searchIndexStatusLabel(retrievalIndex.status, semanticDisabled)}</strong>
+              <strong>{retrieval ? `${globalSearchModeLabel(retrieval.modeUsed)}${retrieval.reranked ? ' · 已重排' : ''}` : searchIndexStatusLabel(retrievalIndex.status, semanticDisabled, globalSearchIndex?.counts.embeddings ?? 0)}</strong>
               <small>
                 {semanticDisabled
                   ? '仅全文检索'
-                  : retrievalIndex.pendingCount
-                    ? `${retrievalIndex.pendingCount} 个分块待处理`
-                    : globalSearchIndex
-                      ? `${globalSearchIndex.counts.embeddings} 个模型向量`
-                      : searchIndexStatusLabel(retrievalIndex.status, semanticDisabled)}
+                  : retrievalIndex.status === 'degraded' && !(globalSearchIndex?.counts.embeddings)
+                    ? '已使用全文检索'
+                    : retrievalIndex.pendingCount
+                      ? `${retrievalIndex.pendingCount} 个分块待处理`
+                      : globalSearchIndex
+                        ? `${globalSearchIndex.counts.embeddings} 个模型向量`
+                        : searchIndexStatusLabel(retrievalIndex.status, semanticDisabled, globalSearchIndex?.counts.embeddings ?? 0)}
               </small>
               {retrieval?.degraded && retrieval.reasons[0] ? (
                 <small className="global-search-diagnostic-reason">{retrieval.reasons[0]}</small>

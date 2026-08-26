@@ -6,7 +6,7 @@ import {
   writeQuoteSpotlightPreference,
 } from './quoteSpotlightPreferences'
 import { newerQuoteSpotlightPreference } from './quoteSpotlightSync'
-import { dailyWeightedQuote, localQuoteDayKey, nextWeightedQuote } from './quoteSpotlightSelection'
+import { dailyWeightedQuote, localQuoteDayKey, nextWeightedQuote, resolve } from './quoteSpotlightSelection'
 import type { QuoteItem } from './appSupport'
 
 const quotes: QuoteItem[] = [
@@ -63,5 +63,20 @@ describe('quote spotlight preferences', () => {
   it('avoids recent quotes until the candidate pool is exhausted', () => {
     expect(nextWeightedQuote(quotes, new Set([1]), () => 0)?.id).toBe(2)
     expect(nextWeightedQuote(quotes, new Set([1, 2]), () => 0)?.id).toBe(1)
+  })
+
+  it('keeps a server fallback quote when the selected group is empty', async () => {
+    const fallback = { ...quotes[0], groupId: 9, value: '回退语录' }
+    const result = await resolve({
+      enabledItems: [],
+      fixedQuoteId: null,
+      groupId: 2,
+      mode: 'random',
+      pickQuote: async () => fallback,
+      recentIds: [],
+    })
+    expect(result.quote?.id).toBe(1)
+    expect(result.quote?.groupId).toBe(9)
+    expect(result.fixedMissing).toBe(false)
   })
 })

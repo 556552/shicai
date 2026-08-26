@@ -4,6 +4,7 @@ import type { AppWorkspaceState } from './useAppWorkspaceState'
 import type { AppWorkspaceViewProps } from './AppWorkspaceView'
 import { loadSystemSettingsDialog } from './appLazyLoaders'
 import { HISTORY_PAGE_SIZE } from './appStateHelpers'
+import { navigationHistoryCount } from './workspaceRegistry'
 import type { HistoryPanelProps } from './historyPanel'
 import type { MemoryWorkspaceProps } from './memoryWorkspace'
 import type { QuoteDomainController } from './useQuoteDomainController'
@@ -235,7 +236,7 @@ export function createAppWorkspaceViewProps({
   const workspaceNavigation: AppWorkspaceViewProps['workspace']['navigation'] = {
     activeModule: activeWorkspaceModule,
     randomCandidateSummary: derived.randomCandidateSummary,
-    historyTotal: data?.historyPage?.total ?? selectedHistory.length,
+    historyTotal: navigationHistoryCount(data) ?? (data?.deferredResources?.includes('history') ? undefined : selectedHistory.length),
     memoryDueCount: data?.memory.dueReviews.length ?? 0,
     materialTotalCount: derived.libraryMaterialTotalCount,
     moduleOrder: experience.workspaceModuleOrder,

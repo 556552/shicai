@@ -3,7 +3,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { acceptedEncodingQuality, compressedFileVariant } from './http.mjs'
+import { mimeTypes } from './config.mjs'
+import { acceptedEncodingQuality, compressedFileVariant, shouldFallbackMissingStaticToSpa, staticFileAliases } from './http.mjs'
 
 test('content encoding negotiation respects explicit and wildcard quality values', () => {
   assert.equal(acceptedEncodingQuality('gzip, br;q=0.8', 'gzip'), 1)
@@ -30,4 +31,14 @@ test('static serving never substitutes a different hashed build asset', async ()
   const source = await readFile(new URL('./http.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /resolveHashedAssetFallback|readdir\(assetsDir/)
   assert.match(source, /x-app-build-mismatch/)
+})
+
+test('well-known static names do not fall back to the SPA shell', () => {
+  assert.equal(shouldFallbackMissingStaticToSpa('robots.txt'), false)
+  assert.equal(shouldFallbackMissingStaticToSpa('favicon.ico'), false)
+  assert.equal(shouldFallbackMissingStaticToSpa('manifest.webmanifest'), false)
+  assert.equal(shouldFallbackMissingStaticToSpa('missing-page'), true)
+  assert.deepEqual(staticFileAliases('favicon.ico'), ['brand-mark.svg', 'favicon.svg', 'pwa-256.png', 'pwa-192.png'])
+  assert.equal(mimeTypes.get('.txt'), 'text/plain;charset=utf-8')
+  assert.equal(mimeTypes.get('.webmanifest'), 'application/manifest+json')
 })

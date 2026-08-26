@@ -14,6 +14,10 @@ async function transformersModule(config) {
   module.env.cacheDir = config.modelCacheDir
   module.env.allowLocalModels = true
   module.env.allowRemoteModels = Boolean(config.allowModelDownload)
+  const remoteHost = `${config.modelRemoteHost ?? ''}`.trim()
+  if (remoteHost) {
+    module.env.remoteHost = remoteHost.endsWith('/') ? remoteHost : `${remoteHost}/`
+  }
   return module
 }
 

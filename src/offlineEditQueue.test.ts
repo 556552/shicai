@@ -151,5 +151,6 @@ describe('offline snapshots', () => {
     expect(accessGateSource).toContain('ACCESS_REQUEST_TIMEOUT_MS')
     expect(accessGateSource).toContain('signal: controller.signal')
     expect(accessGateSource).toContain('controller.abort()')
+    expect(accessGateSource).toContain('SiteComplianceFooter')
   })
 })

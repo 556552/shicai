@@ -284,11 +284,8 @@ async function recoverStaleImportSessions(conn) {
          error_message = '导入队列心跳超时，已自动恢复排队',
          retry_count = retry_count + 1
      WHERE status = 'running'
-       AND (
-         (heartbeat_at IS NOT NULL AND heartbeat_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? SECOND))
-         OR (heartbeat_at IS NULL AND locked_at IS NOT NULL AND locked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? SECOND))
-       )`,
-    [IMPORT_QUEUE_STALE_SECONDS, IMPORT_QUEUE_STALE_SECONDS],
+       AND COALESCE(heartbeat_at, locked_at, updated_at) < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? SECOND)`,
+    [IMPORT_QUEUE_STALE_SECONDS],
   )
   const [rows] = await conn.query(
     `SELECT id, locked_by

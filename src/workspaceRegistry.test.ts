@@ -4,7 +4,9 @@ import {
   WORKSPACE_MODULE_REGISTRY,
   normalizeWorkspaceModuleOrder,
   registeredWorkspaceModules,
+  navigationHistoryCount,
   workspaceModuleAllowed,
+  workspaceModuleDescription,
   workspaceRegistration,
 } from './modules/workspaceRegistry'
 
@@ -33,5 +35,19 @@ describe('workspace module registry', () => {
     expect(workspaceModuleAllowed('history', new Set(['workspace.history.view']))).toBe(true)
     expect(workspaceModuleAllowed('history', new Set(['workspace.materials.view']))).toBe(false)
     expect(workspaceModuleAllowed('history', new Set(['*']))).toBe(true)
+  })
+
+  it('does not describe deferred history as zero records', () => {
+    expect(navigationHistoryCount({
+      deferredResources: ['history'],
+      historyPage: { total: 0 },
+    })).toBeUndefined()
+    expect(navigationHistoryCount({
+      historyCatalogTotal: 96,
+      deferredResources: ['history'],
+      historyPage: { total: 0 },
+    })).toBe(96)
+    expect(workspaceModuleDescription('history', {})).toBe('生成记录')
+    expect(workspaceModuleDescription('history', { history: 96 })).toBe('96 条历史')
   })
 })

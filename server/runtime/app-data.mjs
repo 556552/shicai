@@ -6,7 +6,7 @@ import { safeNumber } from '../utils/numbers.mjs'
 import { withConfiguredConn, withConfiguredReadConn } from './schema.mjs'
 import { APP_INITIAL_LOAD_CONCURRENCY, MAX_APP_QUOTE_ITEMS } from './config.mjs'
 import { DEFAULT_MATERIAL_PAGE_SIZE, loadMaterialPage, resolveActiveGroupId } from './material-helpers.mjs'
-import { DEFAULT_HISTORY_PAGE_SIZE, loadHistoryPage } from './history-helpers.mjs'
+import { DEFAULT_HISTORY_PAGE_SIZE, countAllHistory, loadHistoryPage } from './history-helpers.mjs'
 import { loadTagStats } from './tags.mjs'
 import { EMPTY_MEMORY_DATA, loadMemoryData } from './memory-helpers.mjs'
 import { publicDocumentImportPolicy } from './import-policy.mjs'
@@ -694,7 +694,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
   })
   if (options.deferResources) {
     // 中文注释：冷启动先返回首屏必需数据，统计和历史等重聚合资源由客户端随后按资源并行补齐。
-    const [materialCatalog, materialPage, presets] = await runBoundedTasks([
+    const [materialCatalog, materialPage, presets, historyCatalogTotal] = await runBoundedTasks([
       () => withConfiguredReadConn(loadMaterialCatalog),
       () => withConfiguredReadConn((conn) => loadMaterialPage(conn, {
         ...(options.materialQuery ?? {}),
@@ -702,6 +702,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
         offset: options.materialQuery?.offset ?? 0,
       })),
       () => withConfiguredReadConn(loadPresets),
+      () => withConfiguredReadConn(countAllHistory).catch(() => 0),
     ], APP_INITIAL_LOAD_CONCURRENCY)
     const { categories, groups } = materialCatalog
     return {
@@ -716,6 +717,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
       materialPage: pageMeta(materialPage),
       history: [],
       historyPage: { total: 0, limit: DEFAULT_HISTORY_PAGE_SIZE, offset: 0, hasMore: false },
+      historyCatalogTotal,
       presets,
       quoteGroups: [],
       quoteItems: [],
@@ -736,6 +738,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
     quoteItemPage,
     tagStats,
     memory,
+    historyCatalogTotal,
   ] = await runBoundedTasks([
     () => withConfiguredReadConn(loadMaterialCatalog),
     () => withConfiguredReadConn((conn) => loadMaterialPage(conn, {
@@ -754,6 +757,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
     () => withConfiguredReadConn(loadQuoteItems),
     () => withConfiguredReadConn(loadTagStats),
     () => withConfiguredReadConn((conn) => loadMemoryData(conn, settings)).catch(() => EMPTY_MEMORY_DATA),
+    () => withConfiguredReadConn(countAllHistory).catch(() => 0),
   ], APP_INITIAL_LOAD_CONCURRENCY)
   const { categories, groups } = materialCatalog
 
@@ -781,6 +785,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
       hasMore: historyPage.hasMore,
       ...(historyPage.nextCursor ? { nextCursor: historyPage.nextCursor } : {}),
     },
+    historyCatalogTotal,
     presets,
     quoteGroups,
     quoteItems: quoteItemPage.items,
@@ -902,7 +907,11 @@ async function appResources(requestedGroupId, options = {}) {
             : historyQuery.selectedGroupId,
           offset: historyQuery.offset ?? 0,
         })
-        return { history: historyPage.items, historyPage: pageMeta(historyPage) }
+        return {
+          history: historyPage.items,
+          historyPage: pageMeta(historyPage),
+          historyCatalogTotal: await countAllHistory(conn),
+        }
       })
     }
     if (resource === 'quotes') {
@@ -947,6 +956,7 @@ async function appData(requestedGroupId, options = {}) {
       materialPage: { total: 0, limit: DEFAULT_MATERIAL_PAGE_SIZE, offset: 0, hasMore: false },
       history: [],
       historyPage: { total: 0, limit: DEFAULT_HISTORY_PAGE_SIZE, offset: 0, hasMore: false },
+      historyCatalogTotal: 0,
       presets: [],
       quoteGroups: [],
       quoteItems: [],

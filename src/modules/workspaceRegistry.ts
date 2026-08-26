@@ -29,6 +29,16 @@ function metricDescription(value: number | string | undefined, suffix: string, f
   return typeof value === 'string' ? value : `${value ?? fallback}${suffix}`
 }
 
+export function navigationHistoryCount(data?: {
+  deferredResources?: readonly string[]
+  historyCatalogTotal?: number
+  historyPage?: { total?: number }
+} | null) {
+  if (typeof data?.historyCatalogTotal === 'number') return data.historyCatalogTotal
+  if (data?.deferredResources?.includes('history')) return undefined
+  return typeof data?.historyPage?.total === 'number' ? data.historyPage.total : undefined
+}
+
 const registrations = [
   {
     id: 'generator',
@@ -72,7 +82,9 @@ const registrations = [
     mobilePlacement: 'more',
     sidebarPlacement: 'primary',
     icon: History,
-    describe: (metrics) => metricDescription(metrics.history, ' 条历史'),
+    describe: (metrics) => typeof metrics.history === 'number' || typeof metrics.history === 'string'
+      ? metricDescription(metrics.history, ' 条历史')
+      : '生成记录',
     load: () => import('./historyPanel'),
   },
   {

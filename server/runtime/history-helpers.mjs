@@ -171,6 +171,15 @@ async function loadHistory(conn, filters = {}) {
   return rows.map(mapHistoryRow)
 }
 
+async function countAllHistory(conn) {
+  const [rows] = await conn.query(
+    `SELECT COUNT(*) AS count
+     FROM generation_history h
+     WHERE h.deleted_at IS NULL`,
+  )
+  return Number(rows[0]?.count ?? 0)
+}
+
 async function loadHistoryPage(conn, filters = {}) {
   const where = historyWhereClause(filters)
   const limit = where.limit
@@ -430,6 +439,7 @@ async function createHistoryMediaSnapshot(conn, historyId, resultItemIds, result
 
 export {
   DEFAULT_HISTORY_PAGE_SIZE,
+  countAllHistory,
   createHistoryMediaSnapshot,
   historyAssetInsertValues,
   historyLikePattern,

@@ -41,6 +41,7 @@ export const SEARCH_CONFIG = Object.freeze({
   modelDtype: enumEnv('SEARCH_MODEL_DTYPE', ['fp32', 'fp16', 'q8', 'q4'], 'q8'),
   modelCacheDir: path.resolve(`${process.env.SEARCH_MODEL_CACHE_DIR ?? path.join(dataDir, 'search-models')}`),
   allowModelDownload: booleanEnv('SEARCH_ALLOW_MODEL_DOWNLOAD', true),
+  modelRemoteHost: `${process.env.SEARCH_MODEL_REMOTE_HOST || process.env.HF_ENDPOINT || ''}`.trim(),
   indexHistory: booleanEnv('SEARCH_INDEX_HISTORY', false),
   indexBatchSize: integerEnv('SEARCH_INDEX_BATCH_SIZE', 8, 1, 100),
   embeddingBatchSize: integerEnv('SEARCH_EMBEDDING_BATCH_SIZE', 12, 1, 64),

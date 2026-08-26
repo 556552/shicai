@@ -147,6 +147,7 @@ export type DbConfig = {
   user: string
   password: string
   database: string
+  configLocked?: boolean
 }
 
 export type ConnectionStatus = {
@@ -827,6 +828,7 @@ export type AppData = {
   materialPage?: PageMeta
   history: GenerationHistory[]
   historyPage?: PageMeta
+  historyCatalogTotal?: number
   presets: GenerationPreset[]
   quoteGroups: QuoteGroup[]
   quoteItems: QuoteItem[]
@@ -976,7 +978,7 @@ export type QuotePageQuery = {
 export type AppDataResourceName = 'history' | 'materials' | 'memory' | 'quotes' | 'settings' | 'tags'
 export type AppDataResourceResponse = {
   resources: {
-    history?: Pick<AppData, 'history' | 'historyPage'>
+    history?: Pick<AppData, 'history' | 'historyPage' | 'historyCatalogTotal'>
     materials?: Pick<AppData, 'activeGroupId'> & Partial<Pick<AppData, 'categories' | 'groups' | 'items' | 'materialPage'>>
     memory?: Pick<AppData, 'memory'>
     quotes?: Pick<AppData, 'quoteGroups' | 'quoteItems' | 'quoteItemsTotal' | 'quoteItemsTruncated'>

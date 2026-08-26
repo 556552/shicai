@@ -21,7 +21,7 @@
 生产入口配置保存在服务器的 `/opt/random-token-studio/app/.env`。当前域名与备案相关配置为：
 
 ```dotenv
-SITE_ADDRESS='shicai.tech, http://60.205.177.93'
+SITE_ADDRESS='shicai.tech, www.shicai.tech, http://60.205.177.93'
 VITE_ICP_RECORD_NUMBER='京ICP备2026040832号-1'
 VITE_ICP_RECORD_URL='https://beian.miit.gov.cn/'
 VITE_POLICE_RECORD_NUMBER='京公网安备11011402056521号'
@@ -29,7 +29,7 @@ VITE_POLICE_RECORD_CODE='11011402056521'
 VITE_POLICE_RECORD_URL='https://beian.mps.gov.cn/#/query/webSearch?code=11011402056521'
 ```
 
-这些值是部署配置，不得写死到通用业务代码。服务器现有 `.env` 会在发布时自动复制到 staging，正常重新部署不需要重新填写。
+这些值是部署配置，不得写死到通用业务代码。`SITE_ADDRESS` 需要同时包含 apex 与 `www`，Caddy 才会为两个主机名签证书。语义模型下载失败时可在 `.env` 设置 `SEARCH_MODEL_REMOTE_HOST` 指向可访问的模型仓库，或设 `SEARCH_EMBEDDING_PROVIDER=disabled` 后重启。服务器现有 `.env` 会在发布时自动复制到 staging，正常重新部署不需要重新填写。
 
 ## 2. 不可违反的发布约束
 

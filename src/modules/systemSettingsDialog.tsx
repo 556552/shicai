@@ -55,6 +55,12 @@ export type DbConfigProfile = {
 
 const DB_CONFIG_PROFILES_KEY = 'random-token-studio-db-config-profiles'
 
+function databaseConfigIsLocked(dbConfig: DbConfig, browserMode: boolean) {
+  if (dbConfig.configLocked === true) return true
+  if (dbConfig.configLocked === false) return false
+  return browserMode
+}
+
 function mobileAccessQrSvg(value: string) {
   if (!value.trim()) return ''
   try {
@@ -325,6 +331,7 @@ export function SystemSettingsDialog({
   }, [onSettingsLevelChange, settingsLevel])
   const [dbProfileName, setDbProfileName] = useState('')
   const [dbProfiles, setDbProfiles] = useState<DbConfigProfile[]>(loadDbConfigProfiles)
+  const databaseConfigLocked = databaseConfigIsLocked(dbConfig, browserMode)
   const activeProfileId = useMemo(() => dbConfigProfileId(dbConfig), [dbConfig])
   const browserAccessQrSvg = useMemo(
     () => browserMode ? mobileAccessQrSvg(browserAddress) : '',
@@ -443,9 +450,12 @@ export function SystemSettingsDialog({
               <div className="system-settings-card-head">
                 <span className="eyebrow">连接</span>
                 <strong>{dbConfig.driver === 'mysql' ? 'MySQL 服务数据库' : 'SQLite 本地数据库'}</strong>
-                <small>{dbConfig.driver === 'mysql' ? '适合服务器部署与多连接访问。' : '零配置、单文件，适合本机默认使用。'}</small>
+                <small>{databaseConfigLocked
+                  ? '当前部署的数据库连接由服务端环境变量管理，浏览器里只展示、不可改写。'
+                  : dbConfig.driver === 'mysql' ? '适合服务器部署与多连接访问。' : '零配置、单文件，适合本机默认使用。'}</small>
               </div>
 
+              {databaseConfigLocked ? null : (
               <NativeSegmentedControl<'sqlite' | 'mysql'>
                 label="数据库模式"
                 value={dbConfig.driver ?? 'sqlite'}
@@ -459,6 +469,7 @@ export function SystemSettingsDialog({
                   { value: 'mysql', label: '服务 MySQL' },
                 ]}
               />
+              )}
 
               <div className="form-grid mysql-grid">
                 {dbConfig.driver === 'sqlite' ? (
@@ -466,6 +477,7 @@ export function SystemSettingsDialog({
                     <span>数据文件</span>
                     <NativeTextField
                       value={dbConfig.path ?? ''}
+                      readOnly={databaseConfigLocked}
                       onChange={(event) => onDbConfigChange({ path: event.target.value })}
                     />
                   </label>
@@ -475,6 +487,7 @@ export function SystemSettingsDialog({
                   <span>主机</span>
                   <NativeTextField
                     value={dbConfig.host}
+                    readOnly={databaseConfigLocked}
                     onChange={
                       (event) => onDbConfigChange({ host: event.target.value })}
                   />
@@ -486,6 +499,7 @@ export function SystemSettingsDialog({
                     min={1}
                     max={65535}
                     value={dbConfig.port}
+                    readOnly={databaseConfigLocked}
                     onChange={
                       (event) => onDbConfigChange({ port: Number(event.target.value) })}
                   />
@@ -494,6 +508,7 @@ export function SystemSettingsDialog({
                   <span>用户</span>
                   <NativeTextField
                     value={dbConfig.user}
+                    readOnly={databaseConfigLocked}
                     onChange={
                       (event) => onDbConfigChange({ user: event.target.value })}
                   />
@@ -502,7 +517,9 @@ export function SystemSettingsDialog({
                   <span>密码</span>
                   <NativeTextField
                     type="password"
-                    value={dbConfig.password}
+                    value={databaseConfigLocked ? '' : dbConfig.password}
+                    placeholder={databaseConfigLocked ? '由服务端保管' : undefined}
+                    readOnly={databaseConfigLocked}
                     onChange={
                       (event) => onDbConfigChange({ password: event.target.value })}
                   />
@@ -511,6 +528,7 @@ export function SystemSettingsDialog({
                   <span>数据库</span>
                   <NativeTextField
                     value={dbConfig.database}
+                    readOnly={databaseConfigLocked}
                     onChange={
                       (event) => onDbConfigChange({ database: event.target.value })}
                   />
@@ -519,6 +537,7 @@ export function SystemSettingsDialog({
                 )}
               </div>
 
+              {databaseConfigLocked ? null : (
               <div className="db-profile-box">
                 <div className="db-profile-save">
                   <NativeTextField
@@ -557,7 +576,9 @@ export function SystemSettingsDialog({
                   </div>
                 ) : null}
               </div>
+              )}
 
+              {databaseConfigLocked ? null : (
               <div className="button-row stretch system-settings-actions">
                 <NativeButton className="native-action-button" onClick={() => runUiAction(onTestDb)} disabled={busy}>
                   <RefreshCw size={17} />
@@ -568,6 +589,7 @@ export function SystemSettingsDialog({
                   <span>保存并初始化</span>
                 </NativeButton>
               </div>
+              )}
             </section>
 
             <section className="system-settings-card experience-settings-card">

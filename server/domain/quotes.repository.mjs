@@ -28,6 +28,46 @@ function quoteCursorColumns(sortMode, row = {}) {
   return columns
 }
 
+async function pickWeightedQuote(conn, groupId, payload) {
+  const recentIds = payload.mode === 'random' ? (payload.recentIds ?? []) : []
+  const exclusions = recentIds.length ? ` AND q.id NOT IN (${recentIds.map(() => '?').join(',')})` : ''
+  const params = [groupId, ...recentIds]
+  let [totalRows] = await conn.query(
+    `SELECT COALESCE(SUM(q.weight), 0) AS total_weight
+     FROM quote_items q
+     WHERE q.group_id = ? AND q.enabled = 1 AND q.weight > 0 AND q.deleted_at IS NULL${exclusions}`,
+    params,
+  )
+  if (Number(totalRows[0]?.total_weight ?? 0) <= 0 && recentIds.length) {
+    params.splice(1)
+    ;[totalRows] = await conn.query(
+      `SELECT COALESCE(SUM(q.weight), 0) AS total_weight
+       FROM quote_items q
+       WHERE q.group_id = ? AND q.enabled = 1 AND q.weight > 0 AND q.deleted_at IS NULL`,
+      params,
+    )
+  }
+  const totalWeight = Number(totalRows[0]?.total_weight ?? 0)
+  if (totalWeight <= 0) return null
+  const threshold = (payload.mode === 'daily'
+    ? stableFraction(`${payload.dayKey}:${groupId}`)
+    : Math.random()) * totalWeight
+  const activeExclusions = params.length > 1 ? exclusions : ''
+  const [rows] = await conn.query(
+    `SELECT ranked.* FROM (
+       SELECT ${quoteSelect}, SUM(q.weight) OVER (ORDER BY q.id ASC) AS cumulative_weight
+       FROM quote_items q
+       INNER JOIN quote_groups g ON g.id = q.group_id
+       WHERE q.group_id = ? AND q.enabled = 1 AND q.weight > 0
+         AND q.deleted_at IS NULL AND g.deleted_at IS NULL${activeExclusions}
+     ) ranked
+     WHERE ranked.cumulative_weight > ?
+     ORDER BY ranked.id ASC LIMIT 1`,
+    [...params, threshold],
+  )
+  return rows[0] ? quoteRow(rows[0]) : null
+}
+
 function quoteRow(row) {
   let tags = []
   try {
@@ -229,43 +269,25 @@ export function createQuotesRepository(ctx) {
           )
           if (fixedRows[0]) return quoteRow(fixedRows[0])
         }
-        const recentIds = payload.mode === 'random' ? payload.recentIds : []
-        const exclusions = recentIds.length ? ` AND q.id NOT IN (${recentIds.map(() => '?').join(',')})` : ''
-        const params = [groupId, ...recentIds]
-        let [totalRows] = await conn.query(
-          `SELECT COALESCE(SUM(q.weight), 0) AS total_weight
+        const selected = await pickWeightedQuote(conn, groupId, payload)
+        if (selected) return selected
+        // 中文注释：当前语录库没有可用条目时回退到任一有启用语录的库，避免顶栏长期停在空占位。
+        const [fallbackRows] = await conn.query(
+          `SELECT q.group_id
            FROM quote_items q
-           WHERE q.group_id = ? AND q.enabled = 1 AND q.weight > 0 AND q.deleted_at IS NULL${exclusions}`,
-          params,
+           INNER JOIN quote_groups g ON g.id = q.group_id
+           WHERE q.group_id <> ?
+             AND q.enabled = 1 AND q.weight > 0
+             AND q.deleted_at IS NULL AND g.deleted_at IS NULL
+           GROUP BY q.group_id
+           HAVING SUM(q.weight) > 0
+           ORDER BY q.group_id ASC
+           LIMIT 1`,
+          [groupId],
         )
-        if (Number(totalRows[0]?.total_weight ?? 0) <= 0 && recentIds.length) {
-          params.splice(1)
-          ;[totalRows] = await conn.query(
-            `SELECT COALESCE(SUM(q.weight), 0) AS total_weight
-             FROM quote_items q
-             WHERE q.group_id = ? AND q.enabled = 1 AND q.weight > 0 AND q.deleted_at IS NULL`,
-            params,
-          )
-        }
-        const totalWeight = Number(totalRows[0]?.total_weight ?? 0)
-        if (totalWeight <= 0) return null
-        const threshold = (payload.mode === 'daily'
-          ? stableFraction(`${payload.dayKey}:${groupId}`)
-          : Math.random()) * totalWeight
-        const activeExclusions = params.length > 1 ? exclusions : ''
-        const [rows] = await conn.query(
-          `SELECT ranked.* FROM (
-             SELECT ${quoteSelect}, SUM(q.weight) OVER (ORDER BY q.id ASC) AS cumulative_weight
-             FROM quote_items q
-             INNER JOIN quote_groups g ON g.id = q.group_id
-             WHERE q.group_id = ? AND q.enabled = 1 AND q.weight > 0
-               AND q.deleted_at IS NULL AND g.deleted_at IS NULL${activeExclusions}
-           ) ranked
-           WHERE ranked.cumulative_weight > ?
-           ORDER BY ranked.id ASC LIMIT 1`,
-          [...params, threshold],
-        )
-        return rows[0] ? quoteRow(rows[0]) : null
+        const fallbackGroupId = Number(fallbackRows[0]?.group_id)
+        if (!Number.isSafeInteger(fallbackGroupId) || fallbackGroupId <= 0) return null
+        return pickWeightedQuote(conn, fallbackGroupId, payload)
       })
     },
 

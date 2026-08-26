@@ -58,6 +58,34 @@ button, input { font: inherit; }
 .app-error-card strong { font-size: var(--apple-type-title-2, clamp(1.0625rem, calc(1rem + 0.25vw), 1.25rem)); }
 .app-error-card span { color: var(--apple-text-secondary, GrayText); line-height: var(--apple-leading-body, 1.55); }
 
+.access-gate-compliance {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--apple-space-2, 8px) var(--apple-space-3, 12px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--apple-text-tertiary, GrayText);
+  font-size: var(--apple-type-caption, clamp(0.75rem, 0.75rem, 0.8125rem));
+  line-height: var(--apple-leading-ui, 1.35);
+  text-align: center;
+}
+.access-gate-compliance a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--apple-space-1, 4px);
+  color: inherit;
+  text-decoration: none;
+}
+.access-gate-compliance img {
+  width: 1em;
+  height: 1em;
+  object-fit: contain;
+}
+
 @media (max-width: 640px) {
   .access-gate-shell { justify-content: flex-start; overflow-y: auto; padding-bottom: calc(var(--apple-space-12, 48px) + env(safe-area-inset-bottom, 0px)); scroll-padding-block: var(--apple-space-4-5, 18px) calc(var(--apple-space-12, 48px) + env(safe-area-inset-bottom, 0px)); }
 }

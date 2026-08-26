@@ -653,6 +653,7 @@ export function BaziWorkspace() {
               <span>公历出生日期</span>
               <NativeTextField
                 type="date"
+                lang="zh-CN"
                 min={`${CALENDAR_SUPPORTED_RANGE.minYear}-01-01`}
                 max={`${CALENDAR_SUPPORTED_RANGE.maxYear}-12-31`}
                 value={date}

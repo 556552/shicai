@@ -4,6 +4,7 @@ import {
   useCommandPaletteShortcuts,
 } from './commandPalette'
 import { errorMessage } from './appSupport'
+import { navigationHistoryCount } from './workspaceRegistry'
 import type { AppMaterialDomainController } from './useAppMaterialDomainController'
 import type { AppShellFoundation, useAppFoundationNavigation } from './useAppShellFoundation'
 import type { AppSystemFacade } from './useAppSystemFacade'
@@ -75,7 +76,9 @@ export function useAppCommandCenter({
         busy: runtime.busy,
         currentQuoteValue: controllers.material.quotes.view.currentQuote?.value ?? '',
         fallbackResultCount: derived.fallbackResultItems.length,
-        historyTotal: core.data?.historyPage?.total ?? queries.history.view.items.length,
+        historyTotal: navigationHistoryCount(core.data) ?? (
+          core.data?.deferredResources?.includes('history') ? undefined : queries.history.view.items.length
+        ),
         materialGroups: derived.materialLibraryGroups,
         memoryDueCount: core.data?.memory.dueReviews.length ?? 0,
         moduleOrder: foundation.experience.workspaceModuleOrder,

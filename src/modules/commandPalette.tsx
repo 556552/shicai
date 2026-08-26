@@ -41,7 +41,7 @@ export type BuildAppCommandPaletteItemsOptions = {
   busy: boolean
   currentQuoteValue: string
   fallbackResultCount: number
-  historyTotal: number
+  historyTotal: number | undefined
   materialGroups: CommandPaletteMaterialGroup[]
   memoryDueCount: number
   moduleOrder?: CommandWorkspaceModule[]
@@ -105,7 +105,7 @@ function workspaceCommandMeta({
   'historyTotal' | 'materialGroups' | 'memoryDueCount' | 'randomCandidateSummary'
 >): Record<CommandWorkspaceModule, Pick<CommandPaletteItem, 'title' | 'section' | 'description' | 'shortcut' | 'icon' | 'keywords'>> {
   const metrics = {
-    history: `${historyTotal} 条历史`,
+    history: typeof historyTotal === 'number' ? `${historyTotal} 条历史` : '生成记录',
     materials: `${materialGroups.length} 个素材库，${materialGroups.reduce((total, group) => total + group.itemCount, 0)} 条素材`,
     memory: `${memoryDueCount} 条待复习`,
     random: randomCandidateSummary,

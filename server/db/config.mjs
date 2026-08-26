@@ -186,10 +186,17 @@ export async function writeDbConfig(config) {
   return pendingWrite.finally(() => { dbConfigReadCache = null })
 }
 
+export function isDatabaseConfigLocked() {
+  const raw = `${process.env.DATABASE_CONFIG_LOCKED ?? ''}`.trim().toLowerCase()
+  if (raw) return !['0', 'false', 'no', 'off'].includes(raw)
+  return !/^(1|true|yes)$/i.test(process.env.LOCAL_DESKTOP ?? '')
+}
+
 export function publicDbConfig(config) {
   return {
     ...config,
     password: '',
+    configLocked: isDatabaseConfigLocked(),
   }
 }
 

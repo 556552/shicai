@@ -312,6 +312,33 @@ async function compressedFileVariant(req, filePath, immutable = false) {
   return { encoding: '', filePath, fileStat: await staticFileStat(filePath, immutable) }
 }
 
+const WELL_KNOWN_STATIC_PATHS = new Set([
+  'robots.txt',
+  'favicon.ico',
+  'favicon.svg',
+  'apple-touch-icon.png',
+  'apple-touch-icon-precomposed.png',
+  'manifest.webmanifest',
+  'manifest.json',
+  'sitemap.xml',
+  'browserconfig.xml',
+])
+
+const STATIC_FILE_ALIASES = new Map([
+  ['favicon.ico', ['brand-mark.svg', 'favicon.svg', 'pwa-256.png', 'pwa-192.png']],
+])
+
+function shouldFallbackMissingStaticToSpa(normalized) {
+  if (!normalized || normalized === 'index.html') return false
+  if (normalized.startsWith('assets/') || normalized.startsWith('.well-known/')) return false
+  if (WELL_KNOWN_STATIC_PATHS.has(normalized)) return false
+  return !/^[^/]+\.(txt|xml|ico|webmanifest|json|png|jpe?g|webp|gif|svg|woff2?)$/i.test(normalized)
+}
+
+function staticFileAliases(normalized) {
+  return STATIC_FILE_ALIASES.get(normalized) ?? []
+}
+
 async function serveStatic(req, res) {
   const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
   const requestedPath = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)
@@ -366,6 +393,48 @@ async function serveStatic(req, res) {
         'content-type': 'text/plain;charset=utf-8',
         'cache-control': 'no-store',
         'x-app-build-mismatch': '1',
+      })
+      res.end('Not Found')
+      return
+    }
+
+    for (const alias of staticFileAliases(normalized)) {
+      const aliasPath = path.join(distDir, alias)
+      if (!isPathInside(distDir, aliasPath)) continue
+      try {
+        const aliasStat = await staticFileStat(aliasPath, false)
+        if (!aliasStat.isFile()) continue
+        const entityTag = `W/"${aliasStat.size.toString(16)}-${Math.floor(aliasStat.mtimeMs).toString(16)}-alias"`
+        const headers = {
+          ...SECURITY_HEADERS,
+          'content-type': mimeTypes.get(path.extname(aliasPath)) ?? 'application/octet-stream',
+          'cache-control': 'public, max-age=3600',
+          'content-length': aliasStat.size,
+          etag: entityTag,
+          'last-modified': aliasStat.mtime.toUTCString(),
+        }
+        if (`${req.headers['if-none-match'] ?? ''}`.split(',').map((value) => value.trim()).includes(entityTag)) {
+          res.writeHead(304, headers)
+          res.end()
+          return
+        }
+        res.writeHead(200, headers)
+        if (req.method === 'HEAD') {
+          res.end()
+          return
+        }
+        pipeFileResponse(aliasPath, res)
+        return
+      } catch {
+        // 中文注释：别名不存在时继续尝试下一个，最后再决定 404 还是回 SPA。
+      }
+    }
+
+    if (!shouldFallbackMissingStaticToSpa(normalized)) {
+      res.writeHead(404, {
+        ...SECURITY_HEADERS,
+        'content-type': 'text/plain;charset=utf-8',
+        'cache-control': 'no-store',
       })
       res.end('Not Found')
       return
@@ -428,4 +497,6 @@ export {
   sendFile,
   sendJson,
   serveStatic,
+  shouldFallbackMissingStaticToSpa,
+  staticFileAliases,
 }

@@ -26,6 +26,8 @@ import {
   settingsAffectMemoryData,
   settingsAffectMemoryPlans,
 } from '../db/settings.mjs'
+import { isDatabaseConfigLocked } from '../db/config.mjs'
+import { httpError } from '../utils/errors.mjs'
 
 export function createAccessRepository(ctx) {
   const {
@@ -464,6 +466,9 @@ export function createAccessRepository(ctx) {
 
   const appConfigCommands = {
     async initialize_database(payload) {
+      if (isDatabaseConfigLocked()) {
+        throw httpError('当前部署已锁定数据库连接配置。请修改服务端环境变量后重启，或使用桌面端。', 403)
+      }
       const pendingInitialization = databaseInitializationQueue.catch(() => undefined).then(async () => {
         const config = await mergeStoredPassword(payload.config)
         await ensureDatabase(config)

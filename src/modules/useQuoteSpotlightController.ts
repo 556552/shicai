@@ -108,12 +108,22 @@ export function useQuoteSpotlightController({
     void automaticSelectionRef.current.promise.then(({ fixedMissing, quote }) => {
       if (quote) cacheQuote(quote)
       if (fixedMissing) updatePreference({ fixedQuoteId: null, mode: 'daily' })
-      if (!cancelled) setCurrentQuoteId(quote?.id ?? null)
+      if (!cancelled) {
+        if (quote && quote.groupId !== selectedGroupId) {
+          setSelectedGroupId(quote.groupId)
+          setPreference((current) => ({
+            ...current,
+            selectedGroupId: quote.groupId,
+            updatedAt: new Date().toISOString(),
+          }))
+        }
+        setCurrentQuoteId(quote?.id ?? null)
+      }
     }).catch(() => {
       if (!cancelled) setCurrentQuoteId(enabledQuoteItems[0]?.id ?? null)
     })
     return () => { cancelled = true }
-  }, [cacheQuote, currentQuoteId, enabledQuoteItems, pickQuote, preference.fixedQuoteId, preference.mode, selectedGroupId, setCurrentQuoteId, updatePreference])
+  }, [cacheQuote, currentQuoteId, enabledQuoteItems, pickQuote, preference.fixedQuoteId, preference.mode, selectedGroupId, setCurrentQuoteId, setPreference, setSelectedGroupId, updatePreference])
 
   useEffect(() => {
     writeQuoteSpotlightPreference({ ...preference, selectedGroupId })
@@ -172,6 +182,14 @@ export function useQuoteSpotlightController({
     if (!nextQuote) {
       onNotice('当前语录库没有可用语录')
       return
+    }
+    if (nextQuote.groupId !== selectedGroupId) {
+      setSelectedGroupId(nextQuote.groupId)
+      setPreference((current) => ({
+        ...current,
+        selectedGroupId: nextQuote.groupId,
+        updatedAt: new Date().toISOString(),
+      }))
     }
     updatePreference({ mode: 'random' })
     setCurrentQuoteId(nextQuote.id)

@@ -13,13 +13,13 @@ const policeRecordCode = cleanEnv(import.meta.env.VITE_POLICE_RECORD_CODE) || po
 const configuredPoliceRecordUrl = cleanEnv(import.meta.env.VITE_POLICE_RECORD_URL)
 const policeRecordIconUrl = cleanEnv(import.meta.env.VITE_POLICE_RECORD_ICON_URL) || `${import.meta.env.BASE_URL}beian-police.png`
 
-export function SiteComplianceFooter() {
+export function SiteComplianceFooter({ className }: { className?: string } = {}) {
   const hasIcpRecord = Boolean(icpRecordNumber)
   const hasPoliceRecord = Boolean(policeRecordNumber)
   if (!hasIcpRecord && !hasPoliceRecord) return null
 
   return (
-    <footer className="site-compliance-footer" aria-label="备案信息">
+    <footer className={['site-compliance-footer', className].filter(Boolean).join(' ')} aria-label="备案信息">
       {hasIcpRecord ? (
         <a className="site-compliance-link" href={icpRecordUrl} rel="noreferrer" target="_blank">
           {icpRecordNumber}
