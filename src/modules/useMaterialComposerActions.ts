@@ -37,7 +37,7 @@ import { SMART_SEPARATOR_PREVIEW_DEBOUNCE_MS } from './appRuntimeConstants'
 import { useComplexMaterialPaste } from './useComplexMaterialPaste'
 import type { useOfflineEditQueue } from './useOfflineEditQueue'
 
-type MaterialComposerBackend = Pick<ReturnType<typeof useMaterialBackend>, 'addItems' | 'batchDeleteItems'>
+type MaterialComposerBackend = Pick<ReturnType<typeof useMaterialBackend>, 'addComplexItems' | 'addItems' | 'batchDeleteItems'>
 type OfflineMaterialSaves = Pick<ReturnType<typeof useOfflineEditQueue>, 'enqueue' | 'runQueueableSave'>
 
 type ComposerState = Pick<MaterialComposerState,
@@ -393,6 +393,37 @@ export function useMaterialComposerActions({
     }
     if (!state.complexDrafts.length) {
       setters.setNotice('请先把素材加入待保存列表')
+      ui.focusAfterStateUpdate(refs.complexTextarea.current)
+      return
+    }
+
+    const activeGroupId = library.selectedGroupId
+    const imageCount = state.complexDrafts.reduce((sum, draft) => sum + (draft.images?.length ?? 0), 0)
+    // 中文注释：无图草稿走 add_complex_items，才能用服务端 insertedIds 做撤回；带图仍走导入队列。
+    if (imageCount === 0) {
+      const drafts = state.complexDrafts
+      const saved = await persistence.runAction(async () => {
+        const entries = drafts.map((draft) => ({
+          title: draft.title,
+          text: draft.text,
+          tags: draft.tags,
+          sourceMeta: draft.sourceMeta,
+          sourceArtifact: draft.sourceArtifact,
+          images: [],
+        }))
+        const result = await backend.addComplexItems(activeGroupId, entries, true)
+        const lastSave = resolveInsertedMaterialSave(activeGroupId, entries.map((entry) => entry.text), result)
+        if (lastSave) setters.setLastSave(lastSave)
+        persistence.applyData(result.data)
+        setters.setNotice(result.message || formatSaveNotice(lastSave?.itemIds.length ?? 0, []))
+      })
+      if (!saved) return
+      setters.setComplexDrafts([])
+      setters.setExpandedComplexDraftIds(new Set())
+      setters.setComplexTitle('')
+      setters.setComplexText('')
+      setters.setComplexSourceArtifact(null)
+      setters.setComplexImages([])
       ui.focusAfterStateUpdate(refs.complexTextarea.current)
       return
     }

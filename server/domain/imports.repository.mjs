@@ -1,5 +1,6 @@
 import { normalizeClientRequestId } from '../runtime/idempotency.mjs'
 import { BINARY_IMPORT_FILES } from '../runtime/import-binary.mjs'
+import { reconcileImportSessionsForUnavailableGroups } from '../runtime/import-group-lifecycle.mjs'
 import { insertMaterialSourceArtifact, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
 
 export function createImportsRepository(ctx) {
@@ -136,6 +137,7 @@ export function createImportsRepository(ctx) {
       const limit = boundedPositiveInteger(payload.limit, 30, 100)
       const searchTerm = `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120)
       return withConfiguredConn(async (conn) => {
+        await reconcileImportSessionsForUnavailableGroups(conn)
         const params = []
         let searchSql = ''
         if (searchTerm) {

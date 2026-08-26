@@ -7,7 +7,9 @@ import {
 import {
   copyTextWithTemporaryTextarea,
   type AppData,
+  type LastSave,
 } from './appSupport'
+import { resolveInsertedMaterialSave } from './materialSaveResult'
 import type {
   useConfigTemplateBackend,
   useFileBackend,
@@ -45,6 +47,7 @@ type UseOpenCapabilityActionsOptions = {
   openCapabilitySettings: OpenCapabilitySettings
   runAction: (action: () => Promise<void>) => Promise<boolean>
   selectedGroupId: number | null
+  setLastSave?: Dispatch<SetStateAction<LastSave | null>>
   setNotice: (message: string) => void
   setters: {
     setOpenApiToken: Dispatch<SetStateAction<string>>
@@ -70,6 +73,7 @@ export function useOpenCapabilityActions({
   openCapabilitySettings,
   runAction,
   selectedGroupId,
+  setLastSave,
   setNotice,
   setters,
   tagBackend,
@@ -166,6 +170,8 @@ export function useOpenCapabilityActions({
         const entries = materialEntriesFromMarkdown(imported.content, imported.fileName)
         if (!entries.length) throw new Error('Markdown 文件中没有可导入内容')
         const result = await materialBackend.addComplexItems(selectedGroupId, entries, true)
+        const lastSave = resolveInsertedMaterialSave(selectedGroupId, entries.map((entry) => entry.text), result)
+        if (lastSave) setLastSave?.(lastSave)
         applyData(result.data)
         setNotice(`已导入 ${entries.length} 条 Markdown 素材`)
         return
@@ -199,7 +205,7 @@ export function useOpenCapabilityActions({
       await templateCenter.refresh()
       setNotice(`已导入模板 ${bundle.templates.length} 个，自动打标签规则 ${bundle.autoTagRules.length} 条`)
     })
-  }, [applyData, configTemplateBackend, materialBackend, readOpenCapabilityImportFile, runAction, selectedGroupId, setNotice, tagBackend, templateCenter])
+  }, [applyData, configTemplateBackend, materialBackend, readOpenCapabilityImportFile, runAction, selectedGroupId, setLastSave, setNotice, tagBackend, templateCenter])
 
   return {
     copyOpenCapabilityText,

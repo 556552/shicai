@@ -37,6 +37,8 @@ describe('document import dialog contract', () => {
     expect(dialogSource).not.toContain('VITE_DOCUMENT_IMPORT_MAX_ITEMS')
     expect(materialComposerActionsSource).toContain('positiveLimit(limits?.maxComplexItems, MAX_COMPLEX_MATERIAL_ITEMS)')
     expect(materialComposerActionsSource).toContain('saveDocumentDraftBatches(drafts, maxComplexItems')
+    expect(materialComposerActionsSource).toContain('backend.addComplexItems(activeGroupId, entries, true)')
+    expect(materialComposerActionsSource).toContain('resolveInsertedMaterialSave(activeGroupId, entries.map((entry) => entry.text), result)')
   })
 
   it('renders the complete requested PDF page range in bounded batches', () => {

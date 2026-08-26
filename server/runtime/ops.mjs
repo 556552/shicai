@@ -902,6 +902,27 @@ async function writeBackupStatus(status) {
   await writeFile(backupStatePath, `${JSON.stringify(status, null, 2)}\n`)
 }
 
+/** 公开探活只报容量类告警，不把 backup_missing 等运维项算进 alertCount。 */
+function buildPublicHealthAlerts(status) {
+  const alerts = []
+  if (status.disk && !status.disk.ok) {
+    const usedPercent = Number(status.disk.usedPercent ?? 0)
+    alerts.push({
+      code: 'disk_low',
+      level: 'warning',
+      message: status.disk.message || `磁盘已用 ${usedPercent}%，达到告警阈值`,
+    })
+  }
+  if (status.remoteBackup?.enabled && !status.remoteBackup.ok) {
+    alerts.push({
+      code: 'remote_backup_unhealthy',
+      level: 'warning',
+      message: status.remoteBackup.message ?? '异地备份状态异常',
+    })
+  }
+  return alerts
+}
+
 function buildOpsAlerts(status) {
   const alerts = []
   if (!status.database.ok) {
@@ -1012,8 +1033,9 @@ async function cachedPublicHealthStatusSource() {
 
 async function publicHealthStatus(sourceStatus = null) {
   const status = sourceStatus ?? await cachedPublicHealthStatusSource()
+  const alerts = buildPublicHealthAlerts(status)
   return {
-    // Capacity warnings stay visible in checks and ops alerts without failing proxy liveness.
+    // Capacity warnings stay in checks/alerts; ok 仍只看 database + migration，避免代理探活误杀。
     ok: Boolean(status.database?.ok && status.migration?.ok),
     service: status.service,
     version: status.version?.current ?? '0.0.0',
@@ -1045,7 +1067,8 @@ async function publicHealthStatus(sourceStatus = null) {
         latestVersion: status.migration?.latestVersion ?? 0,
       },
     },
-    alertCount: status.alerts?.length ?? 0,
+    alerts,
+    alertCount: alerts.length,
   }
 }
 
@@ -1128,6 +1151,7 @@ async function opsStatus() {
 
 export {
   buildOpsAlerts,
+  buildPublicHealthAlerts,
   createDiagnosticBundle,
   loadDataDiagnostics,
   notifyOpsAlerts,

@@ -1484,11 +1484,11 @@ export function createMaterialsRepository(ctx) {
           if (await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_complex_items', requestHash })) {
             await conn.commit()
             committed = true
-            return { message: '保存请求已处理', mediaChanged: false }
+            return { message: '保存请求已处理', mediaChanged: false, insertedIds: [], insertedValues: [] }
           }
           if (requestId) {
             const [requestRows] = await conn.execute(
-              `SELECT id, client_request_hash FROM material_items
+              `SELECT id, value, client_request_hash FROM material_items
                WHERE group_id = ? AND client_request_id = ?
                ORDER BY client_request_index ASC, id ASC`,
               [groupId, requestId],
@@ -1499,7 +1499,12 @@ export function createMaterialsRepository(ctx) {
               }
               await conn.commit()
               committed = true
-              return { message: `已保存 ${requestRows.length} 条素材`, mediaChanged: false }
+              return {
+                message: `已保存 ${requestRows.length} 条素材`,
+                mediaChanged: false,
+                insertedIds: requestRows.map((row) => Number(row.id)).filter((id) => id > 0),
+                insertedValues: requestRows.map((row) => `${row.value ?? ''}`),
+              }
             }
           }
           if (!normalizedEntries.length) {
@@ -1508,6 +1513,8 @@ export function createMaterialsRepository(ctx) {
             return {
               message: duplicateTitles.length ? `没有新增素材，跳过重复 ${duplicateTitles.length} 条` : '没有可保存的素材',
               mediaChanged: false,
+              insertedIds: [],
+              insertedValues: [],
             }
           }
 
@@ -1584,6 +1591,8 @@ export function createMaterialsRepository(ctx) {
               ? `已新增 ${insertedIds.length} 条复杂素材，跳过重复 ${duplicateTitles.length} 条`
               : `已新增 ${insertedIds.length} 条复杂素材`,
             mediaChanged: true,
+            insertedIds,
+            insertedValues: normalizedEntries.map((entry) => entry.value),
           }
         } catch (error) {
           if (!committed) {
@@ -1594,7 +1603,12 @@ export function createMaterialsRepository(ctx) {
         }
       })
       if (mutation.mediaChanged) clearMediaRuntimeCaches('material')
-      return { message: mutation.message, data: await appData(groupId) }
+      return {
+        message: mutation.message,
+        insertedIds: mutation.insertedIds ?? [],
+        insertedValues: mutation.insertedValues ?? [],
+        data: await appData(groupId),
+      }
     },
 
     async get_material_detail(payload) {

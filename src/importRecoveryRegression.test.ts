@@ -155,6 +155,9 @@ describe('failed import recovery regression', () => {
     const connection = {
       query(sql: string, params: unknown[] = []) {
         captured.push({ sql, params })
+        if (sql.includes('group_archived') || (sql.includes('g.archived') && sql.includes('LEFT JOIN material_groups'))) {
+          return Promise.resolve([[]])
+        }
         if (sql.includes('FROM import_sessions')) {
           return Promise.resolve([[{ id: 7, total_count: 0 }, { id: 8, total_count: 0 }]])
         }
@@ -173,12 +176,31 @@ describe('failed import recovery regression', () => {
 
     await repository.list_import_sessions({ limit: 30, searchTerm: '' })
 
-    expect(captured).toHaveLength(2)
-    const previewQuery = captured[1]
+    expect(captured).toHaveLength(3)
+    expect(captured[0]?.sql).toMatch(/LEFT JOIN material_groups/)
+    const previewQuery = captured[2]
     if (!previewQuery) throw new Error('missing import session preview query')
     expect(previewQuery.sql).toMatch(/ROW_NUMBER\(\) OVER/)
     expect(previewQuery.sql).toMatch(/preview_rank <= \d+/)
     expect(previewQuery.params).toEqual([7, 8])
+  })
+
+  it('reconciles unavailable import targets before listing sessions', async () => {
+    const captured: string[] = []
+    const repository = createImportsRepository({
+      boundedPositiveInteger: (value: unknown, fallback: number) => Number(value) || fallback,
+      importSessionFromRow: () => ({ id: 1, totalCount: 0 }),
+      importItemFromRow: (row: unknown) => row,
+      withConfiguredConn: async (handler: (conn: { query: (sql: string) => Promise<unknown[][]> }) => Promise<unknown>) => handler({
+        query: (sql: string) => {
+          captured.push(sql)
+          return Promise.resolve([[]])
+        },
+      }),
+    })
+    await repository.list_import_sessions({ limit: 30, searchTerm: '', includeItems: false })
+    expect(captured[0]).toMatch(/LEFT JOIN material_groups/)
+    expect(captured[0]).toMatch(/g\.archived = 1/)
   })
 
   it('refuses to enqueue image imports whose staging file disappeared', async () => {

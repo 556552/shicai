@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildOpsAlerts } from './ops.mjs'
+import { buildOpsAlerts, buildPublicHealthAlerts } from './ops.mjs'
 
 function status(overrides = {}) {
   return {
@@ -36,4 +36,12 @@ test('buildOpsAlerts reports staging backlog at the configured threshold', () =>
 test('buildOpsAlerts reports active sessions with repeated retries', () => {
   const alerts = buildOpsAlerts(status({ importQueue: { queued: 1, failed: 0, stale: 0, retrying: 1, maxRetryCount: 4 } }))
   assert.equal(alerts.some((alert) => alert.code === 'import_queue_retrying'), true)
+})
+
+test('buildPublicHealthAlerts reports disk without failing liveness inputs', () => {
+  const alerts = buildPublicHealthAlerts(status({
+    disk: { ok: false, usedPercent: 91, message: '磁盘已用 91%，达到 90% 告警阈值' },
+  }))
+  assert.deepEqual(alerts.map((alert) => alert.code), ['disk_low'])
+  assert.equal(buildPublicHealthAlerts(status()).length, 0)
 })

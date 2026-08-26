@@ -25,6 +25,8 @@ describe('browser data consistency guards', () => {
     expect(body).toContain('INSERT INTO material_items')
     expect(body).toContain('VALUES ?')
     expect(body).toContain('insertInitialMaterialSourceArtifacts')
+    expect(body).toContain('insertedIds')
+    expect(body).toContain('insertedValues')
     expect(body).not.toMatch(/for \(const entry of normalizedEntries\) \{\s*const \[result\] = await conn.execute\(\s*`INSERT INTO material_items/)
   })
 

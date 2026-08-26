@@ -156,5 +156,9 @@ describe('server runtime security guards', () => {
 
     expect(health.ok).toBe(true)
     expect(health.checks.disk).toMatchObject({ ok: false, status: 'warning', usedPercent: 94 })
+    expect(health.alertCount).toBe(1)
+    expect(health.alerts).toEqual([
+      expect.objectContaining({ code: 'disk_low', level: 'warning' }),
+    ])
   })
 })

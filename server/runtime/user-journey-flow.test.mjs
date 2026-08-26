@@ -212,6 +212,17 @@ test('core user journey keeps each material library isolated after invalidation 
     `历史分页未包含刚保存的记录：${JSON.stringify(historyPage)}`,
   )
 
+  const complexGroup = await service.call('create_group', { name: `复杂 ${unique}` })
+  const complexGroupId = Number(complexGroup.data.activeGroupId)
+  const complexItems = await service.call('add_complex_items', {
+    groupId: complexGroupId,
+    entries: [{ title: `复杂 ${unique}`, text: `复杂素材 ${unique}`, images: [] }],
+    autoDeduplicate: true,
+    requestId: `journey-complex-${unique}`,
+  })
+  assert.ok(Array.isArray(complexItems.insertedIds) && complexItems.insertedIds.length === 1)
+  assert.deepEqual(complexItems.insertedValues, [`复杂素材 ${unique}`])
+
   const importGroup = await service.call('create_group', { name: `导入目标 ${unique}` })
   const importGroupId = Number(importGroup.data.activeGroupId)
   const importSession = await service.call('create_import_session', {

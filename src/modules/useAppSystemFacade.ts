@@ -340,6 +340,7 @@ export function useAppSystemFacade({
     openCapabilitySettings: overlays.openCapabilities.settings,
     runAction: controllers.data.runAction,
     selectedGroupId: core.selectedGroupId,
+    setLastSave: generation.save.setLast,
     setNotice: runtime.setNotice,
     setters: {
       setOpenApiToken: overlays.openCapabilities.setApiToken,
