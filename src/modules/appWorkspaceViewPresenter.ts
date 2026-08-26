@@ -99,7 +99,10 @@ export function createAppWorkspaceViewProps({
     busy,
     feedback: {
       closedToday: feedback.summary.closedToday,
-      onOpen: () => overlays.system.setFeedbackCenterOpen(true),
+      onOpen: () => {
+        navigation.dismissTransientOverlays()
+        overlays.system.setFeedbackCenterOpen(true)
+      },
       pendingCount: feedback.summary.dueCount,
     },
     inspectorTriggerRef: inspector.refs.inspectorTriggerRef,
@@ -132,7 +135,10 @@ export function createAppWorkspaceViewProps({
       visibility: quotePreference.visibility,
       onCopy: quotes.workspace.copyCurrentQuote,
       onFixedQuoteChange: quotes.spotlight.changeFixedQuote,
-      onManage: () => quoteState.setQuoteManagerOpen(true),
+      onManage: () => {
+        navigation.dismissTransientOverlays()
+        quoteState.setQuoteManagerOpen(true)
+      },
       onModeChange: quotes.spotlight.changeMode,
       onNext: uiAction(quotes.spotlight.refresh),
       onOpenCurrentQuote: quotes.workspace.recordCurrentQuoteClick,
@@ -140,13 +146,25 @@ export function createAppWorkspaceViewProps({
       onVisibilityChange: (visibility) => quotes.spotlight.updatePreference({ visibility }),
     },
     onInstallPwa: actions.installPwa,
-    onOpenCommandPalette: () => overlays.system.setCommandPaletteOpen(true),
+    onOpenCommandPalette: () => {
+      navigation.dismissTransientOverlays()
+      overlays.system.setCommandPaletteOpen(true)
+    },
     onOpenGlobalSearch: () => navigation.openGlobalSearchCommand(),
-    onOpenQuoteManager: () => quoteState.setQuoteManagerOpen(true),
+    onOpenQuoteManager: () => {
+      navigation.dismissTransientOverlays()
+      quoteState.setQuoteManagerOpen(true)
+    },
     onOpenSystemSettings: navigation.openSystemSettingsCommand,
     onRefreshData: actions.refreshData,
-    onToggleInspector: inspector.actions.toggle,
-    onToggleThemeMode: actions.toggleThemeMode,
+    onToggleInspector: () => {
+      navigation.dismissTransientOverlays()
+      inspector.actions.toggle()
+    },
+    onToggleThemeMode: () => {
+      navigation.dismissTransientOverlays()
+      actions.toggleThemeMode()
+    },
   }
 
   const historyRoute: HistoryPanelProps = {

@@ -5,6 +5,7 @@ import appLazyComponentsSource from './modules/appLazyComponents.tsx?raw'
 import appMaterialsRouteSource from './modules/appMaterialsRoute.tsx?raw'
 import appMaterialsRoutePresenterSource from './modules/appMaterialsRoutePresenter.tsx?raw'
 import appWorkspaceInspectorSource from './modules/appWorkspaceInspector.tsx?raw'
+import appWorkspaceViewPresenterSource from './modules/appWorkspaceViewPresenter.ts?raw'
 import appWorkspaceViewSource from './modules/AppWorkspaceView.tsx?raw'
 import commandPaletteDialogSource from './modules/commandPaletteDialog.tsx?raw'
 import generatorEmptyGuideSource from './modules/generatorEmptyGuide.tsx?raw'
@@ -17,6 +18,8 @@ import materialWorkspaceSource from './modules/materialLibraryWorkspace.tsx?raw'
 import materialListRowSource from './modules/materialListRow.tsx?raw'
 import materialPanelsSource from './modules/materialPanels.tsx?raw'
 import randomPanelsSource from './modules/randomPanels.tsx?raw'
+import resultFullscreenDialogSource from './modules/resultFullscreenDialog.tsx?raw'
+import dialogA11ySource from './modules/dialogA11y.ts?raw'
 import quoteManagerDialogSource from './modules/quoteManagerDialog.tsx?raw'
 import quoteSpotlightSource from './modules/QuoteSpotlight.tsx?raw'
 import systemSettingsSource from './modules/systemSettingsDialog.tsx?raw'
@@ -61,6 +64,16 @@ describe('core experience contract', () => {
     expect(workspaceNavigationActionsSource).toContain("openSystemSettings('personalization')")
     expect(workspaceNavigationActionsSource).toContain('function dismissTransientOverlays()')
     expect(workspaceNavigationActionsSource).toContain('overlays.closeResultFullscreen()')
+    expect(workspaceNavigationActionsSource).toContain('dismissTransientOverlays,')
+    expect(appWorkspaceViewPresenterSource).toContain('navigation.dismissTransientOverlays()')
+    expect(appWorkspaceViewPresenterSource).toContain('actions.toggleThemeMode()')
+    expect(resultFullscreenDialogSource).toContain('MOBILE_CHROME_QUERY')
+    expect(resultFullscreenDialogSource).toContain('MOBILE_TAB_BAR_QUERY')
+    expect(resultFullscreenDialogSource).toContain("document.querySelector<HTMLElement>('.topbar')")
+    expect(resultFullscreenDialogSource).toContain('function useMobileChromeInset()')
+    expect(resultFullscreenDialogSource).toContain('data-leave-workspace-chrome')
+    expect(dialogA11ySource).toContain("root.hasAttribute('data-leave-workspace-chrome')")
+    expect(dialogA11ySource).toContain("document.getElementById('root')")
     expect(mobileWorkspaceNavigationSource).toContain('mobileView === \'groups\'')
     expect(mobileWorkspaceNavigationSource).toContain('primaryModules.includes(activeModule)')
     expect(appLibraryDialogsSource).toContain('<ImportTasksSheet')

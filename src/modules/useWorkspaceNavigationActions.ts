@@ -177,7 +177,7 @@ export function useWorkspaceNavigationActions({
   }
 
   function openSystemSettings(level: SystemSettingsLevel) {
-    overlays.closeResultFullscreen()
+    dismissTransientOverlays()
     settings.setInitialLevel(level)
     settings.setTagSearchTerm('')
     settings.setOpen(true)
@@ -344,7 +344,7 @@ export function useWorkspaceNavigationActions({
 
   function showMobileView(view: MobileView) {
     if (view === 'mysql') {
-      overlays.closeResultFullscreen()
+      dismissTransientOverlays()
       settings.setTagSearchTerm('')
       settings.setOpen(true)
       return
@@ -360,6 +360,7 @@ export function useWorkspaceNavigationActions({
   }
 
   return {
+    dismissTransientOverlays,
     globalSearchNavigationQuery,
     openDocumentImportCommand,
     openGlobalSearchCommand,

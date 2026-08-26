@@ -1,5 +1,5 @@
 import { Copy, Download, Eye, EyeOff, ImagePlus, MoreHorizontal, RefreshCw, Settings, Sparkles, X } from 'lucide-react'
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DisplayItem, MaterialGroupDisplayConfig, ResultDisplayMode } from '../displayEngine'
 import {
   LoadMoreButton,
@@ -13,6 +13,7 @@ import { DialogPortal, NativeButton, NativePopover, useDismissTransition } from 
 import type { BackgroundAsset } from './backgrounds'
 import type { BackgroundRenderProfile, BackgroundRenderQuality } from './backgroundColorPipeline'
 import { FullscreenDynamicBackground } from './FullscreenDynamicBackground'
+import { MOBILE_CHROME_QUERY, MOBILE_TAB_BAR_QUERY } from './useAppEnvironment'
 
 export type ResultFullscreenDialogProps = {
   activeDisplayConfig: MaterialGroupDisplayConfig | null
@@ -60,6 +61,61 @@ export type ResultFullscreenDialogProps = {
 // 中文注释：控制条静止后自动隐藏的默认毫秒数，可经 controlsAutoHideMs 覆盖。
 const DEFAULT_CONTROLS_AUTO_HIDE_MS = 2800
 
+const MOBILE_CHROME_BOTTOM = 'calc(var(--mobile-nav-height) + max(var(--apple-space-2), env(safe-area-inset-bottom, 0px)))'
+
+function useMatchMedia(query: string) {
+  const [matches, setMatches] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
+  useEffect(() => {
+    const media = window.matchMedia(query)
+    const update = () => setMatches(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [query])
+  return matches
+}
+
+/** 窄屏预览让出顶栏/底栏。apple-effects 的 inset:0 后于 apple-mobile 加载，底边必须写进 inline style。 */
+function useMobileChromeInset(): { mobile: boolean; style?: CSSProperties } {
+  const mobile = useMatchMedia(MOBILE_CHROME_QUERY)
+  const tabBar = useMatchMedia(MOBILE_TAB_BAR_QUERY)
+  const [top, setTop] = useState<number | null>(null)
+
+  useLayoutEffect(() => {
+    if (!mobile) {
+      setTop(null)
+      return
+    }
+
+    const apply = () => {
+      const topbar = document.querySelector<HTMLElement>('.topbar')
+      const next = Math.round(topbar?.getBoundingClientRect().bottom ?? 0)
+      setTop((current) => current === next ? current : next)
+      const appRoot = document.getElementById('root')
+      if (appRoot) {
+        appRoot.removeAttribute('inert')
+        if (appRoot.getAttribute('aria-hidden') === 'true') appRoot.removeAttribute('aria-hidden')
+      }
+    }
+    apply()
+    const topbar = document.querySelector<HTMLElement>('.topbar')
+    if (!topbar || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(apply)
+    observer.observe(topbar)
+    window.addEventListener('resize', apply)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', apply)
+    }
+  }, [mobile])
+
+  return {
+    mobile,
+    style: mobile && top !== null
+      ? { top, ...(tabBar ? { bottom: MOBILE_CHROME_BOTTOM } : {}) }
+      : undefined,
+  }
+}
+
 /** Keeps the presentation-only runtime out of the primary generation bundle. */
 export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
   // 中文注释：控制条显隐、更多菜单与图片信息均为全屏内的局部状态，随对话框挂载重置——
@@ -69,6 +125,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
   const [moreOpen, setMoreOpen] = useState(false)
   const controlsTimerRef = useRef<number | null>(null)
   const controlsAutoHideMs = props.controlsAutoHideMs ?? DEFAULT_CONTROLS_AUTO_HIDE_MS
+  const chromeInset = useMobileChromeInset()
 
   // 中文注释：交互后先展示控制条，并重置自动隐藏倒计时。
   const revealControls = useCallback(() => {
@@ -97,9 +154,10 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
     <DialogPortal>
       <section
         className={`${props.backgroundClassName} ${controlsVisible || moreOpen ? 'controls-visible' : 'controls-hidden'}${closing ? ' closing' : ''}`}
-        style={props.backgroundStyle}
+        style={chromeInset.style ? { ...props.backgroundStyle, ...chromeInset.style } : props.backgroundStyle}
         role="dialog"
-        aria-modal="true"
+        aria-modal={!chromeInset.mobile}
+        {...(chromeInset.mobile ? { 'data-leave-workspace-chrome': '' } : {})}
         aria-label="结果预览"
         onPointerMove={revealControls}
         onTouchEnd={revealControls}

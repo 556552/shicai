@@ -154,8 +154,9 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(tabletTopbar).not.toContain('.mobile-nav')
 
     expect(environmentSource).toContain("export const MOBILE_CHROME_QUERY = '(max-width: 1023px)'")
+    expect(environmentSource).toContain('export const MOBILE_TAB_BAR_QUERY')
     expect(mobileStyles).toMatch(
-      /\.material-library-dialog-overlay\s*\{[\s\S]*bottom:\s*calc\(var\(--mobile-nav-height\)/,
+      /\.material-library-dialog-overlay,\s*\.result-fullscreen\s*\{[\s\S]*bottom:\s*calc\(var\(--mobile-nav-height\) \+ max\(var\(--apple-space-2\)/,
     )
     const chromeSheet = mediaBlock(mobileStyles, '(max-width: 1023px)')
     expect(chromeSheet).toContain('.topbar-more-sheet')

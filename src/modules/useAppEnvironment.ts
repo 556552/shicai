@@ -18,6 +18,8 @@ const LANDSCAPE_MOBILE_MAX_HEIGHT = 520
 
 /** 顶栏窄屏 Sheet 与 781–1023 两行 Grid 共用。对应 viewportWidthBucket < 1024，不要写成 1024。底栏显示仍只在 780。 */
 export const MOBILE_CHROME_QUERY = '(max-width: 1023px)'
+/** 与底栏同一档。结果预览在这一档让出 Tab，避免盖住导航。 */
+export const MOBILE_TAB_BAR_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
 
 export type ViewportWidthBucketOptions = {
   compactLandscape?: boolean

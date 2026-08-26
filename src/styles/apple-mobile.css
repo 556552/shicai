@@ -1270,11 +1270,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .material-library-dialog-overlay {
+  .material-library-dialog-overlay,
+  .result-fullscreen {
     position: fixed;
     top: 0;
     right: 0;
-    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--mobile-nav-height) + max(var(--apple-space-2), env(safe-area-inset-bottom, 0px)));
     left: 0;
     width: 100vw;
     height: auto;

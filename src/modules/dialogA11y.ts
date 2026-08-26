@@ -181,6 +181,16 @@ function findTopDialogRoot(rootSelectors: string[], skipManagedNative = false) {
 }
 
 function isolateDialogBackground(root: HTMLElement) {
+  // 中文注释：让出工作区顶栏/底栏的预览仍挂在 body。不能把 #root 标 inert / aria-hidden，
+  // 否则露出来的「更多」和 Tab 对读屏与指针都不可用；若上一层 Sheet 残留了这两属性，这里一并清掉。
+  if (root.hasAttribute('data-leave-workspace-chrome')) {
+    const appRoot = document.getElementById('root')
+    if (appRoot) {
+      appRoot.removeAttribute('inert')
+      if (appRoot.getAttribute('aria-hidden') === 'true') appRoot.removeAttribute('aria-hidden')
+    }
+    return () => undefined
+  }
   const parent = root.parentElement
   if (!parent) return () => undefined
 
