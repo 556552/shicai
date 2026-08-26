@@ -1,6 +1,5 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import {
-  MEDIA_RESULT_PAGE_SIZE,
   historySourceName,
   type GenerationHistory,
   type HistoryResultDetail,

@@ -213,7 +213,7 @@ export function WorkspaceNavigation({
                       ? `${retrievalIndex.pendingCount} 个分块待处理`
                       : globalSearchIndex
                         ? `${globalSearchIndex.counts.embeddings} 个模型向量`
-                        : searchIndexStatusLabel(retrievalIndex.status, semanticDisabled, globalSearchIndex?.counts.embeddings ?? 0)}
+                        : searchIndexStatusLabel(retrievalIndex.status, semanticDisabled, 0)}
               </small>
               {retrieval?.degraded && retrieval.reasons[0] ? (
                 <small className="global-search-diagnostic-reason">{retrieval.reasons[0]}</small>
