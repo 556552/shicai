@@ -224,11 +224,32 @@ function allowedAt(source, index, rule) {
   return marker.test(window) || marker.test(source.slice(0, 400))
 }
 
+// ---------------------------------------------------------------------------
+// 规则 6：登录壳不得静态引用 src/modules
+//
+// 实测依据：AccessGate 静态 import SiteComplianceFooter 后，Rolldown 把它并进 app-shared。
+// 登录壳因此预加载 390KB 共享包和 icon-vendor，JS 从约 200KB 涨到 627KB，请求数 4→6。
+// 认证与崩溃边界已经用 NativeBoundaryControls 隔离；备案栏同样必须走 ui/ 下的独立副本。
+// ---------------------------------------------------------------------------
+function checkAccessGateModuleIsolation() {
+  const source = read('src/AccessGate.tsx')
+  const staticModuleImport = /(?:^|\n)import\s+[^'"\n]+from\s+['"]\.\/modules\//g
+  for (const match of source.matchAll(staticModuleImport)) {
+    if (allowedAt(source, match.index, 'access-gate-modules')) continue
+    failures.push(
+      `[access-gate-modules] src/AccessGate.tsx:${lineOf(source, match.index ?? 0)} 静态引用了 src/modules。`
+      + '登录壳与已登录壳共用模块时，Rolldown 会把它并进 app-shared，整包变成登录壳依赖。'
+      + '备案、按钮等请放在 src/ui/ 且只给 AccessGate 用的文件里；backend 继续动态 import。',
+    )
+  }
+}
+
 checkBlockingSyncCalls()
 checkKeyframeProperties()
 checkOpaqueBackdropFilters()
 checkChildrenDependencies()
 checkFirstScreenStyleAllowlist()
+checkAccessGateModuleIsolation()
 
 if (failures.length) {
   console.error('Performance guardrails failed.')

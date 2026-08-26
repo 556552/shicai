@@ -157,7 +157,7 @@ export default defineConfig({
             // 大型功能模块仍保持独立懒加载，不把 PDF、Markdown、设置中心等代码带回首屏。
             {
               name: 'app-shared',
-              test: /src\/(?:modules\/(?:a11yStatus|backgroundColorPipeline|backgrounds|codeBlockUtils|customFieldImport|desktopNotifications|feedbackSystem|feedbackTraining|generationSource|materialSectionRandomPreferences|moduleInspectors|quoteSpotlightPreferences|sensoryFeedback|workspaceIdentity|workspaceRegistry)|(?:VirtualFixedList|customFields|documentImportPresets|imageViewerNavigation|resultTypes|serverEvents|userExperience))\.(?:ts|tsx)$/,
+              test: /src\/(?:modules\/(?:a11yStatus|appRuntimeConstants|backgroundColorPipeline|backgrounds|codeBlockUtils|customFieldImport|desktopNotifications|feedbackSystem|feedbackTraining|generationSource|materialSectionRandomPreferences|moduleInspectors|quoteSpotlightPreferences|sensoryFeedback|siteCompliance|userExperience|VirtualFixedList|workspaceIdentity|workspaceRegistry)|(?:VirtualFixedList|customFields|documentImportPresets|imageViewerNavigation|resultTypes|serverEvents|userExperience))\.(?:ts|tsx)$/,
             },
             { name: 'schemas', test: /shared\/commandSchemas/, tags: ['$initial'] },
             { name: 'initial-deps', tags: ['$initial'] },

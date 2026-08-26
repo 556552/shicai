@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
+import { AccessGateCompliance } from './ui/AccessGateCompliance'
 import { NativeBoundaryButton, NativeBoundaryInput } from './ui/NativeBoundaryControls'
-import { SiteComplianceFooter } from './modules/siteCompliance'
 import './styles/apple-access-gate.css'
 
 const AuthenticatedApp = lazy(() => import('./AuthenticatedApp'))
@@ -99,7 +99,7 @@ function GateCard({ busy, error, onSubmit }: {
         ) : null}
         {error ? <div className="access-gate-notice" role="alert">{error}</div> : null}
       </form>
-      <SiteComplianceFooter className="access-gate-compliance" />
+      <AccessGateCompliance className="access-gate-compliance" />
     </main>
   )
 }

@@ -13,6 +13,7 @@ const policeRecordCode = cleanEnv(import.meta.env.VITE_POLICE_RECORD_CODE) || po
 const configuredPoliceRecordUrl = cleanEnv(import.meta.env.VITE_POLICE_RECORD_URL)
 const policeRecordIconUrl = cleanEnv(import.meta.env.VITE_POLICE_RECORD_ICON_URL) || `${import.meta.env.BASE_URL}beian-police.png`
 
+// 中文注释：只给已登录壳用。登录页必须走 ui/AccessGateCompliance，不能 import 本模块。
 export function SiteComplianceFooter({ className }: { className?: string } = {}) {
   const hasIcpRecord = Boolean(icpRecordNumber)
   const hasPoliceRecord = Boolean(policeRecordNumber)
