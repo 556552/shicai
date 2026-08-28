@@ -80,6 +80,7 @@
     "ops:host-guard": "bash scripts/cloud-host-guard.sh",
     "ops:host-guard:cron": "bash scripts/cloud-install-host-guard-cron.sh",
     "ops:probe": "bash scripts/cloud-probe-health.sh",
+    "ops:probe:cron": "bash scripts/cloud-install-probe-cron.sh",
     "mobile": "npm run build && node server/lan-server.mjs",
     "mobile:server": "node server/lan-server.mjs",
     "mobile:reset-access": "node server/lan-server.mjs --reset-access",

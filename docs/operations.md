@@ -160,7 +160,7 @@ npm run check:structure
 - `OPS_MEMORY_MIN_FREE_BYTES` / `OPS_MEMORY_MAX_USED_PERCENT`：内存告警的最小剩余空间和最大使用率，默认分别为 256MB、90%；同样只告警，不让公开 `/api/health` 的 `ok` 变 false。
 - `BACKUP_DIR`：运维面板读取服务器完整备份和恢复演练记录的目录，默认项目根目录下 `backups`；云服务器脚本默认使用 `/opt/random-token-studio/backups`。
 - `RECYCLE_BIN_RETENTION_DAYS`：完整备份成功后清理超过多少天的回收站内容，默认跟随 `RETENTION_DAYS`；设置为 `disabled` 可关闭清理。
-- `MYSQL_ROOT_PASSWORD`：Docker MySQL root 密码，Docker 部署前必须配置。
+- `MYSQL_INNODB_BUFFER_POOL_SIZE` / `MYSQL_MAX_CONNECTIONS`：MySQL 缓冲池和最大连接数，Compose 默认 256M / 80。发布时 host-guard 会按数据库容器上限约 60% 重写缓冲池，避免 2GiB 单机被 InnoDB 撑死。
 - `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_PASSWORD_FILE` / `DB_NAME`：应用容器默认 MySQL 连接配置；Docker 默认使用仅有当前业务库权限的 `random_token_studio_app`。`DB_PASSWORD` 留空时初始化容器会生成独立密码文件，业务容器不会获得 root 凭据。
 - `NODE_IMAGE` / `MYSQL_IMAGE` / `CADDY_IMAGE`：可选 Docker 镜像覆盖项，默认使用官方镜像；私有镜像源或加速源建议通过这些变量配置。
 - `SITE_ADDRESS`：Caddy 服务入口，默认 `:80` 时提供 HTTP/IP 访问；设置为已验证的真实域名时，Caddy 自动申请证书并将 HTTP 重定向到 HTTPS。该变量由 Compose 注入 Caddy，不会传入 app。

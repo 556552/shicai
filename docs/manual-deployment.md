@@ -234,7 +234,7 @@ MYSQL_ROOT_PASSWORD 和 MOBILE_ACCESS_PASSWORD 都是 Compose 强制要求的变
 | CONTENT_SECURITY_POLICY | .env，默认内置 CSP | 是 | 修改前需完整验证前端资源加载 |
 | OPS_DISK_MIN_FREE_BYTES / OPS_DISK_MAX_USED_PERCENT | .env，默认 1 GiB / 90 | 是 | 运维告警阈值，不会让公开健康检查直接失败 |
 | OPS_MEMORY_MIN_FREE_BYTES / OPS_MEMORY_MAX_USED_PERCENT | .env，默认 256 MiB / 90 | 是 | 内存告警阈值，同样不让公开探活失败 |
-| DB_MEMORY_LIMIT / APP_MEMORY_LIMIT / CADDY_MEMORY_LIMIT | 由 `cloud-host-guard.sh apply-limits` 写入 .env | 否，经 `docker-compose.memory.yml` 限制对应容器 | 可选；未设置 COMPOSE_FILE 时默认不加上限 |
+| DB_MEMORY_LIMIT / APP_MEMORY_LIMIT / CADDY_MEMORY_LIMIT / MYSQL_INNODB_BUFFER_POOL_SIZE / MYSQL_MAX_CONNECTIONS | 发布时 `cloud-host-guard.sh apply-limits` 写入 .env | InnoDB/连接数注入 db；内存上限经 overlay 限制容器 | 2GiB 单机靠此封顶；`HOST_GUARD_APPLY_LIMITS=0` 可退出 |
 | NODE_IMAGE / MYSQL_IMAGE / CADDY_IMAGE | .env，有默认镜像 | 构建或对应服务使用 | 只在镜像版本、私有仓库或加速策略经过测试后覆盖 |
 | NPM_REGISTRY | .env 或发布环境 | 构建参数 | 仅影响 Docker 构建内 npm ci |
 | SITE_ADDRESS / HSTS_HEADER | .env，默认 :80 / max-age=31536000 | Caddy 服务 | 真实域名会触发自动 HTTPS；确认所有子域都支持 HTTPS 前不要设置 includeSubDomains |
@@ -815,11 +815,9 @@ docker compose -p app logs --tail=200 app
 curl -fsS http://127.0.0.1/api/health
 ~~~
 
-小规格主机恢复后，用宿主机防护给容器加上限并安装巡检；外网拨测放在维护机：
+小规格主机（含升不了配的 2GiB）恢复后，发带 host-guard 的版本即可自动加上限与巡检。控制台打开宕机自启和站点监控；维护机拨测：
 
 ~~~bash
-bash scripts/cloud-host-guard.sh apply-limits --restart
-bash scripts/cloud-install-host-guard-cron.sh
 HEALTH_URL=https://<域名>/api/health SSH_HOST=<服务器IP> bash scripts/cloud-probe-health.sh
 ~~~
 

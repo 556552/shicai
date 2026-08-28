@@ -7,7 +7,9 @@ import backupScript from '../scripts/cloud-full-backup.sh?raw'
 import backupCronScript from '../scripts/cloud-install-backup-cron.sh?raw'
 import hostGuardScript from '../scripts/cloud-host-guard.sh?raw'
 import hostGuardCronScript from '../scripts/cloud-install-host-guard-cron.sh?raw'
+import hardenHostScript from '../scripts/cloud-harden-host.sh?raw'
 import probeScript from '../scripts/cloud-probe-health.sh?raw'
+import probeCronScript from '../scripts/cloud-install-probe-cron.sh?raw'
 import scheduledBackupScript from '../scripts/cloud-scheduled-backup.sh?raw'
 import rollbackScript from '../scripts/cloud-rollback.sh?raw'
 import dockerfile from '../Dockerfile?raw'
@@ -61,14 +63,26 @@ describe('cloud deployment contract', () => {
   it('keeps optional container memory limits off the default compose file', () => {
     expect(composeFile).not.toContain('mem_limit:')
     expect(composeFile).toContain('OPS_MEMORY_MIN_FREE_BYTES: ${OPS_MEMORY_MIN_FREE_BYTES:-268435456}')
+    expect(composeFile).toContain('--innodb-buffer-pool-size=${MYSQL_INNODB_BUFFER_POOL_SIZE:-256M}')
+    expect(composeFile).toContain('--max-connections=${MYSQL_MAX_CONNECTIONS:-80}')
     expect(memoryComposeFile).toContain('mem_limit: ${DB_MEMORY_LIMIT}')
     expect(memoryComposeFile).toContain('mem_limit: ${APP_MEMORY_LIMIT}')
     expect(memoryComposeFile).toContain('mem_limit: ${CADDY_MEMORY_LIMIT}')
+    expect(hostGuardScript).toContain('MYSQL_INNODB_BUFFER_POOL_SIZE')
     expect(hostGuardScript).toContain('apply-limits')
     expect(hostGuardScript).not.toContain('compose down')
     expect(hostGuardCronScript).toContain('cloud-host-guard.sh check --repair')
+    expect(hardenHostScript).toContain('OOMScoreAdjust=-1000')
+    expect(hardenHostScript).toContain('vm.min_free_kbytes')
+    expect(hardenHostScript).not.toContain('compose down')
     expect(probeScript).toContain('HEALTH_URL="${HEALTH_URL:-}"')
     expect(probeScript).not.toContain('shicai.tech')
+    expect(probeCronScript).toContain('cloud-probe-health.sh')
+    expect(probeCronScript).not.toContain('shicai.tech')
+    expect(deployScript).toContain('HOST_GUARD_APPLY_LIMITS="${HOST_GUARD_APPLY_LIMITS:-1}"')
+    expect(deployScript).toContain('cloud-host-guard.sh apply-limits')
+    expect(deployScript).toContain('cloud-harden-host.sh')
+    expect(deployScript).toContain('up -d --no-build db app')
   })
 
   it('keeps the explicit remote-build fallback resource constrained', () => {

@@ -107,7 +107,7 @@ bytes_to_mib() {
 }
 
 recommend_limits() {
-  local total_bytes total_mib remaining db_mib app_mib caddy_mib leftover
+  local total_bytes total_mib remaining db_mib app_mib caddy_mib leftover innodb_mib
   total_bytes="$(host_total_bytes)"
   total_mib="$(bytes_to_mib "${total_bytes}")"
   for share in "${HOST_MEMORY_RESERVE_MIB}" "${DB_MEMORY_SHARE}" "${APP_MEMORY_SHARE}" "${CADDY_MEMORY_SHARE}"; do
@@ -121,7 +121,7 @@ recommend_limits() {
     return 1
   fi
   if (( total_mib <= HOST_MEMORY_RESERVE_MIB + 512 )); then
-    echo "主机内存 ${total_mib}MiB，预留 ${HOST_MEMORY_RESERVE_MIB}MiB 后不足以安全运行 MySQL 和应用；请升级到至少 4GiB" >&2
+    echo "主机内存 ${total_mib}MiB，预留 ${HOST_MEMORY_RESERVE_MIB}MiB 后不足以安全运行 MySQL 和应用" >&2
     return 1
   fi
   remaining=$((total_mib - HOST_MEMORY_RESERVE_MIB))
@@ -134,10 +134,20 @@ recommend_limits() {
     echo "按当前份额分配后容器上限过小（db=${db_mib}m app=${app_mib}m caddy=${caddy_mib}m）" >&2
     return 1
   fi
+  # InnoDB 约占数据库容器上限的 60%，其余留给连接、临时表和操作系统页。
+  innodb_mib=$((db_mib * 60 / 100))
+  if (( innodb_mib < 128 )); then
+    innodb_mib=128
+  fi
+  if (( innodb_mib > db_mib - 128 )); then
+    innodb_mib=$((db_mib - 128))
+  fi
   printf '# 主机 %sMiB，预留 %sMiB 给系统/SSH\n' "${total_mib}" "${HOST_MEMORY_RESERVE_MIB}"
   printf 'DB_MEMORY_LIMIT=%sm\n' "${db_mib}"
   printf 'APP_MEMORY_LIMIT=%sm\n' "${app_mib}"
   printf 'CADDY_MEMORY_LIMIT=%sm\n' "${caddy_mib}"
+  printf 'MYSQL_INNODB_BUFFER_POOL_SIZE=%sM\n' "${innodb_mib}"
+  printf 'MYSQL_MAX_CONNECTIONS=80\n'
 }
 
 ensure_compose_file_includes_memory() {
@@ -291,12 +301,14 @@ run_check() {
 }
 
 apply_limits() {
-  local rec db_limit app_limit caddy_limit env_file current_compose next_compose
+  local rec db_limit app_limit caddy_limit innodb_size max_conn env_file current_compose next_compose
   rec="$(recommend_limits)"
   echo "${rec}"
   db_limit="$(printf '%s\n' "${rec}" | awk -F= '/^DB_MEMORY_LIMIT=/ { print $2 }')"
   app_limit="$(printf '%s\n' "${rec}" | awk -F= '/^APP_MEMORY_LIMIT=/ { print $2 }')"
   caddy_limit="$(printf '%s\n' "${rec}" | awk -F= '/^CADDY_MEMORY_LIMIT=/ { print $2 }')"
+  innodb_size="$(printf '%s\n' "${rec}" | awk -F= '/^MYSQL_INNODB_BUFFER_POOL_SIZE=/ { print $2 }')"
+  max_conn="$(printf '%s\n' "${rec}" | awk -F= '/^MYSQL_MAX_CONNECTIONS=/ { print $2 }')"
   env_file="${APP_DIR}/.env"
   if [[ ! -f "${env_file}" ]]; then
     echo "缺少 ${env_file}，拒绝写入内存上限" >&2
@@ -312,11 +324,14 @@ apply_limits() {
   upsert_env "${env_file}" DB_MEMORY_LIMIT "${db_limit}"
   upsert_env "${env_file}" APP_MEMORY_LIMIT "${app_limit}"
   upsert_env "${env_file}" CADDY_MEMORY_LIMIT "${caddy_limit}"
+  upsert_env "${env_file}" MYSQL_INNODB_BUFFER_POOL_SIZE "${innodb_size}"
+  upsert_env "${env_file}" MYSQL_MAX_CONNECTIONS "${max_conn}"
+  upsert_env "${env_file}" DB_SERVER_MAX_CONNECTIONS "${max_conn}"
   upsert_env "${env_file}" COMPOSE_FILE "${next_compose}"
   echo "已写入容器内存上限到 ${env_file}"
   if (( DO_RESTART )); then
     cd "${APP_DIR}"
-    compose -p "${COMPOSE_PROJECT}" up -d --no-build
+    compose -p "${COMPOSE_PROJECT}" up -d --no-build db app caddy
     echo "已按新上限重建容器"
   else
     echo "尚未重启容器。确认余量后执行：APP_DIR=${APP_DIR} bash scripts/cloud-host-guard.sh apply-limits --restart"
