@@ -130,6 +130,7 @@ export function createAppWorkspaceViewProps({
       fixedQuoteId: quotePreference.fixedQuoteId,
       groups: data?.quoteGroups ?? [],
       mode: quotePreference.mode,
+      quotesPending: Boolean(data?.deferredResources?.includes('quotes')),
       selectedGroupId: quoteState.selectedQuoteGroupId,
       selectedGroupName: quoteView.selectedQuoteGroup?.name ?? '',
       statusOk,

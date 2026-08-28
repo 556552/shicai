@@ -1081,12 +1081,12 @@ function boundedTimerTimeout(value: unknown, fallback: number, min: number, max:
   return Number.isFinite(timeout) ? Math.max(min, Math.min(max, timeout)) : fallback
 }
 
-// 中文注释：计时器请求单独使用短截止时间，避免服务重启时长时间占用浏览器和连接池。
+// 中文注释：读取超时须盖过连接池等待（默认 15s）。过短会在冷启动时被浏览器先掐掉，界面误报不可用。
 const TIMER_READ_TIMEOUT_MS = boundedTimerTimeout(
   timerRuntimeEnvironment.VITE_TIMER_READ_TIMEOUT_MS,
-  6_000,
+  18_000,
   2_000,
-  15_000,
+  25_000,
 )
 const TIMER_ACTION_TIMEOUT_MS = boundedTimerTimeout(
   timerRuntimeEnvironment.VITE_TIMER_ACTION_TIMEOUT_MS,
@@ -1099,7 +1099,7 @@ function timerReadOptions(options?: BackendRequestOptions): BackendRequestOption
   return {
     ...options,
     maxAttempts: 1,
-    timeoutMs: boundedTimerTimeout(options?.timeoutMs, TIMER_READ_TIMEOUT_MS, 2_000, 15_000),
+    timeoutMs: boundedTimerTimeout(options?.timeoutMs, TIMER_READ_TIMEOUT_MS, 2_000, 25_000),
   }
 }
 

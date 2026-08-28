@@ -152,6 +152,8 @@ describe('core experience contract', () => {
     expect(quoteSpotlightSource).toContain('data-quote-action="manage"')
     expect(quoteSpotlightSource).not.toContain('让这里出现一句话')
     expect(quoteSpotlightSource).toContain('正在选取语录…')
+    expect(quoteSpotlightSource).toContain('quotesPending')
+    expect(appWorkspaceViewPresenterSource).toContain("quotesPending: Boolean(data?.deferredResources?.includes('quotes'))")
   })
 
   it('keeps material governance and result actions progressively disclosed', () => {

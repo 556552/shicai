@@ -24,6 +24,7 @@ type QuoteSpotlightDetailProps = Pick<
   | 'fixedQuoteId'
   | 'groups'
   | 'mode'
+  | 'quotesPending'
   | 'selectedGroupId'
   | 'selectedGroupName'
   | 'statusOk'
@@ -62,6 +63,7 @@ function QuoteDetailContent({
   fixedQuoteId,
   groups,
   mode,
+  quotesPending,
   selectedGroupId,
   selectedGroupName,
   statusOk,
@@ -114,8 +116,8 @@ function QuoteDetailContent({
       ) : (
         <div className="quote-detail-empty">
           <Quote size={24} />
-          <strong>{groups.length ? '当前还没有可用语录' : '先创建语录库'}</strong>
-          <span>{groups.length ? '当前语录库还没有可用内容。' : '创建语录库并添加第一条语录。'}</span>
+          <strong>{quotesPending ? '正在载入语录…' : groups.length ? '当前还没有可用语录' : '先创建语录库'}</strong>
+          <span>{quotesPending ? '语录条目还在同步，稍后会自动出现。' : groups.length ? '当前语录库还没有可用内容。' : '创建语录库并添加第一条语录。'}</span>
         </div>
       )}
 

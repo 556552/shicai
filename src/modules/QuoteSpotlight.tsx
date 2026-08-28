@@ -18,6 +18,7 @@ export type QuoteSpotlightProps = {
   fixedQuoteId: number | null
   groups: QuoteGroup[]
   mode: QuoteSpotlightMode
+  quotesPending: boolean
   selectedGroupId: number | null
   selectedGroupName: string
   statusOk: boolean
@@ -39,6 +40,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
     currentQuote,
     enabledQuoteCount,
     mode,
+    quotesPending,
     selectedGroupName,
     visibility,
     onCopy,
@@ -135,7 +137,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
                 <span className="quote-widget-meta">
                   <small>{groupLabel}</small><em>{quoteSpotlightModeLabel(mode)}</em>
                 </span>
-                <strong>{currentQuote?.value ?? (enabledQuoteCount ? '正在选取语录…' : '当前还没有可用语录')}</strong>
+                <strong>{currentQuote?.value ?? (enabledQuoteCount || quotesPending ? '正在选取语录…' : '当前还没有可用语录')}</strong>
               </span>
             </NativeButton>
           )}

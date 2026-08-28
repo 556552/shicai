@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { TimerSession } from './timerTypes'
-import { formatTimerDuration, timerClockText, timerElapsedMs, timerMode } from './timerUtils'
+import timerWidgetSource from './TimerWidget.tsx?raw'
+import backendHooksSource from './backendHooks.ts?raw'
+import { formatTimerDuration, timerClockText, timerElapsedMs, timerMode, timerLoadRetryDelayMs } from './timerUtils'
 
 function session(overrides: Partial<TimerSession> = {}): TimerSession {
   return {
@@ -36,6 +38,18 @@ describe('timer utilities', () => {
     expect(timerElapsedMs(session(), 10_000)).toBe(12_000)
     expect(formatTimerDuration(3_661_999)).toBe('1:01:01')
     expect(formatTimerDuration(0)).toBe('00:00')
+  })
+
+  it('backs off timer reconnects instead of declaring the service dead after one timeout', () => {
+    expect(timerLoadRetryDelayMs(1)).toBe(800)
+    expect(timerLoadRetryDelayMs(2)).toBe(1_600)
+    expect(timerLoadRetryDelayMs(5)).toBe(12_800)
+    expect(timerLoadRetryDelayMs(8)).toBe(20_000)
+    expect(backendHooksSource).toContain('18_000')
+    expect(backendHooksSource).toContain('25_000')
+    expect(timerWidgetSource).toContain('TIMER_LOAD_RETRY_LIMIT')
+    expect(timerWidgetSource).toContain('重新连接')
+    expect(timerWidgetSource).toContain('requestIdleCallback')
   })
 
   it('renders countdown, target count-up and open-ended clocks from one elapsed value', () => {

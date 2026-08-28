@@ -35,3 +35,11 @@ export function timerModeLabel(mode: TimerMode) {
   if (mode === 'countup') return '正向计时'
   return '无限计时'
 }
+
+export const TIMER_LOAD_RETRY_LIMIT = 5
+export const TIMER_LOAD_RETRY_BASE_MS = 800
+
+export function timerLoadRetryDelayMs(attempt: number) {
+  const step = Math.max(1, Math.trunc(Number(attempt) || 1))
+  return Math.min(20_000, TIMER_LOAD_RETRY_BASE_MS * (2 ** (step - 1)))
+}

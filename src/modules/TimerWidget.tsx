@@ -31,7 +31,7 @@ import { createLatestSingleFlight } from './latestSingleFlight'
 import { subscribeServerChanges } from '../serverEvents'
 import type { TimerCompletionPolicy, TimerMode, TimerModeFilter, TimerRecordPage, TimerState } from './timerTypes'
 import { performTimerAlertHaptics, playTimerAlertSound, prepareTimerAlertSound } from './timerFeedback'
-import { formatTimerDuration, timerClockText, timerElapsedMs, timerMode, timerModeLabel } from './timerUtils'
+import { formatTimerDuration, timerClockText, timerElapsedMs, timerMode, timerModeLabel, TIMER_LOAD_RETRY_LIMIT, timerLoadRetryDelayMs } from './timerUtils'
 import '../styles/apple-timer.css'
 
 const TIMER_CACHE_KEY = 'shicai.timer.state.v1'
@@ -94,6 +94,9 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   const finishSessionIdRef = useRef<number | null>(null)
   const feedbackSessionRef = useRef<number | null>(null)
   const autoFinishSessionRef = useRef<number | null>(null)
+  const retryCountRef = useRef(0)
+  const retryTimerRef = useRef(0)
+  const loadRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false))
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<'timer' | 'history'>('timer')
   const [state, setState] = useState<TimerState | null>(() => readCachedState())
@@ -142,23 +145,49 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   const load = useCallback(async () => {
     if (!enabled) {
       loadFlight.cancel()
+      window.clearTimeout(retryTimerRef.current)
       setServiceReady(false)
       setOffline(true)
       setError('计时服务当前不可用，请等待素材库连接恢复')
       return false
     }
     try {
-      return await loadFlight.run(
+      window.clearTimeout(retryTimerRef.current)
+      if (retryCountRef.current === 0) {
+        setError('')
+        setOffline(false)
+      }
+      const ok = await loadFlight.run(
         (signal) => backend.load({ signal }),
         applyState,
       )
+      if (ok) retryCountRef.current = 0
+      return ok
     } catch (reason) {
+      retryCountRef.current += 1
+      if (retryCountRef.current < TIMER_LOAD_RETRY_LIMIT) {
+        // 中文注释：冷启动会占满连接。一次读取超时不等于服务不可用，先保持连接中并退避重试。
+        setOffline(false)
+        setError('')
+        retryTimerRef.current = window.setTimeout(() => { void loadRef.current() }, timerLoadRetryDelayMs(retryCountRef.current))
+        return false
+      }
       setServiceReady(false)
       setOffline(true)
       setError(`计时服务暂不可用：${timerFailureMessage(reason, '请稍后重试')}`)
       return false
     }
   }, [applyState, backend, enabled, loadFlight])
+  useEffect(() => {
+    loadRef.current = load
+  }, [load])
+
+  const reconnect = useCallback(() => {
+    retryCountRef.current = 0
+    setError('')
+    setOffline(false)
+    void load()
+  }, [load])
 
   const loadHistory = useCallback(async () => {
     if (!enabled) return
@@ -171,20 +200,38 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
 
   useEffect(() => {
     let disposed = false
-    void Promise.resolve().then(() => { if (!disposed) void load() })
+    const start = () => { if (!disposed) void load() }
+    let idle = 0
+    let timer = 0
+    if (typeof window.requestIdleCallback === 'function') {
+      idle = window.requestIdleCallback(start, { timeout: 1_200 })
+    } else {
+      timer = window.setTimeout(start, 400)
+    }
     return () => {
       disposed = true
+      if (idle && typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idle)
+      window.clearTimeout(timer)
+      window.clearTimeout(retryTimerRef.current)
       loadFlight.cancel()
     }
   }, [load, loadFlight])
-  useEffect(() => subscribeServerChanges(['timer'], () => { void load(); if (tab === 'history') void loadHistory() }), [load, loadHistory, tab])
+  useEffect(() => subscribeServerChanges(['timer'], () => {
+    retryCountRef.current = 0
+    void load()
+    if (tab === 'history') void loadHistory()
+  }), [load, loadHistory, tab])
   useEffect(() => {
     if (!open || tab !== 'history') return
     const timer = window.setTimeout(() => { void loadHistory() }, 180)
     return () => window.clearTimeout(timer)
   }, [loadHistory, open, tab])
   useEffect(() => {
-    const update = () => { if (navigator.onLine) void load() }
+    const update = () => {
+      if (!navigator.onLine) return
+      retryCountRef.current = 0
+      void load()
+    }
     window.addEventListener('online', update)
     window.addEventListener('focus', update)
     return () => { window.removeEventListener('online', update); window.removeEventListener('focus', update) }
@@ -319,6 +366,11 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
         options={[{ value: 'timer', label: '计时' }, { value: 'history', label: '记录' }]}
       />
       {error ? <p className="timer-error" role="alert">{error}</p> : null}
+      {error && enabled ? (
+        <NativeButton variant="secondary" onClick={reconnect}>
+          <RotateCcw size={15} />重新连接
+        </NativeButton>
+      ) : null}
       {tab === 'timer' ? (
         active ? (
           <div className="timer-current">

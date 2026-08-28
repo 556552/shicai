@@ -115,7 +115,7 @@ npm run check:structure
 - `RTS_CHANGE_EVENTS_HEARTBEAT_MS` / `RTS_CHANGE_EVENTS_REPLAY_LIMIT` / `RTS_CHANGE_EVENTS_MAX_CLIENTS`：SSE 心跳、内存重放事件数和单进程连接上限，默认 20 秒、200 条、200 个连接。
 - `RTS_CHANGE_EVENTS_SHARED_ENABLED` / `RTS_CHANGE_EVENTS_SHARED_POLL_MS` / `RTS_CHANGE_EVENTS_SHARED_IDLE_MAX_POLL_MS` / `RTS_CHANGE_EVENTS_SHARED_RETENTION_DAYS`：多实例共享变更表开关、活跃/空闲轮询和保留期，服务部署默认开启、750 毫秒 / 5 秒 / 7 天；本实例写入会恢复活跃轮询。
 - `VITE_CHANGE_EVENTS_ENABLED` / `VITE_CHANGE_EVENTS_FALLBACK_POLL_MS`：构建期前端 SSE 开关和全局一致性兜底刷新间隔，默认开启、5 分钟。修改后需重新构建前端。
-- `VITE_TIMER_READ_TIMEOUT_MS` / `VITE_TIMER_ACTION_TIMEOUT_MS`：计时器读取与写操作的构建期端到端超时，默认 6 秒 / 15 秒，有效范围分别为 2–15 秒 / 5–60 秒；计时读取采用单次请求，恢复由 SSE、联网和窗口聚焦事件触发。
+- `VITE_TIMER_READ_TIMEOUT_MS` / `VITE_TIMER_ACTION_TIMEOUT_MS`：计时器读取与写操作的构建期端到端超时，默认 18 秒 / 15 秒，有效范围分别为 2–25 秒 / 5–60 秒。读取超时须盖过数据库连接池等待（默认 15 秒），避免冷启动时浏览器先于拿连接放弃；单次请求失败后由界面退避重试，并可由 SSE、联网和窗口聚焦事件恢复。
 - `RTS_AUTOMATION_POLL_MS` / `RTS_AUTOMATION_IDLE_MAX_POLL_MS` / `RTS_AUTOMATION_STALE_MS`：持久化自动化调度器的活跃轮询、空闲最大轮询和执行租约超时，默认 5 秒 / 60 秒 / 15 分钟；相关资源变化会立即唤醒。
 - `WEB_PUSH_VAPID_PUBLIC_KEY` / `WEB_PUSH_VAPID_PRIVATE_KEY` / `WEB_PUSH_VAPID_SUBJECT`：Web Push 的 VAPID 身份。单实例留空时会在 `server-data/web-push.json` 自动生成稳定密钥；多实例部署必须为所有实例配置同一对密钥。
 - `RTS_AUTOMATION_RETRY_BASE_MS` / `RTS_AUTOMATION_RETRY_MAX_MS` / `RTS_AUTOMATION_RUN_HISTORY_DAYS`：自动化失败指数退避和运行流水保留策略，默认 1 分钟起、最长 1 小时、流水保留 90 天；单任务最大重试次数在自动化中心配置。
