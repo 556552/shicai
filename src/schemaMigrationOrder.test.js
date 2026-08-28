@@ -77,6 +77,7 @@ describe('schema migration order', () => {
       { version: 69, name: 'local_automation_agents', fingerprint: 'schema-v69-20260818-r1' },
       { version: 70, name: 'background_effect_bindings', fingerprint: 'schema-v70-20260819-r1' },
       { version: 71, name: 'material_relation_learning_backfill', fingerprint: 'schema-v71-20260820-r1' },
+      { version: 72, name: 'feedback_prompt_after_generation_opt_in', fingerprint: 'schema-v72-20260828-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -150,6 +151,7 @@ describe('schema migration order', () => {
       'd802130d910987e19968bbf69b504995a366fc2eabb56041c6fd962af156fd7f',
       'be227799b932429fa3bc47a13c00d6db73806f9e0c233c75082d87c996862e1d',
       '65b110a84219f2c3f723d129db6f3e36b8e0dad99dd820b4b5c9b82383f5ce80',
+      '910eeb837354c85dc70b8a3921931cb95ca8a0f4c1dc68d8e29b21e205a9f668',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)
@@ -236,6 +238,16 @@ describe('schema migration order', () => {
 
     expect(queries).toContain('ALTER TABLE feedback_preferences ADD COLUMN allow_experimental_interventions TINYINT(1) NOT NULL DEFAULT 0')
     expect(queries).toContain("ALTER TABLE feedback_preferences ADD COLUMN research_design VARCHAR(30) NOT NULL DEFAULT 'off'")
+  })
+
+  it('opts existing installs out of the post-generation feedback prompt', async () => {
+    const migration = SCHEMA_MIGRATIONS.find((item) => item.name === 'feedback_prompt_after_generation_opt_in')
+    const queries = []
+    await migration.up({ query: async (sql) => queries.push(sql) })
+
+    expect(queries).toEqual([
+      'UPDATE feedback_preferences SET prompt_after_generation = 0 WHERE prompt_after_generation <> 0',
+    ])
   })
 
   it('creates normalized material relations and a rebuildable graph outbox', async () => {

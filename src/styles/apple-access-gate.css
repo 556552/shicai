@@ -84,6 +84,16 @@ button, input { font: inherit; }
 .access-gate-submit,
 .app-error-button { min-height: 44px; border: 0; border-radius: var(--apple-radius-card, 12px); color: #f7f3ea; background: #1c3557; cursor: pointer; }
 .access-gate-submit:disabled { cursor: default; color: color-mix(in srgb, #f7f3ea 72%, #1c3557); background: color-mix(in srgb, #1c3557 42%, #f4efe6); opacity: 1; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .access-gate-submit:disabled {
+    color: color-mix(in srgb, #f3eee6 82%, #1a1917);
+    background: color-mix(in srgb, #3573b0 46%, #1a1917);
+  }
+}
+:root[data-theme="dark"] .access-gate-submit:disabled {
+  color: color-mix(in srgb, #f3eee6 82%, #1a1917);
+  background: color-mix(in srgb, #3573b0 46%, #1a1917);
+}
 .access-gate-checking { min-height: 44px; display: grid; place-items: center; border-radius: var(--apple-radius-card, 12px); color: var(--apple-text-secondary, GrayText); background: var(--apple-surface-secondary, color-mix(in srgb, CanvasText 6%, Canvas)); }
 .access-gate-notice { padding: var(--apple-space-2-5, 10px) var(--apple-space-3, 12px); border-radius: var(--apple-radius-card, 12px); color: var(--apple-destructive, #8b2e2e); background: color-mix(in srgb, #8b2e2e 10%, var(--apple-surface, Canvas)); font-size: var(--apple-type-caption, 0.8125rem); }
 

@@ -104,7 +104,7 @@ export async function restoreBackupLearningAndFeedback(conn, backup, {
      VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       preferences.enabled === false ? 0 : 1,
-      preferences.promptAfterGeneration === false ? 0 : 1,
+      preferences.promptAfterGeneration === true ? 1 : 0,
       preferences.captureSystemNotices === false ? 0 : 1,
       preferences.coachEnabled === false ? 0 : 1,
       ['active', 'balanced', 'gentle'].includes(preferences.coachingMode)

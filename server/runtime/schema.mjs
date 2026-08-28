@@ -3264,6 +3264,11 @@ async function addMaterialPageFullTextSchema(conn) {
   await conn.query("INSERT INTO material_page_search_fts(material_page_search_fts) VALUES ('rebuild')")
 }
 
+// 中文注释：旧默认每次抽签都弹出价值问卷。改为选择加入；用户仍可在反馈中心打开。
+async function optOutFeedbackPromptAfterGeneration(conn) {
+  await conn.query('UPDATE feedback_preferences SET prompt_after_generation = 0 WHERE prompt_after_generation <> 0')
+}
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -3769,6 +3774,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v71-20260820-r1',
     implementationHash: '65b110a84219f2c3f723d129db6f3e36b8e0dad99dd820b4b5c9b82383f5ce80',
     up: upgradeMaterialRelationLearningAndBackfill,
+  },
+  {
+    version: 72,
+    name: 'feedback_prompt_after_generation_opt_in',
+    fingerprint: 'schema-v72-20260828-r1',
+    implementationHash: '910eeb837354c85dc70b8a3921931cb95ca8a0f4c1dc68d8e29b21e205a9f668',
+    up: optOutFeedbackPromptAfterGeneration,
   },
 ].map((migration) => Object.freeze({
   ...migration,

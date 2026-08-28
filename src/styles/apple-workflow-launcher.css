@@ -10,7 +10,8 @@
 
 .workflow-launcher-dialog {
   width: min(980px, 100%);
-  max-height: min(760px, calc(100dvh - 2 * var(--apple-gutter-overlay)));
+  /* 目录比通用 760 上限高一截；按视口收，避免底下两张卡被 overflow:hidden 裁掉。 */
+  max-height: calc(100dvh - 2 * var(--apple-gutter-overlay));
   margin-block: auto;
   border-color: color-mix(in srgb, var(--workflow-accent) 20%, var(--apple-separator));
   background:
@@ -45,7 +46,7 @@
 .workflow-setup,
 .workflow-success {
   display: grid;
-  gap: var(--apple-space-6);
+  gap: var(--apple-space-4);
 }
 
 .workflow-purpose {

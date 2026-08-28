@@ -54,7 +54,7 @@ function feedbackRetentionCutoff(clearedAt, retentionDays, now = Date.now()) {
 
 async function lockFeedbackPreferences(conn) {
   // 中文注释：事件追加、清空与保留策略共用哨兵锁，离线写入不能穿透已提交的清空操作。
-  await conn.query('INSERT INTO feedback_preferences (id, retention_days) VALUES (1, 0) ON DUPLICATE KEY UPDATE id = VALUES(id)')
+  await conn.query('INSERT INTO feedback_preferences (id, retention_days, prompt_after_generation) VALUES (1, 0, 0) ON DUPLICATE KEY UPDATE id = VALUES(id)')
   const [rows] = await conn.query(
     'SELECT retention_days, events_cleared_at FROM feedback_preferences WHERE id = 1 FOR UPDATE',
   )

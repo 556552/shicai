@@ -584,7 +584,9 @@ export function LearningWorkspace({
               <p>
                 {activeSession
                   ? `${activeSession.sourceTitle} · ${activeSession.currentStep + 1}/${activeSession.steps.length}`
-                  : `${dueLearningReviews.length + dueCount} 项到期 · ${upcomingCount} 项即将复习 · 本周已完成 ${stats?.completedSessions ?? 0} 次`}
+                  : totalTodayItems || stats?.completedSessions
+                    ? `${dueLearningReviews.length + dueCount} 项到期 · ${upcomingCount} 项即将复习 · 本周已完成 ${stats?.completedSessions ?? 0} 次`
+                    : '还没有学习记录。从一次练习开始，或从素材详情选择开始学习。'}
               </p>
             </div>
             <NativeButton
