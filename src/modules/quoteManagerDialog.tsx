@@ -46,6 +46,7 @@ export type QuoteManagerDialogProps = {
   renameGroupValue: string
   selectedGroup: QuoteGroup | null
   selectedGroupId: number | null
+  catalogLoading?: boolean
   onAddQuotes: () => void | Promise<void>
   onCancelEditingQuote: () => void
   onCancelRenameGroup: () => void
@@ -239,6 +240,7 @@ export function QuoteManagerDialog({
   renameGroupValue,
   selectedGroup,
   selectedGroupId,
+  catalogLoading = false,
   onAddQuotes,
   onCancelEditingQuote,
   onCancelRenameGroup,
@@ -350,7 +352,9 @@ export function QuoteManagerDialog({
               </div>
 
               <div className="quote-group-list">
-                {groups.map((group) => (
+                {catalogLoading && !groups.length ? (
+                  <p className="helper-text">正在载入语录库</p>
+                ) : groups.map((group) => (
                   <div
                     className={group.id === selectedGroupId ? 'quote-group-row active' : 'quote-group-row'}
                     key={group.id}
@@ -410,7 +414,10 @@ export function QuoteManagerDialog({
 
             <section className="quote-editor-panel">
               <div className="quote-editor-head">
-                <div><span className="eyebrow">当前语录库</span><strong>{selectedGroup?.name ?? '未选择'}</strong></div>
+                <div><span className="eyebrow">当前语录库</span><strong>{
+                  selectedGroup?.name
+                    ?? (catalogLoading ? '正在载入' : '未选择')
+                }</strong></div>
                 <div className="stat-strip">
                   <span>{selectedGroup?.itemCount ?? quoteItemsForGroup.length} 条</span>
                   <span>{enabledQuoteCount} 可用</span>
@@ -568,12 +575,12 @@ export function QuoteManagerDialog({
                     </div>
                   </article>
                 )}
-                emptyState={loading ? (
+                emptyState={catalogLoading || loading ? (
                   <NativeEmptyState
                     className="native-empty-state"
                     icon={<RefreshCw size={22} />}
-                    title="正在载入语录"
-                    description="大型语录库会按需读取，首屏保持轻量。"
+                    title={catalogLoading ? '正在载入语录库' : '正在载入语录'}
+                    description={catalogLoading ? '语录库目录稍后到达，条目会按当前库分页读取。' : '大型语录库会按需读取，首屏保持轻量。'}
                   />
                 ) : (
                   <NativeEmptyState

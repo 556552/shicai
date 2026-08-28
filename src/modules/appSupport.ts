@@ -1754,10 +1754,44 @@ export function materialRandomCandidates(items: MaterialItem[], groups?: Array<P
 export function preferredQuoteGroupId(
   current: number | null,
   groups: Array<{ id: number; itemCount?: number }>,
+  catalogReady = true,
 ) {
+  // 中文注释：目录尚未到达时不要清掉已选库，否则管理弹窗会画成「未选择」。
+  if (!groups.length) return catalogReady ? null : current
   const currentGroup = groups.find((group) => group.id === current)
   if (currentGroup && (currentGroup.itemCount ?? 0) > 0) return currentGroup.id
   return groups.find((group) => (group.itemCount ?? 0) > 0)?.id ?? groups[0]?.id ?? null
+}
+
+const DEFERRED_APP_RESOURCE_PATCH_NAMES = ['history', 'memory', 'quotes', 'tags'] as const
+
+export function settleDeferredResources<T extends { deferredResources?: AppDataResourceName[] }>(
+  current: T,
+  loaded: Partial<Record<AppDataResourceName, boolean>>,
+) {
+  const pending = current.deferredResources
+  if (!pending?.length) return current
+  const remaining = pending.filter((name) => !loaded[name])
+  if (remaining.length === pending.length) return current
+  return { ...current, deferredResources: remaining.length ? remaining : undefined }
+}
+
+/** 把冷启动后补齐的资源写进快照，只清掉真正到达的延迟项。 */
+export function applyDeferredAppResourcePatches<T extends { deferredResources?: AppDataResourceName[] }>(
+  current: T | null | undefined,
+  patches: Partial<Record<(typeof DEFERRED_APP_RESOURCE_PATCH_NAMES)[number], object | undefined>>,
+) {
+  const pending = current?.deferredResources
+  if (!current || !pending?.length) return current
+  const loaded: Partial<Record<AppDataResourceName, boolean>> = {}
+  let next = current
+  for (const name of DEFERRED_APP_RESOURCE_PATCH_NAMES) {
+    const patch = patches[name]
+    if (!patch || !pending.includes(name)) continue
+    next = { ...next, ...patch }
+    loaded[name] = true
+  }
+  return settleDeferredResources(next, loaded)
 }
 
 /** 添加框只保留未保存草稿，切库或草稿已写入后清空，不再灌入整库旧文。 */

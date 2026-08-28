@@ -278,6 +278,7 @@ export function createLibraryDialogsProps({
       renameGroupValue: quoteState.renameQuoteGroupValue,
       selectedGroup: quoteController.view.selectedQuoteGroup,
       selectedGroupId: quoteState.selectedQuoteGroupId,
+      catalogLoading: Boolean(common.data?.deferredResources?.includes('quotes')) && !(common.data?.quoteGroups?.length),
       onAddQuotes: quoteController.workspace.addQuotes,
       onCancelEditingQuote: () => quoteState.setEditingQuoteId(null),
       onCancelRenameGroup: () => quoteState.setRenamingQuoteGroupId(null),

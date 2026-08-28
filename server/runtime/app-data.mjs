@@ -693,8 +693,9 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
     }
   })
   if (options.deferResources) {
-    // 中文注释：冷启动先返回首屏必需数据，统计和历史等重聚合资源由客户端随后按资源并行补齐。
-    const [materialCatalog, materialPage, presets, historyCatalogTotal] = await runBoundedTasks([
+    // 中文注释：冷启动仍推迟历史、记忆、语录条目和标签。语录库目录给顶栏和管理弹窗用，
+    // 不能先回空数组，否则界面会画成「未选择 / 没有语录」。
+    const [materialCatalog, materialPage, presets, historyCatalogTotal, quoteGroups] = await runBoundedTasks([
       () => withConfiguredReadConn(loadMaterialCatalog),
       () => withConfiguredReadConn((conn) => loadMaterialPage(conn, {
         ...(options.materialQuery ?? {}),
@@ -703,6 +704,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
       })),
       () => withConfiguredReadConn(loadPresets),
       () => withConfiguredReadConn(countAllHistory).catch(() => 0),
+      () => withConfiguredReadConn(loadQuoteGroups),
     ], APP_INITIAL_LOAD_CONCURRENCY)
     const { categories, groups } = materialCatalog
     return {
@@ -719,10 +721,10 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
       historyPage: { total: 0, limit: DEFAULT_HISTORY_PAGE_SIZE, offset: 0, hasMore: false },
       historyCatalogTotal,
       presets,
-      quoteGroups: [],
+      quoteGroups,
       quoteItems: [],
-      quoteItemsTotal: 0,
-      quoteItemsTruncated: false,
+      quoteItemsTotal: quoteGroups.reduce((total, group) => total + group.itemCount, 0),
+      quoteItemsTruncated: quoteGroups.some((group) => group.itemCount > 0),
       tagStats: [],
       memory: EMPTY_MEMORY_DATA,
       deferredResources: ['history', 'memory', 'quotes', 'tags'],

@@ -37,6 +37,8 @@ import {
   memorySourceName,
   nextMaterialComposerDraft,
   preferredQuoteGroupId,
+  applyDeferredAppResourcePatches,
+  settleDeferredResources,
   SAMPLE_TEXT,
   normalizeImportedText,
   normalizeEditableFieldMappings,
@@ -107,6 +109,23 @@ describe('app support random helpers', () => {
     expect(preferredQuoteGroupId(4, groups)).toBe(4)
     expect(preferredQuoteGroupId(null, groups)).toBe(4)
     expect(preferredQuoteGroupId(1, [{ id: 1, itemCount: 0 }])).toBe(1)
+    expect(preferredQuoteGroupId(4, [], false)).toBe(4)
+    expect(preferredQuoteGroupId(4, [])).toBeNull()
+  })
+
+  it('keeps arrived deferred resources when later patches are missing', () => {
+    const current = {
+      quoteGroups: [] as Array<{ id: number; name: string }>,
+      quoteItems: [] as unknown[],
+      history: [] as unknown[],
+      deferredResources: ['history', 'memory', 'quotes', 'tags'] as Array<'history' | 'memory' | 'quotes' | 'tags'>,
+    }
+    const next = applyDeferredAppResourcePatches(current, {
+      quotes: { quoteGroups: [{ id: 4, name: '常用' }], quoteItems: [] },
+    })
+    expect(next?.quoteGroups).toEqual([{ id: 4, name: '常用' }])
+    expect(next?.deferredResources).toEqual(['history', 'memory', 'tags'])
+    expect(settleDeferredResources(next!, { quotes: true }).deferredResources).toEqual(['history', 'memory', 'tags'])
   })
 
   it('keeps mixed generation scopes and follows a persisted single-group scope', () => {

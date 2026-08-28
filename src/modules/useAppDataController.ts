@@ -136,7 +136,11 @@ export function useAppDataController({
       if (!current.size) next.groups.forEach((group) => selected.add(group.id))
       return selected
     })
-    setters.quote.setSelectedGroupId((current) => preferredQuoteGroupId(current, next.quoteGroups))
+    setters.quote.setSelectedGroupId((current) => preferredQuoteGroupId(
+      current,
+      next.quoteGroups,
+      !next.deferredResources?.includes('quotes'),
+    ))
     loadedMaterialQueryKeyRef.current = defaultMaterialQueryKey(next.activeGroupId)
     loadedHistoryQueryKeyRef.current = defaultHistoryQueryKey(next.activeGroupId)
     reload.materials()

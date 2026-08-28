@@ -2,6 +2,7 @@ import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { isBackendAbortError } from '../backend'
 import { historyQueryKey, materialQueryKey } from './appStateHelpers'
 import {
+  applyDeferredAppResourcePatches,
   errorMessage,
   preferredQuoteGroupId,
   type AppData,
@@ -213,7 +214,6 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
   const deferredResources = data?.deferredResources
   useEffect(() => {
     if (!data?.status.ok || !isOnline || !deferredResources?.length) return
-    const requestId = dataLoadRequestRef.current
     let cancelled = false
     let retryTimer = 0
     let retryCount = 0
@@ -226,18 +226,12 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
         includeMaterialPage: false,
         historyQuery: historyQueryPayload,
       }, { signal: controller.signal }).then((response) => {
-        if (cancelled || requestId !== dataLoadRequestRef.current) return
+        if (cancelled) return
         const { history, memory, quotes, tags } = response.resources
         setData((current) => {
-          if (!current || requestId !== dataLoadRequestRef.current || !current.deferredResources?.length) return current
-          const next = {
-            ...current,
-            ...history,
-            ...memory,
-            ...quotes,
-            ...tags,
-            deferredResources: undefined,
-          }
+          // 中文注释：语录/历史不跟素材库切换走。切库会抬 dataLoadRequest，不能因此把已到达的延迟资源丢掉。
+          const next = applyDeferredAppResourcePatches(current, { history, memory, quotes, tags })
+          if (!next || next === current) return current
           if (browserMode) scheduleOfflineAppDataSnapshot(next)
           return next
         })
@@ -246,7 +240,7 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
           setSelectedQuoteGroupId((current) => preferredQuoteGroupId(current, quotes.quoteGroups))
         }
       }).catch((error) => {
-        if (cancelled || requestId !== dataLoadRequestRef.current || isBackendAbortError(error)) return
+        if (cancelled || isBackendAbortError(error)) return
         retryCount += 1
         if (retryCount === 1) setNotice(`${errorMessage(error)}，正在重试延迟资源`)
         retryTimer = window.setTimeout(loadDeferredResources, Math.min(30_000, 2_000 * 2 ** (retryCount - 1)))
@@ -260,7 +254,6 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
     }
   }, [
     browserMode,
-    dataLoadRequestRef,
     data?.activeGroupId,
     data?.status.ok,
     deferredResources,

@@ -8,6 +8,7 @@ import {
   errorMessage,
   nextMaterialComposerDraft,
   preferredQuoteGroupId,
+  settleDeferredResources,
   type AppData,
   type AppDataResourceName,
   type AppDataResourceRequest,
@@ -207,6 +208,12 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
         if (tagsPatch) next = { ...next, ...tagsPatch }
         if (memoryPatch) next = { ...next, ...memoryPatch }
         if (settingsPatch) next = { ...next, ...settingsPatch }
+        next = settleDeferredResources(next, {
+          history: Boolean(historyPatch),
+          memory: Boolean(memoryPatch),
+          quotes: Boolean(quotesPatch),
+          tags: Boolean(tagsPatch),
+        })
         if (quoteUsagePatches.length) {
           const usageById = new Map(quoteUsagePatches.map((patch) => [patch.id, patch]))
           next = {
