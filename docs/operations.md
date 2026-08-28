@@ -334,6 +334,7 @@ docker image prune -f
 - `69 local_automation_agents`：创建本机自动化的配方、设备、配对、计划、执行、任务与事件表；配对码、代理令牌和任务租约只落库 SHA-256 摘要，明文仅在签发时返回一次。
 - `70 background_effect_bindings`：为背景图片增加点击特效的拍号与分镜绑定字段及取拍索引；绑定跟随资产，图片进回收站即自然失效。旧库缺 `background_assets` 时跳过，由建表路径带上这两列。
 - `71 material_relation_learning_backfill`：为关系类型增加可配置的学习角色，并用主键游标把旧关系型自定义字段安全回填为通用边，兼容 MySQL。
+- `72 feedback_prompt_after_generation_opt_in`：把已有安装的抽签后价值问卷改为选择加入，默认关闭；用户仍可在反馈中心打开。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。
 
