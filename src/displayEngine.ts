@@ -554,7 +554,7 @@ function buildFallbackDisplayItem(input: unknown): DisplayItem {
     fields: [],
     body,
     rawText,
-    duplicateBody: false,
+    duplicateBody: isDuplicateBody(title, body, 'plain'),
     complexity: overflowRisk ? 10 : 1,
     quality,
     rules: [{

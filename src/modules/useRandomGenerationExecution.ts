@@ -490,6 +490,16 @@ export function useRandomGenerationExecution({
     refs.abortController.current = generationController
     let feedbackLoopId: string | null = null
     let feedbackOutcomeRecorded = false
+    let pendingHistorySave: {
+      autoName: string
+      currentFeedbackLoopId: string
+      drawn: Awaited<ReturnType<typeof drawRandomSelections>>
+      resultItemIds: number[]
+      rows: ResultDraftRow[]
+      ruleSnapshot: ReturnType<typeof randomRuleSnapshot>
+      sourceName: string
+      text: string
+    } | null = null
     setGenerationProgress({
       current: 1,
       detail: `候选 ${randomPoolRisk.availableCount} 条 · 目标 ${count} 条`,
@@ -552,51 +562,66 @@ export function useRandomGenerationExecution({
       const resultItemIds = rows.map((row) => Number(row.selection.item.id)).filter(Boolean)
       setNotice(`已生成 ${rows.length} 条`)
       performSensoryFeedback('success')
-
-      if (statusOk) {
+      setResultRows(rows)
+      setResultEditMode(false)
+      setResultText(text)
+      setResultCount(rows.length)
+      setResultDisplayFormat(outputFormat)
+      setResultDisplayIncludeIndex(includeIndex)
+      setResultRuleSnapshot(ruleSnapshot)
+      setResultSetName(autoName)
+      pendingHistorySave = {
+        autoName,
+        currentFeedbackLoopId,
+        drawn,
+        resultItemIds,
+        rows,
+        ruleSnapshot,
+        sourceName,
+        text,
+      }
+      })
+      if (!actionCompleted && feedbackLoopId && !feedbackOutcomeRecorded) {
+        feedback.recordGenerationOutcome(feedbackLoopId, 'cancelled', { failed: true })
+      }
+      // 中文注释：结果已经上屏后，历史保存不再占用整页 busy，取消按钮也保持可点。
+      if (actionCompleted && pendingHistorySave && statusOk && !refs.cancelRequested.current) {
+        const pending = pendingHistorySave
+        setGenerationProgress({ current: 4, detail: `${pending.rows.length} 条结果`, label: '正在保存历史记录', total: 4 })
         try {
-          setGenerationProgress({ current: 4, detail: `${rows.length} 条结果`, label: '正在保存历史记录', total: 4 })
           const saved = await backend.saveGenerationHistory({
             groupId: historyGroupId,
             sourceLabel: useMixedGroups ? generationSourceLabel : null,
-            resultName: autoName,
+            resultName: pending.autoName,
             countRequested: count,
             allowRepeat,
             outputFormat,
             includeIndex,
-            result: text,
-            resultItemIds,
-            resultMeta: drawn.meta,
-            ruleSnapshot,
+            result: pending.text,
+            resultItemIds: pending.resultItemIds,
+            resultMeta: pending.drawn.meta,
+            ruleSnapshot: pending.ruleSnapshot,
           }, { signal: generationController.signal })
-          const savedHistory = saved.data?.history.find((entry) => entry.id === saved.historyId)
-          feedback.linkGenerationHistory(currentFeedbackLoopId, saved.historyId, savedHistory?.createdAt)
+          const savedHistory = saved.data?.history?.find((entry) => entry.id === saved.historyId)
+          feedback.linkGenerationHistory(pending.currentFeedbackLoopId, saved.historyId, savedHistory?.createdAt)
           if (saved.data) applyData(saved.data)
-          setResultRows(rows)
-          setResultEditMode(false)
-          setResultText(text)
-          setResultCount(rows.length)
-          setResultDisplayFormat(outputFormat)
-          setResultDisplayIncludeIndex(includeIndex)
-          setResultRuleSnapshot(ruleSnapshot)
-          setResultSetName(autoName)
           setResultSource({
             historyId: saved.historyId,
-            label: `本次生成：${sourceName}`,
+            label: `本次生成：${pending.sourceName}`,
           })
-          const detail = await backend.loadHistoryDetail(saved.historyId, { signal: generationController.signal })
-          setResultMediaPayload(detail.payload ?? resultPayloadFromSelections(drawn.selections, drawn.meta))
-          setResultMediaAssets(detail.assets)
-          setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
+          const localPayload = resultPayloadFromSelections(pending.drawn.selections, pending.drawn.meta)
+          setResultMediaPayload(localPayload)
+          void backend.loadHistoryDetail(saved.historyId, { signal: generationController.signal }).then((detail) => {
+            if (generationController.signal.aborted) return
+            setResultMediaPayload(detail.payload ?? localPayload)
+            setResultMediaAssets(detail.assets)
+            setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
+          }).catch(() => undefined)
         } catch (error) {
           setNotice(generationController.signal.aborted
             ? '已停止后续请求，当前结果保留在页面中'
             : `已生成，历史保存失败：${errorMessage(error)}`)
         }
-      }
-      })
-      if (!actionCompleted && feedbackLoopId && !feedbackOutcomeRecorded) {
-        feedback.recordGenerationOutcome(feedbackLoopId, 'cancelled', { failed: true })
       }
     } finally {
       if (refs.abortController.current === generationController) refs.abortController.current = null

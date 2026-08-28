@@ -5,6 +5,7 @@ import {
   normalizeWorkspaceModuleOrder,
   registeredWorkspaceModules,
   navigationHistoryCount,
+  navigationMemoryDueCount,
   workspaceModuleAllowed,
   workspaceModuleDescription,
   workspaceRegistration,
@@ -49,5 +50,18 @@ describe('workspace module registry', () => {
     })).toBe(96)
     expect(workspaceModuleDescription('history', {})).toBe('生成记录')
     expect(workspaceModuleDescription('history', { history: 96 })).toBe('96 条历史')
+  })
+
+  it('does not describe deferred memory as zero due items', () => {
+    expect(navigationMemoryDueCount({
+      deferredResources: ['memory'],
+      memory: { dueReviews: [], summary: { dueCount: 0 } },
+    })).toBeUndefined()
+    expect(navigationMemoryDueCount({
+      memory: { dueReviews: [], summary: { dueCount: 500 } },
+    })).toBe(500)
+    expect(workspaceModuleDescription('memory', {})).toBe('待学习项')
+    expect(workspaceModuleDescription('memory', { memory: 12 })).toBe('12 项待学习')
+    expect(workspaceModuleDescription('memory', { memory: 600 })).toBe('500+ 项待学习')
   })
 })

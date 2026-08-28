@@ -101,7 +101,7 @@ describe('core experience contract', () => {
     expect(workspaceShellSource).toContain('className="global-search-panel"')
     expect(workspaceShellSource).toContain('globalSearchSaved.slice(0, 4)')
     expect(workspaceShellSource).toContain('globalSearchRecent.slice(0, 4)')
-    expect(workspaceShellSource).toContain('visibleRecentOpenEntries.slice(0, 5)')
+    expect(workspaceShellSource).toContain('visibleRecentOpenEntries.slice(0, 3)')
     expect(workspaceShellSource).toContain('aria-label="置顶"')
     expect(workspaceShellSource).toContain('className="pinned-open-row"')
     expect(workspaceShellSource).toContain('<Pin size={15} />')
@@ -154,7 +154,8 @@ describe('core experience contract', () => {
     expect(quoteSpotlightSource).toContain('正在选取语录…')
     expect(quoteSpotlightSource).toContain('quotesPending')
     expect(quoteSpotlightSource).toContain('enabledQuoteCount || quotesPending || currentQuote')
-    expect(appWorkspaceViewPresenterSource).toContain("quotesPending: Boolean(data?.deferredResources?.includes('quotes'))")
+    expect(appWorkspaceViewPresenterSource).toContain("deferredResources?.includes('quotes')")
+    expect(appWorkspaceViewPresenterSource).toContain('quoteItemsTotal')
   })
 
   it('keeps material governance and result actions progressively disclosed', () => {

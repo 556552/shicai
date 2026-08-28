@@ -103,9 +103,11 @@ export function createHistoryRepository(ctx) {
         }
       })
       if (saved.resultPayload) clearMediaRuntimeCaches('history')
+      // 中文注释：保存后不再回刷整包 appData。全量聚合在真实库上可拖到数十秒，
+      // 客户端结果已经上屏，历史列表走变更事件增量刷新即可。
       return {
         historyId: saved.historyId,
-        data: await appData(payload.groupId ?? null),
+        resultPayload: saved.resultPayload ?? null,
       }
     },
 

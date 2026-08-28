@@ -51,6 +51,7 @@ export type GeneratorWorkspaceOverviewProps = {
   groups: MaterialGroup[]
   options: GenerationOptionsPanelProps
   scope: GenerationSourceScope | null
+  selectedGroupId?: number | null
   statusOk: boolean
   smartViews: SmartView[]
   basics: GenerationBasicsPanelProps
@@ -73,6 +74,7 @@ export function GeneratorWorkspaceOverview({
   groups,
   options,
   scope,
+  selectedGroupId = null,
   statusOk,
   smartViews,
   onDeleteSmartView,
@@ -94,6 +96,7 @@ export function GeneratorWorkspaceOverview({
             disabled={!statusOk || busy || !groups.length}
             groups={groups}
             scope={scope}
+            selectedGroupId={selectedGroupId}
             smartViews={smartViews}
             onDeleteSmartView={onDeleteSmartView}
             onPreviewSmartView={onPreviewSmartView}
@@ -128,6 +131,7 @@ function GeneratorSourcePicker({
   disabled,
   groups,
   scope,
+  selectedGroupId,
   smartViews,
   onDeleteSmartView,
   onPreviewSmartView,
@@ -139,6 +143,7 @@ function GeneratorSourcePicker({
   disabled: boolean
   groups: MaterialGroup[]
   scope: GenerationSourceScope | null
+  selectedGroupId?: number | null
   smartViews: SmartView[]
   onDeleteSmartView: (id: number) => Promise<void>
   onPreviewSmartView: (draft: SmartViewDraft) => Promise<SmartViewPreview>
@@ -154,8 +159,11 @@ function GeneratorSourcePicker({
   const normalizedQuery = query.trim().toLocaleLowerCase()
   const categoryNames = useMemo(() => new Map(categories.map((category) => [category.id, sourceCategoryPath(categories, category.id)])), [categories])
   const allCategoryRows = useMemo(
-    () => visibleMaterialCategoryRows(categories, new Set(categories.map((category) => category.id))),
-    [categories],
+    () => visibleMaterialCategoryRows(
+      categories,
+      new Set(categories.filter((category) => !outlinePreference.collapsedCategoryIds.has(category.id)).map((category) => category.id)),
+    ),
+    [categories, outlinePreference.collapsedCategoryIds],
   )
   const visibleGroups = groups.filter((group) => {
     if (normalizedQuery) {
@@ -256,6 +264,12 @@ function GeneratorSourcePicker({
     close()
   }
 
+  const browsingGroup = selectedGroupId != null
+    ? groups.find((group) => group.id === selectedGroupId) ?? null
+    : null
+  const scopeGroupId = scope?.kind === 'group' ? scope.groupId : null
+  const browsingDiffersFromScope = Boolean(browsingGroup && browsingGroup.id !== scopeGroupId)
+
   return (
     <div className="generator-source-picker">
       <NativeButton
@@ -271,6 +285,20 @@ function GeneratorSourcePicker({
         <span><small>生成范围</small><strong>{generationScopeLabel(scope, groups, categories, smartViews)}</strong></span>
         <ChevronRight size={16} />
       </NativeButton>
+      {browsingDiffersFromScope && browsingGroup ? (
+        <NativeButton
+          className="generator-source-follow"
+          type="button"
+          disabled={disabled}
+          onClick={() => void onChange({
+            kind: 'group',
+            groupId: browsingGroup.id,
+            categoryId: browsingGroup.categoryId ?? null,
+          })}
+        >
+          改用当前浏览的「{browsingGroup.name}」
+        </NativeButton>
+      ) : null}
       {open ? (
         <DialogPortal>
           <section
@@ -504,12 +532,10 @@ export type GeneratorInspectorProps = {
 
 /** Keeps generator presentation independent from the application orchestration layer. */
 export function GeneratorInspector({
-  basics,
   display,
   displayConfig,
   fairness,
   mixedGroups,
-  options,
   pool,
   preset,
   result,
@@ -568,8 +594,6 @@ export function GeneratorInspector({
               {displayControls}
             </div>
             <GenerationPresetPanel {...preset} management={false} />
-            <GenerationBasicsPanel {...basics} />
-            <GenerationOptionsPanel {...options} />
           </>
         )}
         advanced={(

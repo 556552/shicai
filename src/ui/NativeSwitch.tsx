@@ -28,7 +28,6 @@ export const NativeSwitch = forwardRef<HTMLInputElement, NativeSwitchProps>(func
         checked={checked}
         disabled={disabled}
         aria-checked={Boolean(checked)}
-        aria-readonly={Boolean(disabled)}
         aria-label={namedAriaLabel}
         {...props}
       />

@@ -1,6 +1,7 @@
 .workflow-launcher-overlay {
   --workflow-accent: var(--apple-accent);
-  align-items: center;
+  align-items: flex-start;
+  overflow-y: auto;
   background: color-mix(in srgb, var(--apple-bg) 58%, transparent);
   -webkit-backdrop-filter: var(--apple-material-thin);
   backdrop-filter: var(--apple-material-thin);
@@ -9,7 +10,8 @@
 
 .workflow-launcher-dialog {
   width: min(980px, 100%);
-  max-height: min(900px, calc(100dvh - 24px));
+  max-height: min(760px, calc(100dvh - 2 * var(--apple-gutter-overlay)));
+  margin-block: auto;
   border-color: color-mix(in srgb, var(--workflow-accent) 20%, var(--apple-separator));
   background:
     radial-gradient(circle at 15% 0%, color-mix(in srgb, var(--workflow-accent) 10%, transparent), transparent 36%),
@@ -33,6 +35,8 @@
 }
 
 .workflow-launcher-dialog > .native-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
   padding: 0 var(--apple-gutter-reading) var(--apple-gutter-page);
 }
@@ -80,10 +84,10 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--apple-space-3-5);
-  min-height: 94px;
+  min-height: 72px;
   border: 1px solid color-mix(in srgb, var(--apple-separator) 84%, transparent);
   border-radius: var(--apple-radius-panel);
-  padding: var(--apple-space-4);
+  padding: var(--apple-space-3) var(--apple-space-3-5);
   color: var(--apple-text);
   background: color-mix(in srgb, var(--apple-surface-secondary) 78%, transparent);
   text-align: left;

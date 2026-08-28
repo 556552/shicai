@@ -40,13 +40,6 @@ const SystemStatusNotice = lazy(() =>
 const TimerWidget = lazy(() =>
   import('./TimerWidget').then((module) => ({ default: module.TimerWidget })),
 )
-const ActionCounterWidget = lazy(() =>
-  import('./ActionCounterWidget').then((module) => ({ default: module.ActionCounterWidget })),
-)
-
-function warmupActionCounterStyles() {
-  void import('./actionCounterStyleLoader').catch(() => undefined)
-}
 
 // 与 viewportWidthBucket < 1024 对齐。这一档 html/body overflow:hidden，absolute Popover 会被裁掉。
 function useMobileTopbarLayout() {
@@ -58,18 +51,6 @@ function useMobileTopbarLayout() {
     return () => query.removeEventListener('change', update)
   }, [])
   return mobile
-}
-
-function useIdleActionCounterStyles() {
-  useEffect(() => {
-    const warmUp = () => warmupActionCounterStyles()
-    if (typeof window.requestIdleCallback !== 'function') {
-      const timer = window.setTimeout(warmUp, 1200)
-      return () => window.clearTimeout(timer)
-    }
-    const idle = window.requestIdleCallback(warmUp, { timeout: 4000 })
-    return () => window.cancelIdleCallback(idle)
-  }, [])
 }
 
 export type WorkspaceTopbarProps = {
@@ -127,7 +108,6 @@ export function WorkspaceTopbar({
 }: WorkspaceTopbarProps) {
   const moreAnchorRef = useRef<HTMLSpanElement | null>(null)
   const mobile = useMobileTopbarLayout()
-  useIdleActionCounterStyles()
 
   useEffect(() => {
     if (!moreOpen || mobile) return
@@ -229,7 +209,6 @@ export function WorkspaceTopbar({
             contextModule={module}
             enabled={statusOk}
           />
-          <ActionCounterWidget enabled={statusOk} scopeKey="topbar" scopeType="global" />
         </Suspense>
       </div>
       <div className="topbar-actions" role="toolbar" aria-label="全局操作">

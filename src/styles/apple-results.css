@@ -87,6 +87,15 @@
   background: transparent;
 }
 
+.result-preview-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-subheadline);
+}
+
 .result-ambient-panel .media-result-box,
 .result-ambient-panel .text-result-preview {
   flex: 1 1 240px;

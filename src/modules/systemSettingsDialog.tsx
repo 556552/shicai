@@ -446,12 +446,26 @@ export function SystemSettingsDialog({
               </div>
             ) : settingsLevel === 'basic' ? (
               <>
+            <section className="system-settings-card experience-theme-card">
+              <div className="system-settings-card-head">
+                <span className="eyebrow">体验</span>
+                <strong>主题模式</strong>
+                <small>手动切换深色、浅色，或继续跟随系统。</small>
+              </div>
+              <NativeSegmentedControl<UserThemeMode>
+                label="主题模式"
+                value={themeMode}
+                options={THEME_SEGMENTED_OPTIONS}
+                onChange={(mode) => runUiAction(() => onThemeModeChange(mode))}
+              />
+            </section>
+
             <section className="system-settings-card system-settings-connection-card">
               <div className="system-settings-card-head">
                 <span className="eyebrow">连接</span>
                 <strong>{dbConfig.driver === 'mysql' ? 'MySQL 服务数据库' : 'SQLite 本地数据库'}</strong>
                 <small>{databaseConfigLocked
-                  ? '当前部署的数据库连接由服务端环境变量管理，浏览器里只展示、不可改写。'
+                  ? '云端数据库已托管，连接由服务维护。'
                   : dbConfig.driver === 'mysql' ? '适合服务器部署与多连接访问。' : '零配置、单文件，适合本机默认使用。'}</small>
               </div>
 
@@ -471,6 +485,7 @@ export function SystemSettingsDialog({
               />
               )}
 
+              {databaseConfigLocked ? null : (
               <div className="form-grid mysql-grid">
                 {dbConfig.driver === 'sqlite' ? (
                   <label className="wide">
@@ -536,6 +551,7 @@ export function SystemSettingsDialog({
                   </>
                 )}
               </div>
+              )}
 
               {databaseConfigLocked ? null : (
               <div className="db-profile-box">
@@ -602,19 +618,6 @@ export function SystemSettingsDialog({
               <div className="experience-settings-grid">
                 <section className="experience-setting-block">
                   <div>
-                    <strong>主题模式</strong>
-                    <small>手动切换深色、浅色，或继续跟随系统。</small>
-                  </div>
-                  <NativeSegmentedControl<UserThemeMode>
-                    label="主题模式"
-                    value={themeMode}
-                    options={THEME_SEGMENTED_OPTIONS}
-                    onChange={(mode) => runUiAction(() => onThemeModeChange(mode))}
-                  />
-                </section>
-
-                <section className="experience-setting-block">
-                  <div>
                     <strong>首页模块顺序</strong>
                     <small>影响侧栏模块顺序和 Command + 数字快捷键。</small>
                   </div>
@@ -660,7 +663,7 @@ export function SystemSettingsDialog({
                   <section className="experience-setting-block mobile-qr-block">
                     <div>
                       <strong>移动端扫码访问</strong>
-                      <small>{browserAddress}</small>
+                      <small>{browserAddress}{/localhost|127\.0\.0\.1/.test(browserAddress) ? ' · 手机请改用电脑的局域网地址' : ''}</small>
                     </div>
                     <div className="mobile-access-qr">
                       {browserAccessQrSvg ? (

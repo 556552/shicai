@@ -146,8 +146,11 @@ export function MaterialLibraryWorkspace({
     ? newCategoryParentId
     : null
   const allCategoryRows = useMemo(
-    () => visibleMaterialCategoryRows(categories, new Set(categories.map((category) => category.id))),
-    [categories],
+    () => visibleMaterialCategoryRows(
+      categories,
+      new Set(categories.filter((category) => !outlinePreference.collapsedCategoryIds.has(category.id)).map((category) => category.id)),
+    ),
+    [categories, outlinePreference.collapsedCategoryIds],
   )
   const unclassifiedCount = useMemo(
     () => groups.filter((group) => group.categoryId == null).length,
@@ -158,8 +161,12 @@ export function MaterialLibraryWorkspace({
     () => new Set([...selectedGroupIds].filter((id) => availableGroupIds.has(id))),
     [availableGroupIds, selectedGroupIds],
   )
-  const visibleGroups = filteredGroups.slice(0, visibleGroupCount)
-  const hasMoreGroups = visibleGroupCount < filteredGroups.length
+  const catalogGroups = useMemo(() => {
+    const withoutEmptyDefault = filteredGroups.filter((group) => group.name !== '默认素材库' || (group.itemCount ?? 0) > 0)
+    return withoutEmptyDefault.length ? withoutEmptyDefault : filteredGroups
+  }, [filteredGroups])
+  const visibleGroups = catalogGroups.slice(0, visibleGroupCount)
+  const hasMoreGroups = visibleGroupCount < catalogGroups.length
   const onboardingGroup = selectedGroup ?? groups[0] ?? null
   const showOnboarding = !organizing && onboardingGroup !== null && libraryMaterialTotalCount === 0
 
@@ -650,7 +657,7 @@ export function MaterialLibraryWorkspace({
           ) : null}
 
           <div className="material-library-grid" aria-label="素材库列表">
-            {filteredGroups.length ? visibleGroups.map((group) => {
+            {catalogGroups.length ? visibleGroups.map((group) => {
               const active = group.id === selectedGroupId
               const selected = validSelectedGroupIds.has(group.id)
               const categoryName = group.categoryId == null ? '未分类' : categoryPaths.get(group.categoryId) ?? '未分类'
@@ -743,15 +750,19 @@ export function MaterialLibraryWorkspace({
               <NativeEmptyState
                 className="native-empty-state"
                 icon={<WorkspaceIcon module="materials" size="empty" />}
-                title={groups.length ? '当前大类还没有素材库' : '还没有素材库'}
-                description={groups.length ? '可以进入整理模式，把已有素材库归入这个大类。' : '先创建一个素材库，再导入文本、图片或文档素材。'}
+                title={groups.length ? '当前大类还没有素材库' : statusOk ? '还没有素材库' : '素材库暂时无法载入'}
+                description={groups.length
+                  ? '可以进入整理模式，把已有素材库归入这个大类。'
+                  : statusOk
+                    ? '先创建一个素材库，再导入文本、图片或文档素材。'
+                    : '连接恢复前仍可尝试创建；如果失败，等就绪后刷新再试。'}
                 action={groups.length ? null : (
                   <div className="empty-guide-actions">
-                    <NativeButton className="native-action-button primary" type="button" onClick={() => setCreatingGroup(true)} disabled={!statusOk || busy}>
+                    <NativeButton className="native-action-button primary" type="button" onClick={() => setCreatingGroup(true)} disabled={busy}>
                       <Plus size={16} />
                       <span>创建第一个素材库</span>
                     </NativeButton>
-                    <NativeButton className="native-action-button" type="button" onClick={onCreateStarterData} disabled={!statusOk || busy}>
+                    <NativeButton className="native-action-button" type="button" onClick={onCreateStarterData} disabled={busy}>
                       <Sparkles size={16} />
                       <span>载入示例数据</span>
                     </NativeButton>
@@ -820,10 +831,10 @@ export function MaterialLibraryWorkspace({
               type="button"
               onClick={() => setPagination({
                 key: paginationKey,
-                count: Math.min(filteredGroups.length, visibleGroupCount + pageSize),
+                count: Math.min(catalogGroups.length, visibleGroupCount + pageSize),
               })}
             >
-              继续显示 {Math.min(pageSize, filteredGroups.length - visibleGroupCount)} 个素材库
+              继续显示 {Math.min(pageSize, catalogGroups.length - visibleGroupCount)} 个素材库
             </NativeButton>
           ) : null}
         </div>

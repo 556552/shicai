@@ -29,7 +29,11 @@ export function MediaResultGrid(props: ComponentProps<(typeof import('../resultV
 }
 
 export function TextResultPreview(props: ComponentProps<(typeof import('../resultView'))['TextResultPreview']>) {
-  return <Suspense fallback={null}><LazyTextResultPreview {...props} /></Suspense>
+  return (
+    <Suspense fallback={<div className="text-result-preview result-preview-loading" role="status">正在排版结果…</div>}>
+      <LazyTextResultPreview {...props} />
+    </Suspense>
+  )
 }
 
 const loadSharedDialogs = () => import('./dialogs')

@@ -107,7 +107,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   const [serviceReady, setServiceReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [name, setName] = useState('')
+  const [name, setName] = useState('专注')
   const [startMode, setStartMode] = useState<TimerMode>('countup')
   const [targetMinutes, setTargetMinutes] = useState('25')
   const [completionPolicy, setCompletionPolicy] = useState<TimerCompletionPolicy>('manual')
@@ -429,9 +429,11 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
                 startedAtMs: Date.now(),
                 targetDurationMs: startMode === 'open_ended' ? null : Number(targetMinutes) * 60_000,
               })
-              setName('')
+              setName('专注')
               return next
             })}><Play size={16} />开始计时</NativeButton>
+            {!name.trim() ? <p className="timer-mode-note" role="status">请先填写计时名称</p> : null}
+            {startMode !== 'open_ended' && (!Number.isFinite(Number(targetMinutes)) || Number(targetMinutes) < 1) ? <p className="timer-mode-note" role="status">请填写有效的分钟数</p> : null}
             {startMode !== 'open_ended' ? <div className="timer-feedback-settings"><NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.notificationsEnabled ?? false} disabled={!enabled || timerControlsDisabled} onChange={(event) => { void (async () => {
                 const checked = event.target.checked
                 if (checked && !await requestSystemNotificationPermission()) {

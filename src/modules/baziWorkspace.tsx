@@ -247,7 +247,7 @@ function BirthplaceSearch({
             <NativeButton key={place.id} role="option" type="button" onClick={() => onSelect(place)}>
               <strong>{place.name}</strong>
               <span>{place.adminArea} · {place.country}</span>
-              <small>{place.zoneId} · {place.longitude.toFixed(4)}°</small>
+              <small>{TIME_ZONE_CITIES[place.zoneId] ?? place.zoneId} · {place.longitude.toFixed(4)}°</small>
             </NativeButton>
           )) : <p>默认离线目录中没有匹配地点，可在下方直接填写经纬度与时区。</p>}
         </div>
@@ -342,7 +342,13 @@ export function BaziWorkspace() {
   const [selectedPlace, setSelectedPlace] = useState<BirthplaceRecord | null>(null)
   const [longitude, setLongitude] = useState('')
   const [latitude, setLatitude] = useState('')
-  const [zoneId, setZoneId] = useState('Asia/Shanghai')
+  const [zoneId, setZoneId] = useState(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai'
+    } catch {
+      return 'Asia/Shanghai'
+    }
+  })
   const [dayBoundary, setDayBoundary] = useState<DayBoundaryStrategy>('zi_start_next_day')
   const [timeBasis, setTimeBasis] = useState<BaziTimeBasis>('civil_time')
   const [source, setSource] = useState('')
@@ -616,7 +622,7 @@ export function BaziWorkspace() {
       <WorkspacePageOverview
         module="bazi"
         eyebrow="历法工具"
-        title="生辰候选排盘 V2"
+        title="生辰候选排盘"
         description="支持农历、出生地点与真太阳时；命盘档案独立于素材和生成主线。"
         actions={result ? (
           <div className="bazi-header-actions">
@@ -649,7 +655,7 @@ export function BaziWorkspace() {
             <NativeSegmentedControl label="输入历法" options={DATE_SYSTEM_OPTIONS} value={dateSystem} onChange={setDateSystem} />
           </div>
           {dateSystem === 'gregorian' ? (
-            <label className="bazi-field">
+            <label className="bazi-field native-date-field">
               <span>公历出生日期</span>
               <NativeTextField
                 type="date"
@@ -658,6 +664,7 @@ export function BaziWorkspace() {
                 max={`${CALENDAR_SUPPORTED_RANGE.maxYear}-12-31`}
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
+                aria-label="公历出生日期"
                 required
               />
             </label>
@@ -716,7 +723,7 @@ export function BaziWorkspace() {
               />
             </label>
             <label className="bazi-field">
-              <span>纬度（存档信息）</span>
+              <span>纬度</span>
               <NativeTextField
                 max={90}
                 min={-90}
@@ -731,7 +738,7 @@ export function BaziWorkspace() {
               <span>出生地时区</span>
               <NativeTextField
                 list="bazi-timezone-list"
-                placeholder="例如 Asia/Shanghai"
+                placeholder="例如 中国大陆"
                 value={zoneId}
                 onChange={(event) => setZoneId(event.target.value)}
                 spellCheck={false}

@@ -143,7 +143,7 @@ function feedbackSettings(value) {
     coachingMode: allowedValue(source.coachingMode, FEEDBACK_COACHING_MODES, '教练强度', 'balanced'),
     enabled: booleanValue(source.enabled, '启用反馈层', true),
     fadeOutEnabled: booleanValue(source.fadeOutEnabled, '反馈渐隐', true),
-    promptAfterGeneration: booleanValue(source.promptAfterGeneration, '生成后提示反馈', true),
+    promptAfterGeneration: booleanValue(source.promptAfterGeneration, '生成后提示反馈', false),
     quietHoursEnd: boundedInteger(source.quietHoursEnd, '安静时段结束', 0, 23, 8),
     quietHoursStart: boundedInteger(source.quietHoursStart, '安静时段开始', 0, 23, 22),
     researchDesign: allowedValue(source.researchDesign, FEEDBACK_RESEARCH_DESIGNS, '反馈研究设计', 'off'),

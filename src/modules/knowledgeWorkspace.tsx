@@ -124,9 +124,9 @@ function KnowledgeEntryList({ entries, onOpen }: { entries: readonly KnowledgeEn
   )
 }
 
-function KnowledgeOverview({ entries, onAdd, onOpen, onOpenCategory }: {
+function KnowledgeOverview({ entries, onOpen, onOpenCategory }: {
   entries: readonly KnowledgeEntry[]
-  onAdd: () => void
+  onAdd?: () => void
   onOpen: (entry: KnowledgeEntry) => void
   onOpenCategory: (category: string) => void
 }) {
@@ -138,9 +138,8 @@ function KnowledgeOverview({ entries, onAdd, onOpen, onOpenCategory }: {
     <div className="knowledge-overview">
       <section className="knowledge-welcome" aria-labelledby="knowledge-welcome-title">
         <span className="eyebrow">知识资产</span>
-        <h2 id="knowledge-welcome-title">可检索、可维护、可扩展的 AI 知识库</h2>
+        <h2 id="knowledge-welcome-title">可检索、可维护的 AI 知识库</h2>
         <p>统一收录 AI 原理、工程方法与生产实践。内置知识作为通用底座，自定义条目、分类、标签和来源可随业务持续扩展。</p>
-        <div className="knowledge-welcome-actions"><NativeButton variant="primary" leadingIcon={<Plus size={16} />} onClick={onAdd}>添加知识</NativeButton></div>
       </section>
 
       <section className="knowledge-stat-grid" aria-label="知识库概览">

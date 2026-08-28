@@ -39,6 +39,16 @@ export function navigationHistoryCount(data?: {
   return typeof data?.historyPage?.total === 'number' ? data.historyPage.total : undefined
 }
 
+export function navigationMemoryDueCount(data?: {
+  deferredResources?: readonly string[]
+  memory?: { dueReviews?: { length: number }; summary?: { dueCount?: number } | null }
+} | null) {
+  if (data?.deferredResources?.includes('memory')) return undefined
+  if (typeof data?.memory?.summary?.dueCount === 'number') return data.memory.summary.dueCount
+  if (Array.isArray(data?.memory?.dueReviews)) return data.memory.dueReviews.length
+  return undefined
+}
+
 const registrations = [
   {
     id: 'generator',
@@ -100,7 +110,9 @@ const registrations = [
     mobilePlacement: 'primary',
     sidebarPlacement: 'primary',
     icon: Brain,
-    describe: (metrics) => metricDescription(metrics.memory, ' 项待学习'),
+    describe: (metrics) => typeof metrics.memory === 'number'
+      ? (metrics.memory > 500 ? '500+ 项待学习' : metricDescription(metrics.memory, ' 项待学习'))
+      : '待学习项',
     load: () => import('./memoryWorkspace'),
   },
   {

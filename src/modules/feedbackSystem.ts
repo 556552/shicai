@@ -189,7 +189,7 @@ export const FEEDBACK_DEFAULT_SETTINGS: FeedbackSettings = Object.freeze({
   coachingMode: 'balanced',
   enabled: true,
   fadeOutEnabled: true,
-  promptAfterGeneration: true,
+  promptAfterGeneration: false,
   quietHoursEnd: 8,
   quietHoursStart: 22,
   researchDesign: 'off',

@@ -440,6 +440,7 @@ export type HistoryResultDetail = {
 export type SaveGenerationHistoryResult = {
   historyId: number
   data?: AppData
+  resultPayload?: unknown
 }
 
 export type GenerationRuleSnapshot = {

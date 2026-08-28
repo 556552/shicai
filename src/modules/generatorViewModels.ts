@@ -176,6 +176,7 @@ export function createGeneratorRouteViewModel(
       ),
       groups: data?.groups ?? [],
       scope,
+      selectedGroupId: route.selectedGroupId,
       smartViews: source.smartViews,
       statusOk,
       basics: {
@@ -204,14 +205,10 @@ export function createGeneratorRouteViewModel(
       ...actions.overview,
       onGenerate: uiAction(actions.generate),
     },
-    intent: route.feedback.settings.enabled ? {
-      goal: generationFeedback.goal,
-      intent: generationFeedback.intent,
-      onGoalChange: generationFeedback.setGoal,
-      onIntentChange: generationFeedback.setIntent,
-    } : null,
+    // 抽签等主路径不打断；意图改在反馈中心按需填写。
+    intent: null,
     progress: core.progress ? {
-      cancelDisabled: Boolean(core.progress.cancelRequested),
+      cancelDisabled: false,
       current: core.progress.current,
       detail: core.progress.detail,
       label: core.progress.label,
@@ -235,7 +232,7 @@ export function createGeneratorRouteViewModel(
         onSave: actions.result.saveCurrentResultSet,
         onShare: actions.result.shareGeneratedResult,
       } : null,
-      feedback: draft.resultText && generationFeedback.activeFeedbackLoopId ? {
+      feedback: draft.resultText && generationFeedback.activeFeedbackLoopId && !core.progress ? {
         assessment: activeFeedbackLoop?.assessment,
         enabled: route.feedback.settings.enabled && route.feedback.settings.promptAfterGeneration,
         onAssess: actions.display.assessCurrentGeneration,

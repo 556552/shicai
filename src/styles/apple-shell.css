@@ -574,6 +574,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
   overflow: hidden;
 }
 
+.library-sidebar.group-panel {
+  display: flex;
+  flex-direction: column;
+}
+
 .topbar,
 .connection-banner,
 .upload-progress,
@@ -590,6 +595,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .workspace-module-nav {
+  flex: 1 1 auto;
   min-height: 0;
   display: grid;
   align-content: start;
@@ -625,7 +631,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .global-search-mode-control {
   min-width: 0;
-  padding: var(--apple-space-0-5);
+  width: 100%;
 }
 
 .global-search-mode-control .native-segmented-option {
@@ -1067,8 +1073,15 @@ html[data-desktop-platform='macos'] .app-toolbar {
   flex: 0 0 auto;
 }
 
+.command-palette-shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--apple-space-1);
+  font-family: ui-sans-serif, system-ui, -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
+}
+
 .command-palette-row kbd {
-  min-width: 34px;
+  min-width: 1.5em;
   padding: var(--apple-space-1) var(--apple-space-1-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
@@ -1091,7 +1104,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .sidebar-system-launcher {
   flex: 0 0 auto;
-  margin-top: auto;
+  margin-top: 0;
   padding-top: var(--apple-space-3);
   border-top-color: transparent;
   background: transparent;
@@ -1285,6 +1298,19 @@ html[data-desktop-platform='macos'] .app-toolbar {
   gap: var(--apple-space-2);
 }
 
+.module-inspector-action-list .native-action-button,
+.module-inspector .button-row .native-action-button {
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.module-inspector-action-list .native-action-button span,
+.module-inspector .button-row .native-action-button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .module-inspector-note {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
@@ -1343,6 +1369,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .system-settings-body {
+  flex: 1 1 auto;
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(340px, 390px);
@@ -1467,6 +1494,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   line-height: var(--apple-leading-ui);
 }
 
+.experience-theme-card .native-segmented,
 .experience-setting-block .native-segmented {
   width: 100%;
 }
@@ -1535,6 +1563,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--apple-space-2);
+}
+
+.empty-guide-actions .native-action-button span {
+  white-space: nowrap;
 }
 
 .system-settings-data-card .schema-box {
@@ -2473,7 +2505,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  grid-auto-rows: minmax(108px, auto);
+  grid-auto-rows: auto;
   align-content: start;
   gap: var(--apple-space-3);
   overflow-x: hidden;
@@ -2513,6 +2545,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .material-library-card {
   position: relative;
   min-width: 0;
+  min-height: 108px;
   display: grid;
   gap: var(--apple-space-2-5);
   overflow: hidden;
@@ -2924,12 +2957,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .generator-workspace-page .result-ambient-panel {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 240px;
   margin: 0;
 }
 
 .generator-workspace-page {
-  overflow: hidden;
+  overflow: auto;
 }
 
 .generator-workspace-page .module-page-header {

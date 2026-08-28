@@ -844,7 +844,7 @@ export function MaterialsInspector({
             disabled={!statusOk || busy || !selectedGroupId}
           >
             <Layers size={16} />
-            <span>{selectedGroupId ? '打开当前库' : '请先创建素材库'}</span>
+            <span>{selectedGroupId ? '查看条目' : '请先创建素材库'}</span>
           </NativeButton>
           <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onRefresh)} disabled={busy}>
             <RefreshCw size={16} />

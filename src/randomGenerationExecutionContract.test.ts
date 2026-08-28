@@ -20,6 +20,8 @@ describe('random generation execution contract', () => {
     expect(clientFallbackIndex).toBeGreaterThan(serverDrawIndex)
     expect(applyRowsIndex).toBeGreaterThan(clientFallbackIndex)
     expect(saveHistoryIndex).toBeGreaterThan(applyRowsIndex)
+    expect(executionSource).toContain('pendingHistorySave')
+    expect(executionSource).toContain('结果已经上屏后，历史保存不再占用整页 busy')
   })
 
   it('aborts active requests while preserving already-built results', () => {

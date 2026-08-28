@@ -20,7 +20,7 @@ import {
   MemoryUpcomingPanel,
   useMemoryReviewOrder,
 } from './memoryPanels'
-import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
+import { WorkspaceIcon, WorkspaceModuleLoading, WorkspacePageOverview } from './workspaceIdentity'
 import { LearningWorkspace } from './learningWorkspace'
 import type { LearningStartSource } from './learningTypes'
 
@@ -55,6 +55,7 @@ export type MemoryWorkspaceProps = {
   ) => void | Promise<void>
   pendingLearningSource?: LearningStartSource | null
   onConsumePendingLearningSource?: () => void
+  resourcePending?: boolean
 }
 
 /** Owns memory-only presentation state so the application shell can load it on demand. */
@@ -86,6 +87,7 @@ export function MemoryWorkspace({
   onUpdateReview,
   pendingLearningSource = null,
   onConsumePendingLearningSource = () => undefined,
+  resourcePending = false,
 }: MemoryWorkspaceProps) {
   const maxDayCount = useMemo(
     () => Math.max(1, ...(data?.dayCounts?.map((day) => day.count) ?? [0])),
@@ -106,8 +108,8 @@ export function MemoryWorkspace({
         title="学习"
         description="从内容出发，用合适的方法练习、反馈并持续复习"
       />
-      <LearningWorkspace
-        dueCount={data?.dueReviews?.length ?? 0}
+      {resourcePending && !hasPlans ? <WorkspaceModuleLoading module="memory" /> : <LearningWorkspace
+        dueCount={summary?.dueCount ?? data?.dueReviews?.length ?? 0}
         upcomingCount={data?.upcomingReviews?.length ?? 0}
         pendingSource={pendingLearningSource}
         onConsumePendingSource={onConsumePendingLearningSource}
@@ -188,7 +190,7 @@ export function MemoryWorkspace({
             description="系统将根据无提示回忆、信心评分和错误类型生成可行动的反馈。"
           />
         )}
-      />
+      />}
     </div>
   )
 }

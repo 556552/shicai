@@ -2,7 +2,7 @@ import { Check, X } from 'lucide-react'
 import { lazy, memo, Suspense, useMemo, useState, type KeyboardEvent } from 'react'
 import { materialCustomFieldEntries, renderMaterialFieldTemplate, type MaterialFieldSchema } from '../customFields'
 import type { DisplayMarkdownConfig } from '../displayEngine'
-import { readableMarkdownTitle } from '../markdownUtils'
+import { displayMaterialHeading, readableMarkdownTitle } from '../markdownUtils'
 import { NativeButton, NativeCheckbox, NativeSwitch, NativeTextField } from '../ui/native'
 import { runUiAction } from '../ui/asyncAction'
 import {
@@ -74,7 +74,7 @@ export const MaterialListRow = memo(function MaterialListRow({
     || readableMarkdownTitle(item.value).split('\n')[0]?.trim()
     || materialTypeLabel(item)
   // 展示标题去掉 Markdown 标记，不改保存的原文。导入多行文本时 title 常带 **加粗**。
-  const displayTitle = readableMarkdownTitle(sourceTitle)
+  const displayTitle = displayMaterialHeading(sourceTitle)
   const title = displayTitle.slice(0, 80)
   const sequenceNumber = Number(item.sequenceNumber)
   const hasSequence = Number.isFinite(sequenceNumber) && sequenceNumber > 0
@@ -129,7 +129,9 @@ export const MaterialListRow = memo(function MaterialListRow({
           onClick={(event) => runUiAction(() => onOpen(item, event.currentTarget))}
           onKeyDown={openFromKeyboard}
         >
-          {item.title ? <strong className="material-title">{displayTitle}</strong> : null}
+          {item.title && displayTitle !== readableMarkdownTitle(item.value).split('\n')[0]?.trim() ? (
+            <strong className="material-title">{displayTitle}</strong>
+          ) : null}
           <div className="material-formatted-preview" aria-hidden="true" inert>
             {previewNeedsRichMarkdown(previewSource) ? (
               <Suspense fallback={<div className="material-formatted-preview-loading">正在整理预览…</div>}>

@@ -1,4 +1,4 @@
-import { Brain, Copy, Download, FileCode, FileText, ListPlus, Lock, Maximize2, MoreHorizontal, Pencil, Printer, RefreshCw, Save, Search, Share2, Shuffle, Unlock } from 'lucide-react'
+import { Brain, Check, Copy, Download, FileCode, FileText, ListPlus, Lock, Maximize2, MoreHorizontal, Pencil, Printer, RefreshCw, Save, Search, Share2, Shuffle, Unlock } from 'lucide-react'
 import { memo, useEffect, useRef, useState } from 'react'
 import { NativeButton, NativePopover, NativeTextArea, NativeTextField } from '../ui/native'
 import type { ResultDraftRow } from './appStateHelpers'
@@ -25,10 +25,24 @@ type ResultActionsProps = {
 /** 次要结果管理按需展开，避免工具长期抢占阅读注意力。 */
 export function ResultActions({ canPersist, copyRich, exportAs, find, onCopy, onCreateLibrary, onEdit, onExport, onFullscreen, onManageMemory, onSave, onShare }: ResultActionsProps) {
   const [open, setOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const copyResetTimerRef = useRef<number | null>(null)
+
+  useEffect(() => () => {
+    if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current)
+  }, [])
 
   function run(action: () => void | Promise<void>) {
     setOpen(false)
     void action()
+  }
+
+  function copyPlain() {
+    void Promise.resolve(onCopy()).then(() => {
+      setCopied(true)
+      if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current)
+      copyResetTimerRef.current = window.setTimeout(() => setCopied(false), 1200)
+    })
   }
 
   return (
@@ -48,8 +62,8 @@ export function ResultActions({ canPersist, copyRich, exportAs, find, onCopy, on
       <NativeButton className="native-icon-action" data-testid="generation-fullscreen" title="全屏预览" onClick={onFullscreen}>
         <Maximize2 size={18} />
       </NativeButton>
-      <NativeButton className="native-icon-action" title="复制" onClick={() => void onCopy()}>
-        <Copy size={18} />
+      <NativeButton className="native-icon-action" title={copied ? '已复制' : '复制'} aria-label={copied ? '已复制' : '复制'} onClick={copyPlain}>
+        {copied ? <Check size={18} /> : <Copy size={18} />}
       </NativeButton>
       <span
         className="result-more-anchor"

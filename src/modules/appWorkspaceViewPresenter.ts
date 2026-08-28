@@ -4,7 +4,7 @@ import type { AppWorkspaceState } from './useAppWorkspaceState'
 import type { AppWorkspaceViewProps } from './AppWorkspaceView'
 import { loadSystemSettingsDialog } from './appLazyLoaders'
 import { HISTORY_PAGE_SIZE } from './appStateHelpers'
-import { navigationHistoryCount } from './workspaceRegistry'
+import { navigationHistoryCount, navigationMemoryDueCount } from './workspaceRegistry'
 import type { HistoryPanelProps } from './historyPanel'
 import type { MemoryWorkspaceProps } from './memoryWorkspace'
 import type { QuoteDomainController } from './useQuoteDomainController'
@@ -130,7 +130,8 @@ export function createAppWorkspaceViewProps({
       fixedQuoteId: quotePreference.fixedQuoteId,
       groups: data?.quoteGroups ?? [],
       mode: quotePreference.mode,
-      quotesPending: Boolean(data?.deferredResources?.includes('quotes')),
+      quotesPending: Boolean(data?.deferredResources?.includes('quotes'))
+        || ((data?.quoteItemsTotal ?? 0) > 0 && !(data?.quoteItems?.length)),
       selectedGroupId: quoteState.selectedQuoteGroupId,
       selectedGroupName: quoteView.selectedQuoteGroup?.name ?? '',
       statusOk,
@@ -202,6 +203,7 @@ export function createAppWorkspaceViewProps({
     onLoadMore: actions.loadMoreHistory,
     onOpenGenerator: () => navigation.openWorkspaceModule('generator'),
     markdownConfig: common.markdownConfig,
+    catalogLoading: Boolean(data?.deferredResources?.includes('history')),
   }
 
   const memoryRoute: MemoryWorkspaceProps = {
@@ -232,13 +234,14 @@ export function createAppWorkspaceViewProps({
     onUpdateReview: actions.memory.updateMemoryReview,
     pendingLearningSource: overlays.material.pendingLearningSource,
     onConsumePendingLearningSource: () => overlays.material.setPendingLearningSource(null),
+    resourcePending: Boolean(data?.deferredResources?.includes('memory')),
   }
 
   const workspaceNavigation: AppWorkspaceViewProps['workspace']['navigation'] = {
     activeModule: activeWorkspaceModule,
     randomCandidateSummary: derived.randomCandidateSummary,
     historyTotal: navigationHistoryCount(data) ?? (data?.deferredResources?.includes('history') ? undefined : selectedHistory.length),
-    memoryDueCount: data?.memory.dueReviews.length ?? 0,
+    memoryDueCount: navigationMemoryDueCount(data),
     materialTotalCount: derived.libraryMaterialTotalCount,
     moduleOrder: experience.workspaceModuleOrder,
     permissions: experience.workspacePermissions,
@@ -296,7 +299,7 @@ export function createAppWorkspaceViewProps({
       metrics: {
         history: data?.historyPage?.total ?? selectedHistory.length,
         materials: derived.libraryMaterialTotalCount,
-        memory: data?.memory.dueReviews.length ?? 0,
+        memory: navigationMemoryDueCount(data),
         random: derived.randomCandidateSummary,
       },
       onOpenSettings: navigation.openSystemSettingsCommand,

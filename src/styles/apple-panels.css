@@ -233,6 +233,12 @@
   max-width: 168px;
 }
 
+.history-tools .native-date-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--apple-space-1-5);
+}
+
 .group-panel .panel-heading {
   border-bottom-color: transparent;
 }

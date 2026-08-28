@@ -105,7 +105,7 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
         leaveWorkspaceChrome={leaveWorkspaceChrome}
         overlayClassName="command-palette-overlay"
         title="命令面板"
-        eyebrow="Command"
+        eyebrow="快捷操作"
         onClose={onClose}
       >
         <div className="command-palette-search">
@@ -140,7 +140,13 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
                   <span><strong>{command.title}</strong><em>{command.section}</em></span>
                   <small>{command.disabled ? command.disabledReason : command.description}</small>
                 </span>
-                {command.shortcut ? <kbd>{command.shortcut}</kbd> : <ArrowRight size={15} />}
+                {command.shortcut ? (
+                  <span className="command-palette-shortcut" aria-hidden="true">
+                    {command.shortcut.split(/\s+/).map((token, tokenIndex) => (
+                      <kbd key={`${command.id}-${tokenIndex}`}>{token}</kbd>
+                    ))}
+                  </span>
+                ) : <ArrowRight size={15} />}
               </NativeButton>
             ))}
           </div>

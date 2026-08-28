@@ -52,6 +52,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
   const detailRootRef = useRef<HTMLSpanElement | null>(null)
   const copyResetTimerRef = useRef<number | null>(null)
   const groupLabel = selectedGroupName || '语录库'
+  const quoteEmpty = !currentQuote && !quotesPending && !enabledQuoteCount
   const { actionEffectLayer, triggerActionEffect } = useActionClickEffect(DEFAULT_ACTION_WORDS, Boolean(currentQuote))
 
   useEffect(() => () => {
@@ -74,6 +75,9 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
       document.removeEventListener('keydown', closeOnEscape)
     }
   }, [detailOpen])
+
+  // 空语录不是故障：顶栏不再用红字当故障灯，入口仍在「更多 → 语录管理」。
+  if (quoteEmpty) return null
 
   async function openDetails(event: ReactMouseEvent<HTMLButtonElement>) {
     setDetailOpen(true)
@@ -137,7 +141,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
                 <span className="quote-widget-meta">
                   <small>{groupLabel}</small><em>{quoteSpotlightModeLabel(mode)}</em>
                 </span>
-                <strong>{currentQuote?.value ?? (enabledQuoteCount || quotesPending ? '正在选取语录…' : '当前还没有可用语录')}</strong>
+                <strong>{currentQuote?.value ?? (quotesPending || enabledQuoteCount ? '正在选取语录…' : '当前还没有可用语录')}</strong>
               </span>
             </NativeButton>
           )}

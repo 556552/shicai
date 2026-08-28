@@ -65,6 +65,7 @@ export type HistoryPanelProps = {
   onDeleteHistory: (entry: GenerationHistory) => void | Promise<void>
   onLoadMore: () => void | Promise<void>
   onOpenGenerator: () => void
+  catalogLoading?: boolean
 }
 
 type HistoryListRowProps = {
@@ -206,9 +207,10 @@ export function HistoryPanel({
   onDeleteHistory,
   onLoadMore,
   onOpenGenerator,
+  catalogLoading = false,
 }: HistoryPanelProps) {
   const hasActiveFilter = Boolean(searchTerm || dateFilter || favoriteOnly || groupFilter !== 'all')
-  const isFirstRun = !hasActiveFilter && (totalCount ?? histories.length) === 0
+  const isFirstRun = !catalogLoading && !hasActiveFilter && (totalCount ?? histories.length) === 0
   const [contextMenu, setContextMenu] = useState<{ entry: GenerationHistory; x: number; y: number } | null>(null)
 
   const openContextMenu = useCallback((entry: GenerationHistory, x: number, y: number, trigger: HTMLElement) => {
@@ -243,7 +245,7 @@ export function HistoryPanel({
             </NativeButton>
             <NativeButton
               className="native-icon-action danger"
-              title="清空历史"
+              title="清理历史"
               onClick={onClearHistory}
               disabled={!histories.length}
             >
@@ -294,14 +296,18 @@ export function HistoryPanel({
             </option>
           ))}
         </NativeMenu>
-        <NativeTextField
-          className="filter-select"
-          type="date"
-          value={dateFilter}
-          onChange={
-            (event) => onDateFilterChange(event.target.value)}
-          title="按日期筛选"
-        />
+        <label className="native-date-field">
+          <span>日期</span>
+          <NativeTextField
+            className="filter-select"
+            type="date"
+            value={dateFilter}
+            onChange={
+              (event) => onDateFilterChange(event.target.value)}
+            aria-label="按日期筛选"
+            title="按日期筛选"
+          />
+        </label>
         <NativeMenu
           className="filter-select"
           value={sortMode}
@@ -343,7 +349,9 @@ export function HistoryPanel({
                 onOpenContextMenu={openContextMenu}
               />
             )}
-            emptyState={(
+            emptyState={catalogLoading ? (
+              <WorkspaceModuleLoading module="history" />
+            ) : (
           <NativeEmptyState
             className="native-empty-state"
             icon={<WorkspaceIcon module="history" size="empty" />}

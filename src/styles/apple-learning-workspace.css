@@ -9,6 +9,11 @@
   width: min(100%, 420px);
 }
 
+.learning-field-error {
+  color: var(--apple-destructive);
+  font-size: var(--apple-type-caption);
+}
+
 .learning-notice,
 .learning-inline-message {
   margin: 0;
@@ -292,6 +297,7 @@
 
 .learning-method-card {
   min-width: 0;
+  overflow: hidden;
   display: grid;
   align-content: start;
   gap: var(--apple-space-2-5);

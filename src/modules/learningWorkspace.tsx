@@ -610,11 +610,13 @@ export function LearningWorkspace({
             </NativeButton>
           </section>
 
+          {stats && (stats.todayMinutes || stats.completedSessions) ? (
           <section className="learning-today-summary" aria-label="今日学习概览">
-            <article><Clock3 size={19} /><span><small>今日投入</small><strong>{stats?.todayMinutes ?? 0} 分钟</strong></span></article>
-            <article><Target size={19} /><span><small>近七日表现</small><strong>{stats?.averageScore ?? 0}%</strong></span></article>
-            <article><Brain size={19} /><span><small>提示使用</small><strong>{stats?.hintRate ?? 0}%</strong></span></article>
+            <article><Clock3 size={19} /><span><small>今日投入</small><strong>{stats.todayMinutes} 分钟</strong></span></article>
+            <article><Target size={19} /><span><small>近七日表现</small><strong>{stats.averageScore}%</strong></span></article>
+            <article><Brain size={19} /><span><small>提示使用</small><strong>{stats.hintRate}%</strong></span></article>
           </section>
+          ) : null}
 
           {dueLearningReviews.length ? (
             <section className="learning-scheduled-reviews" aria-label="到期学习复习">
@@ -668,9 +670,17 @@ export function LearningWorkspace({
                 <span>本次学习内容</span>
                 <NativeTextField
                   value={source.sourceTitle}
-                  onChange={(event) => setSource((current) => ({ ...current, sourceTitle: event.target.value }))}
+                  onChange={(event) => {
+                    setSource((current) => ({ ...current, sourceTitle: event.target.value }))
+                    if (message === '请填写本次要学习的内容') setMessage('')
+                  }}
                   placeholder="例如：牛顿第二定律、英语虚拟语气、项目复盘"
+                  aria-invalid={message === '请填写本次要学习的内容'}
+                  aria-describedby={message === '请填写本次要学习的内容' ? 'learning-source-error' : undefined}
                 />
+                {message === '请填写本次要学习的内容' ? (
+                  <small id="learning-source-error" className="learning-field-error" role="alert">请填写本次要学习的内容</small>
+                ) : null}
               </label>
               <div className="learning-builder-grid">
                 <label className="learning-method-picker">
@@ -695,13 +705,13 @@ export function LearningWorkspace({
                       <option value={selectedMethod.id}>当前：{selectedMethod.name}</option>
                       {recommendedMethod.id !== selectedMethod.id ? <option value={recommendedMethod.id}>推荐：{recommendedMethod.name}</option> : null}
                     </optgroup>
-                    {methodPickerGroups.map((group) => (
+                    {methodPickerQuery.trim() ? methodPickerGroups.map((group) => (
                       <optgroup label={group.label} key={group.category}>
                         {group.methods.map((method) => <option value={method.id} key={method.id}>{method.name}</option>)}
                       </optgroup>
-                    ))}
+                    )) : null}
                   </NativeMenu>
-                  <small>{methodPickerQuery.trim() ? `匹配 ${methodPickerMatchCount} 种方法` : `${availableMethods.length} 种方法，按分类浏览`}</small>
+                  <small>{methodPickerQuery.trim() ? `匹配 ${methodPickerMatchCount} 种方法` : `先选推荐方法，或搜索全部 ${availableMethods.length} 种`}</small>
                 </label>
                 <NativeSelectField<LearningGoal>
                   label="学习目标"
@@ -732,7 +742,13 @@ export function LearningWorkspace({
                   {selectedMethod.steps.map((step) => <li key={step.key}>{step.title}</li>)}
                 </ol>
               </div>
-              <NativeButton className="native-action-button primary" type="button" onClick={startSession} disabled={busy}>
+              <NativeButton
+                className="native-action-button primary"
+                type="button"
+                onClick={startSession}
+                disabled={busy || !source.sourceTitle.trim()}
+                title={!source.sourceTitle.trim() ? '请先填写本次要学习的内容' : undefined}
+              >
                 <Play size={17} fill="currentColor" />
                 <span>开始学习</span>
               </NativeButton>
@@ -756,11 +772,19 @@ export function LearningWorkspace({
 
       {tab === 'progress' ? (
         <div className="learning-progress">
+          {stats?.completedSessions ? (
           <section className="learning-progress-hero">
-            <div><TrendingUp size={22} /><span><small>近七日学习表现</small><strong>{stats?.averageScore ?? 0}%</strong></span></div>
-            <div><Target size={22} /><span><small>信心偏差</small><strong>{stats?.confidenceGap ?? 0}%</strong></span></div>
-            <div><CheckCircle2 size={22} /><span><small>完成会话</small><strong>{stats?.completedSessions ?? 0}</strong></span></div>
+            <div><TrendingUp size={22} /><span><small>近七日学习表现</small><strong>{stats.averageScore}%</strong></span></div>
+            <div><Target size={22} /><span><small>信心偏差</small><strong>{stats.confidenceGap}%</strong></span></div>
+            <div><CheckCircle2 size={22} /><span><small>完成会话</small><strong>{stats.completedSessions}</strong></span></div>
           </section>
+          ) : (
+            <NativeEmptyState
+              icon={<GraduationCap size={22} />}
+              title="还没有学习记录"
+              description="完成一次练习后，这里会显示近七日表现和信心偏差。"
+            />
+          )}
           {stats?.weakErrors.length ? (
             <section className="learning-weak-errors">
               <header><strong>近期薄弱点</strong><small>根据学习过程中的错误分类汇总</small></header>

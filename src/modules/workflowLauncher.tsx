@@ -428,7 +428,7 @@ function WorkflowSetup(props: {
         <NativeButton type="button" onClick={props.onBack} disabled={props.busy}><ArrowLeft size={16} />返回</NativeButton>
         <NativeButton className="primary" type="button" onClick={props.onInstall} disabled={props.busy || needsContent || !props.groupName.trim()}>
           {props.busy ? <RefreshCw className="workflow-spin" size={16} /> : <Sparkles size={16} />}
-          {props.busy ? '正在准备' : '创建工作流'}
+          {props.busy ? '正在准备' : '开始使用'}
         </NativeButton>
       </footer>
     </div>

@@ -127,7 +127,9 @@
   display: flex;
   align-items: center;
   gap: var(--apple-space-1);
+  padding-inline-end: var(--apple-space-8);
   overflow-x: auto;
+  scroll-padding-inline: var(--apple-space-4);
   scrollbar-width: none;
 }
 

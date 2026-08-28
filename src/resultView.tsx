@@ -853,6 +853,8 @@ function ResultDisplayCard({
           ? ''
           : display.body
   const titleRepeatedByBody = display.kind === 'code'
+    || equivalentDisplayText(display.title, bodyText)
+    || equivalentDisplayText(display.title, rawText)
   const markdownDecision = useMemo(
     () => markdownRenderDecision(bodyText, display.kind, markdownConfig, {
       allowComplex: allowComplexMarkdown || forceMarkdown || forcedMarkdownText === bodyText,

@@ -30,7 +30,6 @@ export const NativeCheckbox = forwardRef<HTMLInputElement, NativeCheckboxProps>(
       checked={checked}
       disabled={disabled}
       aria-checked={Boolean(checked)}
-      aria-readonly={Boolean(disabled)}
       aria-label={namedAriaLabel}
       {...props}
     />

@@ -217,6 +217,12 @@ export function hasStructuredDocumentSignal(text: string) {
   return substantial.length >= 3 && source.trim().length >= 120
 }
 
+/** 列表标题去掉导入留下的来源标签，不修改素材中保存的原文。 */
+export function displayMaterialHeading(text: string) {
+  const titled = readableMarkdownTitle(text)
+  return titled.replace(/(?:\s+#[^\s#]+)+$/u, '').trim() || titled
+}
+
 /** 仅生成展示标题，不修改素材中保存的 Markdown 原文。 */
 export function readableMarkdownTitle(text: string) {
   return readableMathTitle(

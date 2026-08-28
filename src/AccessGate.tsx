@@ -66,7 +66,8 @@ function GateCard({ busy, error, onSubmit }: {
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!onSubmit || !password.trim()) return
-    void onSubmit(password).then(() => setPassword(''))
+    // 验证失败时保留已输入内容，避免错密后还要重打一长串配对码。
+    void onSubmit(password).then(() => setPassword('')).catch(() => undefined)
   }
   return (
     <main className="access-gate-shell" aria-busy={busy}>
@@ -78,9 +79,11 @@ function GateCard({ busy, error, onSubmit }: {
         <p>欲问灵心谁解得，春云无字过青霄。</p>
       </div>
       <form className="access-gate-card" onSubmit={submit}>
-        <small>手机访问</small>
+        <small>访问验证</small>
         <h1>蓍蔡</h1>
-        <p>{busy ? '正在检查访问状态' : '请输入电脑终端首次显示的配对码或已配置的访问密码'}</p>
+        <p>{busy
+          ? (onSubmit ? '正在验证…' : '正在确认访问权限…')
+          : '请输入配对码或访问密码'}</p>
         {onSubmit ? (
           <>
             <NativeBoundaryInput
@@ -94,7 +97,7 @@ function GateCard({ busy, error, onSubmit }: {
               autoFocus={shouldAutoFocus}
             />
             <NativeBoundaryButton className="access-gate-submit" type="submit" disabled={busy || !password.trim()}>进入</NativeBoundaryButton>
-            <em>配对码仅显示一次；忘记时可在电脑运行 npm run mobile:reset-access 后重启服务。</em>
+            <em>配对码只在电脑端显示一次。忘记时请在电脑端重新生成后再试。</em>
           </>
         ) : null}
         {error ? <div className="access-gate-notice" role="alert">{error}</div> : null}
@@ -155,6 +158,7 @@ export default function AccessGate({ desktop }: { desktop: boolean }) {
       setState('unlocked')
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : '访问验证失败')
+      throw requestError
     } finally {
       setBusy(false)
     }

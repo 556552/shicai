@@ -1,6 +1,6 @@
 import { ArrowRight, ChevronRight, Command, History, Layers, Pin, Quote, RotateCcw, Save, Settings, Tags, Upload, X } from 'lucide-react'
 import { useState, type Ref } from 'react'
-import { BufferedSearchField, NativeButton, NativeSegmentedControl } from '../ui/native'
+import { BufferedSearchField, NativeButton, NativeMenu } from '../ui/native'
 import type {
   GlobalSearchKind,
   GlobalSearchMode,
@@ -28,7 +28,7 @@ export type WorkspaceNavigationProps = {
   activeModule: WorkspaceModule
   randomCandidateSummary: string
   historyTotal: number | undefined
-  memoryDueCount: number
+  memoryDueCount: number | undefined
   materialTotalCount: number
   moduleOrder: WorkspaceModule[]
   permissions?: ReadonlySet<string>
@@ -174,18 +174,17 @@ export function WorkspaceNavigation({
           </NativeButton>
         </div>
         <div className="global-search-control-row">
-          <NativeSegmentedControl<GlobalSearchMode>
+          <NativeMenu
             className="global-search-mode-control"
-            label="检索模式"
+            aria-label="检索模式"
             value={globalSearchMode}
-            onChange={onGlobalSearchModeChange}
-            options={[
-              { value: 'auto', label: '自动', title: '优先混合检索，不可用时自动降级' },
-              { value: 'lexical', label: '全文', title: '仅使用数据库全文检索' },
-              { value: 'semantic', label: '语义', title: '仅使用模型向量召回' },
-              { value: 'hybrid', label: '混合', title: '全文与向量融合后模型重排' },
-            ]}
-          />
+            onChange={(event) => onGlobalSearchModeChange(event.target.value as GlobalSearchMode)}
+          >
+            <option value="auto">自动</option>
+            <option value="lexical">全文</option>
+            <option value="semantic">语义</option>
+            <option value="hybrid">混合</option>
+          </NativeMenu>
           <NativeButton
             className="global-search-rebuild-button"
             type="button"
@@ -197,29 +196,25 @@ export function WorkspaceNavigation({
             <RotateCcw size={13} />
           </NativeButton>
         </div>
-        {retrievalIndex ? (
+        {retrieval ? (
           <div
-            className={`global-search-diagnostics${retrieval?.degraded && !semanticDisabled ? ' degraded' : ''}`}
-            title={retrieval?.reasons.join('\n') || retrievalIndex.lastError || undefined}
+            className={`global-search-diagnostics${retrieval.degraded && !semanticDisabled ? ' degraded' : ''}`}
+            title={retrieval.reasons.join('\n') || retrievalIndex?.lastError || undefined}
           >
             <span>
-              <strong>{retrieval ? `${globalSearchModeLabel(retrieval.modeUsed)}${retrieval.reranked ? ' · 已重排' : ''}` : searchIndexStatusLabel(retrievalIndex.status, semanticDisabled, globalSearchIndex?.counts.embeddings ?? 0)}</strong>
-              <small>
-                {semanticDisabled
-                  ? '仅全文检索'
-                  : retrievalIndex.status === 'degraded' && !(globalSearchIndex?.counts.embeddings)
-                    ? '已使用全文检索'
-                    : retrievalIndex.pendingCount
-                      ? `${retrievalIndex.pendingCount} 个分块待处理`
-                      : globalSearchIndex
-                        ? `${globalSearchIndex.counts.embeddings} 个模型向量`
-                        : searchIndexStatusLabel(retrievalIndex.status, semanticDisabled, 0)}
-              </small>
-              {retrieval?.degraded && retrieval.reasons[0] ? (
+              <strong>{`${globalSearchModeLabel(retrieval.modeUsed)}${retrieval.reranked ? ' · 已重排' : ''}`}</strong>
+              <small>{semanticDisabled ? '仅全文检索' : retrieval.degraded ? '已改用全文检索' : '已完成检索'}</small>
+              {retrieval.degraded && retrieval.reasons[0] ? (
                 <small className="global-search-diagnostic-reason">{retrieval.reasons[0]}</small>
               ) : null}
             </span>
-            {retrieval ? <small>{Math.round(retrieval.timingMs.total)} ms</small> : null}
+          </div>
+        ) : retrievalIndex?.status === 'indexing' ? (
+          <div className="global-search-diagnostics" title="后台正在建立搜索索引">
+            <span>
+              <strong>{searchIndexStatusLabel(retrievalIndex.status, semanticDisabled)}</strong>
+              <small>不影响当前全文检索</small>
+            </span>
           </div>
         ) : null}
         {hasGlobalSearchShortcuts ? (
@@ -303,7 +298,7 @@ export function WorkspaceNavigation({
         {!globalSearchQuery.trim() && visibleRecentOpenEntries.length ? (
           <section className="recent-open-group" aria-label="最近打开">
             <span>最近打开</span>
-            {visibleRecentOpenEntries.slice(0, 5).map((entry) => (
+            {visibleRecentOpenEntries.slice(0, 3).map((entry) => (
               <NativeButton
                 className="recent-open-row"
                 type="button"
@@ -380,7 +375,6 @@ export function WorkspaceNavigation({
           >
             <ChevronRight size={13} className="module-nav-more-chevron" aria-hidden="true" />
             <span>更多</span>
-            {!moreGroupExpanded && memoryDueCount ? <small>{memoryDueCount} 待复习</small> : null}
           </NativeButton>
           {moreGroupExpanded ? (
             <div id="module-nav-more-list" className="module-nav-more-list">

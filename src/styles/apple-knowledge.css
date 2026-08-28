@@ -72,6 +72,8 @@
 
 .knowledge-welcome h2 {
   max-width: 760px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
   font-size: var(--apple-type-title-1);
 }
 

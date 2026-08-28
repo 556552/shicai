@@ -864,6 +864,17 @@ kbd,
   padding: var(--apple-space-3-5);
 }
 
+.native-date-field {
+  min-width: 0;
+  display: grid;
+  gap: var(--apple-space-1);
+}
+
+.native-date-field > span {
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+}
+
 .native-empty-state {
   min-height: 160px;
   display: grid;

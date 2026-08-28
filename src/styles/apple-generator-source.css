@@ -1,5 +1,16 @@
 .generator-source-picker {
   width: min(520px, 100%);
+  display: grid;
+  gap: var(--apple-space-1-5);
+}
+
+.generator-source-follow {
+  justify-self: start;
+  min-height: var(--apple-control-height);
+  padding: 0 var(--apple-space-2);
+  color: var(--semantic-action-primary);
+  background: transparent;
+  font-size: var(--apple-type-caption);
 }
 
 .generator-source-trigger {
@@ -444,5 +455,5 @@
 
 .generator-quick-controls .form-grid,
 .generator-quick-controls .option-grid {
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
 }

@@ -8,7 +8,7 @@ const DEFAULT_FEEDBACK_SETTINGS = Object.freeze({
   coachingMode: 'balanced',
   enabled: true,
   fadeOutEnabled: true,
-  promptAfterGeneration: true,
+  promptAfterGeneration: false,
   quietHoursEnd: 8,
   quietHoursStart: 22,
   researchDesign: 'off',

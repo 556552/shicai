@@ -93,7 +93,8 @@ try {
     ruleSnapshot: { count: 1, seed: 'desktop-sqlite' },
   })
   assert.ok(Number(history.historyId) > 0)
-  assert.ok(Number(history.data.memory.summary.totalPlans) > 0)
+  const afterHistory = await post('load_app_data', { groupId })
+  assert.ok(Number(afterHistory.memory.summary.totalPlans) > 0)
 
   const importSession = await post('create_import_session', {
     sessionKey: `desktop-import-${Date.now()}`,

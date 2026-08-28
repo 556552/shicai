@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasChineseOutlineSignal, hasMathSignal, hasStructuredDocumentSignal, normalizeMathDelimiters, prepareMarkdownDisplaySource, readableMarkdownPreview, readableMarkdownTitle, unwrapHardWrappedMarkdown, visibleMarkdownCopyText } from './markdownUtils'
+import { displayMaterialHeading, hasChineseOutlineSignal, hasMathSignal, hasStructuredDocumentSignal, normalizeMathDelimiters, prepareMarkdownDisplaySource, readableMarkdownPreview, readableMarkdownTitle, unwrapHardWrappedMarkdown, visibleMarkdownCopyText } from './markdownUtils'
 
 describe('readable markdown display text', () => {
   it('keeps title cleanup limited to a single line', () => {
@@ -8,6 +8,7 @@ describe('readable markdown display text', () => {
     expect(readableMarkdownTitle('## 三十二、为什么还多了一个 $(r_1r_2)$?')).toBe('三十二、为什么还多了一个 (r₁r₂)?')
     expect(readableMarkdownTitle('\\frac{1}{2}')).toBe('1/2')
     expect(readableMarkdownTitle('a \\times b')).toBe('a × b')
+    expect(displayMaterialHeading('数资4+林凡 #来源_pdf #第35页')).toBe('数资4+林凡')
   })
 
   it('turns candidate snippets into readable text without markdown markers', () => {

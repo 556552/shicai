@@ -148,16 +148,6 @@ export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItems
       action: options.onGenerate,
     },
     {
-      id: 'widget-preview',
-      title: '桌面 Widget 挂件与 3D 星图测试工坊',
-      section: '高级',
-      description: '测试与预览 Small/Medium/Large 3 尺寸挂件及 3D 星图',
-      shortcut: '⌘W',
-      icon: <Sparkles size={17} />,
-      keywords: ['widget', '3d', '挂件', '预览', '测试', '星图'],
-      action: () => options.onOpenWidgetPreview?.(),
-    },
-    {
       id: 'copy-result',
       title: '复制当前结果',
       section: '结果',
@@ -294,6 +284,16 @@ export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItems
       disabledReason: '正在执行其他操作',
       action: options.onOpenPersonalizationSettings,
     },
+    ...(import.meta.env.DEV && options.onOpenWidgetPreview ? [{
+      id: 'widget-preview',
+      title: '桌面 Widget 挂件与 3D 星图测试工坊',
+      section: '高级',
+      description: '测试与预览 Small/Medium/Large 3 尺寸挂件及 3D 星图',
+      shortcut: '⌘W',
+      icon: <Sparkles size={17} />,
+      keywords: ['widget', '3d', '挂件', '预览', '测试', '星图'],
+      action: () => options.onOpenWidgetPreview?.(),
+    } satisfies CommandPaletteItem] : []),
     ...shortcutModules.map((module, index) => ({
       id: `workspace:${module}`,
       ...workspaceMeta[module],

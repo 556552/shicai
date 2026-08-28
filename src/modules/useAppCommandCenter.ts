@@ -4,7 +4,7 @@ import {
   useCommandPaletteShortcuts,
 } from './commandPalette'
 import { errorMessage } from './appSupport'
-import { navigationHistoryCount } from './workspaceRegistry'
+import { navigationHistoryCount, navigationMemoryDueCount } from './workspaceRegistry'
 import type { AppMaterialDomainController } from './useAppMaterialDomainController'
 import type { AppShellFoundation, useAppFoundationNavigation } from './useAppShellFoundation'
 import type { AppSystemFacade } from './useAppSystemFacade'
@@ -80,7 +80,7 @@ export function useAppCommandCenter({
           core.data?.deferredResources?.includes('history') ? undefined : queries.history.view.items.length
         ),
         materialGroups: derived.materialLibraryGroups,
-        memoryDueCount: core.data?.memory.dueReviews.length ?? 0,
+        memoryDueCount: navigationMemoryDueCount(core.data) ?? 0,
         moduleOrder: foundation.experience.workspaceModuleOrder,
         onOpenWidgetPreview: () => overlays.system.setWidgetPreviewOpen(true),
         permissions: foundation.environment.workspacePermissions,
