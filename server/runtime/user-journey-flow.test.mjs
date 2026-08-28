@@ -241,3 +241,96 @@ test('core user journey keeps each material library isolated after invalidation 
   const cancelledSession = listedSessions.find((session) => Number(session.id) === importSessionId)
   assert.equal(cancelledSession?.status, 'cancelled', `删库后导入任务应取消：${JSON.stringify(importSessions)}`)
 })
+
+test('cold start keeps quote catalog and timer usable instead of painting empty or dead services', async (t) => {
+  const service = await startService()
+  t.after(() => stopService(service))
+  const unique = `${Date.now()}-${randomBytes(3).toString('hex')}`
+
+  const material = await service.call('create_group', { name: `素材 ${unique}` })
+  const materialGroupId = Number(material.data.activeGroupId)
+  await service.call('add_items', {
+    groupId: materialGroupId,
+    rawText: `可用素材 ${unique}`,
+    autoDeduplicate: true,
+    requestId: `journey-material-${unique}`,
+  })
+
+  const createdQuotes = await service.call('create_quote_group', { name: `语录 ${unique}` })
+  const quoteGroupId = Number(createdQuotes.data.quoteGroups.at(-1)?.id)
+  assert.ok(quoteGroupId > 0)
+  await service.call('add_quotes', {
+    groupId: quoteGroupId,
+    rawText: `第一条语录 ${unique}\n第二条语录 ${unique}`,
+    autoDeduplicate: true,
+    requestId: `journey-quotes-${unique}`,
+  })
+
+  const deferred = await service.call('load_app_data', { groupId: materialGroupId, deferResources: true })
+  assert.deepEqual(deferred.deferredResources, ['history', 'memory', 'quotes', 'tags'])
+  assert.equal(deferred.quoteItems.length, 0)
+  assert.ok(deferred.quoteGroups.some((group) => group.id === quoteGroupId && group.itemCount >= 2))
+  assert.equal(deferred.quoteItemsTruncated, true)
+  assert.ok(deferred.quoteItemsTotal >= 2)
+
+  const pick = await service.call('pick_quote_spotlight', {
+    groupId: quoteGroupId,
+    mode: 'daily',
+    dayKey: '2026-08-28',
+    recentIds: [],
+    fixedQuoteId: null,
+  })
+  assert.ok(Number(pick.id) > 0)
+  assert.match(`${pick.value}`, new RegExp(unique))
+
+  const patched = await service.call('load_app_resources', {
+    resources: ['quotes'],
+    groupId: materialGroupId,
+    includeCatalog: true,
+    includeMaterialPage: false,
+  })
+  assert.ok(patched.resources.quotes.quoteGroups.some((group) => group.id === quoteGroupId))
+  assert.ok(patched.resources.quotes.quoteItems.length >= 2)
+
+  const timerBefore = await service.call('load_timer_state')
+  assert.equal(timerBefore.activeSession, null)
+  const started = await service.call('start_timer', {
+    clientSessionId: `timer-session:${unique}`,
+    completionPolicy: 'manual',
+    contextLabel: `素材 ${unique}`,
+    contextModule: 'materials',
+    mode: 'countup',
+    name: `整理 ${unique}`,
+    requestId: `timer-start:${unique}`,
+    startedAtMs: Date.now(),
+    targetDurationMs: 25 * 60_000,
+  })
+  assert.equal(started.activeSession.status, 'running')
+  assert.equal(started.activeSession.name, `整理 ${unique}`)
+  const paused = await service.call('pause_timer', {
+    id: started.activeSession.id,
+    expectedRevision: started.activeSession.revision,
+    requestId: `timer-pause:${unique}`,
+  })
+  assert.equal(paused.activeSession.status, 'paused')
+  const resumed = await service.call('resume_timer', {
+    id: paused.activeSession.id,
+    expectedRevision: paused.activeSession.revision,
+    requestId: `timer-resume:${unique}`,
+  })
+  assert.equal(resumed.activeSession.status, 'running')
+  const finished = await service.call('finish_timer', {
+    id: resumed.activeSession.id,
+    expectedRevision: resumed.activeSession.revision,
+    name: resumed.activeSession.name,
+    note: '旅程验收',
+    requestId: `timer-finish:${unique}`,
+  })
+  assert.equal(finished.activeSession, null)
+  const records = await service.call('list_timer_records', { limit: 20, status: 'completed' })
+  assert.ok((records.items ?? []).some((item) => item.name === `整理 ${unique}`))
+
+  const afterReload = await service.call('load_app_data', { groupId: materialGroupId, deferResources: true })
+  assert.ok(afterReload.quoteGroups.some((group) => group.id === quoteGroupId && group.itemCount >= 2))
+  assert.equal(afterReload.quoteItems.length, 0)
+})

@@ -151,7 +151,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
         title="下一条语录"
         aria-label="下一条语录"
         onClick={onNext}
-        disabled={busy || !enabledQuoteCount}
+        disabled={busy || !(enabledQuoteCount || quotesPending || currentQuote)}
       >
         <RefreshCw size={17} />
       </NativeButton>

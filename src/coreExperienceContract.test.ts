@@ -153,6 +153,7 @@ describe('core experience contract', () => {
     expect(quoteSpotlightSource).not.toContain('让这里出现一句话')
     expect(quoteSpotlightSource).toContain('正在选取语录…')
     expect(quoteSpotlightSource).toContain('quotesPending')
+    expect(quoteSpotlightSource).toContain('enabledQuoteCount || quotesPending || currentQuote')
     expect(appWorkspaceViewPresenterSource).toContain("quotesPending: Boolean(data?.deferredResources?.includes('quotes'))")
   })
 

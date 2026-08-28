@@ -24,6 +24,8 @@ describe('quote manager keeps the item list visible', () => {
     expect(dialogSource).not.toContain('useState(() => !quoteItemsForGroup.length)')
     expect(dialogSource).toContain('catalogLoading')
     expect(dialogSource).toContain('正在载入语录库')
+    expect(dialogSource).toContain('pageReady')
+    expect(dialogSource).toContain('awaitingQuoteItems')
   })
 
   it('reserves the leftover dialog height for the quote list', () => {

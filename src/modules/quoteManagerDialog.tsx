@@ -215,6 +215,7 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
     filteredTotal: page?.total ?? localItems.length,
     loadMore,
     loading,
+    pageReady: Boolean(page),
     tags: page?.tags ?? localSummary.tags,
     weightSummary: page ? { pinnedCount: page.pinnedCount, totalWeight: page.totalWeight } : localSummary,
   }
@@ -269,12 +270,12 @@ export function QuoteManagerDialog({
   onUpdateQuote,
 }: QuoteManagerDialogProps) {
   const [addOpen, setAddOpen] = useState(() => !quoteLibraryHasItems(selectedGroup, quoteItemsForGroup))
+  const [addOpenGroupId, setAddOpenGroupId] = useState(selectedGroupId)
   const [contextMenu, setContextMenu] = useState<{ quote: QuoteItem; x: number; y: number } | null>(null)
   const leaveWorkspaceChrome = useMobileTabBarLayout()
-  const addOpenGroupIdRef = useRef(selectedGroupId)
   // 只在切换语录库时重判默认展开；条目分页返回后不要把用户已展开/收起的录入区弹回去。
-  if (addOpenGroupIdRef.current !== selectedGroupId) {
-    addOpenGroupIdRef.current = selectedGroupId
+  if (addOpenGroupId !== selectedGroupId) {
+    setAddOpenGroupId(selectedGroupId)
     setAddOpen(!quoteLibraryHasItems(selectedGroup, quoteItemsForGroup))
   }
   const managerPage = useQuoteManagerPage({
@@ -292,9 +293,12 @@ export function QuoteManagerDialog({
     filteredTotal: filteredQuoteTotal,
     loadMore: onLoadMore,
     loading,
+    pageReady,
     tags: quoteTagOptions,
     weightSummary: quoteWeightSummary,
   } = managerPage
+  // 中文注释：目录条数先到、分页还没回来时不能画成空库；loading 要等 timeout 才翻开，首帧也要挡住。
+  const awaitingQuoteItems = catalogLoading || loading || Boolean(selectedGroup?.itemCount && !pageReady && !filteredQuoteItems.length)
 
   const openContextMenu = (quote: QuoteItem, x: number, y: number, trigger: HTMLElement) => {
     trigger.focus({ preventScroll: true })
@@ -575,7 +579,7 @@ export function QuoteManagerDialog({
                     </div>
                   </article>
                 )}
-                emptyState={catalogLoading || loading ? (
+                emptyState={awaitingQuoteItems ? (
                   <NativeEmptyState
                     className="native-empty-state"
                     icon={<RefreshCw size={22} />}
