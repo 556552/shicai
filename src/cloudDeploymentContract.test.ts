@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import caddyfile from '../Caddyfile?raw'
 import composeFile from '../docker-compose.yml?raw'
+import memoryComposeFile from '../docker-compose.memory.yml?raw'
 import deployScript from '../scripts/cloud-deploy.sh?raw'
 import backupScript from '../scripts/cloud-full-backup.sh?raw'
 import backupCronScript from '../scripts/cloud-install-backup-cron.sh?raw'
+import hostGuardScript from '../scripts/cloud-host-guard.sh?raw'
+import hostGuardCronScript from '../scripts/cloud-install-host-guard-cron.sh?raw'
+import probeScript from '../scripts/cloud-probe-health.sh?raw'
 import scheduledBackupScript from '../scripts/cloud-scheduled-backup.sh?raw'
 import rollbackScript from '../scripts/cloud-rollback.sh?raw'
 import dockerfile from '../Dockerfile?raw'
@@ -52,6 +56,19 @@ describe('cloud deployment contract', () => {
     expect(backupCronScript).toContain('BACKUP_INTERVAL_DAYS=$(quote "${BACKUP_INTERVAL_DAYS}")')
     expect(backupCronScript).toContain('bash scripts/cloud-scheduled-backup.sh')
     expect(backupCronScript).toContain("grep -vF 'scripts/cloud-full-backup.sh'")
+  })
+
+  it('keeps optional container memory limits off the default compose file', () => {
+    expect(composeFile).not.toContain('mem_limit:')
+    expect(composeFile).toContain('OPS_MEMORY_MIN_FREE_BYTES: ${OPS_MEMORY_MIN_FREE_BYTES:-268435456}')
+    expect(memoryComposeFile).toContain('mem_limit: ${DB_MEMORY_LIMIT}')
+    expect(memoryComposeFile).toContain('mem_limit: ${APP_MEMORY_LIMIT}')
+    expect(memoryComposeFile).toContain('mem_limit: ${CADDY_MEMORY_LIMIT}')
+    expect(hostGuardScript).toContain('apply-limits')
+    expect(hostGuardScript).not.toContain('compose down')
+    expect(hostGuardCronScript).toContain('cloud-host-guard.sh check --repair')
+    expect(probeScript).toContain('HEALTH_URL="${HEALTH_URL:-}"')
+    expect(probeScript).not.toContain('shicai.tech')
   })
 
   it('keeps the explicit remote-build fallback resource constrained', () => {

@@ -1,0 +1,12 @@
+# 可选内存上限。只有生产 .env 设置了 COMPOSE_FILE 包含本文件，且三个 *_MEMORY_LIMIT 都有值时才应启用。
+# 上限会让容器先 OOM 重启，避免把宿主机 SSH 一起拖死。未设置时不要把本文件加入 COMPOSE_FILE。
+services:
+  db:
+    mem_limit: ${DB_MEMORY_LIMIT}
+    memswap_limit: ${DB_MEMORY_LIMIT}
+  app:
+    mem_limit: ${APP_MEMORY_LIMIT}
+    memswap_limit: ${APP_MEMORY_LIMIT}
+  caddy:
+    mem_limit: ${CADDY_MEMORY_LIMIT}
+    memswap_limit: ${CADDY_MEMORY_LIMIT}

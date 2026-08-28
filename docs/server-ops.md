@@ -49,6 +49,25 @@ curl -fsS http://<服务器IP或域名>/api/health
 
 如需主动告警，可配置 `OPS_ALERT_WEBHOOK_URL`。服务健康检查发现异常时会按 `OPS_ALERT_MIN_INTERVAL_MS` 做频控后发送 JSON 告警，请求超时可通过 `OPS_ALERT_TIMEOUT_MS` 配置（默认 5 秒）。
 
+小规格机器（例如 2GiB）建议在 SSH 恢复后安装宿主机防护，给容器加上限，避免 MySQL/应用把 SSH 一起拖死：
+
+```bash
+cd /opt/random-token-studio/app
+bash scripts/cloud-host-guard.sh status
+bash scripts/cloud-host-guard.sh apply-limits --restart
+bash scripts/cloud-install-host-guard-cron.sh
+```
+
+上限按当前主机内存计算，并预留 `HOST_MEMORY_RESERVE_MIB`（默认 512MiB）给系统和 SSH。未写入 `COMPOSE_FILE` 时默认 Compose 不加内存上限，避免影响内存充裕的部署。
+
+公开健康接口在整机假死时也不会响应。请在维护机或独立拨测机上另设外网探活（不要写死单一域名）：
+
+```bash
+HEALTH_URL=https://<域名>/api/health SSH_HOST=<服务器IP> npm run ops:probe
+```
+
+`SSH_HOST` 只读 banner、不登录。连续失败可通过同一套 `OPS_ALERT_WEBHOOK_URL` 告警。
+
 数据库连接默认限制为：建连 10 秒、获取连接 15 秒、单条查询 45 秒、连接池等待队列 200。可分别通过 `DB_CONNECT_TIMEOUT_MS`、`DB_ACQUIRE_TIMEOUT_MS`、`DB_QUERY_TIMEOUT_MS`、`DB_POOL_QUEUE_LIMIT` 调整。显式配置 `DB_PASSWORD_FILE` 后文件缺失或不可读会阻止启动，避免回退空密码；数据库配置损坏会使用上一份有效备份，没有有效备份时拒绝切换到默认空库。
 
 HTTP 请求头、完整请求和空闲长连接默认分别限制为 15 秒、5 分钟和 5 秒，可通过 `HTTP_HEADERS_TIMEOUT_MS`、`HTTP_REQUEST_TIMEOUT_MS`、`HTTP_KEEP_ALIVE_TIMEOUT_MS` 调整。备份下载和恢复的客户端截止时间为 10 分钟。

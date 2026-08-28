@@ -1,5 +1,6 @@
 import { mkdir, readFile, readdir, stat, statfs, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
+import os from 'node:os'
 import path from 'node:path'
 import { databaseHealth } from '../db/connection.mjs'
 import { errorMessage } from '../utils/errors.mjs'
@@ -21,6 +22,8 @@ import {
   OPS_BACKUP_MAX_AGE_HOURS,
   OPS_DISK_MAX_USED_PERCENT,
   OPS_DISK_MIN_FREE_BYTES,
+  OPS_MEMORY_MAX_USED_PERCENT,
+  OPS_MEMORY_MIN_FREE_BYTES,
   OPS_IMPORT_RETRY_ALERT_THRESHOLD,
   OPS_IMPORT_STAGING_MAX_BYTES,
   accessLogPath,
@@ -60,6 +63,30 @@ export function evaluateDiskHealth({ freeBytes, totalBytes }, {
   const messages = []
   if (freeBytes <= minimumFreeBytes) messages.push(`磁盘剩余空间低于 ${minimumFreeBytes} 字节`)
   if (usedPercent >= maximumUsedPercent) messages.push(`磁盘已用 ${usedPercent}%，达到 ${maximumUsedPercent}% 告警阈值`)
+  return {
+    ok: messages.length === 0,
+    freeBytes,
+    totalBytes,
+    usedPercent,
+    ...(messages.length ? { message: messages.join('；') } : {}),
+  }
+}
+
+function memoryHealth() {
+  return evaluateMemoryHealth({
+    freeBytes: os.freemem(),
+    totalBytes: os.totalmem(),
+  })
+}
+
+export function evaluateMemoryHealth({ freeBytes, totalBytes }, {
+  minimumFreeBytes = OPS_MEMORY_MIN_FREE_BYTES,
+  maximumUsedPercent = OPS_MEMORY_MAX_USED_PERCENT,
+} = {}) {
+  const usedPercent = totalBytes ? Math.round(((totalBytes - freeBytes) / totalBytes) * 100) : 0
+  const messages = []
+  if (minimumFreeBytes > 0 && freeBytes <= minimumFreeBytes) messages.push(`内存剩余低于 ${minimumFreeBytes} 字节`)
+  if (usedPercent >= maximumUsedPercent) messages.push(`内存已用 ${usedPercent}%，达到 ${maximumUsedPercent}% 告警阈值`)
   return {
     ok: messages.length === 0,
     freeBytes,
@@ -913,6 +940,14 @@ function buildPublicHealthAlerts(status) {
       message: status.disk.message || `磁盘已用 ${usedPercent}%，达到告警阈值`,
     })
   }
+  if (status.memory && !status.memory.ok) {
+    const usedPercent = Number(status.memory.usedPercent ?? 0)
+    alerts.push({
+      code: 'memory_low',
+      level: 'warning',
+      message: status.memory.message || `内存已用 ${usedPercent}%，达到告警阈值`,
+    })
+  }
   if (status.remoteBackup?.enabled && !status.remoteBackup.ok) {
     alerts.push({
       code: 'remote_backup_unhealthy',
@@ -930,6 +965,9 @@ function buildOpsAlerts(status) {
   }
   if (!status.disk.ok) {
     alerts.push({ code: 'disk_low', level: 'warning', message: status.disk.message ?? '磁盘空间不足' })
+  }
+  if (status.memory && !status.memory.ok) {
+    alerts.push({ code: 'memory_low', level: 'warning', message: status.memory.message ?? '内存不足' })
   }
   if (!status.backup?.successfulAt) {
     alerts.push({ code: 'backup_missing', level: 'warning', message: '还没有成功备份记录' })
@@ -1052,6 +1090,11 @@ async function publicHealthStatus(sourceStatus = null) {
         status: status.disk?.ok ? 'ok' : 'warning',
         usedPercent: Number(status.disk?.usedPercent ?? 0),
       },
+      memory: {
+        ok: status.memory ? Boolean(status.memory.ok) : true,
+        status: status.memory ? (status.memory.ok ? 'ok' : 'warning') : 'unknown',
+        usedPercent: Number(status.memory?.usedPercent ?? 0),
+      },
       backup: {
         ok: Boolean(status.backup?.successfulAt),
         status: status.backup?.successfulAt ? 'ok' : 'missing',
@@ -1073,9 +1116,10 @@ async function publicHealthStatus(sourceStatus = null) {
 }
 
 async function publicHealthStatusSource() {
-  const [database, disk, backup, remoteBackup, version, migration] = await Promise.all([
+  const [database, disk, memory, backup, remoteBackup, version, migration] = await Promise.all([
     databaseHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
     diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
+    Promise.resolve(memoryHealth()).catch((error) => ({ ok: false, message: errorMessage(error) })),
     readBackupStatus(),
     readRemoteBackupStatus(),
     versionReport().catch(() => ({ current: '0.0.0' })),
@@ -1090,6 +1134,7 @@ async function publicHealthStatusSource() {
     migration,
     database,
     disk,
+    memory,
     backup,
     remoteBackup,
     alerts: [],
@@ -1097,9 +1142,10 @@ async function publicHealthStatusSource() {
 }
 
 async function opsStatus() {
-  const [database, disk, backup, remoteBackup, backupFiles, restoreDrills, alertHistory, imageStorage, mediaConsistency, displayObservations, performance, version, migration, importQueue, importStorage] = await Promise.all([
+  const [database, disk, memory, backup, remoteBackup, backupFiles, restoreDrills, alertHistory, imageStorage, mediaConsistency, displayObservations, performance, version, migration, importQueue, importStorage] = await Promise.all([
     databaseHealth(),
     diskHealth().catch((error) => ({ ok: false, message: errorMessage(error) })),
+    Promise.resolve().then(() => memoryHealth()).catch((error) => ({ ok: false, message: errorMessage(error) })),
     readBackupStatus(),
     readRemoteBackupStatus(),
     readBackupFiles(),
@@ -1115,7 +1161,7 @@ async function opsStatus() {
     importStorageStatus(),
   ])
   const status = {
-    ok: Boolean(database.ok && disk.ok && (!remoteBackup.enabled || remoteBackup.ok) && migration.ok && importQueue.ok),
+    ok: Boolean(database.ok && disk.ok && memory.ok && (!remoteBackup.enabled || remoteBackup.ok) && migration.ok && importQueue.ok),
     service: 'random-token-studio',
     startedAt,
     time: new Date().toISOString(),
@@ -1126,6 +1172,7 @@ async function opsStatus() {
     importStorage,
     database,
     disk,
+    memory,
     backup,
     remoteBackup,
     backupFiles,

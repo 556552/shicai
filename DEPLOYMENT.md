@@ -315,6 +315,7 @@ ssh -i "$CLOUD_SSH_KEY" root@60.205.177.93 '
 | npm registry 连接中断 | 使用官方 `NPM_REGISTRY=https://registry.npmjs.org` 后重试一次，持续失败先检查网络 |
 | 镜像上传长时间无输出 | 检查部署进程和网络；不要并发部署，上传阶段线上旧容器仍运行 |
 | app 健康检查失败 | 查看 `app`、`db-init` 日志；标准脚本会自动回滚，保留错误现场 |
+| SSH 和 HTTP 同时超时、ping 仍通 | 不要发版。用控制台救援登录或重启实例；恢复后 `bash scripts/cloud-host-guard.sh apply-limits --restart` 并在维护机跑 `ops:probe` |
 | 页面空白但健康接口正常 | 检查浏览器控制台、Caddy 日志、首页 JS/CSS 请求和 release SHA，排除缓存后再判断 |
 | `Empty reply from server` | 分别检查 80/443 安全组、Caddy 状态、域名备案/合规和源站本机 curl |
 | 磁盘不足 | 先盘点 staging、旧 SHA 镜像、dangling image 和日志；绝不删除 volume 或生产备份 |

@@ -13,7 +13,8 @@ for script in scripts/*.sh; do
   bash -n "$script"
 done
 echo "shell scripts syntax ok"
-ruby -ryaml -e 'YAML.load_file("docker-compose.yml"); puts "docker-compose.yml YAML ok"'
+bash scripts/cloud-host-guard.test.sh
+ruby -ryaml -e 'YAML.load_file("docker-compose.yml"); YAML.load_file("docker-compose.memory.yml"); puts "docker-compose.yml YAML ok"'
 
 if command -v docker >/dev/null 2>&1; then
   MYSQL_ROOT_PASSWORD="${MYSQL_ROOT_PASSWORD:-validate-only}" MOBILE_ACCESS_PASSWORD="${MOBILE_ACCESS_PASSWORD:-validate-only-mobile-access-password}" docker compose config >/dev/null

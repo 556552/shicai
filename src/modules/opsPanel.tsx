@@ -395,6 +395,7 @@ export function OpsGovernancePanel({
   const [accessAuditError, setAccessAuditError] = useState('')
   const databaseStatus = opsStatus?.database
   const diskStatus = opsStatus?.disk
+  const memoryStatus = opsStatus?.memory
   const backupStatus = opsStatus?.backup ?? null
   const remoteBackupStatus = opsStatus?.remoteBackup
   const versionStatus = opsStatus?.version
@@ -874,6 +875,11 @@ export function OpsGovernancePanel({
                 <span>磁盘</span>
                 <strong>{diskStatus?.ok ? '正常' : diskStatus ? '空间不足' : '未读取'}</strong>
                 <em>剩余 {formatFileSize(diskStatus?.freeBytes ?? 0)} · 已用 {diskStatus?.usedPercent ?? 0}%</em>
+              </div>
+              <div>
+                <span>内存</span>
+                <strong>{memoryStatus?.ok ? '正常' : memoryStatus ? '余量不足' : '未读取'}</strong>
+                <em>剩余 {formatFileSize(memoryStatus?.freeBytes ?? 0)} · 已用 {memoryStatus?.usedPercent ?? 0}%</em>
               </div>
               <div>
                 <span>最近备份</span>

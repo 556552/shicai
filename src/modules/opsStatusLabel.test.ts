@@ -12,6 +12,11 @@ describe('opsStatusSummaryLabel', () => {
     expect(opsStatusSummaryLabel({
       ok: false,
       disk: { ok: true, usedPercent: 40 },
+      memory: { ok: false, usedPercent: 93 },
+    } as never)).toBe('内存告警')
+    expect(opsStatusSummaryLabel({
+      ok: false,
+      disk: { ok: true, usedPercent: 40 },
       database: { ok: false },
     } as never)).toBe('数据库异常')
     expect(opsStatusSummaryLabel({

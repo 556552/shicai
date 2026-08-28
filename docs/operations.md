@@ -157,6 +157,7 @@ npm run check:structure
 - `OPS_ALERT_TIMEOUT_MS`：运维告警请求超时，默认 5 秒，范围 500-60000 毫秒。
 - `OPS_BACKUP_MAX_AGE_HOURS`：最近备份超过多少小时算过期，默认 48 小时。
 - `OPS_DISK_MIN_FREE_BYTES` / `OPS_DISK_MAX_USED_PERCENT`：磁盘告警的最小剩余空间和最大使用率，默认分别为 1GB、90%；告警会显示在运维状态中，但不会让存活检查摘除仍可服务的应用。
+- `OPS_MEMORY_MIN_FREE_BYTES` / `OPS_MEMORY_MAX_USED_PERCENT`：内存告警的最小剩余空间和最大使用率，默认分别为 256MB、90%；同样只告警，不让公开 `/api/health` 的 `ok` 变 false。
 - `BACKUP_DIR`：运维面板读取服务器完整备份和恢复演练记录的目录，默认项目根目录下 `backups`；云服务器脚本默认使用 `/opt/random-token-studio/backups`。
 - `RECYCLE_BIN_RETENTION_DAYS`：完整备份成功后清理超过多少天的回收站内容，默认跟随 `RETENTION_DAYS`；设置为 `disabled` 可关闭清理。
 - `MYSQL_ROOT_PASSWORD`：Docker MySQL root 密码，Docker 部署前必须配置。

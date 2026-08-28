@@ -233,6 +233,8 @@ MYSQL_ROOT_PASSWORD 和 MOBILE_ACCESS_PASSWORD 都是 Compose 强制要求的变
 | TRUST_PROXY_HEADERS | .env，官方 Compose 默认 1；服务直启默认关闭 | 是 | Compose 中 app 只在内部网络接受 Caddy 转发；若额外暴露 app 端口必须关闭，避免伪造 X-Forwarded-* |
 | CONTENT_SECURITY_POLICY | .env，默认内置 CSP | 是 | 修改前需完整验证前端资源加载 |
 | OPS_DISK_MIN_FREE_BYTES / OPS_DISK_MAX_USED_PERCENT | .env，默认 1 GiB / 90 | 是 | 运维告警阈值，不会让公开健康检查直接失败 |
+| OPS_MEMORY_MIN_FREE_BYTES / OPS_MEMORY_MAX_USED_PERCENT | .env，默认 256 MiB / 90 | 是 | 内存告警阈值，同样不让公开探活失败 |
+| DB_MEMORY_LIMIT / APP_MEMORY_LIMIT / CADDY_MEMORY_LIMIT | 由 `cloud-host-guard.sh apply-limits` 写入 .env | 否，经 `docker-compose.memory.yml` 限制对应容器 | 可选；未设置 COMPOSE_FILE 时默认不加上限 |
 | NODE_IMAGE / MYSQL_IMAGE / CADDY_IMAGE | .env，有默认镜像 | 构建或对应服务使用 | 只在镜像版本、私有仓库或加速策略经过测试后覆盖 |
 | NPM_REGISTRY | .env 或发布环境 | 构建参数 | 仅影响 Docker 构建内 npm ci |
 | SITE_ADDRESS / HSTS_HEADER | .env，默认 :80 / max-age=31536000 | Caddy 服务 | 真实域名会触发自动 HTTPS；确认所有子域都支持 HTTPS 前不要设置 includeSubDomains |
@@ -799,7 +801,7 @@ dc up -d --no-build caddy
 
 ### 12.1 SSH 和 HTTP 同时不可达
 
-这是主机或网络问题，不应继续发起发布。依次从云控制台检查实例电源状态、串口/控制台、系统盘、CPU/内存、路由、安全组、公网 IP 是否变化和系统事件。
+这是主机或网络问题，不应继续发起发布。依次从云控制台检查实例电源状态、串口/控制台、系统盘、CPU/内存、路由、安全组、公网 IP 是否变化和系统事件。SSH 网页远程连接（Workbench）走的也是 22 端口，此时应改用救援登录（VNC）或直接重启实例。
 
 主机恢复后先执行：
 
@@ -811,6 +813,14 @@ cd /opt/random-token-studio/app
 docker compose -p app ps
 docker compose -p app logs --tail=200 app
 curl -fsS http://127.0.0.1/api/health
+~~~
+
+小规格主机恢复后，用宿主机防护给容器加上限并安装巡检；外网拨测放在维护机：
+
+~~~bash
+bash scripts/cloud-host-guard.sh apply-limits --restart
+bash scripts/cloud-install-host-guard-cron.sh
+HEALTH_URL=https://<域名>/api/health SSH_HOST=<服务器IP> bash scripts/cloud-probe-health.sh
 ~~~
 
 如果中断发生在 staging build、正式目录同步之前，现网代码通常尚未切换；仍应检查容器状态和健康接口，而不是假设发布成功或失败后自动恢复。

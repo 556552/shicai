@@ -529,6 +529,13 @@ export type ServerOpsStatus = {
     usedPercent?: number
     message?: string
   }
+  memory?: {
+    ok: boolean
+    freeBytes?: number
+    totalBytes?: number
+    usedPercent?: number
+    message?: string
+  }
   backup: {
     kind: string
     successfulAt: string

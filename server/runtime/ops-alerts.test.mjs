@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildOpsAlerts, buildPublicHealthAlerts } from './ops.mjs'
+import { buildOpsAlerts, buildPublicHealthAlerts, evaluateMemoryHealth } from './ops.mjs'
 
 function status(overrides = {}) {
   return {
@@ -44,4 +44,32 @@ test('buildPublicHealthAlerts reports disk without failing liveness inputs', () 
   }))
   assert.deepEqual(alerts.map((alert) => alert.code), ['disk_low'])
   assert.equal(buildPublicHealthAlerts(status()).length, 0)
+})
+
+test('buildPublicHealthAlerts reports memory pressure without treating it as liveness', () => {
+  const alerts = buildPublicHealthAlerts(status({
+    memory: { ok: false, usedPercent: 93, message: '内存已用 93%，达到 90% 告警阈值' },
+  }))
+  assert.deepEqual(alerts.map((alert) => alert.code), ['memory_low'])
+})
+
+test('buildOpsAlerts reports memory pressure', () => {
+  const alerts = buildOpsAlerts(status({
+    memory: { ok: false, message: '内存剩余低于阈值' },
+  }))
+  assert.equal(alerts.some((alert) => alert.code === 'memory_low'), true)
+})
+
+test('evaluateMemoryHealth keeps a configurable free-byte floor', () => {
+  const healthy = evaluateMemoryHealth(
+    { freeBytes: 512 * 1024 * 1024, totalBytes: 2 * 1024 * 1024 * 1024 },
+    { minimumFreeBytes: 256 * 1024 * 1024, maximumUsedPercent: 90 },
+  )
+  assert.equal(healthy.ok, true)
+  const low = evaluateMemoryHealth(
+    { freeBytes: 128 * 1024 * 1024, totalBytes: 2 * 1024 * 1024 * 1024 },
+    { minimumFreeBytes: 256 * 1024 * 1024, maximumUsedPercent: 90 },
+  )
+  assert.equal(low.ok, false)
+  assert.match(low.message ?? '', /内存剩余低于/)
 })
