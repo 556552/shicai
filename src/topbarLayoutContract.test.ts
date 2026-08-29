@@ -104,6 +104,10 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(topbarSource).toContain('<span>命令面板</span>')
     expect(topbarSource).toContain('className="topbar-more-sheet"')
     expect(topbarSource).toContain('MOBILE_CHROME_QUERY')
+    // 底栏也有「更多」工作区入口；窄屏顶栏触发器必须叫「更多操作」，避免两个同名按钮。
+    expect(topbarSource).toContain("title={mobile ? '更多操作' : '更多'}")
+    expect(topbarSource).toContain("aria-label={mobile ? '更多操作' : '更多'}")
+    expect(topbarSource).toContain('title="更多操作"')
     expect(mobileStyles).toContain('.topbar-more-sheet')
   })
 

@@ -162,11 +162,13 @@ export function MaterialLibraryWorkspace({
     [availableGroupIds, selectedGroupIds],
   )
   const catalogGroups = useMemo(() => {
+    // 浏览时藏起空的系统默认库，避免和已建库挤在一起；整理时必须露出来，否则选不中、删不掉。
     const withoutEmptyDefault = filteredGroups.filter((group) => group.name !== '默认素材库' || (group.itemCount ?? 0) > 0)
     return withoutEmptyDefault.length ? withoutEmptyDefault : filteredGroups
   }, [filteredGroups])
-  const visibleGroups = catalogGroups.slice(0, visibleGroupCount)
-  const hasMoreGroups = visibleGroupCount < catalogGroups.length
+  const listedGroups = organizing ? filteredGroups : catalogGroups
+  const visibleGroups = listedGroups.slice(0, visibleGroupCount)
+  const hasMoreGroups = visibleGroupCount < listedGroups.length
   const onboardingGroup = selectedGroup ?? groups[0] ?? null
   const showOnboarding = !organizing && onboardingGroup !== null && libraryMaterialTotalCount === 0
 
@@ -657,7 +659,7 @@ export function MaterialLibraryWorkspace({
           ) : null}
 
           <div className="material-library-grid" aria-label="素材库列表">
-            {catalogGroups.length ? visibleGroups.map((group) => {
+            {listedGroups.length ? visibleGroups.map((group) => {
               const active = group.id === selectedGroupId
               const selected = validSelectedGroupIds.has(group.id)
               const categoryName = group.categoryId == null ? '未分类' : categoryPaths.get(group.categoryId) ?? '未分类'
@@ -831,10 +833,10 @@ export function MaterialLibraryWorkspace({
               type="button"
               onClick={() => setPagination({
                 key: paginationKey,
-                count: Math.min(catalogGroups.length, visibleGroupCount + pageSize),
+                count: Math.min(listedGroups.length, visibleGroupCount + pageSize),
               })}
             >
-              继续显示 {Math.min(pageSize, catalogGroups.length - visibleGroupCount)} 个素材库
+              继续显示 {Math.min(pageSize, listedGroups.length - visibleGroupCount)} 个素材库
             </NativeButton>
           ) : null}
         </div>

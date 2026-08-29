@@ -111,6 +111,8 @@ describe('core experience contract', () => {
     expect(workspaceShellSource).toContain('onOpenGlobalSearchResult(item)')
     expect(materialWorkspaceSource).toContain('置顶素材库')
     expect(materialWorkspaceSource).toContain('取消置顶')
+    // 浏览可藏空默认库；整理必须用完整 filteredGroups，否则空默认库选不中、删不掉。
+    expect(materialWorkspaceSource).toContain('const listedGroups = organizing ? filteredGroups : catalogGroups')
   })
 
   it('buffers App-owned search terms across high-frequency workspaces', () => {

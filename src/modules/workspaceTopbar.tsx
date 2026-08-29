@@ -132,8 +132,8 @@ export function WorkspaceTopbar({
     <NativeButton
       className="native-icon-action"
       data-topbar-primary-action
-      title="更多"
-      aria-label="更多"
+      title={mobile ? '更多操作' : '更多'}
+      aria-label={mobile ? '更多操作' : '更多'}
       aria-expanded={moreOpen}
       onClick={() => setMoreOpen((open) => !open)}
     >
@@ -253,7 +253,7 @@ export function WorkspaceTopbar({
                     className="topbar-more-sheet"
                     label="更多应用操作"
                     overlayClassName="topbar-more-sheet-overlay"
-                    title="更多"
+                    title="更多操作"
                     onClose={() => setMoreOpen(false)}
                   >
                     {moreMenu}

@@ -97,7 +97,7 @@ function GateCard({ busy, error, onSubmit }: {
               autoFocus={shouldAutoFocus}
             />
             <NativeBoundaryButton className="access-gate-submit" type="submit" disabled={busy || !password.trim()}>进入</NativeBoundaryButton>
-            <em>配对码只在电脑端显示一次。忘记时请在电脑端重新生成后再试。</em>
+            <em>配对码只在首次启动时显示一次。忘记时请重新生成后再试。</em>
           </>
         ) : null}
         {error ? <div className="access-gate-notice" role="alert">{error}</div> : null}
