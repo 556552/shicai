@@ -66,7 +66,7 @@ export function useDialogA11y({
 
     window.setTimeout(() => {
       if (!document.contains(root)) return
-      if (document.querySelector('.native-context-menu')) return
+      if (document.querySelector('.native-context-menu:not(.closing)')) return
       // 中文注释：焦点已在弹层内（嵌套弹层关闭回落、内容重挂载）时不抢占，避免把用户拽回首个控件。
       if (root.contains(document.activeElement)) return
       const focusables = focusableElements(root)
@@ -79,7 +79,7 @@ export function useDialogA11y({
       // 中文注释：局部全屏等嵌套弹层出现后，宿主弹层不再处理 Escape 与 Tab。
       if (findTopDialogRoot(rootSelectors, skipManagedNative) !== root) return
       // A nested menu is a temporary focus scope and handles Escape/Tab itself.
-      if (document.querySelector('.native-context-menu')) return
+      if (document.querySelector('.native-context-menu:not(.closing)')) return
 
       if (event.key === 'Escape' && !event.isComposing) {
         if (root.dataset.dialogBusy === 'true') return
@@ -108,6 +108,19 @@ export function useDialogA11y({
       } else if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault()
         first.focus({ preventScroll: true })
+      } else {
+        const currentIndex = currentFocusables.indexOf(document.activeElement as HTMLElement)
+        const direction = event.shiftKey ? -1 : 1
+        const fallbackIndex = currentIndex < 0
+          ? (event.shiftKey ? currentFocusables.length - 1 : 0)
+          : (currentIndex + direction + currentFocusables.length) % currentFocusables.length
+        const fallbackTarget = currentFocusables[fallbackIndex]
+        // iOS WebKit 接硬件键盘时可能把按钮 Tab 到 body；保留原生顺序，只在下一帧确认逸出后兜底拉回。
+        window.requestAnimationFrame(() => {
+          if (document.contains(root) && !root.contains(document.activeElement)) {
+            fallbackTarget?.focus({ preventScroll: true })
+          }
+        })
       }
     }
 
@@ -170,14 +183,15 @@ function findTopDialogRoot(rootSelectors: string[], skipManagedNative = false) {
   const roots = rootSelectors.flatMap((selector) =>
     Array.from(document.querySelectorAll<HTMLElement>(selector)),
   ).filter((element, index, list) => list.indexOf(element) === index)
-    .filter((element) => !skipManagedNative || !isManagedNativeRoot(element))
-  return roots.map((element) => ({
+  const topRoot = roots.map((element) => ({
     element,
     zIndex: Number(window.getComputedStyle(element).zIndex) || 0,
   })).sort((left, right) => {
     if (left.zIndex !== right.zIndex) return left.zIndex - right.zIndex
     return left.element.compareDocumentPosition(right.element) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
   }).at(-1)?.element ?? null
+  // NativeDialog / NativeSheet 自管当前焦点域；全局控制器此时必须暂停，不能退回隔离下一层弹窗。
+  return skipManagedNative && topRoot && isManagedNativeRoot(topRoot) ? null : topRoot
 }
 
 function isolateDialogBackground(root: HTMLElement) {
@@ -195,7 +209,10 @@ function isolateDialogBackground(root: HTMLElement) {
   if (!parent) return () => undefined
 
   const siblings = Array.from(parent.children).filter(
-    (element): element is HTMLElement => element instanceof HTMLElement && element !== root,
+    (element): element is HTMLElement => element instanceof HTMLElement
+      && element !== root
+      // Portal 菜单打开时是宿主弹层的临时焦点域；退场后恢复为普通背景节点。
+      && !(element.classList.contains('native-context-menu') && !element.classList.contains('closing')),
   )
   const records = siblings.map((element) => ({
     ariaHidden: element.getAttribute('aria-hidden'),

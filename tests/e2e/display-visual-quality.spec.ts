@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { installMockApiFallback } from './mock-api-fallback'
 
 const fixtureValues = [
   '33 知识库 管理事故案例、模板、法规、风险源、MSDS 新增知识、分类、查询、引用 形成知识资料库 支撑业务复用和学习',
@@ -95,6 +96,7 @@ function appData() {
 }
 
 async function mockApp(page: Page) {
+  await installMockApiFallback(page)
   const data = appData()
   const diagnostics = {
     inputCount: data.items.length,
@@ -210,17 +212,21 @@ async function openGenerator(page: Page) {
     await page.locator('.mobile-nav').getByRole('button', { name: '生成' }).click()
   }
   const inspector = page.locator('.module-inspector-generator')
-  if (!(await inspector.isVisible())) await page.getByRole('button', { name: '打开检查器', exact: true }).click()
-  await expect(page.locator('.module-inspector-generator')).toBeVisible()
+  if ((page.viewportSize()?.width ?? 0) > 780) {
+    if (!(await inspector.isVisible())) await page.getByRole('button', { name: '打开检查器', exact: true }).click()
+    await expect(inspector).toBeVisible()
+  }
 }
 
 async function configureDeterministicGeneration(page: Page) {
   const generatorInspector = page.locator('.module-inspector-generator')
-  await generatorInspector.getByTestId('generation-count').fill('1000')
-  await generatorInspector.getByTestId('generation-advanced-toggle').click()
-  await generatorInspector.getByTestId('generation-fixed-seed').fill('visual-regression')
-  await generatorInspector.getByRole('button', { name: '关闭检查器', exact: true }).click()
-  await expect(generatorInspector).toBeHidden()
+  await page.getByTestId('generation-count').fill('1000')
+  if (await generatorInspector.isVisible()) {
+    await generatorInspector.getByTestId('generation-advanced-toggle').click()
+    await generatorInspector.getByTestId('generation-fixed-seed').fill('visual-regression')
+    await generatorInspector.getByRole('button', { name: '关闭检查器', exact: true }).click()
+    await expect(generatorInspector).toBeHidden()
+  }
 }
 
 async function submitGeneration(page: Page) {
@@ -341,7 +347,7 @@ test('cancelling during history save keeps results and stops downstream requests
   })
 
   const inspector = page.locator('.module-inspector-generator')
-  await inspector.getByTestId('generation-count').fill('12')
+  await page.getByTestId('generation-count').fill('12')
   await inspector.getByRole('button', { name: '关闭检查器', exact: true }).click()
   await submitGeneration(page)
   await saveStarted

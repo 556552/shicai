@@ -236,7 +236,7 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
 
 function recoverMissingHtmlMath(html: string, markdown: string) {
   const found = [...String(html).matchAll(/data-(?:tex|latex|formula)\s*=\s*(["'])([\s\S]*?)\1/gi)]
-    .map((match) => decodeHtmlAttribute(match[2] ?? '').replace(/\u000c/g, '\\f').trim())
+    .map((match) => decodeHtmlAttribute(match[2] ?? '').replaceAll(String.fromCharCode(12), '\\f').trim())
     .filter(Boolean)
   if (!found.length) return { text: markdown, added: 0 }
   const existing = extractMarkdownMathBodies(markdown)
@@ -403,7 +403,7 @@ function isolatedVisualMathFallback(node: HTMLElement) {
 }
 
 function looksLikeTex(value: string) {
-  return /\\[A-Za-z]+|[=\^_{}]/.test(value)
+  return /\\[A-Za-z]+|[=^_{}]/.test(value)
 }
 
 function isDisplayMathNode(node: HTMLElement) {

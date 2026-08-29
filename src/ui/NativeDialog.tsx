@@ -15,6 +15,8 @@ export type NativeDialogProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & 
   leaveWorkspaceChrome?: boolean
   onClose?: () => void
   overlayClassName?: string
+  /** 弹层内有 autoFocus 控件时，调用方可显式指定关闭后的焦点回落目标。 */
+  resolveRestoreFocusTarget?: () => HTMLElement | null | undefined
   title?: ReactNode
   titleId?: string
 }
@@ -29,6 +31,7 @@ export function NativeDialog({
   leaveWorkspaceChrome = false,
   onClose,
   overlayClassName,
+  resolveRestoreFocusTarget,
   title,
   titleId,
   ...props
@@ -46,6 +49,7 @@ export function NativeDialog({
     activeKey: `dialog:${headingId}:${closing ? 'closing' : 'open'}`,
     constrainToRef: overlayRef,
     onEscape: onClose ? requestClose : undefined,
+    resolveRestoreFocusTarget,
   })
 
   return (

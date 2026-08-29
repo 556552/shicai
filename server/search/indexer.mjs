@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
+import { maintenanceBarrier } from '../runtime/maintenance-barrier.mjs'
 import { withConfiguredConn, withConfiguredReadConn } from '../runtime/schema.mjs'
 import { chunkSearchDocument } from './chunking.mjs'
 import { SEARCH_CONFIG, SEARCH_DOCUMENT_VERSION, effectiveExactVectorLimit, searchModelKey } from './config.mjs'
@@ -242,14 +243,7 @@ async function deleteStaleDocuments(conn, sourceType, config) {
   return { changed: Number(result.affectedRows ?? 0), pending }
 }
 
-async function embedMissingChunks(conn, config, providerOverride) {
-  if (Date.now() < embeddingRetryAt) return { embedded: 0, error: null }
-  const provider = providerOverride === undefined ? createEmbeddingProvider(config) : providerOverride
-  if (!provider && config.embeddingProvider === 'disabled') return { embedded: 0, error: null }
-  if (!provider) {
-    embeddingRetryAt = Date.now() + 60_000
-    return { embedded: 0, error: '未配置可用的 Embedding 模型' }
-  }
+async function loadMissingEmbeddingBatch(conn, config) {
   const modelKey = searchModelKey(config)
   const limit = boundedSearchSqlLimit(config.embeddingBatchSize, 64, 'Embedding 批次')
   const [rows] = await conn.execute(
@@ -261,42 +255,64 @@ async function embedMissingChunks(conn, config, providerOverride) {
      LIMIT ${limit}`,
     [modelKey],
   )
+  return rows.map((row) => ({
+    id: Number(row.id),
+    contentHash: `${row.content_hash ?? ''}`,
+    embeddingText: `${row.embedding_text ?? ''}`,
+  }))
+}
+
+async function inferEmbeddingBatch(rows, config, providerOverride) {
   if (!rows.length) {
     embeddingFailureCount = 0
     embeddingRetryAt = 0
-    return { embedded: 0, error: null }
+    return { rows, vectors: [], error: null }
+  }
+  const provider = providerOverride === undefined ? createEmbeddingProvider(config) : providerOverride
+  if (!provider) {
+    embeddingRetryAt = Date.now() + 60_000
+    return { rows, vectors: [], error: '未配置可用的 Embedding 模型' }
   }
   try {
-    const vectors = await provider.embed(rows.map((row) => `${row.embedding_text ?? ''}`), { inputType: 'passage' })
-    if (vectors.length !== rows.length) throw new Error('Embedding 返回数量与分块数量不一致')
-    await conn.beginTransaction()
-    try {
-      for (const [index, row] of rows.entries()) {
-        const vector = vectors[index]
-        if (!vector?.length) throw new Error('Embedding 返回了空向量')
-        await conn.execute(
-          `INSERT INTO search_chunk_embeddings
-            (chunk_id, model_key, dimensions, vector_blob, content_hash)
-           VALUES (?, ?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE
-             dimensions = VALUES(dimensions), vector_blob = VALUES(vector_blob),
-             content_hash = VALUES(content_hash), embedded_at = CURRENT_TIMESTAMP`,
-          [Number(row.id), modelKey, vector.length, encodeSearchVector(vector), row.content_hash],
-        )
-      }
-      await conn.commit()
-    } catch (error) {
-      await conn.rollback()
-      throw error
-    }
+    const vectors = await provider.embed(rows.map((row) => row.embeddingText), { inputType: 'passage' })
+    if (!Array.isArray(vectors) || vectors.length !== rows.length) throw new Error('Embedding 返回数量与分块数量不一致')
+    if (vectors.some((vector) => !vector?.length)) throw new Error('Embedding 返回了空向量')
     embeddingFailureCount = 0
     embeddingRetryAt = 0
-    return { embedded: rows.length, error: null }
+    return { rows, vectors, error: null }
   } catch (error) {
     embeddingFailureCount += 1
     embeddingRetryAt = Date.now() + Math.min(60_000, 1_000 * (2 ** Math.min(6, embeddingFailureCount)))
-    return { embedded: 0, error: `${error?.message ?? error}`.slice(0, 1000) }
+    return { rows, vectors: [], error: `${error?.message ?? error}`.slice(0, 1000) }
   }
+}
+
+async function persistEmbeddingBatch(conn, config, embedding) {
+  if (!embedding.vectors.length) return 0
+  const ids = embedding.rows.map((row) => row.id)
+  const modelKey = searchModelKey(config)
+  // 中文注释：调用方已开启短写事务；推理期间素材可能更新，只落仍对应当前 chunk 的向量。
+  const [currentRows] = await conn.query(
+    `SELECT id, content_hash FROM search_chunks WHERE id IN (${ids.map(() => '?').join(',')})`,
+    ids,
+  )
+  const currentHashes = new Map(currentRows.map((row) => [Number(row.id), `${row.content_hash ?? ''}`]))
+  let embedded = 0
+  for (const [index, row] of embedding.rows.entries()) {
+    if (currentHashes.get(row.id) !== row.contentHash) continue
+    const vector = embedding.vectors[index]
+    await conn.execute(
+      `INSERT INTO search_chunk_embeddings
+        (chunk_id, model_key, dimensions, vector_blob, content_hash)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         dimensions = VALUES(dimensions), vector_blob = VALUES(vector_blob),
+         content_hash = VALUES(content_hash), embedded_at = CURRENT_TIMESTAMP`,
+      [row.id, modelKey, vector.length, encodeSearchVector(vector), row.contentHash],
+    )
+    embedded += 1
+  }
+  return embedded
 }
 
 async function ensureSearchIndexIdentity(conn) {
@@ -370,14 +386,15 @@ export async function loadSearchIndexOverview(conn, config = SEARCH_CONFIG) {
 export async function resetSearchIndexConnection(conn, config = SEARCH_CONFIG) {
   await conn.beginTransaction()
   try {
-    await conn.execute('DELETE FROM search_documents')
+    // 中文注释：与索引完成事务保持相同的锁顺序，先锁代际行，再清理投影，避免 MySQL 并发重置死锁。
     await conn.execute(
       `UPDATE search_index_status
        SET index_uid = ?, status = 'indexing', document_version = ?, active_model_key = ?,
          generation = generation + 1, pending_count = 0, last_success_at = NULL, last_error = NULL
-       WHERE id = 1`,
+      WHERE id = 1`,
       [randomUUID(), SEARCH_DOCUMENT_VERSION, searchModelKey(config)],
     )
+    await conn.execute('DELETE FROM search_documents')
     await conn.commit()
   } catch (error) {
     await conn.rollback()
@@ -409,14 +426,58 @@ export async function requestSearchIndexRebuild(config = SEARCH_CONFIG, { schedu
 
   if (schedule) {
     const immediate = setImmediate(() => {
-      runSearchIndexOnce(config).catch((error) => console.warn(`[hybrid-search] ${error?.message ?? error}`))
+      maintenanceBarrier.runShared(
+        () => runSearchIndexOnce(config),
+        { skipIfBusy: true },
+      ).catch((error) => console.warn(`[hybrid-search] ${error?.message ?? error}`))
     })
     immediate.unref?.()
   }
   return { started: true, message: '搜索索引已进入后台重建队列', index }
 }
 
-export async function syncSearchIndexConnection(conn, config = SEARCH_CONFIG, providers = {}) {
+async function completeSearchIndexConnection(conn, config, projection, embedding) {
+  await conn.beginTransaction()
+  try {
+    // 中文注释：MySQL 锁定代际行；SQLite 的 BEGIN IMMEDIATE 已持有 writer，普通查询即可安全复核。
+    const lockSuffix = conn.driver === 'sqlite' ? '' : ' FOR UPDATE'
+    const [[status]] = await conn.query(
+      `SELECT index_uid FROM search_index_status WHERE id = 1 LIMIT 1${lockSuffix}`,
+    )
+    if (`${status?.index_uid ?? ''}` !== projection.indexUid) {
+      await conn.rollback()
+      // 中文注释：恢复已显式清空模型退避；旧代际的迟到失败不能再次阻塞新索引。
+      embeddingFailureCount = 0
+      embeddingRetryAt = 0
+      return { changed: 0, pendingCount: 0, error: null, stale: true }
+    }
+
+    const embedded = await persistEmbeddingBatch(conn, config, embedding)
+    const changed = projection.changed + embedded
+    const pendingCount = await pendingEmbeddingCount(conn, config)
+    await conn.execute(
+      `UPDATE search_index_status
+       SET status = ?, generation = generation + ?, pending_count = ?,
+         last_success_at = CURRENT_TIMESTAMP, last_error = ?
+       WHERE id = 1 AND index_uid = ?`,
+      [
+        embedding.error ? 'degraded' : projection.sourcePending || pendingCount ? 'indexing' : 'ready',
+        changed ? 1 : 0,
+        pendingCount,
+        embedding.error,
+        projection.indexUid,
+      ],
+    )
+    await conn.commit()
+    if (changed) invalidateSearchVectorSnapshot()
+    return { changed, pendingCount, error: embedding.error, stale: false }
+  } catch (error) {
+    await conn.rollback()
+    throw error
+  }
+}
+
+async function syncSearchProjectionConnection(conn, config) {
   const batchSize = indexBatchSize(config)
   await ensureSearchIndexIdentity(conn)
   await conn.query(
@@ -437,22 +498,27 @@ export async function syncSearchIndexConnection(conn, config = SEARCH_CONFIG, pr
     changed += stale.changed
     sourcePending ||= stale.pending
   }
-  const embedding = await embedMissingChunks(conn, config, providers.embedding)
-  changed += embedding.embedded
-  const pendingCount = await pendingEmbeddingCount(conn, config)
-  await conn.execute(
-    `UPDATE search_index_status
-     SET status = ?, generation = generation + ?, pending_count = ?,
-       last_success_at = CURRENT_TIMESTAMP, last_error = ?
-     WHERE id = 1`,
-    [embedding.error ? 'degraded' : sourcePending || pendingCount ? 'indexing' : 'ready', changed ? 1 : 0, pendingCount, embedding.error],
-  )
-  if (changed) invalidateSearchVectorSnapshot()
-  return { changed, pendingCount, error: embedding.error }
+  const [[status]] = await conn.query('SELECT index_uid FROM search_index_status WHERE id = 1 LIMIT 1')
+  return { changed, sourcePending, indexUid: `${status?.index_uid ?? ''}` }
 }
 
-export async function runSearchIndexOnce(config = SEARCH_CONFIG) {
+export async function syncSearchIndex(config = SEARCH_CONFIG, runtime = {}) {
+  const withWriteConn = runtime.withConfiguredConn ?? withConfiguredConn
+  const withReadConn = runtime.withConfiguredReadConn ?? runtime.withConfiguredConn ?? withConfiguredReadConn
+  const projection = await withWriteConn((conn) => syncSearchProjectionConnection(conn, config))
+  let embedding = { rows: [], vectors: [], error: null }
+  if (config.embeddingProvider !== 'disabled' && Date.now() >= embeddingRetryAt) {
+    const rows = await withReadConn((conn) => loadMissingEmbeddingBatch(conn, config))
+    // 中文注释：模型初始化、下载和推理必须发生在读写租约之外，不能阻塞 SQLite 的唯一 writer。
+    embedding = await inferEmbeddingBatch(rows, config, runtime.providers?.embedding)
+  }
+  return withWriteConn((conn) => completeSearchIndexConnection(conn, config, projection, embedding))
+}
+
+export async function runSearchIndexOnce(config = SEARCH_CONFIG, runtime = {}) {
   if (!config.enabled || indexing) return false
+  const withWriteConn = runtime.withConfiguredConn ?? withConfiguredConn
+  const withReadConn = runtime.withConfiguredReadConn ?? runtime.withConfiguredConn ?? withConfiguredReadConn
   indexing = true
   try {
     const historyChanged = config.indexHistory
@@ -477,7 +543,7 @@ export async function runSearchIndexOnce(config = SEARCH_CONFIG) {
     if (config.indexHistory) params.push(SEARCH_DOCUMENT_VERSION)
     params.push(config.indexHistory ? 1 : 0)
     if (embeddingChanged) params.push(searchModelKey(config))
-    const [[pending]] = await withConfiguredReadConn((conn) => conn.query(
+    const [[pending]] = await withReadConn((conn) => conn.query(
       `SELECT (
         EXISTS (
           SELECT 1 FROM material_items i
@@ -513,12 +579,14 @@ export async function runSearchIndexOnce(config = SEARCH_CONFIG) {
       params,
     ))
     if (!Number(pending?.ready ?? 0)) return false
-    return await withConfiguredConn(async (conn) => {
-      const result = await syncSearchIndexConnection(conn, config)
-      return Boolean(result.changed || result.pendingCount)
+    const result = await syncSearchIndex(config, {
+      ...runtime,
+      withConfiguredConn: withWriteConn,
+      withConfiguredReadConn: withReadConn,
     })
+    return Boolean(result.changed || result.pendingCount)
   } catch (error) {
-    await withConfiguredConn((conn) => conn.execute(
+    await withWriteConn((conn) => conn.execute(
       "UPDATE search_index_status SET status = 'error', last_error = ? WHERE id = 1",
       [`${error?.message ?? error}`.slice(0, 1000)],
     )).catch(() => undefined)

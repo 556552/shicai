@@ -51,7 +51,7 @@
   --semantic-action-soft: light-dark(rgba(29, 82, 134, 0.1), rgba(53, 115, 176, 0.2));
   --semantic-focus-ring: light-dark(#1d5286, #7fb4e8);
   /* 选中态交给朱砂：整套界面里"当前在哪"是唯一需要一眼命中的信息，用印色标它最省力。 */
-  --semantic-selected: light-dark(#a8342a, #e8705f);
+  --semantic-selected: light-dark(#a02f27, #e8705f);
   --semantic-selected-bg: light-dark(rgba(168, 52, 42, 0.1), rgba(232, 112, 95, 0.18));
   --semantic-reading-accent: light-dark(#5d4a8c, #c2a6e0);
   --semantic-destructive: light-dark(#c00d24, #ff6b63);
@@ -341,6 +341,7 @@
   --apple-space-6: 24px;
   --apple-space-7: 28px;
   --apple-space-8: 32px;
+  --apple-space-9: 36px;
   --apple-space-10: 40px;
   --apple-space-11: 44px;
   --apple-space-12: 48px;

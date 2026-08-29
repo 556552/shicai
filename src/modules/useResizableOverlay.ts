@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   applyResizableOverlayDelta,
   applyResizableOverlayKeyboard,
@@ -60,7 +60,7 @@ export function useResizableOverlay({
     storageKey,
   }))
 
-  const persist = useEffectEvent((next: ResizableOverlayPreference) => {
+  const persist = useCallback((next: ResizableOverlayPreference) => {
     writeResizableOverlayPreference(storageKey, next, currentDefaults({
       defaultHeight,
       defaultWidth,
@@ -68,11 +68,11 @@ export function useResizableOverlay({
       minHeight,
       minWidth,
     }))
-  })
+  }, [defaultHeight, defaultWidth, inset, minHeight, minWidth, storageKey])
 
-  const syncVars = useEffectEvent((next: ResizableOverlayPreference) => {
+  const syncVars = useCallback((next: ResizableOverlayPreference) => {
     applyResizableOverlayVars(overlayRef.current, next, minWidth, minHeight)
-  })
+  }, [minHeight, minWidth])
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return

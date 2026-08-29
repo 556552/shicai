@@ -547,13 +547,22 @@ test('secondary surfaces keep native semantics and WCAG 2.2 AA', async ({ page }
   if (mobile) await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
   else await page.locator('[data-workspace-module="materials"]').click()
   await page.locator('[data-import-tasks-trigger]').click()
-  await expect(page.locator('.import-tasks-sheet')).toBeVisible()
+  const importTasksOverlay = page.locator('.import-tasks-sheet-overlay')
+  await expect(importTasksOverlay).toBeVisible()
+  // 中文注释：遮罩入场会短暂降低整个子树的不透明度；等其收束后再测最终配色，避免把转场帧误判成对比度缺陷。
+  await expect.poll(() => importTasksOverlay.evaluate((overlay) =>
+    overlay.getAnimations().every((animation) => animation.playState === 'finished'),
+  )).toBe(true)
   await auditAccessibility('import-tasks-sheet')
   await page.keyboard.press('Escape')
   await expect(page.locator('.import-tasks-sheet')).toBeHidden()
 
   await page.locator('.material-library-page').getByRole('button', { name: /背景库/ }).click()
-  await expect(page.locator('.system-settings-overlay .background-workspace-page')).toBeVisible()
+  const settingsOverlay = page.locator('.system-settings-overlay')
+  await expect(settingsOverlay.locator('.background-workspace-page')).toBeVisible()
+  await expect.poll(() => settingsOverlay.evaluate((overlay) =>
+    overlay.getAnimations().every((animation) => animation.playState === 'finished'),
+  )).toBe(true)
   await auditAccessibility('backgrounds-personalization')
   await page.keyboard.press('Escape')
   await expect(page.locator('.system-settings-overlay')).toBeHidden()
@@ -610,6 +619,10 @@ test('quick theme action always changes the resolved system appearance', async (
 })
 
 test('stored dark theme is on the document before the app shell paints', async ({ page }) => {
+  const data = appData()
+  data.settings.theme = 'dark'
+  await page.unroute('**/api/*')
+  await mockApp(page, data)
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio:theme-mode:v1', JSON.stringify('dark'))
   })
@@ -625,7 +638,7 @@ test('learning onboarding creates a clear path into a focused session', async ({
     ? page.locator('.mobile-nav')
     : page.locator('.workspace-module-nav')
   await navigation.getByRole('button', { name: /学习/ }).click()
-  await page.getByRole('button', { name: '开始 15 分钟' }).click()
+  await page.getByRole('button', { name: '去练习' }).click()
   await expect(page.getByRole('textbox', { name: '本次学习内容' })).toBeVisible()
   await expect(page.getByRole('button', { name: '开始学习', exact: true })).toBeVisible()
 })

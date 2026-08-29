@@ -2,7 +2,7 @@ import { hasChineseOutlineSignal, hasMathSignal, hasMermaidSignal, hasStructured
 
 export { hasChineseOutlineSignal }
 
-const INVISIBLE_MARKDOWN_NOISE = /[\u200B\u200C\u200D\u200E\u200F\u2060\uFEFF\u00AD]/g
+const INVISIBLE_MARKDOWN_NOISE = /[\u00AD\u200B-\u200F\u2060\uFEFF]/g
 const MARKDOWN_LOOKING_PATTERN = /(?:^|\n)\s{0,3}(?:#{1,6}\s+\S|```|>\s+\S|\|.+\||[-*+]\s+\[[ xX]\]|[-*+]\s+\S|\d+[.)]\s+\S)/
 
 export function looksLikeAuthoredMarkdown(text: string) {

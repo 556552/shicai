@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { installMockApiFallback } from './mock-api-fallback'
 
 const fixtureValues = [
   '33 知识库 管理事故案例、模板、法规、风险源、MSDS 新增知识、分类、查询、引用 形成知识资料库 支撑业务复用和学习',
@@ -93,6 +94,7 @@ function appData() {
 }
 
 async function mockApp(page: Page) {
+  await installMockApiFallback(page)
   const data = appData()
   const backgroundPage = {
     items: [],
@@ -225,8 +227,8 @@ test('display engine renders robust result modes', async ({ page }) => {
   const generatorPage = inspector.locator('.generator-page')
   const closeInspector = inspector.getByRole('button', { name: '关闭检查器' })
   await expect(generatorPage).toBeVisible()
-  await generatorPage.getByText('生成数量', { exact: true }).locator('..').locator('input').fill('6')
-  const modeSelect = generatorPage.locator('.result-display-mode select')
+  await page.getByTestId('generation-count').fill('6')
+  const modeSelect = inspector.getByRole('combobox', { name: '结果展示方式' })
   await closeInspector.click()
   await page.getByTestId('generation-submit').click()
 
@@ -238,7 +240,7 @@ test('display engine renders robust result modes', async ({ page }) => {
   await page.getByRole('button', { name: '打开检查器' }).click()
   await modeSelect.selectOption('document')
   await closeInspector.click()
-  const documentItem = resultBox.locator('.result-document-item').first()
+  const documentItem = resultBox.locator('.result-document-item:has(.display-markdown)').first()
   await expect(documentItem).toBeVisible()
   await expect(resultBox.locator('.media-result-card')).toHaveCount(0)
   await expect(resultBox.locator('.display-quality-note')).toHaveCount(0)

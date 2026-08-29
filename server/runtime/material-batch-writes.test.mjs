@@ -70,6 +70,42 @@ function materialsRepositoryHarness(connection, tagAssignments) {
   })
 }
 
+test('batch material inserts keep related rows aligned with the MySQL auto increment step', async () => {
+  const artifactItemIds = []
+  const tagAssignments = []
+  const connection = {
+    driver: 'mysql',
+    async beginTransaction() {},
+    async commit() {},
+    async rollback() {},
+    async execute(sql) {
+      if (sql.includes('SELECT id FROM material_groups')) return [[{ id: 7 }], []]
+      throw new Error(`unexpected execute: ${sql}`)
+    },
+    async query(sql, params = []) {
+      if (sql.includes('INSERT INTO material_items')) return [{ insertId: 101, affectedRows: 2 }, []]
+      if (sql.includes('@@auto_increment_increment')) return [[{ value: 2 }], []]
+      if (sql.includes('INSERT INTO material_source_artifacts')) {
+        artifactItemIds.push(...params[0].map((row) => Number(row[0])))
+        return [{ affectedRows: params[0].length }, []]
+      }
+      throw new Error(`unexpected query: ${sql}`)
+    },
+  }
+  const repository = materialsRepositoryHarness(connection, tagAssignments)
+
+  const result = await repository.add_items({
+    groupId: 7,
+    rawText: 'first\nsecond',
+    autoDeduplicate: false,
+  }, {})
+
+  // MySQL 返回首个 ID；后续 ID 必须按当前会话的自增步长推导。
+  assert.deepEqual(result.insertedIds, [101, 103])
+  assert.deepEqual(artifactItemIds, [101, 103])
+  assert.deepEqual(tagAssignments.map((entry) => entry.itemId), [101, 103])
+})
+
 test('batch replacement gives every row its own value instead of the last one in the batch', async () => {
   const connection = await openMigratedConnection()
   try {

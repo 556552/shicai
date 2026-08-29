@@ -86,6 +86,8 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(mobileStyles).toContain('max(var(--apple-safe-area-top), env(safe-area-inset-top, 0px))')
     expect(mobileStyles).toContain('max(var(--apple-safe-area-right), env(safe-area-inset-right, 0px))')
     expect(mobileStyles).toContain('max(var(--apple-safe-area-left), env(safe-area-inset-left, 0px))')
+    // legacy constant() 会让现代 WebKit 在 computed-value 阶段丢弃整条 max()，安全区最终回落为 0。
+    expect(mobileStyles).not.toContain('constant(safe-area-inset-')
     expect(mobileStyles).toContain('body .topbar')
     expect(mobileStyles).not.toMatch(
       /\.topbar\s*\{[^{}]*padding:\s*var\(--apple-space-2\)/,
@@ -162,8 +164,20 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(environmentSource).toContain('export function useMobileTabBarLayout()')
     expect(mobileStyles).toContain(':not(.command-palette-overlay)')
     expect(mobileStyles).toContain(':not(.command-palette-dialog)')
-    expect(mobileStyles).toMatch(
-      /body \.material-library-dialog-overlay,\s*body \.result-fullscreen,\s*body \.quote-manager-overlay,\s*body \.system-settings-overlay,\s*body \.command-palette-overlay,\s*body \.native-dialog-overlay\.command-palette-overlay\s*\{[\s\S]*bottom:\s*calc\(var\(--mobile-nav-height\) \+ max\(var\(--apple-space-2\)/,
+    const leaveWorkspaceChromeRule = mobileStyles.match(/body \.material-library-dialog-overlay,[^{]+\{[^}]+\}/)?.[0] ?? ''
+    for (const selector of [
+      'body .material-library-dialog-overlay',
+      'body .result-fullscreen',
+      'body .quote-manager-overlay',
+      'body .system-settings-overlay',
+      'body .command-palette-overlay',
+      'body .native-dialog-overlay.command-palette-overlay',
+      'body [data-leave-workspace-chrome]',
+    ]) {
+      expect(leaveWorkspaceChromeRule).toContain(selector)
+    }
+    expect(leaveWorkspaceChromeRule).toMatch(
+      /bottom:\s*calc\(var\(--mobile-nav-height\) \+ max\(var\(--apple-space-2\)/,
     )
     const chromeSheet = mediaBlock(mobileStyles, '(max-width: 1023px)')
     expect(chromeSheet).toContain('.topbar-more-sheet')

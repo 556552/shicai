@@ -53,15 +53,17 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
       x: Math.max(MENU_MARGIN, Math.min(x, window.innerWidth - rect.width - MENU_MARGIN)),
       y: Math.max(MENU_MARGIN, Math.min(y, window.innerHeight - rect.height - MENU_MARGIN)),
     })
-  }, [open, x, y])
+  }, [open, rendered, x, y])
 
   useLayoutEffect(() => {
     if (!open) return
     if (!rootRef.current?.contains(document.activeElement)) {
       restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     }
-    menuItems(rootRef.current)[0]?.focus({ preventScroll: true })
-  }, [open, position.x, position.y])
+    // 中文注释：open 首次翻转时 rendered 仍为 false，Portal 要到下一次渲染才存在；依赖 rendered 才不会漏掉首项聚焦。
+    const frame = window.requestAnimationFrame(() => menuItems(rootRef.current)[0]?.focus({ preventScroll: true }))
+    return () => window.cancelAnimationFrame(frame)
+  }, [open, rendered, position.x, position.y])
 
   useEffect(() => {
     if (!open) return
@@ -114,7 +116,15 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
   const style = { '--native-context-x': `${position.x}px`, '--native-context-y': `${position.y}px` } as CSSProperties
   return (
     <DialogPortal>
-      <div className={`native-context-menu${closing ? ' closing' : ''}`} ref={rootRef} role="menu" aria-label={label} style={style}>
+      <div
+        className={`native-context-menu${closing ? ' closing' : ''}`}
+        ref={rootRef}
+        role="menu"
+        aria-label={label}
+        aria-hidden={closing ? true : undefined}
+        inert={closing ? true : undefined}
+        style={style}
+      >
         {children}
       </div>
     </DialogPortal>

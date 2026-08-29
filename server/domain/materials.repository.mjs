@@ -7,7 +7,13 @@ import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
 import { invalidateMaterialCustomFieldIndex, syncMaterialCustomFieldIndex } from '../runtime/custom-field-index.mjs'
 import { insertInitialMaterialSourceArtifacts, insertMaterialSourceArtifact, insertMaterialSourceArtifacts, loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
-import { SQL_BATCH_SIZE, updateColumnById, updateSortOrderById } from '../utils/sql-batch.mjs'
+import {
+  SQL_BATCH_SIZE,
+  insertedAutoIncrementIds,
+  loadAutoIncrementStep,
+  updateColumnById,
+  updateSortOrderById,
+} from '../utils/sql-batch.mjs'
 import {
   mergeMaterialFieldSchemas,
   normalizeCustomFieldValues,
@@ -834,9 +840,7 @@ export function createMaterialsRepository(ctx) {
           )
           const copiedIds = []
           const copiedIdBySourceId = new Map()
-          const autoIncrementStep = conn.driver === 'mysql'
-            ? Number((await conn.query('SELECT @@auto_increment_increment AS value'))[0][0]?.value ?? 1) || 1
-            : 1
+          const autoIncrementStep = await loadAutoIncrementStep(conn)
           for (let offset = 0; offset < items.length; offset += 500) {
             const batch = items.slice(offset, offset + 500)
             const [itemResult] = await conn.query(
@@ -861,10 +865,10 @@ export function createMaterialsRepository(ctx) {
                 Number(item.pinned ?? 0) !== 0 ? 1 : 0,
               ])],
             )
-            const firstId = Number(itemResult.insertId ?? 0)
-            if (!firstId) throw new Error('复制素材后无法确定新记录编号')
+            const insertedIds = insertedAutoIncrementIds(itemResult, batch.length, autoIncrementStep)
+            if (insertedIds.length !== batch.length) throw new Error('复制素材后无法确定新记录编号')
             for (const [index, item] of batch.entries()) {
-              const newItemId = firstId + index * autoIncrementStep
+              const newItemId = insertedIds[index]
               copiedIds.push(newItemId)
               copiedIdBySourceId.set(Number(item.id), newItemId)
             }
@@ -1269,10 +1273,7 @@ export function createMaterialsRepository(ctx) {
             "INSERT INTO material_items (group_id, item_type, title, value, tags_json, content_hash) VALUES ?",
             [values.map((value) => [groupId, 'text', null, value, JSON.stringify(extractTags(value)), sha256(`text:${value}`)])],
           )
-          const firstId = Number(result.insertId ?? 0)
-          insertedIds = firstId
-            ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
-            : []
+          insertedIds = insertedAutoIncrementIds(result, values.length, await loadAutoIncrementStep(conn))
           insertedValues = values
           await insertInitialMaterialSourceArtifacts(conn, insertedIds.map((itemId, index) => ({
             itemId, source: null, canonicalText: values[index] ?? '', assets: [],
@@ -1355,7 +1356,7 @@ export function createMaterialsRepository(ctx) {
           return { message: skipped ? `没有新增素材，跳过重复 ${skipped} 条` : '没有可导入的字段素材' }
         }
         await conn.beginTransaction()
-        let insertedIds = []
+        let insertedIds
         try {
           const [result] = await conn.query(
             `INSERT INTO material_items
@@ -1373,10 +1374,7 @@ export function createMaterialsRepository(ctx) {
               JSON.stringify(entry.customFields),
             ])],
           )
-          const firstId = Number(result.insertId ?? 0)
-          insertedIds = firstId
-            ? Array.from({ length: Number(result.affectedRows ?? normalized.length) }, (_entry, index) => firstId + index)
-            : []
+          insertedIds = insertedAutoIncrementIds(result, normalized.length, await loadAutoIncrementStep(conn))
           await insertInitialMaterialSourceArtifacts(conn, insertedIds.map((itemId, index) => ({
             itemId, source: null, canonicalText: normalized[index]?.value ?? '', assets: [],
           })))
@@ -1540,13 +1538,11 @@ export function createMaterialsRepository(ctx) {
               requestId ? entry.requestIndex : null,
             ])],
           )
-          const firstId = Number(insertResult.insertId ?? 0)
-          const insertedIds = firstId
-            ? Array.from(
-              { length: Number(insertResult.affectedRows ?? normalizedEntries.length) },
-              (_item, index) => firstId + index,
-            )
-            : []
+          const insertedIds = insertedAutoIncrementIds(
+            insertResult,
+            normalizedEntries.length,
+            await loadAutoIncrementStep(conn),
+          )
           const pendingAssets = []
           const sourceArtifacts = []
           for (const [entryIndex, entry] of normalizedEntries.entries()) {
