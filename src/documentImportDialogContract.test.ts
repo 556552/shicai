@@ -4,6 +4,8 @@ import materialComposerActionsSource from './modules/useMaterialComposerActions.
 import pdfLoaderSource from './pdfDocumentLoader.ts?raw'
 import readerSource from './documentReaders.ts?raw'
 import backendHooksSource from './modules/backendHooks.ts?raw'
+import runtimeConstantsSource from './modules/appRuntimeConstants.ts?raw'
+import bufferedSearchSource from './ui/BufferedSearchField.tsx?raw'
 import importPolicySource from '../server/runtime/import-policy.mjs?raw'
 
 describe('document import dialog contract', () => {
@@ -83,5 +85,14 @@ describe('document import dialog contract', () => {
     expect(backendHooksSource).toContain("callBackend<CodeRepositorySnapshotResult>('snapshot_code_repository'")
     expect(dialogSource).toContain('<option value="symbol">按函数 / 类</option>')
     expect(dialogSource).toContain('<option value="file">按文件</option>')
+  })
+
+  it('buffers preview search while keeping clear and explicit commits immediate', () => {
+    expect(dialogSource).toContain('<BufferedSearchField')
+    expect(dialogSource).toContain('commitDelayMs={DOCUMENT_PREVIEW_SEARCH_DEBOUNCE_MS}')
+    expect(dialogSource).toContain('onValueChange={setPreviewSearch}')
+    expect(dialogSource).not.toMatch(/<NativeTextField\s+value=\{previewSearch\}/)
+    expect(runtimeConstantsSource).toContain('export const DOCUMENT_PREVIEW_SEARCH_DEBOUNCE_MS = 180')
+    expect(bufferedSearchSource).toContain('if (!nextValue) buffered.commit(nextValue)')
   })
 })

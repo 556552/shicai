@@ -82,8 +82,10 @@ import {
   NativeCheckbox, NativeTextField,
   useDismissTransition
 } from './ui/native'
+import { BufferedSearchField } from './ui/BufferedSearchField'
 import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
 import { liveRegionRole } from './modules/a11yStatus'
+import { DOCUMENT_PREVIEW_SEARCH_DEBOUNCE_MS } from './modules/appRuntimeConstants'
 import { useSourceBackend } from './modules/backendHooks'
 import { formatFileSize, MAX_IMAGES_PER_MATERIAL, type DocumentImportPolicy } from './modules/appSupport'
 import {
@@ -2548,10 +2550,11 @@ export function DocumentImportDialog({
             </div>
 
 	            <div className="document-random-row">
-	              <NativeTextField
+	              <BufferedSearchField
 	                value={previewSearch}
-	                onChange={
-	                  (event) => setPreviewSearch(event.target.value)}
+	                onValueChange={setPreviewSearch}
+	                commitDelayMs={DOCUMENT_PREVIEW_SEARCH_DEBOUNCE_MS}
+	                aria-label="搜索导入预览"
 	                placeholder="搜索标题、正文或来源"
 	                disabled={loading}
 	              />

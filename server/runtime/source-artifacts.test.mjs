@@ -174,6 +174,7 @@ test('ordinary add and batch replacement append exact source revisions', async (
       uniquePositiveIds: (values) => [...new Set(values.map(Number).filter((value) => value > 0))],
       withConfiguredConn: (handler) => handler(connection),
       writeDataVersion: async () => undefined,
+      writeDataVersions: async () => undefined,
       writeOperationJournal: async () => undefined,
     })
 

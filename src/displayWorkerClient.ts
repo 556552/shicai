@@ -37,6 +37,7 @@ function closeWorkerWhenIdle() {
 function failAllJobs() {
   for (const job of jobsById.values()) {
     for (const subscriber of job.subscribers) subscriber.onError()
+    job.messages.length = 0
   }
   jobsById.clear()
   jobsByKey.clear()
@@ -59,6 +60,7 @@ function displayWorker() {
     job.messages.push(message)
     for (const subscriber of job.subscribers) subscriber.onMessage(message)
     if (message.done) {
+      job.messages.length = 0
       jobsById.delete(job.jobId)
       jobsByKey.delete(job.inputKey)
       closeWorkerWhenIdle()
@@ -103,6 +105,7 @@ export function subscribeDisplayWorker(
       cancelled = true
       job?.subscribers.delete(subscriber)
       if (job?.subscribers.size) return
+      job.messages.length = 0
       jobsByKey.delete(inputKey)
       jobsById.delete(job.jobId)
       worker?.postMessage({ type: 'cancel', jobId: job.jobId })

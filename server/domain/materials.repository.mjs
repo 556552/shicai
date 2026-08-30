@@ -88,6 +88,7 @@ export function createMaterialsRepository(ctx) {
     withConfiguredConn,
     withConfiguredReadConn,
     writeDataVersion,
+    writeDataVersions,
     writeOperationJournal,
   } = ctx
   const scheduleCustomFieldIndexSync = (groupId) => {
@@ -2036,7 +2037,8 @@ export function createMaterialsRepository(ctx) {
         const ids = await selectedMaterialIds(conn, payload.ids, payload.groupId)
         if (!ids.length) throw new Error('请先选择素材')
         const before = await loadMaterialSnapshots(conn, ids)
-        let updatedCount = 0
+        const beforeById = new Map(before.map((snapshot) => [snapshot.id, snapshot]))
+        let updatedCount
         const changedIds = []
         await conn.beginTransaction()
         try {
@@ -2090,13 +2092,22 @@ export function createMaterialsRepository(ctx) {
           changedIds.push(...replacements.map((entry) => entry.id))
           updatedCount = replacements.length
           const after = changedIds.length ? await loadMaterialSnapshots(conn, changedIds) : []
-          for (const item of after) {
-            const previous = before.find((snapshot) => snapshot.id === item.id) ?? null
-            await writeDataVersion(conn, 'material_item', item.id, 'batch_replace_items', previous, item, null, actor, {
-              sourceDevice: sourceDeviceLabel(req, payload),
-              targetKey: item.id,
-              targetLabel: item.title ?? item.value?.slice(0, 80),
-            })
+          if (after.length) {
+            // 中文注释：版本快照与其他批量写路径共用分片入库，避免 MySQL 逐条往返。
+            await writeDataVersions(conn, after.map((item) => ({
+              targetType: 'material_item',
+              targetId: item.id,
+              action: 'batch_replace_items',
+              before: beforeById.get(item.id) ?? null,
+              after: item,
+              operationKey: null,
+              actor,
+              metadata: {
+                sourceDevice: sourceDeviceLabel(req, payload),
+                targetKey: item.id,
+                targetLabel: item.title ?? item.value?.slice(0, 80),
+              },
+            })))
           }
           await writeOperationJournal(conn, {
             action: 'batch_replace_items',

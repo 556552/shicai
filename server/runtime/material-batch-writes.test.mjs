@@ -6,6 +6,7 @@ import { createMaterialsRepository } from '../domain/materials.repository.mjs'
 import { runSchemaMigrations } from '../db/migrations.mjs'
 import { SqliteConnection } from '../db/sqlite.mjs'
 import { SCHEMA_MIGRATIONS } from './schema.mjs'
+import { writeDataVersion, writeDataVersions } from './operation-journal.mjs'
 import { insertMaterialSourceArtifacts, loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText } from './source-artifacts.mjs'
 import { updateColumnById, updateSortOrderById } from '../utils/sql-batch.mjs'
 
@@ -18,7 +19,7 @@ async function openMigratedConnection() {
   return connection
 }
 
-function materialsRepositoryHarness(connection, tagAssignments) {
+function materialsRepositoryHarness(connection, tagAssignments, overrides = {}) {
   const snapshots = async (_conn, ids) => {
     const [rows] = await connection.query(
       `SELECT id, group_id, title, value, tags_json, revision
@@ -66,7 +67,9 @@ function materialsRepositoryHarness(connection, tagAssignments) {
     uniquePositiveIds: (values) => [...new Set(values.map(Number).filter((value) => value > 0))],
     withConfiguredConn: (handler) => handler(connection),
     writeDataVersion: async () => undefined,
+    writeDataVersions: async () => undefined,
     writeOperationJournal: async () => undefined,
+    ...overrides,
   })
 }
 
@@ -156,6 +159,55 @@ test('batch replacement skips rows whose text does not match and reports the rea
     assert.deepEqual(rows.map((row) => row.value), ['done-one', 'miss', 'done-two'])
     // 未命中的素材不应被卷进批次而虚增 revision。
     assert.deepEqual(rows.map((row) => Number(row.revision)), [2, 1, 2])
+  } finally {
+    await connection.end()
+  }
+})
+
+test('batch replacement writes exact before/after versions in bounded SQL batches', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['版本批写'])
+    const groupId = Number(group.insertId)
+    const repository = materialsRepositoryHarness(connection, [], { writeDataVersion, writeDataVersions })
+    const values = Array.from({ length: 500 }, (_entry, index) => `before-${index}`)
+    await repository.add_items({ groupId, rawText: values.join('\n'), autoDeduplicate: false }, {})
+    const [created] = await connection.query(
+      'SELECT id FROM material_items WHERE group_id = ? ORDER BY id ASC',
+      [groupId],
+    )
+    const ids = created.map((row) => Number(row.id))
+
+    const statements = []
+    const rawQuery = connection.query.bind(connection)
+    connection.query = async (sql, params) => {
+      statements.push(`${sql}`.replace(/\s+/g, ' ').trim())
+      return rawQuery(sql, params)
+    }
+    await repository.batch_replace_items({
+      ids,
+      groupId,
+      findText: 'before',
+      replaceText: 'after',
+    }, {})
+    connection.query = rawQuery
+
+    const versionInserts = statements.filter((sql) => sql.startsWith('INSERT INTO data_versions'))
+    const versionCleanupDeletes = statements.filter((sql) => sql.startsWith('DELETE FROM data_versions'))
+    // 500 条版本应按 helper 的 100 条分片写入，不得回退为 500 次单行 SQL。
+    assert.equal(versionInserts.length, 5)
+    // 批写仍需保持每 100 条触发一次有界清理，不能因合并 INSERT 而积压过期版本。
+    assert.equal(versionCleanupDeletes.length, 5)
+    const [versions] = await connection.query(
+      `SELECT target_id, before_json, after_json
+       FROM data_versions WHERE action = 'batch_replace_items' ORDER BY target_id ASC`,
+    )
+    assert.equal(versions.length, 500)
+    for (const [index, version] of versions.entries()) {
+      assert.equal(Number(version.target_id), ids[index])
+      assert.equal(JSON.parse(version.before_json).value, `before-${index}`)
+      assert.equal(JSON.parse(version.after_json).value, `after-${index}`)
+    }
   } finally {
     await connection.end()
   }

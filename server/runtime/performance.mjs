@@ -11,12 +11,15 @@ import { httpError } from '../utils/errors.mjs'
 
 const DEFINITIONS = Object.freeze({
   CLS: { unit: 'score', good: 0.1, poor: 0.25, maximum: 10 },
+  CODE_HIGHLIGHT: { unit: 'millisecond', good: 80, poor: 300, maximum: 600000 },
   FCP: { unit: 'millisecond', good: 1800, poor: 3000, maximum: 600000 },
   FRAME_DROP: { unit: 'score', good: 0.05, poor: 0.15, maximum: 1 },
   INP: { unit: 'millisecond', good: 200, poor: 500, maximum: 600000 },
   LCP: { unit: 'millisecond', good: 2500, poor: 4000, maximum: 600000 },
   LOAF: { unit: 'millisecond', good: 50, poor: 200, maximum: 600000 },
   LONG_TASK: { unit: 'millisecond', good: 200, poor: 600, maximum: 600000 },
+  MARKDOWN_RENDER: { unit: 'millisecond', good: 100, poor: 400, maximum: 600000 },
+  MERMAID_RENDER: { unit: 'millisecond', good: 300, poor: 1000, maximum: 600000 },
   TTFB: { unit: 'millisecond', good: 800, poor: 1800, maximum: 600000 },
 })
 const REASONS = new Set(['hidden', 'pagehide', 'settled'])

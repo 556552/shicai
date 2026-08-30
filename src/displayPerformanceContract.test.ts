@@ -7,6 +7,7 @@ import dialogA11ySource from './modules/dialogA11y.ts?raw'
 import readingWorkspaceSource from './modules/readingWorkspace.tsx?raw'
 import quoteManagerSource from './modules/quoteManagerDialog.tsx?raw'
 import memoryPanelsSource from './modules/memoryPanels.tsx?raw'
+import displayWorkerClientSource from './displayWorkerClient.ts?raw'
 
 // CSS 用 ?raw 导入在本仓库的 vitest 配置下会拿到空串，与既有 visualSystemContract.test.ts 一致，
 // 改为在测试期直接读文件；同时把 node:fs 的引用挡在应用构建的类型面之外。
@@ -164,5 +165,12 @@ describe('feedback local persistence stays off the every-state-change path', () 
     expect(feedbackSystemSource).not.toMatch(
       /useEffect\(\(\) => \{\s*writeFeedbackState\(state,/,
     )
+  })
+})
+
+describe('display worker replay is bounded by the active job lifetime', () => {
+  it('clears replay messages on both completion and last-subscriber cancellation', () => {
+    // Worker 错误也是终态；三条释放路径都不能让订阅闭包继续持有已回放批次。
+    expect(displayWorkerClientSource.match(/job\.messages\.length = 0/g)).toHaveLength(3)
   })
 })

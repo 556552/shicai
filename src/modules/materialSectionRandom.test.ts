@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import panelSource from './materialSectionRandomPanel.tsx?raw'
 import {
   analyzeMaterialSections,
   extractMaterialOutlineHeadings,
@@ -15,6 +16,14 @@ const majorOptions: MaterialSectionSplitOptions = {
 }
 
 describe('material section random', () => {
+  it('pages large generated result sets through the shared result loader', () => {
+    expect(panelSource).toContain('useState(MEDIA_RESULT_PAGE_SIZE)')
+    expect(panelSource).toContain('<LoadMoreButton')
+    expect(panelSource).toContain('visibleLimit={visibleResultCount}')
+    expect(panelSource).toContain('Math.min(results.length, current + MEDIA_RESULT_PAGE_SIZE)')
+    expect(panelSource).not.toContain('visibleLimit={results.length}')
+  })
+
   it('extracts the complete heading hierarchy while ignoring fenced examples', () => {
     const headings = extractMaterialOutlineHeadings([
       '# 使用说明',

@@ -33,16 +33,19 @@ async function cleanupOperationJournal(conn) {
   )
 }
 
-async function cleanupDataVersions(conn) {
-  versionWriteTick += 1
-  if (versionWriteTick < GOVERNANCE_CLEANUP_EVERY) return
-  versionWriteTick = 0
-  await conn.execute(
-    `DELETE FROM data_versions
-     WHERE created_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)
-     LIMIT 500`,
-    [DATA_VERSION_RETENTION_DAYS],
-  )
+async function cleanupDataVersions(conn, writeCount = 1) {
+  const accumulatedWrites = versionWriteTick + Math.max(0, Number(writeCount) || 0)
+  const cleanupRuns = Math.floor(accumulatedWrites / GOVERNANCE_CLEANUP_EVERY)
+  versionWriteTick = accumulatedWrites % GOVERNANCE_CLEANUP_EVERY
+  // 中文注释：批写跨过多少个清理阈值就执行多少次有界删除，保持与逐条写入相同的保留节奏。
+  for (let index = 0; index < cleanupRuns; index += 1) {
+    await conn.execute(
+      `DELETE FROM data_versions
+       WHERE created_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)
+       LIMIT 500`,
+      [DATA_VERSION_RETENTION_DAYS],
+    )
+  }
 }
 
 function newOperationKey(action) {
@@ -164,6 +167,5 @@ export async function writeDataVersions(conn, entries) {
       [values.slice(offset, offset + 100)],
     )
   }
-  versionWriteTick += Math.max(0, values.length - 1)
-  await cleanupDataVersions(conn)
+  await cleanupDataVersions(conn, values.length)
 }

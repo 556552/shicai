@@ -68,6 +68,16 @@ test('accepts long animation frame telemetry without arbitrary attribution field
   })
 })
 
+test('accepts display pipeline timing telemetry emitted by the browser client', () => {
+  for (const name of ['CODE_HIGHLIGHT', 'MARKDOWN_RENDER', 'MERMAID_RENDER']) {
+    const normalized = normalizePerformancePayload(payload({
+      metrics: [{ name, value: 420 }],
+    }), receivedAt)
+    assert.equal(normalized.metrics[0].name, name)
+    assert.equal(normalized.metrics[0].unit, 'millisecond')
+  }
+})
+
 test('summarizes p75, release and daily trends and creates threshold alerts', () => {
   const entries = Array.from({ length: 20 }, (_, index) => normalizePerformancePayload(payload({
     capturedAt: index < 10 ? '2026-07-16T12:00:00.000Z' : '2026-07-17T11:59:00.000Z',

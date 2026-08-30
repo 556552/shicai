@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react'
 import { useMemo, useState } from 'react'
 import { readableMarkdownPreview, readableMarkdownTitle, visibleMarkdownCopyText } from '../markdownUtils'
 import type { RandomCandidate, RandomSelectionMeta, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
-import { TextResultPreview } from '../resultView'
+import { LoadMoreButton, TextResultPreview } from '../resultView'
 import {
   NativeButton,
   NativeCheckbox,
@@ -15,6 +15,7 @@ import {
 } from '../ui/native'
 import {
   MAX_GENERATION_COUNT,
+  MEDIA_RESULT_PAGE_SIZE,
   type MaterialItem,
   smartSeparatorConfidenceLabel,
   smartSeparatorModeLabel,
@@ -96,6 +97,7 @@ export function MaterialSectionRandomPanel({
   const [errorMessage, setErrorMessage] = useState('')
   const [generating, setGenerating] = useState(false)
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set())
+  const [visibleResultCount, setVisibleResultCount] = useState(MEDIA_RESULT_PAGE_SIZE)
   const {
     splitMode,
     smartMode,
@@ -152,6 +154,7 @@ export function MaterialSectionRandomPanel({
     Math.max(1, Math.floor(Number(generationCount) || 1)),
   )
   const previewSections = analysis.sections.slice(0, MATERIAL_SECTION_PREVIEW_LIMIT)
+  const resultTexts = useMemo(() => results.map((section) => section.text), [results])
 
   function updatePreferences(patch: Partial<MaterialSectionRandomPreferences>) {
     setPreferences((current) => {
@@ -169,6 +172,7 @@ export function MaterialSectionRandomPanel({
     setResultStatusError(false)
     setErrorMessage('')
     setExpandedKeys(new Set())
+    setVisibleResultCount(MEDIA_RESULT_PAGE_SIZE)
   }
 
   function updateSplitPreference(patch: Partial<MaterialSectionRandomPreferences>) {
@@ -237,6 +241,7 @@ export function MaterialSectionRandomPanel({
 
       updatePreferences({ generationCount: effectiveCount })
       setResults(generatedSections)
+      setVisibleResultCount(MEDIA_RESULT_PAGE_SIZE)
       setResultMeta(meta)
       setResultSummary(
         `${generatedSections.length} 条 · ${meta.engine === 'server' ? '服务端随机' : '本机随机'} · ${meta.rng === 'seeded' ? '固定种子' : '安全随机'}`,
@@ -299,6 +304,10 @@ export function MaterialSectionRandomPanel({
       else next.add(key)
       return next
     })
+  }
+
+  function loadMoreResults() {
+    setVisibleResultCount((current) => Math.min(results.length, current + MEDIA_RESULT_PAGE_SIZE))
   }
 
   if (!hasTextContent) {
@@ -526,8 +535,8 @@ export function MaterialSectionRandomPanel({
             </div>
           ) : null}
           <TextResultPreview
-            items={results.map((section) => section.text)}
-            visibleLimit={results.length}
+            items={resultTexts}
+            visibleLimit={visibleResultCount}
             density="standard"
             displayMode="auto"
             displayConfig={displayConfig}
@@ -535,6 +544,12 @@ export function MaterialSectionRandomPanel({
             showDiagnostics={showDiagnostics}
             onCopyDisplay={onCopyDisplay}
             onToggleExpanded={(key) => toggleExpanded(key)}
+          />
+          <LoadMoreButton
+            key={`${resultMeta?.generatedAt ?? 'pending'}:${resultTexts.length}`}
+            hiddenCount={Math.max(0, results.length - visibleResultCount)}
+            pageSize={MEDIA_RESULT_PAGE_SIZE}
+            onLoad={loadMoreResults}
           />
         </section>
       ) : null}

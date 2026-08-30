@@ -30,13 +30,18 @@ export const BufferedSearchField = forwardRef<HTMLInputElement, BufferedSearchFi
   ...props
 }, ref) {
   const buffered = useBufferedInputValue({ commitDelayMs, onCommit: onValueChange, value })
+  const update = (nextValue: string) => {
+    buffered.update(nextValue)
+    // 清空搜索应立即恢复完整列表；普通输入仍只在停顿、回车或失焦后提交。
+    if (!nextValue) buffered.commit(nextValue)
+  }
 
   return (
     <NativeSearchField
       {...props}
       ref={ref}
       value={buffered.draft}
-      onValueChange={buffered.update}
+      onValueChange={update}
       onBlur={(event) => {
         buffered.commit()
         onBlur?.(event)
