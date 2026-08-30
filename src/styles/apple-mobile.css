@@ -532,7 +532,7 @@
   }
 
   .ambient-workbench.mobile-view-groups .group-panel {
-    padding-bottom: calc(36px + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--apple-space-9) + env(safe-area-inset-bottom));
   }
 
   .ambient-workbench.mobile-view-groups .group-panel,

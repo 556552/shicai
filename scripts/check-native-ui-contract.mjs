@@ -593,7 +593,8 @@ function scanCssFileGovernance(file, source) {
   scanReadingTypographySingleSource(file, source)
   scanBodyLinkColor(file, source)
   scanImmersiveTokensInSystemDarkQuery(file, source)
-  if (file.startsWith('src/styles/apple-')) {
+  // 门禁样式在认证前独立加载，不进入 apple-system.css；它由首屏兜底规则单独约束，不能挤占主设计系统预算。
+  if (file.startsWith('src/styles/apple-') && !BOOT_CRITICAL_STYLES.has(file)) {
     appleStyleDeclarations += (source.match(CSS_DECLARATION_PATTERN) ?? []).length
     // 逐文件压缩、拼起来再 gzip，与 vite 产出的单张样式表口径一致。
     appleStyleMinified.push(transform({ filename: file, code: Buffer.from(source), minify: true }).code)
