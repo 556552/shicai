@@ -73,14 +73,19 @@ load_env_overrides() {
       fi
     fi
   done
-  # 资源修复也可能由定时任务或人工直接执行；沿用当前发布镜像，避免
-  # Compose 在没有导出 .release.env 时退回默认 app_app 并尝试拉取镜像。
-  if [[ -z "${APP_IMAGE}" ]]; then
-    APP_IMAGE="$(read_env_value "${APP_DIR}/.release.env" APP_IMAGE)"
-  fi
-  if [[ -n "${APP_IMAGE}" ]]; then
-    export APP_IMAGE
-  fi
+  # 资源修复也可能由定时任务或人工直接执行；沿用当前发布环境，避免
+  # Compose 在没有导出 .release.env 时退回默认镜像或丢失发布可观测字段。
+  for key in APP_IMAGE APP_RELEASE_SHA APP_RELEASE_ID APP_RELEASE_CHANNEL; do
+    if [[ -z "${!key:-}" ]]; then
+      value="$(read_env_value "${APP_DIR}/.release.env" "${key}")"
+      if [[ -n "${value}" ]]; then
+        printf -v "${key}" '%s' "${value}"
+      fi
+    fi
+    if [[ -n "${!key:-}" ]]; then
+      export "${key}"
+    fi
+  done
   HOST_MEMORY_RESERVE_MIB="${HOST_MEMORY_RESERVE_MIB:-512}"
   DB_MEMORY_SHARE="${DB_MEMORY_SHARE:-53}"
   APP_MEMORY_SHARE="${APP_MEMORY_SHARE:-37}"
