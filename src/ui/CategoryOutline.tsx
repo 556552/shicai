@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { visibleCategoryOutlineNodes, type CategoryOutlineNode } from './categoryOutlineModel'
+import { categoryOutlineSiblingMetadata, visibleCategoryOutlineNodes, type CategoryOutlineNode } from './categoryOutlineModel'
 import { NativeButton } from './NativeButton'
 import { nativeClassNames } from './nativeClassNames'
 
@@ -36,11 +36,7 @@ export function CategoryOutline({
 }: CategoryOutlineProps) {
   const visibleNodes = useMemo(() => visibleCategoryOutlineNodes(nodes), [nodes])
   const nodeByKey = useMemo(() => new Map(nodes.map((node) => [node.key, node])), [nodes])
-  const siblingsByParent = useMemo(() => {
-    const siblings = new Map<string | null, CategoryOutlineNode[]>()
-    for (const node of nodes) siblings.set(node.parentKey, [...(siblings.get(node.parentKey) ?? []), node])
-    return siblings
-  }, [nodes])
+  const siblingMetadata = useMemo(() => categoryOutlineSiblingMetadata(nodes), [nodes])
   const rowRefs = useRef(new Map<string, HTMLDivElement>())
   const typeaheadRef = useRef({ query: '', updatedAt: 0 })
   const [focusState, setFocusState] = useState({ key: selectedKey ?? visibleNodes[0]?.key ?? null, selectedKey })
@@ -109,7 +105,7 @@ export function CategoryOutline({
   }
 
   const renderDesktopNode = (node: CategoryOutlineNode) => {
-    const siblings = siblingsByParent.get(node.parentKey) ?? []
+    const siblings = siblingMetadata.get(node.key)
     const selected = selectedKey === node.key
     const style = {
       '--category-outline-indent': `${Math.min(Math.max(node.depth, 0), MAX_VISUAL_DEPTH) * 12}px`,
@@ -125,9 +121,9 @@ export function CategoryOutline({
         role="treeitem"
         aria-expanded={node.hasChildren ? node.expanded : undefined}
         aria-level={node.depth + 1}
-        aria-posinset={siblings.findIndex((candidate) => candidate.key === node.key) + 1}
+        aria-posinset={siblings?.position ?? 1}
         aria-selected={selected}
-        aria-setsize={siblings.length}
+        aria-setsize={siblings?.size ?? 1}
         data-depth-capped={node.depth > MAX_VISUAL_DEPTH || undefined}
         tabIndex={focusedKey === node.key ? 0 : -1}
         title={node.path ?? node.label}

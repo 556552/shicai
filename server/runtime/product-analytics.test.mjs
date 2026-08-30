@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { productAnalyticsLogOptions, summarizeProductAnalyticsEvents } from './product-analytics.mjs'
+import {
+  PRODUCT_ANALYTICS_EVENTS,
+  PRODUCT_ANALYTICS_IMPORT_STEPS,
+  PRODUCT_ANALYTICS_OUTCOMES,
+} from '../../shared/productAnalyticsCommandSchemas.mjs'
+import {
+  normalizeExplicitEvent,
+  productAnalyticsLogOptions,
+  summarizeProductAnalyticsEvents,
+} from './product-analytics.mjs'
 
 function event(time, actorId, sessionId, values) {
   return { actorId, sessionId, time, version: 1, ...values }
@@ -17,6 +26,18 @@ test('keeps automatic command analytics inside the bounded best-effort log queue
     required: true,
     retentionDays: 90,
   })
+})
+
+test('runtime accepts every product analytics event allowed by the shared command contract', () => {
+  for (const eventName of PRODUCT_ANALYTICS_EVENTS) {
+    assert.equal(normalizeExplicitEvent({ event: eventName }).event, eventName)
+  }
+  for (const step of PRODUCT_ANALYTICS_IMPORT_STEPS) {
+    assert.equal(normalizeExplicitEvent({ event: 'import_stage', context: { step } }).context.step, step)
+  }
+  for (const outcome of PRODUCT_ANALYTICS_OUTCOMES) {
+    assert.equal(normalizeExplicitEvent({ event: 'import_closed', context: { outcome } }).context.outcome, outcome)
+  }
 })
 
 test('summarizes onboarding, retention, import drop-off and post-generation conversion', () => {

@@ -8,7 +8,7 @@ import {
   plainObject,
 } from './commandSchemaUtils.mjs'
 
-const PRODUCT_ANALYTICS_EVENTS = new Set([
+export const PRODUCT_ANALYTICS_EVENTS = new Set([
   'client_error',
   'generation_copied',
   'generation_reviewed',
@@ -21,8 +21,8 @@ const PRODUCT_ANALYTICS_EVENTS = new Set([
   'workflow_launcher_opened',
   'workflow_undo',
 ])
-const PRODUCT_ANALYTICS_IMPORT_STEPS = new Set(['opened', 'reading', 'parsing', 'preview', 'saving', 'queued', 'completed'])
-const PRODUCT_ANALYTICS_OUTCOMES = new Set(['abandoned', 'completed', 'copied_fallback', 'error', 'ok', 'shared'])
+export const PRODUCT_ANALYTICS_IMPORT_STEPS = new Set(['opened', 'reading', 'parsing', 'preview', 'saving', 'queued', 'completed'])
+export const PRODUCT_ANALYTICS_OUTCOMES = new Set(['abandoned', 'completed', 'copied_fallback', 'error', 'ok', 'shared'])
 
 function validateAnalyticsReport(payload) {
   const source = plainObject(payload)

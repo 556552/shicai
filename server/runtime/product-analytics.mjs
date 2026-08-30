@@ -1,6 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { readFile, readdir, unlink } from 'node:fs/promises'
 import path from 'node:path'
+import {
+  PRODUCT_ANALYTICS_EVENTS,
+  PRODUCT_ANALYTICS_IMPORT_STEPS,
+  PRODUCT_ANALYTICS_OUTCOMES,
+} from '../../shared/productAnalyticsCommandSchemas.mjs'
 import { appendJsonLog, readJsonLogLines } from './access.mjs'
 import {
   PRODUCT_ANALYTICS_MODE,
@@ -14,19 +19,7 @@ import {
 import { writePrivateTextFileAtomic } from '../utils/private-files.mjs'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const PRODUCT_EVENT_NAMES = new Set([
-  'client_error',
-  'generation_copied',
-  'generation_reviewed',
-  'generation_shared',
-  'import_closed',
-  'import_opened',
-  'import_stage',
-  'scene_template_applied',
-])
-const IMPORT_STEPS = ['opened', 'reading', 'parsing', 'preview', 'saving', 'queued', 'completed']
-const IMPORT_STEP_SET = new Set(IMPORT_STEPS)
-const EVENT_OUTCOMES = new Set(['abandoned', 'completed', 'copied_fallback', 'error', 'ok', 'shared'])
+const IMPORT_STEPS = [...PRODUCT_ANALYTICS_IMPORT_STEPS]
 const ADVANCED_FEATURES = Object.freeze([
   { key: 'smart_views', label: '智能集合' },
   { key: 'advanced_random', label: '高级随机规则' },
@@ -194,9 +187,9 @@ function commandCorrelationId(command, payload = {}, result = {}) {
   return ''
 }
 
-function normalizeExplicitEvent(payload = {}) {
+export function normalizeExplicitEvent(payload = {}) {
   const event = `${payload.event ?? ''}`.trim()
-  if (!PRODUCT_EVENT_NAMES.has(event)) throw new Error('产品行为事件类型不支持')
+  if (!PRODUCT_ANALYTICS_EVENTS.has(event)) throw new Error('产品行为事件类型不支持')
   const context = payload.context && typeof payload.context === 'object' && !Array.isArray(payload.context)
     ? payload.context
     : {}
@@ -208,8 +201,8 @@ function normalizeExplicitEvent(payload = {}) {
       ...(compactToken(context.correlationId) ? { correlationId: compactToken(context.correlationId) } : {}),
       ...(compactToken(context.errorKind, 40) ? { errorKind: compactToken(context.errorKind, 40) } : {}),
       ...(compactToken(context.featureKey) ? { featureKey: compactToken(context.featureKey) } : {}),
-      ...(EVENT_OUTCOMES.has(outcome) ? { outcome } : {}),
-      ...(IMPORT_STEP_SET.has(step) ? { step } : {}),
+      ...(PRODUCT_ANALYTICS_OUTCOMES.has(outcome) ? { outcome } : {}),
+      ...(PRODUCT_ANALYTICS_IMPORT_STEPS.has(step) ? { step } : {}),
     },
   }
 }

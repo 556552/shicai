@@ -24,6 +24,11 @@
   color: var(--apple-text-secondary);
 }
 
+.material-category-parent-action-menu {
+  width: 132px;
+  min-width: 0;
+}
+
 .material-category-outline {
   min-height: 0;
 }

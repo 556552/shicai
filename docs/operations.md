@@ -110,13 +110,13 @@ npm run check:structure
 - `DOCUMENT_IMPORT_MAX_FILE_BYTES` / `DOCUMENT_IMPORT_MAX_TOTAL_BYTES` / `DOCUMENT_IMPORT_MAX_PREVIEW_ITEMS` / `DOCUMENT_IMPORT_MAX_PREVIEW_IMAGE_BYTES` / `DOCUMENT_IMPORT_MAX_DIRECT_SAVE_IMAGE_BYTES`：可选的文档导入运行时上限，全部默认不限制；仅在受控部署确有配额需求时设置，修改后重启服务即生效，无需重新构建前端。
 - `DOCUMENT_IMPORT_RANGE_CHUNK_BYTES`：PDF 按需分段读取块大小，默认 1 MiB，有效范围 64 KiB–16 MiB；可按部署环境主动调整。
 - `RTS_IMPORT_QUEUE_BATCH_LIMIT` / `RTS_IMPORT_QUEUE_BATCH_MAX_BYTES`：后台导入单批条数与暂存图片字节上限，默认 80 条 / 48 MiB，任一上限达到即提交当前批次。
-- `RTS_IMPORT_QUEUE_HEARTBEAT_MS` / `RTS_IMPORT_QUEUE_MAX_RETRIES` / `RTS_IMPORT_QUEUE_RETRY_BASE_MS` / `RTS_IMPORT_QUEUE_RETRY_MAX_MS`：导入任务心跳与瞬时故障指数退避参数，默认 10 秒、5 次、5 秒、10 分钟。
+- `RTS_IMPORT_QUEUE_HEARTBEAT_MS` / `RTS_IMPORT_QUEUE_MAX_RETRIES` / `RTS_IMPORT_QUEUE_RETRY_BASE_MS` / `RTS_IMPORT_QUEUE_RETRY_MAX_MS`：导入任务心跳与瞬时故障指数退避参数，默认 10 秒、5 次、5 秒、10 分钟；心跳超时或执行进程中断时会计入同一重试预算，达到上限后明确转为失败，避免无限重新排队。
 - `RTS_CHANGE_EVENTS_ENABLED`：是否启用 `/api/events` SSE 资源变更通知，默认开启。
 - `RTS_CHANGE_EVENTS_HEARTBEAT_MS` / `RTS_CHANGE_EVENTS_REPLAY_LIMIT` / `RTS_CHANGE_EVENTS_MAX_CLIENTS`：SSE 心跳、内存重放事件数和单进程连接上限，默认 20 秒、200 条、200 个连接。
-- `RTS_CHANGE_EVENTS_SHARED_ENABLED` / `RTS_CHANGE_EVENTS_SHARED_POLL_MS` / `RTS_CHANGE_EVENTS_SHARED_IDLE_MAX_POLL_MS` / `RTS_CHANGE_EVENTS_SHARED_RETENTION_DAYS`：多实例共享变更表开关、活跃/空闲轮询和保留期，服务部署默认开启、750 毫秒 / 5 秒 / 7 天；本实例写入会恢复活跃轮询。
+- `RTS_CHANGE_EVENTS_SHARED_ENABLED` / `RTS_CHANGE_EVENTS_SHARED_POLL_MS` / `RTS_CHANGE_EVENTS_SHARED_IDLE_MAX_POLL_MS` / `RTS_CHANGE_EVENTS_SHARED_RETENTION_DAYS`：多实例共享变更表开关、活跃/空闲轮询和保留期，服务部署默认开启、750 毫秒 / 5 秒 / 7 天；本实例写入会恢复活跃轮询，短暂数据库写入失败会保留队首并自动重试，积压达到上限时合并失效范围以保持内存有界。
 - `VITE_CHANGE_EVENTS_ENABLED` / `VITE_CHANGE_EVENTS_FALLBACK_POLL_MS`：构建期前端 SSE 开关和全局一致性兜底刷新间隔，默认开启、5 分钟。修改后需重新构建前端。
 - `VITE_TIMER_READ_TIMEOUT_MS` / `VITE_TIMER_ACTION_TIMEOUT_MS`：计时器读取与写操作的构建期端到端超时，默认 18 秒 / 15 秒，有效范围分别为 2–25 秒 / 5–60 秒。读取超时须盖过数据库连接池等待（默认 15 秒），避免冷启动时浏览器先于拿连接放弃；单次请求失败后由界面退避重试，并可由 SSE、联网和窗口聚焦事件恢复。
-- `RTS_AUTOMATION_POLL_MS` / `RTS_AUTOMATION_IDLE_MAX_POLL_MS` / `RTS_AUTOMATION_STALE_MS`：持久化自动化调度器的活跃轮询、空闲最大轮询和执行租约超时，默认 5 秒 / 60 秒 / 15 分钟；相关资源变化会立即唤醒。
+- `RTS_AUTOMATION_POLL_MS` / `RTS_AUTOMATION_IDLE_MAX_POLL_MS` / `RTS_AUTOMATION_STALE_MS`：持久化自动化调度器的活跃轮询、空闲最大轮询和执行租约超时，默认 5 秒 / 60 秒 / 15 分钟；执行中的长任务会持续续租，避免超过 15 分钟后被另一实例重复认领，相关资源变化会立即唤醒。
 - `WEB_PUSH_VAPID_PUBLIC_KEY` / `WEB_PUSH_VAPID_PRIVATE_KEY` / `WEB_PUSH_VAPID_SUBJECT`：Web Push 的 VAPID 身份。单实例留空时会在 `server-data/web-push.json` 自动生成稳定密钥；多实例部署必须为所有实例配置同一对密钥。
 - `RTS_AUTOMATION_RETRY_BASE_MS` / `RTS_AUTOMATION_RETRY_MAX_MS` / `RTS_AUTOMATION_RUN_HISTORY_DAYS`：自动化失败指数退避和运行流水保留策略，默认 1 分钟起、最长 1 小时、流水保留 90 天；单任务最大重试次数在自动化中心配置。
 - `AUTOMATION_BACKUP_DIR`：自动化中心生成的完整 ZIP 备份目录，默认 `server-data/automation-backups`，保留份数由任务配置控制。

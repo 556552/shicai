@@ -78,18 +78,16 @@ function useMatchMedia(query: string) {
 function useMobileChromeInset(): { mobile: boolean; style?: CSSProperties } {
   const mobile = useMatchMedia(MOBILE_CHROME_QUERY)
   const tabBar = useMatchMedia(MOBILE_TAB_BAR_QUERY)
-  const [top, setTop] = useState<number | null>(null)
+  const [topState, setTopState] = useState<{ mobile: boolean; value: number } | null>(null)
+  const top = topState?.mobile === mobile ? topState.value : null
 
   useLayoutEffect(() => {
-    if (!mobile) {
-      setTop(null)
-      return
-    }
+    if (!mobile) return
 
     const apply = () => {
       const topbar = document.querySelector<HTMLElement>('.topbar')
       const next = Math.round(topbar?.getBoundingClientRect().bottom ?? 0)
-      setTop((current) => current === next ? current : next)
+      setTopState((current) => current?.mobile && current.value === next ? current : { mobile: true, value: next })
       const appRoot = document.getElementById('root')
       if (appRoot) {
         appRoot.removeAttribute('inert')

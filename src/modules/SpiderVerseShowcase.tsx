@@ -300,6 +300,12 @@ function ShowcaseArt({
 
 export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerseShowcaseProps) {
   const config = useMemo(() => resolveSpiderVerseRenderConfig(renderConfig), [renderConfig])
+  // 镜头包或外部序列变化时重建局部播放状态，避免先提交上一套分镜再由 effect 二次纠正。
+  const stateKey = `${config.pack}\u0000${config.sequence.join('\u0000')}`
+  return <SpiderVerseShowcaseContent config={config} key={stateKey} onClose={onClose} open={open} />
+}
+
+function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderVerseRenderConfig; onClose: () => void; open: boolean }) {
   const [pack, setPack] = useState(config.pack)
   const reel = useMemo(() => {
     const sequence = pack === config.pack && config.sequence.length ? config.sequence : undefined
@@ -316,24 +322,15 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
   const shotRailItemsRef = useRef<HTMLDivElement | null>(null)
   const swipeStartRef = useRef<number | null>(null)
 
-  useEffect(() => {
-    setPack(config.pack)
-  }, [config.pack])
-
-  const reelKey = reel.map((item) => item.id).join(',')
-  useEffect(() => {
-    setShotIndex(0)
-  }, [pack, reelKey])
-
   const moveScene = useCallback((direction: 1 | -1) => {
     setShotIndex((current) => (current + reel.length + direction) % reel.length)
     setCycle((value) => value + 1)
-  }, [reel.length])
+  }, [reel.length, setCycle, setShotIndex])
 
   const selectScene = useCallback((index: number) => {
     setShotIndex(index)
     setCycle((value) => value + 1)
-  }, [])
+  }, [setCycle, setShotIndex])
 
   const handleStagePointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -348,13 +345,13 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
     stageRef.current?.style.setProperty('--showcase-parallax-x', '0px')
     stageRef.current?.style.setProperty('--showcase-parallax-y', '0px')
     setStageEngaged(false)
-  }, [])
+  }, [setStageEngaged])
 
   const handleStagePointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     swipeStartRef.current = event.clientX
     setStageEngaged(true)
     event.currentTarget.setPointerCapture?.(event.pointerId)
-  }, [])
+  }, [setStageEngaged])
 
   const handleStagePointerUp = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const start = swipeStartRef.current
@@ -451,6 +448,7 @@ export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerse
                   key={item.id}
                   onClick={() => {
                     setPack(item.id)
+                    setShotIndex(0)
                     setCycle((value) => value + 1)
                   }}
                 >

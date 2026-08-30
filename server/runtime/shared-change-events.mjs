@@ -25,7 +25,12 @@ export function createSharedChangeEventStore(options) {
   let pollTimer = null
   const pendingEvents = []
   const maxPendingEvents = Math.max(20, Number(options.maxPendingEvents) || 1000)
+  const configuredWriteRetryMs = Number(options.writeRetryMs)
+  const writeRetryMs = Number.isFinite(configuredWriteRetryMs) && configuredWriteRetryMs > 0
+    ? Math.max(1, configuredWriteRetryMs)
+    : Math.max(250, Math.min(5000, pollMs))
   let writeQueue = null
+  let writeRetryTimer = null
   let persistedCount = 0
   let idleDelay = pollMs
 
@@ -96,15 +101,31 @@ export function createSharedChangeEventStore(options) {
     } else {
       pendingEvents.push(normalizedEvent)
     }
-    if (!writeQueue) writeQueue = drainWrites()
+    return startWriteDrain()
+  }
+
+  function startWriteDrain(background = false) {
+    if (!writeQueue) {
+      writeQueue = drainWrites()
+      if (background) void writeQueue.catch(() => undefined)
+    }
     return writeQueue
+  }
+
+  function scheduleWriteRetry() {
+    if (closed || writeRetryTimer) return
+    writeRetryTimer = setTimeout(() => {
+      writeRetryTimer = null
+      if (pendingEvents.length) startWriteDrain(true)
+    }, writeRetryMs)
+    writeRetryTimer.unref?.()
   }
 
   async function drainWrites() {
     try {
       await initialize()
       while (!closed && pendingEvents.length) {
-        const event = pendingEvents.shift()
+        const event = pendingEvents[0]
         idleDelay = pollMs
         await withConnection((conn) => conn.execute(
           `INSERT INTO resource_change_events
@@ -112,6 +133,7 @@ export function createSharedChangeEventStore(options) {
            VALUES (?, ?, ?, ?)`,
           [instanceId, event.command, JSON.stringify(event.resources), event.sourceClientId || null],
         ))
+        pendingEvents.shift()
         persistedCount += 1
         if (persistedCount % 100 === 0) {
           await withConnection((conn) => conn.execute(
@@ -121,6 +143,10 @@ export function createSharedChangeEventStore(options) {
           ))
         }
       }
+    } catch (error) {
+      // 中文注释：失效事件不能因短暂数据库故障丢失，保留队首并有界重试。
+      scheduleWriteRetry()
+      throw error
     } finally {
       writeQueue = null
     }
@@ -130,7 +156,9 @@ export function createSharedChangeEventStore(options) {
     close() {
       closed = true
       if (pollTimer) clearTimeout(pollTimer)
+      if (writeRetryTimer) clearTimeout(writeRetryTimer)
       pollTimer = null
+      writeRetryTimer = null
     },
     persist,
     async syncNow() {

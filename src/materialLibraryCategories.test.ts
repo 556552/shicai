@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   categoryIdForNewGroup,
+  createMaterialCategoryIndex,
   materialCategoryPath,
   materialGroupsForCategory,
   toggleMaterialGroupSelection,
@@ -48,5 +49,22 @@ describe('material library categories', () => {
     expect(visibleMaterialCategoryRows(categories, new Set([10, 20])).map((row) => [row.category.id, row.depth])).toEqual([
       [10, 0], [20, 1], [30, 2],
     ])
+  })
+
+  it('reuses one category index for paths, rows, and descendant checks', () => {
+    const categories = [
+      { id: 10, name: '工作', parentId: null, sortOrder: 0 },
+      { id: 20, name: '项目', parentId: 10, sortOrder: 0 },
+      { id: 30, name: '交付', parentId: 20, sortOrder: 0 },
+      { id: 40, name: '归档', parentId: 10, sortOrder: 1 },
+    ] as MaterialCategory[]
+    const index = createMaterialCategoryIndex(categories)
+
+    expect(index.path(30)).toBe('工作 › 项目 › 交付')
+    expect(index.path(30)).toBe('工作 › 项目 › 交付')
+    expect([...index.descendantIds(10)]).toEqual([10, 40, 20, 30])
+    expect(index.hasDescendant(10, 30)).toBe(true)
+    expect(index.hasDescendant(30, 10)).toBe(false)
+    expect(index.visibleRows(new Set([10, 20])).map((row) => row.category.id)).toEqual([10, 20, 30, 40])
   })
 })

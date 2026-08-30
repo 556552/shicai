@@ -54,7 +54,8 @@ export function MaterialGraphWorkbench({
   }
 
   useEffect(() => {
-    void reload()
+    const timer = window.setTimeout(() => void reload(), 0)
+    return () => window.clearTimeout(timer)
     // 工作台只在打开时拉一次；筛选变化由按钮显式刷新。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

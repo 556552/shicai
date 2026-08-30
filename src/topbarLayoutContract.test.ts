@@ -79,6 +79,18 @@ describe('topbar activity rail keeps counter icons usable', () => {
     expect(actionCounterStyles).not.toContain('flex-basis: 94px')
     expect(selectorBlock(actionCounterStyles, '.action-counter-trigger')).toContain('min-width: var(--apple-control-height)')
   })
+
+  it('reserves the responsive timer footprint while its lazy chunk is loading', () => {
+    expect(topbarSource).toContain('fallback={<span className="timer-widget timer-widget-placeholder" aria-hidden="true" />}')
+    expect(selectorBlock(shellStyles, '.topbar-activity-rail > .timer-widget')).toMatch(/width:\s*236px/)
+    expect(selectorBlock(shellStyles, '.topbar-activity-rail > .timer-widget')).toMatch(/flex:\s*0\s+0\s+236px/)
+    expect(mediaBlock(shellStyles, '(max-width: 1080px)')).toMatch(
+      /\.topbar-activity-rail > \.timer-widget\s*\{[\s\S]*width:\s*170px[\s\S]*flex-basis:\s*170px/,
+    )
+    expect(mediaBlock(shellStyles, '(max-width: 1023px)')).toMatch(
+      /\.topbar-activity-rail > \.timer-widget\s*\{[\s\S]*width:\s*var\(--apple-touch-height\)[\s\S]*flex:\s*0\s+0\s+var\(--apple-touch-height\)/,
+    )
+  })
 })
 
 describe('mobile topbar keeps chrome out of the status bar and first row', () => {

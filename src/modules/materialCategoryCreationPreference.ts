@@ -1,4 +1,4 @@
-import { materialCategoryPath } from '../materialLibraryCategories'
+import { createMaterialCategoryIndex, type MaterialCategoryIndex } from '../materialLibraryCategories'
 import type { DbConfig, MaterialCategory } from './appSupport'
 
 const STORAGE_PREFIX = 'random-token-studio-material-category-parent-v1'
@@ -50,10 +50,11 @@ export function writeMaterialCategoryParentPreference(
   parentId: number | null,
   categories: MaterialCategory[],
   storage = browserStorage(),
+  categoryIndex: MaterialCategoryIndex = createMaterialCategoryIndex(categories),
 ) {
   const preference: MaterialCategoryParentPreference = {
     parentId,
-    parentPath: parentId === null ? '根分类' : materialCategoryPath(categories, parentId),
+    parentPath: parentId === null ? '根分类' : categoryIndex.path(parentId),
   }
   if (!storage) return preference
   try {
@@ -77,13 +78,14 @@ export function removeMaterialCategoryParentPreference(config: DbConfig, storage
 export function resolveMaterialCategoryParentPreference(
   preference: MaterialCategoryParentPreference | null,
   categories: MaterialCategory[],
+  categoryIndex: MaterialCategoryIndex = createMaterialCategoryIndex(categories),
 ): number | null | undefined {
   if (!preference) return undefined
   if (preference.parentId === null) return null
   if (categories.some((category) => category.id === preference.parentId)) return preference.parentId
   if (!preference.parentPath) return undefined
   const matches = categories.filter(
-    (category) => materialCategoryPath(categories, category.id) === preference.parentPath,
+    (category) => categoryIndex.path(category.id) === preference.parentPath,
   )
   return matches.length === 1 ? matches[0].id : undefined
 }

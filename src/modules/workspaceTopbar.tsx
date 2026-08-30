@@ -203,7 +203,7 @@ export function WorkspaceTopbar({
         <QuoteSpotlight {...quoteSpotlight} />
       ) : null}
       <div className="topbar-activity-rail" aria-label="顶栏活动">
-        <Suspense fallback={null}>
+        <Suspense fallback={<span className="timer-widget timer-widget-placeholder" aria-hidden="true" />}>
           <TimerWidget
             contextLabel={selectedGroupName ?? workspaceRegistration(module).label}
             contextModule={module}

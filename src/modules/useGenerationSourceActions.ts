@@ -92,6 +92,7 @@ export function useGenerationSourceActions({
     selectedGroupId,
   } = state
 
+  // eslint-disable-next-line @typescript-eslint/require-await -- 导航契约必须始终返回 Promise，调用方据此串行恢复历史与自动化步骤。
   async function selectGroup(groupId: number, options?: { syncGenerationSource?: boolean }) {
     if (!data?.status.ok) return false
     const alreadyCurrent = groupId === selectedGroupId

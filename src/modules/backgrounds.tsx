@@ -53,7 +53,7 @@ function useShotEffectCatalog(enabled: boolean, pack: string) {
       setPacks(catalogPacks)
       setOptions(catalogSceneOptions)
       setDefaultSequence(catalogDefaultSequence)
-    })
+    }).catch(() => undefined)
     return () => {
       cancelled = true
     }

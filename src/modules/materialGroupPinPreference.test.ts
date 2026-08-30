@@ -16,6 +16,7 @@ const groups = [
 describe('material group pin preference', () => {
   it('normalizes ids by keeping first-seen order and dropping invalid values', () => {
     expect(normalizePinnedMaterialGroupIds(null)).toEqual([])
+    expect(normalizePinnedMaterialGroupIds({ ids: [3] })).toEqual([])
     expect(normalizePinnedMaterialGroupIds('not-json')).toEqual([])
     expect(normalizePinnedMaterialGroupIds(['3', 3, -1, 0, 5.8, 9, 9])).toEqual([3, 5, 9])
     expect(normalizePinnedMaterialGroupIds('[9,5,3]')).toEqual([9, 5, 3])

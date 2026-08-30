@@ -40,6 +40,16 @@ import {
 } from './modules/userExperience'
 
 describe('core experience contract', () => {
+  it('builds the large parent-category selector only for the category being moved', () => {
+    expect(materialWorkspaceSource).toContain('const [managingCategoryId, setManagingCategoryId]')
+    expect(materialWorkspaceSource).toContain('const [movingCategoryId, setMovingCategoryId]')
+    expect(materialWorkspaceSource).toContain('const movingCategoryParentCandidates = useMemo(')
+    expect(materialWorkspaceSource).toContain('const moving = movingCategoryId === category.id')
+    expect(materialWorkspaceSource).toContain('const managing = managingCategoryId === category.id')
+    expect(materialWorkspaceSource).toContain('<option value="move">移动到父分类…</option>')
+    expect(materialWorkspaceSource).not.toContain('{categories.filter((entry) => !categoryIndex.hasDescendant(category.id, entry.id)).map((entry) => (')
+  })
+
   it('keeps the configurable primary workspaces and migrates retired module entries', () => {
     // 中文注释：默认顺序遵循核心叙事（生成 → 素材库 → 历史）；导入任务与背景库已按 IA 减法退出侧栏，
     // 旧配置中的 'imports' / 'backgrounds' 必须被静默降级而不是报错。

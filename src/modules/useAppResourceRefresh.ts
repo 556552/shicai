@@ -60,7 +60,7 @@ export function isAppResourceRefreshCurrent(
 export function createVisibleFallbackCoordinator(isVisible: () => boolean, refresh: () => void) {
   let missedFallback = false
   return {
-    onTick() {
+    onTick: () => {
       if (!isVisible()) {
         missedFallback = true
         return
@@ -68,7 +68,7 @@ export function createVisibleFallbackCoordinator(isVisible: () => boolean, refre
       missedFallback = false
       refresh()
     },
-    onVisibilityChange() {
+    onVisibilityChange: () => {
       if (!isVisible() || !missedFallback) return
       missedFallback = false
       refresh()

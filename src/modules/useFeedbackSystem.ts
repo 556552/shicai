@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   activeFeedbackEvents,
   appendFeedbackEvent,
@@ -130,8 +130,12 @@ export function useFeedbackSystem() {
   const persistStateRef = useRef(state)
   const persistTimerRef = useRef(0)
   const remoteReadyRef = useRef(remoteReady)
-  persistStateRef.current = state
-  remoteReadyRef.current = remoteReady
+
+  // pagehide 可能紧跟在提交之后触发；布局阶段同步快照，保证刷新时不会写回上一帧数据。
+  useLayoutEffect(() => {
+    persistStateRef.current = state
+    remoteReadyRef.current = remoteReady
+  }, [remoteReady, state])
 
   const persistFeedbackNow = useCallback(() => {
     if (persistTimerRef.current) {

@@ -12,18 +12,16 @@ type MaterialRelationSummaryBarProps = {
 
 export function MaterialRelationSummaryBar({ itemId, summary, onOpenRelations }: MaterialRelationSummaryBarProps) {
   const backend = useMaterialRelationBackend()
-  const [counts, setCounts] = useState<MaterialRelationSummary | null>(summary ?? null)
+  const [loaded, setLoaded] = useState<{ itemId: number; summary: MaterialRelationSummary | null } | null>(null)
+  const counts = summary ?? (loaded?.itemId === itemId ? loaded.summary : null)
 
   useEffect(() => {
-    if (summary) {
-      setCounts(summary)
-      return
-    }
+    if (summary) return
     let cancelled = false
     void backend.loadSummary(itemId).then((next) => {
-      if (!cancelled) setCounts(next)
+      if (!cancelled) setLoaded({ itemId, summary: next })
     }).catch(() => {
-      if (!cancelled) setCounts(null)
+      if (!cancelled) setLoaded({ itemId, summary: null })
     })
     return () => { cancelled = true }
   }, [backend, itemId, summary])

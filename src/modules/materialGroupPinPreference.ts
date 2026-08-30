@@ -13,7 +13,8 @@ export type TogglePinnedMaterialGroupResult =
 
 function parsePinnedGroupIdList(value: unknown): unknown[] {
   if (Array.isArray(value)) return value
-  const text = `${value ?? ''}`.trim()
+  if (typeof value !== 'string') return []
+  const text = value.trim()
   if (!text) return []
   try {
     const parsed = JSON.parse(text) as unknown

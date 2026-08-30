@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { materialCategoryChildren, materialCategoryPath } from '../materialLibraryCategories'
+import { createMaterialCategoryIndex, type MaterialCategoryIndex } from '../materialLibraryCategories'
 import type { DbConfig, MaterialCategory } from './appSupport'
 import {
   materialCategoryOutlineEntry,
@@ -14,7 +14,12 @@ export function useMaterialCategoryOutlinePreference(
   config: DbConfig,
   context: string,
   categories: MaterialCategory[],
+  categoryIndex?: MaterialCategoryIndex,
 ) {
+  const resolvedCategoryIndex = useMemo(
+    () => categoryIndex ?? createMaterialCategoryIndex(categories),
+    [categories, categoryIndex],
+  )
   const storageKey = materialCategoryOutlinePreferenceKey(config, context)
   const [storedState, setStoredState] = useState(() => ({
     preference: readMaterialCategoryOutlinePreference(storageKey),
@@ -37,25 +42,23 @@ export function useMaterialCategoryOutlinePreference(
   }, [storageKey])
 
   const collapsedCategoryIds = useMemo(() => {
-    const resolved = resolveCollapsedMaterialCategoryIds(preference, categories)
+    const resolved = resolveCollapsedMaterialCategoryIds(preference, categories, resolvedCategoryIndex)
     if (preference.collapsed.length > 0) return resolved
-    const children = materialCategoryChildren(categories)
     return new Set(
       categories
-        .filter((category) => (children.get(category.id) ?? []).length > 0)
+        .filter((category) => resolvedCategoryIndex.hasChildren(category.id))
         .map((category) => category.id),
     )
-  }, [categories, preference])
+  }, [categories, preference, resolvedCategoryIndex])
 
   const toggleCategory = useCallback((category: MaterialCategory) => {
-    const entry = materialCategoryOutlineEntry(categories, category.id)
+    const entry = materialCategoryOutlineEntry(categories, category.id, resolvedCategoryIndex)
     commit((current) => {
-      const children = materialCategoryChildren(categories)
       const baseline = current.collapsed.length > 0
         ? current.collapsed
         : categories
-          .filter((item) => (children.get(item.id) ?? []).length > 0)
-          .map((item) => materialCategoryOutlineEntry(categories, item.id))
+          .filter((item) => resolvedCategoryIndex.hasChildren(item.id))
+          .map((item) => materialCategoryOutlineEntry(categories, item.id, resolvedCategoryIndex))
       const collapsed = baseline.some((candidate) => candidate.id === entry.id || candidate.path === entry.path)
       return {
         ...current,
@@ -64,7 +67,7 @@ export function useMaterialCategoryOutlinePreference(
           : [...baseline, entry],
       }
     })
-  }, [categories, commit])
+  }, [categories, commit, resolvedCategoryIndex])
 
   const revealCategory = useCallback((categoryId: number | null | undefined) => {
     if (categoryId == null) return
@@ -76,12 +79,12 @@ export function useMaterialCategoryOutlinePreference(
       current = byId.get(current.parentId)
     }
     if (!ancestorIds.size) return
-    const ancestorPaths = new Set([...ancestorIds].map((id) => materialCategoryPath(categories, id)))
+    const ancestorPaths = new Set([...ancestorIds].map((id) => resolvedCategoryIndex.path(id)))
     commit((preference) => ({
       ...preference,
       collapsed: preference.collapsed.filter((entry) => !ancestorIds.has(entry.id) && !ancestorPaths.has(entry.path)),
     }))
-  }, [categories, commit])
+  }, [categories, commit, resolvedCategoryIndex])
 
   const setSidebarWidth = useCallback((sidebarWidth: number) => {
     commit((current) => ({ ...current, sidebarWidth }))

@@ -58,7 +58,7 @@ import {
   uniqueValues,
   updateDisplayFieldSourceDetail,
 } from './appSupport'
-import { generationHistoryGroupId, generationSourceGroupIds, normalizeGenerationSourceScope, resolveGenerationSourceScopeOnApply } from './generationSource'
+import { generationHistoryGroupId, generationSourceGroupIds, normalizeGenerationSourceScope, resolveGenerationSourceScopeOnApply, sourceCategoryDescendantIds } from './generationSource'
 
 describe('app support random helpers', () => {
   it('normalizes generation scopes against the current material catalog', () => {
@@ -98,6 +98,27 @@ describe('app support random helpers', () => {
     expect(generationSourceGroupIds({ kind: 'group', categoryId: null, groupId: 2 }, groups, categories, {}, new Set([1]))).toEqual([2])
     expect(generationHistoryGroupId({ kind: 'group', categoryId: null, groupId: 2 }, 1, false)).toBe(2)
     expect(generationHistoryGroupId({ kind: 'custom', groupIds: [1, 2] }, 1, true)).toBeNull()
+  })
+
+  it('walks a deep category source in one catalog pass regardless of input order', () => {
+    const deepCategories = Array.from({ length: 2_000 }, (_, index) => ({
+      id: index + 1,
+      name: `分类 ${index + 1}`,
+      parentId: index === 0 ? null : index,
+    })).reverse()
+    let catalogPasses = 0
+    const observedCategories = new Proxy(deepCategories, {
+      get(target, property, receiver): unknown {
+        if (property !== Symbol.iterator) return Reflect.get(target, property, receiver) as unknown
+        return function* iterateCategories() {
+          catalogPasses += 1
+          yield* target
+        }
+      },
+    })
+
+    expect(sourceCategoryDescendantIds(observedCategories, 1).size).toBe(2_000)
+    expect(catalogPasses).toBe(1)
   })
 
   it('leaves an empty quote library for the first group that has lines', () => {

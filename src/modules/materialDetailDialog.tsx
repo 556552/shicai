@@ -415,12 +415,37 @@ export function MaterialDetailDialog({
   const previewBodyEmpty = Boolean(payload) && !viewer.loading && !viewer.errorMessage && !payloadBodyVisible && viewer.assets.length === 0
   const textViewMode = textViewState.key === outlineSourceKey ? textViewState.mode : 'auto'
   // 查找与复制排版和结果区共用一套实现，快捷键与反馈不会两处漂移。
-  const tools = useDisplayAreaTools({
+  const {
+    closeFind,
+    copyRich,
+    exportHtml,
+    exportMarkdown,
+    exportPdf,
+    findAvailable,
+    findOpen,
+    handleFindShortcut,
+    richCopyLabel,
+    setCopySource,
+    toggleFind,
+  } = useDisplayAreaTools({
     contentKey: `${outlineSourceKey}:${mode}`,
     exportName: viewerTitle,
     plainText: payloadBodyText || viewer.item.value,
   })
-  const overlay = useResizableOverlay({
+  const {
+    beginResize,
+    canResize,
+    finishResize,
+    geometry: overlayGeometry,
+    maximized,
+    moveResize,
+    overlayClassName,
+    resetToDefault,
+    resizeWithKeyboard,
+    setOverlayElement,
+    toggleMaximized,
+    viewportBounds,
+  } = useResizableOverlay({
     defaultHeight: MATERIAL_DETAIL_OVERLAY_DEFAULT_HEIGHT,
     defaultWidth: outlineVisible
       ? MATERIAL_DETAIL_OVERLAY_DEFAULT_WIDTH_WITH_OUTLINE
@@ -430,7 +455,7 @@ export function MaterialDetailDialog({
     minWidth: MATERIAL_DETAIL_OVERLAY_MIN_WIDTH,
     storageKey: MATERIAL_DETAIL_OVERLAY_STORAGE_KEY,
   })
-  const overlayBounds = overlay.viewportBounds()
+  const overlayBounds = viewportBounds()
 
   useEffect(() => {
     if (mode !== 'preview' || !outlineEnabled || viewer.loading || viewer.errorMessage || !payload) {
@@ -669,8 +694,8 @@ export function MaterialDetailDialog({
     <DialogPortal>
     <>
     <section
-      className={`material-detail-overlay${overlay.overlayClassName ? ` ${overlay.overlayClassName}` : ''}${closing ? ' closing' : ''}`}
-      ref={overlay.overlayRef}
+      className={`material-detail-overlay${overlayClassName ? ` ${overlayClassName}` : ''}${closing ? ' closing' : ''}`}
+      ref={setOverlayElement}
       role="dialog"
       aria-modal="true"
       aria-label="素材详情"
@@ -686,7 +711,7 @@ export function MaterialDetailDialog({
         ref={dialogRef}
         tabIndex={-1}
         onKeyDown={(event) => {
-          if (tools.handleFindShortcut(event)) return
+          if (handleFindShortcut(event)) return
           onDialogKeyDown(event)
         }}
       >
@@ -732,14 +757,14 @@ export function MaterialDetailDialog({
                 <span>目录 {outlineEntries.length}</span>
               </NativeButton>
             ) : null}
-            {tools.findAvailable ? (
+            {findAvailable ? (
               <NativeButton
-                className={tools.findOpen ? 'native-icon-action active' : 'native-icon-action'}
+                className={findOpen ? 'native-icon-action active' : 'native-icon-action'}
                 type="button"
                 title="在正文中查找（⌘F）"
                 aria-label="在正文中查找"
-                aria-pressed={tools.findOpen}
-                onClick={tools.toggleFind}
+                aria-pressed={findOpen}
+                onClick={toggleFind}
               >
                 <Search size={17} />
               </NativeButton>
@@ -778,16 +803,16 @@ export function MaterialDetailDialog({
               <Settings size={17} />
               <span>诊断</span>
             </NativeButton>
-            {overlay.canResize ? (
+            {canResize ? (
               <NativeButton
-                className={overlay.maximized ? 'native-icon-action active' : 'native-icon-action'}
+                className={maximized ? 'native-icon-action active' : 'native-icon-action'}
                 type="button"
-                title={overlay.maximized ? '还原弹层大小' : '最大化弹层'}
-                aria-label={overlay.maximized ? '还原弹层大小' : '最大化弹层'}
-                aria-pressed={overlay.maximized}
-                onClick={overlay.toggleMaximized}
+                title={maximized ? '还原弹层大小' : '最大化弹层'}
+                aria-label={maximized ? '还原弹层大小' : '最大化弹层'}
+                aria-pressed={maximized}
+                onClick={toggleMaximized}
               >
-                {overlay.maximized ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
+                {maximized ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
               </NativeButton>
             ) : null}
             <NativeButton className="native-icon-action" title="关闭" onClick={requestClose}>
@@ -796,12 +821,12 @@ export function MaterialDetailDialog({
           </div>
         </header>
 
-        {tools.findOpen && tools.findAvailable ? (
+        {findOpen && findAvailable ? (
           <Suspense fallback={null}>
             <FindInPageBar
               containerRef={bodyRef}
               contentKey={`${outlineSourceKey}:${mode}:${textViewMode}`}
-              onClose={tools.closeFind}
+              onClose={closeFind}
             />
           </Suspense>
         ) : null}
@@ -906,10 +931,10 @@ export function MaterialDetailDialog({
                         className="native-action-button"
                         type="button"
                         title="连排版一起复制，粘到文档或邮件里保留标题、列表和表格"
-                        onClick={() => void runUiAction(tools.copyRich)}
+                        onClick={() => void runUiAction(copyRich)}
                       >
                         <Copy size={15} aria-hidden="true" />
-                        <span>{tools.richCopyLabel}</span>
+                        <span>{richCopyLabel}</span>
                       </NativeButton>
                       <span
                         className="material-text-export-anchor"
@@ -929,9 +954,9 @@ export function MaterialDetailDialog({
                           )}
                         >
                           <div className="display-card-menu">
-                            <NativeButton type="button" onClick={() => { setExportOpen(false); tools.exportMarkdown() }}>Markdown</NativeButton>
-                            <NativeButton type="button" title="带排版的独立网页" onClick={() => { setExportOpen(false); tools.exportHtml() }}>HTML</NativeButton>
-                            <NativeButton type="button" title="使用系统打印对话框的「存为 PDF」" onClick={() => { setExportOpen(false); tools.exportPdf() }}>打印 / PDF</NativeButton>
+                            <NativeButton type="button" onClick={() => { setExportOpen(false); exportMarkdown() }}>Markdown</NativeButton>
+                            <NativeButton type="button" title="带排版的独立网页" onClick={() => { setExportOpen(false); exportHtml() }}>HTML</NativeButton>
+                            <NativeButton type="button" title="使用系统打印对话框的「存为 PDF」" onClick={() => { setExportOpen(false); void exportPdf() }}>打印 / PDF</NativeButton>
                           </div>
                         </NativePopover>
                       </span>
@@ -947,9 +972,7 @@ export function MaterialDetailDialog({
                   ) : payload ? (
                     <div
                       className="material-detail-copy-source"
-                      ref={(node) => {
-                        tools.copySourceRef.current = node
-                      }}
+                      ref={setCopySource}
                     >
                     <MediaResultGrid
                       payload={payload}
@@ -987,18 +1010,18 @@ export function MaterialDetailDialog({
         </div>
         </div>
         <ResizableOverlayHandles
-          enabled={overlay.canResize && !overlay.maximized}
-          height={overlay.geometry.height}
+          enabled={canResize && !maximized}
+          height={overlayGeometry.height}
           maxHeight={overlayBounds.maxHeight}
           maxWidth={overlayBounds.maxWidth}
           minHeight={MATERIAL_DETAIL_OVERLAY_MIN_HEIGHT}
           minWidth={MATERIAL_DETAIL_OVERLAY_MIN_WIDTH}
-          width={overlay.geometry.width}
-          onBegin={overlay.beginResize}
-          onFinish={overlay.finishResize}
-          onKeyResize={overlay.resizeWithKeyboard}
-          onMove={overlay.moveResize}
-          onReset={overlay.resetToDefault}
+          width={overlayGeometry.width}
+          onBegin={beginResize}
+          onFinish={finishResize}
+          onKeyResize={resizeWithKeyboard}
+          onMove={moveResize}
+          onReset={resetToDefault}
         />
       </div>
     </section>

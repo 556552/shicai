@@ -23,7 +23,7 @@ import {
 } from '../ui/native'
 import type { MaterialGroup, MaterialItem } from './appSupport'
 import { useLearningBackend, useMaterialBackend, useMaterialRelationBackend } from './backendHooks'
-import { MaterialGraphCanvas, materialGraphLayout } from './materialGraphCanvas'
+import { MaterialGraphCanvas } from './materialGraphCanvas'
 import { materialRelationErrorText, nodeLabel, relationRequestId } from './materialRelationErrors'
 import type {
   GraphProjectionStatus,
@@ -58,8 +58,6 @@ const EMPTY_TYPE_DRAFT: MaterialRelationType = {
   sortOrder: 100,
   learningRole: 'none',
 }
-
-export { materialGraphLayout }
 
 function relationLabel(relation: MaterialRelation, itemId: number) {
   if (relation.type.symmetric || relation.sourceItemId === itemId) return relation.type.forwardName
@@ -97,7 +95,7 @@ export function MaterialRelationsPanel({
   const [groupId, setGroupId] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [targets, setTargets] = useState<MaterialGraphNode[]>([])
-  const [targetsLoading, setTargetsLoading] = useState(false)
+  const [loadedTargetSearchKey, setLoadedTargetSearchKey] = useState('')
   const [targetId, setTargetId] = useState<number | null>(null)
   const [context, setContext] = useState('')
   const [typeDraft, setTypeDraft] = useState<MaterialRelationType>(EMPTY_TYPE_DRAFT)
@@ -105,6 +103,8 @@ export function MaterialRelationsPanel({
   const [graphGroupId, setGraphGroupId] = useState('')
   const [pathTargetId, setPathTargetId] = useState('')
   const [pathResult, setPathResult] = useState<MaterialRelationPath | null>(null)
+  const targetSearchKey = `${item.id}\u0000${groupId}\u0000${searchTerm}`
+  const targetsLoading = formOpen && loadedTargetSearchKey !== targetSearchKey
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -148,7 +148,6 @@ export function MaterialRelationsPanel({
   useEffect(() => {
     if (!formOpen) return
     let cancelled = false
-    setTargetsLoading(true)
     const timer = window.setTimeout(() => {
       void backend.searchTargets(
         item.id,
@@ -157,18 +156,19 @@ export function MaterialRelationsPanel({
       ).then((rows) => {
         if (cancelled) return
         setTargets(rows)
-        setTargetsLoading(false)
+        setLoadedTargetSearchKey(targetSearchKey)
       }).catch((error) => {
         if (cancelled) return
+        setTargets([])
         setNotice(materialRelationErrorText(error))
-        setTargetsLoading(false)
+        setLoadedTargetSearchKey(targetSearchKey)
       })
     }, 180)
     return () => {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [backend, formOpen, groupId, item.id, searchTerm])
+  }, [backend, formOpen, groupId, item.id, searchTerm, targetSearchKey])
 
   const visibleRelations = typeFilter
     ? relations.filter((relation) => relation.typeKey === typeFilter)
@@ -439,7 +439,7 @@ export function MaterialRelationsPanel({
           <div className="material-relation-targets" role="listbox" aria-label="目标素材">
             {targetsLoading ? <NativeEmptyState title="正在搜索目标素材..." /> : null}
             {!targetsLoading && !targets.length ? <NativeEmptyState title="未找到素材" description="换个关键词，或改到其他素材库。" /> : null}
-            {targets.map((target) => (
+            {!targetsLoading ? targets.map((target) => (
               <NativeButton
                 className={targetId === target.id ? 'material-relation-target selected' : 'material-relation-target'}
                 key={target.id}
@@ -450,7 +450,7 @@ export function MaterialRelationsPanel({
                 <strong>{nodeLabel(target)}</strong>
                 <small>{target.groupName} · #{target.id}</small>
               </NativeButton>
-            ))}
+            )) : null}
           </div>
           <label className="material-relation-context">
             <span>关系说明（可选）</span>
@@ -601,7 +601,7 @@ export function MaterialRelationsPanel({
           <NativeSelectField
             label="学习角色"
             value={typeDraft.learningRole}
-            onChange={(value) => setTypeDraft({ ...typeDraft, learningRole: value as MaterialRelationType['learningRole'] })}
+            onChange={(value) => setTypeDraft({ ...typeDraft, learningRole: value })}
             options={[
               { value: 'none', label: '不参与学习' },
               { value: 'path', label: '学习路径' },

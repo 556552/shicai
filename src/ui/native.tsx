@@ -34,6 +34,7 @@ export { NativeSelectField, type NativeSelectFieldProps, type NativeSelectOption
 export { NativeSheet, type NativeSheetProps } from './NativeSheet'
 export { NativeSlider, type NativeSliderProps } from './NativeSlider'
 export { NativeToast, NativeToastHost, type NativeToastProps, type NativeToastTone } from './NativeToast'
+export { useToastAutoDismiss } from './useToastAutoDismiss'
 export { NativeTooltip, type NativeTooltipProps } from './NativeTooltip'
 export { NativeSidebar, NativeSidebarRow, NativeSidebarSection, type NativeSidebarProps, type NativeSidebarRowProps, type NativeSidebarSectionProps } from './NativeSidebar'
 export { NativeStepper, type NativeStepperProps } from './NativeStepper'

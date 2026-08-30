@@ -1,4 +1,4 @@
-import { materialCategoryPath } from '../materialLibraryCategories'
+import { createMaterialCategoryIndex, type MaterialCategoryIndex } from '../materialLibraryCategories'
 import type { DbConfig, MaterialCategory } from './appSupport'
 
 const STORAGE_PREFIX = 'random-token-studio-material-category-outline-v1'
@@ -92,11 +92,12 @@ export function writeMaterialCategoryOutlinePreference(
 export function resolveCollapsedMaterialCategoryIds(
   preference: MaterialCategoryOutlinePreference,
   categories: MaterialCategory[],
+  categoryIndex = createMaterialCategoryIndex(categories),
 ) {
   const categoryIds = new Set(categories.map((category) => category.id))
   const idsByPath = new Map<string, number[]>()
   for (const category of categories) {
-    const path = materialCategoryPath(categories, category.id)
+    const path = categoryIndex.path(category.id)
     idsByPath.set(path, [...(idsByPath.get(path) ?? []), category.id])
   }
   const resolved = new Set<number>()
@@ -111,9 +112,13 @@ export function resolveCollapsedMaterialCategoryIds(
   return resolved
 }
 
-export function materialCategoryOutlineEntry(categories: MaterialCategory[], categoryId: number) {
+export function materialCategoryOutlineEntry(
+  categories: MaterialCategory[],
+  categoryId: number,
+  categoryIndex: MaterialCategoryIndex = createMaterialCategoryIndex(categories),
+) {
   return {
     id: categoryId,
-    path: materialCategoryPath(categories, categoryId),
+    path: categoryIndex.path(categoryId),
   }
 }

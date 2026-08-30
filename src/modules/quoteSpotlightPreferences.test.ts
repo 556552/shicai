@@ -72,7 +72,7 @@ describe('quote spotlight preferences', () => {
       fixedQuoteId: null,
       groupId: 2,
       mode: 'random',
-      pickQuote: async () => fallback,
+      pickQuote: () => Promise.resolve(fallback),
       recentIds: [],
     })
     expect(result.quote?.id).toBe(1)

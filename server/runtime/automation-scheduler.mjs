@@ -31,6 +31,7 @@ import {
 const AUTOMATION_TASK_ORDER = [...AUTOMATION_TASK_KINDS]
 const EVENT_TASK_KIND = 'post_import_rules'
 const AUTOMATION_WORKER_ID = `automation-${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`.slice(0, 120)
+const AUTOMATION_HEARTBEAT_MS = Math.max(1000, Math.min(60_000, Math.floor(AUTOMATION_STALE_MS / 3)))
 const DEFAULT_TASKS = {
   generate: { enabled: false, intervalMinutes: 1440, maxRetries: 3, generationCount: 1, generationTargetGroupId: null, generationAllowRepeat: false, generationCustomFieldFilterText: '' },
   backup: {
@@ -396,6 +397,55 @@ export function automationRetryDelayMs(retryCount) {
   return Math.min(AUTOMATION_RETRY_MAX_MS, AUTOMATION_RETRY_BASE_MS * (2 ** Math.max(0, retryCount - 1)))
 }
 
+export async function withAutomationHeartbeat(job, task, options = {}) {
+  const withConnection = options.withConfiguredConn ?? withConfiguredConn
+  const heartbeatMs = Math.max(1, Number(options.heartbeatMs) || AUTOMATION_HEARTBEAT_MS)
+  const workerId = `${job.workerId ?? AUTOMATION_WORKER_ID}`
+  let heartbeatRunning = false
+  let stopped = false
+  let warningShown = false
+  const beat = async () => {
+    if (heartbeatRunning || stopped) return
+    heartbeatRunning = true
+    try {
+      const renewed = await withConnection(async (conn) => {
+        const [result] = await conn.execute(
+          `UPDATE automation_tasks
+           SET locked_at = CURRENT_TIMESTAMP
+           WHERE kind = ? AND last_status = 'running' AND locked_by = ?`,
+          [job.kind, workerId],
+        )
+        if (Number(result.affectedRows ?? 0) > 0) return true
+        const [rows] = await conn.execute(
+          "SELECT kind FROM automation_tasks WHERE kind = ? AND last_status = 'running' AND locked_by = ? LIMIT 1",
+          [job.kind, workerId],
+        )
+        return rows.length > 0
+      })
+      if (!renewed && !warningShown) {
+        warningShown = true
+        console.warn(`[automation] 任务 ${job.kind} 的执行租约已变化`)
+      }
+    } catch (error) {
+      if (!warningShown) {
+        warningShown = true
+        console.warn(`[automation] 任务 ${job.kind} 心跳更新失败：${errorMessage(error)}`)
+      }
+    } finally {
+      heartbeatRunning = false
+    }
+  }
+  await beat()
+  const timer = setInterval(() => void beat(), heartbeatMs)
+  timer.unref?.()
+  try {
+    return await task()
+  } finally {
+    stopped = true
+    clearInterval(timer)
+  }
+}
+
 async function queueCompletedImportEvent() {
   return withConfiguredConn(async (conn) => {
     await conn.beginTransaction()
@@ -535,6 +585,7 @@ async function claimAutomationTask() {
       await conn.commit()
       return {
         kind: `${row.kind}`,
+        workerId: AUTOMATION_WORKER_ID,
         enabledAtClaim: Boolean(row.enabled),
         intervalMinutes: Number(row.interval_minutes),
         maxRetries: Number(row.max_retries),
@@ -1078,7 +1129,7 @@ export async function runAutomationSchedulerOnce(commands, services) {
     const job = await claimAutomationTask()
     if (!job) return false
     try {
-      const result = await executeAutomationTask(job, commands, services)
+      const result = await withAutomationHeartbeat(job, () => executeAutomationTask(job, commands, services), services)
       await finishAutomationTask(job, result, null)
     } catch (error) {
       await finishAutomationTask(job, null, error)

@@ -855,6 +855,7 @@ function ResultDisplayCard({
   const titleRepeatedByBody = display.kind === 'code'
     || equivalentDisplayText(display.title, bodyText)
     || equivalentDisplayText(display.title, rawText)
+  /* eslint-disable react-hooks/preserve-manual-memoization -- bodyText 是本次渲染的字符串标量；保留 memo 避免工具栏状态变化时重复扫描超长正文。 */
   const markdownDecision = useMemo(
     () => markdownRenderDecision(bodyText, display.kind, markdownConfig, {
       allowComplex: allowComplexMarkdown || forceMarkdown || forcedMarkdownText === bodyText,
@@ -862,6 +863,7 @@ function ResultDisplayCard({
     }),
     [allowComplexMarkdown, bodyText, display.kind, forceMarkdown, forcedMarkdownText, markdownConfig],
   )
+  /* eslint-enable react-hooks/preserve-manual-memoization */
   const showMarkdown = !showRaw && markdownDecision.render
   const fallbackNotice = !showRaw ? markdownFallbackNotice(markdownDecision) : null
   const rawTextAlreadyVisible = equivalentDisplayText(rawText, display.title) ||

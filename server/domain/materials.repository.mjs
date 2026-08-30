@@ -1356,7 +1356,7 @@ export function createMaterialsRepository(ctx) {
           return { message: skipped ? `没有新增素材，跳过重复 ${skipped} 条` : '没有可导入的字段素材' }
         }
         await conn.beginTransaction()
-        let insertedIds = []
+        let insertedIds
         try {
           const [result] = await conn.query(
             `INSERT INTO material_items

@@ -14,6 +14,11 @@ import { resolvedColorSchemeSnapshot, subscribeResolvedColorScheme, type Resolve
 import { measureDisplayTask, recordDisplayDuration } from './displayTelemetry'
 import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
 import { segmentMarkdownSource } from './markdownSegmentation'
+import {
+  advanceMarkdownSegmentProgress,
+  createMarkdownSegmentProgress,
+  markdownSegmentProgressForRevision,
+} from './markdownSegmentProgress'
 import { canUseKatexWorker, renderKatexOnMainThread, renderKatexSource } from './katexRenderClient'
 import { hasFencedMermaidSignal, isStandaloneMermaidSource, prepareMarkdownDisplaySource } from './markdownUtils'
 import { safeMarkdownUrl } from './markdownSecurity'
@@ -250,23 +255,24 @@ function MarkdownSegments({
   source: string
 }) {
   const segments = useMemo(() => segmentMarkdownSource(source), [source])
-  const [visibleCount, setVisibleCount] = useState(1)
+  const revision = useMemo(() => Symbol(`markdown-source:${source.length}`), [source])
+  const [progress, setProgress] = useState(() => createMarkdownSegmentProgress(revision))
+  // 只在 state 里保留轻量版本，不让上一份超长正文因渐进进度而滞留内存。
+  const currentProgress = markdownSegmentProgressForRevision(progress, revision)
+  if (currentProgress !== progress) setProgress(currentProgress)
+  const visibleCount = currentProgress.visibleCount
   const pending = visibleCount < segments.length
 
   useEffect(() => {
-    setVisibleCount(1)
-  }, [segments])
-
-  useEffect(() => {
     if (!pending) return
-    const release = () => setVisibleCount((current) => Math.min(current + 1, segments.length))
+    const release = () => setProgress((current) => advanceMarkdownSegmentProgress(current, revision, segments.length))
     if (typeof window.requestIdleCallback !== 'function') {
       const timer = window.setTimeout(release, 32)
       return () => window.clearTimeout(timer)
     }
     const idle = window.requestIdleCallback(release, { timeout: 600 })
     return () => window.cancelIdleCallback(idle)
-  }, [pending, segments.length])
+  }, [pending, revision, segments.length])
 
   if (segments.length === 1) {
     return <MarkdownSegment components={components} config={config} source={source} />
@@ -419,9 +425,9 @@ const MarkdownSegment = memo(function MarkdownSegment({
   source: string
 }) {
   const preparedSource = useMemo(() => prepareMarkdownDisplaySource(source), [source])
-  // 解析与 reconcile 都发生在渲染阶段，包不进回调里；在渲染入口掐表、在 DOM 提交后停表，量到的正是
-  // 「这篇正文多久才出现在屏幕上」。
+  // 这是生产环境渲染耗时探针：Profiler 在标准生产构建中不回调，因此这里必须在 render/commit 两侧取样。
   const renderStartedAt = useRef(0)
+  // eslint-disable-next-line react-hooks/refs, react-hooks/purity -- 仅写入遥测时间戳，不参与渲染结果或组件状态。
   renderStartedAt.current = performance.now()
   useLayoutEffect(() => {
     recordDisplayDuration('markdown-render', performance.now() - renderStartedAt.current)

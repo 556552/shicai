@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DialogPortal } from './DialogPortal'
-import { overlayExitDurationMs } from './useDismissTransition'
+import { useOverlayPresence } from './useOverlayPresence'
 
 export type NativeContextMenuProps = {
   children: ReactNode
@@ -18,33 +18,11 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
   const onCloseRef = useRef(onClose)
   const restoreFocusRef = useRef<HTMLElement | null>(null)
   const [position, setPosition] = useState({ x, y })
-  const [rendered, setRendered] = useState(open)
-  const [closing, setClosing] = useState(false)
+  const { closing, rendered } = useOverlayPresence(open)
 
   useEffect(() => {
     onCloseRef.current = onClose
   }, [onClose])
-
-  useEffect(() => {
-    if (open) {
-      setRendered(true)
-      setClosing(false)
-      return
-    }
-    if (!rendered) return
-    const duration = overlayExitDurationMs()
-    if (!duration) {
-      setRendered(false)
-      setClosing(false)
-      return
-    }
-    setClosing(true)
-    const timer = window.setTimeout(() => {
-      setRendered(false)
-      setClosing(false)
-    }, duration)
-    return () => window.clearTimeout(timer)
-  }, [open, rendered])
 
   useLayoutEffect(() => {
     if (!open || !rootRef.current) return

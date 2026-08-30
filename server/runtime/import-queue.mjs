@@ -277,15 +277,20 @@ async function recoverKnownImportFailures(conn) {
 async function recoverStaleImportSessions(conn) {
   await conn.execute(
     `UPDATE import_sessions
-     SET status = 'queued',
+     SET status = CASE WHEN retry_count < ? THEN 'queued' ELSE 'failed' END,
          locked_by = NULL,
          locked_at = NULL,
          heartbeat_at = NULL,
-         error_message = '导入队列心跳超时，已自动恢复排队',
+         error_message = CASE
+           WHEN retry_count < ? THEN '导入队列心跳超时，已自动恢复排队'
+           ELSE '导入队列心跳超时，已达到最大重试次数'
+         END,
+         next_retry_at = NULL,
+         completed_at = CASE WHEN retry_count < ? THEN NULL ELSE CURRENT_TIMESTAMP END,
          retry_count = retry_count + 1
      WHERE status = 'running'
        AND COALESCE(heartbeat_at, locked_at, updated_at) < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? SECOND)`,
-    [IMPORT_QUEUE_STALE_SECONDS],
+    [IMPORT_QUEUE_MAX_RETRIES, IMPORT_QUEUE_MAX_RETRIES, IMPORT_QUEUE_MAX_RETRIES, IMPORT_QUEUE_STALE_SECONDS],
   )
   const [rows] = await conn.query(
     `SELECT id, locked_by
@@ -302,16 +307,21 @@ async function recoverStaleImportSessions(conn) {
   if (!staleLocalIds.length) return
   await conn.query(
     `UPDATE import_sessions
-     SET status = 'queued',
+     SET status = CASE WHEN retry_count < ? THEN 'queued' ELSE 'failed' END,
          locked_by = NULL,
          locked_at = NULL,
          heartbeat_at = NULL,
-         error_message = '导入队列执行中断，已自动恢复排队',
+         error_message = CASE
+           WHEN retry_count < ? THEN '导入队列执行中断，已自动恢复排队'
+           ELSE '导入队列执行中断，已达到最大重试次数'
+         END,
+         next_retry_at = NULL,
+         completed_at = CASE WHEN retry_count < ? THEN NULL ELSE CURRENT_TIMESTAMP END,
          retry_count = retry_count + 1
      WHERE id IN (${staleLocalIds.map(
        () => '?').join(',')})
        AND status = 'running'`,
-    staleLocalIds,
+    [IMPORT_QUEUE_MAX_RETRIES, IMPORT_QUEUE_MAX_RETRIES, IMPORT_QUEUE_MAX_RETRIES, ...staleLocalIds],
   )
 }
 

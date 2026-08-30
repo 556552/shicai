@@ -41,6 +41,13 @@ export default defineConfig([
     rules: typeCheckedWarningRules,
   },
   {
+    // 纯重导出入口没有组件状态；Fast Refresh 的组件边界规则在 barrel 文件上属于误报。
+    files: ['src/ui/native.tsx'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
+  {
     files: ['server/**/*.mjs', 'shared/**/*.mjs', 'scripts/**/*.mjs'],
     extends: [js.configs.recommended],
     languageOptions: {

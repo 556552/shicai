@@ -71,7 +71,20 @@ export type AppGeneratorRouteProps = {
 
 /** Generator route with presentation-only branching isolated from application orchestration. */
 export function AppGeneratorRoute({ active, intent, overview, progress, result }: AppGeneratorRouteProps) {
-  const tools = useDisplayAreaTools({
+  const {
+    closeFind,
+    copyRich,
+    exportHtml,
+    exportMarkdown,
+    exportPdf,
+    findAvailable,
+    findOpen,
+    findScopeRef,
+    handleFindShortcut,
+    richCopyLabel,
+    setDisplaySource,
+    toggleFind,
+  } = useDisplayAreaTools({
     contentKey: `${result.count}:${result.displayMode}:${result.sourceLabel ?? ''}`,
     exportName: result.editor?.name?.trim() || result.sourceLabel?.trim() || '生成结果',
     plainText: result.text,
@@ -115,19 +128,19 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result }
           {result.actions ? (
             <ResultActions
               {...result.actions}
-              find={tools.findAvailable ? { active: tools.findOpen, onToggle: tools.toggleFind } : null}
-              copyRich={{ label: tools.richCopyLabel, onCopy: tools.copyRich }}
-              exportAs={{ onHtml: tools.exportHtml, onMarkdown: tools.exportMarkdown, onPdf: tools.exportPdf }}
+              find={findAvailable ? { active: findOpen, onToggle: toggleFind } : null}
+              copyRich={{ label: richCopyLabel, onCopy: () => void copyRich() }}
+              exportAs={{ onHtml: exportHtml, onMarkdown: exportMarkdown, onPdf: () => void exportPdf() }}
             />
           ) : null}
         </div>
 
-        {tools.findOpen && tools.findAvailable ? (
+        {findOpen && findAvailable ? (
           <Suspense fallback={null}>
             <FindInPageBar
-              containerRef={tools.findScopeRef}
+              containerRef={findScopeRef}
               contentKey={`${result.count}:${result.displayMode}`}
-              onClose={tools.closeFind}
+              onClose={closeFind}
             />
           </Suspense>
         ) : null}
@@ -166,11 +179,8 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result }
           */}
         <div
           className="result-body-host"
-          ref={(node) => {
-            tools.findScopeRef.current = node
-            tools.copySourceRef.current = node
-          }}
-          onKeyDown={(event) => tools.handleFindShortcut(event)}
+          ref={setDisplaySource}
+          onKeyDown={(event) => handleFindShortcut(event)}
         >
           {result.presentation.kind === 'structured' ? (
             <div className="media-result-box">

@@ -592,38 +592,6 @@ async function insertMemoryCardCandidate(conn, historyId, candidate) {
   return Number(rows[0]?.id)
 }
 
-async function createPlanForMemoryCard(conn, historyId, cardId, planSettings) {
-  const [insertResult] = await conn.execute(
-    `INSERT IGNORE INTO memory_plans
-      (history_id, card_id, desired_retention, due_at, algorithm_version)
-     SELECT ?, ?, ?, DATE_ADD(created_at, INTERVAL 10 MINUTE), ?
-     FROM generation_history WHERE id = ? AND deleted_at IS NULL`,
-    [
-      historyId,
-      cardId,
-      planSettings.desiredRetention,
-      memoryAlgorithmVersion(planSettings.algorithmMode),
-      historyId,
-    ],
-  )
-  const [planRows] = await conn.execute(
-    'SELECT id FROM memory_plans WHERE card_id = ?',
-    [cardId],
-  )
-  const planId = Number(planRows[0]?.id)
-  if (!planId) throw new Error('无法创建记忆计划')
-  if (insertResult.affectedRows) {
-    await conn.execute(
-      `INSERT INTO memory_reviews
-        (plan_id, history_id, stage, interval_minutes, interval_label, due_at)
-       SELECT ?, ?, 1, 10, '10 分钟', DATE_ADD(created_at, INTERVAL 10 MINUTE)
-       FROM generation_history WHERE id = ?`,
-      [planId, historyId, historyId],
-    )
-  }
-  return Boolean(insertResult.affectedRows)
-}
-
 async function ensureMemoryCardsForHistory(conn, historyId, settingsOrRetention = 0.9) {
   const planSettings = memoryPlanSettings(settingsOrRetention)
   const candidates = await loadHistoryMemoryCardCandidates(conn, historyId)

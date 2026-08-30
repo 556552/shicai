@@ -192,7 +192,7 @@ export function spiderVerseConfigFromBackgroundBindings(
   if (!chosen.size) return null
 
   const maxBeat = Math.max(SPIDER_VERSE_BUILTIN_SEQUENCE.length, ...chosen.keys())
-  const sequence = Array.from({ length: maxBeat }, (_, index) => SPIDER_VERSE_BUILTIN_SEQUENCE[index % SPIDER_VERSE_BUILTIN_SEQUENCE.length] as string)
+  const sequence = Array.from({ length: maxBeat }, (_, index) => SPIDER_VERSE_BUILTIN_SEQUENCE[index % SPIDER_VERSE_BUILTIN_SEQUENCE.length])
   const media: Record<string, SpiderVerseSceneMedia> = {}
   const sceneWeight = new Map<string, number>()
   for (const [beat, asset] of [...chosen.entries()].sort((left, right) => left[0] - right[0])) {

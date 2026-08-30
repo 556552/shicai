@@ -51,6 +51,7 @@ export function createImportsRepository(ctx) {
     writeImportStagingFileFromPath,
     syncItemTagsBatch,
     withConfiguredConn,
+    withConfiguredReadConn,
     writeImportAudit,
     writeOperationJournal,
   } = ctx
@@ -471,26 +472,28 @@ export function createImportsRepository(ctx) {
       const sessionId = Number(payload.sessionId)
       const clientItemId = `${payload.clientItemId ?? ''}`.trim().slice(0, 120)
       if (!sessionId || !clientItemId) throw new Error('导入明细不存在')
-      return withConfiguredConn(async (conn) => {
+      const rows = await (withConfiguredReadConn ?? withConfiguredConn)(async (conn) => {
         await loadImportSession(conn, sessionId)
-        const [rows] = await conn.execute(
+        const [assetRows] = await conn.execute(
           `SELECT file_name, mime_type, file_size, content_hash, staging_file_path, asset_index
            FROM import_item_assets
            WHERE session_id = ? AND client_item_id = ?
            ORDER BY asset_index ASC, id ASC`,
           [sessionId, clientItemId],
         )
-        return {
-          assets: await Promise.all(rows.map(async (row) => ({
-            fileName: row.file_name,
-            mimeType: row.mime_type,
-            fileSize: Number(row.file_size ?? 0),
-            contentHash: row.content_hash ?? '',
-            assetIndex: Number(row.asset_index ?? 0),
-            dataUrl: `data:${row.mime_type};base64,${(await readFile(resolveImportStagingPath(row.staging_file_path))).toString('base64')}`,
-          }))),
-        }
+        return assetRows
       })
+      // 中文注释：读盘不需要数据库一致性租约，避免大图读取阻塞普通保存。
+      return {
+        assets: await Promise.all(rows.map(async (row) => ({
+          fileName: row.file_name,
+          mimeType: row.mime_type,
+          fileSize: Number(row.file_size ?? 0),
+          contentHash: row.content_hash ?? '',
+          assetIndex: Number(row.asset_index ?? 0),
+          dataUrl: `data:${row.mime_type};base64,${(await readFile(resolveImportStagingPath(row.staging_file_path))).toString('base64')}`,
+        }))),
+      }
     },
 
     async cleanup_import_session_staging(payload) {

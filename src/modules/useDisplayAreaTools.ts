@@ -35,8 +35,9 @@ export type RichCopyState = 'idle' | 'rich' | 'plain'
 export function useDisplayAreaTools({ contentKey, exportName = '导出内容', plainText }: DisplayAreaToolsOptions) {
   const findScopeRef = useRef<HTMLDivElement | null>(null)
   const copySourceRef = useRef<HTMLDivElement | null>(null)
-  const [findOpen, setFindOpen] = useState(false)
+  const [findState, setFindState] = useState({ contentKey, open: false })
   const [richCopyState, setRichCopyState] = useState<RichCopyState>('idle')
+  const findOpen = findState.contentKey === contentKey && findState.open
   // 浏览器不支持 CSS Custom Highlight API 时整条查找能力不出现，而不是留一个点了没反应的按钮。
   const findAvailable = supportsTextHighlight()
 
@@ -45,11 +46,6 @@ export function useDisplayAreaTools({ contentKey, exportName = '导出内容', p
     const timer = window.setTimeout(() => setRichCopyState('idle'), RICH_COPY_FEEDBACK_MS)
     return () => window.clearTimeout(timer)
   }, [richCopyState])
-
-  // 内容换了就收起查找条：留着一条指向旧正文的检索结果只会误导。
-  useEffect(() => {
-    setFindOpen(false)
-  }, [contentKey])
 
   // 打印样式不进首屏，在展示区域出现后空闲预热，浏览器原生 ⌘P 也能拿到正确排版。
   useEffect(() => {
@@ -62,17 +58,30 @@ export function useDisplayAreaTools({ contentKey, exportName = '导出内容', p
     return () => window.cancelIdleCallback(idle)
   }, [])
 
-  const closeFind = useCallback(() => setFindOpen(false), [])
-  const toggleFind = useCallback(() => setFindOpen((open) => !open), [])
+  const closeFind = useCallback(() => setFindState({ contentKey, open: false }), [contentKey])
+  const toggleFind = useCallback(() => setFindState((current) => ({
+    contentKey,
+    open: !(current.contentKey === contentKey && current.open),
+  })), [contentKey])
+  const setFindScope = useCallback((node: HTMLDivElement | null) => {
+    findScopeRef.current = node
+  }, [])
+  const setCopySource = useCallback((node: HTMLDivElement | null) => {
+    copySourceRef.current = node
+  }, [])
+  const setDisplaySource = useCallback((node: HTMLDivElement | null) => {
+    findScopeRef.current = node
+    copySourceRef.current = node
+  }, [])
 
   /** 挂在容器上的键盘处理：在文档区域里 ⌘F 该找当前正文，而不是让浏览器去找整个应用界面。 */
   const handleFindShortcut = useCallback((event: KeyboardEvent | React.KeyboardEvent) => {
     if (!findAvailable) return false
     if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'f') return false
     event.preventDefault()
-    setFindOpen(true)
+    setFindState({ contentKey, open: true })
     return true
-  }, [findAvailable])
+  }, [contentKey, findAvailable])
 
   const copyRich = useCallback(async () => {
     const source = copySourceRef.current
@@ -111,6 +120,9 @@ export function useDisplayAreaTools({ contentKey, exportName = '导出内容', p
     handleFindShortcut,
     closeFind,
     richCopyLabel: richCopyState === 'rich' ? '已复制排版' : richCopyState === 'plain' ? '已复制文本' : '复制排版',
+    setCopySource,
+    setDisplaySource,
+    setFindScope,
     toggleFind,
   }
 }

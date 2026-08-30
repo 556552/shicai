@@ -988,7 +988,7 @@ function scanDismissContract() {
 
   // 退场动画只在 JS 把 .closing 挂上去时才播放，两侧分居 CSS 与 TSX，谁都不会因为对侧缺失而报错——
   // 上一轮就是 20 个选择器全都写好了关键帧、却没有任何组件切换这个类，弹层一律瞬间消失。
-  // 这里要求每个注册了退场动画的类，都能在某个 TSX 里与 useDismissTransition / dismissOverlayElement 同时出现。
+  // 这里要求每个注册了退场动画的类，都能在某个 TSX 里与统一退场驱动同时出现。
   const motionFile = 'src/styles/apple-motion.css'
   const motionSource = readFileSync(join(ROOT, motionFile), 'utf8')
   const animated = new Set(
@@ -999,7 +999,7 @@ function scanDismissContract() {
   for (const absolute of listFiles(SRC_ROOT)) {
     if (extname(absolute) !== '.tsx') continue
     const source = readFileSync(absolute, 'utf8')
-    if (!/useDismissTransition|dismissOverlayElement/.test(source)) continue
+    if (!/useDismissTransition|useOverlayPresence|dismissOverlayElement/.test(source)) continue
     // 类名常由模板串拼出（`quote-manager${closing ? ' closing' : ''}`），按类名允许的字符切词才能取到。
     for (const literal of extractStringLiterals(source)) {
       for (const token of literal.value.split(/[^a-z0-9-]+/)) {
@@ -1016,7 +1016,7 @@ function scanDismissContract() {
   }
   for (const className of animated) {
     if (wired.has(className)) continue
-    addViolation('dismiss-contract', motionFile, lineNumberAt(motionSource, motionSource.indexOf(`.${className}.closing`)), `.${className}.closing has an exit animation but no component drives it; wire useDismissTransition or drop the keyframes`)
+    addViolation('dismiss-contract', motionFile, lineNumberAt(motionSource, motionSource.indexOf(`.${className}.closing`)), `.${className}.closing has an exit animation but no component drives it; wire a shared dismiss driver or drop the keyframes`)
   }
 }
 

@@ -14,6 +14,19 @@ export type CategoryOutlineNode = {
   actions?: ReactNode
 }
 
+export function categoryOutlineSiblingMetadata(nodes: readonly CategoryOutlineNode[]) {
+  const sizes = new Map<string | null, number>()
+  for (const node of nodes) sizes.set(node.parentKey, (sizes.get(node.parentKey) ?? 0) + 1)
+  const positions = new Map<string | null, number>()
+  const metadata = new Map<string, { position: number; size: number }>()
+  for (const node of nodes) {
+    const position = (positions.get(node.parentKey) ?? 0) + 1
+    positions.set(node.parentKey, position)
+    metadata.set(node.key, { position, size: sizes.get(node.parentKey) ?? 1 })
+  }
+  return metadata
+}
+
 export function visibleCategoryOutlineNodes(nodes: readonly CategoryOutlineNode[]) {
   const visible: CategoryOutlineNode[] = []
   let hiddenBelowDepth: number | null = null

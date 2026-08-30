@@ -1,4 +1,4 @@
-export type DisplayClockDriver = 'mysql' | 'sqlite' | string
+export type DisplayClockDriver = 'mysql' | 'sqlite'
 
 function pad(value: number) {
   return String(value).padStart(2, '0')

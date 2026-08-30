@@ -1,7 +1,5 @@
 .timer-widget {
   position: relative;
-  min-width: 0;
-  flex: 0 1 236px;
   -webkit-app-region: no-drag;
 }
 
@@ -285,18 +283,10 @@
   padding: 0;
 }
 
-@media (max-width: 1080px) {
-  .timer-widget {
-    flex-basis: 170px;
-  }
-}
-
 @media (max-width: 1023px) {
   .timer-widget {
     grid-column: 2 / 3;
     grid-row: 1;
-    width: 44px;
-    flex: none;
   }
 
   .timer-trigger {

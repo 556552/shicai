@@ -5,6 +5,7 @@ import {
   automationRetryDelayMs,
   normalizeAutomationTaskConfig,
   runAutomationSchedulerOnce,
+  withAutomationHeartbeat,
 } from './automation-scheduler.mjs'
 
 test('automation task configuration is bounded and keeps task-specific fields', () => {
@@ -63,6 +64,27 @@ test('automation scheduler stays read-only when no task is due', async () => {
   })
   assert.equal(changed, false)
   assert.equal(reads, 1)
+})
+
+test('long-running automation renews its database lease and stops heartbeat after completion', async () => {
+  const updates = []
+  const withConfiguredConn = async (handler) => handler({
+    execute: async (sql, params) => {
+      updates.push({ sql, params })
+      return [{ affectedRows: 1 }]
+    },
+  })
+  await withAutomationHeartbeat(
+    { kind: 'backup', workerId: 'automation-test-worker' },
+    () => new Promise((resolve) => setTimeout(resolve, 24)),
+    { heartbeatMs: 5, withConfiguredConn },
+  )
+  assert.ok(updates.length >= 2)
+  assert.ok(updates.every(({ sql }) => /last_status = 'running' AND locked_by = \?/.test(sql)))
+  assert.ok(updates.every(({ params }) => params[0] === 'backup' && params[1] === 'automation-test-worker'))
+  const completedCount = updates.length
+  await new Promise((resolve) => setTimeout(resolve, 12))
+  assert.equal(updates.length, completedCount)
 })
 
 test('backup policy keeps media and restore preview switches on the server task', () => {

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { CategoryOutline } from './CategoryOutline'
-import { visibleCategoryOutlineNodes, type CategoryOutlineNode } from './categoryOutlineModel'
+import { categoryOutlineSiblingMetadata, visibleCategoryOutlineNodes, type CategoryOutlineNode } from './categoryOutlineModel'
 
 const nodes: CategoryOutlineNode[] = [
   { key: '1', parentKey: null, depth: 0, expanded: false, hasChildren: true, label: '判断推理' },
@@ -13,6 +13,13 @@ const nodes: CategoryOutlineNode[] = [
 describe('CategoryOutline', () => {
   it('hides every descendant of a collapsed branch without limiting data depth', () => {
     expect(visibleCategoryOutlineNodes(nodes).map((node) => node.key)).toEqual(['1', '4'])
+  })
+
+  it('indexes sibling positions once for wide outlines', () => {
+    const metadata = categoryOutlineSiblingMetadata(nodes)
+    expect(metadata.get('1')).toEqual({ position: 1, size: 2 })
+    expect(metadata.get('4')).toEqual({ position: 2, size: 2 })
+    expect(metadata.get('2')).toEqual({ position: 1, size: 1 })
   })
 
   it('renders semantic tree items and no disabled leaf disclosure buttons', () => {
