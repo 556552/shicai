@@ -216,6 +216,23 @@ async function mockApp(page: Page, data = appData()) {
 
     if (command === 'access_status') return respond({ required: false, authenticated: true })
     if (command === 'load_app_data' || command === 'save_app_settings') return respond(data)
+    if (command === 'load_action_counter') {
+      return respond({
+        actionWords: ['点击', '冲击', '穿越'],
+        animationEnabled: true,
+        clickCount: 12,
+        configRevision: 1,
+        counterEpoch: 1,
+        createdAtMs: 1,
+        effectPreset: 'float',
+        hapticEnabled: false,
+        lastClickedAtMs: null,
+        note: '点击计数',
+        scopeKey: 'topbar',
+        scopeType: 'global',
+        updatedAtMs: 1,
+      })
+    }
     if (command === 'load_material_page') return respond(paged(data.items))
     if (command === 'get_material_detail') {
       const payload = route.request().postDataJSON() as { id?: number }
@@ -362,7 +379,7 @@ async function openApp(page: Page, data = appData()) {
 }
 
 test.describe('native visual acceptance', () => {
-  test('topbar quote restores its complete click and keyboard workflow', async ({ page }) => {
+  test('topbar Spider-Verse controls and quote workflows stay isolated', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openApp(page)
 
@@ -371,7 +388,18 @@ test.describe('native visual acceptance', () => {
     await expect(detailTrigger).toBeVisible()
     await expect(detailTrigger.locator('.quote-widget-icon')).toBeVisible()
 
+    const actionCounter = page.locator('.action-counter-widget')
+    await expect(actionCounter.getByRole('button', { name: /增加点击计数，当前 12 次/ })).toBeVisible()
+    await actionCounter.getByRole('button', { name: '打开 Spider-Verse 展台' }).click()
+    const showcase = page.getByRole('dialog', { name: 'Spider-Verse 展台' })
+    await expect(showcase).toBeVisible()
+    await expect(showcase.getByRole('navigation', { name: '分镜总览' })).toBeVisible()
+    await showcase.getByRole('button', { name: '关闭展台' }).click()
+    await expect(showcase).toBeHidden()
+    await expect(page.locator('.workspace')).toBeVisible()
+
     await detailTrigger.click()
+    await expect(page.locator('.action-click-effect-layer')).toHaveCount(0)
     const detail = quote.getByRole('dialog', { name: '语录详情' })
     await expect(detail).toBeVisible()
     await expect(detail.getByText('先模仿系统，再抽象成产品自己的语言。', { exact: true })).toBeVisible()

@@ -1,5 +1,5 @@
 import { Check, Copy, MoreHorizontal, Quote, RefreshCw } from 'lucide-react'
-import { lazy, type MouseEvent as ReactMouseEvent, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { NativeButton, NativePopover } from '../ui/native'
 import type { QuoteGroup, QuoteItem } from './appSupport'
 import {
@@ -7,7 +7,6 @@ import {
   type QuoteSpotlightMode,
   type QuoteSpotlightVisibility,
 } from './quoteSpotlightPreferences'
-import { DEFAULT_ACTION_WORDS, useActionClickEffect } from './ActionClickEffect'
 
 const QuoteSpotlightDetail = lazy(() => import('./QuoteSpotlightDetail'))
 
@@ -53,7 +52,6 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
   const copyResetTimerRef = useRef<number | null>(null)
   const groupLabel = selectedGroupName || '语录库'
   const quoteEmpty = !currentQuote && !quotesPending && !enabledQuoteCount
-  const { actionEffectLayer, triggerActionEffect } = useActionClickEffect(DEFAULT_ACTION_WORDS, Boolean(currentQuote))
 
   useEffect(() => () => {
     if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current)
@@ -79,12 +77,9 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
   // 空语录不是故障：顶栏不再用红字当故障灯，入口仍在「更多 → 语录管理」。
   if (quoteEmpty) return null
 
-  async function openDetails(event: ReactMouseEvent<HTMLButtonElement>) {
+  async function openDetails() {
     setDetailOpen(true)
-    if (currentQuote) {
-      triggerActionEffect(event)
-      await onOpenCurrentQuote()
-    }
+    if (currentQuote) await onOpenCurrentQuote()
   }
 
   async function copyQuote() {
@@ -131,9 +126,9 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
               title={currentQuote ? '查看完整语录' : '打开语录详情'}
               aria-haspopup="dialog"
               aria-expanded={detailOpen}
-              onClick={(event) => {
+              onClick={() => {
                 if (detailOpen) setDetailOpen(false)
-                else void openDetails(event)
+                else void openDetails()
               }}
             >
               <Quote className="quote-widget-icon" size={18} aria-hidden="true" />
@@ -176,14 +171,13 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
         aria-label="语录选项"
         aria-haspopup="dialog"
         aria-expanded={detailOpen}
-        onClick={(event) => {
+        onClick={() => {
           if (detailOpen) setDetailOpen(false)
-          else void openDetails(event)
+          else void openDetails()
         }}
       >
         <MoreHorizontal size={18} />
       </NativeButton>
-      {actionEffectLayer}
     </section>
   )
 }

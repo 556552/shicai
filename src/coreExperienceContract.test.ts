@@ -156,6 +156,8 @@ describe('core experience contract', () => {
     // 中文注释：语录聚光灯随顶栏抽离到 workspaceTopbar——工作区视图渲染顶栏、顶栏承载聚光灯，管理弹层保持懒加载。
     expect(appWorkspaceViewSource).toContain('<WorkspaceTopbar')
     expect(workspaceTopbarSource).toContain('<QuoteSpotlight')
+    expect(workspaceTopbarSource).toContain("import('./ActionCounterWidget')")
+    expect(workspaceTopbarSource).toContain('<ActionCounterWidget enabled={statusOk} scopeKey="topbar" scopeType="global" />')
     expect(appWorkspaceViewSource).not.toContain('className="quote-manager-overlay"')
     expect(commandPaletteDialogSource).toContain('export function CommandPaletteDialog')
     expect(quoteManagerDialogSource).toContain('export function QuoteManagerDialog')
@@ -166,6 +168,10 @@ describe('core experience contract', () => {
     expect(quoteSpotlightSource).toContain('正在选取语录…')
     expect(quoteSpotlightSource).toContain('quotesPending')
     expect(quoteSpotlightSource).toContain('enabledQuoteCount || quotesPending || currentQuote')
+    // 蜘蛛侠点击特效只属于动作计数器；语录入口只打开详情并记录点击。
+    expect(quoteSpotlightSource).not.toContain('useActionClickEffect')
+    expect(quoteSpotlightSource).not.toContain('triggerActionEffect')
+    expect(quoteSpotlightSource).not.toContain('actionEffectLayer')
     expect(appWorkspaceViewPresenterSource).toContain("deferredResources?.includes('quotes')")
     expect(appWorkspaceViewPresenterSource).toContain('quoteItemsTotal')
   })
