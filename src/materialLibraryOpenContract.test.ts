@@ -8,6 +8,9 @@ import resourceSchemaSource from '../shared/appResourceCommandSchemas.mjs?raw'
 import accessRepositorySource from '../server/domain/access.repository.mjs?raw'
 import lanServerSource from '../server/lan-server.mjs?raw'
 import changeEventsSource from '../server/runtime/change-events.mjs?raw'
+import emptyGuideSource from './modules/generatorEmptyGuide.tsx?raw'
+import presenterSource from './modules/appMaterialsRoutePresenter.tsx?raw'
+import resourceControllerSource from './modules/useWorkspaceResourceController.ts?raw'
 
 describe('material library open stays off the full AppData path', () => {
   it('switches the current group locally and persists defaultGroupId in the background', () => {
@@ -35,6 +38,19 @@ describe('material library open stays off the full AppData path', () => {
     expect(openFn).not.toContain('materials.busy')
     expect(openFn).toContain('await materials.selectGroup(groupId, { syncGenerationSource: false })')
     expect(openFn).toContain("materials.setSearchImmediate('')")
+    expect(openFn).toContain('materials.setPageLoading(true)')
+    expect(openFn).toContain('materials.reloadPage()')
+  })
+
+  it('keeps a pending material page out of the empty-library state and allows an explicit retry', () => {
+    expect(appDataControllerSource).toContain('total: catalogTotal')
+    expect(presenterSource).toContain('loading: material.page.loading')
+    expect(emptyGuideSource).toContain("loading ? '正在加载素材'")
+    expect(emptyGuideSource).toContain('action={loading ? null')
+    expect(resourceControllerSource).toContain('loadedMaterialReloadKeyRef.current === materialReloadKey')
+    expect(resourceControllerSource).toContain('loadedMaterialReloadKeyRef.current = materialReloadKey')
+    expect(resourceControllerSource).toContain('if (pageAlreadyLoaded)')
+    expect(resourceControllerSource).toContain('setMaterialPageLoading(false)')
   })
 
   it('opens a material search hit in the library instead of leaving a locate filter', () => {

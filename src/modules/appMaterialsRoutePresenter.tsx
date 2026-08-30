@@ -296,6 +296,7 @@ export function createAppMaterialsRoutePresenter({
         renderRow,
         emptyState: {
           filtered: currentItems.length > 0,
+          loading: material.page.loading,
           onImportDocument: imports.openDocumentImport,
           onLoadSampleMaterials: samples.load,
           onResetFilters: resetFilters,

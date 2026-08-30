@@ -169,6 +169,7 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
   } = setters
   const { currentMaterialCount, data, selectedGroupId } = state
   const selectedGroupLifecycleRef = useRef<number | null>(null)
+  const loadedMaterialReloadKeyRef = useRef(materialReloadKey)
 
   useEffect(() => {
     if (selectedGroupLifecycleRef.current === selectedGroupId) return
@@ -269,7 +270,16 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
   useEffect(() => {
     if (!statusOk || selectedGroupId === null) return
     const queryKey = materialQueryKey(materialQueryPayload)
-    if (data?.activeGroupId === selectedGroupId && data.materialPage && loadedMaterialQueryKeyRef.current === queryKey) return
+    const pageAlreadyLoaded = (
+      data?.activeGroupId === selectedGroupId
+      && data.materialPage
+      && loadedMaterialQueryKeyRef.current === queryKey
+      && loadedMaterialReloadKeyRef.current === materialReloadKey
+    )
+    if (pageAlreadyLoaded) {
+      setMaterialPageLoading(false)
+      return
+    }
     let cancelled = false
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
@@ -279,6 +289,7 @@ export function useWorkspaceResourceController(options: WorkspaceResourceControl
         .then((page) => {
           if (cancelled) return
           setMutableValue(loadedMaterialQueryKeyRef, queryKey)
+          loadedMaterialReloadKeyRef.current = materialReloadKey
           setData((current) => {
             if (!current || current.activeGroupId !== selectedGroupId) return current
             return {

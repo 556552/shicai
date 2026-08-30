@@ -143,7 +143,6 @@ export function useAppDataController({
     ))
     loadedMaterialQueryKeyRef.current = defaultMaterialQueryKey(next.activeGroupId)
     loadedHistoryQueryKeyRef.current = defaultHistoryQueryKey(next.activeGroupId)
-    reload.materials()
     reload.history()
     return true
   })
@@ -159,6 +158,7 @@ export function useAppDataController({
     setters.material.setMoveNewGroupName('')
     setters.core.setData((current) => {
       if (!current) return current
+      const catalogTotal = current.groups.find((group) => group.id === groupId)?.itemCount ?? 0
       const next = {
         ...current,
         activeGroupId: groupId,
@@ -167,7 +167,8 @@ export function useAppDataController({
           : { ...current.settings, defaultGroupId: groupId },
         items: current.items.filter((item) => item.groupId === groupId),
         materialPage: {
-          total: 0,
+          // 中文注释：切库期间沿用目录统计，避免把尚未返回的分页误报成空库。
+          total: catalogTotal,
           limit: current.materialPage?.limit ?? MATERIAL_PAGE_SIZE,
           offset: 0,
           hasMore: false,

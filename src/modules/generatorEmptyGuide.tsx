@@ -86,6 +86,7 @@ export function GeneratorEmptyGuide({
 export type MaterialListEmptyStateProps = {
   /** 当前素材库本身有内容，只是被搜索/筛选挡住了。 */
   filtered: boolean
+  loading: boolean
   onImportDocument: () => void
   onLoadSampleMaterials: () => void | Promise<unknown>
   onResetFilters: () => void
@@ -98,6 +99,7 @@ export type MaterialListEmptyStateProps = {
  */
 export function MaterialListEmptyState({
   filtered,
+  loading,
   onImportDocument,
   onLoadSampleMaterials,
   onResetFilters,
@@ -106,11 +108,13 @@ export function MaterialListEmptyState({
     <NativeEmptyState
       className="native-empty-state"
       icon={<Layers size={22} />}
-      title={filtered ? '当前列表没有素材' : '这个素材库还是空的'}
-      description={filtered
+      title={loading ? '正在加载素材' : filtered ? '当前列表没有素材' : '这个素材库还是空的'}
+      description={loading
+        ? '正在读取当前素材库内容，请稍候。'
+        : filtered
         ? '可以清空搜索或筛选条件查看当前素材库的全部内容。'
         : '可以先载入一组示例素材立即试用，也可以粘贴文本、拖拽图片，或导入 Markdown / PDF 批量拆分。'}
-      action={filtered ? (
+      action={loading ? null : filtered ? (
         <NativeButton className="native-action-button" type="button" onClick={onResetFilters}>
           <RefreshCw size={16} />
           <span>重置筛选</span>
